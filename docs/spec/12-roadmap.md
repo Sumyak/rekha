@@ -23,27 +23,30 @@ What gets built when. v0 is cut to fit the time box (R003: 1–2 days, two peopl
 | Health | `/rekha:health` and `make health`: levels 1–3, with the fix for each finding | 10 |
 | Rekha's tests | Layers 1–3 on every PR; a first small set of plugin evals | 11 |
 
-### Who builds what
+### How v0 is built and proven
 
-| | Person A | Person B |
-|---|---|---|
-| Day 1 | Core: profile, interview data, render, manifest, the `init` skill | Pack: repo tree, tool configs, the checks with planted violations, CI |
-| Day 2 | Claude adapter, roles, repo skills, review agents, `health` | Sample profiles and layers 1–3 in CI; then the first user's run (section 01, test 2) together |
+1. **Agents build Rekha v0** with the owner watching. Each part gets one agent's build and a different agent's review.
+2. **The owner onboards the first user's final product** with `/rekha:init` on a new, empty repo, and looks at what it wrote.
+3. **The owner records what Rekha got wrong,** in two kinds:
+   - **missed:** Rekha should have done it. Rekha is fixed now, with a test, and the repo is re-rendered from its saved profile;
+   - **not reached yet:** it only matters once the product grows. It goes into the roadmap.
+4. **The first flow is built** (the interview's A3) in the new repo with the `task` skill. The owner reads the code it produces.
+5. **Lessons from that flow** go back into Rekha the same way. This loop repeats for each flow.
 
-Each part gets an agent's build and a different agent's review, as the owner's working rules require.
+### If time runs short
 
-### What slips first if day 2 runs out
-
-In this order, each moved to v0.1:
+Some parts can wait a week without hurting the first user. If v0 takes longer than planned, these move to v0.1, in this order:
 
 1. The QA agent.
 2. Health level 4 and the unattended box.
 3. The plugin evals beyond the first few cases.
 4. The design reviewer. The `design` skill and the UI checks stay.
 
-The checks, planted violations, render and interview never slip. They are the product.
+The checks, planted violations, render and interview never wait. They are the product.
 
 ## v0.1: what the first user's real use shows (the week after)
+
+- **A readiness score for existing repos:** `/rekha:health` on a repo Rekha didn't set up. Read-only: it changes nothing. It gives a level and a worst-first list with fixes, using the stack-neutral checks plus whatever the matching pack can check. This is the first step of `adopt`, available early.
 
 - Everything that slipped from v0.
 - **Running unattended:** the box, budgets, the watchdog, health level 4 (sections 07, 10).
@@ -60,7 +63,7 @@ The checks, planted violations, render and interview never slip. They are the pr
 | **Measuring agents (R013):** merge rate, reverts, fix rounds, time to merge, tokens per task | So a team can see whether its setup is helping |
 | `/rekha:rule` | Add a "never" later through the interview, not by editing the profile |
 | `/rekha:upgrade` | Re-render owned files from a newer Rekha; seeded files stay the team's |
-| `/rekha:adopt` | Existing repos: audit, score, then the ratchet (counts that can only go down) |
+| `/rekha:adopt` | Existing repos: score, then write the setup and pin today's violations in the ratchet (counts that can only go down). The second user is an existing JavaScript repo (React + Node), so adopt needs a Node backend pack too |
 | Adapters for Codex, Cursor and Gemini CLI | AGENTS.md already works for them. Add their hook and settings files, calling the same `tools/guard/` |
 | Detailed interview questions | The full set from section 03, for teams that want them |
 
@@ -78,7 +81,7 @@ The checks, planted violations, render and interview never slip. They are the pr
 - A hosted dashboard or account: Rekha stays a plugin and files in the user's repo.
 - Weakening a check to make adoption easier. `adopt` uses the ratchet instead.
 
-## Open for the owner
+## Decided
 
-1. **The day split above:** who is Person A and who is Person B? *(Recommended: whoever knows the first user's pilot setup best takes the pack and checks, Person B.)*
-2. **The v0 slip order:** is it right? *(Recommended: as listed. The QA agent goes first because it's the hardest to calibrate.)*
+- How v0 is built and proven, and the onboarding loop (R023).
+- A read-only readiness score for existing repos in v0.1; full `adopt` in v1 (R024).
