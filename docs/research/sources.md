@@ -44,3 +44,7 @@ Private repo, more patterns (named by pattern only, R006): the layer map kept as
 | [Shopify River](https://shopify.engineering/under-the-river) | Reproducible environment; "agent-friendly roughly equals human-friendly" | 04 |
 | [agents.md](https://agents.md/) | Plain Markdown; the nearest file in the tree wins | 04 |
 | [Claude Code permission modes](https://code.claude.com/docs/en/permission-modes) | Bypass permissions only in isolated environments; headless runs with `--allowedTools`, `--max-turns`, `--max-budget-usd` | 06 |
+| [django-allauth headless](https://django-allauth.readthedocs.io/en/latest/headless/installation.html) | Browser mode for same-domain SPAs: session cookie + CSRF; Google via provider redirect | 04 |
+| [Django + React typed client with hey-api](https://platform-django-template.readthedocs.io/en/latest/4-guides/type-safe-api-integration.html), [hey-api/openapi-ts](https://cdn.jsdelivr.net/gh/hey-api/openapi-ts@main/README.md) | Types, SDK and TanStack Query hooks generated from the Django schema | 04, 05 |
+| [eslint-plugin-boundaries](https://github.com/javierbrea/eslint-plugin-boundaries), [dependency-cruiser](https://xebia.com/blog/taking-frontend-architecture-serious-with-dependency-cruiser/) | Layer rules in the editor vs whole-graph checks in CI | 04, 05 |
+| [Biome vs ESLint 2026](https://betterstack.com/community/guides/scaling-nodejs/biome-eslint/) | Biome faster; ESLint keeps deeper typed rules and custom plugins | 04 |

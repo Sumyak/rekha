@@ -14,3 +14,7 @@ Every product decision about Rekha, with the owner's words. Newest at the bottom
 | R008 | 2026-12-13 | MIT license; a person merges PRs by default (the interview can relax it); one AGENTS.md for every agent, the plugin itself Claude Code first. | "yes go ahead" (to: MIT, person merges by default, Claude Code first) |
 | R009 | 2026-12-13 | The setup health check is `/rekha:health` (not "doctor"). | (proposed, accepted with R008) |
 | R010 | 2026-12-13 | The public repo never names the first user's product, its company or its people. It is "the first user" only. | "no dont name [it]" |
+| R011 | 2026-12-13 | Sections 01–03 agreed. | "yes to all" |
+| R012 | 2026-12-13 | A separate QA agent, given only the acceptance criteria, drives the app and passes or fails the work; on by default at medium and high strictness. | "yes to all" |
+| R013 | 2026-12-13 | Measuring agents (merge rate, reverts, fix rounds, time to merge) comes in v1, after the first user's setup. | "yes to all" |
+| R014 | 2026-12-13 | AGENTS.md holds only what the code can't tell; a "when you do X, read Y" index lives there; critical steps are scripts or checks, not skills. | "yes to all" |
