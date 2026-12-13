@@ -505,16 +505,14 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
 
 
 def v0_defaults() -> dict[str, Any]:
-    """Detailed questions v0 renders only at their recommendation, with that recommendation."""
-    return {
-        "A4": [],
-        "C1": "session",
-        "C4": "plain",
-        "D1": "github-issues",
-        "D4": "worktrees",
-        "E1": "pack",
-        "E2": ["email"],
-        "E5": "later",
-        "E6": ["en"],
-        "E8": "github-issue",
-    }
+    """Detailed questions v0 renders only at their recommendation, with that recommendation (SQ6).
+    Read from core/interview.toml, so the two can't disagree."""
+    from rekha.interview import NO_VALUE, default_value, load_questions  # interview imports this module
+
+    out = {}
+    for q in load_questions():
+        if q.tier == "detailed" and q.core_if is None and q.id not in V0_SETTABLE:
+            value = default_value(q, {})
+            if value is not NO_VALUE:
+                out[q.id] = value
+    return out
