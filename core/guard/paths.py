@@ -200,7 +200,7 @@ def where(path: Path, root: Path) -> tuple[Path, str]:
 # --- git -----------------------------------------------------------------------------------------
 
 
-def _git(top: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def run_git(top: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
     try:
         return subprocess.run(
@@ -224,7 +224,7 @@ def main_ref(top: Path, branches: tuple[str, ...]) -> str | None:
     """The ref holding what's merged: origin/<branch> for the first protected branch that has one,
     else the local branch; None in a repo with neither (nothing is committed yet)."""
     for ref in [f"refs/remotes/origin/{b}" for b in branches] + [f"refs/heads/{b}" for b in branches]:
-        if _git(top, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}").returncode == 0:
+        if run_git(top, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}").returncode == 0:
             return ref
     return None
 
@@ -240,7 +240,7 @@ def on_main(top: Path, rel: str, branches: tuple[str, ...], refs: dict[Path, str
     ref = refs[top]
     if ref is None:
         return False
-    return _git(top, "cat-file", "-e", f"{ref}:{rel}").returncode == 0
+    return run_git(top, "cat-file", "-e", f"{ref}:{rel}").returncode == 0
 
 
 # --- what a call touches -----------------------------------------------------------------------------

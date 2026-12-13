@@ -28,10 +28,19 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
         sys.path.pop(0)
     sys.path.append(str(_HERE.parent))
 
-from guard import log  # noqa: E402
+from guard import log, paths, post_tool  # noqa: E402
 from guard.config import Config, ConfigError, load_config  # noqa: E402
 from guard.model import ALLOW, Decision, ToolCall  # noqa: E402
-from guard.rules import ask_gate, deny_read, dep_gate, git_guard, merge_guard, path_rules, test_integrity  # noqa: E402
+from guard.rules import (  # noqa: E402
+    ask_gate,
+    deny_read,
+    dep_gate,
+    git_guard,
+    merge_guard,
+    path_rules,
+    stop_check,
+    test_integrity,
+)
 
 EVENTS = ("pre-tool-use", "post-tool-use", "stop")
 MAX_INPUT = 2_000_000  # characters; a bigger tool call is refused, not parsed
@@ -159,7 +168,12 @@ def _stop(stdin_text: str, root: Path) -> tuple[Decision, str]:
     except BadInput:
         return ALLOW, "unknown"
     session = text_field(data, "session_id")
-    return ALLOW, session
+    try:
+        cfg = load_config(root)
+    except ConfigError:
+        note = "R-DONE: the guard couldn't read its settings, so the Stop hook checked nothing (run make health)."
+        return Decision("allow", None, note), session
+    return stop_check.run(data, cfg, root), session
 
 
 def _post_tool_use(stdin_text: str, root: Path) -> tuple[str, str]:
@@ -170,6 +184,13 @@ def _post_tool_use(stdin_text: str, root: Path) -> tuple[str, str]:
         return "unknown", "unknown"
     tool = text_field(data, "tool_name")
     session = text_field(data, "session_id")
+    tool_input = data.get("tool_input")
+    cwd = data.get("cwd")
+    if tool in paths.WRITE_TOOLS and isinstance(tool_input, dict):
+        raw = tool_input.get("file_path") or tool_input.get("notebook_path")
+        if isinstance(raw, str) and raw:
+            base = Path(cwd) if isinstance(cwd, str) and cwd else root
+            post_tool.format_file(paths.lexical(raw, base), root)
     return tool, session
 
 
