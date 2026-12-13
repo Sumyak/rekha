@@ -35,7 +35,7 @@
 | E4 | Jobs | Any work that runs later or on a schedule? | Yes · No | A job queue and a worker |
 | G1 | Depth | Do you want the detailed questions too (about 15 more, ~8 minutes)? | No, use the recommendations · Yes | Detailed block below |
 
-*(Proposed in section 09: when the product has a UI, F1 Look and F2 Device are asked here too; F3 defaults to WCAG AA.)*
+**When the product has a UI,** F1 Look and F2 Device are asked here too; F3 defaults to WCAG AA (R020).
 
 Then a playback of the core. The derived parts (ask-first list, unattended agents, production access, security, QA agent) are shown here for correction.
 

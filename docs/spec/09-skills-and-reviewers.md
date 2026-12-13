@@ -93,9 +93,8 @@ Navigation is fixed by the screen map (section 04: R-NAV, R-LINKS, R-ROLES). Thi
 | R-TOKENS (M, if UI) | Styles only from the tokens and shared components | ESLint bans arbitrary Tailwind values (`bg-[#…]`, `p-[13px]`), inline styles, and raw HTML controls where a shared component exists |
 | R-STATES (M, if UI) | Every screen handles loading, empty and error | `nav.ts` entries declare their states; a test renders each with MSW |
 
-**Interview change:** when the product has a UI, F1 (Look) and F2 (Device) move into the core questions. They are the only way Rekha learns the owner's taste. F3 defaults to WCAG AA.
+**Interview change (R020):** when the product has a UI, F1 (Look) and F2 (Device) move into the core questions. They are the only way Rekha learns the owner's taste. F3 defaults to WCAG AA.
 
-## Open for the owner
+## Decided
 
-1. The UI additions above: the design skill and design reviewer, three UI checks, and F1 and F2 in the core when there's a UI. *(Recommended: yes.)*
-2. Adapting Superpowers' TDD and debugging skills (credited) instead of installing the whole plugin. *(Recommended: adapt; the full plugin's workflow competes with `task`.)*
+- The UI additions (R020) and adapting Superpowers' TDD and debugging skills (R021).
