@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -102,3 +103,13 @@ def load_tool(rel: str):
     finally:
         sys.path.remove(str(path.parent))
     return module
+
+
+def compose_down(repo: Path) -> None:
+    """Stop and remove a rendered sample's database container and volume (its own Compose project)."""
+    env = dict(
+        line.split("=", 1)
+        for line in run(repo, sys.executable, "tools/worktree_env.py").stdout.splitlines()
+        if "=" in line
+    )
+    run(repo, "docker", "compose", "down", "-v", env=env)

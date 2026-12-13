@@ -1,0 +1,28 @@
+"""The API: one NinjaAPI, and every feature's router added here by name.
+
+Routers are added as import paths (strings), so adding a feature changes one line of this file,
+and a module's `api.py` stays the only thing other modules import.
+"""
+
+from django.conf import settings
+from ninja import NinjaAPI, Schema
+
+api = NinjaAPI(
+    title="API",
+    version="1",
+    docs_url="/docs" if settings.API_DOCS else None,
+    openapi_url="/openapi.json" if settings.API_DOCS else None,
+)
+
+
+class Health(Schema):
+    status: str
+
+
+@api.get("/health", response=Health, auth=None, tags=["health"], summary="Is the app up?")
+def health(request) -> dict[str, str]:
+    return {"status": "ok"}
+
+
+# routers:begin (`make new-feature` adds one line here)
+# routers:end
