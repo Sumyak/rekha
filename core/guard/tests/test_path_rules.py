@@ -1,0 +1,378 @@
+"""File and command rules (plan 04 T4): R-SECRETS deny-read, R-GEN, R-MIGR, R-TESTS, R-ASK, R-DEPS."""
+
+from __future__ import annotations
+
+import json
+import os
+import tomllib
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from guard import hook, paths
+from guard.tests.helpers import DEFAULT_CONFIG, HIGH_RULES, config_data, git, init_repo, payload, write_config
+
+TABLES = Path(__file__).parent / "tables"
+PATH_CASES = tomllib.loads((TABLES / "paths.toml").read_text())["case"]
+DEP_CASES = tomllib.loads((TABLES / "deps.toml").read_text())["case"]
+TEST_CASES = tomllib.loads((TABLES / "tests.toml").read_text())["case"]
+LEVELS = ("low", "medium", "high")
+LOW_RULES = [r for r in HIGH_RULES if r != "R-ASK"]
+
+TEST_FILE = """import pytest
+
+
+def test_total():
+    assert total() == 3
+
+
+@pytest.mark.skip(reason='needs the queue')
+def test_queue():
+    assert 1
+"""
+TS_TEST = """describe('orders', () => {
+  it('adds up', () => {
+    expect(1).toBe(1)
+  })
+  test('renders', () => {})
+})
+"""
+COMMITTED = {
+    "README.md": "readme\n",
+    ".gitignore": ".env\n",
+    ".env.example": "TOKEN=\n",
+    "docs/environment.md": "# Environment\n",
+    "backend/config/env.py": "SETTINGS = {}\n",
+    "backend/config/settings/production.py": "DEBUG = False\n",
+    "backend/modules/orders/migrations/0001_initial.py": "a = 1\n",
+    "backend/modules/orders/tests/test_orders.py": TEST_FILE,
+    "backend/modules/orders/test_service.py": "class TestService:\n    pass\n",
+    "backend/modules/orders/service.py": "def total():\n    return 3\n",
+    "frontend/src/shared/api/client.ts": "export const a = 1\n",
+    "frontend/src/orders/page.ts": "export const a = 1\n",
+    "frontend/src/orders/orders.test.ts": TS_TEST,
+    "frontend/src/orders/orders.test.tsx": TS_TEST,
+    "frontend/package.json": "{}\n",
+    "pyproject.toml": "[project]\nname = 'shop'\n",
+    "uv.lock": "version = 1\n",
+}
+
+
+def level_config(level: str, **changes: Any) -> dict[str, Any]:
+    dep = dict(DEFAULT_CONFIG["dep"])
+    if level == "low":
+        dep["gate"] = "warn"
+        ask = {"new_migrations": False, "production_settings": False, "commands": [], "never": []}
+        return config_data(level="low", rules=LOW_RULES, ask=ask, dep=dep, **changes)
+    if level == "medium":
+        dep["gate"] = "block"
+        ask = {"new_migrations": True, "production_settings": False, "commands": [], "never": []}
+        return config_data(level="medium", ask=ask, dep=dep, **changes)
+    return config_data(**changes)
+
+
+def build_repo(root: Path, config: dict[str, Any]) -> Path:
+    """The sample repo: everything in COMMITTED on main (and origin/main), then branch task-1 with an
+    uncommitted migration, a .env and a link to it."""
+    init_repo(root, commit=False)
+    for rel, text in COMMITTED.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "first")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(root, "switch", "-q", "-c", "task-1")
+    (root / "backend/modules/orders/migrations/0002_draft.py").write_text("b = 2\n")
+    (root / ".env").write_text("TOKEN=made-up\n")
+    (root / "link-to-env").symlink_to(".env")
+    return write_config(root, config)
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A home folder of the test's own, so nothing reads the real one."""
+    folder = tmp_path / "home"
+    (folder / ".ssh").mkdir(parents=True)
+    (folder / ".aws").mkdir()
+    monkeypatch.setenv("HOME", str(folder))
+    return folder
+
+
+@pytest.fixture(scope="module")
+def repo_at(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Path]:
+    made: dict[str, Path] = {}
+
+    def make(level: str) -> Path:
+        if level not in made:
+            made[level] = build_repo(tmp_path_factory.mktemp(level) / "repo", level_config(level))
+        return made[level]
+
+    return make
+
+
+def call(root: Path, tool: str, capsys: pytest.CaptureFixture[str], cwd: Path | None = None, /, **tool_input: Any):
+    code = hook.main("pre-tool-use", payload(tool, cwd=cwd or root, **tool_input), root)
+    out = capsys.readouterr()
+    return code, out.out, out.err
+
+
+def answer(code: int, out: str) -> str:
+    if code == 2:
+        return "block"
+    if out:
+        assert json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "ask"
+        return "ask"
+    return "allow"
+
+
+def _id(case: dict[str, Any]) -> str:
+    what = case.get("command") or f"{case.get('tool')} {json.dumps(case.get('input'))}"
+    return f"{case.get('level', 'high')}:{case['expect']}:{str(what).replace(chr(10), ' ')[:70]}"
+
+
+@pytest.mark.parametrize("case", PATH_CASES, ids=[_id(c) for c in PATH_CASES])
+def test_paths_table(case, repo_at, capsys):
+    root = repo_at(case.get("level", "high"))
+    tool = case.get("tool", "Bash")
+    tool_input = case.get("input", {"command": case.get("command")})
+    code, out, err = call(root, tool, capsys, **tool_input)
+    assert answer(code, out) == case["expect"], err or out
+    if case["expect"] == "block":
+        assert err.startswith(f"{case['rule']} broken in "), err
+        assert "Fix:" in err
+    if case["expect"] == "ask":
+        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        assert reason.startswith(f"{case['rule']}:"), reason
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["./.env", "../repo/.env", ".ENV", "link-to-env", ".env.example", "~/.ssh/id_ed25519", "~/.aws/credentials"],
+)
+def test_env_file_spellings(target, repo_at, capsys):
+    root = repo_at("low")
+    for tool, tool_input in (
+        ("Read", {"file_path": target}),
+        ("Grep", {"pattern": "TOKEN", "path": target}),
+        ("Bash", {"command": f"cat {target}"}),
+    ):
+        code, _, err = call(root, tool, capsys, **tool_input)
+        assert code == 2, f"{tool} {target}"
+        assert err.startswith("R-SECRETS broken in "), err
+        assert "TOKEN=made-up" not in err  # the guard names the file, never its text
+
+
+def test_a_symlink_named_like_anything_to_a_secrets_file_is_refused(repo_at, home, capsys):
+    root = repo_at("low")
+    (home / ".ssh" / "id_ed25519").write_text("made-up\n")
+    link = home / "notes.txt"
+    link.symlink_to(home / ".ssh" / "id_ed25519")
+    assert call(root, "Read", capsys, file_path=str(link))[0] == 2
+
+
+def test_ordinary_files_named_like_env_are_fine(repo_at, capsys):
+    root = repo_at("high")
+    for target in ("docs/environment.md", "backend/config/env.py"):
+        assert call(root, "Read", capsys, file_path=target)[0] == 0
+        assert call(root, "Bash", capsys, command=f"cat {target}")[0] == 0
+        assert call(root, "Edit", capsys, file_path=target, old_string="a", new_string="b")[0] == 0
+
+
+def test_generated_client_edit_is_blocked_with_the_fix(repo_at, capsys):
+    root = repo_at("low")
+    code, _, err = call(
+        root, "Edit", capsys, file_path=str(root / "frontend/src/shared/api/client.ts"), old_string="a", new_string="b"
+    )
+    assert code == 2
+    assert err.startswith("R-GEN broken in frontend/src/shared/api/client.ts: ")
+    assert "Fix: change the backend schema and run make api." in err
+
+
+def test_committed_migration_is_blocked_and_a_new_one_asks_at_medium(repo_at, capsys):
+    root = repo_at("medium")
+    committed = "backend/modules/orders/migrations/0001_initial.py"
+    code, _, err = call(root, "Edit", capsys, file_path=committed, old_string="a", new_string="b")
+    assert code == 2 and err.startswith(f"R-MIGR broken in {committed}: ")
+    assert "make new-migration" in err
+    code, out, _ = call(root, "Write", capsys, file_path="backend/modules/orders/migrations/0003_new.py", content="x")
+    assert answer(code, out) == "ask"
+    code, out, _ = call(
+        root,
+        "Edit",
+        capsys,
+        file_path="backend/modules/orders/migrations/0002_draft.py",
+        old_string="b",
+        new_string="c",
+    )
+    assert answer(code, out) == "allow"  # not on origin/main yet, and not new
+
+
+def test_immutable_files_are_read_from_origin_main_then_local_main(tmp_path, capsys):
+    root = build_repo(tmp_path / "repo", level_config("low"))
+    draft = "backend/modules/orders/migrations/0002_draft.py"
+    git(root, "add", draft)
+    git(root, "commit", "-q", "-m", "draft")
+    assert call(root, "Edit", capsys, file_path=draft, old_string="b", new_string="c")[0] == 0  # only on task-1
+    git(root, "update-ref", "-d", "refs/remotes/origin/main")
+    git(root, "branch", "-f", "main", "task-1")
+    assert call(root, "Edit", capsys, file_path=draft, old_string="b", new_string="c")[0] == 2  # local main has it
+
+
+def test_rules_follow_the_worktree_a_file_is_in(tmp_path, capsys):
+    root = build_repo(tmp_path / "repo", level_config("low"))
+    wt = tmp_path / "wt"
+    git(root, "worktree", "add", "-q", "-b", "task-2", str(wt), "main")
+    for rel, rule in (
+        ("frontend/src/shared/api/client.ts", "R-GEN"),
+        ("backend/modules/orders/migrations/0001_initial.py", "R-MIGR"),
+    ):
+        code, _, err = call(root, "Edit", capsys, wt, file_path=str(wt / rel), old_string="a", new_string="b")
+        assert code == 2 and err.startswith(f"{rule} broken in {rel}: "), err
+    assert call(root, "Bash", capsys, wt, command="rm backend/modules/orders/tests/test_orders.py")[0] == 2
+
+
+@pytest.mark.parametrize("case", TEST_CASES, ids=[f"{c['expect']}:{c['file']}:{c['new'][:40]}" for c in TEST_CASES])
+def test_new_skip_marker_is_blocked_and_an_existing_one_untouched_is_fine(case, repo_at, capsys):
+    root = repo_at("low")
+    if case.get("write"):
+        code, _, err = call(root, "Write", capsys, file_path=case["file"], content=case["new"])
+    else:
+        code, _, err = call(
+            root, "Edit", capsys, file_path=case["file"], old_string=case["old"], new_string=case["new"]
+        )
+    assert answer(code, "") == case["expect"], err
+    if case["expect"] == "block":
+        assert err.startswith(f"R-TESTS broken in {case['file']}: "), err
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "rm backend/modules/orders/tests/test_orders.py",
+        "rm -f ./backend/modules/orders/test_service.py",
+        "git rm -q backend/modules/orders/tests/test_orders.py",
+        "rm -rf backend/modules/orders/tests",
+        "rm -r frontend/src/orders",
+        "mv frontend/src/orders/orders.test.ts /tmp/",
+        "unlink frontend/src/orders/orders.test.tsx",
+        "cd backend/modules/orders && rm tests/*.py",
+    ],
+)
+def test_deleting_a_test_file_is_blocked(command, repo_at, capsys):
+    root = repo_at("low")
+    code, _, err = call(root, "Bash", capsys, command=command)
+    assert code == 2 and err.startswith("R-TESTS broken in "), err
+    assert (root / "backend/modules/orders/tests/test_orders.py").exists()  # nothing was run
+
+
+def test_deleting_other_files_is_fine(repo_at, capsys):
+    root = repo_at("low")
+    assert call(root, "Bash", capsys, command="rm -f backend/modules/orders/service.pyc /tmp/scratch.txt")[0] == 0
+
+
+def test_ask_items_by_level(repo_at, capsys):
+    asks: dict[str, set[str]] = {}
+    calls = {
+        "new migration": ("Write", {"file_path": "backend/modules/orders/migrations/0003_new.py", "content": "x"}),
+        "production settings": (
+            "Edit",
+            {"file_path": "backend/config/settings/production.py", "old_string": "a", "new_string": "b"},
+        ),
+        "make add-dep": ("Bash", {"command": "make add-dep NAME=httpx"}),
+    }
+    for level in LEVELS:
+        root = repo_at(level)
+        asks[level] = set()
+        for name, (tool, tool_input) in calls.items():
+            code, out, err = call(root, tool, capsys, **tool_input)
+            assert code == 0, err
+            if answer(code, out) == "ask":
+                asks[level].add(name)
+    assert asks == {
+        "low": set(),
+        "medium": {"new migration"},
+        "high": {"new migration", "production settings", "make add-dep"},
+    }
+
+
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("case", DEP_CASES, ids=[f"{c['expect']}:{c['command'][:60]}" for c in DEP_CASES])
+def test_dep_table(case, level, repo_at, capsys):
+    root = repo_at(level)
+    code, _, err = call(root, "Bash", capsys, command=case["command"])
+    if case["expect"] == "block":
+        assert code == 2, f"allowed at {level}: {case['command']!r}"
+        assert err.startswith("R-DEPS broken in "), err
+        assert "make add-dep" in err
+    else:
+        assert code == 0, err
+
+
+def test_never_params_reach_the_guard(tmp_path, capsys):
+    nevers = {
+        "generated": {"never": [{"rule": "R-NEVER-1", "globs": ["docs/api/**"]}]},
+        "immutable": {"never": [{"rule": "R-NEVER-2", "globs": ["docs/decisions/*.md"]}]},
+        "ask": {
+            "new_migrations": True,
+            "production_settings": True,
+            "commands": ["make add-dep"],
+            "never": [{"rule": "R-NEVER-3", "paths": ["docs/legal/**"], "commands": ["make send-mail"]}],
+        },
+    }
+    root = tmp_path / "repo"
+    (root / "docs/decisions").mkdir(parents=True)
+    (root / "docs/decisions/0001-start.md").write_text("start\n")
+    build_repo(root, config_data(**nevers))
+    code, _, err = call(root, "Write", capsys, file_path="docs/api/schema.json", content="{}")
+    assert code == 2 and err.startswith("R-NEVER-1 broken in docs/api/schema.json: ")
+    code, _, err = call(root, "Edit", capsys, file_path="docs/decisions/0001-start.md", old_string="s", new_string="t")
+    assert code == 2 and err.startswith("R-NEVER-2 broken in docs/decisions/0001-start.md: ")
+    code, out, _ = call(root, "Write", capsys, file_path="docs/decisions/0002-next.md", content="x")
+    assert answer(code, out) == "allow"  # not on origin/main yet
+    code, out, _ = call(root, "Edit", capsys, file_path="docs/legal/terms.md", old_string="a", new_string="b")
+    assert answer(code, out) == "ask"
+    assert json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"].startswith("R-NEVER-3:")
+    code, out, _ = call(root, "Bash", capsys, command="make send-mail TO=team")
+    assert answer(code, out) == "ask"
+
+
+# --- paths.py ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("rel", "globs", "expected"),
+    [
+        ("a/b/.env", [".env*"], True),
+        ("a/b/.env.local", [".env*"], True),
+        ("a/b/environment.md", [".env*"], False),
+        ("a/.venv/bin/python", [".env*"], False),
+        ("frontend/src/shared/api", ["frontend/src/shared/api/**"], True),
+        ("frontend/src/shared/api/x/y.ts", ["frontend/src/shared/api/**"], True),
+        ("frontend/src/shared/apix.ts", ["frontend/src/shared/api/**"], False),
+        ("backend/modules/orders/migrations/0001_initial.py", ["backend/modules/*/migrations/[0-9]*.py"], True),
+        ("backend/modules/orders/migrations/__init__.py", ["backend/modules/*/migrations/[0-9]*.py"], False),
+        ("backend/modules/orders/tests/deep/test_x.py", ["backend/**/tests/**/*.py"], True),
+        ("backend/test_top.py", ["backend/**/test_*.py"], True),
+        ("frontend/src/a.test.ts", ["frontend/src/**/*.test.ts"], True),
+    ],
+)
+def test_matches(rel, globs, expected, tmp_path):
+    assert paths.matches(tmp_path / rel, globs, tmp_path, ignore_case=False) is expected
+
+
+def test_matches_home_globs_and_case(tmp_path, home):
+    assert paths.matches(home / ".ssh" / "id_ed25519", ["~/.ssh/**"], tmp_path, ignore_case=False)
+    assert paths.matches(home / ".ssh", ["~/.ssh/**"], tmp_path, ignore_case=False)
+    assert not paths.matches(home / "ssh-notes.txt", ["~/.ssh/**"], tmp_path, ignore_case=False)
+    assert paths.matches(tmp_path / ".ENV", [".env*"], tmp_path, ignore_case=True)
+    assert not paths.matches(tmp_path / ".ENV", [".env*"], tmp_path, ignore_case=False)
+
+
+def test_resolve_expands_home_and_follows_links(tmp_path, home):
+    (tmp_path / "real.txt").write_text("x")
+    (tmp_path / "link.txt").symlink_to(tmp_path / "real.txt")
+    assert paths.resolve("~/x", tmp_path) == Path(os.path.realpath(home)) / "x"
+    assert paths.resolve("link.txt", tmp_path) == Path(os.path.realpath(tmp_path / "real.txt"))
+    assert paths.resolve("a/../b", tmp_path) == Path(os.path.realpath(tmp_path)) / "b"

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, replace
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from guard import paths
 from guard.config import Config
 from guard.ghargs import parse_api, parse_gh
 from guard.gitargs import GitCall, parse_git
@@ -297,7 +298,7 @@ class _Checker:
             return
         if name != "git":
             return
-        folder = _folder(base, cmd)
+        folder = paths.folder_of(base, cmd)
         try:
             call = parse_git(cmd.argv, folder or base)
         except Unparseable as e:
@@ -749,16 +750,6 @@ class _Checker:
             raise _Block("changing a branch through the GitHub API", FIX_PUSH)
         if re.search(r"(^|/)contents(/|$)", api.endpoint):
             raise _Block("writing a file to a branch through the GitHub API", FIX_BRANCH)
-
-
-def _folder(base: Path, cmd: Command) -> Path | None:
-    """The folder a command runs in after the `cd`s before it; None when one is known only at run time."""
-    folder = base
-    for target in cmd.cd:
-        if target is None:
-            return None
-        folder = folder / Path(target).expanduser()
-    return folder
 
 
 def check(call: ToolCall, cfg: Config) -> Decision | None:

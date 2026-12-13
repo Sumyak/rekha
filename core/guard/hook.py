@@ -31,7 +31,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
 from guard import log  # noqa: E402
 from guard.config import Config, ConfigError, load_config  # noqa: E402
 from guard.model import ALLOW, Decision, ToolCall  # noqa: E402
-from guard.rules import git_guard, merge_guard  # noqa: E402
+from guard.rules import ask_gate, deny_read, dep_gate, git_guard, merge_guard, path_rules, test_integrity  # noqa: E402
 
 EVENTS = ("pre-tool-use", "post-tool-use", "stop")
 MAX_INPUT = 2_000_000  # characters; a bigger tool call is refused, not parsed
@@ -41,7 +41,15 @@ Rule = Callable[[ToolCall, Config], Decision | None]
 
 # The PreToolUse rules, in order. Each returns a Decision or None (nothing to say), and checks itself
 # whether its rule is in force. The first block wins, then the first ask; otherwise the call is allowed.
-RULES: list[Rule] = [git_guard.check, merge_guard.check]
+RULES: list[Rule] = [
+    deny_read.check,
+    git_guard.check,
+    merge_guard.check,
+    path_rules.check,
+    test_integrity.check,
+    dep_gate.check,
+    ask_gate.check,
+]
 
 
 class BadInput(Exception):

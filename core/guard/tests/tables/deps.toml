@@ -1,0 +1,220 @@
+# R-DEPS (plan 04 T4): raw installs are blocked at every level and point to make add-dep; locked installs
+# with no package name are fine. Each row is a Bash command run at the repo root (test_path_rules.py).
+#   expect  allow | block (always R-DEPS)
+schema_version = 1
+
+[[case]]
+command = "uv add requests"
+expect = "block"
+
+[[case]]
+command = "uv add --dev pytest-xdist"
+expect = "block"
+
+[[case]]
+command = "uv --directory backend add requests"
+expect = "block"
+
+[[case]]
+command = "uv remove requests"
+expect = "block"
+
+[[case]]
+command = "uv pip install requests"
+expect = "block"
+
+[[case]]
+command = "uv lock --upgrade"
+expect = "block"
+
+[[case]]
+command = "uv sync --upgrade-package django"
+expect = "block"
+
+[[case]]
+command = "uv run --with requests python script.py"
+expect = "block"
+
+[[case]]
+command = "uv tool install ruff"
+expect = "block"
+
+[[case]]
+command = "uvx cowsay"
+expect = "block"
+
+[[case]]
+command = "pip install requests"
+expect = "block"
+
+[[case]]
+command = "pip3 install -U requests"
+expect = "block"
+
+[[case]]
+command = "python -m pip install requests"
+expect = "block"
+
+[[case]]
+command = "python3.13 -m pip install -r requirements.txt"
+expect = "block"
+
+[[case]]
+command = "pipx run black ."
+expect = "block"
+
+[[case]]
+command = "poetry add requests"
+expect = "block"
+
+[[case]]
+command = "pnpm add zod"
+expect = "block"
+
+[[case]]
+command = "pnpm -C frontend add -D zod"
+expect = "block"
+
+[[case]]
+command = "pnpm --filter web add zod"
+expect = "block"
+
+[[case]]
+command = "pnpm install zod"
+expect = "block"
+
+[[case]]
+command = "pnpm i zod"
+expect = "block"
+
+[[case]]
+command = "pnpm remove zod"
+expect = "block"
+
+[[case]]
+command = "pnpm update"
+expect = "block"
+
+[[case]]
+command = "pnpm dlx create-vite app"
+expect = "block"
+
+[[case]]
+command = "npm install zod"
+expect = "block"
+
+[[case]]
+command = "npm i -D zod"
+expect = "block"
+
+[[case]]
+command = "npm install -g zod"
+expect = "block"
+
+[[case]]
+command = "npm exec zod"
+expect = "block"
+
+[[case]]
+command = "npx vitest run"
+expect = "block"
+
+[[case]]
+command = "yarn add zod"
+expect = "block"
+
+[[case]]
+command = "bun add zod"
+expect = "block"
+
+[[case]]
+command = "bunx cowsay"
+expect = "block"
+
+[[case]]
+command = "cd frontend && pnpm add zod"
+expect = "block"
+
+[[case]]
+command = "bash -c 'npm i zod'"
+expect = "block"
+
+[[case]]
+command = "cat requirements.txt | xargs pip install"
+expect = "block"
+
+[[case]]
+command = "uv run pip install requests"
+expect = "block"
+
+[[case]]
+command = "cat <<EOF | sh\npnpm add zod\nEOF"
+expect = "block"
+
+[[case]]
+command = "pnpm $CMD zod"
+expect = "block"
+
+[[case]]
+command = "uv sync --locked"
+expect = "allow"
+
+[[case]]
+command = "uv sync --frozen"
+expect = "allow"
+
+[[case]]
+command = "uv sync"
+expect = "allow"
+
+[[case]]
+command = "uv run pytest -q"
+expect = "allow"
+
+[[case]]
+command = "uv run python manage.py migrate"
+expect = "allow"
+
+[[case]]
+command = "uv lock --check"
+expect = "allow"
+
+[[case]]
+command = "uv tree && uv pip list && pip show requests && pip freeze"
+expect = "allow"
+
+[[case]]
+command = "pnpm install --frozen-lockfile"
+expect = "allow"
+
+[[case]]
+command = "pnpm -C frontend install --frozen-lockfile"
+expect = "allow"
+
+[[case]]
+command = "pnpm install"
+expect = "allow"
+
+[[case]]
+command = "npm ci"
+expect = "allow"
+
+[[case]]
+command = "pnpm exec tsc --noEmit && pnpm run build && pnpm test"
+expect = "allow"
+
+[[case]]
+command = "npm run lint"
+expect = "allow"
+
+[[case]]
+command = "yarn install --immutable"
+expect = "allow"
+
+[[case]]
+command = "make add-dep NAME=httpx"
+expect = "allow"
+
+[[case]]
+command = "echo 'pip install requests'"
+expect = "allow"
