@@ -10,3 +10,18 @@ when = "flags.has_ui"
 source = "github.com/anthropics/skills"
 commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
 license = "Apache-2.0"
+
+# Skills adapted by Rekha; the team's own after init.
+[[file]]
+src = "templates/.claude/skills/tdd/SKILL.md.j2"
+dest = ".claude/skills/tdd/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/debugging/SKILL.md.j2"
+dest = ".claude/skills/debugging/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
