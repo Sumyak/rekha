@@ -221,7 +221,7 @@ def _plan_files(layer: Layer, data: dict[str, Any], ctx: dict[str, Any]) -> list
         name = entry.get("as", "item")
         if not isinstance(name, str) or not NAME_RE.fullmatch(name) or name in CONTEXT_KEYS:
             raise RenderError(f"{where}: `as` must be a new name, not {name!r}. Fix: pick another name.")
-        is_template = entry["src"].endswith(".j2")
+        is_template = kind != "vendored" and entry["src"].endswith(".j2")  # vendored files are never rendered
         for item in items:
             scope = ctx | {name: item} if "for_each" in entry else ctx
             dest = _check_dest(_render_string(entry["dest"], scope, where), where)

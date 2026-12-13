@@ -300,6 +300,19 @@ def test_vendored_tree_is_copied_with_source_commit_license(tmp_path):
         render(profile_file(tmp_path), out, rekha_root=FIXTURES)
 
 
+def test_a_single_vendored_file_is_never_rendered_either(tmp_path):
+    """An outside file is copied as it is, whatever its name: its text is not Rekha's template."""
+    root = copy_root(tmp_path)
+    append(
+        root / "adapters/claude/files.toml",
+        '\n[[file]]\nsrc = "vendor/look/notes.md.j2"\ndest = ".claude/skills/notes.md.j2"\nkind = "vendored"\n'
+        'source = "example.org/look-skill"\ncommit = "0123abc"\nlicense = "Apache-2.0"\n',
+    )
+    out = render_to(tmp_path / "out", root=root)
+    assert (out / ".claude/skills/notes.md.j2").read_text() == "Kept as is: {{ not rendered }}\n"
+    assert Manifest.load(out).get(".claude/skills/notes.md.j2").kind == "vendored"  # type: ignore[union-attr]
+
+
 def test_manifest_lists_every_written_file_and_nothing_else(tmp_path):
     out = render_to(tmp_path / "out")
     files = set(tree(out)) - {".rekha/manifest.json"}
