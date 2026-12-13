@@ -15,7 +15,9 @@ core/                 stack- and agent-neutral
   - `boundary`, `banned-api`, `generated-path`, `immutable-path`, `immutable-record`;
   - `scoped-data`, `secret-scan`, `deny-read`, `git-guard`, `merge-guard`;
   - `test-integrity`, `stop-check`, `guard-owners`, `pii-guard`, `ai-gate`;
-  - `ask-gate`, `log-shape`, `nav-map`.
+  - `ask-gate`, `log-shape`, `nav-map`;
+  - `dep-gate`, `dep-cooldown`, `dep-lock`, `dep-audit`, `sast` (section 05);
+  - `role-split`, `pr-shape` (sections 07, 08).
 - **Decisions, the manifest (owned vs seeded), health scoring, the task flow, the report style.**
 - **Guard logic** (`tools/guard/`), plain scripts that read a tool call and decide.
 

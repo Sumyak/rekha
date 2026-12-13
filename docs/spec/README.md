@@ -11,7 +11,7 @@ Written one section at a time; each is reviewed by the owner before the next. St
 | 05 | [Enforcement](05-enforcement.md) | Each rule and its check, time budgets, the verify ladder, hook safety | 👀 |
 | 06 | [Extension](06-extension.md) | Core, stack packs, agent adapters, monorepos, bigger teams | 👀 |
 | 07 | [Agent roles and containment](07-roles-and-containment.md) | Who holds which keys and tools; the "lethal trifecta" split; sandboxes; budgets; asking the owner | 👀 |
-| 08 | The task flow | The fixed steps from task to merged and switched-on; decisions; evidence; impact list | — |
+| 08 | [The task flow](08-task-flow.md) | The fixed steps from task to merged and switched-on; decisions; evidence; impact list | 👀 |
 | 09 | Skills and review agents | What ships, what is installed from elsewhere, licenses, the QA agent | — |
 | 10 | Health and cleanup | Scheduled health, the watchdog, cleanup ledger, measurement (v1) | — |
 | 11 | Testing Rekha | Sample-profile renders, plugin evals, the first-user acceptance run | — |
