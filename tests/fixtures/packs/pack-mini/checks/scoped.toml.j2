@@ -1,0 +1,5 @@
+schema_version = 1
+{% for i in instances %}
+[[instance]]
+rule = {{ i.rule.id | toml_str }}
+{% endfor %}

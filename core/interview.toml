@@ -1,0 +1,339 @@
+# The interview as data (sections 03 and 13). The `init` skill asks; `rekha interview` decides
+# what comes next, saves each answer at once, and fills what was defaulted.
+#
+#   header        at most 12 characters (the question tool's limit)
+#   options       2-4 labels, recommended first; `values` are what the profile stores for each
+#                 ("*" = the owner names it: answer with the value itself, e.g. a list)
+#   recommend     the recommended option's label; `why` is one line on why it matters
+#   recommend_if  [{ when = { <id> = <value> }, recommend = <label>, why = ... }], first match wins
+#   open          no options: the owner describes it (B3 and H1 come with Rekha's proposals)
+#   default       an open question's value when it isn't asked (detailed questions only)
+#   multi         several options may be picked; the stored value is a list
+#   depends_on    asked only after these are answered
+#   tier          core (always asked) | detailed (defaulted in v0, asked in v1 if G1 = yes)
+#   core_if       a detailed question that is core when this pack flag is true
+#   only_if       the question exists only when this pack flag is true (section 06)
+#   derives       what the answer changes (rules, files), for the playback and Rekha's tests
+schema_version = 1
+
+# --- core ---------------------------------------------------------------------------------------
+
+[[question]]
+id = "A1"
+header = "Product"
+text = "In two or three sentences: what are you building, and for whom?"
+open = true
+tier = "core"
+depends_on = []
+derives = { files = ["docs/product.md", "AGENTS.md"] }
+
+[[question]]
+id = "A2"
+header = "Users"
+text = "Who uses it? List the kinds of users."
+open = true
+tier = "core"
+depends_on = []
+derives = { files = [".rekha/roles.toml"], note = "Roles; a demo login per role in the seed data" }
+
+[[question]]
+id = "A3"
+header = "First flow"
+text = "Which one flow must work first? Walk me through it."
+open = true
+tier = "core"
+depends_on = []
+derives = { note = "The first module and its spec page; the first browser test, as a placeholder" }
+
+[[question]]
+id = "S1"
+header = "Stage"
+text = "What stage is it at?"
+options = ["Pilot with real users", "Prototype", "Production at scale"]
+values = ["pilot", "prototype", "production"]
+recommend = "Pilot with real users"
+why = "At pilot, built means on: no new switches or \"off by default\" without you."
+tier = "core"
+depends_on = []
+derives = { rules = ["R-STAGE"] }
+
+[[question]]
+id = "B1"
+header = "Risk"
+text = "What does a mistake cost?"
+options = ["High: health, safety, legal, money moved", "Medium: money, lost data or trust", "Low: it annoys someone"]
+values = ["high", "medium", "low"]
+recommend = "High: health, safety, legal, money moved"
+why = "Sets the strictness level: how many checks and reviews stand between a change and your users."
+tier = "core"
+depends_on = []
+derives = { note = "The strictness level and everything derived from it" }
+
+[[question]]
+id = "B2"
+header = "Data"
+text = "What sensitive data will it hold?"
+options = ["Personal details", "Health or children's data", "Payments", "None"]
+values = ["personal", "health-children", "payments", []]
+multi = true
+recommend = "Personal details"
+why = "Keeps personal data out of logs, fixtures and prompts, and production data out of tests."
+tier = "core"
+depends_on = []
+derives = { rules = ["R-PII"] }
+
+[[question]]
+id = "B3"
+header = "Never"
+text = "What must never happen? Rekha proposes 3-5 from your answers; edit, remove or add."
+open = true
+tier = "core"
+depends_on = ["A1", "B1", "B2"]
+derives = { note = "Each becomes a rule with a check and a planted-violation test" }
+
+[[question]]
+id = "B4"
+header = "AI"
+text = "Will the product itself call AI models?"
+options = ["Yes", "No"]
+values = [true, false]
+recommend = "Yes"
+why = "If yes, one module is the only caller of AI providers, and a prompt goes live only after evals."
+tier = "core"
+depends_on = []
+derives = { rules = ["R-AI"], flags = ["has_ai"] }
+
+[[question]]
+id = "C2"
+header = "Merge"
+text = "Who merges PRs?"
+options = ["A person", "An agent, after checks and reviews", "An agent for low risk, a person for the rest"]
+values = ["person", "agent", "agent-low-risk"]
+recommend = "A person"
+why = "A person merging is the safe default: agents never merge their own work."
+recommend_if = [
+  { when = { B1 = "high" }, recommend = "A person", why = "At High strictness Rekha recommends keeping a person: agents never merge." },
+]
+tier = "core"
+depends_on = []
+derives = { rules = ["R-MERGE"], note = "Branch protection settings; review requirements" }
+
+[[question]]
+id = "E3"
+header = "Orgs"
+text = "Do many organisations share one app, each seeing only its own data?"
+options = ["No", "Yes"]
+values = [false, true]
+recommend = "No"
+why = "If yes, every query is scoped to one organisation, enforced, with a leak test."
+tier = "core"
+only_if = "has_db"
+depends_on = []
+derives = { rules = ["R-TENANT"] }
+
+[[question]]
+id = "E4"
+header = "Jobs"
+text = "Any work that runs later or on a schedule?"
+options = ["Yes", "No"]
+values = [true, false]
+recommend = "Yes"
+why = "If yes, the repo gets a job queue and a worker."
+tier = "core"
+depends_on = []
+derives = { flags = ["has_jobs"] }
+
+[[question]]
+id = "H1"
+header = "Critical"
+text = "Which modules hold your critical rules? Rekha proposes them from your never answers."
+open = true
+tier = "core"
+depends_on = ["B3"]
+derives = { rules = ["R-PURE"], note = "Stricter checks there: rules only in logic.py, a table test for every rule, the safety reviewer on every change" }
+
+# --- core when there's a UI (R020) ------------------------------------------------------------
+
+[[question]]
+id = "F1"
+header = "Look"
+text = "Name 1-3 products whose look you like, and why."
+open = true
+tier = "detailed"
+core_if = "has_ui"
+only_if = "has_ui"
+depends_on = []
+derives = { files = ["docs/design.md"] }
+
+[[question]]
+id = "F2"
+header = "Device"
+text = "Main device?"
+options = ["Both", "Phone first", "Desktop first"]
+values = ["both", "phone", "desktop"]
+recommend = "Both"
+why = "Sets which screen width is designed first; screenshots are always taken at both."
+tier = "detailed"
+core_if = "has_ui"
+only_if = "has_ui"
+depends_on = []
+derives = { note = "Screenshot widths for evidence" }
+
+# --- detailed: defaulted in v0 ------------------------------------------------------------------
+
+[[question]]
+id = "A4"
+header = "Words"
+text = "Any words that mean something special in your field?"
+open = true
+default = []
+tier = "detailed"
+depends_on = []
+derives = { files = ["docs/glossary.md"] }
+
+[[question]]
+id = "B5"
+header = "Records"
+text = "Anything that, once written, must never change or be deleted?"
+options = ["No", "Yes: name them"]
+values = [[], "*"]
+recommend = "No"
+why = "Named records become append-only tables, guarded by database triggers with tests."
+tier = "detailed"
+only_if = "has_db"
+depends_on = []
+derives = { rules = ["R-APPEND"] }
+
+[[question]]
+id = "C1"
+header = "Decider"
+text = "Who decides product behaviour, and where should agents ask?"
+options = ["You, in the session", "You, on the GitHub issue", "Someone else"]
+values = ["session", "issue", "someone-else"]
+recommend = "You, in the session"
+why = "Agents ask the person who decides, where they'll see it."
+tier = "detailed"
+depends_on = []
+derives = { files = ["AGENTS.md"] }
+
+[[question]]
+id = "C4"
+header = "Reports"
+text = "How should agents report to you?"
+options = ["Plain words, no code", "Technical"]
+values = ["plain", "technical"]
+recommend = "Plain words, no code"
+why = "Sets the style of the report skill."
+tier = "detailed"
+depends_on = []
+derives = { note = "Report skill style" }
+
+[[question]]
+id = "D1"
+header = "Tasks"
+text = "Where does work come from?"
+options = ["GitHub issues", "Linear", "ClickUp", "Chat only"]
+values = ["github-issues", "linear", "clickup", "chat"]
+recommend = "GitHub issues"
+why = "Tells agents where to find work and report on it."
+tier = "detailed"
+depends_on = []
+derives = { files = ["AGENTS.md"] }
+
+[[question]]
+id = "D4"
+header = "Workspace"
+text = "Where do agents work?"
+options = ["This machine, one worktree per task", "Cloud sessions", "Both"]
+values = ["worktrees", "cloud", "both"]
+recommend = "This machine, one worktree per task"
+why = "Each worktree gets its own database and port."
+tier = "detailed"
+depends_on = []
+derives = { note = "Worktree script; cloud setup notes" }
+
+[[question]]
+id = "E1"
+header = "Stack"
+text = "Confirm the stack?"
+options = ["The stack pack as written", "Change something"]
+values = ["pack", "change"]
+recommend = "The stack pack as written"
+why = "The pack's tools are chosen to work together and are checked by Rekha's own tests."
+tier = "detailed"
+depends_on = []
+derives = { note = "The pack" }
+
+[[question]]
+id = "E2"
+header = "Sign-in"
+text = "How do people sign in?"
+options = ["Email and password", "Google", "Phone OTP"]
+values = ["email", "google", "phone-otp"]
+multi = true
+recommend = "Email and password"
+why = "Sets up sign-in on the backend; the frontend only shows the buttons."
+tier = "detailed"
+depends_on = []
+derives = { note = "Sign-in setup" }
+
+[[question]]
+id = "E5"
+header = "Hosting"
+text = "Where will it be hosted?"
+options = ["Decide later", "Railway", "Render", "Fly"]
+values = ["later", "railway", "render", "fly"]
+recommend = "Decide later"
+why = "No deploy pipeline is written for a host not chosen yet."
+tier = "detailed"
+depends_on = []
+derives = { files = ["docs/deploy.md"] }
+
+[[question]]
+id = "E6"
+header = "Languages"
+text = "Which languages will the UI show?"
+options = ["English only", "More"]
+values = [["en"], "*"]
+recommend = "English only"
+why = "More languages add a translation setup to every screen."
+tier = "detailed"
+depends_on = []
+derives = { note = "Translation setup" }
+
+[[question]]
+id = "E7"
+header = "Chat bot"
+text = "Will a bot read your team chat, issues or tasks and act on them?"
+options = ["No", "Yes"]
+values = [false, true]
+recommend = "No"
+why = "If yes, the chat-bot role is written: no keys, checked append-only outputs."
+tier = "detailed"
+depends_on = []
+derives = { files = [".rekha/roles.toml"] }
+
+[[question]]
+id = "E8"
+header = "Alerts"
+text = "Where should the watchdog and nightly failures alert you?"
+options = ["A GitHub issue", "Email", "Team chat"]
+values = ["github-issue", "email", "team-chat"]
+recommend = "A GitHub issue"
+why = "Failures land where you already look."
+tier = "detailed"
+depends_on = []
+derives = { note = "The watchdog's alert route" }
+
+[[question]]
+id = "F3"
+header = "Access"
+text = "Accessibility level?"
+options = ["WCAG AA", "Basic"]
+values = ["aa", "basic"]
+recommend = "WCAG AA"
+why = "Browser tests check every screen against these accessibility rules."
+tier = "detailed"
+only_if = "has_ui"
+depends_on = []
+derives = { rules = ["R-A11Y"] }

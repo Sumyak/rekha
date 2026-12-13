@@ -1,0 +1,40 @@
+[project]
+name = "rekha"
+version = "0.1.0"
+description = "Interviews a product owner, then writes an agent-native repo setup."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.13"
+dependencies = ["jinja2", "jsonschema"]
+
+[dependency-groups]
+dev = ["pytest", "ruff", "pyright"]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "rekha"
+module-root = "core"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["tests/fixtures", "core/templates"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.pyright]
+include = ["core/rekha", "core/templates", "tests"]
+exclude = ["tests/fixtures"]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+
+[tool.ruff.lint.isort]
+known-first-party = ["rekha", "tests"]

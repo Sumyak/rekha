@@ -1,0 +1,149 @@
+# Rule capabilities: stack-neutral ids every rule maps to (section 06). Each pack says how it
+# checks each one (packs/<stack>/pack.toml [capabilities.<id>]).
+#   never_menu  a "never" from the interview may use it (section 05, "From a never to a check")
+#   params      the parameters a "never" gives it
+#   moments     when its check runs (section 05's timeline, 1-9), for a "never" that uses it
+#   pending     what a rule using it waits for, when its params name a target not written at
+#               init (SQ7); {placeholders} are its params, plus {rule}
+schema_version = 1
+
+[capability.boundary]
+never_menu = true
+kind = "Never import across a line"
+params = ["from", "to"]
+moments = [4, 6]
+
+[capability.banned-api]
+never_menu = true
+kind = "Never call or use X outside Y"
+params = ["pattern", "allowed"]
+moments = [4, 6]
+
+[capability.generated-path]
+never_menu = true
+kind = "Never edit certain files (generated)"
+params = ["glob"]
+moments = [1, 6]
+
+[capability.immutable-path]
+never_menu = true
+kind = "Never edit certain files"
+params = ["glob"]
+moments = [1, 6]
+
+[capability.immutable-record]
+never_menu = true
+kind = "Never change or delete a record"
+params = ["table"]
+moments = [8]
+pending = "the model {table} isn't written yet"
+
+[capability.scoped-data]
+never_menu = true
+kind = "Never show one organisation's data to another"
+params = ["models"]
+moments = [6, 8]
+pending = "the models {models} aren't written yet"
+
+[capability.secret-scan]
+never_menu = false
+moments = [4, 6]
+
+[capability.deny-read]
+never_menu = false
+moments = [1]
+
+[capability.git-guard]
+never_menu = false
+moments = [1, 6]
+
+[capability.merge-guard]
+never_menu = false
+moments = [1, 6]
+
+[capability.test-integrity]
+never_menu = false
+moments = [1, 3, 6, 9]
+
+[capability.stop-check]
+never_menu = false
+moments = [3]
+
+[capability.guard-owners]
+never_menu = false
+moments = [6]
+
+[capability.pii-guard]
+never_menu = true
+kind = "Never log or send personal data"
+params = ["patterns", "places"]
+moments = [6]
+
+[capability.ai-gate]
+never_menu = false
+moments = [4, 6]
+
+[capability.ask-gate]
+never_menu = true
+kind = "Never do X without the owner"
+params = ["commands", "paths"]
+moments = [1, 9]
+
+[capability.log-shape]
+never_menu = false
+moments = [6]
+
+[capability.nav-map]
+never_menu = false
+moments = [6]
+
+[capability.dep-gate]
+never_menu = false
+moments = [1, 6]
+
+[capability.dep-cooldown]
+never_menu = false
+moments = [4, 6]
+
+[capability.dep-lock]
+never_menu = false
+moments = [4, 6]
+
+[capability.dep-audit]
+never_menu = false
+moments = [6, 7]
+
+[capability.sast]
+never_menu = false
+moments = [4, 6, 9]
+
+[capability.role-split]
+never_menu = false
+moments = [6]
+
+[capability.pr-shape]
+never_menu = false
+moments = [6]
+
+[capability.doc-fresh]
+never_menu = false
+moments = [6, 7]
+
+[capability.rule-test]
+never_menu = true
+kind = "A behaviour rule"
+params = ["module"]
+moments = [6]
+pending = "the table test for {rule} in module {module} isn't written yet"
+
+[capability.a11y]
+never_menu = false
+moments = [6]
+
+[capability.design-tokens]
+never_menu = false
+moments = [4, 6]
+
+[capability.ui-states]
+never_menu = false
+moments = [6]

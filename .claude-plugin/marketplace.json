@@ -1,0 +1,12 @@
+{
+  "name": "rekha",
+  "owner": { "name": "Rekha contributors" },
+  "plugins": [
+    {
+      "name": "rekha",
+      "source": "./",
+      "description": "Interviews you, then sets up your repo so coding agents can build in it safely.",
+      "version": "0.1.0"
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+"""Stack packs: `packs/<name>/pack.toml` says what a stack provides (sections 06 and 13)."""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+PACK_FLAGS = ("has_ui", "has_db", "has_api_contract")
+PACK_KEYS = {
+    "schema_version",
+    "name",
+    "detect",
+    "requires",
+    "flags",
+    "commands",
+    "capabilities",
+    "versions",
+    "install",
+}
+CAPABILITY_KEYS = {"template", "planted", "dest", "planted_dest", "check"}
+
+
+class PackError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class PackCapability:
+    """How a pack checks one capability. An empty table means the check needs no per-capability
+    file (for example, the core's guard covers it)."""
+
+    id: str
+    template: str | None = None
+    planted: str | None = None
+    dest: str | None = None
+    planted_dest: str | None = None
+    check: str | None = None
+
+
+@dataclass(frozen=True)
+class Pack:
+    name: str
+    root: Path
+    detect: list[str]
+    requires: list[str]
+    flags: dict[str, bool]
+    commands: dict[str, str]
+    capabilities: dict[str, PackCapability]
+    versions: dict[str, str]
+    install: dict[str, str] = field(default_factory=dict)
+
+
+def read_toml(path: Path, what: str) -> dict[str, Any]:
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as e:
+        raise PackError(f"{path} isn't valid TOML ({e}). Fix: correct the {what} file.") from None
+
+
+def _str_list(data: dict[str, Any], key: str, where: Path) -> list[str]:
+    value = data.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise PackError(f'{where}: `{key}` must be a list of text. Fix: write it like {key} = ["a", "b"].')
+    return list(value)
+
+
+def _str_table(data: dict[str, Any], key: str, where: Path) -> dict[str, str]:
+    value = data.get(key, {})
+    if not isinstance(value, dict) or not all(isinstance(v, str) for v in value.values()):
+        raise PackError(f'{where}: [{key}] must map names to text. Fix: write each line as name = "value".')
+    return dict(value)
+
+
+def load_pack(rekha_root: Path, name: str) -> Pack:
+    """Read and check `<rekha_root>/packs/<name>/pack.toml`."""
+    from rekha.rules import load_capabilities  # rules imports this module
+
+    root = Path(rekha_root) / "packs" / name
+    path = root / "pack.toml"
+    if not path.is_file():
+        raise PackError(f"There's no pack `{name}` in {root.parent}. Fix: use a pack that exists there.")
+    data = read_toml(path, "pack")
+    version = data.get("schema_version")
+    if version != 1:
+        raise PackError(
+            f"{path}: schema_version {version!r} isn't one this Rekha reads (1); it may need a newer Rekha. "
+            "Fix: update the Rekha plugin."
+        )
+    if data.get("name") != name:
+        raise PackError(f"{path}: name is {data.get('name')!r} but the folder is `{name}`. Fix: make them match.")
+    unknown = sorted(set(data) - PACK_KEYS)
+    if unknown:
+        raise PackError(f"{path}: unknown key {', '.join(unknown)}. Fix: remove it, or add it to the core first.")
+
+    flags = data.get("flags", {})
+    if not isinstance(flags, dict):
+        raise PackError(f"{path}: flags must be a table. Fix: write flags = {{ has_ui = true, ... }}.")
+    bad_flags = sorted(k for k in flags if k not in PACK_FLAGS)
+    if bad_flags:
+        raise PackError(
+            f"{path}: unknown flag {', '.join(bad_flags)} (has_jobs and has_ai come from the answers E4 and B4). "
+            f"Fix: use only {', '.join(PACK_FLAGS)}."
+        )
+    if not all(isinstance(v, bool) for v in flags.values()):
+        raise PackError(f"{path}: every flag must be true or false. Fix: write has_ui = true.")
+
+    known = load_capabilities()
+    raw_caps = data.get("capabilities", {})
+    if not isinstance(raw_caps, dict):
+        raise PackError(f"{path}: [capabilities] must be tables. Fix: write [capabilities.<id>].")
+    capabilities: dict[str, PackCapability] = {}
+    for cap_id, table in raw_caps.items():
+        if cap_id not in known:
+            raise PackError(
+                f"{path}: capability `{cap_id}` isn't one of the core's ({len(known)} in core/capabilities.toml). "
+                "Fix: use a core capability id."
+            )
+        if not isinstance(table, dict):
+            raise PackError(f"{path}: [capabilities.{cap_id}] must be a table. Fix: write it as a table.")
+        extra = sorted(set(table) - CAPABILITY_KEYS)
+        if extra:
+            raise PackError(
+                f"{path}: [capabilities.{cap_id}] has unknown key {', '.join(extra)}. "
+                f"Fix: use only {', '.join(sorted(CAPABILITY_KEYS))}."
+            )
+        if not all(isinstance(v, str) for v in table.values()):
+            raise PackError(f"{path}: [capabilities.{cap_id}] values must be text. Fix: quote them.")
+        for key in ("template", "planted"):
+            src = table.get(key)
+            if src is not None and not (root / src).is_file():
+                raise PackError(
+                    f"{path}: [capabilities.{cap_id}] {key} {src} doesn't exist in the pack. Fix: add the file."
+                )
+        capabilities[cap_id] = PackCapability(id=cap_id, **table)
+
+    return Pack(
+        name=name,
+        root=root,
+        detect=_str_list(data, "detect", path),
+        requires=_str_list(data, "requires", path),
+        flags={k: bool(flags.get(k, False)) for k in PACK_FLAGS},
+        commands=_str_table(data, "commands", path),
+        capabilities=capabilities,
+        versions=_str_table(data, "versions", path),
+        install=_str_table(data, "install", path),
+    )

@@ -1,0 +1,274 @@
+# The default rules: section 05's table, in its order. R-NEVER-n rules come from the profile.
+#   level      L = every level, M = medium and up, H = high only
+#   when       an expression over answers, flags and strictness; the rule applies only if true
+#   because    the interview answers the rule follows (shown as its "Why")
+#   checks     each check's capability; `params` are literal, `params_expr` are expressions
+#              (namespace: answers, flags, strictness, derived); `for_each` makes one check per item
+#   moments    section 05's timeline (1-9)
+schema_version = 1
+
+[[rule]]
+id = "R-SECRETS"
+text = "Never read `.env` files or print secrets"
+level = "L"
+checks = [{ capability = "deny-read" }, { capability = "secret-scan" }]
+moments = [1, 4, 6]
+
+[[rule]]
+id = "R-GIT"
+text = "No force-push, no `--no-verify`, no commits to main"
+level = "L"
+checks = [{ capability = "git-guard" }]
+moments = [1, 6]
+
+[[rule]]
+id = "R-MERGE"
+text = "Agents never merge"
+level = "L"
+when = "answers.C2 == 'person'"
+because = ["C2"]
+checks = [{ capability = "merge-guard" }]
+moments = [1, 6]
+
+[[rule]]
+id = "R-TESTS"
+text = "Never skip or delete a test to get green"
+level = "L"
+checks = [{ capability = "test-integrity" }]
+moments = [1, 3, 6, 9]
+
+[[rule]]
+id = "R-GEN"
+text = "Never edit generated files"
+level = "L"
+checks = [{ capability = "generated-path" }]
+moments = [1, 6]
+
+[[rule]]
+id = "R-MIGR"
+text = "Never edit a committed migration"
+level = "L"
+when = "flags.has_db"
+checks = [{ capability = "immutable-path" }]
+moments = [1, 6]
+
+[[rule]]
+id = "R-DONE"
+text = "Never finish with failing checks"
+level = "L"
+checks = [{ capability = "stop-check" }]
+moments = [3]
+
+[[rule]]
+id = "R-GUARDS"
+text = "Guard files change only with a decision"
+level = "M"
+checks = [{ capability = "guard-owners" }]
+moments = [6]
+
+[[rule]]
+id = "R-LAYERS"
+text = "Modules import only lower modules' public API"
+level = "M"
+checks = [{ capability = "boundary" }]
+moments = [4, 6]
+
+[[rule]]
+id = "R-CLOCK"
+text = "Read time only through `core`, or as a passed-in argument in pure logic"
+level = "M"
+checks = [{ capability = "banned-api" }]
+moments = [4, 6]
+
+[[rule]]
+id = "R-ENV"
+text = "Read environment variables only in the config file"
+level = "M"
+checks = [{ capability = "banned-api" }]
+moments = [4, 6]
+
+[[rule]]
+id = "R-LOGS"
+text = "Logged errors carry the traceback"
+level = "M"
+checks = [{ capability = "log-shape" }]
+moments = [6]
+
+[[rule]]
+id = "R-PII"
+text = "No personal data in logs, fixtures or prompts"
+level = "L"
+when = "answers.B2 | length > 0"
+because = ["B2"]
+checks = [{ capability = "pii-guard", params = { places = ["logs", "fixtures", "prompts"] }, params_expr = { data = "answers.B2" } }]
+moments = [6]
+
+[[rule]]
+id = "R-AI"
+text = "Only the AI module calls providers; a prompt goes live only after a passing eval run at live settings (model, temperature, tools), several runs per case; failing safety cases block; image and audio jobs need a recorded manual eval with an evidence folder"
+level = "L"
+when = "answers.B4"
+because = ["B4"]
+checks = [{ capability = "boundary" }, { capability = "ai-gate" }]
+moments = [4, 6]
+
+[[rule]]
+id = "R-TENANT"
+text = "Every query is scoped to one organisation"
+level = "L"
+when = "flags.has_db and (answers.E3 | default(false))"
+because = ["E3"]
+checks = [{ capability = "scoped-data" }]
+moments = [6, 8]
+
+[[rule]]
+id = "R-APPEND"
+text = "Named records are never changed or deleted"
+level = "L"
+when = "flags.has_db and (answers.B5 | default([]) | length > 0)"
+because = ["B5"]
+checks = [{ capability = "immutable-record", for_each = "answers.B5", params_expr = { table = "item" } }]
+moments = [8]
+
+[[rule]]
+id = "R-STAGE"
+text = "No new feature switches or \"off by default\" without the owner"
+level = "L"
+when = "answers.S1 == 'pilot'"
+because = ["S1"]
+checks = [{ capability = "banned-api" }]
+moments = [6, 9]
+
+[[rule]]
+id = "R-ASK"
+text = "Ask-first items wait for the owner"
+level = "M"
+checks = [{ capability = "ask-gate" }]
+moments = [1, 9]
+
+[[rule]]
+id = "R-NAV"
+text = "Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen"
+level = "L"
+when = "flags.has_ui"
+checks = [{ capability = "nav-map" }]
+moments = [6]
+
+[[rule]]
+id = "R-LINKS"
+text = "Links only through `links.ts` and typed routes; no raw paths"
+level = "L"
+when = "flags.has_ui"
+checks = [{ capability = "banned-api" }]
+moments = [4, 6]
+
+[[rule]]
+id = "R-ROLES"
+text = "Each role sees exactly its menus and tabs, and the server agrees"
+level = "L"
+when = "flags.has_ui"
+checks = [{ capability = "nav-map" }]
+moments = [6]
+
+[[rule]]
+id = "R-A11Y"
+text = "No serious accessibility failures"
+level = "L"
+when = "flags.has_ui"
+checks = [{ capability = "a11y", params_expr = { level = "answers.F3 | default('aa')" } }]
+moments = [6]
+
+[[rule]]
+id = "R-TOKENS"
+text = "Styles only from the design tokens and shared components"
+level = "M"
+when = "flags.has_ui"
+checks = [{ capability = "design-tokens" }]
+moments = [4, 6]
+
+[[rule]]
+id = "R-STATES"
+text = "Every screen handles loading, empty and error"
+level = "M"
+when = "flags.has_ui"
+checks = [{ capability = "ui-states" }]
+moments = [6]
+
+[[rule]]
+id = "R-PURE"
+text = "Critical rules live only in `logic.py`, which is pure"
+level = "L"
+when = "answers.H1 | length > 0"
+because = ["H1"]
+checks = [{ capability = "banned-api", params_expr = { modules = "answers.H1" } }]
+moments = [4, 6]
+
+[[rule]]
+id = "R-RULES"
+text = "Every behaviour rule in `docs/rules.md` has its table test"
+level = "L"
+checks = [{ capability = "rule-test" }]
+moments = [6]
+
+[[rule]]
+id = "R-DEPS"
+text = "Agents add only real, established packages"
+level = "L"
+checks = [{ capability = "dep-gate", params_expr = { gate = "derived.dep.gate" } }]
+moments = [1, 6]
+
+[[rule]]
+id = "R-COOLDOWN"
+text = "New releases wait before install"
+level = "L"
+checks = [{ capability = "dep-cooldown", params_expr = { days = "derived.dep.cooldown_days" } }]
+moments = [4, 6]
+
+[[rule]]
+id = "R-LOCK"
+text = "Installs are locked; package build code runs only when allowed"
+level = "L"
+checks = [{ capability = "dep-lock", params_expr = { source_builds = "derived.dep.source_builds" } }]
+moments = [4, 6]
+
+[[rule]]
+id = "R-CVE"
+text = "Known vulnerabilities are triaged, not ignored and not blindly bumped"
+level = "L"
+checks = [{ capability = "dep-audit", params_expr = { audit = "derived.dep.audit" } }]
+moments = [6, 7]
+
+[[rule]]
+id = "R-SAST"
+text = "Common AI-written flaws are caught"
+level = "L"
+checks = [{ capability = "sast", params_expr = { semgrep = "derived.dep.semgrep" } }]
+moments = [4, 6, 9]
+
+[[rule]]
+id = "R-ROLESPLIT"
+text = "No role holds untrusted text, production data or keys, and a way to act, all at once"
+level = "L"
+checks = [{ capability = "role-split" }]
+moments = [6]
+
+[[rule]]
+id = "R-PR"
+text = "PRs have every required section filled"
+level = "L"
+checks = [{ capability = "pr-shape" }]
+moments = [6]
+
+[[rule]]
+id = "R-TODO"
+text = "Every TODO has a task id or a date"
+level = "L"
+checks = [{ capability = "banned-api" }]
+moments = [4, 6]
+
+[[rule]]
+id = "R-MAP"
+text = "AGENTS.md stays short and true; docs stay fresh"
+level = "L"
+checks = [{ capability = "doc-fresh" }]
+moments = [6, 7]
