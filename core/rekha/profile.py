@@ -194,9 +194,7 @@ def read_json_object(path: Path, *, what: str) -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as e:
         detail = f"{e.msg}, line {e.lineno}" if isinstance(e, json.JSONDecodeError) else "not UTF-8 text"
-        raise ProfileError(
-            [Problem("", f"The {what} file {path} isn't valid JSON ({detail}).", redo)]
-        ) from None
+        raise ProfileError([Problem("", f"The {what} file {path} isn't valid JSON ({detail}).", redo)]) from None
     if not isinstance(data, dict):
         raise ProfileError([Problem("", f"The {what} file {path} must hold one JSON object.", redo)])
     return data
@@ -233,9 +231,7 @@ def validate_profile(data: dict[str, Any], *, draft: bool = False) -> list[Probl
 
 def _version_problem(version: Any) -> Problem:
     if isinstance(version, int) and not isinstance(version, bool) and version > SCHEMA_VERSION:
-        message = (
-            f"This profile needs a newer Rekha (schema_version {version}; this Rekha reads {SCHEMA_VERSION})."
-        )
+        message = f"This profile needs a newer Rekha (schema_version {version}; this Rekha reads {SCHEMA_VERSION})."
         fix = "Update the Rekha plugin, then run the command again."
     else:
         message = (
@@ -272,9 +268,7 @@ def _show(value: Any) -> str:
 
 
 def _schema_problems(data: dict[str, Any], draft: bool) -> list[Problem]:
-    errors = sorted(
-        _validator(draft).iter_errors(data), key=lambda e: (_path(e.absolute_path), str(e.message))
-    )
+    errors = sorted(_validator(draft).iter_errors(data), key=lambda e: (_path(e.absolute_path), str(e.message)))
     out: list[Problem] = []
     for error in errors:
         out.extend(_problems_from(error))
@@ -308,15 +302,11 @@ def _problems_from(error: ValidationError) -> Iterator[Problem]:
         known = set(schema.get("properties", {}))
         for name in instance:
             if name not in known:
-                yield Problem(
-                    _join(path, name), f"`{name}` isn't a field this Rekha reads.", f"Remove `{name}`."
-                )
+                yield Problem(_join(path, name), f"`{name}` isn't a field this Rekha reads.", f"Remove `{name}`.")
         return
     if kind == "enum":
         choices = ", ".join(_show(v) for v in expected)
-        yield Problem(
-            path, f"{_show(instance)} isn't one of the choices.", custom or f"Use one of: {choices}."
-        )
+        yield Problem(path, f"{_show(instance)} isn't one of the choices.", custom or f"Use one of: {choices}.")
         return
     if kind == "type":
         want = _TYPE_WORDS.get(str(expected), str(expected))
@@ -338,9 +328,7 @@ def _problems_from(error: ValidationError) -> Iterator[Problem]:
         "minimum": (f"{_show(instance)} is too small.", f"Use {expected} or more."),
         "const": (f"{_show(instance)} isn't allowed here.", f"Use {_show(expected)}."),
     }
-    message, fix = messages.get(
-        str(kind), (f"{error.message}.", "Correct it to match core/profile.schema.json.")
-    )
+    message, fix = messages.get(str(kind), (f"{error.message}.", "Correct it to match core/profile.schema.json."))
     yield Problem(path, message, custom or fix)
 
 
@@ -406,9 +394,7 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
                         )
                     )
                 elif name in known_modules:
-                    out.append(
-                        Problem(path, f"`{name}` is already in an earlier layer.", "List each module once.")
-                    )
+                    out.append(Problem(path, f"`{name}` is already in an earlier layer.", "List each module once."))
                 known_modules.add(name)
         first = modules.get("first")
         if isinstance(first, str) and first not in known_modules:
@@ -435,9 +421,7 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
             return
         module = ref.split(".", 1)[0]
         if module not in known_modules and module not in RESERVED_MODULES:
-            out.append(
-                Problem(path, f"`{ref}` names module `{module}`, which isn't in modules.layers.", in_map)
-            )
+            out.append(Problem(path, f"`{ref}` names module `{module}`, which isn't in modules.layers.", in_map))
 
     for i, ref in enumerate(_strs(answers.get("B5"))):
         check_model(ref, f"answers.B5[{i}]")
@@ -464,8 +448,7 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
             out.append(
                 Problem(
                     f"nevers[{i}].id",
-                    f"Expected {want}, found {never['id']}: "
-                    "ids count up from R-NEVER-1 with no gaps or repeats.",
+                    f"Expected {want}, found {never['id']}: ids count up from R-NEVER-1 with no gaps or repeats.",
                     f"Number this one {want}.",
                 )
             )

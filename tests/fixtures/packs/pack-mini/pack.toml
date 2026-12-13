@@ -1,0 +1,81 @@
+schema_version = 1
+name = "pack-mini"
+# A tiny pack for Rekha's own tests: every capability, a few files.
+detect = ["app.txt"]
+requires = ["uv", "node", "pnpm", "docker", "gh"]
+flags = { has_ui = true, has_db = true, has_api_contract = true }
+
+[commands]
+verify = "python tools/verify.py"
+
+[versions]
+python = "3.13"
+node = "24"
+shelf-tool = "1.2.3"
+
+[capabilities.boundary]
+
+[capabilities.banned-api]
+template = "checks/banned_api.toml.j2"
+planted = "planted/banned_api.py.j2"
+check = "a pattern search, generated from the profile"
+
+[capabilities.generated-path]
+template = "checks/paths.toml.j2"
+dest = "tools/checks/generated_paths.toml"
+planted = "planted/path.py.j2"
+planted_dest = "tests/planted/{{ rule.slug }}_path.py"
+
+[capabilities.immutable-path]
+
+[capabilities.immutable-record]
+
+[capabilities.scoped-data]
+
+[capabilities.secret-scan]
+
+[capabilities.deny-read]
+
+[capabilities.git-guard]
+
+[capabilities.merge-guard]
+
+[capabilities.test-integrity]
+
+[capabilities.stop-check]
+
+[capabilities.guard-owners]
+
+[capabilities.pii-guard]
+
+[capabilities.ai-gate]
+
+[capabilities.ask-gate]
+
+[capabilities.log-shape]
+
+[capabilities.nav-map]
+
+[capabilities.dep-gate]
+
+[capabilities.dep-cooldown]
+
+[capabilities.dep-lock]
+
+[capabilities.dep-audit]
+
+[capabilities.sast]
+
+[capabilities.role-split]
+
+[capabilities.pr-shape]
+
+[capabilities.doc-fresh]
+
+[capabilities.rule-test]
+
+[capabilities.a11y]
+
+[capabilities.design-tokens]
+
+[capabilities.ui-states]

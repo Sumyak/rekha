@@ -1,0 +1,7 @@
+schema_version = 1
+{% for i in instances %}
+[[instance]]
+rule = {{ i.rule.id | toml_str }}
+pattern = {{ i.params.pattern | default("") | toml_str }}
+message = {{ i.rule.text | toml_str }}
+{% endfor %}
