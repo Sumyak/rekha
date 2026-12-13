@@ -15,7 +15,8 @@ from guard.shell import Unparseable, inline_code, may_run, mentions, split_comma
 RULE = "R-MERGE"
 FIX = "leave it to the owner: open the pull request, and a person merges it once the checks pass"
 _MUTATIONS = re.compile(
-    r"mergePullRequest|enablePullRequestAutoMerge|addPullRequestReview|submitPullRequestReview|mergeBranch"
+    r"mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|addPullRequestReview"
+    r"|submitPullRequestReview|mergeBranch"
     r"|BranchProtectionRule|RepositoryRuleset",
     re.IGNORECASE,
 )

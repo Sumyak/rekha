@@ -187,3 +187,66 @@ def test_a_branch_check_stays_inside_the_budget(repo_on, capsys):
     code, _ = run_hook(root, "git switch -c task-2 && git commit -m x && git push -u origin HEAD", cwd, capsys)
     assert code == 0
     assert time.monotonic() - started < 1.0  # PreToolUse budget (section 05)
+
+
+# --- 04-review -------------------------------------------------------------------------------------
+
+
+def _with_origin(tmp_path: Path) -> Path:
+    """A repo on task-1 with a real remote that has main."""
+    root = write_config(init_repo(tmp_path / "repo"))
+    git(tmp_path, "init", "-q", "--bare", "origin.git")
+    git(root, "remote", "add", "origin", str(tmp_path / "origin.git"))
+    git(root, "push", "-q", "origin", "main:main")
+    git(root, "switch", "-q", "-c", "task-1")
+    return root
+
+
+def test_plain_push_follows_push_default_from_the_repo(tmp_path, capsys):
+    root = _with_origin(tmp_path)
+    assert run_hook(root, "git push", root, capsys)[0] == 0
+    git(root, "config", "push.default", "matching")
+    code, err = run_hook(root, "git push", root, capsys)
+    assert code == 2 and "every matching branch" in err
+    assert run_hook(root, "git push origin task-1", root, capsys)[0] == 0  # named: nothing to guess
+    git(root, "config", "push.default", "upstream")
+    assert run_hook(root, "git push", root, capsys)[0] == 0  # no upstream: git itself refuses
+    git(root, "branch", "-q", "-u", "origin/main")
+    code, err = run_hook(root, "git push", root, capsys)
+    assert code == 2 and "protected branch main" in err
+
+
+def test_plain_push_after_the_upstream_changed_in_the_same_call(tmp_path, capsys):
+    root = _with_origin(tmp_path)
+    git(root, "config", "push.default", "upstream")
+    code, err = run_hook(root, "git branch -u origin/main && git push", root, capsys)
+    assert code == 2 and "where" in err
+    code, err = run_hook(root, "git switch -c task-2 origin/main && git push", root, capsys)
+    assert code == 2 and "where" in err
+    assert run_hook(root, "git switch -c task-2 && git push -u origin task-2", root, capsys)[0] == 0
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("Edit", {"file_path": ".git/config", "old_string": "[core]", "new_string": "[core]\n\thooksPath = /x"}),
+        ("Write", {"file_path": ".git/hooks/pre-commit", "content": "#!/bin/sh\nexit 0\n"}),
+        ("Write", {"file_path": ".git/refs/heads/main", "content": "0" * 40}),
+        ("MultiEdit", {"file_path": ".GIT/config", "edits": []}),
+    ],
+)
+def test_gits_own_files_are_not_written_by_file_tools(tool, tool_input, repo_on, capsys):
+    root, cwd = repo_on("task-1", False)
+    code = hook.main("pre-tool-use", payload(tool, cwd=cwd, **tool_input), root)
+    err = capsys.readouterr().err
+    assert code == 2 and err.startswith("R-GIT broken in ") and "only through git" in err
+    assert hook.main("pre-tool-use", payload("Read", cwd=cwd, file_path=".git/config"), root) == 0
+    assert hook.main("pre-tool-use", payload("Write", cwd=cwd, file_path=".gitignore", content="x"), root) == 0
+
+
+def test_a_link_into_gits_folder_is_gits_folder(tmp_path, capsys):
+    root = write_config(init_repo(tmp_path / "repo"))
+    git(root, "switch", "-q", "-c", "task-1")
+    (root / "hooks-link").symlink_to(".git/hooks")
+    code = hook.main("pre-tool-use", payload("Write", cwd=root, file_path="hooks-link/pre-push", content="x"), root)
+    assert code == 2 and "R-GIT" in capsys.readouterr().err

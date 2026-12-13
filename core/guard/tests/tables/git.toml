@@ -661,3 +661,431 @@ expect = "block"
 command = "gh api repos/acme/shop/pulls/12/reviews -f event=COMMENT -f body=looks-fine"
 branch = "task-1"
 expect = "allow"
+
+# --- 04-review: bypasses found by the adversarial review ---------------------------------------------
+
+[[case]]
+# git reads `heads/main` as refs/heads/main on the remote
+command = "git push origin HEAD:heads/main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push origin task-1:heads/main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# an alias from the environment can't be read
+command = "A='push --force' git --config-env=alias.p=A p"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0='push --force' git p"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "GIT_CONFIG_GLOBAL=/tmp/other.gitconfig git p"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# git reads its settings (aliases, hooksPath) from HOME
+command = "HOME=/tmp/other-home git p"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "HOME=/tmp/other-home git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "XDG_CONFIG_HOME=/tmp/other git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# settings that change where a plain `git push` lands
+command = "git -c push.default=upstream push"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c branch.task-1.merge=refs/heads/main push"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git config push.default upstream"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git config branch.task-1.merge refs/heads/main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# more ways to run a command
+command = "trap 'git push -f' EXIT"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "echo Z2l0IHB1c2ggLWY= | base64 -d | sh"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "eval \"$(echo Z2l0IHB1c2ggLWY= | base64 -d)\""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "printf 'git push -f' | xargs -I{} sh -c {}"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "source <(echo git push -f)"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "env -a foo git push -f"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "arch -arm64 git push -f"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gtimeout 5 git push -f"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "busybox sh -c 'git push -f'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "awk 'BEGIN{system(\"git push -f\")}'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "python3 <<< \"import os; os.system('git push -f')\""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "expect -c 'spawn git push -f'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git subtree push --prefix=docs origin main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh repo sync acme/shop -b main --source acme/fork --force"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# a branch switch the guard can't name
+command = "git checkout @{-1} && git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git switch @{-1} && git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git checkout --track origin/main && git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# a worktree made in the same call: its branch can't be read yet
+command = "git worktree add ../wt-new main && git -C ../wt-new commit --allow-empty -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git worktree add ../wt-new main && cd ../wt-new && git commit --allow-empty -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# the session's GitHub identity is never changed (section 07)
+command = "env -u GH_TOKEN -u GH_CONFIG_DIR gh api user"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "env -i git push origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "unset GH_TOKEN; gh pr create --fill"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "export GH_TOKEN=abc; gh pr create --fill"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "GH_TOKEN=abc make test"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "GH_CONFIG_DIR=/tmp/gh gh pr view 12"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "GIT_SSH_COMMAND=ssh git push git@github.com:acme/shop.git task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c credential.helper= push origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c core.sshCommand=ssh push origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git config credential.helper store"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh auth token"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh auth switch --user someone"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh auth status --show-token"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh auth login"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git credential fill"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "curl -H \"Authorization: Bearer $(gh auth token)\" https://api.github.com/user"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "env -u REKHA_AGENT_LOGIN python tools/guard/wrappers/protect.py --apply"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# git's own files change only through git
+command = "printf '[core]\\n\\thooksPath = /dev/null\\n' >> .git/config"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "rm -f .git/hooks/pre-push"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "chmod -x .git/hooks/pre-commit"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "echo 0000000000000000000000000000000000000000 > .git/refs/heads/main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "cp /dev/null .GIT/hooks/pre-commit"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# a variable exported after it is set
+command = "SKIP=ruff; export SKIP; git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "set -a; SKIP=ruff; git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# the address, however it is spelled
+command = "gh api -X PUT repos/acme/shop/pulls/12/%6Derge"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh api -X PUT repos/acme/shop/pulls/12//merge"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh api graphql -f query='mutation { enqueuePullRequest(input:{pullRequestId:\"x\"}) { clientMutationId } }'"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+# still fine
+command = "gh auth status"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git config --get push.default"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "awk '/git push/ {print}' README.md"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "python3 --version && node --version"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "HOME=/tmp/other-home ls"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "env -i PATH=/usr/bin make test"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "gh repo sync"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git worktree add ../wt-new -b task-9 && ls ../wt-new"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "SKIP=ruff; echo $SKIP"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "cat .gitignore && ls .github"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+# what a shell is started with, the git inside it runs with
+command = "GIT_CONFIG_GLOBAL=/tmp/other.gitconfig sh -c 'git commit -m x'"
+branch = "task-1"
+expect = "block"
+
+[[case]]
+command = "HUSKY=0 bash -c 'git commit -m x'"
+branch = "task-1"
+expect = "block"
+
+[[case]]
+command = "LC_ALL=C sh -c 'git status'"
+branch = "task-1"
+expect = "allow"

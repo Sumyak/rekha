@@ -136,5 +136,8 @@ def parse_api(gh: GhCall) -> ApiCall:
 
 
 def _normal(endpoint: str) -> str:
+    """The address as GitHub routes it: no host or query, %-escapes decoded, `//` folded, lower case."""
     e = re.sub(r"^https?://[^/]+(?:/api/v3)?", "", endpoint.strip(), flags=re.IGNORECASE)
-    return e.split("?", 1)[0].strip("/").lower()
+    e = e.split("?", 1)[0]
+    e = re.sub(r"%([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), e)
+    return re.sub(r"/{2,}", "/", e).strip("/").lower()

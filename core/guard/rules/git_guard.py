@@ -3,10 +3,15 @@ or history change on a protected branch. It reads only git's own arguments; the 
 folder each git command runs in (`cd`, `git -C`, worktrees), read with git itself. Whatever it can't
 read where it matters is blocked, never guessed.
 
+It also keeps the session's GitHub identity as `make agent` set it (section 07): no command changes
+the token or config variables git and gh read, prints or switches the gh login, or asks git for a
+stored credential. And git's own files (.git/config, .git/hooks, refs) change only through git.
+
 Known limits (the pre-push hook and server-side branch protection are the other half): scripts run
-from a file, `source`, and programs the shell reader doesn't know aren't looked into; `git push`
-with no refspec is checked against the branch and its push target, not `remote.*.push` settings
-already in the repo."""
+from a file, a file passed to `source`, and programs the shell reader doesn't know aren't looked
+into; text built at run time from pieces (`X=gi; ${X}t push`) isn't followed; `git push` with no
+refspec is checked against the branch, its push target and `push.default`, not `remote.*.push`
+settings already in the repo."""
 
 from __future__ import annotations
 
@@ -24,6 +29,7 @@ from guard import paths
 from guard.config import Config
 from guard.ghargs import parse_api, parse_gh
 from guard.gitargs import GitCall, parse_git
+from guard.message import broken
 from guard.model import Decision, ToolCall
 from guard.rules.common import UNREADABLE_FIX, NoCommand, bash_text, block, no_command
 from guard.shell import Command, Unparseable, inline_code, may_run, mentions, program, split_commands
@@ -40,6 +46,13 @@ FIX_RUNTIME = "write the git command out in full, with plain-text arguments"
 FIX_SWITCH = "switch branch in its own call (git switch <branch>), then run this one"
 FIX_FOLDER = "cd into the folder in its own call, or use git -C <path> with a plain path"
 FIX_GUARD = "tell the owner the guard couldn't read git (run make health); don't work around it"
+FIX_IDENTITY = (
+    "leave the session's GitHub identity as make agent set it; if a command needs another login, "
+    "ask the owner to run it"
+)
+FIX_NAMED = "name the branch: git push -u origin <task-id>"
+FIX_GIT_FILES = "change git's settings and hooks with git itself (git config ..., pre-commit install), in its own call"
+FIX_OWN_CALL = "run it in its own call, after the worktree exists"
 
 # git's own commands. A name not here may be an alias, which is read from the repo's settings.
 _KNOWN = frozenset(
@@ -61,6 +74,25 @@ _HOOKED = frozenset({"commit", "push", "merge", "rebase", "am", "cherry-pick", "
 # Variables hook managers read to skip hooks (pre-commit, husky, lefthook).
 _SKIP_VARS = frozenset({"SKIP", "HUSKY", "HUSKY_SKIP_HOOKS", "LEFTHOOK", "LEFTHOOK_EXCLUDE"})
 _EXPORTS = frozenset({"export", "declare", "typeset", "readonly", "local"})
+# Variables that decide which GitHub identity git and gh act as (wrappers/agent_session.py sets them).
+_IDENTITY_VARS = frozenset(
+    {
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN",
+        "GH_CONFIG_DIR",
+        "GIT_ASKPASS",
+        "SSH_ASKPASS",
+        "GIT_SSH",
+        "GIT_SSH_COMMAND",
+        "SSH_AUTH_SOCK",
+        "REKHA_AGENT_LOGIN",
+    }
+)
+# Variables that move where git and gh read their settings from (aliases, hooksPath, stored logins).
+_SETTINGS_VARS = frozenset({"HOME", "XDG_CONFIG_HOME", "GIT_EXEC_PATH"})
+_GH_AUTH = frozenset({"token", "switch", "login", "logout", "refresh", "setup-git"})
 _FORCE = ("force", "force-with-lease", "force-if-includes")
 _REF_MUTATION = re.compile(r"\b(createCommitOnBranch|updateRefs?|createRef|deleteRef)\b", re.IGNORECASE)
 
@@ -221,9 +253,12 @@ class _Git:
 
 
 def _branch(ref: str) -> str:
-    """A branch name from a ref; "" for refs that aren't branches (tags, notes)."""
+    """A branch name from a ref; "" for refs that aren't branches (tags, notes). `heads/main` is main
+    too: git matches a push target against refs/<name> on the remote."""
     if ref.startswith("refs/heads/"):
         return ref[len("refs/heads/") :]
+    if ref.startswith("heads/"):
+        return ref[len("heads/") :]
     return "" if ref.startswith("refs/") else ref
 
 
@@ -249,7 +284,33 @@ def _guarded_key(key: str) -> str | None:
         return "loads git settings from another file, which can turn the hooks off"
     if k.startswith("remote.") and k.rsplit(".", 1)[-1] in ("push", "mirror"):
         return "changes what git push sends"
+    if k == "push.default" or (k.startswith("branch.") and k.endswith(".merge")):
+        return "changes where a plain git push lands"
+    if k.startswith("credential.") or k in ("core.sshcommand", "core.askpass") or k.endswith(".extraheader"):
+        return "changes the identity git pushes as"
     return None
+
+
+def _env_reason(name: str, *, git_or_gh: bool) -> str | None:
+    """Why setting, unsetting or exporting `name` is refused, if it is."""
+    if name in _IDENTITY_VARS:
+        return f"`{name}` decides which GitHub identity git and gh act as; this session's is fixed"
+    if not git_or_gh:
+        return None
+    if name == "*":
+        return "`env -i` drops the session's GitHub identity before git or gh runs"
+    if name in _SETTINGS_VARS:
+        return f"`{name}=` makes git and gh read their settings and logins from another place"
+    if name.startswith("GIT_CONFIG") and name != "GIT_CONFIG_NOSYSTEM":
+        return f"git settings passed in {name} can turn the hooks off or add an alias the guard can't read"
+    return None
+
+
+def _tracked(remote_branch: str) -> set[str]:
+    """The local branches `--track <remote>/<branch>` may make: every split of the name (a remote's
+    name may hold a `/`)."""
+    parts = remote_branch.split("/")
+    return {"/".join(parts[i:]) for i in range(len(parts))}
 
 
 class _Checker:
@@ -257,6 +318,10 @@ class _Checker:
         self.cwd = cwd
         self.protected = cfg.protected_branches
         self.exported: dict[str, str] = {}
+        self.assigned: dict[str, str] = {}  # bare `NAME=value` so far: exported by `export NAME` or `set -a`
+        self.allexport = False
+        self.upstream_changed = False  # an earlier command changed where the branch pushes
+        self.new_worktree = False  # an earlier command made a worktree or a clone
         self.heads: dict[str, _Head] = {}
         self.handlers: dict[str, Callable[[_Git], None]] = {
             "commit": self.commit,
@@ -275,6 +340,9 @@ class _Checker:
             "switch": self.switch,
             "checkout": self.checkout,
             "config": self.config,
+            "credential": self.credential,
+            "worktree": self.worktree,
+            "clone": self.worktree,
         }
 
     # --- walking the commands ------------------------------------------------------------------
@@ -284,11 +352,29 @@ class _Checker:
             self.command(cmd, base, depth)
 
     def command(self, cmd: Command, base: Path, depth: int) -> None:
-        if not cmd.argv:
+        name = program(cmd.argv[0]) if cmd.argv else ""
+        for var in cmd.env:
+            reason = _env_reason(var, git_or_gh=name in ("git", "gh"))
+            if reason:
+                raise _Block(reason, FIX_IDENTITY if var in _IDENTITY_VARS or var == "*" else FIX_HOOKS)
+        if not cmd.argv:  # a bare assignment: exported later by `export NAME`, or now under `set -a`
+            self.assigned.update(cmd.env)
+            if self.allexport:
+                self.exported.update(cmd.env)
             return
-        name = program(cmd.argv[0])
         if name in _EXPORTS:
             self.export(cmd)
+            return
+        if name == "unset":
+            for var in cmd.argv[1:]:
+                reason = _env_reason(var, git_or_gh=True)
+                if reason and (var in _IDENTITY_VARS or var.startswith("GIT_CONFIG")):
+                    raise _Block(f"unsetting {var} changes the identity or settings git and gh use", FIX_IDENTITY)
+            return
+        if name == "set":
+            flags = [a for a in cmd.argv[1:] if a.startswith("-") and not a.startswith("--")]
+            if any("a" in f[1:] for f in flags) or "allexport" in cmd.argv[1:]:
+                self.allexport = True
             return
         code = inline_code(cmd)
         if code is not None and mentions(code, {"git", "gh"}):
@@ -316,22 +402,36 @@ class _Checker:
 
     def export(self, cmd: Command) -> None:
         for i, word in enumerate(cmd.argv[1:], start=1):
+            if word.startswith("-"):
+                continue
             name, eq, value = word.partition("=")
-            if eq and not word.startswith("-"):
+            reason = _env_reason(name, git_or_gh=False)
+            if reason:
+                raise _Block(reason, FIX_IDENTITY)
+            if eq:
                 self.exported[name] = "$?" if i in cmd.unknown else value
+            elif i not in cmd.unknown:  # `export NAME`: the value set earlier, or one the guard can't see
+                self.exported[name] = self.assigned.get(name, "$?")
 
     def check(self, call: GitCall, unknown: set[int], env: dict[str, str], folder_known: bool, depth: int) -> None:
         sub = call.subcommand
-        for key in call.config:
+        for key, value in call.config.items():
             reason = _guarded_key(key)
             if reason:
                 raise _Block(f"`git -c {key}` {reason}", FIX_HOOKS)
-        if sub in _HOOKED:
-            for name in env:
-                if name in _SKIP_VARS:
-                    raise _Block(f"`{name}=` skips the git hooks", FIX_HOOKS)
-                if name.startswith("GIT_CONFIG") and name != "GIT_CONFIG_NOSYSTEM":
-                    raise _Block(f"git settings passed in {name} can turn the hooks off", FIX_HOOKS)
+            if key.lower().startswith("alias.") and value.startswith("$"):
+                raise _Block(f"the git alias in `--config-env={key}` is known only at run time", FIX_RUNTIME)
+        for name in env:  # also what an earlier `export` set
+            reason = _env_reason(name, git_or_gh=True)
+            if reason:
+                raise _Block(reason, FIX_IDENTITY if name in _IDENTITY_VARS or name == "*" else FIX_HOOKS)
+            if name in _SKIP_VARS and sub in _HOOKED:
+                raise _Block(f"`{name}=` skips the git hooks", FIX_HOOKS)
+        if sub.startswith("credential-"):
+            self.credential(_Git(call, _Args(), env, folder_known, depth))
+        if sub == "subtree":
+            self.subtree(_Git(call, _scan(call.args, unknown, _spec("P", "prefix")), env, folder_known, depth))
+            return
         if sub and sub not in _KNOWN:
             self.alias(call, unknown, env, folder_known, depth)
             return
@@ -385,6 +485,12 @@ class _Checker:
             raise _Block(f"git couldn't run ({type(e).__name__})", FIX_GUARD) from None
 
     def head(self, g: _Git) -> _Head:
+        if self.new_worktree and g.folder_known and not g.call.cwd.is_dir():
+            raise _Block(
+                "this runs in a folder that an earlier command in the same call makes (a worktree or a clone), "
+                "so the guard can't read its branch yet",
+                FIX_OWN_CALL,
+            )
         r = self.git(g, "rev-parse", "--absolute-git-dir")
         if r.returncode != 0:
             if "not a git repository" in r.stderr:
@@ -472,6 +578,17 @@ class _Checker:
             names = self.names(g)
             head = self.head(g)
             if head.key:
+                mode = self.git(g, "config", "--get", "push.default").stdout.strip().lower()
+                if mode == "matching":
+                    raise _Block(
+                        "push.default is `matching`, so a plain `git push` sends every matching branch", FIX_NAMED
+                    )
+                if mode in ("upstream", "tracking") and (not head.read or self.upstream_changed):
+                    raise _Block(
+                        "an earlier command in this call changed the branch or its upstream, and push.default is "
+                        f"`{mode}`, so the guard can't tell where a plain `git push` lands",
+                        FIX_NAMED,
+                    )
                 self.check_targets([*names, *self.push_targets(g, head)])
             return
         self.check_targets(self.destinations(g, refspecs, delete=bool(a.short("d") or a.long("delete"))))
@@ -569,8 +686,24 @@ class _Checker:
             return
         self.on_protected(g, f"`git {sub}`")
 
+    def credential(self, g: _Git) -> None:
+        raise _Block("asking git for a stored credential (`git credential`)", FIX_IDENTITY)
+
+    def worktree(self, g: _Git) -> None:
+        if g.call.subcommand == "clone" or g.args.positionals[:1] == ["add"] or g.args.dynamic:
+            self.new_worktree = True
+
+    def subtree(self, g: _Git) -> None:
+        pos = g.args.positionals
+        if g.args.dynamic:
+            raise _Block("a `git subtree` argument is known only at run time", FIX_RUNTIME)
+        if pos[:1] == ["push"]:
+            self.check_targets(self.destinations(g, pos[2:], delete=False))
+
     def branch(self, g: _Git) -> None:
         a = g.args
+        if a.short("u") or a.long("set-upstream-to", "unset-upstream", "track"):
+            self.upstream_changed = True
         delete = a.short("d") or a.short("D") or a.long("delete")
         move = a.short("m") or a.short("M") or a.long("move")
         copy = a.short("c") or a.short("C") or a.long("copy")
@@ -623,7 +756,10 @@ class _Checker:
             target = ""
         elif a.positionals:
             first = a.positionals[0]
-            target = "?" if 0 in a.dynamic_pos or first == "-" else first
+            if a.short("t") or a.long("track"):
+                self.set_head(g, _tracked(first))  # `--track origin/main` makes and switches to main
+                return
+            target = "?" if 0 in a.dynamic_pos or first == "-" or "@{" in first else first
         else:
             return
         self.set_head(g, {target})
@@ -645,8 +781,10 @@ class _Checker:
         if not a.positionals:
             return
         first = a.positionals[0]
-        if 0 in a.dynamic_pos or first == "-":
+        if 0 in a.dynamic_pos or first == "-" or "@{" in first:
             self.set_head(g, {"?"})
+        elif a.short("t") or a.long("track"):
+            self.set_head(g, _tracked(first))  # `--track origin/main` makes and switches to main
         elif len(a.positionals) > 1:
             return  # `git checkout <tree-ish> <paths>`: restores files
         elif (
@@ -723,6 +861,19 @@ class _Checker:
             return
         if gh.group is None:
             raise _Block("the gh command is known only at run time", FIX_RUNTIME)
+        for name in {**self.exported, **cmd.env}:
+            reason = _env_reason(name, git_or_gh=True)
+            if reason:
+                raise _Block(reason, FIX_IDENTITY)
+        if gh.group == "auth":
+            shows = gh.action == "status" and gh.has("-t", "--show-token")
+            if gh.action is None or gh.action in _GH_AUTH or shows:
+                raise _Block(
+                    f"`gh auth {gh.action or '…'}` prints or changes the GitHub login this session uses", FIX_IDENTITY
+                )
+            return
+        if gh.group == "repo" and gh.action == "sync" and (len(gh.positionals) > 2 or gh.has("--force")):
+            raise _Block("`gh repo sync` onto a GitHub repo moves its branch with no pull request", FIX_PUSH)
         if gh.group == "alias" and gh.action in ("set", "import"):
             words = gh.positionals[2:]
             text = " ".join(w or "" for w in words)
@@ -752,9 +903,24 @@ class _Checker:
             raise _Block("writing a file to a branch through the GitHub API", FIX_BRANCH)
 
 
+def _git_file(call: ToolCall) -> str | None:
+    """A file inside a `.git` folder that the call writes or deletes, if any (also through a link)."""
+    for target in paths.write_targets(call):
+        if target.guess:
+            continue  # a word in text the guard can't read; commands that run git are blocked anyway
+        for form in paths.forms(target.path):
+            if any(part.lower() == ".git" for part in form.parts):
+                return target.raw
+    return None
+
+
 def check(call: ToolCall, cfg: Config) -> Decision | None:
     if not cfg.on(RULE):
         return None
+    written = _git_file(call)
+    if written is not None:
+        what = "git's own files (.git/config, hooks, refs) change only through git"
+        return Decision("block", RULE, broken(RULE, written, None, what, FIX_GIT_FILES))
     try:
         text = bash_text(call)
     except NoCommand:
