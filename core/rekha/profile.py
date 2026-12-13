@@ -208,9 +208,25 @@ def _schema() -> dict[str, Any]:
     return json.loads((CORE / "profile.schema.json").read_text(encoding="utf-8"))
 
 
+def _whole_value_patterns(node: Any) -> None:
+    """In place: every `pattern` ending in `$` ends in `\\Z` instead. JSON Schema's `$` is the end
+    of the text, but Python's also matches before a final newline, which would let `"orders\\n"`
+    pass as a name."""
+    if isinstance(node, dict):
+        pattern = node.get("pattern")
+        if isinstance(pattern, str) and pattern.endswith("$") and not pattern.endswith("\\$"):
+            node["pattern"] = pattern[:-1] + "\\Z"
+        for value in node.values():
+            _whole_value_patterns(value)
+    elif isinstance(node, list):
+        for value in node:
+            _whole_value_patterns(value)
+
+
 @functools.cache
 def _validator(draft: bool) -> Draft202012Validator:
     schema = copy.deepcopy(_schema())
+    _whole_value_patterns(schema)
     if draft:  # a draft is partly filled: nothing is required at the top or among the answers
         schema.pop("required", None)
         schema["$defs"]["answers"].pop("required", None)

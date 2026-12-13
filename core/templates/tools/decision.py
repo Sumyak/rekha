@@ -27,7 +27,7 @@ NAME_FIX = "Fix: use a short name like payments-stay-inside: lower-case letters,
 
 def decision_id(name: str) -> int | None:
     """The id in a decision file's name (`0003-x.md` -> 3), or None for any other file."""
-    m = FILE.match(name.rsplit("/", 1)[-1])
+    m = FILE.fullmatch(name.rsplit("/", 1)[-1])
     return int(m.group(1)) if m else None
 
 
@@ -61,7 +61,7 @@ def next_id(decisions_dir: Path, also: Iterable[str] = ()) -> int:
 
 def new_decision(root: Path, name: str, title: str | None, today: date) -> Path:
     """Write docs/decisions/NNNN-<name>.md from the template and return its path. Never overwrites."""
-    if not NAME.match(name):
+    if not NAME.fullmatch(name):
         raise ValueError(f"`{name}` isn't a short name. {NAME_FIX}")
     folder = root / FOLDER
     number = next_id(folder, also=origin_main_names(root))

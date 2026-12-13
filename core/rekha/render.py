@@ -225,7 +225,7 @@ def _plan_files(layer: Layer, data: dict[str, Any], ctx: dict[str, Any]) -> list
         if not isinstance(items, list | tuple):
             raise RenderError(f"{where}: for_each must give a list, not {type(items).__name__}. Fix: correct it.")
         name = entry.get("as", "item")
-        if not isinstance(name, str) or not NAME_RE.match(name) or name in CONTEXT_KEYS:
+        if not isinstance(name, str) or not NAME_RE.fullmatch(name) or name in CONTEXT_KEYS:
             raise RenderError(f"{where}: `as` must be a new name, not {name!r}. Fix: pick another name.")
         is_template = entry["src"].endswith(".j2")
         for item in items:

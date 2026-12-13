@@ -227,6 +227,28 @@ def test_unknown_keys_are_rejected():
     assert paths(validate_profile(data)) == ["limits.coffee"]
 
 
+def test_a_trailing_newline_never_passes_a_shape_check():  # Python's `$` also matches before a final "\n"
+    def set_in(data, path, value):
+        *parents, last = path
+        for key in parents:
+            data = data[key]
+        data[last] = value
+
+    cases = [
+        (("rekha_version",), "0.1.0\n", "rekha_version"),
+        (("pack",), "django-react\n", "pack"),
+        (("adapters",), ["claude\n"], "adapters[0]"),
+        (("created",), "2026-12-14\n", "created"),
+        (("answers", "B5"), ["orders.Receipt\n"], "answers.B5[0]"),
+        (("nevers", 1, "params", "table"), "orders.PackedOrder\n", "nevers[1].params.table"),
+        (("identities",), {"agent_github_login": "shop-agent\n"}, "identities.agent_github_login"),
+    ]
+    for path, value, where in cases:
+        data = load("full-high.json")
+        set_in(data, path, value)
+        assert where in paths(validate_profile(data)), where
+
+
 def test_created_must_be_a_real_date():
     assert paths(validate_profile(load("min-low.json") | {"created": "2026-13-40"})) == ["created"]
     assert paths(validate_profile(load("min-low.json") | {"created": "today"})) == ["created"]
