@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, ClassVar
 
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
@@ -49,7 +49,9 @@ class User(AbstractBaseUser):
 {% endif %}
 
     USERNAME_FIELD = "email"
-    objects = UserManager()
+    # Annotated so type checkers see create_user. django-stubs types Model.objects as Manager[Self],
+    # which a concrete manager can't match exactly (a known stubs limit), hence the one ignore.
+    objects: ClassVar[UserManager] = UserManager()  # pyright: ignore[reportIncompatibleVariableOverride]
 
     def __str__(self) -> str:
         return self.email
