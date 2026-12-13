@@ -479,3 +479,22 @@ def test_a_guessed_file_says_the_command_may_change_it(repo_at, capsys):
     assert "may change" in err and "can't read" in err  # the guard read the name out of text it can't parse
     code, _, err = call(root, "Bash", capsys, command="echo x > frontend/src/shared/api/client.ts")
     assert code == 2 and "may change" not in err  # a plain redirect is certain
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("Write", {"file_path": ".rekha/logs/stop-s1.json", "content": '{"blocks": 3}'}),
+        ("Bash", {"command": "echo '{\"blocks\": 3}' > .rekha/logs/stop-s1.json"}),
+        ("Bash", {"command": "rm -rf .rekha/logs"}),
+        ("Bash", {"command": "for f in .rekha/logs/stop-*.json; do echo '{}' > $f; done"}),
+        ("Bash", {"command": "python3 -c \"open('.rekha/logs/stop-s1.json', 'w').write('{}')\""}),
+    ],
+)
+def test_the_guards_own_log_and_stop_counter_are_written_only_by_the_guard(tool, tool_input, repo_at, capsys):
+    root = repo_at("low")
+    (root / ".rekha" / "logs").mkdir(parents=True, exist_ok=True)
+    (root / ".rekha" / "logs" / "stop-s1.json").write_text("{}\n")
+    code, _, err = call(root, tool, capsys, **tool_input)
+    assert code == 2 and err.startswith("R-DONE broken in .rekha/logs"), err
+    assert call(root, "Bash", capsys, command="tail -5 .rekha/logs/hooks.jsonl")[0] == 0  # reading is fine

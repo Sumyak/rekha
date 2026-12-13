@@ -5,9 +5,13 @@ on stdin. Events: pre-tool-use, post-tool-use, stop.
 How it answers Claude Code (docs/research/claude-code-facts.md):
 - pre-tool-use: exit 2 with the reason on stderr blocks the call; the `permissionDecision: "ask"`
   JSON on stdout with exit 0 asks the owner; exit 0 with nothing printed allows it. It fails closed:
-  bad input, a missing or broken config, or a crashing rule all block.
-- stop: exit 2 with the reason on stderr keeps the agent working; it never blocks because of its own
-  failure (a broken Stop hook would trap the agent; pre-push and CI are the backstop).
+  bad input, a missing or broken config, a crashing rule, a guard file that won't import, and a
+  check that runs past DEADLINE_S all block (a hook Claude Code has to cancel lets the call through).
+- stop: `{"decision": "block", "reason": ...}` on stdout with exit 0 keeps the agent working. Not
+  exit 2: Claude Code takes a Stop hook's exit 2 for a missing script, and lets the agent stop, when
+  stderr holds "No such file" or "can't open", and a failing check's output often does. It never
+  blocks because of its own failure (a broken Stop hook would trap the agent; pre-push and CI are
+  the backstop).
 - post-tool-use: never blocks.
 
 Every run is logged to .rekha/logs/hooks.jsonl with its duration and decision, never the text.
@@ -16,35 +20,61 @@ Every run is logged to .rekha/logs/hooks.jsonl with its duration and decision, n
 from __future__ import annotations
 
 import json
+import signal
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import FrameType
 from typing import Any
-
-if __name__ == "__main__" and not __package__:  # run as a file: make `guard` importable, not its files
-    _HERE = Path(__file__).resolve().parent
-    if sys.path and Path(sys.path[0] or ".").resolve() == _HERE:
-        sys.path.pop(0)
-    sys.path.append(str(_HERE.parent))
-
-from guard import log, paths, post_tool  # noqa: E402
-from guard.config import Config, ConfigError, load_config  # noqa: E402
-from guard.model import ALLOW, Decision, ToolCall  # noqa: E402
-from guard.rules import (  # noqa: E402
-    ask_gate,
-    deny_read,
-    dep_gate,
-    git_guard,
-    merge_guard,
-    path_rules,
-    stop_check,
-    test_integrity,
-)
 
 EVENTS = ("pre-tool-use", "post-tool-use", "stop")
 MAX_INPUT = 2_000_000  # characters; a bigger tool call is refused, not parsed
+# Seconds a pre-tool-use check may take before the guard blocks the call itself. The shim's `timeout`
+# in .claude/settings.json must be longer than this, so Claude Code never cancels the hook first.
+DEADLINE_S = 10.0
 FIX_REPORT = "Fix: tell the owner the guard failed (run make health); don't work around it"
+CRASHED = "The guard crashed before it could decide, so the call is blocked. " + FIX_REPORT + "."
+
+try:
+    if __name__ == "__main__" and not __package__:
+        # Run as a file: load `guard` from this very folder, by location. Nothing is added to sys.path,
+        # so no file next to the guard can stand in for a standard module, and no installed package
+        # that happens to be called `guard` can stand in for this one.
+        import importlib.util
+
+        _HERE = Path(__file__).resolve().parent
+        if sys.path and Path(sys.path[0] or ".").resolve() == _HERE:
+            sys.path.pop(0)
+        _SPEC = importlib.util.spec_from_file_location(
+            "guard", _HERE / "__init__.py", submodule_search_locations=[str(_HERE)]
+        )
+        if _SPEC is None or _SPEC.loader is None:
+            raise ImportError("the guard package can't be loaded")
+        _GUARD = importlib.util.module_from_spec(_SPEC)
+        sys.modules["guard"] = _GUARD
+        _SPEC.loader.exec_module(_GUARD)
+
+    from guard import log, paths, post_tool  # noqa: E402
+    from guard.config import Config, ConfigError, load_config  # noqa: E402
+    from guard.model import ALLOW, Decision, ToolCall  # noqa: E402
+    from guard.rules import (  # noqa: E402
+        ask_gate,
+        deny_read,
+        dep_gate,
+        git_guard,
+        merge_guard,
+        path_rules,
+        stop_check,
+        test_integrity,
+    )
+except BaseException:  # a guard file that won't import (half-written, damaged): fail closed
+    if __name__ != "__main__":
+        raise
+    if sys.argv[1:2] in (["stop"], ["post-tool-use"]):
+        sys.exit(0)
+    print(CRASHED, file=sys.stderr)
+    sys.exit(2)
 
 Rule = Callable[[ToolCall, Config], Decision | None]
 
@@ -220,8 +250,8 @@ def main(event: str, stdin_text: str, root: Path) -> int:
             root, hook=event, tool="Stop", rule=decision.rule, decision=decision.action, ms=ms(), session=session
         )
         if decision.action == "block":
-            print(decision.message, file=sys.stderr)
-            return 2
+            print(json.dumps({"decision": "block", "reason": decision.message}))
+            return 0
         out: dict[str, Any] = {}
         if decision.context:
             out["hookSpecificOutput"] = {"hookEventName": "Stop", "additionalContext": decision.context}
@@ -248,15 +278,56 @@ def main(event: str, stdin_text: str, root: Path) -> int:
     return 2
 
 
+class _Deadline(BaseException):
+    """The guard's own deadline passed. Not an Exception, so no rule's `except` swallows it."""
+
+
+def _read_stdin() -> str:
+    try:
+        raw = sys.stdin.buffer.read(MAX_INPUT * 4 + 1)
+        return raw.decode("utf-8", errors="replace")
+    except (OSError, ValueError):
+        return ""
+
+
+def run(event: str, stdin: str | Callable[[], str], root: Path, *, deadline_s: float = DEADLINE_S) -> int:
+    """main(), with the guard's own deadline on pre-tool-use: reading the input and checking the call
+    must finish within `deadline_s`, or the call is blocked."""
+
+    def text() -> str:
+        return stdin if isinstance(stdin, str) else stdin()
+
+    if event != "pre-tool-use" or not hasattr(signal, "setitimer"):
+        return main(event, text(), root)
+
+    def stop(signum: int, frame: FrameType | None) -> None:
+        raise _Deadline
+
+    try:
+        previous = signal.signal(signal.SIGALRM, stop)
+    except ValueError:  # not the main thread: no alarm to set
+        return main(event, text(), root)
+    signal.setitimer(signal.ITIMER_REAL, deadline_s)
+    try:
+        return main(event, text(), root)
+    except _Deadline:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        log.record(
+            root, hook=event, tool="unknown", rule=None, decision="block", ms=int(deadline_s * 1000), session="unknown"
+        )
+        reason = f"the guard took longer than {deadline_s:g} s to check this call, so it is blocked to be safe"
+        fix = "Fix: retry the call once; if it keeps happening, tell the owner (run make health)"
+        print(_blocked(reason, fix), file=sys.stderr)
+        return 2
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
 def cli(argv: list[str]) -> int:
     event = argv[0] if argv else ""
     root = Path(__file__).resolve().parents[2]  # tools/guard/hook.py -> the repo
-    try:
-        raw = sys.stdin.buffer.read(MAX_INPUT * 4 + 1)
-        text = raw.decode("utf-8", errors="replace")
-    except (OSError, ValueError):
-        text = ""
-    return main(event, text, root)
+    return run(event, _read_stdin, root)
 
 
 if __name__ == "__main__":
@@ -265,7 +336,5 @@ if __name__ == "__main__":
     except BaseException:  # noqa: BLE001 - last line of defence: pre-tool-use fails closed
         code = 0 if sys.argv[1:2] in (["stop"], ["post-tool-use"]) else 2
         if code:
-            print(
-                "The guard crashed before it could decide, so the call is blocked. " + FIX_REPORT + ".", file=sys.stderr
-            )
+            print(CRASHED, file=sys.stderr)
     sys.exit(code)

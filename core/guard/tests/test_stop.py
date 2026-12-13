@@ -161,13 +161,20 @@ def test_stop_off_when_r_done_is_not_in_force(repo):
     assert run(repo, runner).action == "allow" and runner.calls == []
 
 
-def test_the_hook_blocks_with_exit_2_and_never_on_its_own_failure(repo, capsys):
-    fail = [sys.executable, "-c", "import sys; print('lint: E501'); sys.exit(1)"]
+def test_the_hook_blocks_with_decision_json_and_never_on_its_own_failure(repo, capsys):
+    """04-review: the block is `decision: "block"` JSON on stdout with exit 0, not exit 2 with the
+    reason on stderr. Claude Code reads a Stop hook's exit 2 as "the script is missing" and lets the
+    agent stop when stderr holds "No such file" or "can't open" (claude-code-facts F19), and a failing
+    check's output often does."""
+    fail = [sys.executable, "-c", "import sys; print('lint: E501\\nsh: x: No such file or directory'); sys.exit(1)"]
     write_config(repo, stack=stack_data(stop={"command": fail}))
     data = json.dumps(stop_payload(repo))
-    assert hook.main("stop", data, repo) == 2
-    err = capsys.readouterr().err
-    assert err.startswith("R-DONE broken in ") and "E501" in err
+    assert hook.main("stop", data, repo) == 0
+    out = capsys.readouterr()
+    answer = json.loads(out.out)
+    assert out.err == "" and set(answer) == {"decision", "reason"} and answer["decision"] == "block"
+    assert answer["reason"].startswith("R-DONE broken in ") and "E501" in answer["reason"]
+    assert "No such file" in answer["reason"]
     assert last_log(repo)["decision"] == "block" and last_log(repo)["rule"] == "R-DONE"
     write_config(repo, stack=stack_data(stop={"command": [sys.executable, "-c", "pass"]}))
     assert hook.main("stop", json.dumps(stop_payload(repo, active=True)), repo) == 0
