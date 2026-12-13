@@ -1,0 +1,121 @@
+# 10 · Health and cleanup
+
+A setup decays. Hooks get switched off, docs go stale, exceptions outlive their reason, and agents leave things behind: dead code, test data, open ports, notes in one person's memory. This section covers how Rekha notices, and how the mess gets cleared without a person doing it by hand.
+
+**Where it comes from:**
+- The first user's pilot: a no-AI watchdog, a second-check job, and a list of leftovers found too late.
+- OpenAI's harness write-up (Feb 2026): a weekly "garbage collection" session, and background agents that compare the code with the team's written principles and open small fix PRs. Cleanup has to grow as fast as code generation does.
+- Factory's Agent Readiness: a score in levels, with the fix for each gap.
+
+## Two parts
+
+| Part | Runs | AI? | Does |
+|---|---|---|---|
+| `make health` (and `/rekha:health`) | `make health` weekly in the nightly job; `/rekha:health` when the owner asks | `make health`: no. `/rekha:health` runs it, explains and offers fixes | Is the setup still true? A level, scores by area, a worst-first list with fixes |
+| The nightly job | Every night, in CI, or a local scheduler when CI can't run | Mostly no | Full verify, audits, the watchdog, the cleanup sweep, re-checks |
+
+## Health levels
+
+One level for the repo, so "can we let agents run unattended?" has a plain answer. Each level needs the ones below it.
+
+| Level | Name | Means |
+|---|---|---|
+| 1 | Guarded | Hooks and deny rules installed and unchanged; the server-side guards this profile calls for are on. Ones the GitHub plan can't provide (e.g. branch protection on a free private repo) count as "not available", with pre-push and the nightly run as the floor |
+| 2 | Verified | `make verify` passes within its time budget; every planted violation is still caught; no rule matches zero files |
+| 3 | Current | Docs within their `last_verified` limit; the API client is fresh; dependencies audited; no expired exceptions; AGENTS.md under its line limit and every path in it exists |
+| 4 | Ready for unattended | The role-split test passes; the box really starts isolated; budgets, caps and the watchdog are on |
+
+**Unattended agents start only at level 4** (section 07). If the level drops, the scheduler pauses them and tells the owner why.
+
+## What `health` checks, by area
+
+The areas from section 02, plus:
+
+- **Security:**
+  - cooldown and lockfile settings in place;
+  - open CVE exceptions and their expiry dates;
+  - the last audit's date;
+  - outside skills still at their pinned commit.
+- **Containment:**
+  - the role-split test;
+  - no keys in files agents can read;
+  - the box isolated;
+  - wrapper scripts used rather than the raw commands (from their logs).
+- **Speed:** each verify level's time, and slow or often-blocking hooks, both as trends.
+- **Knowledge:**
+  - how many "learned, not yet a rule" notes are waiting;
+  - how many parked questions are past their reminder date.
+
+Each finding has the same shape as a check's error: what's wrong, where, and the fix.
+
+## The nightly job
+
+1. **`make verify-full`.** On failure it files one issue. A failure that's already open is updated, not duplicated.
+2. **Audits** at the strictness level's pace: CVEs, outside skills drift.
+3. **The watchdog.** No AI, so it works when the AI doesn't. It checks:
+   - schedulers alive;
+   - the age of the last successful run;
+   - error words in the run logs;
+   - stale locks;
+   - tasks waiting on the owner for more than 7 days (set in the profile).
+
+   It alerts, repeats while the problem stays, and says "fixed" when it clears.
+4. **Re-checks.** Anything an agent marked fixed in the last week gets its acceptance test or planted violation run again.
+   - A watermark file records where the last run stopped.
+   - Findings are deduplicated before filing, and each one points exactly where to look.
+5. **The cleanup sweep** (below). It reports. It doesn't fix at night.
+
+## Cleanup: what gets left behind
+
+| Kind | Found by | What happens |
+|---|---|---|
+| Dead code, unused dependencies | vulture, deptry; knip on the frontend | Listed. The weekly cleanup agent opens small PRs |
+| Feature flags past their removal date *(if production)* | A date on each flag | Listed; a PR removes the flag |
+| TODOs with no task or a past date | A lint rule (ruff's TODO rules; ESLint on the frontend): every TODO needs a task id or a date | Listed |
+| Merged branches, stale worktrees, test databases, stopped containers | Git and Docker queries | Removed locally; remote branches listed, not deleted |
+| **Leftovers outside the repo:** test data, an open database proxy, a temporary key, a one-off job | **The cleanup ledger,** `docs/cleanup.md` | See below |
+| Expired exceptions (CVE, cooldown, overrides) | Their expiry dates | Listed; the check they excused starts failing again on its own |
+| Knowledge in the wrong place: one person's agent memory, chat, a temp folder | The handoff notes and "learned" list | Moved into the repo's docs, or turned into a check |
+
+**The cleanup ledger.** Anything an agent or a person creates outside the repo for a while gets a row in `docs/cleanup.md` at the moment it's created:
+- what it is;
+- where it is;
+- who made it;
+- the remove-by date.
+
+`health` lists overdue rows. Agents never delete anything in production; they remind the owner. Leftovers like these are easy to forget for days when nothing records them.
+
+## The weekly cleanup
+
+Once a week, after the nightly job:
+
+1. **The cleanup agent** opens at most 3 small PRs, one kind of cleanup each.
+   - It doesn't touch a critical module unless the safety reviewer is on that PR.
+   - It never deletes data.
+   - A person merges.
+2. **The "learned, not yet a rule" list** gets triaged. Each note becomes one of:
+   - a check (preferred);
+   - a trap line in AGENTS.md;
+   - nothing, with a reason.
+3. **Docs past their `last_verified` limit** each get a task: re-check against the code, or delete.
+4. **One report,** in the report style:
+   - the health level and what moved;
+   - the PRs opened;
+   - what needs the owner.
+
+   At most 15 lines, readable in a few minutes.
+
+## What Rekha writes for this
+
+| File | What |
+|---|---|
+| `.github/workflows/nightly.yml` | The nightly job; a local scheduler script for when CI can't run |
+| `make health` (`tools/health/`) | The health checks, in the repo, runnable without the plugin; `/rekha:health` calls it |
+| `tools/watchdog/` | The no-AI watchdog and its alert route (issue, email or chat, from the interview) |
+| `docs/cleanup.md` | The cleanup ledger |
+| `docs/handoffs/learned.md` | Lessons waiting to become a check, a trap or nothing |
+| A TODO lint rule | Every TODO has a task id or a date |
+
+## Decided
+
+- Watchdog alerts go to a GitHub issue by default; email or chat if E8 names one (R022).

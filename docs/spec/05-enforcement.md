@@ -2,8 +2,9 @@
 
 Prose advises; checks decide. But even checks differ in strength:
 
-- **Hooks and permission rules** are fast feedback inside the agent session. They catch honest mistakes early, but they aren't a security boundary: the docs call permission rules "not a security boundary" and hook filters "best-effort".
-- **Server-side checks** are the real boundary: branch protection, required CI, and code owners on the guard files. A person or an agent can't get around them from a laptop.
+- **Hooks and permission rules** are fast feedback inside the agent session. They catch honest mistakes early, but they aren't a security boundary: the docs say Bash and PowerShell permission rules aren't one, and some filters are best-effort (a hook's `if` filter; Read-deny rules applied to Grep and Glob).
+- **Server-side checks** are the real boundary: branch protection, required CI, and code owners on the guard files. An agent can't get around them from a laptop, as long as it pushes as its own GitHub identity with no admin rights (section 07), not with the owner's token.
+  - Branch protection on a **private** repo needs a paid GitHub plan. On a free private repo, the floor is pre-push plus the nightly run, and `health` says so.
 - **The database** refuses some things itself: triggers, and a scoped query manager.
 
 ## When checks run (earliest wins), with time budgets
@@ -12,11 +13,11 @@ Prose advises; checks decide. But even checks differ in strength:
 |---|---|---|---|
 | 1. Before an edit or command | `PreToolUse` hooks with `onFailure: "block"` (a missing script fails closed), and deny rules | < 1 s | Stop it before it happens |
 | 2. After an edit | `PostToolUse` hook | < 2 s | Format the file |
-| 3. Before the agent says "done" | `Stop` hook | ~10 s target, 60 s cap | Format, lint, types and boundaries on changed files, plus tests of changed modules if they fit. On timeout it tells the agent to run `make verify-fast`, instead of blocking forever. |
+| 3. Before the agent says "done" | `Stop` hook | ~10 s target, 60 s cap | Format, lint, types and boundaries on changed files, plus tests of changed modules if they fit. On timeout it tells the agent to run `make verify-fast`, instead of blocking forever. `onFailure: "block"` has no effect on Stop hooks, so a crashing Stop hook doesn't block: pre-push and CI are the backstop. |
 | 4. Commit | pre-commit | seconds | Format, lint, boundaries, secret scan, generated client fresh |
 | 5. Push | pre-push running `make verify-fast` | < 1 min | Changed areas only; people won't wait 5 minutes (Stripe keeps pre-push under a second) |
-| 6. PR | CI running `make verify` + browser tests; required by branch protection | < 10 min | The same command as everywhere else |
-| 7. Nightly | Scheduled full run (`make verify-full`) | — | The fallback when CI can't run, e.g. the pilot's billing block; files an issue on failure |
+| 6. PR | CI running `make verify` and `make e2e` (browser tests); required by branch protection | < 10 min | The same commands as everywhere else |
+| 7. Nightly | Scheduled full run (`make verify-full`) | — | The fallback when CI can't run (e.g. CI minutes run out); files an issue on failure |
 | 8. Always | Database triggers, the scoped query manager | — | Rules the database itself refuses to break |
 | 9. Review | Review agents, the QA agent, a person | — | Judgment: what checks can't see |
 
@@ -42,7 +43,7 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 |---|---|---|---|---|
 | R-SECRETS (L) | Never read `.env` files or print secrets | `deny-read`, `secret-scan` | Deny rules on `.env*`; gitleaks | 1, 4, 6 |
 | R-GIT (L) | No force-push, no `--no-verify`, no commits to main | `git-guard` | Hook (parses only the git command's own arguments; works in worktrees and with `git -C`); branch protection | 1, 6 |
-| R-MERGE *(if C2 = a person)* | Agents never merge | `merge-guard` | Branch protection requiring a review; hook on `gh pr merge` as early feedback | 1, 6 |
+| R-MERGE *(if C2 = a person)* | Agents never merge | `merge-guard` | Branch protection requiring a review from someone other than the PR's author (agents push as their own identity, so the owner can approve), plus a ruleset that lets only the owner update `main`, so the agent identity can't merge even after approval; hook on `gh pr merge` as early feedback | 1, 6 |
 | R-TESTS (L) | Never skip or delete a test to get green | `test-integrity` | Hook and CI flag new skip/xfail/only and deleted test files; an edited test is allowed if the PR's Tests section says why | 1, 3, 6, 9 |
 | R-GEN (L) | Never edit generated files | `generated-path` | Hook blocks edits; CI drift check | 1, 6 |
 | R-MIGR (L, if DB) | Never edit a committed migration | `immutable-path` | Hook compares against `origin/main`; CI check | 1, 6 |
@@ -57,12 +58,65 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 | R-TENANT *(if E3)* | Every query is scoped to one organisation | `scoped-data` | The default manager raises on unscoped queries; a cross-organisation leak test | 6, 8 |
 | R-APPEND *(if B5)* | Named records are never changed or deleted | `immutable-record` | Postgres triggers, with tests that try to break them | 8 |
 | R-STAGE *(if S1 = pilot)* | No new feature switches or "off by default" without the owner | `banned-api` / review | A check for new flag definitions; the reviewer asks | 6, 9 |
-| R-ASK (H) | Ask-first items wait for the owner | `ask-gate` | Hooks set to "ask" where mechanical (new migration files, dependency files, settings); for unattended agents, an async route instead (section 07) | 1 |
-| R-NAV *(if UI)* | Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen | `nav-map` | Manifest tests on `nav.ts`; a dead-code check (knip) for duplicate screens | 6 |
+| R-ASK (M) | Ask-first items wait for the owner | `ask-gate` | **M:** a hook set to "ask" on new migration files. **H:** also the production settings file, `make add-dep` (new packages), the rest of the list where a path or command identifies it, and the async route for unattended agents (section 07). Dependency files themselves are never hand-edited (R-DEPS). At Low, and for items no path identifies (e.g. wording users receive), the list is prose plus review | 1, 9 |
+| R-NAV *(if UI)* | Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen | `nav-map` | Manifest tests on `nav.ts`: every route file is in it and every entry has a route; one entry per canonical entity | 6 |
 | R-LINKS *(if UI)* | Links only through `links.ts` and typed routes; no raw paths | `banned-api` | TanStack Router's typed links (compile error); ESLint bans raw path strings and `href="/..."` | 4, 6 |
 | R-ROLES *(if UI)* | Each role sees exactly its menus and tabs, and the server agrees | `nav-map` | A committed menu snapshot per role (Playwright aria snapshot); Playwright clicks every menu item as each role (no 404, no error screen); each API tested as each role | 6 |
-| R-PURE (M, critical modules) | Critical rules live only in `logic.py`, which is pure | `banned-api` | Import bans in `logic.py` (ORM, network, clock, env); a test that every rule in `docs/rules.md` for the module has a table test | 4, 6 |
-| R-NEVER-n | Each "never" from the interview | per rule | The strongest check that fits: hook, lint, test or trigger | per rule |
+| R-A11Y (L, if UI) | No serious accessibility failures | `a11y` | axe in Playwright on every screen in `nav.ts`, as each role (WCAG AA rules if F3 = AA); a keyboard-only run of the first flow | 6 |
+| R-TOKENS (M, if UI) | Styles only from the design tokens and shared components | `design-tokens` | ESLint bans arbitrary Tailwind values, inline styles, and raw controls where a shared component exists | 4, 6 |
+| R-STATES (M, if UI) | Every screen handles loading, empty and error | `ui-states` | `nav.ts` entries declare their states; a test renders each with MSW | 6 |
+| R-PURE (L, critical modules) | Critical rules live only in `logic.py`, which is pure | `banned-api` | Import bans in `logic.py` (ORM, network, clock, env) in the modules H1 named | 4, 6 |
+| R-RULES (L) | Every behaviour rule in `docs/rules.md` has its table test | `rule-test` | A test reads `docs/rules.md` and fails for any behaviour rule without a table test in its module, in any module | 6 |
+| R-DEPS (L) | Agents add only real, established packages | `dep-gate` | A `PreToolUse` hook blocks raw `uv add`, `pip install`, `pnpm add`, `npm install` and hand edits to dependency files, and points to `make add-dep`. That wrapper (with network, its own time budget and allowlist) checks the name exists on the registry, has some age and downloads, and has no OSV advisory. Low warns; Medium blocks; High also asks the owner | 1, 6 |
+| R-COOLDOWN (L) | New releases wait before install | `dep-cooldown` | uv `exclude-newer` (relative), pnpm `minimumReleaseAge`, Renovate/Dependabot cooldown; 1 / 3 / 7 days by level. An urgent fix gets a per-package exception, recorded as a decision with an expiry | 4, 6 |
+| R-LOCK (L) | Installs are locked; package build code runs only when allowed | `dep-lock` | `uv sync --locked`, `pnpm install --frozen-lockfile` (both lockfiles carry hashes at every level); pnpm runs dependency install scripts only for packages named in its allow list; High also refuses Python source builds (uv `no-build`), so a package that needs one is an ask-first item | 4, 6 |
+| R-CVE (L) | Known vulnerabilities are triaged, not ignored and not blindly bumped | `dep-audit` | pip-audit and OSV-Scanner (weekly at Low, every PR at Medium, PR + nightly at High). Each finding is fixed, or gets a recorded exception with a reason (e.g. "the vulnerable function is never called") and an expiry. Agents never bump a major version to silence an alert | 6, 7 |
+| R-SAST (L) | Common AI-written flaws are caught | `sast` | ruff's security rules (L), Semgrep with the pack's rule set (M); at High a security review on every change to a critical module (Claude Security or a review agent) | 4, 6, 9 |
+| R-ROLESPLIT (L) | No role holds untrusted text, production data or keys, and a way to act, all at once | `role-split` | A test reads `.rekha/roles.toml` (section 07) | 6 |
+| R-PR (L) | PRs have every required section filled | `pr-shape` | A CI check on the PR body (section 08) | 6 |
+| R-TODO (L) | Every TODO has a task id or a date | `banned-api` | ruff's TODO rules; an ESLint rule on the frontend | 4, 6 |
+| R-MAP (L) | AGENTS.md stays short and true; docs stay fresh | `doc-fresh` | AGENTS.md under 100 lines and every path or command it names exists; docs past their `last_verified` limit are reported | 6, 7 |
+| R-NEVER-n (L) | Each "never" from the interview | from the menu below | The check the menu gives for its kind | per rule |
+
+**Review-only rules** (no automatic check; the reviewers and the PR template cover them): a PR stays under about 400 changed lines (section 08); endpoints hold no logic; `View.tsx` files fetch no data (section 04).
+
+## From a "never" to a check
+
+Each "never" maps to one capability from a fixed menu, with parameters stored in the profile. The render writes the check and its planted violation from those parameters, so Rekha's own tests (section 11, layers 1–2) cover every kind.
+
+| Kind of "never" | Capability | Parameters | Example |
+|---|---|---|---|
+| Never call or use X outside Y | `banned-api` | pattern; allowed paths | "Never call the payment provider outside `payments`" |
+| Never import across a line | `boundary` | from; to | "The reporting module never imports billing internals" |
+| Never change or delete a record | `immutable-record` | table | "Signed agreements never change" |
+| Never edit certain files | `immutable-path`, `generated-path` | glob | "Never edit applied migrations" |
+| Never show one organisation's data to another | `scoped-data` | models | |
+| Never log or send personal data | `pii-guard` | patterns, places | "Never put phone numbers in logs" |
+| Never do X without the owner | `ask-gate` | commands; paths | "Never change the pricing config without me" |
+| A behaviour rule ("never send a reminder after 9 pm") | `rule-test` | module; the rule's id | A row in `docs/rules.md` and a table test in that module's `logic.py`. Until the test is written, R-RULES reports it as "rule without a test" |
+
+**No kind fits:** the rule goes in as "prose only" with a reason, listed in `docs/rules.md`. `health` lists it every time.
+
+## Security of the code and its dependencies
+
+**Why this is here.** Known CVEs are the solved part: free scanners already check them against live databases. The bigger risks now are the ones agents add:
+
+- **Poisoned releases with no CVE yet:** the Shai-Hulud worms (2025–2026) published hundreds of malicious npm and PyPI versions that stole keys at install time.
+- **Invented package names:** agents name packages that don't exist, and attackers register them ("slopsquatting").
+- **Insecure code:** about 45% of AI-written code in Veracode's 2025 test had a security flaw, and the rate didn't improve with newer models.
+- **Alert noise:** most reported CVEs sit in code the app never calls, so "fix every alert" breaks things without making them safer.
+
+**So Rekha is not a scanner.** It wires the free tools into the timeline above (R-DEPS, R-COOLDOWN, R-LOCK, R-CVE, R-SAST) and sets their strength from B1:
+
+| | Low | Medium | High |
+|---|---|---|---|
+| New package (R-DEPS, via `make add-dep`) | Warn | Block unknown or brand-new | Block; a person approves every new package |
+| Cooldown | 1 day | 3 days | 7 days |
+| Lockfile | Locked | Locked | Locked; no Python source builds |
+| CVE audit | Weekly | Every PR | Every PR + nightly |
+| Code checks | ruff security rules | + Semgrep | + security review on critical modules |
+
+The agent side (secrets, keys, untrusted text) is in R-SECRETS and section 07. Rekha never claims "no security gaps": it closes the common ones and shows what's left in `health`.
 
 ## Every check must prove itself
 
@@ -70,7 +124,7 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 2. **No empty rules:** a rule whose file pattern matches nothing fails, so a renamed folder can't silently switch it off.
 3. **The error message says the fix:**
    ```
-   R-CLOCK broken in backend/modules/visits/services.py:42: datetime.now() used.
+   R-CLOCK broken in backend/modules/orders/checkout/service.py:42: datetime.now() used.
    Fix: use core.api.now(). Why: docs/rules.md#r-clock
    ```
 
@@ -78,10 +132,10 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 
 Hooks run "outside the sandbox, with the same access you have", and a malicious PR can change `.claude/settings.json` (Check Point, CVE-2025-59536). So:
 
-- **Small hook scripts:** no network, no `eval` of tool input, input read as data only.
+- **Small hook scripts:** no network, no `eval` of tool input, input read as data only. Anything that needs the network (e.g. checking a package) is a wrapper script the hook points to, with its own allowlist (section 07).
 - **Guard logic lives in `tools/guard/`** (agent-neutral). `.claude/hooks/` holds thin shims that call it, so other agents' hook files can call the same code (section 06).
 - **CODEOWNERS and the hash check** on every guard file (R-GUARDS).
-- **Unattended agents only in a container or VM.** The Bash sandbox "isn't a security boundary" either (section 07).
+- **Unattended agents only in a container or VM, and only at health level 4** (sections 07, 10). Claude Code's own sandbox helps, but the docs warn it isn't complete isolation.
 
 ## Hooks must not annoy
 
@@ -99,5 +153,5 @@ A new repo has nothing to pin. When `adopt` is built, it follows Notion's later 
 ## What a check can't do, and who covers it
 
 - **Is the behaviour right for the product?** The spec reviewer checks it against `docs/spec`, and the owner.
-- **Does it actually work for a user?** The QA agent drives the app from the acceptance criteria alone. It's calibrated and cost-capped; see the open question on R012.
+- **Does it actually work for a user?** The QA agent drives the app from the acceptance criteria alone. It's on by default at High and opt-in at Medium, with a usage cap (R016).
 - **Is a test change honest?** The reviewer reads the PR's Tests section.

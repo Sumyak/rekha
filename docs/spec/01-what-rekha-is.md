@@ -31,7 +31,7 @@ Rekha sets up all five. The first three are the common definition; the last two 
 1. **Legible:** the agent can find the rules. A short map (about 100 lines) pointing to deeper docs, one per area.
 2. **Enforced:** breaking a rule fails a check, and the error says how to fix it. A rule that is only prose is a draft.
 3. **Feedback:** the agent can run the app, see the result and prove it works (tests, screenshots), and can't finish while checks fail.
-4. **Decided:** a named owner decides product behaviour. Agents ask one question at a time with a recommendation, and every decision is logged with the owner's words.
+4. **Decided:** a named owner decides product behaviour. Agents ask a few short questions, each with a recommendation, and every decision is logged with the owner's words.
 5. **Contained:** no agent holds private data, untrusted text *and* a way to send things out at the same time ("lethal trifecta"). Risky steps run as fixed scripts, not agent judgment.
 
 ## What makes it different
@@ -40,10 +40,10 @@ Rekha sets up all five. The first three are the common definition; the last two 
 |---|---|---|
 | Spec Kit, OpenSpec, BMAD | A spec → plan → tasks process | Checks that block, not advice |
 | Agent OS | Your coding standards in the agent's context | Standards turned into tests and hooks |
-| Superpowers, Matt Pocock's skills | Strong skills: TDD, debugging, "grill me" | A whole repo and workflow around them (installed, credited) |
+| Superpowers, Matt Pocock's skills | Strong skills: TDD, debugging, "grill me" | A whole repo and workflow around them (patterns adapted, credited) |
 | Agent-ready templates | AGENTS.md, hooks, CI gates | An interview that fits them to your product and its risk; a health check that keeps them true |
 
-The core idea we haven't found elsewhere (closest: Adobe's open AI repo harness guide, a written guide rather than a tool): **the interview turns your answers into enforcement.** "What must never happen?" becomes a rule, a test and a hook, with strictness set by how costly a mistake is.
+The core idea we haven't found in a tool (the closest are written guides): **the interview turns your answers into enforcement.** "What must never happen?" becomes a rule, a test and a hook, with strictness set by how costly a mistake is.
 
 ## What Rekha does not do (v0)
 
@@ -51,13 +51,14 @@ The core idea we haven't found elsewhere (closest: Adobe's open AI repo harness 
 - Other stacks, or setting up an existing repo (`adopt`, later).
 - Run CI for you. It writes the CI file and a local fallback when CI can't run.
 - Promise bug-free agents. It makes mistakes rare, and caught when they happen.
+- Cost anything. Rekha is free and MIT-licensed. Its agents use your own Claude plan; the usage caps it sets only stop a runaway agent.
 - Copy anyone's private code or text. Patterns only (R006).
 
 ## Design rules for Rekha itself
 
 1. **Every "must" or "never" ships with its check.** Each check's error message names the file and the fix.
 2. **Short map, deep docs.** The root AGENTS.md stays under about 100 lines; detail lives next to the code it governs.
-3. **Ask, don't invent.** One question at a time, with Rekha's recommendation and why.
+3. **Ask, don't invent.** A few short questions, each with Rekha's recommendation and why; the rest take the recommendation and are listed as defaulted.
 4. **Proof over claims.** Done means the verify command passed and evidence is attached.
 5. **Fixed steps are scripts.** Format, lint, test, generate the API client, push: scripts. Only thinking steps are the agent.
 6. **Strictness follows risk.** The interview sets a risk level; higher risk adds checks, reviewers and approval steps.
@@ -66,7 +67,7 @@ The core idea we haven't found elsewhere (closest: Adobe's open AI repo harness 
 
 ## How we know v0 works
 
-1. Rekha's CI renders 3–4 sample profiles; each resulting repo's verify passes and every planted violation is caught.
+1. Rekha's CI renders the v0 sample profiles (section 11); each resulting repo's verify passes and every planted violation is caught.
 2. `/rekha:init` on an empty folder, answering for the first user's product, gives a repo whose verify command passes first time, with no hand fixes.
 3. Each "never" answer produced a check that fails on a planted violation.
 4. A second person runs the repo's `task` skill on a small task end to end: question asked, decision logged, tests first, evidence attached, PR opened.
