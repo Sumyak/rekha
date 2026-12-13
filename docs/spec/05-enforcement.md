@@ -58,6 +58,10 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 | R-APPEND *(if B5)* | Named records are never changed or deleted | `immutable-record` | Postgres triggers, with tests that try to break them | 8 |
 | R-STAGE *(if S1 = pilot)* | No new feature switches or "off by default" without the owner | `banned-api` / review | A check for new flag definitions; the reviewer asks | 6, 9 |
 | R-ASK (H) | Ask-first items wait for the owner | `ask-gate` | Hooks set to "ask" where mechanical (new migration files, dependency files, settings); for unattended agents, an async route instead (section 07) | 1 |
+| R-NAV *(if UI)* | Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen | `nav-map` | Manifest tests on `nav.ts`; a dead-code check (knip) for duplicate screens | 6 |
+| R-LINKS *(if UI)* | Links only through `links.ts` and typed routes; no raw paths | `banned-api` | TanStack Router's typed links (compile error); ESLint bans raw path strings and `href="/..."` | 4, 6 |
+| R-ROLES *(if UI)* | Each role sees exactly its menus and tabs, and the server agrees | `nav-map` | A committed menu snapshot per role (Playwright aria snapshot); Playwright clicks every menu item as each role (no 404, no error screen); each API tested as each role | 6 |
+| R-PURE (M, critical modules) | Critical rules live only in `logic.py`, which is pure | `banned-api` | Import bans in `logic.py` (ORM, network, clock, env); a test that every rule in `docs/rules.md` for the module has a table test | 4, 6 |
 | R-NEVER-n | Each "never" from the interview | per rule | The strongest check that fits: hook, lint, test or trigger | per rule |
 
 ## Every check must prove itself

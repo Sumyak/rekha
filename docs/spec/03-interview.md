@@ -66,7 +66,7 @@ Each level includes the one above it.
 | D1 | Tasks | Where does work come from? | GitHub issues · Linear · ClickUp · Chat only | Task source in AGENTS.md |
 | D4 | Workspace | Where do agents work? | This machine, one worktree per task · Cloud sessions · Both | Worktree script (own database and port each); cloud setup notes |
 | E1 | Stack | Confirm the stack? | Django + React pack as written (section 04) · Change something | The pack |
-| H1 | Arch depth | How deep should the architecture go? *(proposed, awaiting the owner)* | Light: real/fake adapters at the edges, pure logic files · Full hexagonal: ports, actions and adapters in every module · None | Module shapes and their boundary rules |
+| H1 | Critical | Which modules hold your critical rules? Rekha proposes them from B3 (e.g. the ones that decide what users receive or flag risk). | (open, with proposals) | Those modules get stricter checks, not more layers: rules only in `logic.py`, table tests for every rule, the safety reviewer on every change (section 04). Full hexagonal is not offered in v0: research found it costs more for agents and fights Django |
 | E2 | Sign-in | How do people sign in? (several) | Email and password · Google · Phone OTP | django-allauth setup |
 | E5 | Hosting | Where will it be hosted? | Decide later · Railway · Render · Fly | Dockerfile; a deploy page |
 | E6 | Languages | Which languages will the UI show? | English only · More | Translation setup |

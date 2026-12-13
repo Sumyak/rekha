@@ -43,7 +43,7 @@ Rekha sets up all five. The first three are the common definition; the last two 
 | Superpowers, Matt Pocock's skills | Strong skills: TDD, debugging, "grill me" | A whole repo and workflow around them (installed, credited) |
 | Agent-ready templates | AGENTS.md, hooks, CI gates | An interview that fits them to your product and its risk; a health check that keeps them true |
 
-The core idea no existing tool has: **the interview turns your answers into enforcement.** "What must never happen?" becomes a rule, a test and a hook, with strictness set by how costly a mistake is.
+The core idea we haven't found elsewhere (closest: Adobe's open AI repo harness guide, a written guide rather than a tool): **the interview turns your answers into enforcement.** "What must never happen?" becomes a rule, a test and a hook, with strictness set by how costly a mistake is.
 
 ## What Rekha does not do (v0)
 
@@ -66,10 +66,11 @@ The core idea no existing tool has: **the interview turns your answers into enfo
 
 ## How we know v0 works
 
-1. `/rekha:init` on an empty folder, answering for the first user's product, gives a repo whose verify command passes first time, with no hand fixes.
-2. Each "never" answer produced a check that fails on a planted violation.
-3. A second person runs `/rekha:feature` on a small task end to end: question asked, decision logged, tests first, evidence attached, PR opened.
-4. The plugin's own evals pass (section 10).
+1. Rekha's CI renders 3–4 sample profiles; each resulting repo's verify passes and every planted violation is caught.
+2. `/rekha:init` on an empty folder, answering for the first user's product, gives a repo whose verify command passes first time, with no hand fixes.
+3. Each "never" answer produced a check that fails on a planted violation.
+4. A second person runs the repo's `task` skill on a small task end to end: question asked, decision logged, tests first, evidence attached, PR opened.
+5. The plugin's own evals pass (section 11).
 
 ## Sources
 
