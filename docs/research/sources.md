@@ -28,3 +28,19 @@ What each source taught us, and which spec section uses it. Private setups are d
 | [Superpowers, brainstorming](https://github.com/obra/superpowers/blob/main/skills/brainstorming/SKILL.md) (MIT) | Look before asking; describe first, options later; play back and ask "what's wrong or missing"; owner's words vs agent's proposals kept apart | 03 |
 | [Agent OS, plan-product](https://buildermethods.com/agent-os/product-planning) (MIT) | Mission → roadmap → tech stack question blocks; "brief answers are fine" | 03 |
 | Claude Code docs: [skills](https://code.claude.com/docs/en/skills.md), [plugin manifest](https://code.claude.com/docs/en/plugins/manifest-reference.md), [hooks](https://code.claude.com/docs/en/hooks.md), [memory and AGENTS.md](https://code.claude.com/docs/en/memory.md), [plugin evals](https://code.claude.com/docs/en/plugin-evals.md), [publishing](https://code.claude.com/docs/en/plugins/publish.md), [question tool limits](https://code.claude.com/docs/en/agent-sdk/user-input.md) | Commands are skills; `${CLAUDE_PLUGIN_ROOT}` is filled in skill text, not in Bash; `disable-model-invocation`; project hooks reach teammates; exit code 2 blocks; AGENTS.md safest via `@AGENTS.md` in CLAUDE.md; 1–4 questions × 2–4 options; evals in `evals/<case>/` | 02, 03, 10 |
+
+## Added 13 Dec: second read of the private production repo, and public practice
+
+Private repo, more patterns (named by pattern only, R006): the layer map kept as data and mirrored between frontend and backend; a `nonEmpty()` guard so a rule matching no files fails instead of passing forever; a service graph derived from real imports, with a drift test that prints the line to change; time passed into pure code (the clock is banned there); environment differences in one file only; "run the project's scripts, never the bare tools"; read the docs for the exact framework version first; team plugins loaded by path from the repo, with a personal sandbox that graduates to the team; for the chat bot: session types (draft, triage, build) with a tool policy per type and ticket state, Edit/Write off in read-only sessions, concurrency caps, and a redacted transcript in each PR.
+
+| Source | What it says | Used in |
+|---|---|---|
+| [Vercel: AGENTS.md beat skills in their evals](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals) | An 8 KB docs index always loaded scored 100%; a skill scored 79% and was never invoked in 56% of runs | 04, 08 |
+| [ETH Zurich study on context files](https://arxiv.org/abs/2602.11988) | No general success gain, over 20% more cost; they help mainly for non-standard practices | 04, 09 |
+| [Anthropic best practices](https://code.claude.com/docs/en/best-practices) | Under 200 lines; put in exact commands, places the code misleads, decisions not in the code, anything corrected twice; a rule that keeps being missed belongs in a hook | 04, 05 |
+| [Anthropic: harness design for long-running apps](https://www.anthropic.com/engineering/harness-design-long-running-apps) | Agents grade their own work too kindly; use a separate evaluator that drives the app | 07, 08 |
+| [ImpossibleBench](https://arxiv.org/html/2510.20270v1) | About 50% test-gaming on conflicting tasks | 05 |
+| [Notion's ratchet](https://www.notion.com/blog/how-we-evolved-our-code-notions-ratcheting-system-using-custom-eslint-rules) | Allowed-violation counts per file and rule; CI blocks increases | 05 |
+| [Shopify River](https://shopify.engineering/under-the-river) | Reproducible environment; "agent-friendly roughly equals human-friendly" | 04 |
+| [agents.md](https://agents.md/) | Plain Markdown; the nearest file in the tree wins | 04 |
+| [Claude Code permission modes](https://code.claude.com/docs/en/permission-modes) | Bypass permissions only in isolated environments; headless runs with `--allowedTools`, `--max-turns`, `--max-budget-usd` | 06 |
