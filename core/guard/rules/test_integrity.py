@@ -1,6 +1,11 @@
 """R-TESTS (section 05): never skip or delete a test to get green. An edit that adds a skip, xfail,
-only or todo marker to a test file is blocked, and so is deleting a test file. Markers already there
-are fine. CI flags the same on the whole diff (an edited test needs a reason in the PR)."""
+only or todo marker to a test file is blocked, and so is deleting or emptying a test file. Markers
+already there are fine. CI flags the same on the whole diff (an edited test needs a reason in the PR).
+
+A Bash command that writes a test file can't be compared with what was there, so it is blocked when it
+replaces an existing test file whole (`>`, cp, truncate) or when its text holds a marker. Editing a
+test to assert less, or renaming it so it isn't collected, is not seen here: that is CI's and the
+reviewer's part."""
 
 from __future__ import annotations
 
@@ -15,13 +20,19 @@ from guard.model import Decision, ToolCall
 RULE = "R-TESTS"
 FIX_MARKER = "make the test pass, or leave it failing and say why in your report; never skip it to get green"
 FIX_DELETE = "keep the test; if it is truly obsolete, say why in the PR's Tests section and let the owner delete it"
+FIX_REPLACE = "change tests with the Edit tool, so the change can be checked for skipped or deleted tests"
 
 MARKERS = re.compile(
-    r"\bpytest\.mark\.(?:skip|skipif|xfail)\b"
+    r"(?<![\w.])(?:pytest\.)?mark\.(?:skip|skipif|xfail)\b"  # also `from pytest import mark`
     r"|\bpytest\.(?:skip|xfail|importorskip)\s*\("
     r"|@(?:unittest\.)?(?:skip|skipIf|skipUnless|expectedFailure)\b"
     r"|\.skipTest\s*\("
-    r"|\b(?:it|test|describe|suite|context|bench)\.(?:skip|only|todo|fixme|fails|skipIf|runIf)\b"
+    r"|\bSkipTest\b"
+    r"|\b__test__\s*=\s*False\b"
+    r"|\bcollect_ignore(?:_glob)?\b"
+    # it.skip, test.concurrent.skip, test.describe.only, describe.each(...) is not one
+    r"|(?<![\w.$])(?:it|test|describe|suite|context|bench)(?:\.\w+)*"
+    r"\.(?:skip|only|todo|fixme|fails|failing|fail|skipIf|runIf)\b"
     r"|(?<![\w.$])(?:xit|xtest|xdescribe|xcontext|fit|fdescribe)\s*\("
 )
 
@@ -55,16 +66,43 @@ def _added(call: ToolCall) -> int:
     return 0
 
 
+def _emptied(call: ToolCall) -> bool:
+    content = call.input.get("content")
+    return call.tool == "Write" and isinstance(content, str) and not content.strip()
+
+
+def _block(rel: str, what: str, fix: str, *, guess: bool = False) -> Decision:
+    if guess:
+        fix = f"{fix}; {paths.GUESS_FIX}"
+    return Decision("block", RULE, broken(RULE, rel, None, what, fix))
+
+
 def check(call: ToolCall, cfg: Config) -> Decision | None:
     if not cfg.tests.enabled or not cfg.tests.globs:
         return None
+    text = call.input.get("command") if call.tool == "Bash" else None
     for target in paths.write_targets(call):
         for file in paths.touched(target, cfg.root):
             if not file.hit(cfg.tests.globs):
                 continue
-            if target.delete and (file.path.exists() or file.path.is_symlink()):
-                return Decision("block", RULE, broken(RULE, file.rel, None, "a test file is deleted", FIX_DELETE))
-            if not target.delete and call.tool in paths.WRITE_TOOLS and _added(call) > 0:
-                what = "the edit adds a skip, xfail, only or todo marker to a test"
-                return Decision("block", RULE, broken(RULE, file.rel, None, what, FIX_MARKER))
+            exists = file.path.exists() or file.path.is_symlink()
+            if target.delete:
+                if exists and target.guess:
+                    what = "the command may delete this test file (the guard can't read all of the command)"
+                    return _block(file.rel, what, FIX_DELETE, guess=True)
+                if exists:
+                    return _block(file.rel, "a test file is deleted", FIX_DELETE)
+                continue
+            if call.tool in paths.WRITE_TOOLS:
+                if exists and _emptied(call):
+                    return _block(file.rel, "a test file is emptied, which deletes its tests", FIX_DELETE)
+                if _added(call) > 0:
+                    return _block(file.rel, "the edit adds a skip, xfail, only or todo marker to a test", FIX_MARKER)
+                continue
+            if target.replace and exists and not file.path.is_dir():
+                what = "a command replaces this test file whole, so the guard can't see which tests it drops or skips"
+                return _block(file.rel, what, FIX_REPLACE, guess=target.guess)
+            if isinstance(text, str) and count(text) > 0:
+                what = "the command writes to a test file and its text holds a skip, xfail, only or todo marker"
+                return _block(file.rel, what, f"{FIX_MARKER}; {FIX_REPLACE}", guess=target.guess)
     return None

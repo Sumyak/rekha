@@ -7,17 +7,19 @@ followed, so a link to a protected file is the protected file."""
 
 from __future__ import annotations
 
+import fnmatch
 import functools
 import glob as globlib
 import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from guard.gitargs import parse_git
 from guard.model import ToolCall
-from guard.shell import Command, Unparseable, inline_code, program, split_commands
+from guard.shell import Command, Unparseable, brace_expand, inline_code, program, split_commands
 
 MAX_GLOB = 1000  # files a wildcard in a command may stand for; more are not looked at
 MAX_WALK = 5000  # files looked at inside a folder that a command deletes
@@ -42,12 +44,26 @@ _DOWNLOADERS = {"curl": {"-o", "--output"}, "wget": {"-O", "--output-document"}}
 
 @dataclass(frozen=True)
 class Target:
-    """A file a call touches. `raw` is how the call wrote it; `path` is absolute, with `..` folded."""
+    """A file a call touches. `raw` is how the call wrote it; `path` is absolute, with `..` folded.
+
+    `replace`: the whole file is replaced by content the guard can't see (`>`, cp, truncate).
+    `guess`: the guard isn't sure the call touches it: a path-like word in text it can't parse (a
+    here-document, inline code), or a file that matches what a pipeline feeds to `xargs rm`. The
+    rules say "may" in their message.
+    `unknown`: file names that arrive at run time (xargs); `path` means nothing. write_targets()
+    turns these into guesses before any rule sees them.
+    `only`: for a deleted folder, only files whose name matches this pattern count (find -name).
+    `deep`: the files inside the folder are written too (find -exec sed -i)."""
 
     raw: str
     path: Path
     write: bool = False
     delete: bool = False
+    replace: bool = False
+    guess: bool = False
+    unknown: bool = False
+    only: str = ""
+    deep: bool = False
 
 
 class GitUnavailable(Exception):
@@ -123,6 +139,11 @@ def _forms(path: Path) -> list[Path]:
     folded = Path(os.path.normpath(path))
     real = Path(os.path.realpath(folded))
     return [folded] if real == folded else [folded, real]
+
+
+def forms(path: Path) -> list[Path]:
+    """The path as given (`..` folded) and with symlinks followed."""
+    return _forms(path)
 
 
 @functools.lru_cache(maxsize=64)
@@ -288,18 +309,23 @@ class Touched:
 
 
 def touched(target: Target, root: Path) -> list[Touched]:
-    """The files a target stands for: itself, and for a deleted folder the files in it (up to
-    MAX_WALK; .git is skipped)."""
+    """The files a target stands for: itself, and for a folder that is deleted (or written all
+    through) the files in it (up to MAX_WALK; .git is skipped)."""
+    if target.unknown:
+        return []
     top, rel = where(target.path, root)
     out = [Touched(target.path, top, rel)]
-    if not target.delete or not target.path.is_dir() or target.path.is_symlink():
+    if not (target.delete or target.deep) or not target.path.is_dir() or target.path.is_symlink():
         return out
     for folder, dirs, files in os.walk(target.path):
         dirs[:] = [d for d in dirs if d != ".git"]
         sub = Path(folder).relative_to(target.path).as_posix()
         for name in files:
+            if target.only and not fnmatch.fnmatchcase(name, target.only):
+                continue
             inner = name if sub == "." else f"{sub}/{name}"
-            out.append(Touched(Path(folder) / name, top, f"{rel.rstrip('/')}/{inner}", walked=True))
+            inside = inner if rel == "." else f"{rel.rstrip('/')}/{inner}"
+            out.append(Touched(Path(folder) / name, top, inside, walked=True))
             if len(out) > MAX_WALK:
                 return out
     return out
@@ -349,7 +375,21 @@ def read_targets(call: ToolCall) -> list[Target]:
             out.append(Target(glob, lexical(glob, call.cwd)))
     if call.tool == "Bash":
         out.extend(bash_read_targets(call))
+    elif call.tool not in FILE_FIELDS:
+        out.extend(_loose_targets(call.input, call.cwd))
     return out
+
+
+def _loose_targets(value: Any, cwd: Path, depth: int = 0) -> list[Target]:
+    """For a tool the guard has no field list for (an MCP file tool, say): every short text value
+    with no space in it, anywhere in its input, read as a path. Web addresses aren't paths."""
+    if depth > 4:
+        return []
+    if isinstance(value, str):
+        plain = value and len(value) < 4096 and "://" not in value and not any(ch.isspace() for ch in value)
+        return [Target(value, lexical(value, cwd))] if plain else []
+    items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return [t for item in items for t in _loose_targets(item, cwd, depth + 1)]
 
 
 _TOKEN = re.compile(r"[\w.~$@{}/-]+")
@@ -365,25 +405,115 @@ def _text_targets(text: str, cwd: Path) -> list[Target]:
     return out
 
 
+_VAR = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
+_DECLARERS = frozenset({"export", "declare", "typeset", "local", "readonly"})
+MAX_VALUES = 50  # values of one variable (the words of a `for`) that are tried
+
+
+def _fill(word: str, values: dict[str, str]) -> str:
+    return _VAR.sub(lambda m: values[m.group(1) or m.group(2)], word)
+
+
+def bind(commands: list[Command]) -> list[Command]:
+    """The commands with the variables this same call sets filled in: `F=a; rm $F` is `rm a`, and
+    `for f in a b; do rm $f; done` is `rm a` and `rm b`. A variable set anywhere else stays as it is."""
+    values: dict[str, list[str]] = {}
+    out: list[Command] = []
+
+    def fill(word: str) -> list[str]:
+        names = [a or b for a, b in _VAR.findall(word)]
+        if not names or any(n not in values for n in names):
+            return [word]
+        first = names[0]
+        filled = []
+        for value in values[first][:MAX_VALUES]:
+            one = {**{n: values[n][0] for n in names}, first: value}
+            filled.append(_fill(word, one))
+        return filled
+
+    for cmd in commands:
+        name = program(cmd.argv[0]) if cmd.argv else ""
+        if not cmd.argv:
+            values.update({k: [v] for k, v in cmd.env.items()})
+        elif name == "for" and len(cmd.argv) >= 3 and cmd.argv[2] == "in":
+            values[cmd.argv[1]] = [w for word in cmd.argv[3:] for w in fill(word)] or [""]
+        elif name in _DECLARERS:
+            for word in cmd.argv[1:]:
+                key, eq, value = word.partition("=")
+                if eq and key.isidentifier():
+                    values[key] = [value]
+        elif name in ("read", "unset", "mapfile", "readarray"):
+            for word in cmd.argv[1:]:
+                values.pop(word, None)
+        if values and cmd.argv and name != "for":
+            argv = [cmd.argv[0], *(w for word in cmd.argv[1:] for w in fill(word))]
+            redirects = tuple((op, w) for op, target in cmd.redirects for w in fill(target))
+            if argv != cmd.argv or redirects != cmd.redirects:
+                cmd = replace(cmd, argv=argv, redirects=redirects, unknown=frozenset())
+        out.append(cmd)
+    return out
+
+
 def bash_read_targets(call: ToolCall) -> list[Target]:
     text = call.input.get("command")
     if not isinstance(text, str):
         return []
     try:
-        commands = split_commands(text)
+        commands = bind(split_commands(text))
     except Unparseable:
         return _text_targets(text, call.cwd)
     out: list[Target] = []
     for cmd in commands:
-        folder = folder_of(call.cwd, cmd) or call.cwd
+        known = folder_of(call.cwd, cmd)
+        # after a `cd` the guard can't follow, a relative word is tried here and in the home folder
+        folders = [known] if known is not None else [call.cwd, Path.home()]
         code = inline_code(cmd)
-        if code is not None:
-            out.extend(_text_targets(code, folder))
-        words = [*cmd.argv[1:], *(target for _, target in cmd.redirects)]
-        for word in words:
-            for raw in {word, word.partition("=")[2], word.lstrip("@")} - {""}:
-                out.extend(Target(raw, p) for p in expand(raw, folder))
+        # every argument, redirect target and assigned value (`F=.env; cat $F`, `for f in .env`)
+        words = [*cmd.argv[1:], *(target for _, target in cmd.redirects), *cmd.env.values()]
+        for folder in folders:
+            if code is not None:
+                out.extend(_text_targets(code, folder))
+            for word in words:
+                # also `--opt=value`, `@file` and `<rev>:<path>` (git show HEAD:.env)
+                for raw in {word, word.partition("=")[2], word.rpartition(":")[2], word.lstrip("@")} - {""}:
+                    out.extend(Target(raw, p) for p in expand(raw, folder))
     return out
+
+
+_ORDINARY = ("a", "main.py", "index.ts", "page.tsx", "README.md", "data.json", "config.toml", "notes.txt")
+
+
+def reaches(glob: str, deny: tuple[str, ...] | list[str], folder: Path) -> str | None:
+    """A file name that a search pattern (Grep's `glob`, Glob's `pattern`) picks out and `deny`
+    protects, if any: tried on the usual names of each name-only deny glob (`.env*` -> .env,
+    .env.local, ...) and on the files in `folder`. A pattern that also picks out ordinary files (`*`,
+    `**/*`) is a search of everything, not of the secrets file, and reaches nothing here."""
+    last = glob.rsplit("/", 1)[-1].lower()
+    for pat in brace_expand(last)[:64]:
+        if not any(fnmatch.fnmatchcase(name.lower(), pat) for name in _ORDINARY):
+            hit = _reaches(pat, deny, folder)
+            if hit:
+                return hit
+    return None
+
+
+def _reaches(pattern: str, deny: tuple[str, ...] | list[str], folder: Path) -> str | None:
+    names: set[str] = set()
+    for item in deny:
+        if "/" not in item.rstrip("/"):
+            names.update(item.replace("*", extra) for extra in ("", ".local", ".example", ".production"))
+    try:
+        listed = os.listdir(folder)[:2000]
+    except OSError:
+        listed = []
+    names.update(n for n in listed if matches(folder / n, deny, folder, ignore_case=True))
+    return next((n for n in sorted(names) if fnmatch.fnmatchcase(n.lower(), pattern)), None)
+
+
+GUESS_FIX = (
+    "if the command only names this file, run it as plain commands the guard can read (no "
+    "here-document, no inline code, no xargs feeding rm)"
+)
 
 
 def write_targets(call: ToolCall) -> list[Target]:
@@ -397,13 +527,83 @@ def write_targets(call: ToolCall) -> list[Target]:
     if not isinstance(text, str):
         return []
     try:
-        commands = split_commands(text)
+        commands = bind(split_commands(text))
     except Unparseable:
-        return []  # the rules that read commands block what they can't read
+        # a here-document or the like: every path-like word may be the file it writes; the word
+        # right after a `>` replaces that file
+        return [
+            replace(t, write=True, guess=True, replace=_redirected_to(text, t.raw))
+            for t in _text_targets(text, call.cwd)
+        ]
     out: list[Target] = []
     for cmd in commands:
-        out.extend(command_writes(cmd, folder_of(call.cwd, cmd) or call.cwd))
+        folder = folder_of(call.cwd, cmd) or call.cwd
+        found = command_writes(cmd, folder)
+        if any(t.unknown for t in found):
+            # `… | xargs rm`: the files this call's words pick out may be the ones deleted
+            fed = _fed_files(text, folder)
+            found = [t for t in found if not t.unknown]
+            found += [Target(str(f), f, write=True, delete=True, guess=True) for f in fed]
+        out.extend(found)
+        code = inline_code(cmd)
+        if code is not None and _CODE_WRITES.search(code):
+            delete = bool(_CODE_DELETES.search(code))
+            out.extend(replace(t, write=True, delete=delete, guess=True) for t in _text_targets(code, folder))
     return out
+
+
+def _redirected_to(text: str, raw: str) -> bool:
+    return re.search(r"(?<![>&\d])\d?>\|?\s*[\"']?" + re.escape(raw) + r"(?![\w./-])", text) is not None
+
+
+_WORD = re.compile(r"""[^\s'"|;&()<>]+""")
+_SKIPPED = frozenset({".git", "node_modules", ".venv", "__pycache__"})
+
+
+def _fed_files(text: str, folder: Path) -> list[Path]:
+    """The files a pipeline may feed to `xargs rm`, read from the call's own words: the files under
+    the folders it names (under `folder` when it names none) whose name or path matches one of its
+    wildcard patterns (every file, when it has no pattern). Up to MAX_WALK files are looked at; a
+    call that names neither a folder nor a pattern stands for no file the guard can tell."""
+    words = [_home(w) for w in _WORD.findall(text)]
+    named = {w for prev, w in zip(words, words[1:], strict=False) if prev in _FIND_NAMES}  # find -name tests
+    patterns = [w.lower() for w in words if _WILD.search(w) or w in named]
+    folders = [f for f in (lexical(w, folder) for w in words if not _WILD.search(w)) if f.is_dir()]
+    if not patterns and not folders:
+        return []
+    out: list[Path] = []
+    seen = 0
+    for start in folders or [folder]:
+        for here, dirs, files in os.walk(start):
+            dirs[:] = [d for d in dirs if d not in _SKIPPED]
+            for name in files:
+                seen += 1
+                if seen > MAX_WALK:
+                    return out
+                path = Path(here) / name
+                rel = (_relative(path, folder) or str(path)).lower()
+                # a pattern may name the file, its path, or a folder above it (find -name tests)
+                if not patterns or any(
+                    fnmatch.fnmatchcase(rel, pat.removeprefix("./"))
+                    or any(fnmatch.fnmatchcase(part, pat) for part in rel.split("/"))
+                    for pat in patterns
+                ):
+                    out.append(path)
+    return out
+
+
+# Inline code (python -c, node -e) that writes or deletes files: its path-like words are write targets.
+_CODE_DELETES = re.compile(r"\b(?:unlink\w*|remove\w*|rmtree|rmSync|rmdir\w*|rename\w*)\b|shutil\.move|os\.replace")
+_CODE_WRITES = re.compile(
+    _CODE_DELETES.pattern
+    + r"|\b(?:write\w*|writeFile\w*|appendFile\w*|truncate\w*|copyfile\w*|copy2|copytree|chmod)\b"
+    + r"""|open\s*\([^)]*,\s*['"][wax]"""
+)
+_DELETERS = frozenset({"rm", "unlink", "shred", "rmdir", "trash"})
+_FIND_RUNS = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
+_FIND_WRITERS = frozenset({"sed", "perl", "ruby", "truncate", "tee", "cp", "dd", "chmod", "sh", "bash", "zsh"})
+_FIND_NAMES = frozenset({"-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename"})
+_EDITORS = frozenset({"ed", "ex", "vi", "vim", "nvim", "nano", "emacs"})
 
 
 def _positionals(args: list[str], with_value: set[str]) -> tuple[list[str], dict[str, str]]:
@@ -431,27 +631,45 @@ def _positionals(args: list[str], with_value: set[str]) -> tuple[list[str], dict
 def command_writes(cmd: Command, folder: Path) -> list[Target]:
     out: list[Target] = []
 
-    def add(raw: str, *, delete: bool = False) -> None:
+    def add(raw: str, *, delete: bool = False, whole: bool = False, only: str = "", deep: bool = False) -> None:
         if raw and raw not in _DEV:
-            out.extend(Target(raw, p, write=True, delete=delete) for p in expand(raw, folder))
+            out.extend(
+                Target(raw, p, write=True, delete=delete, replace=whole, only=only, deep=deep)
+                for p in expand(raw, folder)
+            )
 
     for op, target in cmd.redirects:
         dup = op in (">&", "<&") and (target.isdigit() or target == "-")
-        if ">" in op and not dup:
-            add(target)
+        if ">" in op and op != "<>" and not dup:
+            add(target, whole=">>" not in op)
     if not cmd.argv:
         return out
     name = program(cmd.argv[0])
     args = cmd.argv[1:]
-    if name in ("rm", "unlink", "shred", "rmdir", "trash"):
+    if cmd.open_args and (name in _DELETERS or name == "mv"):
+        # `… | xargs rm`: the files are named at run time
+        out.append(Target("the files xargs passes", Path("/"), write=True, delete=True, unknown=True))
+    if name in _DELETERS:
         for raw in _positionals(args, set())[0]:
             add(raw, delete=True)
     elif name == "truncate":
         for raw in _positionals(args, {"-s", "--size", "-r", "--reference"})[0]:
-            add(raw)
-    elif name == "tee":
+            add(raw, whole=True)
+    elif name in ("tee", "sponge"):
+        appends = any(a in ("-a", "--append") for a in args)
         for raw in _positionals(args, set())[0]:
+            add(raw, whole=not appends)
+    elif name in ("chmod", "chown", "chgrp", "touch") or name in _EDITORS:
+        for raw in _positionals(args, {"--reference", "-c", "-r", "-t", "-d"})[0]:
+            add(raw)  # the mode or owner too: a path that doesn't exist matches nothing that matters
+    elif name in ("awk", "gawk") and "inplace" in args:
+        for raw in _positionals(args, {"-i", "-f", "-v", "-F"})[0]:
             add(raw)
+    elif name == "find":
+        deletes, writes, only, starts = _find_changes(args)
+        if deletes or writes:
+            for raw in starts or ["."]:
+                add(raw, delete=deletes, only=only, deep=True)
     elif name in ("cp", "mv", "install", "ln", "rsync"):
         pos, values = _positionals(args, {"-t", "--target-directory", "-S", "--suffix", "-m", "-o", "-g", "-e"})
         dest = values.get("-t") or values.get("--target-directory")
@@ -461,29 +679,57 @@ def command_writes(cmd: Command, folder: Path) -> list[Target]:
             for raw in sources:
                 add(raw, delete=True)
         if dest:
-            add(dest)
+            add(dest, whole=True)
             dest_path = lexical(dest, folder)
             if dest_path.is_dir():
                 for raw in sources:
-                    add(str(dest_path / Path(raw).name))
+                    add(str(dest_path / Path(raw).name), whole=True)
     elif name == "sed" and any(a == "--in-place" or a.startswith(("-i", "--in-place=")) for a in args):
         for raw in _positionals(args, {"-e", "-f", "--expression", "--file", "-l", "--line-length"})[0]:
             add(raw)  # the script too: a path that doesn't exist matches nothing that matters
-    elif name.startswith("perl") and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
+    elif name.startswith(("perl", "ruby")) and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
         for raw in _positionals(args, {"-e", "-E", "-I", "-M", "-m"})[0]:
             add(raw)
     elif name == "dd":
         for arg in args:
             if arg.startswith("of="):
-                add(arg[3:])
+                add(arg[3:], whole=True)
     elif name in _DOWNLOADERS:
         keys = _DOWNLOADERS[name]
         values = _positionals(args, keys)[1]
         for key in keys:
-            add(values.get(key, ""))
+            add(values.get(key, ""), whole=True)
     elif name == "git":
         out.extend(_git_writes(cmd, folder))
     return out
+
+
+def _find_changes(args: list[str]) -> tuple[bool, bool, str, list[str]]:
+    """For `find`: whether it deletes what it finds (`-delete`, `-exec rm …`), whether it writes it
+    (`-exec sed -i …`), its one `-name` pattern ("" when there is none, or more than one test), and
+    the folders it starts from."""
+    i = 0
+    while i < len(args) and (args[i] in ("-H", "-L", "-P") or args[i].startswith("-O")):
+        i += 1
+    starts: list[str] = []
+    while i < len(args) and not args[i].startswith(("-", "(", "!")):
+        starts.append(args[i])
+        i += 1
+    tests = args[i:]
+    deletes = "-delete" in tests
+    writes = False
+    names: list[str] = []
+    for k, word in enumerate(tests):
+        nxt = tests[k + 1] if k + 1 < len(tests) else ""
+        if word in _FIND_RUNS and (program(nxt) in _DELETERS or program(nxt) == "mv"):
+            deletes = True
+        if word in _FIND_RUNS and program(nxt) in _FIND_WRITERS:
+            in_place = any(re.match(r"^(-[a-zA-Z]*i|--in-place)", t) for t in tests[k + 2 :])
+            writes = writes or in_place or program(nxt) not in ("sed", "perl", "ruby")
+        if word == "-name" and nxt:
+            names.append(nxt)
+    simple = len(names) == 1 and not any(t in ("-o", "-or", "!", "-not", "(", ",") for t in tests)
+    return deletes, writes, names[0] if simple else "", starts
 
 
 def _git_writes(cmd: Command, folder: Path) -> list[Target]:

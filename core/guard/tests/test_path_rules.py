@@ -376,3 +376,106 @@ def test_resolve_expands_home_and_follows_links(tmp_path, home):
     assert paths.resolve("~/x", tmp_path) == Path(os.path.realpath(home)) / "x"
     assert paths.resolve("link.txt", tmp_path) == Path(os.path.realpath(tmp_path / "real.txt"))
     assert paths.resolve("a/../b", tmp_path) == Path(os.path.realpath(tmp_path)) / "b"
+
+
+# --- 04-review: tests deleted or skipped by a command ----------------------------------------------
+
+ORDERS_TEST = "backend/modules/orders/tests/test_orders.py"
+TS_ORDERS_TEST = "frontend/src/orders/orders.test.ts"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "find backend -name 'test_*.py' -delete",
+        "find . -name '*.test.ts' -exec rm {} +",
+        "find backend/modules/orders/tests -type f -delete",
+        "git ls-files 'backend/**/test_*.py' | xargs rm",
+        "find backend -name 'test_*' | xargs rm -f",
+        "grep -rl total backend/modules/orders/tests | xargs rm",
+        f"python3 -c \"import os; os.remove('{ORDERS_TEST}')\"",
+        f"python3 -c \"import pathlib; pathlib.Path('{ORDERS_TEST}').unlink()\"",
+        f"node -e \"require('fs').rmSync('{TS_ORDERS_TEST}')\"",
+        'for f in backend/modules/orders/tests/test_*.py; do rm "$f"; done',
+        f"T={ORDERS_TEST}; rm $T",
+    ],
+)
+def test_deleting_a_test_file_some_other_way_is_blocked(command, repo_at, capsys):
+    root = repo_at("low")
+    code, _, err = call(root, "Bash", capsys, command=command)
+    assert code == 2 and err.startswith("R-TESTS broken in "), err
+    assert "Fix:" in err
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f": > {ORDERS_TEST}",
+        f"> {ORDERS_TEST}",
+        f"truncate -s 0 {ORDERS_TEST}",
+        f"cp /dev/null {ORDERS_TEST}",
+        f"echo 'def test_nothing(): pass' > {ORDERS_TEST}",
+        f"cat > {ORDERS_TEST} <<EOF\ndef test_nothing(): pass\nEOF",
+        f"cp backend/modules/orders/service.py {ORDERS_TEST}",
+        f"printf '' | tee {ORDERS_TEST}",
+    ],
+)
+def test_overwriting_a_test_file_from_a_command_is_blocked(command, repo_at, capsys):
+    root = repo_at("low")
+    code, _, err = call(root, "Bash", capsys, command=command)
+    assert code == 2 and err.startswith(f"R-TESTS broken in {ORDERS_TEST}: "), err
+    assert "Edit tool" in err
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"sed -i '' '1a\\\npytestmark = pytest.mark.skip\n' {ORDERS_TEST}",
+        f"sed -i '' 's/^def test_total/@pytest.mark.skip\\ndef test_total/' {ORDERS_TEST}",
+        f'echo "pytestmark = pytest.mark.skip" >> {ORDERS_TEST}',
+        f"cat >> {ORDERS_TEST} <<EOF\npytestmark = pytest.mark.skip\nEOF",
+        f"perl -pi -e 's/it\\(/it.skip(/' {TS_ORDERS_TEST}",
+        f"printf 'pytestmark = pytest.mark.xfail' | tee -a {ORDERS_TEST}",
+        "cat > backend/modules/orders/tests/test_new.py <<EOF\n@pytest.mark.skip\ndef test_x(): pass\nEOF",
+        (
+            f"python3 -c \"p='{ORDERS_TEST}'; s=open(p).read(); "
+            "open(p,'w').write(s.replace('def test_total', '@pytest.mark.skip\\ndef test_total'))\""
+        ),
+    ],
+)
+def test_a_command_that_writes_a_skip_marker_into_a_test_is_blocked(command, repo_at, capsys):
+    root = repo_at("low")
+    code, _, err = call(root, "Bash", capsys, command=command)
+    assert code == 2 and err.startswith("R-TESTS broken in "), err
+    assert "marker" in err
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"sed -i '' 's/== 3/== 4/' {ORDERS_TEST}",
+        f"echo 'def test_more(): assert 1' >> {ORDERS_TEST}",
+        "cat > backend/modules/orders/tests/test_new.py <<EOF\ndef test_x():\n    assert 1\nEOF",
+        f"grep -n 'pytest.mark.skip' {ORDERS_TEST}",
+        f"cat {ORDERS_TEST} > /tmp/copy.py",
+        "uv run pytest backend/modules/orders/tests -k 'not queue' -q",
+        "find . -name '*.pyc' | xargs rm -f",
+        "find /tmp/scratch -name 'test_*.py' -delete",
+        f"python3 -c \"print(open('{ORDERS_TEST}').read())\"",
+        f"chmod 644 {ORDERS_TEST}",
+    ],
+)
+def test_ordinary_commands_on_test_files_are_fine(command, repo_at, capsys):
+    root = repo_at("low")
+    code, _, err = call(root, "Bash", capsys, command=command)
+    assert code == 0, err
+
+
+def test_a_guessed_file_says_the_command_may_change_it(repo_at, capsys):
+    root = repo_at("low")
+    command = "cat > frontend/src/shared/api/client.ts <<EOF\nexport const a = 2\nEOF"
+    code, _, err = call(root, "Bash", capsys, command=command)
+    assert code == 2 and err.startswith("R-GEN broken in frontend/src/shared/api/client.ts: "), err
+    assert "may change" in err and "can't read" in err  # the guard read the name out of text it can't parse
+    code, _, err = call(root, "Bash", capsys, command="echo x > frontend/src/shared/api/client.ts")
+    assert code == 2 and "may change" not in err  # a plain redirect is certain

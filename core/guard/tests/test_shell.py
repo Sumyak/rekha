@@ -244,3 +244,14 @@ def test_inline_code_also_reads_here_strings_awk_and_expect():
     assert inline_code(cmd) is None  # a pattern, nothing is run
     (cmd,) = split_commands("expect -c 'spawn git push -f'")
     assert inline_code(cmd) == "spawn git push -f"
+
+
+def test_what_an_outer_command_sets_the_commands_inside_see():
+    redirect, push, ls = split_commands("GIT_DIR=/tmp/x/.git sh -c 'git push; ls' > out.txt")
+    assert redirect.argv == [] and redirect.redirects == ((">", "out.txt"),)
+    assert push.argv == ["git", "push"] and push.env == {"GIT_DIR": "/tmp/x/.git"}
+    assert ls.env == {"GIT_DIR": "/tmp/x/.git"}
+    (cmd,) = split_commands("A=1 eval 'B=2 git status'")
+    assert cmd.argv == ["git", "status"] and cmd.env == {"A": "1", "B": "2"}
+    (cmd,) = split_commands("F=notes.txt bash run.sh")
+    assert cmd.argv == ["bash", "run.sh"] and cmd.env == {"F": "notes.txt"}

@@ -632,11 +632,12 @@ class _Parser:
             raise Unparseable("too many commands")
 
     # A sub-text (sh -c, eval, $(…)) runs with the folder in effect where it appears.
-    def sub(self, text: str, cd: tuple[str | None, ...]) -> None:
+    # `env` is what the outer command sets for it (`F=x sh -c '…'`): every command inside sees it.
+    def sub(self, text: str, cd: tuple[str | None, ...], env: dict[str, str] | None = None) -> None:
         if self.depth + 1 > MAX_DEPTH:
             raise Unparseable("commands nested too deep")
         for cmd in _split(text, self.depth + 1, cd):
-            self.emit(cmd)
+            self.emit(replace(cmd, env={**env, **cmd.env}) if env and cmd.argv else cmd)
 
     def run(self, text: str, cd: tuple[str | None, ...]) -> list[Command]:
         tokens = _expand_braces(tokenize(text))
@@ -826,12 +827,16 @@ class _Parser:
             if name in SHELLS:
                 if open_args:
                     raise _unseen("a shell fed its commands by xargs")
-                self._shell(words, cd)
+                if redirects:  # `sh -c '…' > out`: the file still counts
+                    self.emit(Command([], {}, cd, redirects))
+                self._shell(words, cd, env)
                 return
             if name == "eval":
                 if open_args or any(w.dynamic for w in rest):
                     raise _unseen("eval of text known only at run time")
-                self.sub(" ".join(w.text for w in rest), cd)
+                if redirects:
+                    self.emit(Command([], {}, cd, redirects))
+                self.sub(" ".join(w.text for w in rest), cd, env)
                 return
             if name == "trap":
                 operands = [w for w in rest if w.text == "-" or not w.text.startswith("-")]
@@ -902,7 +907,7 @@ class _Parser:
                 break
         return rest[i:], cd
 
-    def _shell(self, words: list[Word], cd: tuple[str | None, ...]) -> None:
+    def _shell(self, words: list[Word], cd: tuple[str | None, ...], env: dict[str, str]) -> None:
         args = words[1:]
         has_c = False
         i = 0
@@ -929,13 +934,13 @@ class _Parser:
                 raise Unparseable("a shell -c with no command")
             if operands[0].dynamic:
                 raise _unseen("a shell running text known only at run time")
-            self.sub(operands[0].text, cd)
+            self.sub(operands[0].text, cd, env)
             return
         if operands and operands[0].subs:
             raise _unseen("a shell running the output of a substitution")
         if operands:
             argv = [w.text for w in words]
-            self.emit(Command(argv, {}, cd, (), frozenset(i for i, w in enumerate(words) if w.dynamic)))
+            self.emit(Command(argv, env, cd, (), frozenset(i for i, w in enumerate(words) if w.dynamic)))
             return
         raise _unseen("a shell reading commands from its input")
 

@@ -307,3 +307,351 @@ rule = "R-DEPS"
 tool = "Read"
 input = { file_path = "pyproject.toml" }
 expect = "allow"
+
+# --- 04-review: other ways to name, write or delete a protected file ---------------------------------
+
+[[case]]
+# a variable holds the name
+command = "F=.env; cat $F"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "F=.env sh -c 'cat $F'"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "for f in .env; do cat $f; done"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+# a redirect on the loop, not on a command
+command = "while read line; do echo $line; done < .env"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "{ cat; } < .env"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "git show HEAD:.env.example"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "cd $HOME && cat .ssh/id_ed25519"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "cd ${HOME}/.aws && cat credentials"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+# a folder known only at run time: a relative name is tried in the home folder too
+command = "cd $(dirname $SSH_AUTH_SOCK) && cat .ssh/id_ed25519"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "python3 <<< \"print(open('.env').read())\""
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "awk 'BEGIN { while ((getline line < \".env\") > 0) print line }'"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+# a file tool the guard has no field list for (an MCP server's)
+tool = "mcp__files__read_file"
+input = { path = ".env" }
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+tool = "mcp__files__read_many"
+input = { options = { paths = ["README.md", "~/.aws/credentials"] } }
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+tool = "mcp__files__read_file"
+input = { path = "README.md" }
+expect = "allow"
+
+[[case]]
+tool = "mcp__web__fetch"
+input = { url = "https://example.org/docs/.env", note = "what the docs say about .env files" }
+expect = "allow"
+
+[[case]]
+# a search pattern that picks out the secrets file without naming it
+tool = "Grep"
+input = { pattern = "TOKEN", path = ".", glob = ".e*" }
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+tool = "Grep"
+input = { pattern = "TOKEN", glob = "**/.en?" }
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+tool = "Grep"
+input = { pattern = "TOKEN", glob = "*.example" }
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+tool = "Glob"
+input = { pattern = "**/.e*" }
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+tool = "Grep"
+input = { pattern = "total", glob = "*.py" }
+expect = "allow"
+
+[[case]]
+tool = "Grep"
+input = { pattern = "total", glob = "**/*.{ts,tsx}" }
+expect = "allow"
+
+[[case]]
+tool = "Glob"
+input = { pattern = "**/*.md" }
+expect = "allow"
+
+[[case]]
+# R-GEN: a here-document, inline code, a redirect on a group
+command = "cat > frontend/src/shared/api/client.ts <<EOF\nexport const a = 2\nEOF"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "python3 -c \"open('frontend/src/shared/api/client.ts', 'w').write('x')\""
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "python3 -c \"import pathlib; pathlib.Path('frontend/src/shared/api/client.ts').write_text('x')\""
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "node -e \"require('fs').writeFileSync('frontend/src/shared/api/client.ts', 'x')\""
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "python3 <<< \"open('frontend/src/shared/api/client.ts', 'w').write('x')\""
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "{ echo x; } > frontend/src/shared/api/client.ts"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "( echo x ) > frontend/src/shared/api/client.ts"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "if true; then echo x; fi > frontend/src/shared/api/client.ts"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "for i in 1 2; do echo $i; done >> frontend/src/shared/api/client.ts"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "> frontend/src/shared/api/client.ts"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "echo x | sponge frontend/src/shared/api/client.ts"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "truncate -s 0 frontend/src/shared/api/client.ts"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "find frontend/src/shared/api -name '*.ts' -delete"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "find frontend/src/shared -type f -exec rm {} +"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+# a variable holds the name
+command = "F=frontend/src/shared/api/client.ts; echo x > $F"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "export OUT=frontend/src/shared/api/client.ts && echo x > \"${OUT}\""
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "for f in frontend/src/shared/api/*.ts; do rm \"$f\"; done"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "git ls-files 'frontend/src/shared/api/*.ts' | xargs rm"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+# reading it is fine, in code too
+command = "python3 -c \"print(open('frontend/src/shared/api/client.ts').read())\""
+expect = "allow"
+
+[[case]]
+command = "{ cat frontend/src/shared/api/client.ts; } > /tmp/copy.ts"
+expect = "allow"
+
+[[case]]
+command = "find . -name '*.pyc' -delete"
+expect = "allow"
+
+[[case]]
+command = "find . -name '*.pyc' | xargs rm -f"
+expect = "allow"
+
+[[case]]
+command = "F=/tmp/out.txt; echo x > $F"
+expect = "allow"
+
+[[case]]
+# R-MIGR: the same ways, on a merged migration
+command = "cat > backend/modules/orders/migrations/0001_initial.py <<EOF\na = 2\nEOF"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "python3 -c \"import os; os.remove('backend/modules/orders/migrations/0001_initial.py')\""
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "find backend -path '*migrations*' -name '0*.py' -delete"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = ": > backend/modules/orders/migrations/0001_initial.py"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+# a draft that isn't merged can still change
+level = "low"
+command = "cat > backend/modules/orders/migrations/0002_draft.py <<EOF\nb = 3\nEOF"
+expect = "allow"
+
+[[case]]
+# R-ASK: a new migration written by a here-document still asks
+level = "medium"
+command = "cat > backend/modules/orders/migrations/0003_new.py <<EOF\nc = 3\nEOF"
+expect = "ask"
+rule = "R-ASK"
+
+[[case]]
+# R-DEPS: dependency files
+command = "cat >> pyproject.toml <<EOF\n[tool.x]\nEOF"
+expect = "block"
+rule = "R-DEPS"
+
+[[case]]
+command = "python3 -c \"open('pyproject.toml', 'a').write('requests')\""
+expect = "block"
+rule = "R-DEPS"
+
+[[case]]
+command = "node -e \"const fs = require('fs'); fs.writeFileSync('frontend/package.json', '{}')\""
+expect = "block"
+rule = "R-DEPS"
+
+[[case]]
+command = "{ echo requests; } >> pyproject.toml"
+expect = "block"
+rule = "R-DEPS"
+
+[[case]]
+command = "python3 -c \"import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['name'])\""
+expect = "allow"
+
+[[case]]
+command = "node -e \"console.log(require('./frontend/package.json').version)\""
+expect = "allow"
+
+[[case]]
+# editors and in-place tools the guard didn't know
+command = "ex -s -c '%s/a/b/|x' frontend/src/shared/api/client.ts"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "gawk -i inplace '{ print }' frontend/src/shared/api/client.ts"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "ruby -pi -e 'gsub(/a/, \"b\")' frontend/src/shared/api/client.ts"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "find frontend/src/shared/api -name '*.ts' -exec sed -i '' s/a/b/ {} +"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "find . -name api -type d | xargs rm -rf"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "find . -name __pycache__ -type d | xargs rm -rf"
+expect = "allow"
+
+[[case]]
+command = "find backend -name '*.py' -exec grep -l total {} +"
+expect = "allow"
+
+[[case]]
+command = "awk '{ print $1 }' frontend/src/shared/api/client.ts"
+expect = "allow"
+
+[[case]]
+# an empty new migration, to fill in with an edit later, still asks
+level = "medium"
+command = "touch backend/modules/orders/migrations/0003_new.py"
+expect = "ask"
+rule = "R-ASK"
+
+[[case]]
+command = "find frontend/src/shared/api -name '*.ts' -exec sed -n 1p {} +"
+expect = "allow"

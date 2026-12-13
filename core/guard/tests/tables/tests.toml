@@ -107,3 +107,81 @@ file = "frontend/src/orders/orders.test.ts"
 old = "it('adds up', () => {"
 new = "it('adds up exactly', () => {"
 expect = "allow"
+
+# --- 04-review: other spellings of a skip ---------------------------------------------------------------
+
+[[case]]
+# `from pytest import mark`
+file = "backend/modules/orders/tests/test_orders.py"
+old = "def test_total():"
+new = "@mark.skip\ndef test_total():"
+expect = "block"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "def test_total():"
+new = "@mark.xfail(strict=False)\ndef test_total():"
+expect = "block"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "    assert total() == 3"
+new = "    raise unittest.SkipTest('later')"
+expect = "block"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "import pytest"
+new = "import pytest\n\n__test__ = False"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "test('renders'"
+new = "test.concurrent.skip('renders'"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "describe('orders'"
+new = "test.describe.skip('orders'"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "it('adds up'"
+new = "it.concurrent.only('adds up'"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "test('renders'"
+new = "test.failing('renders'"
+expect = "block"
+
+[[case]]
+# emptying the file is deleting its tests
+file = "backend/modules/orders/tests/test_orders.py"
+write = true
+old = ""
+new = "\n"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "test('renders'"
+new = "test.concurrent('renders'"
+expect = "allow"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "def test_total():"
+new = "@pytest.mark.parametrize('n', [1, 2])\ndef test_total(n):"
+expect = "allow"
+
+[[case]]
+# a remark about benchmarks is not a marker
+file = "backend/modules/orders/tests/test_orders.py"
+old = "def test_total():"
+new = "# see the benchmark.skip_slow note in the docs\ndef test_total():"
+expect = "allow"
