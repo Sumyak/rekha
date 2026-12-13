@@ -21,6 +21,7 @@ module-root = "core"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
+markers = ["sample: runs against a rendered sample repo (plan 07); skipped until the pack exists"]
 
 [tool.ruff]
 line-length = 120

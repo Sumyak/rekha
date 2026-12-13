@@ -57,3 +57,52 @@ dest = ".claude/skills/design/SKILL.md"
 kind = "seeded"
 when = "flags.has_ui"
 mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-check/SKILL.md.j2"
+dest = ".claude/skills/add-check/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-module/SKILL.md.j2"
+dest = ".claude/skills/add-module/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-screen/SKILL.md.j2"
+dest = ".claude/skills/add-screen/SKILL.md"
+kind = "seeded"
+when = "flags.has_ui"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-adapter/SKILL.md.j2"
+dest = ".claude/skills/add-adapter/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-migration/SKILL.md.j2"
+dest = ".claude/skills/add-migration/SKILL.md"
+kind = "seeded"
+when = "flags.has_db"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-job/SKILL.md.j2"
+dest = ".claude/skills/add-job/SKILL.md"
+kind = "seeded"
+when = "flags.has_jobs"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-ai-job/SKILL.md.j2"
+dest = ".claude/skills/add-ai-job/SKILL.md"
+kind = "seeded"
+when = "flags.has_ai"
+mode = "644"

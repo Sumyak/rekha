@@ -1,0 +1,71 @@
+---
+name: add-check
+description: "Use when the owner corrects the same thing a second time, or asks for a new rule (a \"never\"). It turns the correction into a check with a planted violation, as a decision."
+---
+
+# Add a check
+
+A correction made twice becomes a check, not another line of prose. This works without Rekha installed: it only edits files in this repo.
+
+Do not skip a step. Do not write a rule without its check, or a check without its planted test.
+
+### 1. Restate the rule
+- Say it back in one sentence, as a "never" or an "always". Quote the owner's words.
+- If it is two rules, split it and do them one at a time.
+
+### 2. Pick a capability
+Pick one row. Each rule has one capability from this fixed menu, with these parameters:
+
+| Capability | Kind of rule | Parameters |
+|---|---|---|
+| `boundary` | Never import across a line | from; to |
+| `banned-api` | Never call or use X outside Y | pattern; allowed |
+| `generated-path` | Never edit certain files (generated) | glob |
+| `immutable-path` | Never edit certain files | glob |
+| `immutable-record` | Never change or delete a record | table |
+| `scoped-data` | Never show one organisation's data to another | models |
+| `pii-guard` | Never log or send personal data | patterns; places |
+| `ask-gate` | Never do X without the owner | commands; paths |
+| `rule-test` | A behaviour rule | module |
+
+If no row fits, the rule is **prose only**: it goes in `docs/rules.md` with a reason, and the reviewers read it. Say plainly that nothing will fail if it is broken. Prose only is the last choice, not the easy one.
+
+### 3. Propose it and wait for the owner's yes
+- Show: the rule, the capability, the parameters, and one example that would break it.
+- Wait for the owner's yes. Do not build before it. This is one of your {{ limits.question_budget }} questions.
+
+### 4. Record the decision
+- Run `make decision`. It gives the next decision id and a file in `docs/decisions/`.
+- Fill it in: the date, the owner's words quoted, and the rule as built.
+
+### 5. Add the instance
+- Open the capability's data file in `tools/checks/` (the capability id with `-` written as `_`, for example `tools/checks/banned_api.toml`). Copy the shape of an instance already there.
+- Add `[[instance]]` with `rule = "R-NEVER-<next number>"`, the parameters, a `message` and a `fix`. The `fix` says what to do instead.
+- For `immutable-path`, `generated-path` and `ask-gate`, the hooks read `tools/guard/config.toml` too: add the same paths or commands there, under its `[immutable]`, `[generated]` or `[ask]` section.
+
+### 6. Write the planted test
+The planted test writes a breaking example, runs the check, and expects it to fail with this rule's message. Three lines, calling the shared harness, in `backend/tests/rules/planted/<rule id lower-cased, with _>.py`:
+
+```python
+from tests.rules import harness
+def test_r_never_5_is_caught():
+    harness.expect_broken("banned-api", "R-NEVER-5", harness.planted_banned_api("R-NEVER-5"))
+```
+
+Run it first with the instance left out: it must fail because the check does not exist. Then add the instance: it passes because the check caught the planted violation.
+
+### 7. Write the rule down
+- Add the entry to `docs/rules.md`: `### R-NEVER-<n>: <the rule>`, then the same four bullets as the entries around it.
+- Add the never to `.rekha/profile.json`, under `nevers`: `id`, `text`, `capability`, `params` (or `capability = "prose-only"` and a `reason`). This is what keeps a later render from dropping it.
+
+### 8. Record each owned file you touched
+Files under `tools/checks/`, `tools/guard/` and `.rekha/` are Rekha's own; a change to one is a recorded decision. For each one you edited, run:
+
+`python tools/guard/accept_edit.py <path> --decision <the id from step 4>`
+
+### 9. Verify
+- Run the planted test, then `make verify`.
+- `backend/tests/rules/test_registry.py` must pass. It fails if the profile, the data files, `docs/rules.md` and the planted tests disagree. That is what keeps a later render the same as what you wrote by hand.
+- If it fails, fix the file it names. Do not weaken the test.
+
+When it passes, hand back to the `task` skill.

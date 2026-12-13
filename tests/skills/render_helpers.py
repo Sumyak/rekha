@@ -88,6 +88,8 @@ PACK_PATHS = [
     "architecture/layers.toml",
     "tools/guard/accept_edit.py",
     "tools/guard/protect.py",
+    "tools/guard/config.toml",
+    "tools/guard/prompt_live.py",
     "tools/checks/*.toml",
     "tools/checks/run.py",
     "tools/decision.py",
@@ -119,12 +121,13 @@ PACK_PATHS = [
     "backend/tests/rules/*.py",
     "backend/tests/rules/planted/*.py",
     "backend/seed.py",
+    "backend/config/env.py",
     "frontend/src/app/nav.ts",
     "frontend/src/shared/links.ts",
     "frontend/src/shared/ui/*",
     "frontend/src/styles/theme.css",
     "frontend/src/features/*/*",
-    "frontend/e2e/*",
+    "frontend/e2e/**",
     ".github/workflows/verify.yml",
     ".github/ISSUE_TEMPLATE/task.yml",
     ".github/pull_request_template.md",
@@ -201,7 +204,7 @@ def named_paths(text: str) -> set[str]:
 
 
 def named_make_targets(text: str) -> set[str]:
-    return set(re.findall(r"`make ([a-z][a-z-]*)", text))
+    return set(re.findall(r"`make ([a-z][a-z0-9-]*)", text))
 
 
 def skill_text(name: str, ctx: dict[str, Any]) -> str:
