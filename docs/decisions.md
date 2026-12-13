@@ -1,0 +1,16 @@
+# Decisions
+
+Every product decision about Rekha, with the owner's words. Newest at the bottom. Agents never invent behaviour for something not decided here or in the spec: they ask.
+
+| # | Date | Decision | The owner's words |
+|---|---|---|---|
+| R001 | 2026-12-13 | Rekha is an open-source Claude Code plugin that sets up an agent-native repo. | "this is gonna be an open source product" |
+| R002 | 2026-12-13 | Build the plugin first; the owner's own product is its first user and acceptance test. | "it will be better if we create the plugin first and then onboard [it] as the first user, so that we can see how well it works" |
+| R003 | 2026-12-13 | v0 time box: 1–2 days, two people. | "We can do it in maybe 1 or 2 days. We have 2 people" |
+| R004 | 2026-12-13 | v0 stack pack: Python + Django backend, plain React (Vite) frontend, one repo, typed API client generated from the backend. No Next.js. Other stacks later. | "Python plus Django first, and front end the plain React app" · "later on we can extend it to others tech stack" |
+| R005 | 2026-12-13 | Sign-in with Google is done by the backend (Django); React only shows the button. | "login with google will be needed later, but if you think react can also do that, then okay react only" |
+| R006 | 2026-12-13 | Copy patterns that worked, never code or private details. Private sources are named only as "a private production repo". Outside skills are installed from their own repos unless their license allows copying, with credit. | "we are not gonna copy company code, only the way they and us made agent native setup" |
+| R007 | 2026-12-13 | Name: Rekha (from *Lakshman Rekha*, the line you don't cross). | "yes go with rekha" |
+| R008 | 2026-12-13 | MIT license; a person merges PRs by default (the interview can relax it); one AGENTS.md for every agent, the plugin itself Claude Code first. | "yes go ahead" (to: MIT, person merges by default, Claude Code first) |
+| R009 | 2026-12-13 | The setup health check is `/rekha:health` (not "doctor"). | (proposed, accepted with R008) |
+| R010 | 2026-12-13 | The public repo never names the first user's product, its company or its people. It is "the first user" only. | "no dont name [it]" |
