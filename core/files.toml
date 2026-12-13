@@ -1,2 +1,23 @@
 schema_version = 1
 # Stack-neutral files every repo gets: [[file]] and [[tree]] entries (overview, "files.toml").
+
+[[file]]
+src = "templates/tools/decision.py"
+dest = "tools/decision.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/docs/rules.md.j2"
+dest = "docs/rules.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/decisions/README.md.j2"
+dest = "docs/decisions/README.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/decisions/0001-initial-setup.md.j2"
+dest = "docs/decisions/0001-initial-setup.md"
+kind = "seeded"

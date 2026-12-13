@@ -173,6 +173,10 @@ def _render(args: argparse.Namespace) -> int:
             print(f"{label}:")
             for path in paths:
                 print(f"- {path}")
+    if result.notes:
+        print("docs/rules.md is the team's file, so it was kept as it is. Add these entries to it:")
+        for note in result.notes:
+            print(f"\n{note.entry}")
     return OK
 
 

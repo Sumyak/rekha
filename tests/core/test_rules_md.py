@@ -1,0 +1,196 @@
+"""`docs/rules.md` (the rule registry), `docs/decisions/` and `tools/decision.py` as the render
+writes them (section 13, SQ19)."""
+
+import re
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import rekha
+from rekha.cli import main
+from rekha.manifest import Manifest
+from rekha.pack import load_pack
+from rekha.profile import Profile
+from rekha.render import render
+from rekha.rules import resolve_rules
+from tests.helpers import FIXTURES, load, write_json
+
+
+def profile_data(**changes: Any) -> dict[str, Any]:
+    data = load("full-high.json") | {"pack": "pack-mini"}
+    data.update(changes)
+    return data
+
+
+def render_repo(tmp_path: Path, data: dict[str, Any] | None = None) -> Path:
+    out = tmp_path / "repo"
+    profile = write_json(out / ".rekha/profile.json", data or profile_data())
+    render(profile, out, rekha_root=FIXTURES)
+    return out
+
+
+def rendered(tmp_path: Path, rel: str = "docs/rules.md", data: dict[str, Any] | None = None) -> str:
+    return (render_repo(tmp_path, data) / rel).read_text()
+
+
+def entry(text: str, rule_id: str) -> list[str]:
+    lines = text.splitlines()
+    start = lines.index(next(line for line in lines if line.startswith(f"### {rule_id}: ")))
+    end = start + 1
+    while end < len(lines) and lines[end].startswith("- "):
+        end += 1
+    return lines[start:end]
+
+
+def test_rules_md_entry_matches_section_13(tmp_path):
+    assert entry(rendered(tmp_path), "R-NEVER-1") == [
+        "### R-NEVER-1: Never call the payment provider outside payments",
+        "- Capability: banned-api (pattern `payment_provider`; allowed `backend/modules/payments/**`)",
+        "- Check: a pattern search, generated from the profile",
+        "- Planted violation: backend/tests/rules/planted/r_never_1.py",
+        "- Why: the owner, decision 0001",
+    ]
+
+
+def test_every_resolved_rule_has_one_entry(tmp_path):
+    data = profile_data()
+    text = rendered(tmp_path, data=data)
+    ids = re.findall(r"^### (R-[A-Z0-9-]+): ", text, flags=re.M)
+    rules = resolve_rules(Profile.from_dict(data), load_pack(FIXTURES, "pack-mini"))
+    assert Counter(ids) == Counter(r.id for r in rules)
+    assert ids[:4] == ["R-NEVER-1", "R-NEVER-2", "R-NEVER-3", "R-NEVER-4"]  # the owner's first
+    for rule_id in ids:
+        bullets = [line.split(":")[0] for line in entry(text, rule_id)[1:]]
+        assert bullets == ["- Capability", "- Check", "- Planted violation", "- Why"], rule_id
+
+
+def test_prose_only_and_pending_entries(tmp_path):
+    text = rendered(tmp_path)
+    assert entry(text, "R-NEVER-4")[1:4] == [
+        "- Capability: prose only (Promises are written by people in free text; no pattern catches them)",
+        "- Check: none; the reviewers read it",
+        "- Planted violation: none (prose only)",
+    ]
+    assert entry(text, "R-NEVER-2")[1:4] == [
+        "- Capability: immutable-record (table `orders.PackedOrder`)",
+        "- Check: the pack's immutable-record check",
+        "- Planted violation: pending (the model orders.PackedOrder isn't written yet)",
+    ]
+    assert "- Capability: rule-test (module `orders`)" in entry(text, "R-NEVER-3")
+
+
+def test_default_rules_say_their_level_and_answers(tmp_path):
+    text = rendered(tmp_path)
+    assert entry(text, "R-MERGE")[-1] == "- Why: a Rekha default, on from Low; follows answer C2"
+    assert entry(text, "R-GIT")[-1] == "- Why: a Rekha default, on from Low"
+    assert entry(text, "R-SECRETS")[1] == "- Capability: deny-read, secret-scan"
+    assert entry(text, "R-SECRETS")[3] == "- Planted violation: none"
+    assert entry(text, "R-GIT")[1].startswith("- Capability: git-guard")
+    assert "- Check: the pack's git-guard check" in entry(text, "R-GIT")
+
+
+def test_front_matter_and_title(tmp_path):
+    text = rendered(tmp_path)
+    assert text.startswith("---\nlast_verified: 2026-12-14\n---\n# Rules\n")
+    assert text.endswith("\n") and not text.endswith("\n\n")
+
+
+def test_owner_text_stays_text(tmp_path):
+    data = profile_data()
+    data["nevers"][0]["text"] = "Never <b>call</b> `x` | y"
+    data["nevers"][0]["params"]["pattern"] = "pay`ment"
+    data["nevers"][3]["reason"] = "## not a heading\n- not a bullet"
+    text = rendered(tmp_path, data=data)
+    assert entry(text, "R-NEVER-1")[0] == r"### R-NEVER-1: Never \<b>call\</b> \`x\` \| y"
+    assert "pattern ``pay`ment``" in entry(text, "R-NEVER-1")[1]
+    assert entry(text, "R-NEVER-4")[1] == r"- Capability: prose only (\## not a heading - not a bullet)"
+
+
+def test_decision_0001_quotes_each_never(tmp_path):
+    text = rendered(tmp_path, "docs/decisions/0001-initial-setup.md")
+    lines = text.splitlines()
+    assert lines[:2] == ["# 0001 · Initial setup", "- Date: 2026-12-14"]
+    assert lines[2].startswith("- The owner's words: ") and lines[3].startswith("- What changed: ")
+    assert "R-NEVER-1, R-NEVER-2, R-NEVER-3, R-NEVER-4" in lines[3]
+    for never in load("full-high.json")["nevers"]:
+        assert f'- {never["id"]}: "{never["text"]}"' in lines
+
+
+def test_decision_0001_without_nevers(tmp_path):
+    text = rendered(tmp_path, "docs/decisions/0001-initial-setup.md", profile_data(nevers=[]))
+    assert 'no "never" rules' in text and "R-NEVER" not in text
+
+
+def test_core_files_and_their_kinds(tmp_path):
+    out = render_repo(tmp_path)
+    manifest = Manifest.load(out)
+    kinds = {rel: manifest.files[rel].kind for rel in manifest.files}
+    assert kinds["tools/decision.py"] == "owned"
+    for rel in ("docs/rules.md", "docs/decisions/README.md", "docs/decisions/0001-initial-setup.md"):
+        assert kinds[rel] == "seeded", rel
+    script = rekha.CORE / "templates/tools/decision.py"
+    assert (out / "tools/decision.py").read_bytes() == script.read_bytes()
+    assert (out / "docs/decisions/README.md").read_text().startswith("---\nlast_verified: 2026-12-14\n---\n")
+
+
+def test_rendered_decision_tool_takes_the_next_id(tmp_path):
+    out = render_repo(tmp_path)
+    result = subprocess.run(
+        [sys.executable, "tools/decision.py", "new", "add-receipts"], cwd=out, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "docs/decisions/0002-add-receipts.md"
+
+
+NEW_NEVER = {
+    "id": "R-NEVER-5",
+    "text": "Never log an order's address",
+    "capability": "banned-api",
+    "params": {"pattern": "log_address", "allowed": []},
+}
+
+
+def test_rerender_notes_rules_missing_from_seeded_rules_md(tmp_path):
+    out = render_repo(tmp_path)
+    before = (out / "docs/rules.md").read_text()
+    data = profile_data()
+    data["nevers"].append(NEW_NEVER)
+    result = render(write_json(out / ".rekha/profile.json", data), out, rekha_root=FIXTURES)
+    assert (out / "docs/rules.md").read_text() == before  # seeded: never rewritten
+    assert [n.rule for n in result.notes] == ["R-NEVER-5"]
+    assert result.notes[0].entry.splitlines() == [
+        "### R-NEVER-5: Never log an order's address",
+        "- Capability: banned-api (pattern `log_address`)",
+        "- Check: a pattern search, generated from the profile",
+        "- Planted violation: backend/tests/rules/planted/r_never_5.py",
+        "- Why: the owner, decision 0001",
+    ]
+
+
+def test_no_notes_on_a_first_render_or_when_rules_md_is_gone(tmp_path):
+    out = tmp_path / "repo"
+    profile = write_json(out / ".rekha/profile.json", profile_data())
+    assert render(profile, out, rekha_root=FIXTURES).notes == []
+    assert render(profile, out, rekha_root=FIXTURES).notes == []
+    (out / "docs/rules.md").unlink()  # the team deleted it: a seeded file is not recreated, nor noted
+    assert render(profile, out, rekha_root=FIXTURES).notes == []
+
+
+@pytest.fixture
+def fixture_root(monkeypatch):
+    monkeypatch.setattr(rekha, "ROOT", FIXTURES)
+
+
+def test_cli_prints_notes(tmp_path, capsys, fixture_root):
+    out = render_repo(tmp_path)
+    data = profile_data()
+    data["nevers"].append(NEW_NEVER)
+    profile = write_json(out / ".rekha/profile.json", data)
+    capsys.readouterr()
+    assert main(["render", "--profile", str(profile)]) == 0
+    printed = capsys.readouterr().out
+    assert "docs/rules.md" in printed and "### R-NEVER-5: Never log an order's address" in printed

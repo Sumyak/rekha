@@ -22,7 +22,7 @@ def make_env(loader: BaseLoader | None = None) -> SandboxedEnvironment:
         lstrip_blocks=True,
         autoescape=False,
     )
-    env.filters.update(tojson=tojson, toml_str=toml_str, md_escape=md_escape, slug=slug)
+    env.filters.update(tojson=tojson, toml_str=toml_str, md_escape=md_escape, md_code=md_code, slug=slug)
     return env
 
 
@@ -62,6 +62,17 @@ def md_escape(value: Any) -> str:
             line = m.group(1) + "\\" + line[len(m.group(1)) :]
         lines.append(line.replace("|", "\\|"))
     return "\n".join(lines)
+
+
+def md_code(value: Any) -> str:
+    """Any value as one Markdown code span, on one line: text as is, anything else as JSON. A value
+    holding backticks gets a longer fence, so it can't close the span early."""
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, sort_keys=True)
+    text = " ".join(text.replace("\r", "\n").split("\n"))
+    fence = "`" * (max((len(run) for run in re.findall(r"`+", text)), default=0) + 1)
+    if text.startswith("`") or text.endswith("`") or not text.strip():
+        text = f" {text} "
+    return f"{fence}{text}{fence}"
 
 
 def slug(value: Any) -> str:

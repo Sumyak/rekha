@@ -32,6 +32,8 @@ SKIP_IN_TREES = {"__pycache__", ".DS_Store"}
 # Files the render must never write: its own input and bookkeeping, and git's internals.
 FORBIDDEN = {".rekha/profile.json", ".rekha/profile.draft.json", ".rekha/manifest.json"}
 NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+RULES_MD = "docs/rules.md"
+_ENTRY_HEAD = re.compile(r"^### (\S+): ", re.M)
 
 
 class RenderError(Exception):
@@ -53,6 +55,15 @@ class OwnedDrift(RenderError):
         )
 
 
+@dataclass(frozen=True)
+class RuleNote:
+    """A rule the team's docs/rules.md lacks, with the entry to add (the file itself is seeded,
+    so the render never rewrites it)."""
+
+    rule: str
+    entry: str
+
+
 @dataclass
 class RenderResult:
     written: list[str]
@@ -60,6 +71,7 @@ class RenderResult:
     removed: list[str]
     drift: list[Drift]  # what --overwrite-owned replaced; empty otherwise
     kept_decided: list[str] = field(default_factory=list)  # owned files edited with a recorded decision
+    notes: list[RuleNote] = field(default_factory=list)  # rules a kept docs/rules.md lacks
 
 
 @dataclass(frozen=True)
@@ -357,6 +369,23 @@ def _check_target(out: Path, rel: str) -> None:
         raise RenderError(f"{rel}: {path} is a folder where a file should be. Fix: move it away.")
 
 
+def rules_md_notes(rendered: str, current: str) -> list[RuleNote]:
+    """The entries of a freshly rendered docs/rules.md whose rule id has no heading in `current`.
+    An entry is its `### <ID>: ` heading and the bullet lines under it."""
+    have = set(_ENTRY_HEAD.findall(current))
+    notes: list[RuleNote] = []
+    lines = rendered.splitlines()
+    for i, line in enumerate(lines):
+        m = _ENTRY_HEAD.match(line)
+        if not m or m.group(1) in have:
+            continue
+        end = i + 1
+        while end < len(lines) and lines[end].startswith("- "):
+            end += 1
+        notes.append(RuleNote(m.group(1), "\n".join(lines[i:end])))
+    return notes
+
+
 def _prune_empty_parents(out: Path, rel: str) -> None:
     path = (out / rel).parent
     while path != out and path.is_dir() and not any(path.iterdir()):
@@ -415,6 +444,12 @@ def render(
             continue
         writes.append(p)
 
+    notes: list[RuleNote] = []
+    rules_md = out / RULES_MD
+    if RULES_MD in kept_seeded and rules_md.is_file() and not rules_md.is_symlink():
+        fresh = next(p for p in planned if p.dest == RULES_MD).data.decode("utf-8")
+        notes = rules_md_notes(fresh, rules_md.read_text(encoding="utf-8", errors="replace"))
+
     removals: list[str] = []
     for rel in sorted(manifest.files):
         entry = manifest.files[rel]
@@ -447,4 +482,5 @@ def render(
         removed=removals,
         drift=drift if overwrite_owned else [],
         kept_decided=kept_decided,
+        notes=notes,
     )

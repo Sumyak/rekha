@@ -1,0 +1,20 @@
+---
+last_verified: {{ created }}
+---
+# Decisions
+
+One file per decision the owner made: the date, their words quoted exactly, and what changed because of it. Rules, spec additions, commits and PRs cite the id.
+
+- **A new decision:** `make decision NAME=short-name` writes `NNNN-short-name.md` with the next free id and prints its path. Never type an id by hand. The id also counts the files already on `origin/main`.
+- **Fill it in:** the owner's words in quotes, word for word; then what changed (a rule in `docs/rules.md`, a dated "Addition (NNNN)" on the spec page, the code).
+- **Two branches took the same id:** `python tools/decision.py check` fails. The branch merged later takes a new id with `make decision`, moves its text there and deletes the old file.
+- **A decision is never edited** once merged. A later decision replaces it and says which one it replaces.
+
+The shape:
+
+```markdown
+# 0003 · Payment calls stay inside the payments module
+- Date: 2026-12-20
+- The owner's words: "only payments should ever talk to the payment provider"
+- What changed: R-NEVER-1 added; docs/spec/payments.md Addition (0003)
+```
