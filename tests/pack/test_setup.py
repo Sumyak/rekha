@@ -112,3 +112,53 @@ def test_setup_is_stdlib_only():
         mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
         assert mods <= set(sys.stdlib_module_names) | {"worktree_env"}, (name, mods - set(sys.stdlib_module_names))
     assert os.path.exists(TEMPLATES / "tools" / "setup.py")
+
+
+def bound_port() -> tuple[object, int]:
+    import socket
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    sock.listen()
+    return sock, sock.getsockname()[1]
+
+
+def test_dev_names_the_variable_when_the_web_port_is_taken(tmp_path):
+    repo = setup_repo(tmp_path)
+    sock, port = bound_port()
+    try:
+        env = fake_bin(tmp_path, docker="exit 0", uv="exit 0")
+        env["APP_WEB_PORT"] = str(port)
+        done = run_setup(repo, env, "--dev")
+    finally:
+        sock.close()  # type: ignore[attr-defined]
+    assert done.returncode == 1
+    assert "APP_WEB_PORT" in done.stderr and str(port) in done.stderr and "Traceback" not in done.stderr
+
+
+def test_dev_checks_the_frontend_port_too(tmp_path):
+    repo = setup_repo(tmp_path)
+    (repo / "frontend").mkdir()
+    (repo / "frontend" / "package.json").write_text("{}")
+    sock, port = bound_port()
+    try:
+        env = fake_bin(tmp_path, docker="exit 0", uv="exit 0")
+        env["APP_WEB_PORT"] = str(port - 1000)  # the frontend dev server runs 1000 above Django
+        done = run_setup(repo, env, "--dev")
+    finally:
+        sock.close()  # type: ignore[attr-defined]
+    assert done.returncode == 1
+    assert "APP_WEB_PORT" in done.stderr and str(port) in done.stderr
+
+
+def test_dev_passes_when_the_ports_are_free(tmp_path):
+    repo = setup_repo(tmp_path)
+    env = fake_bin(tmp_path, docker="exit 0", uv="exit 0")
+    done = run_setup(repo, env, "--dev")
+    assert done.returncode == 0, done.stderr
+
+
+def test_make_dev_checks_the_ports_before_starting(rendered):
+    text = (rendered("min-low") / "Makefile").read_text()
+    recipe = text.split("\ndev:\n", 1)[1].split("\n\n", 1)[0]
+    assert "tools/setup.py --dev" in recipe and "--db-only" not in recipe

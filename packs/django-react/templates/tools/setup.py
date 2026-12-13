@@ -2,7 +2,8 @@
 """Set up this worktree: install the locked dependencies, start Postgres, migrate, install git hooks.
 
     tools/setup.py             everything
-    tools/setup.py --db-only   only make sure the database is running (what `make test` and `make dev` call)
+    tools/setup.py --db-only   only make sure the database is running (what `make test` calls)
+    tools/setup.py --dev       the database, and the ports `make dev` serves on are free
     tools/setup.py --no-db     everything except the database
 
 A lockfile is created only when there is none yet (so the first setup works from a fresh render);
@@ -72,6 +73,22 @@ def ensure_database(env: dict[str, str]) -> None:
     step(env, f"starting Postgres on port {port}", "docker", "compose", "up", "-d", "--wait", "db")
 
 
+FRONTEND_PORT_OFFSET = 1000  # the Makefile runs the frontend dev server this far above Django
+
+
+def ensure_dev_ports_free(env: dict[str, str]) -> None:
+    web = int(env["APP_WEB_PORT"])
+    ports = [("Django", web)]
+    if (ROOT / "frontend" / "package.json").exists():
+        ports.append(("the frontend dev server", web + FRONTEND_PORT_OFFSET))
+    for what, port in ports:
+        if port_in_use(port):
+            raise SetupError(
+                f"Port {port} (for {what}) is already in use, perhaps by another `make dev`. "
+                f"Fix: stop that, or set APP_WEB_PORT to a free port, for example `APP_WEB_PORT={web + 1} make dev`."
+            )
+
+
 def install(env: dict[str, str]) -> None:
     need("uv")
     if not (ROOT / "uv.lock").exists():
@@ -110,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Set up this worktree.")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--db-only", action="store_true", help="only start the database")
+    group.add_argument("--dev", action="store_true", help="start the database and check the dev ports are free")
     group.add_argument("--no-db", action="store_true", help="skip the database")
     args = parser.parse_args(argv)
     try:
@@ -118,8 +136,10 @@ def main(argv: list[str] | None = None) -> int:
         print(str(e), file=sys.stderr)
         return 2
     try:
-        if args.db_only:
+        if args.db_only or args.dev:
             ensure_database(env)
+            if args.dev:
+                ensure_dev_ports_free(env)
             return 0
         install(env)
         if not args.no_db:

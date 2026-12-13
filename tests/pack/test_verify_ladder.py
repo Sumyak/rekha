@@ -212,3 +212,12 @@ def test_rendered_steps_only_name_tools_the_repo_has(rendered, name):
         for arg in argv:
             if arg.startswith("tools/"):
                 assert (repo / arg).exists() or s.get("needs"), (s["id"], arg)
+
+
+def test_shards_use_the_database_port_set_in_the_shell(monkeypatch):
+    """The fix for a taken port is `APP_DB_PORT=... make ...`; the shards must follow it too."""
+    tool = load_tool("tools/verify.py")
+    monkeypatch.setenv("APP_DB_PORT", "5999")
+    assert {tool.shard_env("shop", i)["APP_DB_PORT"] for i in range(3)} == {"5999"}
+    monkeypatch.delenv("APP_DB_PORT")
+    assert tool.shard_env("shop", 0)["APP_DB_PORT"] == str(load_tool("tools/worktree_env.py").derive("shop").db_port)

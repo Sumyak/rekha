@@ -132,10 +132,11 @@ def split_shards(files: list[str], count: int) -> list[list[str]]:
 
 
 def shard_env(folder: str, index: int) -> dict[str, str]:
-    """The environment for shard `index`: its own database name, the worktree's one Postgres."""
-    base = worktree_env.derive(folder)
+    """The environment for shard `index`: its own database name, the worktree's one Postgres (on the
+    port set in the shell, if one is)."""
+    base = worktree_env.current(folder)
     own = worktree_env.derive(f"{folder}-shard-{index}")
-    return {"APP_DB_NAME": own.db_name, "APP_DB_PORT": str(base.db_port), "APP_WEB_PORT": str(base.web_port)}
+    return {"APP_DB_NAME": own.db_name, "APP_DB_PORT": base["APP_DB_PORT"], "APP_WEB_PORT": base["APP_WEB_PORT"]}
 
 
 def test_files(step: dict[str, Any]) -> list[str]:
