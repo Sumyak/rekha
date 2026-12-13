@@ -238,9 +238,34 @@ def test_a_decided_edit_is_kept(tmp_path):  # SQ10: recorded with a decision, so
     m.save(out)
     result = render(profile, out, rekha_root=FIXTURES)
     assert (out / "Makefile").read_text() == "decided\n" and result.kept_decided == ["Makefile"]
-    render(profile, out, rekha_root=FIXTURES, overwrite_owned=True)
+    assert "Makefile" not in result.written and result.drift == []
+    result = render(profile, out, rekha_root=FIXTURES, overwrite_owned=True)
     assert (out / "Makefile").read_text().startswith("# Rendered")
     assert Manifest.load(out).get("Makefile").decision is None  # type: ignore[union-attr]
+    # --overwrite-owned drops the decided edit too, so it says so: never a silent loss.
+    assert result.drift == [Drift("Makefile", "owned", "changed")] and result.kept_decided == []
+
+
+def test_a_decided_edit_that_matches_the_render_is_just_written(tmp_path):
+    profile = profile_file(tmp_path)
+    out = render_to(tmp_path / "out", profile)
+    m = Manifest.load(out)
+    m.record("Makefile", "owned", (out / "Makefile").read_bytes(), "644", decision="0002")
+    m.save(out)
+    result = render(profile, out, rekha_root=FIXTURES)
+    assert result.kept_decided == [] and "Makefile" in result.written
+
+
+def test_a_decided_edit_changed_again_is_drift(tmp_path):
+    profile = profile_file(tmp_path)
+    out = render_to(tmp_path / "out", profile)
+    m = Manifest.load(out)
+    m.record("Makefile", "owned", b"decided\n", "644", decision="0002")
+    m.save(out)
+    (out / "Makefile").write_text("decided, then edited again\n")
+    with pytest.raises(OwnedDrift) as e:
+        render(profile, out, rekha_root=FIXTURES)
+    assert e.value.paths == ["Makefile"]
 
 
 def test_vendored_tree_is_copied_with_source_commit_license(tmp_path):

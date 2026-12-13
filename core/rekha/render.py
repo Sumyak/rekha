@@ -20,7 +20,7 @@ import rekha
 from rekha.context import CONTEXT_KEYS, build_context, check_dest, planted_dest
 from rekha.expr import ExprError, evaluate, truth
 from rekha.fsutil import atomic_write_bytes
-from rekha.manifest import KINDS, MODES, Drift, Manifest, ManifestError, check_rel_path, file_drift
+from rekha.manifest import KINDS, MODES, Drift, Manifest, ManifestError, check_rel_path, file_drift, sha256_bytes
 from rekha.pack import Pack, load_pack
 from rekha.profile import load_profile
 from rekha.templating import make_env
@@ -67,7 +67,7 @@ class RenderResult:
     written: list[str]
     kept_seeded: list[str]
     removed: list[str]
-    drift: list[Drift]  # what --overwrite-owned replaced; empty otherwise
+    drift: list[Drift]  # what --overwrite-owned replaced (hand edits and decided edits); empty otherwise
     kept_decided: list[str] = field(default_factory=list)  # owned files edited with a recorded decision
     notes: list[RuleNote] = field(default_factory=list)  # rules a kept docs/rules.md lacks
 
@@ -412,6 +412,7 @@ def render(
     writes: list[Planned] = []
     kept_seeded: list[str] = []
     kept_decided: list[str] = []
+    replaced_decided: list[Drift] = []
     drift: list[Drift] = []
     produced = {p.dest for p in planned}
     for p in planned:
@@ -434,9 +435,13 @@ def render(
         state = file_drift(target, entry)
         if state:
             drift.append(Drift(p.dest, entry.kind, state))
-        elif entry.decision and not overwrite_owned:
-            kept_decided.append(p.dest)
-            continue
+        elif entry.decision and entry.sha256 != sha256_bytes(p.data):
+            # An edit the team recorded with a decision (SQ10): not drift, and kept as it is.
+            # --overwrite-owned replaces it like any other edit, and the result says so.
+            if not overwrite_owned:
+                kept_decided.append(p.dest)
+                continue
+            replaced_decided.append(Drift(p.dest, entry.kind, "changed"))
         writes.append(p)
 
     notes: list[RuleNote] = []
@@ -475,7 +480,7 @@ def render(
         written=[p.dest for p in writes],
         kept_seeded=kept_seeded,
         removed=removals,
-        drift=drift if overwrite_owned else [],
+        drift=sorted(drift + replaced_decided, key=lambda d: d.path) if overwrite_owned else [],
         kept_decided=kept_decided,
         notes=notes,
     )

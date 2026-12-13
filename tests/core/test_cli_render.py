@@ -117,3 +117,19 @@ def test_render_output_lists_counts(tmp_path, capsys):
     code, out, _ = run(capsys, "render", "--profile", str(profile_in(repo)))
     written = json.loads((repo / ".rekha/manifest.json").read_text())["files"]
     assert code == 0 and f"Rendered {len(written)} files" in out
+
+
+def test_render_cli_says_which_decided_edits_were_kept_or_replaced(tmp_path, capsys):
+    from rekha.manifest import Manifest
+
+    repo = tmp_path / "repo"
+    profile = profile_in(repo)
+    assert run(capsys, "render", "--profile", str(profile), "--out", str(repo))[0] == 0
+    (repo / "Makefile").write_text("decided\n")
+    m = Manifest.load(repo)
+    m.record("Makefile", "owned", b"decided\n", "644", decision="0002")
+    m.save(repo)
+    code, out, err = run(capsys, "render", "--profile", str(profile), "--out", str(repo))
+    assert code == 0 and "Kept (edited with a decision):\n- Makefile" in out
+    code, out, err = run(capsys, "render", "--profile", str(profile), "--out", str(repo), "--overwrite-owned")
+    assert code == 0 and "Replaced (edited since Rekha wrote them):\n- Makefile" in out
