@@ -10,8 +10,8 @@
 6. **Write each answer at once** as `Q → A`, labelled "owner's words" or "Rekha default, because …". *(Spec Kit, Superpowers)*
 7. **Play back each part** and ask "what's wrong or missing?" *(Superpowers)*
 8. **Two depths:**
-   - **Core:** 12 questions, about 8 minutes, always asked.
-   - **Detailed:** asked only if the owner picks it; otherwise every detailed question takes its recommendation and is listed as **Defaulted** in the playback.
+   - **Core:** 12 questions, plus F1 and F2 when there's a UI (always, with the v0 pack). About 10 minutes. Always asked.
+   - **Detailed:** in v0 every detailed question takes its recommendation and is listed as **Defaulted** in the playback. In v1 a depth question (G1) offers to ask them.
 
    "Skip" at any point takes the recommendations for the rest.
 9. **Runs in the main session.** Subagents can't use the question tool; fact-finding can go to a subagent.
@@ -25,7 +25,7 @@
 | A1 | Product | In two or three sentences: what are you building, and for whom? | (open) | `docs/product.md`; the first lines of AGENTS.md |
 | A2 | Users | Who uses it? List the kinds of users. | (open) | Roles; a demo login per role in the seed data |
 | A3 | First flow | Which one flow must work first? Walk me through it. | (open) | The first module and its spec page; the first browser test, as a placeholder |
-| S1 | Stage | What stage is it at? | Pilot with real users · Prototype · Production at scale | **Pilot:** built means on, no new switches or "off by default" (the pilot's lesson: agents kept adding switches). **Production:** features go behind flags with gradual rollout. **Prototype:** lighter checks. |
+| S1 | Stage | What stage is it at? | Pilot with real users · Prototype · Production at scale | **Pilot:** built means on, no new switches or "off by default" (R-STAGE; the pilot's lesson: agents kept adding switches). In v0, Prototype and Production render as their B1 level. Their own effects (lighter checks; flags with gradual rollout) come in v1. |
 | B1 | Risk | What does a mistake cost? | High: health, safety, legal, money moved · Medium: money, lost data or trust · Low: it annoys someone | The strictness level (table below) |
 | B2 | Data | What sensitive data will it hold? (several) | Personal details · Health or children's data · Payments · None | No personal data in logs, fixtures or prompts; production data never copied into tests |
 | B3 | Never | What must **never** happen? Rekha proposes 3–5 from A1, B1 and B2; you edit, remove or add. | (open, with proposals) | Each becomes a rule with a check and a planted-violation test; the owner confirms each check type |
@@ -33,7 +33,7 @@
 | C2 | Merge | Who merges PRs? | A person · An agent, after checks and reviews · An agent for low risk, a person for the rest | Branch protection settings; review requirements |
 | E3 | Orgs | Do many organisations share one app, each seeing only its own data? | No · Yes | If yes: scoped queries, enforced, plus a leak test |
 | E4 | Jobs | Any work that runs later or on a schedule? | Yes · No | A job queue and a worker |
-| G1 | Depth | Do you want the detailed questions too (about 15 more, ~8 minutes)? | No, use the recommendations · Yes | Detailed block below |
+| H1 | Critical | Which modules hold your critical rules? Rekha proposes them from B3 (e.g. the ones that decide what users receive or flag risk). | (open, with proposals) | Those modules get stricter checks, not more layers: rules only in `logic.py`, a table test for every rule, the safety reviewer on every change (section 04). Full hexagonal is not offered: research found it costs agents more and fights Django |
 
 **When the product has a UI,** F1 Look and F2 Device are asked here too; F3 defaults to WCAG AA (R020).
 
@@ -45,21 +45,23 @@ Each level includes the one above it.
 
 | Level | Adds |
 |---|---|
-| Low | AGENTS.md map; one verify command; Stop hook; tests can't be skipped or deleted; one review agent; evidence in PRs; branch protection |
-| Medium | Module boundaries enforced; every "never" rule tested; migration review agent; a person merges; code owners on guard files |
-| High | Safety review agent on anything touching a rule; append-only records; AI eval gate; ask-first list enforced by hooks; no production access for agents; a second agent reviews every change |
+| Low | AGENTS.md map; the verify commands; Stop hook; tests can't be skipped or deleted; every "never" has a check and a planted violation; the spec reviewer on every PR; evidence in PRs; branch protection where the GitHub plan allows it (otherwise pre-push and the nightly run, section 05) |
+| Medium | Module boundaries enforced; the migration, security and safety reviewers when their area changes (section 09); code owners on guard files; the mechanical ask-first items (new migration files, dependency files, settings) enforced by hooks |
+| High | The whole ask-first list enforced, with the async route for unattended agents; no production access for agents; a person approves every new package; the security reviewer on every critical-module change |
+
+Rules that follow an answer, not a level, apply at every level when the answer is yes: R-AI (B4), R-APPEND (B5), R-TENANT (E3), R-PII (B2). **Merging:** a person merges by default at every level; C2 can relax it, and at High Rekha recommends keeping a person.
 
 ## Derived from B1 (shown in the playback, not asked)
 
 | Item | Low | Medium | High |
 |---|---|---|---|
-| Ask-first list | Deleting anything | + changes to existing data (migrations), new dependencies | + anything users receive (wording included), sign-in and permissions, payments, production settings |
-| Unattended agents | Allowed in a sandbox | Allowed in a container or VM only | Only with the role split in section 07 |
+| Ask-first list | Deleting anything | + migrations that change existing data | + new dependencies, anything users receive (wording included), sign-in and permissions, payments, production settings |
+| Unattended agents | Only in a container or VM, at health level 4 (section 10) | Same | Same, and ask-first items go through the async route (section 07) |
 | Production access for agents | Read-only, counts and ids | Read-only, counts and ids | None |
-| Dependency and code security | Warn on new packages, 1-day cooldown, weekly CVE audit | Block unknown packages, 3-day cooldown, audit every PR, Semgrep | A person approves new packages, 7-day cooldown, hashes, nightly audit, security review on critical modules (section 05) |
-| QA agent | Off | Opt-in, cost-capped | On, cost-capped |
+| Dependency and code security | Warn on new packages, 1-day cooldown, weekly CVE audit | Block unknown packages, 3-day cooldown, audit every PR, Semgrep | A person approves new packages, 7-day cooldown, no source builds, nightly audit, security review on critical modules (section 05) |
+| QA agent | Off | Opt-in, with a usage cap | On, with a usage cap |
 
-## Detailed questions (only if G1 = Yes; otherwise defaulted)
+## Detailed questions (defaulted in v0; asked in v1 if G1 = Yes)
 
 | # | Header | Question | Options (recommended first) | → Changes |
 |---|---|---|---|---|
@@ -70,17 +72,16 @@ Each level includes the one above it.
 | D1 | Tasks | Where does work come from? | GitHub issues · Linear · ClickUp · Chat only | Task source in AGENTS.md |
 | D4 | Workspace | Where do agents work? | This machine, one worktree per task · Cloud sessions · Both | Worktree script (own database and port each); cloud setup notes |
 | E1 | Stack | Confirm the stack? | Django + React pack as written (section 04) · Change something | The pack |
-| H1 | Critical | Which modules hold your critical rules? Rekha proposes them from B3 (e.g. the ones that decide what users receive or flag risk). | (open, with proposals) | Those modules get stricter checks, not more layers: rules only in `logic.py`, table tests for every rule, the safety reviewer on every change (section 04). Full hexagonal is not offered in v0: research found it costs more for agents and fights Django |
 | E2 | Sign-in | How do people sign in? (several) | Email and password · Google · Phone OTP | django-allauth setup |
 | E5 | Hosting | Where will it be hosted? | Decide later · Railway · Render · Fly | Dockerfile; a deploy page |
 | E6 | Languages | Which languages will the UI show? | English only · More | Translation setup |
 | E7 | Chat bot | Will a bot read your team chat, issues or tasks and act on them? | No · Yes | If yes: the chat-bot role in section 07 (no keys, checked append-only outputs). If no: that role isn't written |
 | E8 | Alerts | Where should the watchdog and nightly failures alert you? | A GitHub issue · Email · Team chat | The watchdog's alert route (section 10) |
-| F1 | Look | Name 1–3 products whose look you like, and why. | (open) | `docs/design.md` seed |
-| F2 | Device | Main device? | Both · Phone first · Desktop first | Screenshot widths for evidence |
+| F1 | Look *(core when there's a UI)* | Name 1–3 products whose look you like, and why. | (open) | `docs/design.md` seed |
+| F2 | Device *(core when there's a UI)* | Main device? | Both · Phone first · Desktop first | Screenshot widths for evidence |
 | F3 | Access | Accessibility level? | WCAG AA · Basic | Accessibility checks in browser tests |
 
-Products with no UI skip F and the screenshot rules; products with no database skip E3, B5 and the migration rules (section 06: pack capabilities).
+The v0 pack (Django + React) always has a UI and a database. Later packs without them skip the F questions and the screenshot rules, or E3, B5 and the migration rules (section 06: pack capabilities).
 
 ## The end
 

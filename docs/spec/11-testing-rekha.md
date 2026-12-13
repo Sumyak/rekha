@@ -18,16 +18,16 @@ All five layers are run by Rekha's maintainers, to test Rekha before a release; 
 
 `rekha render` is plain code: no AI, no questions. So it's tested like any code.
 
-- **Golden files:** 4 sample profiles, each with its expected output tree, compared file by file:
+- **Golden files:** sample profiles, each with its expected output tree, compared file by file. Every v0 profile has a UI and a database, because the v0 pack always does:
 
-  | Profile | Covers |
-  |---|---|
-  | `prototype-low` | Low strictness, no UI, no database |
-  | `saas-medium` | Medium, UI, many organisations, background jobs |
-  | `health-high` | High, UI, AI in the product, personal and health data, append-only records, two critical modules |
-  | `pilot-medium` | Pilot stage, a chat bot (E7), alerts by email (E8) |
+  | Profile | Covers | When |
+  |---|---|---|
+  | `regulated-high` | High, AI in the product, personal and sensitive data, append-only records, two critical modules (the first user's shape) | v0 |
+  | `prototype-low` | Low, no AI, one organisation, no jobs | v0 |
+  | `saas-medium` | Medium, many organisations, background jobs | v0.1 |
+  | `pilot-medium` | Pilot stage, a chat bot (E7), alerts by email (E8) | v0.1 |
 
-- **Every answer changes something:** for each question, flipping its answer must change the output. Otherwise the question is pointless and fails the test.
+- **Every answer changes something:** for each question, flipping its answer (from any sample profile) must change the output. Otherwise the question is pointless and fails the test.
 - **The owned vs seeded split:** re-rendering never touches a seeded file; changing an owned file without a decision is reported.
 
 ## 2. Sample repos
@@ -42,7 +42,7 @@ For each sample profile, CI:
 
 This is v0's first success test (section 01).
 
-**The second-pack test** (section 06): a toy pack for another stack implements a few capabilities. It must pass steps 1–4 without any change to `core/`. This proves the extension design before anyone writes a real second pack.
+**The second-pack test** (section 06, v0.1): a toy pack for another stack implements a few capabilities. It must pass steps 1–4 without any change to `core/`. This proves the extension design before anyone writes a real second pack.
 
 ## 3. Guard tests
 
@@ -53,7 +53,7 @@ The scripts in `tools/guard/` decide what agents may run, so each gets a table o
 - `cd x && git commit --no-verify`;
 - piped and chained commands;
 - quoted arguments that look like flags;
-- a missing `jq` or `PATH`.
+- a missing tool on `PATH` (e.g. uv not found from a non-interactive shell).
 
 Each input has an expected block or allow. Hooks are tested **fail-closed**: a missing or crashing script must block, not allow.
 

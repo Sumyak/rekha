@@ -11,7 +11,7 @@
   - MIT and Apache-2.0: may be adapted into the repo, with credit and license text in `NOTICE.md`.
   - Share-alike (CC-BY-SA): installed from its own repo, never copied, so its terms don't spread to the team's files.
 
-## Skills Rekha writes into the repo (MIT, owned by the team after `init`)
+## Skills Rekha writes into the repo (MIT; seeded: the team's own after `init`, editable without a decision)
 
 | Skill | When | What it holds |
 |---|---|---|
@@ -20,43 +20,47 @@
 | `design` *(if UI)* | Any visible change | See "UI and design" below |
 | `tdd`, `debugging` | Writing code; any failure | Short versions **adapted from obra/superpowers** (MIT, credited): red → green with the failure seen; reproduce → find the root cause → fix with a test. Adapted rather than installed whole, because Superpowers brings its own workflow, which would compete with `task` |
 | `add-check` | A correction made a second time | Turn it into a check with a planted violation, proposed as a decision (section 05) |
-| Pack skills: `add-module`, `add-screen` *(if UI)*, `add-adapter`, `add-migration` *(if DB)*, `add-job` *(if E4)*, `add-ai-job` *(if B4)* | Creating that kind of thing | The exact files, checks and tests each needs. E.g. `add-screen`: the route, its `nav.ts` entry, a `links.ts` helper, the role snapshot, and loading, empty and error states |
+| Pack skills: `add-module`, `add-screen` *(if UI)*, `add-adapter`, `add-migration` *(if DB)*, `add-job` *(if E4)*, `add-ai-job` *(if B4)* | Creating that kind of thing | Each wraps its `make new-…` scaffold (section 04) and adds the judgment parts: the spec page, the tests, the checks. E.g. `add-screen`: the route, its `nav.ts` entry, a `links.ts` helper, the role snapshot, and loading, empty and error states |
 
-## Outside skills, installed pinned
+## Outside skills, pinned
+
+A plugin install is per person, and guardrails can't depend on that (section 02). So Apache and MIT skills are **vendored**: copied into `.claude/skills/<name>/` at a pinned commit, with their LICENSE file and a line in `NOTICE.md`. Everyone who clones the repo has them. Share-alike skills and Anthropic's plugins stay per-person installs, which are optional.
 
 | Skill | License | How | When |
 |---|---|---|---|
-| [Impeccable](https://github.com/pbakaus/impeccable) (Paul Bakaus) | Apache-2.0 | Installed from its repo; the `design` skill calls it | If UI |
-| [webapp-testing](https://github.com/anthropics/skills/tree/main/skills/webapp-testing) (Anthropic) | Apache-2.0 (checked: the folder's LICENSE.txt) | Installed; used by the QA agent and for screenshots | If UI |
-| [Claude Security](https://claude.com/changelog/claude-security-plugin-beta) (Anthropic) | Anthropic's terms | Official plugin, if the owner's plan has it; otherwise Rekha's own security reviewer | High |
-| [Trail of Bits skills](https://github.com/trailofbits/skills) | CC-BY-SA-4.0 | Installed from its repo only, never copied | Optional, offered at High |
+| [Impeccable](https://github.com/pbakaus/impeccable) (Paul Bakaus) | Apache-2.0 | Vendored at a pinned commit; the `design` skill calls it | If UI |
+| [webapp-testing](https://github.com/anthropics/skills/tree/main/skills/webapp-testing) (Anthropic) | Apache-2.0 (checked: the folder's LICENSE.txt) | Vendored at a pinned commit; used by the QA agent and for screenshots | If UI |
+| [Claude Security](https://claude.com/changelog/claude-security-plugin-beta) (Anthropic) | Anthropic's terms | Official plugin, installed per person, if their Claude plan includes it; otherwise Rekha's own security reviewer | High |
+| [Trail of Bits skills](https://github.com/trailofbits/skills) | CC-BY-SA-4.0 | A per-person plugin install from its own repo, never copied | Optional, offered at High |
 
 ## Review agents Rekha writes (`.claude/agents/`)
 
-| Agent | When (section 08) | Checks against |
-|---|---|---|
-| `spec-reviewer` | Every PR | `docs/spec`: no missing rule, nothing invented |
-| `safety-reviewer` | A critical module changed | `docs/rules.md`: every rule still holds and has its table test |
-| `migration-reviewer` *(if DB)* | A migration | Safe operations, reversibility, never editing a committed one, append-only triggers |
-| `security-reviewer` | Dependencies, sign-in, permissions, secrets, outside input | Section 05's security rules and section 07's roles |
-| `design-reviewer` *(if UI)* | A visible change | `docs/design.md`, the UI checks, and the screenshots themselves |
-| `qa-agent` *(as R016 allows)* | A visible change | The acceptance criteria only |
+The one table of which reviewer runs when, by strictness level. Sections 03 and 08 point here.
+
+| Agent | Low | Medium | High | Checks against |
+|---|---|---|---|---|
+| `spec-reviewer` | Every PR | Every PR | Every PR | `docs/spec`: no missing rule, nothing invented |
+| `safety-reviewer` | — | A critical module changed | A critical module changed; also its plans, before building | `docs/rules.md`: every rule still holds and has its table test |
+| `migration-reviewer` | — | A migration | A migration | Safe operations, reversibility, never editing a committed one, append-only triggers |
+| `security-reviewer` | — | Dependencies, sign-in, permissions, secrets, outside input | The same, plus every critical-module change | Section 05's security rules and section 07's roles |
+| `design-reviewer` | — | A visible change | A visible change | `docs/design.md`, the UI checks, and the screenshots themselves |
+| `qa-agent` | Off | Opt-in | A visible change | The acceptance criteria only (R016) |
 
 **How every reviewer works:**
 
-- **Read-only tools.** It reports; the builder fixes.
+- **Read-only tools.** It reports; the builder fixes. (The QA agent's exception is below.)
 - **Its questions come from the repo's docs,** not from the reviewer's own text. When the rules change, the reviewer changes with them.
 - **Each finding is:** file:line, a failure scenario ("given …, the user sees …"), the fix, and a severity: must-fix, should-fix or nit.
 - **A fixed verdict word:** PASS, FAIL or NEEDS-OWNER.
-- **A different model from the builder** where the plan allows it. Agents grade their own work too kindly (Anthropic's harness research).
+- **A different model from the builder** where the owner's Claude plan includes more than one model. Agents grade their own work too kindly (Anthropic's harness research).
 - **Calibrated:** each reviewer has planted-bug fixtures it must catch, and clean changes it must pass. They run in Rekha's own evals (section 11).
 
 **The QA agent:**
 
 - **It gets only** the acceptance criteria, the app's local address and the demo logins. No code, no diff, no builder's notes.
-- **It drives the app** in a real browser, as each role.
+- **It drives the app** in a real browser, as each role. Its tools: the browser, and writing and running throwaway Playwright scripts in a scratch folder outside the repo. It can't change the repo.
 - **It returns** each criterion as passed or failed, with the steps taken and screenshots.
-- **Capped:** a turn and cost cap per run. When the cap is hit, the verdict is NEEDS-OWNER, never PASS.
+- **Capped:** a turn and usage cap per run. When the cap is hit, the verdict is NEEDS-OWNER, never PASS.
 - **Calibrated:** it must fail a planted broken build.
 
 ## UI and design *(if UI)*

@@ -3,10 +3,12 @@
 Rekha is built so a new stack or a new agent tool is a new folder, not a change to the core. This is the hexagonal idea used where it pays off: the core knows nothing about Django or Claude, and packs and adapters plug in.
 
 ```
-core/                 stack- and agent-neutral
-  ├─ packs/<stack>/   how a stack implements the core's capabilities
-  └─ agents/<tool>/   how an agent tool receives rules, hooks and skills
+core/              stack- and agent-neutral
+packs/<stack>/     how a stack implements the core's capabilities
+adapters/<tool>/   how an agent tool receives rules, hooks, skills and review agents
 ```
+
+(Adapters aren't in an `agents/` folder: Claude Code would load every `.md` there as the plugin's own subagent.)
 
 ## Core (never stack-specific)
 
@@ -17,8 +19,8 @@ core/                 stack- and agent-neutral
   - `test-integrity`, `stop-check`, `guard-owners`, `pii-guard`, `ai-gate`;
   - `ask-gate`, `log-shape`, `nav-map`;
   - `dep-gate`, `dep-cooldown`, `dep-lock`, `dep-audit`, `sast` (section 05);
-  - `role-split`, `pr-shape` (sections 07, 08);
-  - `a11y`, `design-tokens`, `ui-states` (section 09).
+  - `role-split`, `pr-shape`, `doc-fresh`, `rule-test` (sections 05, 07, 08);
+  - `a11y`, `design-tokens`, `ui-states` (rules in section 05, designed in section 09).
 - **Decisions, the manifest (owned vs seeded), health scoring, the task flow, the report style.**
 - **Guard logic** (`tools/guard/`), plain scripts that read a tool call and decide.
 
@@ -29,10 +31,10 @@ Every pack must provide:
 | Item | Example (Django + React) |
 |---|---|
 | `detect` | `manage.py` and `package.json` exist |
-| `requires` | uv, node, docker |
-| Capability flags | `has_ui`, `has_db`, `has_api_contract`, `has_jobs`, `has_ai` |
+| `requires` | uv, node, pnpm, docker, gh |
+| Capability flags | `has_ui`, `has_db`, `has_api_contract` (all true for the v0 pack); `has_jobs`, `has_ai` from E4 and B4 |
 | Its own questions | Sign-in options, job queue |
-| Command map | `setup`, `fmt`, `lint`, `typecheck`, `test`, `verify-fast`, `verify`, `verify-full`, `api`, `new-module`, `new-feature`, `screens` |
+| Command map | The `make` targets listed in section 04, each mapped to the stack's own commands |
 | Capability → check map | `boundary` → import-linter + eslint-plugin-boundaries; `banned-api` → ruff banned-api + ESLint restricted syntax; `immutable-record` → Postgres trigger |
 | Planted-violation fixtures | One per capability it implements |
 | Scaffolds | Module and feature shapes |
@@ -48,13 +50,13 @@ That's how a CLI tool or a library still gets a sensible setup.
 
 **Monorepos:** the profile holds `apps[]`, each app with its own pack and path. Rules and verify commands run per app, and the boundary map can span apps.
 
-## An agent adapter (`agents/<tool>/`)
+## An agent adapter (`adapters/<tool>/`)
 
 | Item | Claude Code (v0) | Others (later) |
 |---|---|---|
 | Instructions file | `AGENTS.md` + `CLAUDE.md` = `@AGENTS.md` | Codex reads AGENTS.md (32 KiB cap, unverified); Gemini CLI needs an opt-in (unverified); Cursor reads AGENTS.md |
 | Hook shims | `.claude/settings.json` → `tools/guard/*` | `.codex/hooks.json`, `.cursor/hooks.json` call the same scripts (similar events and exit-2 blocking; to verify per tool) |
-| Permissions | allow / ask / deny lists | Per tool |
+| Permissions | allow / ask / deny lists, one set per role from `.rekha/roles.toml` (section 07) | Per tool |
 | Skills | `.claude/skills/` (`disable-model-invocation` is Claude-only) | Skills are an open format; side-effect skills need each tool's own "don't auto-run" setting |
 
 **The floor for every agent, and for people:** git hooks, CI, branch protection and code owners. Agent hooks only add earlier feedback on top.
@@ -68,4 +70,4 @@ That's how a CLI tool or a library still gets a sensible setup.
 
 ## Adding a stack later (how we'll know the seam works)
 
-v1 adds a second pack (likely Node/TypeScript backend + React) **without editing `core/`**. Any core change it needs is a design bug, logged as a decision.
+A toy second pack in v0.1 (section 11) proves the seam early. v1 adds the first real one (Node/TypeScript backend + React, for the second user) **without editing `core/`**. Any core change it needs is a design bug, logged as a decision.

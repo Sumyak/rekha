@@ -1,6 +1,6 @@
 # 12 · Roadmap
 
-What gets built when. v0 is cut to fit the time box (R003: 1–2 days, two people; R015: `init` plus a basic `health`). Anything that doesn't fit goes to v0.1, not into a longer v0.
+What gets built when. v0 is `init` plus a basic `health` (R015), built by agents with the owner watching (R023). Anything that doesn't fit goes to v0.1, not into a longer v0.
 
 ## v0: a new repo that works first time
 
@@ -12,16 +12,16 @@ What gets built when. v0 is cut to fit the time box (R003: 1–2 days, two peopl
 
 | Part | Contents | Sections |
 |---|---|---|
-| Core | Profile schema; `core/interview.toml` (questions, dependencies, what each derives); `rekha interview --answers`; `rekha render`; the manifest (owned vs seeded); `make decision` | 02, 03, 06 |
-| Interview | The 12 core questions, plus F1 and F2 when there's a UI, plus H1 Critical; everything else defaulted and listed | 03 |
+| Core | The file formats in section 13; `core/interview.toml` (questions, dependencies, what each derives); `rekha interview --answers`; `rekha render`; the manifest (owned vs seeded); `make decision` | 02, 03, 06 |
+| Interview | The 12 core questions (H1 Critical included), plus F1 and F2; every detailed question defaulted and listed | 03 |
 | Django + React pack | The repo tree, tool configs, seed data with a demo login per role, `nav.ts` and `links.ts`, the devcontainer | 04 |
-| Checks | Every rule in section 05 at all three strictness levels, each with its planted violation; CI `verify` and `nightly` | 05, 09 |
+| Checks | Every rule in section 05, each with its planted violation; CI `verify` and `nightly`. Built in this order: the rules the first user's High profile needs first, then those only Low or Medium profiles use | 05, 09 |
 | Claude Code adapter | Settings, deny rules, hook shims calling `tools/guard/`, `CLAUDE.md = @AGENTS.md` | 05, 06 |
 | Roles | `.rekha/roles.toml`, wrapper scripts, the role-split test (the chat-bot role only if E7) | 07 |
 | Repo skills | `task`, `report`, `design`, `tdd`, `debugging`, `add-check`, and the pack skills | 08, 09 |
 | Review agents | Spec, safety, migration, security, design | 09 |
 | Health | `/rekha:health` and `make health`: levels 1–3, with the fix for each finding | 10 |
-| Rekha's tests | Layers 1–3 on every PR; a first small set of plugin evals | 11 |
+| Rekha's tests | Layers 1–3 on every PR with the two v0 sample profiles; a first small set of plugin evals | 11 |
 
 ### How v0 is built and proven
 
@@ -49,6 +49,7 @@ The checks, planted violations, render and interview never wait. They are the pr
 - **A readiness score for existing repos:** `/rekha:health` on a repo Rekha didn't set up. Read-only: it changes nothing. It gives a level and a worst-first list with fixes, using the stack-neutral checks plus whatever the matching pack can check. This is the first step of `adopt`, available early.
 
 - Everything that slipped from v0.
+- The other two sample profiles and the toy second pack (section 11).
 - **Running unattended:** the box, budgets, the watchdog, health level 4 (sections 07, 10).
 - **The nightly job's cleanup sweep, the cleanup ledger and the weekly cleanup** (section 10).
 - **Repo behaviour evals:** Rekha vs a bare repo (section 11). The first honest numbers.

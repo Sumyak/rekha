@@ -37,10 +37,10 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 |---|---|---|
 | Python tooling | uv, ruff, pyright, pytest + pytest-django, time-machine | One fast tool per job; the clock can be moved in tests. The type checker is a pack slot (ty reached 1.0 with Django support; pyright stays for v0) |
 | API | Django Ninja | Type hints become the OpenAPI schema |
-| Database | PostgreSQL 17 in Docker, tests on the same | Triggers work in tests; **each worktree gets its own database name and port** |
+| Database | PostgreSQL 17 in Docker, tests on the same | Triggers work in tests. **Each worktree gets its own database name and port:** the Makefile derives both from the worktree's folder name and passes them to Docker Compose and Django as plain variables, so nothing is read from `.env` files |
 | Background jobs *(if E4)* | Procrastinate (jobs in Postgres) | No Redis; proven in the first user's pilot. Jobs are declared through one `core` helper, so moving to Django 6's `django.tasks` later changes one file (R017) |
-| Sign-in | django-allauth, headless browser mode (session cookie + CSRF); Google etc. per E2 | React only shows buttons; no tokens in the browser; one domain, no CORS |
-| Frontend | React + TypeScript + Vite, TanStack Router and Query, Tailwind, shadcn/ui | Typed links: a broken link is a compile error |
+| Sign-in | django-allauth, headless browser mode (session cookie + CSRF); Google etc. per E2 | React only shows buttons; no tokens in the browser; one domain, no CORS (in development the Vite server proxies `/api` and `/_allauth` to Django). allauth's endpoints aren't in Ninja's schema, so the generated client doesn't cover sign-in: a small hand-written `shared/auth.ts` does, with tests |
+| Frontend | React + TypeScript + Vite, TanStack Router and Query, Tailwind, shadcn/ui; pnpm | Typed links: a broken link is a compile error. pnpm for its release-age and install-script controls (section 05) |
 | API client | `@hey-api/openapi-ts` with TanStack Query hooks, **exact version pinned** (still 0.x, frequent breaking changes) | A backend change breaks the frontend build, not production |
 | Frontend lint | ESLint with typed rules and `eslint-plugin-boundaries`, Prettier. **Pin TypeScript 6 for typed lint** (TypeScript 7 ships no API for typescript-eslint) | Type-aware rules and boundary zones with fix messages. Biome also has custom rules (GritQL) but not the boundary and typed coverage |
 | Fakes | A real and a fake adapter per outside service; MSW fakes the API on the frontend | Tests and local runs work offline |
@@ -48,23 +48,45 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 | Production | Django serves the built React app | One service, one domain, one deploy |
 | Commands | `make` | One list for people, agents and CI |
 
+**Versions.** The render pins the latest stable release of each at that moment and records it in the profile. The majors it targets:
+
+| Tool | Version | Note |
+|---|---|---|
+| Python | 3.13 | |
+| Django | 5.2 LTS | Supported to April 2028; move to the next LTS when it ships |
+| PostgreSQL | 17 | |
+| Node | 24 LTS | |
+| React | 19 | |
+| TypeScript | 6 | Pinned for typed lint (above) |
+| Tailwind | 4 | Design tokens live in CSS (`@theme`), which R-TOKENS reads |
+
+**The `make` targets** (the only command list; packs map them to their own tools): `setup`, `dev`, `worker` *(if E4)*, `fix`, `lint`, `typecheck`, `test`, `verify-fast`, `verify`, `verify-full`, `api`, `health`, `screens`, `decision`, `add-dep`, `new-module`, `new-feature`, `new-screen`, `new-adapter`, `new-migration`, `new-job` *(if E4)*, `new-ai-job` *(if B4)*.
+
 ## The tree
 
 ```
 AGENTS.md                  short map (below); CLAUDE.md = @AGENTS.md
-Makefile                   setup · dev · verify-fast · verify · verify-full · api · new-module · new-feature · screens · decision · fix
+LICENSE · NOTICE.md        NOTICE credits adapted outside skills
+Makefile                   the targets above
 docker-compose.yml         Postgres only; database name and port derived per worktree
-.rekha/                    profile.json · manifest.json (owned vs seeded files)
+pyproject.toml · uv.lock   backend dependencies; ruff, pyright, import-linter config
+package.json · pnpm-lock.yaml · pnpm-workspace.yaml   frontend dependencies; release age and allowed build scripts
+renovate.json              dependency updates with the cooldown (section 05)
+.rekha/                    profile.json · manifest.json · roles.toml (section 07)
 architecture/layers.toml   the layer map as data; drives both backend and frontend boundary checks; marks critical modules
-tools/guard/               hook logic, agent-neutral (section 05)
+tools/
+  guard/                   hook and wrapper-script logic, agent-neutral (sections 05, 07)
+  health/                  `make health` (section 10)
+  watchdog/                the no-AI watchdog (section 10)
 docs/
-  product.md · glossary.md · rules.md · design.md · deploy.md
+  product.md · glossary.md · rules.md · design.md · deploy.md · cleanup.md · parked.md
   decisions/               one file per decision, id from `make decision`
   spec/<module>.md         behaviour, the source of truth
   plans/active/, plans/done/
   research/                *(if B4)* one evidence folder per AI prompt change: README, script, results
-  handoffs/                notes passed between sessions; parked.md: questions parked (remind, never block)
+  handoffs/                notes passed between sessions; learned.md: lessons waiting to become checks
 backend/
+  manage.py
   config/settings/{base,local,test,production}.py · config/env.py (only file that reads env)
   modules/
     core/                  clock, adapter base, jobs, events
@@ -76,21 +98,23 @@ backend/
 frontend/
   src/
     app/routes/            TanStack Router file routes; routeTree.gen.ts committed and checked
-    app/nav.ts             THE screen map: every screen's id, label, link, roles, tabs, canonical entity
-    shared/links.ts        one link helper per entity (patientLink(id)); raw paths banned elsewhere
+    app/nav.ts             THE screen map: every screen's id, label, link, roles, tabs, canonical entity, states
+    shared/links.ts        one link helper per entity (orderLink(id)); raw paths banned elsewhere
     shared/api/            the generated client (never edited)
+    shared/auth.ts         sign-in calls to allauth (not in the generated client)
     shared/ui/             shared components
     features/<feature>/    shape below
     lib/config.ts          only file that reads env
   e2e/                     Playwright: one flow per role, the per-role menu snapshots, screenshot helper
-.claude/  settings.json · hooks/ (thin shims calling tools/guard) · agents/ · skills/ (task, report, design)
-.github/  workflows/verify.yml · workflows/nightly.yml · pull_request_template.md · CODEOWNERS
+.devcontainer/             the box for unattended agents (section 07)
+.claude/  settings.json · hooks/ (thin shims calling tools/guard) · agents/ (review agents, section 09) · skills/ (section 09)
+.github/  workflows/verify.yml · workflows/nightly.yml · ISSUE_TEMPLATE/task.yml · pull_request_template.md · CODEOWNERS
 .pre-commit-config.yaml · .pre-push hook
 ```
 
 ## The same shape everywhere
 
-`make new-module` and `make new-feature` create these. They are scripts, not skills, because skills are often never opened.
+`make new-module` and `make new-feature` create these. The scaffolds are scripts, so the shape is always the same; the pack's skills (`add-module`, `add-screen` and the rest, section 09) wrap them and add the judgment parts, such as the spec page and the tests.
 
 **Backend module** `backend/modules/<name>/`
 

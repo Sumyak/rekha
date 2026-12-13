@@ -12,7 +12,7 @@ Context: the first user's pilot (server-rendered templates + HTMX, ~236 template
 
 - `src/app/routes/`: TanStack Router file routes; `routeTree.gen.ts` committed and checked.
 - `src/app/nav.ts`: one manifest entry per screen (id, label, link, allowed roles, canonical entity). Menus, tabs, breadcrumbs and route guards all come from it.
-- `src/shared/links.ts`: one helper per entity (`patientLink(id)`); lint bans raw paths elsewhere.
+- `src/shared/links.ts`: one helper per entity (`orderLink(id)`); lint bans raw paths elsewhere.
 - `src/features/<feature>/`: api hooks, components and tests together; screens only compose features.
 - `src/shared/api/`: the generated client; CI fails on drift.
 

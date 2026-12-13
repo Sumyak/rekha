@@ -13,7 +13,7 @@ How one task goes from "picked up" to "done". It is written into the repo as its
 |---|---|
 | **Feature** | The full flow below |
 | **Bug** | Step 2 starts by **reproducing**: a failing test that shows the bug, before any fix |
-| **Urgent fix** | Tests at level 1 only (section 05's ladder); the PR and the report say so |
+| **Urgent fix** | `make verify-fast` only (section 05's ladder); the PR and the report say so |
 | **Question** | No code: answer from facts (section 07): check the code path, the data and the screen, and say what was checked |
 | **Dependency alert** | Triage per R-CVE: is the vulnerable code used? Fix, or record an exception with an expiry |
 
@@ -38,7 +38,7 @@ A task without acceptance criteria isn't started. The agent drafts them and asks
 - Read, in this order:
   1. the task;
   2. the last ~20 decisions;
-  3. the module's spec page and README;
+  3. the module's spec page and its AGENTS.md;
   4. the code path.
 - **Impact list:** what else uses what will change: callers, and screens and links (`make screens <name>`). It goes in the PR.
 - **Ask what's open,** within the question budget (3; section 07). Each question comes with a recommended pick. Anything beyond the budget gets its default and is listed under **Defaulted**.
@@ -54,7 +54,7 @@ A task without acceptance criteria isn't started. The agent drafts them and asks
   - The id comes from `make decision`, never typed by hand. The first user's log reused ids and collided on merges.
   - It holds the date, the owner's words quoted, and what was built.
 - **The spec page** gets a dated "Addition (NNNN)".
-- **The branch and the commit** carry the same id.
+- **The commit and the PR** carry the decision id. The branch stays named after the task id (step 1).
 
 **5. Tests first, seen failing**
 - Write the tests, run them, and keep the failing output.
@@ -65,7 +65,7 @@ A task without acceptance criteria isn't started. The agent drafts them and asks
 - Small steps, inside one module where possible, through public APIs (section 04).
 
 **7. Verify**
-- **The ladder** (section 05): `make verify-fast` → the changed modules' folders and the rule tests → `make verify` for shared code, migrations or the safety core.
+- **The ladder** (section 05): `make verify-fast` always; `make verify` for shared code, migrations or critical modules; `make verify-full` for big changes.
 - **Use it like a user,** for anything a person sees:
   1. Seed data, a demo login per role.
   2. The whole flow in a real browser, as each role it touches.
@@ -88,7 +88,7 @@ Which reviewers run depends on what changed:
 
 - **Reviewers are read-only.** They report findings as file:line, a failure scenario and the fix.
 - **Every must-fix and should-fix finding is fixed with a test,** and listed in the PR.
-- **A different model reviews from the one that built,** where the owner's plan allows it.
+- **A different model reviews from the one that built,** where the owner's Claude plan includes more than one model.
 
 **9. Open the PR**
 
@@ -110,7 +110,7 @@ Who merges follows C2. "Merged" isn't "done". Done means:
    - **Pilot:** it's on (S1);
    - **Production:** the flag rollout plan has started;
    - **AI:** the prompt is live after its recorded eval.
-3. The owner is told what to do in the app, if anything, e.g. "fill in Settings › Booking link, or the page shows no times".
+3. The owner is told what to do in the app, if anything, e.g. "fill in Settings › Payment details, or checkout stays disabled".
 
 **11. Report**
 
@@ -130,7 +130,7 @@ The `report` skill, in the C4 style. At most 15 lines:
 
 - An ask-first item (section 03) needs a yes.
 - CI failed after 2 fix rounds.
-- The task's cost or turn cap is reached.
+- The task's usage or turn cap is reached.
 - The plan grew past one PR and the owner hasn't agreed to the split.
 
 It hands back with what it tried, the last error, and its pick for what to do next.

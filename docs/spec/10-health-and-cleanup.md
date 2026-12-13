@@ -11,7 +11,7 @@ A setup decays. Hooks get switched off, docs go stale, exceptions outlive their 
 
 | Part | Runs | AI? | Does |
 |---|---|---|---|
-| `/rekha:health` | When the owner asks; weekly in the nightly job | Reads, then offers fixes | Is the setup still true? A level, scores by area, a worst-first list with fixes |
+| `make health` (and `/rekha:health`) | `make health` weekly in the nightly job; `/rekha:health` when the owner asks | `make health`: no. `/rekha:health` runs it, explains and offers fixes | Is the setup still true? A level, scores by area, a worst-first list with fixes |
 | The nightly job | Every night, in CI, or a local scheduler when CI can't run | Mostly no | Full verify, audits, the watchdog, the cleanup sweep, re-checks |
 
 ## Health levels
@@ -20,7 +20,7 @@ One level for the repo, so "can we let agents run unattended?" has a plain answe
 
 | Level | Name | Means |
 |---|---|---|
-| 1 | Guarded | Hooks and deny rules installed and unchanged; branch protection and code owners on |
+| 1 | Guarded | Hooks and deny rules installed and unchanged; the server-side guards this profile calls for are on. Ones the GitHub plan can't provide (e.g. branch protection on a free private repo) count as "not available", with pre-push and the nightly run as the floor |
 | 2 | Verified | `make verify` passes within its time budget; every planted violation is still caught; no rule matches zero files |
 | 3 | Current | Docs within their `last_verified` limit; the API client is fresh; dependencies audited; no expired exceptions; AGENTS.md under its line limit and every path in it exists |
 | 4 | Ready for unattended | The role-split test passes; the box really starts isolated; budgets, caps and the watchdog are on |
@@ -57,7 +57,7 @@ Each finding has the same shape as a check's error: what's wrong, where, and the
    - the age of the last successful run;
    - error words in the run logs;
    - stale locks;
-   - tasks waiting on the owner for more than N days.
+   - tasks waiting on the owner for more than 7 days (set in the profile).
 
    It alerts, repeats while the problem stays, and says "fixed" when it clears.
 4. **Re-checks.** Anything an agent marked fixed in the last week gets its acceptance test or planted violation run again.
@@ -83,7 +83,7 @@ Each finding has the same shape as a check's error: what's wrong, where, and the
 - who made it;
 - the remove-by date.
 
-`health` lists overdue rows. Agents never delete anything in production; they remind the owner. The first user found test data and an open public database proxy in production days later, because nothing had recorded them.
+`health` lists overdue rows. Agents never delete anything in production; they remind the owner. Leftovers like these are easy to forget for days when nothing records them.
 
 ## The weekly cleanup
 
@@ -110,7 +110,7 @@ Once a week, after the nightly job:
 | File | What |
 |---|---|
 | `.github/workflows/nightly.yml` | The nightly job; a local scheduler script for when CI can't run |
-| `make health` | The same check as `/rekha:health`, runnable without the plugin |
+| `make health` (`tools/health/`) | The health checks, in the repo, runnable without the plugin; `/rekha:health` calls it |
 | `tools/watchdog/` | The no-AI watchdog and its alert route (issue, email or chat, from the interview) |
 | `docs/cleanup.md` | The cleanup ledger |
 | `docs/handoffs/learned.md` | Lessons waiting to become a check, a trap or nothing |
