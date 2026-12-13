@@ -4,6 +4,19 @@ detect = ["backend/manage.py", "frontend/package.json"]
 requires = ["uv", "node", "pnpm", "docker", "gh"]
 flags = { has_ui = true, has_db = true, has_api_contract = true }
 
+# Names a product's module or first feature can't take. A module is a Django app labelled with its
+# own name, so it can't share one with an app the pack installs (or may install: socialaccount for
+# E2, admin, sites); the backend's own packages are taken too. A feature can't shadow a file every
+# module has. The interview and the render refuse these; tools/scaffold/scaffold_common.py keeps
+# the same lists (a test checks they match).
+reserved_modules = [
+    "core", "accounts", "ai", "config", "tests", "modules", "conftest", "manage",
+    "admin", "auth", "contenttypes", "sessions", "messages", "staticfiles", "sites", "humanize",
+    "allauth", "account", "socialaccount", "headless", "mfa", "usersessions",
+    "ninja", "procrastinate", "django",
+]
+reserved_features = ["tests", "migrations", "api", "models", "adapters", "tasks", "admin", "apps", "views", "urls"]
+
 # Each make target -> the stack's own command. `make` runs these through the Makefile; the
 # Makefile is the one place a person, an agent and CI start from (section 04).
 [commands]

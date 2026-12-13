@@ -207,12 +207,21 @@ def copy_pack(tmp_path, edit):
         (lambda t: t.replace("has_ui = true", "has_jobs = true"), "has_jobs"),
         (lambda t: t.replace("[capabilities.a11y]\n", "[capabilities.a11y]\ncolour = 1\n"), "colour"),
         (lambda t: t + "\n[[[", "TOML"),
+        (lambda t: 'reserved_modules = "auth"\n' + t, "reserved_modules"),
+        (lambda t: "reserved_features = [1]\n" + t, "reserved_features"),
     ],
 )
 def test_bad_packs_are_refused_clearly(tmp_path, edit, message):
     root = copy_pack(tmp_path, edit)
     with pytest.raises(PackError, match=message):
         load_pack(root, "pack-mini")
+
+
+def test_a_pack_may_reserve_names_and_says_none_by_default(tmp_path):
+    assert load_pack(FIXTURES, "pack-mini").reserved_modules == []
+    root = copy_pack(tmp_path, lambda t: 'reserved_modules = ["auth"]\nreserved_features = ["api"]\n' + t)
+    pack = load_pack(root, "pack-mini")
+    assert pack.reserved_modules == ["auth"] and pack.reserved_features == ["api"]
 
 
 def test_unknown_pack(tmp_path):

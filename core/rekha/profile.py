@@ -16,12 +16,15 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
 from rekha import CORE
+
+if TYPE_CHECKING:
+    from rekha.pack import Pack
 
 SCHEMA_VERSION = 1
 LEVELS = ("low", "medium", "high")
@@ -384,6 +387,36 @@ def name_problem(value: Any, path: str, kind: str) -> Problem | None:
         f"Use a short name like `{suggest_name(value, kind)}`: lower-case letters, digits and _, "
         "starting with a letter.",
     )
+
+
+def pack_name_problems(data: dict[str, Any], pack: Pack) -> list[Problem]:
+    """Module and first-feature names the pack's own stack already uses (its `reserved_*` lists):
+    for Django, a module named like an installed app (`messages`) would share its label."""
+    modules = data.get("modules") if isinstance(data.get("modules"), dict) else {}
+    assert isinstance(modules, dict)
+    out: list[Problem] = []
+    layers = modules.get("layers") if isinstance(modules.get("layers"), list) else []
+    assert isinstance(layers, list)
+    for li, layer in enumerate(layers):
+        for mi, name in enumerate(_strs(layer)):
+            if name in pack.reserved_modules:
+                out.append(
+                    Problem(
+                        f"modules.layers[{li}][{mi}]",
+                        f"`{name}` is a name the {pack.name} pack's own stack already uses, so it can't be a module.",
+                        f"Use another name, like `{name}_module` or a word closer to the product's own.",
+                    )
+                )
+    feature = modules.get("first_feature")
+    if isinstance(feature, str) and feature in pack.reserved_features:
+        out.append(
+            Problem(
+                "modules.first_feature",
+                f"`{feature}` is the name of a file or folder every module already has.",
+                f"Use another name, like `{feature}_feature` or the feature's verb (`place_order`).",
+            )
+        )
+    return out
 
 
 def _strs(value: Any) -> list[str]:

@@ -26,10 +26,12 @@ API_FILE = BACKEND / "config" / "api.py"
 APPS_BEGIN, APPS_END = "# modules:begin", "# modules:end"
 ROUTERS_BEGIN, ROUTERS_END = "# routers:begin", "# routers:end"
 # Names that would clash with a Django app label, a package of the backend, or a module's own files.
+# The same lists as Rekha's pack.toml (`reserved_modules`, `reserved_features`), which the interview checks.
 RESERVED_MODULES = {
     "core", "accounts", "ai", "config", "tests", "modules", "conftest", "manage",
-    "auth", "admin", "contenttypes", "sessions", "messages", "staticfiles", "account", "headless",
-    "allauth", "ninja", "procrastinate", "django",
+    "admin", "auth", "contenttypes", "sessions", "messages", "staticfiles", "sites", "humanize",
+    "allauth", "account", "socialaccount", "headless", "mfa", "usersessions",
+    "ninja", "procrastinate", "django",
 }  # fmt: skip
 RESERVED_FEATURES = {"tests", "migrations", "api", "models", "adapters", "tasks", "admin", "apps", "views", "urls"}
 

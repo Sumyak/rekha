@@ -24,6 +24,7 @@ from rekha.profile import (
     ProfileError,
     dump_profile,
     format_problem,
+    pack_name_problems,
     validate_profile,
 )
 from rekha.rules import profile_flags, resolve_rules
@@ -492,7 +493,7 @@ def confirm(draft_path: Path, profile_path: Path, pack: Pack, *, created: str | 
     if done.missing or "modules" not in draft:
         raise InterviewError(_missing_message(done.missing, "modules" in draft))
     data = _profile_data(draft, done, pack, _created(created))
-    problems = validate_profile(data)
+    problems = validate_profile(data) or pack_name_problems(data, pack)
     if problems:
         raise ProfileError(problems)
     atomic_write_text(profile_path, dump_profile(data))
