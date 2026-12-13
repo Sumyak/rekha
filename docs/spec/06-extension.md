@@ -17,7 +17,8 @@ core/                 stack- and agent-neutral
   - `test-integrity`, `stop-check`, `guard-owners`, `pii-guard`, `ai-gate`;
   - `ask-gate`, `log-shape`, `nav-map`;
   - `dep-gate`, `dep-cooldown`, `dep-lock`, `dep-audit`, `sast` (section 05);
-  - `role-split`, `pr-shape` (sections 07, 08).
+  - `role-split`, `pr-shape` (sections 07, 08);
+  - `a11y`, `design-tokens`, `ui-states` (section 09).
 - **Decisions, the manifest (owned vs seeded), health scoring, the task flow, the report style.**
 - **Guard logic** (`tools/guard/`), plain scripts that read a tool call and decide.
 

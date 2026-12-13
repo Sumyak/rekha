@@ -12,7 +12,7 @@ Written one section at a time; each is reviewed by the owner before the next. St
 | 06 | [Extension](06-extension.md) | Core, stack packs, agent adapters, monorepos, bigger teams | 👀 |
 | 07 | [Agent roles and containment](07-roles-and-containment.md) | Who holds which keys and tools; the "lethal trifecta" split; sandboxes; budgets; asking the owner | 👀 |
 | 08 | [The task flow](08-task-flow.md) | The fixed steps from task to merged and switched-on; decisions; evidence; impact list | 👀 |
-| 09 | Skills and review agents | What ships, what is installed from elsewhere, licenses, the QA agent | — |
+| 09 | [Skills and review agents](09-skills-and-reviewers.md) | What ships, what is installed from elsewhere, licenses, reviewers, the QA agent, UI and design | 👀 |
 | 10 | Health and cleanup | Scheduled health, the watchdog, cleanup ledger, measurement (v1) | — |
 | 11 | Testing Rekha | Sample-profile renders, plugin evals, the first-user acceptance run | — |
 | 12 | Roadmap | v0, v1, later | — |
