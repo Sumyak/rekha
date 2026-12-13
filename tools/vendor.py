@@ -9,14 +9,19 @@
 clone's working tree, so the files are exactly that commit's. A source names
 either one folder, taken whole, or an include list: only the paths listed are
 vendored, and every one of them must be Markdown or plain text (guidance only,
-R026): no executable, no script, hook, data or binary file. It refuses a commit
-the clone doesn't have, links, submodules, odd paths, a missing include path,
-and a license file that isn't the declared license. It only runs git's plain
-object reads (rev-parse, ls-tree, cat-file); nothing from the clone is ever
-run. Then it rewrites the lock entry. `check` recomputes each hash and fails on
-any change: an edited, added, removed or renamed file, a link, a missing or
-wrong license, a vendored folder with no lock entry, or anything but Markdown
-and plain text in a guidance-only tree.
+R026): no executable, no script, hook, data or binary file. Markdown that the
+agent's tool acts on by itself is refused too: an instruction file it loads
+unasked (CLAUDE.md, AGENTS.md), a hidden file or folder, front matter with any
+key outside a short list (so no hooks, tool grants or servers), and shell that
+runs when a skill loads. It refuses a commit the clone doesn't have, links,
+submodules, odd paths, two paths that differ only by case, a missing include
+path, and a license file that isn't the declared license. It only runs git's
+plain object reads (rev-parse, ls-tree, cat-file), with replace refs off;
+nothing from the clone is ever run. Then it rewrites the lock entry. `check`
+recomputes each hash and fails on any change: an edited, added, removed or
+renamed file, a link, a missing or wrong license, a vendored folder with no
+lock entry, a lock entry that isn't one of this file's sources, or anything a
+guidance-only tree may not hold.
 """
 import argparse
 import hashlib
@@ -27,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import unicodedata
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +49,16 @@ MODES = {"100644": 0o644, "100755": 0o755}
 # Guidance-only trees hold Markdown and plain text, nothing else.
 GUIDANCE_SUFFIXES = {".md", ".txt"}
 GUIDANCE_NAMES = {"LICENSE", "NOTICE", "COPYING"}
+# Files Claude Code and other agents load as standing instructions wherever they sit.
+INSTRUCTION_FILES = {"claude.md", "claude.local.md", "agents.md", "gemini.md"}
+# The only front matter keys a guidance file may carry. Anything else is refused, so a
+# skill or agent file can't wire hooks, grant itself tools, start servers or change
+# permissions (hooks, allowed-tools, mcpServers, permissionMode, shell and whatever comes
+# next). Add a key here only after reading what the agent's tool does with it.
+FRONT_MATTER_KEYS = {"name", "description", "version", "license", "user-invocable", "disable-model-invocation",
+                     "argument-hint", "model", "effort", "maxTurns", "tools", "disallowedTools"}
+# !`command` in a skill file, or a fence opened with ```!, runs in a shell when the skill loads.
+SHELL_AT_LOAD = re.compile(r"!`|^[ \t]*(```|~~~)!", re.MULTILINE)
 # Where each skill lives inside its source repo: one folder taken whole, or an include
 # list ({vendored path: upstream path}; a trailing "/" takes that folder) of guidance only.
 SOURCES = {
@@ -84,11 +100,44 @@ def tree_hash(folder: Path) -> str:
     return h.hexdigest()
 
 
+def front_matter_problem(text: str) -> str | None:
+    """Why a file's front matter isn't allowed, or None. Strict on purpose: no YAML tricks."""
+    text = text.lstrip()
+    if not text.startswith("---"):
+        return None
+    lines = text.splitlines()
+    if lines[0].rstrip() != "---":
+        return "starts with --- but not as plain front matter"
+    try:
+        end = next(i for i, line in enumerate(lines[1:], 1) if line.rstrip() == "---")
+    except StopIteration:
+        return "has front matter that never closes"
+    seen_key = False
+    for line in lines[1:end]:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line[0] in " \t":
+            if not seen_key:
+                return "has front matter that starts indented"
+            continue  # part of the value of the key above
+        m = re.match(r"([A-Za-z][A-Za-z0-9_-]*):(\s|$)", line)
+        if not m:
+            return f"has a front matter line that is not a plain key: {line[:40]!r}"
+        if m.group(1) not in FRONT_MATTER_KEYS:
+            return f"has the front matter key {m.group(1)!r}, which guidance may not carry"
+        seen_key = True
+    return None
+
+
 def guidance_problem(rel: str, executable: bool, data: bytes) -> str | None:
     """Why a file can't sit in a guidance-only tree, or None: Markdown and plain text only."""
     p = PurePosixPath(rel)
     if executable:
         return "is executable"
+    if any(part.startswith(".") for part in p.parts):
+        return "is hidden, or in a hidden folder"
+    if p.name.casefold() in INSTRUCTION_FILES:
+        return "is an instruction file agents load by themselves"
     if p.suffix.lower() not in GUIDANCE_SUFFIXES and not (p.suffix == "" and p.name in GUIDANCE_NAMES):
         return "is not Markdown or plain text"
     if b"\0" in data:
@@ -97,9 +146,12 @@ def guidance_problem(rel: str, executable: bool, data: bytes) -> str | None:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return "is not UTF-8 text"
-    if text.lstrip("\ufeff").startswith("#!"):
+    text = text.lstrip("\ufeff")
+    if text.startswith("#!"):
         return "starts with #!, so it is a script"
-    return None
+    if SHELL_AT_LOAD.search(text):
+        return "holds !`...` or a ```! block, which runs in a shell when a skill loads"
+    return front_matter_problem(text)
 
 
 def guidance_problems(folder: Path) -> list[str]:
@@ -130,11 +182,28 @@ def write_lock(entries: list[dict]) -> None:
 
 
 def git(repo: Path, *args: str) -> bytes:
-    """Plain object reads only: no pager, hooks, filters or fsmonitor."""
+    """Plain object reads only: no pager, hooks, filters, fsmonitor or replace refs."""
     return subprocess.run(
-        ["git", "--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", str(repo), *args],
+        ["git", "--no-pager", "--no-replace-objects", "--literal-pathspecs", "-c", "core.fsmonitor=false",
+         "-C", str(repo), *args],
         check=True, capture_output=True,
     ).stdout
+
+
+def path_allowed(rel: str) -> bool:
+    """A plain relative path: no empty, `.`, `..` or `.git` part, so it stays inside the skill folder."""
+    return bool(rel) and not any(part in ("", ".", "..", ".git") for part in rel.split("/"))
+
+
+def case_clash(paths: list[str]) -> str | None:
+    """Two paths one disk would store as the same file (a Mac's or Windows'), or None."""
+    seen: dict[str, str] = {}
+    for rel in paths:
+        key = unicodedata.normalize("NFC", rel).casefold()
+        if key in seen:
+            return f"{seen[key]} and {rel} differ only by case"
+        seen[key] = rel
+    return None
 
 
 def list_commit_files(repo: Path, commit: str, folder: str) -> list[tuple[str, str, str]]:
@@ -146,10 +215,9 @@ def list_commit_files(repo: Path, commit: str, folder: str) -> list[tuple[str, s
         meta, path = rec.split(b"\t", 1)
         mode, kind, oid = meta.decode().split()
         rel = path.decode()[len(folder) + 1:]
-        parts = PurePosixPath(rel).parts
         if mode not in MODES or kind != "blob":
             raise ValueError(f"{rel}: {kind} with mode {mode}; only plain files are vendored")
-        if not parts or rel.startswith("/") or any(p in ("", ".", "..", ".git") for p in parts):
+        if not path_allowed(rel):
             raise ValueError(f"{rel!r}: path not allowed")
         out.append((rel, mode, oid))
     return out
@@ -177,8 +245,7 @@ def list_included_files(repo: Path, commit: str, include: dict[str, str]) -> lis
         out.append((dest, mode, oid))
     seen = set()
     for rel, _, _ in out:
-        parts = PurePosixPath(rel).parts
-        if not parts or rel.startswith("/") or any(p in ("", ".", "..", ".git") for p in parts):
+        if not path_allowed(rel):
             raise ValueError(f"{rel!r}: path not allowed")
         if rel in seen:
             raise ValueError(f"{rel} is included twice")
@@ -215,6 +282,9 @@ def fetch(name: str, commit: str, repo_dir: Path) -> int:
         return 1
     if not entries:
         print(f"{where} is empty or missing at {commit[:12]}")
+        return 1
+    if clash := case_clash([rel for rel, _, _ in entries]):
+        print(f"refused: {clash}")
         return 1
     blobs = {rel: git(repo_dir, "cat-file", "blob", oid) for rel, _, oid in entries}
     if "include" in src:
@@ -260,6 +330,11 @@ def entry_problem(e: dict) -> str | None:
     lic = d / e["license_file"]
     if not re.fullmatch(r"[0-9a-f]{40}", e["commit"]) or e["license"] not in ALLOWED:
         return "lock entry needs a full commit and an allowed license"
+    src = SOURCES.get(e["name"])
+    if src is None:
+        return "lock entry is not one of tools/vendor.py's sources"
+    if any(e[k] != src[k] for k in ("source", "license", "license_file")):
+        return "lock entry's source, license or license file differs from tools/vendor.py's"
     if not d.is_dir() or d.is_symlink():
         return "folder missing"
     if not lic.is_file() or lic.is_symlink():
@@ -271,7 +346,7 @@ def entry_problem(e: dict) -> str | None:
             return "files differ from the lock (changed after vendoring)"
     except ValueError as err:
         return str(err)
-    if "include" in SOURCES.get(e["name"], {}) and (bad := guidance_problems(d)):
+    if "include" in src and (bad := guidance_problems(d)):
         return "guidance only, but holds " + "; ".join(bad)
     return None
 
