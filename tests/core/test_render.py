@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -73,6 +75,23 @@ def test_render_is_deterministic(tmp_path):
     b = render_to(tmp_path / "b", profile)
     assert tree_hash(a) == tree_hash(b)
     assert tree(a) == tree(b)
+
+
+def test_render_is_the_same_under_any_hash_seed(tmp_path):
+    """Two fresh processes with different hash seeds (set and dict-of-set order) give the same bytes."""
+    profile = profile_file(tmp_path)
+    code = (
+        "import sys; from pathlib import Path; from rekha.render import render; "
+        "render(Path(sys.argv[1]), Path(sys.argv[2]), rekha_root=Path(sys.argv[3]))"
+    )
+    for seed in ("1", "2"):
+        subprocess.run(
+            [sys.executable, "-c", code, str(profile), str(tmp_path / seed), str(FIXTURES)],
+            check=True,
+            env=os.environ | {"PYTHONHASHSEED": seed},
+        )
+    assert tree(tmp_path / "1") == tree(tmp_path / "2") and tree_hash(tmp_path / "1") == tree_hash(tmp_path / "2")
+    assert len(tree(tmp_path / "1")) > 20
 
 
 def test_result_lists_what_was_written(tmp_path):

@@ -446,6 +446,14 @@ def test_confirm_refuses_missing_core_answers_and_sets_versions_and_created(tmp_
     assert validate_profile(json.loads((tmp_path / ".rekha/profile.json").read_text())) == []
 
 
+def test_profile_and_draft_are_ordinary_readable_files(tmp_path, pack):
+    draft = draft_of(tmp_path / "live")
+    record_answer(draft, "A1", "An ordering tool for small shops")
+    assert draft.stat().st_mode & 0o777 == 0o644
+    replay(answers("low.json"), tmp_path / "done", pack, created=DAY)
+    assert (tmp_path / "done/.rekha/profile.json").stat().st_mode & 0o777 == 0o644
+
+
 def test_confirm_without_a_date_uses_today(tmp_path, pack):
     p = replay(answers("low.json"), tmp_path, pack)
     assert p.created == date.today().isoformat()

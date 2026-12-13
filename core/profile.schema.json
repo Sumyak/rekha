@@ -127,9 +127,14 @@
     },
     "versions": {
       "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_.-]*$",
+        "x-fix": "Name each tool in lower-case letters, digits, dots, - or _."
+      },
       "additionalProperties": {
         "type": "string",
-        "minLength": 1
+        "pattern": "^[0-9A-Za-z][0-9A-Za-z.+_-]*$",
+        "x-fix": "Use an exact version, like `5.2` or `3.13.1`."
       }
     },
     "limits": {

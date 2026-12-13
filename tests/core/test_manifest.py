@@ -190,6 +190,12 @@ def test_load_refuses_a_manifest_that_lists_a_path_rekha_never_writes(tmp_path, 
         Manifest.load(tmp_path)
 
 
+def test_the_manifest_is_an_ordinary_readable_file(repo):  # not 0600, which a container's user can't read
+    root, m = repo
+    m.save(root)
+    assert (root / ".rekha/manifest.json").stat().st_mode & 0o777 == 0o644
+
+
 def test_load_missing_manifest_is_empty(tmp_path):
     assert Manifest.load(tmp_path).files == {}
 

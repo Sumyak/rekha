@@ -191,9 +191,18 @@ def read_json_object(path: Path, *, what: str) -> dict[str, Any]:
             ]
         )
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError) as e:
-        detail = f"{e.msg}, line {e.lineno}" if isinstance(e, json.JSONDecodeError) else "not UTF-8 text"
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise ProfileError([Problem("", f"The {what} file {path} isn't valid JSON (not UTF-8 text).", redo)]) from None
+    except OSError as e:  # a folder, or no permission
+        reason = e.strerror or type(e).__name__
+        raise ProfileError(
+            [Problem("", f"The {what} file {path} can't be read ({reason}).", "Point at the JSON file itself.")]
+        ) from None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        detail = f"{e.msg}, line {e.lineno}"
         raise ProfileError([Problem("", f"The {what} file {path} isn't valid JSON ({detail}).", redo)]) from None
     if not isinstance(data, dict):
         raise ProfileError([Problem("", f"The {what} file {path} must hold one JSON object.", redo)])

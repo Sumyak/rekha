@@ -301,6 +301,23 @@ def test_unreadable_profile_is_a_problem_not_a_traceback(tmp_path, text):
     assert p.fix
 
 
+def test_a_folder_where_the_profile_should_be_is_a_problem_with_a_fix(tmp_path):
+    with pytest.raises(ProfileError) as e:
+        load_profile(tmp_path)
+    [p] = e.value.problems
+    assert "can't be read" in p.message and p.fix
+
+
+def test_versions_are_plain_pins():  # SQ2: exact pins copied from the pack; templates write them as they are
+    ok = load("min-low.json") | {"versions": {"python": "3.13", "node": "24", "shelf-tool": "1.2.3", "db": "17-alpine"}}
+    assert validate_profile(ok) == []
+    for value in ['3.13"\n[tool.x]', "5.2 ; rm", "", "$(id)", ">=5"]:
+        bad = load("min-low.json") | {"versions": {"python": value}}
+        assert paths(validate_profile(bad)) == ["versions.python"], value
+    bad = load("min-low.json") | {"versions": {"py thon\n": "3.13"}}
+    assert paths(validate_profile(bad)) == ["versions"]
+
+
 def test_missing_profile_file(tmp_path):
     with pytest.raises(ProfileError) as e:
         load_profile(tmp_path / "nope.json")
