@@ -22,6 +22,7 @@ __all__ = [
     "Role",
     "create_user",
     "current_user",
+    "ensure_user",
     "require_role",
 ]
 
@@ -77,3 +78,34 @@ def create_user(
 {% else %}
     return User.objects.create_user(email=email, role=str(role), password=password)
 {% endif %}
+
+
+def ensure_user(
+    email: str,
+    role: Role | str,
+    password: str,
+{% if answers.E3 %}
+    organisation: Organisation | None = None,
+{% endif %}
+) -> "User":
+    """Make the user, or bring the existing one back to this role and password and sign-in allowed.
+    Used by the seed data, so running it again changes nothing that was already right."""
+    from modules.accounts.models import User
+
+    existing = User.objects.filter(email=email.strip().lower()).first()
+    if existing is None:
+{% if answers.E3 %}
+        return create_user(email, role, password=password, organisation=organisation)
+{% else %}
+        return create_user(email, role, password=password)
+{% endif %}
+    if str(role) not in {r.value for r in Role}:
+        raise ValueError(f"{role!r} isn't one of the roles ({', '.join(r.value for r in Role)}). Fix: use one of them.")
+    existing.role = str(role)
+    existing.is_active = True
+    existing.set_password(password)
+{% if answers.E3 %}
+    existing.organisation = organisation
+{% endif %}
+    existing.save()
+    return existing

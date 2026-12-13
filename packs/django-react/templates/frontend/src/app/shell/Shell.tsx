@@ -1,0 +1,60 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+
+import { getMeOptions } from "../../shared/api/@tanstack/react-query.gen";
+import { signOut } from "../../shared/auth";
+import { signInLink } from "../../shared/links";
+import { Button } from "../../shared/ui/Button";
+import { screenAt } from "../nav";
+import { Breadcrumbs, crumbsFor } from "./Breadcrumbs";
+import { Menu } from "./Menu";
+import { Tabs } from "./Tabs";
+
+/** The frame around every screen: skip link, header, menu, breadcrumbs, tabs and the page itself. */
+export function Shell() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const me = useQuery({ ...getMeOptions(), staleTime: 30_000, retry: false }).data;
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const found = screenAt(pathname);
+
+  async function onSignOut() {
+    await signOut();
+    queryClient.clear();
+    await navigate(signInLink());
+  }
+
+  return (
+    <>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-10 focus:rounded-md focus:bg-surface focus:px-4 focus:py-3"
+      >
+        Skip to the page
+      </a>
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-2 md:px-6">
+          <p className="text-base font-medium">App</p>
+          {me ? (
+            <div className="flex items-center gap-3">
+              <p className="text-sm text-ink-muted">
+                Signed in as <span className="font-medium text-ink">{me.role}</span>
+              </p>
+              <Button variant="secondary" onClick={() => void onSignOut()}>
+                Sign out
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </header>
+      <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 md:flex-row md:gap-8 md:p-6">
+        {me ? <Menu role={me.role} /> : null}
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1">
+          {me ? <Breadcrumbs crumbs={crumbsFor(me.role, found)} /> : null}
+          <Tabs screen={found?.screen} />
+          <Outlet />
+        </main>
+      </div>
+    </>
+  );
+}

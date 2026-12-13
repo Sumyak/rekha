@@ -10,6 +10,12 @@ from modules.accounts.signin.schemas import Me
 router = Router(tags=["accounts"])
 
 
-@router.get("/me", response=Me, auth=require_role(*Role), summary="The signed-in user, their role and their screens")
+@router.get(
+    "/me",
+    response=Me,
+    auth=require_role(*Role),
+    operation_id="get_me",
+    summary="The signed-in user, their role and their screens",
+)
 def me(request: HttpRequest) -> dict[str, object]:
     return service.me(current_user(request))
