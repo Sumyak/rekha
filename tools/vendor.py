@@ -22,6 +22,10 @@ recomputes each hash and fails on any change: an edited, added, removed or
 renamed file, a link, a missing or wrong license, a vendored folder with no
 lock entry, a lock entry that isn't one of this file's sources, or anything a
 guidance-only tree may not hold.
+
+A whole-folder source keeps its scripts, but its Markdown gets the same checks
+as guidance (instruction files, hidden paths, front matter keys, shell at load):
+a SKILL.md acts the same whichever way it was vendored.
 """
 
 import argparse
@@ -72,6 +76,10 @@ FRONT_MATTER_KEYS = {
 }
 # !`command` in a skill file, or a fence opened with ```!, runs in a shell when the skill loads.
 SHELL_AT_LOAD = re.compile(r"!`|^[ \t]*(```|~~~)!", re.MULTILINE)
+# Characters some parsers end a line at and others don't (YAML 1.2 and JS front matter splitters break
+# only at \n and \r; Python's splitlines() also at these). Inside front matter they could make this
+# check and the agent's parser see different keys, so they are refused there (after \r\n -> \n).
+ODD_BREAKS = re.compile("[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
 # Where each skill lives inside its source repo: one folder taken whole, or an include
 # list ({vendored path: upstream path}; a trailing "/" takes that folder) of guidance only.
 SOURCES = {
@@ -114,17 +122,23 @@ def tree_hash(folder: Path) -> str:
 
 
 def front_matter_problem(text: str) -> str | None:
-    """Why a file's front matter isn't allowed, or None. Strict on purpose: no YAML tricks."""
-    text = text.lstrip()
+    """Why a file's front matter isn't allowed, or None. Strict on purpose: no YAML tricks, and
+    nothing two parsers could read differently. Lines are split at \n only (after \r\n), the
+    delimiters must be exactly ---, and any other line-break character inside is refused."""
+    text = text.lstrip().replace("\r\n", "\n")
     if not text.startswith("---"):
         return None
-    lines = text.splitlines()
-    if lines[0].rstrip() != "---":
+    lines = text.split("\n")
+    if lines[0] != "---":
         return "starts with --- but not as plain front matter"
     try:
         end = next(i for i, line in enumerate(lines[1:], 1) if line.rstrip() == "---")
     except StopIteration:
         return "has front matter that never closes"
+    if lines[end] != "---":
+        return "closes its front matter with --- and spaces, which parsers read differently"
+    if ODD_BREAKS.search("\n".join(lines[: end + 1])):
+        return "has a character in its front matter that some parsers read as a line break"
     seen_key = False
     for line in lines[1:end]:
         if not line.strip() or line.lstrip().startswith("#"):
@@ -142,15 +156,40 @@ def front_matter_problem(text: str) -> str | None:
     return None
 
 
+def path_problem(rel: str) -> str | None:
+    """Why a path is refused in any vendored tree, or None: a hidden file or folder (settings,
+    hooks), or an instruction file an agent loads by itself."""
+    p = PurePosixPath(rel)
+    if any(part.startswith(".") for part in p.parts):
+        return "is hidden, or in a hidden folder"
+    if p.name.casefold() in INSTRUCTION_FILES:
+        return "is an instruction file agents load by themselves"
+    return None
+
+
+def markdown_problem(rel: str, data: bytes) -> str | None:
+    """Why a file is refused in a whole-folder tree, or None: its path, and in Markdown, shell that
+    runs when a skill loads or front matter outside the allow-list. Scripts are allowed there."""
+    if why := path_problem(rel):
+        return why
+    if PurePosixPath(rel).suffix.lower() != ".md":
+        return None
+    try:
+        text = data.decode("utf-8").lstrip("\ufeff")
+    except UnicodeDecodeError:
+        return "is not UTF-8 text"
+    if SHELL_AT_LOAD.search(text):
+        return "holds !`...` or a ```! block, which runs in a shell when a skill loads"
+    return front_matter_problem(text)
+
+
 def guidance_problem(rel: str, executable: bool, data: bytes) -> str | None:
     """Why a file can't sit in a guidance-only tree, or None: Markdown and plain text only."""
     p = PurePosixPath(rel)
     if executable:
         return "is executable"
-    if any(part.startswith(".") for part in p.parts):
-        return "is hidden, or in a hidden folder"
-    if p.name.casefold() in INSTRUCTION_FILES:
-        return "is an instruction file agents load by themselves"
+    if why := path_problem(rel):
+        return why
     if p.suffix.lower() not in GUIDANCE_SUFFIXES and not (p.suffix == "" and p.name in GUIDANCE_NAMES):
         return "is not Markdown or plain text"
     if b"\0" in data:
@@ -167,14 +206,24 @@ def guidance_problem(rel: str, executable: bool, data: bytes) -> str | None:
     return front_matter_problem(text)
 
 
-def guidance_problems(folder: Path) -> list[str]:
+def tree_problems(folder: Path, *, guidance: bool) -> list[str]:
+    """Every file a vendored tree may not hold: guidance rules for an include list, the Markdown
+    rules for a whole folder."""
     out = []
     for f in sorted(folder.rglob("*")):
         if f.is_file():
             rel = f.relative_to(folder).as_posix()
-            if why := guidance_problem(rel, bool(f.stat().st_mode & 0o111), f.read_bytes()):
+            data = f.read_bytes()
+            why = (
+                guidance_problem(rel, bool(f.stat().st_mode & 0o111), data) if guidance else markdown_problem(rel, data)
+            )
+            if why:
                 out.append(f"{rel} {why}")
     return out
+
+
+def guidance_problems(folder: Path) -> list[str]:
+    return tree_problems(folder, guidance=True)
 
 
 def license_matches(text: str, license: str) -> bool:
@@ -310,14 +359,23 @@ def fetch(name: str, commit: str, repo_dir: Path) -> int:
         print(f"refused: {clash}")
         return 1
     blobs = {rel: git(repo_dir, "cat-file", "blob", oid) for rel, _, oid in entries}
-    if "include" in src:
-        bad = [
-            f"{rel} {why}" for rel, mode, _ in entries if (why := guidance_problem(rel, mode != "100644", blobs[rel]))
-        ]
-        if bad:
-            print(f"refused: {name} is guidance only (Markdown and plain text):")
-            print("\n".join(f"  {b}" for b in bad))
-            return 1
+    guidance = "include" in src
+    bad = [
+        f"{rel} {why}"
+        for rel, mode, _ in entries
+        if (
+            why := guidance_problem(rel, mode != "100644", blobs[rel])
+            if guidance
+            else markdown_problem(rel, blobs[rel])
+        )
+    ]
+    if bad:
+        what = (
+            "guidance only (Markdown and plain text)" if guidance else "a skill whose Markdown must not act by itself"
+        )
+        print(f"refused: {name} is {what}:")
+        print("\n".join(f"  {b}" for b in bad))
+        return 1
     lic = blobs.get(src["license_file"])
     if lic is None:
         print(f"{src['license_file']} missing in {where} at {commit[:12]}")
@@ -377,8 +435,8 @@ def entry_problem(e: dict) -> str | None:
             return "files differ from the lock (changed after vendoring)"
     except ValueError as err:
         return str(err)
-    if "include" in src and (bad := guidance_problems(d)):
-        return "guidance only, but holds " + "; ".join(bad)
+    if bad := tree_problems(d, guidance="include" in src):
+        return ("guidance only, but holds " if "include" in src else "holds ") + "; ".join(bad)
     return None
 
 
