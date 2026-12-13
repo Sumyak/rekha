@@ -46,8 +46,8 @@ Each level includes the one above it.
 | Level | Adds |
 |---|---|
 | Low | AGENTS.md map; the verify commands; Stop hook; tests can't be skipped or deleted; every "never" has a check and a planted violation; the spec reviewer on every PR; evidence in PRs; branch protection where the GitHub plan allows it (otherwise pre-push and the nightly run, section 05) |
-| Medium | Module boundaries enforced; the migration, security and safety reviewers when their area changes (section 09); code owners on guard files; the mechanical ask-first items (new migration files, dependency files, settings) enforced by hooks |
-| High | The whole ask-first list enforced, with the async route for unattended agents; no production access for agents; a person approves every new package; the security reviewer on every critical-module change |
+| Medium | Module boundaries enforced; the migration, security and safety reviewers when their area changes (section 09); code owners on guard files; a hook asking before new migration files |
+| High | The whole ask-first list enforced where a path or command identifies it (production settings, new packages via `make add-dep`), with the async route for unattended agents; no production access for agents; a person approves every new package; the security reviewer on every critical-module change |
 
 Rules that follow an answer, not a level, apply at every level when the answer is yes: R-AI (B4), R-APPEND (B5), R-TENANT (E3), R-PII (B2). **Merging:** a person merges by default at every level; C2 can relax it, and at High Rekha recommends keeping a person.
 

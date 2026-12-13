@@ -43,6 +43,8 @@ The chat bot is the riskiest: it reads everything. It holds no keys and changes 
   - with the owner's admin token, an agent could switch branch protection off;
   - GitHub doesn't let an author approve their own PR, so a solo owner can approve an agent's PR only if the agent isn't them.
 
+  The session launcher (`make agent`, or the devcontainer) sets the agent identity's token as the session's only git and `gh` credential, so even an attended session never pushes with the owner's login. The owner's own `gh` login is used only by the owner, e.g. for `init`'s remote and protection steps.
+
 ## CI agents that react to issues and PRs
 
 - Workflows triggered by outsiders get **no secrets** and a **read-only token**.
@@ -52,7 +54,7 @@ The chat bot is the riskiest: it reads everything. It holds no keys and changes 
 
 ## Risky actions go through wrapper scripts
 
-Merge, push, deploy, setting a prompt live and production queries each have a small script in `tools/guard/`. Each script:
+Merge, push, deploy, adding a package (`make add-dep`, with network access to the package registries and OSV only), setting a prompt live and production queries each have a small script in `tools/guard/`. Each script:
 
 - checks its arguments and refuses with the fix;
 - logs every use: who, when, what;

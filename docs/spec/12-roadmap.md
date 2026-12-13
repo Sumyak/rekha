@@ -12,14 +12,14 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 
 | Part | Contents | Sections |
 |---|---|---|
-| Core | The file formats in section 13; `core/interview.toml` (questions, dependencies, what each derives); `rekha interview --answers`; `rekha render`; the manifest (owned vs seeded); `make decision` | 02, 03, 06 |
+| Core | The file formats in section 13; `core/interview.toml` (questions, dependencies, what each derives); `rekha interview --answers`; `rekha render`; the manifest (owned, seeded or vendored); `make decision` | 02, 03, 06 |
 | Interview | The 12 core questions (H1 Critical included), plus F1 and F2; every detailed question defaulted and listed | 03 |
-| Django + React pack | The repo tree, tool configs, seed data with a demo login per role, `nav.ts` and `links.ts`, the devcontainer | 04 |
+| Django + React pack | The repo tree, tool configs, seed data with a demo login per role, `nav.ts` and `links.ts` (the devcontainer comes in v0.1, with unattended running) | 04 |
 | Checks | Every rule in section 05, each with its planted violation; CI `verify` and `nightly`. Built in this order: the rules the first user's High profile needs first, then those only Low or Medium profiles use | 05, 09 |
 | Claude Code adapter | Settings, deny rules, hook shims calling `tools/guard/`, `CLAUDE.md = @AGENTS.md` | 05, 06 |
 | Roles | `.rekha/roles.toml`, wrapper scripts, the role-split test (the chat-bot role only if E7) | 07 |
 | Repo skills | `task`, `report`, `design`, `tdd`, `debugging`, `add-check`, and the pack skills | 08, 09 |
-| Review agents | Spec, safety, migration, security, design | 09 |
+| Review agents | Spec, safety, migration, security, design; the QA agent | 09 |
 | Health | `/rekha:health` and `make health`: levels 1–3, with the fix for each finding | 10 |
 | Rekha's tests | Layers 1–3 on every PR with the two v0 sample profiles; a first small set of plugin evals | 11 |
 
@@ -38,9 +38,10 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 Some parts can wait a week without hurting the first user. If v0 takes longer than planned, these move to v0.1, in this order:
 
 1. The QA agent.
-2. Health level 4 and the unattended box.
-3. The plugin evals beyond the first few cases.
-4. The design reviewer. The `design` skill and the UI checks stay.
+2. The plugin evals beyond the first few cases.
+3. The design reviewer. The `design` skill and the UI checks stay.
+
+(Unattended running, the box and health level 4 are already planned for v0.1.)
 
 The checks, planted violations, render and interview never wait. They are the product.
 

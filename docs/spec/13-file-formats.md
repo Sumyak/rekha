@@ -36,6 +36,8 @@ The contracts between Rekha's parts: the interview writes these files, the rende
 ## `core/interview.toml`: the questions as data
 
 ```toml
+schema_version = 1
+
 [[question]]
 id = "E3"
 header = "Orgs"                  # at most 12 characters
@@ -85,7 +87,7 @@ planted = "planted/banned_api.py.j2"
 
 ```toml
 schema_version = 1
-layers = [["portal"], ["orders", "payments"], ["accounts"], ["core"]]   # top to bottom
+layers = [["reports"], ["orders", "payments"], ["accounts"], ["core"]]   # top to bottom
 critical = ["orders", "payments"]                                       # from H1
 public_api = "api.py"
 ```
@@ -95,6 +97,8 @@ Both import-linter and eslint-plugin-boundaries are generated from this, and a t
 ## `.rekha/roles.toml`: what each agent role gets
 
 ```toml
+schema_version = 1
+
 [role.builder]
 reads_untrusted = true            # docs, search results, package files
 holds = ["dev_db", "ai_key_capped", "git_agent_identity"]
@@ -120,7 +124,7 @@ One entry per rule, read by `health`, the reviewers and the R-PURE check:
 ### R-NEVER-1: Never call the payment provider outside payments
 - Capability: banned-api (pattern `stripe`; allowed `backend/modules/payments/**`)
 - Check: ruff banned-api, generated from the profile
-- Planted violation: tests/rules/planted/r_never_1.py
+- Planted violation: backend/tests/rules/planted/r_never_1.py
 - Why: the owner, decision 0003
 ```
 

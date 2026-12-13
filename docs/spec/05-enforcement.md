@@ -16,7 +16,7 @@ Prose advises; checks decide. But even checks differ in strength:
 | 3. Before the agent says "done" | `Stop` hook | ~10 s target, 60 s cap | Format, lint, types and boundaries on changed files, plus tests of changed modules if they fit. On timeout it tells the agent to run `make verify-fast`, instead of blocking forever. `onFailure: "block"` has no effect on Stop hooks, so a crashing Stop hook doesn't block: pre-push and CI are the backstop. |
 | 4. Commit | pre-commit | seconds | Format, lint, boundaries, secret scan, generated client fresh |
 | 5. Push | pre-push running `make verify-fast` | < 1 min | Changed areas only; people won't wait 5 minutes (Stripe keeps pre-push under a second) |
-| 6. PR | CI running `make verify` + browser tests; required by branch protection | < 10 min | The same command as everywhere else |
+| 6. PR | CI running `make verify` and `make e2e` (browser tests); required by branch protection | < 10 min | The same commands as everywhere else |
 | 7. Nightly | Scheduled full run (`make verify-full`) | — | The fallback when CI can't run (e.g. CI minutes run out); files an issue on failure |
 | 8. Always | Database triggers, the scoped query manager | — | Rules the database itself refuses to break |
 | 9. Review | Review agents, the QA agent, a person | — | Judgment: what checks can't see |
@@ -43,7 +43,7 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 |---|---|---|---|---|
 | R-SECRETS (L) | Never read `.env` files or print secrets | `deny-read`, `secret-scan` | Deny rules on `.env*`; gitleaks | 1, 4, 6 |
 | R-GIT (L) | No force-push, no `--no-verify`, no commits to main | `git-guard` | Hook (parses only the git command's own arguments; works in worktrees and with `git -C`); branch protection | 1, 6 |
-| R-MERGE *(if C2 = a person)* | Agents never merge | `merge-guard` | Branch protection requiring a review from someone other than the PR's author (agents push as their own identity, so the owner can approve); hook on `gh pr merge` as early feedback | 1, 6 |
+| R-MERGE *(if C2 = a person)* | Agents never merge | `merge-guard` | Branch protection requiring a review from someone other than the PR's author (agents push as their own identity, so the owner can approve), plus a ruleset that lets only the owner update `main`, so the agent identity can't merge even after approval; hook on `gh pr merge` as early feedback | 1, 6 |
 | R-TESTS (L) | Never skip or delete a test to get green | `test-integrity` | Hook and CI flag new skip/xfail/only and deleted test files; an edited test is allowed if the PR's Tests section says why | 1, 3, 6, 9 |
 | R-GEN (L) | Never edit generated files | `generated-path` | Hook blocks edits; CI drift check | 1, 6 |
 | R-MIGR (L, if DB) | Never edit a committed migration | `immutable-path` | Hook compares against `origin/main`; CI check | 1, 6 |
@@ -58,14 +58,15 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 | R-TENANT *(if E3)* | Every query is scoped to one organisation | `scoped-data` | The default manager raises on unscoped queries; a cross-organisation leak test | 6, 8 |
 | R-APPEND *(if B5)* | Named records are never changed or deleted | `immutable-record` | Postgres triggers, with tests that try to break them | 8 |
 | R-STAGE *(if S1 = pilot)* | No new feature switches or "off by default" without the owner | `banned-api` / review | A check for new flag definitions; the reviewer asks | 6, 9 |
-| R-ASK (M) | Ask-first items wait for the owner | `ask-gate` | **M:** hooks set to "ask" on the mechanical items (new migration files, dependency files, settings). **H:** also the rest of the list where a path or command identifies it, and the async route for unattended agents (section 07). At Low, and for items no path identifies (e.g. wording users receive), the list is prose plus review | 1, 9 |
+| R-ASK (M) | Ask-first items wait for the owner | `ask-gate` | **M:** a hook set to "ask" on new migration files. **H:** also the production settings file, `make add-dep` (new packages), the rest of the list where a path or command identifies it, and the async route for unattended agents (section 07). Dependency files themselves are never hand-edited (R-DEPS). At Low, and for items no path identifies (e.g. wording users receive), the list is prose plus review | 1, 9 |
 | R-NAV *(if UI)* | Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen | `nav-map` | Manifest tests on `nav.ts`: every route file is in it and every entry has a route; one entry per canonical entity | 6 |
 | R-LINKS *(if UI)* | Links only through `links.ts` and typed routes; no raw paths | `banned-api` | TanStack Router's typed links (compile error); ESLint bans raw path strings and `href="/..."` | 4, 6 |
 | R-ROLES *(if UI)* | Each role sees exactly its menus and tabs, and the server agrees | `nav-map` | A committed menu snapshot per role (Playwright aria snapshot); Playwright clicks every menu item as each role (no 404, no error screen); each API tested as each role | 6 |
 | R-A11Y (L, if UI) | No serious accessibility failures | `a11y` | axe in Playwright on every screen in `nav.ts`, as each role (WCAG AA rules if F3 = AA); a keyboard-only run of the first flow | 6 |
 | R-TOKENS (M, if UI) | Styles only from the design tokens and shared components | `design-tokens` | ESLint bans arbitrary Tailwind values, inline styles, and raw controls where a shared component exists | 4, 6 |
 | R-STATES (M, if UI) | Every screen handles loading, empty and error | `ui-states` | `nav.ts` entries declare their states; a test renders each with MSW | 6 |
-| R-PURE (M, critical modules) | Critical rules live only in `logic.py`, which is pure | `banned-api` | Import bans in `logic.py` (ORM, network, clock, env); a test that every rule in `docs/rules.md` for the module has a table test | 4, 6 |
+| R-PURE (L, critical modules) | Critical rules live only in `logic.py`, which is pure | `banned-api` | Import bans in `logic.py` (ORM, network, clock, env) in the modules H1 named | 4, 6 |
+| R-RULES (L) | Every behaviour rule in `docs/rules.md` has its table test | `rule-test` | A test reads `docs/rules.md` and fails for any behaviour rule without a table test in its module, in any module | 6 |
 | R-DEPS (L) | Agents add only real, established packages | `dep-gate` | A `PreToolUse` hook blocks raw `uv add`, `pip install`, `pnpm add`, `npm install` and hand edits to dependency files, and points to `make add-dep`. That wrapper (with network, its own time budget and allowlist) checks the name exists on the registry, has some age and downloads, and has no OSV advisory. Low warns; Medium blocks; High also asks the owner | 1, 6 |
 | R-COOLDOWN (L) | New releases wait before install | `dep-cooldown` | uv `exclude-newer` (relative), pnpm `minimumReleaseAge`, Renovate/Dependabot cooldown; 1 / 3 / 7 days by level. An urgent fix gets a per-package exception, recorded as a decision with an expiry | 4, 6 |
 | R-LOCK (L) | Installs are locked; package build code runs only when allowed | `dep-lock` | `uv sync --locked`, `pnpm install --frozen-lockfile` (both lockfiles carry hashes at every level); pnpm runs dependency install scripts only for packages named in its allow list; High also refuses Python source builds (uv `no-build`), so a package that needs one is an ask-first item | 4, 6 |
@@ -92,7 +93,7 @@ Each "never" maps to one capability from a fixed menu, with parameters stored in
 | Never show one organisation's data to another | `scoped-data` | models | |
 | Never log or send personal data | `pii-guard` | patterns, places | "Never put phone numbers in logs" |
 | Never do X without the owner | `ask-gate` | commands; paths | "Never change the pricing config without me" |
-| A behaviour rule ("never send a reminder after 9 pm") | `rule-test` | module; the rule's id | A row in `docs/rules.md` and a table test in that module's `logic.py`. Before the module exists, R-PURE reports it as "rule without a test" until the test is written |
+| A behaviour rule ("never send a reminder after 9 pm") | `rule-test` | module; the rule's id | A row in `docs/rules.md` and a table test in that module's `logic.py`. Until the test is written, R-RULES reports it as "rule without a test" |
 
 **No kind fits:** the rule goes in as "prose only" with a reason, listed in `docs/rules.md`. `health` lists it every time.
 

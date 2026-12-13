@@ -85,13 +85,13 @@ rekha/
 
 ## Adding a rule later
 
-- **In v0:** the repo's `add-check` skill. It restates the rule, proposes a capability and its parameters, and on the owner's yes adds it to `.rekha/profile.json`, re-renders, and logs the decision.
+- **In v0:** the repo's `add-check` skill. It restates the rule, proposes a capability and its parameters, and on the owner's yes writes the check in the repo following that capability's pattern, records it in `.rekha/profile.json` (so a later render keeps it), and logs the decision. It needs no plugin, so teammates without Rekha can use it.
 - **In v1:** `/rekha:rule "<never ...>"` does the same from the plugin, with the interview's question style.
 - **No check, no rule.** If no capability fits, the rule goes in as "prose only" with a reason, and `health` lists it every time.
 
 ## `/rekha:health`: is the setup still true?
 
-The checks live in the repo as `make health` (`tools/health/`), so they run without the plugin, in CI and in the nightly job. `/rekha:health` runs them, explains the result and offers fixes. The output is a level (1–4, section 10), a score by area, and a list, worst first, each with the fix. The areas follow Factory's Agent Readiness idea:
+The checks live in the repo as `make health` (`tools/health/`), so they run without the plugin, in CI and in the nightly job. The plugin carries the same checks (`core/health/`), which `init` renders into the repo. `/rekha:health` runs the repo's copy, or the plugin's own copy on a repo Rekha didn't set up (the v0.1 readiness score), explains the result and offers fixes. The output is a level (1–4, section 10), a score by area, and a list, worst first, each with the fix. The areas follow Factory's Agent Readiness idea:
 
 - **Guards:**
   - hooks installed, executable and unchanged (or the change carries a decision);

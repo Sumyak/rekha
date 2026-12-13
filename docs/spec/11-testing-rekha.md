@@ -28,7 +28,7 @@ All five layers are run by Rekha's maintainers, to test Rekha before a release; 
   | `pilot-medium` | Pilot stage, a chat bot (E7), alerts by email (E8) | v0.1 |
 
 - **Every answer changes something:** for each question, flipping its answer (from any sample profile) must change the output. Otherwise the question is pointless and fails the test.
-- **The owned vs seeded split:** re-rendering never touches a seeded file; changing an owned file without a decision is reported.
+- **The owned, seeded and vendored split:** re-rendering never touches a seeded file; changing an owned file without a decision is reported; a vendored skill stays at its pinned commit.
 
 ## 2. Sample repos
 

@@ -40,7 +40,7 @@ The one table of which reviewer runs when, by strictness level. Sections 03 and 
 | Agent | Low | Medium | High | Checks against |
 |---|---|---|---|---|
 | `spec-reviewer` | Every PR | Every PR | Every PR | `docs/spec`: no missing rule, nothing invented |
-| `safety-reviewer` | — | A critical module changed | A critical module changed; also its plans, before building | `docs/rules.md`: every rule still holds and has its table test |
+| `safety-reviewer` | A critical module changed | A critical module changed | A critical module changed; also its plans, before building | `docs/rules.md`: every rule still holds and has its table test |
 | `migration-reviewer` | — | A migration | A migration | Safe operations, reversibility, never editing a committed one, append-only triggers |
 | `security-reviewer` | — | Dependencies, sign-in, permissions, secrets, outside input | The same, plus every critical-module change | Section 05's security rules and section 07's roles |
 | `design-reviewer` | — | A visible change | A visible change | `docs/design.md`, the UI checks, and the screenshots themselves |

@@ -46,7 +46,7 @@ A task without acceptance criteria isn't started. The agent drafts them and asks
 
 **3. Plan, when it's more than a small change**
 - A short plan in the draft PR: steps, files, tests.
-- **Plans that touch a critical module** are checked before building: by a review agent on a different model, or by a person at High strictness.
+- **Plans that touch a critical module** are checked before building by the safety reviewer at High (section 09), and by a person too if the owner asks.
 - **One task, one PR.** If the plan grows past about 400 changed lines (generated files excluded), split the task. Size is one of the main reasons agent PRs get rejected (a study of 567 Claude Code PRs), and review quality drops past a few hundred lines.
 
 **4. Record the decision**
@@ -76,15 +76,7 @@ A task without acceptance criteria isn't started. The agent drafts them and asks
 
 **8. Review**
 
-Which reviewers run depends on what changed:
-
-| What changed | Reviewer |
-|---|---|
-| Anything | Spec reviewer: does the code match the spec, with nothing invented? |
-| A critical module | Safety reviewer |
-| A migration | Migration reviewer |
-| Dependencies, sign-in, permissions, secrets handling | Security reviewer |
-| Anything a person sees *(as R016 allows)* | QA agent, from the acceptance criteria alone |
+Which reviewers run depends on what changed and the strictness level: the one table is in section 09.
 
 - **Reviewers are read-only.** They report findings as file:line, a failure scenario and the fix.
 - **Every must-fix and should-fix finding is fixed with a test,** and listed in the PR.

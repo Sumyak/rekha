@@ -21,7 +21,7 @@ adapters/<tool>/   how an agent tool receives rules, hooks, skills and review ag
   - `dep-gate`, `dep-cooldown`, `dep-lock`, `dep-audit`, `sast` (section 05);
   - `role-split`, `pr-shape`, `doc-fresh`, `rule-test` (sections 05, 07, 08);
   - `a11y`, `design-tokens`, `ui-states` (rules in section 05, designed in section 09).
-- **Decisions, the manifest (owned vs seeded), health scoring, the task flow, the report style.**
+- **Decisions, the manifest (owned, seeded or vendored), health scoring, the task flow, the report style.**
 - **Guard logic** (`tools/guard/`), plain scripts that read a tool call and decide.
 
 ## A stack pack (`packs/<stack>/pack.toml`)
