@@ -15,7 +15,11 @@ reserved_modules = [
     "allauth", "account", "socialaccount", "headless", "mfa", "usersessions",
     "ninja", "procrastinate", "django",
 ]
-reserved_features = ["tests", "migrations", "api", "models", "adapters", "tasks", "admin", "apps", "views", "urls"]
+# "index" and "sign_in" are the frontend's own routes ("/" and "/sign-in"), and a feature's screen is
+# the route named after it.
+reserved_features = [
+    "tests", "migrations", "api", "models", "adapters", "tasks", "admin", "apps", "views", "urls", "index", "sign_in",
+]
 
 # Each make target -> the stack's own command. `make` runs these through the Makefile; the
 # Makefile is the one place a person, an agent and CI start from (section 04).
@@ -32,7 +36,7 @@ verify-fast = "tools/verify.py --fast"
 verify = "tools/verify.py"
 e2e = "tools/verify.py --only e2e"
 verify-full = "tools/verify.py --full"
-api = "tools/api.py"
+api = "tools/api.py, which also writes role_screens.json from the screen map"
 health = "tools/health/run.py"
 screens = "tools/screens.py"
 decision = "tools/decision.py new"

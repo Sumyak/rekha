@@ -1,7 +1,8 @@
 schema_version = 1
 # The django-react pack's files (section 04's tree). Task by task:
 #   T1 root files and tools, T2 backend base, T3 accounts, T4 modules, scaffolds, layer map and AI.
-# Left to later tasks: T5 frontend, T6 screen map, T7 seed and browser tests, T8 docs.
+#   T5 frontend base, API client, sign-in calls; T6 screen map; T7 seed data and browser tests.
+# Left to a later task: T8 docs.
 
 # ---- T1: root files, verify ladder, setup, worktree variables ---------------------------------
 
@@ -491,5 +492,108 @@ src = "templates/backend/modules/ai/evals/.gitkeep"
 dest = "backend/modules/ai/evals/.gitkeep"
 kind = "seeded"
 when = "flags.has_ai"
+
+# ---- T5 + T6: the frontend ----------------------------------------------------------------------------
+# package.json files list the dependencies (Rekha's, so owned); the rest is the team's after init.
+
+[[file]]
+src = "templates/package.json.j2"
+dest = "package.json"
+kind = "owned"
+
+[[file]]
+src = "templates/pnpm-workspace.yaml.j2"
+dest = "pnpm-workspace.yaml"
+kind = "owned"
+
+[[file]]
+src = "templates/frontend-package.json.j2"
+dest = "frontend/package.json"
+kind = "owned"
+
+[[tree]]
+src = "templates/frontend"
+dest = "frontend"
+kind = "seeded"
+
+[[file]]
+src = "templates/tools/api.py"
+dest = "tools/api.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/screens.py"
+dest = "tools/screens.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/scaffold/new_screen.py"
+dest = "tools/scaffold/new_screen.py"
+kind = "owned"
+mode = "755"
+
+# One home screen per role (Review Focus 4: one role or six).
+
+[[file]]
+src = "templates/_role/home.tsx.j2"
+dest = "frontend/src/app/routes/{{ role }}.home.tsx"
+kind = "seeded"
+for_each = "roles"
+as = "role"
+
+# The first feature's screen (SQ7), the same shape `make new-feature` writes for the backend.
+
+[[file]]
+src = "templates/_frontend_feature/route.tsx.j2"
+dest = "frontend/src/app/routes/{{ modules.first_feature | replace('_', '-') }}.tsx"
+kind = "seeded"
+
+[[file]]
+src = "templates/_frontend_feature/logic.ts.j2"
+dest = "frontend/src/features/{{ modules.first_feature }}/logic.ts"
+kind = "seeded"
+
+[[file]]
+src = "templates/_frontend_feature/logic.test.ts.j2"
+dest = "frontend/src/features/{{ modules.first_feature }}/logic.test.ts"
+kind = "seeded"
+
+[[file]]
+src = "templates/_frontend_feature/use.ts.j2"
+dest = "frontend/src/features/{{ modules.first_feature }}/use{{ modules.first_feature.split('_') | map('capitalize') | join('') }}.ts"
+kind = "seeded"
+
+[[file]]
+src = "templates/_frontend_feature/View.tsx.j2"
+dest = "frontend/src/features/{{ modules.first_feature }}/View.tsx"
+kind = "seeded"
+
+[[file]]
+src = "templates/_frontend_feature/View.test.tsx.j2"
+dest = "frontend/src/features/{{ modules.first_feature }}/View.test.tsx"
+kind = "seeded"
+
+# ---- T7: seed data and browser tests ------------------------------------------------------------------
+
+[[file]]
+src = "templates/backend/seed.py.j2"
+dest = "backend/seed.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/tests/test_seed.py"
+dest = "backend/tests/test_seed.py"
+kind = "seeded"
+
+# One first-flow spec per role (a placeholder, until the product's own first flow is written).
+
+[[file]]
+src = "templates/_role/first-flow.spec.ts.j2"
+dest = "frontend/e2e/first-flow.{{ role }}.spec.ts"
+kind = "seeded"
+for_each = "roles"
+as = "role"
 
 # TODO(plan 05, T8): NOTICE.md.j2 is written by plan 05's branch; add its [[file]] entry when it lands.
