@@ -1,0 +1,22 @@
+
+
+class @CLASS@(Adapter):
+    """The real @TITLE@ service: the only place that talks to it. Keep every call short and safe to retry."""
+
+    name = "@NAME@"
+    timeout_s = 10.0
+
+    def ping(self) -> bool:
+        """Replace with the calls this service needs."""
+        raise NotImplementedError("Connect to @TITLE@ here.")
+
+    @classmethod
+    def fake(cls) -> "Fake@CLASS@":
+        return Fake@CLASS@()
+
+
+class Fake@CLASS@(@CLASS@):
+    """An offline stand-in with the same methods, for tests and local runs."""
+
+    def ping(self) -> bool:
+        return True

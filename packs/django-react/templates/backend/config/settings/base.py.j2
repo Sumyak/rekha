@@ -28,8 +28,14 @@ INSTALLED_APPS = [
 {% if flags.has_jobs %}
     "procrastinate.contrib.django",
 {% endif %}
-    # modules:begin (`make new-module` adds one line here, in the same order as architecture/layers.toml)
+    # modules:begin (the product's modules and the pack's own, top to bottom as in architecture/layers.toml)
+{% for name in modules.layers | sum(start=[]) %}
+    "modules.{{ name }}",
+{% endfor %}
     "modules.accounts",
+{% if flags.has_ai %}
+    "modules.ai",
+{% endif %}
     "modules.core",
     # modules:end
 ]

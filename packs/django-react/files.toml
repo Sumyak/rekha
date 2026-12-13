@@ -237,4 +237,259 @@ dest = "backend/modules/accounts/tests/test_organisation.py"
 kind = "seeded"
 when = "answers.E3"
 
+# ---- T4: modules, scaffolds, layer map, AI --------------------------------------------------------
+
+# The layer map. `make new-module` edits its `layers` line, so it is the team's after init.
+
+[[file]]
+src = "templates/architecture/layers.toml.j2"
+dest = "architecture/layers.toml"
+kind = "seeded"
+
+# Every module the interview named, written from the same shape files `make new-module` copies
+# (tools/scaffold/shapes): the _module wrappers include them, so the two can't differ.
+
+[[file]]
+src = "templates/backend/modules/_module/api.py.j2"
+dest = "backend/modules/{{ module }}/api.py"
+kind = "seeded"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/backend/modules/_module/models.py.j2"
+dest = "backend/modules/{{ module }}/models.py"
+kind = "seeded"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/backend/modules/_module/adapters.py.j2"
+dest = "backend/modules/{{ module }}/adapters.py"
+kind = "seeded"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/backend/modules/_module/AGENTS.md.j2"
+dest = "backend/modules/{{ module }}/AGENTS.md"
+kind = "seeded"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/backend/modules/_module/tasks.py.j2"
+dest = "backend/modules/{{ module }}/tasks.py"
+kind = "seeded"
+when = "flags.has_jobs"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/tools/scaffold/shapes/module/__init__.py.tmpl"
+dest = "backend/modules/{{ module }}/__init__.py"
+kind = "seeded"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/tools/scaffold/shapes/module/CLAUDE.md.tmpl"
+dest = "backend/modules/{{ module }}/CLAUDE.md"
+kind = "seeded"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/tools/scaffold/shapes/module/migrations__init__.py.tmpl"
+dest = "backend/modules/{{ module }}/migrations/__init__.py"
+kind = "seeded"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/tools/scaffold/shapes/module/tests__init__.py.tmpl"
+dest = "backend/modules/{{ module }}/tests/__init__.py"
+kind = "seeded"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/docs/spec/module.md.j2"
+dest = "docs/spec/{{ module }}.md"
+kind = "seeded"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+# The product's first feature (SQ7), the same shape `make new-feature` writes.
+
+[[file]]
+src = "templates/backend/modules/_feature/endpoint.py.j2"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/endpoint.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/_feature/service.py.j2"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/service.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/_feature/logic.py.j2"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/logic.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/_feature/schemas.py.j2"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/schemas.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/_feature/tests_test_logic.py.j2"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/tests/test_logic.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/tools/scaffold/shapes/feature/__init__.py.tmpl"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/__init__.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/tools/scaffold/shapes/feature/tests__init__.py.tmpl"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/tests/__init__.py"
+kind = "seeded"
+
+# Test packages for the rule checks and the architecture tests (plan 03 fills them).
+
+[[file]]
+src = "templates/backend/tests/__init__.py"
+dest = "backend/tests/__init__.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/tests/rules/__init__.py"
+dest = "backend/tests/rules/__init__.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/tests/architecture/__init__.py"
+dest = "backend/tests/architecture/__init__.py"
+kind = "seeded"
+
+# The scaffolds and the shapes they copy.
+
+[[tree]]
+src = "templates/tools/scaffold/shapes"
+dest = "tools/scaffold/shapes"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/scaffold/scaffold_common.py"
+dest = "tools/scaffold/scaffold_common.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/scaffold/new_module.py"
+dest = "tools/scaffold/new_module.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/scaffold/new_feature.py"
+dest = "tools/scaffold/new_feature.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/scaffold/new_adapter.py"
+dest = "tools/scaffold/new_adapter.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/scaffold/new_migration.py"
+dest = "tools/scaffold/new_migration.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/scaffold/new_job.py"
+dest = "tools/scaffold/new_job.py"
+kind = "owned"
+when = "flags.has_jobs"
+mode = "755"
+
+[[file]]
+src = "templates/tools/scaffold/new_ai_job.py"
+dest = "tools/scaffold/new_ai_job.py"
+kind = "owned"
+when = "flags.has_ai"
+mode = "755"
+
+# The AI module (if B4): the only caller of AI providers.
+
+[[file]]
+src = "templates/backend/modules/ai/__init__.py"
+dest = "backend/modules/ai/__init__.py"
+kind = "seeded"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/api.py"
+dest = "backend/modules/ai/api.py"
+kind = "seeded"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/adapters.py"
+dest = "backend/modules/ai/adapters.py"
+kind = "seeded"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/live.toml"
+dest = "backend/modules/ai/live.toml"
+kind = "seeded"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/AGENTS.md"
+dest = "backend/modules/ai/AGENTS.md"
+kind = "seeded"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/CLAUDE.md"
+dest = "backend/modules/ai/CLAUDE.md"
+kind = "seeded"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tests/__init__.py"
+dest = "backend/modules/ai/tests/__init__.py"
+kind = "seeded"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tests/test_api.py"
+dest = "backend/modules/ai/tests/test_api.py"
+kind = "seeded"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/prompts/.gitkeep"
+dest = "backend/modules/ai/prompts/.gitkeep"
+kind = "seeded"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/eval_cases/.gitkeep"
+dest = "backend/modules/ai/eval_cases/.gitkeep"
+kind = "seeded"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/evals/.gitkeep"
+dest = "backend/modules/ai/evals/.gitkeep"
+kind = "seeded"
+when = "flags.has_ai"
+
 # TODO(plan 05, T8): NOTICE.md.j2 is written by plan 05's branch; add its [[file]] entry when it lands.
