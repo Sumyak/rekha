@@ -120,7 +120,9 @@ def test_migration_skill_carries_the_never_edit_rule_and_the_ask_first_wording()
 
 def test_ai_job_skill_sends_going_live_through_the_wrapper_and_never_calls_a_provider():
     t = skill_text("add-ai-job", VARIANTS["full-high"])
-    assert "tools/guard/prompt_live.py" in t and "backend/modules/ai/" in t
+    # Plan 04's wrappers live in tools/guard/wrappers/ (its file structure, plan 06, plan 02's Makefile).
+    assert "`python tools/guard/wrappers/prompt_live.py <job> <version> --decision <id>`" in t
+    assert "backend/modules/ai/" in t
     assert "made-up" in t and "docs/research/" in t
 
 
@@ -167,7 +169,7 @@ def test_add_check_steps_in_order():
     steps = re.split(r"^### \d+\. ", t, flags=re.M)[1:]
     for step, needle in zip(
         steps[3:9],
-        ["make decision", "tools/checks/", "harness", "docs/rules.md", "accept_edit.py", "make verify"],
+        ["make decision", "tools/checks/", "harness", "docs/rules.md", "wrappers/accept_edit.py", "make verify"],
         strict=True,
     ):
         assert needle in step, needle
@@ -198,6 +200,45 @@ def test_add_check_proposes_and_waits():
     assert "never" in t.lower()
     # a rule that matches nothing, or has no planted test, is not a rule
     assert "planted" in t and "fail" in t
+
+
+def test_add_check_keeps_every_file_the_render_writes_from_the_profile_in_step():
+    # SQ11: a later render must write what the hand edit wrote. The render writes the resolved rule
+    # list (tools/checks/rules.json, plan 03) and the guards' config (tools/guard/config.toml, plan 04,
+    # whose `rules` list is the set the hook enforces) from the profile, so the skill names both.
+    t = check_text()
+    steps = re.split(r"^### \d+\. ", t, flags=re.M)[1:]
+    assert "`tools/checks/rules.json`" in steps[6]
+    step5 = steps[4]
+    for part in ("`[[immutable.never]]`", "`[[generated.never]]`", "`[[ask.never]]`", "`rules`"):
+        assert part in step5, part
+    assert "`python tools/guard/wrappers/accept_edit.py <path> --decision <id>`" in steps[7]
+    assert '"capability": "prose-only"' in steps[6]  # profile.json is JSON
+
+
+def test_add_check_sees_the_planted_test_fail_before_the_instance_counts():
+    # Step 5 adds the instance, so step 6's fail-first run must take it out for that run (not say
+    # "with the instance left out" as though it was never added).
+    step6 = re.split(r"^### \d+\. ", check_text(), flags=re.M)[6]
+    assert "take the new `[[instance]]` out" in step6 and "put it back" in step6
+    assert "copy it" in step6  # an existing planted file of the same capability: same bytes as the render
+
+
+def test_add_check_prose_only_skips_the_check_steps_and_the_yes_is_never_defaulted():
+    t = check_text()
+    assert "skip steps 5 and 6" in t.lower()
+    step3 = re.split(r"^### \d+\. ", t, flags=re.M)[3]
+    assert "never" in step3.lower() and "default" in step3.lower()
+    assert "one of your" not in step3  # a check is the owner's decision, not a question the budget can default
+
+
+def test_add_module_never_hand_edits_the_critical_list():
+    # Critical modules come from H1 in the profile; the render writes them into layers.toml, the
+    # R-PURE checks and the safety reviewer. A hand edit to layers.toml alone is reverted by the next
+    # render and leaves the checks and reviewers as they were.
+    t = skill_text("add-module", VARIANTS["full-high"])
+    assert "mark it in `architecture/layers.toml`" not in t
+    assert "`answers.H1`" in t and "`.rekha/profile.json`" in t
 
 
 def test_planted_test_is_three_lines_calling_the_shared_harness():

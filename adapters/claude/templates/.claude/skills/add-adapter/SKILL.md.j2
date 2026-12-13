@@ -16,7 +16,7 @@ Run `make new-adapter MODULE=<module> NAME=<service>`. It writes the adapter in 
 - **Keys:** read them only through the config file `backend/config/env.py`, never in the adapter. List the variable names (not values) in `docs/deploy.md`.
 - **Never ask for a secret.** If a key is missing, ask the owner to set it in the host's settings.
 - **Fault tests:** a timeout, an error response and a repeated call each have a test against the fake.
-- Ask the owner before adding a service they have not named: it may be an ask-first item and may need a new dependency (use `make add-dep`).
+- Ask the owner before adding a service they have not named: it may be an ask-first item and may need a new dependency (use `make add-dep ECO=<pypi|npm> NAME=<package>`).
 
 ### 3. Check
 - Run `make verify`.

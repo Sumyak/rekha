@@ -1,6 +1,6 @@
 ## Decision
 
-<!-- The decision id (from `make decision`) and the owner's words, quoted. -->
+<!-- The decision id (from `make decision NAME=<short-name>`) and the owner's words, quoted. -->
 
 ## What changed
 

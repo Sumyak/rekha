@@ -60,15 +60,19 @@ def render(template: Path, ctx: dict[str, Any], **extra: Any) -> str:
 
 
 def repo_variants() -> dict[str, dict[str, Any]]:
-    """name -> render context, for the three profiles the plan names."""
+    """name -> render context, for the three profiles the plan names, plus a medium one and a
+    high one with no critical modules (H1 empty: no safety reviewer, nothing "critical" to name)."""
     mid = profile_data("full-high")
     mid["answers"]["B1"] = "medium"
     mid["strictness"] = "medium"
+    no_h1 = profile_data("full-high")
+    no_h1["answers"]["H1"] = []
     return {
         "min-low": context(profile_data("min-low"), **MIN),
         "low-with-h1": context(profile_data("low-with-h1"), **MIN),
         "mid-medium": context(mid, **FULL),
         "full-high": context(profile_data("full-high"), **FULL),
+        "high-no-h1": context(no_h1, **FULL),
     }
 
 
@@ -91,11 +95,16 @@ PACK_PATHS = [
     ".rekha/manifest.json",
     ".rekha/roles.toml",
     "architecture/layers.toml",
-    "tools/guard/accept_edit.py",
-    "tools/guard/protect.py",
+    # Plan 04's wrapper scripts live in tools/guard/wrappers/ (its file structure; plan 02's Makefile
+    # calls tools/guard/wrappers/add_dep.py and agent_session.py). merge.py is added below if C2 != person.
+    "tools/guard/wrappers/accept_edit.py",
+    "tools/guard/wrappers/protect.py",
+    "tools/guard/wrappers/push.py",
+    "tools/guard/wrappers/add_dep.py",
+    "tools/guard/wrappers/agent_session.py",
     "tools/guard/config.toml",
-    "tools/guard/prompt_live.py",
     "tools/checks/*.toml",
+    "tools/checks/rules.json",
     "tools/checks/run.py",
     "tools/decision.py",
     "tools/screens.py",
@@ -147,6 +156,23 @@ MAKE_BASE = {
 }  # fmt: skip
 
 
+# The variables each target refuses to run without (plan 02's Makefile: `$(call need,NAME,...)`).
+# `make screens orders` would ask make for a target named `orders`, so skills write `NAME=<name>`.
+# TODO(plan 02): read these from the pack's Makefile once it is merged.
+MAKE_ARGS = {
+    "screens": {"NAME"},
+    "decision": {"NAME"},
+    "add-dep": {"ECO", "NAME"},
+    "new-module": {"NAME"},
+    "new-feature": {"MODULE", "NAME"},
+    "new-screen": {"NAME", "ROLES"},
+    "new-adapter": {"MODULE", "NAME"},
+    "new-migration": {"MODULE"},
+    "new-job": {"MODULE", "NAME"},
+    "new-ai-job": {"NAME"},
+}
+
+
 def make_targets(ctx: dict[str, Any]) -> set[str]:
     out = set(MAKE_BASE)
     if ctx["answers"].get("E4"):
@@ -173,7 +199,9 @@ def repo_paths(ctx: dict[str, Any]) -> list[str]:
     if not ctx["flags"]["has_db"]:
         paths = [p for p in paths if not p.startswith(_DB_ONLY)]
     if ctx["flags"]["has_ai"]:
-        paths += ["docs/research/*", "backend/modules/ai/*"]
+        paths += ["docs/research/*", "backend/modules/ai/*", "tools/guard/wrappers/prompt_live.py"]
+    if ctx["answers"].get("C2") != "person":
+        paths.append("tools/guard/wrappers/merge.py")  # plan 04 T6: only when an agent may merge
     return paths
 
 
@@ -196,20 +224,57 @@ def exists(path: str, patterns: list[str]) -> bool:
 _PATH_SUFFIX = (".md", ".toml", ".py", ".json", ".yml", ".ts", ".sh")
 
 
+def code_spans(text: str) -> list[str]:
+    """The text of every `code span` outside fenced blocks."""
+    text = re.sub(r"^(```|~~~).*?^\1", "", text, flags=re.S | re.M)
+    return re.findall(r"`([^`\n]+)`", text)
+
+
 def named_paths(text: str) -> set[str]:
-    """Backticked, path-looking things in a skill: no spaces, and a folder or a known file type."""
+    """Path-looking words in backticks, also inside a command (`python tools/x.py <path>`): a
+    folder or a known file type, never a placeholder, a flag, an assignment or a URL."""
     out = set()
-    for m in re.finditer(r"`([^`\s]+)`", text):
-        s = m.group(1)
-        if s.startswith(("http", "-", "$", "{", "#")) or "(" in s or "=" in s or "|" in s:
-            continue
-        if "/" in s or s.endswith(_PATH_SUFFIX):
-            out.add(s)
+    for span in code_spans(text):
+        for s in span.split():
+            if s.startswith(("http", "-", "$", "{", "#", "<")) or "(" in s or "=" in s or "|" in s:
+                continue
+            if "/" in s or s.endswith(_PATH_SUFFIX):
+                out.add(s)
     return out
 
 
 def named_make_targets(text: str) -> set[str]:
     return set(re.findall(r"`make ([a-z][a-z0-9-]*)", text))
+
+
+def make_calls(text: str) -> list[tuple[str, set[str]]]:
+    """(target, the variables given) for every `make ...` code span."""
+    out = []
+    for span in code_spans(text):
+        words = span.split()
+        if len(words) >= 2 and words[0] == "make":
+            out.append((words[1], {w.split("=", 1)[0] for w in words[2:] if "=" in w}))
+    return out
+
+
+# Every skill and agent name Rekha can write; a backticked one in a skill or agent is a pointer to
+# that file, which must be rendered in the same repo.
+KNOWN_SKILLS = {p.name for p in SKILLS.iterdir() if p.is_dir()} | {"impeccable", "webapp-testing"}
+KNOWN_AGENTS = {p.name.removesuffix(".md.j2") for p in AGENTS.glob("*.md.j2")} | {"qa-agent"}
+
+
+def named_skills_and_agents(text: str) -> set[str]:
+    return {s for s in code_spans(text) if s in KNOWN_SKILLS | KNOWN_AGENTS}
+
+
+def missing_skills_and_agents(text: str, ctx: dict[str, Any]) -> list[str]:
+    patterns = repo_paths(ctx)
+    out = []
+    for name in sorted(named_skills_and_agents(text)):
+        path = f".claude/skills/{name}/SKILL.md" if name in KNOWN_SKILLS else f".claude/agents/{name}.md"
+        if not exists(path, patterns):
+            out.append(name)
+    return out
 
 
 def skill_text(name: str, ctx: dict[str, Any]) -> str:

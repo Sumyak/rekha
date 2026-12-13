@@ -7,7 +7,7 @@ description: "Use when the owner corrects the same thing a second time, or asks 
 
 A correction made twice becomes a check, not another line of prose. This works without Rekha installed: it only edits files in this repo.
 
-Do not skip a step. Do not write a rule without its check, or a check without its planted test.
+Do not skip a step. Do not write a rule without its check, or a check without its planted test. The one exception is a prose-only rule (step 2): skip steps 5 and 6.
 
 ### 1. Restate the rule
 - Say it back in one sentence, as a "never" or an "always". Quote the owner's words.
@@ -32,19 +32,19 @@ If no row fits, the rule is **prose only**: it goes in `docs/rules.md` with a re
 
 ### 3. Propose it and wait for the owner's yes
 - Show: the rule, the capability, the parameters, and one example that would break it.
-- Wait for the owner's yes. Do not build before it. This is one of your {{ limits.question_budget }} questions.
+- Wait for the owner's yes. Do not build before it, and never take it as defaulted: a new check is the owner's decision, even when the task's question budget is spent.
 
 ### 4. Record the decision
-- Run `make decision`. It gives the next decision id and a file in `docs/decisions/`.
+- Run `make decision NAME=<short-name>`. It gives the next decision id and a file in `docs/decisions/`.
 - Fill it in: the date, the owner's words quoted, and the rule as built.
 
 ### 5. Add the instance
 - Open the capability's data file in `tools/checks/` (the capability id with `-` written as `_`, for example `tools/checks/banned_api.toml`). Copy the shape of an instance already there.
 - Add `[[instance]]` with `rule = "R-NEVER-<next number>"`, the parameters, a `message` and a `fix`. The `fix` says what to do instead.
-- For `immutable-path`, `generated-path` and `ask-gate`, the hooks read `tools/guard/config.toml` too: add the same paths or commands there, under its `[immutable]`, `[generated]` or `[ask]` section.
+- For `immutable-path`, `generated-path` and `ask-gate`, the hooks read `tools/guard/config.toml` too. Add an `[[immutable.never]]` or `[[generated.never]]` entry (`rule`, `globs`), or an `[[ask.never]]` entry (`rule`, `paths`, `commands`), shaped like the entries there, and add the rule id to the `rules` list at its top: the hooks check only the rules listed there.
 
 ### 6. Write the planted test
-The planted test writes a breaking example, runs the check, and expects it to fail with this rule's message. Three lines, calling the shared harness, in `backend/tests/rules/planted/<rule id lower-cased, with _>.py`:
+The planted test writes a breaking example, runs the check, and expects it to fail with this rule's message. Three lines, calling the shared harness, in `backend/tests/rules/planted/<slug>.py`, where the slug is the rule id lower-cased with `_` (`R-NEVER-5` is `r_never_5`):
 
 ```python
 from tests.rules import harness
@@ -52,16 +52,19 @@ def test_r_never_5_is_caught():
     harness.expect_broken("banned-api", "R-NEVER-5", harness.planted_banned_api("R-NEVER-5"))
 ```
 
-Run it first with the instance left out: it must fail because the check does not exist. Then add the instance: it passes because the check caught the planted violation.
+If a rule with the same capability already has a planted file, copy it and change only the rule id and its slug: a later render writes the same bytes.
+
+To see it fail first, take the new `[[instance]]` out of the data file for one run: the test must fail. Then put it back: it passes because the check caught the planted violation.
 
 ### 7. Write the rule down
 - Add the entry to `docs/rules.md`: `### R-NEVER-<n>: <the rule>`, then the same four bullets as the entries around it.
-- Add the never to `.rekha/profile.json`, under `nevers`: `id`, `text`, `capability`, `params` (or `capability = "prose-only"` and a `reason`). This is what keeps a later render from dropping it.
+- Add the never to `.rekha/profile.json`, under `nevers`: `id`, `text`, `capability`, `params` (or `"capability": "prose-only"` and a `reason`). This is what keeps a later render from dropping it.
+- Add it to `tools/checks/rules.json` too, shaped like the entries there (`id`, `slug`, `state`, `capabilities`): the render writes that list from the profile, and the checks and `make health` read it.
 
 ### 8. Record each owned file you touched
-Files under `tools/checks/`, `tools/guard/` and `.rekha/` are Rekha's own; a change to one is a recorded decision. For each one you edited, run:
+Files the render owns (`owned` in `.rekha/manifest.json`, such as those under `tools/checks/` and `tools/guard/`) change only with a recorded decision. For each one you edited, run:
 
-`python tools/guard/accept_edit.py <path> --decision <the id from step 4>`
+`python tools/guard/wrappers/accept_edit.py <path> --decision <id>`, with the id from step 4.
 
 ### 9. Verify
 - Run the planted test, then `make verify`.

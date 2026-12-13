@@ -16,7 +16,7 @@ Run `make new-screen NAME=<name> ROLES=<role>,<role>`; add `ENTITY=<entity>` if 
 - **The roles:** list only the roles that should see it. The server enforces the same map; hiding a menu item is not protection.
 - **The role snapshot:** update the per-role menu snapshots in `frontend/e2e/`, so a screen that appears for the wrong role fails a test.
 - **The three states:** loading, empty and error, each declared in its entry in `frontend/src/app/nav.ts` and each built. Also long text and many items.
-- **Impact:** run `make screens <name>` to list every screen and link that points here, and put it in the PR.
+- **Impact:** run `make screens NAME=<name>` to list every screen and link that points here, and put it in the PR.
 
 ### 3. Design it
 Use the `design` skill for the look, the accessibility points and the screenshots.

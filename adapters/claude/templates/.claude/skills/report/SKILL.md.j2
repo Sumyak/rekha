@@ -6,9 +6,9 @@ description: "Use at the end of a task, and whenever the owner asks how somethin
 # Report
 
 {% if answers.C4 == "technical" %}
-The owner asked for technical reports: file paths, commands and counts are welcome.
+Write technical reports: file paths, commands and counts are welcome.
 {% else %}
-The owner asked for plain words: no file paths, no code and no jargon. Say what the person sees and where, for example "Settings, Payment details".
+Write in plain words: no file paths, no code and no jargon. Say what the person sees and where, for example "Settings, Payment details".
 {% endif %}
 
 ## Shape (at most 15 lines)
@@ -24,9 +24,11 @@ Short beats complete. Detail goes in the PR, not here.
 
 When the owner asks how something behaves, do not answer from memory. Check, then answer:
 - the code path;
-- the data, read-only;
 {% if flags.has_ui %}
-- the screen, as a user sees it;
+- the data, read-only;
+- the screen, as a user sees it.
+{% else %}
+- the data, read-only.
 {% endif %}
 
 Then say what you checked. A confident answer that turns out wrong costs more trust than "I am checking".

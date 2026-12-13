@@ -46,6 +46,7 @@ def rendered_agents(variant):
         ("low-with-h1", {"spec-reviewer", "safety-reviewer"}),
         ("mid-medium", ALL_FIVE),
         ("full-high", ALL_FIVE),
+        ("high-no-h1", ALL_FIVE - {"safety-reviewer"}),
     ],
 )
 def test_agents_rendered_by_level(variant, expected):
@@ -84,6 +85,24 @@ def test_front_matter(name):
 def test_reviewers_have_read_only_tools(name):
     tools = {t.strip() for t in front_matter(agent(name))["tools"].split(",")}
     assert tools and tools <= READ_ONLY
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        ["Read", "Write", "Edit", "Bash"],
+        ["Bash(*)", "NotebookEdit", "WebFetch"],
+        [],
+        ["Read", "Bash(git push*)"],
+    ],
+)
+@pytest.mark.parametrize("name", NAMES)
+def test_reviewer_tools_stay_read_only_whatever_role_tools_says(name, given):
+    # A reviewer's tools fail closed: whatever plan 04's roles.toml gives (an edited role, a slip), the
+    # file never grants a write or shell tool, and never renders an empty `tools:` (Claude Code reads a
+    # missing or empty list as every tool).
+    tools = [x.strip() for x in front_matter(agent(name, role_tools={"reviewer": given}))["tools"].split(",")]
+    assert tools and all(tools) and set(tools) <= READ_ONLY, tools
 
 
 def test_tools_come_from_the_context_when_plan_04_provides_them():
@@ -145,6 +164,23 @@ def test_high_safety_reviewer_also_reviews_plans():
     assert "before building" in front_matter(agent("safety-reviewer", "full-high"))["description"]
     low = render(AGENTS / "safety-reviewer.md.j2", VARIANTS["low-with-h1"])
     assert "Plans, before building" not in low and "stock" in low
+
+
+def test_security_reviewer_at_high_with_no_critical_modules_names_none():
+    t = agent("security-reviewer", "high-no-h1")
+    assert "()" not in t and "critical modules" not in t.lower()
+    assert "orders" not in t
+
+
+def test_how_you_work_points_at_the_documents_above_it():
+    for name in NAMES:
+        t = agent(name)
+        assert t.index("## You check against") < t.index("Check against the repo's own documents, named above")
+
+
+def test_security_reviewer_never_opens_secret_files():
+    t = agent("security-reviewer")
+    assert "Never open `.env` files" in t
 
 
 def test_safety_reviewer_names_the_critical_modules():
