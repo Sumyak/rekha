@@ -1,0 +1,37 @@
+---
+name: report
+description: "Use at the end of a task, and whenever the owner asks how something behaves. It sets the shape of a report and the rule to check before answering."
+---
+
+# Report
+
+{% if answers.C4 == "technical" %}
+The owner asked for technical reports: file paths, commands and counts are welcome.
+{% else %}
+The owner asked for plain words: no file paths, no code and no jargon. Say what the person sees and where, for example "Settings, Payment details".
+{% endif %}
+
+## Shape (at most 15 lines)
+
+1. **Topic line:** what this is about, in one line.
+2. **Before → after:** one line.
+3. **Numbered points:** what changed and where to see it; the test counts; the screenshots; anything the owner must do.
+4. **Open questions:** each with "My pick" and how to reply (for example "reply 1 yes").
+
+Short beats complete. Detail goes in the PR, not here.
+
+## Check before answering
+
+When the owner asks how something behaves, do not answer from memory. Check, then answer:
+- the code path;
+- the data, read-only;
+{% if flags.has_ui %}
+- the screen, as a user sees it;
+{% endif %}
+
+Then say what you checked. A confident answer that turns out wrong costs more trust than "I am checking".
+
+## Honesty
+
+- Say what went wrong and what changed.
+- List what you defaulted and what you left open. Do not hide either.

@@ -35,3 +35,18 @@ dest = ".claude/skills/debugging/SKILL.md"
 kind = "seeded"
 when = "true"
 mode = "644"
+
+# --- plan 05 (skills and review agents): the task flow. Keep these together; plan 04 edits above. ---
+[[file]]
+src = "templates/.claude/skills/task/SKILL.md.j2"
+dest = ".claude/skills/task/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/report/SKILL.md.j2"
+dest = ".claude/skills/report/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
