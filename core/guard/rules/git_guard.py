@@ -1,0 +1,785 @@
+"""R-GIT (section 05): no force-push, no push to a protected branch, no skipped hooks, and no commit
+or history change on a protected branch. It reads only git's own arguments; the branch comes from the
+folder each git command runs in (`cd`, `git -C`, worktrees), read with git itself. Whatever it can't
+read where it matters is blocked, never guessed.
+
+Known limits (the pre-push hook and server-side branch protection are the other half): scripts run
+from a file, `source`, and programs the shell reader doesn't know aren't looked into; `git push`
+with no refspec is checked against the branch and its push target, not `remote.*.push` settings
+already in the repo."""
+
+from __future__ import annotations
+
+import os
+import re
+import shlex
+import shutil
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+from guard.config import Config
+from guard.ghargs import parse_api, parse_gh
+from guard.gitargs import GitCall, parse_git
+from guard.model import Decision, ToolCall
+from guard.rules.common import UNREADABLE_FIX, NoCommand, bash_text, block, no_command
+from guard.shell import Command, Unparseable, inline_code, may_run, mentions, program, split_commands
+
+RULE = "R-GIT"
+TIMEOUT_S = 2.0  # one git read; the whole PreToolUse budget is 1 s, so this only bounds a hang
+MAX_ALIAS_DEPTH = 5
+
+FIX_BRANCH = "make a branch: git switch -c <task-id>, commit there, and open a pull request"
+FIX_PUSH = "push your task branch (git push -u origin <task-id>) and open a pull request"
+FIX_FORCE = "push without force; if the branch moved, rebase on it or start a new branch"
+FIX_HOOKS = "let the hooks run; if one fails, fix what it reports"
+FIX_RUNTIME = "write the git command out in full, with plain-text arguments"
+FIX_SWITCH = "switch branch in its own call (git switch <branch>), then run this one"
+FIX_FOLDER = "cd into the folder in its own call, or use git -C <path> with a plain path"
+FIX_GUARD = "tell the owner the guard couldn't read git (run make health); don't work around it"
+
+# git's own commands. A name not here may be an alias, which is read from the repo's settings.
+_KNOWN = frozenset(
+    """add am annotate apply archive backfill bisect blame branch bugreport bundle cat-file check-attr
+    check-ignore check-mailmap check-ref-format checkout checkout-index cherry cherry-pick citool clean clone
+    column commit commit-graph commit-tree config count-objects credential describe diagnose diff diff-files
+    diff-index diff-tree difftool fast-export fast-import fetch fetch-pack filter-branch for-each-ref
+    for-each-repo format-patch fsck gc get-tar-commit-id grep gui hash-object help hook index-pack init init-db
+    instaweb interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge merge-base
+    merge-file merge-index merge-tree mergetool mktag mktree multi-pack-index mv name-rev notes pack-objects
+    pack-refs prune prune-packed pull push range-diff read-tree rebase receive-pack reflog refs remote repack
+    replace replay request-pull rerere reset restore rev-list rev-parse revert rm send-email send-pack shortlog
+    show show-branch show-index show-ref sparse-checkout stash status stripspace submodule switch symbolic-ref
+    tag unpack-file unpack-objects update-index update-ref update-server-info upload-archive upload-pack var
+    verify-commit verify-pack verify-tag version whatchanged worktree write-tree""".split()
+)
+# Commands that run git hooks: settings or variables that turn hooks off are refused on these.
+_HOOKED = frozenset({"commit", "push", "merge", "rebase", "am", "cherry-pick", "revert", "pull"})
+# Variables hook managers read to skip hooks (pre-commit, husky, lefthook).
+_SKIP_VARS = frozenset({"SKIP", "HUSKY", "HUSKY_SKIP_HOOKS", "LEFTHOOK", "LEFTHOOK_EXCLUDE"})
+_EXPORTS = frozenset({"export", "declare", "typeset", "readonly", "local"})
+_FORCE = ("force", "force-with-lease", "force-if-includes")
+_REF_MUTATION = re.compile(r"\b(createCommitOnBranch|updateRefs?|createRef|deleteRef)\b", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class _Spec:
+    """A git command's options that take a value: short letters, and long names (value as the next
+    word when written without `=`). Only options whose value is required belong here; an optional
+    value is always attached (`-S<key>`), so listing one would swallow the next flag."""
+
+    shorts: str = ""
+    longs: frozenset[str] = frozenset()
+
+
+def _spec(shorts: str, *longs: str) -> _Spec:
+    return _Spec(shorts, frozenset(longs))
+
+
+_SPECS = {
+    "push": _spec("o", "repo", "receive-pack", "exec", "push-option", "recurse-submodules"),
+    "send-pack": _spec("", "receive-pack", "exec", "remote"),
+    "commit": _spec(
+        "mFCct", "message", "file", "reuse-message", "reedit-message", "fixup", "squash", "author", "date",
+        "template", "cleanup", "trailer", "pathspec-from-file",
+    ),
+    "merge": _spec("mFsX", "message", "file", "strategy", "strategy-option", "cleanup", "into-name"),
+    "pull": _spec("sXo", "strategy", "strategy-option", "depth", "deepen", "shallow-since", "shallow-exclude",
+                  "upload-pack", "server-option", "negotiation-tip"),
+    "rebase": _spec("sXxC", "onto", "strategy", "strategy-option", "exec", "whitespace"),
+    "branch": _spec("u", "set-upstream-to", "format", "sort", "points-at"),
+    "switch": _spec("cC", "create", "force-create", "orphan", "conflict"),
+    "checkout": _spec("bB", "orphan", "conflict", "pathspec-from-file"),
+    "config": _spec("f", "file", "blob", "type", "default", "comment"),
+    "update-ref": _spec("m"),
+}  # fmt: skip
+
+
+class _Block(Exception):
+    def __init__(self, what: str, fix: str):
+        super().__init__(what)
+        self.what = what
+        self.fix = fix
+
+
+@dataclass
+class _Args:
+    """A git command's arguments, read with its _Spec. `opts` holds each option as written (`-n`,
+    `--message`) with its value; `dynamic` is set when a word known only at run time sits where an
+    option or a positional goes (it could be any flag)."""
+
+    opts: list[tuple[str, str | None]] = field(default_factory=list)
+    positionals: list[str] = field(default_factory=list)
+    paths: list[str] = field(default_factory=list)  # after `--`
+    dynamic_pos: set[int] = field(default_factory=set)
+    dynamic: bool = False
+
+    def short(self, letter: str) -> str | None:
+        return f"-{letter}" if any(name == f"-{letter}" for name, _ in self.opts) else None
+
+    def long(self, *names: str) -> str | None:
+        """The first long option given that names one of `names`, also abbreviated (git takes any
+        unambiguous prefix of two letters or more)."""
+        for given, _ in self.opts:
+            if given.startswith("--") and len(given) >= 4 and any(n.startswith(given[2:]) for n in names):
+                return given
+        return None
+
+    def value(self, *names: str) -> str | None:
+        for given, value in self.opts:
+            if given in names:
+                return value
+        return None
+
+
+def _scan(args: list[str], unknown: set[int], spec: _Spec) -> _Args:
+    out = _Args()
+    i = 0
+    dashdash = False
+    while i < len(args):
+        arg = args[i]
+        if dashdash:
+            out.paths.append(arg)
+        elif i in unknown and not _late_option(arg, spec, out):
+            out.dynamic = True
+            out.dynamic_pos.add(len(out.positionals))
+            out.positionals.append(arg)
+        elif i in unknown:
+            pass  # an option whose own value is known only at run time (`--message=$MSG`)
+        elif arg == "--":
+            dashdash = True
+        elif arg.startswith("--"):
+            name, eq, value = arg.partition("=")
+            if eq:
+                out.opts.append((name, value))
+            elif name[2:] in spec.longs and i + 1 < len(args):
+                out.opts.append((name, args[i + 1]))
+                i += 1
+            else:
+                out.opts.append((name, None))
+        elif arg.startswith("-") and len(arg) > 1:
+            for j in range(1, len(arg)):
+                letter = arg[j]
+                if letter in spec.shorts:
+                    rest = arg[j + 1 :]
+                    if rest:
+                        out.opts.append((f"-{letter}", rest))
+                    elif i + 1 < len(args):
+                        out.opts.append((f"-{letter}", args[i + 1]))
+                        i += 1
+                    else:
+                        out.opts.append((f"-{letter}", None))
+                    break
+                out.opts.append((f"-{letter}", None))
+        else:
+            out.positionals.append(arg)
+        i += 1
+    return out
+
+
+def _late_option(arg: str, spec: _Spec, out: _Args) -> bool:
+    """For a word known only at run time: True when its known start already makes it an option with
+    a value (`--message=$MSG`, `-m"$MSG"`), recording the option; False when the unknown part could
+    still be a flag."""
+    known = re.split(r"[$`]", arg, maxsplit=1)[0]
+    if known.startswith("--") and "=" in known:
+        out.opts.append((known.partition("=")[0], None))
+        return True
+    if known.startswith("-") and not known.startswith("--"):
+        for j in range(1, len(known)):
+            if known[j] in spec.shorts:
+                out.opts.append((f"-{known[j]}", None))
+                return True
+            out.opts.append((f"-{known[j]}", None))
+    return False
+
+
+@dataclass(frozen=True)
+class _Head:
+    """Where a repo's HEAD is. `key` is its git folder (one per worktree; "" outside a repo). `names`
+    holds the branches it may be on: "" for a detached HEAD, "?" for one the guard can't name.
+    `read`: it came from git, not from an earlier command in the same call."""
+
+    key: str
+    names: frozenset[str]
+    unborn: bool = False
+    read: bool = False
+
+
+@dataclass
+class _Git:
+    """One git command to check."""
+
+    call: GitCall
+    args: _Args
+    env: dict[str, str]
+    folder_known: bool
+    depth: int
+
+
+def _branch(ref: str) -> str:
+    """A branch name from a ref; "" for refs that aren't branches (tags, notes)."""
+    if ref.startswith("refs/heads/"):
+        return ref[len("refs/heads/") :]
+    return "" if ref.startswith("refs/") else ref
+
+
+def _first(text: str) -> str:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[0][:200] if lines else "no message"
+
+
+def _existing(path: Path) -> Path:
+    """The folder itself, or its nearest parent that exists (a `cd` into a folder made earlier in the
+    same call; the branch is then the parent's, which is also where a failed `cd ;` leaves git)."""
+    p = Path(os.path.normpath(path))
+    while not p.is_dir() and p != p.parent:
+        p = p.parent
+    return p
+
+
+def _guarded_key(key: str) -> str | None:
+    k = key.lower()
+    if k == "core.hookspath":
+        return "can turn the git hooks off"
+    if k == "include.path" or (k.startswith("includeif.") and k.endswith(".path")):
+        return "loads git settings from another file, which can turn the hooks off"
+    if k.startswith("remote.") and k.rsplit(".", 1)[-1] in ("push", "mirror"):
+        return "changes what git push sends"
+    return None
+
+
+class _Checker:
+    def __init__(self, cwd: Path, cfg: Config):
+        self.cwd = cwd
+        self.protected = cfg.protected_branches
+        self.exported: dict[str, str] = {}
+        self.heads: dict[str, _Head] = {}
+        self.handlers: dict[str, Callable[[_Git], None]] = {
+            "commit": self.commit,
+            "push": self.push,
+            "send-pack": self.send_pack,
+            "merge": self.merge,
+            "pull": self.pull,
+            "rebase": self.rebase,
+            "reset": self.reset,
+            "cherry-pick": self.sequencer,
+            "revert": self.sequencer,
+            "am": self.sequencer,
+            "branch": self.branch,
+            "update-ref": self.update_ref,
+            "symbolic-ref": self.symbolic_ref,
+            "switch": self.switch,
+            "checkout": self.checkout,
+            "config": self.config,
+        }
+
+    # --- walking the commands ------------------------------------------------------------------
+
+    def run(self, commands: list[Command], base: Path, depth: int = 0) -> None:
+        for cmd in commands:
+            self.command(cmd, base, depth)
+
+    def command(self, cmd: Command, base: Path, depth: int) -> None:
+        if not cmd.argv:
+            return
+        name = program(cmd.argv[0])
+        if name in _EXPORTS:
+            self.export(cmd)
+            return
+        code = inline_code(cmd)
+        if code is not None and mentions(code, {"git", "gh"}):
+            raise _Block("inline code that runs git or gh can't be checked", "run git and gh in the shell itself")
+        if name == "gh":
+            self.gh(cmd)
+            return
+        if name != "git":
+            return
+        folder = _folder(base, cmd)
+        try:
+            call = parse_git(cmd.argv, folder or base)
+        except Unparseable as e:
+            raise _Block(f"git's own options can't be read ({e.reason})", FIX_RUNTIME) from None
+        if call is None:
+            return
+        offset = len(cmd.argv) - len(call.args)  # where the subcommand's arguments start
+        if call.subcommand and offset - 1 in cmd.unknown:
+            raise _Block("the git subcommand is known only at run time", FIX_RUNTIME)
+        folder_known = folder is not None and not any(i < offset for i in cmd.unknown)
+        unknown = {i - offset for i in cmd.unknown if i >= offset}
+        if cmd.open_args and (call.subcommand in self.handlers or call.subcommand not in _KNOWN):
+            raise _Block(f"`git {call.subcommand}` gets more arguments at run time (xargs)", FIX_RUNTIME)
+        self.check(call, unknown, {**self.exported, **cmd.env}, folder_known, depth)
+
+    def export(self, cmd: Command) -> None:
+        for i, word in enumerate(cmd.argv[1:], start=1):
+            name, eq, value = word.partition("=")
+            if eq and not word.startswith("-"):
+                self.exported[name] = "$?" if i in cmd.unknown else value
+
+    def check(self, call: GitCall, unknown: set[int], env: dict[str, str], folder_known: bool, depth: int) -> None:
+        sub = call.subcommand
+        for key in call.config:
+            reason = _guarded_key(key)
+            if reason:
+                raise _Block(f"`git -c {key}` {reason}", FIX_HOOKS)
+        if sub in _HOOKED:
+            for name in env:
+                if name in _SKIP_VARS:
+                    raise _Block(f"`{name}=` skips the git hooks", FIX_HOOKS)
+                if name.startswith("GIT_CONFIG") and name != "GIT_CONFIG_NOSYSTEM":
+                    raise _Block(f"git settings passed in {name} can turn the hooks off", FIX_HOOKS)
+        if sub and sub not in _KNOWN:
+            self.alias(call, unknown, env, folder_known, depth)
+            return
+        handler = self.handlers.get(sub)
+        if handler is not None:
+            handler(_Git(call, _scan(call.args, unknown, _SPECS.get(sub, _Spec())), env, folder_known, depth))
+
+    # --- the branch ------------------------------------------------------------------------------
+
+    def git(self, g: _Git, *args: str) -> subprocess.CompletedProcess[str]:
+        """Run git read-only in the command's repo (its folder, --git-dir and --work-tree)."""
+        if not g.folder_known:
+            raise _Block("the folder git runs in is known only at run time", FIX_FOLDER)
+        git_dir, work_tree = g.call.git_dir, g.call.work_tree
+        for var in ("GIT_DIR", "GIT_WORK_TREE"):
+            value = g.env.get(var)
+            if value is None:
+                continue
+            if "$" in value or "`" in value:
+                raise _Block(f"{var} is known only at run time", FIX_RUNTIME)
+            path = g.call.cwd / Path(value).expanduser()
+            if var == "GIT_DIR" and git_dir is None:
+                git_dir = path
+            if var == "GIT_WORK_TREE" and work_tree is None:
+                work_tree = path
+        exe = shutil.which("git")
+        if exe is None:
+            raise _Block(
+                "git isn't on PATH, so the guard can't read which branch this runs on",
+                "put git on the PATH the agent's shell uses, or tell the owner (run make health)",
+            )
+        argv = [exe, "-C", str(_existing(g.call.cwd))]
+        if git_dir is not None:
+            argv += ["--git-dir", str(git_dir)]
+        if work_tree is not None:
+            argv += ["--work-tree", str(work_tree)]
+        env = {**os.environ, "LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
+        try:
+            return subprocess.run(
+                [*argv, *args],
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT_S,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise _Block(f"git took over {TIMEOUT_S:g} s to answer the guard", FIX_GUARD) from None
+        except OSError as e:
+            raise _Block(f"git couldn't run ({type(e).__name__})", FIX_GUARD) from None
+
+    def head(self, g: _Git) -> _Head:
+        r = self.git(g, "rev-parse", "--absolute-git-dir")
+        if r.returncode != 0:
+            if "not a git repository" in r.stderr:
+                return _Head("", frozenset())
+            raise _Block(f"git couldn't read the repo ({_first(r.stderr)})", FIX_GUARD)
+        key = r.stdout.strip()
+        if key in self.heads:
+            return self.heads[key]
+        r = self.git(g, "symbolic-ref", "-q", "HEAD")
+        if r.returncode == 0:
+            name = _branch(r.stdout.strip()) or r.stdout.strip()
+        elif r.returncode == 1:
+            name = ""  # detached
+        else:
+            raise _Block(f"git couldn't read the branch ({_first(r.stderr)})", FIX_GUARD)
+        unborn = bool(name) and self.git(g, "rev-parse", "-q", "--verify", "HEAD").returncode != 0
+        head = _Head(key, frozenset({name}), unborn=unborn, read=True)
+        self.heads[key] = head
+        return head
+
+    def is_protected(self, name: str) -> bool:
+        if not name:
+            return False
+        if name == "?":
+            return True
+        return any(fnmatchcase(name, p) or fnmatchcase(p, name) for p in self.protected)
+
+    def names(self, g: _Git) -> frozenset[str]:
+        """The branches the command's HEAD may be on; blocks when the guard can't tell."""
+        head = self.head(g)
+        if "?" in head.names:
+            raise _Block("an earlier command in this call switched to a branch the guard can't name", FIX_SWITCH)
+        return head.names
+
+    def on_protected(self, g: _Git, action: str, *, first_commit_ok: bool = False) -> _Head:
+        head = self.head(g)
+        if not head.key:
+            return head  # not a repo: nothing to protect
+        if "?" in head.names:
+            raise _Block(f"{action} after a branch switch the guard can't follow", FIX_SWITCH)
+        hit = sorted(n for n in head.names if self.is_protected(n))
+        if not hit or (first_commit_ok and head.unborn):
+            return head
+        if len(head.names) > 1:
+            raise _Block(
+                f"{action} on a branch the guard can't name after `git checkout` (it may be {hit[0]})",
+                "switch with git switch <branch> in its own call, then run this one",
+            )
+        raise _Block(f"{action} on the protected branch {hit[0]}", FIX_BRANCH)
+
+    def set_head(self, g: _Git, names: set[str]) -> None:
+        head = self.head(g)
+        if head.key:
+            self.heads[head.key] = _Head(head.key, frozenset(names))
+
+    # --- the commands ------------------------------------------------------------------------------
+
+    def commit(self, g: _Git) -> None:
+        flag = g.args.short("n") or g.args.long("no-verify")
+        if flag:
+            raise _Block(f"`git commit {flag}` skips the commit hooks", FIX_HOOKS)
+        if g.args.dynamic:
+            raise _Block("a `git commit` argument is known only at run time (it could be --no-verify)", FIX_RUNTIME)
+        head = self.on_protected(g, "committing", first_commit_ok=True)
+        if head.key and head.unborn:
+            self.heads[head.key] = replace(head, unborn=False)
+
+    def push(self, g: _Git) -> None:
+        a = g.args
+        flag = a.short("f") or a.long(*_FORCE)
+        if flag:
+            raise _Block(f"a force-push (`{flag}`)", FIX_FORCE)
+        flag = a.long("mirror", "all", "branches")
+        if flag:
+            raise _Block(f"`git push {flag}` pushes every branch, protected ones too", FIX_PUSH)
+        flag = a.long("no-verify")
+        if flag:
+            raise _Block(f"`git push {flag}` skips the pre-push hook", FIX_HOOKS)
+        if a.dynamic:
+            raise _Block("a `git push` argument is known only at run time", FIX_RUNTIME)
+        refspecs = a.positionals[1:]
+        if not refspecs:
+            if a.long("tags"):
+                return  # tags only
+            names = self.names(g)
+            head = self.head(g)
+            if head.key:
+                self.check_targets([*names, *self.push_targets(g, head)])
+            return
+        self.check_targets(self.destinations(g, refspecs, delete=bool(a.short("d") or a.long("delete"))))
+
+    def send_pack(self, g: _Git) -> None:
+        a = g.args
+        flag = a.short("f") or a.long("force", "all", "mirror")
+        if flag:
+            raise _Block(f"`git send-pack {flag}` forces or pushes every branch", FIX_FORCE)
+        if a.dynamic:
+            raise _Block("a `git send-pack` argument is known only at run time", FIX_RUNTIME)
+        if len(a.positionals) < 2:
+            raise _Block("`git send-pack` with no refs pushes every matching branch", FIX_PUSH)
+        self.check_targets(self.destinations(g, a.positionals[1:], delete=False))
+
+    def destinations(self, g: _Git, refspecs: list[str], *, delete: bool) -> list[str]:
+        out: list[str] = []
+        for spec in refspecs:
+            if spec.startswith("+"):
+                raise _Block(f"a force-push (the `+` in {spec})", FIX_FORCE)
+            src, colon, dst = spec.partition(":")
+            if not colon:
+                dst = src
+            if not src and not dst:
+                raise _Block("`git push <remote> :` pushes every matching branch", FIX_PUSH)
+            if dst in ("HEAD", "@") and not delete:
+                out.extend(self.names(g))
+            else:
+                out.append(_branch(dst))
+        return out
+
+    def push_targets(self, g: _Git, head: _Head) -> list[str]:
+        """Where a plain `git push` sends the branch read from git: its push target's branch name, with
+        every remote-name split tried (a remote name may hold a `/`)."""
+        if not head.read:
+            return []
+        r = self.git(g, "rev-parse", "--symbolic-full-name", "@{push}")
+        ref = r.stdout.strip() if r.returncode == 0 else ""
+        if ref.startswith("refs/remotes/"):
+            parts = ref[len("refs/remotes/") :].split("/")
+            return ["/".join(parts[i:]) for i in range(1, len(parts))]
+        return [_branch(ref)] if ref.startswith("refs/heads/") else []
+
+    def check_targets(self, names: list[str]) -> None:
+        for name in names:
+            if self.is_protected(name):
+                if name == "?":
+                    raise _Block("pushing a branch the guard can't name", FIX_SWITCH)
+                if any(ch in name for ch in "*?["):
+                    raise _Block(f"pushing to {name}, which takes in a protected branch", FIX_PUSH)
+                raise _Block(f"pushing to the protected branch {name}", FIX_PUSH)
+
+    def merge(self, g: _Git) -> None:
+        flag = g.args.long("no-verify")
+        if flag:
+            raise _Block(f"`git merge {flag}` skips the merge hooks", FIX_HOOKS)
+        if g.args.long("abort", "quit"):
+            return
+        if g.args.dynamic:
+            raise _Block("a `git merge` argument is known only at run time", FIX_RUNTIME)
+        self.on_protected(g, "merging")
+
+    def pull(self, g: _Git) -> None:
+        flag = g.args.long("no-verify")
+        if flag:
+            raise _Block(f"`git pull {flag}` skips the merge hooks", FIX_HOOKS)
+
+    def rebase(self, g: _Git) -> None:
+        a = g.args
+        flag = a.long("no-verify")
+        if flag:
+            raise _Block(f"`git rebase {flag}` skips the rebase hook", FIX_HOOKS)
+        if a.long("abort", "quit"):
+            return
+        if a.dynamic:
+            raise _Block("a `git rebase` argument is known only at run time", FIX_RUNTIME)
+        for name in a.positionals[1:]:  # `git rebase <upstream> <branch>` checks out <branch> first
+            if self.is_protected(_branch(name)):
+                raise _Block(f"rebasing the protected branch {name}", FIX_BRANCH)
+        self.on_protected(g, "rebasing")
+
+    def reset(self, g: _Git) -> None:
+        a = g.args
+        quiet_only = all(name in ("-q", "--quiet") for name, _ in a.opts)
+        if not a.dynamic and not a.positionals and quiet_only:
+            return  # `git reset` or `git reset -- <paths>`: unstaging, HEAD stays
+        self.on_protected(g, "resetting")
+
+    def sequencer(self, g: _Git) -> None:
+        sub = g.call.subcommand
+        flag = g.args.long("no-verify")
+        if flag:
+            raise _Block(f"`git {sub} {flag}` skips the git hooks", FIX_HOOKS)
+        if g.args.long("abort", "quit"):
+            return
+        self.on_protected(g, f"`git {sub}`")
+
+    def branch(self, g: _Git) -> None:
+        a = g.args
+        delete = a.short("d") or a.short("D") or a.long("delete")
+        move = a.short("m") or a.short("M") or a.long("move")
+        copy = a.short("c") or a.short("C") or a.long("copy")
+        force = a.short("f") or a.long("force")
+        if not (delete or move or copy or force):
+            return
+        if a.dynamic:
+            raise _Block("a `git branch` argument is known only at run time", FIX_RUNTIME)
+        pos = a.positionals
+        if delete:
+            targets, verb = pos, "deletes"
+        elif move:
+            targets, verb = (pos if len(pos) > 1 else [*pos, *self.names(g)]), "renames"
+        elif copy:
+            targets, verb = pos[-1:], "overwrites"
+        else:
+            targets, verb = pos[:1], "moves"
+        for name in targets:
+            if self.is_protected(_branch(name)):
+                raise _Block(f"`git branch` {verb} the protected branch {name}", FIX_BRANCH)
+
+    def update_ref(self, g: _Git) -> None:
+        a = g.args
+        if a.long("stdin"):
+            raise _Block("`git update-ref --stdin` reads the refs it changes from its input", FIX_RUNTIME)
+        if a.dynamic:
+            raise _Block("a `git update-ref` argument is known only at run time", FIX_RUNTIME)
+        if not a.positionals:
+            return
+        ref = a.positionals[0]
+        names = self.names(g) if ref == "HEAD" and not a.long("no-deref") else {_branch(ref)}
+        for name in names:
+            if self.is_protected(name):
+                raise _Block(f"moving the protected branch {name} with git update-ref", FIX_BRANCH)
+
+    def symbolic_ref(self, g: _Git) -> None:
+        a = g.args
+        if len(a.positionals) == 2 and a.positionals[0] == "HEAD":
+            self.set_head(g, {"?" if 1 in a.dynamic_pos else _branch(a.positionals[1])})
+
+    def switch(self, g: _Git) -> None:
+        a = g.args
+        forced = a.value("-C", "--force-create", "--orphan")
+        if forced is not None and self.is_protected(forced):
+            raise _Block(f"`git switch` resets the protected branch {forced}", FIX_BRANCH)
+        new = forced if forced is not None else a.value("-c", "--create")
+        if any(name in ("-c", "-C", "--create", "--force-create", "--orphan") for name, _ in a.opts):
+            target = new if new is not None else "?"  # a name known only at run time
+        elif a.short("d") or a.long("detach"):
+            target = ""
+        elif a.positionals:
+            first = a.positionals[0]
+            target = "?" if 0 in a.dynamic_pos or first == "-" else first
+        else:
+            return
+        self.set_head(g, {target})
+
+    def checkout(self, g: _Git) -> None:
+        a = g.args
+        forced = a.value("-B", "--orphan")
+        if forced is not None and self.is_protected(forced):
+            raise _Block(f"`git checkout` resets the protected branch {forced}", FIX_BRANCH)
+        if any(name in ("-b", "-B", "--orphan") for name, _ in a.opts):
+            new = forced if forced is not None else a.value("-b")
+            self.set_head(g, {new if new is not None else "?"})
+            return
+        if a.short("d") or a.long("detach"):
+            self.set_head(g, {""})
+            return
+        if a.paths or a.value("--pathspec-from-file") is not None or a.short("p") or a.long("patch"):
+            return  # restores files; HEAD stays
+        if not a.positionals:
+            return
+        first = a.positionals[0]
+        if 0 in a.dynamic_pos or first == "-":
+            self.set_head(g, {"?"})
+        elif len(a.positionals) > 1:
+            return  # `git checkout <tree-ish> <paths>`: restores files
+        elif (
+            self.is_protected(first) or self.git(g, "show-ref", "--verify", "-q", f"refs/heads/{first}").returncode == 0
+        ):
+            self.set_head(g, {first})
+        else:  # a remote branch, a commit or a file: the guard can't tell which
+            self.set_head(g, {*self.names(g), first, ""})
+
+    def config(self, g: _Git) -> None:
+        a = g.args
+        pos = a.positionals
+        if pos and pos[0] in ("get", "list", "set", "unset", "rename-section", "remove-section", "edit"):
+            if pos[0] in ("get", "list"):
+                return
+            key_at = 1
+        else:
+            reads = ("get", "get-all", "get-regexp", "get-urlmatch", "list", "get-color", "get-colorbool")
+            if a.short("l") or a.long(*reads):
+                return
+            writes = a.long("add", "replace-all", "unset", "unset-all", "rename-section", "remove-section")
+            if len(pos) <= 1 and not writes and not a.dynamic:
+                return  # `git config <name>` reads it
+            key_at = 0
+        if key_at in a.dynamic_pos or (a.dynamic and len(pos) <= key_at):
+            raise _Block("the `git config` setting name is known only at run time", FIX_RUNTIME)
+        for name in pos[key_at:]:
+            reason = _guarded_key(name)
+            if reason:
+                raise _Block(f"`git config {name}` {reason}", FIX_HOOKS)
+
+    def alias(self, call: GitCall, unknown: set[int], env: dict[str, str], folder_known: bool, depth: int) -> None:
+        sub = call.subcommand
+        if depth >= MAX_ALIAS_DEPTH:
+            raise _Block("git aliases nested too deep", FIX_RUNTIME)
+        value = next((v for k, v in call.config.items() if k.lower() == f"alias.{sub.lower()}"), None)
+        if value is None:
+            g = _Git(call, _Args(), env, folder_known, depth)
+            r = self.git(g, "config", "--get", f"alias.{sub}")
+            if r.returncode == 1:
+                return  # not an alias: an outside git-<name> command, which the guard doesn't read
+            if r.returncode != 0:
+                raise _Block(f"git couldn't read the alias {sub} ({_first(r.stderr)})", FIX_GUARD)
+            value = r.stdout.rstrip("\n")
+        if unknown:
+            raise _Block(f"an argument to the git alias {sub} is known only at run time", FIX_RUNTIME)
+        if value.startswith("!"):
+            text = value[1:] + "".join(" " + shlex.quote(arg) for arg in call.args)
+            try:
+                commands = split_commands(text)
+            except Unparseable as e:
+                if may_run(text, e, {"git", "gh"}):
+                    raise _Block(f"the git alias {sub} can't be read ({e.reason})", FIX_RUNTIME) from None
+                return
+            for cmd in commands:
+                self.command(cmd, call.cwd, depth + 1)
+            return
+        try:
+            words = shlex.split(value)
+        except ValueError:
+            raise _Block(f"the git alias {sub} can't be read", FIX_RUNTIME) from None
+        if not words:
+            return
+        if words[0].startswith("-"):
+            raise _Block(f"the git alias {sub} passes git options the guard doesn't read", FIX_RUNTIME)
+        expanded = replace(call, subcommand=words[0], args=[*words[1:], *call.args])
+        self.check(expanded, set(), env, folder_known, depth + 1)
+
+    # --- gh: branches changed through the GitHub API -------------------------------------------------
+
+    def gh(self, cmd: Command) -> None:
+        gh = parse_gh(cmd)
+        if gh is None:
+            return
+        if gh.group is None:
+            raise _Block("the gh command is known only at run time", FIX_RUNTIME)
+        if gh.group == "alias" and gh.action in ("set", "import"):
+            words = gh.positionals[2:]
+            text = " ".join(w or "" for w in words)
+            shell = gh.has("-s", "--shell") or text.lstrip().startswith("!")
+            if gh.action == "import" or shell or None in words or re.search(r"\bapi\b", text):
+                raise _Block("a gh alias that runs gh api or a shell can't be checked when it runs", FIX_RUNTIME)
+            return
+        if gh.group != "api":
+            return
+        api = parse_api(gh)
+        if not api.writes:
+            return
+        if api.endpoint is None:
+            raise _Block("a GitHub API write to an address known only at run time", FIX_RUNTIME)
+        if api.endpoint == "graphql":
+            query = api.fields.get("query")
+            if query is None or api.from_file or api.dynamic:
+                raise _Block(
+                    "a GraphQL call whose query the guard can't read", "pass it inline: gh api graphql -f query='…'"
+                )
+            if _REF_MUTATION.search(query):
+                raise _Block("changing a branch through the GitHub GraphQL API", FIX_PUSH)
+            return
+        if re.search(r"(^|/)git/refs(/|$)", api.endpoint):
+            raise _Block("changing a branch through the GitHub API", FIX_PUSH)
+        if re.search(r"(^|/)contents(/|$)", api.endpoint):
+            raise _Block("writing a file to a branch through the GitHub API", FIX_BRANCH)
+
+
+def _folder(base: Path, cmd: Command) -> Path | None:
+    """The folder a command runs in after the `cd`s before it; None when one is known only at run time."""
+    folder = base
+    for target in cmd.cd:
+        if target is None:
+            return None
+        folder = folder / Path(target).expanduser()
+    return folder
+
+
+def check(call: ToolCall, cfg: Config) -> Decision | None:
+    if not cfg.on(RULE):
+        return None
+    try:
+        text = bash_text(call)
+    except NoCommand:
+        return no_command(RULE)
+    if text is None:
+        return None
+    try:
+        commands = split_commands(text)
+    except Unparseable as e:
+        if may_run(text, e, {"git", "gh"}):
+            return block(
+                RULE, f"the command can't be read with confidence ({e.reason}) and it may run git or gh", UNREADABLE_FIX
+            )
+        return None
+    try:
+        _Checker(call.cwd, cfg).run(commands, call.cwd)
+    except _Block as b:
+        return block(RULE, b.what, b.fix)
+    return None
