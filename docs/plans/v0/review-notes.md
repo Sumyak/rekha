@@ -42,3 +42,16 @@ Each line was found by a review of an earlier branch and changes what a later ta
 ## Plan 07
 
 - The hand-run add-check sample test is a skip until plan 07 supplies the pack and plan 03 T1.
+
+## From the pack review (02 T1–T4)
+
+- Makefile variables: `screens NAME`, `decision NAME [TITLE]`, `add-dep ECO NAME [DECISION]`, `new-module NAME [ABOVE]`, `new-feature MODULE NAME`, `new-screen NAME ROLES [ENTITY]`, `new-adapter MODULE NAME`, `new-migration MODULE`, `new-job MODULE NAME`, `new-ai-job NAME`, `health [ONLY] [MIN_LEVEL]`.
+- `architecture/layers.toml` is seeded, and `profile.modules` goes stale once `make new-module` runs. Plan 03 builds the boundary configs from `layers.toml`, never from `profile.modules`, and adds a test that `layers.toml`'s `critical` equals the profile's H1.
+- Plan 03: the R-ENV ban covers `backend/` and `frontend/` only, since the tools read the environment by design. Each first feature's empty logic table shows as one skipped test, which a "no skips" check must allow.
+- `pack.toml` has `reserved_modules` and `reserved_features`; core refuses those names at `interview confirm` and `render`.
+- Pins were chosen to be at least 7 days old on the pin date, for High's cooldown. Re-pin by the same rule and run `pytest -m network`.
+- T5: check that `typescript-eslint` supports TypeScript 6. The frontend port is Django's port + 1000, set in the Makefile and `setup.py`; keep Vite's config in step. Password reset with no mail service isn't tested yet.
+- T6: write `role_screens.json` from `nav.ts`, and make it generated (R-GEN). The ids today are `<role>-home`.
+- T7: `seed.py` refuses on `settings.ENVIRONMENT == "production"` (Review Focus 5).
+- T9: drop `needs` from steps whose files are always rendered, or test that every `needs` path exists, so a deleted Playwright config can't silently skip e2e. `verify-fast` outside a git repo checks nothing (nit).
+- Spec 04 and 08 say `make screens <name>`; the right form is `make screens NAME=<name>` (fix in the spec with v0).
