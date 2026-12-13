@@ -1,25 +1,41 @@
 #!/usr/bin/env python3
 """Maintainers only: vendor outside skills at a pinned commit.
 
-  python tools/vendor.py fetch <name> --commit <sha> [--repo-dir DIR]
+  git clone --no-checkout https://<source> <dir>
+  python tools/vendor.py fetch <name> --commit <sha> --repo-dir <dir>
   python tools/vendor.py check
 
-`fetch` copies the skill folder and its license file from a clone that is
-already checked out at <sha> (it never runs anything from the clone) and
-rewrites the lock entry. `check` recomputes each hash and fails on a change.
+`fetch` reads the skill folder from the git objects of <sha> itself, not from
+the clone's working tree, so the files are exactly that commit's. It refuses a
+commit the clone doesn't have, links, submodules, odd paths, and a license file
+that isn't the declared license. It only runs git's plain object reads
+(rev-parse, ls-tree, cat-file); nothing from the clone is ever run. Then it
+rewrites the lock entry. `check` recomputes each hash and fails on any change:
+an edited, added, removed or renamed file, a link, a missing or wrong license,
+or a vendored folder with no lock entry.
 """
 import argparse
 import hashlib
+import os
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 VENDOR = ROOT / "adapters/claude/vendor"
 LOCK = VENDOR / "vendor.lock.toml"
 ALLOWED = {"Apache-2.0", "MIT"}
+# Text every license file of that kind carries.
+LICENSE_MARKERS = {
+    "Apache-2.0": ("Apache License", "Version 2.0"),
+    "MIT": ("Permission is hereby granted, free of charge",),
+}
+# Plain files only: no links (120000) or submodules (160000).
+MODES = {"100644": 0o644, "100755": 0o755}
 # Where each skill lives inside its source repo.
 SOURCES = {
     "webapp-testing": {
@@ -32,11 +48,22 @@ SOURCES = {
 
 
 def tree_hash(folder: Path) -> str:
+    """Hash of the sorted file list and each file's contents. Refuses links."""
     h = hashlib.sha256()
-    for f in sorted(p for p in folder.rglob("*") if p.is_file()):
+    for f in sorted(folder.rglob("*")):
+        if f.is_symlink():
+            raise ValueError(f"{f.relative_to(folder)} is a link")
+        if f.is_dir():
+            continue
+        if not f.is_file():
+            raise ValueError(f"{f.relative_to(folder)} is not a plain file")
         h.update(f.relative_to(folder).as_posix().encode() + b"\0")
         h.update(hashlib.sha256(f.read_bytes()).hexdigest().encode() + b"\n")
     return h.hexdigest()
+
+
+def license_matches(text: str, license: str) -> bool:
+    return license in LICENSE_MARKERS and all(m in text for m in LICENSE_MARKERS[license])
 
 
 def read_lock() -> list[dict]:
@@ -52,6 +79,32 @@ def write_lock(entries: list[dict]) -> None:
     LOCK.write_text("".join(out))
 
 
+def git(repo: Path, *args: str) -> bytes:
+    """Plain object reads only: no pager, hooks, filters or fsmonitor."""
+    return subprocess.run(
+        ["git", "--no-pager", "-c", "core.fsmonitor=false", "-C", str(repo), *args],
+        check=True, capture_output=True,
+    ).stdout
+
+
+def list_commit_files(repo: Path, commit: str, folder: str) -> list[tuple[str, str, str]]:
+    """(path inside the folder, mode, blob id) for every entry under folder at commit."""
+    out = []
+    for rec in git(repo, "ls-tree", "-r", "-z", "--full-tree", commit, "--", folder + "/").split(b"\0"):
+        if not rec:
+            continue
+        meta, path = rec.split(b"\t", 1)
+        mode, kind, oid = meta.decode().split()
+        rel = path.decode()[len(folder) + 1:]
+        parts = PurePosixPath(rel).parts
+        if mode not in MODES or kind != "blob":
+            raise ValueError(f"{rel}: {kind} with mode {mode}; only plain files are vendored")
+        if not parts or rel.startswith("/") or any(p in ("", ".", "..", ".git") for p in parts):
+            raise ValueError(f"{rel!r}: path not allowed")
+        out.append((rel, mode, oid))
+    return out
+
+
 def fetch(name: str, commit: str, repo_dir: Path) -> int:
     if name not in SOURCES:
         print(f"unknown skill {name}; known: {', '.join(SOURCES)}")
@@ -63,37 +116,81 @@ def fetch(name: str, commit: str, repo_dir: Path) -> int:
     if src["license"] not in ALLOWED:
         print(f"license {src['license']} is not allowed")
         return 1
-    folder = repo_dir / src["folder"]
-    if not (folder / src["license_file"]).exists():
-        print(f"{src['license_file']} missing in {folder}")
+    try:
+        resolved = git(repo_dir, "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}").decode().strip()
+    except subprocess.CalledProcessError:
+        resolved = ""
+    if resolved != commit:
+        print(f"commit {commit} is not in {repo_dir}; fetch it there first")
         return 1
+    try:
+        entries = list_commit_files(repo_dir, commit, src["folder"])
+    except ValueError as e:
+        print(f"refused: {e}")
+        return 1
+    if not entries:
+        print(f"{src['folder']} is empty or missing at {commit[:12]}")
+        return 1
+    blobs = {rel: git(repo_dir, "cat-file", "blob", oid) for rel, _, oid in entries}
+    lic = blobs.get(src["license_file"])
+    if lic is None:
+        print(f"{src['license_file']} missing in {src['folder']} at {commit[:12]}")
+        return 1
+    if not license_matches(lic.decode(errors="replace"), src["license"]):
+        print(f"{src['license_file']} is not a {src['license']} license")
+        return 1
+    VENDOR.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(dir=VENDOR, prefix=f".{name}-"))
     dest = VENDOR / name
-    if dest.exists():
-        shutil.rmtree(dest)
-    shutil.copytree(folder, dest, ignore=shutil.ignore_patterns("__pycache__", ".git"))
-    entries = [e for e in read_lock() if e["name"] != name]
-    entries.append({"name": name, "source": src["source"], "commit": commit,
-                    "license": src["license"], "license_file": src["license_file"],
-                    "sha256": tree_hash(dest)})
-    write_lock(entries)
+    try:
+        for rel, mode, _ in entries:
+            f = tmp / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(blobs[rel])
+            os.chmod(f, MODES[mode])
+        if dest.exists():
+            shutil.rmtree(dest)
+        tmp.rename(dest)
+    finally:
+        if tmp.exists():
+            shutil.rmtree(tmp)
+    lock = [e for e in read_lock() if e["name"] != name]
+    lock.append({"name": name, "source": src["source"], "commit": commit,
+                 "license": src["license"], "license_file": src["license_file"],
+                 "sha256": tree_hash(dest)})
+    write_lock(lock)
     print(f"vendored {name} at {commit[:12]}")
     return 0
 
 
+def entry_problem(e: dict) -> str | None:
+    d = VENDOR / e["name"]
+    lic = d / e["license_file"]
+    if not re.fullmatch(r"[0-9a-f]{40}", e["commit"]) or e["license"] not in ALLOWED:
+        return "lock entry needs a full commit and an allowed license"
+    if not d.is_dir() or d.is_symlink():
+        return "folder missing"
+    if not lic.is_file() or lic.is_symlink():
+        return "license file missing"
+    if not license_matches(lic.read_text(errors="replace"), e["license"]):
+        return f"{e['license_file']} is not a {e['license']} license"
+    try:
+        if tree_hash(d) != e["sha256"]:
+            return "files differ from the lock (changed after vendoring)"
+    except ValueError as err:
+        return str(err)
+    return None
+
+
 def check() -> int:
-    bad = 0
-    for e in read_lock():
-        d = VENDOR / e["name"]
-        if not d.is_dir():
-            print(f"{e['name']}: folder missing"); bad += 1
-        elif not (d / e["license_file"]).exists():
-            print(f"{e['name']}: license file missing"); bad += 1
-        elif tree_hash(d) != e["sha256"]:
-            print(f"{e['name']}: files differ from the lock (changed after vendoring)"); bad += 1
-    for d in sorted(p for p in VENDOR.iterdir() if p.is_dir()):
-        if d.name not in {e["name"] for e in read_lock()}:
-            print(f"{d.name}: vendored folder with no lock entry"); bad += 1
-    return 1 if bad else 0
+    lock = read_lock()
+    problems = [f"{e['name']}: {p}" for e in lock if (p := entry_problem(e))]
+    locked = {e["name"] for e in lock}
+    problems += [f"{d.name}: vendored folder with no lock entry"
+                 for d in sorted(VENDOR.iterdir()) if d.is_dir() and d.name not in locked]
+    for p in problems:
+        print(p)
+    return 1 if problems else 0
 
 
 def main() -> int:
