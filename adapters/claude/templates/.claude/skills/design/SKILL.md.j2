@@ -1,0 +1,63 @@
+---
+name: design
+description: "Use for any visible change: a new or changed screen, component, layout, colour, type or motion. It sets the steps from reading the design doc to screenshots."
+---
+
+# Design
+
+Any visible change goes through these seven steps. Navigation is not decided here: the screen map (`frontend/src/app/nav.ts`) fixes it, and you add screens with `make new-screen`.
+
+### 1. Read before designing
+- Read `docs/design.md`: the products the owner likes, the feel, the tokens, do and don't.
+- Look at the current screens first (run the app with `make dev`).
+
+### 2. Research, and use Impeccable
+- Look at how the best products solve the same problem. Take what fits the feel in `docs/design.md`; copy nothing whole.
+- Use Impeccable's guidance: open `.claude/skills/impeccable/SKILL.md`. Its rules are in `.claude/skills/impeccable/reference/`.
+- How to use it here is below, in "Using Impeccable".
+
+### 3. Build from what exists
+- Use the shared components in `frontend/src/shared/ui/` and the tokens in `frontend/src/styles/theme.css`. No one-off styles: a check bans them.
+
+### 4. Every screen handles its states
+- Loading, empty and error.
+- Long text and many items.
+{% if answers.E6 | default(["en"]) != ["en"] %}
+- The second language: check every label fits.
+{% endif %}
+
+### 5. Accessibility, always
+{% if answers.F3 | default("aa") == "aa" %}
+The level is WCAG AA.
+{% else %}
+The level is Basic. The points below still apply.
+{% endif %}
+
+- Never colour alone: pair it with text, an icon or a shape.
+- A keyboard path: every action works with the keyboard, with a visible focus.
+- Reduced motion respected.
+- Contrast that passes{% if answers.F3 | default("aa") == "aa" %} AA{% endif %}.
+- Touch targets of 44 px or more.
+
+### 6. Screenshot and look
+- Take screenshots with the `webapp-testing` skill, using `frontend/e2e/screenshot.ts`. Always both widths: {% if answers.F2 == "desktop" %}1280 px (desktop first), then 390 px (phone){% else %}390 px (phone){% if answers.F2 == "phone" %} first{% endif %}, then 1280 px (desktop){% endif %}.
+- Open every screenshot and look at it. Fix overlaps, cut-off text and missing buttons before you show anyone.
+- Put the before and after screenshots in the PR.
+
+### 7. Write down what you learned
+- Add what you learned about the look to `docs/design.md`, so the next person starts from it: a new do or don't, a token you added and why.
+
+## Using Impeccable
+
+Impeccable is vendored here as its written guidance only: use Impeccable's guidance, skip its launcher, run no scripts.
+
+- The launcher at `.claude/skills/impeccable/scripts/impeccable` is left out on purpose. A missing launcher is not a broken install, and there is nothing to repair.
+- Take the "Launcher unavailable" path from the start: say "Context loading did not run; I'll read the existing project context directly", then read `docs/design.md` and go on.
+- Never install or download the launcher or its engine. Never run or suggest its installer or updater: `npx impeccable install`, `npx impeccable update`, or a plugin install. If every launcher command fails, that is expected; do not reach for them.
+- Take screenshots with the webapp-testing skill, not the launcher's `shot` commands.
+- Where a reference expects its design detector, say that no detector ran, and carry on.
+- Build code-led. Skip the comp-led build, the live mode and report saving (they need the launcher); reports go in chat.
+- Where a reference says to spawn one of its agents, run the matching file in `.claude/skills/impeccable/reference/degraded/` inline.
+- Anything the launcher would have printed is not available. Do not make it up.
+
+When the work is done, hand back to the `task` skill.

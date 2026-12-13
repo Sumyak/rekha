@@ -1,0 +1,48 @@
+{#- docs/design.md: seeded from the interview (F1 Look, F2 Device, F3 Access); the team's own after init. -#}
+# Design
+
+How this product looks and behaves. The `design` skill reads this first and adds to it last.
+
+## Products the owner likes
+
+{{ answers.F1 | md_escape }}
+
+(The owner's words, as given at setup. Add what to take from each one.)
+
+## Feel
+
+*A proposal from Rekha, based on the answers above and the main device. Confirm it or change it.*
+
+{% if answers.F2 == "phone" %}
+Simple and quick on a phone: one thing per screen, large thumb-sized targets, little text.
+{% elif answers.F2 == "desktop" %}
+Calm and dense on a wide screen: tables and forms that use the space, built for the keyboard.
+{% else %}
+Calm and clear on a phone and on a wide screen: the same words and the same order, laid out for each.
+{% endif %}
+
+## Tokens
+
+Every colour, type size, space and corner radius comes from the Tailwind theme in `frontend/src/styles/theme.css`, as `@theme` variables in these groups: `--color-*`, `--font-*`, `--text-*`, `--spacing`, `--radius-*`. Screens are built from the shared components in `frontend/src/shared/ui/`. A check refuses styles outside them.
+
+Add a token there first, then use it. Write the new token's name and purpose here.
+
+## Do and don't
+
+Add an example each time you learn one.
+
+### Do
+- Use the shared components and the tokens.
+- Give every screen a loading, an empty and an error state.
+
+### Don't
+- Use colour as the only signal.
+- Write a one-off style or a raw colour value.
+
+## Access
+
+{% if answers.F3 | default("aa") == "aa" %}
+The level is **WCAG AA**: browser tests check every screen in the screen map against it, and a keyboard-only run covers the first flow.
+{% else %}
+The level is **Basic**: no serious accessibility failures. Never colour alone, a keyboard path, reduced motion, contrast and touch targets of 44 px or more still apply.
+{% endif %}

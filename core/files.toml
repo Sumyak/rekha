@@ -32,3 +32,9 @@ kind = "seeded"
 src = "templates/.github/pull_request_template.md"
 dest = ".github/pull_request_template.md"
 kind = "seeded"
+
+[[file]]
+src = "templates/docs/design.md.j2"
+dest = "docs/design.md"
+kind = "seeded"
+when = "flags.has_ui"

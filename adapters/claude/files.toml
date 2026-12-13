@@ -50,3 +50,10 @@ dest = ".claude/skills/report/SKILL.md"
 kind = "seeded"
 when = "true"
 mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/design/SKILL.md.j2"
+dest = ".claude/skills/design/SKILL.md"
+kind = "seeded"
+when = "flags.has_ui"
+mode = "644"

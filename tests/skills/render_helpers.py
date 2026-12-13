@@ -122,6 +122,7 @@ PACK_PATHS = [
     "frontend/src/app/nav.ts",
     "frontend/src/shared/links.ts",
     "frontend/src/shared/ui/*",
+    "frontend/src/styles/theme.css",
     "frontend/src/features/*/*",
     "frontend/e2e/*",
     ".github/workflows/verify.yml",
