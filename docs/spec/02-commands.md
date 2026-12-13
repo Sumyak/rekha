@@ -2,11 +2,24 @@
 
 ## The rule that shapes everything: guardrails live in the user's repo
 
-Rekha is the tool that **writes and maintains** the setup. The setup itself (rules, hooks, review agents, skills, checks) is committed into the user's repo.
+Rekha is the tool that **writes and maintains** the setup. The setup itself (rules, checks, hooks, review agents, skills) is committed into the user's repo.
 
-- **Why:** project hooks in `.claude/settings.json` reach every teammate and every session, with or without Rekha installed. Uninstalling Rekha removes no guardrail.
-- **Plugin hooks are not used for guardrails.** The docs don't say whether a plugin's hooks are scoped per project, and they wouldn't reach teammates without the plugin.
+- **Why:** files in the repo reach every clone, every teammate and every agent tool, with or without Rekha installed. Uninstalling Rekha removes no guardrail.
+- **Plugin hooks:** a plugin can be enabled at user, project, local or managed scope; a project's `enabledPlugins` entry reaches every clone, but each person must still install the plugin. Guardrails can't depend on that, so they're never plugin hooks.
 - **A plugin's own CLAUDE.md is not loaded into projects,** so every instruction Rekha needs at run time is inside its skills.
+- **Hooks are fast feedback, not a security boundary.** The docs say permission rules "aren't a security boundary", hook filters are "best-effort", and a hook on `gh pr merge` misses `gh api` or a script. The real boundary is server-side: branch protection, required CI, and code owners on the guard files (section 05).
+
+## Interview and render are separate
+
+`init` has two halves:
+
+1. **The interview** (section 03) writes `.rekha/profile.json`.
+2. **The render** turns a profile into a repo: `rekha render --profile .rekha/profile.json`. It's a plain script, the same every time, with no model involved.
+
+Why split them:
+- Plugin evals run "a fresh, isolated non-interactive session", so the interview itself can't be tested automatically, but the render can. Rekha's CI renders 3–4 sample profiles and runs each result's verify command and planted violations (section 11).
+- `upgrade` and `adopt` later re-render from a saved profile.
+- A team can commit a profile and re-create the setup without the interview.
 
 ## What the plugin contains
 
@@ -15,106 +28,93 @@ rekha/
   .claude-plugin/
     plugin.json            name "rekha", version, license MIT
     marketplace.json       so users can `claude plugin marketplace add <owner>/rekha`
+  bin/rekha                the render, check and health scripts (on the Bash PATH while the plugin is enabled)
+  core/                    stack-neutral parts: profile schema, rule capabilities, decisions, manifest (section 06)
+  packs/django-react/      the first stack pack (sections 04, 06)
+  agents/claude/           the Claude Code adapter: hook shims, settings, skills (section 06)
   skills/
     init/SKILL.md          /rekha:init
-    feature/SKILL.md       /rekha:feature
     rule/SKILL.md          /rekha:rule
     health/SKILL.md        /rekha:health
-  templates/django-react/  every file init writes (section 04)
-  scripts/                 the fixed steps: render templates, verify, check rules
-  evals/                   plugin evals (section 10)
+  evals/                   plugin evals and sample profiles (section 11)
   docs/                    this spec, decisions, sources
   AGENTS.md, CLAUDE.md     Rekha follows its own rules
 ```
 
-- **All four commands are user-started only** (`disable-model-invocation: true`). Claude never runs them on its own.
-- **Templates are copied by a script.** Skills reach plugin files through `${CLAUDE_PLUGIN_ROOT}`. That path is filled in inside skill text but not in the Bash environment, so each skill spells it out when it calls a script.
+- **All commands are user-started only** (`disable-model-invocation: true`).
+- **The task flow is not a plugin command.** It is written into the repo as its own `task` skill, so teammates without Rekha have it (section 08). *(Proposed: replaces the earlier `/rekha:feature`.)*
 
 ## What Rekha keeps in the user's repo
 
 | File | What | Why there |
 |---|---|---|
-| `.rekha/profile.json` | Every interview answer, the risk level, the stack pack, the Rekha version | Travels with the repo; teammates and `health` read it. Plugin data folders are per user, not per project. |
-| `.rekha/manifest.json` | Every file Rekha wrote, with a hash | `health` can tell "changed by the team" from "missing"; a future `upgrade` can merge safely. |
-| `docs/decisions.md` | Each answer that is a product decision, in the owner's words | Same habit as every later decision. |
+| `.rekha/profile.json` | Every answer, the strictness level, the stack pack, tool versions, the Rekha version | Travels with the repo; the render input for `upgrade` and `adopt` |
+| `.rekha/manifest.json` | Every file Rekha wrote, marked **owned** or **seeded**, with a hash | **Owned** files (hooks, CI, lint and boundary configs) are regenerated by Rekha, and a team edit needs a decision. **Seeded** files (docs, AGENTS.md prose) are written once and then belong to the team. Without this split, `upgrade` becomes a three-way merge. |
+| `docs/decisions/` | One file per decision, its id from a script | One file each, so parallel agents never conflict (the pilot's single table had reused ids and constant merge conflicts) |
 
 ## `/rekha:init`: set up a new repo
 
 1. **Preflight.**
-   - The folder is empty or a new git repo.
-   - If `.rekha/` already exists, it stops and points to `/rekha:health`.
-   - Checks that git, uv, node and docker are installed, and lists what's missing with the install command.
-2. **Look before asking.**
-   - Reads what's in the folder and any brief the owner points to (a product doc, notes).
-   - Facts are Rekha's job; only decisions go to the owner.
-3. **The interview** (section 03).
-   - Each answer is written to `.rekha/profile.json` at once.
-   - Product decisions also go to `docs/decisions.md`.
-4. **Play back, then confirm.** One short page listing:
-   - the product in two lines;
-   - the risk level;
-   - each "never" rule with the check that will enforce it;
+   - The folder is empty or a new git repo; if `.rekha/` exists, stop and point to `/rekha:health`.
+   - Check git, uv, node and docker, and list what's missing with the install command.
+2. **Look before asking.** Read the folder and any brief the owner points to. Facts are Rekha's job; only decisions go to the owner.
+3. **The interview** (section 03). Each answer goes to `.rekha/profile.json` at once.
+4. **Play back, then confirm.** One short page:
+   - the product;
+   - the stage and the strictness level;
+   - each rule with the check that enforces it;
    - who decides and who merges;
    - the stack;
    - what was defaulted.
 
-   The owner says what's wrong or missing. Nothing is written until they confirm.
-5. **Write the repo.**
-   - `scripts/render` turns `profile.json` plus the templates into files. This is fixed code, the same every time.
-   - The agent writes only the prose: the product doc, the rule wording, the first module's spec page.
-6. **Turn each "never" into a check.** Each rule gets:
-   - the strongest check that fits it (test, lint rule, hook or database trigger);
-   - a planted-violation test that proves the check fails when the rule is broken.
-7. **Verify.**
-   - The verify command must pass.
-   - Every planted violation must be caught.
-   - The agent gets 3 tries, then reports exactly what's failing.
-8. **First commit and report.**
-   - One commit, nothing pushed.
-   - The report covers what was created, how to run it, and what the owner must do by hand: add secrets in the hosting service (Rekha never asks for them), turn on branch protection, run `/rekha:health`.
+   Nothing is written until the owner confirms.
+5. **Render.** `rekha render` writes the owned and seeded files. The agent then writes only the prose: the product doc, the rule wording, the first module's spec page.
+6. **Turn each "never" into a check.** Each rule gets the strongest check that fits it, plus a planted-violation test.
+7. **Verify.** The verify command passes, and every planted violation is caught. The agent gets 3 tries, then reports exactly what's failing.
+8. **Server-side protection.** After the owner confirms, set up on GitHub:
+   - branch protection: PR required, the verify check required, no force-push;
+   - CODEOWNERS on the guard files.
 
-## `/rekha:feature <task>`: one task, start to PR
-
-Runs the fixed task flow (section 07). In short:
-
-1. Read the task, the decisions and the code.
-2. Ask the owner only the open product questions, with recommendations.
-3. Log the decision and add to the spec.
-4. Write tests first and see them fail.
-5. Build.
-6. Verify (a script).
-7. Review agents.
-8. Evidence: test output; screenshots for UI.
-9. Open a PR. A person merges, unless the interview said otherwise.
+   If the plan or the CI can't support this, say so plainly; `health` keeps reporting it.
+9. **First commit and report.** One commit, nothing pushed. The report covers what was created, how to run it, and what the owner must do by hand (secrets in the host; Rekha never asks for them).
 
 ## `/rekha:rule "<never ...>"`: add a rule later
 
-1. Restate the rule and propose its check, with a reason (e.g. "hook: blocks the edit before it happens").
+1. Restate the rule and propose its check, with a reason.
 2. The owner confirms.
-3. Write it to `docs/rules.md`, add the check and its planted-violation test, and log the decision.
-4. **No check, no rule.** If no check fits, the rule goes in as "prose only" with a reason, and `health` lists it every time until it gets one.
+3. Write the rule, its check and its planted-violation test, and log the decision.
+4. **No check, no rule.** If no check fits, it goes in as "prose only" with a reason, and `health` lists it every time.
 
 ## `/rekha:health`: is the setup still true?
 
-It reads only, then offers fixes. It checks:
+It reads only, then offers fixes. The output is a score by area plus a list, worst first, each with the fix. The areas follow Factory's Agent Readiness idea:
 
-- **Hooks:** installed, executable, and unchanged from the manifest (or the change is explained in a decision).
-- **Verify:** the command passes.
-- **Rules:** every rule has a check, and every planted violation is still caught.
+- **Guards:**
+  - hooks installed, executable and unchanged (or the change carries a decision);
+  - every AGENTS.md has its `@AGENTS.md` stub;
+  - branch protection and code owners are on.
+- **Verify:**
+  - the command passes;
+  - how long it takes, flagged when slow;
+  - slow or often-blocking hooks, from the hook log.
+- **Rules:**
+  - every rule has a check;
+  - every planted violation is still caught;
+  - no rule matches zero files;
+  - prose-only rules are listed.
 - **Rulebook:**
-  - AGENTS.md stays under the line limit;
+  - AGENTS.md is under the line limit;
   - every file or command it names exists;
-  - no rule is repeated in two places.
-- **Ratchet:** the debt list only shrank.
-- **API client:** the generated client matches the backend.
-- **Docs:** none older than their `last_verified` date allows.
-- **Prose-only rules:** listed.
-- **Version:** whether Rekha is behind the latest.
-
-Output: a short list, worst first, each with the fix. A weekly scheduled run comes later (section 09).
+  - no rule is repeated.
+- **Freshness:**
+  - the generated API client matches the backend;
+  - no docs are older than their `last_verified` date allows;
+  - tool versions match the profile;
+  - Rekha isn't behind.
+- **Dev environment:** setup works from scratch; each worktree gets its own database and port.
 
 ## Later (not v0)
 
 - `/rekha:adopt`: an existing repo. Audit, score, pin today's violations in the ratchet, then the same interview.
-- `/rekha:upgrade`: bring a repo up to a newer Rekha, using the manifest so the team's own edits are kept.
-- More stack packs.
+- `/rekha:upgrade`: re-render the owned files from a newer Rekha; seeded files stay the team's.
+- More stack packs and agent adapters (section 06).
