@@ -1,0 +1,46 @@
+schema_version = 1
+# The django-react pack's files (section 04's tree). Task by task:
+#   T1 root files and tools, T2 backend base, T3 accounts, T4 modules, scaffolds, layer map and AI.
+# Left to later tasks: T5 frontend, T6 screen map, T7 seed and browser tests, T8 docs.
+
+# ---- T1: root files, verify ladder, setup, worktree variables ---------------------------------
+
+[[file]]
+src = "templates/Makefile.j2"
+dest = "Makefile"
+kind = "owned"
+
+[[file]]
+src = "templates/docker-compose.yml"
+dest = "docker-compose.yml"
+kind = "owned"
+
+[[file]]
+src = "templates/.gitignore"
+dest = ".gitignore"
+kind = "seeded"
+
+[[file]]
+src = "templates/tools/verify.py"
+dest = "tools/verify.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/verify_steps.toml.j2"
+dest = "tools/verify_steps.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/setup.py"
+dest = "tools/setup.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/worktree_env.py"
+dest = "tools/worktree_env.py"
+kind = "owned"
+mode = "755"
+
+# TODO(plan 05, T8): NOTICE.md.j2 is written by plan 05's branch; add its [[file]] entry when it lands.

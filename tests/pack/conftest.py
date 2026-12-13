@@ -1,0 +1,104 @@
+"""Fixtures for the django-react pack's tests: render a fixture profile once per session, and
+helpers for running commands inside a rendered repo (the `sample` tests, which need Docker)."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+import rekha
+from rekha.pack import load_pack
+from rekha.render import render
+from tests.helpers import fixture
+
+PACK_NAME = "django-react"
+PROFILES = ("min-low", "full-high")
+
+
+def pack_versions() -> dict[str, str]:
+    return dict(load_pack(rekha.ROOT, PACK_NAME).versions)
+
+
+def write_profile(path: Path, name: str) -> Path:
+    """The fixture profile as `interview confirm` would write it: the pack's exact pins copied in (SQ2)."""
+    data = json.loads(fixture(f"{name}.json").read_text())
+    data["versions"] = pack_versions()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    return path
+
+
+@pytest.fixture(scope="session")
+def pack():
+    return load_pack(rekha.ROOT, PACK_NAME)
+
+
+@pytest.fixture(scope="session")
+def rendered(tmp_path_factory) -> Callable[[str], Path]:
+    """`rendered("min-low")` -> the folder the fixture profile renders to (rendered once per session)."""
+    cache: dict[str, Path] = {}
+
+    def get(profile_name: str) -> Path:
+        if profile_name not in cache:
+            out = tmp_path_factory.mktemp(profile_name.replace("-", "_")) / "repo"
+            render(write_profile(out / ".rekha" / "profile.json", profile_name), out)
+            cache[profile_name] = out
+        return cache[profile_name]
+
+    return get
+
+
+@pytest.fixture(params=PROFILES)
+def repo(request, rendered) -> Path:
+    """Each test using this runs once for each fixture profile."""
+    return rendered(request.param)
+
+
+def run(
+    cwd: Path, *cmd: str, env: dict[str, str] | None = None, timeout: int = 900
+) -> subprocess.CompletedProcess[str]:
+    import os
+
+    return subprocess.run(
+        cmd, cwd=cwd, env={**os.environ, **(env or {})}, text=True, capture_output=True, timeout=timeout, check=False
+    )
+
+
+def make_targets(repo: Path) -> list[str]:
+    """The Makefile's targets, sorted: every `name:` at the start of a line that isn't a variable."""
+    text = (repo / "Makefile").read_text()
+    names = re.findall(r"^([a-z][a-z0-9-]*):(?!=)", text, re.M)
+    return sorted(set(names))
+
+
+def files_containing(root: Path, needle: str, glob: str = "*.py") -> list[str]:
+    return sorted(p.relative_to(root).as_posix() for p in root.rglob(glob) if needle in p.read_text(errors="replace"))
+
+
+TEMPLATES = Path(rekha.ROOT) / "packs" / PACK_NAME / "templates"
+
+
+def load_tool(rel: str):
+    """Import one of the pack's copied stdlib-only tool scripts straight from the templates folder."""
+    import importlib.util
+    import sys
+
+    path = TEMPLATES / rel
+    name = "pack_tool_" + re.sub(r"\W", "_", rel)
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader, path
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    sys.path.insert(0, str(path.parent))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(path.parent))
+    return module

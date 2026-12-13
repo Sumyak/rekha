@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""The database name and ports for this worktree, from its folder name.
+
+Prints KEY=value lines for the Makefile, which hands them to Docker Compose and Django as plain
+variables (nothing is read from .env files). The same folder name always gives the same values,
+so two worktrees of one repo never share a database or a port. Standard library only.
+
+To change a port, set it in your shell: APP_DB_PORT=5600 make dev (or APP_WEB_PORT).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import re
+import sys
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+
+DB_PORTS = range(5500, 5900)
+WEB_PORTS = range(8100, 8500)
+SLUG_LIMIT = 40
+
+
+@dataclass(frozen=True)
+class Env:
+    db_name: str
+    db_port: int
+    web_port: int
+    compose_project: str
+
+
+def _slug(text: str) -> str:
+    folded = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "_", folded.lower()).strip("_")
+
+
+def _free(ports: range, start: int, taken: set[int], variable: str) -> int:
+    """`start`, or the next port after it (wrapping inside the range) that isn't taken."""
+    for step in range(len(ports)):
+        port = ports.start + (start - ports.start + step) % len(ports)
+        if port not in taken:
+            return port
+    raise RuntimeError(
+        f"Every port from {ports.start} to {ports.stop - 1} is taken. Fix: set {variable} to a free port."
+    )
+
+
+def derive(folder_name: str, taken_ports: set[int] | frozenset[int] = frozenset()) -> Env:
+    """The values for a worktree folder. `taken_ports` are ports to avoid: the result moves to the next free one."""
+    digest = hashlib.sha256(folder_name.encode("utf-8")).hexdigest()
+    number = int(digest[:12], 16)
+    name = _slug(folder_name)[:SLUG_LIMIT].strip("_") or "wt"
+    db_name = f"app_{name}_{digest[:6]}"
+    taken = set(taken_ports)
+    db_port = _free(DB_PORTS, DB_PORTS.start + number % len(DB_PORTS), taken, "APP_DB_PORT")
+    web_port = _free(WEB_PORTS, WEB_PORTS.start + number % len(WEB_PORTS), taken, "APP_WEB_PORT")
+    return Env(db_name=db_name, db_port=db_port, web_port=web_port, compose_project=db_name.replace("_", "-"))
+
+
+def _override(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return default
+    if not raw.isdigit() or not 1024 <= int(raw) <= 65535:
+        raise ValueError(f"{name} is {raw!r}, which isn't a port number. Fix: set it to a number from 1024 to 65535.")
+    return int(raw)
+
+
+def current(folder_name: str | None = None) -> dict[str, str]:
+    """The variables for this worktree (or `folder_name`); APP_DB_PORT and APP_WEB_PORT win if set in the shell."""
+    folder = folder_name if folder_name is not None else Path(__file__).resolve().parents[1].name
+    env = derive(folder)
+    return {
+        "APP_DB_NAME": os.environ.get("APP_DB_NAME") or env.db_name,
+        "APP_DB_PORT": str(_override("APP_DB_PORT", env.db_port)),
+        "APP_WEB_PORT": str(_override("APP_WEB_PORT", env.web_port)),
+        "COMPOSE_PROJECT_NAME": os.environ.get("COMPOSE_PROJECT_NAME") or env.compose_project,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Print this worktree's database name and ports as KEY=value lines.")
+    parser.add_argument("--folder", help="use this folder name instead of the repo's own")
+    args = parser.parse_args(argv)
+    try:
+        values = current(args.folder)
+    except (ValueError, RuntimeError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    for key, value in values.items():
+        print(f"{key}={value}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

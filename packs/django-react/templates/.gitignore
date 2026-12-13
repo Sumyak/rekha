@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.pyright/
+*.egg-info/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+*.tsbuildinfo
+
+# Secrets and local settings: never committed (nothing here is read from .env files)
+.env
+.env.*
+.claude/settings.local.json
+
+# Rekha's local logs
+.rekha/logs/
+
+# Editors and systems
+.DS_Store
+.idea/
+.vscode/

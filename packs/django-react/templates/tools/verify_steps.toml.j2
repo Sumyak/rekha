@@ -1,0 +1,135 @@
+# The verify ladder as data: tools/verify.py runs the steps for a level, in order, and stops at
+# the first failure. Rekha writes this file; to change a step, record a decision.
+#
+#   id       the step's name, printed with its time
+#   group    what `make lint`, `make typecheck`, `make test`, `make e2e` select
+#   run      the command, as an argv list (never a shell string)
+#   levels   fast | verify | full: which runs include the step
+#   paths    globs: in a fast run the step is skipped unless a changed file matches
+#   cwd      the folder to run in (default: the repo root)
+#   per_file in a fast run, append the changed files that match `paths`; otherwise append `targets`
+#   scope    "modules": in a fast run, append the test folders of the changed backend modules
+#   needs    paths that must exist; if one doesn't, the step is skipped, and the run says so
+#   db       the step needs the database running
+#   shard    in a full run, split the test files over parallel shards, each with its own database
+#   ok_codes exit codes that count as a pass (pytest exits 5 when nothing was collected)
+
+[[step]]
+id = "format-py"
+group = "format"
+run = ["uv", "run", "ruff", "format", "--check"]
+levels = ["fast", "verify", "full"]
+paths = ["backend/**/*.py", "tools/**/*.py", "pyproject.toml"]
+per_file = true
+targets = ["backend", "tools"]
+
+[[step]]
+id = "format-ts"
+group = "format"
+run = ["pnpm", "exec", "prettier", "--check"]
+levels = ["fast", "verify", "full"]
+paths = ["frontend/**"]
+cwd = "frontend"
+per_file = true
+targets = ["."]
+needs = ["frontend/package.json"]
+
+[[step]]
+id = "lint-py"
+group = "lint"
+run = ["uv", "run", "ruff", "check"]
+levels = ["fast", "verify", "full"]
+paths = ["backend/**/*.py", "tools/**/*.py", "pyproject.toml"]
+per_file = true
+targets = ["backend", "tools"]
+
+[[step]]
+id = "lint-ts"
+group = "lint"
+run = ["pnpm", "exec", "eslint"]
+levels = ["fast", "verify", "full"]
+paths = ["frontend/**"]
+cwd = "frontend"
+per_file = true
+targets = ["."]
+needs = ["frontend/package.json"]
+
+[[step]]
+id = "types-py"
+group = "types"
+run = ["uv", "run", "pyright"]
+levels = ["fast", "verify", "full"]
+paths = ["backend/**/*.py", "tools/**/*.py", "pyproject.toml"]
+
+[[step]]
+id = "types-ts"
+group = "types"
+run = ["pnpm", "exec", "tsc", "--noEmit"]
+levels = ["fast", "verify", "full"]
+paths = ["frontend/**"]
+cwd = "frontend"
+needs = ["frontend/package.json"]
+
+[[step]]
+id = "migrations"
+group = "migrations"
+run = ["uv", "run", "python", "backend/manage.py", "makemigrations", "--check", "--dry-run"]
+levels = ["verify", "full"]
+paths = ["backend/**"]
+
+[[step]]
+id = "api-drift"
+group = "api-drift"
+run = ["uv", "run", "python", "tools/api.py", "--check"]
+levels = ["verify", "full"]
+paths = ["backend/**", "frontend/src/shared/api/**"]
+needs = ["tools/api.py"]
+
+[[step]]
+id = "decisions"
+group = "decisions"
+run = ["uv", "run", "python", "tools/decision.py", "check"]
+levels = ["verify", "full"]
+paths = ["docs/decisions/**"]
+
+{# Plans 03 and 04 add their steps here (boundaries, rule checks, planted violations, guard tests),
+   each inside its own `when`-gated block of this template. #}
+
+[[step]]
+id = "unit-py"
+group = "unit"
+run = ["uv", "run", "pytest", "-q", "-m", "not slow"]
+levels = ["fast", "verify", "full"]
+paths = ["backend/**", "pyproject.toml"]
+scope = "modules"
+db = true
+shard = true
+ok_codes = [0, 5]
+
+[[step]]
+id = "unit-ts"
+group = "unit"
+run = ["pnpm", "exec", "vitest", "run"]
+levels = ["fast", "verify", "full"]
+paths = ["frontend/**"]
+cwd = "frontend"
+needs = ["frontend/package.json"]
+
+[[step]]
+id = "e2e"
+group = "e2e"
+run = ["pnpm", "exec", "playwright", "test"]
+levels = ["full"]
+paths = ["backend/**", "frontend/**"]
+cwd = "frontend"
+db = true
+needs = ["frontend/playwright.config.ts"]
+
+[[step]]
+id = "slow"
+group = "slow"
+run = ["uv", "run", "pytest", "-q", "-m", "slow"]
+levels = ["full"]
+paths = ["backend/**"]
+db = true
+ok_codes = [0, 5]

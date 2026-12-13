@@ -1,0 +1,125 @@
+# Rendered by Rekha: the one list of commands for people, agents and CI. Run these, never the
+# bare tools. Nothing is read from environment files: the database name and ports come from
+# tools/worktree_env.py (from this folder's name) and are passed on as plain variables.
+
+TOOL := uv run --no-project --python {{ versions.python }} python
+UV := uv run
+WT_ENV := $(shell $(TOOL) tools/worktree_env.py)
+$(foreach line,$(WT_ENV),$(eval export $(line)))
+FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
+
+# `make` with no goal runs the quick check.
+.DEFAULT_GOAL := verify-fast
+
+# A tool a later part of the setup installs. Until then the target says so and exits 1.
+# $(1) = the script, $(2) = its arguments.
+define run_tool
+@if [ -f $(1) ]; then $(TOOL) $(1) $(2); else echo "make: $(1) is not installed yet (it comes with a later part of the setup)." >&2; exit 1; fi
+endef
+comma := ,
+need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
+
+.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens decision add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %}
+
+
+setup:
+	@$(TOOL) tools/setup.py
+
+dev:
+	@$(TOOL) tools/setup.py --db-only
+	@$(UV) python backend/manage.py migrate --noinput
+	@echo "Django on http://127.0.0.1:$(APP_WEB_PORT); the frontend dev server (if there is one) on port $(FRONTEND_PORT)."
+	@trap 'kill 0' INT TERM EXIT; \
+	$(UV) python backend/manage.py runserver 127.0.0.1:$(APP_WEB_PORT) & \
+	if [ -f frontend/package.json ]; then pnpm --dir frontend dev --port $(FRONTEND_PORT) & fi; \
+	wait
+{% if flags.has_jobs %}
+
+worker:
+	@$(TOOL) tools/setup.py --db-only
+	@$(UV) python backend/manage.py procrastinate worker
+{% endif %}
+
+agent:
+	$(call run_tool,tools/guard/wrappers/agent_session.py)
+
+fix:
+	$(UV) ruff format backend tools
+	$(UV) ruff check --fix backend tools
+	@if [ -f frontend/package.json ]; then pnpm --dir frontend exec prettier --write . && pnpm --dir frontend exec eslint --fix .; fi
+
+lint:
+	@$(TOOL) tools/verify.py --only lint
+
+typecheck:
+	@$(TOOL) tools/verify.py --only types
+
+test:
+	@$(TOOL) tools/verify.py --only unit
+
+verify-fast:
+	@$(TOOL) tools/verify.py --fast
+
+verify:
+	@$(TOOL) tools/verify.py
+
+e2e:
+	@$(TOOL) tools/verify.py --only e2e
+
+verify-full:
+	@$(TOOL) tools/verify.py --full
+
+api:
+	$(call run_tool,tools/api.py)
+
+health:
+	$(call run_tool,tools/health/run.py,$(if $(ONLY),--only $(ONLY)) $(if $(MIN_LEVEL),--min-level $(MIN_LEVEL)))
+
+screens:
+	$(call need,NAME,make screens NAME=order)
+	$(call run_tool,tools/screens.py,"$(NAME)")
+
+decision:
+	$(call need,NAME,make decision NAME=short-name-of-the-decision)
+	@$(TOOL) tools/decision.py new "$(NAME)" $(if $(TITLE),--title "$(TITLE)")
+
+add-dep:
+	$(call need,ECO,make add-dep ECO=pypi NAME=package)
+	$(call need,NAME,make add-dep ECO=pypi NAME=package)
+	$(call run_tool,tools/guard/wrappers/add_dep.py,$(ECO) "$(NAME)" $(if $(DECISION),--decision $(DECISION)))
+
+new-module:
+	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts])
+	@$(TOOL) tools/scaffold/new_module.py "$(NAME)" $(if $(ABOVE),--above "$(ABOVE)")
+
+new-feature:
+	$(call need,MODULE,make new-feature MODULE=orders NAME=place_order)
+	$(call need,NAME,make new-feature MODULE=orders NAME=place_order)
+	@$(TOOL) tools/scaffold/new_feature.py "$(MODULE)" "$(NAME)"
+
+new-screen:
+	$(call need,NAME,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order])
+	$(call need,ROLES,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order])
+	$(call run_tool,tools/scaffold/new_screen.py,"$(NAME)" --roles "$(ROLES)" $(if $(ENTITY),--entity "$(ENTITY)"))
+
+new-adapter:
+	$(call need,MODULE,make new-adapter MODULE=orders NAME=payment_provider)
+	$(call need,NAME,make new-adapter MODULE=orders NAME=payment_provider)
+	@$(TOOL) tools/scaffold/new_adapter.py "$(MODULE)" "$(NAME)"
+
+new-migration:
+	$(call need,MODULE,make new-migration MODULE=orders)
+	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"
+{% if flags.has_jobs %}
+
+new-job:
+	$(call need,MODULE,make new-job MODULE=orders NAME=send_reminders)
+	$(call need,NAME,make new-job MODULE=orders NAME=send_reminders)
+	@$(TOOL) tools/scaffold/new_job.py "$(MODULE)" "$(NAME)"
+{% endif %}
+{% if flags.has_ai %}
+
+new-ai-job:
+	$(call need,NAME,make new-ai-job NAME=summarise_order)
+	@$(TOOL) tools/scaffold/new_ai_job.py "$(NAME)"
+{% endif %}

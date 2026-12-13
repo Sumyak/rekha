@@ -1,0 +1,22 @@
+# Postgres only. The database name and ports come from tools/worktree_env.py (the Makefile passes
+# them as plain variables), so every worktree has its own. Local use only: it listens on
+# 127.0.0.1 and has no password.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_DB: ${APP_DB_NAME:?run this through make, which sets the database name}
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:${APP_DB_PORT:?run this through make, which sets the database port}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:

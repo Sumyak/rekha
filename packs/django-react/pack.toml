@@ -1,0 +1,149 @@
+schema_version = 1
+name = "django-react"
+detect = ["backend/manage.py", "frontend/package.json"]
+requires = ["uv", "node", "pnpm", "docker", "gh"]
+flags = { has_ui = true, has_db = true, has_api_contract = true }
+
+# Each make target -> the stack's own command. `make` runs these through the Makefile; the
+# Makefile is the one place a person, an agent and CI start from (section 04).
+[commands]
+setup = "tools/setup.py"
+dev = "docker compose up -d --wait db, then manage.py runserver and pnpm dev"
+worker = "manage.py procrastinate worker"
+agent = "tools/guard/wrappers/agent_session.py"
+fix = "ruff format and ruff check --fix, prettier --write and eslint --fix"
+lint = "tools/verify.py --only lint"
+typecheck = "tools/verify.py --only types"
+test = "tools/verify.py --only unit"
+verify-fast = "tools/verify.py --fast"
+verify = "tools/verify.py"
+e2e = "tools/verify.py --only e2e"
+verify-full = "tools/verify.py --full"
+api = "tools/api.py"
+health = "tools/health/run.py"
+screens = "tools/screens.py"
+decision = "tools/decision.py new"
+add-dep = "tools/guard/wrappers/add_dep.py"
+new-module = "tools/scaffold/new_module.py"
+new-feature = "tools/scaffold/new_feature.py"
+new-screen = "tools/scaffold/new_screen.py"
+new-adapter = "tools/scaffold/new_adapter.py"
+new-migration = "tools/scaffold/new_migration.py"
+new-job = "tools/scaffold/new_job.py"
+new-ai-job = "tools/scaffold/new_ai_job.py"
+
+# Exact pins (SQ2). `interview confirm` copies this table into the profile and the render reads
+# only the profile. Checked against PyPI and npm on 2026-12-14; update per Rekha release.
+[versions]
+python = "3.13"
+node = "24"
+postgres = "17"
+django = "5.2.20"
+django_ninja = "1.8.0"
+django_allauth = "65.23.1"
+psycopg = "3.3.10"
+procrastinate = "3.12.0"
+gunicorn = "27.0.1"
+whitenoise = "6.12.0"
+pytest = "9.2.0"
+pytest_django = "4.14.0"
+time_machine = "3.6.0"
+ruff = "0.17.7"
+pyright = "1.1.414"
+django_stubs = "6.1.3"
+pnpm = "12.29.0"
+typescript = "6.0.3"
+react = "19.3.1"
+react_dom = "19.3.1"
+vite = "8.4.2"
+vitejs_plugin_react = "6.3.1"
+tanstack_react_router = "1.171.0"
+tanstack_router_plugin = "1.170.1"
+tanstack_react_query = "5.108.7"
+tailwindcss = "4.3.5"
+tailwindcss_vite = "4.3.5"
+hey_api_openapi_ts = "0.99.0"
+eslint = "10.17.0"
+eslint_js = "10.0.1"
+typescript_eslint = "8.75.0"
+eslint_plugin_boundaries = "7.4.5"
+prettier = "3.10.2"
+msw = "3.0.10"
+vitest = "5.1.2"
+jsdom = "31.3.0"
+testing_library_react = "16.3.3"
+testing_library_jest_dom = "8.0.0"
+testing_library_user_event = "14.6.15"
+playwright_test = "1.66.0"
+axe_core_playwright = "4.14.1"
+types_react = "19.3.3"
+types_react_dom = "19.3.0"
+types_node = "26.6.12"
+globals = "17.15.0"
+class_variance_authority = "0.7.1"
+clsx = "2.1.1"
+tailwind_merge = "3.7.3"
+lucide_react = "1.91.0"
+
+# One table per core capability. They are empty on purpose: plan 03 fills in each one's check
+# text, template and planted violation. The render refuses a rule whose capability has no table.
+
+[capabilities.boundary]
+
+[capabilities.banned-api]
+
+[capabilities.generated-path]
+
+[capabilities.immutable-path]
+
+[capabilities.immutable-record]
+
+[capabilities.scoped-data]
+
+[capabilities.secret-scan]
+
+[capabilities.deny-read]
+
+[capabilities.git-guard]
+
+[capabilities.merge-guard]
+
+[capabilities.test-integrity]
+
+[capabilities.stop-check]
+
+[capabilities.guard-owners]
+
+[capabilities.pii-guard]
+
+[capabilities.ai-gate]
+
+[capabilities.ask-gate]
+
+[capabilities.log-shape]
+
+[capabilities.nav-map]
+
+[capabilities.dep-gate]
+
+[capabilities.dep-cooldown]
+
+[capabilities.dep-lock]
+
+[capabilities.dep-audit]
+
+[capabilities.sast]
+
+[capabilities.role-split]
+
+[capabilities.pr-shape]
+
+[capabilities.doc-fresh]
+
+[capabilities.rule-test]
+
+[capabilities.design-tokens]
+
+[capabilities.ui-states]
+
+[capabilities.a11y]
