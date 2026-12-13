@@ -11,7 +11,7 @@ dest = "Makefile"
 kind = "owned"
 
 [[file]]
-src = "templates/docker-compose.yml"
+src = "templates/docker-compose.yml.j2"
 dest = "docker-compose.yml"
 kind = "owned"
 

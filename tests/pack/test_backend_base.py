@@ -101,3 +101,49 @@ def test_backend_tests_pass(rendered, name):
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     finally:
         compose_down(repo)
+
+
+@pytest.mark.parametrize(("method", "raw"), [("str", ""), ("str", "  "), ("list", ""), ("list", " , ")])
+def test_env_py_counts_a_required_but_empty_value_as_missing(monkeypatch, method, raw):
+    from tests.pack.conftest import load_tool
+
+    env_py = load_tool("backend/config/env.py")
+    monkeypatch.setenv("APP_TEST_EMPTY", raw)
+    with pytest.raises(env_py.MissingSetting, match="APP_TEST_EMPTY.*Fix:"):
+        getattr(env_py.env, method)("APP_TEST_EMPTY")
+
+
+def test_local_settings_refuse_to_run_as_production(repo):
+    local = (repo / "backend/config/settings/local.py").read_text()
+    assert 'if ENVIRONMENT == "production":' in local and "config.settings.production" in local
+    assert (repo / "backend/config/tests/test_settings.py").is_file()  # the behaviour, tested in the repo
+
+
+def test_event_tests_give_other_modules_handlers_back():
+    """core's own event tests must not wipe the handlers product modules registered at import."""
+    from tests.pack.conftest import load_tool
+
+    events = load_tool("backend/modules/core/events.py")
+    seen: list[str] = []
+    events.subscribe("order.placed")(lambda: seen.append("product module"))
+    with events.isolated():
+        events.notify("order.placed")
+    events.notify("order.placed")
+    assert seen == ["product module"]
+    assert not hasattr(events, "reset")  # nothing that forgets every handler for good
+
+
+def test_compose_runs_the_postgres_the_profile_pins(tmp_path):
+    import json
+
+    from rekha.render import render
+    from tests.helpers import load
+    from tests.pack.conftest import pack_versions
+
+    data = load("min-low.json") | {"versions": pack_versions() | {"postgres": "17.7"}}
+    (tmp_path / ".rekha").mkdir()
+    (tmp_path / ".rekha/profile.json").write_text(json.dumps(data))
+    render(tmp_path / ".rekha/profile.json", tmp_path)
+    compose = (tmp_path / "docker-compose.yml").read_text()
+    assert "image: postgres:17.7\n" in compose
+    assert "${APP_DB_NAME:?" in compose and "127.0.0.1:${APP_DB_PORT:?" in compose  # still Compose's own variables

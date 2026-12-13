@@ -6,7 +6,8 @@ registered with `@subscribe("order.placed")` when their module is loaded.
 """
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 _handlers: dict[str, list[Callable[..., None]]] = defaultdict(list)
@@ -25,6 +26,13 @@ def notify(event: str, **payload: Any) -> None:
         handler(**payload)
 
 
-def reset() -> None:
-    """Forget every handler (for tests)."""
+@contextmanager
+def isolated() -> Iterator[None]:
+    """No handlers inside the block; the ones registered before it come back after it (for tests)."""
+    saved = {event: list(handlers) for event, handlers in _handlers.items()}
     _handlers.clear()
+    try:
+        yield
+    finally:
+        _handlers.clear()
+        _handlers.update(saved)

@@ -73,3 +73,10 @@ def test_there_is_no_public_sign_up():
     body = json.dumps({"email": "new@example.test", "password": PASSWORD})
     response = client.post("/_allauth/browser/v1/auth/signup", body, content_type="application/json", headers=headers)
     assert response.status_code == 403
+
+
+def test_only_the_browser_client_is_served():
+    # allauth's "app" client hands out session tokens in the response body; the browser client
+    # never does. Only the browser one is on, so no token can end up in the page.
+    assert Client().get("/_allauth/browser/v1/config").status_code == 200
+    assert Client().get("/_allauth/app/v1/config").status_code == 404

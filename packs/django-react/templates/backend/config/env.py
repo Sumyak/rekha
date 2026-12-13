@@ -21,6 +21,15 @@ class _Required:
 
 
 REQUIRED = _Required()
+
+
+def _missing(name: str, why: str = "isn't set") -> MissingSetting:
+    return MissingSetting(
+        f"The environment variable {name} {why}. Fix: set it in the host's settings (or in your shell);"
+        " for the database name and ports, run through `make`, which sets them."
+    )
+
+
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off", ""}
 
@@ -31,14 +40,13 @@ class Env:
     def _raw(self, name: builtins.str, default: object) -> builtins.str | None:
         value = os.environ.get(name)
         if value is None and isinstance(default, _Required):
-            raise MissingSetting(
-                f"The environment variable {name} isn't set. Fix: set it in the host's settings (or in your shell);"
-                " for the database name and ports, run through `make`, which sets them."
-            )
+            raise _missing(name)
         return value
 
     def str(self, name: builtins.str, default: builtins.str | _Required = REQUIRED) -> builtins.str:
         value = self._raw(name, default)
+        if value is not None and not value.strip() and isinstance(default, _Required):
+            raise _missing(name, "is set but empty")  # a blank secret is no value at all
         if value is not None:
             return value
         assert isinstance(default, builtins.str)
@@ -73,7 +81,10 @@ class Env:
         if value is None:
             assert not isinstance(default, _Required)
             return [*default]
-        return [part.strip() for part in value.split(",") if part.strip()]
+        parts = [part.strip() for part in value.split(",") if part.strip()]
+        if not parts and isinstance(default, _Required):
+            raise _missing(name, "has no values")
+        return parts
 
 
 env = Env()

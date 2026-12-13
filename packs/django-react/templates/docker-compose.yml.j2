@@ -3,7 +3,7 @@
 # 127.0.0.1 and has no password.
 services:
   db:
-    image: postgres:17
+    image: postgres:{{ versions.postgres }}
     environment:
       POSTGRES_USER: app
       POSTGRES_DB: ${APP_DB_NAME:?run this through make, which sets the database name}

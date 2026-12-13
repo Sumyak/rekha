@@ -6,9 +6,20 @@ from modules.core.api import notify, subscribe
 
 @pytest.fixture(autouse=True)
 def clean_events():
-    events.reset()
-    yield
-    events.reset()
+    # Handlers other modules registered when they were imported come back afterwards, so the
+    # tests that run after these still see them.
+    with events.isolated():
+        yield
+
+
+def test_isolated_hides_the_handlers_registered_before_it_and_gives_them_back():
+    seen = []
+    subscribe("kept")(lambda: seen.append("outer"))
+    with events.isolated():
+        notify("kept")  # the outer handler is hidden here
+        subscribe("kept")(lambda: seen.append("inner"))
+    notify("kept")  # the outer one is back; the inner one is gone
+    assert seen == ["outer"]
 
 
 def test_notify_calls_every_subscriber_in_order_with_the_payload():

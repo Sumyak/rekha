@@ -41,3 +41,16 @@ def test_int_and_list(env, monkeypatch):
     monkeypatch.setenv("APP_TEST_NUMBER", "forty")
     with pytest.raises(MissingSetting, match="APP_TEST_NUMBER"):
         env.int("APP_TEST_NUMBER")
+
+
+@pytest.mark.parametrize(("method", "raw"), [("str", ""), ("str", "  "), ("list", ""), ("list", "  "), ("list", " , ")])
+def test_a_required_setting_that_is_set_but_empty_counts_as_missing(env, monkeypatch, method, raw):
+    monkeypatch.setenv("APP_TEST_EMPTY", raw)
+    with pytest.raises(MissingSetting, match="APP_TEST_EMPTY.*Fix:"):
+        getattr(env, method)("APP_TEST_EMPTY")
+
+
+def test_an_empty_value_still_wins_over_a_default(env, monkeypatch):
+    monkeypatch.setenv("APP_TEST_EMPTY", "")
+    assert env.str("APP_TEST_EMPTY", "fallback") == ""
+    assert env.list("APP_TEST_EMPTY", ["x"]) == []

@@ -51,6 +51,7 @@ def test_signin_uses_allauth_headless_with_a_session_cookie_and_no_tokens(repo):
     assert 'AUTH_USER_MODEL = "accounts.User"' in base
     assert 'ACCOUNT_LOGIN_METHODS = {"email"}' in base  # email and password only (E2's default)
     assert "ACCOUNT_SIGNUP_ENABLED = False" in base
+    assert 'HEADLESS_CLIENTS = ("browser",)' in base  # allauth's token ("app") client stays off
     assert "TOKEN" not in base and "JWT" not in base
     urls = (repo / "backend/config/urls.py").read_text()
     assert '"_allauth/"' in urls and "allauth.headless.urls" in urls
