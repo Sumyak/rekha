@@ -38,7 +38,7 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 | Python tooling | uv, ruff, pyright, pytest + pytest-django, time-machine | One fast tool per job; the clock can be moved in tests. The type checker is a pack slot (ty reached 1.0 with Django support; pyright stays for v0) |
 | API | Django Ninja | Type hints become the OpenAPI schema |
 | Database | PostgreSQL 17 in Docker, tests on the same | Triggers work in tests; **each worktree gets its own database name and port** |
-| Background jobs *(if E4)* | Procrastinate (jobs in Postgres) | No Redis. *Open: write jobs against Django 6's `django.tasks` API if a Postgres backend is ready; check at build time* |
+| Background jobs *(if E4)* | Procrastinate (jobs in Postgres) | No Redis; proven in the first user's pilot. Jobs are declared through one `core` helper, so moving to Django 6's `django.tasks` later changes one file (R017) |
 | Sign-in | django-allauth, headless browser mode (session cookie + CSRF); Google etc. per E2 | React only shows buttons; no tokens in the browser; one domain, no CORS |
 | Frontend | React + TypeScript + Vite, TanStack Router and Query, Tailwind, shadcn/ui | Typed links: a broken link is a compile error |
 | API client | `@hey-api/openapi-ts` with TanStack Query hooks, **exact version pinned** (still 0.x, frequent breaking changes) | A backend change breaks the frontend build, not production |

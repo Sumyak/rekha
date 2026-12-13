@@ -35,7 +35,7 @@
 | E4 | Jobs | Any work that runs later or on a schedule? | Yes · No | A job queue and a worker |
 | G1 | Depth | Do you want the detailed questions too (about 15 more, ~8 minutes)? | No, use the recommendations · Yes | Detailed block below |
 
-Then a playback of the core. The derived parts (ask-first list, unattended agents, production access) are shown here for correction.
+Then a playback of the core. The derived parts (ask-first list, unattended agents, production access, security, QA agent) are shown here for correction.
 
 ## Strictness levels (B1)
 
@@ -54,6 +54,8 @@ Each level includes the one above it.
 | Ask-first list | Deleting anything | + changes to existing data (migrations), new dependencies | + anything users receive (wording included), sign-in and permissions, payments, production settings |
 | Unattended agents | Allowed in a sandbox | Allowed in a container or VM only | Only with the role split in section 07 |
 | Production access for agents | Read-only, counts and ids | Read-only, counts and ids | None |
+| Dependency and code security | Warn on new packages, 1-day cooldown, weekly CVE audit | Block unknown packages, 3-day cooldown, audit every PR, Semgrep | A person approves new packages, 7-day cooldown, hashes, nightly audit, security review on critical modules (section 05) |
+| QA agent | Off | Opt-in, cost-capped | On, cost-capped |
 
 ## Detailed questions (only if G1 = Yes; otherwise defaulted)
 

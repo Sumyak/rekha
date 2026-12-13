@@ -62,7 +62,33 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 | R-LINKS *(if UI)* | Links only through `links.ts` and typed routes; no raw paths | `banned-api` | TanStack Router's typed links (compile error); ESLint bans raw path strings and `href="/..."` | 4, 6 |
 | R-ROLES *(if UI)* | Each role sees exactly its menus and tabs, and the server agrees | `nav-map` | A committed menu snapshot per role (Playwright aria snapshot); Playwright clicks every menu item as each role (no 404, no error screen); each API tested as each role | 6 |
 | R-PURE (M, critical modules) | Critical rules live only in `logic.py`, which is pure | `banned-api` | Import bans in `logic.py` (ORM, network, clock, env); a test that every rule in `docs/rules.md` for the module has a table test | 4, 6 |
+| R-DEPS (L) | Agents add only real, established packages | `dep-gate` | A `PreToolUse` hook on `uv add`, `pip install`, `pnpm add`, `npm install` and edits to dependency files: the name must exist on the registry, have some age and downloads, and no OSV advisory. Low warns; Medium and High block. High also puts new packages on the ask-first list | 1, 6 |
+| R-COOLDOWN (L) | New releases wait before install | `dep-cooldown` | uv `exclude-newer` (relative), pnpm `minimumReleaseAge`, Renovate/Dependabot cooldown; 1 / 3 / 7 days by level. An urgent fix gets a per-package exception, recorded as a decision with an expiry | 4, 6 |
+| R-LOCK (L) | Installs are locked and run no package scripts | `dep-lock` | `uv sync --locked`, `pnpm install --frozen-lockfile`; dependency install scripts allowed only by name; High adds hashes | 4, 6 |
+| R-CVE (L) | Known vulnerabilities are triaged, not ignored and not blindly bumped | `dep-audit` | pip-audit and OSV-Scanner (weekly at Low, every PR at Medium, PR + nightly at High). Each finding is fixed, or gets a recorded exception with a reason (e.g. "the vulnerable function is never called") and an expiry. Agents never bump a major version to silence an alert | 6, 7 |
+| R-SAST (M) | Common AI-written flaws are caught | `sast` | ruff's security rules (L), Semgrep with the pack's rule set (M); at High a security review on every change to a critical module (Claude Security or a review agent) | 4, 6, 9 |
 | R-NEVER-n | Each "never" from the interview | per rule | The strongest check that fits: hook, lint, test or trigger | per rule |
+
+## Security of the code and its dependencies
+
+**Why this is here.** Known CVEs are the solved part: free scanners already check them against live databases. The bigger risks now are the ones agents add:
+
+- **Poisoned releases with no CVE yet:** the Shai-Hulud worms (2025–2026) published hundreds of malicious npm and PyPI versions that stole keys at install time.
+- **Invented package names:** agents name packages that don't exist, and attackers register them ("slopsquatting").
+- **Insecure code:** about 45% of AI-written code in Veracode's 2025 test had a security flaw, and the rate didn't improve with newer models.
+- **Alert noise:** most reported CVEs sit in code the app never calls, so "fix every alert" breaks things without making them safer.
+
+**So Rekha is not a scanner.** It wires the free tools into the timeline above (R-DEPS, R-COOLDOWN, R-LOCK, R-CVE, R-SAST) and sets their strength from B1:
+
+| | Low | Medium | High |
+|---|---|---|---|
+| New package (R-DEPS) | Warn | Block unknown or brand-new | Block; a person approves every new package |
+| Cooldown | 1 day | 3 days | 7 days |
+| Lockfile | Locked | Locked | Locked with hashes |
+| CVE audit | Weekly | Every PR | Every PR + nightly |
+| Code checks | ruff security rules | + Semgrep | + security review on critical modules |
+
+The agent side (secrets, keys, untrusted text) is in R-SECRETS and section 07. Rekha never claims "no security gaps": it closes the common ones and shows what's left in `health`.
 
 ## Every check must prove itself
 
@@ -99,5 +125,5 @@ A new repo has nothing to pin. When `adopt` is built, it follows Notion's later 
 ## What a check can't do, and who covers it
 
 - **Is the behaviour right for the product?** The spec reviewer checks it against `docs/spec`, and the owner.
-- **Does it actually work for a user?** The QA agent drives the app from the acceptance criteria alone. It's calibrated and cost-capped; see the open question on R012.
+- **Does it actually work for a user?** The QA agent drives the app from the acceptance criteria alone. It's on by default at High and opt-in at Medium, with a cost cap (R016).
 - **Is a test change honest?** The reviewer reads the PR's Tests section.
