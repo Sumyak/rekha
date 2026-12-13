@@ -1,0 +1,346 @@
+import json
+
+import pytest
+
+from rekha.profile import Never, Problem, Profile, ProfileError, load_profile, validate_profile
+from tests.helpers import fixture, load, with_answer, with_layers, with_nevers, with_role, write_json
+
+# Section 13's example, word for word except the neutral names (R010), plus modules and created.
+SECTION_13_EXAMPLE = {
+    "schema_version": 1,
+    "rekha_version": "0.1.0",
+    "pack": "django-react",
+    "adapters": ["claude"],
+    "answers": {
+        "A1": "An ordering tool for small shops: owners take orders, staff pack them.",
+        "A2": ["owner", "staff", "customer"],
+        "A3": "Customer places an order → staff see it → staff mark it packed",
+        "S1": "pilot",
+        "B1": "high",
+        "B2": ["personal"],
+        "B4": True,
+        "C2": "person",
+        "E3": True,
+        "E4": True,
+        "H1": ["orders", "payments"],
+        "F1": "A dense work tool for density; a calm dashboard for tables",
+        "F2": "both",
+    },
+    "sources": {"A1": "owner", "E7": "default", "E8": "default"},
+    "strictness": "high",
+    "nevers": [
+        {
+            "id": "R-NEVER-1",
+            "text": "Never call the payment provider outside payments",
+            "capability": "banned-api",
+            "params": {"pattern": "payment_provider", "allowed": ["backend/modules/payments/**"]},
+        }
+    ],
+    "versions": {"python": "3.13", "django": "5.2", "node": "24", "typescript": "6"},
+    "limits": {"question_budget": 3, "owner_wait_days": 7, "ci_rounds": 2},
+    "modules": {
+        "layers": [["reports"], ["orders", "payments"]],
+        "first": "orders",
+        "first_feature": "place_order",
+    },
+    "created": "2026-12-14",
+}
+
+
+def paths(problems: list[Problem]) -> list[str]:
+    return [p.path for p in problems]
+
+
+def test_section_13_example_is_valid():
+    assert validate_profile(SECTION_13_EXAMPLE) == []
+    assert validate_profile(load("full-high.json")) == []
+
+
+def test_min_low_is_valid():
+    assert validate_profile(load("min-low.json")) == []
+
+
+def test_strictness_must_equal_b1():
+    problems = validate_profile(load("full-high.json") | {"strictness": "low"})
+    assert any(p.path == "strictness" for p in problems)
+
+
+def test_unknown_schema_version():
+    [p] = validate_profile(load("min-low.json") | {"schema_version": 2})
+    assert "newer Rekha" in p.message
+    assert p.path == "schema_version"
+
+
+def test_missing_schema_version_stops_too():
+    data = load("min-low.json")
+    del data["schema_version"]
+    [p] = validate_profile(data)
+    assert "newer Rekha" in p.message
+
+
+@pytest.mark.parametrize("name", ["Shop owner", "class", "données", "1st"])
+def test_role_and_module_names(name):  # A2, H1 and modules.layers: ^[a-z][a-z0-9_]*$, not a Python keyword
+    assert validate_profile(with_role(name))[0].fix.startswith("Use a short name like")
+    module_problems = validate_profile(with_layers([[name], ["orders"]]))
+    assert module_problems and module_problems[0].path == "modules.layers[0][0]"
+    assert module_problems[0].fix.startswith("Use a short name like")
+
+
+def test_name_fix_suggests_a_valid_slug():
+    [p] = validate_profile(with_role("Shop owner"))
+    assert "`shop_owner`" in p.fix
+    [p] = validate_profile(with_role("données"))
+    assert "`donnees`" in p.fix
+
+
+def test_critical_names_are_checked():
+    data = load("full-high.json")
+    data["answers"]["H1"] = ["Orders"]
+    assert "answers.H1[0]" in paths(validate_profile(data))
+
+
+def test_reserved_module_names():  # core, accounts, ai belong to the pack
+    assert validate_profile(with_layers([["core"], ["core"]]))
+    for name in ("core", "accounts", "ai"):
+        [p] = validate_profile(with_layers([["orders"], [name]]))
+        assert p.path == "modules.layers[1][0]" and "pack" in p.message
+
+
+def test_a_module_appears_once():
+    problems = validate_profile(with_layers([["orders"], ["orders"]]))
+    assert paths(problems) == ["modules.layers[1][0]"]
+
+
+def test_never_ids_and_capabilities():
+    base = load("full-high.json")["nevers"]
+    gap = [dict(base[0]), dict(base[1], id="R-NEVER-3")]
+    assert paths(validate_profile(with_nevers(gap))) == ["nevers[1].id"]
+    repeat = [dict(base[0]), dict(base[1], id="R-NEVER-1")]
+    assert paths(validate_profile(with_nevers(repeat))) == ["nevers[1].id"]
+    unknown = [dict(base[0], capability="magic")]
+    assert paths(validate_profile(with_nevers(unknown))) == ["nevers[0].capability"]
+    no_reason = [{"id": "R-NEVER-1", "text": "Never be rude", "capability": "prose-only"}]
+    assert paths(validate_profile(with_nevers(no_reason))) == ["nevers[0].reason"]
+    empty_reason = [dict(no_reason[0], reason="")]
+    assert paths(validate_profile(with_nevers(empty_reason))) == ["nevers[0].reason"]
+    with_reason = [dict(no_reason[0], reason="Tone can't be checked by a script")]
+    assert validate_profile(with_nevers(with_reason)) == []
+
+
+def test_never_params_follow_the_capability():
+    never = {"id": "R-NEVER-1", "text": "Never call the payment provider outside payments"}
+    missing = [never | {"capability": "banned-api", "params": {"allowed": []}}]
+    assert paths(validate_profile(with_nevers(missing))) == ["nevers[0].params.pattern"]
+    extra = [never | {"capability": "immutable-path", "params": {"glob": "x/**", "colour": "red"}}]
+    assert paths(validate_profile(with_nevers(extra))) == ["nevers[0].params.colour"]
+    table = [never | {"capability": "immutable-record", "params": {"table": "receipts"}}]
+    assert paths(validate_profile(with_nevers(table))) == ["nevers[0].params.table"]
+    ask = [never | {"capability": "ask-gate", "params": {}}]
+    assert paths(validate_profile(with_nevers(ask))) == ["nevers[0].params"]
+    boundary = [never | {"capability": "boundary", "params": {"from": "reports", "to": "billing"}}]
+    assert paths(validate_profile(with_nevers(boundary))) == ["nevers[0].params.to"]
+    prose_params = [never | {"capability": "prose-only", "reason": "why", "params": {"glob": "x"}}]
+    assert paths(validate_profile(with_nevers(prose_params))) == ["nevers[0].params"]
+
+
+def test_every_never_menu_capability_is_accepted():
+    nevers = [
+        {"capability": "banned-api", "params": {"pattern": "x", "allowed": []}},
+        {"capability": "boundary", "params": {"from": "reports", "to": "orders"}},
+        {"capability": "immutable-record", "params": {"table": "orders.Order"}},
+        {"capability": "immutable-path", "params": {"glob": "data/**"}},
+        {"capability": "generated-path", "params": {"glob": "gen/**"}},
+        {"capability": "scoped-data", "params": {"models": ["orders.Order"]}},
+        {"capability": "pii-guard", "params": {"patterns": ["phone"], "places": ["logs"]}},
+        {"capability": "ask-gate", "params": {"paths": ["config/prices.toml"]}},
+        {"capability": "rule-test", "params": {"module": "orders"}},
+        {"capability": "prose-only", "reason": "no check fits"},
+    ]
+    data = with_nevers([n | {"id": f"R-NEVER-{i}", "text": f"Never {i}"} for i, n in enumerate(nevers, 1)])
+    assert validate_profile(data) == []
+
+
+def test_critical_modules_are_in_the_layer_map():
+    data = load("full-high.json")
+    data["answers"]["H1"] = ["orders", "billing"]
+    [p] = validate_profile(data)
+    assert p.path == "answers.H1[1]" and "modules.layers" in p.fix
+
+
+def test_first_module_is_in_the_layer_map():
+    data = load("full-high.json")
+    data["modules"]["first"] = "billing"
+    assert paths(validate_profile(data)) == ["modules.first"]
+
+
+def test_record_names_point_at_known_modules():
+    assert paths(validate_profile(with_answer("B5", ["billing.Invoice"]))) == ["answers.B5[0]"]
+    assert paths(validate_profile(with_answer("B5", ["receipts"]))) == ["answers.B5[0]"]
+
+
+def test_detailed_answer_not_built_in_v0():  # SQ6: e.g. E2 = ["google"] or E6 = more
+    [p] = validate_profile(with_answer("E6", ["en", "hi"]))
+    assert "not supported in v0" in p.message
+    [p] = validate_profile(with_answer("E2", ["google"]))
+    assert "not supported in v0" in p.message and p.path == "answers.E2"
+
+
+def test_detailed_answers_v0_may_set():  # SQ6: B5, E7 and F3
+    data = load("full-high.json")
+    data["answers"] |= {"B5": ["orders.Order"], "E7": True, "F3": "basic", "E6": ["en"], "E5": "later"}
+    assert validate_profile(data) == []
+
+
+def test_draft_allows_missing_answers():
+    assert validate_profile({"schema_version": 1, "answers": {"A1": "x"}}, draft=True) == []
+
+
+def test_draft_still_checks_shapes():
+    problems = validate_profile({"schema_version": 1, "answers": {"S1": "beta"}}, draft=True)
+    assert paths(problems) == ["answers.S1"]
+    assert problems[0].fix.startswith("Use one of")
+
+
+def test_full_profile_needs_core_answers():
+    data = load("min-low.json")
+    del data["answers"]["A1"]
+    assert paths(validate_profile(data)) == ["answers.A1"]
+
+
+def test_limits_default():
+    assert load_profile(fixture("min-low.json")).limits == {
+        "question_budget": 3,
+        "owner_wait_days": 7,
+        "ci_rounds": 2,
+        "doc_fresh_days": 90,
+    }
+
+
+def test_unknown_keys_are_rejected():
+    assert paths(validate_profile(load("min-low.json") | {"colour": "red"})) == ["colour"]
+    assert paths(validate_profile(with_answer("Z9", "x"))) == ["answers.Z9"]
+    data = load("min-low.json")
+    data["nevers"][0]["owner"] = "me"
+    assert paths(validate_profile(data)) == ["nevers[0].owner"]
+    data = load("min-low.json")
+    data["limits"] = {"question_budget": 3, "coffee": 2}
+    assert paths(validate_profile(data)) == ["limits.coffee"]
+
+
+def test_a_trailing_newline_never_passes_a_shape_check():  # Python's `$` also matches before a final "\n"
+    def set_in(data, path, value):
+        *parents, last = path
+        for key in parents:
+            data = data[key]
+        data[last] = value
+
+    cases = [
+        (("rekha_version",), "0.1.0\n", "rekha_version"),
+        (("pack",), "django-react\n", "pack"),
+        (("adapters",), ["claude\n"], "adapters[0]"),
+        (("created",), "2026-12-14\n", "created"),
+        (("answers", "B5"), ["orders.Receipt\n"], "answers.B5[0]"),
+        (("nevers", 1, "params", "table"), "orders.PackedOrder\n", "nevers[1].params.table"),
+        (("identities",), {"agent_github_login": "shop-agent\n"}, "identities.agent_github_login"),
+    ]
+    for path, value, where in cases:
+        data = load("full-high.json")
+        set_in(data, path, value)
+        assert where in paths(validate_profile(data)), where
+
+
+def test_created_must_be_a_real_date():
+    assert paths(validate_profile(load("min-low.json") | {"created": "2026-13-40"})) == ["created"]
+    assert paths(validate_profile(load("min-low.json") | {"created": "today"})) == ["created"]
+
+
+def test_owner_text_that_looks_like_code_is_valid():
+    assert validate_profile(with_answer("A1", 'Shops "R" us {{ 7*7 }}\n# not a heading `x`')) == []
+
+
+def test_every_problem_has_a_one_sentence_fix():
+    bad = load("full-high.json")
+    bad |= {"strictness": "low", "colour": 1, "created": "x", "adapters": []}
+    bad["answers"] |= {"S1": "beta", "B4": "yes", "A2": ["Shop owner"], "E6": ["hi"]}
+    problems = validate_profile(bad)
+    assert len(problems) >= 6
+    for p in problems:
+        assert p.fix and p.fix.endswith(".") and p.fix[0].isupper(), p
+
+
+def test_load_profile_returns_a_profile():
+    p = load_profile(fixture("full-high.json"))
+    assert isinstance(p, Profile)
+    assert p.strictness == "high" and p.pack == "django-react" and p.adapters == ["claude"]
+    assert p.nevers[0] == Never(
+        id="R-NEVER-1",
+        text="Never call the payment provider outside payments",
+        capability="banned-api",
+        params={"pattern": "payment_provider", "allowed": ["backend/modules/payments/**"]},
+        reason=None,
+    )
+    assert p.nevers[3].reason and p.nevers[3].params == {}
+    assert p.modules["first"] == "orders" and p.created == "2026-12-14" and p.identities == {}
+
+
+def test_load_profile_raises_with_the_problems(tmp_path):
+    path = write_json(tmp_path / "p.json", load("min-low.json") | {"strictness": "high"})
+    with pytest.raises(ProfileError) as e:
+        load_profile(path)
+    assert paths(e.value.problems) == ["strictness"]
+    assert "Fix:" in str(e.value)
+
+
+@pytest.mark.parametrize("text", ["", "{", "[1, 2]"])
+def test_unreadable_profile_is_a_problem_not_a_traceback(tmp_path, text):
+    path = tmp_path / "p.json"
+    path.write_text(text)
+    with pytest.raises(ProfileError) as e:
+        load_profile(path)
+    [p] = e.value.problems
+    assert p.fix
+
+
+def test_a_folder_where_the_profile_should_be_is_a_problem_with_a_fix(tmp_path):
+    with pytest.raises(ProfileError) as e:
+        load_profile(tmp_path)
+    [p] = e.value.problems
+    assert "can't be read" in p.message and p.fix
+
+
+def test_versions_are_plain_pins():  # SQ2: exact pins copied from the pack; templates write them as they are
+    ok = load("min-low.json") | {"versions": {"python": "3.13", "node": "24", "shelf-tool": "1.2.3", "db": "17-alpine"}}
+    assert validate_profile(ok) == []
+    for value in ['3.13"\n[tool.x]', "5.2 ; rm", "", "$(id)", ">=5"]:
+        bad = load("min-low.json") | {"versions": {"python": value}}
+        assert paths(validate_profile(bad)) == ["versions.python"], value
+    bad = load("min-low.json") | {"versions": {"py thon\n": "3.13"}}
+    assert paths(validate_profile(bad)) == ["versions"]
+
+
+def test_missing_profile_file(tmp_path):
+    with pytest.raises(ProfileError) as e:
+        load_profile(tmp_path / "nope.json")
+    assert "doesn't exist" in e.value.problems[0].message
+
+
+def test_identities_shape():  # SQ18: the owner's login and pinned account id, and the agent's login
+    ok = load("min-low.json") | {
+        "identities": {"owner_github_login": "shop-owner", "owner_github_id": 12345, "agent_github_login": "shop-agent"}
+    }
+    assert validate_profile(ok) == []
+    assert Profile.from_dict(ok).identities["owner_github_login"] == "shop-owner"
+    for key in ("owner_github_login", "agent_github_login"):
+        bad = load("min-low.json") | {"identities": {key: "not a login\n* @everyone"}}
+        assert paths(validate_profile(bad)) == [f"identities.{key}"]
+    extra = load("min-low.json") | {"identities": {"owner_email": "x"}}
+    assert paths(validate_profile(extra)) == ["identities.owner_email"]
+    bad = load("min-low.json") | {"identities": {"owner_github_id": "me"}}
+    assert paths(validate_profile(bad)) == ["identities.owner_github_id"]
+
+
+def test_to_dict_round_trips(tmp_path):
+    p = load_profile(fixture("full-high.json"))
+    again = load_profile(write_json(tmp_path / "p.json", p.to_dict()))
+    assert again == p
+    assert json.loads(json.dumps(p.to_dict())) == p.to_dict()

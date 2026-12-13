@@ -1,0 +1,222 @@
+"""The `rekha` command line. Exit codes: 0 ok, 1 problems found, 2 usage, 3 owned-file drift."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import rekha
+from rekha import __version__
+
+OK, PROBLEMS, USAGE, DRIFT = 0, 1, 2, 3
+
+
+class UsageError(Exception):
+    pass
+
+
+def _date(text: str) -> str:
+    try:
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} isn't a date; use YYYY-MM-DD") from None
+
+
+def _shared(p: argparse.ArgumentParser, *, suppress: bool) -> None:
+    """--pack and --date work before or after an interview action."""
+    default: Any = argparse.SUPPRESS if suppress else None
+    p.add_argument("--pack", default=default, help="the stack pack (default: the draft's, else django-react)")
+    p.add_argument("--date", type=_date, default=default, help="the profile's `created` date (default: today)")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="rekha", description="Rekha: set up an agent-native repo.")
+    parser.add_argument("--version", action="version", version=f"rekha {__version__}")
+    sub = parser.add_subparsers(dest="command", metavar="{interview,render,check}")
+
+    iv = sub.add_parser("interview", help="the interview, as data (reads and writes .rekha/profile.draft.json)")
+    iv.add_argument("--answers", type=Path, help="replay an answers file without the question tool")
+    iv.add_argument("--out", type=Path, help="with --answers: the folder to write .rekha/profile.json in")
+    _shared(iv, suppress=False)
+    actions = iv.add_subparsers(dest="action", metavar="{next,answer,playback,confirm}")
+    _shared(actions.add_parser("next", help="the next round of questions, as JSON"), suppress=True)
+    answer = actions.add_parser("answer", help="save one answer at once")
+    answer.add_argument("qid", help="a question id, or `modules`")
+    answer.add_argument("value", help="JSON (plain text is taken as a string)")
+    answer.add_argument("--source", choices=["owner", "default"], default="owner")
+    _shared(answer, suppress=True)
+    _shared(actions.add_parser("playback", help="the one-page playback, as JSON"), suppress=True)
+    _shared(actions.add_parser("confirm", help="turn the draft into .rekha/profile.json"), suppress=True)
+
+    rd = sub.add_parser("render", help="turn a profile into a repo (no AI, the same every time)")
+    rd.add_argument("--profile", type=Path, required=True, help="the profile (.rekha/profile.json)")
+    rd.add_argument("--out", type=Path, help="the repo folder (default: the profile's repo, else this folder)")
+    rd.add_argument(
+        "--overwrite-owned", action="store_true", help="replace owned files that were edited, decided edits included"
+    )
+
+    ck = sub.add_parser("check", help="preflight and profile checks")
+    checks = ck.add_subparsers(dest="check", metavar="{preflight,profile}", required=True)
+    pf = checks.add_parser("preflight", help="init step 1: the folder's state and the tools")
+    pf.add_argument("dir", nargs="?", type=Path, default=Path("."), help="the folder (default: this one)")
+    pf.add_argument("--json", action="store_true", help="print JSON")
+    pf.add_argument("--pack", help="the stack pack (default: the folder's profile's, else django-react)")
+    pr = checks.add_parser("profile", help="check a profile against the schema and its rules")
+    pr.add_argument("file", type=Path)
+    pr.add_argument("--draft", action="store_true", help="a draft: missing answers are fine")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as e:  # argparse exits on --version (0) and on usage errors (2)
+        return e.code if isinstance(e.code, int) else USAGE
+    if args.command is None:
+        parser.print_usage(sys.stderr)
+        return USAGE
+    from rekha.interview import InterviewError
+    from rekha.manifest import ManifestError
+    from rekha.pack import PackError
+    from rekha.profile import ProfileError
+    from rekha.render import OwnedDrift, RenderError
+    from rekha.rules import RulesDataError
+
+    try:
+        if args.command == "interview":
+            return _interview(args)
+        if args.command == "render":
+            return _render(args)
+        return _check(args)
+    except UsageError as e:
+        print(f"rekha: {e}", file=sys.stderr)
+        return USAGE
+    except ProfileError as e:
+        print("rekha: the profile has problems; nothing was written.", file=sys.stderr)
+        print(str(e), file=sys.stderr)
+        return PROBLEMS
+    except OwnedDrift as e:
+        print(f"rekha: {e}", file=sys.stderr)
+        return DRIFT
+    except (InterviewError, PackError, RenderError, ManifestError, RulesDataError, OSError) as e:
+        print(f"rekha: {e}", file=sys.stderr)  # each says what to do; never a traceback
+        return PROBLEMS
+
+
+def _pack_name(args: argparse.Namespace, draft: dict[str, Any] | None = None) -> str:
+    from rekha.interview import DEFAULT_PACK
+
+    return getattr(args, "pack", None) or (draft or {}).get("pack") or DEFAULT_PACK
+
+
+def _interview(args: argparse.Namespace) -> int:
+    from rekha import interview
+    from rekha.pack import load_pack
+
+    if args.answers is not None or args.out is not None:
+        if args.action is not None or args.answers is None or args.out is None:
+            raise UsageError("replay takes --answers FILE --out DIR and no action")
+        pack = load_pack(rekha.ROOT, _pack_name(args))
+        interview.replay(args.answers, args.out, pack, created=args.date)
+        print(f"Wrote {args.out / interview.PROFILE}")
+        return OK
+    if args.action is None:
+        raise UsageError("say what to do: rekha interview next|answer|playback|confirm, or --answers FILE --out DIR")
+
+    draft_path = interview.DRAFT
+    if args.action == "answer":
+        try:
+            value = json.loads(args.value)
+        except json.JSONDecodeError:
+            value = args.value  # plain words, for open questions
+        interview.record_answer(draft_path, args.qid, value, source=args.source)
+        print(f"Saved {args.qid} to {draft_path}")
+        return OK
+
+    draft = interview.read_draft(draft_path)
+    pack = load_pack(rekha.ROOT, _pack_name(args, draft))
+    if args.action == "next":
+        shown = interview.question_tool_json(interview.next_questions(draft, pack))
+        print(json.dumps(shown, indent=2, ensure_ascii=False))
+    elif args.action == "playback":
+        print(json.dumps(interview.playback(draft, pack), indent=2, ensure_ascii=False))
+    else:  # confirm
+        interview.confirm(draft_path, interview.PROFILE, pack, created=getattr(args, "date", None))
+        print(f"Wrote {interview.PROFILE}")
+    return OK
+
+
+def _render(args: argparse.Namespace) -> int:
+    from rekha.render import render
+
+    profile: Path = args.profile
+    if args.out is not None:
+        out = args.out
+    elif profile.parent.name == ".rekha":
+        out = profile.parent.parent  # the repo the profile belongs to
+    else:
+        out = Path(".")
+    result = render(profile, out, overwrite_owned=args.overwrite_owned)
+    print(
+        f"Rendered {len(result.written)} files into {out} "
+        f"(kept {len(result.kept_seeded)} seeded, removed {len(result.removed)})."
+    )
+    for label, paths in (
+        ("Removed (no longer produced)", result.removed),
+        ("Replaced (edited since Rekha wrote them)", [d.path for d in result.drift]),
+        ("Kept (edited with a decision)", result.kept_decided),
+    ):
+        if paths:
+            print(f"{label}:")
+            for path in paths:
+                print(f"- {path}")
+    if result.notes:
+        print("docs/rules.md is the team's file, so it was kept as it is. Add these entries to it:")
+        for note in result.notes:
+            print(f"\n{note.entry}")
+    return OK
+
+
+def _check(args: argparse.Namespace) -> int:
+    if args.check == "profile":
+        from rekha.profile import format_problem, read_json_object, validate_profile
+
+        problems = validate_profile(read_json_object(args.file, what="profile"), draft=args.draft)
+        if problems:
+            for p in problems:
+                print(format_problem(p), file=sys.stderr)
+            return PROBLEMS
+        print(f"{args.file}: valid.")
+        return OK
+
+    from rekha.pack import load_pack
+    from rekha.preflight import describe, preflight
+
+    folder: Path = args.dir
+    name = args.pack
+    if name is None:
+        for candidate in (folder / ".rekha/profile.json", folder / ".rekha/profile.draft.json"):
+            try:
+                name = json.loads(candidate.read_text(encoding="utf-8")).get("pack")
+            except (OSError, ValueError, AttributeError):
+                continue
+            if name:
+                break
+    report = preflight(folder, load_pack(rekha.ROOT, name or _pack_name(args)))
+    if args.json:
+        shown = {
+            "state": report.state,
+            "ok": report.ok,
+            "missing": [{"tool": t, "install": how} for t, how in report.missing],
+            "gh_logged_in": report.gh_logged_in,
+            "message": describe(report),
+        }
+        print(json.dumps(shown, indent=2, ensure_ascii=False))
+    else:
+        print(describe(report))
+    return OK if report.ok else PROBLEMS

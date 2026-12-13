@@ -1,4 +1,5 @@
 schema_version = 1
+# The Claude Code adapter (plan 04 fills this): settings, hook shims, skills, review agents.
 
 # Outside skills, copied at a pinned commit (see vendor/vendor.lock.toml).
 # Only for repos with a UI. Impeccable is its written guidance only (R026): see vendor/REVIEW.md.

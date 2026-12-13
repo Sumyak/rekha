@@ -1,0 +1,25 @@
+{
+  "answers": {
+    "A1": "A stock list for one small shop: staff count what's on the shelves.",
+    "A2": ["staff"],
+    "A3": "Staff open the shelf list → count an item → save the new count",
+    "S1": "prototype",
+    "B1": "low",
+    "B2": [],
+    "B4": false,
+    "C2": "person",
+    "E3": false,
+    "E4": false,
+    "H1": [],
+    "F1": "A plain list that works on a phone in the stock room",
+    "F2": "phone"
+  },
+  "nevers": [
+    {
+      "text": "Never edit the shop's imported price lists by hand",
+      "capability": "generated-path",
+      "params": { "glob": "data/prices/**" }
+    }
+  ],
+  "modules": { "layers": [["stock"]], "first": "stock", "first_feature": "count_item" }
+}

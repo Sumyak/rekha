@@ -1,4 +1,5 @@
 """tdd and debugging: short, credited, no competing workflow (plan 05 T2)."""
+
 import re
 import tomllib
 from pathlib import Path
@@ -84,7 +85,7 @@ def unconditional_make_targets():
 def test_section_04_target_list_parses():
     targets = unconditional_make_targets()
     assert {"test", "verify-fast", "verify", "verify-full"} <= targets
-    assert "new-job" not in targets and "worker" not in targets   # conditional ones are left out
+    assert "new-job" not in targets and "worker" not in targets  # conditional ones are left out
 
 
 @pytest.mark.parametrize("skill", SKILLS)

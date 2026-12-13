@@ -23,6 +23,7 @@ renamed file, a link, a missing or wrong license, a vendored folder with no
 lock entry, a lock entry that isn't one of this file's sources, or anything a
 guidance-only tree may not hold.
 """
+
 import argparse
 import hashlib
 import os
@@ -55,8 +56,20 @@ INSTRUCTION_FILES = {"claude.md", "claude.local.md", "agents.md", "gemini.md"}
 # skill or agent file can't wire hooks, grant itself tools, start servers or change
 # permissions (hooks, allowed-tools, mcpServers, permissionMode, shell and whatever comes
 # next). Add a key here only after reading what the agent's tool does with it.
-FRONT_MATTER_KEYS = {"name", "description", "version", "license", "user-invocable", "disable-model-invocation",
-                     "argument-hint", "model", "effort", "maxTurns", "tools", "disallowedTools"}
+FRONT_MATTER_KEYS = {
+    "name",
+    "description",
+    "version",
+    "license",
+    "user-invocable",
+    "disable-model-invocation",
+    "argument-hint",
+    "model",
+    "effort",
+    "maxTurns",
+    "tools",
+    "disallowedTools",
+}
 # !`command` in a skill file, or a fence opened with ```!, runs in a shell when the skill loads.
 SHELL_AT_LOAD = re.compile(r"!`|^[ \t]*(```|~~~)!", re.MULTILINE)
 # Where each skill lives inside its source repo: one folder taken whole, or an include
@@ -184,9 +197,19 @@ def write_lock(entries: list[dict]) -> None:
 def git(repo: Path, *args: str) -> bytes:
     """Plain object reads only: no pager, hooks, filters, fsmonitor or replace refs."""
     return subprocess.run(
-        ["git", "--no-pager", "--no-replace-objects", "--literal-pathspecs", "-c", "core.fsmonitor=false",
-         "-C", str(repo), *args],
-        check=True, capture_output=True,
+        [
+            "git",
+            "--no-pager",
+            "--no-replace-objects",
+            "--literal-pathspecs",
+            "-c",
+            "core.fsmonitor=false",
+            "-C",
+            str(repo),
+            *args,
+        ],
+        check=True,
+        capture_output=True,
     ).stdout
 
 
@@ -214,7 +237,7 @@ def list_commit_files(repo: Path, commit: str, folder: str) -> list[tuple[str, s
             continue
         meta, path = rec.split(b"\t", 1)
         mode, kind, oid = meta.decode().split()
-        rel = path.decode()[len(folder) + 1:]
+        rel = path.decode()[len(folder) + 1 :]
         if mode not in MODES or kind != "blob":
             raise ValueError(f"{rel}: {kind} with mode {mode}; only plain files are vendored")
         if not path_allowed(rel):
@@ -288,8 +311,9 @@ def fetch(name: str, commit: str, repo_dir: Path) -> int:
         return 1
     blobs = {rel: git(repo_dir, "cat-file", "blob", oid) for rel, _, oid in entries}
     if "include" in src:
-        bad = [f"{rel} {why}" for rel, mode, _ in entries
-               if (why := guidance_problem(rel, mode != "100644", blobs[rel]))]
+        bad = [
+            f"{rel} {why}" for rel, mode, _ in entries if (why := guidance_problem(rel, mode != "100644", blobs[rel]))
+        ]
         if bad:
             print(f"refused: {name} is guidance only (Markdown and plain text):")
             print("\n".join(f"  {b}" for b in bad))
@@ -317,9 +341,16 @@ def fetch(name: str, commit: str, repo_dir: Path) -> int:
         if tmp.exists():
             shutil.rmtree(tmp)
     lock = [e for e in read_lock() if e["name"] != name]
-    lock.append({"name": name, "source": src["source"], "commit": commit,
-                 "license": src["license"], "license_file": src["license_file"],
-                 "sha256": tree_hash(dest)})
+    lock.append(
+        {
+            "name": name,
+            "source": src["source"],
+            "commit": commit,
+            "license": src["license"],
+            "license_file": src["license_file"],
+            "sha256": tree_hash(dest),
+        }
+    )
     write_lock(lock)
     print(f"vendored {name} at {commit[:12]}")
     return 0
@@ -355,8 +386,11 @@ def check() -> int:
     lock = read_lock()
     problems = [f"{e['name']}: {p}" for e in lock if (p := entry_problem(e))]
     locked = {e["name"] for e in lock}
-    problems += [f"{d.name}: vendored folder with no lock entry"
-                 for d in sorted(VENDOR.iterdir()) if d.is_dir() and d.name not in locked]
+    problems += [
+        f"{d.name}: vendored folder with no lock entry"
+        for d in sorted(VENDOR.iterdir())
+        if d.is_dir() and d.name not in locked
+    ]
     for p in problems:
         print(p)
     return 1 if problems else 0

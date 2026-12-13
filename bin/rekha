@@ -1,0 +1,16 @@
+#!/bin/sh
+# Thin shim: runs Rekha's Python CLI through uv. No logic lives here.
+if ! command -v uv >/dev/null 2>&1; then
+  echo "rekha needs uv, which isn't on PATH. Install it from https://docs.astral.sh/uv/ (for example: curl -LsSf https://astral.sh/uv/install.sh | sh), then try again." >&2
+  exit 127
+fi
+if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
+  root=$CLAUDE_PLUGIN_ROOT
+else
+  case $0 in
+    */*) bin_dir=${0%/*} ;;
+    *) bin_dir=. ;;
+  esac
+  root=$(cd "$bin_dir/.." && pwd -P) || exit 1
+fi
+exec uv run --quiet --project "$root" python -m rekha "$@"

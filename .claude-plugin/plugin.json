@@ -1,0 +1,8 @@
+{
+  "name": "rekha",
+  "version": "0.1.0",
+  "description": "Interviews you, then sets up your repo so coding agents can build in it safely: written rules, checks that enforce them, and proof that work runs.",
+  "license": "MIT",
+  "author": { "name": "Rekha contributors" },
+  "keywords": ["agents", "setup", "guardrails", "checks"]
+}

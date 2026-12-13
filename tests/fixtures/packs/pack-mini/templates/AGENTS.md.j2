@@ -1,0 +1,6 @@
+# {{ answers.A1 | md_escape }}
+
+Roles: {{ roles | join(", ") }}
+{% for r in rules if r.source == "never" %}
+- {{ r.id }}: {{ r.text | md_escape }}
+{% endfor %}
