@@ -17,7 +17,7 @@ from jinja2.exceptions import SecurityError, TemplateError, TemplateNotFound, Te
 from jinja2.sandbox import SandboxedEnvironment
 
 import rekha
-from rekha.context import CONTEXT_KEYS, DEFAULT_CHECK_DEST, build_context, planted_dest
+from rekha.context import CONTEXT_KEYS, build_context, check_dest, planted_dest
 from rekha.expr import ExprError, evaluate, truth
 from rekha.fsutil import atomic_write_bytes
 from rekha.manifest import KINDS, MODES, Drift, Manifest, ManifestError, check_rel_path, file_drift
@@ -290,10 +290,11 @@ def _plan_capabilities(layer: Layer, pack: Pack, ctx: dict[str, Any]) -> list[Pl
             continue
         where = f"{layer.name}: [capabilities.{cap_id}]"
         if impl.template:
-            dest = _check_dest(
-                _render_string(impl.dest or DEFAULT_CHECK_DEST, {"capability": cap_id}, where),
-                where,
-            )
+            try:
+                dest = check_dest(pack, cap_id)
+            except (TemplateError, TypeError, ValueError) as e:
+                raise RenderError(f"{where}: dest: {e}. Fix: correct it.") from None
+            dest = _check_dest(dest, where)
             body = _render_template(layer, impl.template, ctx | {"capability": cap_id, "instances": instances})
             out.append(Planned(dest, "owned", body, "644", {}, f"{layer.name}: {impl.template}"))
         if impl.planted:

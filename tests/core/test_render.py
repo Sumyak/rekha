@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from rekha.context import CONTEXT_KEYS, build_context
+from rekha.context import CONTEXT_KEYS, build_context, check_dest
 from rekha.manifest import Drift, Manifest, sha256_bytes
 from rekha.pack import PackError, load_pack
 from rekha.profile import ProfileError, load_profile
@@ -104,9 +104,9 @@ def test_for_each_writes_one_file_per_item(tmp_path):
 
 def test_capability_template_once_and_planted_per_rule(tmp_path):
     out = render_to(tmp_path / "out")
-    assert (out / "tools/checks/banned-api.toml").exists()
+    assert (out / "tools/checks/banned_api.toml").exists()
     assert (out / "backend/tests/rules/planted/r_never_1.py").exists()
-    checks = tomllib.loads((out / "tools/checks/banned-api.toml").read_text())
+    checks = tomllib.loads((out / "tools/checks/banned_api.toml").read_text())
     assert [i["rule"] for i in checks["instance"]] == [
         "R-CLOCK",
         "R-ENV",
@@ -120,6 +120,15 @@ def test_capability_template_once_and_planted_per_rule(tmp_path):
         assert (out / f"backend/tests/rules/planted/{rule}.py").exists()
 
 
+def test_default_check_file_name_writes_dashes_as_underscores(tmp_path):  # overview, "files.toml"
+    out = render_to(tmp_path / "out")
+    names = sorted(p.name for p in (out / "tools/checks").iterdir())
+    assert names == ["banned_api.toml", "generated_paths.toml", "scoped_data.toml"]
+    pack = load_pack(FIXTURES, "pack-mini")
+    assert check_dest(pack, "banned-api") == "tools/checks/banned_api.toml"
+    assert check_dest(pack, "generated-path") == "tools/checks/generated_paths.toml"  # the pack's own dest
+
+
 def test_capability_dest_and_planted_dest_can_be_set(tmp_path):
     out = render_to(tmp_path / "out")
     assert (out / "tools/checks/generated_paths.toml").exists()
@@ -128,8 +137,8 @@ def test_capability_dest_and_planted_dest_can_be_set(tmp_path):
 
 def test_capability_without_instances_writes_nothing(tmp_path):
     out = render_to(tmp_path / "out", profile_file(tmp_path, "min-low.json"))
-    assert not (out / "tools/checks/scoped-data.toml").exists()  # no organisations, no R-TENANT
-    assert (render_to(tmp_path / "high") / "tools/checks/scoped-data.toml").exists()
+    assert not (out / "tools/checks/scoped_data.toml").exists()  # no organisations, no R-TENANT
+    assert (render_to(tmp_path / "high") / "tools/checks/scoped_data.toml").exists()
 
 
 def test_pending_rules_get_no_planted_violation_yet(tmp_path):  # SQ7
@@ -286,7 +295,7 @@ def test_owner_text_is_data(tmp_path):
     product = (out / "docs/product.md").read_text()
     assert "{{ 7*7 }}" in product and "49" not in all_text(out)
     assert "\n\\# not a heading \\`x\\` \\<b>\\\\" in product
-    tomllib.loads((out / "tools/checks/banned-api.toml").read_text())  # still parses
+    tomllib.loads((out / "tools/checks/banned_api.toml").read_text())  # still parses
     settings = tomllib.loads((out / "config/settings.toml").read_text())
     assert settings["product"] == text and settings["first_flow"] == data["answers"]["A3"]
     assert json.loads((out / "config/settings.json").read_text())["product"] == text
