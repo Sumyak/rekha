@@ -1,3 +1,4 @@
+import ast
 import hashlib
 import json
 import os
@@ -12,7 +13,7 @@ from rekha.manifest import Drift, Manifest, sha256_bytes
 from rekha.pack import PackError, load_pack
 from rekha.profile import ProfileError, load_profile
 from rekha.render import OwnedDrift, RenderError, RenderResult, render
-from rekha.templating import md_escape, slug, tojson, toml_str
+from rekha.templating import md_code, md_escape, one_line, slug, tojson, toml_str
 from tests.helpers import FIXTURES, load, write_json
 
 PACK = FIXTURES / "packs" / "pack-mini"
@@ -507,6 +508,31 @@ def test_md_escape_blocks_structure_but_keeps_words():
     assert md_escape("a | b <i>x</i> `c`") == "a \\| b \\<i>x\\</i> \\`c\\`"
     assert md_escape("7*7 and a_b") == "7*7 and a_b"
     assert md_escape("  # indented") == "  \\# indented"
+
+
+LINE_BREAKS = ["\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "]
+
+
+def test_md_escape_treats_every_line_break_as_one():
+    for sep in LINE_BREAKS:
+        assert md_escape(f"a{sep}# heading{sep}- item") == "a\n\\# heading\n\\- item", repr(sep)
+    assert md_escape("[ref]: https://example.org") == "\\[ref]: https://example.org"  # else the line vanishes
+    assert md_escape("see [1] and a[i]") == "see [1] and a[i]"
+
+
+def test_one_line_and_md_code_stay_on_one_line():
+    for sep in ["\n", *LINE_BREAKS]:
+        assert one_line(f"  a {sep}{sep} b{sep}") == "a b", repr(sep)
+        assert md_code(f"a{sep}b") == "`a b`", repr(sep)
+        assert len(md_code(["x", f"a{sep}`b"]).splitlines()) == 1, repr(sep)
+    assert one_line("two  spaces\tand a tab") == "two spaces and a tab"
+
+
+def test_tojson_text_is_also_a_toml_value_and_a_python_literal():
+    for text in ['a "b" \\ c', "line\nnext\ttab", "\x00\x1f\x7f", "{{ 7*7 }}", "émoji ✓", " \x85", "'" * 3]:
+        assert json.loads(tojson(text)) == text
+        assert tomllib.loads(f"x = {tojson([text])}")["x"] == [text]
+        assert ast.literal_eval(tojson([text, {"k": text}])) == [text, {"k": text}]
 
 
 def test_slug():

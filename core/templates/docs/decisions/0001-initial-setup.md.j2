@@ -10,6 +10,6 @@
 ## The owner's "never" rules
 
 {% for never in nevers %}
-- {{ never.id }}: "{{ never.text | replace("\n", " ") | md_escape }}"
+- {{ never.id }}: "{{ never.text | one_line | md_escape }}"
 {% endfor %}
 {% endif %}

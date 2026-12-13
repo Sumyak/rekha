@@ -22,13 +22,17 @@ def make_env(loader: BaseLoader | None = None) -> SandboxedEnvironment:
         lstrip_blocks=True,
         autoescape=False,
     )
-    env.filters.update(tojson=tojson, toml_str=toml_str, md_escape=md_escape, md_code=md_code, slug=slug)
+    env.filters.update(
+        tojson=tojson, toml_str=toml_str, md_escape=md_escape, md_code=md_code, one_line=one_line, slug=slug
+    )
     return env
 
 
 def tojson(value: Any, indent: int | None = None) -> str:
-    """JSON text, Unicode kept as is (Jinja's own tojson escapes for HTML)."""
-    return json.dumps(value, ensure_ascii=False, indent=indent)
+    """JSON text, Unicode kept as is (Jinja's own tojson escapes for HTML). For text and lists of
+    text the result is also a valid TOML value and a valid Python literal, so it is the filter for
+    owner text in `.toml` lists and in `.py` strings (DEL is escaped: TOML refuses it raw)."""
+    return json.dumps(value, ensure_ascii=False, indent=indent).replace("\x7f", "\\u007f")
 
 
 _TOML_ESCAPES = {'"': '\\"', "\\": "\\\\", "\b": "\\b", "\t": "\\t", "\n": "\\n", "\f": "\\f", "\r": "\\r"}
@@ -47,13 +51,24 @@ def toml_str(value: Any) -> str:
     return '"' + "".join(out) + '"'
 
 
-_LINE_START = re.compile(r"^(\s*)(#|>|[-+*](?=\s|$)|=+\s*$|-+\s*$|\*{3,}\s*$|_{3,}\s*$|\d+[.)](?=\s|$)|~~~|```)")
+# Everything `str.splitlines()` breaks on besides "\n". Tools read the rendered files line by line,
+# so each of these must count as a line break, never as a way to start a line unseen.
+_LINE_BREAKS = re.compile("\r\n|[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
+_LINE_START = re.compile(
+    r"^(\s*)(#|>|[-+*](?=\s|$)|=+\s*$|-+\s*$|\*{3,}\s*$|_{3,}\s*$|\d+[.)](?=\s|$)|~~~|```|\[[^\]]*\]:)"
+)
+
+
+def one_line(value: Any) -> str:
+    """Text on one line: every run of spaces and line breaks (of any kind) becomes one space.
+    Use it before `md_escape` in a heading or bullet, and for owner text in a code comment."""
+    return " ".join(str(value).split())
 
 
 def md_escape(value: Any) -> str:
     """Owner text as Markdown text: word for word, but it can't open a heading, list, quote,
-    table, code block, code span or HTML tag."""
-    text = str(value).replace("\r\n", "\n").replace("\r", "\n")
+    table, code block, code span, link definition or HTML tag. A line break of any kind becomes a plain newline."""
+    text = _LINE_BREAKS.sub("\n", str(value))
     text = text.replace("\\", "\\\\").replace("`", "\\`").replace("<", "\\<")
     lines = []
     for line in text.split("\n"):
@@ -68,7 +83,7 @@ def md_code(value: Any) -> str:
     """Any value as one Markdown code span, on one line: text as is, anything else as JSON. A value
     holding backticks gets a longer fence, so it can't close the span early."""
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, sort_keys=True)
-    text = " ".join(text.replace("\r", "\n").split("\n"))
+    text = " ".join(_LINE_BREAKS.sub("\n", text).split("\n"))
     fence = "`" * (max((len(run) for run in re.findall(r"`+", text)), default=0) + 1)
     if text.startswith("`") or text.endswith("`") or not text.strip():
         text = f" {text} "

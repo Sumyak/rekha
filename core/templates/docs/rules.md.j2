@@ -16,9 +16,9 @@
 {{ check.capability }}{{ " (" ~ (shown | join("; ")) ~ ")" if shown }}
 {%- endmacro %}
 {% macro entry(rule) -%}
-{%- set text = rule.text if rule.source == "default" else rule.text | replace("\n", " ") | md_escape -%}
+{%- set text = rule.text if rule.source == "default" else rule.text | one_line | md_escape -%}
 {%- if rule.state == "prose-only" -%}
-{%- set capability = "prose only (" ~ (rule.reason | default("no reason given", true) | replace("\n", " ") | md_escape) ~ ")" -%}
+{%- set capability = "prose only (" ~ (rule.reason | default("no reason given", true) | one_line | md_escape) ~ ")" -%}
 {%- set check = "none; the reviewers read it" -%}
 {%- set planted = "none (prose only)" -%}
 {%- else -%}
@@ -29,7 +29,7 @@
 {%- set capability = parts | join(", ") if parts else "none" -%}
 {%- set check = rule.check or "none" -%}
 {%- if rule.state == "pending" -%}
-{%- set planted = "pending (" ~ (rule.missing | md_escape) ~ ")" -%}
+{%- set planted = "pending (" ~ (rule.missing | one_line | md_escape) ~ ")" -%}
 {%- else -%}
 {%- set planted = rule.planted | join(", ") if rule.planted else "none" -%}
 {%- endif -%}
