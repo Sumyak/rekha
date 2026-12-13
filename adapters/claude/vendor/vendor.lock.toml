@@ -1,6 +1,14 @@
 # Written by tools/vendor.py. Do not edit by hand.
 
 [[skill]]
+name = "impeccable"
+source = "github.com/pbakaus/impeccable"
+commit = "6a5c946804d4429fbc04662917b5f1d1cd276be9"
+license = "Apache-2.0"
+license_file = "LICENSE"
+sha256 = "eaa3b1a5ac0cb676277570b202b691ef8f9080a943a37a8eec24dcf931e80b95"
+
+[[skill]]
 name = "webapp-testing"
 source = "github.com/anthropics/skills"
 commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"

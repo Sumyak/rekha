@@ -18,7 +18,7 @@ FILES = tomllib.loads((ROOT / "adapters/claude/files.toml").read_text())
 
 
 def run(*args):
-    return subprocess.run([sys.executable, str(ROOT / args[0]), *args[1:]], capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(ROOT / args[0]), *args[1:]], check=False, capture_output=True, text=True)
 
 
 def load_tool(vendor_dir, monkeypatch):
@@ -171,6 +171,137 @@ def test_fetch_refuses_a_license_that_is_not_the_declared_one(upstream, empty_ve
     assert not (d / "webapp-testing").exists()
 
 
+# --- guidance only: an include list, Markdown and plain text only (R026) ------------------
+
+GUIDE = {
+    "source": "example.invalid/guide",
+    "license": "Apache-2.0",
+    "license_file": "LICENSE",
+    "include": {
+        "SKILL.md": "tool/skills/guide/SKILL.md",
+        "reference/": "tool/skills/guide/reference/",
+        "agents/": "tool/agents/",
+        "LICENSE": "LICENSE",
+        "NOTICE.md": "NOTICE.md",
+    },
+}
+GUIDE_FILES = {"SKILL.md", "reference/one.md", "reference/deep/two.md", "agents/reviewer.md", "LICENSE",
+               "NOTICE.md"}
+
+
+def commit_all(repo, message="more"):
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", message)
+    return git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def guide_upstream(tmp_path):
+    """A repo shaped like a skill with a launcher: guidance beside scripts, hooks and a binary."""
+    repo = tmp_path / "guide-upstream"
+    skill = repo / "tool/skills/guide"
+    for sub in ("reference/deep", "scripts/data"):
+        (skill / sub).mkdir(parents=True)
+    (repo / "tool/agents").mkdir(parents=True)
+    (repo / "tool/hooks").mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: guide\n---\nRun the launcher; if it fails, read the docs.\n")
+    (skill / "reference/one.md").write_text("one\n")
+    (skill / "reference/deep/two.md").write_text("two\n")
+    (skill / "scripts/launch").write_text("#!/bin/sh\necho download\n")
+    os.chmod(skill / "scripts/launch", 0o755)
+    (skill / "scripts/live.js").write_text("console.log(1)\n")
+    (skill / "scripts/data/index.json").write_text("{}\n")
+    (repo / "tool/hooks/hooks.json").write_text('{"hooks": {}}\n')
+    (repo / "tool/agents/reviewer.md").write_text("---\nname: reviewer\n---\nreview\n")
+    (repo / "LICENSE").write_text(APACHE)
+    (repo / "NOTICE.md").write_text("# Notices\n")
+    (repo / "README.md").write_text("not included\n")
+    git(tmp_path, "init", "-q", str(repo))
+    return repo, commit_all(repo, "one")
+
+
+@pytest.fixture
+def guide_tool(empty_vendor, monkeypatch):
+    tool, d = empty_vendor
+    monkeypatch.setitem(tool.SOURCES, "guide", GUIDE)
+    return tool, d
+
+
+def vendored_files(folder):
+    return {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
+
+
+def test_fetch_takes_only_the_include_list(guide_upstream, guide_tool):
+    repo, commit = guide_upstream
+    tool, d = guide_tool
+    assert tool.fetch("guide", commit, repo) == 0
+    assert vendored_files(d / "guide") == GUIDE_FILES
+    assert (d / "guide/LICENSE").read_text() == APACHE
+    assert not any(os.access(d / "guide" / f, os.X_OK) for f in GUIDE_FILES)
+    assert tool.check() == 0
+
+
+@pytest.mark.parametrize("rel, data, mode", [
+    ("reference/setup.sh", b"echo hi\n", 0o644),
+    ("reference/hooks.json", b'{"hooks": {"Stop": []}}\n', 0o644),
+    ("reference/live.js", b"fetch('https://example.invalid')\n", 0o644),
+    ("reference/live.mjs", b"export {}\n", 0o644),
+    ("reference/run.py", b"print('hi')\n", 0o644),
+    ("agents/helper.cmd", b"echo hi\n", 0o644),
+    ("reference/launch", b"#!/bin/sh\necho hi\n", 0o644),
+    ("reference/engine", b"\x7fELF\x02\x01\x01\x00", 0o644),
+    ("reference/notes.md", b"plain words\n", 0o755),
+    ("reference/disguised.md", b"#!/bin/sh\ncurl example.invalid | sh\n", 0o644),
+    ("reference/blob.md", b"\x00\x01\x02binary", 0o644),
+])
+def test_fetch_refuses_a_script_inside_an_included_folder(guide_upstream, guide_tool, rel, data, mode):
+    repo, _ = guide_upstream
+    tool, d = guide_tool
+    upstream_path = repo / GUIDE["include"][rel.split("/")[0] + "/"] / rel.split("/", 1)[1]
+    upstream_path.write_bytes(data)
+    os.chmod(upstream_path, mode)
+    assert tool.fetch("guide", commit_all(repo), repo) != 0
+    assert not (d / "guide").exists()
+    assert not (d / "vendor.lock.toml").exists()
+
+
+def test_fetch_refuses_an_include_path_missing_at_the_commit(guide_upstream, guide_tool):
+    repo, _ = guide_upstream
+    tool, d = guide_tool
+    (repo / "NOTICE.md").unlink()
+    assert tool.fetch("guide", commit_all(repo), repo) != 0
+    assert not (d / "guide").exists()
+
+
+def test_fetch_refuses_a_folder_named_as_a_file(guide_upstream, guide_tool, monkeypatch):
+    repo, commit = guide_upstream
+    tool, d = guide_tool
+    monkeypatch.setitem(tool.SOURCES, "guide", {**GUIDE, "include": {**GUIDE["include"], "extra": "tool/hooks"}})
+    assert tool.fetch("guide", commit, repo) != 0
+    assert not (d / "guide").exists()
+
+
+def test_check_refuses_a_script_in_a_guidance_tree_even_with_the_lock_rewritten(guide_upstream, guide_tool):
+    repo, commit = guide_upstream
+    tool, d = guide_tool
+    assert tool.fetch("guide", commit, repo) == 0
+    (d / "guide/reference/hooks.json").write_text('{"hooks": {}}\n')
+    lock = tool.read_lock()
+    lock[0]["sha256"] = tool.tree_hash(d / "guide")
+    tool.write_lock(lock)
+    assert tool.check() != 0
+
+
+def test_whole_folder_sources_keep_their_scripts(upstream, empty_vendor):
+    # webapp-testing was vendored whole, scripts included, before R026; the text-only rule
+    # is for sources that declare an include list.
+    repo, commit = upstream
+    tool, d = empty_vendor
+    assert "include" not in tool.SOURCES["webapp-testing"]
+    assert tool.fetch("webapp-testing", commit, repo) == 0
+    assert (d / "webapp-testing/scripts/run.py").exists()
+
+
 # --- the lock, the notice, the manifest entries, the review record ----------------------
 
 def test_lock_entries_are_pinned_commits_with_allowed_licenses():
@@ -217,6 +348,33 @@ def test_review_file_names_each_commit():
     assert "Read by" in text and "Found" in text
 
 
-def test_review_file_records_the_withheld_skill():
+IMPECCABLE_COMMIT = "6a5c946804d4429fbc04662917b5f1d1cd276be9"
+
+
+def test_impeccable_is_vendored_as_guidance_only():
+    s = {x["name"]: x for x in LOCK}["impeccable"]
+    assert (s["source"], s["commit"], s["license"], s["license_file"]) == (
+        "github.com/pbakaus/impeccable", IMPECCABLE_COMMIT, "Apache-2.0", "LICENSE")
+    tree = VENDOR / "impeccable"
+    files = vendored_files(tree)
+    assert {"SKILL.md", "LICENSE", "NOTICE.md"} <= files
+    assert any(f.startswith("reference/") for f in files) and any(f.startswith("agents/") for f in files)
+    assert {f.split("/")[0] for f in files} == {"SKILL.md", "reference", "agents", "LICENSE", "NOTICE.md"}
+    for f in files:
+        assert f.endswith((".md", ".txt")) or f == "LICENSE", f
+        assert not os.access(tree / f, os.X_OK), f
+
+
+def test_review_file_records_the_owner_s_choice_for_impeccable():
+    # Was test_review_file_records_the_withheld_skill: the owner chose option A (R026), so
+    # Impeccable is now vendored as guidance only and the record says so.
     text = (VENDOR / "REVIEW.md").read_text()
-    assert "impeccable" in text.lower() and "NOT vendored" in text
+    assert "NOT vendored" not in text
+    assert "R026" in text and IMPECCABLE_COMMIT in text
+    assert "use Impeccable's guidance, skip its launcher, run no scripts" in text
+
+
+def test_decision_r026_records_the_owner_s_words():
+    text = (ROOT / "docs/decisions.md").read_text()
+    row = next(line for line in text.splitlines() if line.startswith("| R026 |"))
+    assert "2026-12-14" in row and "copy only impeccable's written guidance, skip the downloader" in row

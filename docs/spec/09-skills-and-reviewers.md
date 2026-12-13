@@ -28,7 +28,7 @@ A plugin install is per person, and guardrails can't depend on that (section 02)
 
 | Skill | License | How | When |
 |---|---|---|---|
-| [Impeccable](https://github.com/pbakaus/impeccable) (Paul Bakaus) | Apache-2.0 | Vendored at a pinned commit; the `design` skill calls it | If UI |
+| [Impeccable](https://github.com/pbakaus/impeccable) (Paul Bakaus) | Apache-2.0 | Vendored at a pinned commit, written guidance only: no launcher, hooks or scripts (R026); the `design` skill calls it | If UI |
 | [webapp-testing](https://github.com/anthropics/skills/tree/main/skills/webapp-testing) (Anthropic) | Apache-2.0 (checked: the folder's LICENSE.txt) | Vendored at a pinned commit; used by the QA agent and for screenshots | If UI |
 | [Claude Security](https://claude.com/changelog/claude-security-plugin-beta) (Anthropic) | Anthropic's terms | Official plugin, installed per person, if their Claude plan includes it; otherwise Rekha's own security reviewer | High |
 | [Trail of Bits skills](https://github.com/trailofbits/skills) | CC-BY-SA-4.0 | A per-person plugin install from its own repo, never copied | Optional, offered at High |

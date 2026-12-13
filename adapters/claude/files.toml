@@ -1,7 +1,16 @@
 schema_version = 1
 
 # Outside skills, copied at a pinned commit (see vendor/vendor.lock.toml).
-# Only for repos with a UI. Impeccable is withheld: see vendor/REVIEW.md.
+# Only for repos with a UI. Impeccable is its written guidance only (R026): see vendor/REVIEW.md.
+[[tree]]
+src = "vendor/impeccable"
+dest = ".claude/skills/impeccable"
+kind = "vendored"
+when = "flags.has_ui"
+source = "github.com/pbakaus/impeccable"
+commit = "6a5c946804d4429fbc04662917b5f1d1cd276be9"
+license = "Apache-2.0"
+
 [[tree]]
 src = "vendor/webapp-testing"
 dest = ".claude/skills/webapp-testing"

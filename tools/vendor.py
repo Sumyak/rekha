@@ -5,14 +5,18 @@
   python tools/vendor.py fetch <name> --commit <sha> --repo-dir <dir>
   python tools/vendor.py check
 
-`fetch` reads the skill folder from the git objects of <sha> itself, not from
-the clone's working tree, so the files are exactly that commit's. It refuses a
-commit the clone doesn't have, links, submodules, odd paths, and a license file
-that isn't the declared license. It only runs git's plain object reads
-(rev-parse, ls-tree, cat-file); nothing from the clone is ever run. Then it
-rewrites the lock entry. `check` recomputes each hash and fails on any change:
-an edited, added, removed or renamed file, a link, a missing or wrong license,
-or a vendored folder with no lock entry.
+`fetch` reads the skill from the git objects of <sha> itself, not from the
+clone's working tree, so the files are exactly that commit's. A source names
+either one folder, taken whole, or an include list: only the paths listed are
+vendored, and every one of them must be Markdown or plain text (guidance only,
+R026): no executable, no script, hook, data or binary file. It refuses a commit
+the clone doesn't have, links, submodules, odd paths, a missing include path,
+and a license file that isn't the declared license. It only runs git's plain
+object reads (rev-parse, ls-tree, cat-file); nothing from the clone is ever
+run. Then it rewrites the lock entry. `check` recomputes each hash and fails on
+any change: an edited, added, removed or renamed file, a link, a missing or
+wrong license, a vendored folder with no lock entry, or anything but Markdown
+and plain text in a guidance-only tree.
 """
 import argparse
 import hashlib
@@ -36,13 +40,31 @@ LICENSE_MARKERS = {
 }
 # Plain files only: no links (120000) or submodules (160000).
 MODES = {"100644": 0o644, "100755": 0o755}
-# Where each skill lives inside its source repo.
+# Guidance-only trees hold Markdown and plain text, nothing else.
+GUIDANCE_SUFFIXES = {".md", ".txt"}
+GUIDANCE_NAMES = {"LICENSE", "NOTICE", "COPYING"}
+# Where each skill lives inside its source repo: one folder taken whole, or an include
+# list ({vendored path: upstream path}; a trailing "/" takes that folder) of guidance only.
 SOURCES = {
     "webapp-testing": {
         "source": "github.com/anthropics/skills",
         "folder": "skills/webapp-testing",
         "license": "Apache-2.0",
         "license_file": "LICENSE.txt",
+    },
+    # R026: the written guidance only. Its launcher, engine download, hooks and scripts
+    # are left upstream. Taken from upstream's own build for a project's .claude folder.
+    "impeccable": {
+        "source": "github.com/pbakaus/impeccable",
+        "license": "Apache-2.0",
+        "license_file": "LICENSE",
+        "include": {
+            "SKILL.md": ".claude/skills/impeccable/SKILL.md",
+            "reference/": ".claude/skills/impeccable/reference/",
+            "agents/": ".claude/agents/",
+            "LICENSE": "LICENSE",
+            "NOTICE.md": "NOTICE.md",
+        },
     },
 }
 
@@ -60,6 +82,34 @@ def tree_hash(folder: Path) -> str:
         h.update(f.relative_to(folder).as_posix().encode() + b"\0")
         h.update(hashlib.sha256(f.read_bytes()).hexdigest().encode() + b"\n")
     return h.hexdigest()
+
+
+def guidance_problem(rel: str, executable: bool, data: bytes) -> str | None:
+    """Why a file can't sit in a guidance-only tree, or None: Markdown and plain text only."""
+    p = PurePosixPath(rel)
+    if executable:
+        return "is executable"
+    if p.suffix.lower() not in GUIDANCE_SUFFIXES and not (p.suffix == "" and p.name in GUIDANCE_NAMES):
+        return "is not Markdown or plain text"
+    if b"\0" in data:
+        return "is binary"
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return "is not UTF-8 text"
+    if text.lstrip("\ufeff").startswith("#!"):
+        return "starts with #!, so it is a script"
+    return None
+
+
+def guidance_problems(folder: Path) -> list[str]:
+    out = []
+    for f in sorted(folder.rglob("*")):
+        if f.is_file():
+            rel = f.relative_to(folder).as_posix()
+            if why := guidance_problem(rel, bool(f.stat().st_mode & 0o111), f.read_bytes()):
+                out.append(f"{rel} {why}")
+    return out
 
 
 def license_matches(text: str, license: str) -> bool:
@@ -82,7 +132,7 @@ def write_lock(entries: list[dict]) -> None:
 def git(repo: Path, *args: str) -> bytes:
     """Plain object reads only: no pager, hooks, filters or fsmonitor."""
     return subprocess.run(
-        ["git", "--no-pager", "-c", "core.fsmonitor=false", "-C", str(repo), *args],
+        ["git", "--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", str(repo), *args],
         check=True, capture_output=True,
     ).stdout
 
@@ -105,6 +155,37 @@ def list_commit_files(repo: Path, commit: str, folder: str) -> list[tuple[str, s
     return out
 
 
+def list_included_files(repo: Path, commit: str, include: dict[str, str]) -> list[tuple[str, str, str]]:
+    """(vendored path, mode, blob id) for each path the include list names, and only those."""
+    out = []
+    for dest, upstream in include.items():
+        if dest.endswith("/") != upstream.endswith("/"):
+            raise ValueError(f"{dest!r} and {upstream!r}: a folder ends with / on both sides")
+        if upstream.endswith("/"):
+            found = list_commit_files(repo, commit, upstream.rstrip("/"))
+            if not found:
+                raise ValueError(f"{upstream} is empty or missing at {commit[:12]}")
+            out += [(dest + rel, mode, oid) for rel, mode, oid in found]
+            continue
+        rec = git(repo, "ls-tree", "-z", "--full-tree", commit, "--", upstream).split(b"\0")[0]
+        if not rec:
+            raise ValueError(f"{upstream} is missing at {commit[:12]}")
+        meta, path = rec.split(b"\t", 1)
+        mode, kind, oid = meta.decode().split()
+        if path.decode() != upstream or mode not in MODES or kind != "blob":
+            raise ValueError(f"{upstream}: {kind} with mode {mode}; name a folder with a trailing /")
+        out.append((dest, mode, oid))
+    seen = set()
+    for rel, _, _ in out:
+        parts = PurePosixPath(rel).parts
+        if not parts or rel.startswith("/") or any(p in ("", ".", "..", ".git") for p in parts):
+            raise ValueError(f"{rel!r}: path not allowed")
+        if rel in seen:
+            raise ValueError(f"{rel} is included twice")
+        seen.add(rel)
+    return out
+
+
 def fetch(name: str, commit: str, repo_dir: Path) -> int:
     if name not in SOURCES:
         print(f"unknown skill {name}; known: {', '.join(SOURCES)}")
@@ -123,18 +204,29 @@ def fetch(name: str, commit: str, repo_dir: Path) -> int:
     if resolved != commit:
         print(f"commit {commit} is not in {repo_dir}; fetch it there first")
         return 1
+    where = src.get("folder", "the include list")
     try:
-        entries = list_commit_files(repo_dir, commit, src["folder"])
+        if "include" in src:
+            entries = list_included_files(repo_dir, commit, src["include"])
+        else:
+            entries = list_commit_files(repo_dir, commit, src["folder"])
     except ValueError as e:
         print(f"refused: {e}")
         return 1
     if not entries:
-        print(f"{src['folder']} is empty or missing at {commit[:12]}")
+        print(f"{where} is empty or missing at {commit[:12]}")
         return 1
     blobs = {rel: git(repo_dir, "cat-file", "blob", oid) for rel, _, oid in entries}
+    if "include" in src:
+        bad = [f"{rel} {why}" for rel, mode, _ in entries
+               if (why := guidance_problem(rel, mode != "100644", blobs[rel]))]
+        if bad:
+            print(f"refused: {name} is guidance only (Markdown and plain text):")
+            print("\n".join(f"  {b}" for b in bad))
+            return 1
     lic = blobs.get(src["license_file"])
     if lic is None:
-        print(f"{src['license_file']} missing in {src['folder']} at {commit[:12]}")
+        print(f"{src['license_file']} missing in {where} at {commit[:12]}")
         return 1
     if not license_matches(lic.decode(errors="replace"), src["license"]):
         print(f"{src['license_file']} is not a {src['license']} license")
@@ -179,6 +271,8 @@ def entry_problem(e: dict) -> str | None:
             return "files differ from the lock (changed after vendoring)"
     except ValueError as err:
         return str(err)
+    if "include" in SOURCES.get(e["name"], {}) and (bad := guidance_problems(d)):
+        return "guidance only, but holds " + "; ".join(bad)
     return None
 
 
