@@ -1,0 +1,294 @@
+"""The hook entry: reading the tool call, the config, the log, and failing closed (plan 04 T1)."""
+
+from __future__ import annotations
+
+import ast
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from guard import hook
+from guard.config import ConfigError, load_config
+from guard.message import broken
+from guard.model import Decision, ToolCall
+from guard.tests.helpers import config_data, last_log, log_lines, payload, write_config
+
+GUARD = Path(hook.__file__).resolve().parent
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    return write_config(tmp_path / "repo")
+
+
+@pytest.mark.parametrize(
+    "stdin",
+    ["", "not json", "{}", '{"tool_name":"Bash"}', "[1, 2]", '{"tool_name": 3, "tool_input": {}}', "x" * 5_000_000],
+    ids=["empty", "not-json", "empty-object", "no-tool-input", "a-list", "tool-name-not-text", "5mb"],
+)
+def test_bad_payloads(stdin, repo, capsys):
+    assert hook.main("pre-tool-use", stdin, repo) == 2  # blocks
+    err = capsys.readouterr().err
+    assert "blocked" in err and "Fix:" in err
+    assert hook.main("stop", stdin, repo) == 0  # never traps the agent
+    assert hook.main("post-tool-use", stdin, repo) == 0  # never blocks
+
+
+def test_a_good_payload_with_no_rules_is_allowed(repo, monkeypatch, capsys):
+    monkeypatch.setattr(hook, "RULES", [])
+    assert hook.main("pre-tool-use", payload(command="ls"), repo) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_a_crashing_rule_blocks_pre_tool_use(repo, monkeypatch, capsys):
+    def explode(call: ToolCall, cfg: object) -> Decision | None:
+        raise ValueError("boom")
+
+    monkeypatch.setattr(hook, "RULES", [explode])
+    assert hook.main("pre-tool-use", payload(command="ls"), repo) == 2
+    err = capsys.readouterr().err
+    assert "crashed" in err and "ValueError" in err and "Fix:" in err
+    assert last_log(repo)["decision"] == "block"
+
+
+def test_missing_config_blocks_and_says_run_make_health(tmp_path, capsys):
+    assert hook.main("pre-tool-use", payload(command="ls"), tmp_path) == 2
+    err = capsys.readouterr().err
+    assert "tools/guard/config.toml" in err and "make health" in err
+
+
+def test_a_broken_config_blocks_too(repo, capsys):
+    (repo / "tools/guard/config.toml").write_text("schema_version = [")
+    assert hook.main("pre-tool-use", payload(command="ls"), repo) == 2
+    assert "make health" in capsys.readouterr().err
+
+
+def test_a_missing_stack_file_blocks(repo, capsys):
+    (repo / "tools/guard/stack.toml").unlink()
+    assert hook.main("pre-tool-use", payload(command="ls"), repo) == 2
+    assert "tools/guard/stack.toml" in capsys.readouterr().err
+
+
+def test_every_call_is_logged_without_command_text(repo, monkeypatch):
+    def block_all(call: ToolCall, cfg: object) -> Decision:
+        return Decision("block", "R-GIT", "no")
+
+    monkeypatch.setattr(hook, "RULES", [block_all])
+    hook.main("pre-tool-use", payload(command="git push --force SECRET123", session="sess-1"), repo)
+    line = last_log(repo)
+    assert line["decision"] == "block" and line["rule"] == "R-GIT" and line["hook"] == "pre-tool-use"
+    assert line["tool"] == "Bash" and line["session"] == "sess-1"
+    assert "SECRET123" not in json.dumps(line) and isinstance(line["ms"], int) and line["ms"] < 1000
+    assert set(line) == {"ts", "hook", "tool", "rule", "decision", "ms", "session"}
+
+
+def test_bad_input_is_logged_too(repo):
+    hook.main("pre-tool-use", "not json SECRET123", repo)
+    line = last_log(repo)
+    assert line["decision"] == "block" and "SECRET123" not in json.dumps(line)
+
+
+def test_odd_session_ids_are_not_written_as_given(repo, monkeypatch):
+    monkeypatch.setattr(hook, "RULES", [])
+    hook.main("pre-tool-use", payload(command="ls", session="../../x\nSECRET"), repo)
+    assert "SECRET" not in json.dumps(last_log(repo))
+
+
+def test_stop_and_post_tool_use_are_logged(repo):
+    hook.main("stop", "{}", repo)
+    hook.main("post-tool-use", "{}", repo)
+    assert [line["hook"] for line in log_lines(repo)] == ["stop", "post-tool-use"]
+
+
+def test_block_beats_ask_beats_allow(repo, monkeypatch, capsys):
+    def allow(call, cfg):
+        return Decision("allow", None, "")
+
+    def ask(call, cfg):
+        return Decision("ask", "R-ASK", "ask the owner")
+
+    def block(call, cfg):
+        return Decision("block", "R-GIT", "R-GIT broken")
+
+    def nothing(call, cfg):
+        return None
+
+    monkeypatch.setattr(hook, "RULES", [allow, ask, nothing, block])
+    assert hook.main("pre-tool-use", payload(command="x"), repo) == 2
+    assert "R-GIT broken" in capsys.readouterr().err
+
+    monkeypatch.setattr(hook, "RULES", [allow, nothing, ask])
+    assert hook.main("pre-tool-use", payload(command="x"), repo) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out == {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": "ask the owner",
+        }
+    }
+    assert last_log(repo)["decision"] == "ask"
+
+    monkeypatch.setattr(hook, "RULES", [allow, nothing])
+    assert hook.main("pre-tool-use", payload(command="x"), repo) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_the_first_block_wins(repo, monkeypatch, capsys):
+    monkeypatch.setattr(
+        hook, "RULES", [lambda c, g: Decision("block", "R-A", "first"), lambda c, g: Decision("block", "R-B", "second")]
+    )
+    hook.main("pre-tool-use", payload(command="x"), repo)
+    assert capsys.readouterr().err.strip() == "first"
+
+
+def test_tool_call_fields(repo, monkeypatch, tmp_path):
+    seen: list[ToolCall] = []
+    monkeypatch.setattr(hook, "RULES", [lambda c, g: seen.append(c)])
+    hook.main("pre-tool-use", payload("Read", cwd=tmp_path, session="abc", file_path="x.py"), repo)
+    hook.main("pre-tool-use", payload("Read", file_path="y.py"), repo)
+    assert seen[0] == ToolCall(tool="Read", input={"file_path": "x.py"}, cwd=tmp_path, session="abc")
+    assert seen[1].cwd == repo  # no cwd given: the repo root
+
+
+def test_unknown_event_blocks(repo, capsys):
+    assert hook.main("pre-compact", "{}", repo) == 2
+    assert "unknown event" in capsys.readouterr().err
+
+
+def test_the_script_runs_as_a_file_and_fails_closed(tmp_path):
+    """`python tools/guard/hook.py pre-tool-use` from any folder, with no config next to it."""
+    copy = tmp_path / "repo" / "tools" / "guard"
+    copy.parent.mkdir(parents=True)
+    subprocess.run(["cp", "-R", str(GUARD), str(copy)], check=True)
+    run = subprocess.run(
+        [sys.executable, str(copy / "hook.py"), "pre-tool-use"],
+        input=payload(command="ls"),
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert run.returncode == 2 and "config.toml" in run.stderr
+    write_config(tmp_path / "repo")
+    run = subprocess.run(
+        [sys.executable, str(copy / "hook.py"), "pre-tool-use"],
+        input=payload(command="ls"),
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert run.returncode == 0, run.stderr
+
+
+def test_config_loads_with_rules_and_stack_paths(repo):
+    cfg = load_config(repo)
+    assert cfg.level == "high" and "R-GIT" in cfg.rules and cfg.protected_branches == ("main",)
+    assert ".env*" in cfg.deny_read
+    assert [(r.rule, r.globs) for r in cfg.generated] == [("R-GEN", ("frontend/src/shared/api/**",))]
+    assert [(r.rule, r.committed_only) for r in cfg.immutable] == [("R-MIGR", True)]
+    assert cfg.tests.globs[0] == "backend/**/tests/**/*.py"
+    assert cfg.dep.gate == "ask" and cfg.dep.min_age_days == 90 and "pyproject.toml" in cfg.dep.files
+    assert cfg.stop.cap_s == 60 and cfg.stop.max_blocks == 3 and cfg.stop.command == ("make", "verify-fast")
+    assert cfg.merge.enabled and cfg.format["py"] == ("ruff", "format", "{path}")
+    ask = cfg.ask[0]
+    assert ask.rule == "R-ASK" and ask.new_paths == ("backend/modules/*/migrations/[0-9]*.py",)
+    assert ask.paths == ("backend/config/settings/production.py",) and ask.commands == ("make add-dep",)
+
+
+def test_config_leaves_out_rules_not_in_force(tmp_path):
+    rules = ["R-SECRETS", "R-GIT", "R-TESTS", "R-GEN", "R-DONE", "R-DEPS"]  # low, no database
+    root = write_config(tmp_path, config_data(level="low", rules=rules))
+    cfg = load_config(root)
+    assert cfg.immutable == () and cfg.ask == () and not cfg.merge.enabled
+
+
+def test_config_takes_the_nevers(tmp_path):
+    data = config_data(
+        generated={"never": [{"rule": "R-NEVER-5", "globs": ["docs/api/*.md"]}]},
+        immutable={"never": [{"rule": "R-NEVER-6", "globs": ["contracts/**"]}]},
+    )
+    data["ask"]["never"] = [{"rule": "R-NEVER-7", "paths": ["config/pricing.toml"], "commands": ["make deploy"]}]
+    cfg = load_config(write_config(tmp_path, data))
+    assert [r.rule for r in cfg.generated] == ["R-GEN", "R-NEVER-5"]
+    assert [(r.rule, r.committed_only) for r in cfg.immutable] == [("R-MIGR", True), ("R-NEVER-6", True)]
+    assert [(a.rule, a.paths, a.commands) for a in cfg.ask][1] == (
+        "R-NEVER-7",
+        ("config/pricing.toml",),
+        ("make deploy",),
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"schema_version": 2},
+        {"level": "extreme"},
+        {"rules": "R-GIT"},
+        {"protected_branches": []},
+        {"stop": {"cap_s": "sixty", "max_blocks": 3}},
+        {"dep": {"gate": "maybe"}},
+    ],
+)
+def test_bad_config_values_are_errors_with_a_fix(tmp_path, change):
+    root = write_config(tmp_path, config_data(**change))
+    with pytest.raises(ConfigError) as e:
+        load_config(root)
+    assert "Fix:" in str(e.value)
+
+
+def test_broken_message_shape():
+    assert broken(
+        "R-CLOCK", "backend/modules/orders/checkout/service.py", 42, "datetime.now() used", "use core.api.now()"
+    ) == (
+        "R-CLOCK broken in backend/modules/orders/checkout/service.py:42: datetime.now() used.\n"
+        "Fix: use core.api.now(). Why: docs/rules.md#r-clock"
+    )
+    assert broken("R-GIT", "git push", None, "force-push", "push without --force.").startswith(
+        "R-GIT broken in git push: force-push.\nFix: push without --force. Why:"
+    )
+
+
+def _guard_sources() -> list[Path]:
+    return sorted(p for p in GUARD.rglob("*.py") if "tests" not in p.relative_to(GUARD).parts)
+
+
+def test_guard_imports_only_the_standard_library():
+    allowed = set(sys.stdlib_module_names) | {"guard", "__future__"}
+    for path in _guard_sources():
+        for node in ast.walk(ast.parse(path.read_text(), str(path))):
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            else:
+                continue
+            for name in names:
+                assert name.split(".")[0] in allowed, f"{path.name} imports {name}"
+
+
+NETWORK = {"socket", "urllib", "http", "ssl", "ftplib", "smtplib", "xmlrpc", "asyncio", "telnetlib", "imaplib"}
+# The one guard file allowed on the network (section 07: make add-dep, to its listed hosts only).
+NETWORK_ALLOWED = {"wrappers/add_dep.py"}
+
+
+def test_guard_never_calls_eval_exec_or_the_network():
+    for path in _guard_sources():
+        rel = path.relative_to(GUARD).as_posix()
+        for node in ast.walk(ast.parse(path.read_text(), str(path))):
+            if isinstance(node, ast.Call):
+                func = node.func
+                if isinstance(func, ast.Name):
+                    assert func.id not in {"eval", "exec", "compile", "__import__"}, f"{rel} calls {func.id}"
+                if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == "os":
+                    bad = func.attr in {"system", "popen"} or func.attr.startswith(("exec", "spawn"))
+                    assert not bad, f"{rel} calls os.{func.attr}"
+                for kw in node.keywords:
+                    shell_true = isinstance(kw.value, ast.Constant) and kw.value.value is True
+                    assert not (kw.arg == "shell" and shell_true), f"{rel} runs a shell"
+            if isinstance(node, ast.Import | ast.ImportFrom) and rel not in NETWORK_ALLOWED:
+                names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+                for name in names:
+                    assert name.split(".")[0] not in NETWORK, f"{rel} imports {name}"

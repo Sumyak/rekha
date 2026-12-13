@@ -19,7 +19,7 @@ module-name = "rekha"
 module-root = "core"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "core/guard/tests"]
 addopts = "-p no:cacheprovider"
 
 [tool.ruff]
@@ -31,10 +31,10 @@ extend-exclude = ["tests/fixtures", "core/templates"]
 select = ["E", "F", "W", "I", "UP", "B"]
 
 [tool.pyright]
-include = ["core/rekha", "core/templates", "tests"]
+include = ["core/rekha", "core/guard", "core/templates", "tests"]
 exclude = ["tests/fixtures"]
 pythonVersion = "3.13"
 typeCheckingMode = "standard"
 
 [tool.ruff.lint.isort]
-known-first-party = ["rekha", "tests"]
+known-first-party = ["rekha", "guard", "tests"]

@@ -1,0 +1,85 @@
+# Claude Code facts the guards depend on (SQ22)
+
+Checked against the official Claude Code docs on 2026-12-14. One fact per line, with its page. Where a fact
+differs from the spec, the docs win; the differences are listed at the end for the owner. Pages:
+
+- H = https://code.claude.com/docs/en/hooks.md (hooks reference)
+- P = https://code.claude.com/docs/en/permissions.md (permissions)
+- S = https://code.claude.com/docs/en/skills.md (skills)
+- M = https://code.claude.com/docs/en/plugins/manifest-reference.md (plugin manifest)
+
+## Hook configuration
+
+| # | Fact | Page |
+|---|---|---|
+| F1 | Settings shape: `hooks.<Event>[] = {matcher, hooks: [{type: "command", command, args?, timeout?, if?, onFailure?, ...}]}`. | H |
+| F2 | `matcher`: `"*"`, `""` or omitted match all; only letters, digits, `_`, `-`, spaces, `,` and `\|` = exact names (`Edit\|Write`); any other character = unanchored JavaScript regex. | H |
+| F3 | `if` exists: one permission rule (`"Bash(git *)"`, `"Edit(*.ts)"`), no `&&`/`\|\|`/lists; only on `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `PermissionDenied`, `PreSkillShellCommand`; on other events a hook with `if` doesn't run. | H |
+| F4 | `if` is best-effort: "When Claude Code can't split the Bash input into subcommands, it runs your hook without applying the pattern ... use the permission system rather than a hook to enforce an allow or deny." | H |
+| F5 | `onFailure` exists on `command`, `http` and `mcp_tool` hooks: `"continue"` or `"block"`; requires v2.1.295 or later. Without it, a failing hook lets the action through. | H |
+| F6 | With `onFailure: "block"`, these count as failure: can't start (script or executable missing), exit code other than 0 or 2 (even with JSON that allows), timeout, invalid JSON output. A failure then does what exit 2 does on that event; a `PreToolUse` failure blocks the tool call. | H |
+| F7 | `onFailure` "has no effect" on `Stop`, `SubagentStop`, `TaskCompleted` and `TeammateIdle` hooks, nor on `async` hooks. | H |
+| F8 | Default timeout of a `command` hook: 600 s; set per hook with `timeout` (seconds). A timed-out hook is cancelled and its output discarded; on `PreToolUse` it doesn't block unless `onFailure: "block"`. | H |
+| F9 | Exec form: when `args` is set, `command` is spawned directly with `args` (no shell); path placeholders are substituted as plain strings. Shell form (no `args`) runs `sh -c` on macOS/Linux. The docs recommend `args` whenever a path placeholder is used. | H |
+| F10 | `${CLAUDE_PROJECT_DIR}` = the directory the session started in (the worktree with `--worktree`). `${CLAUDE_PLUGIN_ROOT}` = a plugin's install directory, for hooks a plugin bundles in `hooks/hooks.json`; it changes on plugin updates. Neither is in the environment of commands Claude runs with the Bash tool. | H, M |
+| F11 | A plugin's hook commands get `CLAUDE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA` and `CLAUDE_PROJECT_DIR` in their environment. (For project hooks the docs show only the `${CLAUDE_PROJECT_DIR}` placeholder, so the guard doesn't rely on the variable.) | M |
+| F12 | Handlers run "in the current directory with Claude Code's environment"; the input's `cwd` is the worktree root after Claude enters a worktree, and the new directory after Claude runs `cd`. | H |
+| F13 | Command hooks run with the user's full permissions and unsandboxed. In `-p` (headless) runs the folder is treated as trusted, so a repo's committed `.claude/settings.json` hooks run. | H |
+
+## Hook input
+
+| # | Fact | Page |
+|---|---|---|
+| F14 | Common input fields: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `hook_event_name` (plus `prompt_id`, `effort`, `agent_id`, `agent_type` when relevant). `PreToolUse` adds `tool_name`, `tool_input`, `tool_use_id`. | H |
+| F15 | `tool_input` fields: Bash `command`, `description`, `timeout`, `run_in_background`; Write `file_path`, `content`; Edit `file_path`, `old_string`, `new_string`, `replace_all`; Read `file_path`, `offset`, `limit`; Glob `pattern`, `path`; Grep `pattern`, `path`, `glob`, `output_mode`, `-i`, `multiline`. NotebookEdit's path field is `notebook_path` (P, "Match by input parameter"). | H, P |
+| F16 | `PostToolUse` input carries `tool_input` and `tool_response`. | H |
+| F17 | `Stop` input adds `stop_hook_active` ("true when Claude Code is already continuing as a result of a stop hook") and `last_assistant_message`. | H |
+
+## Hook output and exit codes
+
+| # | Fact | Page |
+|---|---|---|
+| F18 | Exit 0 = success (JSON on stdout is applied); exit 2 = blocking error; any other exit = non-blocking error (the action goes ahead) unless `onFailure: "block"`. | H |
+| F19 | Exit 2 per event: `PreToolUse` blocks the tool call and Claude sees stderr as the reason; `PostToolUse` can't block (stderr shown to Claude, the tool already ran); `Stop` prevents stopping and Claude gets stderr as the reason to continue. | H |
+| F20 | "Claude never sees stderr from a hook that exits 0." | H |
+| F21 | JSON on stdout counts only when stdout is one JSON object and nothing else (whitespace aside). | H |
+| F22 | `PreToolUse` JSON: `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow\|deny\|ask\|defer", "permissionDecisionReason": "..."}}`; `ask` prompts the user (the reason is shown in the prompt); `deny` shows the reason to Claude. Across hooks: deny > defer > ask > allow. | H |
+| F23 | A hook's decision doesn't bypass permission rules: deny and ask rules are still evaluated; an exit-2 block applies even when an allow rule matches. | P |
+| F24 | `Stop` JSON: `{"decision": "block", "reason": "..."}` keeps Claude working; `hookSpecificOutput.additionalContext` also continues the conversation ("Claude keeps working and receives your text"). | H |
+| F25 | Stop cap: "after stop hooks have continued the turn eight times in a row, Claude Code overrides the next block and ends the turn. The count of consecutive continuations resets each time Claude calls a tool." Raised with `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`. | H |
+| F26 | Common JSON fields: `continue` (false ends the turn), `stopReason`, `systemMessage` (a warning shown to the user). | H |
+
+## Permission rules
+
+| # | Fact | Page |
+|---|---|---|
+| F27 | Rules are evaluated deny, then ask, then allow; the first match wins; an allow can't carve an exception out of a deny. | P |
+| F28 | Bash rules: `*` anywhere; `Bash(ls *)` also matches bare `ls`; `:*` at the end equals ` *`. Compound commands are split on `&&`, `\|\|`, `;`, `\|`, `\|&`, `&`, newlines; deny and ask rules apply to any subcommand, including subshells and `$()`. | P |
+| F29 | Before matching, Claude Code strips `timeout`, `time`, `nice`, `nohup`, `stdbuf`, `command`, `builtin`, `noglob`, leading `VAR=value` (any, for deny/ask) and `xargs` with no flags. It doesn't strip runners such as `npx`, `docker exec`, `devbox run`. | P |
+| F30 | Bash and PowerShell rules aren't a security boundary: `Bash(git push *)` doesn't stop `git -C . push` or `git -c x=y push`; `Bash(rm *)` doesn't stop `bash -c 'rm ...'`. | P |
+| F31 | Read/Edit rules use gitignore patterns: `//abs`, `~/home`, `/relative-to-settings-file`, `path` or `./path` relative to the current directory; a bare name such as `Read(.env)` matches at any depth. | P |
+| F32 | Read deny rules are applied best-effort to Grep and Glob (to the directory their `path` resolves to); a symlink to a denied file is denied. `Grep(...)`/`Glob(...)` path rules don't match: write `Read(...)`. | P |
+| F33 | `permissions` keys used: `allow`, `ask`, `deny` (plus `additionalDirectories`, `defaultMode`). | P |
+
+## Skills
+
+| # | Fact | Page |
+|---|---|---|
+| F34 | `disable-model-invocation: true` stops Claude loading a skill by itself; it runs only by `/name`. | S |
+| F35 | `${CLAUDE_PLUGIN_ROOT}` is substituted in plugin skill text and in `allowed-tools` Bash rules, not in the Bash tool's environment. | S, M |
+
+## What the guards do with these facts
+
+- `hook.py pre-tool-use` blocks with exit 2 and the message on stderr (F19), asks with the `permissionDecision: "ask"` JSON and exit 0 (F22), and prints nothing to allow (F18). Its own crashes, bad input and a missing config also exit 2, so it fails closed even where `onFailure` is unset or Claude Code is older than v2.1.295 (F5).
+- `hook.py stop` blocks with exit 2 (F19), never exits 2 because of its own failure (F7), and counts its own blocks per session (3), because Claude Code's cap of 8 resets whenever Claude calls a tool and so doesn't end a fix-and-retry loop (F25).
+- A Stop hook can't allow and talk to Claude at once (F20). On a timeout it continues the turn once with `additionalContext` asking the agent to run `make verify-fast` itself (F24), then lets the agent stop.
+- Hooks read the folder from the input's `cwd` (F12), not from their own working directory; the repo root comes from the script's own location.
+- The shims (plan 04 T7) use exec form with `${CLAUDE_PROJECT_DIR}` (F9, F10), `onFailure: "block"` on `PreToolUse` (F5), explicit timeouts (F8), and no `if` filter on guard hooks (F4).
+
+## Differences from the spec (for the owner, SQ22)
+
+1. **Stop's timeout note.** Section 05: "On timeout it tells the agent to run `make verify-fast`, instead of blocking forever." A Stop hook can't let the agent stop and tell it something in the same answer (F20). Built: the hook continues the turn once with the note (F24), then allows the stop. Recommendation: keep.
+2. **The 8-block override** (section 05) is real but counts consecutive continuations and resets each time Claude calls a tool (F25), so it doesn't bound a loop where the agent edits between tries. The guard's own counter (3) is what bounds it. No spec change needed; worth a sentence in section 05.
+3. **`onFailure: "block"`** needs Claude Code v2.1.295 or later (F5). Recommendation: the guard's own exit codes fail closed anyway; `health` should report an older Claude Code.
+4. **The `if` filter** exists (F3) but runs the hook anyway when the command can't be split (F4); the guard hooks don't use it.
+5. **`${CLAUDE_PLUGIN_ROOT}`** applies only to hooks a plugin ships (F10). The hooks Rekha writes into a repo are project hooks and use `${CLAUDE_PROJECT_DIR}`.
