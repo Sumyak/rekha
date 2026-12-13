@@ -1,0 +1,176 @@
+import json
+import os
+
+import pytest
+
+from rekha.manifest import Drift, Entry, Manifest, ManifestError, sha256_bytes
+
+
+def write(root, rel, data: bytes, mode=0o644):
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    os.chmod(path, mode)
+    return path
+
+
+@pytest.fixture
+def repo(tmp_path):
+    m = Manifest()
+    files = {
+        "Makefile": (b"verify:\n", "owned", "644"),
+        "tools/guard/hook.py": (b"print('x')\n", "owned", "755"),
+        "AGENTS.md": (b"# Orders\n", "seeded", "644"),
+    }
+    for rel, (data, kind, mode) in files.items():
+        write(tmp_path, rel, data, int(mode, 8))
+        m.record(rel, kind, data, mode)
+    data = b"skill\n"
+    write(tmp_path, ".claude/skills/look/SKILL.md", data)
+    m.record(
+        ".claude/skills/look/SKILL.md",
+        "vendored",
+        data,
+        "644",
+        source="example.org/look-skill",
+        commit="0123abc",
+        license="Apache-2.0",
+    )
+    m.save(tmp_path)
+    return tmp_path, m
+
+
+def test_sha256_bytes():
+    assert sha256_bytes(b"") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+
+def test_round_trip_is_stable(repo):
+    root, m = repo
+    first = (root / ".rekha/manifest.json").read_bytes()
+    again = Manifest.load(root)
+    assert again == m
+    again.save(root)
+    assert (root / ".rekha/manifest.json").read_bytes() == first
+
+
+def test_file_format(repo):
+    root, _ = repo
+    text = (root / ".rekha/manifest.json").read_text()
+    assert text.endswith("}\n") and not text.endswith("\n\n") and '\n  "files": {' in text
+    data = json.loads(text)
+    assert data["schema_version"] == 1
+    assert list(data["files"]) == sorted(data["files"])
+    assert data["files"]["Makefile"] == {"kind": "owned", "mode": "644", "sha256": sha256_bytes(b"verify:\n")}
+    assert data["files"][".claude/skills/look/SKILL.md"]["license"] == "Apache-2.0"
+    assert list(data["files"]["Makefile"]) == sorted(data["files"]["Makefile"])
+
+
+def test_three_kinds_only():
+    m = Manifest()
+    with pytest.raises(ValueError):
+        m.record("x", "borrowed", b"", "644")
+
+
+def test_vendored_needs_source_commit_license():
+    m = Manifest()
+    with pytest.raises(ValueError, match="commit"):
+        m.record("x", "vendored", b"", "644", source="example.org/x", license="MIT")
+    with pytest.raises(ValueError, match="source"):
+        m.record("x", "vendored", b"", "644", commit="abc", license="MIT")
+
+
+def test_unknown_details_are_refused():
+    with pytest.raises(ValueError, match="colour"):
+        Manifest().record("x", "owned", b"", "644", colour="red")
+
+
+@pytest.mark.parametrize("rel", ["../x", "/etc/x", "a\\b", "a//b", "./a", "", "a/", "a/../b", ".rekha/manifest.json"])
+def test_paths_are_relative_posix_and_inside(rel):
+    with pytest.raises(ValueError):
+        Manifest().record(rel, "owned", b"", "644")
+
+
+@pytest.mark.parametrize("mode", ["777", "64", "abc", "0644"])
+def test_modes_are_644_or_755(mode):
+    with pytest.raises(ValueError):
+        Manifest().record("x", "owned", b"", mode)
+
+
+def test_no_drift_when_untouched(repo):
+    root, m = repo
+    assert m.drift(root) == []
+
+
+def test_drift_reports_changed_and_missing_owned_files(repo):
+    root, m = repo
+    (root / "Makefile").write_text("x")
+    (root / "tools/guard/hook.py").unlink()
+    assert m.drift(root) == [
+        Drift("Makefile", "owned", "changed"),
+        Drift("tools/guard/hook.py", "owned", "missing"),
+    ]
+
+
+def test_seeded_edits_are_not_drift(repo):
+    root, m = repo
+    (root / "AGENTS.md").write_text("ours")
+    assert m.drift(root) == []
+    (root / "AGENTS.md").unlink()
+    assert m.drift(root) == []
+
+
+def test_vendored_edits_are_drift(repo):
+    root, m = repo
+    (root / ".claude/skills/look/SKILL.md").write_text("changed")
+    assert m.drift(root) == [Drift(".claude/skills/look/SKILL.md", "vendored", "changed")]
+
+
+def test_mode_change_is_drift(repo):  # a hook losing its executable bit
+    root, m = repo
+    os.chmod(root / "tools/guard/hook.py", 0o644)
+    assert m.drift(root) == [Drift("tools/guard/hook.py", "owned", "changed")]
+    os.chmod(root / "tools/guard/hook.py", 0o755)
+    os.chmod(root / "Makefile", 0o755)
+    assert m.drift(root) == [Drift("Makefile", "owned", "changed")]
+
+
+def test_group_write_bit_is_not_drift(repo):  # git keeps only the executable bit; umasks differ
+    root, m = repo
+    os.chmod(root / "Makefile", 0o664)
+    assert m.drift(root) == []
+
+
+def test_a_folder_where_a_file_was_is_drift(repo):
+    root, m = repo
+    (root / "Makefile").unlink()
+    (root / "Makefile").mkdir()
+    assert m.drift(root) == [Drift("Makefile", "owned", "missing")]
+
+
+def test_load_missing_manifest_is_empty(tmp_path):
+    assert Manifest.load(tmp_path).files == {}
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["{", "[]", '{"schema_version": 2, "files": {}}', '{"schema_version": 1, "files": {"x": {"kind": "borrowed"}}}'],
+)
+def test_load_refuses_a_manifest_it_cant_read(tmp_path, text):
+    (tmp_path / ".rekha").mkdir()
+    (tmp_path / ".rekha/manifest.json").write_text(text)
+    with pytest.raises(ManifestError):
+        Manifest.load(tmp_path)
+
+
+def test_decision_is_kept(tmp_path):
+    m = Manifest()
+    m.record("Makefile", "owned", b"x", "644", decision="0004")
+    m.save(tmp_path)
+    assert Manifest.load(tmp_path).files["Makefile"] == Entry("owned", sha256_bytes(b"x"), "644", decision="0004")
+
+
+def test_remove_and_get(repo):
+    _, m = repo
+    assert m.get("Makefile") is not None
+    m.remove("Makefile")
+    assert m.get("Makefile") is None and "Makefile" not in m.files
