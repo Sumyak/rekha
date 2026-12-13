@@ -611,3 +611,21 @@ def replay(answers_path: Path, out_dir: Path, pack: Pack, *, created: str | date
     if "modules" in data:
         record_answer(draft_path, "modules", data["modules"])
     return confirm(draft_path, profile_path, pack, created=created)
+
+
+def fill_defaults(answers: dict[str, Any], flags: dict[str, bool]) -> dict[str, Any]:
+    """Every answer in play for a pack with these flags, in question order: the given ones, plus
+    the recommendation (or default) for each one not given. Open questions with no default stay out."""
+    out: dict[str, Any] = {}
+    for q in _questions():
+        if q.id == "B3" or not in_play(q, flags):
+            continue
+        if q.id in answers:
+            out[q.id] = copy.deepcopy(answers[q.id])
+            continue
+        value = default_value(q, answers | out)
+        if value is not NO_VALUE:
+            out[q.id] = value
+    for qid, value in answers.items():  # anything else the profile holds stays as it is
+        out.setdefault(qid, copy.deepcopy(value))
+    return out

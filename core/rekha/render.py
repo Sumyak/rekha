@@ -1,0 +1,450 @@
+"""The render: a profile in, a repo out (section 02). A plain script, the same every time: no
+model, no network, no clock, no randomness. Output depends only on the profile and the plugin's
+files. Layers are core -> pack -> each adapter; everything is rendered to memory first and
+written only if nothing failed and no owned file drifted."""
+
+from __future__ import annotations
+
+import os
+import re
+import tomllib
+from dataclasses import dataclass, field, replace
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from jinja2 import FileSystemLoader
+from jinja2.exceptions import SecurityError, TemplateError, TemplateNotFound, TemplateSyntaxError, UndefinedError
+from jinja2.sandbox import SandboxedEnvironment
+
+import rekha
+from rekha.context import CONTEXT_KEYS, DEFAULT_CHECK_DEST, build_context, planted_dest
+from rekha.expr import ExprError, evaluate, truth
+from rekha.fsutil import atomic_write_bytes
+from rekha.manifest import KINDS, MODES, Drift, Manifest, ManifestError, check_rel_path, file_drift
+from rekha.pack import Pack, load_pack
+from rekha.profile import load_profile
+from rekha.templating import make_env
+
+FILE_KEYS = {"src", "dest", "kind", "when", "mode", "for_each", "as", "source", "commit", "license"}
+TREE_KEYS = {"src", "dest", "kind", "when", "mode", "source", "commit", "license"}
+VENDOR_META = ("source", "commit", "license")
+SKIP_IN_TREES = {"__pycache__", ".DS_Store"}
+# Files the render must never write: its own input and bookkeeping, and git's internals.
+FORBIDDEN = {".rekha/profile.json", ".rekha/profile.draft.json", ".rekha/manifest.json"}
+NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+
+
+class RenderError(Exception):
+    pass
+
+
+class OwnedDrift(RenderError):
+    """Owned or vendored files changed since Rekha wrote them. The CLI exits 3."""
+
+    def __init__(self, drift: list[Drift]):
+        self.drift = drift
+        self.paths = [d.path for d in drift]
+        lines = "\n".join(f"- {d.path} ({d.kind}, {d.state})" for d in drift)
+        super().__init__(
+            "These files belong to Rekha and were changed by hand, so nothing was written:\n"
+            f"{lines}\n"
+            "Fix: re-run with --overwrite-owned to replace them, or keep the edit by recording a decision "
+            "(tools/guard/accept_edit.py <path> --decision NNNN)."
+        )
+
+
+@dataclass
+class RenderResult:
+    written: list[str]
+    kept_seeded: list[str]
+    removed: list[str]
+    drift: list[Drift]  # what --overwrite-owned replaced; empty otherwise
+    kept_decided: list[str] = field(default_factory=list)  # owned files edited with a recorded decision
+
+
+@dataclass(frozen=True)
+class Layer:
+    name: str  # "core", "pack <name>", "adapter <name>"
+    root: Path
+    env: SandboxedEnvironment
+
+
+@dataclass(frozen=True)
+class Planned:
+    dest: str
+    kind: str
+    data: bytes
+    mode: str
+    meta: dict[str, str]
+    origin: str
+
+
+# --- reading files.toml ----------------------------------------------------------------------
+
+
+def _layer(name: str, root: Path) -> Layer:
+    return Layer(name=name, root=root, env=make_env(FileSystemLoader(str(root))))
+
+
+def _files_toml(layer: Layer) -> dict[str, Any]:
+    path = layer.root / "files.toml"
+    if not path.is_file():
+        raise RenderError(f"{layer.name}: {path} is missing. Fix: add it (schema_version = 1 and its files).")
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as e:
+        raise RenderError(f"{layer.name}: files.toml isn't valid TOML ({e}). Fix: correct it.") from None
+    if data.get("schema_version") != 1:
+        raise RenderError(f"{layer.name}: files.toml needs schema_version = 1. Fix: add it.")
+    extra = sorted(set(data) - {"schema_version", "file", "tree"})
+    if extra:
+        raise RenderError(f"{layer.name}: files.toml has unknown key {', '.join(extra)}. Fix: remove it.")
+    return data
+
+
+def _check_entry(layer: Layer, entry: Any, allowed: set[str], what: str) -> tuple[str, str, str | None]:
+    if not isinstance(entry, dict) or not isinstance(entry.get("src"), str) or not isinstance(entry.get("dest"), str):
+        raise RenderError(f"{layer.name}: every [[{what}]] in files.toml needs src and dest. Fix: add them.")
+    where = f"{layer.name}: files.toml [[{what}]] {entry['src']}"
+    extra = sorted(set(entry) - allowed)
+    if extra:
+        raise RenderError(f"{where}: unknown key {', '.join(extra)}. Fix: use only {', '.join(sorted(allowed))}.")
+    kind = entry.get("kind", "owned")
+    if kind not in KINDS:
+        raise RenderError(f"{where}: kind {kind!r} isn't one of {', '.join(KINDS)}. Fix: use one of them.")
+    mode = entry.get("mode")
+    if mode is not None and mode not in MODES:
+        raise RenderError(f"{where}: mode {mode!r} isn't one of {', '.join(MODES)}. Fix: use one of them.")
+    if kind == "vendored":
+        for key in VENDOR_META:
+            if not isinstance(entry.get(key), str) or not entry[key]:
+                raise RenderError(f'{where}: a vendored entry needs its {key}. Fix: add {key} = "…".')
+    elif any(key in entry for key in VENDOR_META):
+        raise RenderError(f"{where}: source, commit and license are for vendored files. Fix: remove them.")
+    return where, kind, mode
+
+
+def _source_path(layer: Layer, src: str, where: str) -> Path:
+    """The file `src` names, which must sit inside the layer's own folder."""
+    rel = PurePosixPath(src)
+    if rel.is_absolute() or ".." in rel.parts:
+        raise RenderError(f"{where}: src points outside the layer's folder. Fix: keep src inside {layer.root}.")
+    path = layer.root / src
+    try:
+        path.resolve().relative_to(layer.root.resolve())
+    except ValueError:
+        raise RenderError(f"{where}: src resolves outside the layer's folder. Fix: keep src inside it.") from None
+    return path
+
+
+def _check_dest(dest: str, where: str) -> str:
+    try:
+        check_rel_path(dest)
+    except ValueError as e:
+        raise RenderError(
+            f"{where}: dest {dest!r} must be a relative path inside the repo ({e}). Fix: change it."
+        ) from None
+    if dest in FORBIDDEN or dest.split("/")[0] == ".git":
+        raise RenderError(f"{where}: dest {dest!r} is one Rekha never writes. Fix: choose another dest.")
+    return dest
+
+
+# --- rendering ------------------------------------------------------------------------------------
+
+
+def _template_line(exc: BaseException, filename: str | None) -> int | None:
+    tb = exc.__traceback__
+    line = None
+    while tb is not None:
+        if filename and tb.tb_frame.f_code.co_filename == filename:
+            line = tb.tb_lineno
+        tb = tb.tb_next
+    return line
+
+
+def _text_bytes(text: str) -> bytes:
+    """LF line ends and exactly one trailing newline (an empty result stays empty)."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    return (text.rstrip("\n") + "\n").encode("utf-8") if text.strip() else b""
+
+
+def _render_template(layer: Layer, src: str, scope: dict[str, Any]) -> bytes:
+    where = f"{layer.name}: {src}"
+    _source_path(layer, src, where)
+    template = None
+    try:
+        template = layer.env.get_template(src)
+        return _text_bytes(template.render(scope))
+    except TemplateSyntaxError as e:
+        raise RenderError(f"{where}:{e.lineno}: {e.message}. Fix: correct the template.") from None
+    except TemplateNotFound:
+        raise RenderError(f"{where}: the template doesn't exist. Fix: add it or correct src.") from None
+    except (UndefinedError, SecurityError) as e:
+        line = _template_line(e, template.filename if template else None)
+        at = f":{line}" if line else ""
+        raise RenderError(
+            f"{where}{at}: {e.message}. Fix: use only the render context keys ({', '.join(CONTEXT_KEYS)})."
+        ) from None
+    except (TemplateError, TypeError, ValueError) as e:
+        line = _template_line(e, template.filename if template else None)
+        at = f":{line}" if line else ""
+        raise RenderError(f"{where}{at}: {e}. Fix: correct the template.") from None
+
+
+def _render_string(source: str, scope: dict[str, Any], where: str) -> str:
+    if "{" not in source:
+        return source
+    try:
+        return make_env().from_string(source).render(scope)
+    except (TemplateError, TypeError, ValueError) as e:
+        raise RenderError(f"{where}: {source!r}: {e}. Fix: correct it.") from None
+
+
+def _plan_files(layer: Layer, data: dict[str, Any], ctx: dict[str, Any]) -> list[Planned]:
+    out: list[Planned] = []
+    for entry in data.get("file", []):
+        where, kind, mode = _check_entry(layer, entry, FILE_KEYS, "file")
+        try:
+            if "when" in entry and not truth(entry["when"], ctx):
+                continue
+            items = evaluate(entry["for_each"], ctx) if "for_each" in entry else [None]
+        except ExprError as e:
+            raise RenderError(f"{where}: {e} Fix: correct the expression.") from None
+        if not isinstance(items, list | tuple):
+            raise RenderError(f"{where}: for_each must give a list, not {type(items).__name__}. Fix: correct it.")
+        name = entry.get("as", "item")
+        if not isinstance(name, str) or not NAME_RE.match(name) or name in CONTEXT_KEYS:
+            raise RenderError(f"{where}: `as` must be a new name, not {name!r}. Fix: pick another name.")
+        is_template = entry["src"].endswith(".j2")
+        for item in items:
+            scope = ctx | {name: item} if "for_each" in entry else ctx
+            dest = _check_dest(_render_string(entry["dest"], scope, where), where)
+            if is_template:
+                body = _render_template(layer, entry["src"], scope)
+            else:
+                path = _source_path(layer, entry["src"], where)
+                if not path.is_file():
+                    raise RenderError(f"{where}: {entry['src']} doesn't exist. Fix: add it or correct src.")
+                body = path.read_bytes()
+            meta = {k: entry[k] for k in VENDOR_META if k in entry}
+            out.append(Planned(dest, kind, body, mode or "644", meta, f"{layer.name}: {entry['src']}"))
+    for entry in data.get("tree", []):
+        out += _plan_tree(layer, entry, ctx)
+    return out
+
+
+def _plan_tree(layer: Layer, entry: Any, ctx: dict[str, Any]) -> list[Planned]:
+    where, kind, mode = _check_entry(layer, entry, TREE_KEYS, "tree")
+    try:
+        if "when" in entry and not truth(entry["when"], ctx):
+            return []
+    except ExprError as e:
+        raise RenderError(f"{where}: {e} Fix: correct the expression.") from None
+    top = _source_path(layer, entry["src"], where)
+    if top.is_symlink() or not top.is_dir():
+        raise RenderError(f"{where}: {entry['src']} isn't a folder. Fix: point src at a folder.")
+    meta = {k: entry[k] for k in VENDOR_META if k in entry}
+    out = []
+    for dirpath, dirnames, filenames in os.walk(top):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_IN_TREES)
+        for d in dirnames:
+            if (Path(dirpath) / d).is_symlink():
+                raise RenderError(f"{where}: {Path(dirpath, d)} is a symlink. Fix: copy the folder in instead.")
+        for filename in sorted(filenames):
+            if filename in SKIP_IN_TREES or filename.endswith(".pyc"):
+                continue
+            path = Path(dirpath) / filename
+            if path.is_symlink():
+                raise RenderError(f"{where}: {path} is a symlink. Fix: copy the file in instead.")
+            rel = path.relative_to(top).as_posix()
+            src = f"{entry['src'].rstrip('/')}/{rel}"
+            render_it = kind != "vendored" and filename.endswith(".j2")  # vendored files are never rendered
+            dest_rel = rel.removesuffix(".j2") if render_it else rel
+            dest = _check_dest(f"{_render_string(entry['dest'], ctx, where).rstrip('/')}/{dest_rel}", where)
+            body = _render_template(layer, src, ctx) if render_it else path.read_bytes()
+            file_mode = mode or ("755" if os.stat(path).st_mode & 0o100 else "644")
+            out.append(Planned(dest, kind, body, file_mode, dict(meta), f"{layer.name}: {src}"))
+    return out
+
+
+def _plan_capabilities(layer: Layer, pack: Pack, ctx: dict[str, Any]) -> list[Planned]:
+    """Per capability with instances: its template once, with `instances`; its planted violation
+    once per active rule, with `rule` (and `check`, `checks`)."""
+    out = []
+    for cap_id in sorted(pack.capabilities):
+        impl = pack.capabilities[cap_id]
+        instances = ctx["checks_by_capability"].get(cap_id, [])
+        if not instances:
+            continue
+        where = f"{layer.name}: [capabilities.{cap_id}]"
+        if impl.template:
+            dest = _check_dest(
+                _render_string(impl.dest or DEFAULT_CHECK_DEST, {"capability": cap_id}, where),
+                where,
+            )
+            body = _render_template(layer, impl.template, ctx | {"capability": cap_id, "instances": instances})
+            out.append(Planned(dest, "owned", body, "644", {}, f"{layer.name}: {impl.template}"))
+        if impl.planted:
+            by_rule: dict[str, list[dict[str, Any]]] = {}
+            for instance in instances:
+                if instance["rule"]["state"] == "active":
+                    by_rule.setdefault(instance["rule"]["id"], []).append(instance)
+            for checks in by_rule.values():
+                rule, check = checks[0]["rule"], checks[0]
+                try:
+                    dest = planted_dest(pack, cap_id, rule, check)
+                except (TemplateError, TypeError, ValueError) as e:
+                    raise RenderError(f"{where}: planted_dest: {e}. Fix: correct it.") from None
+                assert dest is not None
+                dest = _check_dest(dest, where)
+                scope = ctx | {"capability": cap_id, "rule": rule, "check": check, "checks": checks}
+                body = _render_template(layer, impl.planted, scope)
+                out.append(Planned(dest, "owned", body, "644", {}, f"{layer.name}: {impl.planted}"))
+    return out
+
+
+def _layers(root: Path, pack: Pack, adapters: list[str]) -> list[tuple[Layer, Pack | None]]:
+    layers: list[tuple[Layer, Pack | None]] = [
+        (_layer("core", rekha.CORE), None),
+        (_layer(f"pack {pack.name}", pack.root), pack),
+    ]
+    for name in adapters:
+        path = root / "adapters" / name
+        if not path.is_dir():
+            raise RenderError(
+                f"There's no adapter `{name}` in {root / 'adapters'}. Fix: use an adapter that exists there."
+            )
+        layers.append((_layer(f"adapter {name}", path), None))
+    return layers
+
+
+def plan(ctx: dict[str, Any], pack: Pack, adapters: list[str], root: Path) -> list[Planned]:
+    """Every file the render writes, in memory, sorted by dest. Two writers of one dest is an error."""
+    planned: dict[str, Planned] = {}
+    for layer, layer_pack in _layers(root, pack, adapters):
+        items = _plan_files(layer, _files_toml(layer), ctx)
+        if layer_pack is not None:
+            items += _plan_capabilities(layer, layer_pack, ctx)
+        for item in items:
+            if item.dest in planned:
+                raise RenderError(
+                    f"{item.dest} is written by both {planned[item.dest].origin} and {item.origin}. "
+                    "Fix: write it from one place only."
+                )
+            planned[item.dest] = item
+    return [planned[d] for d in sorted(planned)]
+
+
+# --- writing -----------------------------------------------------------------------------------
+
+
+def _check_target(out: Path, rel: str) -> None:
+    """Refuse to write through a symlink, or where a folder sits."""
+    path = out
+    parts = rel.split("/")
+    for part in parts[:-1]:
+        path = path / part
+        if path.is_symlink():
+            raise RenderError(
+                f"{rel}: {path} is a symlink, so the file could land outside {out}. Fix: remove the link."
+            )
+        if path.exists() and not path.is_dir():
+            raise RenderError(f"{rel}: {path} is a file where a folder should be. Fix: move it away.")
+    path = path / parts[-1]
+    if path.is_symlink():
+        raise RenderError(f"{rel}: {path} is a symlink. Fix: remove the link; Rekha writes plain files only.")
+    if path.is_dir():
+        raise RenderError(f"{rel}: {path} is a folder where a file should be. Fix: move it away.")
+
+
+def _prune_empty_parents(out: Path, rel: str) -> None:
+    path = (out / rel).parent
+    while path != out and path.is_dir() and not any(path.iterdir()):
+        path.rmdir()
+        path = path.parent
+
+
+def render(
+    profile_path: Path,
+    out_dir: Path,
+    *,
+    overwrite_owned: bool = False,
+    rekha_root: Path | None = None,
+) -> RenderResult:
+    """Render the profile into `out_dir`. `rekha_root` is where packs/ and adapters/ live
+    (default: this plugin). Raises ProfileError, PackError, RenderError or OwnedDrift."""
+    root = Path(rekha_root) if rekha_root is not None else rekha.ROOT
+    profile = load_profile(Path(profile_path))
+    pack = load_pack(root, profile.pack)
+    ctx = build_context(profile, pack)
+    planned = plan(ctx, pack, profile.adapters, root)
+
+    out = Path(out_dir).resolve()
+    try:
+        manifest = Manifest.load(out)
+    except ManifestError as e:
+        raise RenderError(str(e)) from None
+
+    writes: list[Planned] = []
+    kept_seeded: list[str] = []
+    kept_decided: list[str] = []
+    drift: list[Drift] = []
+    produced = {p.dest for p in planned}
+    for p in planned:
+        _check_target(out, p.dest)
+        target = out / p.dest
+        entry = manifest.get(p.dest)
+        if p.kind == "seeded":
+            if entry is not None or target.exists():
+                kept_seeded.append(p.dest)  # the team's after the first render
+                if entry is not None and entry.kind != "seeded":
+                    manifest.files[p.dest] = replace(entry, kind="seeded")
+            else:
+                writes.append(p)
+            continue
+        if entry is None:
+            if target.exists() and target.read_bytes() != p.data:
+                drift.append(Drift(p.dest, p.kind, "changed"))  # a file Rekha didn't write is in the way
+            writes.append(p)
+            continue
+        state = file_drift(target, entry)
+        if state:
+            drift.append(Drift(p.dest, entry.kind, state))
+        elif entry.decision and not overwrite_owned:
+            kept_decided.append(p.dest)
+            continue
+        writes.append(p)
+
+    removals: list[str] = []
+    for rel in sorted(manifest.files):
+        entry = manifest.files[rel]
+        if rel in produced or entry.kind == "seeded":
+            continue
+        _check_target(out, rel)
+        state = file_drift(out / rel, entry)
+        if state == "changed":
+            drift.append(Drift(rel, entry.kind, "changed"))
+        removals.append(rel)
+
+    drift.sort(key=lambda d: d.path)
+    if drift and not overwrite_owned:
+        raise OwnedDrift(drift)
+
+    out.mkdir(parents=True, exist_ok=True)
+    for p in writes:
+        atomic_write_bytes(out / p.dest, p.data, mode=int(p.mode, 8))
+        manifest.record(p.dest, p.kind, p.data, p.mode, **p.meta)
+    for rel in removals:
+        target = out / rel
+        if target.is_file() and not target.is_symlink():
+            target.unlink()
+        manifest.remove(rel)
+        _prune_empty_parents(out, rel)
+    manifest.save(out)
+    return RenderResult(
+        written=[p.dest for p in writes],
+        kept_seeded=kept_seeded,
+        removed=removals,
+        drift=drift if overwrite_owned else [],
+        kept_decided=kept_decided,
+    )

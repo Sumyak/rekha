@@ -1,0 +1,14 @@
+schema_version = 1
+
+[[file]]
+src = "templates/CLAUDE.md"
+dest = "CLAUDE.md"
+kind = "seeded"
+
+[[tree]]
+src = "vendor/look"
+dest = ".claude/skills/look"
+kind = "vendored"
+source = "example.org/look-skill"
+commit = "0123abc"
+license = "Apache-2.0"

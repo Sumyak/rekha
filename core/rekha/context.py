@@ -1,0 +1,99 @@
+"""The render context: every value a template may use, and no others (overview, "Render context
+keys"). Plain data only (dicts, lists, text, numbers), so `tojson` works on any of it."""
+
+from __future__ import annotations
+
+import copy
+import dataclasses
+from typing import Any
+
+from rekha.derive import derive
+from rekha.interview import fill_defaults
+from rekha.pack import Pack
+from rekha.profile import Profile
+from rekha.rules import RuleInstance, profile_flags, resolve_rules
+from rekha.templating import make_env
+
+CONTEXT_KEYS = (
+    "profile",
+    "answers",
+    "strictness",
+    "flags",
+    "roles",
+    "modules",
+    "rules",
+    "checks_by_capability",
+    "derived",
+    "versions",
+    "limits",
+    "created",
+)
+DEFAULT_CHECK_DEST = "tools/checks/{{ capability }}.toml"
+DEFAULT_PLANTED_DEST = "backend/tests/rules/planted/{{ rule.slug }}.py"
+
+
+def planted_dest(pack: Pack, capability: str, rule: dict[str, Any], check: dict[str, Any]) -> str | None:
+    """Where a rule's planted violation for one capability goes, or None if the pack plants none.
+    `planted_dest` may use `rule`, `check` and `capability`."""
+    impl = pack.capabilities.get(capability)
+    if impl is None or impl.planted is None:
+        return None
+    source = impl.planted_dest or DEFAULT_PLANTED_DEST
+    return make_env().from_string(source).render(rule=rule, check=check, capability=capability)
+
+
+def check_dest(pack: Pack, capability: str) -> str:
+    impl = pack.capabilities[capability]
+    return make_env().from_string(impl.dest or DEFAULT_CHECK_DEST).render(capability=capability)
+
+
+def _rule_dict(rule: RuleInstance, pack: Pack) -> dict[str, Any]:
+    out = rule.to_dict()
+    planted: list[str] = []
+    checks: list[str] = []
+    for check in out["checks"]:
+        impl = pack.capabilities.get(check["capability"])
+        text = (impl.check if impl else None) or f"the pack's {check['capability']} check"
+        if text not in checks:
+            checks.append(text)
+        if rule.state == "active":
+            dest = planted_dest(pack, check["capability"], out, check)
+            if dest and dest not in planted:
+                planted.append(dest)
+    out["planted"] = planted  # the planted-violation files this render writes for the rule
+    out["check"] = "; ".join(checks) if checks else None  # how the pack checks it, in words
+    return out
+
+
+def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
+    rules = resolve_rules(profile, pack)
+    flags = profile_flags(profile, pack)
+    answers = fill_defaults(profile.answers, flags)
+    rule_dicts = [_rule_dict(r, pack) for r in rules]
+    by_capability: dict[str, list[dict[str, Any]]] = {}
+    for rule in rule_dicts:
+        if rule["state"] == "prose-only":
+            continue
+        for check in rule["checks"]:
+            by_capability.setdefault(check["capability"], []).append(
+                {"rule": rule, "capability": check["capability"], "params": copy.deepcopy(check["params"])}
+            )
+    return {
+        "profile": profile.to_dict(),
+        "answers": answers,
+        "strictness": profile.strictness,
+        "flags": flags,
+        "roles": list(answers.get("A2", [])),
+        "modules": {
+            "layers": copy.deepcopy(profile.modules["layers"]),
+            "critical": profile.critical,
+            "first": profile.modules["first"],
+            "first_feature": profile.modules["first_feature"],
+        },
+        "rules": rule_dicts,
+        "checks_by_capability": dict(sorted(by_capability.items())),
+        "derived": dataclasses.asdict(derive(profile, flags=flags)),
+        "versions": dict(profile.versions),
+        "limits": dict(profile.limits),
+        "created": profile.created,
+    }

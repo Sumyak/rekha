@@ -1,0 +1,50 @@
+schema_version = 1
+
+[[file]]
+src = "templates/Makefile.j2"
+dest = "Makefile"
+kind = "owned"
+
+[[file]]
+src = "templates/AGENTS.md.j2"
+dest = "AGENTS.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/product.md.j2"
+dest = "docs/product.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/tools/run.sh"
+dest = "tools/run.sh"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/logo.bin"
+dest = "assets/logo.bin"
+kind = "owned"
+
+[[file]]
+src = "templates/jobs.py.j2"
+dest = "backend/jobs.py"
+kind = "owned"
+when = "flags.has_jobs"
+
+[[file]]
+src = "templates/module/api.py.j2"
+dest = "backend/modules/{{ module }}/api.py"
+kind = "owned"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/settings.toml.j2"
+dest = "config/settings.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/settings.json.j2"
+dest = "config/settings.json"
+kind = "owned"

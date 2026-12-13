@@ -29,8 +29,10 @@ planted_dest = "tests/planted/{{ rule.slug }}_path.py"
 [capabilities.immutable-path]
 
 [capabilities.immutable-record]
+planted = "planted/record.py.j2"
 
 [capabilities.scoped-data]
+template = "checks/scoped.toml.j2"
 
 [capabilities.secret-scan]
 

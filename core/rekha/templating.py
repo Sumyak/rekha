@@ -1,5 +1,6 @@
 """The one Jinja setup every template and expression uses: sandboxed, undefined is an error,
-no autoescape (output isn't HTML), and filters that write owner text safely as data."""
+no autoescape (output isn't HTML), block tags take their own line's newline and indent
+(trim_blocks, lstrip_blocks), and filters that write owner text safely as data."""
 
 from __future__ import annotations
 
@@ -17,6 +18,8 @@ def make_env(loader: BaseLoader | None = None) -> SandboxedEnvironment:
         loader=loader,
         undefined=StrictUndefined,
         keep_trailing_newline=True,
+        trim_blocks=True,
+        lstrip_blocks=True,
         autoescape=False,
     )
     env.filters.update(tojson=tojson, toml_str=toml_str, md_escape=md_escape, slug=slug)
@@ -44,7 +47,7 @@ def toml_str(value: Any) -> str:
     return '"' + "".join(out) + '"'
 
 
-_LINE_START = re.compile(r"^(\s*)(#|>|[-+*](?=\s|$)|=+\s*$|-+\s*$|\d+[.)](?=\s|$)|\||~~~|```)")
+_LINE_START = re.compile(r"^(\s*)(#|>|[-+*](?=\s|$)|=+\s*$|-+\s*$|\*{3,}\s*$|_{3,}\s*$|\d+[.)](?=\s|$)|~~~|```)")
 
 
 def md_escape(value: Any) -> str:

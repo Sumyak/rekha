@@ -1,0 +1,2 @@
+schema_version = 1
+# The Claude Code adapter (plan 04 fills this): settings, hook shims, skills, review agents.
