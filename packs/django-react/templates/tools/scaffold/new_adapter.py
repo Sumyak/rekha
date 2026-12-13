@@ -18,6 +18,7 @@ from scaffold_common import (
     ScaffoldError,
     add_import,
     camel,
+    check_free,
     check_name,
     fail,
     fill,
@@ -42,15 +43,13 @@ def create(root: Path, module: str, name: str) -> list[Path]:
     source = path.read_text(encoding="utf-8")
     if f"class {cls}(" in source:
         raise ScaffoldError(f"{module} already has an adapter called `{cls}`. Fix: choose another name.")
+    test_rel = MODULES / module / "tests" / f"test_adapter_{name}.py"
+    check_free(root, [test_rel])  # before adapters.py changes
     tokens = {"MODULE": module, "NAME": name, "CLASS": cls, "TITLE": title(name)}
     path.write_bytes(
         text_bytes(add_import(source.rstrip("\n"), IMPORT) + "\n" + fill(shape_text("adapter", "adapter.py"), tokens))
     )
-    test = write_new(
-        root,
-        MODULES / module / "tests" / f"test_adapter_{name}.py",
-        fill(shape_text("adapter", "test_adapter.py"), tokens),
-    )
+    test = write_new(root, test_rel, fill(shape_text("adapter", "test_adapter.py"), tokens))
     return [path, test]
 
 

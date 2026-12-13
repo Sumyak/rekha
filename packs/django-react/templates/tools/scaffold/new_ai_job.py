@@ -13,7 +13,18 @@ import argparse
 import sys
 from pathlib import Path
 
-from scaffold_common import MODULES, ROOT, ScaffoldError, check_name, fail, fill, shape_text, title, write_new
+from scaffold_common import (
+    MODULES,
+    ROOT,
+    ScaffoldError,
+    check_free,
+    check_name,
+    fail,
+    fill,
+    shape_text,
+    title,
+    write_new,
+)
 
 
 def create(root: Path, name: str) -> list[Path]:
@@ -21,10 +32,12 @@ def create(root: Path, name: str) -> list[Path]:
     ai = MODULES / "ai"
     if not (root / ai).is_dir():
         raise ScaffoldError("There's no ai module in this repo. Fix: it exists only when the product uses AI.")
+    prompt, cases = ai / "prompts" / name / "v1.md", ai / "eval_cases" / f"{name}.json"
+    check_free(root, [prompt, cases])  # both or neither
     tokens = {"NAME": name, "TITLE": title(name)}
     return [
-        write_new(root, ai / "prompts" / name / "v1.md", fill(shape_text("ai_job", "prompt.md"), tokens)),
-        write_new(root, ai / "eval_cases" / f"{name}.json", fill(shape_text("ai_job", "eval_cases.json"), tokens)),
+        write_new(root, prompt, fill(shape_text("ai_job", "prompt.md"), tokens)),
+        write_new(root, cases, fill(shape_text("ai_job", "eval_cases.json"), tokens)),
     ]
 
 

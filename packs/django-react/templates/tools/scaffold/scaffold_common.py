@@ -77,10 +77,18 @@ def text_bytes(text: str) -> bytes:
     return (text.rstrip("\n") + "\n").encode("utf-8") if text.strip() else b""
 
 
+def check_free(root: Path, rels: list[Path]) -> None:
+    """Refuse, before anything is written, if one of these files is already there."""
+    for rel in rels:
+        if (root / rel).exists():
+            raise ScaffoldError(
+                f"{rel.as_posix()} already exists. Fix: choose another name, or edit that file by hand."
+            )
+
+
 def write_new(root: Path, rel: Path, text: str) -> Path:
+    check_free(root, [rel])
     path = root / rel
-    if path.exists():
-        raise ScaffoldError(f"{rel.as_posix()} already exists. Fix: choose another name, or edit that file by hand.")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(text_bytes(text))
     return path
@@ -120,12 +128,16 @@ def layers_line(layers: list[list[str]]) -> str:
     return "layers = " + json.dumps(layers, ensure_ascii=False)
 
 
-def write_layers(root: Path, layers: list[list[str]]) -> None:
-    path = root / LAYERS_FILE
-    text = path.read_text(encoding="utf-8")
+def check_layers_line(root: Path) -> str:
+    text = (root / LAYERS_FILE).read_text(encoding="utf-8")
     if not _LAYERS_LINE.search(text):
         raise ScaffoldError(f"{LAYERS_FILE.as_posix()} has no `layers = [...]` line. Fix: restore it.")
-    path.write_text(_LAYERS_LINE.sub(lambda _: layers_line(layers), text, count=1), encoding="utf-8")
+    return text
+
+
+def write_layers(root: Path, layers: list[list[str]]) -> None:
+    text = check_layers_line(root)
+    (root / LAYERS_FILE).write_text(_LAYERS_LINE.sub(lambda _: layers_line(layers), text, count=1), encoding="utf-8")
 
 
 def module_names(root: Path) -> list[str]:
@@ -135,9 +147,11 @@ def module_names(root: Path) -> list[str]:
 # --- a marked block in a file (INSTALLED_APPS, the API's routers) ---------------------------------
 
 
-def edit_block(root: Path, rel: Path, begin: str, end: str, edit: Callable[[list[str]], list[str]]) -> None:
-    """Replace the lines between two marker comments with `edit(lines)`."""
+def check_block(root: Path, rel: Path, begin: str, end: str) -> tuple[list[str], int, int]:
+    """The file's lines and where the marked block starts and ends; refuses if the markers are gone."""
     path = root / rel
+    if not path.is_file():
+        raise ScaffoldError(f"{rel.as_posix()} is missing. Fix: restore it.")
     lines = path.read_text(encoding="utf-8").split("\n")
     first = next((i for i, line in enumerate(lines) if line.strip().startswith(begin)), None)
     last = next((i for i, line in enumerate(lines) if line.strip().startswith(end)), None)
@@ -145,8 +159,14 @@ def edit_block(root: Path, rel: Path, begin: str, end: str, edit: Callable[[list
         raise ScaffoldError(
             f"{rel.as_posix()} has no `{begin}` and `{end}` marker comments. Fix: put them back around the list."
         )
+    return lines, first, last
+
+
+def edit_block(root: Path, rel: Path, begin: str, end: str, edit: Callable[[list[str]], list[str]]) -> None:
+    """Replace the lines between two marker comments with `edit(lines)`."""
+    lines, first, last = check_block(root, rel, begin, end)
     lines[first + 1 : last] = edit(lines[first + 1 : last])
-    path.write_text("\n".join(lines), encoding="utf-8")
+    (root / rel).write_text("\n".join(lines), encoding="utf-8")
 
 
 def fail(error: ScaffoldError) -> int:

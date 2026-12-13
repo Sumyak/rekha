@@ -21,6 +21,7 @@ from scaffold_common import (
     ROUTERS_BEGIN,
     ROUTERS_END,
     ScaffoldError,
+    check_block,
     check_name,
     edit_block,
     fail,
@@ -52,6 +53,7 @@ def create(root: Path, module: str, name: str) -> list[Path]:
     check_name(name, "feature", reserved=RESERVED_FEATURES)
     if (root / MODULES / module / name).exists():
         raise ScaffoldError(f"`{module}` already has a `{name}` folder. Fix: choose another name.")
+    check_block(root, API_FILE, ROUTERS_BEGIN, ROUTERS_END)  # before the first file is written
     tokens = {"MODULE": module, "FEATURE": name, "TITLE": title(name)}
     written = [
         write_new(root, MODULES / module / name / dest, fill(shape_text("feature", src), tokens)) for src, dest in FILES

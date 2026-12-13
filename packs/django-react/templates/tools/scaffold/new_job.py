@@ -15,6 +15,7 @@ from scaffold_common import (
     ROOT,
     ScaffoldError,
     add_import,
+    check_free,
     check_name,
     fail,
     fill,
@@ -38,13 +39,13 @@ def create(root: Path, module: str, name: str) -> list[Path]:
     source = path.read_text(encoding="utf-8")
     if f"def {name}(" in source:
         raise ScaffoldError(f"{module}/tasks.py already has `{name}`. Fix: choose another name.")
+    test_rel = MODULES / module / "tests" / f"test_job_{name}.py"
+    check_free(root, [test_rel])  # before tasks.py changes
     tokens = {"MODULE": module, "NAME": name, "TITLE": title(name)}
     path.write_bytes(
         text_bytes(add_import(source.rstrip("\n"), IMPORT) + "\n" + fill(shape_text("job", "job.py"), tokens))
     )
-    test = write_new(
-        root, MODULES / module / "tests" / f"test_job_{name}.py", fill(shape_text("job", "test_job.py"), tokens)
-    )
+    test = write_new(root, test_rel, fill(shape_text("job", "test_job.py"), tokens))
     return [path, test]
 
 

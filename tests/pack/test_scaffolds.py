@@ -290,3 +290,111 @@ def test_scaffold_then_verify_passes(name, copy):
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1500:]
     finally:
         compose_down(repo)
+
+
+def tree(repo: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(repo).as_posix(): p.read_bytes()
+        for p in sorted(repo.rglob("*"))
+        if p.is_file() and ".venv" not in p.parts and "__pycache__" not in p.parts
+    }
+
+
+def unmark(repo: Path, rel: str, marker: str) -> None:
+    path = repo / rel
+    path.write_text(path.read_text().replace(marker, "# (marker removed)"))
+
+
+@pytest.mark.parametrize(
+    ("profile", "args", "block"),
+    [
+        # Each scaffold, refused by something it finds only after it has checked the name: it must
+        # say the fix and leave every file as it was, so running it again after the fix works.
+        (
+            "min-low",
+            ["new_module.py", "refunds"],
+            lambda r: unmark(r, "backend/config/settings/base.py", "# modules:end"),
+        ),
+        (
+            "min-low",
+            ["new_feature.py", "stock", "recount"],
+            lambda r: unmark(r, "backend/config/api.py", "# routers:end"),
+        ),
+        (
+            "min-low",
+            ["new_adapter.py", "stock", "printer"],
+            lambda r: (r / "backend/modules/stock/tests/test_adapter_printer.py").write_text("# mine\n"),
+        ),
+        (
+            "full-high",
+            ["new_job.py", "orders", "send_receipts"],
+            lambda r: (r / "backend/modules/orders/tests/test_job_send_receipts.py").write_text("# mine\n"),
+        ),
+        (
+            "full-high",
+            ["new_ai_job.py", "summarise"],
+            lambda r: (r / "backend/modules/ai/eval_cases/summarise.json").write_text("{}\n"),
+        ),
+    ],
+)
+def test_a_scaffold_that_refuses_writes_nothing(copy, profile, args, block):
+    repo = copy(profile)
+    block(repo)
+    before = tree(repo)
+    done = scaffold(repo, *args)
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "Fix:" in done.stderr and "Traceback" not in done.stderr
+    assert tree(repo) == before
+
+
+def test_new_module_keeps_a_spec_page_written_first(copy):
+    repo = copy("min-low")
+    page = repo / "docs/spec/refunds.md"
+    page.write_text("# Refunds\n\nWritten before the module, as the task flow asks.\n")
+    done = scaffold(repo, "new_module.py", "refunds")
+    assert done.returncode == 0, done.stderr
+    assert page.read_text() == "# Refunds\n\nWritten before the module, as the task flow asks.\n"
+    assert "kept docs/spec/refunds.md" in done.stdout
+    assert ["refunds"] in tomllib_layers(repo) and (repo / "backend/modules/refunds/api.py").is_file()
+
+
+@pytest.mark.parametrize("name", PROFILES)
+def test_rendered_first_feature_equals_a_scaffolded_one(name, copy, rendered):
+    """Take the first feature out of a rendered repo, make it again with `new-feature`, compare byte for byte."""
+    m = load(f"{name}.json")["modules"]
+    module, feature = m["first"], m["first_feature"]
+    repo = copy(name)
+    folder = f"backend/modules/{module}/{feature}"
+    original = snapshot(rendered(name), folder)
+    api = repo / "backend/config/api.py"
+    api_before = api.read_text()
+    shutil.rmtree(repo / folder)
+    api.write_text(api_before.replace(f'api.add_router("/{module}/{feature}", "{module_path(module, feature)}")\n', ""))
+    assert api.read_text() != api_before
+    load_tool("tools/scaffold/new_feature.py").create(repo, module, feature)
+    assert snapshot(repo, folder) == original
+    assert api.read_text() == api_before
+
+
+def module_path(module: str, feature: str) -> str:
+    return f"modules.{module}.{feature}.endpoint.router"
+
+
+@pytest.mark.parametrize("name", PROFILES)
+def test_a_re_render_keeps_what_the_scaffolds_added(name, copy):
+    """layers.toml, INSTALLED_APPS and the API's routers are seeded (the team's after init), so a
+    later render never reverts a module or feature made with the scaffolds, and new-module needs
+    no edit to .rekha/profile.json."""
+    from rekha.render import render
+
+    repo = copy(name)
+    assert scaffold(repo, "new_module.py", "billing").returncode == 0
+    assert scaffold(repo, "new_feature.py", "billing", "charge_card").returncode == 0
+    watched = ["architecture/layers.toml", "backend/config/settings/base.py", "backend/config/api.py"]
+    before = {rel: (repo / rel).read_bytes() for rel in watched}
+    profile = (repo / ".rekha/profile.json").read_bytes()
+    result = render(repo / ".rekha/profile.json", repo)
+    assert {rel: (repo / rel).read_bytes() for rel in watched} == before
+    assert (repo / ".rekha/profile.json").read_bytes() == profile
+    assert not set(result.written) & set(watched)
+    assert (repo / "backend/modules/billing/charge_card/logic.py").is_file()

@@ -25,6 +25,9 @@ from scaffold_common import (
     ROOT,
     SETTINGS_FILE,
     ScaffoldError,
+    check_block,
+    check_free,
+    check_layers_line,
     check_name,
     edit_block,
     fail,
@@ -50,6 +53,10 @@ FILES = [
 JOBS_FILE = ("tasks.py", "tasks.py")
 
 
+def spec_page(name: str) -> Path:
+    return Path("docs/spec") / f"{name}.md"
+
+
 def layer_index_above(root: Path, above: str | None) -> int:
     """Where a new single-module layer goes: directly above `above` (default: above `accounts`)."""
     layers = read_layers(root)
@@ -70,12 +77,16 @@ def create(root: Path, name: str, layer_index: int, today: str | None = None) ->
         raise ScaffoldError(f"A module called `{name}` already exists. Fix: choose another name.")
     if not 0 <= layer_index < len(layers):
         raise ScaffoldError(f"Layer {layer_index} doesn't exist (there are {len(layers)}). Fix: use ABOVE=<a module>.")
+    # Everything that could refuse is checked before the first file is written.
+    check_layers_line(root)
+    check_block(root, SETTINGS_FILE, APPS_BEGIN, APPS_END)
+    files = [*FILES, *([JOBS_FILE] if has_jobs(root) else [])]
+    check_free(root, [MODULES / name / dest for _, dest in files])
     tokens = {"NAME": name, "TITLE": title(name), "TODAY": today or date.today().isoformat()}
-    written = [
-        write_new(root, MODULES / name / dest, fill(shape_text("module", src), tokens))
-        for src, dest in [*FILES, *([JOBS_FILE] if has_jobs(root) else [])]
-    ]
-    written.append(write_new(root, Path("docs/spec") / f"{name}.md", fill(shape_text("module", "spec.md"), tokens)))
+    written = [write_new(root, MODULES / name / dest, fill(shape_text("module", src), tokens)) for src, dest in files]
+    spec = spec_page(name)
+    if not (root / spec).exists():  # a spec page written first (the task flow's order) is kept as it is
+        written.append(write_new(root, spec, fill(shape_text("module", "spec.md"), tokens)))
     layers.insert(layer_index, [name])
     write_layers(root, layers)
     below = layers[layer_index + 1][0]  # a layer always follows: the pack's own modules sit at the bottom
@@ -102,6 +113,8 @@ def main(argv: list[str] | None = None) -> int:
         return fail(e)
     for path in files:
         print(f"wrote {path.relative_to(ROOT).as_posix()}")
+    if ROOT / spec_page(args.name) not in files:
+        print(f"kept {spec_page(args.name).as_posix()} (it was already there)")
     print(
         f"The `{args.name}` module is in architecture/layers.toml and INSTALLED_APPS. "
         f"Next: write docs/spec/{args.name}.md, then `make new-feature MODULE={args.name} NAME=...`."
