@@ -285,9 +285,17 @@ def test_missing_profile_file(tmp_path):
     assert "doesn't exist" in e.value.problems[0].message
 
 
-def test_identities_shape():
-    ok = load("min-low.json") | {"identities": {"owner_github_id": 12345, "agent_github_login": "shop-agent"}}
+def test_identities_shape():  # SQ18: the owner's login and pinned account id, and the agent's login
+    ok = load("min-low.json") | {
+        "identities": {"owner_github_login": "shop-owner", "owner_github_id": 12345, "agent_github_login": "shop-agent"}
+    }
     assert validate_profile(ok) == []
+    assert Profile.from_dict(ok).identities["owner_github_login"] == "shop-owner"
+    for key in ("owner_github_login", "agent_github_login"):
+        bad = load("min-low.json") | {"identities": {key: "not a login\n* @everyone"}}
+        assert paths(validate_profile(bad)) == [f"identities.{key}"]
+    extra = load("min-low.json") | {"identities": {"owner_email": "x"}}
+    assert paths(validate_profile(extra)) == ["identities.owner_email"]
     bad = load("min-low.json") | {"identities": {"owner_github_id": "me"}}
     assert paths(validate_profile(bad)) == ["identities.owner_github_id"]
 
