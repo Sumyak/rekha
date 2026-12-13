@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 import stat
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -23,6 +24,14 @@ MODES = ("644", "755")
 META = ("source", "commit", "license", "decision")
 PATH = Path(".rekha/manifest.json")
 SCHEMA_VERSION = 1
+# Rekha's own input and bookkeeping. The render never writes or removes these, and neither does
+# anything a manifest lists; nor anything in a `.git` folder.
+OWN_FILES = (
+    ".rekha/profile.json",
+    ".rekha/profile.draft.json",
+    ".rekha/profile.draft.backup.json",
+    PATH.as_posix(),
+)
 
 
 class ManifestError(Exception):
@@ -54,15 +63,25 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def never_written(rel: str) -> bool:
+    """Rekha's own files or git's folder, compared the way a disk that ignores case (macOS,
+    Windows) or trailing dots and spaces (Windows) would: `.GIT/hooks/x` is `.git/hooks/x` there."""
+    parts = [part.casefold().rstrip(". ") for part in rel.split("/")]
+    return ".git" in parts or "/".join(parts) in OWN_FILES
+
+
 def check_rel_path(rel: str) -> str:
-    """A path inside the repo, relative, POSIX, already normal. Raises ValueError otherwise."""
+    """A path inside the repo that Rekha may write: relative, POSIX, already normal, with no
+    control or invisible characters, and not one of Rekha's own files or git's. Raises ValueError."""
     if not isinstance(rel, str) or not rel or "\\" in rel or rel.endswith("/"):
         raise ValueError(f"{rel!r} isn't a relative POSIX path")
     pure = PurePosixPath(rel)
     if pure.is_absolute() or any(part in ("", ".", "..") for part in rel.split("/")):
         raise ValueError(f"{rel!r} must stay inside the repo, written without . or ..")
-    if rel == PATH.as_posix():
-        raise ValueError(f"{rel!r} is the manifest itself")
+    if any(unicodedata.category(ch) in ("Cc", "Cf", "Cs", "Zl", "Zp") for ch in rel):
+        raise ValueError(f"{rel!r} holds a control or invisible character")
+    if never_written(rel):
+        raise ValueError(f"{rel!r} is one Rekha never writes (its profile, draft and manifest, and git's folder)")
     return rel
 
 
@@ -102,7 +121,10 @@ class Manifest:
         path = Path(root) / PATH
         if not path.exists():
             return cls()
-        fix = "Fix: restore it from git, or re-render with --overwrite-owned."
+        fix = (
+            "Fix: restore it from git, or delete it and re-render with --overwrite-owned "
+            "(seeded files are kept as they are)."
+        )
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):

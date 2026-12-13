@@ -147,6 +147,49 @@ def test_a_folder_where_a_file_was_is_drift(repo):
     assert m.drift(root) == [Drift("Makefile", "owned", "missing")]
 
 
+NEVER_WRITTEN = [
+    ".rekha/profile.json",
+    ".rekha/profile.draft.json",
+    ".rekha/profile.draft.backup.json",
+    ".rekha/Profile.json",  # the same file on a disk that ignores case
+    ".REKHA/manifest.json",
+    ".git/config",
+    ".GIT/hooks/pre-push",
+    ".Git/config",
+    ".git./config",  # Windows drops trailing dots and spaces
+    ".git /config",
+    "vendor/tool/.git/config",
+]
+
+
+@pytest.mark.parametrize("rel", NEVER_WRITTEN)
+def test_rekhas_own_files_and_gits_folder_are_never_recorded(rel):
+    with pytest.raises(ValueError, match="never writes"):
+        Manifest().record(rel, "owned", b"", "644")
+
+
+@pytest.mark.parametrize("rel", ["a\nb", "a\x00b", "a\x7fb", "a\u200cb", ".g\u200cit/config", "a\u2028b"])
+def test_paths_hold_no_control_or_invisible_characters(rel):
+    with pytest.raises(ValueError, match="invisible"):
+        Manifest().record(rel, "owned", b"", "644")
+
+
+@pytest.mark.parametrize(
+    "rel", [".gitignore", ".github/workflows/verify.yml", ".rekha/roles.toml", "docs/git/notes.md", "données/é.md"]
+)
+def test_ordinary_paths_are_recorded(rel):
+    assert Manifest().record(rel, "owned", b"", "644").kind == "owned"
+
+
+@pytest.mark.parametrize("rel", [".rekha/profile.json", ".git/config", "../x", "a\nb"])
+def test_load_refuses_a_manifest_that_lists_a_path_rekha_never_writes(tmp_path, rel):
+    entry = {"kind": "owned", "mode": "644", "sha256": sha256_bytes(b"")}
+    (tmp_path / ".rekha").mkdir()
+    (tmp_path / ".rekha/manifest.json").write_text(json.dumps({"schema_version": 1, "files": {rel: entry}}))
+    with pytest.raises(ManifestError, match="Fix: restore it from git, or delete it and re-render"):
+        Manifest.load(tmp_path)
+
+
 def test_load_missing_manifest_is_empty(tmp_path):
     assert Manifest.load(tmp_path).files == {}
 

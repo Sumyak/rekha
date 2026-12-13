@@ -29,8 +29,6 @@ FILE_KEYS = {"src", "dest", "kind", "when", "mode", "for_each", "as", "source", 
 TREE_KEYS = {"src", "dest", "kind", "when", "mode", "source", "commit", "license"}
 VENDOR_META = ("source", "commit", "license")
 SKIP_IN_TREES = {"__pycache__", ".DS_Store"}
-# Files the render must never write: its own input and bookkeeping, and git's internals.
-FORBIDDEN = {".rekha/profile.json", ".rekha/profile.draft.json", ".rekha/manifest.json"}
 NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 RULES_MD = "docs/rules.md"
 _ENTRY_HEAD = re.compile(r"^### (\S+): ", re.M)
@@ -150,15 +148,11 @@ def _source_path(layer: Layer, src: str, where: str) -> Path:
 
 
 def _check_dest(dest: str, where: str) -> str:
+    """A dest must be a relative path inside the repo, and never Rekha's own files or git's."""
     try:
-        check_rel_path(dest)
+        return check_rel_path(dest)
     except ValueError as e:
-        raise RenderError(
-            f"{where}: dest {dest!r} must be a relative path inside the repo ({e}). Fix: change it."
-        ) from None
-    if dest in FORBIDDEN or dest.split("/")[0] == ".git":
-        raise RenderError(f"{where}: dest {dest!r} is one Rekha never writes. Fix: choose another dest.")
-    return dest
+        raise RenderError(f"{where}: dest can't be used: {e}. Fix: choose another dest.") from None
 
 
 # --- rendering ------------------------------------------------------------------------------------

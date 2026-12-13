@@ -302,7 +302,23 @@ def test_owner_text_is_data(tmp_path):
     assert json.loads((out / "config/settings.json").read_text())["product"] == text
 
 
-@pytest.mark.parametrize("dest", ["../x", "/etc/x", "a/../../x", ".rekha/manifest.json", ".git/hooks/pre-push", "a\\b"])
+BAD_DESTS = [
+    "../x",
+    "/etc/x",
+    "a/../../x",
+    ".rekha/manifest.json",
+    ".rekha/profile.json",
+    ".rekha/Profile.json",
+    ".git/hooks/pre-push",
+    ".GIT/hooks/pre-push",
+    "backend/.git/config",
+    "a\\b",
+    "a\nb",
+    "a\x00b",
+]
+
+
+@pytest.mark.parametrize("dest", BAD_DESTS)
 def test_dest_stays_inside_out_dir(tmp_path, dest):
     root = copy_root(tmp_path)
     append(
@@ -311,6 +327,22 @@ def test_dest_stays_inside_out_dir(tmp_path, dest):
     with pytest.raises(RenderError, match="dest"):
         render(profile_file(tmp_path), tmp_path / "out", rekha_root=root)
     assert not (tmp_path / "x").exists() and not (tmp_path / "out").exists()
+
+
+def test_a_changed_manifest_cant_make_the_render_delete_the_profile_or_gits_files(tmp_path):
+    out = tmp_path / "out"
+    profile = write_json(out / ".rekha/profile.json", load("full-high.json") | {"pack": "pack-mini"})
+    render(profile, out, rekha_root=FIXTURES)
+    (out / ".git").mkdir()
+    (out / ".git/config").write_text("[core]\n")
+    path = out / ".rekha/manifest.json"
+    for rel in (".rekha/profile.json", ".git/config"):
+        data = json.loads(path.read_text())
+        data["files"][rel] = {"kind": "owned", "mode": "644", "sha256": sha256_bytes((out / rel).read_bytes())}
+        path.write_text(json.dumps(data))
+        with pytest.raises(RenderError, match="never writes"):
+            render(profile, out, rekha_root=FIXTURES)
+        assert (out / rel).exists()
 
 
 def test_a_symlinked_parent_is_refused(tmp_path):
