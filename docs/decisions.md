@@ -25,3 +25,4 @@ Every product decision about Rekha, with the owner's words. Newest at the bottom
 | R019 | 2026-12-13 | The chat-bot role is written only when the interview (E7) says the team uses one. Section 07 otherwise agreed. | "yes chat bot only if used" · "perfect, looks good" |
 | R020 | 2026-12-14 | UI and design are part of the setup: `docs/design.md`, the `design` skill (Impeccable installed), a design reviewer, checks R-A11Y, R-TOKENS, R-STATES; when there's a UI, F1 Look and F2 Device are core questions and F3 defaults to WCAG AA. | "yes to both" |
 | R021 | 2026-12-14 | Superpowers' TDD and debugging skills are adapted into the repo with credit (MIT), not installed whole, so its workflow doesn't compete with `task`. | "yes to both" |
+| R022 | 2026-12-14 | Watchdog and nightly alerts go to a GitHub issue by default; email or team chat if the interview (E8) names one. Section 10 otherwise agreed. | "yes github issue default" |

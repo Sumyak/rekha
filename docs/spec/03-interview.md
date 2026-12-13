@@ -75,6 +75,7 @@ Each level includes the one above it.
 | E5 | Hosting | Where will it be hosted? | Decide later · Railway · Render · Fly | Dockerfile; a deploy page |
 | E6 | Languages | Which languages will the UI show? | English only · More | Translation setup |
 | E7 | Chat bot | Will a bot read your team chat, issues or tasks and act on them? | No · Yes | If yes: the chat-bot role in section 07 (no keys, checked append-only outputs). If no: that role isn't written |
+| E8 | Alerts | Where should the watchdog and nightly failures alert you? | A GitHub issue · Email · Team chat | The watchdog's alert route (section 10) |
 | F1 | Look | Name 1–3 products whose look you like, and why. | (open) | `docs/design.md` seed |
 | F2 | Device | Main device? | Both · Phone first · Desktop first | Screenshot widths for evidence |
 | F3 | Access | Accessibility level? | WCAG AA · Basic | Accessibility checks in browser tests |

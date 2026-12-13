@@ -116,6 +116,6 @@ Once a week, after the nightly job:
 | `docs/handoffs/learned.md` | Lessons waiting to become a check, a trap or nothing |
 | A TODO lint rule | Every TODO has a task id or a date |
 
-## Open for the owner
+## Decided
 
-1. **Where the watchdog's alerts go.** *(Recommended: a GitHub issue by default; email or chat if the interview names one. This would be a new detailed question, E8 Alerts.)*
+- Watchdog alerts go to a GitHub issue by default; email or chat if E8 names one (R022).
