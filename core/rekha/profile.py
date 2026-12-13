@@ -1,0 +1,537 @@
+"""The profile: every interview answer, validated (section 13, `.rekha/profile.json`).
+
+The JSON Schema (`core/profile.schema.json`) covers shapes and choices; this module adds the
+cross-field rules: names that become code, the layer map, never ids, v0's defaulted questions.
+"""
+
+from __future__ import annotations
+
+import copy
+import functools
+import json
+import keyword
+import re
+import unicodedata
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import ValidationError
+
+from rekha import CORE
+
+SCHEMA_VERSION = 1
+LEVELS = ("low", "medium", "high")
+DEFAULT_LIMITS = {"question_budget": 3, "owner_wait_days": 7, "ci_rounds": 2, "doc_fresh_days": 90}
+# Modules every pack writes itself; the profile's layer map holds only the product's own.
+RESERVED_MODULES = ("core", "accounts", "ai")
+NEVER_MENU = (
+    "banned-api",
+    "boundary",
+    "immutable-record",
+    "immutable-path",
+    "generated-path",
+    "scoped-data",
+    "pii-guard",
+    "ask-gate",
+    "rule-test",
+)
+NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+# Detailed questions a v0 profile may set to something other than the recommendation (SQ6).
+V0_SETTABLE = ("B5", "E7", "F3")
+KEY_ORDER = (
+    "schema_version",
+    "rekha_version",
+    "pack",
+    "adapters",
+    "answers",
+    "sources",
+    "strictness",
+    "nevers",
+    "modules",
+    "versions",
+    "limits",
+    "created",
+    "identities",
+)
+
+
+@dataclass(frozen=True)
+class Problem:
+    path: str
+    message: str
+    fix: str
+
+
+def format_problem(p: Problem) -> str:
+    where = f"{p.path}: " if p.path else ""
+    return f"{where}{p.message} Fix: {p.fix}"
+
+
+class ProfileError(Exception):
+    def __init__(self, problems: list[Problem]):
+        self.problems = problems
+        super().__init__("\n".join(format_problem(p) for p in problems))
+
+
+@dataclass(frozen=True)
+class Never:
+    id: str
+    text: str
+    capability: str
+    params: dict[str, Any]
+    reason: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"id": self.id, "text": self.text, "capability": self.capability}
+        if self.params or self.capability != "prose-only":
+            out["params"] = self.params
+        if self.reason is not None:
+            out["reason"] = self.reason
+        return out
+
+
+@dataclass(frozen=True)
+class Profile:
+    schema_version: int
+    rekha_version: str
+    pack: str
+    adapters: list[str]
+    answers: dict[str, Any]
+    sources: dict[str, str]
+    strictness: str
+    nevers: list[Never]
+    modules: dict[str, Any]
+    versions: dict[str, str]
+    limits: dict[str, int]
+    created: str
+    identities: dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Profile:
+        """Build from data that `validate_profile` accepted; applies the limit defaults."""
+        return cls(
+            schema_version=data["schema_version"],
+            rekha_version=data["rekha_version"],
+            pack=data["pack"],
+            adapters=list(data["adapters"]),
+            answers=copy.deepcopy(data["answers"]),
+            sources=dict(data["sources"]),
+            strictness=data["strictness"],
+            nevers=[
+                Never(
+                    id=n["id"],
+                    text=n["text"],
+                    capability=n["capability"],
+                    params=copy.deepcopy(n.get("params", {})),
+                    reason=n.get("reason"),
+                )
+                for n in data["nevers"]
+            ],
+            modules=copy.deepcopy(data["modules"]),
+            versions=dict(data["versions"]),
+            limits=DEFAULT_LIMITS | data.get("limits", {}),
+            created=data["created"],
+            identities=dict(data.get("identities", {})),
+        )
+
+    @property
+    def critical(self) -> list[str]:
+        return list(self.answers.get("H1", []))
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "schema_version": self.schema_version,
+            "rekha_version": self.rekha_version,
+            "pack": self.pack,
+            "adapters": list(self.adapters),
+            "answers": copy.deepcopy(self.answers),
+            "sources": dict(self.sources),
+            "strictness": self.strictness,
+            "nevers": [n.to_dict() for n in self.nevers],
+            "modules": copy.deepcopy(self.modules),
+            "versions": dict(self.versions),
+            "limits": dict(self.limits),
+            "created": self.created,
+        }
+        if self.identities:
+            out["identities"] = dict(self.identities)
+        return out
+
+
+def dump_profile(data: dict[str, Any]) -> str:
+    """The profile file's text: keys in a fixed order, two-space indent, one trailing newline."""
+    ordered = {k: data[k] for k in KEY_ORDER if k in data}
+    ordered |= {k: v for k, v in data.items() if k not in ordered}
+    return json.dumps(ordered, indent=2, ensure_ascii=False) + "\n"
+
+
+def load_profile(path: Path) -> Profile:
+    path = Path(path)
+    data = read_json_object(path, what="profile")
+    problems = validate_profile(data)
+    if problems:
+        raise ProfileError(problems)
+    return Profile.from_dict(data)
+
+
+def read_json_object(path: Path, *, what: str) -> dict[str, Any]:
+    redo = "Fix the file, or re-create it with `rekha interview`."
+    if not path.exists():
+        raise ProfileError(
+            [
+                Problem(
+                    "",
+                    f"The {what} file {path} doesn't exist.",
+                    f"Check the path; {redo[0].lower()}{redo[1:]}",
+                )
+            ]
+        )
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        detail = f"{e.msg}, line {e.lineno}" if isinstance(e, json.JSONDecodeError) else "not UTF-8 text"
+        raise ProfileError(
+            [Problem("", f"The {what} file {path} isn't valid JSON ({detail}).", redo)]
+        ) from None
+    if not isinstance(data, dict):
+        raise ProfileError([Problem("", f"The {what} file {path} must hold one JSON object.", redo)])
+    return data
+
+
+# --- validation -------------------------------------------------------------------------------
+
+
+@functools.cache
+def _schema() -> dict[str, Any]:
+    return json.loads((CORE / "profile.schema.json").read_text(encoding="utf-8"))
+
+
+@functools.cache
+def _validator(draft: bool) -> Draft202012Validator:
+    schema = copy.deepcopy(_schema())
+    if draft:  # a draft is partly filled: nothing is required at the top or among the answers
+        schema.pop("required", None)
+        schema["$defs"]["answers"].pop("required", None)
+    return Draft202012Validator(schema)
+
+
+def validate_profile(data: dict[str, Any], *, draft: bool = False) -> list[Problem]:
+    """Every problem with `data`, each with a one-sentence fix. `draft` allows missing answers."""
+    if not isinstance(data, dict):
+        return [Problem("", "A profile must be one JSON object.", "Re-create it with `rekha interview`.")]
+    version = data.get("schema_version")
+    if version != SCHEMA_VERSION:
+        return [_version_problem(version)]
+    problems = _schema_problems(data, draft)
+    problems += _cross_field_problems(data)
+    return _dedupe(problems)
+
+
+def _version_problem(version: Any) -> Problem:
+    if isinstance(version, int) and not isinstance(version, bool) and version > SCHEMA_VERSION:
+        message = (
+            f"This profile needs a newer Rekha (schema_version {version}; this Rekha reads {SCHEMA_VERSION})."
+        )
+        fix = "Update the Rekha plugin, then run the command again."
+    else:
+        message = (
+            f"This profile has no valid schema_version (this Rekha reads {SCHEMA_VERSION}); "
+            "it may come from a newer Rekha."
+        )
+        fix = f'Add "schema_version": {SCHEMA_VERSION} if this Rekha wrote it, or update the Rekha plugin.'
+    return Problem("schema_version", message, fix)
+
+
+def _dedupe(problems: list[Problem]) -> list[Problem]:
+    seen: set[tuple[str, str]] = set()
+    out = []
+    for p in problems:
+        if (p.path, p.message) not in seen:
+            seen.add((p.path, p.message))
+            out.append(p)
+    return out
+
+
+def _path(parts: Iterable[Any]) -> str:
+    out = ""
+    for part in parts:
+        out += f"[{part}]" if isinstance(part, int) else (f".{part}" if out else str(part))
+    return out
+
+
+def _join(base: str, key: str) -> str:
+    return f"{base}.{key}" if base else key
+
+
+def _show(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _schema_problems(data: dict[str, Any], draft: bool) -> list[Problem]:
+    errors = sorted(
+        _validator(draft).iter_errors(data), key=lambda e: (_path(e.absolute_path), str(e.message))
+    )
+    out: list[Problem] = []
+    for error in errors:
+        out.extend(_problems_from(error))
+    return out
+
+
+_TYPE_WORDS = {
+    "string": "text",
+    "array": "a list",
+    "object": "a JSON object",
+    "boolean": "true or false",
+    "integer": "a whole number",
+}
+
+
+def _problems_from(error: ValidationError) -> Iterator[Problem]:
+    path = _path(error.absolute_path)
+    schema = error.schema if isinstance(error.schema, dict) else {}
+    custom = schema.get("x-fix")
+    kind = error.validator
+    instance: Any = error.instance
+    expected: Any = error.validator_value
+    if kind == "required":
+        for name in expected:
+            if isinstance(instance, dict) and name not in instance:
+                where = _join(path, name)
+                fix = f"Answer {name} in the interview." if path == "answers" else f"Add `{name}`."
+                yield Problem(where, "This is missing.", fix)
+        return
+    if kind == "additionalProperties":
+        known = set(schema.get("properties", {}))
+        for name in instance:
+            if name not in known:
+                yield Problem(
+                    _join(path, name), f"`{name}` isn't a field this Rekha reads.", f"Remove `{name}`."
+                )
+        return
+    if kind == "enum":
+        choices = ", ".join(_show(v) for v in expected)
+        yield Problem(
+            path, f"{_show(instance)} isn't one of the choices.", custom or f"Use one of: {choices}."
+        )
+        return
+    if kind == "type":
+        want = _TYPE_WORDS.get(str(expected), str(expected))
+        yield Problem(path, f"{_show(instance)} should be {want}.", custom or f"Make it {want}.")
+        return
+    messages = {
+        "minLength": ("This is empty.", "Fill it in."),
+        "minItems": (
+            "This list is too short.",
+            f"Give at least {expected} item{'s' if expected != 1 else ''}.",
+        ),
+        "uniqueItems": ("This list repeats an item.", "Remove the repeated item."),
+        "pattern": (
+            f"{_show(instance)} doesn't have the expected shape.",
+            "Use the shape shown in section 13.",
+        ),
+        "minProperties": ("This is empty.", "Fill it in."),
+        "maxProperties": ("This should be empty.", "Remove what's in it."),
+        "minimum": (f"{_show(instance)} is too small.", f"Use {expected} or more."),
+        "const": (f"{_show(instance)} isn't allowed here.", f"Use {_show(expected)}."),
+    }
+    message, fix = messages.get(
+        str(kind), (f"{error.message}.", "Correct it to match core/profile.schema.json.")
+    )
+    yield Problem(path, message, custom or fix)
+
+
+# --- cross-field rules -------------------------------------------------------------------------
+
+
+def suggest_name(text: str, kind: str) -> str:
+    """A valid name close to `text`: ASCII, lower-case, `_` between words."""
+    folded = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "_", folded.lower()).strip("_") or kind
+    if slug[0].isdigit():
+        slug = f"{kind}_{slug}"
+    if keyword.iskeyword(slug) or slug in RESERVED_MODULES:
+        slug = f"{slug}_{kind}"
+    return slug
+
+
+def name_problem(value: Any, path: str, kind: str) -> Problem | None:
+    """Names become Python and TypeScript identifiers and folder names."""
+    if not isinstance(value, str):
+        return None
+    if NAME_RE.fullmatch(value) and not keyword.iskeyword(value):
+        return None
+    why = "is a Python keyword" if keyword.iskeyword(value) else "isn't a valid name"
+    return Problem(
+        path,
+        f"`{value}` {why}: {kind} names become code and folder names.",
+        f"Use a short name like `{suggest_name(value, kind)}`: lower-case letters, digits and _, "
+        "starting with a letter.",
+    )
+
+
+def _strs(value: Any) -> list[str]:
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
+    out: list[Problem] = []
+    answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
+    assert isinstance(answers, dict)
+    modules = data.get("modules") if isinstance(data.get("modules"), dict) else None
+
+    # Names that become code.
+    for i, role in enumerate(_strs(answers.get("A2"))):
+        if p := name_problem(role, f"answers.A2[{i}]", "role"):
+            out.append(p)
+    known_modules: set[str] | None = None
+    if modules is not None:
+        known_modules = set()
+        layers = modules.get("layers") if isinstance(modules.get("layers"), list) else []
+        assert isinstance(layers, list)
+        for li, layer in enumerate(layers):
+            for mi, name in enumerate(_strs(layer)):
+                path = f"modules.layers[{li}][{mi}]"
+                if p := name_problem(name, path, "module"):
+                    out.append(p)
+                elif name in RESERVED_MODULES:
+                    out.append(
+                        Problem(
+                            path,
+                            f"`{name}` is a module the pack always writes itself.",
+                            f"Use another name, like `{suggest_name(name, 'module')}`, or leave it out.",
+                        )
+                    )
+                elif name in known_modules:
+                    out.append(
+                        Problem(path, f"`{name}` is already in an earlier layer.", "List each module once.")
+                    )
+                known_modules.add(name)
+        first = modules.get("first")
+        if isinstance(first, str) and first not in known_modules:
+            out.append(
+                Problem(
+                    "modules.first",
+                    f"`{first}` isn't in modules.layers.",
+                    "Use one of the modules in modules.layers.",
+                )
+            )
+        if p := name_problem(modules.get("first_feature"), "modules.first_feature", "feature"):
+            out.append(p)
+
+    in_map = "Add it to modules.layers, or remove it from here."
+    for i, name in enumerate(_strs(answers.get("H1"))):
+        path = f"answers.H1[{i}]"
+        if p := name_problem(name, path, "module"):
+            out.append(p)
+        elif known_modules is not None and name not in known_modules:
+            out.append(Problem(path, f"Critical module `{name}` isn't in modules.layers.", in_map))
+
+    def check_model(ref: Any, path: str) -> None:
+        if known_modules is None or not isinstance(ref, str) or "." not in ref:
+            return
+        module = ref.split(".", 1)[0]
+        if module not in known_modules and module not in RESERVED_MODULES:
+            out.append(
+                Problem(path, f"`{ref}` names module `{module}`, which isn't in modules.layers.", in_map)
+            )
+
+    for i, ref in enumerate(_strs(answers.get("B5"))):
+        check_model(ref, f"answers.B5[{i}]")
+
+    # Strictness is B1.
+    strictness, b1 = data.get("strictness"), answers.get("B1")
+    if strictness in LEVELS and b1 in LEVELS and strictness != b1:
+        out.append(
+            Problem(
+                "strictness",
+                f"Strictness is {_show(strictness)} but the risk answer B1 is {_show(b1)}.",
+                f'Set strictness to "{b1}": it always equals B1.',
+            )
+        )
+
+    # Never ids and module references.
+    nevers = data.get("nevers") if isinstance(data.get("nevers"), list) else []
+    assert isinstance(nevers, list)
+    for i, never in enumerate(nevers):
+        if not isinstance(never, dict):
+            continue
+        want = f"R-NEVER-{i + 1}"
+        if isinstance(never.get("id"), str) and never["id"] != want:
+            out.append(
+                Problem(
+                    f"nevers[{i}].id",
+                    f"Expected {want}, found {never['id']}: "
+                    "ids count up from R-NEVER-1 with no gaps or repeats.",
+                    f"Number this one {want}.",
+                )
+            )
+        params = never.get("params") if isinstance(never.get("params"), dict) else {}
+        assert isinstance(params, dict)
+        capability = never.get("capability")
+        refs: list[tuple[str, Any]] = []
+        if capability == "boundary":
+            refs = [("from", params.get("from")), ("to", params.get("to"))]
+        elif capability == "rule-test":
+            refs = [("module", params.get("module"))]
+        for key, name in refs:
+            path = f"nevers[{i}].params.{key}"
+            if p := name_problem(name, path, "module"):
+                out.append(p)
+            elif (
+                known_modules is not None
+                and isinstance(name, str)
+                and name not in known_modules
+                and name not in RESERVED_MODULES
+            ):
+                out.append(Problem(path, f"Module `{name}` isn't in modules.layers.", in_map))
+        if capability == "immutable-record":
+            check_model(params.get("table"), f"nevers[{i}].params.table")
+        if capability == "scoped-data":
+            for j, ref in enumerate(_strs(params.get("models"))):
+                check_model(ref, f"nevers[{i}].params.models[{j}]")
+
+    # v0 builds only the recommended answer of most detailed questions (SQ6).
+    for qid, default in v0_defaults().items():
+        if qid in answers and answers[qid] != default:
+            out.append(
+                Problem(
+                    f"answers.{qid}",
+                    f"{qid} = {_show(answers[qid])} is not supported in v0: "
+                    "v0 builds only the recommended answer to this detailed question.",
+                    f"Use {_show(default)} (the recommendation), or remove {qid}.",
+                )
+            )
+
+    created = data.get("created")
+    if isinstance(created, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", created):
+        try:
+            date.fromisoformat(created)
+        except ValueError:
+            out.append(
+                Problem(
+                    "created",
+                    f"{_show(created)} isn't a real date.",
+                    "Use the date the profile was confirmed, as YYYY-MM-DD.",
+                )
+            )
+    return out
+
+
+def v0_defaults() -> dict[str, Any]:
+    """Detailed questions v0 renders only at their recommendation, with that recommendation."""
+    return {
+        "A4": [],
+        "C1": "session",
+        "C4": "plain",
+        "D1": "github-issues",
+        "D4": "worktrees",
+        "E1": "pack",
+        "E2": ["email"],
+        "E5": "later",
+        "E6": ["en"],
+        "E8": "github-issue",
+    }

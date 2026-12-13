@@ -1,0 +1,796 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rekha profile (.rekha/profile.json), schema_version 1",
+  "description": "Shapes and choices. Cross-field rules (names, layer map, ids, v0 defaults) live in rekha.profile.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "rekha_version",
+    "pack",
+    "adapters",
+    "answers",
+    "sources",
+    "strictness",
+    "nevers",
+    "modules",
+    "versions",
+    "created"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "rekha_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "x-fix": "Use a version like `0.1.0`."
+    },
+    "pack": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "x-fix": "Use a pack name like `django-react`."
+    },
+    "adapters": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*$",
+        "x-fix": "Use an adapter name like `claude`."
+      }
+    },
+    "answers": {
+      "$ref": "#/$defs/answers"
+    },
+    "sources": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "A1",
+          "A2",
+          "A3",
+          "S1",
+          "B1",
+          "B2",
+          "B3",
+          "B4",
+          "C2",
+          "E3",
+          "E4",
+          "H1",
+          "F1",
+          "F2",
+          "A4",
+          "B5",
+          "C1",
+          "C4",
+          "D1",
+          "D4",
+          "E1",
+          "E2",
+          "E5",
+          "E6",
+          "E7",
+          "E8",
+          "F3"
+        ]
+      },
+      "additionalProperties": {
+        "enum": [
+          "owner",
+          "default"
+        ]
+      }
+    },
+    "strictness": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "nevers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/never"
+      }
+    },
+    "modules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "layers",
+        "first",
+        "first_feature"
+      ],
+      "properties": {
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "first": {
+          "type": "string"
+        },
+        "first_feature": {
+          "type": "string"
+        }
+      }
+    },
+    "versions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "question_budget": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "owner_wait_days": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ci_rounds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "doc_fresh_days": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "x-fix": "Use the date the profile was confirmed, as YYYY-MM-DD."
+    },
+    "identities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "owner_github_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "agent_github_login": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$",
+          "x-fix": "Use the agent account's GitHub login."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "answers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "A1",
+        "A2",
+        "A3",
+        "S1",
+        "B1",
+        "B2",
+        "B4",
+        "C2",
+        "E4",
+        "H1"
+      ],
+      "properties": {
+        "A1": {
+          "type": "string",
+          "minLength": 1
+        },
+        "A2": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "A3": {
+          "type": "string",
+          "minLength": 1
+        },
+        "S1": {
+          "enum": [
+            "pilot",
+            "prototype",
+            "production"
+          ]
+        },
+        "B1": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "B2": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "personal",
+              "health-children",
+              "payments"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "B4": {
+          "type": "boolean"
+        },
+        "C2": {
+          "enum": [
+            "person",
+            "agent",
+            "agent-low-risk"
+          ]
+        },
+        "E3": {
+          "type": "boolean"
+        },
+        "E4": {
+          "type": "boolean"
+        },
+        "H1": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "F1": {
+          "type": "string",
+          "minLength": 1
+        },
+        "F2": {
+          "enum": [
+            "both",
+            "phone",
+            "desktop"
+          ]
+        },
+        "A4": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "B5": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*\\.[A-Z][A-Za-z0-9]*$",
+            "x-fix": "Name it as module.Model, like `orders.Receipt`."
+          },
+          "uniqueItems": true
+        },
+        "C1": {
+          "enum": [
+            "session",
+            "issue",
+            "someone-else"
+          ]
+        },
+        "C4": {
+          "enum": [
+            "plain",
+            "technical"
+          ]
+        },
+        "D1": {
+          "enum": [
+            "github-issues",
+            "linear",
+            "clickup",
+            "chat"
+          ]
+        },
+        "D4": {
+          "enum": [
+            "worktrees",
+            "cloud",
+            "both"
+          ]
+        },
+        "E1": {
+          "enum": [
+            "pack",
+            "change"
+          ]
+        },
+        "E2": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "email",
+              "google",
+              "phone-otp"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "E5": {
+          "enum": [
+            "later",
+            "railway",
+            "render",
+            "fly"
+          ]
+        },
+        "E6": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+            "x-fix": "Use language codes, like `en`."
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "E7": {
+          "type": "boolean"
+        },
+        "E8": {
+          "enum": [
+            "github-issue",
+            "email",
+            "team-chat"
+          ]
+        },
+        "F3": {
+          "enum": [
+            "aa",
+            "basic"
+          ]
+        }
+      }
+    },
+    "never": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text",
+        "capability"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "capability": {
+          "enum": [
+            "banned-api",
+            "boundary",
+            "immutable-record",
+            "immutable-path",
+            "generated-path",
+            "scoped-data",
+            "pii-guard",
+            "ask-gate",
+            "rule-test",
+            "prose-only"
+          ]
+        },
+        "params": {
+          "type": "object"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "banned-api"
+              }
+            },
+            "required": [
+              "capability"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params/banned-api"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "boundary"
+              }
+            },
+            "required": [
+              "capability"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params/boundary"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "immutable-record"
+              }
+            },
+            "required": [
+              "capability"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params/immutable-record"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "immutable-path"
+              }
+            },
+            "required": [
+              "capability"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params/immutable-path"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "generated-path"
+              }
+            },
+            "required": [
+              "capability"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params/generated-path"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "scoped-data"
+              }
+            },
+            "required": [
+              "capability"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params/scoped-data"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "pii-guard"
+              }
+            },
+            "required": [
+              "capability"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params/pii-guard"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "ask-gate"
+              }
+            },
+            "required": [
+              "capability"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params/ask-gate"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "rule-test"
+              }
+            },
+            "required": [
+              "capability"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params/rule-test"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "prose-only"
+              }
+            },
+            "required": [
+              "capability"
+            ]
+          },
+          "then": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "x-fix": "Say in one line why no check fits."
+              },
+              "params": {
+                "type": "object",
+                "maxProperties": 0,
+                "x-fix": "Remove the params: a prose-only rule has no check."
+              }
+            }
+          }
+        }
+      ]
+    },
+    "params": {
+      "banned-api": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pattern",
+          "allowed"
+        ],
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "minLength": 1
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "boundary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "immutable-record": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "table"
+        ],
+        "properties": {
+          "table": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*\\.[A-Z][A-Za-z0-9]*$",
+            "x-fix": "Name it as module.Model, like `orders.Receipt`."
+          }
+        }
+      },
+      "immutable-path": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "glob"
+        ],
+        "properties": {
+          "glob": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "generated-path": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "glob"
+        ],
+        "properties": {
+          "glob": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "scoped-data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "models"
+        ],
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*\\.[A-Z][A-Za-z0-9]*$",
+              "x-fix": "Name it as module.Model, like `orders.Receipt`."
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        }
+      },
+      "pii-guard": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patterns",
+          "places"
+        ],
+        "properties": {
+          "patterns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "ask-gate": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "x-fix": "Give the commands or the paths that need the owner's yes.",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "rule-test": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module"
+        ],
+        "properties": {
+          "module": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
