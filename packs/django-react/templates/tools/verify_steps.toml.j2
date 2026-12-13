@@ -32,7 +32,6 @@ paths = ["frontend/**"]
 cwd = "frontend"
 per_file = true
 targets = ["."]
-needs = ["frontend/package.json"]
 
 [[step]]
 id = "lint-py"
@@ -52,7 +51,6 @@ paths = ["frontend/**"]
 cwd = "frontend"
 per_file = true
 targets = ["."]
-needs = ["frontend/package.json"]
 
 [[step]]
 id = "types-py"
@@ -68,7 +66,6 @@ run = ["pnpm", "exec", "tsc", "--noEmit"]
 levels = ["fast", "verify", "full"]
 paths = ["frontend/**"]
 cwd = "frontend"
-needs = ["frontend/package.json"]
 
 [[step]]
 id = "migrations"
@@ -82,8 +79,7 @@ id = "api-drift"
 group = "api-drift"
 run = ["uv", "run", "python", "tools/api.py", "--check"]
 levels = ["verify", "full"]
-paths = ["backend/**", "frontend/src/shared/api/**"]
-needs = ["tools/api.py"]
+paths = ["backend/**", "frontend/src/shared/api/**", "frontend/src/app/nav.ts", "frontend/src/shared/roles.ts"]
 
 [[step]]
 id = "decisions"
@@ -113,7 +109,6 @@ run = ["pnpm", "exec", "vitest", "run"]
 levels = ["fast", "verify", "full"]
 paths = ["frontend/**"]
 cwd = "frontend"
-needs = ["frontend/package.json"]
 
 [[step]]
 id = "e2e"
@@ -123,7 +118,6 @@ levels = ["full"]
 paths = ["backend/**", "frontend/**"]
 cwd = "frontend"
 db = true
-needs = ["frontend/playwright.config.ts"]
 
 [[step]]
 id = "slow"

@@ -3,7 +3,7 @@ import tomllib
 
 import pytest
 
-from tests.pack.conftest import compose_down, files_containing, run
+from tests.pack.conftest import compose_down, files_containing, make_setup, run
 
 BACKEND_PY = "backend/**/*.py"
 
@@ -97,6 +97,7 @@ def test_every_python_file_parses(repo):
 def test_backend_tests_pass(rendered, name):
     repo = rendered(name)
     try:
+        make_setup(repo)
         done = run(repo, "make", "test", timeout=900)
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     finally:

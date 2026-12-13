@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.helpers import load
-from tests.pack.conftest import compose_down, load_tool, run
+from tests.pack.conftest import compose_down, load_tool, make_setup, run
 
 PROFILES = ["min-low", "full-high"]
 MODULE_FILES = {"api.py", "models.py", "adapters.py", "AGENTS.md", "CLAUDE.md"}
@@ -33,7 +33,9 @@ def copy(tmp_path, rendered):
 
     def make(name: str) -> Path:
         dest = tmp_path / name
-        shutil.copytree(rendered(name), dest, ignore=shutil.ignore_patterns(".venv", "__pycache__"))
+        shutil.copytree(
+            rendered(name), dest, ignore=shutil.ignore_patterns(".venv", "__pycache__", "node_modules", "dist")
+        )
         return dest
 
     return make
@@ -257,7 +259,7 @@ def test_scaffold_files_are_stdlib_only(repo):
         tree = ast.parse(path.read_text())
         mods = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}
         mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-        assert mods <= set(sys.stdlib_module_names) | {"scaffold_common", "worktree_env"}, (path, mods)
+        assert mods <= set(sys.stdlib_module_names) | {"scaffold_common", "worktree_env", "screens"}, (path, mods)
 
 
 @pytest.mark.sample
@@ -265,6 +267,7 @@ def test_scaffold_files_are_stdlib_only(repo):
 def test_scaffold_then_verify_passes(name, copy):
     repo = copy(name)
     try:
+        make_setup(repo)
         steps = [
             ["make", "new-module", "NAME=billing"],
             ["make", "new-feature", "MODULE=billing", "NAME=charge_card"],

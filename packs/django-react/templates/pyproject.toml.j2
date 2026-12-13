@@ -50,7 +50,7 @@ select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]
 "tools/**" = ["DTZ"]  # the tools are plain scripts, not app code: the clock rule is for backend/
 
 [tool.ruff.lint.isort]
-known-first-party = ["config", "modules"]
+known-first-party = ["config", "modules", "seed"]
 
 [tool.pyright]
 include = ["backend", "tools"]

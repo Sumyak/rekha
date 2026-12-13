@@ -70,14 +70,14 @@ verify-full:
 	@$(TOOL) tools/verify.py --full
 
 api:
-	$(call run_tool,tools/api.py)
+	@$(TOOL) tools/api.py
 
 health:
 	$(call run_tool,tools/health/run.py,$(if $(ONLY),--only $(ONLY)) $(if $(MIN_LEVEL),--min-level $(MIN_LEVEL)))
 
 screens:
 	$(call need,NAME,make screens NAME=order)
-	$(call run_tool,tools/screens.py,"$(NAME)")
+	@$(TOOL) tools/screens.py "$(NAME)"
 
 decision:
 	$(call need,NAME,make decision NAME=short-name-of-the-decision)
@@ -100,7 +100,7 @@ new-feature:
 new-screen:
 	$(call need,NAME,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order])
 	$(call need,ROLES,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order])
-	$(call run_tool,tools/scaffold/new_screen.py,"$(NAME)" --roles "$(ROLES)" $(if $(ENTITY),--entity "$(ENTITY)"))
+	@$(TOOL) tools/scaffold/new_screen.py "$(NAME)" --roles "$(ROLES)" $(if $(ENTITY),--entity "$(ENTITY)")
 
 new-adapter:
 	$(call need,MODULE,make new-adapter MODULE=orders NAME=payment_provider)

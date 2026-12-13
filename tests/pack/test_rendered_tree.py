@@ -14,28 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from rekha.render import render
-from tests.helpers import load
-from tests.pack.conftest import make_targets, pack_versions
-
-SIX_ROLES = ["shop_owner", "staff", "customer", "driver2", "area_manager", "auditor"]
-
-
-@pytest.fixture(scope="module")
-def odd(tmp_path_factory) -> Path:
-    data = load("full-high.json")
-    data["answers"]["A2"] = SIX_ROLES
-    data["modules"] = {  # the fixture's nevers name orders and payments, so they stay
-        "layers": [["reports"], ["orders", "payments"], ["order_items", "stock_levels"]],
-        "first": "order_items",
-        "first_feature": "place_order",
-    }
-    data["versions"] = pack_versions()
-    out = tmp_path_factory.mktemp("odd") / "shop (odd) 2"
-    (out / ".rekha").mkdir(parents=True)
-    (out / ".rekha/profile.json").write_text(json.dumps(data))
-    render(out / ".rekha/profile.json", out)
-    return out
+from tests.pack.conftest import SIX_ROLES, make_targets
 
 
 @pytest.fixture(params=["min-low", "full-high", "odd"])

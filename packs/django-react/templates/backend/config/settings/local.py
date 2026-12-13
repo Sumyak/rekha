@@ -16,6 +16,10 @@ SECRET_KEY = "local-development-only"  # not a secret: this file is never used w
 DEBUG = True
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 DATABASES = {"default": worktree_database()}
+# The frontend's dev server (Django's port + 1000, see the Makefile) is a different origin from
+# Django, and it proxies /api and /_allauth here, so Django must trust it for sign-in to pass its CSRF check.
+_frontend_port = env.int("APP_WEB_PORT", 8000) + 1000
+CSRF_TRUSTED_ORIGINS = [f"http://{host}:{_frontend_port}" for host in ("127.0.0.1", "localhost")]
 ADAPTERS_FAKE = env.bool("ADAPTERS_FAKE", True)
 API_DOCS = True
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"

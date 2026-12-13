@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from tests.pack.conftest import compose_down, run
+from tests.pack.conftest import compose_down, make_setup, run
 
 ROLES = {"min-low": ["staff"], "full-high": ["owner", "staff", "customer"]}
 ACCOUNTS = "backend/modules/accounts"
@@ -92,6 +92,7 @@ def test_the_me_route_is_wired_into_the_api(repo):
 def test_accounts_verify_passes(rendered, name):
     repo = rendered(name)
     try:
+        make_setup(repo)
         done = run(repo, "make", "verify", timeout=900)  # format, lint, types, migrations check, tests
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     finally:

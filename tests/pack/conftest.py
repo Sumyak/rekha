@@ -54,6 +54,43 @@ def rendered(tmp_path_factory) -> Callable[[str], Path]:
     return get
 
 
+SIX_ROLES = ["shop_owner", "staff", "customer", "driver2", "area_manager", "auditor"]
+
+
+@pytest.fixture(scope="session")
+def odd(tmp_path_factory) -> Path:
+    """Six roles and multi-word module and feature names, in a folder with spaces and brackets in its name."""
+    from tests.helpers import load
+
+    data = load("full-high.json")
+    data["answers"]["A2"] = SIX_ROLES
+    data["modules"] = {  # the fixture's nevers name orders and payments, so they stay
+        "layers": [["reports"], ["orders", "payments"], ["order_items", "stock_levels"]],
+        "first": "order_items",
+        "first_feature": "place_order",
+    }
+    data["versions"] = pack_versions()
+    out = tmp_path_factory.mktemp("odd") / "shop (odd) 2"
+    (out / ".rekha").mkdir(parents=True)
+    (out / ".rekha/profile.json").write_text(json.dumps(data))
+    render(out / ".rekha/profile.json", out)
+    return out
+
+
+def render_variant(base: Path, name: str, edit) -> Path:
+    """Render a fixture profile changed by `edit(data)` into `base / name`."""
+    from tests.helpers import load
+
+    data = load("min-low.json")
+    edit(data)
+    data["versions"] = pack_versions()
+    out = base / name
+    (out / ".rekha").mkdir(parents=True)
+    (out / ".rekha/profile.json").write_text(json.dumps(data))
+    render(out / ".rekha/profile.json", out)
+    return out
+
+
 @pytest.fixture(params=PROFILES)
 def repo(request, rendered) -> Path:
     """Each test using this runs once for each fixture profile."""
@@ -104,6 +141,13 @@ def load_tool(rel: str):
     finally:
         sys.path.remove(str(path.parent))
     return module
+
+
+def make_setup(repo: Path) -> None:
+    """`make setup` in a rendered sample (locks and installs both stacks, starts its database, migrates,
+    generates the API client): every sample test that runs the repo's own checks starts here."""
+    done = run(repo, "make", "setup", timeout=1800)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
 
 
 def compose_down(repo: Path) -> None:

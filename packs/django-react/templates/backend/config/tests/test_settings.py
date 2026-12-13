@@ -30,6 +30,7 @@ SHOWN = [
     "API_DOCS",
     "ADAPTERS_FAKE",
     "ENVIRONMENT",
+    "CSRF_TRUSTED_ORIGINS",
 ]
 
 
@@ -91,3 +92,9 @@ def test_local_settings_load_with_the_worktree_variables():
     done = load("local", APP_DB_NAME="app_x", APP_DB_PORT="5500")
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout)["DEBUG"] is True
+
+
+def test_local_settings_trust_the_frontend_dev_server_so_sign_in_works_through_its_proxy():
+    done = load("local", APP_DB_NAME="app_x", APP_DB_PORT="5500", APP_WEB_PORT="8123")
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["CSRF_TRUSTED_ORIGINS"] == ["http://127.0.0.1:9123", "http://localhost:9123"]

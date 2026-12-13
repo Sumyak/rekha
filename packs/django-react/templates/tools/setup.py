@@ -105,6 +105,24 @@ def install(env: dict[str, str]) -> None:
                 "--lockfile-only",
             )
         step(env, "installing frontend dependencies (locked)", "pnpm", "install", "--frozen-lockfile")
+        step(
+            env,
+            "installing the browser the end-to-end tests use (Chromium; quick if it is already there)",
+            "pnpm",
+            "--dir",
+            "frontend",
+            "exec",
+            "playwright",
+            "install",
+            "chromium",
+        )
+
+
+def ensure_client(env: dict[str, str]) -> None:
+    """The generated API client is committed once it exists; a fresh render has none, so make it now."""
+    client = ROOT / "frontend" / "src" / "shared" / "api"
+    if (ROOT / "frontend" / "package.json").exists() and not (client / "sdk.gen.ts").exists():
+        step(env, "generating the API client from the backend's schema", "uv", "run", "python", "tools/api.py")
 
 
 def hooks(env: dict[str, str]) -> None:
@@ -146,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
             ensure_database(env)
             if (ROOT / "backend" / "manage.py").exists():
                 step(env, "applying migrations", "uv", "run", "python", "backend/manage.py", "migrate", "--noinput")
+        ensure_client(env)
         hooks(env)
     except SetupError as e:
         print(str(e), file=sys.stderr)

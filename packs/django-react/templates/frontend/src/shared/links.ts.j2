@@ -1,0 +1,25 @@
+// One link helper per entity, and the only place a path is written. Anything that points to a
+// page calls a helper from here; `app/nav.ts` lists the screens the paths belong to.
+import type { Role } from "./roles";
+
+// entities:begin (`make new-screen ... ENTITY=x` adds one line here)
+export const entities = [{{ modules.first_feature | tojson }}] as const;
+// entities:end
+
+/** An entity that has one canonical page. */
+export type Entity = (typeof entities)[number];
+
+export function signInLink() {
+  return { to: "/sign-in" } as const;
+}
+
+export function homeLink(role: Role) {
+  return { to: `/${role}/home` } as const;
+}
+
+// links:begin
+{% set parts = modules.first_feature.split("_") %}
+export function {{ parts[0] }}{{ parts[1:] | map("capitalize") | join("") }}Link() {
+  return { to: "/{{ modules.first_feature | replace("_", "-") }}" } as const;
+}
+// links:end

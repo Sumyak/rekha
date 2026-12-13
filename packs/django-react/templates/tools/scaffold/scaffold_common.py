@@ -33,7 +33,9 @@ RESERVED_MODULES = {
     "allauth", "account", "socialaccount", "headless", "mfa", "usersessions",
     "ninja", "procrastinate", "django",
 }  # fmt: skip
-RESERVED_FEATURES = {"tests", "migrations", "api", "models", "adapters", "tasks", "admin", "apps", "views", "urls"}
+RESERVED_FEATURES = {
+    "tests", "migrations", "api", "models", "adapters", "tasks", "admin", "apps", "views", "urls", "index", "sign_in",
+}  # fmt: skip
 
 
 class ScaffoldError(Exception):

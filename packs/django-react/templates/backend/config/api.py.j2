@@ -19,7 +19,7 @@ class Health(Schema):
     status: str
 
 
-@api.get("/health", response=Health, auth=None, tags=["health"], summary="Is the app up?")
+@api.get("/health", response=Health, auth=None, operation_id="get_health", tags=["health"], summary="Is the app up?")
 def health(request) -> dict[str, str]:
     return {"status": "ok"}
 
