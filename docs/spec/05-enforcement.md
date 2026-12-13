@@ -66,7 +66,7 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 | R-COOLDOWN (L) | New releases wait before install | `dep-cooldown` | uv `exclude-newer` (relative), pnpm `minimumReleaseAge`, Renovate/Dependabot cooldown; 1 / 3 / 7 days by level. An urgent fix gets a per-package exception, recorded as a decision with an expiry | 4, 6 |
 | R-LOCK (L) | Installs are locked and run no package scripts | `dep-lock` | `uv sync --locked`, `pnpm install --frozen-lockfile`; dependency install scripts allowed only by name; High adds hashes | 4, 6 |
 | R-CVE (L) | Known vulnerabilities are triaged, not ignored and not blindly bumped | `dep-audit` | pip-audit and OSV-Scanner (weekly at Low, every PR at Medium, PR + nightly at High). Each finding is fixed, or gets a recorded exception with a reason (e.g. "the vulnerable function is never called") and an expiry. Agents never bump a major version to silence an alert | 6, 7 |
-| R-SAST (M) | Common AI-written flaws are caught | `sast` | ruff's security rules (L), Semgrep with the pack's rule set (M); at High a security review on every change to a critical module (Claude Security or a review agent) | 4, 6, 9 |
+| R-SAST (L) | Common AI-written flaws are caught | `sast` | ruff's security rules (L), Semgrep with the pack's rule set (M); at High a security review on every change to a critical module (Claude Security or a review agent) | 4, 6, 9 |
 | R-NEVER-n | Each "never" from the interview | per rule | The strongest check that fits: hook, lint, test or trigger | per rule |
 
 ## Security of the code and its dependencies

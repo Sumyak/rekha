@@ -22,3 +22,4 @@ Every product decision about Rekha, with the owner's words. Newest at the bottom
 | R016 | 2026-12-13 | QA agent: off at Low, opt-in at Medium, on at High, always with a cost cap. Replaces R012's "on by default at medium". | "your calls" |
 | R017 | 2026-12-13 | Background jobs: Procrastinate, declared through one `core` helper so moving to `django.tasks` later touches one file. | "your calls" |
 | R018 | 2026-12-13 | Dependency and code security is part of the setup: install gate, release cooldown, locked installs, CVE triage, code checks, all scaled by the risk answer. Rekha wires free tools; it is not a scanner and never claims "no gaps". | "yes next" (to the security proposal) |
+| R019 | 2026-12-13 | The chat-bot role is written only when the interview (E7) says the team uses one. Section 07 otherwise agreed. | "yes chat bot only if used" · "perfect, looks good" |
