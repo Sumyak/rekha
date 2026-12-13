@@ -28,7 +28,8 @@ CONTEXT_KEYS = (
     "limits",
     "created",
 )
-DEFAULT_CHECK_DEST = "tools/checks/{{ capability }}.toml"
+# The overview's default: the capability id with `-` written as `_` (banned-api -> banned_api.toml).
+DEFAULT_CHECK_DEST = "tools/checks/{{ capability | replace('-', '_') }}.toml"
 DEFAULT_PLANTED_DEST = "backend/tests/rules/planted/{{ rule.slug }}.py"
 
 
@@ -43,6 +44,7 @@ def planted_dest(pack: Pack, capability: str, rule: dict[str, Any], check: dict[
 
 
 def check_dest(pack: Pack, capability: str) -> str:
+    """Where a capability's check data file goes. `dest` may use `capability`."""
     impl = pack.capabilities[capability]
     return make_env().from_string(impl.dest or DEFAULT_CHECK_DEST).render(capability=capability)
 

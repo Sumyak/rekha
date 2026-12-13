@@ -227,6 +227,28 @@ def test_unknown_keys_are_rejected():
     assert paths(validate_profile(data)) == ["limits.coffee"]
 
 
+def test_a_trailing_newline_never_passes_a_shape_check():  # Python's `$` also matches before a final "\n"
+    def set_in(data, path, value):
+        *parents, last = path
+        for key in parents:
+            data = data[key]
+        data[last] = value
+
+    cases = [
+        (("rekha_version",), "0.1.0\n", "rekha_version"),
+        (("pack",), "django-react\n", "pack"),
+        (("adapters",), ["claude\n"], "adapters[0]"),
+        (("created",), "2026-12-14\n", "created"),
+        (("answers", "B5"), ["orders.Receipt\n"], "answers.B5[0]"),
+        (("nevers", 1, "params", "table"), "orders.PackedOrder\n", "nevers[1].params.table"),
+        (("identities",), {"agent_github_login": "shop-agent\n"}, "identities.agent_github_login"),
+    ]
+    for path, value, where in cases:
+        data = load("full-high.json")
+        set_in(data, path, value)
+        assert where in paths(validate_profile(data)), where
+
+
 def test_created_must_be_a_real_date():
     assert paths(validate_profile(load("min-low.json") | {"created": "2026-13-40"})) == ["created"]
     assert paths(validate_profile(load("min-low.json") | {"created": "today"})) == ["created"]
@@ -279,15 +301,40 @@ def test_unreadable_profile_is_a_problem_not_a_traceback(tmp_path, text):
     assert p.fix
 
 
+def test_a_folder_where_the_profile_should_be_is_a_problem_with_a_fix(tmp_path):
+    with pytest.raises(ProfileError) as e:
+        load_profile(tmp_path)
+    [p] = e.value.problems
+    assert "can't be read" in p.message and p.fix
+
+
+def test_versions_are_plain_pins():  # SQ2: exact pins copied from the pack; templates write them as they are
+    ok = load("min-low.json") | {"versions": {"python": "3.13", "node": "24", "shelf-tool": "1.2.3", "db": "17-alpine"}}
+    assert validate_profile(ok) == []
+    for value in ['3.13"\n[tool.x]', "5.2 ; rm", "", "$(id)", ">=5"]:
+        bad = load("min-low.json") | {"versions": {"python": value}}
+        assert paths(validate_profile(bad)) == ["versions.python"], value
+    bad = load("min-low.json") | {"versions": {"py thon\n": "3.13"}}
+    assert paths(validate_profile(bad)) == ["versions"]
+
+
 def test_missing_profile_file(tmp_path):
     with pytest.raises(ProfileError) as e:
         load_profile(tmp_path / "nope.json")
     assert "doesn't exist" in e.value.problems[0].message
 
 
-def test_identities_shape():
-    ok = load("min-low.json") | {"identities": {"owner_github_id": 12345, "agent_github_login": "shop-agent"}}
+def test_identities_shape():  # SQ18: the owner's login and pinned account id, and the agent's login
+    ok = load("min-low.json") | {
+        "identities": {"owner_github_login": "shop-owner", "owner_github_id": 12345, "agent_github_login": "shop-agent"}
+    }
     assert validate_profile(ok) == []
+    assert Profile.from_dict(ok).identities["owner_github_login"] == "shop-owner"
+    for key in ("owner_github_login", "agent_github_login"):
+        bad = load("min-low.json") | {"identities": {key: "not a login\n* @everyone"}}
+        assert paths(validate_profile(bad)) == [f"identities.{key}"]
+    extra = load("min-low.json") | {"identities": {"owner_email": "x"}}
+    assert paths(validate_profile(extra)) == ["identities.owner_email"]
     bad = load("min-low.json") | {"identities": {"owner_github_id": "me"}}
     assert paths(validate_profile(bad)) == ["identities.owner_github_id"]
 

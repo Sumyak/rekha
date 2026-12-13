@@ -99,7 +99,7 @@ def test_works_without_git(decision, tmp_path, monkeypatch):
     assert decision.main(["check", "--root", str(tmp_path)]) == 0
 
 
-@pytest.mark.parametrize("name", ["Payments", "pay ments", "-pay", "pay_ments", "../x", "", "pay/x"])
+@pytest.mark.parametrize("name", ["Payments", "pay ments", "-pay", "pay_ments", "../x", "", "pay/x", "pay\n"])
 def test_name_must_be_a_slug(decision, tmp_path, capsys, name):
     assert decision.main(["new", "--root", str(tmp_path), "--", name]) == 2
     err = capsys.readouterr().err

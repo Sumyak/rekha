@@ -191,9 +191,18 @@ def read_json_object(path: Path, *, what: str) -> dict[str, Any]:
             ]
         )
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError) as e:
-        detail = f"{e.msg}, line {e.lineno}" if isinstance(e, json.JSONDecodeError) else "not UTF-8 text"
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise ProfileError([Problem("", f"The {what} file {path} isn't valid JSON (not UTF-8 text).", redo)]) from None
+    except OSError as e:  # a folder, or no permission
+        reason = e.strerror or type(e).__name__
+        raise ProfileError(
+            [Problem("", f"The {what} file {path} can't be read ({reason}).", "Point at the JSON file itself.")]
+        ) from None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        detail = f"{e.msg}, line {e.lineno}"
         raise ProfileError([Problem("", f"The {what} file {path} isn't valid JSON ({detail}).", redo)]) from None
     if not isinstance(data, dict):
         raise ProfileError([Problem("", f"The {what} file {path} must hold one JSON object.", redo)])
@@ -208,9 +217,25 @@ def _schema() -> dict[str, Any]:
     return json.loads((CORE / "profile.schema.json").read_text(encoding="utf-8"))
 
 
+def _whole_value_patterns(node: Any) -> None:
+    """In place: every `pattern` ending in `$` ends in `\\Z` instead. JSON Schema's `$` is the end
+    of the text, but Python's also matches before a final newline, which would let `"orders\\n"`
+    pass as a name."""
+    if isinstance(node, dict):
+        pattern = node.get("pattern")
+        if isinstance(pattern, str) and pattern.endswith("$") and not pattern.endswith("\\$"):
+            node["pattern"] = pattern[:-1] + "\\Z"
+        for value in node.values():
+            _whole_value_patterns(value)
+    elif isinstance(node, list):
+        for value in node:
+            _whole_value_patterns(value)
+
+
 @functools.cache
 def _validator(draft: bool) -> Draft202012Validator:
     schema = copy.deepcopy(_schema())
+    _whole_value_patterns(schema)
     if draft:  # a draft is partly filled: nothing is required at the top or among the answers
         schema.pop("required", None)
         schema["$defs"]["answers"].pop("required", None)

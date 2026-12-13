@@ -17,10 +17,11 @@ from jinja2.exceptions import SecurityError, TemplateError, TemplateNotFound, Te
 from jinja2.sandbox import SandboxedEnvironment
 
 import rekha
-from rekha.context import CONTEXT_KEYS, DEFAULT_CHECK_DEST, build_context, planted_dest
+from rekha.context import CONTEXT_KEYS, build_context, check_dest, planted_dest
 from rekha.expr import ExprError, evaluate, truth
 from rekha.fsutil import atomic_write_bytes
-from rekha.manifest import KINDS, MODES, Drift, Manifest, ManifestError, check_rel_path, file_drift
+from rekha.manifest import KINDS, MODES, Drift, Manifest, ManifestError, check_rel_path, file_drift, sha256_bytes
+from rekha.manifest import PATH as MANIFEST_PATH
 from rekha.pack import Pack, load_pack
 from rekha.profile import load_profile
 from rekha.templating import make_env
@@ -29,8 +30,6 @@ FILE_KEYS = {"src", "dest", "kind", "when", "mode", "for_each", "as", "source", 
 TREE_KEYS = {"src", "dest", "kind", "when", "mode", "source", "commit", "license"}
 VENDOR_META = ("source", "commit", "license")
 SKIP_IN_TREES = {"__pycache__", ".DS_Store"}
-# Files the render must never write: its own input and bookkeeping, and git's internals.
-FORBIDDEN = {".rekha/profile.json", ".rekha/profile.draft.json", ".rekha/manifest.json"}
 NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 RULES_MD = "docs/rules.md"
 _ENTRY_HEAD = re.compile(r"^### (\S+): ", re.M)
@@ -69,7 +68,7 @@ class RenderResult:
     written: list[str]
     kept_seeded: list[str]
     removed: list[str]
-    drift: list[Drift]  # what --overwrite-owned replaced; empty otherwise
+    drift: list[Drift]  # what --overwrite-owned replaced (hand edits and decided edits); empty otherwise
     kept_decided: list[str] = field(default_factory=list)  # owned files edited with a recorded decision
     notes: list[RuleNote] = field(default_factory=list)  # rules a kept docs/rules.md lacks
 
@@ -150,15 +149,11 @@ def _source_path(layer: Layer, src: str, where: str) -> Path:
 
 
 def _check_dest(dest: str, where: str) -> str:
+    """A dest must be a relative path inside the repo, and never Rekha's own files or git's."""
     try:
-        check_rel_path(dest)
+        return check_rel_path(dest)
     except ValueError as e:
-        raise RenderError(
-            f"{where}: dest {dest!r} must be a relative path inside the repo ({e}). Fix: change it."
-        ) from None
-    if dest in FORBIDDEN or dest.split("/")[0] == ".git":
-        raise RenderError(f"{where}: dest {dest!r} is one Rekha never writes. Fix: choose another dest.")
-    return dest
+        raise RenderError(f"{where}: dest can't be used: {e}. Fix: choose another dest.") from None
 
 
 # --- rendering ------------------------------------------------------------------------------------
@@ -225,9 +220,9 @@ def _plan_files(layer: Layer, data: dict[str, Any], ctx: dict[str, Any]) -> list
         if not isinstance(items, list | tuple):
             raise RenderError(f"{where}: for_each must give a list, not {type(items).__name__}. Fix: correct it.")
         name = entry.get("as", "item")
-        if not isinstance(name, str) or not NAME_RE.match(name) or name in CONTEXT_KEYS:
+        if not isinstance(name, str) or not NAME_RE.fullmatch(name) or name in CONTEXT_KEYS:
             raise RenderError(f"{where}: `as` must be a new name, not {name!r}. Fix: pick another name.")
-        is_template = entry["src"].endswith(".j2")
+        is_template = kind != "vendored" and entry["src"].endswith(".j2")  # vendored files are never rendered
         for item in items:
             scope = ctx | {name: item} if "for_each" in entry else ctx
             dest = _check_dest(_render_string(entry["dest"], scope, where), where)
@@ -290,10 +285,11 @@ def _plan_capabilities(layer: Layer, pack: Pack, ctx: dict[str, Any]) -> list[Pl
             continue
         where = f"{layer.name}: [capabilities.{cap_id}]"
         if impl.template:
-            dest = _check_dest(
-                _render_string(impl.dest or DEFAULT_CHECK_DEST, {"capability": cap_id}, where),
-                where,
-            )
+            try:
+                dest = check_dest(pack, cap_id)
+            except (TemplateError, TypeError, ValueError) as e:
+                raise RenderError(f"{where}: dest: {e}. Fix: correct it.") from None
+            dest = _check_dest(dest, where)
             body = _render_template(layer, impl.template, ctx | {"capability": cap_id, "instances": instances})
             out.append(Planned(dest, "owned", body, "644", {}, f"{layer.name}: {impl.template}"))
         if impl.planted:
@@ -409,6 +405,7 @@ def render(
     planned = plan(ctx, pack, profile.adapters, root)
 
     out = Path(out_dir).resolve()
+    _check_target(out, MANIFEST_PATH.as_posix())  # never read or write the manifest through a symlink
     try:
         manifest = Manifest.load(out)
     except ManifestError as e:
@@ -417,6 +414,7 @@ def render(
     writes: list[Planned] = []
     kept_seeded: list[str] = []
     kept_decided: list[str] = []
+    replaced_decided: list[Drift] = []
     drift: list[Drift] = []
     produced = {p.dest for p in planned}
     for p in planned:
@@ -439,9 +437,13 @@ def render(
         state = file_drift(target, entry)
         if state:
             drift.append(Drift(p.dest, entry.kind, state))
-        elif entry.decision and not overwrite_owned:
-            kept_decided.append(p.dest)
-            continue
+        elif entry.decision and entry.sha256 != sha256_bytes(p.data):
+            # An edit the team recorded with a decision (SQ10): not drift, and kept as it is.
+            # --overwrite-owned replaces it like any other edit, and the result says so.
+            if not overwrite_owned:
+                kept_decided.append(p.dest)
+                continue
+            replaced_decided.append(Drift(p.dest, entry.kind, "changed"))
         writes.append(p)
 
     notes: list[RuleNote] = []
@@ -480,7 +482,7 @@ def render(
         written=[p.dest for p in writes],
         kept_seeded=kept_seeded,
         removed=removals,
-        drift=drift if overwrite_owned else [],
+        drift=sorted(drift + replaced_decided, key=lambda d: d.path) if overwrite_owned else [],
         kept_decided=kept_decided,
         notes=notes,
     )

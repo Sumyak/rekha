@@ -1,18 +1,21 @@
+import ast
 import hashlib
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
 import pytest
 
-from rekha.context import CONTEXT_KEYS, build_context
+from rekha.context import CONTEXT_KEYS, build_context, check_dest
 from rekha.manifest import Drift, Manifest, sha256_bytes
 from rekha.pack import PackError, load_pack
 from rekha.profile import ProfileError, load_profile
 from rekha.render import OwnedDrift, RenderError, RenderResult, render
-from rekha.templating import md_escape, slug, tojson, toml_str
+from rekha.templating import md_code, md_escape, one_line, slug, tojson, toml_str
 from tests.helpers import FIXTURES, load, write_json
 
 PACK = FIXTURES / "packs" / "pack-mini"
@@ -74,6 +77,23 @@ def test_render_is_deterministic(tmp_path):
     assert tree(a) == tree(b)
 
 
+def test_render_is_the_same_under_any_hash_seed(tmp_path):
+    """Two fresh processes with different hash seeds (set and dict-of-set order) give the same bytes."""
+    profile = profile_file(tmp_path)
+    code = (
+        "import sys; from pathlib import Path; from rekha.render import render; "
+        "render(Path(sys.argv[1]), Path(sys.argv[2]), rekha_root=Path(sys.argv[3]))"
+    )
+    for seed in ("1", "2"):
+        subprocess.run(
+            [sys.executable, "-c", code, str(profile), str(tmp_path / seed), str(FIXTURES)],
+            check=True,
+            env=os.environ | {"PYTHONHASHSEED": seed},
+        )
+    assert tree(tmp_path / "1") == tree(tmp_path / "2") and tree_hash(tmp_path / "1") == tree_hash(tmp_path / "2")
+    assert len(tree(tmp_path / "1")) > 20
+
+
 def test_result_lists_what_was_written(tmp_path):
     result = render(profile_file(tmp_path), tmp_path / "out", rekha_root=FIXTURES)
     assert isinstance(result, RenderResult)
@@ -104,9 +124,9 @@ def test_for_each_writes_one_file_per_item(tmp_path):
 
 def test_capability_template_once_and_planted_per_rule(tmp_path):
     out = render_to(tmp_path / "out")
-    assert (out / "tools/checks/banned-api.toml").exists()
+    assert (out / "tools/checks/banned_api.toml").exists()
     assert (out / "backend/tests/rules/planted/r_never_1.py").exists()
-    checks = tomllib.loads((out / "tools/checks/banned-api.toml").read_text())
+    checks = tomllib.loads((out / "tools/checks/banned_api.toml").read_text())
     assert [i["rule"] for i in checks["instance"]] == [
         "R-CLOCK",
         "R-ENV",
@@ -120,6 +140,15 @@ def test_capability_template_once_and_planted_per_rule(tmp_path):
         assert (out / f"backend/tests/rules/planted/{rule}.py").exists()
 
 
+def test_default_check_file_name_writes_dashes_as_underscores(tmp_path):  # overview, "files.toml"
+    out = render_to(tmp_path / "out")
+    names = sorted(p.name for p in (out / "tools/checks").iterdir())
+    assert names == ["banned_api.toml", "generated_paths.toml", "scoped_data.toml"]
+    pack = load_pack(FIXTURES, "pack-mini")
+    assert check_dest(pack, "banned-api") == "tools/checks/banned_api.toml"
+    assert check_dest(pack, "generated-path") == "tools/checks/generated_paths.toml"  # the pack's own dest
+
+
 def test_capability_dest_and_planted_dest_can_be_set(tmp_path):
     out = render_to(tmp_path / "out")
     assert (out / "tools/checks/generated_paths.toml").exists()
@@ -128,8 +157,8 @@ def test_capability_dest_and_planted_dest_can_be_set(tmp_path):
 
 def test_capability_without_instances_writes_nothing(tmp_path):
     out = render_to(tmp_path / "out", profile_file(tmp_path, "min-low.json"))
-    assert not (out / "tools/checks/scoped-data.toml").exists()  # no organisations, no R-TENANT
-    assert (render_to(tmp_path / "high") / "tools/checks/scoped-data.toml").exists()
+    assert not (out / "tools/checks/scoped_data.toml").exists()  # no organisations, no R-TENANT
+    assert (render_to(tmp_path / "high") / "tools/checks/scoped_data.toml").exists()
 
 
 def test_pending_rules_get_no_planted_violation_yet(tmp_path):  # SQ7
@@ -228,9 +257,34 @@ def test_a_decided_edit_is_kept(tmp_path):  # SQ10: recorded with a decision, so
     m.save(out)
     result = render(profile, out, rekha_root=FIXTURES)
     assert (out / "Makefile").read_text() == "decided\n" and result.kept_decided == ["Makefile"]
-    render(profile, out, rekha_root=FIXTURES, overwrite_owned=True)
+    assert "Makefile" not in result.written and result.drift == []
+    result = render(profile, out, rekha_root=FIXTURES, overwrite_owned=True)
     assert (out / "Makefile").read_text().startswith("# Rendered")
     assert Manifest.load(out).get("Makefile").decision is None  # type: ignore[union-attr]
+    # --overwrite-owned drops the decided edit too, so it says so: never a silent loss.
+    assert result.drift == [Drift("Makefile", "owned", "changed")] and result.kept_decided == []
+
+
+def test_a_decided_edit_that_matches_the_render_is_just_written(tmp_path):
+    profile = profile_file(tmp_path)
+    out = render_to(tmp_path / "out", profile)
+    m = Manifest.load(out)
+    m.record("Makefile", "owned", (out / "Makefile").read_bytes(), "644", decision="0002")
+    m.save(out)
+    result = render(profile, out, rekha_root=FIXTURES)
+    assert result.kept_decided == [] and "Makefile" in result.written
+
+
+def test_a_decided_edit_changed_again_is_drift(tmp_path):
+    profile = profile_file(tmp_path)
+    out = render_to(tmp_path / "out", profile)
+    m = Manifest.load(out)
+    m.record("Makefile", "owned", b"decided\n", "644", decision="0002")
+    m.save(out)
+    (out / "Makefile").write_text("decided, then edited again\n")
+    with pytest.raises(OwnedDrift) as e:
+        render(profile, out, rekha_root=FIXTURES)
+    assert e.value.paths == ["Makefile"]
 
 
 def test_vendored_tree_is_copied_with_source_commit_license(tmp_path):
@@ -244,6 +298,19 @@ def test_vendored_tree_is_copied_with_source_commit_license(tmp_path):
     (out / ".claude/skills/look/SKILL.md").write_text("changed")
     with pytest.raises(OwnedDrift):
         render(profile_file(tmp_path), out, rekha_root=FIXTURES)
+
+
+def test_a_single_vendored_file_is_never_rendered_either(tmp_path):
+    """An outside file is copied as it is, whatever its name: its text is not Rekha's template."""
+    root = copy_root(tmp_path)
+    append(
+        root / "adapters/claude/files.toml",
+        '\n[[file]]\nsrc = "vendor/look/notes.md.j2"\ndest = ".claude/skills/notes.md.j2"\nkind = "vendored"\n'
+        'source = "example.org/look-skill"\ncommit = "0123abc"\nlicense = "Apache-2.0"\n',
+    )
+    out = render_to(tmp_path / "out", root=root)
+    assert (out / ".claude/skills/notes.md.j2").read_text() == "Kept as is: {{ not rendered }}\n"
+    assert Manifest.load(out).get(".claude/skills/notes.md.j2").kind == "vendored"  # type: ignore[union-attr]
 
 
 def test_manifest_lists_every_written_file_and_nothing_else(tmp_path):
@@ -286,13 +353,29 @@ def test_owner_text_is_data(tmp_path):
     product = (out / "docs/product.md").read_text()
     assert "{{ 7*7 }}" in product and "49" not in all_text(out)
     assert "\n\\# not a heading \\`x\\` \\<b>\\\\" in product
-    tomllib.loads((out / "tools/checks/banned-api.toml").read_text())  # still parses
+    tomllib.loads((out / "tools/checks/banned_api.toml").read_text())  # still parses
     settings = tomllib.loads((out / "config/settings.toml").read_text())
     assert settings["product"] == text and settings["first_flow"] == data["answers"]["A3"]
     assert json.loads((out / "config/settings.json").read_text())["product"] == text
 
 
-@pytest.mark.parametrize("dest", ["../x", "/etc/x", "a/../../x", ".rekha/manifest.json", ".git/hooks/pre-push", "a\\b"])
+BAD_DESTS = [
+    "../x",
+    "/etc/x",
+    "a/../../x",
+    ".rekha/manifest.json",
+    ".rekha/profile.json",
+    ".rekha/Profile.json",
+    ".git/hooks/pre-push",
+    ".GIT/hooks/pre-push",
+    "backend/.git/config",
+    "a\\b",
+    "a\nb",
+    "a\x00b",
+]
+
+
+@pytest.mark.parametrize("dest", BAD_DESTS)
 def test_dest_stays_inside_out_dir(tmp_path, dest):
     root = copy_root(tmp_path)
     append(
@@ -303,12 +386,39 @@ def test_dest_stays_inside_out_dir(tmp_path, dest):
     assert not (tmp_path / "x").exists() and not (tmp_path / "out").exists()
 
 
+def test_a_changed_manifest_cant_make_the_render_delete_the_profile_or_gits_files(tmp_path):
+    out = tmp_path / "out"
+    profile = write_json(out / ".rekha/profile.json", load("full-high.json") | {"pack": "pack-mini"})
+    render(profile, out, rekha_root=FIXTURES)
+    (out / ".git").mkdir()
+    (out / ".git/config").write_text("[core]\n")
+    path = out / ".rekha/manifest.json"
+    for rel in (".rekha/profile.json", ".git/config"):
+        data = json.loads(path.read_text())
+        data["files"][rel] = {"kind": "owned", "mode": "644", "sha256": sha256_bytes((out / rel).read_bytes())}
+        path.write_text(json.dumps(data))
+        with pytest.raises(RenderError, match="never writes"):
+            render(profile, out, rekha_root=FIXTURES)
+        assert (out / rel).exists()
+
+
 def test_a_symlinked_parent_is_refused(tmp_path):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     out = tmp_path / "out"
     out.mkdir()
     (out / "backend").symlink_to(elsewhere, target_is_directory=True)
+    with pytest.raises(RenderError, match="symlink"):
+        render(profile_file(tmp_path), out, rekha_root=FIXTURES)
+    assert list(elsewhere.iterdir()) == [] and not (out / "Makefile").exists()
+
+
+def test_a_symlinked_rekha_folder_is_refused(tmp_path):  # the manifest would be read and written outside
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / ".rekha").symlink_to(elsewhere, target_is_directory=True)
     with pytest.raises(RenderError, match="symlink"):
         render(profile_file(tmp_path), out, rekha_root=FIXTURES)
     assert list(elsewhere.iterdir()) == [] and not (out / "Makefile").exists()
@@ -498,6 +608,31 @@ def test_md_escape_blocks_structure_but_keeps_words():
     assert md_escape("a | b <i>x</i> `c`") == "a \\| b \\<i>x\\</i> \\`c\\`"
     assert md_escape("7*7 and a_b") == "7*7 and a_b"
     assert md_escape("  # indented") == "  \\# indented"
+
+
+LINE_BREAKS = ["\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "]
+
+
+def test_md_escape_treats_every_line_break_as_one():
+    for sep in LINE_BREAKS:
+        assert md_escape(f"a{sep}# heading{sep}- item") == "a\n\\# heading\n\\- item", repr(sep)
+    assert md_escape("[ref]: https://example.org") == "\\[ref]: https://example.org"  # else the line vanishes
+    assert md_escape("see [1] and a[i]") == "see [1] and a[i]"
+
+
+def test_one_line_and_md_code_stay_on_one_line():
+    for sep in ["\n", *LINE_BREAKS]:
+        assert one_line(f"  a {sep}{sep} b{sep}") == "a b", repr(sep)
+        assert md_code(f"a{sep}b") == "`a b`", repr(sep)
+        assert len(md_code(["x", f"a{sep}`b"]).splitlines()) == 1, repr(sep)
+    assert one_line("two  spaces\tand a tab") == "two spaces and a tab"
+
+
+def test_tojson_text_is_also_a_toml_value_and_a_python_literal():
+    for text in ['a "b" \\ c', "line\nnext\ttab", "\x00\x1f\x7f", "{{ 7*7 }}", "émoji ✓", " \x85", "'" * 3]:
+        assert json.loads(tojson(text)) == text
+        assert tomllib.loads(f"x = {tojson([text])}")["x"] == [text]
+        assert ast.literal_eval(tojson([text, {"k": text}])) == [text, {"k": text}]
 
 
 def test_slug():

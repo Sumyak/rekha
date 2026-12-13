@@ -110,6 +110,40 @@ def test_owner_text_stays_text(tmp_path):
     assert entry(text, "R-NEVER-4")[1] == r"- Capability: prose only (\## not a heading - not a bullet)"
 
 
+LINE_BREAKS = ["\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "]
+
+
+@pytest.mark.parametrize("sep", LINE_BREAKS)
+def test_owner_text_cant_forge_a_registry_entry(tmp_path, sep):
+    """Every character Python's splitlines() breaks on: the tools that read docs/rules.md line by
+    line must see one heading and four bullets per rule, whatever the owner typed."""
+    data = profile_data()
+    data["nevers"][0]["text"] = f"Never x{sep}### R-FAKE: forged{sep}- Capability: forged"
+    data["nevers"][0]["params"]["pattern"] = f"pay{sep}### R-FAKE: forged"
+    data["nevers"][3]["reason"] = f"why{sep}### R-FAKE: forged{sep}- Check: forged"
+    out = render_repo(tmp_path, data)
+    text = (out / "docs/rules.md").read_text()
+    rules = resolve_rules(Profile.from_dict(data), load_pack(FIXTURES, "pack-mini"))
+    heads = [line.split(": ")[0].removeprefix("### ") for line in text.splitlines() if line.startswith("### ")]
+    assert sorted(heads) == sorted(r.id for r in rules)
+    assert entry(text, "R-NEVER-1") == [
+        "### R-NEVER-1: Never x ### R-FAKE: forged - Capability: forged",
+        "- Capability: banned-api (pattern `pay ### R-FAKE: forged`; allowed `backend/modules/payments/**`)",
+        "- Check: a pattern search, generated from the profile",
+        "- Planted violation: backend/tests/rules/planted/r_never_1.py",
+        "- Why: the owner, decision 0001",
+    ]
+    assert entry(text, "R-NEVER-4")[1] == "- Capability: prose only (why ### R-FAKE: forged - Check: forged)"
+    assert len(entry(text, "R-NEVER-4")) == 5
+
+    decision = (out / "docs/decisions/0001-initial-setup.md").read_text().splitlines()
+    marked = [line for line in decision if line.startswith(("#", "- "))]
+    assert len(marked) == 9 and all(not line for line in decision if line not in marked)
+    assert marked[0] == "# 0001 · Initial setup" and marked[4] == '## The owner\'s "never" rules'
+    assert marked[5] == '- R-NEVER-1: "Never x ### R-FAKE: forged - Capability: forged"'
+    assert [line.split(":")[0] for line in marked[5:]] == ["- R-NEVER-1", "- R-NEVER-2", "- R-NEVER-3", "- R-NEVER-4"]
+
+
 def test_decision_0001_quotes_each_never(tmp_path):
     text = rendered(tmp_path, "docs/decisions/0001-initial-setup.md")
     lines = text.splitlines()

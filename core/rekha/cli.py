@@ -55,7 +55,9 @@ def build_parser() -> argparse.ArgumentParser:
     rd = sub.add_parser("render", help="turn a profile into a repo (no AI, the same every time)")
     rd.add_argument("--profile", type=Path, required=True, help="the profile (.rekha/profile.json)")
     rd.add_argument("--out", type=Path, help="the repo folder (default: the profile's repo, else this folder)")
-    rd.add_argument("--overwrite-owned", action="store_true", help="replace owned files edited by hand")
+    rd.add_argument(
+        "--overwrite-owned", action="store_true", help="replace owned files that were edited, decided edits included"
+    )
 
     ck = sub.add_parser("check", help="preflight and profile checks")
     checks = ck.add_subparsers(dest="check", metavar="{preflight,profile}", required=True)
@@ -166,7 +168,7 @@ def _render(args: argparse.Namespace) -> int:
     )
     for label, paths in (
         ("Removed (no longer produced)", result.removed),
-        ("Replaced (edited by hand)", [d.path for d in result.drift]),
+        ("Replaced (edited since Rekha wrote them)", [d.path for d in result.drift]),
         ("Kept (edited with a decision)", result.kept_decided),
     ):
         if paths:
