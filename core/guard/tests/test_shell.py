@@ -182,3 +182,65 @@ def test_a_wildcard_program_names_what_it_may_run():
 def test_too_many_brace_words_is_unparseable():
     with pytest.raises(Unparseable):
         split_commands("echo " + "{a,b}" * 12)
+
+
+# --- 04-review -------------------------------------------------------------------------------------
+
+
+def test_a_redirect_with_no_command_of_its_own_is_kept():
+    *_, last = split_commands("{ echo x; } > out.txt")
+    assert last.argv == [] and last.redirects == ((">", "out.txt"),)
+    *_, last = split_commands('while read l; do echo "$l"; done < in.txt')
+    assert last.argv == [] and last.redirects == (("<", "in.txt"),)
+    (only,) = split_commands("> out.txt")
+    assert only.argv == [] and only.redirects == ((">", "out.txt"),)
+
+
+def test_a_bare_assignment_is_kept_with_its_value():
+    first, second = split_commands("F=secret.txt; cat $F")
+    assert first.argv == [] and first.env == {"F": "secret.txt"}
+    assert second.argv == ["cat", "$F"]
+
+
+def test_env_records_what_it_unsets_and_clears():
+    (cmd,) = split_commands("env -u GH_TOKEN --unset=GH_CONFIG_DIR gh api user")
+    assert cmd.argv == ["gh", "api", "user"] and cmd.env == {"GH_TOKEN": "", "GH_CONFIG_DIR": ""}
+    (cmd,) = split_commands("env -i PATH=/bin git push")
+    assert cmd.argv == ["git", "push"] and cmd.env == {"*": "", "PATH": "/bin"}
+
+
+def test_text_run_by_a_shell_the_guard_cannot_see_may_run_anything():
+    for text in [
+        "echo Z2l0IHB1c2g= | base64 -d | sh",
+        'eval "$(echo Z2l0IHB1c2g= | base64 -d)"',
+        'sh -c "$CMD"',
+        "printf 'x' | xargs -I{} sh -c {}",
+        "printf 'x' | xargs sh -c",
+        "source <(echo x)",
+        "bash <(echo x)",
+        'trap "$CMD" EXIT',
+        "echo x | python3",
+    ]:
+        with pytest.raises(Unparseable) as e:
+            split_commands(text)
+        assert may_run(text, e.value, {"git"}) and may_run(text, e.value, {"pnpm"}), text
+
+
+def test_cd_into_the_home_variable_is_a_known_folder():
+    (_, cmd) = split_commands("cd $HOME && cat x")
+    assert cmd.cd == ("$HOME",)
+    (_, cmd) = split_commands('cd "${HOME}/sub" && cat x')
+    assert cmd.cd == ("${HOME}/sub",)
+    (_, cmd) = split_commands("cd $HOME/$X && cat x")
+    assert cmd.cd == (None,)
+
+
+def test_inline_code_also_reads_here_strings_awk_and_expect():
+    (cmd,) = split_commands("python3 <<< \"import os; os.system('git push -f')\"")
+    assert "git push -f" in (inline_code(cmd) or "")
+    (cmd,) = split_commands("awk 'BEGIN{system(\"git push -f\")}'")
+    assert "git push -f" in (inline_code(cmd) or "")
+    (cmd,) = split_commands("awk -F: '/git push/ {print $1}' notes.txt")
+    assert inline_code(cmd) is None  # a pattern, nothing is run
+    (cmd,) = split_commands("expect -c 'spawn git push -f'")
+    assert inline_code(cmd) == "spawn git push -f"

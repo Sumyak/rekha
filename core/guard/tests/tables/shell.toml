@@ -215,7 +215,7 @@ expect = [["git", "branch", "--show-current"], ["git", "push", "origin", "$(git 
 
 [[case]]
 input = "x=$(echo $(git push -f))"
-expect = [["git", "push", "-f"], ["echo", "$(git push -f)"]]
+expect = [["git", "push", "-f"], ["echo", "$(git push -f)"], []]
 
 [[case]]
 input = "diff <(git show HEAD:a) b"
@@ -253,7 +253,7 @@ expect = [["git", "push", "-f"], ["echo", "ok"], ["echo", "no"]]
 
 [[case]]
 input = "for b in a c; do git push origin $b; done"
-expect = [["git", "push", "origin", "$b"]]
+expect = [["for", "b", "in", "a", "c"], ["git", "push", "origin", "$b"]]
 
 [[case]]
 input = "while true; do git push -f; done"
@@ -354,3 +354,90 @@ unparseable = true
 [[case]]
 input = "/usr/bin/'gi?' push -f"
 expect = [["/usr/bin/gi?", "push", "-f"]]
+
+# --- 04-review: what the reader missed -----------------------------------------------------------------
+# A redirect with no command of its own (after `}`, `)`, `done`, `fi`, or alone) and a bare assignment
+# are commands with no words, so the file and the value are still seen. A `for` header is a command too.
+
+[[case]]
+input = "{ echo x; } > out.txt"
+expect = [["echo", "x"], []]
+
+[[case]]
+input = "( echo x ) > out.txt"
+expect = [["echo", "x"], []]
+
+[[case]]
+input = "while read l; do echo $l; done < in.txt"
+expect = [["read", "l"], ["echo", "$l"], []]
+
+[[case]]
+input = "> out.txt"
+expect = [[]]
+
+[[case]]
+input = "F=secret.txt; cat $F"
+expect = [[], ["cat", "$F"]]
+
+[[case]]
+input = "for f in a.txt b.txt; do cat $f; done"
+expect = [["for", "f", "in", "a.txt", "b.txt"], ["cat", "$f"]]
+
+# `trap` runs its first word as a command line.
+[[case]]
+input = "trap 'git push -f' EXIT"
+expect = [["git", "push", "-f"], ["trap", "git push -f", "EXIT"]]
+
+[[case]]
+input = "trap - EXIT"
+expect = [["trap", "-", "EXIT"]]
+
+# More programs that run the rest of their arguments.
+[[case]]
+input = "env -a foo git push -f"
+expect = [["git", "push", "-f"]]
+
+[[case]]
+input = "arch -arm64 git push -f"
+expect = [["git", "push", "-f"]]
+
+[[case]]
+input = "gtimeout 5 git push -f"
+expect = [["git", "push", "-f"]]
+
+[[case]]
+input = "genv X=1 gnice -n 5 git push -f"
+expect = [["git", "push", "-f"]]
+
+[[case]]
+input = "busybox sh -c 'git push -f'"
+expect = [["git", "push", "-f"]]
+
+# A shell or eval fed text the guard can't see.
+[[case]]
+input = "printf 'x' | xargs -I{} sh -c {}"
+unparseable = true
+
+[[case]]
+input = "source <(echo x)"
+unparseable = true
+
+[[case]]
+input = "bash <(echo x)"
+unparseable = true
+
+[[case]]
+input = "echo x | python3"
+unparseable = true
+
+[[case]]
+input = "echo x | python3 -"
+unparseable = true
+
+[[case]]
+input = "python3 --version"
+expect = [["python3", "--version"]]
+
+[[case]]
+input = "source .venv/bin/activate"
+expect = [["source", ".venv/bin/activate"]]

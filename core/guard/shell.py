@@ -7,10 +7,15 @@ shell does; strips leading `VAR=value`; unwraps `env`, `command`, `builtin`, `ex
 `eval`, `$(…)`, backticks and `<(…)`; and, for programs that run another program (`uv run`, `watch`,
 `find -exec`, `flock`, …), also returns the inner program as its own command.
 
+A redirect with no command of its own (`{ …; } > file`, `done < file`) and a bare assignment
+(`F=x`) come back as commands with no words, and a `for` header as the command `for <name> in …`, so
+their files and values are still seen. `env -u NAME` is recorded as NAME set to "", `env -i` as "*".
+
 Anything it can't classify raises Unparseable: here-documents, `case`, function and alias
-definitions, a program named by a variable, a shell reading commands from its input, unbalanced
-quotes or brackets. The caller blocks an unparseable command when `mentions()` finds a guarded
-program in its text.
+definitions, a program named by a variable, unbalanced quotes or brackets. The caller blocks an
+unparseable command when `mentions()` finds a guarded program in its text. Text that a shell runs
+unseen (a shell or an interpreter reading its input, `eval` or `sh -c` of a run-time value, `source`
+of a substitution, xargs feeding a shell) may run any guarded program, so it is always blocked.
 """
 
 from __future__ import annotations
@@ -38,7 +43,9 @@ class Unparseable(Exception):
 class Command:
     """One simple command. `cd` lists the `cd` targets in effect when it runs, in order (None: a
     folder known only at run time). `unknown` holds the argv indexes whose text is only known at run
-    time ($VAR, $(…), …). `open_args`: more arguments arrive at run time (xargs)."""
+    time ($VAR, $(…), …). `open_args`: more arguments arrive at run time (xargs). `argv` is empty for
+    a bare assignment or a redirect with no command; `env` maps a name `env -u` unsets to "" and holds
+    "*" when `env -i` clears the rest."""
 
     argv: list[str]
     env: dict[str, str] = field(default_factory=dict)
@@ -559,7 +566,28 @@ _WRAPPERS = {
     "xargs",
     "noglob",
     "nocorrect",
+    "arch",
+    "busybox",
+    "toybox",
+    "genv",
+    "gtimeout",
+    "gnice",
+    "gnohup",
+    "gstdbuf",
+    "gxargs",
+    "gtime",
 }
+# GNU coreutils under their Homebrew names run the same way.
+_GNU = {
+    "genv": "env",
+    "gtimeout": "timeout",
+    "gnice": "nice",
+    "gnohup": "nohup",
+    "gstdbuf": "stdbuf",
+    "gxargs": "xargs",
+    "gtime": "time",
+}
+AWKS = {"awk", "gawk", "mawk", "nawk"}
 _RESERVED_PREFIX = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time"}
 _RESERVED_END = {"fi", "done", "}", "esac"}
 
@@ -571,7 +599,19 @@ def program(value: str) -> str:
 
 
 def _nestable(name: str) -> bool:
-    return name in GUARDED or name in SHELLS or name in _WRAPPERS or bool(INTERPRETERS.match(name)) or name == "eval"
+    return (
+        name in GUARDED
+        or name in SHELLS
+        or name in _WRAPPERS
+        or name in AWKS
+        or bool(INTERPRETERS.match(name))
+        or name in ("eval", "trap", "expect")
+    )
+
+
+def _unseen(reason: str) -> Unparseable:
+    """Text a shell runs that the guard can't see: it may run any guarded program."""
+    return Unparseable(reason, programs=frozenset(GUARDED))
 
 
 @dataclass
@@ -656,14 +696,19 @@ class _Parser:
                     raise Unparseable(f"a `{tok.text}` statement")
                 if not tok.quoted and tok.text == "for":
                     # `for x in a b; do …`: the header isn't a command; skip to its separator
+                    # its words are kept as the command `for <name> in <words>`, so their files are seen
                     i += 1
+                    header_words: list[Word] = []
                     while i < len(tokens) and _op_text(tokens[i]) not in (";", "\n"):
                         header = tokens[i]
                         if isinstance(header, Word):
                             for s in header.subs:
                                 self.sub(s, tuple(scopes[-1]))
+                            header_words.append(header)
                         i += 1
                     i += 1
+                    unknown = frozenset(k + 1 for k, w in enumerate(header_words) if w.dynamic)
+                    self.emit(Command(["for", *(w.text for w in header_words)], {}, tuple(scopes[-1]), (), unknown))
                     continue
             simple.words.append(tok)
             at_start = False
@@ -682,9 +727,11 @@ class _Parser:
         for w in simple.words:
             for s in w.subs:
                 self.sub(s, tuple(cd))
-        if not simple.words:
-            return None
         redirects = tuple((op, w.text) for op, w in simple.redirects)
+        if not simple.words:
+            if redirects or simple.env:  # `{ …; } > file`, `done < file`, `F=x`
+                self.emit(Command([], dict(simple.env), tuple(cd), redirects))
+            return None
         self.unwrap(simple.words, dict(simple.env), tuple(cd), redirects, open_args=False)
         name = program(simple.words[0].text) if not simple.words[0].dynamic else ""
         if name in ("cd", "pushd", "popd") and sep not in ("|", "|&", "&") and not in_pipe:
@@ -711,9 +758,16 @@ class _Parser:
                 if hits:
                     raise Unparseable("a program name with wildcards", programs=hits)
             name = program(head.text)
+            name = _GNU.get(name, name)
             rest = words[1:]
             if name == "env":
                 words, cd = self._env(rest, env, cd)
+                continue
+            if name == "arch":
+                words, cd = _skip_options(rest, {"-e", "-d", "-arch"}, cd)
+                continue
+            if name in ("busybox", "toybox"):
+                words = rest  # the applet and its arguments
                 continue
             if name in ("command", "builtin"):
                 if rest and rest[0].text in ("-v", "-V"):
@@ -770,13 +824,27 @@ class _Parser:
                 open_args = True
                 continue
             if name in SHELLS:
+                if open_args:
+                    raise _unseen("a shell fed its commands by xargs")
                 self._shell(words, cd)
                 return
             if name == "eval":
-                if any(w.dynamic for w in rest):
-                    raise Unparseable("eval of text known only at run time")
+                if open_args or any(w.dynamic for w in rest):
+                    raise _unseen("eval of text known only at run time")
                 self.sub(" ".join(w.text for w in rest), cd)
                 return
+            if name == "trap":
+                operands = [w for w in rest if w.text == "-" or not w.text.startswith("-")]
+                if operands and operands[0].text not in ("", "-"):
+                    if operands[0].dynamic or open_args:
+                        raise _unseen("a trap running text known only at run time")
+                    self.sub(operands[0].text, cd)
+                break
+            if name in ("source", ".") and rest and rest[0].subs:
+                raise _unseen("source of text known only at run time")
+            here_string = any(op == "<<<" for op, _ in redirects)  # inline_code() reads it
+            if INTERPRETERS.match(name) and (not rest or rest[-1].text == "-") and not here_string:
+                raise _unseen("an interpreter reading code from its input")
             if name == "alias":
                 raise Unparseable("an alias definition")
             break
@@ -798,7 +866,17 @@ class _Parser:
             if t == "--":
                 i += 1
                 break
-            if t in ("-u", "--unset", "-P"):
+            if t in ("-u", "--unset"):
+                if i + 1 < len(rest) and not rest[i + 1].dynamic:
+                    env[rest[i + 1].text] = ""  # unset
+                i += 2
+            elif t.startswith("--unset="):
+                env[t.split("=", 1)[1]] = ""
+                i += 1
+            elif t in ("-", "-i", "--ignore-environment"):
+                env["*"] = ""  # everything else is cleared
+                i += 1
+            elif t in ("-P", "-a", "--argv0"):
                 i += 2
             elif t in ("-C", "--chdir"):
                 cd = cd + ((None if rest[i + 1].dynamic else rest[i + 1].text) if i + 1 < len(rest) else None,)
@@ -850,14 +928,16 @@ class _Parser:
             if not operands:
                 raise Unparseable("a shell -c with no command")
             if operands[0].dynamic:
-                raise Unparseable("a shell running text known only at run time")
+                raise _unseen("a shell running text known only at run time")
             self.sub(operands[0].text, cd)
             return
+        if operands and operands[0].subs:
+            raise _unseen("a shell running the output of a substitution")
         if operands:
             argv = [w.text for w in words]
             self.emit(Command(argv, {}, cd, (), frozenset(i for i, w in enumerate(words) if w.dynamic)))
             return
-        raise Unparseable("a shell reading commands from its input")
+        raise _unseen("a shell reading commands from its input")
 
     def _runner(self, name: str, words: list[Word], env: dict[str, str], cd: tuple[str | None, ...]) -> None:
         for i in range(1, len(words)):
@@ -884,6 +964,9 @@ def _quote(text: str) -> str:
     return "'" + text.replace("'", "'\\''") + "'"
 
 
+_HOME_PATH = re.compile(r"(?:\$HOME|\$\{HOME\})(?:/[^$`]*)?")
+
+
 def _cd_target(words: list[Word]) -> str | None:
     name = program(words[0].text)
     if name == "popd":
@@ -891,6 +974,8 @@ def _cd_target(words: list[Word]) -> str | None:
     args = [w for w in words[1:] if not (w.text.startswith("-") and len(w.text) > 1 and not w.dynamic)]
     if not args:
         return "~"
+    if args[0].dynamic and _HOME_PATH.fullmatch(args[0].text):
+        return args[0].text  # `cd $HOME/x`: the one variable the guard resolves
     if args[0].dynamic or args[0].text == "-":
         return None
     return args[0].text
@@ -991,11 +1076,7 @@ _INLINE = {
 }
 
 
-def inline_code(cmd: Command) -> str | None:
-    """The code an interpreter runs from its arguments (`python -c CODE`, `node -e CODE`), if any."""
-    if not cmd.argv or not INTERPRETERS.match(program(cmd.argv[0])):
-        return None
-    flags = _INLINE.get(re.sub(r"[0-9.]+$", "", program(cmd.argv[0])), set())
+def _flag_code(cmd: Command, flags: set[str]) -> str | None:
     for i, arg in enumerate(cmd.argv[1:], start=1):
         if arg in flags and i + 1 < len(cmd.argv):
             return cmd.argv[i + 1]
@@ -1005,3 +1086,43 @@ def inline_code(cmd: Command) -> str | None:
         if arg == "-m" or not arg.startswith("-"):
             return None  # a module or a script file: the rest are its arguments
     return None
+
+
+_AWK_RUNS = re.compile(r"\bsystem\b|\||\bgetline\b")
+
+
+def _awk_code(cmd: Command) -> str | None:
+    """An awk program that runs commands (`system()`, a pipe); a plain pattern runs nothing."""
+    args = cmd.argv[1:]
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in ("-f", "--file") or arg.startswith(("-f", "--file=")):
+            return None  # the program is a file
+        if arg in ("-F", "-v", "--field-separator", "--assign"):
+            i += 2
+            continue
+        if arg.startswith("-") and arg != "-":
+            i += 1
+            continue
+        return arg if _AWK_RUNS.search(arg) else None
+    return None
+
+
+def inline_code(cmd: Command) -> str | None:
+    """The code an interpreter runs from its arguments (`python -c CODE`, `node -e CODE`, an awk
+    program that runs commands, `expect -c`) or from a here-string (`python <<< CODE`), if any."""
+    if not cmd.argv:
+        return None
+    name = program(cmd.argv[0])
+    if name in AWKS:
+        return _awk_code(cmd)
+    if name == "expect":
+        return _flag_code(cmd, {"-c"})
+    if not INTERPRETERS.match(name):
+        return None
+    code = _flag_code(cmd, _INLINE.get(re.sub(r"[0-9.]+$", "", name), set()))
+    here = [target for op, target in cmd.redirects if op == "<<<"]
+    if code is None and not here:
+        return None
+    return "\n".join([*([code] if code is not None else []), *here])
