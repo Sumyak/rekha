@@ -413,6 +413,17 @@ def test_a_symlinked_parent_is_refused(tmp_path):
     assert list(elsewhere.iterdir()) == [] and not (out / "Makefile").exists()
 
 
+def test_a_symlinked_rekha_folder_is_refused(tmp_path):  # the manifest would be read and written outside
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / ".rekha").symlink_to(elsewhere, target_is_directory=True)
+    with pytest.raises(RenderError, match="symlink"):
+        render(profile_file(tmp_path), out, rekha_root=FIXTURES)
+    assert list(elsewhere.iterdir()) == [] and not (out / "Makefile").exists()
+
+
 def test_a_symlinked_file_is_refused(tmp_path):
     target = tmp_path / "secret.txt"
     target.write_text("keep")

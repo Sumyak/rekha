@@ -21,6 +21,7 @@ from rekha.context import CONTEXT_KEYS, build_context, check_dest, planted_dest
 from rekha.expr import ExprError, evaluate, truth
 from rekha.fsutil import atomic_write_bytes
 from rekha.manifest import KINDS, MODES, Drift, Manifest, ManifestError, check_rel_path, file_drift, sha256_bytes
+from rekha.manifest import PATH as MANIFEST_PATH
 from rekha.pack import Pack, load_pack
 from rekha.profile import load_profile
 from rekha.templating import make_env
@@ -404,6 +405,7 @@ def render(
     planned = plan(ctx, pack, profile.adapters, root)
 
     out = Path(out_dir).resolve()
+    _check_target(out, MANIFEST_PATH.as_posix())  # never read or write the manifest through a symlink
     try:
         manifest = Manifest.load(out)
     except ManifestError as e:
