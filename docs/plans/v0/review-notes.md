@@ -55,3 +55,15 @@ Each line was found by a review of an earlier branch and changes what a later ta
 - T7: `seed.py` refuses on `settings.ENVIRONMENT == "production"` (Review Focus 5).
 - T9: drop `needs` from steps whose files are always rendered, or test that every `needs` path exists, so a deleted Playwright config can't silently skip e2e. `verify-fast` outside a git repo checks nothing (nit).
 - Spec 04 and 08 say `make screens <name>`; the right form is `make screens NAME=<name>` (fix in the spec with v0).
+
+## From the guards build (04 T1–T6)
+
+- Hooks Rekha writes into a repo are project hooks: they use `${CLAUDE_PROJECT_DIR}`, never `${CLAUDE_PLUGIN_ROOT}` (that one works only in plugin hooks). Facts F1–F35 are in `docs/research/claude-code-facts.md` on `v0-04-guard`.
+- The guard config is split in two. `tools/guard/config.toml` (core) holds the rules. `tools/guard/stack.toml` (the pack writes it in 04 T7) holds the stack's paths and commands: `[stop] command = "make verify-fast"` and `[dep.add]`, the locked add per registry with `{name}` and `{version}`.
+- The pack git-ignores `.rekha/logs/`.
+- Agents commit with `git commit -F <file>` and create PRs with `gh pr create --body-file`, because here-docs in git and gh commands are blocked. Skills (plan 05) must say so.
+- `prompt_live.py` writes `[settings.<job>]` (model, temperature, tools) to `backend/modules/ai/live.toml`, and reads eval records from `backend/modules/ai/evals/<job>/v<N>.json`. The pack's AI module reads the settings from there; plan 03's ai-gate checks them.
+- `prod_query.py` reads `PROD_READONLY_DATABASE_URL` from the environment only, refuses at High, and needs `--decision` and `--file *.sql`.
+- `protect.py --json` prints `{"schema_version":1,"github":bool,"branch","items":{...}}` and exits 0 whenever it prints. Plan 06's health checks read that. `--apply` needs `owner_github_login` and `agent_github_login` in the profile.
+- `agent_session.py` sets `REKHA_AGENT_LOGIN`.
+- Core's drift message (`core/rekha/render.py:53`) must say `tools/guard/wrappers/accept_edit.py`. Fix it with plan 04's PR.
