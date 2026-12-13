@@ -1,0 +1,12 @@
+schema_version = 1
+
+# Outside skills, copied at a pinned commit (see vendor/vendor.lock.toml).
+# Only for repos with a UI. Impeccable is withheld: see vendor/REVIEW.md.
+[[tree]]
+src = "vendor/webapp-testing"
+dest = ".claude/skills/webapp-testing"
+kind = "vendored"
+when = "flags.has_ui"
+source = "github.com/anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+license = "Apache-2.0"

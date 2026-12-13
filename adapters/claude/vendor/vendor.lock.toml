@@ -1,0 +1,9 @@
+# Written by tools/vendor.py. Do not edit by hand.
+
+[[skill]]
+name = "webapp-testing"
+source = "github.com/anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+license = "Apache-2.0"
+license_file = "LICENSE.txt"
+sha256 = "7dd9eedc497fbf8b5634a293190b11f93cf4b80f7cd6c1a775def12deadeebb9"
