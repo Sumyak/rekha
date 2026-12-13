@@ -60,7 +60,7 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 | TypeScript | 6 | Pinned for typed lint (above) |
 | Tailwind | 4 | Design tokens live in CSS (`@theme`), which R-TOKENS reads |
 
-**The `make` targets** (the only command list; packs map them to their own tools): `setup`, `dev`, `worker` *(if E4)*, `fix`, `lint`, `typecheck`, `test`, `verify-fast`, `verify`, `e2e`, `verify-full`, `api`, `health`, `screens`, `decision`, `add-dep`, `new-module`, `new-feature`, `new-screen`, `new-adapter`, `new-migration`, `new-job` *(if E4)*, `new-ai-job` *(if B4)*.
+**The `make` targets** (the only command list; packs map them to their own tools): `setup`, `dev`, `worker` *(if E4)*, `agent` (starts a session with the agent identity, section 07), `fix`, `lint`, `typecheck`, `test`, `verify-fast`, `verify`, `e2e`, `verify-full`, `api`, `health`, `screens`, `decision`, `add-dep`, `new-module`, `new-feature`, `new-screen`, `new-adapter`, `new-migration`, `new-job` *(if E4)*, `new-ai-job` *(if B4)*.
 
 ## The tree
 

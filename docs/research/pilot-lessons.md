@@ -13,9 +13,9 @@ Collected 13 Dec 2026 from the pilot repo, its automation (an unattended builder
 7. A no-AI watchdog: checks logins, schedulers, the age of the last run, error words in logs and tasks stuck waiting; it alerts, repeats, then says "fixed". → 10
 8. Owner visibility: a per-stage progress file, a status command, pause/resume, per-run logs with retention. → 07, 10
 9. After each run: kill leftover processes and stop containers; each task gets its own test database name. → 04, 07
-10. Async questions: numbered, each with a pick; the task is tagged "waiting on owner"; the clear parts get done meanwhile; the owner's answer is quoted onto the task, and the builder restarts. → 08
+10. Async questions: numbered, each with a pick; the task is tagged "waiting on owner"; the clear parts get done meanwhile; the owner's answer is quoted onto the task, and the builder restarts. → 07
 11. Report shape: topic line, "before → after", numbered points, "My pick" and how to reply, at most 15 lines. → 09
-12. Check before answering: questions about behaviour are answered from the code path, the data and the screen, saying what was checked. → 08, 09
+12. Check before answering: questions about behaviour are answered from the code path, the data and the screen, saying what was checked. → 07, 08
 13. Test ladder: affected files → module folders + rule tests → full suite; urgent fixes run level 1 and say so; parallel shards with separate databases. → 05
 14. "Use it like a user": seed data, a demo login per role, the whole flow in a real browser, the clock moved for later events, each screenshot looked at. → 04, 08
 15. Cloud sessions need the browser path and a database fallback written down. → 04
@@ -26,7 +26,7 @@ Collected 13 Dec 2026 from the pilot repo, its automation (an unattended builder
 20. Image and audio jobs can't be auto-evaluated: record a manual eval with an evidence folder, counts and who recorded it. → 05
 21. A live-check evidence folder per prompt change: README (why, what changed, old vs new table, cost, limits, rerun command) + script + results, on made-up cases. → 04, 08
 22. Done includes after the merge: deploy status checked, switched on, the owner told what to do. → 08
-23. Session handoff docs, a "learned but not yet in the rulebook" list, and a parked-questions register (remind, never block). → 08, 10
+23. Session handoff docs, a "learned but not yet in the rulebook" list, and a parked-questions register (remind, never block). → 07, 10
 24. A second-check job: a watermark file, dedupe before filing, exact "where to look" pointers, re-check anything marked "fixed". → 10
 
 ## What went wrong or was costly, and what Rekha does instead

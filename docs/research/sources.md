@@ -36,7 +36,6 @@ Private repo, more patterns (named by pattern only, R006): the layer map kept as
 | Source | What it says | Used in |
 |---|---|---|
 | [Vercel: AGENTS.md beat skills in their evals](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals) | An 8 KB docs index always loaded scored 100%; a skill scored 79% and was never invoked in 56% of runs | 04, 09 |
-| [ETH Zurich study on context files](https://arxiv.org/abs/2602.11988) | No general success gain, over 20% more cost; they help mainly for non-standard practices | 04, 10 |
 | [Anthropic best practices](https://code.claude.com/docs/en/best-practices) | Under 200 lines; put in exact commands, places the code misleads, decisions not in the code, anything corrected twice; a rule that keeps being missed belongs in a hook | 04, 05 |
 | [Anthropic: harness design for long-running apps](https://www.anthropic.com/engineering/harness-design-long-running-apps) | Agents grade their own work too kindly; use a separate evaluator that drives the app | 08, 09 |
 | [ImpossibleBench](https://arxiv.org/html/2510.20270v1) | About 50% test-gaming on conflicting tasks | 05 |
@@ -64,4 +63,4 @@ Private repo, more patterns (named by pattern only, R006): the layer map kept as
 | [OpenAI harness engineering, via Fowler](https://www.martinfowler.com/articles/exploring-gen-ai/harness-engineering-memo.html), [ZenML summary](https://www.zenml.io/llmops-database/harness-engineering-building-software-where-humans-steer-and-agents-execute.md) | Weekly "garbage collection"; background agents compare code with written principles and open small fix PRs; doc-gardening | 10 |
 | [Factory Agent Readiness](https://docs.factory.ai/agent-readiness/overview) | A readiness score in levels, with a fix per gap | 02, 10 |
 | [Claude Code plugin evals](https://code.claude.com/docs/en/plugin-evals) | Fresh non-interactive sandbox per run; loads only the plugin (no project `.claude/`); deterministic and judge graders; with vs without Δ; `--threshold`, `--max-cost-usd`; JSON and HTML report | 11 |
-| [Evaluating AGENTS.md (arXiv 2602.11988, ICLR 2026)](https://arxiv.org/abs/2602.11988) | Context files often don't raise success and add >20% cost; keep them minimal; measure with vs without | 04, 11 |
+| [Evaluating AGENTS.md (arXiv 2602.11988, ICLR 2026)](https://arxiv.org/abs/2602.11988) | Context files often don't raise success and add >20% cost; keep them minimal; they help mainly for non-standard practices; measure with vs without | 04, 10, 11 |
