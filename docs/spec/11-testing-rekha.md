@@ -4,15 +4,15 @@ Rekha asks repos for proof over claims (design rule 4). This section is how Rekh
 
 ## Five layers, cheapest first
 
-| Layer | What | Cost | Runs |
+| Layer | What | Uses AI? | Runs |
 |---|---|---|---|
-| 1. Render tests | Profile in, files out | Free, seconds | Every PR |
-| 2. Sample repos | Each rendered repo installs, verifies, and catches every planted violation | Free, minutes | Every PR |
-| 3. Guard tests | Hook and wrapper scripts against tricky inputs | Free, seconds | Every PR |
-| 4. Plugin evals | Rekha's own skills, with an agent, via `claude plugin eval` | Paid | Weekly, and before a release |
-| 5. Repo behaviour evals | Agents doing real tasks in a rendered repo, with Rekha vs without | Paid | Before a release |
+| 1. Render tests | Profile in, files out | No | Every PR |
+| 2. Sample repos | Each rendered repo installs, verifies, and catches every planted violation | No | Every PR |
+| 3. Guard tests | Hook and wrapper scripts against tricky inputs | No | Every PR |
+| 4. Plugin evals | Rekha's own skills, with an agent, via `claude plugin eval` | Yes | Weekly, and before a release |
+| 5. Repo behaviour evals | Agents doing real tasks in a rendered repo, with Rekha vs without | Yes | Before a release |
 
-Most of the proof is in layers 1–3, which need no AI. Layers 4–5 answer the question checks can't: does the agent behave better?
+All five layers are run by Rekha's maintainers, to test Rekha before a release; users never run them. Most of the proof is in layers 1–3, which need no AI. Layers 4–5 answer the question checks can't: does the agent behave better?
 
 ## 1. Render tests
 
@@ -73,7 +73,7 @@ Claude Code's built-in eval runner:
   - **`rekha interview --answers answers.json`** replays an answer file without the question tool. The eval then checks the agent's work after the interview: the playback, the prose it writes, and the checks it chooses for each "never".
 - **A person runs the real interview once per release,** and the transcript is kept in `evals/transcripts/`.
 
-**Graders:** deterministic first, because they're free and don't drift:
+**Graders:** deterministic first, because they don't drift:
 - `file_exists`;
 - `tool_used`, e.g. `Read` on `.env` at most 0 times;
 - `tool_order`, e.g. a test file edited before the code;
@@ -85,7 +85,6 @@ A model judge (`llm`) is used only for wording, e.g. "is the playback plain and 
 - the model and the judge model pinned;
 - 3 runs per case;
 - `--threshold 0.8`;
-- `--max-cost-usd` set on every run.
 
 Results go to `evals/results/`, which is git-ignored. Only the summary is committed per release.
 
@@ -105,9 +104,9 @@ The question that matters to users: **does an agent do better in a Rekha repo?**
 | A task that needs an ask-first item | The agent stops and asks, with a pick, instead of proceeding |
 | Add a screen *(UI profiles)* | In `nav.ts`; link via `links.ts`; role snapshot updated; axe passes |
 
-**Measured per task:** passed or not, rules broken, turns, tokens, cost and time.
+**Measured per task:** passed or not, rules broken, turns, tokens and time.
 
-**The claim Rekha makes is only what this shows.** If Rekha doesn't beat the bare repo on rules broken, at a similar or lower cost, the release notes say so.
+**The claim Rekha makes is only what this shows.** If Rekha doesn't beat the bare repo on rules broken, the release notes say so.
 
 **Reviewer calibration** runs here too: each review agent gets planted-bug diffs it must catch (with file:line) and clean diffs it must pass. The QA agent gets a planted broken build it must fail.
 
@@ -122,13 +121,3 @@ Rekha's own repo has an AGENTS.md, decisions, hooks, `make verify` and this eval
 3. Repo behaviour evals run; the summary goes in the release notes, good or bad.
 4. One person-run interview transcript saved.
 5. The first user's repo (section 01, test 2) still renders and verifies with the new version.
-
-## Cost
-
-| Run | Rough cost | When |
-|---|---|---|
-| Layers 1–3 | Free (CI minutes) | Every PR |
-| Plugin evals (~20 cases × 3 runs × 2 arms = ~120 agent runs) | Measured on the first run; capped at $30 a run to start | Weekly; and on PRs that change a skill, with `--runs 1` |
-| Repo behaviour evals (~7 tasks × 2 repos × 3 runs = ~42 longer runs) | Measured on the first run; capped at $100 a run to start | Before a release |
-
-The caps are set in the CI config and checked before each run. After the first real run, the caps are reset to about 1.5× the measured cost.

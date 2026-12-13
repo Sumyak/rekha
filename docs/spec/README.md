@@ -15,6 +15,6 @@ Written one section at a time; each is reviewed by the owner before the next. St
 | 09 | [Skills and review agents](09-skills-and-reviewers.md) | What ships, what is installed from elsewhere, licenses, reviewers, the QA agent, UI and design | 👀 |
 | 10 | [Health and cleanup](10-health-and-cleanup.md) | Scheduled health, the watchdog, cleanup ledger, measurement (v1) | 👀 |
 | 11 | [Testing Rekha](11-testing-rekha.md) | Sample-profile renders, plugin evals, the first-user acceptance run | 👀 |
-| 12 | Roadmap | v0, v1, later | — |
+| 12 | [Roadmap](12-roadmap.md) | v0, v1, later | 👀 |
 
 Decisions: [../decisions.md](../decisions.md). Research: [../research/](../research/).
