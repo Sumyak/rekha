@@ -1,0 +1,79 @@
+"""The accounts module's public functions: the only file other modules import from `accounts`."""
+
+from typing import TYPE_CHECKING, Any
+
+from django.http import HttpRequest
+from ninja.errors import HttpError
+from ninja.security import SessionAuth
+
+{% if answers.E3 %}
+from modules.accounts.models import Organisation
+{% endif %}
+from modules.accounts.roles import ROLE_SCREENS, Role
+
+if TYPE_CHECKING:
+    from modules.accounts.models import User
+
+__all__ = [
+{% if answers.E3 %}
+    "Organisation",
+{% endif %}
+    "ROLE_SCREENS",
+    "Role",
+    "create_user",
+    "current_user",
+    "require_role",
+]
+
+
+class RoleAuth(SessionAuth):
+    """Ninja authentication: a signed-in user whose role is one of `roles`.
+
+    No session: 401. A session with the wrong role: 403 (not 404, so the mistake is plain). A
+    state-changing request must carry the CSRF token, as with every session cookie.
+    """
+
+    def __init__(self, roles: frozenset[Role]):
+        super().__init__()
+        self.roles = roles
+
+    def authenticate(self, request: HttpRequest, key: str | None) -> Any:
+        user = super().authenticate(request, key)
+        if user is None:
+            return None
+        if user.role not in self.roles:
+            raise HttpError(403, "This role can't do that.")
+        return user
+
+
+def require_role(*roles: Role) -> RoleAuth:
+    """Use as `auth=require_role(Role.X, Role.Y)` on a route (or a router)."""
+    if not roles:
+        raise ValueError("require_role needs at least one role. Fix: name the roles that may use the route.")
+    return RoleAuth(frozenset(roles))
+
+
+def current_user(request: HttpRequest) -> "User":
+    """The signed-in user, or a 401."""
+    user = request.user
+    if not user.is_authenticated:
+        raise HttpError(401, "Sign in first.")
+    return user  # type: ignore[return-value]
+
+
+def create_user(
+    email: str,
+    role: Role | str,
+    password: str | None = None,
+{% if answers.E3 %}
+    organisation: Organisation | None = None,
+{% endif %}
+) -> "User":
+    """Make a user (used by the seed data and by tests). The role must be one of `Role`."""
+    from modules.accounts.models import User
+
+{% if answers.E3 %}
+    return User.objects.create_user(email=email, role=str(role), password=password, organisation=organisation)
+{% else %}
+    return User.objects.create_user(email=email, role=str(role), password=password)
+{% endif %}

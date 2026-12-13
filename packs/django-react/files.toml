@@ -139,4 +139,102 @@ dest = "backend/modules/core/tests/test_jobs.py"
 kind = "seeded"
 when = "flags.has_jobs"
 
+# ---- T3: accounts, roles and sign-in --------------------------------------------------------------
+
+[[file]]
+src = "templates/backend/modules/accounts/__init__.py"
+dest = "backend/modules/accounts/__init__.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/api.py.j2"
+dest = "backend/modules/accounts/api.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/models.py.j2"
+dest = "backend/modules/accounts/models.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/roles.py.j2"
+dest = "backend/modules/accounts/roles.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/adapters.py"
+dest = "backend/modules/accounts/adapters.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/role_screens.json.j2"
+dest = "backend/modules/accounts/role_screens.json"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/AGENTS.md"
+dest = "backend/modules/accounts/AGENTS.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/CLAUDE.md"
+dest = "backend/modules/accounts/CLAUDE.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/signin/__init__.py"
+dest = "backend/modules/accounts/signin/__init__.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/signin/endpoint.py"
+dest = "backend/modules/accounts/signin/endpoint.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/signin/service.py"
+dest = "backend/modules/accounts/signin/service.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/signin/schemas.py"
+dest = "backend/modules/accounts/signin/schemas.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/tests/__init__.py"
+dest = "backend/modules/accounts/tests/__init__.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/tests/test_roles.py"
+dest = "backend/modules/accounts/tests/test_roles.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/tests/test_signin.py"
+dest = "backend/modules/accounts/tests/test_signin.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/tests/test_role_screens.py"
+dest = "backend/modules/accounts/tests/test_role_screens.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/migrations/__init__.py"
+dest = "backend/modules/accounts/migrations/__init__.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/migrations/0001_initial.py.j2"
+dest = "backend/modules/accounts/migrations/0001_initial.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/accounts/tests/test_organisation.py"
+dest = "backend/modules/accounts/tests/test_organisation.py"
+kind = "seeded"
+when = "answers.E3"
+
 # TODO(plan 05, T8): NOTICE.md.j2 is written by plan 05's branch; add its [[file]] entry when it lands.

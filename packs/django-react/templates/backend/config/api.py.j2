@@ -25,4 +25,5 @@ def health(request) -> dict[str, str]:
 
 
 # routers:begin (`make new-feature` adds one line here)
+api.add_router("/accounts", "modules.accounts.signin.endpoint.router")
 # routers:end

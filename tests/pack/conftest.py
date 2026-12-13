@@ -46,7 +46,7 @@ def rendered(tmp_path_factory) -> Callable[[str], Path]:
 
     def get(profile_name: str) -> Path:
         if profile_name not in cache:
-            out = tmp_path_factory.mktemp(profile_name.replace("-", "_")) / "repo"
+            out = tmp_path_factory.mktemp("samples") / f"sample-{profile_name}"  # its own database and port
             render(write_profile(out / ".rekha" / "profile.json", profile_name), out)
             cache[profile_name] = out
         return cache[profile_name]
@@ -65,8 +65,9 @@ def run(
 ) -> subprocess.CompletedProcess[str]:
     import os
 
+    base = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}  # Rekha's own environment isn't the sample's
     return subprocess.run(
-        cmd, cwd=cwd, env={**os.environ, **(env or {})}, text=True, capture_output=True, timeout=timeout, check=False
+        cmd, cwd=cwd, env={**base, **(env or {})}, text=True, capture_output=True, timeout=timeout, check=False
     )
 
 

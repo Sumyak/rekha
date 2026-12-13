@@ -21,11 +21,15 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "allauth",
+    "allauth.account",
+    "allauth.headless",
     "ninja",
 {% if flags.has_jobs %}
     "procrastinate.contrib.django",
 {% endif %}
     # modules:begin (`make new-module` adds one line here, in the same order as architecture/layers.toml)
+    "modules.accounts",
     "modules.core",
     # modules:end
 ]
@@ -37,6 +41,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -86,6 +91,20 @@ USE_TZ = True
 STATIC_URL = "static/"
 FRONTEND_DIST = REPO_DIR / "frontend" / "dist"
 SERVE_FRONTEND = False
+
+# Sign-in: django-allauth in headless browser mode (a session cookie and a CSRF header), email and
+# password only. People are made by the seed data or an admin: there is no public sign-up.
+AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "allauth.account.auth_backends.AuthenticationBackend",
+]
+HEADLESS_ONLY = True
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+ACCOUNT_EMAIL_VERIFICATION = "none"
+ACCOUNT_SIGNUP_ENABLED = False
 
 # Sessions and CSRF: the browser holds a session cookie the page's scripts can't read, and sends
 # the CSRF token in a header. No tokens are kept in the browser.
