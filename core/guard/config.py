@@ -59,6 +59,8 @@ class DepConfig:
     hosts: tuple[str, ...]  # the only hosts make add-dep may contact
     min_age_days: int
     min_downloads: int
+    # The stack's locked add per registry (stack.toml [dep.add]), with {name} and {version}.
+    add: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -236,13 +238,16 @@ def load_config(root: Path) -> Config:
     gate = c.text("gate", dep, default="block", name="dep.gate")
     if gate not in GATES:
         raise c._bad("dep.gate", f"one of {', '.join(GATES)}")
+    dep_stack = s.table("dep")
+    add_table = s.table("add", dep_stack)
     dep_config = DepConfig(
         enabled="R-DEPS" in rules,
         gate=gate,
-        files=s.strs("files", s.table("dep"), name="dep.files"),
+        files=s.strs("files", dep_stack, name="dep.files"),
         hosts=c.strs("hosts", dep, name="dep.hosts"),
         min_age_days=c.int_("min_age_days", dep, 90, name="dep.min_age_days"),
         min_downloads=c.int_("min_downloads", dep, 1000, name="dep.min_downloads"),
+        add={eco: s.strs(eco, add_table, name=f"dep.add.{eco}") for eco in add_table},
     )
 
     stop = c.table("stop")

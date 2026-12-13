@@ -76,7 +76,11 @@ DEFAULT_STACK: dict[str, Any] = {
             "frontend/package.json",
             "pnpm-lock.yaml",
             "frontend/pnpm-lock.yaml",
-        ]
+        ],
+        "add": {
+            "pypi": ["uv", "add", "--directory", "backend", "{name}=={version}"],
+            "npm": ["pnpm", "--dir", "frontend", "add", "--save-exact", "{name}@{version}"],
+        },
     },
     "stop": {"command": ["make", "verify-fast"]},
     "format": {"py": ["ruff", "format", "{path}"]},

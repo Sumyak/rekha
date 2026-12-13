@@ -83,3 +83,13 @@ differs from the spec, the docs win; the differences are listed at the end for t
 3. **`onFailure: "block"`** needs Claude Code v2.1.295 or later (F5). Recommendation: the guard's own exit codes fail closed anyway; `health` should report an older Claude Code.
 4. **The `if` filter** exists (F3) but runs the hook anyway when the command can't be split (F4); the guard hooks don't use it.
 5. **`${CLAUDE_PLUGIN_ROOT}`** applies only to hooks a plugin ships (F10). The hooks Rekha writes into a repo are project hooks and use `${CLAUDE_PROJECT_DIR}`.
+
+## GitHub facts the wrappers use (plan 04 T6)
+
+Checked 14 Dec 2026 against [the repository rules API](https://docs.github.com/en/rest/repos/rules) (R).
+
+| # | Fact | Source |
+|---|---|---|
+| G1 | A ruleset's `bypass_actors` items are `{actor_id, actor_type, bypass_mode}`; `actor_id` is required for `Integration`, `RepositoryRole`, `Team` and `User`. | R |
+| G2 | Rule types include `update`, `non_fast_forward`, `pull_request` (`parameters.required_approving_review_count`) and `required_status_checks` (`parameters.required_status_checks[].context`); `update` needs `parameters.update_allows_fetch_and_merge`. | R |
+| G3 | Not confirmed by the docs: that `actor_id` 5 is the repository admin role, and that "Get rules for a branch" returns each rule's `ruleset_id`. `protect.py` uses 5 (widely used, unverified) and falls back to listing the rulesets when `ruleset_id` is absent. A `--check` that reads `off` for `owner-only-updates` on a correctly set repo points here first. | — |
