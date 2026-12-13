@@ -16,6 +16,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from jinja2 import FileSystemLoader
+
 from rekha import ROOT
 from rekha.context import build_context
 from rekha.expr import truth
@@ -51,7 +53,10 @@ def context(data: dict[str, Any], **flags: bool) -> dict[str, Any]:
 
 
 def render(template: Path, ctx: dict[str, Any], **extra: Any) -> str:
-    return make_env().from_string(template.read_text()).render(**ctx, **extra)
+    """Render as the render does: the adapter's folder is the loader's root, so templates can import
+    each other by their path under it."""
+    env = make_env(FileSystemLoader(str(ADAPTER)))
+    return env.from_string(template.read_text()).render(**ctx, **extra)
 
 
 def repo_variants() -> dict[str, dict[str, Any]]:

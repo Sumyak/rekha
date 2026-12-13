@@ -106,3 +106,41 @@ dest = ".claude/skills/add-ai-job/SKILL.md"
 kind = "seeded"
 when = "flags.has_ai"
 mode = "644"
+
+# Review agents (rendered when the level's reviewer table has the entry). Seeded: the team's own after init.
+# They live under templates/, never in a top-level agents/ folder: Claude Code would load that as the
+# plugin's own subagents. _common.j2 is imported by the five agent files and is not written itself.
+[[file]]
+src = "templates/.claude/agents/spec-reviewer.md.j2"
+dest = ".claude/agents/spec-reviewer.md"
+kind = "seeded"
+when = "'spec-reviewer' in derived.reviewers"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/agents/safety-reviewer.md.j2"
+dest = ".claude/agents/safety-reviewer.md"
+kind = "seeded"
+when = "'safety-reviewer' in derived.reviewers"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/agents/migration-reviewer.md.j2"
+dest = ".claude/agents/migration-reviewer.md"
+kind = "seeded"
+when = "'migration-reviewer' in derived.reviewers"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/agents/security-reviewer.md.j2"
+dest = ".claude/agents/security-reviewer.md"
+kind = "seeded"
+when = "'security-reviewer' in derived.reviewers"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/agents/design-reviewer.md.j2"
+dest = ".claude/agents/design-reviewer.md"
+kind = "seeded"
+when = "'design-reviewer' in derived.reviewers"
+mode = "644"
