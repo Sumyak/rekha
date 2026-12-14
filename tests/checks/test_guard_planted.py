@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 import rekha
-from tests.checks.helpers import copy_of, edit_json, pytest_in, registry
+from tests.checks.helpers import copy_of, edit_json, pytest_in, registry, run_checks
 from tests.checks.test_harness import load_from
 
 NO_HOOK = "plan 04's guard hook isn't on this branch"
@@ -470,3 +470,14 @@ def test_once_core_writes_the_guard_a_render_without_it_fails_instead_of_skippin
         assert "core writes the guard" in str(e)
     else:
         pytest.fail("it passed though the render has no guard")
+
+
+@pytest.mark.parametrize(
+    "args",
+    [("generated-path",), ("ask-gate", "--rule", "R-ASK"), ("immutable-path", "--rule", "R-NEVER-99", "x.py")],
+)
+def test_run_py_checks_nothing_for_a_hook_capability_and_says_so_with_a_usage_exit(rendered, args):
+    """Exit 0 means "nothing broken"; for a hook rule nothing was checked (and a misspelt rule passed too)."""
+    done = run_checks(rendered("full-high"), *args)
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "backend/tests/rules/planted" in done.stderr and "Fix:" in done.stderr, done.stderr

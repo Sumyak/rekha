@@ -15,7 +15,8 @@ Each capability `x-y` has its instances in tools/checks/x_y.toml and its runner 
 
 A hook capability (generated-path, immutable-path, ask-gate: plan 04's hook enforces them) has no data file,
 no `check` and no `targets`; its runner has HOOK_ONLY, `instances(rule_id, root)` and a `planted` that returns
-tool calls (guardlib.py), which the planted tests send through the hook.
+tool calls (guardlib.py), which the planted tests send through the hook. Naming one here exits 2: nothing
+is checked.
 
 Exit codes: 0 nothing broken; 1 a rule is broken, each printed as section 05 writes it; 2 a usage or
 data problem (the message says the fix). Written by Rekha; standard library only.
@@ -130,10 +131,12 @@ def main(argv: list[str] | None = None, root: Path = checklib.ROOT) -> int:
             hook_only = getattr(checklib.runner(args.what), "HOOK_ONLY", None)
             if hook_only:
                 print(
-                    f"{args.what} rules aren't checked here: {hook_only}. Its planted tests prove it "
-                    "(backend/tests/rules/planted)."
+                    f"{args.what} rules aren't checked here, so nothing was checked: {hook_only}. "
+                    "Fix: run the rule's planted test (uv run pytest backend/tests/rules/planted/<rule slug>.py), "
+                    "which sends its example through the hook.",
+                    file=sys.stderr,
                 )
-                return 0
+                return 2
             if not (root / checklib.data_path(args.what)).is_file():
                 if args.rule:
                     print(
