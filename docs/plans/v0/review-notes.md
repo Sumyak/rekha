@@ -148,3 +148,15 @@ Research: `docs/research/no-two-truths.md`. The chosen option is (b), not owned 
   - `rekha change` (v0.1) needs the plugin.
 - **v0.1:** `rekha change <question> <answer> --decision N`, a seed-changed gate, and supersession (`make decision … SUPERSEDES=NNNN`).
 - **When:** after plans 03, 04 and 05 T1–T6 merge, as its own branch `v0-08-facts`, about 1–1.5 days. It touches plans 01 T4–T8, 02 T8, 03 T1/T4, 05 T3–T6, 06 and 07 T3.
+
+## Checks T6 review (UI rules), 5836b98
+
+Fixed in the review: stray screen paths/labels outside nav.ts now refused (R-NAV); a lone `x.lazy.tsx` is a route and must be guarded; roles/a11y specs wait for `data-state="loading"` to clear; menu aria snapshots are seeded, not owned; R-STATES, R-TOKENS, R-A11Y gaps closed.
+
+Carry forward:
+- Merge into v0-03-checks: keep both sides in files.toml, pack.toml, verify_steps.toml.j2 (`checks` paths `["**"]` plus menu-snapshots), tests/checks/helpers.py IGNORE.
+- Guards (plan 04 follow-up): add `frontend/e2e/rules/__snapshots__/**` to the generated globs; sources nav.ts, roles.ts, tools/screens.py, tools/api.py.
+- T8/T9: axe tags add wcag21a, wcag21aa, wcag22aa (first-flow spec hard-codes the tags too).
+- Design note needed: a path-param screen in a menu (`/orders/$id`) breaks menu links and a11y goto targets.
+- add-screen skill (plan 05): read labels with `screenById(id)?.label`, never type them.
+- Tell the owner: data screens are inferred from code; R-TOKENS is a Python+Node runner, not ESLint (no in-editor feedback); browser planted tests replaced by one sample test that proves each spec fails for its reason.
