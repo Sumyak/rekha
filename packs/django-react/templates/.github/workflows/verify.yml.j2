@@ -12,13 +12,17 @@
 #   `make verify`{% if audit %} and the audit of the locked packages for known vulnerabilities (R-CVE){% endif %}.
 # - `e2e` runs the browser tests: `make e2e`.
 #
-# Pull requests, forks' included, run on the `pull_request` event with a read-only token and no secrets
-# anywhere here. Each action is pinned to a full commit, at least 7 days old when pinned.
+# Pull requests into main, forks' included, run on the `pull_request` event with a read-only token, and
+# no secrets anywhere here. Each action is pinned to a full commit, at least 7 days old when pinned.
 name: verify
 
 on:
   pull_request:
-    # `edited`: a body filled in after opening is checked again.
+    # Only pull requests into main. A check's result belongs to the commit, and the newest one counts:
+    # a second pull request from the same branch into some other branch must not be able to answer for
+    # this one (the guard and R-PR read the pull request's own base and body).
+    branches: [main]
+    # `edited`: a body filled in after opening, or a pull request moved onto main, is checked again.
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]

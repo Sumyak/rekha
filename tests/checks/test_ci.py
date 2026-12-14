@@ -164,6 +164,18 @@ def test_workflow_uses_pull_request_and_a_read_only_token(repo):
                 assert s["with"]["persist-credentials"] is False  # the token isn't left in .git/config
 
 
+def test_only_pull_requests_into_main_run_the_workflow(repo):
+    """A required check belongs to the commit, not the pull request, and the newest result counts. So a
+    second pull request from the same branch into another branch (one with no guard, and with its own
+    well-filled body) must not be able to put a passing `verify` on the commit: the guard's base copy and
+    R-PR read the pull request, and would be reading the wrong one."""
+    on = workflow(repo)[True]
+    assert on["pull_request"]["branches"] == ["main"] == on["push"]["branches"]
+    assert set(on["pull_request"]) == {"branches", "types"}  # no paths filter: a required check never skips
+    # moving a pull request onto main is an `edited` event, so it is checked then
+    assert set(on["pull_request"]["types"]) == {"opened", "synchronize", "reopened", "edited"}
+
+
 def test_the_job_named_verify_is_the_required_check(repo):
     jobs = workflow(repo)["jobs"]
     assert set(jobs) == {"verify", "e2e"}
