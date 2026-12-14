@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -143,6 +144,13 @@ RULE_AT_START = re.compile(r"R-[A-Z0-9]+(?:-[A-Z0-9]+)*")
 GUARD_SKIP = "tools/guard isn't in this render"
 
 
+def git_free_env() -> dict[str, str]:
+    """This process's environment without git's GIT_* variables. A git hook exports GIT_DIR (and pre-commit
+    GIT_INDEX_FILE) in a linked worktree, and pre-push runs make verify-fast, which can run these tests: left
+    in, git in the scratch repo would commit to this repo's branch, and the hook would read this repo."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 @dataclass(frozen=True)
 class Decision:
     """What the hook answered: `block` (exit 2, the message on stderr), `ask` (the owner is asked; the
@@ -175,6 +183,7 @@ def run_guard(tool_call: dict[str, Any], root: Path = ROOT) -> Decision:
         [sys.executable, str(hook), "pre-tool-use"],
         input=json.dumps(payload),
         cwd=root,
+        env=git_free_env(),
         text=True,
         capture_output=True,
         timeout=HOOK_TIMEOUT_S,
@@ -215,9 +224,14 @@ def committed_scratch(paths: list[str]) -> Iterator[Path]:
         for rel in paths:
             (scratch / rel).parent.mkdir(parents=True, exist_ok=True)
             (scratch / rel).write_text("a = 1\n", encoding="utf-8")
-        identity = ["-c", "user.name=planted", "-c", "user.email=planted@example.test"]
-        for args in (["init", "-q", "-b", branch], ["add", "-A"], [*identity, "commit", "-qm", "planted"]):
-            made = subprocess.run(["git", *args], cwd=scratch, text=True, capture_output=True, check=False)
+        # git's own variables out, and none of the person's git settings (commit signing, their hooks)
+        env = {**git_free_env(), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+        settings = ["-c", "user.name=planted", "-c", "user.email=planted@example.test", "-c", "commit.gpgsign=false"]
+        settings += ["-c", f"core.hooksPath={os.devnull}"]
+        for args in (["init", "-q", "-b", branch], ["add", "-A"], ["commit", "-qm", "planted"]):
+            made = subprocess.run(
+                ["git", *settings, *args], cwd=scratch, env=env, text=True, capture_output=True, check=False
+            )
             assert made.returncode == 0, f"git {args[0]} failed in the scratch repo: {made.stderr}"
         yield scratch
 

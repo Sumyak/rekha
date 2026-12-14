@@ -202,6 +202,52 @@ def test_immutable_path_is_sent_in_a_scratch_repo_where_the_file_is_committed(tm
     assert not (repo / ".git").exists()  # and this repo was not made one
 
 
+@pytest.mark.parametrize("hook_env", [("GIT_DIR",), ("GIT_DIR", "GIT_INDEX_FILE")])
+def test_the_scratch_repo_never_touches_the_repo_a_git_hook_runs_in(tmp_path, rendered, fake, monkeypatch, hook_env):
+    """In a linked worktree git exports GIT_DIR to its hooks (and GIT_INDEX_FILE to pre-commit), and pre-push
+    runs `make verify-fast`, which runs the planted tests when shared backend code changed. Left in, those
+    variables would make the scratch repo's `git add -A` and `git commit` work on this repo's branch instead."""
+    repo = guarded(tmp_path, rendered, rules=["R-MIGR"])
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    git(outer, "init", "-q", "-b", "task")
+    (outer / "keep.txt").write_text("the team's work\n")
+    git(outer, "add", "keep.txt")
+    git(outer, "commit", "-qm", "the team's work")
+    head = git(outer, "rev-parse", "HEAD").stdout
+    values = {"GIT_DIR": str(outer / ".git"), "GIT_INDEX_FILE": str(outer / ".git" / "index")}
+    for name in hook_env:
+        monkeypatch.setenv(name, values[name])
+    log = fake("block:R-MIGR")
+    harness = load_from(repo, HARNESS)
+    planted = harness.planted_immutable_path("R-MIGR")
+    try:
+        harness.expect_guarded("immutable-path", "R-MIGR", planted)
+    finally:
+        for name in hook_env:
+            monkeypatch.delenv(name)
+        assert git(outer, "rev-parse", "HEAD").stdout == head, git(outer, "log", "--stat", "-2").stdout
+        assert git(outer, "status", "--porcelain").stdout == ""
+        assert git(outer, "ls-files").stdout.split() == ["keep.txt"]
+    [sent] = calls(log)
+    [label] = planted
+    assert label in sent["committed"] and "keep.txt" not in sent["committed"]  # the hook judged the scratch repo
+
+
+def test_the_scratch_repo_ignores_the_persons_own_git_settings(tmp_path, rendered, fake, monkeypatch):
+    """A global setting that signs every commit (or runs the person's own hooks) must not break the
+    planted test or ask for a passphrase."""
+    repo = guarded(tmp_path, rendered, rules=["R-MIGR"])
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".gitconfig").write_text("[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / ".gitconfig"))
+    fake("block:R-MIGR")
+    harness = load_from(repo, HARNESS)
+    harness.expect_guarded("immutable-path", "R-MIGR", harness.planted_immutable_path("R-MIGR"))
+
+
 def test_ask_gate_plants_every_ask_the_rule_has(tmp_path, rendered):
     repo = guarded(tmp_path, rendered)
     harness = load_from(repo, HARNESS)
