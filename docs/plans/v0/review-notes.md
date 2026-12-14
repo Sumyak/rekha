@@ -193,3 +193,10 @@ Carry forward:
 - R036 sandbox off by default, each project may turn it on; R025's container rule for unattended agents stays.
 - To record with the checks PR (rows after R032): R037 exceptions expire at most 90 days after they're written (build it in exceptions.py, with a test); R038 Renovate PRs fill the six PR sections through renovate.json's PR body template, no bot exemption from R-PR (build it); R039 the PR workflow runs only for PRs into main; R040 R-CVE uses OSV-Scanner only, for both lockfiles.
 - After the checks PR: merge main (guards) into it and run the 5 skipped guard planted tests; then unify ci.py GUARD_FILES with checks/_guard_paths.j2.
+
+## Outside review (another model), 15 Dec: owner decisions
+
+The owner's words: "yeah growth test in v0.1, else you cna do yes".
+- v0 adds: A `make context MODULE=x` with decisions tagged by module (one piece of work with R033 facts); B a pattern + `make new-workflow` scaffold + skill for flows spanning modules (checks in v0.1); C at High each behaviour rule needs a table test and a test through the real endpoint/job; D one persistent plan file per feature in plans/active/.
+- v0.1: the growth eval (bare vs Rekha vs Rekha + context, after 10/50/100 features, fresh sessions).
+- Research first (web, cited) before any of it is built: docs/research/context-and-workflows.md, then decision rows R041+ and plan edits.
