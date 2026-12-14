@@ -76,3 +76,10 @@ Each line was found by a review of an earlier branch and changes what a later ta
 - T9 (health): report a Claude Code older than v2.1.295 (`onFailure`).
 - Accepted as known limits (spec 05 lines 5–6, spec 07 lines 66–69): scripts written and then run, make targets, a forged decision file, author swaps, `git reset`/`clean`/`stash`, and reading data out of prod_query through numbers. The container, the owner-only ruleset and PR review are the boundary.
 - Still to verify on a live GitHub repo: that `actor_id` 5 is the admin role, and that "Get rules for a branch" returns `ruleset_id` (G3).
+
+## From the pack frontend review (02 T5–T7)
+
+- The API is closed by default: `NinjaAPI(auth=require_role(*Role))`. A route is narrowed with `require_screen(id)` or `require_role(...)` from `modules.accounts.api`. Only routes on the `PUBLIC` list in `config/tests/test_api_auth.py` may be open. Skills (plan 05) must say so.
+- Plan 03: allow `config` to import `modules.*.endpoint` and `modules.accounts.api`. The `PUBLIC` allow-list is a rule-test candidate. Add a live test that one role calls another role's route and gets 403, once a feature has a route.
+- T9: consider a verify step that builds the frontend and diffs `routeTree.gen.ts`, since the template copies the router plugin's ordering.
+- The no-barrel check exempts `shared/api` (the generated client).
