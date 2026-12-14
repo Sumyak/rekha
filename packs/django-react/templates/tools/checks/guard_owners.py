@@ -18,6 +18,11 @@ line names inside it), the winning line must name the owner alone. A line with n
 paths with none. While the owner is still the placeholder, the file passes in a repo with no GitHub
 remote, and fails once the repo has one (the workflow's checkout does).
 
+The file is split as GitHub splits it, not as Python would: a line ends at a newline only, and its words
+are parted by spaces and tabs only. So a no-break space or a Unicode line separator, which a reviewer
+can't see, never makes this check read an owner where GitHub reads none. GitHub reads the name
+CODEOWNERS in capitals only, and no file over 3 MB; either way the guard files would have no owner.
+
     matches(pattern, path) -> bool        a CODEOWNERS pattern, as GitHub matches it
     owners_of(line) -> (pattern, owners) | None
 
@@ -26,6 +31,7 @@ Written by Rekha; standard library only.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -39,6 +45,8 @@ CAPABILITY = "guard-owners"
 LOCATIONS = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
 # A file of each common kind inside a guarded folder, so a `*.py` line further down is seen too.
 KINDS = ("x", "x.py", "x.ts", "x.tsx", "x.js", "x.mjs", "x.json", "x.toml", "x.md", "x.yml", "x.yaml", "x.sh", "x.txt")
+MAX_BYTES = 3 * 1024 * 1024  # GitHub doesn't load a larger CODEOWNERS at all
+BLANK = " \t"  # what parts the words of a line on GitHub; a no-break space doesn't
 
 
 def validate(instance: dict[str, Any]) -> None:
@@ -59,9 +67,15 @@ def validate(instance: dict[str, Any]) -> None:
 # --- CODEOWNERS, as GitHub reads it -------------------------------------------------------------------------
 
 
+def rule_lines(text: str) -> list[str]:
+    """The file's lines as GitHub counts them: ended by a newline (a Windows line end too), nothing else."""
+    return [line.removesuffix("\r") for line in text.split("\n")]
+
+
 def owners_of(line: str) -> tuple[str, list[str]] | None:
-    """A rule line's pattern and owners; None for a blank line or a comment. `#` starts a comment."""
-    words = line.split()
+    """A rule line's pattern and owners; None for a blank line or a comment. `#` starts a comment.
+    Words are parted by spaces and tabs only, as on GitHub."""
+    words = [w for w in re.split(f"[{BLANK}]+", line.strip(BLANK)) if w]
     if not words or words[0].startswith("#"):
         return None
     owners: list[str] = []
@@ -151,7 +165,7 @@ def _on_github(root: Path) -> bool:
 def _check_file(rel: str, text: str, instance: dict[str, Any], files: list[str], on_github: bool) -> list[Violation]:
     rule, fix = instance["rule"], instance["fix"]
     expected = f"@{instance['owner']}" if instance["owner"] else instance["placeholder"]
-    rules = [(n, *parsed) for n, line in enumerate(text.splitlines(), 1) if (parsed := owners_of(line))]
+    rules = [(n, *parsed) for n, line in enumerate(rule_lines(text), 1) if (parsed := owners_of(line))]
     found: dict[tuple[str, int | None], Violation] = {}
     for guard in checklib.strings(instance["guarded"], "guarded"):
         shown = guard.lstrip("/")
@@ -182,13 +196,23 @@ def _check_file(rel: str, text: str, instance: dict[str, Any], files: list[str],
     return out
 
 
+def _is_file(root: Path, rel: str) -> bool:
+    """Whether the file is there under exactly this name: GitHub doesn't read `.github/codeowners`,
+    which a disk that ignores letter case would find."""
+    path = root / rel
+    try:
+        return path.is_file() and path.name in os.listdir(path.parent)
+    except OSError:
+        return False
+
+
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
     found: list[Violation] = []
     every = checklib.all_files(root)
     for instance in instances:
         validate(instance)
         if files is None:
-            paths = [p for p in LOCATIONS if (root / p).is_file()]
+            paths = [p for p in LOCATIONS if _is_file(root, p)]
             if instance["codeowners"] not in paths:
                 what = f"{instance['codeowners']} isn't there, so no change to a guard file waits for the owner"
                 fix = "restore it from git (it is Rekha's file), or render the repo again"
@@ -196,10 +220,17 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                     Violation(instance["rule"], instance["codeowners"], None, f"{instance['message']}: {what}", fix)
                 )
         else:
-            paths = [f for f in files if f in LOCATIONS and (root / f).is_file()]
+            paths = [f for f in files if f in LOCATIONS and _is_file(root, f)]
         github = bool(paths) and not instance["owner"] and _on_github(root)
         for rel in paths:
-            text = (root / rel).read_text(encoding="utf-8", errors="replace")
+            if (root / rel).stat().st_size > MAX_BYTES:
+                what = f"{rel} is over 3 MB, and GitHub reads no CODEOWNERS that large, so nothing has a code owner"
+                fix = (
+                    "cut it down to the lines that name owners; changing CODEOWNERS needs the owner's recorded decision"
+                )
+                found.append(Violation(instance["rule"], rel, None, f"{instance['message']}: {what}", fix))
+                continue
+            text = (root / rel).read_bytes().decode("utf-8", errors="replace")
             found += _check_file(rel, text, instance, every, github)
     return found
 

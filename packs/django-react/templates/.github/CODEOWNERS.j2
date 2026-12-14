@@ -6,6 +6,8 @@
 # branch protection, a change to any of these paths waits for the owner's approval, so an agent can't
 # change its own guardrails. The last matching line wins: add lines of your own above these, never below.
 # Changing this file needs the owner's recorded decision; tools/checks/run.py guard-owners checks it.
+# Some paths aren't in the repo and are listed so nobody can add them unseen: `make` reads GNUmakefile
+# and makefile before Makefile, and git can be pointed at .githooks/.
 {% if not login %}
 # TODO(init step 10): @REKHA_OWNER_TODO stands in for the owner's GitHub login until `rekha init` records
 # it (identities.owner_github_login in .rekha/profile.json) and renders this file again. The guard-owners
@@ -18,6 +20,11 @@
 /tools/checks/ {{ owner }}
 /.github/ {{ owner }}
 /.github/workflows/ {{ owner }}
+/.githooks/ {{ owner }}
 /Makefile {{ owner }}
+/GNUmakefile {{ owner }}
+/makefile {{ owner }}
 /.pre-commit-config.yaml {{ owner }}
+/pnpm-workspace.yaml {{ owner }}
+/renovate.json {{ owner }}
 /docs/decisions/ {{ owner }}

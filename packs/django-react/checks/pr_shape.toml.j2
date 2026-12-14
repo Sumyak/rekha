@@ -12,7 +12,8 @@
 rule = {{ item.rule.id | toml_str }}
 sections = ["Decision", "What changed", "Tests", "Checked as a user", "Reviews", "Defaulted"]
 may_be_none = ["Defaulted"]
-nothing = ["none", "n/a", "na", "tbd", "todo", "-", "...", "nothing"]
+nothing = ["none", "n/a", "na", "n.a", "not applicable", "nil", "no", "nothing", "tbd", "todo", "pending", "wip", "later", "-", "..."]
+template = ".github/pull_request_template.md"
 bodies = ["**/*.pr.md"]
 message = "the pull request isn't filled in"
 fix = "write it under the PR template's heading, in place of the placeholder comment, which says what the section holds; only Defaulted may say None"

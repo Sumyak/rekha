@@ -381,10 +381,18 @@ GUARDED = [
     "/tools/checks/",
     "/.github/",
     "/.github/workflows/",
+    "/.githooks/",
     "/Makefile",
+    "/GNUmakefile",
+    "/makefile",
     "/.pre-commit-config.yaml",
+    "/pnpm-workspace.yaml",
+    "/renovate.json",
     "/docs/decisions/",
 ]
+
+
+OWNED: dict[str, Path] = {}  # one render with the owner's login, shared by the tests that put it back
 
 
 def owner_lines(text: str) -> list[list[str]]:
@@ -488,6 +496,85 @@ def test_a_missing_or_misowned_guard_line_is_caught(tmp_path):
     done = checks_with(repo, {}, "guard-owners")
     assert done.returncode == 1 and "@someone-else" in done.stdout, done.stdout + done.stderr
     path.unlink()
+    done = checks_with(repo, {}, "guard-owners")
+    assert done.returncode == 1 and broken(done, "R-GUARDS") == [CODEOWNERS], done.stdout + done.stderr
+    assert "isn't there" in done.stdout
+
+
+@pytest.mark.parametrize("guard", GUARDED)
+def test_codeowners_missing_any_guard_path_fails(tmp_path_factory, guard):
+    """Each guard path, the dependency settings included (pnpm-workspace.yaml holds the cooldown and
+    allowBuilds, renovate.json the update rules), and the other names `make` and git hooks read."""
+    repo = OWNED.get("repo") or OWNED.setdefault("repo", with_owner(tmp_path_factory.mktemp("owned")))
+    path = repo / CODEOWNERS
+    original = path.read_text()
+    assert f"{guard} @{OWNER}\n" in original
+    try:
+        path.write_text(original.replace(f"{guard} @{OWNER}\n", ""))
+        done = checks_with(repo, {}, "guard-owners")
+    finally:
+        path.write_text(original)
+    if guard == "/.github/workflows/":  # still the owner's, through /.github/
+        assert done.returncode == 0, done.stdout + done.stderr
+        return
+    assert done.returncode == 1 and broken(done, "R-GUARDS") == [CODEOWNERS], done.stdout + done.stderr
+    assert f"`{guard.lstrip('/')}` has no code owner" in done.stdout
+
+
+def test_the_guard_list_covers_what_the_guards_ci_check_calls_a_guard_file(tmp_path):
+    """The two halves of R-GUARDS agree: every guard file tools/guard/ci.py (plan 04) names is a path
+    CODEOWNERS gives the owner. `make` reads GNUmakefile and makefile before Makefile."""
+    lib = load_tool("tools/checks/guard_owners.py")
+    ci_guard_files = (".claude/**", ".rekha/**", "tools/guard/**", ".github/**", ".githooks/**")
+    ci_guard_files += ("Makefile", "GNUmakefile", "makefile", ".pre-commit-config.yaml")
+    for glob in ci_guard_files:
+        path = glob.replace("**", "a/x.py")
+        assert any(lib.matches(g, path) for g in GUARDED), glob
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "why"),
+    [
+        # GitHub splits a line at spaces and tabs only: with a no-break space this is one pattern, no owner
+        ("/tools/guard/ @rekha-test-owner", "/tools/guard/\u00a0@rekha-test-owner", "no-break space"),
+        ("/tools/guard/ @rekha-test-owner", "/tools/guard/\u2003@rekha-test-owner", "em space"),
+        # GitHub ends a line at a newline only: each of these is one comment line there
+        ("/tools/guard/ @rekha-test-owner", "# x\u2028/tools/guard/ @rekha-test-owner", "line separator"),
+        ("/tools/guard/ @rekha-test-owner", "# x\x0c/tools/guard/ @rekha-test-owner", "form feed"),
+        ("/tools/guard/ @rekha-test-owner", "# x\x85/tools/guard/ @rekha-test-owner", "next line"),
+        ("/tools/guard/ @rekha-test-owner", "# x\x1e/tools/guard/ @rekha-test-owner", "record separator"),
+    ],
+)
+def test_codeowners_is_split_into_lines_and_words_as_github_splits_it(tmp_path, old, new, why):
+    """A character Python calls a space or a line break, and GitHub doesn't, can't hide a missing line."""
+    repo = with_owner(tmp_path)
+    path = repo / CODEOWNERS
+    assert old in path.read_text()
+    path.write_text(path.read_text().replace(old, new), encoding="utf-8")
+    done = checks_with(repo, {}, "guard-owners")
+    assert done.returncode == 1, (why, done.stdout + done.stderr)
+    assert "`tools/guard/` has no code owner" in done.stdout, (why, done.stdout)
+
+
+def test_codeowners_with_windows_line_ends_and_tabs_is_read_the_same(tmp_path):
+    repo = with_owner(tmp_path)
+    path = repo / CODEOWNERS
+    path.write_bytes(path.read_text().replace(f" @{OWNER}", f"\t@{OWNER}").replace("\n", "\r\n").encode())
+    done = checks_with(repo, {}, "guard-owners")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_codeowners_github_would_not_read_is_caught(tmp_path):
+    """GitHub reads the name CODEOWNERS only, in capitals, and no file over 3 MB."""
+    repo = with_owner(tmp_path)
+    path = repo / CODEOWNERS
+    original = path.read_text()
+    path.write_text(original + "# padding\n" * 400_000)  # over 3 MB: GitHub ignores the whole file
+    done = checks_with(repo, {}, "guard-owners")
+    assert done.returncode == 1 and broken(done, "R-GUARDS") == [CODEOWNERS], done.stdout[:2000] + done.stderr
+    assert "3 MB" in done.stdout
+    path.unlink()
+    (repo / ".github/codeowners").write_text(original)  # macOS finds it under either name; GitHub doesn't
     done = checks_with(repo, {}, "guard-owners")
     assert done.returncode == 1 and broken(done, "R-GUARDS") == [CODEOWNERS], done.stdout + done.stderr
     assert "isn't there" in done.stdout
@@ -602,6 +689,86 @@ def test_a_section_is_what_follows_until_the_next_heading_of_its_level(rendered)
     assert problems(rendered, nested) == []
     hollow = body(FILLED | {"Tests": "### Unit\n\n<!-- later -->"})
     assert problems(rendered, hollow) == ["the Tests section is empty"]
+
+
+def test_one_text_cannot_fill_several_sections(rendered):
+    """A section ends at the next required heading whatever its level, so headings of falling levels
+    (`# Decision`, `## What changed`, ...) with one line under the last don't count as six answers."""
+    falling = "".join(f"{'#' * n} {name}\n" for n, name in enumerate(SECTIONS, 1)) + "\nOne line for all of them.\n"
+    assert problems(rendered, falling) == [f"the {name} section is empty" for name in SECTIONS[:-1]]
+    wrapped = "# Decision\n\n" + body({k: v for k, v in FILLED.items() if k != "Decision"})
+    assert problems(rendered, wrapped) == ["the Decision section is empty"]
+    kept = body(FILLED | {"Tests": "### Reviews of the tests\n\nTwo people ran them."})
+    assert problems(rendered, kept) == []  # a sub-heading that only starts like a required one stays inside
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["<br>", "&nbsp;", "\u200b", "<details></details>", "<p> </p>", "[later]: https://example.test/x", "&#160;\n<br/>"],
+)
+def test_text_github_does_not_show_fills_nothing(rendered, text):
+    found = problems(rendered, body(FILLED | {"Tests": text}))
+    assert found == ["the Tests section is empty"], text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "N.A.",
+        "nil",
+        "Not applicable",
+        "> None",
+        "None\n\nNone",
+        "- None\n- n/a",
+        "(none)",
+        "—",
+        "---",
+        "- [ ]",
+        "?",
+        "No.",
+        "~~None~~",
+        "pending",
+        "WIP",
+    ],
+)
+def test_more_ways_to_say_nothing(rendered, text):
+    found = problems(rendered, body(FILLED | {"Reviews": text}))
+    assert found == ["the Reviews section says nothing"], text
+
+
+def test_real_answers_that_look_slight_still_count(rendered):
+    for text in (
+        "![the order page](https://example.test/a.png)",  # a screenshot
+        '<img width="300" src="https://example.test/a.png">',  # as GitHub pastes one
+        "None of the tests changed; 212 passed.",
+        "No reviewer found anything.\n\n- None\n",
+        "[^1]\n\n[^1]: 212 passed.",
+        "`make verify`",
+    ):
+        assert problems(rendered, body(FILLED | {"Tests": text})) == [], text
+    assert problems(rendered, body(FILLED | {"Defaulted": "- None\n"})) == []
+    assert problems(rendered, body(FILLED | {"Defaulted": "None\nn/a"})) == ["the Defaulted section says nothing"]
+
+
+def test_the_templates_placeholder_with_its_comment_marks_taken_off_is_not_an_answer(tmp_path, rendered):
+    """The PR template's placeholders read like answers once `<!--` and `-->` are deleted; they aren't."""
+    lib = load_tool("tools/checks/pr_shape.py")
+    instance = pr_instance(rendered)
+    assert instance["template"] == ".github/pull_request_template.md"
+    (tmp_path / ".github").mkdir()
+    (tmp_path / instance["template"]).write_text(TEMPLATE)
+
+    def found(text: str) -> list[str]:
+        return [v.what.split(": ", 1)[1] for v in lib.check_body(text, instance, root=tmp_path)]
+
+    bare = TEMPLATE.replace("<!-- ", "").replace(" -->", "")
+    assert found(bare) == [f"the {name} section still holds the template's placeholder" for name in SECTIONS]
+    nearly = bare.replace("The steps you clicked or ran", "The steps I clicked or ran")  # copied, a word changed
+    assert "the Checked as a user section still holds the template's placeholder" in found(nearly)
+    assert found(body(FILLED)) == []
+    assert found(TEMPLATE) == [f"the {name} section is empty" for name in SECTIONS]
+    (tmp_path / instance["template"]).unlink()  # a repo without the template: nothing to compare with
+    assert found(body(FILLED)) == [] and found(TEMPLATE) == [f"the {name} section is empty" for name in SECTIONS]
 
 
 def test_ci_reads_the_body_from_the_pull_request_event(tmp_path, rendered):

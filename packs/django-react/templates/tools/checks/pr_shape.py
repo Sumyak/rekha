@@ -12,17 +12,22 @@ a pull request writes never passes through a shell.
 Each [[instance]] in tools/checks/pr_shape.toml has:
     sections     the headings the body must have (section 08's six)
     may_be_none  the sections where "None" is an answer (Defaulted)
-    nothing      words that say nothing (N/A, TBD, ...): a section holding only one of them is empty
+    nothing      words that say nothing (N/A, TBD, ...): a section holding only such words is empty
+    template     the PR template (optional key, and the file may be missing): its placeholders, with the
+                 comment marks taken off, are no answer either
     bodies       globs of bodies saved as files, which `run.py pr-shape` checks
     message      what was found; fix: what to do instead
 
 A heading is a Markdown `#` heading of any level; its letter case, a trailing colon and closing `#`s
-don't matter. Its section runs to the next heading of the same level or higher. The body is read as
-GitHub shows it: HTML comments (the template's placeholders) are left out, and a heading inside a code
-block or a comment isn't one. A section is empty when nothing is left in it but sub-headings, or only
-one of the `nothing` words.
+don't matter. Its section runs to the next heading of the same level or higher, or to the next required
+heading of any level, so one text never counts for two sections. The body is read as GitHub shows it:
+HTML comments (the template's placeholders) and link definitions are left out, and a heading inside a
+code block or a comment isn't one. A section is empty when nothing GitHub would show is left in it
+(sub-headings, empty tags and `&nbsp;` aside). It says nothing when every line of it is one of the
+`nothing` words or has no letter or digit (`-`, `...`, an unticked box); list marks, quote marks and
+emphasis aside. Only a section in `may_be_none` may say None.
 
-    check_body(body, instance, where) -> list[Violation]
+    check_body(body, instance, where, root) -> list[Violation]
 
 Exit 0: every section is filled in; 1: one is missing or empty, each printed as section 05 writes it;
 2: there is no body to check, or the rule's data is broken (the message says the fix).
@@ -32,6 +37,7 @@ Written by Rekha; standard library only.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import re
@@ -51,6 +57,17 @@ FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 CLOSE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t]*")
 HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$")
 LIST_MARK = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
+LINK_DEF = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:")  # `[name]: url` shows nothing (a footnote's text does)
+QUOTE = re.compile(r"^(?:>\s*)+")
+BOX = re.compile(r"^\[[ xX]?\]\s*")
+# What GitHub shows nothing for: entities, tags (but a picture or link, which has a src or href), and
+# zero-width characters.
+UNSEEN = re.compile(
+    r"&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9A-Fa-f]+);"
+    r"|<(?![^>]*\b(?:src|href)\s*=)[^>\n]*>"
+    r"|[\u00ad\u200b-\u200f\u2060\ufeff]"
+)
+SAME = 0.9  # how alike a section and the template's placeholder are when one was copied from the other
 
 
 class NoBody(Exception):
@@ -71,6 +88,10 @@ def validate(instance: dict[str, Any]) -> None:
             f"{where}: may_be_none names {', '.join(stray)}, which isn't in `sections`. Fix: correct it."
         )
     checklib.strings(instance.get("nothing"), f"{where}: nothing")
+    if not isinstance(instance.get("template", ""), str):
+        raise checklib.DataError(
+            f'{where}: `template` isn\'t a path. Fix: template = ".github/pull_request_template.md".'
+        )
     if not checklib.strings(instance.get("bodies"), f"{where}: bodies"):
         raise checklib.DataError(f'{where}: no `bodies`. Fix: bodies = ["**/*.pr.md"].')
 
@@ -84,7 +105,8 @@ def _key(title: str) -> str:
 
 def _lines(body: str) -> list[tuple[int, str, bool]]:
     """(line number, the text GitHub shows, whether it is inside a code block) for each line.
-    HTML comments are taken out, across lines too; a code block keeps its text, its fences none."""
+    HTML comments are taken out, across lines too, and link definitions; a code block keeps its text,
+    its fences none."""
     out: list[tuple[int, str, bool]] = []
     fence: str | None = None
     in_comment = False
@@ -116,52 +138,93 @@ def _lines(body: str) -> list[tuple[int, str, bool]]:
                     shown, rest = shown + rest, ""
                 else:
                     shown, in_comment, rest = shown + rest[:start], True, rest[start + 4 :]
-        out.append((n, shown, False))
+        out.append((n, "" if LINK_DEF.match(shown) else shown, False))
     return out
 
 
-def _says_nothing(text: str, nothing: set[str]) -> str | None:
-    """The `nothing` word a section's text is, if it is only one (`**None.**` is `none`)."""
-    plain = " ".join(text.replace("*", " ").replace("_", " ").replace("`", " ").split()).casefold()
-    plain = LIST_MARK.sub("", plain)
-    word = plain.rstrip(".!").strip() or plain
-    return word if word in nothing else None
+def _said(text: str) -> list[str]:
+    """A section's lines as they are compared, the ones GitHub shows nothing for left out: list marks,
+    quote marks, tick boxes, emphasis, brackets and closing punctuation aside, in lower case."""
+    out: list[str] = []
+    for raw in text.split("\n"):
+        line = UNSEEN.sub(" ", raw).strip()
+        if not line:
+            continue
+        line = BOX.sub("", LIST_MARK.sub("", QUOTE.sub("", line)))
+        line = " ".join(re.sub(r"[*_`~]", " ", line).split()).casefold()
+        out.append(line.strip("()[]{}\"' ").rstrip(".!:;,").strip() or line)
+    return out
 
 
-def check_body(body: str, instance: dict[str, Any], where: str = EVENT_BODY) -> list[Violation]:
-    """One violation per required section that is missing, empty or says nothing."""
-    validate(instance)
+def _sections(body: str, names: list[str]) -> dict[str, list[tuple[int, str]]]:
+    """For each required heading the body has: (its line, the text under it), once for every time the
+    heading appears. Sub-headings themselves aren't text."""
     lines = _lines(body)
     headings = []  # (index into lines, level, key)
     for i, (_, text, code) in enumerate(lines):
         m = None if code else HEADING.match(text)
         if m:
             headings.append((i, len(m.group(1)), _key(m.group(2) or "")))
+    required = {_key(name) for name in names}
+    inner = {i for i, _, _ in headings}  # a sub-heading alone fills nothing
+    found: dict[str, list[tuple[int, str]]] = {}
+    for name in names:
+        for start, level, key in headings:
+            if key != _key(name):
+                continue
+            stop = next((i for i, lv, k in headings if i > start and (lv <= level or k in required)), len(lines))
+            text = "\n".join(t for i, (_, t, _) in enumerate(lines[start + 1 : stop], start + 1) if i not in inner)
+            found.setdefault(name, []).append((lines[start][0], text))
+    return found
+
+
+def placeholders(instance: dict[str, Any], root: Path = checklib.ROOT) -> dict[str, str]:
+    """What the PR template writes under each section, its comment marks taken off; {} without one."""
+    rel = instance.get("template") or ""
+    path = root / rel
+    if not rel or not path.is_file():
+        return {}
+    text = path.read_bytes()[:MAX_BYTES].decode("utf-8", "replace").replace("<!--", " ").replace("-->", " ")
+    names = checklib.strings(instance["sections"], "sections")
+    return {
+        name: " ".join(line for _, t in found for line in _said(t)) for name, found in _sections(text, names).items()
+    }
+
+
+def _verdict(text: str, placeholder: str, nothing: set[str], none_is_an_answer: bool) -> str | None:
+    said = _said(text)
+    if not said:
+        return "is empty"
+    if all(line in nothing or not any(c.isalnum() for c in line) for line in said):
+        return None if none_is_an_answer and set(said) == {"none"} else "says nothing"
+    if placeholder and difflib.SequenceMatcher(None, " ".join(said), placeholder, autojunk=False).ratio() >= SAME:
+        return "still holds the template's placeholder"
+    return None
+
+
+def check_body(
+    body: str, instance: dict[str, Any], where: str = EVENT_BODY, root: Path = checklib.ROOT
+) -> list[Violation]:
+    """One violation per required section that is missing, empty, says nothing or is the placeholder."""
+    validate(instance)
+    names = checklib.strings(instance["sections"], "sections")
     nothing = {w.casefold() for w in checklib.strings(instance.get("nothing"), "nothing")}
     may_be_none = set(checklib.strings(instance.get("may_be_none"), "may_be_none"))
+    template = placeholders(instance, root)
+    sections = _sections(body, names)
     found: list[Violation] = []
 
     def broken(line: int | None, what: str) -> None:
         found.append(Violation(instance["rule"], where, line, f"{instance['message']}: {what}", instance["fix"]))
 
-    inner = {i for i, _, _ in headings}  # a sub-heading alone fills nothing
-    for name in checklib.strings(instance["sections"], "sections"):
-        mine = [h for h in headings if h[2] == _key(name)]
+    for name in names:
+        mine = sections.get(name)
         if not mine:
             broken(None, f"the {name} section is missing")
             continue
-        verdicts = []
-        for start, level, _ in mine:
-            stop = next((i for i, lv, _ in headings if i > start and lv <= level), len(lines))
-            text = "\n".join(t for i, (_, t, _) in enumerate(lines[start + 1 : stop], start + 1) if i not in inner)
-            if not text.strip():
-                verdicts.append("is empty")
-            elif (word := _says_nothing(text, nothing)) and not (word == "none" and name in may_be_none):
-                verdicts.append("says nothing")
-            else:
-                verdicts.append(None)
+        verdicts = [_verdict(text, template.get(name, ""), nothing, name in may_be_none) for _, text in mine]
         if None not in verdicts:
-            broken(lines[mine[0][0]][0], f"the {name} section {verdicts[0]}")
+            broken(mine[0][0], f"the {name} section {verdicts[0]}")
     return found
 
 
@@ -178,7 +241,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         for rel in pool:
             if checklib.matches(rel, bodies) and (root / rel).is_file():
                 text = (root / rel).read_bytes()[:MAX_BYTES].decode("utf-8", "replace")
-                found += check_body(text, instance, rel)
+                found += check_body(text, instance, rel, root)
     return found
 
 
@@ -241,7 +304,7 @@ def main(argv: list[str] | None = None, root: Path = checklib.ROOT, environ: Map
             where = args.body_file
         else:
             text, where = event_body(environ), EVENT_BODY
-        found = sorted({v for i in instances for v in check_body(text, i, where)}, key=Violation.sort_key)
+        found = sorted({v for i in instances for v in check_body(text, i, where, root)}, key=Violation.sort_key)
     except checklib.DataError as e:
         print(str(e), file=sys.stderr)
         return 2
