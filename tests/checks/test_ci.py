@@ -360,6 +360,26 @@ def test_setup_installs_the_hooks_only_in_a_git_repo(tmp_path):
     assert "not a git repo yet" in done.stdout and "make setup" in done.stdout
 
 
+def test_setup_installs_the_hooks_only_when_the_folder_is_the_git_repo(tmp_path):
+    """`pre-commit install` works on the whole git repo it is run in. In a folder inside another repo
+    it would put the hooks in that repo, where no .pre-commit-config.yaml is, and stop its commits."""
+    outer = tmp_path / "outer"
+    repo = setup_repo(outer / "apps" / "shop")
+    log = tmp_path / "calls.log"
+    for name, text in (("pyproject.toml", ""), ("uv.lock", ""), (PRE_COMMIT, "repos: []\n")):
+        (repo / name).write_text(text)
+    env = fake_bin(tmp_path, docker="exit 0", uv=f'echo "uv $*" >> {log}')  # the real git
+    assert git(outer, "init", "-q").returncode == 0
+    done = run_setup(repo, env, "--no-db")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "pre-commit" not in log.read_text()
+    assert "inside another git repo" in done.stdout and "git init" in done.stdout
+    assert git(repo, "init", "-q").returncode == 0  # now the folder is a repo of its own
+    done = run_setup(repo, env, "--no-db")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "uv run pre-commit install --hook-type pre-commit --hook-type pre-push" in log.read_text()
+
+
 def test_verify_checks_only_the_files_it_is_given(tmp_path):
     """The pre-commit hooks pass the staged files: only those are checked, whatever else changed."""
     show = "import sys; print('ARGS', sys.argv[1:])"

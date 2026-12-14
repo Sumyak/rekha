@@ -151,12 +151,26 @@ def ensure_client(env: dict[str, str]) -> None:
 
 def hooks(env: dict[str, str]) -> None:
     """The pre-commit and pre-push hooks (.pre-commit-config.yaml). They live in the git repo, so a
-    folder that isn't one yet gets them from the first `make setup` after `git init`."""
+    folder that isn't one yet gets them from the first `make setup` after `git init`. A folder inside
+    another repo gets none: `pre-commit install` would put them in that repo, for all of its commits."""
     if not (ROOT / ".pre-commit-config.yaml").exists():
         return
-    if shutil.which("git") is None or run(env, "git", "rev-parse", "--git-dir", capture=True).returncode != 0:
+    top = run(env, "git", "rev-parse", "--show-toplevel", capture=True) if shutil.which("git") else None
+    if top is None or top.returncode != 0 or not top.stdout.strip():
         print(
             "setup: not a git repo yet, so the git hooks aren't installed. Run `make setup` again after `git init`.",
+            flush=True,
+        )
+        return
+    try:
+        own_repo = os.path.samefile(top.stdout.strip(), ROOT)
+    except OSError:
+        own_repo = False
+    if not own_repo:
+        print(
+            f"setup: this folder is inside another git repo ({top.stdout.strip()}), so the git hooks aren't "
+            "installed: they would run for that whole repo. If this folder is meant to be its own repo, run "
+            "`git init` here, then `make setup` again.",
             flush=True,
         )
         return
