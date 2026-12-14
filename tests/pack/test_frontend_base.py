@@ -110,6 +110,14 @@ def test_frontend_verify_steps_do_not_skip_themselves(repo):
     assert "frontend/src/app/nav.ts" in by_id["api-drift"]["paths"]  # role_screens.json is checked with the client
 
 
+def test_a_verify_step_checks_the_route_tree_against_a_build(repo):
+    steps = {s["id"]: s for s in tomllib.loads((repo / "tools/verify_steps.toml").read_text())["step"]}
+    step = steps["routes-drift"]
+    assert step["run"][-2:] == ["tools/routes.py", "--check"] and "needs" not in step
+    assert "verify" in step["levels"] and "fast" not in step["levels"]  # a build is too slow for the fast run
+    assert (repo / "tools/routes.py").is_file()
+
+
 def test_setup_makes_the_client_and_installs_the_test_browser(repo):
     setup = (repo / "tools/setup.py").read_text()
     assert "tools/api.py" in setup and "playwright" in setup and "chromium" in setup
@@ -243,6 +251,26 @@ def test_frontend_lint_types_and_unit_tests_pass(rendered, name):
         ts = run(repo, "pnpm", "--dir", "frontend", "exec", "vitest", "run")
         assert "Test Files" in ts.stdout and ts.returncode == 0, ts.stdout[-2000:]
     finally:
+        compose_down(repo)
+
+
+@pytest.mark.sample
+def test_the_route_tree_check_passes_on_a_fresh_render_and_catches_a_stale_file(rendered):
+    repo = rendered("min-low")
+    tree = repo / "frontend/src/app/routeTree.gen.ts"
+    original = tree.read_text()
+    try:
+        make_setup(repo)
+        clean = run(repo, "uv", "run", "python", "tools/routes.py", "--check")
+        assert clean.returncode == 0, clean.stdout + clean.stderr
+        tree.write_text(original + "\n// stale\n")
+        stale = run(repo, "uv", "run", "python", "tools/routes.py", "--check")
+        assert stale.returncode == 1 and "out of date" in stale.stderr and "pnpm --dir frontend build" in stale.stderr
+        assert (
+            tree.read_text() == original + "\n// stale\n"
+        )  # the check puts the committed file back, it doesn't fix it
+    finally:
+        tree.write_text(original)  # the sample repo is shared by the session's other tests
         compose_down(repo)
 
 

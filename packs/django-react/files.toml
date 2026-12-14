@@ -523,6 +523,12 @@ kind = "owned"
 mode = "755"
 
 [[file]]
+src = "templates/tools/routes.py"
+dest = "tools/routes.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
 src = "templates/tools/screens.py"
 dest = "tools/screens.py"
 kind = "owned"
