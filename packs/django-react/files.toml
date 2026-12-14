@@ -139,11 +139,13 @@ dest = "backend/modules/core/tests/test_logging.py"
 kind = "seeded"
 
 # R-APPEND and R-TENANT's guards (plan 03 T5): the append-only trigger, and organisation scoping.
+# The guards themselves are owned (R032): changing one needs the owner's recorded decision, and
+# backend/tests/rules/test_registry.py fails on a hand edit. Their tests are the team's (seeded).
 
 [[file]]
 src = "templates/backend/modules/core/append_only.py"
 dest = "backend/modules/core/append_only.py"
-kind = "seeded"
+kind = "owned"
 when = "flags.has_db"
 
 [[file]]
@@ -155,7 +157,7 @@ when = "flags.has_db"
 [[file]]
 src = "templates/backend/modules/core/scoping.py"
 dest = "backend/modules/core/scoping.py"
-kind = "seeded"
+kind = "owned"
 when = "answers.E3"
 
 # Its tests are in backend/tests/, which may import any module: they need accounts' organisations.

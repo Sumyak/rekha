@@ -10,8 +10,9 @@ The rule list is tools/checks/rules.json: it holds every rule, Rekha's defaults 
   test belongs to an active rule of that capability;
 - every planted test has the three-line shape;
 - a pending or prose-only rule says why in docs/rules.md;
-- the checks, their data files and the planted tests are as .rekha/manifest.json records them, so
-  an instance taken out of a data file (or a check made weaker) shows, unless a decision recorded it.
+- the checks, their data files, the planted tests and the guards for organisation scoping and
+  add-only records (R032) are as .rekha/manifest.json records them, so an instance taken out of a
+  data file (or a check or guard made weaker) shows, unless a decision recorded it.
 Written by Rekha.
 """
 
@@ -32,8 +33,14 @@ PLANTED = Path(__file__).resolve().parent / "planted"
 RULES_MD = ROOT / "docs" / "rules.md"
 PROFILE = ROOT / ".rekha" / "profile.json"
 MANIFEST = ROOT / ".rekha" / "manifest.json"
-# Rekha's files that decide what is checked: the runners and their data, and the tests that prove them.
-RECORDED = ("tools/checks/", "backend/tests/rules/")
+# Rekha's files that decide what is checked: the runners and their data, and the tests that prove them;
+# and the code that enforces organisation scoping and add-only records (R032).
+RECORDED = (
+    "tools/checks/",
+    "backend/tests/rules/",
+    "backend/modules/core/scoping.py",
+    "backend/modules/core/append_only.py",
+)
 ENTRY = re.compile(r"^### (\S+): ", re.M)
 
 if str(CHECKS) not in sys.path:
@@ -266,7 +273,8 @@ def test_the_checks_and_their_data_are_as_recorded():
     assert not changed, (
         "These files of Rekha's aren't as .rekha/manifest.json records them:\n  "
         + "\n  ".join(changed)
-        + "\nFix: if the owner decided the change (the add-check skill), record each file with "
+        + "\nFix: if the owner decided the change (a decision in docs/decisions/; the add-check skill for a "
+        "check), record each file with "
         "`python tools/guard/wrappers/accept_edit.py <path> --decision <id>`; "
         "if not, put it back with `git checkout -- <path>`."
     )

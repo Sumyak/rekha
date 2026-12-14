@@ -8,6 +8,10 @@ Shared plumbing every module may use: the clock, the base class for outside serv
 - Events are synchronous: a failing handler raises to whoever called `notify`.
 - Every log line passes through `logging.py`'s filter, which masks emails and phone numbers. Still log ids, never a person's details; `mask()` hides them where text must be shown.
 - A table whose rows never change or get deleted gets `AppendOnly("module.Model")` in its migration, after the table is made: a Postgres trigger then refuses every UPDATE, DELETE and TRUNCATE. A correction is a new row pointing to the old one.
+{% set guards = (["`append_only.py`"] if flags.has_db else []) + (["`scoping.py`"] if answers.E3 else []) %}
+{% if guards %}
+- {{ guards | join(" and ") }} {{ "are" if guards | length > 1 else "is" }} Rekha's: a change needs the owner's recorded decision first, and `backend/tests/rules/test_registry.py` fails on an edit nobody recorded.
+{% endif %}
 {% if answers.E3 %}
 - Every model outside accounts and core subclasses `ScopedModel` (with `class Meta(ScopedModel.Meta)` if it has a Meta). Its queries run inside `with scoped(organisation):`; work across organisations goes in `with unscoped("why"):`, which is logged. `ScopedModel` names `accounts.Organisation` by label only.
 - Inside the scope, finish the work: read the rows (`list(...)`), follow their keys, and never `yield` there. A query, or a key followed, after the block is refused. Deleting a user or an organisation needs a scope too, since it looks for their rows.
