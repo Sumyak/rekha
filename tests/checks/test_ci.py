@@ -380,6 +380,14 @@ def test_setup_installs_the_hooks_only_when_the_folder_is_the_git_repo(tmp_path)
     assert "uv run pre-commit install --hook-type pre-commit --hook-type pre-push" in log.read_text()
 
 
+def test_a_staged_file_prettier_cannot_read_does_not_stop_the_commit(repo):
+    """The format hook names each staged frontend file to Prettier, which exits 2 for one it has no
+    parser for (a picture, a font, .prettierignore) unless told to pass over those."""
+    listed = {s["id"]: s for s in tomllib.loads((repo / "tools/verify_steps.toml").read_text())["step"]}
+    assert listed["format-ts"]["per_file"] is True and listed["format-ts"]["paths"] == ["frontend/**"]
+    assert listed["format-ts"]["run"] == ["pnpm", "exec", "prettier", "--check", "--ignore-unknown"]
+
+
 def test_verify_checks_only_the_files_it_is_given(tmp_path):
     """The pre-commit hooks pass the staged files: only those are checked, whatever else changed."""
     show = "import sys; print('ARGS', sys.argv[1:])"
@@ -881,6 +889,8 @@ def test_the_hooks_refuse_a_commit_with_a_secret_and_take_a_clean_one(installed)
     token = "rekha_test_" + "4f9c2a7e1b8d3c6f0a5e9b2d"  # made up
     secret = repo / "backend/modules/_t8_secret.py"
     clean = repo / "backend/modules/_t8_clean.py"
+    picture = repo / "frontend/public/_t8 made up.png"
+    made_public = not picture.parent.exists()
     try:
         assert git(repo, "init", "-q").returncode == 0
         done = in_repo(repo, "uv", "run", "pre-commit", "validate-config", PRE_COMMIT)
@@ -905,7 +915,18 @@ def test_the_hooks_refuse_a_commit_with_a_secret_and_take_a_clean_one(installed)
         git(repo, "add", clean.relative_to(repo).as_posix())
         done = git(repo, "commit", "-qm", "a clean file")
         assert done.returncode == 0, (done.stdout + done.stderr)[-4000:]
+        # a deleted file, and a new one no formatter knows, with a space in its name
+        picture.parent.mkdir(exist_ok=True)
+        picture.write_bytes(b"\x89PNG\r\n\x1a\n made up")
+        git(repo, "rm", "-q", clean.relative_to(repo).as_posix())
+        git(repo, "add", picture.relative_to(repo).as_posix())
+        done = git(repo, "commit", "-qm", "a picture, and a file removed")
+        assert done.returncode == 0, (done.stdout + done.stderr)[-4000:]
+        assert git(repo, "show", "--stat", "--format=", "HEAD").stdout.count("|") == 2
     finally:
         secret.unlink(missing_ok=True)
         clean.unlink(missing_ok=True)
+        picture.unlink(missing_ok=True)
+        if made_public:
+            shutil.rmtree(picture.parent, ignore_errors=True)
         shutil.rmtree(repo / ".git", ignore_errors=True)

@@ -26,7 +26,9 @@ targets = ["backend", "tools"]
 [[step]]
 id = "format-ts"
 group = "format"
-run = ["pnpm", "exec", "prettier", "--check"]
+# --ignore-unknown: a fast run and the commit hook name each changed file, and Prettier exits 2 for one
+# it has no parser for (a picture, a font).
+run = ["pnpm", "exec", "prettier", "--check", "--ignore-unknown"]
 levels = ["fast", "verify", "full"]
 paths = ["frontend/**"]
 cwd = "frontend"
