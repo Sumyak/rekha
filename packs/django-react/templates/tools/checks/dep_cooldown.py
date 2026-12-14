@@ -146,8 +146,9 @@ class _Found:
             if not isinstance(package, dict):
                 continue
             name, version = str(package.get("name", "?")), str(package.get("version", "?"))
-            source = package.get("source") if isinstance(package.get("source"), dict) else {}
-            wheels = package.get("wheels") if isinstance(package.get("wheels"), list) else []
+            raw_source, raw_wheels = package.get("source"), package.get("wheels")
+            source = raw_source if isinstance(raw_source, dict) else {}
+            wheels = raw_wheels if isinstance(raw_wheels, list) else []
             files = ([package["sdist"]] if isinstance(package.get("sdist"), dict) else []) + [
                 w for w in wheels if isinstance(w, dict)
             ]

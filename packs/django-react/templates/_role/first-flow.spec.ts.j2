@@ -32,7 +32,15 @@ test("{{ role }} signs in with the keyboard and lands on their home screen", asy
           - /url: /{{ role }}/home
   `);
 
-  const result = await new AxeBuilder({ page }).withTags({{ tags | tojson }}).analyze();
+{# Laid out as Prettier leaves it (printWidth 100): one line when it fits, else one call a line. #}
+{% set axe_line = "  const result = await new AxeBuilder({ page }).withTags(" ~ (tags | tojson) ~ ").analyze();" %}
+{% if axe_line | length <= 100 %}
+{{ axe_line }}
+{% else %}
+  const result = await new AxeBuilder({ page })
+    .withTags({{ tags | tojson }})
+    .analyze();
+{% endif %}
   expect(result.violations).toEqual([]);
   await screenshot(page, "{{ role }}-home");
 });

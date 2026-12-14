@@ -20,7 +20,15 @@ const BLOCKING = new Set(["serious", "critical"]);
 async function checkPage(page: Page, name: string) {
   // Judge the screen as people see it once it has its data, not its loading state.
   await expect(page.locator('main [data-state="loading"]')).toHaveCount(0, { timeout: 15_000 });
-  const result = await new AxeBuilder({ page }).withTags({{ tags | tojson }}).analyze();
+{# Laid out as Prettier leaves it (printWidth 100): one line when it fits, else one call a line. #}
+{% set axe_line = "  const result = await new AxeBuilder({ page }).withTags(" ~ (tags | tojson) ~ ").analyze();" %}
+{% if axe_line | length <= 100 %}
+{{ axe_line }}
+{% else %}
+  const result = await new AxeBuilder({ page })
+    .withTags({{ tags | tojson }})
+    .analyze();
+{% endif %}
   expect(
     result.violations.filter((v) => BLOCKING.has(v.impact ?? "")),
     `${name}: serious or critical accessibility findings`,
