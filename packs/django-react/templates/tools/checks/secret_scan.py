@@ -7,7 +7,9 @@ Each [[instance]] in tools/checks/secret_scan.toml has:
     message  what was found; fix: what to do instead
 
 The files are the ones git would commit (tracked, or new and not ignored), so a git-ignored `.env`
-is never read; outside a git repo, every file but installed and generated folders and `.env*`. They
+is never read; outside a git repo, every file but installed and generated folders and `.env*`.
+gitleaks' default rules skip some of them by path (lockfiles, pictures, fonts, PDFs, vendored
+libraries such as jquery*.js, anything under a `venv/lib` folder); a secret there is not found. They
 are copied to a temporary folder and gitleaks scans that, with the secrets redacted from its report,
 so nothing it finds is ever printed. `gitleaks:allow` comments, a .gitleaksignore and a .gitleaks.toml
 in the repo change nothing: a false positive gets an exception in .rekha/exceptions.toml whose target

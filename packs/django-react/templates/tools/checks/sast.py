@@ -10,7 +10,9 @@ Each [[instance]] in tools/checks/sast.toml has:
                     semgrep_files, the backend's and the frontend's code
     message         what was found; fix: what to do instead
 
-`# noqa` and `# nosemgrep` comments don't hide a finding. A false positive gets an exception in
+`# noqa` and `# nosemgrep` comments don't hide a finding, and neither does a file's place or name:
+migrations and generated files are read too (hand-written code runs from a migration as well), only
+the planted tests are left out. A false positive gets an exception in
 .rekha/exceptions.toml whose target is `<path>:<code>` (a ruff code such as S602, or the Semgrep
 rule's id). Semgrep runs from its own environment (.rekha/venvs/semgrep, which `make setup` makes
 from tools/checks/scanners/semgrep/), so none of its packages is in the app's.
@@ -65,8 +67,13 @@ def _chunks(items: list[str]) -> Iterable[list[str]]:
 
 
 def _code_files(globs: list[str], files: list[str] | None, root: Path) -> list[str]:
-    universe = checklib.checked(checklib.all_files(root) if files is None else files)
-    return [f for f in universe if checklib.matches(f, globs) and (root / f).is_file()]
+    """The code to read. Unlike the other checks, migrations and generated files are read too: only
+    the planted tests (which name flaws on purpose) are left out."""
+    universe = checklib.all_files(root) if files is None else files
+    planted = (f"{checklib.PLANTED_DIR}/**",)
+    return [
+        f for f in universe if checklib.matches(f, globs) and not checklib.matches(f, planted) and (root / f).is_file()
+    ]
 
 
 def ruff(files: list[str], select: list[str], ignore: list[str], root: Path) -> list[dict[str, Any]]:

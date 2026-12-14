@@ -14,8 +14,10 @@ Wherever they are in the repo:
   ignore, which is in step with its package.json files (`pnpm install --frozen-lockfile
   --lockfile-only --offline`), and which gives an integrity hash for every tarball. Install scripts
   run only for the packages its `allowBuilds` map names: no `dangerouslyAllowAllBuilds`, no
-  `strictDepBuilds: false`, and none of the settings pnpm 12 no longer reads (`onlyBuiltDependencies`
-  and the like), which would look like an allow list and not be one.
+  `strictDepBuilds: false` (however the value is spelled: pnpm reads `on` and `"true"` as true), and
+  none of the settings pnpm 12 no longer reads (`onlyBuiltDependencies` and the like), which would
+  look like an allow list and not be one. Its settings are all in that file: no `include`, config
+  packages or pnpmfile (.pnpmfile.cjs, whose hooks can set anything and choose what is installed).
 - Every package.json belongs to a pnpm workspace, so nothing installs outside a lockfile.
 Written by Rekha; standard library only, plus uv and pnpm.
 """
@@ -33,7 +35,16 @@ import deplib
 from report import Violation
 
 CAPABILITY = "dep-lock"
-DEPENDENCY_FILES = ("pyproject.toml", "uv.toml", "uv.lock", "pnpm-workspace.yaml", "pnpm-lock.yaml", "package.json")
+DEPENDENCY_FILES = (
+    "pyproject.toml",
+    "uv.toml",
+    "uv.lock",
+    "pnpm-workspace.yaml",
+    "pnpm-lock.yaml",
+    "package.json",
+    *deplib.PNPMFILES,
+    ".gitignore",  # it may start ignoring a lockfile
+)
 IGNORED_BY_PNPM_12 = ("onlyBuiltDependencies", "onlyBuiltDependenciesFile", "neverBuiltDependencies")
 TIMEOUT_S = 300
 
@@ -166,20 +177,25 @@ class _Found:
                 "pnpm has no allow list of packages whose install scripts may run (allowBuilds)",
                 "set `allowBuilds: {}` (or `name: true` for each package an owner approved)",
             )
-        if settings.get("dangerouslyAllowAllBuilds") is True:
+        if (
+            "dangerouslyAllowAllBuilds" in settings
+            and deplib.switch(settings["dangerouslyAllowAllBuilds"]) is not False
+        ):
             self.add(
                 rel,
                 lines["dangerouslyAllowAllBuilds"],
                 "dangerouslyAllowAllBuilds runs every package's install scripts",
                 "remove it; name each package that needs its scripts in allowBuilds (an ask-first item)",
             )
-        if settings.get("strictDepBuilds") is False:
+        if "strictDepBuilds" in settings and deplib.switch(settings["strictDepBuilds"]) is not True:
             self.add(
                 rel,
                 lines["strictDepBuilds"],
                 "strictDepBuilds: false installs packages whose scripts were refused",
-                "remove `strictDepBuilds: false`",
+                "remove `strictDepBuilds`",
             )
+        for path, line, what, fix in deplib.pnpm_settings_elsewhere(rel, settings, lines, self.every, "the allow list"):
+            self.add(path, line, what, fix)
         for key in IGNORED_BY_PNPM_12:
             if key in settings:
                 self.add(

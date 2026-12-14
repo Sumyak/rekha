@@ -109,6 +109,13 @@ def read_report(text: str, report: str, root: Path) -> list[Finding]:
         raise checklib.DataError(f"{report} isn't OSV-Scanner's JSON ({e}). Fix: run the audit again.") from None
     if not isinstance(data, dict) or not isinstance(data.get("results", []), list):
         raise checklib.DataError(f"{report} isn't OSV-Scanner's JSON report. Fix: run the audit again.")
+    try:
+        return _findings(data, report, root)
+    except (AttributeError, TypeError, KeyError):
+        raise checklib.DataError(f"{report} isn't OSV-Scanner's JSON report. Fix: run the audit again.") from None
+
+
+def _findings(data: dict[str, Any], report: str, root: Path) -> list[Finding]:
     found = []
     for result in data.get("results") or []:
         lockfile = _relative(str((result.get("source") or {}).get("path", "?")), root)

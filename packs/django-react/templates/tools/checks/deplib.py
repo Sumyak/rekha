@@ -4,7 +4,9 @@ and lockfiles, durations, and whether git would commit a file.
 pnpm-workspace.yaml is read with a small reader for the YAML pnpm's settings use: `key: value`,
 flow lists and maps (`[a, b]`, `{a: true}`), block lists (`- a`) and block maps (`name: true`),
 quoted text and comments. Anything else (anchors, aliases, tags, multi-line text, several
-documents) stops the check with a message, so a setting it can't read is never taken as absent.
+documents, backslash escapes in quoted text) stops the check with a message, so a setting it can't read is
+never taken as absent. pnpm reads `yes`, `on`, `"true"` and the like as true (and `no`, `off`,
+`"false"` as false), so a switch is judged with `switch()`, never by comparing with True or False.
 Written by Rekha; standard library only.
 """
 
@@ -149,7 +151,7 @@ def _scalar(text: str, line: int) -> Any:
         end = text.find(quote, 1)
         if end == -1 or text[end + 1 :].strip():
             raise YamlError(line, "a quoted value isn't closed")
-        return text[1:end]
+        return _plain(text[1:end], line)
     low = text.lower()
     if low in ("true", "false"):
         return low == "true"
@@ -160,6 +162,14 @@ def _scalar(text: str, line: int) -> Any:
     if re.fullmatch(r"[-+]?\d+\.\d*", text):
         return float(text)
     return text
+
+
+def _plain(quoted: str, line: int) -> str:
+    """The text inside quotes, which must be what it looks like: YAML reads `\\u0065` as `e`, so an
+    escape could spell a setting's name in a way this reader wouldn't know."""
+    if "\\" in quoted:
+        raise YamlError(line, "an escape (`\\`) in quoted text isn't read here")
+    return quoted
 
 
 def _split_flow(text: str, line: int) -> list[str]:
@@ -188,7 +198,10 @@ def _key(text: str, line: int) -> tuple[str, str]:
         end = text.find(text[0], 1)
         if end == -1 or not text[end + 1 :].lstrip().startswith(":"):
             raise YamlError(line, "a quoted key isn't followed by `:`")
-        return text[1:end], text[end + 1 :].lstrip()[1:]
+        return _plain(text[1:end], line), text[end + 1 :].lstrip()[1:]
+    if text[:1] in "&*!?|>%@`{[":
+        # YAML reads `&a name:` and `!!str name:` as the key `name`; a whole file may be one `{...}` map.
+        raise YamlError(line, "a key that starts with a YAML mark (an anchor, alias, tag or flow map) isn't read here")
     m = re.match(r"([^:#]+?):(?:\s|$)(.*)", text)
     if m is None:
         raise YamlError(line, "a line here isn't `key: value`")
@@ -229,6 +242,7 @@ def read_pnpm_workspace(text: str) -> tuple[dict[str, Any], dict[str, int]]:
     settings: dict[str, Any] = {}
     lines: dict[str, int] = {}
     current: str | None = None
+    text = text.removeprefix("\ufeff")  # a byte-order mark: YAML skips it, so the first key is read as it is
     for n, raw in enumerate(text.splitlines(), 1):
         if raw.strip() in ("---", "...") and n == 1:
             continue
@@ -276,12 +290,97 @@ def read_pnpm_workspace(text: str) -> tuple[dict[str, Any], dict[str, int]]:
 
 def pnpm_workspace(rel: str, root: Path) -> tuple[dict[str, Any], dict[str, int]]:
     try:
-        return read_pnpm_workspace((root / rel).read_text(encoding="utf-8"))
+        text = (root / rel).read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise checklib.DataError(
+            f"{rel} isn't UTF-8 text, so its install settings can't be checked. Fix: save it as UTF-8."
+        ) from None
+    try:
+        return read_pnpm_workspace(text)
     except YamlError as e:
         raise checklib.DataError(
             f"{rel}:{e.line} can't be read by Rekha's checks ({e}), so its install settings can't be checked. "
             "Fix: write pnpm's settings as plain `key: value` lines, lists and maps."
         ) from None
+
+
+_TRUE, _FALSE = ("true", "yes", "on", "y"), ("false", "no", "off", "n")
+
+
+def switch(value: Any) -> bool | None:
+    """An on/off setting as pnpm reads it: true, false, or None for a value that is neither. pnpm
+    takes `yes`, `on` and `"true"` for true and `no`, `off` and `"false"` for false, whatever the case."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.strip().lower() in _TRUE + _FALSE:
+        return value.strip().lower() in _TRUE
+    return None
+
+
+# Where pnpm's settings can come from other than pnpm-workspace.yaml itself: nothing checks them there.
+# `{}` is what the rule relies on (the cooldown, the allow list).
+PNPM_ELSEWHERE = {
+    "include": "`include` hands pnpm's settings to another file or package, where {} isn't checked",
+    "configDependencies": (
+        "`configDependencies` installs packages whose hooks can change pnpm's settings, so {} isn't checked"
+    ),
+    "pnpmfile": (
+        "`pnpmfile` names a script whose hooks can change pnpm's settings and what it installs, so {} isn't checked"
+    ),
+    "globalPnpmfile": (
+        "`globalPnpmfile` names a script whose hooks can change pnpm's settings and what it installs, "
+        "so {} isn't checked"
+    ),
+}
+PNPMFILES = (".pnpmfile.cjs", ".pnpmfile.mjs")  # pnpm runs one beside pnpm-workspace.yaml without being told
+
+
+def pnpm_settings_elsewhere(
+    rel: str, settings: dict[str, Any], lines: dict[str, int], every: list[str], thing: str
+) -> list[tuple[str, int | None, str, str]]:
+    """(path, line, what, fix) for each way this workspace's settings can be set or changed outside
+    its pnpm-workspace.yaml: an `include`, config packages, or a pnpmfile (its `updateConfig` hook
+    may set any setting, and its other hooks choose what is installed). `thing` is what the rule
+    relies on those settings for."""
+    found: list[tuple[str, int | None, str, str]] = []
+    for key, what in PNPM_ELSEWHERE.items():
+        if key in settings:
+            fix = f"remove `{key}` and write pnpm's settings in {rel} itself"
+            found.append((rel, lines.get(key), what.format(thing), fix))
+    for name in PNPMFILES:
+        path = sibling(rel, name)
+        if path in every:
+            what = f"{name} is a script pnpm runs: its hooks can change pnpm's settings and what it installs"
+            found.append(
+                (path, None, f"{what}, so {thing} isn't checked", f"remove {path}; pnpm's settings go in {rel}")
+            )
+    return found
+
+
+_REMOTE = re.compile(r"(?:https?|git(?:\+[a-z]+)?|ssh|github|gitlab|bitbucket):", re.I)
+
+
+def pnpm_locked_elsewhere(text: str) -> list[tuple[int, str]]:
+    """(line, package name) for each package a pnpm-lock.yaml takes from a git repository or a URL
+    instead of the registry: its key is `name@<a URL>`, or its resolution says git."""
+    found = []
+    section, key_line, name, spec = "", 0, "", ""
+    for n, raw in enumerate(text.splitlines(), 1):
+        if raw and not raw[0].isspace():
+            section = raw.split(":", 1)[0].strip()
+            continue
+        if section != "packages":
+            continue
+        entry = re.match(r"  (['\"]?)((?:@[^@/\s]+/)?[^@\s'\"]+)@(.+?)\1:\s*$", raw)
+        if entry:
+            key_line, name, spec = n, entry.group(2), entry.group(3)
+            if _REMOTE.match(spec):
+                found.append((key_line, name))
+            continue
+        git = re.match(r"\s+resolution: \{.*\b(?:gitHosted: true|type: git)\b", raw)
+        if git and name and (key_line, name) not in found:
+            found.append((key_line, name))
+    return found
 
 
 def package_name(entry: str) -> str:

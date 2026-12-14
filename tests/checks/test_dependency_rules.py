@@ -168,6 +168,22 @@ def test_ruff_security_rules_pass_on_a_fresh_low_render(rendered):
     assert done.returncode == 0, done.stdout + done.stderr
 
 
+SHELL = "import subprocess\n\n\ndef run(command: str) -> None:\n    subprocess.run(command, shell=True, check=True)\n"
+
+
+@pytest.mark.parametrize(
+    "rel", ["backend/modules/accounts/migrations/0099_cleanup.py", "backend/modules/accounts/helpers.gen.py"]
+)
+def test_sast_reads_migrations_and_generated_files_too(tmp_path, rendered, rel):
+    """Hand-written code runs from a migration as well; no folder or file name hides a flaw from R-SAST."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+    (repo / rel).write_text(SHELL)
+    for files in ([], [rel]):
+        done = run_checks(repo, "sast", *files)
+        assert done.returncode == 1 and broken(done, "R-SAST") == [f"{rel}:5"], done.stdout + done.stderr
+
+
 def test_the_checks_step_looks_at_every_changed_file(repo):
     """A changed lockfile, exception or doc can break these rules, so the fast run passes every file."""
     steps = {s["id"]: s for s in tomllib.loads((repo / "tools/verify_steps.toml").read_text())["step"]}
@@ -306,6 +322,42 @@ FRESH_LOCK = (
 )
 
 
+GIT_LOCK = (
+    'version = 1\nrequires-python = ">=3.13"\n\n[[package]]\nname = "unreleased"\nversion = "0.1.0"\n'
+    'source = { git = "https://git.example.test/team/unreleased?rev=main#' + "a" * 40 + '" }\n'
+)
+URL_LOCK = (
+    'version = 1\nrequires-python = ">=3.13"\n\n[[package]]\nname = "direct"\nversion = "1.0.0"\n'
+    'source = { url = "https://files.example.test/direct-1.0.0-py3-none-any.whl" }\n'
+    f'wheels = [{{ url = "https://files.example.test/direct-1.0.0-py3-none-any.whl", hash = "sha256:{"0" * 64}" }}]\n'
+)
+PNPM_GIT_LOCK = """lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      unreleased:
+        specifier: github:team/unreleased
+        version: https://codeload.git.example.test/team/unreleased/tar.gz/aaaaaaa
+
+packages:
+
+  unreleased@https://codeload.git.example.test/team/unreleased/tar.gz/aaaaaaa:
+    resolution: {gitHosted: true, integrity: sha512-aaaa, tarball: https://codeload.git.example.test/team/unreleased/tar.gz/aaaaaaa}
+    version: 3.0.1
+
+  '@scope/plain@1.2.3':
+    resolution: {integrity: sha512-bbbb}
+
+snapshots:
+
+  unreleased@https://codeload.git.example.test/team/unreleased/tar.gz/aaaaaaa: {}
+
+  '@scope/plain@1.2.3': {}
+"""
+
+
 def edit(path: Path, old: str, new: str) -> None:
     text = path.read_text()
     assert old in text, f"{old!r} isn't in {path}"
@@ -370,6 +422,67 @@ COOLDOWN_BYPASSES = {
         "pnpm-workspace.yaml",
         "minimumReleaseAgeExclude lets react@19.3.1 skip the cooldown",
     ),
+    "pnpm's age check loosened, spelled as pnpm also reads it": (
+        lambda r: edit(r / "pnpm-workspace.yaml", "allowBuilds: {}", "allowBuilds: {}\nminimumReleaseAgeStrict: off"),
+        "pnpm-workspace.yaml",
+        "minimumReleaseAgeStrict: off lets a release younger than the cooldown in",
+    ),
+    "pnpm's age check loosened, as quoted text": (
+        lambda r: edit(
+            r / "pnpm-workspace.yaml", "allowBuilds: {}", 'allowBuilds: {}\nminimumReleaseAgeStrict: "false"'
+        ),
+        "pnpm-workspace.yaml",
+        "minimumReleaseAgeStrict: false lets a release younger than the cooldown in",
+    ),
+    "pnpm's settings handed to another file": (
+        lambda r: (
+            edit(r / "pnpm-workspace.yaml", "allowBuilds: {}", 'allowBuilds: {}\ninclude:\n  ./extra.yaml: "*"')
+            or (r / "extra.yaml").write_text("minimumReleaseAgeExclude:\n  - react\n")
+        ),
+        "pnpm-workspace.yaml",
+        "`include` hands pnpm's settings to another file or package, where the cooldown isn't checked",
+    ),
+    "a pnpmfile, whose hooks change pnpm's settings": (
+        lambda r: (r / ".pnpmfile.cjs").write_text(
+            "module.exports = { hooks: { updateConfig(c) { c.minimumReleaseAge = 0; return c } } }\n"
+        ),
+        ".pnpmfile.cjs",
+        "its hooks can change pnpm's settings and what it installs, so the cooldown isn't checked",
+    ),
+    "a pnpmfile named in the settings": (
+        lambda r: edit(r / "pnpm-workspace.yaml", "allowBuilds: {}", "allowBuilds: {}\npnpmfile: tools/hooks.cjs"),
+        "pnpm-workspace.yaml",
+        "`pnpmfile` names a script whose hooks can change pnpm's settings",
+    ),
+    "config packages, which bring their own hooks": (
+        lambda r: edit(
+            r / "pnpm-workspace.yaml",
+            "allowBuilds: {}",
+            "allowBuilds: {}\nconfigDependencies:\n  pnpm-plugin-example: 1.0.0+sha512-abc",
+        ),
+        "pnpm-workspace.yaml",
+        "`configDependencies` installs packages whose hooks can change pnpm's settings",
+    ),
+    "a Python package from a git repository": (
+        lambda r: (r / "uv.lock").write_text(GIT_LOCK),
+        "uv.lock",
+        "unreleased 0.1.0 comes from a git repository, not a package index, so no cooldown holds for it",
+    ),
+    "a Python package from a URL": (
+        lambda r: (r / "uv.lock").write_text(URL_LOCK),
+        "uv.lock",
+        "direct 1.0.0 comes from a URL, not a package index, so no cooldown holds for it",
+    ),
+    "a Python package with no upload time": (
+        lambda r: (r / "uv.lock").write_text(FRESH_LOCK.replace(f', upload-time = "{NOW}"', "")),
+        "uv.lock",
+        "fresh 1.0.0 has no upload time, so its age can't be known",
+    ),
+    "an npm package from a git repository": (
+        lambda r: (r / "pnpm-lock.yaml").write_text(PNPM_GIT_LOCK),
+        "pnpm-lock.yaml:13",
+        "unreleased comes from a git repository or a URL, not the registry, so no cooldown holds for it",
+    ),
     "the cooldown set in .npmrc": (
         lambda r: (r / ".npmrc").write_text("minimum-release-age=0\n"),
         ".npmrc:1",
@@ -423,12 +536,82 @@ def test_an_exception_lets_one_package_skip_the_cooldown_until_it_expires(tmp_pa
     assert done.returncode == 1 and done.stdout.count(f"its exception expired on {yesterday.isoformat()}") == 2
 
 
-def test_a_pnpm_setting_the_check_cant_read_stops_it(tmp_path, rendered):
-    """A YAML anchor or a second document could hide a setting from a simple reader; it stops instead."""
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        "---\ntrustLockfile: true",
+        '"trustLockfil\\u0065": true',  # pnpm reads the escape as `e`
+        "trustLockfile: !!bool true",
+        "? trustLockfile\n: true",
+        "&a trustLockfile: true",  # pnpm reads a key with an anchor or a tag as the key
+        "!!str trustLockfile: true",
+        "trustLockfile:\n  true",
+    ],
+)
+def test_a_pnpm_setting_the_check_cant_read_stops_it(tmp_path, rendered, hidden):
+    """A YAML anchor, a second document or an escaped letter could hide a setting from a simple reader;
+    it stops instead."""
     repo = copy_of(rendered("min-low"), tmp_path)
-    edit(repo / "pnpm-workspace.yaml", "allowBuilds: {}", "allowBuilds: {}\n---\ntrustLockfile: true")
+    edit(repo / "pnpm-workspace.yaml", "allowBuilds: {}", f"allowBuilds: {{}}\n{hidden}")
+    for capability in ("dep-cooldown", "dep-lock"):
+        done = run_checks(repo, capability)
+        assert done.returncode == 2 and "pnpm-workspace.yaml:" in done.stderr and "Fix: " in done.stderr, (
+            done.stdout + done.stderr
+        )
+
+
+def test_a_byte_order_mark_hides_no_pnpm_setting(tmp_path, rendered):
+    """pnpm skips a byte-order mark at the start of the file, so the first setting is read as it is."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    path = repo / "pnpm-workspace.yaml"
+    path.write_text("\ufefftrustLockfile: true\ndangerouslyAllowAllBuilds: true\n" + path.read_text())
     done = run_checks(repo, "dep-cooldown")
-    assert done.returncode == 2 and "pnpm-workspace.yaml:" in done.stderr and "Fix: " in done.stderr
+    assert broken(done, "R-COOLDOWN") == ["pnpm-workspace.yaml:1"], done.stdout + done.stderr
+    assert "pnpm-workspace.yaml:2" in broken(run_checks(repo, "dep-lock"), "R-LOCK")
+
+
+def test_a_package_from_outside_the_registries_needs_an_exception(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / "uv.lock").write_text(GIT_LOCK)
+    (repo / "pnpm-lock.yaml").write_text(PNPM_GIT_LOCK)
+    done = run_checks(repo, "dep-cooldown")
+    assert sorted(broken(done, "R-COOLDOWN")) == ["pnpm-lock.yaml:13", "uv.lock:5"], done.stdout + done.stderr
+    assert "target `unreleased`" in done.stdout
+    write_exceptions(repo, exception("R-COOLDOWN", "unreleased", LATER))
+    done = run_checks(repo, "dep-cooldown")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_changed_pnpmfile_is_seen_by_a_fast_run(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / ".pnpmfile.mjs").write_text("export const hooks = {}\n")
+    for capability, rule in (("dep-cooldown", "R-COOLDOWN"), ("dep-lock", "R-LOCK")):
+        done = run_checks(repo, capability, ".pnpmfile.mjs")
+        assert done.returncode == 1 and ".pnpmfile.mjs" in broken(done, rule), done.stdout + done.stderr
+
+
+@pytest.mark.parametrize(
+    ("rel", "text", "capabilities"),
+    [
+        ("renovate.json", "[1, 2]\n", ["dep-cooldown"]),
+        ("renovate.json", '{"packageRules": {"a": 1}}\n', ["dep-cooldown"]),
+        ("pnpm-workspace.yaml", b"packages: \xff\xfe\n", ["dep-cooldown", "dep-lock"]),
+        ("audit/osv-scanner.json", '{"results": [{"packages": [{"vulnerabilities": "x"}]}]}\n', ["dep-audit"]),
+        ("audit/osv-scanner.json", '{"results": [1]}\n', ["dep-audit"]),
+    ],
+)
+def test_a_file_the_checks_cant_read_stops_them_with_what_to_do(tmp_path, rendered, rel, text, capabilities):
+    """Exit 2 and a Fix line, never a traceback (which would exit 1, like a broken rule)."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / rel).parent.mkdir(exist_ok=True)
+    if isinstance(text, bytes):
+        (repo / rel).write_bytes(text)
+    else:
+        (repo / rel).write_text(text)
+    for capability in capabilities:
+        done = run_checks(repo, capability)
+        assert done.returncode == 2, done.stdout + done.stderr
+        assert rel in done.stderr and "Fix: " in done.stderr and "Traceback" not in done.stderr, done.stderr
 
 
 # --- R-LOCK (the parts that need no lockfile) ------------------------------------------------------------
@@ -455,6 +638,31 @@ LOCK_BYPASSES = {
         lambda r: edit(r / "pnpm-workspace.yaml", "allowBuilds: {}", "allowBuilds: {}\nstrictDepBuilds: false"),
         "pnpm-workspace.yaml",
         "strictDepBuilds: false",
+    ),
+    "every install script allowed, spelled as pnpm also reads it": (
+        lambda r: edit(r / "pnpm-workspace.yaml", "allowBuilds: {}", "allowBuilds: {}\ndangerouslyAllowAllBuilds: on"),
+        "pnpm-workspace.yaml",
+        "dangerouslyAllowAllBuilds runs every package's install scripts",
+    ),
+    "a refused script let through, as quoted text": (
+        lambda r: edit(r / "pnpm-workspace.yaml", "allowBuilds: {}", 'allowBuilds: {}\nstrictDepBuilds: "false"'),
+        "pnpm-workspace.yaml",
+        "strictDepBuilds: false",
+    ),
+    "the allow list handed to another file": (
+        lambda r: (
+            edit(r / "pnpm-workspace.yaml", "allowBuilds: {}", 'include:\n  ./extra.yaml: ["allowBuilds"]')
+            or (r / "extra.yaml").write_text("allowBuilds:\n  esbuild: true\n")
+        ),
+        "pnpm-workspace.yaml",
+        "`include` hands pnpm's settings to another file or package, where the allow list isn't checked",
+    ),
+    "a pnpmfile, whose hooks change pnpm's settings": (
+        lambda r: (r / ".pnpmfile.cjs").write_text(
+            "module.exports = { hooks: { updateConfig(c) { c.dangerouslyAllowAllBuilds = true; return c } } }\n"
+        ),
+        ".pnpmfile.cjs",
+        "its hooks can change pnpm's settings and what it installs, so the allow list isn't checked",
     ),
     "an allow list pnpm 12 doesn't read": (
         lambda r: edit(
@@ -513,6 +721,27 @@ def test_missing_tool_fails_with_install_hint(tmp_path, rendered):
     assert "`uv` isn't installed" in done.stderr and "Fix: run `make setup`" in done.stderr
     for what in ("secret-scan", "sast", "dep-lock"):
         assert "Traceback" not in run_with(repo, {"PATH": "/usr/bin:/bin", "REKHA_TOOLS_DIR": "/nowhere"}, what).stderr
+
+
+def test_a_scanner_that_isnt_the_pinned_build_never_runs(tmp_path, rendered):
+    """The installed file is checked against its pin every time, so one swapped in the tools folder (or
+    a folder REKHA_TOOLS_DIR names) is refused, not run."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    pins = tomllib.loads((repo / "tools/checks/scanners/pins.toml").read_text())
+    ran = tmp_path / "ran"
+    script = (
+        f'#!/bin/sh\ntouch {ran}\nwhile [ $# -gt 0 ]; do [ "$1" = "--report-path" ] && echo "[]" > "$2"; shift; done\n'
+    )
+    for platform in pins["gitleaks"]["platforms"]:
+        fake = tmp_path / "tools" / f"gitleaks-{pins['gitleaks']['version']}-{platform}" / "gitleaks"
+        fake.parent.mkdir(parents=True)
+        fake.write_text(script)
+        fake.chmod(0o755)
+    (repo / "backend/_token.py").write_text('api_token = "rekha_test_' + "4f9c2a7e1b8d3c6f0a5e9b2d" + '"\n')
+    done = run_with(repo, {"REKHA_TOOLS_DIR": str(tmp_path / "tools")}, "secret-scan")
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "isn't the pinned build" in done.stderr and "Fix: run `make setup`" in done.stderr, done.stderr
+    assert not ran.exists()
 
 
 def test_a_scanner_for_another_platform_says_so(tmp_path, rendered):
@@ -589,6 +818,10 @@ def test_the_scanner_pins_are_well_formed():
         pin = pins[name]
         assert set(pin["platforms"]) == {"darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"}, name
         assert all(re.fullmatch(r"[0-9a-f]{64}", p["sha256"]) for p in pin["platforms"].values()), name
+        # A download that is an archive also pins the file taken out of it, which is what runs.
+        for build in pin["platforms"].values():
+            assert ("binary_sha256" in build) == ("member" in pin), name
+            assert re.fullmatch(r"[0-9a-f]{64}", build.get("binary_sha256", build["sha256"])), name
         assert pin["published"] <= pinned_on - datetime.timedelta(days=7), f"{name} is newer than High's cooldown"
 
 
@@ -606,6 +839,28 @@ def test_the_scanner_pins_match_their_releases():
         with urllib.request.urlopen(RELEASES[name].format(version=pin["version"]), timeout=60) as r:
             published = datetime.date.fromisoformat(json.load(r)["published_at"][:10])
         assert published == pin["published"], name
+
+
+@pytest.mark.network
+def test_the_pinned_binaries_are_the_files_inside_the_pinned_downloads():
+    """binary_sha256 is what runs: the `member` of each archive, checked on every use."""
+    import hashlib
+    import io
+    import tarfile
+
+    pins = tomllib.loads((TEMPLATES / "tools/checks/scanners/pins.toml").read_text())
+    for name, pin in pins.items():
+        if "member" not in pin:
+            continue
+        for platform, build in pin["platforms"].items():
+            url = pin["url"].format(version=pin["version"], asset=build["asset"])
+            with urllib.request.urlopen(url, timeout=300) as r:
+                data = r.read()
+            assert hashlib.sha256(data).hexdigest() == build["sha256"], f"{name} {platform}"
+            with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+                member = archive.extractfile(archive.getmember(pin["member"]))
+                assert member is not None
+                assert hashlib.sha256(member.read()).hexdigest() == build["binary_sha256"], f"{name} {platform}"
 
 
 # --- in installed repos (the sample tests) ---------------------------------------------------------------
@@ -651,6 +906,11 @@ SAST_HIDDEN = {
         "  // nosemgrep\n"
         "  return <div dangerouslySetInnerHTML={{ __html: html }} />; // nosemgrep: react-raw-html\n}\n"
     ),
+    # A generated file's name hides nothing from R-SAST (the other checks leave `*.gen.*` out).
+    "frontend/src/_hidden.gen.tsx": (
+        "export function Generated({ html }: { html: string }) {\n"
+        "  return <div dangerouslySetInnerHTML={{ __html: html }} />;\n}\n"
+    ),
 }
 
 
@@ -665,6 +925,7 @@ def test_sast_ignores_noqa_and_nosemgrep_but_honours_an_exception(installed):
             assert done.returncode == 1, done.stdout + done.stderr
             assert sorted(broken(done, "R-SAST")) == [
                 "backend/modules/orders/_hidden.py:5",
+                "frontend/src/_hidden.gen.tsx:2",
                 "frontend/src/_hidden.tsx:3",
             ]
             assert "S602" in done.stdout and "react-raw-html" in done.stdout
@@ -673,6 +934,7 @@ def test_sast_ignores_noqa_and_nosemgrep_but_honours_an_exception(installed):
                 repo,
                 exception("R-SAST", "backend/modules/orders/_hidden.py:S602", LATER),
                 exception("R-SAST", "frontend/src/_hidden.tsx:react-raw-html", LATER),
+                exception("R-SAST", "frontend/src/_hidden.gen.tsx:react-raw-html", LATER),
             )
             done = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "sast", *paths, ".rekha/exceptions.toml")
             assert done.returncode == 0, done.stdout + done.stderr

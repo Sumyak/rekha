@@ -147,7 +147,7 @@ check = "ScopedModel's managers refuse queries outside scoped(organisation) and 
 template = "checks/secret_scan.toml.j2"
 planted = "planted/rule.py.j2"
 planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_scan.py"
-check = "tools/checks/run.py secret-scan: gitleaks (pinned, sha256-checked, installed by make setup) with its default rules over every file git would commit, its findings redacted; gitleaks:allow comments and .gitleaksignore files change nothing"
+check = "tools/checks/run.py secret-scan: gitleaks (pinned, installed by make setup, its sha256 checked at every run) with its default rules over every file git would commit, its findings redacted; gitleaks:allow comments and .gitleaksignore files change nothing"
 
 [capabilities.deny-read]
 
@@ -192,12 +192,12 @@ check = "tools/checks/run.py nav-map: nav.ts is read as plain data and compared 
 [capabilities.dep-cooldown]
 template = "checks/dep_cooldown.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py dep-cooldown: uv's exclude-newer, pnpm's minimumReleaseAge and Renovate's minimumReleaseAge equal the level's cooldown, nothing switches pnpm's lockfile age check off, uv.lock holds no file uploaded inside the cooldown, and every per-package exemption has an exception; pnpm refuses a too-new pnpm-lock.yaml entry at each locked install"
+check = "tools/checks/run.py dep-cooldown: uv's exclude-newer, pnpm's minimumReleaseAge and Renovate's minimumReleaseAge equal the level's cooldown, nothing switches pnpm's lockfile age check off, uv.lock holds no file uploaded inside the cooldown, every per-package exemption has an exception, and so has every package locked from a git repository or a URL; pnpm's settings are all in pnpm-workspace.yaml (no include, config packages or pnpmfile); pnpm refuses a too-new pnpm-lock.yaml entry at each locked install"
 
 [capabilities.dep-lock]
 template = "checks/dep_lock.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py dep-lock: every Python project and pnpm workspace has its lockfile, not git-ignored, in step with it (`uv lock --check --offline`, `pnpm install --frozen-lockfile --lockfile-only --offline`) and hashing every file; install scripts run only for allowBuilds' packages, and at High uv never builds from source"
+check = "tools/checks/run.py dep-lock: every Python project and pnpm workspace has its lockfile, not git-ignored, in step with it (`uv lock --check --offline`, `pnpm install --frozen-lockfile --lockfile-only --offline`) and hashing every file; install scripts run only for allowBuilds' packages (no include, config packages or pnpmfile sets them elsewhere), and at High uv never builds from source"
 
 [capabilities.dep-audit]
 template = "checks/dep_audit.toml.j2"
@@ -207,7 +207,7 @@ check = "tools/checks/dep_audit.py (network; the workflows, at the level's pace)
 [capabilities.sast]
 template = "checks/sast.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py sast: ruff's security rules (S) over the backend, `# noqa` ignored; from Medium, Semgrep (pinned, its own environment) with tools/checks/scanners/semgrep.yml over the backend and the frontend, `# nosemgrep` ignored"
+check = "tools/checks/run.py sast: ruff's security rules (S) over the backend, migrations and generated files too, `# noqa` ignored; from Medium, Semgrep (pinned, its own environment) with tools/checks/scanners/semgrep.yml over the backend and the frontend, `# nosemgrep` ignored"
 
 [capabilities.role-split]
 

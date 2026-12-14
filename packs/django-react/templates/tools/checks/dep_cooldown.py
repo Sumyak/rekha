@@ -10,11 +10,16 @@ Wherever they are in the repo:
 - pyproject.toml ([tool.uv]) and uv.toml set `exclude-newer` to `days` (a relative span, such as
   "7 days"; a fixed date never moves, so it is no cooldown); `exclude-newer-package` lists only
   packages with an exception.
-- uv.lock holds no file uploaded less than `days` ago (uv records each one's upload time).
+- uv.lock holds no file uploaded less than `days` ago (uv records each one's upload time), and no
+  package whose age can't be known: one from a git repository or a URL, or with no upload time.
 - pnpm-workspace.yaml sets `minimumReleaseAge` to `days` in minutes, lists in
   `minimumReleaseAgeExclude` only packages with an exception, and doesn't switch pnpm's own lockfile
-  check off (`trustLockfile`, `minimumReleaseAgeStrict: false`, `minimumReleaseAgeIgnoreMissingTime`).
+  check off (`trustLockfile`, `minimumReleaseAgeStrict: false`, `minimumReleaseAgeIgnoreMissingTime`,
+  however the value is spelled: pnpm reads `off` and `"false"` as false). Its settings are all in
+  that file: no `include`, config packages or pnpmfile (.pnpmfile.cjs, whose hooks can set anything).
   pnpm itself refuses a pnpm-lock.yaml entry younger than the cooldown at each locked install.
+- pnpm-lock.yaml holds no package from a git repository or a URL (the registry's cooldown can't hold
+  for it).
 - .npmrc sets none of these (pnpm reads them from pnpm-workspace.yaml).
 - renovate.json waits `days` (`minimumReleaseAge`, with `internalChecksFilter: "strict"`), and no
   package rule waits less, except for packages with an exception.
@@ -37,11 +42,10 @@ import exceptions
 from report import Violation
 
 CAPABILITY = "dep-cooldown"
-NAMES = ("pyproject.toml", "uv.toml", "uv.lock", "pnpm-workspace.yaml", ".npmrc", "renovate.json")
-LOOSENERS = {  # pnpm settings that let a too-new release in, and the value that does
-    "trustLockfile": True,
-    "minimumReleaseAgeStrict": False,
-    "minimumReleaseAgeIgnoreMissingTime": True,
+LOOSENERS = {  # pnpm settings that let a too-new release in, and the only value that doesn't
+    "trustLockfile": False,
+    "minimumReleaseAgeStrict": True,
+    "minimumReleaseAgeIgnoreMissingTime": False,
 }
 NPMRC_KEYS = re.compile(r"^\s*(minimum-?release-?age[\w-]*|trust-?lockfile)\s*=", re.I | re.M)
 
@@ -70,9 +74,10 @@ def now() -> datetime.datetime:
 
 
 class _Found:
-    def __init__(self, instance: dict[str, Any], root: Path):
+    def __init__(self, instance: dict[str, Any], root: Path, every: list[str]):
         self.instance = instance
         self.root = root
+        self.every = every
         self.rule = instance["rule"]
         self.days = instance["days"]
         self.excused = exceptions.excused(self.rule, root)
@@ -90,9 +95,9 @@ class _Found:
         gone = self.expired.get(name) or self.expired.get(deplib.package_name(name))
         return False, f" (its exception expired on {gone.expires.isoformat()})" if gone else ""
 
-    def exception_fix(self, name: str) -> str:
+    def exception_fix(self, name: str, first: str = "remove it") -> str:
         return (
-            f"remove it, or record a per-package exception in {exceptions.PATH}: rule {self.rule}, target "
+            f"{first}, or record a per-package exception in {exceptions.PATH}: rule {self.rule}, target "
             f"`{deplib.package_name(name)}`, a reason, an expiry and a decision"
         )
 
@@ -134,19 +139,42 @@ class _Found:
         text = (self.root / rel).read_text(encoding="utf-8")
         data = deplib.read_toml(self.root / rel, rel)
         cutoff = now() - datetime.timedelta(days=self.days)
-        for package in data.get("package", []):
+        packages = data.get("package", [])
+        for package in packages if isinstance(packages, list) else []:
             if not isinstance(package, dict):
                 continue
             name, version = str(package.get("name", "?")), str(package.get("version", "?"))
+            source = package.get("source") if isinstance(package.get("source"), dict) else {}
+            wheels = package.get("wheels") if isinstance(package.get("wheels"), list) else []
             files = ([package["sdist"]] if isinstance(package.get("sdist"), dict) else []) + [
-                w for w in package.get("wheels", []) if isinstance(w, dict)
+                w for w in wheels if isinstance(w, dict)
             ]
+            line = deplib.line_of(text, rf'^name = "{re.escape(name)}"\nversion = "{re.escape(version)}"')
+            unknown = None  # why its age can't be known
+            if "git" in source or "url" in source:
+                unknown = f"comes from {'a git repository' if 'git' in source else 'a URL'}, not a package index, "
+                unknown += "so no cooldown holds for it"
+            elif "registry" in source and any(not f.get("upload-time") for f in files):
+                unknown = "has no upload time, so its age can't be known"
+            if unknown:
+                ok, more = self.package_ok(name)
+                if not ok:
+                    self.add(
+                        rel,
+                        line,
+                        f"{name} {version} {unknown}{more}",
+                        self.exception_fix(name, "depend on a release from the package index"),
+                    )
+                continue
             newest = max((str(f["upload-time"]) for f in files if f.get("upload-time")), default=None)
             if newest is None:
-                continue
+                continue  # the project itself, or a folder in the repo
             try:
                 when = datetime.datetime.fromisoformat(newest.replace("Z", "+00:00"))
             except ValueError:
+                self.add(
+                    rel, line, f"{name} {version} has an upload time that isn't a time ({newest!r})", "run `uv lock`"
+                )
                 continue
             if when.tzinfo is None:
                 when = when.replace(tzinfo=datetime.UTC)
@@ -155,7 +183,6 @@ class _Found:
             ok, more = self.package_ok(name)
             if ok:
                 continue
-            line = deplib.line_of(text, rf'^name = "{re.escape(name)}"\nversion = "{re.escape(version)}"')
             self.add(
                 rel,
                 line,
@@ -179,14 +206,18 @@ class _Found:
                 f"minimumReleaseAge is {value!r} minutes, not {minutes} ({deplib.days_text(self.days)})",
                 f"set `minimumReleaseAge: {minutes}`",
             )
-        for key, bad in LOOSENERS.items():
-            if key in settings and settings[key] == bad:
+        for key, safe in LOOSENERS.items():
+            if key in settings and deplib.switch(settings[key]) is not safe:
+                value = settings[key]
+                shown = str(value).lower() if isinstance(value, bool) else str(value)
                 self.add(
                     rel,
                     lines[key],
-                    f"{key}: {str(bad).lower()} lets a release younger than the cooldown in",
+                    f"{key}: {shown} lets a release younger than the cooldown in",
                     f"remove `{key}`",
                 )
+        for path, line, what, fix in deplib.pnpm_settings_elsewhere(rel, settings, lines, self.every, "the cooldown"):
+            self.add(path, line, what, fix)
         excluded = settings.get("minimumReleaseAgeExclude")
         if excluded is not None and not isinstance(excluded, list):
             self.add(rel, lines.get("minimumReleaseAgeExclude"), "minimumReleaseAgeExclude isn't a list")
@@ -199,6 +230,18 @@ class _Found:
                     lines.get("minimumReleaseAgeExclude"),
                     f"minimumReleaseAgeExclude lets {entry} skip the cooldown{more}",
                     self.exception_fix(str(entry)),
+                )
+
+    def pnpm_lock(self, rel: str) -> None:
+        text = (self.root / rel).read_text(encoding="utf-8", errors="replace")
+        for line, name in deplib.pnpm_locked_elsewhere(text):
+            ok, more = self.package_ok(name)
+            if not ok:
+                self.add(
+                    rel,
+                    line,
+                    f"{name} comes from a git repository or a URL, not the registry, so no cooldown holds for it{more}",
+                    self.exception_fix(name, "depend on a release from the registry"),
                 )
 
     def npmrc(self, rel: str) -> None:
@@ -219,6 +262,11 @@ class _Found:
             data = json.loads(text)
         except json.JSONDecodeError as e:
             raise checklib.DataError(f"{rel} isn't valid JSON ({e}). Fix: correct it.") from None
+        if not isinstance(data, dict) or not isinstance(data.get("packageRules", []), list):
+            raise checklib.DataError(
+                f"{rel} isn't a Renovate configuration (an object, with packageRules a list), so its cooldown "
+                "can't be checked. Fix: correct it."
+            )
         want = deplib.days_text(self.days)
         value = data.get("minimumReleaseAge")
         line = deplib.line_of(text, r'"minimumReleaseAge"')
@@ -253,11 +301,14 @@ class _Found:
 
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
     every = checklib.all_files(root)
-    wanted = every if files is None or exceptions.PATH in files else [f for f in every if f in set(files)]
+    # An exception or a pnpmfile changes what holds for the other files, so everything is looked at.
+    whole = files is None or any(f == exceptions.PATH or f.rsplit("/", 1)[-1] in deplib.PNPMFILES for f in files)
+    given = set(files or [])
+    wanted = every if whole else [f for f in every if f in given]
     found: list[Violation] = []
     for instance in instances:
         validate(instance)
-        f = _Found(instance, root)
+        f = _Found(instance, root, every)
         if files is None or exceptions.PATH in files:
             f.out += exceptions.problems(f.rule, root)
         for rel in wanted:
@@ -268,6 +319,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                 f.uv_lock(rel)
             elif name == "pnpm-workspace.yaml":
                 f.pnpm(rel)
+            elif name == "pnpm-lock.yaml":
+                f.pnpm_lock(rel)
             elif name == ".npmrc":
                 f.npmrc(rel)
             elif name == "renovate.json":
