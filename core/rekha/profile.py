@@ -16,12 +16,15 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
 from rekha import CORE
+
+if TYPE_CHECKING:
+    from rekha.pack import Pack
 
 SCHEMA_VERSION = 1
 LEVELS = ("low", "medium", "high")
@@ -386,8 +389,68 @@ def name_problem(value: Any, path: str, kind: str) -> Problem | None:
     )
 
 
+def pack_name_problems(data: dict[str, Any], pack: Pack) -> list[Problem]:
+    """Module and first-feature names the pack's own stack already uses (its `reserved_*` lists):
+    for Django, a module named like an installed app (`messages`) would share its label."""
+    modules = data.get("modules") if isinstance(data.get("modules"), dict) else {}
+    assert isinstance(modules, dict)
+    out: list[Problem] = []
+    layers = modules.get("layers") if isinstance(modules.get("layers"), list) else []
+    assert isinstance(layers, list)
+    for li, layer in enumerate(layers):
+        for mi, name in enumerate(_strs(layer)):
+            if name in pack.reserved_modules:
+                out.append(
+                    Problem(
+                        f"modules.layers[{li}][{mi}]",
+                        f"`{name}` is a name the {pack.name} pack's own stack already uses, so it can't be a module.",
+                        f"Use another name, like `{name}_module` or a word closer to the product's own.",
+                    )
+                )
+    feature = modules.get("first_feature")
+    if isinstance(feature, str) and feature in pack.reserved_features:
+        out.append(
+            Problem(
+                "modules.first_feature",
+                f"`{feature}` is the name of a file or folder every module already has.",
+                f"Use another name, like `{feature}_feature` or the feature's verb (`place_order`).",
+            )
+        )
+    return out
+
+
 def _strs(value: Any) -> list[str]:
     return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+NAME_MAX = 60
+# Every character `str.splitlines()` breaks on: tools read the rendered files line by line.
+_NAME_LINE_BREAK = re.compile("[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
+
+
+def _product_name_problems(name: Any) -> list[Problem]:
+    """A0, the product's name: one short line of text. It goes into the app header, the browser tab,
+    AGENTS.md and docs/product.md (R027)."""
+    if not isinstance(name, str):
+        return []  # a wrong type is the schema's problem
+    where = "answers.A0"
+    if name == "":
+        return []  # the schema's minLength says so
+    if not name.strip():
+        return [Problem(where, "The name is empty.", "Give the product's name, like `Corner Shop Orders`.")]
+    if _NAME_LINE_BREAK.search(name):
+        return [Problem(where, "The name has a line break; it must be on one line.", "Write the name on one line.")]
+    if any(unicodedata.category(ch) == "Cc" for ch in name):
+        return [Problem(where, "The name has a control character (a tab or another invisible code).", "Remove it.")]
+    if len(name) > NAME_MAX:
+        return [
+            Problem(
+                where,
+                f"The name is {len(name)} characters; the most is {NAME_MAX}.",
+                f"Use a shorter name, {NAME_MAX} characters or fewer.",
+            )
+        ]
+    return []
 
 
 def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
@@ -395,6 +458,8 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
     answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
     assert isinstance(answers, dict)
     modules = data.get("modules") if isinstance(data.get("modules"), dict) else None
+
+    out.extend(_product_name_problems(answers.get("A0")))
 
     # Names that become code.
     for i, role in enumerate(_strs(answers.get("A2"))):

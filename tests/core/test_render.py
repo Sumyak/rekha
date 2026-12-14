@@ -551,6 +551,7 @@ def test_context_has_exactly_the_overview_keys():
         == {
             "profile",
             "answers",
+            "product_name",
             "strictness",
             "flags",
             "roles",
@@ -637,3 +638,8 @@ def test_tojson_text_is_also_a_toml_value_and_a_python_literal():
 
 def test_slug():
     assert slug("R-NEVER-1") == "r_never_1" and slug("Données clés") == "donnees_cles"
+
+
+def test_the_render_context_has_the_product_name():  # R027
+    ctx = build_context(load_profile_for("full-high.json"), load_pack(FIXTURES, "pack-mini"))
+    assert ctx["product_name"] == "Corner Shop Orders" == ctx["answers"]["A0"]

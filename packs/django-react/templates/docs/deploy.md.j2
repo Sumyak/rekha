@@ -1,0 +1,36 @@
+---
+last_verified: {{ created }}
+---
+# Deploying
+
+No host is chosen yet, so no pipeline is written. The live site is one service on one domain that serves the API and the built React app (`backend/config/settings/production.py`), on Postgres {{ versions.postgres }}.{% if flags.has_jobs %} Background jobs run as a second service from the same image: `python backend/manage.py procrastinate worker`.{% endif %}
+
+The owner sets every value in the host's settings. Never put a value in this repo, in a doc, or in a PR. Names only:
+
+## Required in production
+
+| Name | What it is |
+|---|---|
+| `SECRET_KEY` | Django's signing key: long, random, never reused from another site |
+| `DATABASE_URL` | The host's Postgres address (starts with postgres:// or postgresql://) |
+| `ALLOWED_HOSTS` | Comma-separated host names the site answers to |
+
+## Optional in production
+
+| Name | What it is |
+|---|---|
+| `CSRF_TRUSTED_ORIGINS` | Comma-separated origins (with https://) that may post forms; empty by default |
+| `TIME_ZONE` | The product's time zone; UTC by default |
+| `ENVIRONMENT` | A label for logs; `production` is set by the production settings |
+| `DJANGO_SETTINGS_MODULE` | Production by default for `wsgi` and `asgi` |
+
+## Local only (`make` sets them)
+
+| Name | What it is |
+|---|---|
+| `APP_DB_NAME` | This worktree's database name, from its folder name |
+| `APP_DB_PORT` | This worktree's database port |
+| `APP_WEB_PORT` | This worktree's Django port; the frontend uses this one plus 1000 |
+| `ADAPTERS_FAKE` | Local settings use fake outside services; production always uses the real ones |
+
+Add a new name here in the same change that first reads it through `backend/config/env.py`.

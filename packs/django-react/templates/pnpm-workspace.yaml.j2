@@ -1,0 +1,6 @@
+packages:
+  - frontend
+# R-COOLDOWN: a release must be {{ derived.dep.cooldown_days }} day{{ "s" if derived.dep.cooldown_days != 1 }} old before pnpm will install it (minutes).
+minimumReleaseAge: {{ derived.dep.cooldown_days * 24 * 60 }}
+# R-LOCK: install scripts run only for packages named here. Empty: none needs one. Adding a name is an ask-first item.
+onlyBuiltDependencies: []

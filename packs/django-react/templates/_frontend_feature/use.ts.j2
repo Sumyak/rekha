@@ -1,0 +1,1 @@
+{% set pascal = modules.first_feature.split("_") | map("capitalize") | join("") %}{% filter replace("@NAME@", modules.first_feature) | replace("@PASCAL@", pascal) | replace("@KEBAB@", modules.first_feature | replace("_", "-")) %}{% include "templates/tools/scaffold/shapes/screen/use.ts.tmpl" %}{% endfilter %}

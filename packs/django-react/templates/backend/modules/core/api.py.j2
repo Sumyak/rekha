@@ -1,0 +1,13 @@
+"""The core module's public functions: the only file other modules import from `core`."""
+
+from modules.core.adapters import Adapter
+from modules.core.clock import now, today
+from modules.core.events import notify, subscribe
+{% if flags.has_jobs %}
+from modules.core.jobs import job
+
+__all__ = ["Adapter", "job", "notify", "now", "subscribe", "today"]
+{% else %}
+
+__all__ = ["Adapter", "notify", "now", "subscribe", "today"]
+{% endif %}

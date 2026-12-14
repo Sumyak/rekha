@@ -1,0 +1,13 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+import { Home } from "../shell/Home";
+import { requireScreen } from "../shell/guard";
+
+export const Route = createFileRoute("/{{ role }}/home")({
+  beforeLoad: ({ context }) => requireScreen(context.queryClient, {{ (role ~ "-home") | tojson }}),
+  component: HomeScreen,
+});
+
+function HomeScreen() {
+  return <Home role={{ role | tojson }} />;
+}

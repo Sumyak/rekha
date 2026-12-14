@@ -24,6 +24,7 @@ from rekha.profile import (
     ProfileError,
     dump_profile,
     format_problem,
+    pack_name_problems,
     validate_profile,
 )
 from rekha.rules import profile_flags, resolve_rules
@@ -270,7 +271,7 @@ def normalize(q: Question, given: Any) -> Any:
     """An answer as the profile stores it. Accepts an option's label (with or without
     "(Recommended)") or its stored value."""
     if q.open:
-        return given
+        return given.strip(" ") if q.id == "A0" and isinstance(given, str) else given  # the name: no edge spaces
     offered = "; ".join(f"“{label}”" for label in q.options)
     not_offered = InterviewError(
         f"{q.id}: {json.dumps(given, ensure_ascii=False)} isn't one of the options. Fix: answer with one of {offered}."
@@ -492,7 +493,7 @@ def confirm(draft_path: Path, profile_path: Path, pack: Pack, *, created: str | 
     if done.missing or "modules" not in draft:
         raise InterviewError(_missing_message(done.missing, "modules" in draft))
     data = _profile_data(draft, done, pack, _created(created))
-    problems = validate_profile(data)
+    problems = validate_profile(data) or pack_name_problems(data, pack)
     if problems:
         raise ProfileError(problems)
     atomic_write_text(profile_path, dump_profile(data))
@@ -544,6 +545,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
 
     return {
         "product": {
+            "name": given.get("A0"),
             "what": given.get("A1"),
             "users": given.get("A2", []),
             "first_flow": given.get("A3"),
