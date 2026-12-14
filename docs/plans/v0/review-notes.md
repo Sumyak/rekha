@@ -67,3 +67,12 @@ Each line was found by a review of an earlier branch and changes what a later ta
 - `protect.py --json` prints `{"schema_version":1,"github":bool,"branch","items":{...}}` and exits 0 whenever it prints. Plan 06's health checks read that. `--apply` needs `owner_github_login` and `agent_github_login` in the profile.
 - `agent_session.py` sets `REKHA_AGENT_LOGIN`.
 - Core's drift message (`core/rekha/render.py:53`) must say `tools/guard/wrappers/accept_edit.py`. Fix it with plan 04's PR.
+
+## From the guards review (04 T1–T6; Fable, then Sonnet standing in)
+
+- T7: render `Edit(...)` deny rules for the secrets list as well as `Read(...)`, because a `Read` deny doesn't cover NotebookEdit (F36).
+- T7: at Medium and above, ship `ask.paths` defaults for the guard's own files (`tools/guard/**`, `.claude/**`, `.rekha/**`, `.githooks/**`), so an agent can't edit `config.toml` and switch the rules off before CI sees it.
+- add_dep: pick the newest version older than the cooldown, which needs `dep.cooldown_days` in the guard config. Today it checks the package's first release and relies on uv `exclude-newer` / pnpm `minimumReleaseAge`.
+- T9 (health): report a Claude Code older than v2.1.295 (`onFailure`).
+- Accepted as known limits (spec 05 lines 5–6, spec 07 lines 66–69): scripts written and then run, make targets, a forged decision file, author swaps, `git reset`/`clean`/`stash`, and reading data out of prod_query through numbers. The container, the owner-only ruleset and PR review are the boundary.
+- Still to verify on a live GitHub repo: that `actor_id` 5 is the admin role, and that "Get rules for a branch" returns `ruleset_id` (G3).
