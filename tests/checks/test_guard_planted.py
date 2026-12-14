@@ -241,8 +241,12 @@ def test_the_scratch_repo_ignores_the_persons_own_git_settings(tmp_path, rendere
     planted test or ask for a passphrase."""
     repo = guarded(tmp_path, rendered, rules=["R-MIGR"])
     home = tmp_path / "home"
-    home.mkdir()
-    (home / ".gitconfig").write_text("[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n")
+    (home / "hooks").mkdir(parents=True)
+    (home / "hooks/pre-commit").write_text("#!/bin/sh\nexit 1\n")
+    (home / "hooks/pre-commit").chmod(0o755)
+    (home / ".gitconfig").write_text(
+        f"[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n[core]\n\thooksPath = {home / 'hooks'}\n"
+    )
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / ".gitconfig"))
     fake("block:R-MIGR")

@@ -142,9 +142,16 @@ def git_free_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
-def scratch_git() -> tuple[dict[str, str], list[str]]:
+def scratch_git(home: Path) -> tuple[dict[str, str], list[str]]:
     """(environment, `-c` settings) for git in a scratch repo: none of git's own variables, and none of the
-    person's git settings (commit signing, their hooks), which would fail or stall the commit."""
-    env = {**git_free_env(), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
-    settings = ["-c", "user.name=planted", "-c", "user.email=planted@example.test", "-c", "commit.gpgsign=false"]
-    return env, [*settings, "-c", f"core.hooksPath={os.devnull}"]
+    person's git settings (commit signing, their hooks, templates), which would fail or stall the commit:
+    no system or global config, and `home` (a scratch folder) as HOME for a git too old to read
+    GIT_CONFIG_GLOBAL."""
+    env = {
+        **git_free_env(),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "HOME": str(home),
+        "XDG_CONFIG_HOME": str(home),
+    }
+    return env, ["-c", "user.name=planted", "-c", "user.email=planted@example.test", "-c", "commit.gpgsign=false"]

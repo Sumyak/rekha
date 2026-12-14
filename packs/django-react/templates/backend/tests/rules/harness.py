@@ -222,7 +222,7 @@ def committed_scratch(paths: list[str]) -> Iterator[Path]:
         for rel in paths:
             (scratch / rel).parent.mkdir(parents=True, exist_ok=True)
             (scratch / rel).write_text("a = 1\n", encoding="utf-8")
-        env, settings = _guardlib().scratch_git()
+        env, settings = _guardlib().scratch_git(Path(tmp).resolve())
         for args in (["init", "-q", "-b", branch], ["add", "-A"], ["commit", "-qm", "planted"]):
             made = subprocess.run(
                 ["git", *settings, *args], cwd=scratch, env=env, text=True, capture_output=True, check=False
