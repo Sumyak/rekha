@@ -46,7 +46,7 @@ markers = ["slow: slow tests, run by `make verify-full` and the nightly run only
 [tool.ruff]
 line-length = 120
 target-version = "py313"
-extend-exclude = ["frontend", "node_modules", ".claude/skills/webapp-testing", ".claude/skills/impeccable"]  # vendored at a pinned commit: never reformatted
+extend-exclude = ["frontend", "node_modules", ".claude"]  # skills and agents: prose, and vendored bytes at a pinned commit
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]
