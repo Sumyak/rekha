@@ -628,3 +628,29 @@ def test_replay_stores_the_name(tmp_path, pack):
     p = replay(answers("high.json"), tmp_path, pack, created=DAY)
     assert p.answers["A0"] == "Corner Shop Orders" and p.sources["A0"] == "owner"
     assert p.to_dict()["answers"]["A0"] == "Corner Shop Orders"
+
+
+@pytest.mark.parametrize("typed", ["2048", "true", "null", "3.5", "1984 Books"])
+def test_cli_takes_a_name_that_looks_like_json_as_text(in_tmp, capsys, typed):
+    """A product can be called 2048: the name is always text, never a number or a yes."""
+    code, _, err = run(capsys, "interview", "answer", "A0", typed)
+    assert code == 0, err
+    assert read_draft(in_tmp / ".rekha/profile.draft.json")["answers"]["A0"] == typed
+
+
+def test_cli_takes_a_quoted_name_as_the_text_inside_the_quotes(in_tmp, capsys):
+    assert run(capsys, "interview", "answer", "A0", '"Corner Shop Orders"')[0] == 0
+    assert read_draft(in_tmp / ".rekha/profile.draft.json")["answers"]["A0"] == "Corner Shop Orders"
+
+
+def test_cli_still_refuses_a_list_as_the_name(in_tmp, capsys):
+    code, _, err = run(capsys, "interview", "answer", "A0", '["a", "b"]')
+    assert code == 1 and "A0" in err and "Fix:" in err
+
+
+@pytest.mark.parametrize("name", ["\u200b", "Corner\u202eShop"])
+def test_an_invisible_or_reordered_name_is_refused(tmp_path, name):
+    draft = draft_of(tmp_path)
+    with pytest.raises(InterviewError, match="Fix:"):
+        record_answer(draft, "A0", name)
+    assert not draft.exists()
