@@ -97,3 +97,8 @@ Each line was found by a review of an earlier branch and changes what a later ta
 - The frontend boundary check refuses import aliases (tsconfig `paths`/`baseUrl`, package.json `imports`, Vite `alias`), because zones are judged by path. Skills and scaffolds use relative imports.
 - R-GUARDS's CODEOWNERS list adds `tools/checks/**`.
 - `Why: docs/rules.md#r-x` anchors must match GitHub's heading anchors.
+
+## Owner decisions to record in docs/decisions.md with plan 03's PR
+
+- R029 (2026-12-14, "yes keep both"): the frontend uses relative imports only, so the boundary check refuses import aliases.
+- R030 (2026-12-14, "yes keep both"): any edit to a check, its data or a rule test fails the registry until it is recorded with `accept_edit.py --decision`.
