@@ -1,3 +1,6 @@
+{#- The axe tags follow the accessibility level, as in _ui_rules/a11y.spec.ts.j2. -#}
+{% set level = checks_by_capability["a11y"][0].params.level | default("aa", true) %}
+{% set tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] if level == "aa" else ["wcag2a", "wcag21a"] %}
 // The sign-in page itself: it explains a wrong password in words, it passes axe in both states,
 // and it looks right at both widths.
 import AxeBuilder from "@axe-core/playwright";
@@ -6,9 +9,8 @@ import { roles } from "../src/shared/roles";
 import { DEMO_PASSWORD, demoEmail, expect, test, useSeedRestore } from "./fixtures";
 import { screenshot } from "./screenshot";
 
-// WCAG 2.0 and 2.1 A and AA, and 2.2 AA (its target-size rule is the 44px touch targets); the same tags as
-// rules/a11y.spec.ts at the "aa" level.
-const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+// The axe tags the accessibility level ({{ level }}) asks for, the same as rules/a11y.spec.ts runs.
+const AXE_TAGS = {{ tags | tojson }};
 
 useSeedRestore();
 

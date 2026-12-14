@@ -108,22 +108,29 @@ def test_every_axe_run_uses_the_wcag_21_and_22_tags_too(rendered, profile):
     house rule of 44px touch targets is also checked in the browser."""
     repo = rendered(profile)
     assert axe_tags(repo, "frontend/e2e/rules/a11y.spec.ts") == [AA_TAGS]
-    sign_in = (repo / "frontend/e2e/sign-in.spec.ts").read_text()  # one list, used by both of its axe runs
-    declared = re.search(r"const AXE_TAGS = \[([^\]]*)\]", sign_in)
-    assert declared and sign_in.count("withTags(AXE_TAGS)") == 2
-    assert re.findall(r'"([\w-]+)"', declared.group(1)) == AA_TAGS
+    assert sign_in_tags(repo) == AA_TAGS
     firsts = sorted((repo / "frontend/e2e").glob("first-flow.*.spec.ts"))
     assert firsts, "no first-flow spec rendered"
     for spec in firsts:
         assert axe_tags(repo, spec.relative_to(repo).as_posix()) == [AA_TAGS], spec
 
 
-def test_the_first_flow_axe_tags_follow_the_level(tmp_path):
+def sign_in_tags(repo):
+    """The sign-in spec's one tag list, used by both of its axe runs."""
+    sign_in = (repo / "frontend/e2e/sign-in.spec.ts").read_text()
+    declared = re.search(r"const AXE_TAGS = \[([^\]]*)\]", sign_in)
+    assert declared and sign_in.count("withTags(AXE_TAGS)") == 2 and sign_in.count("withTags(") == 2
+    return re.findall(r'"([\w-]+)"', declared.group(1))
+
+
+def test_the_first_flow_and_sign_in_axe_tags_follow_the_level(tmp_path):
+    """At F3 = basic the owner chose WCAG A: the seeded specs don't hold the pages to AA either."""
     repo = render_variant(tmp_path, "basic2", lambda d: d["answers"].update(F3="basic"), profile="full-high")
     specs = sorted((repo / "frontend/e2e").glob("first-flow.*.spec.ts"))
     assert specs
     for spec in specs:
         assert axe_tags(repo, spec.relative_to(repo).as_posix()) == [BASIC_TAGS], spec
+    assert sign_in_tags(repo) == BASIC_TAGS
 
 
 A11Y_SPEC = "frontend/e2e/rules/a11y.spec.ts"
