@@ -1,8 +1,9 @@
 # ruff: noqa: I001  (the sample repo orders `modules` as first-party; Rekha's own lint does not know it)
 """R-TENANT and the owner's scoped-data rules, against the database: every model outside accounts and
-core is a ScopedModel (or exempt by decision), and none of its managers, related managers included,
-reads past `scoped(organisation)` (section 05). A model an owner's rule names that isn't written yet is
-pending. Written by Rekha."""
+core is a ScopedModel (or exempt by decision); none of its managers, the base manager and related
+managers included, reads past `scoped(organisation)`; and no table every organisation shares has a way
+into its rows (section 05). A model an owner's rule names that isn't written yet is pending. Written by
+Rekha."""
 
 from __future__ import annotations
 
@@ -63,9 +64,10 @@ def test_the_owners_models_are_scoped():
 def test_no_manager_reads_past_the_scope():
     shop = Organisation.objects.create(name="Shop A")
     for model in scoped_models():
-        # Every manager a query starts from. (The base manager, which Django itself uses to follow a key
-        # or a cascade, stays plain: the links it follows were checked when the row was written.)
-        managers = {m.name: m for m in model._meta.managers} | {"_default_manager": model._default_manager}
+        # Every manager a query starts from, and the base manager Django itself follows keys, refreshes,
+        # saves and deletes rows with.
+        managers = {m.name: m for m in model._meta.managers}
+        managers |= {"_default_manager": model._default_manager, "_base_manager": model._base_manager}
         for name, manager in managers.items():
             where = f"R-TENANT broken in {model._meta.label}: its manager `{name}`"
             with pytest.raises(UnscopedQuery):
@@ -88,3 +90,29 @@ def test_related_managers_are_scoped():
             assert manager is None or issubclass(manager, ScopedManager), (
                 f"R-TENANT broken in {model._meta.label}.{name}: the related manager isn't scoped.\n{FIX}. {WHY}"
             )
+
+
+def test_keys_to_shared_tables_are_hidden():
+    """A scoped model's key to a table every organisation shares (users, an exempt model) has
+    related_name="+": a name there would let a query on the shared table join to every organisation's
+    rows (`User.objects.values("orders__total")`). ScopedModel.check says which key."""
+    found = [e.msg for model in scoped_models() for e in model.check() if e.id == "rekha.E001"]
+    assert not found, "\n".join(found)
+
+
+def test_no_shared_table_links_into_an_organisations_rows():
+    """The other way in: a key on a shared table (accounts, core, an exempt model) to a scoped one is
+    followed, and joined through, with no scope at all."""
+    found = []
+    for model in apps.get_models():
+        if issubclass(model, ScopedModel):
+            continue
+        for field in [*model._meta.local_fields, *model._meta.local_many_to_many]:
+            target = field.related_model
+            if field.is_relation and isinstance(target, type) and issubclass(target, ScopedModel):
+                found.append(f"{model._meta.label}.{field.name} (to {target._meta.label})")
+    assert not found, (
+        f"R-TENANT broken in {', '.join(sorted(found))}: a table every organisation shares links to one "
+        "organisation's rows.\nFix: keep the key on a ScopedModel instead (a scoped table that points to the "
+        f'shared row, with related_name="+"). {WHY}'
+    )

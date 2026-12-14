@@ -9,16 +9,25 @@ the code under backend/:
   or drops one of its columns;
 - nothing turns the trigger off: `DISABLE TRIGGER`, `ENABLE [REPLICA] TRIGGER`, `DROP TRIGGER`,
   `ALTER TRIGGER`, `session_replication_role`, the trigger function's name or the tests' TRUNCATE
-  switch (the last three are allowed in tests);
+  switch (the last three are allowed in tests), or core's own `uninstall()` and
+  `AppendOnly(...).database_backwards(...)` called by hand;
 - the model's own foreign keys don't cascade into it (`on_delete=CASCADE`, `SET_NULL`, `SET_DEFAULT`,
   `SET(...)` would change or delete its rows when the row they point to goes): PROTECT or RESTRICT;
 - no raw SQL updates, deletes, truncates, merges into or drops the table (`INSERT ... ON CONFLICT DO
-  UPDATE` included);
+  UPDATE` included), or changes the table under its trigger: `ALTER TABLE` (a column retyped with
+  `USING`, a rename, a dropped column), a table that `INHERITS` it or is a `PARTITION OF` it, a
+  `CREATE RULE` on it. Postgres fires no row trigger for those, and the role that owns the table
+  (the app's own, here) may run them;
 - no ORM call on the model changes or deletes rows: `.update()`, `.delete()`, `bulk_update()`,
   `update_or_create()`, `bulk_create(update_conflicts=True)`, `.save()` or `.delete()` on a row read
   from the table, `self.save()` or `self.delete()` in the model's own methods, or the same through a
   related manager (`order.receipt_set.update(...)`).
 A new row (`Receipt.objects.create(...)`, `Receipt(...).save()`, `bulk_create`) is fine.
+
+What this check is: text and syntax read from the code, so an honest mistake is caught at commit. It is
+not what stops a determined change: SQL built at run time isn't seen, and the table's owner can always
+drop its triggers. The rule test reads the database's catalog on every `make verify`, so a migration
+that takes the guard away fails before it merges.
 
 The [[instance]] in tools/checks/immutable_record.toml: `table` (module.Model), `message`, `fix`.
 Written by Rekha; standard library only.
@@ -52,7 +61,9 @@ ROW_WRITES = {"save", "delete", "save_base"}
 # On a related manager: a reverse foreign key's add/remove/clear/set change the rows' key too.
 RELATED_WRITES = WRITES | {"add", "remove", "clear", "set"}
 # A key's on_delete that changes or deletes the row holding the key.
-CASCADES = {"CASCADE", "SET_NULL", "SET_DEFAULT", "SET"}
+CASCADES = {"CASCADE", "SET_NULL", "SET_DEFAULT", "SET", "DB_CASCADE", "DB_SET_NULL", "DB_SET_DEFAULT"}
+# Core's own ways to take the trigger off (a migration's reverse uses them; nothing else may).
+GUARD_MODULE = "append_only"
 
 
 def validate(instance: dict[str, Any]) -> None:
@@ -264,15 +275,47 @@ def code_problems(tree: ast.Module, names: set[str], model: Model, label: str) -
 
 
 def raw_sql(table: str, name: str) -> re.Pattern[str]:
-    """SQL that changes or deletes the table's rows: the table by name (schema-qualified or quoted), or
-    an f-string's `{Model._meta.db_table}`."""
+    """SQL that changes or deletes the table's rows, or the table under its trigger: the table by name
+    (schema-qualified or quoted), or an f-string's `{Model._meta.db_table}`."""
     target = rf"(?:[\"'`]?\w+[\"'`]?\.)?[\"'`]?{re.escape(table)}\b|\{{\s*{re.escape(name)}\._meta\.db_table\s*\}}"
     verbs = (
         r"update(?:\s+only)?|delete\s+from(?:\s+only)?|truncate(?:\s+table)?(?:\s+only)?|merge\s+into"
-        r"|drop\s+table(?:\s+if\s+exists)?"
+        r"|drop\s+table(?:\s+if\s+exists)?|alter\s+table(?:\s+if\s+exists)?(?:\s+only)?"
+        r"|inherits\s*\(|partition\s+of|create\s+(?:or\s+replace\s+)?rule\s+\S+\s+as\s+on\s+\w+\s+to"
     )
     upsert = rf"insert\s+into\s+(?:{target})[^;]*?on\s+conflict[^;]*?do\s+update"
-    return re.compile(rf"(?is)\b(?:(?:{verbs})\s+(?:{target})|{upsert})")
+    return re.compile(rf"(?is)\b(?:(?:{verbs})\s*(?:{target})|{upsert})")
+
+
+def guard_removed(tree: ast.Module) -> list[tuple[int, str]]:
+    """(line, what) where code takes the trigger off by core's own means: `uninstall` of
+    modules.core.append_only (imported, or reached through the module), or an AppendOnly step's
+    `database_backwards` called by hand."""
+    out: list[tuple[int, str]] = []
+    modules = {GUARD_MODULE}  # the names the guard's module goes by in this file
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            modules |= {a.asname or a.name for a in node.names if a.name == GUARD_MODULE}
+        elif isinstance(node, ast.Import):
+            modules |= {a.asname for a in node.names if a.asname and a.name.endswith("." + GUARD_MODULE)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").endswith(GUARD_MODULE):
+            if any(a.name == "uninstall" for a in node.names):
+                out.append((node.lineno, "`uninstall` (modules.core.append_only) takes the append-only trigger off"))
+        elif (
+            isinstance(node, ast.Attribute)
+            and node.attr == "uninstall"
+            and (_root_name(node.value) in modules or _chain_has(node.value, {GUARD_MODULE}))
+        ):
+            out.append((node.lineno, "`append_only.uninstall` takes the append-only trigger off"))
+        elif (
+            isinstance(node, ast.Attribute)
+            and node.attr in ("database_backwards", "uninstall")
+            and isinstance(node.value, ast.Call)
+            and _callee(node.value) == "AppendOnly"
+        ):
+            out.append((node.lineno, f"`AppendOnly(...).{node.attr}` takes the append-only trigger off"))
+    return out
 
 
 def _line(text: str, offset: int) -> int:
@@ -343,12 +386,19 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                 if not (test and m.group(0).lower() in TESTS_MAY):
                     broken(rel, _line(text, m.start()), f"`{m.group(0)}` can switch the append-only trigger off")
             for m in raw.finditer(text) if not test else ():  # a test may try it, to prove the trigger
-                broken(rel, _line(text, m.start()), f"raw SQL changes or deletes {label} rows")
-            if test or not (name in text or any(r in text for r in model.related | model.many)):
+                broken(
+                    rel,
+                    _line(text, m.start()),
+                    f"raw SQL changes or deletes {label} rows, or changes the table under its trigger",
+                )
+            switches_off = not test and ("uninstall" in text or "database_backwards" in text)
+            if test or not (switches_off or name in text or any(r in text for r in model.related | model.many)):
                 continue
             tree = checklib.parse(text)
             if tree is None:
                 continue
+            for line, what in guard_removed(tree) if switches_off else ():
+                broken(rel, line, what)
             names = model_names(tree, app, name, here=rel == model.rel)
             mine = own_methods(tree, model, label) if rel == model.rel else []
             for line, what in code_problems(tree, names, model, label) + mine:

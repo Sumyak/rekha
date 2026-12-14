@@ -21,6 +21,7 @@ OWNED_TESTS = ("test_append_only.py", "test_tenant_leak.py", "test_ai_gate.py")
 
 MODELS = '''"""The orders module's tables. Only this module reads or writes them; others go through `api.py`."""
 
+from django.conf import settings
 from django.db import models
 
 from modules.core.api import ScopedModel
@@ -28,6 +29,7 @@ from modules.core.api import ScopedModel
 
 class Receipt(ScopedModel):
     cents = models.IntegerField()
+    buyer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")
 
 
 class PackedOrder(ScopedModel):
@@ -182,8 +184,8 @@ def test_a_written_model_without_its_trigger_fails(tmp_path, rendered):
     repo = with_models(tmp_path, rendered, guarded=False)
     done = run_checks(repo, "immutable-record")
     assert done.returncode == 1, done.stdout
-    assert broken(done, "R-APPEND") == ["backend/modules/orders/models.py:8"]
-    assert broken(done, "R-NEVER-2") == ["backend/modules/orders/models.py:12"]
+    assert broken(done, "R-APPEND") == ["backend/modules/orders/models.py:9"]
+    assert broken(done, "R-NEVER-2") == ["backend/modules/orders/models.py:14"]
     assert 'Fix: add `AppendOnly("orders.Receipt")` (from modules.core.api)' in done.stdout
 
 
@@ -239,6 +241,20 @@ def sql(statement: str) -> str:
         sql("DROP TABLE IF EXISTS orders_receipt"),
         'def run(cursor):\n    cursor.execute(\n        "INSERT INTO orders_receipt (id, cents) VALUES (1, 2) "\n'
         '        "ON CONFLICT (id) DO UPDATE SET cents = 2"\n    )\n',
+        # The table's owner (the app's own role) can change the table under the trigger:
+        sql("ALTER TABLE orders_receipt ALTER COLUMN cents TYPE integer USING 0"),
+        sql("ALTER TABLE orders_receipt RENAME TO orders_receipt_old"),
+        sql("ALTER TABLE IF EXISTS ONLY public.orders_receipt DROP COLUMN cents"),
+        sql("CREATE TABLE orders_receipt_copy () INHERITS (orders_receipt)"),
+        sql("CREATE TABLE p PARTITION OF orders_receipt FOR VALUES IN (1)"),
+        sql("CREATE RULE quiet AS ON UPDATE TO orders_receipt DO INSTEAD NOTHING"),
+        sql("CREATE OR REPLACE RULE quiet AS ON DELETE TO public.orders_receipt DO INSTEAD NOTHING"),
+        "from modules.core.append_only import uninstall\n\n\ndef run(editor):\n    uninstall(editor, 'x')\n",
+        "from modules.core import append_only\n\n\ndef run(editor):\n    append_only.uninstall(editor, 'x')\n",
+        "from modules.core.api import AppendOnly\n\n\ndef run(e, s):\n"
+        "    AppendOnly('orders.Receipt').database_backwards('orders', e, s, s)\n",
+        IMPORT + "def run():\n    Receipt.objects.filter(cents=1)._raw_delete('default')\n",
+        IMPORT + "def run(row: Receipt):\n    row.save_base(raw=True)\n",
     ],
 )
 def test_r_append_catches_each_way_to_change_or_delete_a_row(tmp_path, rendered, text):
@@ -258,12 +274,18 @@ def test_r_append_catches_the_models_own_ways_to_change_its_rows(tmp_path, rende
     text = MODELS.replace("on_delete=models.PROTECT", "on_delete=models.CASCADE")
     models.write_text(text + "\n    def pack_again(self):\n        self.save()\n")
     done = run_checks(repo, "immutable-record")
-    assert broken(done, "R-NEVER-2") == ["backend/modules/orders/models.py:13", "backend/modules/orders/models.py:16"]
+    assert broken(done, "R-NEVER-2") == ["backend/modules/orders/models.py:15", "backend/modules/orders/models.py:18"]
     assert "`on_delete=CASCADE` would change or delete orders.PackedOrder rows" in done.stdout
     assert "Fix: use `on_delete=models.PROTECT`" in done.stdout
     assert "`self.save()` in pack_again() changes or deletes a row of orders.PackedOrder" in done.stdout
     models.write_text(MODELS + "\n    def save(self, *args, **kwargs):\n        super().save(*args, **kwargs)\n")
     assert run_checks(repo, "immutable-record").returncode == 0
+    for database_rule in ("DB_CASCADE", "DB_SET_NULL", "DB_SET_DEFAULT"):  # the database's own cascades
+        models.write_text(
+            MODELS.replace('on_delete=models.PROTECT, related_name="packings"', f"on_delete=models.{database_rule}")
+        )
+        done = run_checks(repo, "immutable-record")
+        assert f"`on_delete={database_rule}` would change or delete orders.PackedOrder rows" in done.stdout, done.stdout
 
 
 @pytest.mark.parametrize(
@@ -273,6 +295,10 @@ def test_r_append_catches_the_models_own_ways_to_change_its_rows(tmp_path, rende
         "migrations.RemoveField(model_name='receipt', name='cents')",
         "migrations.RunSQL('ALTER TABLE orders_receipt DISABLE TRIGGER rekha_append_only_row')",
         "migrations.RunSQL('UPDATE orders_receipt SET cents = 0')",
+        "migrations.RunSQL('ALTER TABLE orders_receipt ALTER COLUMN cents TYPE integer USING 0')",
+        "migrations.RunSQL('DROP TRIGGER rekha_append_only_truncate ON orders_receipt')",
+        "migrations.RunSQL('CREATE OR REPLACE FUNCTION rekha_append_only() RETURNS trigger AS $$ BEGIN END $$')",
+        "migrations.RunPython(lambda a, e: __import__('modules.core.append_only').core.append_only.uninstall(e, 'x'))",
     ],
 )
 def test_r_append_catches_a_migration_that_undoes_the_guard(tmp_path, rendered, operation):
@@ -298,6 +324,9 @@ def test_r_append_catches_a_migration_that_undoes_the_guard(tmp_path, rendered, 
         sql("INSERT INTO orders_receipt (cents) VALUES (2) ON CONFLICT DO NOTHING"),
         IMPORT + "def run():\n    return Receipt.objects.get_or_create(cents=1)\n",
         IMPORT + "def run(receipt):\n    return receipt.packings.create()\n",
+        sql("ALTER TABLE orders_receiptnote ADD COLUMN body text"),
+        sql("CREATE TABLE notes () INHERITS (orders_receiptnote)"),
+        "def run(editor, uninstall):\n    return uninstall  # another module's own name\n",
     ],
 )
 def test_r_append_allows_new_rows_and_reads(tmp_path, rendered, text):
@@ -376,6 +405,49 @@ ABSTRACT = "from django.db import models\n\n\nclass Base(models.Model):\n    cla
             "from django.db.models import QuerySet\n\n\ndef run(Shelf):\n    return QuerySet(model=Shelf)\n",
             "QuerySet built by hand",
         ),
+        # A many-to-many's link table has a plain manager of its own.
+        ("def run(Box):\n    return Box.shelves.through.objects.all()\n", "`.through`"),
+        ("def run(Box, rows):\n    Box.shelves.through._default_manager.bulk_create(rows)\n", "`.through`"),
+        # A generator paused inside a scope leaves the scope with whoever runs it.
+        (
+            "from modules.core.api import scoped\n\n\ndef rows(Shelf, org):\n    with scoped(org):\n"
+            "        for shelf in Shelf.objects.all():\n            yield shelf.name\n",
+            "`yield` inside `with scoped(...)`",
+        ),
+        (
+            "from modules.core import api\n\n\nasync def rows(Shelf):\n    with api.unscoped('every shop'):\n"
+            "        yield await Shelf.objects.acount()\n",
+            "`yield` inside `with unscoped(...)`",
+        ),
+        (
+            "from modules.core.api import scoped\n\n\ndef rows(Shelf, org, other):\n"
+            "    with open('x') as f, scoped(org):\n        yield from Shelf.objects.all()\n",
+            "`yield` inside `with scoped(...)`",
+        ),
+        # A key to a table every organisation shares, with a name a query on that table could join by.
+        (
+            SCOPED + "from django.conf import settings\n\n\nclass Shelf(ScopedModel):\n"
+            "    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)\n",
+            "`owner` links to a table every organisation shares",
+        ),
+        (
+            SCOPED + "class Shelf(ScopedModel):\n"
+            "    owner = models.ForeignKey('accounts.User', on_delete=models.PROTECT, related_name='shelves')\n",
+            "`owner` links to a table every organisation shares",
+        ),
+        (
+            SCOPED + "from django.contrib.auth import get_user_model\n\n\nclass Shelf(ScopedModel):\n"
+            "    fans = models.ManyToManyField(get_user_model(), related_name='liked')\n",
+            "`fans` links to a table every organisation shares",
+        ),
+        (
+            SCOPED + "class Shelf(ScopedModel):\n"
+            "    supplier = models.OneToOneField(to='accounts.Organisation', on_delete=models.PROTECT)\n",
+            "`supplier` links to a table every organisation shares",
+        ),
+        # The hidden key's own name, used as a lookup.
+        ("def run(User):\n    return User.objects.values_list('+__cents')\n", "a lookup through a hidden key"),
+        ("def run(User):\n    return User.objects.filter(**{'x__+__cents__gt': 1})\n", "a lookup through a hidden key"),
     ],
 )
 def test_r_tenant_catches_each_way_round_the_scope(tmp_path, rendered, text, words):
@@ -432,6 +504,30 @@ def test_r_tenant_catches_each_way_round_the_scope(tmp_path, rendered, text, wor
             "backend/modules/orders/zz_scope.py",
             "from django.db import transaction\n\n\ndef run():\n    return transaction.atomic()\n",
         ),
+        (
+            "backend/modules/orders/zz_scope.py",
+            SCOPED + "from django.conf import settings\n\n\nclass Shelf(ScopedModel):\n"
+            "    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')\n"
+            "    fans = models.ManyToManyField('accounts.User', related_name='shelf_fans+')\n"
+            "    above = models.ForeignKey('self', null=True, on_delete=models.PROTECT, related_name='below')\n"
+            "    twin = models.ForeignKey('orders.Shelf', null=True, on_delete=models.PROTECT)\n",
+        ),
+        (  # the rows are read inside the scope, and given out after it
+            "backend/modules/orders/zz_scope.py",
+            "from modules.core.api import scoped\n\n\ndef rows(Shelf, org):\n    with scoped(org):\n"
+            "        names = [shelf.name for shelf in Shelf.objects.all()]\n    yield from names\n",
+        ),
+        (  # a function defined inside the scope runs later; a test's fixture holds a scope on purpose
+            "backend/modules/orders/zz_scope.py",
+            "from modules.core.api import scoped\n\n\ndef run(org):\n    with scoped(org):\n"
+            "        def later():\n            yield 1\n        return later\n",
+        ),
+        (
+            "backend/modules/orders/tests/conftest.py",
+            "import pytest\n\nfrom modules.core.api import scoped\n\n\n@pytest.fixture\ndef in_shop(shop):\n"
+            "    with scoped(shop):\n        yield shop\n",
+        ),
+        ("backend/modules/orders/zz_scope.py", "def run(a, b):\n    return a.through_road + b + '+'\n"),
     ],
 )
 def test_r_tenant_allows_scoped_models_and_the_places_left_out(tmp_path, rendered, path, text):
@@ -468,7 +564,7 @@ def test_a_scoped_data_never_names_its_models(tmp_path):
     (repo / "backend/modules/orders/models.py").write_text(MODELS.replace("(ScopedModel)", "(models.Model)", 1))
     activate(repo, "R-NEVER-5", "scoped-data")
     done = run_checks(repo, "scoped-data", "--rule", "R-NEVER-5")
-    assert done.returncode == 1 and broken(done, "R-NEVER-5") == ["backend/modules/orders/models.py:8"], done.stdout
+    assert done.returncode == 1 and broken(done, "R-NEVER-5") == ["backend/modules/orders/models.py:9"], done.stdout
     (repo / "backend/modules/orders/models.py").write_text(MODELS)
     assert run_checks(repo, "scoped-data", "--rule", "R-NEVER-5").returncode == 0
     done = pytest_in(repo, "backend/tests/rules/planted/r_never_5.py")
@@ -478,6 +574,8 @@ def test_a_scoped_data_never_names_its_models(tmp_path):
 # --- R-AI: the go-live gate ------------------------------------------------------------------------------------------
 
 SETTINGS = {"model": "model-a", "temperature": 0.2, "tools": ["lookup_order"]}
+PROMPT = "Summarise the order in one line.\n"
+DIGEST = hashlib.sha256(PROMPT.encode()).hexdigest()
 
 
 def go_live(repo: Path, record: dict | None, settings: dict | None = SETTINGS, prompt: bool = True) -> None:
@@ -490,7 +588,7 @@ def go_live(repo: Path, record: dict | None, settings: dict | None = SETTINGS, p
     (ai / "live.toml").write_text(live)
     if prompt:
         (ai / "prompts/summarise_order").mkdir(parents=True, exist_ok=True)
-        (ai / "prompts/summarise_order/v2.md").write_text("Summarise the order in one line.\n")
+        (ai / "prompts/summarise_order/v2.md").write_text(PROMPT)
     if record is not None:
         (ai / "evals/summarise_order").mkdir(parents=True, exist_ok=True)
         (ai / "evals/summarise_order/v2.json").write_text(json.dumps(record, indent=2) + "\n")
@@ -499,9 +597,9 @@ def go_live(repo: Path, record: dict | None, settings: dict | None = SETTINGS, p
 def record(**changes) -> dict:
     base = {
         "job": "summarise_order", "version": 2, "settings": dict(SETTINGS), "runs_per_case": 3,
-        "cases": 12, "passed": 12, "safety_failed": 0, "kind": "auto",
+        "cases": 12, "passed": 12, "safety_failed": 0, "kind": "auto", "prompt_sha256": DIGEST,
     }  # fmt: skip
-    return base | changes
+    return {key: value for key, value in (base | changes).items() if value is not ...}
 
 
 def test_a_live_prompt_with_a_passing_record_at_its_settings_passes(tmp_path, rendered):
@@ -532,6 +630,24 @@ def test_a_live_prompt_with_a_passing_record_at_its_settings_passes(tmp_path, re
         ({"kind": "manual", "evidence": "../outside"}, "a manual eval needs its evidence folder"),
         ({"kind": "manual", "evidence": "docs/empty"}, "a manual eval needs its evidence folder"),
         ({"kind": "manual", "evidence": "docs/linked"}, "a manual eval needs its evidence folder"),
+        # any folder with files in it isn't evidence: it is kept where the personal-data check reads
+        ({"kind": "manual", "evidence": "."}, "a manual eval needs its evidence folder"),
+        ({"kind": "manual", "evidence": "backend"}, "a manual eval needs its evidence folder"),
+        ({"kind": "manual", "evidence": "docs"}, "a manual eval needs its evidence folder"),
+        ({"kind": "manual", "evidence": "docs/research"}, "a manual eval needs its evidence folder"),
+        ({"kind": "manual", "evidence": "docs/research/elsewhere"}, "a manual eval needs its evidence folder"),
+        ({"kind": "manual", "evidence": "docs/research/./../../backend"}, "a manual eval needs its evidence folder"),
+        ({"kind": "manual", "evidence": ["docs/research/photos"]}, "a manual eval needs its evidence folder"),
+        # an old record: it doesn't say which prompt text it ran, or it ran another
+        ({"prompt_sha256": ...}, "doesn't say which prompt text it ran"),
+        ({"prompt_sha256": ""}, "doesn't say which prompt text it ran"),
+        ({"prompt_sha256": 7}, "doesn't say which prompt text it ran"),
+        ({"job": "summarise_orders"}, "the eval record is for summarise_orders v2"),
+        ({"version": True}, "the eval record is for summarise_order vTrue"),
+        ({"settings": "model-a"}, "doesn't say the settings it ran at"),
+        ({"settings": SETTINGS | {"temperature": True}}, "the eval ran at temperature True"),
+        ({"passed": 13}, "13 of 12 cases passed"),
+        ({"runs_per_case": 3.0}, "`runs_per_case` isn't a whole number"),
         ({"kind": "vibes"}, "not auto or manual"),
         ({"safety_failed": True}, "`safety_failed` isn't a whole number"),
         ({"prompt_sha256": "0" * 64}, "changed after its eval ran"),
@@ -544,6 +660,8 @@ def test_live_prompt_without_record_or_with_a_failed_safety_case_fails(tmp_path,
     outside.mkdir()
     (outside / "notes.md").write_text("Not in the repo.\n")
     (repo / "docs/linked").symlink_to(outside)
+    (repo / "docs/research").mkdir(exist_ok=True)
+    (repo / "docs/research/elsewhere").symlink_to(repo / "backend", target_is_directory=True)
     go_live(repo, None if changes is None else record(**changes))
     done = run_checks(repo, "ai-gate")
     assert done.returncode == 1 and words in done.stdout, done.stdout
@@ -568,12 +686,53 @@ def test_settings_for_a_job_that_isnt_live_fail(tmp_path, rendered):
     assert done.returncode == 1 and "[settings.later] is for a job that isn't live" in done.stdout
 
 
-def test_a_matching_prompt_digest_passes(tmp_path, rendered):
+def test_a_prompt_changed_after_its_eval_is_not_live(tmp_path, rendered):
+    """The record names the prompt text it ran (its sha256), so an old record doesn't cover new words."""
     repo = copy_of(rendered("full-high"), tmp_path)
     go_live(repo, record())
-    digest = hashlib.sha256((repo / "backend/modules/ai/prompts/summarise_order/v2.md").read_bytes()).hexdigest()
-    go_live(repo, record(prompt_sha256=digest))
     assert run_checks(repo, "ai-gate").returncode == 0
+    prompt = repo / "backend/modules/ai/prompts/summarise_order/v2.md"
+    prompt.write_text(PROMPT + "Add the buyer's name.\n")
+    done = run_checks(repo, "ai-gate")
+    assert done.returncode == 1 and "prompts/summarise_order/v2.md changed after its eval ran" in done.stdout
+    assert broken(done, "R-AI") == ["backend/modules/ai/evals/summarise_order/v2.json:16"], done.stdout
+
+
+def test_live_toml_changed_without_a_new_record_fails(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    go_live(repo, record())
+    live = repo / "backend/modules/ai/live.toml"
+    passing = live.read_text()
+    for old, new, words in (
+        ("summarise_order = 2", "summarise_order = 3", "summarise_order v3 is live with no eval record"),
+        ('model = "model-a"', 'model = "model-b"', "the eval ran at model 'model-a', but summarise_order is live at"),
+        ("temperature = 0.2", "temperature = 1", "the eval ran at temperature 0.2"),
+        ('tools = ["lookup_order"]', 'tools = ["lookup_order", "refund"]', "the eval ran at tools ['lookup_order']"),
+        ("[jobs]\n", "[jobs]\nother_job = 2\n", "other_job v2 is live with no eval record"),
+    ):
+        assert old in passing
+        live.write_text(passing.replace(old, new))
+        if "= 3" in new:
+            (repo / "backend/modules/ai/prompts/summarise_order/v3.md").write_text(PROMPT)
+        done = run_checks(repo, "ai-gate")
+        assert done.returncode == 1 and words in done.stdout, (new, done.stdout)
+
+
+def test_a_record_reached_through_a_link_is_no_record(tmp_path, rendered):
+    """The record of one job can't stand in for another's, and neither can a folder outside the repo."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    go_live(repo, record())
+    evals = repo / "backend/modules/ai/evals"
+    kept = tmp_path / "kept"
+    (evals / "summarise_order").rename(kept)
+    (evals / "summarise_order").symlink_to(kept, target_is_directory=True)
+    done = run_checks(repo, "ai-gate")
+    assert done.returncode == 1 and "summarise_order v2 is live with no eval record" in done.stdout, done.stdout
+    (evals / "summarise_order").unlink()
+    (evals / "summarise_order").mkdir()
+    (evals / "summarise_order/v2.json").symlink_to(kept / "v2.json")
+    done = run_checks(repo, "ai-gate")
+    assert done.returncode == 1 and "summarise_order v2 is live with no eval record" in done.stdout, done.stdout
 
 
 def test_the_ai_module_runs_at_the_live_settings(rendered):
@@ -610,6 +769,17 @@ def test_model_without_scoping_fails_the_leak_test_by_name(installed):
         assert done.returncode == 1, done.stdout[-3000:] + done.stderr[-3000:]
         assert "R-TENANT broken in orders.Shelf: not scoped to an organisation" in done.stdout, done.stdout[-3000:]
         assert "Fix: subclass ScopedModel (from modules.core.api)" in done.stdout
+        # A scoped model whose key to the shared users table has a name a query on users could join by.
+        models.write_text(
+            keep + "\nfrom django.conf import settings\nfrom django.db import models\n\n"
+            "from modules.core.api import ScopedModel\n\n\nclass Shelf(ScopedModel):\n"
+            "    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)\n"
+        )
+        test = "backend/tests/rules/test_tenant_leak.py::test_keys_to_shared_tables_are_hidden"
+        done = in_repo(repo, "uv", "run", "pytest", test, "-q", "-p", "no:cacheprovider")
+        assert done.returncode == 1, done.stdout[-3000:] + done.stderr[-3000:]
+        assert "R-TENANT broken in orders.Shelf: `owner` links to accounts.User" in done.stdout, done.stdout[-3000:]
+        assert 'Fix: give the key related_name="+"' in done.stdout
     finally:
         models.write_text(keep)
 
@@ -628,10 +798,30 @@ def test_the_database_guards_in_a_repo(tmp_path, rendered):
         assert done.returncode == 0 and "SKIPPED" not in done.stdout, done.stdout[-4000:] + done.stderr[-2000:]
         for name in (
             "test_trigger_blocks_update_delete_and_queryset_bulk_update",
+            "test_trigger_blocks_the_less_usual_ways_to_write",
             "test_trigger_is_removed_on_migration_reverse",
             "test_unscoped_query_raises_with_the_fix_in_the_message",
             "test_unscoped_needs_a_reason",
             "test_rows_made_under_one_organisation_are_invisible_under_another",
+            # The ways round the scope found in review: each was a leak, or a write to another organisation.
+            "test_scoped_takes_an_organisation_not_a_user_or_an_id",
+            "test_the_base_manager_is_scoped_too",
+            "test_every_way_of_reading_sees_one_organisation",
+            "test_a_shared_table_has_no_way_into_scoped_rows",
+            "test_a_key_to_a_shared_table_must_be_hidden",
+            "test_a_query_runs_only_in_the_scope_that_made_it",
+            "test_a_row_cannot_be_overwritten_by_its_key",
+            "test_a_row_cannot_be_deleted_by_its_key",
+            "test_an_upsert_cannot_overwrite_another_organisations_row",
+            "test_a_related_manager_cannot_take_or_give_another_organisations_row",
+            "test_get_or_create_with_another_organisations_key_is_refused",
+            "test_a_link_to_another_organisations_user_is_refused",
+            "test_many_to_many_links_change_only_in_their_rows_scope",
+            "test_another_thread_starts_outside_every_scope",
+            "test_tasks_running_side_by_side_keep_their_own_scope",
+            "test_a_request_starts_outside_every_scope",
+            "test_a_request_made_inside_a_scope_does_not_inherit_it",
+            "test_one_scope_inside_another",
         ):
             assert f"::{name} PASSED" in done.stdout, name
 
@@ -651,6 +841,8 @@ def test_the_database_guards_in_a_repo(tmp_path, rendered):
         done = in_repo(repo, "uv", "run", "python", "backend/manage.py", "migrate")
         assert done.returncode == 0, done.stdout + done.stderr
 
+        # With the pack's own tests that delete shared rows (an organisation, a user): they must still pass
+        # now that the product has scoped tables pointing to those rows.
         done = in_repo(
             repo,
             "uv",
@@ -658,6 +850,8 @@ def test_the_database_guards_in_a_repo(tmp_path, rendered):
             "pytest",
             "backend/tests/rules",
             "backend/modules/ai/tests",
+            "backend/modules/accounts/tests",
+            "backend/tests/test_seed.py",
             # Activating a rule by hand edits owned files that .rekha/manifest.json records; the add-check
             # skill (plan 05) records them again. The registry test is the one that notices.
             "--ignore",
@@ -670,6 +864,14 @@ def test_the_database_guards_in_a_repo(tmp_path, rendered):
         for planted in ("r_append.py", "r_never_2.py", "r_tenant.py", "r_ai_gate.py"):
             assert f"planted/{planted}::" in done.stdout, planted
         assert "test_each_named_table_has_its_append_only_triggers[R-NEVER-2-orders.PackedOrder] PASSED" in done.stdout
+        for name in (
+            "test_no_manager_reads_past_the_scope",
+            "test_keys_to_shared_tables_are_hidden",
+            "test_no_shared_table_links_into_an_organisations_rows",
+            "test_an_organisation_with_people_cannot_be_deleted",
+            "test_restore_brings_back_a_changed_or_removed_login",
+        ):
+            assert f"::{name} PASSED" in done.stdout, name
         done = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "all")
         assert done.returncode == 0, done.stdout + done.stderr
 

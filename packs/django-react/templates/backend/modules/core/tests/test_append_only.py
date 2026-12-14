@@ -23,6 +23,15 @@ class AppendProbe(models.Model):
         managed = False  # made by the test itself, inside its transaction
 
 
+class AppendNote(models.Model):
+    """A second guarded table, whose keys cascade from a table that isn't guarded."""
+
+    class Meta:
+        app_label = "core"
+        managed = False
+        db_table = "core_appendnote"
+
+
 def state() -> Any:
     """The migration state AppendOnly reads its table from."""
     return SimpleNamespace(apps=SimpleNamespace(get_model=lambda label: AppendProbe))
@@ -90,6 +99,44 @@ def test_trigger_blocks_raw_sql_and_truncate(guarded):
             cursor.execute("SET LOCAL rekha.truncate_ok = 'off'")
             cursor.execute(sql)
     assert AppendProbe.objects.count() == 1
+
+
+def test_trigger_blocks_the_less_usual_ways_to_write(guarded):
+    """Each of these changed or deleted a row somewhere once: an upsert, MERGE, a delete inside a WITH, the
+    ONLY forms, a delete that cascades from another table, and a TRUNCATE that cascades from one."""
+    with connection.cursor() as cursor:
+        cursor.execute("CREATE TABLE core_appendshelf (id int PRIMARY KEY)")
+        cursor.execute("INSERT INTO core_appendshelf VALUES (1)")
+        cursor.execute(
+            "CREATE TABLE core_appendnote (id int PRIMARY KEY, "
+            "shelf_id int REFERENCES core_appendshelf ON DELETE CASCADE, "
+            "spare_id int REFERENCES core_appendshelf ON DELETE SET NULL)"
+        )
+    with connection.schema_editor() as editor:
+        AppendOnly("core.AppendProbe").database_forwards(
+            "core", editor, state(), SimpleNamespace(apps=SimpleNamespace(get_model=lambda label: AppendNote))
+        )
+    with connection.cursor() as cursor:
+        cursor.execute("INSERT INTO core_appendnote VALUES (1, 1, 1)")
+    probe, note = "core_appendprobe", "core_appendnote"
+    for sql, table in (
+        (f"INSERT INTO {probe} (id, cents) VALUES ({guarded.pk}, 0) ON CONFLICT (id) DO UPDATE SET cents = 0", probe),
+        (f"MERGE INTO {probe} p USING (SELECT 1) s ON true WHEN MATCHED THEN UPDATE SET cents = 0", probe),
+        (f"MERGE INTO {probe} p USING (SELECT 1) s ON true WHEN MATCHED THEN DELETE", probe),
+        (f"WITH gone AS (DELETE FROM {probe} RETURNING id) SELECT count(*) FROM gone", probe),
+        (f"UPDATE ONLY {probe} SET cents = 0", probe),
+        (f"DELETE FROM ONLY {probe}", probe),
+        ("DELETE FROM core_appendshelf", note),  # ON DELETE CASCADE, and SET NULL, reach the guarded rows
+        ("UPDATE core_appendnote SET spare_id = NULL", note),
+        ("TRUNCATE core_appendshelf CASCADE", note),
+    ):
+        refusal = pytest.raises(DatabaseError, match=rf"R-APPEND broken in table {table}: \w+ refused")
+        with refusal, transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SET LOCAL rekha.truncate_ok = 'off'")
+            cursor.execute(sql)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT (SELECT cents FROM core_appendprobe), (SELECT spare_id FROM core_appendnote)")
+        assert cursor.fetchone() == (100, 1)
 
 
 def test_trigger_fires_for_every_session(guarded):

@@ -14,6 +14,13 @@ A correction is a new row that points to the one it corrects. The trigger refuse
 TRUNCATE; only the test database may empty the table (the tests' settings turn `rekha.truncate_ok`
 on, and the trigger allows it only in a database whose name starts with `test`). Reversing the
 migration removes the trigger.
+
+What the trigger can't refuse: the database role that owns the table may drop or disable the trigger,
+replace its function, or change the table under it (`ALTER TABLE ... TYPE ... USING`), and the app
+connects as that role. The immutable-record check reads the code and the migrations for each of
+those, and the rule test reads the database's catalog, so a migration that takes the guard away fails
+`make verify`. Where the database is hosted, run the app as a second role that owns nothing and has
+INSERT and SELECT on these tables only: then the database refuses that too.
 """
 
 from typing import Any

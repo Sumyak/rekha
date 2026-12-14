@@ -5,11 +5,19 @@ this check holds `live.toml` to the same bar however it was changed.
 For each job in backend/modules/ai/live.toml (`[jobs] <job> = <version>`):
 - the prompt `prompts/<job>/v<N>.md` is there;
 - `[settings.<job>]` says the live model, temperature and tools;
-- the eval record `evals/<job>/v<N>.json` is for that job and version, ran at exactly those settings,
-  ran each case at least `min_runs` times, passed every case (at least one), failed no safety case,
-  and is `auto` or `manual`; a manual one (image and audio jobs) names its evidence folder, which
-  exists. A `prompt_sha256` in the record must match the prompt file.
+- the eval record `evals/<job>/v<N>.json` (a file of this repo, not a link to one) is for that job and
+  version, ran at exactly those settings, ran each case at least `min_runs` times, passed every case
+  (at least one), failed no safety case, and is `auto` or `manual`; a manual one (image and audio
+  jobs) names its evidence folder, a folder with files under docs/research/ (where the
+  personal-data check reads);
+- the record's `prompt_sha256` is the sha256 of the prompt file, so a prompt reworded after its eval
+  isn't live on the old record.
 Settings for a job that isn't live are reported too (they would go live unchecked with the job).
+
+What this check is: a guard against going live by mistake (a version bumped, a setting changed, a
+prompt reworded, with no new eval). A record is a file, and whoever can write files can write one
+that says "passed"; the go-live wrapper and the review of `evals/` and `live.toml` are what stand
+against that.
 
 The [[instance]] in tools/checks/ai_gate.toml: `live` (the live.toml paths, globs), `min_runs`,
 `message`, `fix`. Written by Rekha; standard library only.
@@ -75,16 +83,30 @@ def settings_problem(settings: Any) -> str | None:
     return None
 
 
+EVIDENCE = "docs/research"
+
+
 def _evidence_folder(root: Path, evidence: Any) -> bool:
-    """Whether a manual eval's evidence is a folder in this repo with at least one file in it."""
+    """Whether a manual eval's evidence is a folder under docs/research/ with at least one file in it,
+    and really there (not a link to somewhere else)."""
     if not isinstance(evidence, str) or not evidence or evidence.startswith("/") or ".." in evidence.split("/"):
         return False
     folder = root / evidence
     try:
-        inside = folder.resolve().is_relative_to(root.resolve())
+        real, home = folder.resolve(), (root.resolve() / EVIDENCE)
     except OSError:
         return False
+    inside = real != home and real.is_relative_to(home)
     return inside and folder.is_dir() and any(p.is_file() for p in folder.rglob("*"))
+
+
+def _is_own_file(root: Path, rel: str) -> bool:
+    """Whether `rel` is a file of this repo at that very path: no link anywhere on the way to it."""
+    path = root / rel
+    try:
+        return path.is_file() and path.resolve() == root.resolve() / rel
+    except OSError:
+        return False
 
 
 def record_problems(
@@ -93,7 +115,7 @@ def record_problems(
     """(path, line, what) for one live job's eval record."""
     rel = f"{folder}/evals/{job}/v{version}.json"
     path = root / rel
-    if path.is_symlink() or not path.is_file():
+    if not _is_own_file(root, rel):
         return [(rel, None, f"{job} v{version} is live with no eval record")]
     text = path.read_text(encoding="utf-8", errors="replace")
     try:
@@ -155,11 +177,18 @@ def record_problems(
         evidence = record.get("evidence")
         if not _evidence_folder(root, evidence):
             out.append(
-                (rel, at("evidence"), f"a manual eval needs its evidence folder, and {evidence!r} isn't one with files")
+                (
+                    rel,
+                    at("evidence"),
+                    f"a manual eval needs its evidence folder, and {evidence!r} isn't a folder with files "
+                    f"under {EVIDENCE}/",
+                )
             )
     digest = record.get("prompt_sha256")
     prompt = root / folder / "prompts" / job / f"v{version}.md"
-    if digest is not None and prompt.is_file() and digest != hashlib.sha256(prompt.read_bytes()).hexdigest():
+    if not isinstance(digest, str) or not digest:
+        out.append((rel, at("prompt_sha256"), "the eval record doesn't say which prompt text it ran (`prompt_sha256`)"))
+    elif prompt.is_file() and digest.lower() != hashlib.sha256(prompt.read_bytes()).hexdigest():
         out.append((rel, at("prompt_sha256"), f"prompts/{job}/v{version}.md changed after its eval ran"))
     return out
 

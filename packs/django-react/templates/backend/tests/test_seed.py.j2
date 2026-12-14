@@ -5,6 +5,9 @@ from django.contrib.auth import authenticate
 import seed
 from modules.accounts.api import Role
 from modules.accounts.models import User
+{% if answers.E3 %}
+from modules.core.api import unscoped
+{% endif %}
 
 pytestmark = pytest.mark.django_db
 
@@ -34,7 +37,13 @@ def test_restore_brings_back_a_changed_or_removed_login():
     roles = list(Role)
     User.objects.filter(email=seed.demo_email(roles[0])).update(is_active=False, role="nobody")
     if len(roles) > 1:
+{% if answers.E3 %}
+        # Deleting a user looks for the rows that point to them, in every organisation's tables.
+        with unscoped("the test removes a demo login"):
+            User.objects.filter(email=seed.demo_email(roles[1])).delete()
+{% else %}
         User.objects.filter(email=seed.demo_email(roles[1])).delete()
+{% endif %}
     seed.restore()
     assert User.objects.count() == len(roles)
     assert authenticate(email=seed.demo_email(roles[0]), password=seed.DEMO_PASSWORD) is not None

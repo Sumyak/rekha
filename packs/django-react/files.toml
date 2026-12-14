@@ -626,7 +626,7 @@ dest = "backend/seed.py"
 kind = "seeded"
 
 [[file]]
-src = "templates/backend/tests/test_seed.py"
+src = "templates/backend/tests/test_seed.py.j2"
 dest = "backend/tests/test_seed.py"
 kind = "seeded"
 

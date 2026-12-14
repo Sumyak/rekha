@@ -10,8 +10,13 @@ migrations aside):
   `Manager.from_queryset(...)()`, or a manager class of the file that doesn't subclass ScopedManager;
 - no way round the managers: raw SQL (`django.db.connection`, `connections`,
   `transaction.get_connection()`, a database driver, `RawSQL`, `.raw()`, `.extra()`), the base manager
-  (`_base_manager`, `_meta.base_manager`), a plain `Manager.get_queryset(...)`, or a QuerySet built by
-  hand.
+  (`_base_manager`, `_meta.base_manager`), a plain `Manager.get_queryset(...)`, a QuerySet built by
+  hand, or a many-to-many's link table (`.through`, whose manager is plain);
+- no way in from a table every organisation shares: a scoped model's key to one (users, an
+  organisation, an exempt model) is hidden, `related_name="+"`, so no query on the shared table can
+  join to an organisation's rows; and no lookup is written through a hidden key's own name (`"+__..."`);
+- no `yield` inside `with scoped(...)` or `with unscoped(...)`: while the generator is paused, its scope
+  is its caller's too, and one that is dropped half way leaves the scope behind.
 An owner's rule names its `models` instead: each definition of each must be a ScopedModel.
 
 The [[instance]] in tools/checks/scoped_data.toml: `exempt` (R-TENANT) or `models` (an owner's rule),
@@ -127,6 +132,80 @@ def _loose_manager(value: ast.expr, scoped: set[str], loose: set[str]) -> bool:
     return name not in scoped and (name in loose or name.endswith("Manager"))
 
 
+KEYS = ("ForeignKey", "OneToOneField", "ManyToManyField")
+# A lookup written through a hidden key's own name: "+__cents", "orders__+__cents__gt".
+HIDDEN_LOOKUP = re.compile(r"(?:\w+__)*\+(?:__\w+)+|(?:\w+__)+\+")
+HIDE = (
+    'give the key related_name="+", and find the rows from this side, inside scoped(organisation) '
+    "(like Order.objects.filter(buyer=user))"
+)
+
+
+def _shared_target(call: ast.Call, app: str, exempt: set[str]) -> bool:
+    """Whether a key's target is, as written, a table every organisation shares: the user model, a model
+    of accounts or core, or an exempt model. (A target that can't be told here is left to the leak test.)"""
+    target = call.args[0] if call.args else next((k.value for k in call.keywords if k.arg == "to"), None)
+    if isinstance(target, ast.Attribute):
+        return target.attr == "AUTH_USER_MODEL"
+    if isinstance(target, ast.Call):
+        return _name(target.func) == "get_user_model"
+    if isinstance(target, ast.Name):
+        return target.id in ("Organisation", "User") or f"{app}.{target.id}" in exempt
+    if isinstance(target, ast.Constant) and isinstance(target.value, str):
+        label = target.value if "." in target.value else f"{app}.{target.value}"
+        return label.split(".")[0] in ("accounts", "core", "auth") or label in exempt
+    return False
+
+
+def _open_keys(node: ast.ClassDef, app: str, exempt: set[str]) -> list[tuple[int, str]]:
+    """(line, field name) for each key of a scoped model to a shared table that isn't hidden."""
+    found = []
+    for stmt in node.body:
+        value = stmt.value if isinstance(stmt, ast.Assign | ast.AnnAssign) else None
+        if not isinstance(value, ast.Call) or _name(value.func) not in KEYS or not _shared_target(value, app, exempt):
+            continue
+        name = next((k.value for k in value.keywords if k.arg == "related_name"), None)
+        hidden = isinstance(name, ast.Constant) and isinstance(name.value, str) and name.value.endswith("+")
+        if not hidden:
+            targets = (
+                stmt.targets
+                if isinstance(stmt, ast.Assign)
+                else [stmt.target]
+                if isinstance(stmt, ast.AnnAssign)
+                else []
+            )
+            found.append((stmt.lineno, next((t.id for t in targets if isinstance(t, ast.Name)), "a key")))
+    return found
+
+
+def _yields_in_scope(tree: ast.Module) -> list[tuple[int, str]]:
+    """(line, `scoped` or `unscoped`) for each `yield` inside a `with scoped(...)` or `with unscoped(...)`
+    block (a function defined inside the block runs later, so it isn't inside)."""
+    found: list[tuple[int, str]] = []
+
+    def visit(node: ast.AST, scope: str | None) -> None:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef):
+            scope = None
+        if isinstance(node, ast.Yield | ast.YieldFrom) and scope:
+            found.append((node.lineno, scope))
+        if isinstance(node, ast.With | ast.AsyncWith):
+            opened = [
+                _name(item.context_expr.func)
+                for item in node.items
+                if isinstance(item.context_expr, ast.Call) and _name(item.context_expr.func) in ("scoped", "unscoped")
+            ]
+            for item in node.items:
+                visit(item, scope)
+            for child in node.body:
+                visit(child, opened[0] if opened else scope)
+            return
+        for child in ast.iter_child_nodes(node):
+            visit(child, scope)
+
+    visit(tree, None)
+    return found
+
+
 # Database drivers and toolkits: a connection of their own runs SQL no scope sees.
 DRIVERS = ("psycopg", "psycopg2", "psycopg_pool", "asyncpg", "pg8000", "sqlalchemy", "sqlite3")
 
@@ -182,6 +261,21 @@ def problems(text: str, exempt: set[str], app: str) -> list[tuple[int, str, str 
                         "make it a ScopedManager (from modules.core.api), or a subclass of it",
                     )
                 )
+        for key_line, key in _open_keys(node, app, exempt) if scoped else ():
+            what = (
+                f"{app}.{node.name}: `{key}` links to a table every organisation shares, "
+                f"so a query on that table could join to every organisation's {app}.{node.name} rows"
+            )
+            out.append((key_line, what, HIDE))
+    for yield_line, scope in _yields_in_scope(tree):
+        out.append(
+            (
+                yield_line,
+                f"`yield` inside `with {scope}(...)`: while the generator is paused its scope is its caller's too, "
+                "and one dropped half way leaves the scope behind",
+                "read the rows inside the scope (`rows = list(...)`), and yield them after the block",
+            )
+        )
     django_db = _django_db_names(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import | ast.ImportFrom) and (what := _imports_raw_sql(node)):
@@ -195,8 +289,18 @@ def problems(text: str, exempt: set[str], app: str) -> list[tuple[int, str, str 
             if _root(node.value) in django_db | {"transaction"}:  # not django.core.mail's
                 out.append((node.lineno, "raw SQL through a database connection can't be scoped", ORM))
         elif isinstance(node, ast.Attribute) and node.attr in ("_base_manager", "base_manager"):
-            what = f"`{node.attr}` (the plain manager Django follows keys with) reads every organisation's rows"
+            what = f"`{node.attr}` is the manager Django itself follows keys with, not one for the product's queries"
             out.append((node.lineno, what, "query through `objects`"))
+        elif isinstance(node, ast.Attribute) and node.attr == "through":
+            what = "`.through` is a many-to-many's link table, and its plain manager sees every organisation's links"
+            fix = (
+                "change the links through the related manager (`box.shelves.add(...)`) inside scoped(organisation); "
+                "a link table with columns of its own is a ScopedModel, named in `through=`"
+            )
+            out.append((node.lineno, what, fix))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and HIDDEN_LOOKUP.fullmatch(node.value):
+            what = f"a lookup through a hidden key (`{node.value}`) joins a shared table to every organisation's rows"
+            out.append((node.lineno, what, "query the scoped model itself, inside scoped(organisation)"))
         elif (
             isinstance(node, ast.Attribute)
             and node.attr == "get_queryset"
