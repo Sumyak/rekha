@@ -65,6 +65,41 @@ describe("signIn", () => {
     expect(failure).toMatchObject({ kind: "invalid", status });
   });
 
+  it("too many wrong tries says to wait, not that the password is wrong", async () => {
+    setCookie("t");
+    // What allauth answers once a login is locked out, even to the right password.
+    const lockedOut = {
+      status: 400,
+      errors: [
+        {
+          message: "Too many failed login attempts. Try again later.",
+          code: "too_many_login_attempts",
+        },
+      ],
+    };
+    server.use(http.post(LOGIN, () => HttpResponse.json(lockedOut, { status: 400 })));
+    const failure = await signIn("a@example.test", "right").catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(AuthError);
+    expect(failure).toMatchObject({ kind: "throttled", status: 400 });
+    expect((failure as AuthError).message).toBe(
+      "Too many tries. Wait a few minutes, then try again.",
+    );
+    server.use(http.post(LOGIN, () => HttpResponse.json({ status: 429 }, { status: 429 })));
+    await expect(signIn("a@example.test", "right")).rejects.toMatchObject({ kind: "throttled" });
+  });
+
+  it("a 400 with another error code, or with no readable body, is still 'invalid'", async () => {
+    setCookie("t");
+    const wrong = {
+      status: 400,
+      errors: [{ message: "No match.", code: "email_password_mismatch" }],
+    };
+    server.use(http.post(LOGIN, () => HttpResponse.json(wrong, { status: 400 })));
+    await expect(signIn("a@example.test", "wrong")).rejects.toMatchObject({ kind: "invalid" });
+    server.use(http.post(LOGIN, () => new HttpResponse("not json", { status: 400 })));
+    await expect(signIn("a@example.test", "wrong")).rejects.toMatchObject({ kind: "invalid" });
+  });
+
   it("a server error is a 'server' error and an unreachable server is a 'network' error", async () => {
     setCookie("t");
     server.use(http.post(LOGIN, () => HttpResponse.json({}, { status: 500 })));

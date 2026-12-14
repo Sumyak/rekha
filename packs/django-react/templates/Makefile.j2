@@ -28,6 +28,7 @@ setup:
 dev:
 	@$(TOOL) tools/setup.py --dev
 	@$(UV) python backend/manage.py migrate --noinput
+	@$(UV) python backend/seed.py
 	@echo "Django on http://127.0.0.1:$(APP_WEB_PORT); the frontend dev server (if there is one) on port $(FRONTEND_PORT)."
 	@trap 'kill 0' INT TERM EXIT; \
 	$(UV) python backend/manage.py runserver 127.0.0.1:$(APP_WEB_PORT) & \

@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import signal
 import socket
 import subprocess
 import sys
@@ -31,6 +33,10 @@ from rekha.pack import load_pack
 from rekha.render import render
 
 PROJECT_PREFIX = "rekha-sample-"
+# One sample's Compose project: the prefix, the profile's name and eight hex digits. Clean-up only
+# ever takes such a name, and matches it exactly, so it can't reach another run's sample (another
+# branch may be running its own at the same time) or anything else on the machine.
+ONE_SAMPLE = re.compile(re.escape(PROJECT_PREFIX) + r".+-[0-9a-f]{8}")
 DEFAULT_STEPS = ("render", "setup", "verify", "e2e")
 TIMEOUTS = {"setup": 1800, "verify": 1200, "e2e": 1800}
 TAIL_LINES = 25
@@ -75,26 +81,53 @@ class Sample:
         self.step = ""
 
     def run(self, *argv: str, timeout: int = 900) -> int:
-        """Run a command in the repo, its output going to the log. A timeout counts as a failure (exit 124)."""
+        """Run a command in the repo, its output going to the log. A timeout counts as a failure (exit 124).
+
+        The command gets its own process group, and a timeout (or an interrupt) stops the whole group:
+        `make e2e` starts servers of its own, which would otherwise stay behind on the sample's ports."""
         self.log.write(f"$ {' '.join(argv)}\n")
         self.log.flush()
         try:
-            return subprocess.run(
+            proc = subprocess.Popen(
                 argv,
                 cwd=self.repo,
                 env=self.env,
                 stdout=self.log,
                 stderr=subprocess.STDOUT,
                 text=True,
-                timeout=timeout,
-                check=False,
-            ).returncode
-        except subprocess.TimeoutExpired:
-            self.log.write(f"\nTimed out after {timeout} s: {' '.join(argv)}\n")
-            return 124
+                start_new_session=True,
+            )
         except FileNotFoundError:
             self.log.write(f"\nCan't run `{argv[0]}`: it isn't installed.\n")
             return 127
+        try:
+            return proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _stop_group(proc)
+            self.log.write(f"\nTimed out after {timeout} s: {' '.join(argv)}\n")
+            return 124
+        except BaseException:  # an interrupt: don't leave the command running
+            _stop_group(proc)
+            raise
+
+
+def _stop_group(proc: subprocess.Popen[str]) -> None:
+    """Stop a command and everything it started: ask first, then kill what is still there."""
+    for sig, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 5)):
+        try:
+            os.killpg(proc.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            break
+        try:
+            proc.wait(timeout=wait)
+        except subprocess.TimeoutExpired:
+            continue
+        if sig == signal.SIGTERM:  # the command itself went; make sure nothing it started stays
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        break
 
 
 def free_ports() -> tuple[int, int]:
@@ -193,22 +226,31 @@ def _docker(*argv: str) -> list[str]:
     return done.stdout.split()
 
 
-def leftovers(project_or_prefix: str) -> list[str]:
-    """Containers and volumes whose Compose project is this name (or starts with it)."""
+def leftovers(project: str) -> list[str]:
+    """Containers and volumes whose Compose project is exactly this name. Never a prefix: other runs'
+    samples (another branch's, at the same time) are not this run's to count or to remove."""
     found: list[str] = []
-    for project in _docker("ps", "-a", "--format", '{{.Label "com.docker.compose.project"}}|{{.Names}}'):
-        label, _, name = project.partition("|")
-        if label.startswith(project_or_prefix):
+    if not project:
+        return found
+    for line in _docker("ps", "-a", "--format", '{{.Label "com.docker.compose.project"}}|{{.Names}}'):
+        label, _, name = line.partition("|")
+        if label == project:
             found.append(f"container {name}")
     for line in _docker("volume", "ls", "--format", '{{.Label "com.docker.compose.project"}}|{{.Name}}'):
         label, _, name = line.partition("|")
-        if label.startswith(project_or_prefix):
+        if label == project:
             found.append(f"volume {name}")
     return found
 
 
 def tear_down(project: str) -> None:
-    """Remove the project's containers and volumes, by label so it works even if the repo was never rendered."""
+    """Remove one sample's containers, volumes and network, by label so it works even if the repo was
+    never rendered. Refuses any name that isn't one sample's own project."""
+    if not ONE_SAMPLE.fullmatch(project):
+        raise ValueError(
+            f"{project!r} isn't the name of one sample, so nothing was removed. "
+            f"Fix: pass the project of one run, like {PROJECT_PREFIX}min-low-0123abcd."
+        )
     for line in leftovers(project):
         kind, _, name = line.partition(" ")
         if kind == "container":

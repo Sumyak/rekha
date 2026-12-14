@@ -142,6 +142,6 @@ The id comes from `make decision`, which takes the next free number.
 
 ## Addition (2026-12-14, R027): the product's name
 
-- `answers.A0` holds the product's name: one line of text, 1 to 60 characters, no line break of any kind and no control character (a tab counts). It is required in a profile (a draft may lack it) and has no default, so it can't be skipped. `rekha interview` trims spaces at its ends when it saves it.
+- `answers.A0` holds the product's name: one line of text, 1 to 60 characters, with at least one visible character, no line break of any kind, no control character (a tab counts) and no text-direction code (U+202A to U+202E, U+2066 to U+2069). It is required in a profile (a draft may lack it) and has no default, so it can't be skipped. `rekha interview` trims spaces at its ends when it saves it, and always takes it as text (`rekha interview answer A0 2048` saves the name "2048"). A profile written before this question has no A0: the render refuses it and says to add the name to the profile's answers.
 - `interview.toml` gains `A0`: header "Name", "What's it called?", open, core, first in the file.
 - The render context gains `product_name` (the same text as `answers.A0`). Packs put it through `one_line` and the escaping for the place: HTML text with `e`, a JSX string expression with `tojson`, Markdown with `md_escape`.

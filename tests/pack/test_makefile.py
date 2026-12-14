@@ -57,3 +57,33 @@ def test_makefile_passes_make_dry_run(repo):
     for target in ("verify-fast", "verify", "test", "lint", "typecheck", "fix", "decision", "new-module"):
         done = run(repo, "make", "-n", target, "NAME=x", "MODULE=x", "NAME2=y")
         assert done.returncode == 0, (target, done.stderr)
+
+
+def test_make_dev_makes_the_demo_logins_before_the_servers_start(repo):
+    """After `make setup` and `make dev` a person must be able to sign in: nothing else runs the seed
+    (only the browser tests did), and `backend/seed.py` run bare has no database name or port."""
+    text = (repo / "Makefile").read_text()
+    recipe = text.split("\ndev:\n", 1)[1].split("\n\n", 1)[0]
+    lines = [line.strip() for line in recipe.splitlines()]
+    migrate = next(i for i, line in enumerate(lines) if "manage.py migrate" in line)
+    seed = next(i for i, line in enumerate(lines) if "backend/seed.py" in line)
+    serve = next(i for i, line in enumerate(lines) if "runserver" in line)
+    assert migrate < seed < serve
+    assert lines[seed] == "@$(UV) python backend/seed.py"  # through make, so it has this worktree's database
+    assert (repo / "backend/seed.py").is_file()
+
+
+def test_make_dev_dry_run_shows_the_seed(repo):
+    from tests.pack.conftest import run
+
+    done = run(repo, "make", "-n", "dev")
+    assert done.returncode == 0, done.stderr
+    assert "backend/seed.py" in done.stdout
+
+
+def test_the_seed_file_and_agents_md_say_make_dev_makes_the_demo_logins(repo):
+    seed = (repo / "backend/seed.py").read_text()
+    assert "`make dev`" in seed.split('"""')[1]
+    assert "uv run python backend/seed.py" not in seed  # run bare it has no database name or port
+    commands = (repo / "AGENTS.md").read_text().split("## Commands")[1].split("## ")[0]
+    assert "`make dev`" in commands and "demo login" in commands

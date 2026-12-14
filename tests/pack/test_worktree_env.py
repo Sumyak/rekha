@@ -62,3 +62,18 @@ def test_worktree_env_override_by_variable(monkeypatch, capsys):
     monkeypatch.setenv("APP_DB_PORT", "not-a-port")
     assert tool.main(["--folder", "shop"]) == 2
     assert "APP_DB_PORT" in capsys.readouterr().err
+
+
+def test_two_test_runs_never_share_a_database_port_or_compose_project(rendered, odd, derive):
+    """The sample tests of two worktrees can run at the same time. The database name, the ports and the
+    Compose project come from the folder name, so each test run puts its own token in its sample
+    folders' names: with fixed names both runs used one container, and one run's clean-up removed it."""
+    from tests.pack import conftest
+
+    assert len(conftest.SESSION) == 6
+    for folder in (rendered("min-low"), rendered("full-high"), odd):
+        assert folder.name.endswith(conftest.SESSION), folder.name
+        mine = derive(folder.name)
+        theirs = derive(folder.name.replace(conftest.SESSION, "000000"))
+        assert mine.db_name != theirs.db_name and mine.compose_project != theirs.compose_project
+    assert conftest.sample_folder_name("copy").endswith(conftest.SESSION)

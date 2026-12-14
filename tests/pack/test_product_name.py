@@ -4,19 +4,30 @@ AGENTS.md and docs/product.md. Owner text goes through one_line and the right es
 import html.parser
 import json
 import re
+import sys
 
 import pytest
 
-from tests.pack.conftest import render_variant
+from tests.pack.conftest import compose_down, make_setup, render_variant, run
 
 NASTY = 'Bob\'s <b>R&D</b> "Orders" `x` \\ {{ 7*7 }} ${y}'
+# The longest name allowed, with both kinds of quote: the formatter would re-quote and re-wrap it.
+LONGEST = 'Bob\'s "Best" <b>R&D</b> \\ {{7}} ${y} Café 店: order & packing'
 HEADER = "frontend/src/app/shell/Shell.tsx"
+NAME_LINE = re.compile(r'^( *)<p className="[^"]*\bfont-medium\b[^"]*">\{(".*")\}</p>$', re.M)
+
+
+def header_name(repo) -> str:
+    """The name as the header's JSX string literal means it."""
+    found = NAME_LINE.search((repo / HEADER).read_text())
+    assert found, "the header holds the name as one JSX string expression on its own line"
+    return json.loads(found.group(2))
 
 
 def test_the_name_shows_in_the_header_the_title_and_both_documents(repo):
     name = json.loads((repo / ".rekha/profile.json").read_text())["answers"]["A0"]
     assert f"<title>{name}</title>" in (repo / "frontend/index.html").read_text()
-    assert f'<p className="text-base font-medium">{{"{name}"}}</p>' in (repo / HEADER).read_text()
+    assert header_name(repo) == name
     agents = (repo / "AGENTS.md").read_text()
     assert agents.startswith(f"# {name}: notes for agents\n")
     assert f"The product is called {name}." in agents
@@ -58,10 +69,10 @@ def test_html_title_is_escaped_and_reads_back_as_the_name(nasty):
 
 def test_tsx_holds_the_name_as_one_string_literal(nasty):
     source = (nasty / HEADER).read_text()
-    m = re.search(r'<p className="text-base font-medium">\{(".*")\}</p>', source)
+    m = NAME_LINE.search(source)
     assert m, "the name is a JSX string expression"
-    assert json.loads(m.group(1)) == NASTY  # the literal is valid and means exactly the name
-    assert "R&D" in m.group(1) and "</b>" in m.group(1)  # inside a string, so it is text, not markup
+    assert json.loads(m.group(2)) == NASTY == header_name(nasty)  # the literal is valid and means exactly the name
+    assert "R&D" in m.group(2) and "</b>" in m.group(2)  # inside a string, so it is text, not markup
     assert "{{ 7*7 }}" in source and "49" not in source
 
 
@@ -81,3 +92,62 @@ def test_the_name_stays_on_one_line_even_if_the_profile_has_spaces_around_it(tmp
     )
     assert "<title>Shelf Counter</title>" in (out / "frontend/index.html").read_text()
     assert (out / "AGENTS.md").read_text().startswith("# Shelf Counter: notes for agents\n")
+
+
+# --- the repo's own formatter must leave the name alone -----------------------------------------
+
+
+@pytest.fixture(scope="module")
+def longest(tmp_path_factory):
+    assert len(LONGEST) == 60
+    return render_variant(tmp_path_factory.mktemp("name"), "longest", lambda d: d["answers"].update(A0=LONGEST))
+
+
+def test_the_formatter_is_told_to_leave_the_name_line_alone(repo, nasty, longest):
+    """Prettier would switch a name with double quotes to single quotes, and wrap a long one over
+    three lines, so `make verify` failed on a fresh repo. The line before the name says to skip it."""
+    for out in (repo, nasty, longest):
+        lines = (out / HEADER).read_text().splitlines()
+        at = next(i for i, line in enumerate(lines) if NAME_LINE.match(line))
+        indent = NAME_LINE.match(lines[at]).group(1)  # type: ignore[union-attr]
+        assert lines[at - 1] == indent + "{/* prettier-ignore */}", out.name
+        page = (out / "frontend/index.html").read_text().splitlines()
+        title = next(i for i, line in enumerate(page) if line.strip().startswith("<title>"))
+        assert page[title - 1].strip() == "<!-- prettier-ignore -->" and page[title].rstrip().endswith("</title>")
+    assert header_name(longest) == LONGEST
+
+
+def test_the_header_lets_a_long_name_wrap_and_keeps_the_sign_out_button_whole(repo):
+    """At 390 px the name, "Signed in as" and the button shared one row: the button's label broke over
+    two lines, and a long name with no spaces would push the page sideways."""
+    source = (repo / HEADER).read_text()
+    name_classes = re.search(r'<p className="([^"]*)">\{"', source).group(1).split()  # type: ignore[union-attr]
+    assert {"min-w-0", "max-w-full", "break-words"} <= set(name_classes)
+    row = re.search(r'<div className="([^"]*\bjustify-between\b[^"]*)"', source).group(1).split()  # type: ignore[union-attr]
+    assert "flex-wrap" in row
+    button = re.search(r"<Button\b[\s\S]*?Sign out", source).group(0)  # type: ignore[union-attr]
+    assert "whitespace-nowrap" in button and "shrink-0" in button
+
+
+def test_the_browser_test_checks_the_name_is_in_the_header(repo):
+    spec = (repo / "frontend/e2e/sign-in.spec.ts").read_text()
+    assert 'getByRole("banner")' in spec and "page.title()" in spec
+
+
+@pytest.mark.sample
+def test_the_longest_name_with_both_quotes_passes_format_lint_and_types(rendered, longest):
+    """The real check: the installed repo's own Prettier, ESLint and tsc on the header and the page title."""
+    repo = rendered("min-low")
+    files = [HEADER, "frontend/index.html"]
+    before = {rel: (repo / rel).read_text() for rel in files}
+    try:
+        make_setup(repo)
+        for rel in files:
+            (repo / rel).write_text((longest / rel).read_text())
+        for group in ("format", "lint", "types"):
+            done = run(repo, sys.executable, "tools/verify.py", "--only", group)
+            assert done.returncode == 0, (group, done.stdout[-2000:], done.stderr[-2000:])
+    finally:
+        for rel, text in before.items():
+            (repo / rel).write_text(text)
+        compose_down(repo)
