@@ -267,6 +267,29 @@ def test_config_reads_what_generated_files_are_made_from(tmp_path):
     assert {r.fix for r in cfg.generated[:3]} == {"regenerate"}
 
 
+def test_a_generated_glob_can_say_its_own_fix(tmp_path, capsys):
+    """backend/modules/ai/live.toml is written only by the go-live wrapper, not by a generator."""
+    generated = {
+        "globs": ["a/**", "b.ts", "live.toml"],
+        "fix": "regenerate",
+        "sources": {"a/**": ["src/**"]},
+        "fixes": {"live.toml": "only prompt_live.py writes it"},
+    }
+    root = write_config(tmp_path, config_data(), stack_data(generated=generated))
+    assert [(r.globs, r.fix, r.sources) for r in load_config(root).generated] == [
+        (("a/**",), "regenerate", ("src/**",)),
+        (("live.toml",), "only prompt_live.py writes it", ()),
+        (("b.ts",), "regenerate", ()),
+    ]
+    assert hook.main("pre-tool-use", payload("Write", cwd=root, file_path="live.toml", content="x"), root) == 2
+    err = capsys.readouterr().err
+    assert "R-GEN broken in live.toml" in err and "Fix: only prompt_live.py writes it" in err
+    stray = {**generated, "fixes": {"c.json": "nothing"}}
+    write_config(tmp_path, config_data(), stack_data(generated=stray))
+    with pytest.raises(ConfigError, match="fixes"):
+        load_config(root)
+
+
 @pytest.mark.parametrize("sources", [{"x/**": ["src/**"]}, {"a/**": "src/**"}, {"a/**": [""]}, ["src/**"]])
 def test_generated_sources_name_the_generated_globs(tmp_path, sources):
     """A key that isn't one of the globs would leave that glob with no sources, unnoticed."""

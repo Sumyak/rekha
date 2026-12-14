@@ -784,6 +784,36 @@ def test_stack_toml_loads_and_names_real_files(rendered):
         assert cfg.stop.command == ("make", "verify-fast") and "make" in (repo / "Makefile").read_text()
 
 
+SNAPSHOTS = "frontend/e2e/rules/__snapshots__/**"
+LIVE = "backend/modules/ai/live.toml"
+
+
+def test_menu_snapshots_and_live_ai_settings_are_generated(rendered):
+    """The menu snapshots are written from the screen map (they arrive with the checks plan, so this
+    holds whether or not they exist yet); live.toml only by the go-live wrapper (plan 04 review)."""
+    from guard.config import load_config
+
+    for name in ("min-low", "full-high"):
+        rules = {glob: r for r in load_config(rendered(name)).generated if r.rule == "R-GEN" for glob in r.globs}
+        assert rules[SNAPSHOTS].sources == (
+            "frontend/src/app/nav.ts",
+            "frontend/src/shared/roles.ts",
+            "tools/screens.py",
+            "tools/api.py",
+        )
+        assert (LIVE in rules) == (name == "full-high")  # only with AI (B4)
+    live = {glob: r for r in load_config(rendered("full-high")).generated for glob in r.globs}[LIVE]
+    assert live.sources == () and "tools/guard/wrappers/prompt_live.py" in live.fix
+
+    repo = rendered("full-high")
+    pre = handler(repo, "PreToolUse")
+    snapshot = repo / "frontend/e2e/rules/__snapshots__/menu.owner.aria.yml"
+    done = spawn(pre, call("Write", repo, file_path=str(snapshot), content="- link\n"), cwd=repo)
+    assert done.returncode == 2 and "R-GEN broken in frontend/e2e/rules/__snapshots__/" in done.stderr
+    done = spawn(pre, call("Edit", repo, file_path=str(repo / LIVE), old_string="[jobs]", new_string="x"), cwd=repo)
+    assert done.returncode == 2 and f"R-GEN broken in {LIVE}" in done.stderr and "prompt_live.py" in done.stderr
+
+
 # The settings files pytest finds by name, in its own order (pytest 9.2's CONFIG_LOADERS_BY_NAME).
 PYTEST_SETTINGS = ("pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg")
 

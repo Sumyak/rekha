@@ -181,18 +181,27 @@ class _Reader:
         return value
 
 
-def _by_source(r: _Reader, rule: str, globs: tuple[str, ...], fix: str, table: dict[str, Any]) -> list[PathRule]:
-    """One PathRule per generated glob that lists its sources ([generated.sources], keyed by the glob),
-    then one for the rest. A key that isn't one of the globs is an error, so a typo can't hide one."""
-    stray = [key for key in table if key not in globs]
-    if stray:
-        raise r._bad(f"generated.sources.{stray[0]}", "keyed by one of generated.globs")
+def _by_source(
+    r: _Reader, rule: str, globs: tuple[str, ...], fix: str, table: dict[str, Any], fixes: dict[str, Any]
+) -> list[PathRule]:
+    """One PathRule per generated glob that lists its sources ([generated.sources], keyed by the glob)
+    or its own fix ([generated.fixes]), then one for the rest. A key that isn't one of the globs is an
+    error, so a typo can't hide one."""
+    for name, keyed in (("sources", table), ("fixes", fixes)):
+        stray = [key for key in keyed if key not in globs]
+        if stray:
+            raise r._bad(f"generated.{name}.{stray[0]}", "keyed by one of generated.globs")
+
+    def own_fix(glob: str) -> str:
+        return r.text(glob, fixes, default=fix, name=f"generated.fixes.{glob}") or fix
+
     out = [
-        PathRule(rule, (glob,), fix, sources=r.strs(glob, table, name=f"generated.sources.{glob}"))
+        PathRule(rule, (glob,), own_fix(glob), sources=r.strs(glob, table, name=f"generated.sources.{glob}"))
         for glob in globs
         if glob in table
     ]
-    rest = tuple(glob for glob in globs if glob not in table)
+    out += [PathRule(rule, (glob,), own_fix(glob)) for glob in globs if glob in fixes and glob not in table]
+    rest = tuple(glob for glob in globs if glob not in table and glob not in fixes)
     return [*out, PathRule(rule, rest, fix)] if rest else out
 
 
@@ -217,7 +226,7 @@ def load_config(root: Path) -> Config:
         globs = s.strs("globs", gen_stack, name="generated.globs")
         if globs:
             fix = s.text("fix", gen_stack, default="change the source the file is generated from, then regenerate it")
-            generated += _by_source(s, "R-GEN", globs, fix, s.table("sources", gen_stack))
+            generated += _by_source(s, "R-GEN", globs, fix, s.table("sources", gen_stack), s.table("fixes", gen_stack))
     for item in c.items("never", c.table("generated"), name="generated.never"):
         rule = c.text("rule", item, name="generated.never.rule")
         globs = c.strs("globs", item, name="generated.never.globs")

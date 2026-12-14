@@ -199,6 +199,12 @@ def _new(rel: str, text: str):
         ),
         (_add_line("Makefile", "extra:\n\t@true"), "R-GUARDS", "Makefile"),
         (_new("GNUmakefile", "verify:\n\t@true\n"), "R-GUARDS", "GNUmakefile"),
+        # the checks plan's guard list (CODEOWNERS): one list for both halves of R-GUARDS
+        (_new("pnpm-workspace.yaml", "packages: []\n"), "R-GUARDS", "pnpm-workspace.yaml"),
+        (_new("renovate.json", "{}\n"), "R-GUARDS", "renovate.json"),
+        (_new("tools/checks/banned_api.toml", "[[check]]\n"), "R-GUARDS", "tools/checks/banned_api.toml"),
+        (_new("docs/decisions/0009-anything-goes.md", "# 0009\n"), "R-GUARDS", "docs/decisions/0009-anything-goes.md"),
+        (_new(".githooks/pre-push", "exit 0\n"), "R-GUARDS", ".githooks/pre-push"),
         (
             _new(".claude/hooks/extra.sh", "exit 0\n"),
             "R-GUARDS",

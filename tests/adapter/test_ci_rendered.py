@@ -159,7 +159,8 @@ def test_every_generated_path_says_what_it_is_made_from(rendered, name):
     repo = rendered(name)
     files = [p.relative_to(repo).as_posix() for p in repo.rglob("*") if p.is_file()]
     rules = [r for r in load_config(repo).generated if r.rule == "R-GEN"]
-    assert rules and all(r.sources for r in rules), rules
+    # live.toml has no sources: only the go-live wrapper writes it, so CI wants a decision for it
+    assert rules and all(r.sources or "wrappers/" in r.fix for r in rules), rules
     for r in rules:
         for source in r.sources:
             if source in ("uv.lock", "pnpm-lock.yaml"):  # written by make setup

@@ -10,10 +10,16 @@ arguments on a `pull_request` event: the base commit and the PR's body come from
 Elsewhere pass `--base origin/main` and `--pr-body` with a file holding the body.
 
 Run the base's copy, not the PR's: a PR that edits this file or the guard would otherwise judge its
-own R-GUARDS. In the workflow:
+own R-GUARDS. In the workflow (plan 03's verify.yml), a second, sparse checkout of the base commit
+puts the base's tools/guard in .rekha/base, and the base's ci.py runs from the repo's folder:
 
-    git archive "$BASE_SHA" tools/guard | tar -x -C "$RUNNER_TEMP/base"
-    python -I "$RUNNER_TEMP/base/tools/guard/ci.py"    # from the repo's folder
+    - uses: actions/checkout@<pinned sha>
+      with:
+        ref: ${{ github.event.pull_request.base.sha }}
+        path: .rekha/base
+        sparse-checkout: tools/guard
+        persist-credentials: false
+    - run: python3 -I .rekha/base/tools/guard/ci.py
 
 (the PR's own copy only when the base has none yet). The workflow file itself is CODEOWNERS' to guard.
 
@@ -89,18 +95,27 @@ from guard.message import broken  # noqa: E402
 from guard.rules import test_integrity  # noqa: E402
 from guard.wrappers._common import MANIFEST  # noqa: E402
 
-# Section 05's guard files (R-GUARDS), at the repo's top. `make` also reads GNUmakefile and makefile
-# before Makefile, so a new one would quietly replace every target.
+# Section 05's guard files (R-GUARDS), at the repo's top: the same list as the checks plan's CODEOWNERS
+# (`make` also reads GNUmakefile and makefile before Makefile, so a new one would quietly replace every
+# target; pnpm-workspace.yaml holds which packages may run install scripts; the checks and their data
+# are tools/checks; decisions are the owner's grants). TODO once the checks plan is merged: read this
+# list from its checks/_guard_paths.j2 so CODEOWNERS and CI can't drift apart. It is wider than the
+# hook's click list (tools/guard/config.toml [ask] paths): decisions and checks change in a PR with a
+# decision; CI and the code owners see them.
 GUARD_FILES = (
     ".claude/**",
     ".rekha/**",
     "tools/guard/**",
+    "tools/checks/**",
     ".github/**",
     ".githooks/**",
     "Makefile",
     "GNUmakefile",
     "makefile",
     ".pre-commit-config.yaml",
+    "pnpm-workspace.yaml",
+    "renovate.json",
+    "docs/decisions/**",
 )
 MAX_BODY = 1_000_000
 TIMEOUT_S = 60
