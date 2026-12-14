@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.pack.conftest import SIX_ROLES, TEMPLATES, compose_down, load_tool, make_setup, run
+from tests.pack.conftest import SIX_ROLES, TEMPLATES, compose_down, load_tool, make_setup, run, sample_folder_name
 
 IGNORE = shutil.ignore_patterns(".venv", "__pycache__", "node_modules", "dist")
 
@@ -29,7 +29,7 @@ def any_repo(request, rendered, odd) -> Path:
 @pytest.fixture
 def copy(tmp_path):
     def make(repo: Path) -> Path:
-        dest = tmp_path / "copy"
+        dest = tmp_path / sample_folder_name("copy")
         shutil.copytree(repo, dest, ignore=IGNORE)
         return dest
 

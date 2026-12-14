@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import sys
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 
@@ -19,6 +20,14 @@ from tests.helpers import fixture
 
 PACK_NAME = "django-react"
 PROFILES = ("min-low", "full-high")
+# This test run's own token. A rendered repo takes its database name, ports and Compose project
+# from its folder's name, so every sample folder carries the token: the sample tests of two
+# worktrees can then run at the same time without sharing a container (or removing the other's).
+SESSION = uuid.uuid4().hex[:6]
+
+
+def sample_folder_name(name: str) -> str:
+    return f"{name}-{SESSION}"
 
 
 def pack_versions() -> dict[str, str]:
@@ -46,7 +55,7 @@ def rendered(tmp_path_factory) -> Callable[[str], Path]:
 
     def get(profile_name: str) -> Path:
         if profile_name not in cache:
-            out = tmp_path_factory.mktemp("samples") / f"sample-{profile_name}"  # its own database and port
+            out = tmp_path_factory.mktemp("samples") / sample_folder_name(f"sample-{profile_name}")
             render(write_profile(out / ".rekha" / "profile.json", profile_name), out)
             cache[profile_name] = out
         return cache[profile_name]
@@ -70,7 +79,7 @@ def odd(tmp_path_factory) -> Path:
         "first_feature": "place_order",
     }
     data["versions"] = pack_versions()
-    out = tmp_path_factory.mktemp("odd") / "shop (odd) 2"
+    out = tmp_path_factory.mktemp("odd") / sample_folder_name("shop (odd) 2")
     (out / ".rekha").mkdir(parents=True)
     (out / ".rekha/profile.json").write_text(json.dumps(data))
     render(out / ".rekha/profile.json", out)
