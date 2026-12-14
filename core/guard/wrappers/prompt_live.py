@@ -47,6 +47,8 @@ TOOL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}")
 EVIDENCE = re.compile(r"docs/research/[A-Za-z0-9._-][A-Za-z0-9._/-]{0,186}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 MIN_RUNS = 3
+# The hook blocks hand changes to live.toml (R-GEN), restoring it included, so a person restores it.
+FIX_LIVE = f"tell the owner: only this wrapper writes {LIVE}, so they restore it from git (git checkout -- {LIVE})"
 FIX_EVAL = "run the job's evals at its live settings (make the record with the eval runner), then run this again"
 
 PARSER = Parser("prompt_live.py", "Set an AI job's prompt version live after a passing eval record.")
@@ -144,13 +146,13 @@ def write_live(root: Path, job: str, version: int, settings: dict[str, Any]) -> 
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
-        refuse(f"{LIVE} isn't valid TOML ({e})", f"restore it from git (git checkout -- {LIVE})")
+        refuse(f"{LIVE} isn't valid TOML ({e})", FIX_LIVE)
     jobs, saved = data.get("jobs", {}), data.get("settings", {})
     unknown = sorted(set(data) - {"jobs", "settings"})
     good_jobs = isinstance(jobs, dict) and all(JOB.fullmatch(k) and type(v) is int for k, v in jobs.items())
     good_saved = isinstance(saved, dict) and all(JOB.fullmatch(k) and isinstance(v, dict) for k, v in saved.items())
     if unknown or not good_jobs or not good_saved:
-        refuse(f"{LIVE} holds entries this wrapper doesn't know", f"restore it from git (git checkout -- {LIVE})")
+        refuse(f"{LIVE} holds entries this wrapper doesn't know", FIX_LIVE)
     jobs = {**jobs, job: version}
     saved = {**saved, job: settings}
 

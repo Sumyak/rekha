@@ -622,6 +622,16 @@ def test_prompt_live_needs_a_passing_record_at_live_settings(tmp_path: Path):
     assert prompt_live.main(argv, root=root) == 0
 
 
+def test_prompt_live_sends_a_broken_live_toml_to_the_owner(tmp_path: Path):
+    """The hook blocks hand changes to live.toml (R-GEN), restoring it too, so the fix is the owner's."""
+    root = ai_repo(tmp_path)
+    (root / AI / "evals" / "summarise_order" / "v2.json").write_text(json.dumps(record()))
+    for text in ("[jobs\n", "[other]\nx = 1\n"):
+        (root / AI / "live.toml").write_text(text)
+        with pytest.raises(Refused, match="tell the owner"):
+            prompt_live.main(["summarise_order", "2", "--decision", GRANT], root=root)
+
+
 def test_prompt_live_manual_evidence_is_a_folder_with_files_under_docs_research(tmp_path: Path):
     """Image and audio jobs are checked by a person; their evidence sits under docs/research/."""
     root = ai_repo(tmp_path)
