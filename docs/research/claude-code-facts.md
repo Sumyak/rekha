@@ -67,11 +67,13 @@ differs from the spec, the docs win; the differences are listed at the end for t
 |---|---|---|
 | F34 | `disable-model-invocation: true` stops Claude loading a skill by itself; it runs only by `/name`. | S |
 | F35 | `${CLAUDE_PLUGIN_ROOT}` is substituted in plugin skill text and in `allowed-tools` Bash rules, not in the Bash tool's environment. | S, M |
+| F36 | A `Read` deny rule also blocks Edit and Write on the path, but "NotebookEdit isn't covered, so add an `Edit` deny rule for paths no tool may change." `Edit(...)` rules also cover Write, NotebookEdit and MultiEdit. (Plan 04 T7: render `Edit(...)` deny rules for the secrets list, not only `Read(...)`.) | P |
+| F37 | Re-checked 14 Dec 2026 (04 review): `permissionDecision` is `allow`, `deny`, `ask` or `defer` (`defer` needs `-p`); matcher syntax, `onFailure` (v2.1.295+), `${CLAUDE_PROJECT_DIR}`, `stop_hook_active`, Stop `decision: block` and the 8-continuation cap (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) all read as in F2, F5, F10, F17, F24 and F25. A hook's `allow` doesn't skip deny or ask rules. NotebookEdit's input field is `notebook_path` (P); H doesn't list its input table. | H, P |
 
 ## What the guards do with these facts
 
 - `hook.py pre-tool-use` blocks with exit 2 and the message on stderr (F19), asks with the `permissionDecision: "ask"` JSON and exit 0 (F22), and prints nothing to allow (F18). Its own crashes, bad input and a missing config also exit 2, so it fails closed even where `onFailure` is unset or Claude Code is older than v2.1.295 (F5).
-- `hook.py stop` blocks with exit 2 (F19), never exits 2 because of its own failure (F7), and counts its own blocks per session (3), because Claude Code's cap of 8 resets whenever Claude calls a tool and so doesn't end a fix-and-retry loop (F25).
+- `hook.py stop` blocks with `{"decision": "block", "reason": ...}` on stdout and exit 0 (F24; exit 2 also works by F19, but a failing check's own stderr can look like a missing-script message, so the guard doesn't use it), never blocks because of its own failure (F7), and counts its own blocks per session (3), because Claude Code's cap of 8 resets whenever Claude calls a tool and so doesn't end a fix-and-retry loop (F25).
 - A Stop hook can't allow and talk to Claude at once (F20). On a timeout it continues the turn once with `additionalContext` asking the agent to run `make verify-fast` itself (F24), then lets the agent stop.
 - Hooks read the folder from the input's `cwd` (F12), not from their own working directory; the repo root comes from the script's own location.
 - The shims (plan 04 T7) use exec form with `${CLAUDE_PROJECT_DIR}` (F9, F10), `onFailure: "block"` on `PreToolUse` (F5), explicit timeouts (F8), and no `if` filter on guard hooks (F4).
