@@ -23,7 +23,7 @@ from rekha.fsutil import atomic_write_bytes
 from rekha.manifest import KINDS, MODES, Drift, Manifest, ManifestError, check_rel_path, file_drift, sha256_bytes
 from rekha.manifest import PATH as MANIFEST_PATH
 from rekha.pack import Pack, load_pack
-from rekha.profile import load_profile
+from rekha.profile import ProfileError, load_profile, pack_name_problems
 from rekha.templating import make_env
 
 FILE_KEYS = {"src", "dest", "kind", "when", "mode", "for_each", "as", "source", "commit", "license"}
@@ -401,6 +401,9 @@ def render(
     root = Path(rekha_root) if rekha_root is not None else rekha.ROOT
     profile = load_profile(Path(profile_path))
     pack = load_pack(root, profile.pack)
+    problems = pack_name_problems(profile.to_dict(), pack)
+    if problems:
+        raise ProfileError(problems)
     ctx = build_context(profile, pack)
     planned = plan(ctx, pack, profile.adapters, root)
 

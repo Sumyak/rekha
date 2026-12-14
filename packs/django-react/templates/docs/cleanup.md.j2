@@ -1,0 +1,9 @@
+---
+last_verified: {{ created }}
+---
+# Cleanup ledger
+
+Anything made outside the repo for a while (test data, an open port, a temporary key, a one-off job) gets a row here the moment it is made. `make health` lists overdue rows. Agents never delete anything in production: they remind the owner.
+
+| What it is | Where it is | Made by | Remove by |
+|---|---|---|---|

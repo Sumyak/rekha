@@ -1,0 +1,102 @@
+"""Names a product's module or first feature can't take in this pack.
+
+A module is a Django app labelled with its own name, so `messages` or `account` would collide with
+an app the pack installs and the rendered repo wouldn't start. A first feature called `api` or
+`migrations` would shadow the module's own files. The interview and the render refuse these with
+the fix, and the scaffolds refuse the same names.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from rekha.interview import confirm, record_answer
+from rekha.profile import ProfileError
+from rekha.render import render
+from tests.helpers import FIXTURES, load
+from tests.pack.conftest import load_tool, pack_versions
+
+
+def profile_with(tmp_path: Path, module: str = "stock", feature: str = "count_item") -> Path:
+    data = load("min-low.json")
+    data["modules"] = {"layers": [[module]], "first": module, "first_feature": feature}
+    data["versions"] = pack_versions()
+    path = tmp_path / "out" / ".rekha" / "profile.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(data))
+    return path
+
+
+@pytest.mark.parametrize("name", ["messages", "account", "sessions", "auth", "headless", "ninja", "config"])
+def test_render_refuses_a_module_named_like_an_installed_app(tmp_path, name):
+    with pytest.raises(ProfileError) as raised:
+        render(profile_with(tmp_path, module=name), tmp_path / "out")
+    text = str(raised.value)
+    assert f"`{name}`" in text and "Fix:" in text and "modules.layers[0][0]" in text
+    assert not (tmp_path / "out" / "Makefile").exists()  # refused before anything was written
+
+
+@pytest.mark.parametrize("name", ["api", "migrations", "tests", "models"])
+def test_render_refuses_a_first_feature_that_would_shadow_a_module_file(tmp_path, name):
+    with pytest.raises(ProfileError) as raised:
+        render(profile_with(tmp_path, feature=name), tmp_path / "out")
+    assert f"`{name}`" in str(raised.value) and "modules.first_feature" in str(raised.value)
+
+
+def test_render_refuses_a_first_feature_named_like_a_role(tmp_path):
+    """The feature's screen is the route `/<feature>` and a role's home is `/<role>/home`: with the same
+    name the router makes the home a child page of the feature's screen, and it never shows.
+    `make new-screen` refuses the same thing."""
+    role = load("min-low.json")["answers"]["A2"][0]
+    with pytest.raises(ProfileError) as raised:
+        render(profile_with(tmp_path, feature=role), tmp_path / "out")
+    text = str(raised.value)
+    assert f"`{role}`" in text and "role" in text and "modules.first_feature" in text and "Fix:" in text
+    assert not (tmp_path / "out" / "Makefile").exists()
+
+
+def test_a_pack_without_screens_lets_a_feature_share_a_roles_name(pack):
+    import dataclasses
+
+    from rekha.profile import pack_name_problems
+
+    data = load("min-low.json")
+    data["modules"]["first_feature"] = data["answers"]["A2"][0]
+    assert [p.path for p in pack_name_problems(data, pack)] == ["modules.first_feature"]
+    no_ui = dataclasses.replace(pack, flags={**pack.flags, "has_ui": False})
+    assert pack_name_problems(data, no_ui) == []
+
+
+def test_an_ordinary_name_still_renders(tmp_path):
+    render(profile_with(tmp_path, module="order_items", feature="place_order"), tmp_path / "out")
+    assert (tmp_path / "out/backend/modules/order_items/place_order/logic.py").is_file()
+
+
+def test_interview_confirm_refuses_them_with_the_fix(tmp_path, pack):
+    draft = tmp_path / ".rekha" / "profile.draft.json"
+    data = json.loads((FIXTURES / "answers" / "low.json").read_text())
+    for qid, value in data["answers"].items():
+        record_answer(draft, qid, value)
+    record_answer(draft, "B3", data["nevers"])
+    record_answer(draft, "modules", {"layers": [["messages"]], "first": "messages", "first_feature": "send"})
+    with pytest.raises(ProfileError, match="`messages`.*Fix:"):
+        confirm(draft, tmp_path / ".rekha" / "profile.json", pack, created="2026-12-14")
+    assert draft.exists() and not (tmp_path / ".rekha" / "profile.json").exists()
+
+
+def test_the_scaffolds_refuse_the_same_names_as_the_render(pack):
+    common = load_tool("tools/scaffold/scaffold_common.py")
+    assert set(pack.reserved_modules) == common.RESERVED_MODULES
+    assert set(pack.reserved_features) == common.RESERVED_FEATURES
+
+
+def test_every_app_label_the_pack_installs_is_reserved(pack, rendered):
+    """INSTALLED_APPS' own labels (the last part of each dotted name, allauth's apps included)."""
+    import re
+
+    settings = (rendered("full-high") / "backend/config/settings/base.py").read_text()
+    apps = re.findall(r'^\s+"([a-z_.]+)",$', settings.split("INSTALLED_APPS")[1].split("]")[0], re.M)
+    third_party = [a for a in apps if not a.startswith("modules.")]
+    labels = {a.split(".")[-1] if a != "procrastinate.contrib.django" else "procrastinate" for a in third_party}
+    assert labels <= set(pack.reserved_modules), labels - set(pack.reserved_modules)

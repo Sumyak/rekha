@@ -20,7 +20,11 @@ module-root = "core"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-p no:cacheprovider"
+addopts = "-p no:cacheprovider -m 'not sample and not network'"
+markers = [
+    "sample: installs and runs inside a rendered repo (needs Docker); run with `uv run pytest -m sample`",
+    "network: asks PyPI and npm about the pack's pins; run with `uv run pytest -m network`",
+]
 
 [tool.ruff]
 line-length = 120

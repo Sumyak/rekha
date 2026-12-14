@@ -1,0 +1,1 @@
+{% filter replace("@MODULE@", modules.first) | replace("@FEATURE@", modules.first_feature) | replace("@TITLE@", modules.first_feature.replace("_", " ") | capitalize) %}{% include "templates/tools/scaffold/shapes/feature/endpoint.py.tmpl" %}{% endfilter %}

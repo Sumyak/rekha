@@ -130,10 +130,7 @@ def _interview(args: argparse.Namespace) -> int:
 
     draft_path = interview.DRAFT
     if args.action == "answer":
-        try:
-            value = json.loads(args.value)
-        except json.JSONDecodeError:
-            value = args.value  # plain words, for open questions
+        value = interview.typed_value(args.qid, args.value)  # JSON, or plain words for open questions
         interview.record_answer(draft_path, args.qid, value, source=args.source)
         print(f"Saved {args.qid} to {draft_path}")
         return OK

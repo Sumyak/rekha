@@ -16,12 +16,15 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
 from rekha import CORE
+
+if TYPE_CHECKING:
+    from rekha.pack import Pack
 
 SCHEMA_VERSION = 1
 LEVELS = ("low", "medium", "high")
@@ -320,7 +323,10 @@ def _problems_from(error: ValidationError) -> Iterator[Problem]:
         for name in expected:
             if isinstance(instance, dict) and name not in instance:
                 where = _join(path, name)
-                fix = f"Answer {name} in the interview." if path == "answers" else f"Add `{name}`."
+                if path == "answers":
+                    fix = _MISSING_ANSWER_FIX.get(name, f"Answer {name} in the interview.")
+                else:
+                    fix = f"Add `{name}`."
                 yield Problem(where, "This is missing.", fix)
         return
     if kind == "additionalProperties":
@@ -386,8 +392,93 @@ def name_problem(value: Any, path: str, kind: str) -> Problem | None:
     )
 
 
+def pack_name_problems(data: dict[str, Any], pack: Pack) -> list[Problem]:
+    """Module and first-feature names the pack's own stack already uses (its `reserved_*` lists):
+    for Django, a module named like an installed app (`messages`) would share its label. In a pack
+    with screens, the first feature can't share a role's name either: both become routes."""
+    modules = data.get("modules") if isinstance(data.get("modules"), dict) else {}
+    assert isinstance(modules, dict)
+    out: list[Problem] = []
+    layers = modules.get("layers") if isinstance(modules.get("layers"), list) else []
+    assert isinstance(layers, list)
+    for li, layer in enumerate(layers):
+        for mi, name in enumerate(_strs(layer)):
+            if name in pack.reserved_modules:
+                out.append(
+                    Problem(
+                        f"modules.layers[{li}][{mi}]",
+                        f"`{name}` is a name the {pack.name} pack's own stack already uses, so it can't be a module.",
+                        f"Use another name, like `{name}_module` or a word closer to the product's own.",
+                    )
+                )
+    feature = modules.get("first_feature")
+    if isinstance(feature, str) and feature in pack.reserved_features:
+        out.append(
+            Problem(
+                "modules.first_feature",
+                f"`{feature}` is the name of a file or folder every module already has.",
+                f"Use another name, like `{feature}_feature` or the feature's verb (`place_order`).",
+            )
+        )
+    answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
+    assert isinstance(answers, dict)
+    if pack.flags.get("has_ui") and isinstance(feature, str) and feature in _strs(answers.get("A2")):
+        out.append(
+            Problem(
+                "modules.first_feature",
+                f"`{feature}` is also the name of a role, and the feature's screen would take the place of "
+                "that role's home page.",
+                "Use another name, like the feature's verb (`place_order`).",
+            )
+        )
+    return out
+
+
 def _strs(value: Any) -> list[str]:
     return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+NAME_MAX = 60
+# Every character `str.splitlines()` breaks on: tools read the rendered files line by line.
+_NAME_LINE_BREAK = re.compile("[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
+# Codes that change the direction of the text after them (embeddings, overrides, isolates). In a
+# name they would reorder the letters of the header and of every line the name is written on.
+_NAME_DIRECTION = re.compile("[\u202a-\u202e\u2066-\u2069]")
+# A profile written before the name question (R027) has no A0, and its draft is gone by then.
+_MISSING_ANSWER_FIX = {
+    "A0": "Add the product's name to the profile's answers, like "
+    f'"A0": "Corner Shop Orders" (one line, at most {NAME_MAX} characters).'
+}
+
+
+def _visible(ch: str) -> bool:
+    """Not a space, a control or a format code (a zero-width space, a soft hyphen)."""
+    return unicodedata.category(ch)[0] not in "CZ"
+
+
+def _product_name_problems(name: Any) -> list[Problem]:
+    """A0, the product's name: one short line of text. It goes into the app header, the browser tab,
+    AGENTS.md and docs/product.md (R027)."""
+    if not isinstance(name, str):
+        return []  # a wrong type is the schema's problem
+    where = "answers.A0"
+    if name == "":
+        return []  # the schema's minLength says so
+    if not any(_visible(ch) for ch in name):  # only spaces or invisible codes
+        return [Problem(where, "The name is empty.", "Give the product's name, like `Corner Shop Orders`.")]
+    if _NAME_LINE_BREAK.search(name):
+        return [Problem(where, "The name has a line break; it must be on one line.", "Write the name on one line.")]
+    if any(unicodedata.category(ch) == "Cc" for ch in name) or _NAME_DIRECTION.search(name):
+        return [Problem(where, "The name has a control character (a tab or another invisible code).", "Remove it.")]
+    if len(name) > NAME_MAX:
+        return [
+            Problem(
+                where,
+                f"The name is {len(name)} characters; the most is {NAME_MAX}.",
+                f"Use a shorter name, {NAME_MAX} characters or fewer.",
+            )
+        ]
+    return []
 
 
 def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
@@ -395,6 +486,8 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
     answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
     assert isinstance(answers, dict)
     modules = data.get("modules") if isinstance(data.get("modules"), dict) else None
+
+    out.extend(_product_name_problems(answers.get("A0")))
 
     # Names that become code.
     for i, role in enumerate(_strs(answers.get("A2"))):

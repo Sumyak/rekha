@@ -1,0 +1,1 @@
+{% filter replace("@NAME@", module) | replace("@TITLE@", module.replace("_", " ") | capitalize) | replace("@TODAY@", created) %}{% include "templates/tools/scaffold/shapes/module/AGENTS.md.tmpl" %}{% endfilter %}

@@ -1,0 +1,3 @@
+# Which version of each AI job is live: `<job> = <version>`. A version goes here only after its
+# eval run passes, by the go-live wrapper (never by hand). A job that isn't listed can't run.
+[jobs]

@@ -18,6 +18,8 @@ PACK_KEYS = {
     "capabilities",
     "versions",
     "install",
+    "reserved_modules",
+    "reserved_features",
 }
 CAPABILITY_KEYS = {"template", "planted", "dest", "planted_dest", "check"}
 
@@ -50,6 +52,10 @@ class Pack:
     capabilities: dict[str, PackCapability]
     versions: dict[str, str]
     install: dict[str, str] = field(default_factory=dict)
+    # Names the stack itself uses, so a product's module or first feature can't take them
+    # (for Django: the labels of the apps the pack installs, and a module's own files).
+    reserved_modules: list[str] = field(default_factory=list)
+    reserved_features: list[str] = field(default_factory=list)
 
 
 def read_toml(path: Path, what: str) -> dict[str, Any]:
@@ -145,4 +151,6 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
         capabilities=capabilities,
         versions=_str_table(data, "versions", path),
         install=_str_table(data, "install", path),
+        reserved_modules=_str_list(data, "reserved_modules", path),
+        reserved_features=_str_list(data, "reserved_features", path),
     )

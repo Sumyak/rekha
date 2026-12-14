@@ -1,5 +1,6 @@
 {
   "answers": {
+    "A0": "Shelf Counter",
     "A1": "A stock list for one small shop: staff count what's on the shelves.",
     "A2": ["staff"],
     "A3": "Staff open the shelf list → count an item → save the new count",
