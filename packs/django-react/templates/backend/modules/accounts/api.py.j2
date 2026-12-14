@@ -24,6 +24,7 @@ __all__ = [
     "current_user",
     "ensure_user",
     "require_role",
+    "require_screen",
 ]
 
 
@@ -52,6 +53,19 @@ def require_role(*roles: Role) -> RoleAuth:
     if not roles:
         raise ValueError("require_role needs at least one role. Fix: name the roles that may use the route.")
     return RoleAuth(frozenset(roles))
+
+
+def require_screen(screen_id: str) -> RoleAuth:
+    """Use as `auth=require_screen("orders")` on the routes a screen calls: the roles that have the
+    screen in the screen map (`ROLE_SCREENS`, written from the frontend's nav.ts) get in, every other
+    role gets a 403. The server enforces the same map the menu shows."""
+    roles = frozenset(role for role, screens in ROLE_SCREENS.items() if screen_id in screens)
+    if not roles:
+        raise ValueError(
+            f"No role has the screen {screen_id!r}. Fix: use a screen id from frontend/src/app/nav.ts "
+            "(`make screens NAME=...` lists them), or add the screen with `make new-screen`."
+        )
+    return RoleAuth(roles)
 
 
 def current_user(request: HttpRequest) -> "User":

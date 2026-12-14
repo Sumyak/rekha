@@ -1,3 +1,4 @@
+import ast
 import json
 import re
 
@@ -85,6 +86,41 @@ def test_the_me_route_is_wired_into_the_api(repo):
         'api.add_router("/accounts", "modules.accounts.signin.endpoint.router")'
         in (repo / "backend/config/api.py").read_text()
     )
+
+
+def call_keywords(source: str, func: str) -> dict[str, str]:
+    """The keyword arguments of the first call to `func` in `source`, as source text."""
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == func:
+            return {k.arg: ast.unparse(k.value) for k in node.keywords if k.arg}
+    raise AssertionError(f"no call to {func}()")
+
+
+def test_the_api_is_closed_by_default(repo):
+    """A route that forgets `auth=` still needs a signed-in role; only /health is open, and says so."""
+    source = (repo / "backend/config/api.py").read_text()
+    assert call_keywords(source, "NinjaAPI")["auth"] == "require_role(*Role)"
+    health = next(n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef) and n.name == "health")
+    decorator = health.decorator_list[0]
+    assert isinstance(decorator, ast.Call)
+    assert {k.arg: ast.unparse(k.value) for k in decorator.keywords}["auth"] == "None"
+    tests = ast.parse((repo / "backend/config/tests/test_api_auth.py").read_text())
+    names = {n.name for n in ast.walk(tests) if isinstance(n, ast.FunctionDef)}
+    assert {
+        "test_every_route_but_the_public_ones_needs_a_signed_in_role",
+        "test_the_default_is_signed_in_with_a_known_role",
+    } <= names
+
+
+def test_require_screen_is_public_and_feature_endpoints_point_to_it(repo):
+    """The server enforces the screen map through `require_screen`, and every feature's endpoint says how."""
+    api = ast.parse((repo / ACCOUNTS / "api.py").read_text())
+    assert any(isinstance(n, ast.FunctionDef) and n.name == "require_screen" for n in api.body)
+    exported = next(n for n in api.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "__all__")
+    assert "require_screen" in ast.literal_eval(exported.value)
+    profile = json.loads((repo / ".rekha/profile.json").read_text())["modules"]
+    endpoint = repo / "backend/modules" / profile["first"] / profile["first_feature"] / "endpoint.py"
+    assert "require_screen(" in (ast.get_docstring(ast.parse(endpoint.read_text())) or "")
 
 
 @pytest.mark.sample

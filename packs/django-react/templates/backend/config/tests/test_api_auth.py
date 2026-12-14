@@ -1,0 +1,46 @@
+"""The API is closed by default: every route needs a signed-in user with one of the product's roles,
+unless it is on PUBLIC. A route that forgets `auth=` is still closed (config/api.py's default), so
+hiding a screen in the menu is never the only thing keeping a role out."""
+
+from collections.abc import Iterator
+
+import pytest
+
+from config.api import api
+
+PUBLIC = {"get_health"}  # operation ids anyone may call, signed in or not
+
+
+def operations() -> Iterator[tuple[str, str, dict]]:
+    for path, methods in api.get_openapi_schema()["paths"].items():
+        for method, operation in methods.items():
+            yield path, method, operation
+
+
+def test_every_route_but_the_public_ones_needs_a_signed_in_role():
+    for path, method, operation in operations():
+        if operation["operationId"] in PUBLIC:
+            assert not operation.get("security"), f"{path} is listed as public"
+        else:
+            assert operation.get("security"), (
+                f"{method.upper()} {path} is open to anyone. Fix: drop its `auth=None`, or add its "
+                "operation id to PUBLIC in this file with a decision saying why."
+            )
+
+
+@pytest.mark.django_db
+def test_without_a_session_every_closed_route_answers_401(client):
+    checked = 0
+    for path, method, operation in operations():
+        if method == "get" and "{" not in path and operation["operationId"] not in PUBLIC:
+            assert client.get(path).status_code == 401, path
+            checked += 1
+    assert checked  # /api/accounts/me at least
+
+
+def test_the_default_is_signed_in_with_a_known_role():
+    from modules.accounts.api import Role, RoleAuth
+
+    assert isinstance(api.auth, list) and len(api.auth) == 1
+    guard = api.auth[0]
+    assert isinstance(guard, RoleAuth) and guard.roles == frozenset(Role)

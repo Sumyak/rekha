@@ -7,7 +7,7 @@ from django.urls import include, path
 from ninja import NinjaAPI
 from ninja.errors import HttpError
 
-from modules.accounts.api import ROLE_SCREENS, Role, create_user, require_role
+from modules.accounts.api import ROLE_SCREENS, Role, create_user, require_role, require_screen
 
 pytestmark = pytest.mark.django_db
 
@@ -45,6 +45,32 @@ def test_no_session_authenticates_nobody():
 def test_require_role_needs_a_role():
     with pytest.raises(ValueError, match="at least one role"):
         require_role()
+
+
+def signed_in(role: str) -> HttpRequest:
+    request = HttpRequest()
+    request.user = SimpleNamespace(is_authenticated=True, role=role)  # type: ignore[assignment]
+    return request
+
+
+@pytest.mark.parametrize("role", list(Role))
+def test_require_screen_lets_in_exactly_the_roles_the_screen_map_gives_it(role):
+    """The server enforces the same map as the menu: a role without the screen gets a 403."""
+    every_screen = sorted({screen for screens in ROLE_SCREENS.values() for screen in screens})
+    for screen in every_screen:
+        guard = require_screen(screen)
+        request = signed_in(role.value)
+        if screen in ROLE_SCREENS[role]:
+            assert guard.authenticate(request, "key") is request.user, screen
+        else:
+            with pytest.raises(HttpError) as raised:
+                guard.authenticate(request, "key")
+            assert raised.value.status_code == 403, screen
+
+
+def test_require_screen_refuses_a_screen_the_map_does_not_have():
+    with pytest.raises(ValueError, match="No role has the screen"):
+        require_screen("no-such-screen")
 
 
 def test_create_user_refuses_an_unknown_role():
