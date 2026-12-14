@@ -34,8 +34,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[3]
 CHECKS = ROOT / "tools" / "checks"
 TIMEOUT_S = 600
@@ -119,7 +117,7 @@ def planted(capability: str, rule_id: str) -> dict[str, Any]:
         try:
             instances = runner.instances(rule_id, ROOT)
         except lib.GuardMissing as e:
-            pytest.skip(f"{GUARD_SKIP}: {e}")
+            raise AssertionError(f"{rule_id}: {e}") from None
         assert instances, (
             f"{rule_id} has nothing to plant for {capability}: it isn't in tools/guard/config.toml's rules, "
             "or the guard's settings list nothing for it. Fix: check the rule is active and its settings (the "
@@ -144,9 +142,16 @@ def planted(capability: str, rule_id: str) -> dict[str, Any]:
 HOOK_TIMEOUT_S = 60
 SESSION = "rekha-planted"  # `make health` leaves sessions with this name out of its counts
 RULE_AT_START = re.compile(r"R-[A-Z0-9]+(?:-[A-Z0-9]+)*")
-# The one skip a planted test may make (conftest.py lets it through): the render wrote no guard at all. The
-# registry test fails when the render did write it and it has gone, so this can't switch a rule off.
-GUARD_SKIP = "tools/guard isn't in this render"
+
+
+def _guard_is_here(root: Path) -> None:
+    """Every render writes the guard (tools/guard/); without its hook the hook rules are neither enforced
+    nor proved, so the planted test fails, never skips."""
+    hook = root / "tools" / "guard" / "hook.py"
+    assert hook.is_file(), (
+        f"{hook.relative_to(root).as_posix()} is missing, so the guard's rules (R-GEN, R-MIGR, R-ASK and the "
+        "owner's nevers) are neither enforced nor proved. Fix: restore it with `git checkout -- tools/guard`."
+    )
 
 
 @dataclass(frozen=True)
@@ -163,9 +168,8 @@ def run_guard(tool_call: dict[str, Any], root: Path = ROOT) -> Decision:
     """Send a tool call (`{"tool_name": ..., "tool_input": {...}}`) through `tools/guard/hook.py pre-tool-use`
     as Claude Code would (a relative `file_path` is made absolute under `root`), and read the answer. The hook
     failing in any other way fails the test."""
+    _guard_is_here(root)
     hook = root / "tools" / "guard" / "hook.py"
-    if not hook.is_file():
-        pytest.skip(f"{GUARD_SKIP}, so its rules can't be planted")
     tool_input = dict(tool_call.get("tool_input", {}))
     for key in ("file_path", "notebook_path"):
         if isinstance(tool_input.get(key), str) and not Path(tool_input[key]).is_absolute():
@@ -211,9 +215,8 @@ def committed_scratch(paths: list[str]) -> Iterator[Path]:
     """A scratch repo outside this one with a copy of tools/guard/ and each of `paths` committed to the
     protected branch. The guard only refuses a change to a file that is already merged (R-MIGR), and this repo
     may have none, so the planted example is committed there."""
+    _guard_is_here(ROOT)
     guard = ROOT / "tools" / "guard"
-    if not (guard / "hook.py").is_file():
-        pytest.skip(f"{GUARD_SKIP}, so its rules can't be planted")
     config = tomllib.loads((guard / "config.toml").read_text(encoding="utf-8"))
     branch = (config.get("protected_branches") or ["main"])[0]
     with tempfile.TemporaryDirectory(prefix="rekha-planted-") as tmp:

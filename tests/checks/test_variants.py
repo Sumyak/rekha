@@ -283,12 +283,21 @@ def test_medium_profile_verifies_and_catches_its_planted_violations(installed):
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
     done = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "empty")
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
-    hooked = ("r_gen.py", "r_migr.py", "r_ask.py", "r_never_2.py")
-    tests = sorted(p for p in (repo / PLANTED).glob("r_*.py") if p.name not in hooked)
+    tests = sorted(p for p in (repo / PLANTED).glob("r_*.py"))  # the hook rules' too: the guard is rendered
+    assert {"r_gen.py", "r_migr.py", "r_ask.py", "r_never_2.py"} <= {p.name for p in tests}
     done = in_repo(
-        repo, "uv", "run", "pytest", *(p.relative_to(repo).as_posix() for p in tests), "-q", "-p", "no:cacheprovider"
+        repo,
+        "uv",
+        "run",
+        "pytest",
+        *(p.relative_to(repo).as_posix() for p in tests),
+        "-q",
+        "-rs",
+        "-p",
+        "no:cacheprovider",
     )
     assert done.returncode == 0 and f"{len(tests)} passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
+    assert "skipped" not in done.stdout, done.stdout[-3000:]
     assert not [p for p in repo.rglob("*planted_r_*") if "node_modules" not in p.parts and ".venv" not in p.parts]
     registry_run = in_repo(
         repo, "uv", "run", "pytest", "backend/tests/rules/test_registry.py", "-q", "-p", "no:cacheprovider"
@@ -299,21 +308,21 @@ def test_medium_profile_verifies_and_catches_its_planted_violations(installed):
 @pytest.mark.sample
 def test_all_nevers_planted_tests_pass_in_the_installed_repo(installed):
     repo = installed("all-nevers")
-    tests = sorted(
-        p.relative_to(repo).as_posix()
-        for p in (repo / PLANTED).glob("r_never_*.py")
-        if "expect_guarded" not in p.read_text()
-    )
-    assert tests == [f"{PLANTED}/r_never_1.py", f"{PLANTED}/r_never_2.py", f"{PLANTED}/r_never_7.py"]
-    done = in_repo(repo, "uv", "run", "pytest", *tests, "-q", "-p", "no:cacheprovider")
-    assert done.returncode == 0 and "3 passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
+    files = sorted((repo / PLANTED).glob("r_never_*.py"))
+    by_file = [p.relative_to(repo).as_posix() for p in files if "expect_guarded" not in p.read_text()]
+    assert by_file == [f"{PLANTED}/r_never_1.py", f"{PLANTED}/r_never_2.py", f"{PLANTED}/r_never_7.py"]
+    tests = [p.relative_to(repo).as_posix() for p in files]  # the hook kinds' nevers too
+    assert len(tests) > len(by_file)
+    done = in_repo(repo, "uv", "run", "pytest", *tests, "-q", "-rs", "-p", "no:cacheprovider")
+    assert done.returncode == 0 and f"{len(tests)} passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
+    assert "skipped" not in done.stdout, done.stdout[-3000:]
 
 
 @pytest.mark.sample
 def test_a_hook_planted_test_never_skips_once_the_hook_is_rendered(installed):
     repo = installed("mid-medium")
     needs_real_hook(repo)
-    done = in_repo(
-        repo, "uv", "run", "pytest", f"{PLANTED}/r_gen.py", f"{PLANTED}/r_ask.py", "-q", "-rs", "-p", "no:cacheprovider"
-    )
-    assert done.returncode == 0 and "skipped" not in done.stdout, done.stdout[-3000:]
+    hooked = [f"{PLANTED}/{name}" for name in ("r_gen.py", "r_migr.py", "r_ask.py", "r_never_2.py")]
+    done = in_repo(repo, "uv", "run", "pytest", *hooked, "-q", "-rs", "-p", "no:cacheprovider")
+    assert done.returncode == 0 and f"{len(hooked)} passed" in done.stdout, done.stdout[-3000:]
+    assert "skipped" not in done.stdout, done.stdout[-3000:]

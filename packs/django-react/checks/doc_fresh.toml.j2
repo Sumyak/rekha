@@ -11,9 +11,9 @@
 rule = {{ item.rule.id | toml_str }}
 max_lines = 100
 days = {{ limits.doc_fresh_days | default(90) }}
-# Paths AGENTS.md names that a later part of Rekha's setup writes (the design guide, the guard
-# wrappers); each comes out of this list when its file lands.
-allow_missing = ["docs/design.md", "tools/guard/wrappers/"]
+# Paths AGENTS.md names that a later part of Rekha's setup writes (the design guide); each comes out
+# of this list when its file lands.
+allow_missing = ["docs/design.md"]
 message = "AGENTS.md has drifted from the repo"
 fix = "correct AGENTS.md"
 {% endfor %}

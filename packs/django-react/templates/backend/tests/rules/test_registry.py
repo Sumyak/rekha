@@ -14,6 +14,7 @@ The rule list is tools/checks/rules.json: it holds every rule, Rekha's defaults 
 - every planted test has the three-line shape (`expect_guarded` for the hook capabilities, `expect_broken`
   for the others);
 - a pending or prose-only rule says why in docs/rules.md;
+- the guard's hook and settings (tools/guard/), which every render writes, are there;
 - the checks, their data files, the planted tests and the guards for organisation scoping and
   add-only records (R032) are as .rekha/manifest.json records them, so an instance taken out of a
   data file (or a check or guard made weaker) shows, unless a decision recorded it.
@@ -289,18 +290,19 @@ def test_pending_and_prose_only_rules_say_why():
             )
 
 
-def test_the_guard_is_there_when_the_render_wrote_it():
-    """The hook rules' planted tests skip when the render has no tools/guard/ (conftest.py allows that one
-    skip), so a deleted guard must not look like one: if the manifest says the render wrote it, it is here."""
-    files = json.loads(MANIFEST.read_text(encoding="utf-8")).get("files", {}) if MANIFEST.is_file() else {}
-    if "tools/guard/hook.py" not in files:
-        return
-    for rel in ("tools/guard/hook.py", "tools/guard/config.toml", "tools/guard/stack.toml"):
-        assert (ROOT / rel).is_file(), (
-            f"{rel} is missing, though .rekha/manifest.json says the render wrote it, so the guard's rules "
-            f"(R-GEN, R-MIGR, R-ASK and the owner's nevers) aren't enforced or proved. Fix: restore it with "
-            f"`git checkout -- {rel}`."
-        )
+def test_the_guard_is_there():
+    """Every render writes the guard (tools/guard/). Without its hook and settings the hook rules' planted
+    tests fail too; this says plainly which file went."""
+    missing = [
+        rel
+        for rel in ("tools/guard/hook.py", "tools/guard/config.toml", "tools/guard/stack.toml")
+        if not (ROOT / rel).is_file()
+    ]
+    assert not missing, "\n".join(
+        f"{rel} is missing, so the guard's rules (R-GEN, R-MIGR, R-ASK and the owner's nevers) aren't enforced or "
+        f"proved. Fix: restore it with `git checkout -- {rel}`."
+        for rel in missing
+    )
 
 
 def test_the_checks_and_their_data_are_as_recorded():

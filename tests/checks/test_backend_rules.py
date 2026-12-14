@@ -752,7 +752,7 @@ def test_paths_a_later_plan_writes_are_still_missing(repo):
     """The exemptions in doc_fresh.toml are for files another part of Rekha's setup writes. Once a
     render has one, its exemption goes: delete it from checks/doc_fresh.toml.j2 and from this test."""
     [instance] = instances(repo, "doc-fresh")
-    assert instance["allow_missing"] == ["docs/design.md", "tools/guard/wrappers/"]
+    assert instance["allow_missing"] == ["docs/design.md"]  # tools/guard/wrappers/ came with plan 04
     for path in instance["allow_missing"]:
         assert not (repo / path).exists(), f"{path} is rendered now: remove its allow_missing exemption"
         assert f"`{path}`" in "".join(p.read_text() for p in repo.rglob("AGENTS.md") if ".venv" not in p.parts)

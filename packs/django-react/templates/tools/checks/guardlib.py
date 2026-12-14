@@ -33,8 +33,8 @@ def _read(root: Path, rel: str) -> dict[str, Any]:
     path = root / rel
     if not path.is_file():
         raise checklib.GuardMissing(
-            f"{rel} isn't in this repo, so the guard's rules can't be planted (the guard is plan 04's). "
-            "Fix: render the repo with the guard, or run `make health`."
+            f"{rel} is missing, so the guard's rules can't be planted, and the hook can't enforce them. "
+            f"Fix: restore it with `git checkout -- {rel}`."
         )
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))

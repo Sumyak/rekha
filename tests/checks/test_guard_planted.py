@@ -6,8 +6,10 @@ tool calls, not files: the harness sends each one through the hook (`harness.run
 Decision`) and expects the rule's block (or, for `ask-gate`, its ask). The runners in tools/checks read
 what the guard reads (tools/guard/config.toml and stack.toml), so the example follows the rule when it changes.
 
-The tests that need the real hook skip until plan 04 is merged. The others use a stand-in hook that only
-answers the way the real one does (exit 2 and a message to block, the `ask` JSON on stdout to ask)."""
+Every render writes the guard (plan 04, at every level), so these planted tests never skip: a render without
+it fails them. The tests of the real hook run the rendered repo's own planted tests; the others use a stand-in
+hook that only answers the way the real one does (exit 2 and a message to block, the `ask` JSON on stdout to
+ask)."""
 
 from __future__ import annotations
 
@@ -15,15 +17,17 @@ import json
 import re
 import shutil
 import subprocess
+import sys
+import tomllib
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 import rekha
-from tests.checks.helpers import copy_of, edit_json, pytest_in, registry, run_checks
+from tests.checks.helpers import copy_of, pytest_in, registry, run_checks
 from tests.checks.test_harness import load_from
 
-NO_HOOK = "plan 04's guard hook isn't on this branch"
 HARNESS = "backend/tests/rules/harness.py"
 
 STACK = """schema_version = 1
@@ -137,12 +141,14 @@ def test_run_guard_fails_loudly_when_the_hook_crashes(tmp_path, rendered, fake):
         harness.run_guard({"tool_name": "Write", "tool_input": {"file_path": "x", "content": "x"}})
 
 
-def test_run_guard_without_a_hook_skips_instead_of_failing(tmp_path, rendered):
+def test_run_guard_without_a_hook_fails_and_says_how_to_restore_it(tmp_path, rendered):
+    """Every render writes the guard, so a missing hook is a lost file: the planted test fails, never skips."""
     repo = guarded(tmp_path, rendered)
     (repo / "tools/guard/hook.py").unlink()
     harness = load_from(repo, HARNESS)
-    with pytest.raises(pytest.skip.Exception, match="guard"):
+    with pytest.raises(AssertionError, match=r"tools/guard/hook.py is missing.*Fix: restore it") as caught:
         harness.run_guard({"tool_name": "Write", "tool_input": {}})
+    assert not isinstance(caught.value, pytest.skip.Exception)
 
 
 # --- the runners' examples -------------------------------------------------------------------------------------
@@ -193,12 +199,13 @@ def test_immutable_path_is_sent_in_a_scratch_repo_where_the_file_is_committed(tm
     harness.expect_guarded("immutable-path", "R-MIGR", planted)
     [sent] = calls(log)
     [label] = planted
-    assert sent["cwd"] != str(repo) and sent["committed"] == [
-        label,
-        "tools/guard/config.toml",
-        "tools/guard/hook.py",
-        "tools/guard/stack.toml",
+    guard = [  # the whole of tools/guard, as the render wrote it (plan 04), and nothing else of this repo
+        p.relative_to(repo).as_posix()
+        for p in (repo / "tools/guard").rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
     ]
+    assert {"tools/guard/config.toml", "tools/guard/hook.py", "tools/guard/stack.toml"} <= set(guard)
+    assert sent["cwd"] != str(repo) and sent["committed"] == sorted([label, *guard])
     assert sent["tool_input"]["file_path"] == f"{sent['cwd']}/{label}"
     assert not Path(sent["cwd"]).exists()  # removed afterwards
     assert not (repo / ".git").exists()  # and this repo was not made one
@@ -281,11 +288,12 @@ def test_ask_gate_never_plants_its_paths_and_commands_and_leaves_out_what_is_off
     assert any(c["tool_input"].get("command", "").startswith("make reprice") for c in planted.values())
 
 
-def test_a_guard_capability_without_the_guards_settings_skips(tmp_path, rendered):
+@pytest.mark.parametrize("lost", ["config.toml", "stack.toml"])
+def test_a_guard_capability_without_the_guards_settings_fails(tmp_path, rendered, lost):
     repo = guarded(tmp_path, rendered)
-    (repo / "tools/guard/config.toml").unlink()
+    (repo / "tools/guard" / lost).unlink()
     harness = load_from(repo, HARNESS)
-    with pytest.raises(pytest.skip.Exception, match="guard"):
+    with pytest.raises(AssertionError, match=rf"R-GEN: tools/guard/{lost} is missing.*Fix: restore it"):
         harness.planted_generated_path("R-GEN")
 
 
@@ -339,40 +347,124 @@ def test_expect_guarded_with_nothing_to_plant_fails(tmp_path, rendered):
 
 # --- a render with no guard -------------------------------------------------------------------------------------------
 
+GUARD_SETTINGS = ("tools/guard/hook.py", "tools/guard/config.toml", "tools/guard/stack.toml")
+FIXTURES = ("full-high", "mid-medium", "min-low", "all-nevers")
 
-def test_a_planted_hook_test_skips_when_the_render_has_no_guard_and_any_other_skip_fails(tmp_path, rendered):
-    """Before plan 04 (and in a repo that never had the guard) the hook rules can't be planted: those tests skip,
-    which conftest.py lets through. The registry test fails when the render wrote the guard and it has gone."""
+
+@pytest.mark.parametrize("profile", FIXTURES)
+def test_every_render_writes_the_guard(rendered, profile):
+    """Core writes tools/guard/ into every render, at every level: nothing renders without it, so no planted
+    test has a reason to skip for want of it (conftest.py lets no skip through)."""
+    repo = rendered(profile)
+    assert all((repo / rel).is_file() for rel in GUARD_SETTINGS), profile
+    manifest = json.loads((repo / ".rekha/manifest.json").read_text())["files"]
+    assert all(manifest[rel]["kind"] == "owned" for rel in GUARD_SETTINGS)
+
+
+def test_a_render_that_lost_its_guard_fails_its_hook_planted_tests_and_the_registry(tmp_path, rendered):
+    """A deleted guard must never look like a rule with nothing to prove: the hook rules' planted tests fail
+    (they never skip), and the registry names the missing files."""
     repo = copy_of(rendered("full-high"), tmp_path)
-    shutil.rmtree(repo / "tools/guard", ignore_errors=True)  # a render from before plan 04 (none after it)
-    edit_json(
-        repo / ".rekha/manifest.json",
-        lambda m: [m["files"].pop(k) for k in list(m["files"]) if k.startswith("tools/guard/")],
-    )
-    assert registry(repo).returncode == 0
+    shutil.rmtree(repo / "tools/guard")
+    done = registry(repo)
+    assert done.returncode != 0, done.stdout[-2000:]
+    for rel in GUARD_SETTINGS:
+        assert f"{rel} is missing" in done.stdout, done.stdout[-2000:]
     tests = sorted(
         p.relative_to(repo).as_posix()
         for p in (repo / "backend/tests/rules/planted").glob("r_*.py")
         if "expect_guarded" in p.read_text()
     )
-    assert {Path(t).stem for t in tests} >= {"r_gen", "r_migr"}  # full-high: R-GEN, R-MIGR (and R-ASK) are active
+    assert {Path(t).stem for t in tests} >= {"r_gen", "r_migr", "r_ask"}  # full-high's hook rules
     done = pytest_in(repo, *tests, "-rs")
-    assert done.returncode == 0 and "failed" not in done.stdout and f"{len(tests)} skipped" in done.stdout, done.stdout
-    assert "tools/guard isn't in this render" in done.stdout
+    assert done.returncode == 1 and f"{len(tests)} failed" in done.stdout, done.stdout[-3000:]
+    assert not re.search(r"\b\d+ skipped\b", done.stdout) and "Fix: restore it" in done.stdout, done.stdout[-3000:]
 
 
-def test_the_registry_fails_when_the_manifest_says_the_guard_was_written_and_it_is_gone(tmp_path, rendered):
-    repo = copy_of(rendered("full-high"), tmp_path)
-    edit_json(
-        repo / ".rekha/manifest.json",
-        lambda m: m["files"].update({"tools/guard/hook.py": {"kind": "owned", "sha256": "0" * 64}}),
+def test_the_old_no_guard_skip_is_no_longer_let_through(tmp_path, rendered):
+    """Before plan 04 conftest.py let one skip through (the render had no guard). Every render has it now,
+    so a planted test that skips with that reason fails like any other skip."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    planted = repo / "backend/tests/rules/planted/r_zz_skips.py"
+    planted.write_text(
+        'import pytest\n\n\ndef test_r_zz_is_caught():\n    pytest.skip("tools/guard isn\'t in this render")\n'
     )
-    done = registry(repo)
-    assert done.returncode != 0 and "tools/guard/hook.py is missing" in done.stdout, done.stdout[-2000:]
-    for name in ("hook.py", "config.toml", "stack.toml"):
-        (repo / "tools/guard").mkdir(exist_ok=True)
-        (repo / "tools/guard" / name).write_text("x = 1\n")
+    done = pytest_in(repo, planted.relative_to(repo).as_posix(), "-rs")
+    assert done.returncode == 1 and "1 failed" in done.stdout, done.stdout[-2000:]
+    assert not re.search(r"\b\d+ skipped\b", done.stdout), done.stdout[-2000:]
+    assert "was skipped or marked to fail, so its rule isn't proven" in done.stdout
+
+
+def test_the_registry_fails_when_a_guard_file_is_gone_and_passes_once_it_is_back(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    for rel in GUARD_SETTINGS:
+        kept = (repo / rel).read_bytes()
+        (repo / rel).unlink()
+        done = registry(repo)
+        assert done.returncode != 0 and f"{rel} is missing" in done.stdout, done.stdout[-2000:]
+        assert f"`git checkout -- {rel}`" in done.stdout
+        (repo / rel).write_bytes(kept)
     assert registry(repo).returncode == 0
+
+
+# --- the runners read what the guard reads ------------------------------------------------------------------------
+
+
+def guard_config(repo: Path) -> Any:
+    """The guard's own reading of the render's tools/guard/config.toml and stack.toml (core/guard/config.py,
+    of which tools/guard is a copy)."""
+    core = str(rekha.ROOT / "core")
+    if core not in sys.path:
+        sys.path.insert(0, core)
+    from guard.config import load_config
+
+    return load_config(repo)
+
+
+def what_the_guard_holds(repo: Path) -> dict[str, dict[str, set[str]]]:
+    """{rule: {key: values}} for the hook rules as the hook will judge them. R-GUARDS' asks (the guard's own
+    files, Medium and up) are proved by tools/guard/planted.py, not by a planted test here."""
+    cfg = guard_config(repo)
+    out: dict[str, dict[str, set[str]]] = {}
+    for kind, items, keys in (
+        ("generated-path", cfg.generated, ("globs",)),
+        ("immutable-path", cfg.immutable, ("globs",)),
+        ("ask-gate", cfg.ask, ("paths", "new_paths", "commands")),
+    ):
+        for item in items:
+            if item.rule == "R-GUARDS":
+                continue
+            for key in keys:
+                out.setdefault(f"{kind} {item.rule}", {}).setdefault(key, set()).update(getattr(item, key))
+    return out
+
+
+def what_the_runners_plant(repo: Path) -> dict[str, dict[str, set[str]]]:
+    harness = load_from(repo, HARNESS)
+    lib = harness._checklib()
+    out: dict[str, dict[str, set[str]]] = {}
+    for rule in guard_config(repo).rules:
+        for kind in lib.GUARDED_BY_HOOK:
+            for instance in lib.runner(kind).instances(rule, repo):
+                for key, values in instance.items():
+                    if key != "rule":
+                        out.setdefault(f"{kind} {rule}", {}).setdefault(key, set()).update(values)
+    return out
+
+
+@pytest.mark.parametrize("profile", FIXTURES)
+def test_the_planted_runners_read_what_the_guard_reads(rendered, profile):
+    """guardlib.py's runners build each hook rule's planted examples from tools/guard/config.toml (`rules`,
+    `protected_branches`, `[ask]`, the `[[x.never]]` tables) and stack.toml (`generated.globs`,
+    `migrations.globs`, `production.paths`); the hook judges by the same two files. Both readings agree on
+    every rule's globs, paths and commands, so a key renamed on one side can't leave a rule with nothing (or
+    the wrong thing) to plant."""
+    repo = rendered(profile)
+    guard = what_the_guard_holds(repo)
+    assert guard, "the guard holds no hook rule"
+    assert what_the_runners_plant(repo) == guard
+    harness_branch = tomllib.loads((repo / "tools/guard/config.toml").read_text())["protected_branches"][0]
+    assert harness_branch == guard_config(repo).protected_branches[0]
 
 
 # --- the registry knows the guard shape --------------------------------------------------------------------------
@@ -414,30 +506,16 @@ def test_registry_accepts_the_guard_shape_and_refuses_the_wrong_helper(tmp_path,
         assert done.returncode != 0, wrong
 
 
-# --- the real hook (after plan 04) --------------------------------------------------------------------------------
-
-
-def real_hook(repo: Path) -> bool:
-    return (repo / "tools/guard/hook.py").is_file() and (repo / "tools/guard/config.toml").is_file()
-
-
-def core_writes_the_guard() -> bool:
-    """Whether plan 04 is on this branch: core then writes tools/guard/ into every render, at every level."""
-    return (rekha.ROOT / "core/guard/hook.py").is_file()
+# --- the real hook (plan 04) -----------------------------------------------------------------------------------------
 
 
 def needs_real_hook(repo: Path) -> None:
-    """Skip while plan 04 isn't on this branch; once it is, a render without the guard fails here."""
-    if real_hook(repo):
-        return
-    assert not core_writes_the_guard(), (
-        f"core writes the guard (core/guard/hook.py), but the render {repo.name} has no tools/guard/hook.py and "
-        "config.toml, so its hook rules would go unproved"
-    )
-    pytest.skip(NO_HOOK)
+    """Every render has the guard; one that lost it fails here (the hook rules would go unproved)."""
+    missing = [rel for rel in GUARD_SETTINGS if not (repo / rel).is_file()]
+    assert not missing, f"the render {repo.name} has no {', '.join(missing)}, so its hook rules would go unproved"
 
 
-@pytest.mark.parametrize("profile", ["full-high", "mid-medium", "min-low", "all-nevers"])
+@pytest.mark.parametrize("profile", FIXTURES)
 def test_the_real_hook_blocks_every_guard_planted_example(rendered, profile):
     repo = rendered(profile)
     needs_real_hook(repo)
@@ -453,27 +531,11 @@ def test_the_real_hook_blocks_every_guard_planted_example(rendered, profile):
     assert f"{len(tests)} passed" in done.stdout and "skipped" not in done.stdout, done.stdout[-3000:]
 
 
-def fake_core_with_the_guard(tmp_path: Path) -> Path:
-    """A Rekha root whose core writes the guard, as it will once plan 04 is merged."""
-    root = tmp_path / "rekha-with-guard"
-    (root / "core/guard").mkdir(parents=True)
-    (root / "core/guard/hook.py").write_text("")
-    return root
-
-
-def test_once_core_writes_the_guard_a_render_without_it_fails_instead_of_skipping(tmp_path, rendered, monkeypatch):
-    """The real-hook tests skip only while plan 04 isn't on the branch, so a render that should have the guard
-    and doesn't (a level, a `when`, a lost file) fails then, instead of skipping without a word."""
-    rendered("min-low")  # rendered with the real core first
-    monkeypatch.setattr(rekha, "ROOT", fake_core_with_the_guard(tmp_path))
-    try:
-        test_the_real_hook_blocks_every_guard_planted_example(rendered, "min-low")
-    except pytest.skip.Exception as e:
-        pytest.fail(f"it skipped though core writes the guard: {e}")
-    except AssertionError as e:
-        assert "core writes the guard" in str(e)
-    else:
-        pytest.fail("it passed though the render has no guard")
+def test_the_real_hook_test_fails_for_a_render_without_the_guard(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    shutil.rmtree(repo / "tools/guard")
+    with pytest.raises(AssertionError, match="its hook rules would go unproved"):
+        test_the_real_hook_blocks_every_guard_planted_example(lambda _: repo, "min-low")
 
 
 @pytest.mark.parametrize(

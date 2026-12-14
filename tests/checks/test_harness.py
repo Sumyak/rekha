@@ -7,7 +7,9 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import os
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -288,6 +290,30 @@ def test_registry_passes_once_a_decided_edit_is_recorded(tmp_path, rendered):
     edit_json(repo / ".rekha/manifest.json", record)
     done = registry(repo)
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_real_accept_edit_wrapper_records_a_decided_edit(tmp_path, rendered):
+    """R030 end to end, now that plan 04's wrapper is in every render: the edit fails the registry until
+    `tools/guard/wrappers/accept_edit.py <path> --decision <id>` records it, and then passes."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    remove_instance(repo, 'rule = "R-CLOCK"\nside = "backend"\npattern = "time.time"\n')
+    done = registry(repo)
+    assert done.returncode == 1 and "tools/checks/banned_api.toml was changed" in done.stdout, done.stdout[-2000:]
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.run(["git", "init", "-q"], cwd=repo, env=clean, check=True)  # the wrappers act on a git repo
+    accept = subprocess.run(
+        [sys.executable, "tools/guard/wrappers/accept_edit.py", "tools/checks/banned_api.toml", "--decision", "0001"],
+        cwd=repo,
+        env=clean,
+        text=True,
+        capture_output=True,
+        timeout=60,
+    )
+    assert accept.returncode == 0, accept.stdout + accept.stderr
+    manifest = json.loads((repo / ".rekha/manifest.json").read_text())
+    assert manifest["files"]["tools/checks/banned_api.toml"]["decision"] == "0001"
+    done = registry(repo)
+    assert done.returncode == 0, done.stdout[-2000:]
 
 
 def test_registry_fails_for_a_rule_added_only_to_the_profile(tmp_path, rendered):

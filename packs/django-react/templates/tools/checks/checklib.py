@@ -403,8 +403,8 @@ ELSEWHERE = ("deny-read", "dep-gate", "git-guard", "merge-guard", "role-split", 
 
 
 class GuardMissing(Exception):
-    """The guard (tools/guard/: its settings and its hook) isn't in this repo, so a hook rule can't be
-    planted. The planted test skips, saying why."""
+    """The guard's settings (tools/guard/config.toml, stack.toml) aren't in this repo, so a hook rule can't
+    be planted. Every render writes them, so the planted test fails, saying how to restore them."""
 
 
 def has_runner(capability: str, root: Path = ROOT) -> bool:
