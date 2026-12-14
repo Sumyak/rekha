@@ -271,7 +271,7 @@ def normalize(q: Question, given: Any) -> Any:
     """An answer as the profile stores it. Accepts an option's label (with or without
     "(Recommended)") or its stored value."""
     if q.open:
-        return given
+        return given.strip(" ") if q.id == "A0" and isinstance(given, str) else given  # the name: no edge spaces
     offered = "; ".join(f"“{label}”" for label in q.options)
     not_offered = InterviewError(
         f"{q.id}: {json.dumps(given, ensure_ascii=False)} isn't one of the options. Fix: answer with one of {offered}."
@@ -545,6 +545,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
 
     return {
         "product": {
+            "name": given.get("A0"),
             "what": given.get("A1"),
             "users": given.get("A2", []),
             "first_flow": given.get("A3"),

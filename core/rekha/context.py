@@ -17,6 +17,7 @@ from rekha.templating import make_env
 CONTEXT_KEYS = (
     "profile",
     "answers",
+    "product_name",
     "strictness",
     "flags",
     "roles",
@@ -83,6 +84,7 @@ def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
     return {
         "profile": profile.to_dict(),
         "answers": answers,
+        "product_name": answers["A0"],
         "strictness": profile.strictness,
         "flags": flags,
         "roles": list(answers.get("A2", [])),

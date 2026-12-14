@@ -10,7 +10,7 @@
 6. **Write each answer at once** as `Q → A`, labelled "owner's words" or "Rekha default, because …". *(Spec Kit, Superpowers)*
 7. **Play back each part** and ask "what's wrong or missing?" *(Superpowers)*
 8. **Two depths:**
-   - **Core:** 12 questions, plus F1 and F2 when there's a UI (always, with the v0 pack). About 10 minutes. Always asked.
+   - **Core:** 13 questions (the first is A0, the name), plus F1 and F2 when there's a UI (always, with the v0 pack). About 10 minutes. Always asked.
    - **Detailed:** in v0 every detailed question takes its recommendation and is listed as **Defaulted** in the playback. In v1 a depth question (G1) offers to ask them.
 
    "Skip" at any point takes the recommendations for the rest.
@@ -22,6 +22,7 @@
 
 | # | Header | Question | Options | → Changes |
 |---|---|---|---|---|
+| A0 | Name | What's it called? | (open; one line, at most 60 characters; no default, so it can't be skipped) | The app header, the browser tab title, `AGENTS.md` and `docs/product.md` |
 | A1 | Product | In two or three sentences: what are you building, and for whom? | (open) | `docs/product.md`; the first lines of AGENTS.md |
 | A2 | Users | Who uses it? List the kinds of users. | (open) | Roles; a demo login per role in the seed data |
 | A3 | First flow | Which one flow must work first? Walk me through it. | (open) | The first module and its spec page; the first browser test, as a placeholder |
@@ -100,3 +101,7 @@ The v0 pack (Django + React) always has a UI and a database. Later packs without
 
 - That a skill reliably opens the question tool, and how "(Recommended)" shows.
 - That the core takes under 10 minutes for someone who knows their product.
+
+## Addition (2026-12-14, R027): the name question
+
+The core starts with A0, "What's it called?": a short free-text answer, one line of at most 60 characters. The core is now 13 questions. The name shows in the playback, the profile (`answers.A0`), the app header, the browser tab title, `AGENTS.md` ("What this is" and its title) and `docs/product.md`. It has no default and can't be skipped, like F1.

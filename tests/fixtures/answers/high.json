@@ -1,5 +1,6 @@
 {
   "answers": {
+    "A0": "Corner Shop Orders",
     "A1": "An ordering tool for small shops: owners take orders, staff pack them.",
     "A2": ["owner", "staff", "customer"],
     "A3": "Customer places an order → staff see it → staff mark it packed",

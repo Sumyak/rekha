@@ -13,7 +13,7 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 | Part | Contents | Sections |
 |---|---|---|
 | Core | The file formats in section 13; `core/interview.toml` (questions, dependencies, what each derives); `rekha interview --answers`; `rekha render`; the manifest (owned, seeded or vendored); `make decision` | 02, 03, 06 |
-| Interview | The 12 core questions (H1 Critical included), plus F1 and F2; every detailed question defaulted and listed | 03 |
+| Interview | The 13 core questions (A0 Name and H1 Critical included), plus F1 and F2; every detailed question defaulted and listed | 03 |
 | Django + React pack | The repo tree, tool configs, seed data with a demo login per role, `nav.ts` and `links.ts` (the devcontainer comes in v0.1, with unattended running) | 04 |
 | Checks | Every rule in section 05, each with its planted violation; CI `verify` and `nightly`. Built in this order: the rules the first user's High profile needs first, then those only Low or Medium profiles use | 05, 09 |
 | Claude Code adapter | Settings, deny rules, hook shims calling `tools/guard/`, `CLAUDE.md = @AGENTS.md` | 05, 06 |

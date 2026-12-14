@@ -60,11 +60,13 @@ def test_agents_md_has_no_version_list_or_architecture_overview(repo, pack):
 
 
 @pytest.mark.parametrize("profile", ["min-low", "full-high"])
-def test_what_this_is_is_the_first_two_lines_of_the_product_answer(rendered, profile):
+def test_what_this_is_is_the_name_then_the_first_two_lines_of_the_product_answer(rendered, profile):
     answer = load(f"{profile}.json")["answers"]["A1"]
     section = [line for line in parts(agents_md(rendered(profile)))["What this is"] if line.strip()]
-    assert answer.splitlines()[0].rstrip(".") in section[0]
-    assert len(section) <= 2
+    name = load(f"{profile}.json")["answers"]["A0"]
+    assert section[0] == f"The product is called {name}."  # R027: the name first, then the owner's words
+    assert answer.splitlines()[0].rstrip(".") in section[1]
+    assert len(section) <= 3
 
 
 def test_never_part_has_at_most_five_lines_and_the_pointer(repo):

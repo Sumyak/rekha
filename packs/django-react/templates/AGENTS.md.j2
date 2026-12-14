@@ -12,9 +12,11 @@
 } %}
 {% set sources = {"github-issues": "GitHub issues", "linear": "Linear", "clickup": "ClickUp", "chat": "chat"} %}
 {% set product = answers.A1.splitlines() | map("trim") | select | list %}
-# App: notes for agents
+# {{ product_name | one_line | md_escape }}: notes for agents
 
 ## What this is
+
+The product is called {{ product_name | one_line | md_escape }}.
 
 {% for line in product[:2] %}
 {{ line | one_line | md_escape }}

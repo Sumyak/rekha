@@ -3,6 +3,8 @@ last_verified: {{ created }}
 ---
 # Product
 
+Name: {{ product_name | one_line | md_escape }}
+
 {{ answers.A1 | md_escape }}
 
 ## Who uses it

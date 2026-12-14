@@ -48,6 +48,7 @@
       "type": "object",
       "propertyNames": {
         "enum": [
+          "A0",
           "A1",
           "A2",
           "A3",
@@ -190,6 +191,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "A0",
         "A1",
         "A2",
         "A3",
@@ -202,6 +204,10 @@
         "H1"
       ],
       "properties": {
+        "A0": {
+          "type": "string",
+          "minLength": 1
+        },
         "A1": {
           "type": "string",
           "minLength": 1

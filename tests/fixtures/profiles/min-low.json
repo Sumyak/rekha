@@ -4,6 +4,7 @@
   "pack": "django-react",
   "adapters": ["claude"],
   "answers": {
+    "A0": "Shelf Counter",
     "A1": "A stock list for one small shop: staff count what's on the shelves.",
     "A2": ["staff"],
     "A3": "Staff open the shelf list → count an item → save the new count",
@@ -18,7 +19,7 @@
     "F1": "A plain list that works on a phone in the stock room",
     "F2": "phone"
   },
-  "sources": { "A1": "owner", "A2": "owner", "A3": "owner", "B1": "owner", "F1": "owner" },
+  "sources": { "A0": "owner", "A1": "owner", "A2": "owner", "A3": "owner", "B1": "owner", "F1": "owner" },
   "strictness": "low",
   "nevers": [
     {

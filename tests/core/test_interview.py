@@ -25,7 +25,7 @@ from rekha.profile import v0_defaults, validate_profile
 from tests.helpers import FIXTURES, load
 
 qs = load_questions()
-CORE_IDS = ["A1", "A2", "A3", "S1", "B1", "B2", "B3", "B4", "C2", "E3", "E4", "H1"]
+CORE_IDS = ["A0", "A1", "A2", "A3", "S1", "B1", "B2", "B3", "B4", "C2", "E3", "E4", "H1"]
 DAY = "2026-12-14"
 
 
@@ -70,8 +70,8 @@ def test_every_question_fits_the_question_tool():
         assert x.text.endswith("?") or x.text.endswith("."), x.id
 
 
-def test_twenty_seven_questions():
-    assert len(qs) == 27 and len({x.id for x in qs}) == 27
+def test_twenty_eight_questions():
+    assert len(qs) == 28 and len({x.id for x in qs}) == 28
 
 
 def test_core_ids():
@@ -91,7 +91,7 @@ def test_dependencies():
 
 
 def test_open_questions():
-    assert [x.id for x in qs if x.open] == ["A1", "A2", "A3", "B3", "H1", "F1", "A4"]
+    assert [x.id for x in qs if x.open] == ["A0", "A1", "A2", "A3", "B3", "H1", "F1", "A4"]
 
 
 def test_every_option_value_is_a_valid_answer():
@@ -141,7 +141,9 @@ def test_recommend_if_reorders_the_options():
 def test_rounds_of_at_most_four_and_only_unlocked(pack):
     first = next_questions({}, pack)
     assert len(first) <= 4 and "H1" not in ids(first) and "B3" not in ids(first)
-    assert ids(first) == ["A1"]  # describe first: open questions one at a time
+    assert ids(first) == [
+        "A0"
+    ]  # the name first, then describe: open questions one at a time: open questions one at a time
 
 
 def test_the_whole_round_order(tmp_path, pack):
@@ -158,6 +160,7 @@ def test_the_whole_round_order(tmp_path, pack):
             value = data["nevers"] if x.id == "B3" else data["answers"][x.id]
             record_answer(draft, x.id, value)
     assert rounds == [
+        ["A0"],
         ["A1"],
         ["A2"],
         ["A3"],
@@ -370,7 +373,7 @@ def test_playback_before_confirm_lists_what_skip_will_default(tmp_path, pack):
 def test_skip_takes_recommendations_but_not_for_open_questions(tmp_path, pack):  # SQ5: A1–A3 required
     draft = draft_of(tmp_path)
     data = json.loads(answers("high.json").read_text())
-    for qid in ("A1", "A2", "A3", "F1", "H1"):
+    for qid in ("A0", "A1", "A2", "A3", "F1", "H1"):
         record_answer(draft, qid, data["answers"][qid])
     record_answer(draft, "B3", data["nevers"], source="default")
     record_answer(draft, "modules", data["modules"])
@@ -486,9 +489,9 @@ def test_cli_next_prints_the_question_tool_shape(in_tmp, capsys):
     code, out, _ = run(capsys, "interview", "next", "--pack", "pack-mini")
     assert code == 0
     shown = json.loads(out)
-    assert shown["done"] is False and [x["id"] for x in shown["questions"]] == ["A1"]
-    assert shown["questions"][0]["open"] is True
-    for qid in ("A1", "A2", "A3"):
+    assert shown["done"] is False and [x["id"] for x in shown["questions"]] == ["A0"]
+    assert shown["questions"][0]["open"] is True and shown["questions"][0]["header"] == "Name"
+    for qid in ("A0", "A1", "A2", "A3"):
         assert run(capsys, "interview", "answer", qid, '["staff"]' if qid == "A2" else "Some words")[0] == 0
     code, out, _ = run(capsys, "interview", "next", "--pack", "pack-mini")
     shown = json.loads(out)
@@ -553,3 +556,75 @@ def test_cli_replay(in_tmp, capsys):
 )
 def test_cli_usage_errors(in_tmp, capsys, argv):
     assert run(capsys, *argv)[0] == 2
+
+
+# --- A0: the product's name (R027) --------------------------------------------------------------
+
+
+def test_the_name_is_the_first_core_question_and_open_with_no_default():
+    first = qs[0]
+    assert (first.id, first.header, first.text) == ("A0", "Name", "What's it called?")
+    assert first.open and first.tier == "core" and first.default is None
+    assert "docs/product.md" in first.derives["files"] and "AGENTS.md" in first.derives["files"]
+
+
+def test_the_name_is_stored_and_trimmed(tmp_path):
+    draft = draft_of(tmp_path)
+    record_answer(draft, "A0", "  Corner Shop Orders  ")
+    saved = read_draft(draft)
+    assert saved["answers"]["A0"] == "Corner Shop Orders" and saved["sources"]["A0"] == "owner"
+
+
+BAD_NAMES = [
+    ("", "empty"),
+    ("   ", "empty"),
+    ("x" * 61, "60"),
+    ("Corner\nShop", "one line"),
+    ("Corner\r\nShop", "one line"),
+    ("Corner\u2028Shop", "one line"),
+    ("Corner\x85Shop", "one line"),
+    ("Corner\x00Shop", "control"),
+    ("Corner\x07Shop", "control"),
+    ("Corner\tShop", "control"),
+    ("Corner\x7fShop", "control"),
+]
+
+
+@pytest.mark.parametrize(("name", "word"), BAD_NAMES)
+def test_a_bad_name_is_refused_with_a_fix(tmp_path, name, word):
+    draft = draft_of(tmp_path)
+    with pytest.raises(InterviewError) as e:
+        record_answer(draft, "A0", name)
+    assert word in str(e.value) and "Fix:" in str(e.value)
+    assert not draft.exists() or "A0" not in read_draft(draft)["answers"]
+
+
+def test_a_name_of_exactly_60_characters_is_fine(tmp_path):
+    draft = draft_of(tmp_path)
+    record_answer(draft, "A0", "x" * 60)
+    assert read_draft(draft)["answers"]["A0"] == "x" * 60
+
+
+def test_the_name_can_not_be_skipped(tmp_path, pack):
+    draft = draft_of(tmp_path)
+    data = json.loads(answers("high.json").read_text())
+    for qid, value in data["answers"].items():
+        if qid != "A0":
+            record_answer(draft, qid, value)
+    record_answer(draft, "B3", data["nevers"])
+    record_answer(draft, "modules", data["modules"])
+    with pytest.raises(InterviewError) as e:
+        confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
+    assert "A0" in str(e.value) and "can't be skipped" in str(e.value)
+
+
+def test_playback_shows_the_name(tmp_path, pack):
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    assert playback(read_draft(draft), pack)["product"]["name"] == "Corner Shop Orders"
+
+
+def test_replay_stores_the_name(tmp_path, pack):
+    p = replay(answers("high.json"), tmp_path, pack, created=DAY)
+    assert p.answers["A0"] == "Corner Shop Orders" and p.sources["A0"] == "owner"
+    assert p.to_dict()["answers"]["A0"] == "Corner Shop Orders"

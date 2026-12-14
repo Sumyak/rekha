@@ -1,3 +1,4 @@
+{#- The product's name (A0) is a JSX string expression, written with tojson: never bare text. -#}
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
@@ -45,7 +46,7 @@ export function Shell() {
       </a>
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-2 md:px-6">
-          <p className="text-base font-medium">App</p>
+          <p className="text-base font-medium">{{ "{" }}{{ product_name | one_line | tojson }}{{ "}" }}</p>
           {me ? (
             <div className="flex items-center gap-3">
               <p className="text-sm text-ink-muted">
