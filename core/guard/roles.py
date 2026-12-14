@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""R-ROLESPLIT (section 07): `python tools/guard/roles.py [--root DIR]` reads .rekha/roles.toml and exits 1
+with one `broken(...)` block per role that holds all three of: untrusted text (`reads_untrusted = true`),
+production data or a production key (a `holds` item named prod_*, production_*), and a way to act beyond
+pushing a branch (a `can` item other than push_branch, open_pr, comment, file_task).
+
+The file is read as data and checked closed: a missing file, bad TOML, a wrong type, a missing field or no
+roles at all is an error, never a pass. Standard library only."""
+
+from __future__ import annotations
+
+import re
+import sys
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+if __name__ == "__main__" and not __package__:  # run as a file: make `guard` importable, not its files
+    _HERE = Path(__file__).resolve().parent
+    if sys.path and Path(sys.path[0] or ".").resolve() == _HERE:
+        sys.path.pop(0)
+    sys.path.append(str(_HERE.parent))
+
+from guard.message import broken  # noqa: E402
+
+PATH = ".rekha/roles.toml"
+MAY = frozenset({"push_branch", "open_pr", "comment", "file_task"})  # actions that stop at a branch or a note
+PRODUCTION = re.compile(r"^prod(?:uction)?(?:[_.:\- ]|$)", re.IGNORECASE)
+FIX_FILE = "restore .rekha/roles.toml from git, or re-render the repo with Rekha"
+
+
+class RolesError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Role:
+    name: str
+    reads_untrusted: bool
+    holds: tuple[str, ...]
+    can: tuple[str, ...]
+
+
+def _bad(what: str) -> RolesError:
+    return RolesError(f"{PATH}: {what}. Fix: {FIX_FILE}.")
+
+
+def _texts(name: str, key: str, value: object) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise _bad(f"role {name}: `{key}` must be a list of text")
+    return tuple(value)
+
+
+def load(root: Path) -> dict[str, Role]:
+    path = Path(root) / PATH
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise _bad("the file is missing, so the role split can't be checked") from None
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        raise _bad(f"the file can't be read ({type(e).__name__})") from None
+    if data.get("schema_version") != 1:
+        raise _bad(f"schema_version is {data.get('schema_version')!r}; this check reads 1")
+    table = data.get("role")
+    if not isinstance(table, dict) or not table:
+        raise _bad("it holds no [role.<name>] tables, so there is nothing to check")
+    out: dict[str, Role] = {}
+    for name, raw in table.items():
+        if not isinstance(raw, dict):
+            raise _bad(f"role {name} must be a table")
+        untrusted = raw.get("reads_untrusted")
+        if not isinstance(untrusted, bool):
+            raise _bad(f"role {name}: `reads_untrusted` must be true or false")
+        out[name] = Role(name, untrusted, _texts(name, "holds", raw.get("holds")), _texts(name, "can", raw.get("can")))
+    return out
+
+
+def split_violations(loaded: dict[str, Role]) -> list[str]:
+    """One `broken(...)` block per role that holds all three legs."""
+    found = []
+    for name in sorted(loaded):
+        role = loaded[name]
+        production = [h for h in role.holds if PRODUCTION.match(h.strip())]
+        acts = [c for c in role.can if c.strip() not in MAY]
+        if role.reads_untrusted and production and acts:
+            what = (
+                f"role {name} reads untrusted text, holds {', '.join(production)} and can {', '.join(acts)}: "
+                "one session with all three can be steered into leaking or acting on production"
+            )
+            fix = (
+                f"take one of the three away from {name}: hold no production item, "
+                f"drop {', '.join(acts)}, or read no untrusted text"
+            )
+            found.append(broken("R-ROLESPLIT", PATH, None, what, fix))
+    return found
+
+
+def main(argv: list[str]) -> int:
+    root = Path(".")
+    if argv[:1] == ["--root"] and len(argv) == 2:
+        root = Path(argv[1])
+    elif argv:
+        print("usage: roles.py [--root DIR]", file=sys.stderr)
+        return 2
+    try:
+        found = split_violations(load(root))
+    except RolesError as e:
+        print(broken("R-ROLESPLIT", PATH, None, str(e).split(". Fix:")[0].removeprefix(f"{PATH}: "), FIX_FILE))
+        return 1
+    for block in found:
+        print(block)
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

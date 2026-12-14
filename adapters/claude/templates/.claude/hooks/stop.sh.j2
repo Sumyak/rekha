@@ -1,0 +1,21 @@
+#!/bin/sh
+# Claude Code's Stop hook (written by Rekha, owned): runs the fast check through tools/guard/hook.py
+# before the agent says it is done (R-DONE, section 05 moment 3). It never traps the agent: without uv
+# it lets the agent stop (exit 0), and pre-push and CI are the backstop. Shell builtins only.
+here=${0%/*}
+[ "$here" = "$0" ] && here=.
+root=$(cd -- "$here/../.." && pwd -P) || exit 0
+uv=$(command -v uv 2>/dev/null) || uv=
+if [ -z "$uv" ]; then
+  for dir in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
+    if [ -x "$dir/uv" ]; then
+      uv=$dir/uv
+      break
+    fi
+  done
+fi
+[ -n "$uv" ] || exit 0
+# uv's own folder goes last on PATH, so the checks the guard runs (make, uv run) find it too.
+PATH=${PATH:+$PATH:}${uv%/*}
+export PATH
+exec "$uv" run --no-project --no-config --quiet --python {{ versions.python }} python -I -S "$root/tools/guard/hook.py" stop

@@ -1,0 +1,52 @@
+# The tools each agent role gets (section 07, "From roles to Claude Code settings"). The render
+# context shows them as `role_tools`, for the roles this profile writes; `.rekha/roles.toml` copies
+# them. The builder's become `.claude/settings.json`'s `permissions.allow` (Claude Code permission
+# rules); the others become the `tools:` of the review, QA and chat agents' files (plan 05).
+#   when   an expression over answers, flags, strictness and derived; no `when` = always written
+#   tools  Claude Code tool names or permission rules. `Edit(...)` paths are gitignore patterns where
+#          `/x` is the project folder and `//x` an absolute path; Write, Grep and Glob path rules never
+#          match, so a file rule is an Edit rule (docs/research/claude-code-facts.md F32, F36)
+# The reviewer and the chat bot only read: if their entry is missing, malformed or names anything
+# but Read, Grep and Glob, they get exactly Read, Grep and Glob.
+schema_version = 1
+
+# Edits stay in the project folder; reads there need no rule (a bare `Read` would approve reads
+# anywhere). Pushes go through the push wrapper; everything risky is denied in settings and checked
+# by the PreToolUse hook. accept_edit.py and raw `git push` aren't here, so they ask the person.
+[role.builder]
+tools = [
+  "Edit(/**)",
+  "Bash(make *)",
+  "Bash(git status *)", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)",
+  "Bash(git switch *)", "Bash(git fetch *)", "Bash(git add *)", "Bash(git commit *)",
+  "Bash(tools/guard/wrappers/push.py *)", "Bash(python3 tools/guard/wrappers/push.py *)",
+  "Bash(gh pr create *)", "Bash(gh pr view *)", "Bash(gh pr list *)", "Bash(gh pr checks *)",
+  "Bash(gh pr comment *)",
+]
+
+[role.reviewer]
+tools = ["Read", "Grep", "Glob"]
+
+# Throwaway browser scripts live in a scratch folder outside the repo (section 07).
+[role.qa_agent]
+when = "derived.qa_agent != 'off'"
+tools = ["Read", "Grep", "Glob", "Edit(//tmp/rekha-qa/**)", "Bash(node /tmp/rekha-qa/*)"]
+
+# A person by default (C2). Merges and go-lives only through the wrappers, which need a decision.
+[role.releaser]
+tools = [
+  "Read", "Grep", "Glob",
+  "Bash(tools/guard/wrappers/merge.py *)", "Bash(python3 tools/guard/wrappers/merge.py *)",
+  "Bash(tools/guard/wrappers/prompt_live.py *)", "Bash(python3 tools/guard/wrappers/prompt_live.py *)",
+  "Bash(gh pr view *)", "Bash(gh pr checks *)",
+]
+
+# Low and Medium only (SQ17): one read-only query at a time, through the wrapper.
+[role.production_reader]
+when = "derived.prod_access == 'read-only'"
+tools = ["Bash(tools/guard/wrappers/prod_query.py *)", "Bash(python3 tools/guard/wrappers/prod_query.py *)"]
+
+# Only if E7 (R019): it reads everything, so it holds nothing and only reads.
+[role.chat_bot]
+when = "answers.E7 | default(false)"
+tools = ["Read", "Grep", "Glob"]

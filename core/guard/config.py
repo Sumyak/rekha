@@ -225,6 +225,11 @@ def load_config(root: Path) -> Config:
         )
         if item.paths or item.new_paths or item.commands:
             ask.append(item)
+    # The guard's own files (Medium and up). Listed paths ask whatever `rules` says: taking R-GUARDS out
+    # of the list must not be the way to lift them.
+    guard_files = c.strs("paths", ask_table, name="ask.paths")
+    if guard_files:
+        ask.append(AskItem("R-GUARDS", paths=guard_files))
     for item in c.items("never", ask_table, name="ask.never"):
         ask.append(
             AskItem(

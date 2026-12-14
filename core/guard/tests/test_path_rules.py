@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from guard import hook, paths
+from guard.config import load_config
 from guard.tests.helpers import DEFAULT_CONFIG, HIGH_RULES, config_data, git, init_repo, payload, write_config
 
 TABLES = Path(__file__).parent / "tables"
@@ -295,6 +296,48 @@ def test_ask_items_by_level(repo_at, capsys):
         "medium": {"new migration"},
         "high": {"new migration", "production settings", "make add-dep"},
     }
+
+
+GUARD_FILES = ["tools/guard/**", ".claude/**", ".rekha/**", ".githooks/**"]
+
+
+def test_guard_files_ask_at_medium_and_up(tmp_path, capsys):
+    """Medium and up: a change to the guard's own files waits for the owner, so an agent can't switch a
+    rule off in tools/guard/config.toml before CI sees it (R-GUARDS)."""
+    edits = {
+        "config": ("Edit", {"file_path": "tools/guard/config.toml", "old_string": "a", "new_string": "b"}),
+        "settings": ("Write", {"file_path": ".claude/settings.json", "content": "{}"}),
+        "roles": ("Edit", {"file_path": ".rekha/roles.toml", "old_string": "a", "new_string": "b"}),
+        "git hook": ("Write", {"file_path": ".githooks/pre-push", "content": "exit 0"}),
+        "sed": ("Bash", {"command": "sed -i '' 's/R-GIT//' tools/guard/config.toml"}),
+        "shim": ("Bash", {"command": "rm .claude/hooks/pre-tool-use.sh"}),
+    }
+    for level in LEVELS:
+        config = level_config(level)
+        if level != "low":
+            config["ask"] = {**config["ask"], "paths": GUARD_FILES}
+        root = build_repo(tmp_path / level, config)
+        for name, (tool, tool_input) in edits.items():
+            code, out, err = call(root, tool, capsys, **tool_input)
+            if level == "low":
+                assert answer(code, out) == "allow", (level, name, err)
+                continue
+            assert answer(code, out) == "ask", (level, name, err)
+            reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+            assert reason.startswith("R-GUARDS: ") and "docs/rules.md#r-guards" in reason, reason
+        other = {"file_path": "backend/modules/orders/api.py", "old_string": "a", "new_string": "b"}
+        code, out, _ = call(root, "Edit", capsys, **other)
+        assert answer(code, out) == "allow", level  # the rest of the repo doesn't ask
+
+
+def test_guard_file_asks_are_kept_even_without_r_guards_in_force(tmp_path):
+    """A path listed under [ask] asks whatever the rule list says: dropping a rule never lifts it."""
+    config = level_config("high")
+    config["ask"] = {**config["ask"], "paths": GUARD_FILES}
+    config["rules"] = [r for r in HIGH_RULES if r not in ("R-ASK", "R-GUARDS")]
+    root = build_repo(tmp_path / "repo", config)
+    items = {item.rule: item for item in load_config(root).ask}
+    assert items["R-GUARDS"].paths == tuple(GUARD_FILES)
 
 
 @pytest.mark.parametrize("level", LEVELS)

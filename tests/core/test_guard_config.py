@@ -48,7 +48,12 @@ def test_high_config(tmp_path):
         data["rules"]
     )
     assert "R-NEVER-4" not in data["rules"]  # prose only
-    assert data["ask"] == {"new_migrations": True, "production_settings": True, "commands": ["make add-dep"]}
+    assert data["ask"] == {
+        "new_migrations": True,
+        "production_settings": True,
+        "commands": ["make add-dep"],
+        "paths": ["tools/guard/**", ".claude/**", ".rekha/**", ".githooks/**"],  # R-GUARDS: the guard's own files
+    }
     assert data["dep"]["gate"] == "ask" and data["dep"]["min_age_days"] == 90 and data["dep"]["min_downloads"] == 1000
     assert data["stop"] == {"cap_s": 60, "max_blocks": 3}
     cfg = load_config(out)

@@ -556,6 +556,7 @@ def test_context_has_exactly_the_overview_keys():
             "strictness",
             "flags",
             "roles",
+            "role_tools",
             "modules",
             "rules",
             "checks_by_capability",

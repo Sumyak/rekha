@@ -155,6 +155,29 @@ def test_tool_call_fields(repo, monkeypatch, tmp_path):
     assert seen[1].cwd == repo  # no cwd given: the repo root
 
 
+def test_monitor_commands_are_checked_like_bash(repo, capsys):
+    """Monitor runs a shell command in the background, under Bash's permission rules (facts F38)."""
+    assert hook.main("pre-tool-use", payload("Monitor", command="git push --force origin task-1"), repo) == 2
+    assert capsys.readouterr().err.startswith("R-GIT broken")
+    assert hook.main("pre-tool-use", payload("Monitor", command="cat .env"), repo) == 2
+    assert capsys.readouterr().err.startswith("R-SECRETS broken")
+    assert hook.main("pre-tool-use", payload("Monitor", command="tail -f backend/app.log"), repo) == 0
+    assert hook.main("pre-tool-use", payload("Monitor", ws={"url": "wss://example.org/x"}), repo) == 0
+
+
+def test_monitor_with_a_command_that_isnt_text_blocks(repo, capsys):
+    assert hook.main("pre-tool-use", payload("Monitor", command=["git", "push", "-f"]), repo) == 2
+    assert "Fix:" in capsys.readouterr().err
+
+
+def test_powershell_is_blocked_with_the_fix(repo, capsys):
+    """The guard reads only POSIX shell, so a PowerShell command can't be checked: it is blocked."""
+    assert hook.main("pre-tool-use", payload("PowerShell", command="Get-ChildItem"), repo) == 2
+    err = capsys.readouterr().err
+    assert "PowerShell" in err and "Fix: use the Bash tool" in err
+    assert last_log(repo)["decision"] == "block"
+
+
 def test_unknown_event_blocks(repo, capsys):
     assert hook.main("pre-compact", "{}", repo) == 2
     assert "unknown event" in capsys.readouterr().err
@@ -165,6 +188,8 @@ def test_the_script_runs_as_a_file_and_fails_closed(tmp_path):
     copy = tmp_path / "repo" / "tools" / "guard"
     copy.parent.mkdir(parents=True)
     subprocess.run(["cp", "-R", str(GUARD), str(copy)], check=True)
+    for rendered in ("config.toml", "stack.toml"):  # a rendered repo has them next to the code
+        (copy / rendered).unlink(missing_ok=True)
     run = subprocess.run(
         [sys.executable, str(copy / "hook.py"), "pre-tool-use"],
         input=payload(command="ls"),

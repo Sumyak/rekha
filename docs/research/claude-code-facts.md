@@ -70,6 +70,21 @@ differs from the spec, the docs win; the differences are listed at the end for t
 | F36 | A `Read` deny rule also blocks Edit and Write on the path, but "NotebookEdit isn't covered, so add an `Edit` deny rule for paths no tool may change." `Edit(...)` rules also cover Write, NotebookEdit and MultiEdit. (Plan 04 T7: render `Edit(...)` deny rules for the secrets list, not only `Read(...)`.) | P |
 | F37 | Re-checked 14 Dec 2026 (04 review): `permissionDecision` is `allow`, `deny`, `ask` or `defer` (`defer` needs `-p`); matcher syntax, `onFailure` (v2.1.295+), `${CLAUDE_PROJECT_DIR}`, `stop_hook_active`, Stop `decision: block` and the 8-continuation cap (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) all read as in F2, F5, F10, F17, F24 and F25. A hook's `allow` doesn't skip deny or ask rules. NotebookEdit's input field is `notebook_path` (P); H doesn't list its input table. | H, P |
 
+## Tools and settings the adapter writes (plan 04 T7)
+
+Checked 14 Dec 2026 against H, P and T = https://code.claude.com/docs/en/tools-reference.md.
+
+| # | Fact | Page |
+|---|---|---|
+| F38 | Built-in tools that run a command or touch a file: `Bash`, `Monitor` ("runs a command in the background"; "it uses the same permission rules as Bash"), `PowerShell` (PreToolUse hooks get "the tool's command string in `tool_input.command`, with the same fields as the Bash tool"), `Read`, `Edit`, `Write`, `MultiEdit` (legacy), `NotebookEdit`, `Grep`, `Glob`. T doesn't say whether PreToolUse hooks run for Monitor's command watches, so the guard's matcher names it anyway and checks its command as a Bash command. | T, P |
+| F39 | Exec form: `"command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/check-style.sh", "args": []` is H's own project-script example; "Prefer exec form for any hook that references a path placeholder. In shell form, wrap each placeholder in double quotes." An absolute path with spaces is one valid `command` in exec form. | H |
+| F40 | `Stop` has no matcher support: "If you add a `matcher` field to an event without matcher support, it is silently ignored." | H |
+| F41 | A `/path` rule in project settings anchors at the primary working directory, so `Edit(/**)` is the project folder. A bare `Read` or `Edit` allow rule approves the tool outside the working directories too; an `Edit(*)` allow rule isn't a reliable way to keep it inside them. | P |
+| F42 | `Write(path)`, `Grep(path)` and `Glob(path)` rules are accepted but never matched: write `Edit(path)` or `Read(path)`. `Edit` rules cover every built-in tool that edits files. | P |
+| F43 | Read and Edit deny rules also reach Bash commands Claude Code can analyse (`cat`, `head`, `tail`, `sed`, `tee`, redirections), best-effort; a script that opens files itself isn't covered. | P |
+| F44 | `Bash(ls *)` matches `ls` and `ls -la` but not `lsof`; `Bash(ls*)` matches `lsof` too. | P |
+| F45 | A hook's `timeout` is in seconds (default 600 for `command` hooks). | H |
+
 ## What the guards do with these facts
 
 - `hook.py pre-tool-use` blocks with exit 2 and the message on stderr (F19), asks with the `permissionDecision: "ask"` JSON and exit 0 (F22), and prints nothing to allow (F18). Its own crashes, bad input and a missing config also exit 2, so it fails closed even where `onFailure` is unset or Claude Code is older than v2.1.295 (F5).
@@ -77,6 +92,7 @@ differs from the spec, the docs win; the differences are listed at the end for t
 - A Stop hook can't allow and talk to Claude at once (F20). On a timeout it continues the turn once with `additionalContext` asking the agent to run `make verify-fast` itself (F24), then lets the agent stop.
 - Hooks read the folder from the input's `cwd` (F12), not from their own working directory; the repo root comes from the script's own location.
 - The shims (plan 04 T7) use exec form with `${CLAUDE_PROJECT_DIR}` (F9, F10), `onFailure: "block"` on `PreToolUse` (F5), explicit timeouts (F8), and no `if` filter on guard hooks (F4).
+- `.claude/settings.json` (plan 04 T7): `PreToolUse` matches every tool in F38; a Monitor command is checked as Bash and a PowerShell command is blocked, since the guard reads only POSIX shell. `Stop` has no matcher (F40). The builder's allow list scopes edits with `Edit(/**)` and has no bare `Read` (F41). Secrets get `Read(...)` and `Edit(...)` deny rules (F36); no `Write`, `Grep` or `Glob` path rules (F42). Timeouts: PreToolUse 15 s (the guard's own deadline is 10 s), PostToolUse 5 s, Stop 90 s (the check's cap is 60 s) (F45).
 
 ## Differences from the spec (for the owner, SQ22)
 

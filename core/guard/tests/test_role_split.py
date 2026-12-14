@@ -1,0 +1,148 @@
+"""R-ROLESPLIT (section 07): no role holds untrusted text, production data or keys, and a way to act, all
+at once. The test reads .rekha/roles.toml; a rendered repo runs it against its own file."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from guard import roles
+
+GOOD = """
+schema_version = 1
+
+[role.builder]
+reads_untrusted = true
+holds = ["dev_db", "git_agent_identity"]
+can = ["push_branch", "open_pr"]
+tools = ["Read", "Edit"]
+deny_read = [".env*"]
+network = "sandbox-default"
+task_source = "owner"
+
+[role.production_reader]
+reads_untrusted = false
+holds = ["prod_readonly_db"]
+can = ["run_query"]
+tools = ["Bash(tools/guard/wrappers/prod_query.py*)"]
+deny_read = []
+network = "none"
+task_source = "owner"
+
+[role.chat_bot]
+reads_untrusted = true
+holds = []
+can = ["comment", "file_task"]
+"""
+
+
+def write(tmp_path: Path, text: str) -> Path:
+    (tmp_path / ".rekha").mkdir(exist_ok=True)
+    path = tmp_path / roles.PATH
+    path.write_text(text)
+    return tmp_path
+
+
+def test_a_sound_file_has_no_violations(tmp_path):
+    loaded = roles.load(write(tmp_path, GOOD))
+    assert sorted(loaded) == ["builder", "chat_bot", "production_reader"]
+    assert roles.split_violations(loaded) == []
+
+
+HOLDS = 'holds = ["dev_db", "git_agent_identity"]'
+CAN = 'can = ["push_branch", "open_pr"]'
+
+
+@pytest.mark.parametrize("prod", ["prod_db", "Prod_Key", "production_db", "PROD", " prod_x"])
+def test_a_builder_with_all_three_is_reported(tmp_path, prod):
+    plain = GOOD.replace(HOLDS, f'holds = ["dev_db", "{prod}"]')
+    assert roles.split_violations(roles.load(write(tmp_path, plain))) == []  # production data, but only a branch
+    acting = plain.replace(CAN, 'can = ["push_branch", "merge"]')
+    found = roles.split_violations(roles.load(write(tmp_path, acting)))
+    assert len(found) == 1 and "R-ROLESPLIT broken in .rekha/roles.toml" in found[0] and "builder" in found[0]
+    assert "Fix:" in found[0]
+
+
+def test_names_that_only_start_with_prod_are_not_production(tmp_path):
+    text = GOOD.replace(HOLDS, 'holds = ["product_catalog", "prodigy_key"]').replace(CAN, 'can = ["merge"]')
+    assert roles.split_violations(roles.load(write(tmp_path, text))) == []
+
+
+def test_each_leg_alone_or_in_pairs_is_fine(tmp_path):
+    base = GOOD.split("[role.production_reader]")[0]
+    for holds, can, untrusted in [
+        ('["prod_db"]', '["push_branch"]', "false"),  # no untrusted text
+        ('["dev_db"]', '["merge"]', "true"),  # no production
+        ('["prod_db"]', '["push_branch", "comment"]', "true"),  # nothing beyond a branch
+    ]:
+        text = base.replace("reads_untrusted = true", f"reads_untrusted = {untrusted}")
+        text = text.replace('holds = ["dev_db", "git_agent_identity"]', f"holds = {holds}")
+        text = text.replace('can = ["push_branch", "open_pr"]', f"can = {can}")
+        assert roles.split_violations(roles.load(write(tmp_path, text))) == []
+
+
+def test_the_production_reader_in_a_session_with_untrusted_text_is_reported(tmp_path):
+    text = GOOD.replace("reads_untrusted = false", "reads_untrusted = true")
+    found = roles.split_violations(roles.load(write(tmp_path, text)))
+    assert [f for f in found if "production_reader" in f] and not [f for f in found if "builder" in f]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",  # nothing at all
+        "schema_version = 2\n[role.builder]\nreads_untrusted = true\nholds = []\ncan = []\n",
+        "schema_version = 1\n",  # no roles: a file that checks nothing isn't a pass
+        "schema_version = 1\n[role.builder]\nholds = []\ncan = []\n",  # no reads_untrusted
+        "schema_version = 1\n[role.builder]\nreads_untrusted = 'yes'\nholds = []\ncan = []\n",
+        "schema_version = 1\n[role.builder]\nreads_untrusted = true\nholds = 'prod_db'\ncan = []\n",
+        "schema_version = 1\n[role.builder]\nreads_untrusted = true\nholds = []\ncan = [1]\n",
+        "schema_version = 1\n[role.builder]\nreads_untrusted = true\nholds = []\n",  # no can
+        "schema_version = 1\n[role.builder\n",
+    ],
+)
+def test_a_file_that_cannot_be_read_fails_closed(tmp_path, text):
+    with pytest.raises(roles.RolesError) as err:
+        roles.load(write(tmp_path, text))
+    assert "Fix:" in str(err.value)
+
+
+def test_a_missing_file_fails_closed(tmp_path):
+    with pytest.raises(roles.RolesError):
+        roles.load(tmp_path)
+
+
+def run_main(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    script = Path(roles.__file__).resolve()
+    return subprocess.run(
+        [sys.executable, str(script), "--root", str(root), *args], capture_output=True, text=True, check=False
+    )
+
+
+def test_the_script_prints_the_violation_and_exits_1(tmp_path):
+    bad = GOOD.replace('holds = ["dev_db", "git_agent_identity"]', 'holds = ["prod_db"]').replace(
+        'can = ["push_branch", "open_pr"]', 'can = ["merge"]'
+    )
+    done = run_main(write(tmp_path, bad))
+    assert done.returncode == 1
+    assert "R-ROLESPLIT broken" in done.stdout and "Fix:" in done.stdout
+
+
+def test_the_script_passes_a_sound_file_and_fails_a_broken_one(tmp_path):
+    assert run_main(write(tmp_path, GOOD)).returncode == 0
+    assert run_main(write(tmp_path, "schema_version = 1\n[role.x\n")).returncode == 1
+
+
+def _is_a_rendered_repo(root: Path) -> bool:
+    return (root / ".rekha" / "profile.json").is_file()
+
+
+def test_this_repos_roles_pass_the_split():
+    """In a rendered repo this reads its own .rekha/roles.toml; in Rekha's own repo there is none."""
+    root = Path(__file__).resolve().parents[3]
+    if not _is_a_rendered_repo(root):
+        pytest.skip("not a rendered repo")
+    assert roles.split_violations(roles.load(root)) == []

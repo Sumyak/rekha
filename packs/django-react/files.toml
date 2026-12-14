@@ -32,6 +32,12 @@ src = "templates/tools/verify_steps.toml.j2"
 dest = "tools/verify_steps.toml"
 kind = "owned"
 
+# Plan 04 T7: the guard's stack half (paths and commands); core writes tools/guard/config.toml.
+[[file]]
+src = "templates/tools/guard/stack.toml.j2"
+dest = "tools/guard/stack.toml"
+kind = "owned"
+
 [[file]]
 src = "templates/tools/setup.py"
 dest = "tools/setup.py"

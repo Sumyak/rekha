@@ -14,6 +14,9 @@ How it answers Claude Code (docs/research/claude-code-facts.md):
   the backstop).
 - post-tool-use: never blocks.
 
+A Monitor call with a command is checked as a Bash call (it runs a shell command under Bash's rules);
+a PowerShell call is blocked, since the guard reads only POSIX shell (facts F38).
+
 Every run is logged to .rekha/logs/hooks.jsonl with its duration and decision, never the text.
 """
 
@@ -95,6 +98,15 @@ class BadInput(Exception):
     pass
 
 
+# Tools that run a POSIX shell command given in `tool_input.command`, checked as Bash calls.
+SHELL_LIKE = frozenset({"Monitor"})
+# Tools that run commands the guard can't read. They are blocked: a command nobody checked never runs.
+UNREADABLE_SHELLS = {
+    "PowerShell": "the guard reads only POSIX shell commands, so a PowerShell command can't be checked"
+}
+FIX_SHELL = "Fix: use the Bash tool for the same command"
+
+
 def _blocked(reason: str, fix: str = "") -> str:
     text = f"The guard blocked this call: {reason.rstrip('.')}."
     return f"{text}\n{fix.rstrip('.')}." if fix else text
@@ -126,6 +138,11 @@ def to_call(data: dict[str, Any], root: Path) -> ToolCall:
         raise BadInput("the hook's input has no tool_name")
     if not isinstance(tool_input, dict):
         raise BadInput("the hook's input has no tool_input object")
+    if tool in SHELL_LIKE and "command" in tool_input:
+        # Monitor runs a shell command in the background, under Bash's permission rules: the same checks.
+        if not isinstance(tool_input["command"], str):
+            raise BadInput(f"the {tool} call's command isn't text")
+        tool = "Bash"
     cwd = data.get("cwd")
     session = data.get("session_id")
     return ToolCall(
@@ -167,6 +184,8 @@ def _pre_tool_use(stdin_text: str, root: Path) -> tuple[Decision, str, str]:
         tool = text_field(data, "tool_name")
         call = to_call(data, root)
         session = call.session
+        if call.tool in UNREADABLE_SHELLS:
+            return Decision("block", None, _blocked(UNREADABLE_SHELLS[call.tool], FIX_SHELL)), tool, session
         cfg = load_config(root)
         return decide(call, cfg), tool, session
     except BadInput as e:
