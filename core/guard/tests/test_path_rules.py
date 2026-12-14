@@ -622,6 +622,8 @@ def test_a_restore_brings_in_files_that_are_only_in_the_other_tree(tmp_path, cap
         ("backend/modules/orders/tests", "rm -rf t/", "R-TESTS"),
         ("backend/modules/orders/tests", "find t/ -type f -delete", "R-TESTS"),
         ("backend/modules/orders/tests", "find -L t -name '*.py' -delete", "R-TESTS"),
+        ("backend/modules/orders/tests", "find t -follow -type f -exec rm {} +", "R-TESTS"),
+        ("backend/modules/orders/migrations", "rsync -a --delete docs/ t", "R-MIGR"),
         ("backend/modules/orders/migrations", "rm -rf t/", "R-MIGR"),
         ("backend/modules/orders/migrations", "find t/ -type f -exec sed -i s/a/b/ {} +", "R-MIGR"),
         ("backend/modules/orders", "find t/ -name '0001*' -delete", "R-MIGR"),
@@ -789,3 +791,47 @@ def test_other_peoples_makefiles_and_manifests_deeper_down_are_not_ours(tmp_path
         assert answer(code, out) == "ask", (command, err)
     code, _, err = call(root, "Bash", capsys, command="rm -rf frontend")
     assert code == 2, err  # the generated client is in there; frontend/package.json too
+
+
+def test_a_big_copy_into_a_link_is_still_a_guess_at_the_real_folder(tmp_path, capsys, monkeypatch):
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    (root / "big").mkdir()
+    for i in range(8):
+        (root / "big" / f"a{i}.txt").write_text("x\n")
+    (root / "big" / "z0001_initial.py").write_text("a = 2\n")
+    (root / "ln").symlink_to("backend/modules/orders/migrations")
+    monkeypatch.setattr(paths, "MAX_WALK", 3)
+    code, _, err = call(root, "Bash", capsys, command="cp -r big/. ln")
+    assert code == 2 and err.startswith("R-MIGR broken in backend/modules/orders/migrations/0001_initial.py"), err
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "find packages -name package.json -exec sed -i s/a/b/ {} +",
+        "cp -r scratch/. packages/ui/",
+        "rsync -a scratch/ packages/ui/",
+        "find packages -name package.json -delete",
+    ],
+)
+def test_a_dependency_file_deeper_down_that_is_there_now_is_ours(command, tmp_path, capsys):
+    """A workspace member's package.json: rewriting it in place, or copying over it, is a change by hand."""
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    for rel in ("packages/ui/package.json", "scratch/package.json"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text("{}\n")
+    code, _, err = call(root, "Bash", capsys, command=command)
+    assert code == 2 and err.startswith("R-DEPS broken in packages/ui/package.json"), err
+
+
+def test_one_word_that_names_a_branch_is_a_switch_even_when_a_folder_has_its_name(tmp_path, capsys):
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    code, out, err = call(root, "Bash", capsys, command="git checkout backend")
+    assert code == 2 and err.startswith("R-MIGR broken in "), err  # no such branch: the folder is restored
+    git(root, "branch", "backend")
+    code, out, err = call(root, "Bash", capsys, command="git checkout backend")
+    assert answer(code, out) == "allow", err
+    code, _, err = call(root, "Bash", capsys, command="git checkout backend frontend")
+    assert code == 2 and err.startswith("R-GEN broken in frontend/src/shared/api/client.ts"), err
+    code, _, err = call(root, "Bash", capsys, command="git checkout backend -- backend")
+    assert code == 2 and err.startswith("R-MIGR broken in "), err

@@ -339,9 +339,10 @@ def touched(target: Target, root: Path) -> list[Touched]:
     """The files a target stands for: itself, and for a folder that is deleted (or written all
     through) the files in it (up to MAX_WALK; WALK_SKIP's folders are skipped, and a folder inside
     one isn't walked at all). The folder is walked where it really is, so a link higher up the path
-    hides nothing; a link that is the path's last part is only the link (`rm -rf link`), unless the
-    call wrote it with a trailing slash (`rm -rf link/`, `find link/`; find -L and -H are passed on
-    that way). A target with `listed` files stands for exactly those."""
+    hides nothing. A delete whose last part is a link takes only the link (`rm -rf link`), unless the
+    word ends in a slash (`rm -rf link/`, `find link/`; find -L and rsync --delete are passed on that
+    way); a write into a folder goes through the link. A target with `listed` files stands for
+    exactly those."""
     if target.unknown:
         return []
     top, rel = where(target.path, root)
@@ -355,7 +356,7 @@ def touched(target: Target, root: Path) -> list[Touched]:
     out = [Touched(target.path, top, rel)]
     if not (target.delete or target.deep) or not target.path.is_dir():
         return out
-    if target.path.is_symlink() and not target.raw.endswith(("/", "/.")):
+    if target.delete and target.path.is_symlink() and not target.raw.endswith(("/", "/.")):
         return out
     start = Path(os.path.realpath(target.path))
     if start != target.path:
@@ -381,12 +382,15 @@ def touched(target: Target, root: Path) -> list[Touched]:
 
 def hit_inside(target: Target, file: Touched, globs: tuple[str, ...] | list[str]) -> str | None:
     """Touched.hit() for the rules whose globs name files by bare name (`Makefile`, `package.json`).
-    Inside a folder the call copies, moves, deletes or searches, a bare name counts at the repo top
-    only: a copy deeper down (vendor/lib/Makefile) is someone else's file, and asking about each
-    would bury the real asks. A glob with a folder in it counts anywhere, and so does every file
-    git itself names (checkout, restore, rm) or the call wrote out."""
+    Inside a folder the call deletes or moves away, and for a new file a copy brings in, a bare name
+    counts at the repo top only: a copy deeper down (vendor/lib/Makefile) is someone else's file, and
+    asking about each would bury the real asks. It counts anywhere when the call names the file
+    itself (find -name), rewrites or copies over a file that is there now, or git names the file
+    (checkout, restore, rm). A glob with a folder in it always counts."""
     from_git = target.tracked or (target.listed is not None and target.delete)
-    if file.walked and not from_git and "/" in file.rel:
+    named = bool(target.only) and not target.under
+    gone_or_new = target.delete or not file.path.exists()
+    if file.walked and "/" in file.rel and gone_or_new and not from_git and not named:
         globs = [g for g in globs if "/" in g.rstrip("/")]
     return file.hit(globs)
 
@@ -624,8 +628,9 @@ def write_targets(call: ToolCall) -> list[Target]:
             for t in _text_targets(text, call.cwd)
         ]
     out: list[Target] = []
-    # `--glob-pathspecs`, or GIT_LITERAL_PATHSPECS set anywhere in the call (an `export` before git)
-    own_pathspecs = "_PATHSPECS" in text or "-pathspecs" in text
+    # `--glob-pathspecs`, or GIT_LITERAL_PATHSPECS set anywhere in the call (an `export` before git):
+    # read from the words the shell makes, so quotes inside a word hide nothing
+    own_pathspecs = any("pathspecs" in word.lower() for cmd in commands for word in (*cmd.argv, *cmd.env))
     for cmd in commands:
         folder = folder_of(call.cwd, cmd) or call.cwd
         found = command_writes(cmd, folder, own_pathspecs=own_pathspecs)
@@ -828,7 +833,8 @@ def command_writes(cmd: Command, folder: Path, *, own_pathspecs: bool = False) -
             if name in ("cp", "rsync", "mv"):
                 out.extend(_copied(sources, dest, dest_path, folder, moved=name == "mv"))
             if name == "rsync" and any(a.startswith("--del") for a in args):
-                add(dest, delete=True)  # --delete: what the source lacks goes from the destination
+                # --delete: what the source lacks goes from the destination, through a link too
+                add(dest.rstrip("/") + "/", delete=True)
         if name == "rsync" and any(a.startswith("--remove-s") for a in args):
             for raw in sources:
                 add(raw, delete=True)  # --remove-source-files
@@ -985,20 +991,35 @@ def _find_changes(args: list[str]) -> tuple[bool, bool, str, bool, bool, list[st
         starts.append(args[i])
         i += 1
     tests = args[i:]
+    follows = follows or "-follow" in tests
     deletes = "-delete" in tests
     writes = False
     under = False
     names: list[str] = []
     for k, word in enumerate(tests):
         nxt = tests[k + 1] if k + 1 < len(tests) else ""
-        if word in _FIND_RUNS and (program(nxt) in _DELETERS or program(nxt) == "mv"):
-            deletes = True
+        if word in _FIND_RUNS:
+            prog = program(nxt)
             run = tests[k + 2 :]
             run = run[: next((j for j, t in enumerate(run) if t in (";", "+")), len(run))]
-            under = under or program(nxt) == "mv" or any(re.match(r"^(-[a-zA-Z]*[rR]|--recursive$)", t) for t in run)
-        if word in _FIND_RUNS and program(nxt) in _FIND_WRITERS:
-            in_place = any(re.match(r"^(-[a-zA-Z]*i|--in-place)", t) for t in tests[k + 2 :])
-            writes = writes or in_place or program(nxt) not in ("sed", "perl", "ruby")
+            shell = prog in ("sh", "bash", "zsh", "dash")
+            removes = (
+                prog in _DELETERS
+                or prog == "mv"
+                or (prog == "git" and any(w in ("rm", "mv", "clean") for w in run))
+                or (shell and re.search(r"\b(rm|unlink|mv|rmdir|shred|trash)\b", " ".join(run)) is not None)
+            )
+            if removes:
+                deletes = True
+                # only a plain `rm {}` leaves a folder of that name standing; anything else takes it whole
+                plain = prog in ("rm", "unlink", "shred", "rmdir") and not any(
+                    re.match(r"^(-[a-zA-Z]*[rR]|--recursive$)", w) for w in run
+                )
+                under = under or not plain
+            if prog in _FIND_WRITERS:
+                in_place = any(re.match(r"^(-[a-zA-Z]*i|--in-place)", w) for w in run)
+                writes = writes or in_place or prog not in ("sed", "perl", "ruby")
+                under = under or shell
         if word == "-name" and nxt:
             names.append(nxt)
     simple = len(names) == 1 and not any(t in ("-o", "-or", "!", "-not", "(", ",") for t in tests)
@@ -1041,6 +1062,17 @@ def _from_file(args: list[str]) -> str | None:
         if name.startswith("--pa") and "--pathspec-from-file".startswith(name):
             return arg
     return None
+
+
+def _is_tree(call: GitCall, word: str) -> bool:
+    """Whether git reads `word` as a commit or tree here; False when git can't say."""
+    if word.startswith("-"):
+        return False
+    try:
+        done = run_git(call.cwd, "rev-parse", "-q", "--verify", "--end-of-options", f"{word}^{{tree}}")
+    except GitUnavailable:
+        return False
+    return done.returncode == 0
 
 
 def _restore_source(args: list[str]) -> str | None:
@@ -1137,10 +1169,10 @@ def _git_writes(cmd: Command, folder: Path, *, own_pathspecs: bool = False) -> l
         elif call.subcommand == "restore":
             raws = pos
         else:
-            # git reads the first word as a tree when it names one, else as a path: it is tried as both
-            # (a branch name picks out no file)
-            raws = pos
-            source = pos[0] if pos else None
+            # git reads the first word as a tree when it names one (alone, it is a branch to switch
+            # to, even when a folder has its name), else as a path
+            source = pos[0] if pos and _is_tree(call, pos[0]) else None
+            raws = pos[1:] if source else pos
         from_file = _from_file(call.args)
         out.extend(_pathspec_targets(call, raws, source, from_file=from_file, delete=False, own=own_pathspecs))
     elif call.subcommand == "bundle" and call.args[:1] == ["create"]:
