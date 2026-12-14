@@ -61,6 +61,8 @@ select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]
 "**/migrations/*.py" = ["E501", "UP", "B", "I"]
 "**/tests/**" = ["B011"]
 "tools/**" = ["DTZ"]  # the tools are plain scripts, not app code: the clock rule is for backend/
+# A planted test keeps the exact three lines the add-check skill writes (see [tool.ruff.format]).
+"backend/tests/rules/planted/r_*.py" = ["I001", "E501"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["config", "modules", "seed"]

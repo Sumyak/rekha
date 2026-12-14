@@ -1,0 +1,96 @@
+{#- tools/checks/banned_api.toml: one [[instance]] per banned pattern and side (section 05). Owned:
+    the add-check skill changes it with the owner's decision, and a later render writes the same.
+    tools/checks/banned_api.py says what each key means. -#}
+{% macro instance(rule, side, pattern, message, fix, kind=none, only_in=[], allowed=[], example=none) %}
+
+[[instance]]
+rule = {{ rule | toml_str }}
+side = "{{ side }}"
+{% if kind %}
+kind = "{{ kind }}"
+{% endif %}
+pattern = {{ pattern | toml_str }}
+{% if only_in %}
+only_in = {{ only_in | tojson }}
+{% endif %}
+{% if allowed %}
+allowed = {{ allowed | tojson }}
+{% endif %}
+{% if example is not none %}
+example = {{ example | toml_str }}
+{% endif %}
+message = {{ message | toml_str }}
+fix = {{ fix | toml_str }}
+{% endmacro %}
+{% set clock_fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move" %}
+{% set pure_fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it" %}
+{% set stage_fix = "ship the change switched on; a switch or an \"off by default\" needs the owner's decision first" %}
+{% set links_fix = "use a helper from src/shared/links.ts (add one there if the page has none); nav.ts lists the screens" %}
+{% set todo_fix = "write it as TODO(ABC-12): ... or TODO(2027-01-31): ..., or do it now" %}
+# The banned-api rules: what may not be used outside the places allowed (section 05).
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first); tools/checks/banned_api.py says what each key means. Run: tools/checks/run.py banned-api
+{% for item in instances %}
+{% set id = item.rule.id %}
+{% if id == "R-CLOCK" %}
+{% for name, shown in [("datetime.datetime.now", "datetime.now()"), ("datetime.date.today", "date.today()"), ("time.time", "time.time()"), ("django.utils.timezone.now", "timezone.now()")] %}
+{{ instance(id, "backend", name, "`" ~ shown ~ "` reads the clock outside core", clock_fix, allowed=["backend/modules/core/**"])-}}
+{% endfor %}
+{{ instance(id, "frontend", "Date.now", "`Date.now()` reads the clock in logic.ts", "pass the time in as an argument, so the logic stays pure and its tests fix the time", only_in=["frontend/src/**/logic.ts"])-}}
+{{ instance(id, "frontend", "NewExpression[callee.name='Date'][arguments.length=0]", "`new Date()` reads the clock in logic.ts", "pass the time in as an argument, so the logic stays pure and its tests fix the time", kind="selector", only_in=["frontend/src/**/logic.ts"], example="export const planted = new Date();")-}}
+{% elif id == "R-ENV" %}
+{% for name in ["os.environ", "os.getenv"] %}
+{{ instance(id, "backend", name, "`" ~ name ~ "` read outside backend/config/env.py", "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)", allowed=["backend/config/env.py"])-}}
+{% endfor %}
+{{ instance(id, "frontend", "import.meta.env", "`import.meta.env` read outside src/lib/config.ts", "add a field to src/lib/config.ts and import it from there", allowed=["frontend/src/lib/config.ts"])-}}
+{{ instance(id, "frontend", "process.env", "`process.env` read outside frontend/worktree.ts", "the page reads src/lib/config.ts; Node scripts and the browser tests use worktree() from frontend/worktree.ts", allowed=["frontend/worktree.ts"])-}}
+{% elif id == "R-TODO" %}
+{% for side in ["backend", "frontend"] %}
+{{ instance(id, side, "TODO|FIXME|XXX", "a TODO without a task id or a date", todo_fix, kind="todo")-}}
+{% endfor %}
+{% elif id == "R-LINKS" %}
+{% set links_allowed = ["frontend/src/shared/links.ts", "frontend/src/app/nav.ts", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**"] %}
+{{ instance(id, "frontend", "JSXAttribute[name.name=/^(to|href)$/] :matches(Literal[value=/^\\x2F/], TemplateLiteral > TemplateElement:first-child[value.raw=/^\\x2F/])", "a raw path in a link", links_fix, kind="selector", only_in=["frontend/src/**"], allowed=links_allowed, example="export const planted = <a href=\"/planted\">Planted</a>;")-}}
+{{ instance(id, "frontend", ":matches(Property[key.name=/^(to|href)$/], AssignmentExpression[left.property.name=/^(to|href)$/]) > :matches(Literal[value=/^\\x2F/], TemplateLiteral[quasis.0.value.raw=/^\\x2F/])", "a raw path written outside src/shared/links.ts", links_fix, kind="selector", only_in=["frontend/src/**"], allowed=links_allowed, example="export const planted = { to: \"/planted\" };")-}}
+{% elif id == "R-PURE" %}
+{% set logic = [] %}
+{% for module in item.params.modules %}
+{% set _ = logic.append("backend/modules/" ~ module ~ "/**/logic.py") %}
+{% endfor %}
+{% for name in ["django.db", "django.utils.timezone", "requests", "httpx", "urllib.request", "http.client", "socket", "os", "datetime.datetime.now", "datetime.date.today", "time.time", "modules.core.clock", "modules.core.api.now", "modules.core.api.today"] %}
+{{ instance(id, "backend", name, "`" ~ name ~ "` used in logic.py, which must stay pure", pure_fix, only_in=logic)-}}
+{% endfor %}
+{{ instance(id, "backend", "^[ \\t]*(from[ \\t]+[\\w.]*\\bmodels[ \\t]+import|import[ \\t]+[\\w.]*\\bmodels\\b)", "logic.py imports models, so it reaches the database", pure_fix, kind="regex", only_in=logic, example="from .models import Planted")-}}
+{% elif id == "R-STAGE" %}
+{{ instance(id, "backend", "\\b(?!(?:ACCOUNT|SOCIALACCOUNT|HEADLESS|MFA|USERSESSIONS)_)(?:FEATURE_[A-Z0-9_]+|ENABLE_[A-Z0-9_]+|[A-Z][A-Z0-9_]*_ENABLED)\\b", "a feature switch (FEATURE_*, ENABLE_* or *_ENABLED) in the settings", stage_fix, kind="regex", only_in=["backend/config/**/*.py"], example="FEATURE_PLANTED = False")-}}
+{% for name in ["waffle", "flags", "ldclient"] %}
+{{ instance(id, "backend", name, "a feature-flag library (`" ~ name ~ "`)", stage_fix)-}}
+{% endfor %}
+{{ instance(id, "frontend", ":matches(Identifier[name=/^VITE_FEATURE_/], Literal[value=/^VITE_FEATURE_/])", "a feature switch (VITE_FEATURE_*)", stage_fix, kind="selector", example="export const VITE_FEATURE_PLANTED = true;")-}}
+{{ instance(id, "frontend", "ImportDeclaration[source.value=/launchdarkly/]", "a feature-flag library (LaunchDarkly)", stage_fix, kind="selector", example="import { initialize } from \"launchdarkly-js-client-sdk\";\n\nexport { initialize };")-}}
+{% elif item.rule.source == "never" %}
+{% set allowed = item.params.allowed | default([], true) %}
+{% set allowed = [allowed] if allowed is string else allowed %}
+{% set backend_allowed = [] %}
+{% set frontend_allowed = [] %}
+{% for glob in allowed %}
+{% if glob.startswith("backend/") %}
+{% set _ = backend_allowed.append(glob) %}
+{% elif glob.startswith("frontend/") %}
+{% set _ = frontend_allowed.append(glob) %}
+{% endif %}
+{% endfor %}
+{% set sides = [] %}
+{% if backend_allowed or not frontend_allowed %}
+{% set _ = sides.append(("backend", backend_allowed)) %}
+{% endif %}
+{% if frontend_allowed or not backend_allowed %}
+{% set _ = sides.append(("frontend", frontend_allowed)) %}
+{% endif %}
+{% set pattern = item.params.pattern | one_line %}
+{% for side, side_allowed in sides %}
+{% set where = " outside " ~ (side_allowed | join(", ")) if side_allowed else "" %}
+{{ instance(id, side, pattern, "`" ~ pattern ~ "` used" ~ where, "the owner's rule: " ~ (item.rule.text | one_line) ~ ". Move this" ~ (" into " ~ (side_allowed | join(" or ")) if side_allowed else " out") ~ ", or ask the owner to change the rule", allowed=side_allowed)-}}
+{% endfor %}
+{% endif %}
+{% endfor %}

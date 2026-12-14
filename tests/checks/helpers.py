@@ -10,6 +10,8 @@ import json
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -73,3 +75,42 @@ def planted_test(capability: str, rule: str) -> str:
         f'    harness.expect_broken("{capability}", "{rule}", '
         f'harness.planted_{capability.replace("-", "_")}("{rule}"))\n'
     )
+
+
+@contextmanager
+def planting(repo: Path, files: dict[str, str]) -> Iterator[list[str]]:
+    """Write files into a repo for one test and remove them (and the folders made for them) after."""
+    made: list[Path] = []
+    folders: list[Path] = []
+    try:
+        for rel, text in files.items():
+            path = repo / rel
+            assert not path.exists(), f"{rel} exists already"
+            for folder in reversed(path.parents):
+                if not folder.exists():
+                    folder.mkdir()
+                    folders.append(folder)
+            path.write_text(text)
+            made.append(path)
+        yield list(files)
+    finally:
+        for path in made:
+            path.unlink(missing_ok=True)
+        for folder in reversed(folders):
+            if folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+
+
+def worktree_env(repo: Path) -> dict[str, str]:
+    """The variables `make` sets in a rendered repo (its database name and ports)."""
+    out = subprocess.run(
+        [sys.executable, "tools/worktree_env.py"], cwd=repo, text=True, capture_output=True, check=True
+    ).stdout
+    return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+
+
+def in_repo(repo: Path, *cmd: str, timeout: int = 900) -> subprocess.CompletedProcess[str]:
+    """A command inside an installed rendered repo, with the variables `make` would set."""
+    from tests.pack.conftest import run
+
+    return run(repo, *cmd, env=worktree_env(repo), timeout=timeout)

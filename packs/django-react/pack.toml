@@ -119,6 +119,9 @@ lucide_react = "1.88.0"
 [capabilities.boundary]
 
 [capabilities.banned-api]
+template = "checks/banned_api.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py banned-api: ruff's banned-api rule for Python names, ESLint for the frontend, a comment scan for TODOs"
 
 [capabilities.generated-path]
 

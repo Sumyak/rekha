@@ -9,6 +9,11 @@ export const entities = [{{ modules.first_feature | tojson }}] as const;
 /** An entity that has one canonical page. */
 export type Entity = (typeof entities)[number];
 
+/** The start: the index route sends a person to their home, or to sign in. */
+export function startLink() {
+  return { to: "/" } as const;
+}
+
 export function signInLink() {
   return { to: "/sign-in" } as const;
 }

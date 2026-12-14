@@ -696,6 +696,16 @@ dest = "tools/checks/rules.json"
 kind = "owned"
 
 [[file]]
+src = "templates/tools/checks/banned_api.py"
+dest = "tools/checks/banned_api.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/eslint_banned.mjs"
+dest = "tools/checks/eslint_banned.mjs"
+kind = "owned"
+
+[[file]]
 src = "templates/backend/tests/rules/harness.py"
 dest = "backend/tests/rules/harness.py"
 kind = "owned"

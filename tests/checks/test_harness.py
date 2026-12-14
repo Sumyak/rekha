@@ -140,10 +140,18 @@ def test_planted_needs_the_rules_instance(tmp_path, rendered):
 # --- run.py ------------------------------------------------------------------------------------------------
 
 
-def test_run_all_and_empty_pass_on_a_fresh_render(repo):
-    for args in (["all"], ["empty"]):
+def test_run_all_on_the_backend_and_empty_pass_on_a_fresh_render(repo):
+    """The whole tree, frontend included, is checked in the sample tests, where its packages are installed."""
+    backend = sorted(p.relative_to(repo).as_posix() for p in (repo / "backend").rglob("*.py"))
+    for args in (["all", *backend], ["empty"]):
         done = run_checks(repo, *args)
         assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_frontend_rules_without_the_frontends_packages_say_to_run_make_setup(repo):
+    done = run_checks(repo, "banned-api", "frontend/src/main.tsx")
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "The frontend's packages aren't installed" in done.stderr and "Fix: run `make setup`." in done.stderr
 
 
 def test_run_names_a_check_the_repo_lacks(repo):
