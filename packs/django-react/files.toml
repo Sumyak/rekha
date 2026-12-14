@@ -129,6 +129,16 @@ dest = "backend/modules/core/tests/test_events.py"
 kind = "seeded"
 
 [[file]]
+src = "templates/backend/modules/core/logging.py"
+dest = "backend/modules/core/logging.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/core/tests/test_logging.py"
+dest = "backend/modules/core/tests/test_logging.py"
+kind = "seeded"
+
+[[file]]
 src = "templates/backend/modules/core/jobs.py"
 dest = "backend/modules/core/jobs.py"
 kind = "seeded"
@@ -713,6 +723,31 @@ kind = "owned"
 [[file]]
 src = "templates/tools/checks/eslint_boundaries.mjs"
 dest = "tools/checks/eslint_boundaries.mjs"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/registry.py"
+dest = "tools/checks/registry.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/log_shape.py"
+dest = "tools/checks/log_shape.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/pii_guard.py"
+dest = "tools/checks/pii_guard.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/rule_test.py"
+dest = "tools/checks/rule_test.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/doc_fresh.py"
+dest = "tools/checks/doc_fresh.py"
 kind = "owned"
 
 [[file]]

@@ -93,7 +93,8 @@ def test_check_tools_are_stdlib_only(repo):
         tree = ast.parse(path.read_text())
         mods = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}
         mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-        assert mods <= set(sys.stdlib_module_names) | {"checklib", "report"}, (path, mods)
+        local = {p.stem for p in (repo / "tools/checks").glob("*.py")}  # checklib, report, registry ...
+        assert mods <= set(sys.stdlib_module_names) | local, (path, mods)
 
 
 # --- plant -----------------------------------------------------------------------------------------------

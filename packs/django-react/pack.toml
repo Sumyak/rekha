@@ -151,6 +151,9 @@ planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_scan.py"
 [capabilities.guard-owners]
 
 [capabilities.pii-guard]
+template = "checks/pii_guard.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py pii-guard: a scan of tests, fixtures, seed data and prompts for real-looking email, phone, id and card values, and of backend code for personal fields reaching a log line, an error or a prompt; modules/core/logging.py masks emails and phone numbers in every log line"
 
 [capabilities.ai-gate]
 planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_gate.py"
@@ -158,6 +161,9 @@ planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_gate.py"
 [capabilities.ask-gate]
 
 [capabilities.log-shape]
+template = "checks/log_shape.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py log-shape: every log call at warning or above inside an except block passes exc_info, or is logger.exception"
 
 [capabilities.nav-map]
 
@@ -176,8 +182,14 @@ planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_gate.py"
 [capabilities.pr-shape]
 
 [capabilities.doc-fresh]
+template = "checks/doc_fresh.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py doc-fresh: every AGENTS.md is under 100 lines, names only paths, modules and make targets that exist, and has its CLAUDE.md; docs past their last_verified limit are reported"
 
 [capabilities.rule-test]
+template = "checks/rule_test.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py rule-test: docs/rules.md is read, and each behaviour rule needs a test_<rule slug>_table in its module that pytest runs, parametrized over its cases"
 
 [capabilities.design-tokens]
 

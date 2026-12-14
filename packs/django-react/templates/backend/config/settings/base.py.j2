@@ -119,6 +119,21 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 
+# Logging: one console handler, and every line it writes has email addresses and phone numbers masked
+# (modules/core/logging.py, R-PII). Django's own loggers are pointed at it too, so none writes past it.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {"redact": {"()": "modules.core.logging.RedactingFilter"}},
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "filters": ["redact"], "formatter": "plain"}},
+    "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {
+        name: {"handlers": ["console"], "level": "INFO", "propagate": False}
+        for name in ("django", "django.server", "py.warnings")
+    },
+}
+
 # Outside services: the fake adapters (see modules/core/adapters.py) unless a settings file says otherwise.
 ADAPTERS_FAKE = False
 # The API's interactive docs and schema are served only where this is on.

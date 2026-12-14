@@ -13,6 +13,7 @@ import json
 import re
 import sys
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -214,6 +215,139 @@ def imported(tree: ast.Module) -> list[tuple[int, str]]:
 def is_or_under(name: str, package: str) -> bool:
     """Whether dotted `name` is `package` or something inside it."""
     return name == package or name.startswith(package + ".")
+
+
+# --- Python source: logging calls ---------------------------------------------------------------------------
+# What writes a log line, however it is spelled: `logger.error(...)`, `logging.error(...)`,
+# `self.log.warning(...)`, `logging.getLogger(__name__).error(...)`, `from logging import error`,
+# `logger.log(logging.ERROR, ...)`.
+
+LOG_METHODS = {"debug": 10, "info": 20, "warning": 30, "warn": 30, "error": 40, "exception": 40, "critical": 50}
+LOG_METHODS["fatal"] = 50
+LEVEL_NAMES = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "WARN": 30, "ERROR": 40, "CRITICAL": 50, "FATAL": 50}
+# A name that reads as a logger: log, logger, _log, LOGGER, audit_log, request_logger, log_sink.
+LOGGERISH = re.compile(r"_*(?:log|logger|\w*_log|\w*logger|log_\w+)", re.IGNORECASE)
+MAKERS = ("getLogger", "get_logger", "getChild")
+
+
+@dataclass(frozen=True)
+class LogCall:
+    """A call that writes a log line. `method` is the level's name, or `log` for logger.log(level, ...);
+    `level` is the number, None when a variable gives it. `in_except`: inside an `except` block."""
+
+    node: ast.Call
+    method: str
+    level: int | None
+    in_except: bool
+
+
+def _final_name(node: ast.expr) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return None
+
+
+class _LogFinder:
+    def __init__(self, tree: ast.Module):
+        self.modules: set[str] = set()  # names bound to the logging module
+        self.functions: dict[str, str] = {}  # `from logging import error as report` -> {"report": "error"}
+        self.levels: dict[str, int] = {}  # `from logging import ERROR`
+        self.loggers: set[str] = set()  # names and attributes assigned a logger
+        self.found: list[LogCall] = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "logging":
+                        self.modules.add(alias.asname or "logging")
+            elif isinstance(node, ast.ImportFrom) and node.module == "logging" and node.level == 0:
+                for alias in node.names:
+                    local = alias.asname or alias.name
+                    if alias.name in LOG_METHODS or alias.name == "log":
+                        self.functions[local] = alias.name
+                    elif alias.name in LEVEL_NAMES:
+                        self.levels[local] = LEVEL_NAMES[alias.name]
+                    elif alias.name in MAKERS:
+                        self.functions[local] = alias.name
+            elif isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None and self._makes(node.value):
+                for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+                    if (name := _final_name(target)) is not None:
+                        self.loggers.add(name)
+        # A logger's method kept under another name: `report = logger.error`.
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Attribute):
+                method = node.value.attr
+                if (method in LOG_METHODS or method == "log") and self.is_logger(node.value.value):
+                    for target in node.targets:
+                        if isinstance(target, ast.Name):
+                            self.functions[target.id] = method
+
+    def _makes(self, node: ast.expr) -> bool:
+        """`logging.getLogger(...)`, `getLogger(...)`, `structlog.get_logger()`, `logger.getChild(...)`."""
+        if not isinstance(node, ast.Call):
+            return False
+        name = _final_name(node.func)
+        return name in MAKERS or self.functions.get(name or "") in MAKERS
+
+    def is_logger(self, node: ast.expr) -> bool:
+        if isinstance(node, ast.Name) and node.id in self.modules:
+            return True
+        if self._makes(node):
+            return True
+        name = _final_name(node)
+        return name is not None and (name in self.loggers or bool(LOGGERISH.fullmatch(name)))
+
+    def level(self, method: str, call: ast.Call) -> int | None:
+        if method != "log":
+            return LOG_METHODS[method]
+        first = call.args[0] if call.args else next((k.value for k in call.keywords if k.arg == "level"), None)
+        if isinstance(first, ast.Constant) and isinstance(first.value, int) and not isinstance(first.value, bool):
+            return first.value
+        if isinstance(first, ast.Attribute) and first.attr in LEVEL_NAMES:
+            return LEVEL_NAMES[first.attr]
+        if isinstance(first, ast.Name):
+            return self.levels.get(first.id, LEVEL_NAMES.get(first.id))
+        return None
+
+    def visit(self, node: ast.AST, in_except: bool) -> None:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef):
+            in_except = False  # a function defined here runs later, outside the except block
+        if isinstance(node, ast.Call):
+            method: str | None = None
+            func = node.func
+            if isinstance(func, ast.Attribute) and (func.attr in LOG_METHODS or func.attr == "log"):
+                if self.is_logger(func.value):
+                    method = func.attr
+            elif isinstance(func, ast.Name) and func.id in self.functions and self.functions[func.id] not in MAKERS:
+                method = self.functions[func.id]
+            if method is not None:
+                self.found.append(LogCall(node, method, self.level(method, node), in_except))
+        if isinstance(node, ast.ExceptHandler):
+            for child in ast.iter_child_nodes(node):
+                self.visit(child, child in node.body or in_except)
+            return
+        for child in ast.iter_child_nodes(node):
+            self.visit(child, in_except)
+
+
+def log_calls(tree: ast.Module) -> list[LogCall]:
+    """Every call in the file that writes a log line, in source order."""
+    finder = _LogFinder(tree)
+    finder.visit(tree, False)
+    return sorted(finder.found, key=lambda c: (c.node.lineno, c.node.col_offset))
+
+
+def carries_traceback(call: ast.Call) -> bool:
+    """`exc_info=` set to anything but False, None, 0 or "" (True, the exception, sys.exc_info()), or
+    `**options` that may set it."""
+    for keyword in call.keywords:
+        if keyword.arg is None:
+            return True
+        if keyword.arg == "exc_info":
+            value = keyword.value
+            return not (isinstance(value, ast.Constant) and not value.value)
+    return False
 
 
 # --- data files, runners and the rule list -----------------------------------------------------------

@@ -44,7 +44,7 @@ def test_core_public_api(repo):
         for n in tree.body
         if isinstance(n, ast.Assign) and n.targets[0].id == "__all__"  # type: ignore[union-attr]
     )
-    expected = {"now", "today", "Adapter", "notify", "subscribe"}
+    expected = {"now", "today", "Adapter", "mask", "notify", "subscribe"}
     if (repo / "backend/modules/core/jobs.py").exists():
         expected.add("job")
         assert "from modules.core.jobs import job" in (repo / "backend/modules/core/api.py").read_text()

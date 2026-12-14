@@ -5,9 +5,11 @@ from modules.core.clock import now, today
 from modules.core.events import notify, subscribe
 {% if flags.has_jobs %}
 from modules.core.jobs import job
+{% endif %}
+from modules.core.logging import mask
 
-__all__ = ["Adapter", "job", "notify", "now", "subscribe", "today"]
+{% if flags.has_jobs %}
+__all__ = ["Adapter", "job", "mask", "notify", "now", "subscribe", "today"]
 {% else %}
-
-__all__ = ["Adapter", "notify", "now", "subscribe", "today"]
+__all__ = ["Adapter", "mask", "notify", "now", "subscribe", "today"]
 {% endif %}
