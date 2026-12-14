@@ -1,4 +1,6 @@
-{#- The product's name (A0) is a JSX string expression, written with tojson: never bare text. -#}
+{#- The product's name (A0) is a JSX string expression, written with tojson: never bare text.
+    The line above it tells Prettier to leave it as written: Prettier would switch a name with
+    double quotes to single quotes and wrap a long one, and the first `make verify` would fail. -#}
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
@@ -45,14 +47,20 @@ export function Shell() {
         Skip to the page
       </a>
       <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-2 md:px-6">
-          <p className="text-base font-medium">{{ "{" }}{{ product_name | one_line | tojson }}{{ "}" }}</p>
+        {/* On a narrow screen the name takes the first row and "Signed in as" with the button the second. */}
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 md:px-6">
+          {/* prettier-ignore */}
+          <p className="max-w-full min-w-0 text-base font-medium break-words">{{ "{" }}{{ product_name | one_line | tojson }}{{ "}" }}</p>
           {me ? (
-            <div className="flex items-center gap-3">
-              <p className="text-sm text-ink-muted">
+            <div className="ml-auto flex max-w-full min-w-0 items-center gap-3">
+              <p className="min-w-0 text-sm break-words text-ink-muted">
                 Signed in as <span className="font-medium text-ink">{me.role}</span>
               </p>
-              <Button variant="secondary" onClick={() => void onSignOut()}>
+              <Button
+                variant="secondary"
+                className="shrink-0 whitespace-nowrap"
+                onClick={() => void onSignOut()}
+              >
                 Sign out
               </Button>
             </div>

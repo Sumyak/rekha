@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.helpers import load
-from tests.pack.conftest import compose_down, load_tool, make_setup, run, unique
+from tests.pack.conftest import compose_down, load_tool, make_setup, run, sample_folder_name
 
 PROFILES = ["min-low", "full-high"]
 MODULE_FILES = {"api.py", "models.py", "adapters.py", "AGENTS.md", "CLAUDE.md"}
@@ -32,7 +32,7 @@ def copy(tmp_path, rendered):
     """A copy of a rendered repo to scaffold into."""
 
     def make(name: str) -> Path:
-        dest = tmp_path / unique(name)  # its own database (the folder name picks it)
+        dest = tmp_path / sample_folder_name(name)
         shutil.copytree(
             rendered(name), dest, ignore=shutil.ignore_patterns(".venv", "__pycache__", "node_modules", "dist")
         )

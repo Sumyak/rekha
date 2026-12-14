@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import difflib
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,18 +27,28 @@ def check() -> int:
     if not (ROOT / "frontend" / "node_modules").is_dir():
         print("The frontend isn't installed. Fix: run `make setup`, then try again.", file=sys.stderr)
         return 2
-    before = TREE.read_text(encoding="utf-8")
-    with tempfile.TemporaryDirectory() as out:
-        done = subprocess.run(
-            ["pnpm", "--dir", "frontend", "exec", "vite", "build", "--logLevel", "error", "--outDir", out],
-            cwd=ROOT,
-            text=True,
-            capture_output=True,
-            check=False,
+    if not TREE.is_file():
+        print(
+            "frontend/src/app/routeTree.gen.ts is missing. Fix: run `pnpm --dir frontend build`, then commit the file.",
+            file=sys.stderr,
         )
-        shutil.rmtree(out, ignore_errors=True)
-    after = TREE.read_text(encoding="utf-8") if TREE.exists() else ""
-    TREE.write_text(before, encoding="utf-8")
+        return 1
+    before = TREE.read_text(encoding="utf-8")
+    try:
+        with tempfile.TemporaryDirectory() as out:
+            done = subprocess.run(
+                ["pnpm", "--dir", "frontend", "exec", "vite", "build", "--logLevel", "error", "--outDir", out],
+                cwd=ROOT,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        after = TREE.read_text(encoding="utf-8") if TREE.exists() else ""
+    except FileNotFoundError:
+        print("`pnpm` isn't installed. Fix: install it (see `make setup`), then run this again.", file=sys.stderr)
+        return 2
+    finally:
+        TREE.write_text(before, encoding="utf-8")  # whatever happened, the committed file is put back
     if done.returncode != 0:
         print("The frontend build failed, so the route tree couldn't be checked:", file=sys.stderr)
         print((done.stdout + done.stderr)[-1200:], file=sys.stderr)

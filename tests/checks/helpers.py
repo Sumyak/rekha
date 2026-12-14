@@ -10,19 +10,22 @@ import json
 import shutil
 import subprocess
 import sys
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from tests.pack.conftest import unique
+from tests.pack.conftest import sample_folder_name
 
 IGNORE = shutil.ignore_patterns(".venv", "node_modules", "__pycache__", "dist", ".ruff_cache")
 
 
 def copy_of(repo: Path, tmp: Path, name: str = "repo") -> Path:
     """A copy of a rendered repo, to change without touching the session's shared one."""
-    dest = tmp / unique(name)
+    # Its own folder name, so its own database and ports; the session's token keeps it apart from
+    # another worktree's run too (tests/pack/conftest.py).
+    dest = tmp / sample_folder_name(f"{name}-{uuid.uuid4().hex[:4]}")
     shutil.copytree(repo, dest, ignore=IGNORE, symlinks=True)
     return dest
 
