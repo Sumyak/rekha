@@ -1,0 +1,32 @@
+{#- tools/checks/boundary.toml: the import rules (section 05). Owned: the add-check skill changes it
+    with the owner's decision, and a later render writes the same. The layers themselves are read
+    from architecture/layers.toml at each run. tools/checks/boundary.py says what each key means. -#}
+{% macro instance(rule, kind, message, fix, extra={}) %}
+
+[[instance]]
+rule = {{ rule | toml_str }}
+kind = "{{ kind }}"
+{% for key, value in extra.items() %}
+{{ key }} = {{ value | tojson }}
+{% endfor %}
+message = {{ message | toml_str }}
+fix = {{ fix | toml_str }}
+{% endmacro %}
+# The boundary rules: who may import what (section 05). Written by Rekha from .rekha/profile.json.
+# Change it with the add-check skill (the owner's decision first); the layer map itself is
+# architecture/layers.toml. Run: tools/checks/run.py boundary
+{% for item in instances %}
+{% set id = item.rule.id %}
+{% if id == "R-LAYERS" %}
+{{ instance(id, "layers", "a module imports one in its own layer or a higher one", "import only modules in lower layers of architecture/layers.toml; to tell a higher module something, publish an event (modules.core.api.notify)") -}}
+{{ instance(id, "public-api", "a module imports another module's internals, not its api.py", "import from that module's api.py, adding what you need there") -}}
+{{ instance(id, "frontend", "a frontend import crosses shared -> features -> app", "shared code imports only shared and lib, a feature only shared and lib (never another feature), app anything; move what two features share into src/shared") -}}
+{{ instance(id, "barrel", "a barrel file (index.ts) in frontend/src", "import each file from where it is, and delete the barrel") -}}
+{% elif id == "R-AI" %}
+{{ instance(id, "providers", "an AI provider's package is imported outside the ai module", "call the provider through modules.ai.api, so prompts, evals and limits stay in one place", {"packages": ["anthropic", "openai", "mistralai", "cohere", "groq", "together", "replicate", "ollama", "litellm", "langchain", "langchain_core", "langchain_community", "langchain_openai", "langchain_anthropic", "llama_index", "vertexai"]}) -}}
+{% elif item.rule.source == "never" %}
+{% set source = item.params["from"] | one_line %}
+{% set target = item.params["to"] | one_line %}
+{{ instance(id, "never", "`" ~ source ~ "` imports `" ~ target ~ "`", "the owner's rule: " ~ (item.rule.text | one_line) ~ ". Remove the import, or ask the owner to change the rule", {"from": source, "to": target}) -}}
+{% endif %}
+{% endfor %}

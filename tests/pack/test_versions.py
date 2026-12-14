@@ -30,6 +30,7 @@ PACKAGES = {
     "pyright": ("pypi", "pyright"),
     "django_stubs": ("pypi", "django-stubs"),
     "pre_commit": ("pypi", "pre-commit"),
+    "import_linter": ("pypi", "import-linter"),
     "pnpm": ("npm", "pnpm"),
     "typescript": ("npm", "typescript"),
     "react": ("npm", "react"),

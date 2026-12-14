@@ -706,6 +706,16 @@ dest = "tools/checks/eslint_banned.mjs"
 kind = "owned"
 
 [[file]]
+src = "templates/tools/checks/boundary.py"
+dest = "tools/checks/boundary.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/eslint_boundaries.mjs"
+dest = "tools/checks/eslint_boundaries.mjs"
+kind = "owned"
+
+[[file]]
 src = "templates/backend/tests/rules/harness.py"
 dest = "backend/tests/rules/harness.py"
 kind = "owned"
@@ -728,4 +738,9 @@ kind = "owned"
 [[file]]
 src = "templates/backend/tests/rules/planted/__init__.py"
 dest = "backend/tests/rules/planted/__init__.py"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/architecture/test_layers_match.py"
+dest = "backend/tests/architecture/test_layers_match.py"
 kind = "owned"

@@ -140,10 +140,11 @@ def test_planted_needs_the_rules_instance(tmp_path, rendered):
 # --- run.py ------------------------------------------------------------------------------------------------
 
 
-def test_run_all_on_the_backend_and_empty_pass_on_a_fresh_render(repo):
-    """The whole tree, frontend included, is checked in the sample tests, where its packages are installed."""
+def test_banned_api_on_the_backend_and_empty_pass_on_a_fresh_render(repo):
+    """The whole tree, frontend and import-linter included, is checked in the sample tests, where the
+    repo's packages are installed."""
     backend = sorted(p.relative_to(repo).as_posix() for p in (repo / "backend").rglob("*.py"))
-    for args in (["all", *backend], ["empty"]):
+    for args in (["banned-api", *backend], ["empty"]):
         done = run_checks(repo, *args)
         assert done.returncode == 0, done.stdout + done.stderr
 

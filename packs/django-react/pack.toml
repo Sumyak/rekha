@@ -72,6 +72,7 @@ ruff = "0.17.6"
 pyright = "1.1.414"
 django_stubs = "5.2.9"
 pre_commit = "4.7.0"
+import_linter = "2.17"
 pnpm = "12.27.0"
 typescript = "6.0.3"
 react = "19.3.1"
@@ -117,6 +118,9 @@ lucide_react = "1.88.0"
 # A table that is still empty is a capability whose check another task of plan 03 or 04 builds.
 
 [capabilities.boundary]
+template = "checks/boundary.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py boundary: import-linter contracts built from architecture/layers.toml, and the frontend's eslint-plugin-boundaries rules"
 
 [capabilities.banned-api]
 template = "checks/banned_api.toml.j2"

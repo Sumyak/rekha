@@ -106,7 +106,7 @@ def test_comments_strings_and_planted_folder_are_ignored(tmp_path, rendered):
         "backend/tests/rules/planted/r_example.py": "import os\nfrom datetime import datetime\nx = datetime.now()\n",
     }
     with planting(repo, files):
-        done = run_checks(repo, "all", *files)
+        done = run_checks(repo, "banned-api", *files)
     assert done.returncode == 0, done.stdout + done.stderr
 
 
