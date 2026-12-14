@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
+import rekha
 from tests.checks.helpers import copy_of, edit_json, pytest_in, registry
 from tests.checks.test_harness import load_from
 
@@ -338,9 +340,12 @@ def test_a_planted_hook_test_skips_when_the_render_has_no_guard_and_any_other_sk
     """Before plan 04 (and in a repo that never had the guard) the hook rules can't be planted: those tests skip,
     which conftest.py lets through. The registry test fails when the render wrote the guard and it has gone."""
     repo = copy_of(rendered("full-high"), tmp_path)
-    assert not (repo / "tools/guard").exists() or real_hook(repo)  # this branch: plan 04 isn't here
-    if real_hook(repo):
-        pytest.skip(NO_HOOK)
+    shutil.rmtree(repo / "tools/guard", ignore_errors=True)  # a render from before plan 04 (none after it)
+    edit_json(
+        repo / ".rekha/manifest.json",
+        lambda m: [m["files"].pop(k) for k in list(m["files"]) if k.startswith("tools/guard/")],
+    )
+    assert registry(repo).returncode == 0
     tests = sorted(
         p.relative_to(repo).as_posix()
         for p in (repo / "backend/tests/rules/planted").glob("r_*.py")
@@ -412,11 +417,26 @@ def real_hook(repo: Path) -> bool:
     return (repo / "tools/guard/hook.py").is_file() and (repo / "tools/guard/config.toml").is_file()
 
 
+def core_writes_the_guard() -> bool:
+    """Whether plan 04 is on this branch: core then writes tools/guard/ into every render, at every level."""
+    return (rekha.ROOT / "core/guard/hook.py").is_file()
+
+
+def needs_real_hook(repo: Path) -> None:
+    """Skip while plan 04 isn't on this branch; once it is, a render without the guard fails here."""
+    if real_hook(repo):
+        return
+    assert not core_writes_the_guard(), (
+        f"core writes the guard (core/guard/hook.py), but the render {repo.name} has no tools/guard/hook.py and "
+        "config.toml, so its hook rules would go unproved"
+    )
+    pytest.skip(NO_HOOK)
+
+
 @pytest.mark.parametrize("profile", ["full-high", "mid-medium", "min-low", "all-nevers"])
 def test_the_real_hook_blocks_every_guard_planted_example(rendered, profile):
     repo = rendered(profile)
-    if not real_hook(repo):
-        pytest.skip(NO_HOOK)
+    needs_real_hook(repo)
     tests = sorted(
         p.relative_to(repo).as_posix()
         for p in (repo / "backend/tests/rules/planted").glob("r_*.py")
@@ -425,6 +445,28 @@ def test_the_real_hook_blocks_every_guard_planted_example(rendered, profile):
     assert tests, "the render wrote no guard planted test"
     done = pytest_in(repo, *tests, "-rs")
     assert done.returncode == 0 and "failed" not in done.stdout, done.stdout[-3000:]
-    # R-MIGR and an immutable-path never skip while no migration (or file) is on main: nothing else may
-    skipped = re.findall(r"SKIPPED .*?: (.*)", done.stdout)
-    assert all("on main" in s for s in skipped), skipped
+    # nothing skips: R-MIGR and immutable-path commit their example in a scratch repo, whatever main holds
+    assert f"{len(tests)} passed" in done.stdout and "skipped" not in done.stdout, done.stdout[-3000:]
+
+
+def fake_core_with_the_guard(tmp_path: Path) -> Path:
+    """A Rekha root whose core writes the guard, as it will once plan 04 is merged."""
+    root = tmp_path / "rekha-with-guard"
+    (root / "core/guard").mkdir(parents=True)
+    (root / "core/guard/hook.py").write_text("")
+    return root
+
+
+def test_once_core_writes_the_guard_a_render_without_it_fails_instead_of_skipping(tmp_path, rendered, monkeypatch):
+    """The real-hook tests skip only while plan 04 isn't on the branch, so a render that should have the guard
+    and doesn't (a level, a `when`, a lost file) fails then, instead of skipping without a word."""
+    rendered("min-low")  # rendered with the real core first
+    monkeypatch.setattr(rekha, "ROOT", fake_core_with_the_guard(tmp_path))
+    try:
+        test_the_real_hook_blocks_every_guard_planted_example(rendered, "min-low")
+    except pytest.skip.Exception as e:
+        pytest.fail(f"it skipped though core writes the guard: {e}")
+    except AssertionError as e:
+        assert "core writes the guard" in str(e)
+    else:
+        pytest.fail("it passed though the render has no guard")

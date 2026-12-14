@@ -23,9 +23,9 @@ from rekha.profile import load_profile
 from rekha.rules import load_capabilities
 from tests.checks.helpers import copy_of, edit_json, in_repo, pytest_in, registry
 from tests.checks.test_ci import CODEOWNERS, GUARDED, owner_lines
+from tests.checks.test_guard_planted import needs_real_hook
 from tests.checks.test_harness import load_from
 
-NO_HOOK = "plan 04's guard hook isn't on this branch"
 PLANTED = "backend/tests/rules/planted"
 GUARD_CAPABILITIES = ("generated-path", "immutable-path", "ask-gate")
 # Capabilities whose checks are plan 04's hooks and plan 05's roles: their proof is tools/guard/planted.py,
@@ -312,8 +312,7 @@ def test_all_nevers_planted_tests_pass_in_the_installed_repo(installed):
 @pytest.mark.sample
 def test_a_hook_planted_test_never_skips_once_the_hook_is_rendered(installed):
     repo = installed("mid-medium")
-    if not (repo / "tools/guard/hook.py").is_file():
-        pytest.skip(NO_HOOK)
+    needs_real_hook(repo)
     done = in_repo(
         repo, "uv", "run", "pytest", f"{PLANTED}/r_gen.py", f"{PLANTED}/r_ask.py", "-q", "-rs", "-p", "no:cacheprovider"
     )
