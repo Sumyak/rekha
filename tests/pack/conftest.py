@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import sys
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 
@@ -19,6 +20,13 @@ from tests.helpers import fixture
 
 PACK_NAME = "django-react"
 PROFILES = ("min-low", "full-high")
+
+
+def unique(name: str) -> str:
+    """A folder name no other run uses. A rendered repo's database and Compose project come from its
+    folder's name (tools/worktree_env.py), so two runs at once (another branch's tests, say) must never
+    share one: neither may stop the other's database."""
+    return f"{name}-{uuid.uuid4().hex[:6]}"
 
 
 def pack_versions() -> dict[str, str]:
@@ -46,7 +54,7 @@ def rendered(tmp_path_factory) -> Callable[[str], Path]:
 
     def get(profile_name: str) -> Path:
         if profile_name not in cache:
-            out = tmp_path_factory.mktemp("samples") / f"sample-{profile_name}"  # its own database and port
+            out = tmp_path_factory.mktemp("samples") / unique(f"sample-{profile_name}")  # its own database and port
             render(write_profile(out / ".rekha" / "profile.json", profile_name), out)
             cache[profile_name] = out
         return cache[profile_name]
@@ -70,7 +78,7 @@ def odd(tmp_path_factory) -> Path:
         "first_feature": "place_order",
     }
     data["versions"] = pack_versions()
-    out = tmp_path_factory.mktemp("odd") / "shop (odd) 2"
+    out = tmp_path_factory.mktemp("odd") / unique("shop (odd) 2")
     (out / ".rekha").mkdir(parents=True)
     (out / ".rekha/profile.json").write_text(json.dumps(data))
     render(out / ".rekha/profile.json", out)

@@ -97,6 +97,26 @@ paths = ["docs/decisions/**"]
 
 {# Plans 03 and 04 add their steps here (boundaries, rule checks, planted violations, guard tests),
    each inside its own `when`-gated block of this template. #}
+# The rule checks (section 05): every capability with a data file in tools/checks. A fast run checks
+# the changed files; a changed data file or layer map checks everything. The planted tests that
+# prove each check are in backend/tests/rules/planted and run with the unit tests.
+[[step]]
+id = "checks"
+group = "checks"
+run = ["uv", "run", "python", "tools/checks/run.py", "all"]
+levels = ["fast", "verify", "full"]
+paths = ["backend/**", "frontend/**", "tools/checks/**", "architecture/**", ".rekha/profile.json"]
+per_file = true
+targets = []
+
+# No empty rules: every rule's paths still name files, so a renamed folder can't switch one off.
+[[step]]
+id = "empty-rules"
+group = "checks"
+run = ["uv", "run", "python", "tools/checks/run.py", "empty"]
+levels = ["fast", "verify", "full"]
+paths = ["backend/**", "frontend/**", "tools/checks/**", "architecture/**"]
+
 
 [[step]]
 id = "unit-py"

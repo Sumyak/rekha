@@ -39,7 +39,8 @@ no-build = true
 DJANGO_SETTINGS_MODULE = "config.settings.test"
 pythonpath = ["backend"]
 testpaths = ["backend"]
-python_files = ["test_*.py"]
+# The planted tests (backend/tests/rules/planted/r_<rule slug>.py) prove each rule check works.
+python_files = ["test_*.py", "tests/rules/planted/r_*.py"]
 addopts = "-p no:cacheprovider --strict-markers"
 markers = ["slow: slow tests, run by `make verify-full` and the nightly run only"]
 
@@ -47,6 +48,11 @@ markers = ["slow: slow tests, run by `make verify-full` and the nightly run only
 line-length = 120
 target-version = "py313"
 extend-exclude = ["frontend", "node_modules"]
+force-exclude = true  # exclusions hold for files named on the command line too (a fast run names them)
+
+[tool.ruff.format]
+# A planted test is three lines, written the same way by the render and by the add-check skill.
+exclude = ["backend/tests/rules/planted/r_*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]

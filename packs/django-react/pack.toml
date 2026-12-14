@@ -106,8 +106,15 @@ clsx = "2.1.1"
 tailwind_merge = "3.7.3"
 lucide_react = "1.88.0"
 
-# One table per core capability. They are empty on purpose: plan 03 fills in each one's check
-# text, template and planted violation. The render refuses a rule whose capability has no table.
+# One table per core capability (the render refuses a rule whose capability has no table):
+#   template      checks/<capability>.toml.j2 -> tools/checks/<capability>.toml, the rules' instances
+#   planted       the planted test, one per active rule: three lines calling backend/tests/rules/harness.py
+#   check         how the pack checks it, in words (docs/rules.md's `Check:` line)
+#   planted_dest  where the planted test goes, if not backend/tests/rules/planted/<rule slug>.py; set on a
+#                 capability that shares a rule with another planting one (R-AI: boundary and ai-gate;
+#                 R-SECRETS: deny-read and secret-scan), never on one a "never" can use, since the
+#                 add-check skill writes a never's planted test at <rule slug>.py
+# A table that is still empty is a capability whose check another task of plan 03 or 04 builds.
 
 [capabilities.boundary]
 
@@ -122,6 +129,7 @@ lucide_react = "1.88.0"
 [capabilities.scoped-data]
 
 [capabilities.secret-scan]
+planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_scan.py"
 
 [capabilities.deny-read]
 
@@ -138,6 +146,7 @@ lucide_react = "1.88.0"
 [capabilities.pii-guard]
 
 [capabilities.ai-gate]
+planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_gate.py"
 
 [capabilities.ask-gate]
 

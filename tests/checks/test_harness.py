@@ -1,0 +1,305 @@
+"""Plan 03 T1: the error format, the harness that plants violations, the check runner, the registry
+test and the empty-rule check. The registry test and the harness are the rendered repo's own files,
+run here with Rekha's Python on copies of rendered repos."""
+
+from __future__ import annotations
+
+import ast
+import importlib.util
+import json
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from rekha.context import build_context
+from rekha.profile import load_profile
+from rekha.rules import load_capabilities
+from tests.checks.helpers import copy_of, edit_json, planted_test, pytest_in, registry, run_checks
+from tests.pack.conftest import load_tool
+
+CHECK_TOOLS = ("tools/checks/report.py", "tools/checks/checklib.py", "tools/checks/run.py")
+
+
+def load_from(repo: Path, rel: str):
+    """Import a file of a rendered repo (so its ROOT is that repo)."""
+    name = "repo_" + re.sub(r"\W", "_", str(repo / rel))
+    spec = importlib.util.spec_from_file_location(name, repo / rel)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# --- the message ------------------------------------------------------------------------------------
+
+
+def test_broken_message_is_the_spec_format():
+    broken = load_tool("tools/checks/report.py").broken
+    assert broken(
+        "R-CLOCK", "backend/modules/orders/checkout/service.py", 42, "datetime.now() used", "use core.api.now()"
+    ) == (
+        "R-CLOCK broken in backend/modules/orders/checkout/service.py:42: datetime.now() used.\n"
+        "Fix: use core.api.now(). Why: docs/rules.md#r-clock"
+    )
+
+
+def test_broken_without_a_line_keeps_one_full_stop():
+    broken = load_tool("tools/checks/report.py").broken
+    assert broken("R-NEVER-1", "tools/checks/banned_api.toml", None, "`x/**` matches no files.", "fix it.") == (
+        "R-NEVER-1 broken in tools/checks/banned_api.toml: `x/**` matches no files.\n"
+        "Fix: fix it. Why: docs/rules.md#r-never-1"
+    )
+
+
+# --- the pack's capability tables ---------------------------------------------------------------------
+
+
+def test_pack_declares_all_30_capabilities(pack):
+    assert set(pack.capabilities) == set(load_capabilities())
+    assert len(pack.capabilities) == 30
+
+
+def test_two_planting_capabilities_of_one_rule_never_share_a_file(pack):
+    # R-AI (boundary + ai-gate) and R-SECRETS (deny-read + secret-scan) each plant twice.
+    assert pack.capabilities["ai-gate"].planted_dest and pack.capabilities["secret-scan"].planted_dest
+    # A capability a "never" can use keeps the default, because the add-check skill writes a never's
+    # planted test at <rule slug>.py.
+    for cap_id, cap in load_capabilities().items():
+        if cap.never_menu:
+            assert pack.capabilities[cap_id].planted_dest is None, cap_id
+
+
+def test_rules_json_is_the_resolved_rule_list(repo, pack):
+    ctx = build_context(load_profile(repo / ".rekha/profile.json"), pack)
+    listed = json.loads((repo / "tools/checks/rules.json").read_text())
+    assert [r["id"] for r in listed] == [r["id"] for r in ctx["rules"]]
+    for entry, rule in zip(listed, ctx["rules"], strict=True):
+        assert set(entry) == {"id", "slug", "state", "capabilities"}
+        assert entry["slug"] == rule["slug"] and entry["state"] == rule["state"]
+        assert entry["capabilities"] == list(dict.fromkeys(c["capability"] for c in rule["checks"]))
+
+
+def test_rules_json_marks_pending_and_prose_only_rules(rendered):
+    states = {r["id"]: r["state"] for r in json.loads((rendered("full-high") / "tools/checks/rules.json").read_text())}
+    assert states["R-NEVER-2"] == "pending" and states["R-NEVER-4"] == "prose-only" and states["R-GIT"] == "active"
+
+
+def test_check_tools_are_stdlib_only(repo):
+    for path in [*(repo / "tools/checks").glob("*.py"), repo / "backend/tests/rules/harness.py"]:
+        tree = ast.parse(path.read_text())
+        mods = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}
+        mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
+        assert mods <= set(sys.stdlib_module_names) | {"checklib", "report"}, (path, mods)
+
+
+# --- plant -----------------------------------------------------------------------------------------------
+
+
+def test_plant_writes_then_removes_files_and_the_folders_it_made(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    harness = load_from(repo, "backend/tests/rules/harness.py")
+    files = {"backend/_planted_x/deep/a.py": "x = 1\n", "backend/modules/stock/_planted_y.py": "y = 2\n"}
+    with harness.plant(files) as paths:
+        assert paths == list(files)
+        assert (repo / "backend/_planted_x/deep/a.py").read_text() == "x = 1\n"
+    assert not (repo / "backend/_planted_x").exists()
+    assert not (repo / "backend/modules/stock/_planted_y.py").exists()
+    assert (repo / "backend/modules/stock").is_dir()  # a folder that was there stays
+
+
+def test_plant_removes_files_even_when_the_body_raises(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    harness = load_from(repo, "backend/tests/rules/harness.py")
+    with pytest.raises(RuntimeError), harness.plant({"backend/_planted_z/b.py": "z = 3\n"}):
+        raise RuntimeError("the check crashed")
+    assert not (repo / "backend/_planted_z").exists()
+
+
+def test_plant_refuses_to_overwrite_and_leaves_nothing_behind(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    harness = load_from(repo, "backend/tests/rules/harness.py")
+    before = (repo / "backend/seed.py").read_text()
+    files = {"backend/_planted_w/c.py": "w = 4\n", "backend/seed.py": "overwritten\n"}
+    with pytest.raises(FileExistsError, match="backend/seed.py already exists"), harness.plant(files):
+        pass
+    assert (repo / "backend/seed.py").read_text() == before
+    assert not (repo / "backend/_planted_w").exists()
+
+
+def test_planted_needs_the_rules_instance(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    harness = load_from(repo, "backend/tests/rules/harness.py")
+    with pytest.raises(AssertionError, match=r"R-NEVER-9 has no \[\[instance\]\] in tools/checks/banned_api.toml"):
+        harness.planted_banned_api("R-NEVER-9")
+
+
+# --- run.py ------------------------------------------------------------------------------------------------
+
+
+def test_run_all_and_empty_pass_on_a_fresh_render(repo):
+    for args in (["all"], ["empty"]):
+        done = run_checks(repo, *args)
+        assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_run_names_a_check_the_repo_lacks(repo):
+    done = run_checks(repo, "no-such-check")
+    assert done.returncode == 2 and "no `no-such-check` check" in done.stderr and "Fix:" in done.stderr
+
+
+def test_run_refuses_a_rule_for_all():
+    tool = load_tool("tools/checks/run.py")
+    assert tool.main(["all", "--rule", "R-CLOCK"]) == 2
+
+
+# --- the registry test -------------------------------------------------------------------------------------
+
+
+def test_registry_passes_on_a_fresh_render(repo):
+    done = registry(repo)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_registry_fails_for_a_rule_added_only_to_the_profile(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    never = {"id": "R-NEVER-5", "text": "Never x", "capability": "prose-only", "reason": "people decide"}
+    edit_json(repo / ".rekha/profile.json", lambda d: d["nevers"].append(never))
+    done = registry(repo)
+    assert done.returncode == 1 and "R-NEVER-5 is in .rekha/profile.json but not in tools/checks/rules.json" in (
+        done.stdout
+    )
+
+
+def test_registry_fails_for_a_never_only_in_the_rule_list(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    edit_json(repo / ".rekha/profile.json", lambda d: d["nevers"].pop())  # R-NEVER-4 goes
+    done = registry(repo)
+    assert done.returncode == 1 and "R-NEVER-4 is in tools/checks/rules.json but not in .rekha/profile.json" in (
+        done.stdout
+    )
+
+
+def test_registry_fails_when_capabilities_disagree(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    edit_json(repo / ".rekha/profile.json", lambda d: d["nevers"][0].update(capability="boundary"))
+    done = registry(repo)
+    assert done.returncode == 1 and "R-NEVER-1: the profile says boundary" in done.stdout
+
+
+def test_registry_fails_for_a_rule_without_an_entry_and_an_entry_without_a_rule(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    rules_md = repo / "docs/rules.md"
+    text = rules_md.read_text()
+    rules_md.write_text(text.replace("### R-GIT: ", "### R-GOT: "))
+    done = registry(repo)
+    assert done.returncode == 1
+    assert "docs/rules.md has no entry for R-GIT" in done.stdout
+    assert "docs/rules.md has entries for R-GOT" in done.stdout
+
+
+def test_pending_rules_are_exempt_and_must_say_why(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    rules_md = repo / "docs/rules.md"
+    text = rules_md.read_text()
+    assert "- Planted violation: pending (the model orders.PackedOrder isn't written yet)" in text
+    assert registry(repo).returncode == 0  # pending: no instance and no planted test needed
+    rules_md.write_text(text.replace("pending (the model orders.PackedOrder isn't written yet)", "pending ()"))
+    done = registry(repo)
+    assert done.returncode == 1 and "R-NEVER-2 is pending, so its entry must say what it waits for" in done.stdout
+
+
+def test_prose_only_rules_must_say_why(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    rules_md = repo / "docs/rules.md"
+    rules_md.write_text(re.sub(r"prose only \(Promises[^\n]*\)", "prose only", rules_md.read_text()))
+    done = registry(repo)
+    assert done.returncode == 1 and "R-NEVER-4 is prose only, so its entry must say why" in done.stdout
+
+
+def test_a_planted_test_for_a_check_the_repo_lacks_fails(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / "backend/tests/rules/planted/r_git.py").write_text(planted_test("git-guard", "R-GIT"))
+    done = registry(repo)
+    assert done.returncode == 1 and "proves R-GIT with git-guard" in done.stdout
+
+
+def test_a_planted_test_naming_an_unknown_rule_fails(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / "backend/tests/rules/planted/r_never_9.py").write_text(planted_test("banned-api", "R-NEVER-9"))
+    done = registry(repo)
+    assert done.returncode == 1 and "proves R-NEVER-9, which isn't in tools/checks/rules.json" in done.stdout
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "from tests.rules import harness\ndef test_r_git_is_caught():\n    pass\n",
+        "import pytest\nfrom tests.rules import harness\ndef test_r_git_is_caught():\n"
+        '    harness.expect_broken("git-guard", "R-GIT", harness.planted_git_guard("R-GIT"))\n',
+        "from tests.rules import harness\ndef test_r_git_is_caught():\n"
+        '    harness.expect_broken("git-guard", "R-GIT", {"a.py": "x"})\n',
+        "from tests.rules import harness\ndef test_r_git_is_caught():\n"
+        '    harness.expect_broken("git-guard", "R-GIT", harness.planted_git_guard("R-MERGE"))\n',
+    ],
+)
+def test_a_planted_test_must_have_the_three_line_shape(tmp_path, rendered, text):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / "backend/tests/rules/planted/r_git.py").write_text(text)
+    done = registry(repo)
+    assert done.returncode == 1 and "isn't the planted test's three lines" in done.stdout
+
+
+def test_a_file_in_planted_that_pytest_wont_run_fails(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "backend/tests/rules/planted/clock.py").write_text("x = 1\n")
+    done = registry(repo)
+    assert done.returncode == 1 and "isn't a planted test, so pytest won't run it" in done.stdout
+
+
+# --- the planted tests run with the unit tests, and never skip --------------------------------------------
+
+
+def test_planted_tests_are_collected_by_pytest(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "backend/tests/rules/planted/r_x.py").write_text("def test_x():\n    pass\n")
+    (repo / "backend/modules/stock/r_helpers.py").write_text("def test_not_collected():\n    pass\n")
+    done = pytest_in(repo, "--collect-only", "-q", "backend/tests/rules", "backend/modules/stock")
+    assert "backend/tests/rules/planted/r_x.py: 1" in done.stdout
+    assert "r_helpers.py" not in done.stdout  # only the planted folder's r_*.py files are tests
+
+
+def test_full_runs_shard_the_planted_tests_too(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "backend/tests/rules/planted/r_x.py").write_text("def test_x():\n    pass\n")
+    verify = load_from(repo, "tools/verify.py")
+    files = verify.test_files({"id": "unit-py"})
+    assert "backend/tests/rules/planted/r_x.py" in files and "backend/tests/rules/test_registry.py" in files
+
+
+@pytest.mark.parametrize("mark", ["@pytest.mark.skip(reason='later')", "@pytest.mark.xfail"])
+def test_a_planted_test_that_skips_or_expects_to_fail_fails(tmp_path, rendered, mark):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "backend/tests/rules/planted/r_x.py").write_text(f"import pytest\n\n\n{mark}\ndef test_x():\n    pass\n")
+    done = pytest_in(repo, "backend/tests/rules/planted/r_x.py")
+    assert done.returncode == 1 and "its rule isn't proven" in done.stdout
+
+
+def test_planted_tests_keep_their_three_lines_through_ruff(repo):
+    pyproject = tomllib.loads((repo / "pyproject.toml").read_text())
+    assert "backend/tests/rules/planted/r_*.py" in pyproject["tool"]["ruff"]["format"]["exclude"]
+    assert pyproject["tool"]["ruff"]["force-exclude"] is True  # a fast run names the file
+
+
+def test_verify_runs_the_checks_and_the_empty_rule_check(repo):
+    steps = {s["id"]: s for s in tomllib.loads((repo / "tools/verify_steps.toml").read_text())["step"]}
+    for step_id, last in (("checks", "all"), ("empty-rules", "empty")):
+        step = steps[step_id]
+        assert step["run"] == ["uv", "run", "python", "tools/checks/run.py", last]
+        assert step["levels"] == ["fast", "verify", "full"]
+    assert steps["checks"]["per_file"] is True and steps["checks"]["targets"] == []
+    order = list(steps)
+    assert order.index("checks") < order.index("unit-py")  # cheap and specific before the long test run

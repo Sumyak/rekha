@@ -668,3 +668,54 @@ kind = "seeded"
 when = "flags.has_ai"
 
 # TODO(plan 05, T8): NOTICE.md.j2 is written by plan 05's branch; add its [[file]] entry when it lands.
+
+# ---- plan 03: the rule checks ----------------------------------------------------------------------
+# tools/checks holds a runner per capability; its data files (tools/checks/<capability>.toml) and the
+# planted tests come from pack.toml's [capabilities.*] tables, one per rule. All of it is Rekha's
+# (owned): a hand edit is recorded with a decision (the add-check skill says how).
+
+[[file]]
+src = "templates/tools/checks/report.py"
+dest = "tools/checks/report.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/checklib.py"
+dest = "tools/checks/checklib.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/run.py"
+dest = "tools/checks/run.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/rules.json.j2"
+dest = "tools/checks/rules.json"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/rules/harness.py"
+dest = "backend/tests/rules/harness.py"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/rules/conftest.py"
+dest = "backend/tests/rules/conftest.py"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/rules/test_registry.py"
+dest = "backend/tests/rules/test_registry.py"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/rules/test_empty_rules.py"
+dest = "backend/tests/rules/test_empty_rules.py"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/rules/planted/__init__.py"
+dest = "backend/tests/rules/planted/__init__.py"
+kind = "owned"

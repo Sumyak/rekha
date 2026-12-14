@@ -139,10 +139,14 @@ def shard_env(folder: str, index: int) -> dict[str, str]:
     return {"APP_DB_NAME": own.db_name, "APP_DB_PORT": base["APP_DB_PORT"], "APP_WEB_PORT": base["APP_WEB_PORT"]}
 
 
+# The test files pytest collects (pyproject.toml's python_files): test_*.py, and the planted tests.
+SHARD_FILES = ["backend/**/test_*.py", "backend/tests/rules/planted/r_*.py"]
+
+
 def test_files(step: dict[str, Any]) -> list[str]:
-    patterns = step.get("shard_files", ["backend/**/test_*.py"])
+    patterns = step.get("shard_files", SHARD_FILES)
     found = (
-        [p.relative_to(ROOT).as_posix() for p in (ROOT / "backend").rglob("test_*.py")]
+        [p.relative_to(ROOT).as_posix() for p in (ROOT / "backend").rglob("*.py")]
         if (ROOT / "backend").is_dir()
         else []
     )

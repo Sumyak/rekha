@@ -1,0 +1,242 @@
+"""Every rule is recorded the same way everywhere, so a check added by hand (the add-check skill) is
+what a later render would write (SQ11).
+
+The rule list is tools/checks/rules.json: it holds every rule, Rekha's defaults too, while
+.rekha/profile.json holds only the owner's "nevers", so the profile is checked against the list:
+- every rule has its entry in docs/rules.md, and every entry is a rule;
+- the profile's nevers are the list's R-NEVER rules, with the same capability;
+- for each capability this repo checks with a runner in tools/checks, every active rule has an
+  [[instance]] in that capability's data file and a planted test, and every instance and planted
+  test belongs to an active rule of that capability;
+- every planted test has the three-line shape;
+- a pending or prose-only rule says why in docs/rules.md.
+Written by Rekha.
+"""
+
+from __future__ import annotations
+
+import ast
+import importlib
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[3]
+CHECKS = ROOT / "tools" / "checks"
+PLANTED = Path(__file__).resolve().parent / "planted"
+RULES_MD = ROOT / "docs" / "rules.md"
+PROFILE = ROOT / ".rekha" / "profile.json"
+ENTRY = re.compile(r"^### (\S+): ", re.M)
+
+if str(CHECKS) not in sys.path:
+    sys.path.insert(0, str(CHECKS))
+lib: Any = importlib.import_module("checklib")
+
+
+def rules() -> dict[str, dict[str, Any]]:
+    return {r["id"]: r for r in lib.load_rules(ROOT)}
+
+
+def checked(rule: dict[str, Any]) -> list[str]:
+    """The rule's capabilities that this repo checks with a runner (and so must plant)."""
+    return [c for c in rule["capabilities"] if lib.has_runner(c, ROOT)]
+
+
+def entries() -> dict[str, list[str]]:
+    """docs/rules.md: each rule id and the bullet lines of its entry."""
+    lines = RULES_MD.read_text(encoding="utf-8").splitlines()
+    found: dict[str, list[str]] = {}
+    for i, line in enumerate(lines):
+        m = ENTRY.match(line)
+        if not m:
+            continue
+        assert m.group(1) not in found, f"docs/rules.md has two entries for {m.group(1)}. Fix: keep one."
+        end = i + 1
+        while end < len(lines) and lines[end].startswith("- "):
+            end += 1
+        found[m.group(1)] = lines[i + 1 : end]
+    return found
+
+
+def bullet(lines: list[str], name: str) -> str | None:
+    for line in lines:
+        if line.startswith(f"- {name}: "):
+            return line.removeprefix(f"- {name}: ")
+    return None
+
+
+def planted_tests() -> dict[str, tuple[str, str]]:
+    """Each planted test file and the (capability, rule) it proves, from its three lines."""
+    found: dict[str, tuple[str, str]] = {}
+    for path in sorted(PLANTED.iterdir()):
+        if path.name == "__init__.py" or path.name == "__pycache__":
+            continue
+        rel = path.relative_to(ROOT).as_posix()
+        assert path.name.startswith("r_") and path.suffix == ".py", (
+            f"{rel} isn't a planted test, so pytest won't run it. Fix: planted tests are named r_<rule slug>.py."
+        )
+        found[rel] = three_lines(path, rel)
+    return found
+
+
+def three_lines(path: Path, rel: str) -> tuple[str, str]:
+    """The planted test's capability and rule, after checking it is exactly the three-line shape."""
+    shape = (
+        f"{rel} isn't the planted test's three lines:\n"
+        "    from tests.rules import harness\n"
+        "    def test_<slug>_is_caught():\n"
+        '        harness.expect_broken("<capability>", "<RULE>", harness.planted_<capability>("<RULE>"))\n'
+        "Fix: write it in that shape (copy another planted file and change the rule)."
+    )
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    assert len(tree.body) == 2, shape
+    imp, fn = tree.body
+    assert isinstance(imp, ast.ImportFrom) and imp.module == "tests.rules" and imp.level == 0, shape
+    assert [(a.name, a.asname) for a in imp.names] == [("harness", None)], shape
+    assert isinstance(fn, ast.FunctionDef) and not fn.decorator_list and not fn.args.args, shape
+    assert len(fn.body) == 1 and isinstance(fn.body[0], ast.Expr), shape
+    call = fn.body[0].value
+    assert isinstance(call, ast.Call) and not call.keywords and len(call.args) == 3, shape
+    assert isinstance(call.func, ast.Attribute) and call.func.attr == "expect_broken", shape
+    assert isinstance(call.func.value, ast.Name) and call.func.value.id == "harness", shape
+    capability, rule, example = call.args
+    assert isinstance(capability, ast.Constant) and isinstance(capability.value, str), shape
+    assert isinstance(rule, ast.Constant) and isinstance(rule.value, str), shape
+    assert isinstance(example, ast.Call) and not example.keywords and len(example.args) == 1, shape
+    assert isinstance(example.func, ast.Attribute) and isinstance(example.func.value, ast.Name), shape
+    assert example.func.value.id == "harness", shape
+    assert example.func.attr == f"planted_{lib.module_name(capability.value)}", shape
+    assert isinstance(example.args[0], ast.Constant) and example.args[0].value == rule.value, shape
+    slug = slug_of(rule.value)
+    assert fn.name == f"test_{slug}_is_caught", f"{rel}: the test for {rule.value} is named test_{slug}_is_caught."
+    return capability.value, rule.value
+
+
+def slug_of(rule_id: str) -> str:
+    """`R-NEVER-5` -> `r_never_5`, as the render names a rule's planted test."""
+    return re.sub(r"[^a-z0-9]+", "_", rule_id.lower()).strip("_")
+
+
+# --- the tests ---------------------------------------------------------------------------------------
+
+
+def test_every_rule_has_an_entry_in_rules_md_and_the_reverse():
+    listed, written = set(rules()), set(entries())
+    missing, extra = sorted(listed - written), sorted(written - listed)
+    problems = []
+    if missing:
+        problems.append(
+            f"docs/rules.md has no entry for {', '.join(missing)}. "
+            "Fix: add `### <ID>: <the rule>` and its four bullets, like the entries around it."
+        )
+    if extra:
+        problems.append(
+            f"docs/rules.md has entries for {', '.join(extra)}, which aren't in tools/checks/rules.json. "
+            "Fix: add each to rules.json (and a never to .rekha/profile.json), or remove the entry."
+        )
+    assert not problems, "\n".join(problems)
+
+
+def test_the_profiles_nevers_are_the_rule_lists_nevers():
+    nevers = {n["id"]: n for n in json.loads(PROFILE.read_text(encoding="utf-8")).get("nevers", [])}
+    listed = {i: r for i, r in rules().items() if i.startswith("R-NEVER-")}
+    only_profile, only_list = sorted(set(nevers) - set(listed)), sorted(set(listed) - set(nevers))
+    assert not only_profile, (
+        f"{', '.join(only_profile)} is in .rekha/profile.json but not in tools/checks/rules.json. "
+        "Fix: add it to rules.json (id, slug, state, capabilities), like the entries there."
+    )
+    assert not only_list, (
+        f"{', '.join(only_list)} is in tools/checks/rules.json but not in .rekha/profile.json, so a later "
+        "render would drop it. Fix: add it to the profile's nevers."
+    )
+    for rid, never in nevers.items():
+        rule = listed[rid]
+        if never["capability"] == "prose-only":
+            assert rule["state"] == "prose-only" and rule["capabilities"] == [], (
+                f"{rid} is prose only in the profile. Fix: in rules.json give it state prose-only and no capabilities."
+            )
+        else:
+            assert rule["capabilities"] == [never["capability"]], (
+                f"{rid}: the profile says {never['capability']}, rules.json says {rule['capabilities']}. "
+                "Fix: make them the same."
+            )
+
+
+def test_every_active_rule_has_an_instance_in_each_checked_capability_and_the_reverse():
+    all_rules = rules()
+    for rid, rule in all_rules.items():
+        if rule["state"] != "active":
+            continue
+        for capability in checked(rule):
+            have = [i for i in lib.load_instances(capability, ROOT) if i["rule"] == rid]
+            assert have, (
+                f"{rid} has no [[instance]] in {lib.data_path(capability)}, so nothing checks it. "
+                "Fix: add one (the add-check skill says how)."
+            )
+    for path in sorted(CHECKS.glob("*.toml")):
+        capability = path.stem.replace("_", "-")
+        for inst in lib.load_instances(capability, ROOT):
+            rule = all_rules.get(inst["rule"])
+            assert rule is not None, (
+                f"{lib.data_path(capability)} has an instance of {inst['rule']}, which isn't in "
+                "tools/checks/rules.json. Fix: add the rule (and its docs/rules.md entry), or remove the instance."
+            )
+            assert capability in rule["capabilities"], (
+                f"{lib.data_path(capability)} has an instance of {inst['rule']}, but rules.json doesn't list "
+                f"{capability} for it. Fix: make them agree."
+            )
+
+
+def test_every_active_rule_has_its_planted_test_and_the_reverse():
+    all_rules = rules()
+    proven: dict[tuple[str, str], list[str]] = {}
+    for rel, pair in planted_tests().items():
+        proven.setdefault(pair, []).append(rel)
+    for rid, rule in all_rules.items():
+        if rule["state"] != "active":
+            continue
+        for capability in checked(rule):
+            files = proven.get((capability, rid), [])
+            assert files, (
+                f"{rid} has no planted test for {capability}, so nothing proves its check works. "
+                f"Fix: add backend/tests/rules/planted/{rule['slug']}.py (three lines; copy another planted file)."
+            )
+            assert len(files) == 1, f"{rid} has two planted tests for {capability}: {', '.join(files)}. Fix: keep one."
+    for (capability, rid), files in sorted(proven.items()):
+        rule = all_rules.get(rid)
+        assert rule is not None, f"{files[0]} proves {rid}, which isn't in tools/checks/rules.json. Fix: remove it."
+        assert rule["state"] == "active", (
+            f"{files[0]} proves {rid}, which is {rule['state']}. Fix: remove the planted test, or make the rule active."
+        )
+        assert capability in checked(rule), (
+            f"{files[0]} proves {rid} with {capability}, which rules.json doesn't list for it or this repo doesn't "
+            "check. Fix: correct the planted test or the rule."
+        )
+
+
+def test_each_rules_entry_names_its_planted_tests():
+    written = entries()
+    for rel, (_, rid) in planted_tests().items():
+        line = bullet(written.get(rid, []), "Planted violation") or ""
+        assert rel in line, (
+            f"docs/rules.md's entry for {rid} doesn't name {rel}. Fix: list it in its `- Planted violation:` line."
+        )
+
+
+def test_pending_and_prose_only_rules_say_why():
+    written = entries()
+    for rid, rule in rules().items():
+        lines = written.get(rid, [])
+        if rule["state"] == "prose-only":
+            text = bullet(lines, "Capability") or ""
+            assert re.fullmatch(r"prose only \(.*\S.*\)", text), (
+                f"{rid} is prose only, so its entry must say why. Fix: write `- Capability: prose only (<the reason>)`."
+            )
+        if rule["state"] == "pending":
+            text = bullet(lines, "Planted violation") or ""
+            assert re.fullmatch(r"pending \(.*\S.*\)", text), (
+                f"{rid} is pending, so its entry must say what it waits for. "
+                "Fix: write `- Planted violation: pending (<what isn't written yet>)`."
+            )
