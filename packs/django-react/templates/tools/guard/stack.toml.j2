@@ -1,0 +1,67 @@
+{#- tools/guard/stack.toml (plan 04 T7): this stack's paths and commands for the guard. The rules in
+    force are in tools/guard/config.toml, which Rekha's core writes from the profile. -#}
+# The django-react stack's paths and commands, read by tools/guard with tools/guard/config.toml.
+# Written by Rekha (owned): change it only with a decision
+# (python tools/guard/wrappers/accept_edit.py <path> --decision NNNN).
+schema_version = 1
+
+[generated]
+# R-GEN: files written by a tool, never by hand. tools/api.py --check and tools/routes.py --check are
+# CI's drift half.
+globs = ["frontend/src/shared/api/**", "frontend/src/app/routeTree.gen.ts", "backend/modules/accounts/role_screens.json"]
+fix = "change what it is made from (the backend's endpoints, the route files or frontend/src/app/nav.ts), then run make api; the route tree is rebuilt by pnpm --dir frontend build"
+
+[generated.sources]
+# What each is made from. CI (tools/guard/ci.py) fails a PR that changes a generated file while none
+# of its sources changed; a generated file never counts as a source.
+"frontend/src/shared/api/**" = ["backend/**", "tools/api.py", "pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+"frontend/src/app/routeTree.gen.ts" = ["frontend/src/app/routes/**", "frontend/vite.config.ts", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+"backend/modules/accounts/role_screens.json" = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "tools/screens.py", "tools/api.py"]
+
+[planted]
+# R-DONE's planted case (tools/guard/planted.py): this file, written for a moment, fails the Stop
+# hook's fast check (ruff format reports it), then is removed.
+failing_file = "backend/rekha_planted_r_done.py"
+failing_text = "x=1\n"
+
+[migrations]
+# R-MIGR: a migration already on origin/main never changes. At Medium and up a new one asks first (R-ASK).
+globs = ["backend/modules/*/migrations/[0-9]*.py"]
+fix = "add a new migration instead: make new-migration MODULE=<module>"
+
+[tests]
+# R-TESTS: where tests live. No skip, xfail, only or todo marker is added to these, and none is deleted.
+globs = ["backend/**/tests/**/*.py", "backend/**/test_*.py", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/e2e/**/*.spec.ts", "tools/**/tests/**/*.py"]
+# What decides which tests run (CI, tools/guard/ci.py): a PR that changes one of these files, or one of
+# these keys inside a file shared with other settings, names it in its Tests section. At any depth:
+# pytest and vitest read the settings file nearest to the tests they run.
+config = ["**/conftest.py", "**/pytest.toml", "**/.pytest.toml", "**/pytest.ini", "**/.pytest.ini", "**/tox.ini", "**/setup.cfg", "**/vite.config.*", "**/vitest.config.*", "**/vitest.workspace.*", "**/playwright.config.*"]
+
+[tests.config_keys]
+"**/pyproject.toml" = ["tool.pytest"]
+"**/package.json" = ["scripts"]
+
+[production]
+# R-ASK at High: the production settings wait for the owner's yes.
+paths = ["backend/config/settings/production.py"]
+
+[dep]
+# R-DEPS: dependency files are never edited by hand; make add-dep checks the package, then runs the
+# locked add below at exactly the version it checked.
+files = ["pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+
+[dep.add]
+pypi = ["uv", "add", "{name}=={version}"]
+npm = ["pnpm", "--dir", "frontend", "add", "--save-exact", "{name}@{version}"]
+
+[stop]
+# R-DONE: what the Stop hook runs before the agent says it is done.
+command = ["make", "verify-fast"]
+
+[format]
+# The format hook: one file, right after the agent writes it (never blocks; pre-commit formats too).
+py = ["uv", "run", "--no-sync", "--quiet", "ruff", "format", "{path}"]
+ts = ["pnpm", "--dir", "frontend", "exec", "prettier", "--write", "{path}"]
+tsx = ["pnpm", "--dir", "frontend", "exec", "prettier", "--write", "{path}"]
+js = ["pnpm", "--dir", "frontend", "exec", "prettier", "--write", "{path}"]
+css = ["pnpm", "--dir", "frontend", "exec", "prettier", "--write", "{path}"]
