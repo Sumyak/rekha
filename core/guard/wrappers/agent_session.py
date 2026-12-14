@@ -64,6 +64,7 @@ REMOVED = (
     "GIT_CONFIG_SYSTEM",
     "GH_CONFIG_DIR",
     "GH_HOST",
+    "GH_REPO",
 )
 FIX_LOGIN = (
     "add the agent's machine account to gh (gh auth login, signed in as that account), and put its login in "

@@ -41,11 +41,14 @@ def skipped_checks(env: Mapping[str, str]) -> str | None:
     for name, value in SKIPS.items():
         if env.get(name) and (not value or env[name] == value):
             return name
-    if "hookspath" in env.get("GIT_CONFIG_PARAMETERS", "").lower():
-        return "GIT_CONFIG_PARAMETERS"
-    for key, value in env.items():
-        if key.startswith("GIT_CONFIG_KEY_") and value.strip().lower() == "core.hookspath":
-            return key
+    # git settings handed in through the environment (git -c ..., GIT_CONFIG_KEY_n): only the credential
+    # helpers `make agent` sets. Anything else could turn the hooks off or point the push elsewhere.
+    for key in re.findall(r"'([^'=]+)", env.get("GIT_CONFIG_PARAMETERS", "")):
+        if not key.lower().startswith("credential."):
+            return "GIT_CONFIG_PARAMETERS"
+    for name, value in env.items():
+        if name.startswith("GIT_CONFIG_KEY_") and not value.strip().lower().startswith("credential."):
+            return name
     return None
 
 

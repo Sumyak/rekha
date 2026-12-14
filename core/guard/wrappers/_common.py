@@ -171,8 +171,7 @@ def call(
     """Run `cmd` (never through a shell). Captures its output unless `interactive`; refuses when the
     program is missing, hangs or can't start."""
     kwargs: dict[str, Any] = {"cwd": str(cwd), "timeout": timeout, "check": False}
-    if env is not None:
-        kwargs["env"] = dict(env)
+    kwargs["env"] = clean_env(env)  # never GH_REPO, GIT_DIR and the like
     if not interactive:
         kwargs.update(capture_output=True, text=True)
         if input is None:
@@ -189,8 +188,35 @@ def call(
         refuse(f"`{cmd[0]}` couldn't run ({type(e).__name__})", f"check that {cmd[0]} works, then run this again")
 
 
+# Variables that aim gh at another repo or host, or git at another repo or its settings. A wrapper acts on
+# this repo only, so it never passes them on (an agent can set them in its own shell).
+GH_AIMS = ("GH_REPO", "GH_HOST")
+GIT_AIMS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_NAMESPACE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CEILING_DIRECTORIES",
+    "GIT_EXEC_PATH",
+    "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_SYSTEM",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_NO_REPLACE_OBJECTS",
+)
+
+
+def clean_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """The environment a wrapper hands to gh and git: the caller's, without the variables that aim them
+    elsewhere."""
+    env = os.environ if env is None else env
+    return {k: v for k, v in env.items() if k not in GH_AIMS and k not in GIT_AIMS}
+
+
 def git(run: Runner, root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
+    env = {**clean_env(), "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
     return call(run, ["git", "-C", str(root), *args], cwd=root, timeout=20, env=env)
 
 
