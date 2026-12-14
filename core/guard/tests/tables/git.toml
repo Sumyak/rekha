@@ -1089,3 +1089,206 @@ expect = "block"
 command = "LC_ALL=C sh -c 'git status'"
 branch = "task-1"
 expect = "allow"
+
+# --- programs git or make would run that the guard can't read (04 review) -----------------------------
+
+[[case]]
+command = "make --eval='x:;@git push -f' x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make -E 'x:;@true' x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make -f /tmp/other.mk"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make -sf /tmp/other.mk verify"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make --file=/tmp/other.mk"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make --makef=/tmp/other.mk"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make -C /tmp/elsewhere"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make --directory=/tmp/elsewhere test"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make test SHELL=/tmp/sh"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "MAKEFLAGS=--eval=x make test"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make add-dep ECO='pypi; git push -f' NAME=x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make test K='$(shell git push -f)'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make test K!=echo"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git fetch --upload-pack='sh -c x' origin"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git fetch --upload-p=x origin"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git ls-remote -u 'sh -c x' origin"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git clone -u x ../repo ../copy"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push --receive-pack=x origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push --exec=x origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git archive --remote=origin --exec=x HEAD"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c core.fsmonitor='sh -c x' status"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c diff.external=x diff"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c sequence.editor=x rebase -i HEAD~2"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c protocol.ext.allow=always fetch origin"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c filter.lfs.smudge=x checkout -- README.md"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git config core.editor x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make test"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "make add-dep ECO=pypi NAME=httpx DECISION=0007"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "make test K='not slow'"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "make -j4 verify"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "make -s verify-fast"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git fetch -u origin"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git fetch origin"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git -c core.pager=cat log -1"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git diff --exit-code"
+branch = "task-1"
+expect = "allow"

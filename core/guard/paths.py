@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from guard.gitargs import parse_git
+from guard.gitargs import GitCall, parse_git
 from guard.model import ToolCall
 from guard.shell import Command, Unparseable, brace_expand, inline_code, program, split_commands
 
@@ -846,15 +846,40 @@ def _find_changes(args: list[str]) -> tuple[bool, bool, str, list[str]]:
     return deletes, writes, names[0] if simple else "", starts
 
 
+def _git_outputs(call: GitCall) -> list[Target]:
+    """Files git writes for its `--output` options (diff, log, show, format-patch, …; git takes any
+    unambiguous start, like `--outp=x`), format-patch's output folder and `archive -o`: writes like any
+    other, so the path rules see them."""
+    out: list[Target] = []
+    args = call.args
+    for i, arg in enumerate(args):
+        if arg == "--":
+            break
+        name, eq, value = arg.partition("=")
+        folder = False
+        if arg.startswith("--") and len(name) >= 4 and "--output-directory".startswith(name):
+            folder = name.startswith("--output-")
+            value = value if eq else (args[i + 1] if i + 1 < len(args) else "")
+        elif call.subcommand in ("format-patch", "archive") and arg.startswith("-o"):
+            folder = call.subcommand == "format-patch"
+            value = arg[2:] or (args[i + 1] if i + 1 < len(args) else "")
+        else:
+            continue
+        if value:
+            out.extend(Target(value, p, write=True, replace=not folder, deep=folder) for p in expand(value, call.cwd))
+    return out
+
+
 def _git_writes(cmd: Command, folder: Path) -> list[Target]:
-    """`git rm` deletes its paths; `git mv` deletes its sources and writes its destination."""
+    """`git rm` deletes its paths; `git mv` deletes its sources and writes its destination; `--output`
+    options write their file."""
     try:
         call = parse_git(cmd.argv, folder)
     except Unparseable:
         return []  # R-GIT blocks a git call it can't read
     if call is None:
         return []
-    out: list[Target] = []
+    out: list[Target] = _git_outputs(call)
     if call.subcommand == "rm":
         pos = _positionals(call.args, {"--pathspec-from-file"})[0]
         out.extend(Target(raw, p, write=True, delete=True) for raw in pos for p in expand(raw, call.cwd))

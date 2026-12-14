@@ -66,8 +66,17 @@ def test_a_builder_with_all_three_is_reported(tmp_path, prod):
     assert "Fix:" in found[0]
 
 
-def test_names_that_only_start_with_prod_are_not_production(tmp_path):
-    text = GOOD.replace(HOLDS, 'holds = ["product_catalog", "prodigy_key"]').replace(CAN, 'can = ["merge"]')
+@pytest.mark.parametrize("held", ["stripe_live_key", "customer_data", "db_prod", "live_db", "deploy_rights", "x"])
+def test_anything_but_the_safe_holds_counts(tmp_path, held):
+    """The holds list is closed, like `can`: a key the check doesn't know counts until it is named safe."""
+    text = GOOD.replace(HOLDS, f'holds = ["dev_db", "{held}"]').replace(CAN, 'can = ["merge", "deploy"]')
+    found = roles.split_violations(roles.load(write(tmp_path, text)))
+    assert len(found) == 1 and held in found[0] and "builder" in found[0]
+
+
+def test_the_safe_holds_alone_are_fine(tmp_path):
+    safe = ", ".join(f'"{h}"' for h in sorted(roles.SAFE_HOLDS))
+    text = GOOD.replace(HOLDS, f"holds = [{safe}]").replace(CAN, 'can = ["merge"]')
     assert roles.split_violations(roles.load(write(tmp_path, text))) == []
 
 
@@ -95,6 +104,7 @@ def test_the_production_reader_in_a_session_with_untrusted_text_is_reported(tmp_
     [
         "",  # nothing at all
         "schema_version = 2\n[role.builder]\nreads_untrusted = true\nholds = []\ncan = []\n",
+        "schema_version = true\n[role.builder]\nreads_untrusted = true\nholds = []\ncan = []\n",
         "schema_version = 1\n",  # no roles: a file that checks nothing isn't a pass
         "schema_version = 1\n[role.builder]\nholds = []\ncan = []\n",  # no reads_untrusted
         "schema_version = 1\n[role.builder]\nreads_untrusted = 'yes'\nholds = []\ncan = []\n",
@@ -136,13 +146,10 @@ def test_the_script_passes_a_sound_file_and_fails_a_broken_one(tmp_path):
     assert run_main(write(tmp_path, "schema_version = 1\n[role.x\n")).returncode == 1
 
 
-def _is_a_rendered_repo(root: Path) -> bool:
-    return (root / ".rekha" / "profile.json").is_file()
-
-
 def test_this_repos_roles_pass_the_split():
-    """In a rendered repo this reads its own .rekha/roles.toml; in Rekha's own repo there is none."""
-    root = Path(__file__).resolve().parents[3]
-    if not _is_a_rendered_repo(root):
-        pytest.skip("not a rendered repo")
-    assert roles.split_violations(roles.load(root)) == []
+    """In a rendered repo (this file is tools/guard/tests/...) this reads the repo's own .rekha/roles.toml,
+    and a missing one fails; Rekha's own copy (core/guard/tests/...) has none to read."""
+    here = Path(__file__).resolve()
+    if here.parents[2].name != "tools":
+        pytest.skip("Rekha's own copy of the guard: no rendered repo around it")
+    assert roles.split_violations(roles.load(here.parents[3])) == []

@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """R-ROLESPLIT (section 07): `python tools/guard/roles.py [--root DIR]` reads .rekha/roles.toml and exits 1
 with one `broken(...)` block per role that holds all three of: untrusted text (`reads_untrusted = true`),
-production data or a production key (a `holds` item named prod_*, production_*), and a way to act beyond
+production data or a key (any `holds` item but the few known to reach nothing private: the dev database,
+the capped AI key, the agent's own git identity, the QA agent's seed logins), and a way to act beyond
 pushing a branch (a `can` item other than push_branch, open_pr, comment, file_task).
 
-The file is read as data and checked closed: a missing file, bad TOML, a wrong type, a missing field or no
-roles at all is an error, never a pass. Standard library only."""
+Both lists are closed: a new kind of key or action counts until it is named here. The file is read as
+data and checked closed: a missing file, bad TOML, a wrong type, a missing field or no roles at all is an
+error, never a pass. Standard library only."""
 
 from __future__ import annotations
 
-import re
 import sys
 import tomllib
 from dataclasses import dataclass
@@ -25,7 +26,7 @@ from guard.message import broken  # noqa: E402
 
 PATH = ".rekha/roles.toml"
 MAY = frozenset({"push_branch", "open_pr", "comment", "file_task"})  # actions that stop at a branch or a note
-PRODUCTION = re.compile(r"^prod(?:uction)?(?:[_.:\- ]|$)", re.IGNORECASE)
+SAFE_HOLDS = frozenset({"dev_db", "ai_key_capped", "git_agent_identity", "seed_logins"})  # reach nothing private
 FIX_FILE = "restore .rekha/roles.toml from git, or re-render the repo with Rekha"
 
 
@@ -59,8 +60,9 @@ def load(root: Path) -> dict[str, Role]:
         raise _bad("the file is missing, so the role split can't be checked") from None
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
         raise _bad(f"the file can't be read ({type(e).__name__})") from None
-    if data.get("schema_version") != 1:
-        raise _bad(f"schema_version is {data.get('schema_version')!r}; this check reads 1")
+    version = data.get("schema_version")
+    if version != 1 or isinstance(version, bool):
+        raise _bad(f"schema_version is {version!r}; this check reads 1")
     table = data.get("role")
     if not isinstance(table, dict) or not table:
         raise _bad("it holds no [role.<name>] tables, so there is nothing to check")
@@ -80,15 +82,15 @@ def split_violations(loaded: dict[str, Role]) -> list[str]:
     found = []
     for name in sorted(loaded):
         role = loaded[name]
-        production = [h for h in role.holds if PRODUCTION.match(h.strip())]
+        production = [h for h in role.holds if h.strip() not in SAFE_HOLDS]
         acts = [c for c in role.can if c.strip() not in MAY]
         if role.reads_untrusted and production and acts:
             what = (
-                f"role {name} reads untrusted text, holds {', '.join(production)} and can {', '.join(acts)}: "
-                "one session with all three can be steered into leaking or acting on production"
+                f"role {name} reads untrusted text, holds {', '.join(production)} (production data or a key) and "
+                f"can {', '.join(acts)}: one session with all three can be steered into leaking or acting on production"
             )
             fix = (
-                f"take one of the three away from {name}: hold no production item, "
+                f"take one of the three away from {name}: hold only {', '.join(sorted(SAFE_HOLDS))}, "
                 f"drop {', '.join(acts)}, or read no untrusted text"
             )
             found.append(broken("R-ROLESPLIT", PATH, None, what, fix))

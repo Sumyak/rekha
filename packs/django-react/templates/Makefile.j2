@@ -86,7 +86,7 @@ decision:
 add-dep:
 	$(call need,ECO,make add-dep ECO=pypi NAME=package)
 	$(call need,NAME,make add-dep ECO=pypi NAME=package)
-	@$(TOOL) tools/guard/wrappers/add_dep.py $(ECO) "$(NAME)" $(if $(DECISION),--decision $(DECISION))
+	@$(TOOL) tools/guard/wrappers/add_dep.py "$(ECO)" "$(NAME)" $(if $(DECISION),--decision "$(DECISION)")
 
 new-module:
 	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts])

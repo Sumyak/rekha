@@ -1,9 +1,9 @@
 #!/bin/sh
-# Claude Code's PreToolUse hook (written by Rekha, owned). It only finds uv and hands the tool call on
-# stdin to tools/guard/hook.py, which decides (section 05, "Hooks are code too"). Python runs with -I -S:
-# the guard is standard library only, so no project environment or installed package runs here.
-# Without uv the guard can't run, so the call is blocked (exit 2): a guard that can't check lets nothing
-# through. Shell builtins only, so it works with any PATH.
+# Claude Code's PreToolUse and PreSkillShellCommand hook (written by Rekha, owned). It only finds uv and
+# hands the call on stdin to tools/guard/hook.py, which decides (section 05, "Hooks are code too").
+# Python runs with -I -S and no project: the guard is standard library only. It fails closed: without
+# uv, or when the guard can't run, the call is blocked (exit 2), and any exit but 0 (allow, or the
+# ask JSON on stdout) and 2 (block) becomes 2. Shell builtins only, so it works with any PATH.
 here=${0%/*}
 [ "$here" = "$0" ] && here=.
 root=$(cd -- "$here/../.." && pwd -P) || {
@@ -24,7 +24,31 @@ if [ -z "$uv" ]; then
   echo "Fix: install uv (https://docs.astral.sh/uv/getting-started/installation/), then retry." >&2
   exit 2
 fi
+# No project Python runs here: not the repo's .venv (found from the working folder, VIRTUAL_ENV,
+# CONDA_PREFIX or a PATH entry inside the repo) nor its .pth files. The guard reads the folder each call
+# runs in from its input, not from this process, so it starts from /.
+unset VIRTUAL_ENV CONDA_PREFIX PYTHONPATH PYTHONHOME PYTHONSTARTUP
+set -f
+clean=
+old_ifs=$IFS
+IFS=:
+for dir in $PATH; do
+  case $dir in
+    "" | . | "$root" | "$root"/*) ;;
+    *) clean=${clean:+$clean:}$dir ;;
+  esac
+done
+IFS=$old_ifs
+set +f
 # uv's own folder goes last on PATH, so the checks the guard runs (make, uv run) find it too.
-PATH=${PATH:+$PATH:}${uv%/*}
+PATH=${clean:+$clean:}${uv%/*}
 export PATH
-exec "$uv" run --no-project --no-config --quiet --python {{ versions.python }} python -I -S "$root/tools/guard/hook.py" pre-tool-use
+cd / || exit 2
+"$uv" run --no-project --no-config --offline --no-python-downloads --quiet --python {{ versions.python }} python -I -S "$root/tools/guard/hook.py" pre-tool-use
+code=$?
+if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then
+  echo "The guard blocked this call: the guard didn't run (exit $code)." >&2
+  echo "Fix: run make setup so Python {{ versions.python }} is installed for uv, then retry; if it still fails, tell the owner (run make health)." >&2
+  exit 2
+fi
+exit "$code"

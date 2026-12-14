@@ -268,10 +268,11 @@ command = "make add-dep NAME=httpx"
 expect = "ask"
 rule = "R-ASK"
 
+# make in another folder runs another makefile, which the guard can't read: blocked (04 review)
 [[case]]
 command = "make -C . add-dep NAME=httpx"
-expect = "ask"
-rule = "R-ASK"
+expect = "block"
+rule = "R-GIT"
 
 [[case]]
 command = "make add-dep NAME=httpx"
@@ -654,4 +655,71 @@ rule = "R-ASK"
 
 [[case]]
 command = "find frontend/src/shared/api -name '*.ts' -exec sed -n 1p {} +"
+expect = "allow"
+
+# --- writes and reads through git's own options (04 review) --------------------------------------------
+
+[[case]]
+command = "git log -1 --format=x --output=frontend/src/shared/api/client.ts"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "git diff --outp=backend/modules/orders/migrations/0001_initial.py"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git show HEAD --output backend/modules/orders/tests/test_orders.py"
+expect = "block"
+rule = "R-TESTS"
+
+[[case]]
+command = "git format-patch -o frontend/src/shared/api HEAD~1"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "git diff --output-indicator-new=+ HEAD"
+expect = "allow"
+
+[[case]]
+command = "git log -1 --output=/tmp/rekha-log.txt"
+expect = "allow"
+
+[[case]]
+command = "git diff --no-index /dev/null .env"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "git diff --no-index docs ."
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "git diff --no-index docs/environment.md README.md"
+expect = "allow"
+
+[[case]]
+command = "git add -f ."
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "git -C backend add --force .."
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "git add -Af"
+expect = "block"
+rule = "R-SECRETS"
+
+[[case]]
+command = "git add -f backend"
+expect = "allow"
+
+[[case]]
+command = "git add ."
 expect = "allow"

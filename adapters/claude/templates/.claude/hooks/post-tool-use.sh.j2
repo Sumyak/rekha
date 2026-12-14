@@ -1,7 +1,7 @@
 #!/bin/sh
 # Claude Code's PostToolUse hook (written by Rekha, owned): formats the file just written, through
-# tools/guard/hook.py (section 05, moment 2). It never blocks: without uv it does nothing (exit 0), and
-# pre-commit formats anyway. Shell builtins only, so it works with any PATH.
+# tools/guard/hook.py (section 05, moment 2). It never blocks: without uv, or when the guard fails, it
+# exits 0, and pre-commit formats anyway. Shell builtins only, so it works with any PATH.
 here=${0%/*}
 [ "$here" = "$0" ] && here=.
 root=$(cd -- "$here/../.." && pwd -P) || exit 0
@@ -15,7 +15,25 @@ if [ -z "$uv" ]; then
   done
 fi
 [ -n "$uv" ] || exit 0
+# No project Python runs here: not the repo's .venv (found from the working folder, VIRTUAL_ENV,
+# CONDA_PREFIX or a PATH entry inside the repo) nor its .pth files. The guard reads the folder each call
+# runs in from its input, not from this process, so it starts from /.
+unset VIRTUAL_ENV CONDA_PREFIX PYTHONPATH PYTHONHOME PYTHONSTARTUP
+set -f
+clean=
+old_ifs=$IFS
+IFS=:
+for dir in $PATH; do
+  case $dir in
+    "" | . | "$root" | "$root"/*) ;;
+    *) clean=${clean:+$clean:}$dir ;;
+  esac
+done
+IFS=$old_ifs
+set +f
 # uv's own folder goes last on PATH, so the checks the guard runs (make, uv run) find it too.
-PATH=${PATH:+$PATH:}${uv%/*}
+PATH=${clean:+$clean:}${uv%/*}
 export PATH
-exec "$uv" run --no-project --no-config --quiet --python {{ versions.python }} python -I -S "$root/tools/guard/hook.py" post-tool-use
+cd / || exit 0
+"$uv" run --no-project --no-config --offline --no-python-downloads --quiet --python {{ versions.python }} python -I -S "$root/tools/guard/hook.py" post-tool-use
+exit 0

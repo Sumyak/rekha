@@ -11,6 +11,7 @@ from pathlib import Path
 
 from guard import paths
 from guard.config import Config
+from guard.gitargs import parse_git
 from guard.message import broken
 from guard.model import Decision, ToolCall
 from guard.shell import Command, Unparseable, inline_code, program, split_commands
@@ -166,10 +167,27 @@ def _tree_roots(cmd: Command, base: Path) -> tuple[list[Path], list[str]] | None
         if not ("--hidden" in longs or "u" in cluster.lower() and name == "ag"):
             return None
         roots = pos[1:] or ["."]
-    elif name == "git" and len(cmd.argv) > 2 and cmd.argv[1] == "grep":
-        if not (longs & {"--untracked", "--no-index"}):
+    elif name == "git":
+        try:
+            git = parse_git(cmd.argv, folder)
+        except Unparseable:
+            return None  # R-GIT blocks a git call it can't read
+        if git is None:
             return None
-        roots = ["."]
+        folder = git.cwd
+        git_longs = {a.partition("=")[0] for a in git.args if a.startswith("--")}
+        git_cluster = "".join(a.lstrip("-") for a in git.args if a.startswith("-") and not a.startswith("--"))
+        if git.subcommand == "grep" and git_longs & {"--untracked", "--no-index"}:
+            roots = ["."]
+        elif git.subcommand == "diff" and "--no-index" in git.args:
+            # compares any two files or folders, ignored ones (.env) and ones outside the repo too
+            roots = paths._positionals(git.args, {"-O", "-S", "-G", "-l"})[0]
+        elif git.subcommand == "add" and ("--force" in git_longs or "f" in git_cluster):
+            # stages ignored files (.env), whose text git diff --cached then shows
+            roots = paths._positionals(git.args, {"--pathspec-from-file", "--chmod"})[0] or ["."]
+        else:
+            return None
+        return [paths.lexical(r, folder) for r in roots if r], _excluded(git.args)
     elif name == "tar":
         first = args[0] if args else ""
         creates = "--create" in longs or (first and re.match(r"^-?[a-zA-Z]*c", first) is not None) or "c" in cluster

@@ -3,11 +3,12 @@
 {% macro toml_list(items) -%}
 [{% for item in items %}{{ item | toml_str }}{{ ", " if not loop.last }}{% endfor %}]
 {%- endmacro %}
-{% set secrets = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.git-credentials", "~/.netrc"] %}
+{% set secrets = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json"] %}
 # What each agent role may read, hold and do (section 07). Written by Rekha (owned): change it only
 # with a decision. R-ROLESPLIT (tools/guard/roles.py, run by tools/guard/tests/test_role_split.py) fails
-# if any role reads untrusted text, holds production data or a production key (named prod_*), and can
-# act beyond pushing a branch (anything but push_branch, open_pr, comment, file_task).
+# if any role reads untrusted text, holds production data or a key (anything but dev_db, ai_key_capped,
+# git_agent_identity, seed_logins), and can act beyond pushing a branch (anything but push_branch,
+# open_pr, comment, file_task).
 schema_version = 1
 
 [role.builder]

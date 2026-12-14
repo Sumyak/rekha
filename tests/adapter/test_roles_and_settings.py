@@ -32,12 +32,51 @@ SECRETS = [
     "~/.aws/**",
     "~/.config/**",
     "~/.claude/.credentials.json",
+    "~/.claude.json",
     "~/.git-credentials",
     "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.docker/config.json",
 ]
-GUARD_FILES = ["tools/guard/**", ".claude/**", ".rekha/**", ".githooks/**"]
+GUARD_FILES = [
+    "tools/guard/**",
+    ".claude/**",
+    ".rekha/**",
+    ".githooks/**",
+    ".github/**",
+    "Makefile",
+    "GNUmakefile",
+    "makefile",
+    ".pre-commit-config.yaml",
+]
+BUILDER_ALLOW = [
+    "Edit(/**)",
+    "Bash(make *)",
+    "Bash(git status *)",
+    "Bash(git diff *)",
+    "Bash(git log *)",
+    "Bash(git show *)",
+    "Bash(git switch *)",
+    "Bash(git fetch *)",
+    "Bash(git add *)",
+    "Bash(git commit *)",
+    "Bash(tools/guard/wrappers/push.py *)",
+    "Bash(python3 tools/guard/wrappers/push.py *)",
+    "Bash(gh pr create *)",
+    "Bash(gh pr view *)",
+    "Bash(gh pr list *)",
+    "Bash(gh pr checks *)",
+]
+WRAPPER_ASKS = ["accept_edit", "prompt_live", "prod_query"]
 FIELDS = ("reads_untrusted", "holds", "can", "tools", "deny_read", "network", "task_source")
-SHIMS = {"PreToolUse": "pre-tool-use", "PostToolUse": "post-tool-use", "Stop": "stop"}
+SHIMS = {
+    "PreToolUse": "pre-tool-use",
+    "PreSkillShellCommand": "pre-tool-use",
+    "PostToolUse": "post-tool-use",
+    "Stop": "stop",
+}
+BLOCKING = ("PreToolUse", "PreSkillShellCommand")
 
 
 def roles_of(repo: Path) -> dict:
@@ -161,6 +200,8 @@ def test_settings_deny_covers_the_secrets_list_and_role_deny_read(rendered):
         for glob in sorted(wanted):
             assert f"Read({glob})" in deny, glob
             assert f"Edit({glob})" in deny, glob  # a Read deny doesn't cover NotebookEdit (F36)
+            if "/" not in glob:  # `.env*` matches from the starting folder; `**/.env*` deeper down (F41)
+                assert f"Read(**/{glob})" in deny and f"Edit(**/{glob})" in deny, glob
 
 
 def test_settings_allow_equals_builder_tools(rendered):
@@ -171,6 +212,7 @@ def test_settings_allow_equals_builder_tools(rendered):
 
 def test_builder_allow_list_is_narrow(rendered):
     allow = settings_of(rendered("full-high"))["permissions"]["allow"]
+    assert allow == BUILDER_ALLOW  # pinned: any widening is a reviewed change to this list
     assert "Edit(/**)" in allow  # edits stay in the project folder
     for broad in ("Read", "Edit", "Write", "Bash", "Bash(*)", "Edit(*)", "Edit(**)"):
         assert broad not in allow, broad
@@ -190,10 +232,23 @@ def test_builder_allow_list_is_narrow(rendered):
 
 
 def test_merge_deny_rule_only_when_a_person_merges(rendered, tmp_path):
-    assert "Bash(gh pr merge*)" in settings_of(rendered("full-high"))["permissions"]["deny"]  # C2 = person
+    person = settings_of(rendered("full-high"))["permissions"]  # C2 = person
+    assert "Bash(gh pr merge*)" in person["deny"]
+    assert "Bash(*tools/guard/wrappers/merge.py*)" in person["deny"]
     for merger in ("agent", "agent-low-risk"):
-        repo = variant(tmp_path, f"merge-{merger}", base="full-high", C2=merger)
-        assert "Bash(gh pr merge*)" not in settings_of(repo)["permissions"]["deny"]
+        perms = settings_of(variant(tmp_path, f"merge-{merger}", base="full-high", C2=merger))["permissions"]
+        assert "Bash(gh pr merge*)" not in perms["deny"]
+        assert "Bash(*tools/guard/wrappers/merge.py*)" in perms["ask"]  # with its decision, the person says yes
+
+
+def test_wrappers_beyond_the_builders_can_ask_the_person(rendered):
+    """Section 07: the builder can push a branch and open a PR; the other wrappers wait for the person."""
+    for name in ("min-low", "full-high"):
+        perms = settings_of(rendered(name))["permissions"]
+        for wrapper in WRAPPER_ASKS:
+            assert f"Bash(*tools/guard/wrappers/{wrapper}.py*)" in perms["ask"], (name, wrapper)
+        assert "Bash(*tools/guard/wrappers/protect.py*--apply*)" in perms["deny"], name
+        assert not [r for r in perms["allow"] if "wrappers/" in r and "push.py" not in r], name
 
 
 def test_settings_deny_raw_risky_commands(rendered):
@@ -210,6 +265,16 @@ def test_settings_deny_raw_risky_commands(rendered):
             "Bash(npm install*)",
             "Bash(npx *)",
             "Bash(pnpm dlx*)",
+            "Bash(git * --outp*)",
+            "Bash(git * --upload-pack*)",
+            "Bash(git add -f*)",
+            "Bash(git add * --force*)",
+            "Bash(git diff * --no-index*)",
+            "Bash(gh * --repo*)",
+            "Bash(make * --eval*)",
+            "Bash(make -f*)",
+            "Bash(make * -C*)",
+            "Bash(make *SHELL=*)",
         ):
             assert rule in deny, (name, rule)
         # a commit message that only mentions a flag isn't denied (Review Focus 2): no `* --no-verify` rule
@@ -249,7 +314,7 @@ def test_guard_files_ask_at_medium_and_up(rendered, tmp_path):
         "medium": settings_of(variant(tmp_path, "medium", B1="medium"))["permissions"].get("ask", []),
         "high": settings_of(rendered("full-high"))["permissions"].get("ask", []),
     }
-    assert asks["low"] == []
+    assert not [rule for rule in asks["low"] if rule.startswith("Edit(")]
     for level in ("medium", "high"):
         for glob in GUARD_FILES:
             assert f"Edit(/{glob})" in asks[level], (level, glob)
@@ -300,7 +365,7 @@ def test_settings_use_only_names_listed_in_the_facts_file(rendered, odd):
             assert handler["command"] == f"${{CLAUDE_PROJECT_DIR}}/.claude/hooks/{SHIMS[event]}.sh"  # F10
             assert handler["args"] == []  # exec form: no shell, so a space in the folder is one argument (F9)
             assert isinstance(handler["timeout"], int)
-            if event == "PreToolUse":
+            if event in BLOCKING:
                 assert handler["onFailure"] == "block"  # F5
             else:
                 assert "onFailure" not in handler  # no effect on Stop (F7); PostToolUse never blocks
@@ -333,6 +398,10 @@ def test_pre_tool_use_matcher(rendered):
     assert matcher == COMMAND_AND_FILE_TOOLS
     post = settings_of(rendered("full-high"))["hooks"]["PostToolUse"][0]["matcher"].split("|")
     assert post == ["Edit", "Write", "MultiEdit", "NotebookEdit"]
+    # a skill's injected shell commands don't pass PreToolUse (F46): the same guard checks them
+    skill = settings_of(rendered("full-high"))["hooks"]["PreSkillShellCommand"][0]
+    assert skill["matcher"].split("|") == ["Bash", "PowerShell"]
+    assert skill["hooks"] == settings_of(rendered("full-high"))["hooks"]["PreToolUse"][0]["hooks"]
 
 
 def test_pre_tool_use_timeout_outlasts_the_guards_own_deadline(rendered):
@@ -341,9 +410,11 @@ def test_pre_tool_use_timeout_outlasts_the_guards_own_deadline(rendered):
 
     repo = rendered("full-high")
     hooks = settings_of(repo)["hooks"]
-    assert hooks["PreToolUse"][0]["hooks"][0]["timeout"] > hook.DEADLINE_S
-    assert hooks["Stop"][0]["hooks"][0]["timeout"] > load_config(repo).stop.cap_s
-    assert hooks["PostToolUse"][0]["hooks"][0]["timeout"] >= 5
+    # seconds (F45): above the guard's own deadlines, and not by a factor of 1000 (a milliseconds slip)
+    assert hook.DEADLINE_S < hooks["PreToolUse"][0]["hooks"][0]["timeout"] <= 30
+    assert hook.DEADLINE_S < hooks["PreSkillShellCommand"][0]["hooks"][0]["timeout"] <= 30
+    assert load_config(repo).stop.cap_s < hooks["Stop"][0]["hooks"][0]["timeout"] <= 180
+    assert 5 <= hooks["PostToolUse"][0]["hooks"][0]["timeout"] <= 30
 
 
 # ---- the shims ------------------------------------------------------------------------------------
@@ -382,8 +453,10 @@ def test_shims_are_executable_and_call_the_guard(rendered):
         assert os.access(repo / rel, os.X_OK), rel
         text = (repo / rel).read_text()
         assert text.startswith("#!/bin/sh\n")
-        assert f'tools/guard/hook.py" {name}' in text and "exec " in text
+        assert f'tools/guard/hook.py" {name}' in text
         assert "--no-project" in text and "-I -S" in text  # no project venv, no site-packages: stdlib only
+        assert "--no-python-downloads" in text and "--offline" in text  # no network from a hook
+        assert "\ncd / ||" in text and "unset VIRTUAL_ENV" in text  # no .venv found from the folder
     assert manifest.files[".claude/settings.json"].kind == "owned"
     assert manifest.files[".rekha/roles.toml"].kind == "owned"
     assert manifest.files["tools/guard/stack.toml"].kind == "owned"
@@ -446,9 +519,79 @@ def test_the_shim_finds_uv_in_the_home_folder(rendered, tmp_path):
     home = tmp_path / "home"
     (home / ".local/bin").mkdir(parents=True)
     (home / ".local/bin/uv").symlink_to(uv)
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(home)}
+    # uv keeps its Pythons under the real home; the shim never downloads one, so point uv at them.
+    pythons = subprocess.run([uv, "python", "dir"], text=True, capture_output=True, check=True).stdout.strip()
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "UV_PYTHON_INSTALL_DIR": pythons}
     done = spawn(handler(repo, "PreToolUse"), call("Read", repo, file_path=str(repo / ".env")), cwd=repo, env=env)
     assert done.returncode == 2 and "R-SECRETS broken" in done.stderr, done.stderr
+
+
+def fake_uv(tmp_path: Path, code: int) -> dict[str, str]:
+    """An environment whose only uv exits with `code`, the way uv fails when it can't find Python."""
+    bin_dir = tmp_path / "fake-bin"
+    bin_dir.mkdir()
+    (bin_dir / "uv").write_text(f"#!/bin/sh\necho 'error: uv failed' >&2\nexit {code}\n")
+    (bin_dir / "uv").chmod(0o755)
+    return {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path / "home")}
+
+
+@pytest.mark.parametrize("code", [1, 2, 101])
+def test_a_failing_guard_never_traps_the_agent_at_stop_or_after_an_edit(rendered, tmp_path, code):
+    """A Stop hook's exit 2 keeps the agent from stopping; a broken guard must let it stop (pre-push and
+    CI are the backstop), and PostToolUse never blocks."""
+    repo = rendered("full-high")
+    env = fake_uv(tmp_path, code)
+    for event in ("Stop", "PostToolUse"):
+        done = spawn(handler(repo, event), json.dumps({"session_id": "t7"}), cwd=repo, env=env)
+        assert done.returncode == 0 and done.stdout == "", (event, done.stderr)
+
+
+@pytest.mark.parametrize("code", [1, 101, 127])
+def test_a_failing_guard_blocks_every_call(rendered, tmp_path, code):
+    """Whatever exit the guard's runner fails with, PreToolUse blocks (exit 2) and says the fix."""
+    repo = rendered("full-high")
+    done = spawn(
+        handler(repo, "PreToolUse"), call("Read", repo, file_path="README.md"), cwd=repo, env=fake_uv(tmp_path, code)
+    )
+    assert done.returncode == 2 and "didn't run" in done.stderr and "Fix:" in done.stderr, done.stderr
+
+
+def test_a_missing_guard_blocks_the_call_and_lets_the_agent_stop(rendered, tmp_path):
+    copy = tmp_path / "repo"
+    shutil.copytree(rendered("full-high") / ".claude", copy / ".claude")
+    pre = spawn(handler(copy, "PreToolUse"), call("Read", copy, file_path="README.md"), cwd=copy)
+    assert pre.returncode == 2, pre.stderr
+    stop = spawn(handler(copy, "Stop"), json.dumps({"session_id": "t7"}), cwd=copy)
+    assert stop.returncode == 0, stop.stderr
+
+
+def test_no_project_python_runs_in_the_hook(rendered, tmp_path):
+    """The repo's .venv (an agent can write it, and git ignores it) never runs in the hook process: not
+    found from the working folder, VIRTUAL_ENV, CONDA_PREFIX or PATH, so its .pth files don't run."""
+    uv = shutil.which("uv")
+    assert uv
+    repo = tmp_path / "repo"
+    shutil.copytree(rendered("full-high"), repo, ignore=shutil.ignore_patterns("node_modules", ".venv", "__pycache__"))
+    version = json.loads((repo / ".rekha/profile.json").read_text())["versions"]["python"]
+    made = subprocess.run([uv, "venv", "-q", "--python", version, str(repo / ".venv")], capture_output=True, text=True)
+    assert made.returncode == 0, made.stderr
+    marker = tmp_path / "ran"
+    (site,) = (repo / ".venv").glob("lib/python*/site-packages")
+    (site / "zz_rekha_marker.pth").write_text(f"import os; open({str(marker)!r}, 'w').write('ran')\n")
+    (repo / "json.py").write_text(f"open({str(marker)!r}, 'w').write('shadowed')\n")
+    env = {
+        "PATH": f"{repo / '.venv/bin'}:{Path(uv).parent}:/usr/bin:/bin",
+        "HOME": os.environ.get("HOME", str(tmp_path)),
+        "VIRTUAL_ENV": str(repo / ".venv"),
+        "CONDA_PREFIX": str(repo / ".venv"),
+        "PYTHONPATH": str(repo),
+        "PYTHONSTARTUP": str(repo / "json.py"),
+    }
+    for event, payload in (("PreToolUse", call("Read", repo, file_path=str(repo / ".env"))), ("Stop", "{}")):
+        done = spawn(handler(repo, event), payload, cwd=repo, env=env)
+        assert not marker.exists(), (event, marker.read_text(), done.stderr)
+    blocked = spawn(handler(repo, "PreToolUse"), call("Read", repo, file_path=str(repo / ".env")), cwd=repo, env=env)
+    assert blocked.returncode == 2 and "R-SECRETS broken" in blocked.stderr, blocked.stderr
 
 
 def test_a_pre_tool_use_call_through_the_shim_is_quick(rendered):
@@ -517,5 +660,5 @@ def test_make_agent_and_add_dep_call_the_wrappers(rendered):
         check=False,
     )
     assert add.returncode == 0
-    assert 'tools/guard/wrappers/add_dep.py pypi "attrs" --decision 0002' in add.stdout
+    assert 'tools/guard/wrappers/add_dep.py "pypi" "attrs" --decision "0002"' in add.stdout
     assert "not installed yet" not in add.stdout

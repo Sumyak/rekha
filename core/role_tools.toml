@@ -12,7 +12,9 @@ schema_version = 1
 
 # Edits stay in the project folder; reads there need no rule (a bare `Read` would approve reads
 # anywhere). Pushes go through the push wrapper; everything risky is denied in settings and checked
-# by the PreToolUse hook. accept_edit.py and raw `git push` aren't here, so they ask the person.
+# by the PreToolUse hook. Raw `git push` isn't here, so it asks the person; so do accept_edit,
+# prompt_live and prod_query, through settings' ask rules. merge.py asks too, unless R-MERGE is in
+# force: then it is denied and a person merges. No `gh pr comment`: commenting isn't in its `can`.
 [role.builder]
 tools = [
   "Edit(/**)",
@@ -21,7 +23,6 @@ tools = [
   "Bash(git switch *)", "Bash(git fetch *)", "Bash(git add *)", "Bash(git commit *)",
   "Bash(tools/guard/wrappers/push.py *)", "Bash(python3 tools/guard/wrappers/push.py *)",
   "Bash(gh pr create *)", "Bash(gh pr view *)", "Bash(gh pr list *)", "Bash(gh pr checks *)",
-  "Bash(gh pr comment *)",
 ]
 
 [role.reviewer]
@@ -32,13 +33,14 @@ tools = ["Read", "Grep", "Glob"]
 when = "derived.qa_agent != 'off'"
 tools = ["Read", "Grep", "Glob", "Edit(//tmp/rekha-qa/**)", "Bash(node /tmp/rekha-qa/*)"]
 
-# A person by default (C2). Merges and go-lives only through the wrappers, which need a decision.
+# A person by default (C2). Merges and go-lives only through the wrappers, which need a decision. It
+# reads no untrusted text (section 07), so no `gh pr view`, which shows the PR's body and comments.
 [role.releaser]
 tools = [
   "Read", "Grep", "Glob",
   "Bash(tools/guard/wrappers/merge.py *)", "Bash(python3 tools/guard/wrappers/merge.py *)",
   "Bash(tools/guard/wrappers/prompt_live.py *)", "Bash(python3 tools/guard/wrappers/prompt_live.py *)",
-  "Bash(gh pr view *)", "Bash(gh pr checks *)",
+  "Bash(gh pr checks *)",
 ]
 
 # Low and Medium only (SQ17): one read-only query at a time, through the wrapper.

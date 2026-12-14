@@ -57,7 +57,7 @@ differs from the spec, the docs win; the differences are listed at the end for t
 | F28 | Bash rules: `*` anywhere; `Bash(ls *)` also matches bare `ls`; `:*` at the end equals ` *`. Compound commands are split on `&&`, `\|\|`, `;`, `\|`, `\|&`, `&`, newlines; deny and ask rules apply to any subcommand, including subshells and `$()`. | P |
 | F29 | Before matching, Claude Code strips `timeout`, `time`, `nice`, `nohup`, `stdbuf`, `command`, `builtin`, `noglob`, leading `VAR=value` (any, for deny/ask) and `xargs` with no flags. It doesn't strip runners such as `npx`, `docker exec`, `devbox run`. | P |
 | F30 | Bash and PowerShell rules aren't a security boundary: `Bash(git push *)` doesn't stop `git -C . push` or `git -c x=y push`; `Bash(rm *)` doesn't stop `bash -c 'rm ...'`. | P |
-| F31 | Read/Edit rules use gitignore patterns: `//abs`, `~/home`, `/relative-to-settings-file`, `path` or `./path` relative to the current directory; a bare name such as `Read(.env)` matches at any depth. | P |
+| F31 | Read/Edit rules use gitignore patterns: `//abs`, `~/home`, `/path` relative to the settings source (for project and local settings, the primary working directory: F41), `path` or `./path` relative to the current directory; a bare name such as `Read(.env)` matches at any depth. | P |
 | F32 | Read deny rules are applied best-effort to Grep and Glob (to the directory their `path` resolves to); a symlink to a denied file is denied. `Grep(...)`/`Glob(...)` path rules don't match: write `Read(...)`. | P |
 | F33 | `permissions` keys used: `allow`, `ask`, `deny` (plus `additionalDirectories`, `defaultMode`). | P |
 
@@ -76,7 +76,7 @@ Checked 14 Dec 2026 against H, P and T = https://code.claude.com/docs/en/tools-r
 
 | # | Fact | Page |
 |---|---|---|
-| F38 | Built-in tools that run a command or touch a file: `Bash`, `Monitor` ("runs a command in the background"; "it uses the same permission rules as Bash"), `PowerShell` (PreToolUse hooks get "the tool's command string in `tool_input.command`, with the same fields as the Bash tool"), `Read`, `Edit`, `Write`, `MultiEdit` (legacy), `NotebookEdit`, `Grep`, `Glob`. T doesn't say whether PreToolUse hooks run for Monitor's command watches, so the guard's matcher names it anyway and checks its command as a Bash command. | T, P |
+| F38 | Built-in tools that run a command or touch a file: `Bash`, `Monitor` ("runs a command in the background"; "it uses the same permission rules as Bash"), `PowerShell` (PreToolUse hooks get "the tool's command string in `tool_input.command`, with the same fields as the Bash tool"), `Read`, `Edit`, `Write`, `MultiEdit` (legacy), `NotebookEdit`, `Grep`, `Glob`. T doesn't say whether PreToolUse hooks run for Monitor's command watches, so the guard's matcher names it anyway and checks its command as a Bash command. | T, P, H |
 | F39 | Exec form: `"command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/check-style.sh", "args": []` is H's own project-script example; "Prefer exec form for any hook that references a path placeholder. In shell form, wrap each placeholder in double quotes." An absolute path with spaces is one valid `command` in exec form. | H |
 | F40 | `Stop` has no matcher support: "If you add a `matcher` field to an event without matcher support, it is silently ignored." | H |
 | F41 | A `/path` rule in project settings anchors at the primary working directory, so `Edit(/**)` is the project folder. A bare `Read` or `Edit` allow rule approves the tool outside the working directories too; an `Edit(*)` allow rule isn't a reliable way to keep it inside them. | P |
@@ -84,6 +84,9 @@ Checked 14 Dec 2026 against H, P and T = https://code.claude.com/docs/en/tools-r
 | F43 | Read and Edit deny rules also reach Bash commands Claude Code can analyse (`cat`, `head`, `tail`, `sed`, `tee`, redirections), best-effort; a script that opens files itself isn't covered. | P |
 | F44 | `Bash(ls *)` matches `ls` and `ls -la` but not `lsof`; `Bash(ls*)` matches `lsof` too. | P |
 | F45 | A hook's `timeout` is in seconds (default 600 for `command` hooks). | H |
+| F46 | `PreSkillShellCommand` fires before a skill's injected shell command runs (`!` lines in a skill or command file); `PreToolUse` doesn't fire for these. Matcher values `Bash` and `PowerShell`; input adds `tool_name`, `tool_input.command`, `tool_use_id`, `command_name`, `command_source`, `invoked_by`. Exit 2, `permissionDecision: "deny"` or `decision: "block"` stops the command; `ask` and `defer` also stop it (there is no prompt). | H |
+| F47 | Settings precedence for single values: managed, command line, local (`.claude/settings.local.json`), project, user. So `disableAllHooks: true` in local settings turns the project's hooks off, and a user setting can't (the project's `false` wins); `--settings '{"disableAllHooks": true}'` does. Permission rules merge across every level and a deny anywhere wins, so local settings can't remove a project deny. | P, H |
+| F48 | Hooks and other `.claude/settings.json` keys load from the starting folder's `.claude/` with no parent-folder fallback; `.claude/settings.local.json` loads from the git repository root. A session started in `backend/` gets neither the project's hooks nor its deny rules. | P |
 
 ## What the guards do with these facts
 
@@ -91,7 +94,8 @@ Checked 14 Dec 2026 against H, P and T = https://code.claude.com/docs/en/tools-r
 - `hook.py stop` blocks with `{"decision": "block", "reason": ...}` on stdout and exit 0 (F24; exit 2 also works by F19, but a failing check's own stderr can look like a missing-script message, so the guard doesn't use it), never blocks because of its own failure (F7), and counts its own blocks per session (3), because Claude Code's cap of 8 resets whenever Claude calls a tool and so doesn't end a fix-and-retry loop (F25).
 - A Stop hook can't allow and talk to Claude at once (F20). On a timeout it continues the turn once with `additionalContext` asking the agent to run `make verify-fast` itself (F24), then lets the agent stop.
 - Hooks read the folder from the input's `cwd` (F12), not from their own working directory; the repo root comes from the script's own location.
-- The shims (plan 04 T7) use exec form with `${CLAUDE_PROJECT_DIR}` (F9, F10), `onFailure: "block"` on `PreToolUse` (F5), explicit timeouts (F8), and no `if` filter on guard hooks (F4).
+- The shims (plan 04 T7) use exec form with `${CLAUDE_PROJECT_DIR}` (F9, F10), `onFailure: "block"` on `PreToolUse` and `PreSkillShellCommand` (F5), explicit timeouts (F8), and no `if` filter on guard hooks (F4). They run the guard with uv from `/`, with no project, no network and no Python download, and with the repo's folders taken off `PATH` and Python's environment variables cleared, so nothing in the repo (a `.venv`, a `.pth` file, a `python` shim) runs inside the hook. The `PreToolUse` shim turns any exit other than 0 or 2 into a block with a fix; the `PostToolUse` and `Stop` shims always exit 0, so a broken guard never traps the agent (F7, F19).
+- `PreSkillShellCommand` (F46) runs the same pre-tool-use check, so a skill's injected command meets the same rules as a Bash call.
 - `.claude/settings.json` (plan 04 T7): `PreToolUse` matches every tool in F38; a Monitor command is checked as Bash and a PowerShell command is blocked, since the guard reads only POSIX shell. `Stop` has no matcher (F40). The builder's allow list scopes edits with `Edit(/**)` and has no bare `Read` (F41). Secrets get `Read(...)` and `Edit(...)` deny rules (F36); no `Write`, `Grep` or `Glob` path rules (F42). Timeouts: PreToolUse 15 s (the guard's own deadline is 10 s), PostToolUse 5 s, Stop 90 s (the check's cap is 60 s) (F45).
 
 ## Differences from the spec (for the owner, SQ22)
@@ -101,6 +105,8 @@ Checked 14 Dec 2026 against H, P and T = https://code.claude.com/docs/en/tools-r
 3. **`onFailure: "block"`** needs Claude Code v2.1.295 or later (F5). Recommendation: the guard's own exit codes fail closed anyway; `health` should report an older Claude Code.
 4. **The `if` filter** exists (F3) but runs the hook anyway when the command can't be split (F4); the guard hooks don't use it.
 5. **`${CLAUDE_PLUGIN_ROOT}`** applies only to hooks a plugin ships (F10). The hooks Rekha writes into a repo are project hooks and use `${CLAUDE_PROJECT_DIR}`.
+6. **Where a session starts matters** (F48): started in a subfolder, Claude Code loads none of the project's hooks or deny rules. Recommendation: `make agent` starts at the repo or worktree root (it does), and `health` (plan 06) warns about sessions in the hook log whose `cwd` was never the root.
+7. **Local settings outrank project settings** (F47): an agent that writes `.claude/settings.local.json` can set `disableAllHooks`. From Medium up an edit under `.claude/` asks the owner (R-GUARDS); at Low it doesn't. Deny rules still hold at every level. Recommendation: the owner decides whether Low should also ask for `.claude/settings*.json`.
 
 ## GitHub facts the wrappers use (plan 04 T6)
 

@@ -53,6 +53,11 @@ FIX_IDENTITY = (
 FIX_NAMED = "name the branch: git push -u origin <task-id>"
 FIX_GIT_FILES = "change git's settings and hooks with git itself (git config ..., pre-commit install), in its own call"
 FIX_OWN_CALL = "run it in its own call, after the worktree exists"
+FIX_PROGRAM = "leave git's settings as they are, and run the program yourself as a plain command the guard can read"
+FIX_MAKE = (
+    "run the target as the Makefile defines it, with plain values (make <target> NAME=<value>); to change "
+    "what a target does, change the Makefile with the owner's decision"
+)
 
 # git's own commands. A name not here may be an alias, which is read from the repo's settings.
 _KNOWN = frozenset(
@@ -213,6 +218,21 @@ _IDENTITY_VARS = frozenset(
 )
 # Variables that move where git and gh read their settings from (aliases, hooksPath, stored logins).
 _SETTINGS_VARS = frozenset({"HOME", "XDG_CONFIG_HOME", "GIT_EXEC_PATH"})
+
+# git options that name a program for git to run (on the other end of a fetch or push, or as an archiver)
+_PROGRAM_OPTIONS = ("--upload-pack", "--receive-pack", "--exec")
+_PROGRAM_SUBS = frozenset(
+    {"fetch", "pull", "clone", "ls-remote", "push", "send-pack", "fetch-pack", "archive", "remote"}
+)
+# make's options and variables that run code the guard can't read: another makefile, text evaluated as
+# make code, another shell. A command-line variable's value may reach a recipe's shell, so it stays plain.
+_MAKE_LONG = ("--eval", "--file", "--makefile", "--directory", "--include-dir")
+_MAKE_SHORT = frozenset("fCEI")
+_MAKE_VALUED = frozenset("jlOoW")  # short options whose value is the rest of the word
+_MAKE_VARS = frozenset(
+    {"SHELL", ".SHELLFLAGS", "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEFILES", "MAKESHELL", "MAKE"}
+)
+_SHELL_CHARS = re.compile(r"[;&|$`'\"<>(){}\\\n\r#]")
 _GH_AUTH = frozenset({"token", "switch", "login", "logout", "refresh", "setup-git"})
 _FORCE = ("force", "force-with-lease", "force-if-includes")
 _REF_MUTATION = re.compile(r"\b(createCommitOnBranch|updateRefs?|createRef|deleteRef)\b", re.IGNORECASE)
@@ -411,6 +431,16 @@ def _guarded_key(key: str) -> str | None:
         return "changes where a plain git push lands"
     if k.startswith("credential.") or k in ("core.sshcommand", "core.askpass") or k.endswith(".extraheader"):
         return "changes the identity git pushes as"
+    if (
+        k in ("core.fsmonitor", "core.editor", "sequence.editor", "diff.external", "core.gitproxy")
+        or k in ("gpg.program", "uploadpack.packobjectshook", "protocol.allow")
+        or (k.startswith("protocol.") and k.endswith(".allow"))
+        or (k.startswith("diff.") and k.endswith((".textconv", ".command")))
+        or (k.startswith("filter.") and k.endswith((".clean", ".smudge", ".process")))
+        or (k.startswith("merge.") and k.endswith(".driver"))
+        or (k.startswith("gpg.") and k.endswith(".program"))
+    ):
+        return "names a program for git to run, which the guard can't read"
     return None
 
 
@@ -504,6 +534,9 @@ class _Checker:
         code = inline_code(cmd)
         if code is not None and mentions(code, {"git", "gh"}):
             raise _Block("inline code that runs git or gh can't be checked", "run git and gh in the shell itself")
+        if name in ("make", "gmake"):
+            self.make(cmd)
+            return
         if name == "gh":
             self.gh(cmd)
             return
@@ -552,6 +585,8 @@ class _Checker:
                 raise _Block(reason, FIX_IDENTITY if name in _IDENTITY_VARS or name == "*" else FIX_HOOKS)
             if name in _SKIP_VARS and sub in _HOOKED:
                 raise _Block(f"`{name}=` skips the git hooks", FIX_HOOKS)
+        if sub in _PROGRAM_SUBS:
+            self.program_options(call)
         if sub.startswith("credential-"):
             self.credential(_Git(call, _Args(), env, folder_known, depth))
         if sub == "subtree":
@@ -563,6 +598,54 @@ class _Checker:
         handler = self.handlers.get(sub)
         if handler is not None:
             handler(_Git(call, _scan(call.args, unknown, _SPECS.get(sub, _Spec())), env, folder_known, depth))
+
+    def program_options(self, call: GitCall) -> None:
+        """`--upload-pack=<cmd>`, `--receive-pack`, `--exec` (git takes any unambiguous start of them),
+        and clone's and ls-remote's `-u <cmd>`: git runs the program, which the guard can't read."""
+        for arg in call.args:
+            if arg == "--":
+                return
+            name = arg.partition("=")[0]
+            if arg.startswith("--") and len(name) >= 5 and any(o.startswith(name) for o in _PROGRAM_OPTIONS):
+                raise _Block(f"`git {call.subcommand} {name}` names a program for git to run", FIX_PROGRAM)
+            short = arg.startswith("-") and not arg.startswith("--")
+            if short and call.subcommand in ("clone", "ls-remote") and "u" in arg[1:]:
+                raise _Block(f"`git {call.subcommand} -u` names a program for git to run", FIX_PROGRAM)
+
+    def make(self, cmd: Command) -> None:
+        """make with another makefile, folder or shell, `--eval` text, or a variable whose value a recipe's
+        shell could run: what runs is known only to make, so the guard can't check it (a push may hide there)."""
+        for var in cmd.env:
+            if var in _MAKE_VARS:
+                raise _Block(f"`{var}=` changes what make runs", FIX_MAKE)
+        if cmd.open_args:
+            raise _Block("make gets more arguments at run time (xargs)", FIX_MAKE)
+        for i, arg in enumerate(cmd.argv[1:], start=1):
+            if i in cmd.unknown:
+                raise _Block("an argument to make is known only at run time", FIX_MAKE)
+            if arg.startswith("--"):
+                name = arg.partition("=")[0]
+                if len(name) >= 4 and any(o.startswith(name) for o in _MAKE_LONG):
+                    raise _Block(f"`make {name}` runs make code the guard can't read", FIX_MAKE)
+                continue
+            if arg.startswith("-") and len(arg) > 1:
+                for letter in arg[1:]:
+                    if letter in _MAKE_SHORT:
+                        raise _Block(f"`make -{letter}` runs make code the guard can't read", FIX_MAKE)
+                    if letter in _MAKE_VALUED:
+                        break
+                continue
+            name, eq, value = arg.partition("=")
+            if not eq:
+                continue  # a target
+            base = name.rstrip(":+?!").split()[-1] if name.rstrip(":+?!").split() else ""
+            if base in _MAKE_VARS or name.endswith("!"):
+                raise _Block(f"`make {name}=` changes what make runs", FIX_MAKE)
+            if _SHELL_CHARS.search(value):
+                raise _Block(
+                    f"the value of `{base}` holds `$`, quotes or shell characters, which a recipe's shell may run",
+                    FIX_MAKE,
+                )
 
     # --- the branch ------------------------------------------------------------------------------
 

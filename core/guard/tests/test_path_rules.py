@@ -298,7 +298,17 @@ def test_ask_items_by_level(repo_at, capsys):
     }
 
 
-GUARD_FILES = ["tools/guard/**", ".claude/**", ".rekha/**", ".githooks/**"]
+GUARD_FILES = [
+    "tools/guard/**",
+    ".claude/**",
+    ".rekha/**",
+    ".githooks/**",
+    ".github/**",
+    "Makefile",
+    "GNUmakefile",
+    "makefile",
+    ".pre-commit-config.yaml",
+]
 
 
 def test_guard_files_ask_at_medium_and_up(tmp_path, capsys):
@@ -311,6 +321,8 @@ def test_guard_files_ask_at_medium_and_up(tmp_path, capsys):
         "git hook": ("Write", {"file_path": ".githooks/pre-push", "content": "exit 0"}),
         "sed": ("Bash", {"command": "sed -i '' 's/R-GIT//' tools/guard/config.toml"}),
         "shim": ("Bash", {"command": "rm .claude/hooks/pre-tool-use.sh"}),
+        "git --output": ("Bash", {"command": "git log -1 --format=x --output=tools/guard/config.toml"}),
+        "local settings": ("Bash", {"command": "git show HEAD:x --output .claude/settings.local.json"}),
     }
     for level in LEVELS:
         config = level_config(level)
