@@ -62,6 +62,8 @@ commands = {{ toml_list(check.params.get("commands", [])) }}
 # R-DEPS: what make add-dep does with a doubtful package (warn, block, ask), its limits (SQ17), and the
 # only hosts it may contact.
 gate = {{ derived.dep.gate | toml_str }}
+# R-COOLDOWN: make add-dep adds the newest release at least this many days old (as uv and pnpm install).
+cooldown_days = {{ derived.dep.cooldown_days }}
 min_age_days = 90
 min_downloads = 1000
 hosts = ["pypi.org", "pypistats.org", "registry.npmjs.org", "api.npmjs.org", "api.osv.dev"]

@@ -74,6 +74,7 @@ class DepConfig:
     min_downloads: int
     # The stack's locked add per registry (stack.toml [dep.add]), with {name} and {version}.
     add: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    cooldown_days: int = 0  # R-COOLDOWN: make add-dep adds the newest release at least this old
 
 
 @dataclass(frozen=True)
@@ -297,6 +298,7 @@ def load_config(root: Path) -> Config:
         min_age_days=c.int_("min_age_days", dep, 90, name="dep.min_age_days"),
         min_downloads=c.int_("min_downloads", dep, 1000, name="dep.min_downloads"),
         add={eco: s.strs(eco, add_table, name=f"dep.add.{eco}") for eco in add_table},
+        cooldown_days=c.int_("cooldown_days", dep, 0, name="dep.cooldown_days"),
     )
 
     stop = c.table("stop")

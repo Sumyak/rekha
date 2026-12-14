@@ -332,6 +332,7 @@ class Registry:
         first = "2026-12-04T10:00:00Z" if doubtful else "2019-03-02T10:00:00Z"
         downloads = 20 if doubtful else 250_000
         self.urls: list[str] = []
+        self.bodies: list[tuple[str, bytes]] = []
         self.routes: dict[str, tuple[int, Any]] = {
             "https://pypi.org/pypi/orders-lib/json": (
                 200,
@@ -356,9 +357,10 @@ class Registry:
 
     def __call__(self, url: str, body: bytes | None) -> tuple[int, bytes]:
         self.urls.append(url)
+        self.bodies.append((url, body or b""))
         status, data = self.routes.get(url, (404, {}))
         if url.endswith("/v1/query"):
-            assert body is not None and json.loads(body)["version"] in ("2.1.0", "3.0.1")
+            assert body is not None and json.loads(body)["version"] in ("2.0.0", "2.1.0", "3.0.0", "3.0.1")
         return status, json.dumps(data).encode()
 
 
@@ -408,6 +410,66 @@ def test_add_dep_adds_a_good_npm_package_at_its_exact_version(fake_registry: Cal
     assert add_dep.main(["npm", "@orders/widgets"], root=root, run=fake, opener=fake_registry(), today=TODAY) == 0
     assert fake.ran("pnpm") == [["pnpm", "--dir", "frontend", "add", "--save-exact", "@orders/widgets@3.0.1"]]
     assert wrapper_log(root)[-1]["result"] == "added"
+
+
+def cooled_registry() -> Registry:
+    """2.1.0 came out yesterday, a 2.2.0b1 pre-release today, 2.0.0 a month ago and 1.0.0 years ago."""
+    registry = Registry()
+    old, month, yesterday, today = (
+        "2019-03-02T10:00:00Z",
+        "2026-11-14T10:00:00Z",
+        "2026-12-13T10:00:00Z",
+        "2026-12-14T09:00:00Z",
+    )
+    registry.routes["https://pypi.org/pypi/orders-lib/json"] = (
+        200,
+        {
+            "info": {"name": "orders-lib", "version": "2.1.0"},
+            "releases": {
+                "1.0.0": [{"upload_time_iso_8601": old}],
+                "2.0.0": [{"upload_time_iso_8601": month}],
+                "2.0.1": [{"upload_time_iso_8601": month, "yanked": True}],  # withdrawn
+                "2.1.0": [{"upload_time_iso_8601": yesterday}],
+                "2.2.0b1": [{"upload_time_iso_8601": today}],
+            },
+        },
+    )
+    times = {"created": old, "modified": today, "1.0.0": old, "3.0.0": month, "3.0.1": yesterday, "4.0.0-rc.1": month}
+    registry.routes["https://registry.npmjs.org/@orders%2fwidgets"] = (
+        200,
+        {"dist-tags": {"latest": "3.0.1", "next": "4.0.0-rc.1"}, "time": times},
+    )
+    return registry
+
+
+@pytest.mark.parametrize(
+    "eco,name,cooldown,expect",
+    [
+        ("pypi", "orders-lib", 7, ["uv", "add", "--directory", "backend", "orders-lib==2.0.0"]),
+        ("pypi", "orders-lib", 0, ["uv", "add", "--directory", "backend", "orders-lib==2.1.0"]),
+        ("npm", "@orders/widgets", 3, ["pnpm", "--dir", "frontend", "add", "--save-exact", "@orders/widgets@3.0.0"]),
+        ("npm", "@orders/widgets", 1, ["pnpm", "--dir", "frontend", "add", "--save-exact", "@orders/widgets@3.0.1"]),
+    ],
+)
+def test_add_dep_picks_the_newest_release_older_than_the_cooldown(
+    eco: str, name: str, cooldown: int, expect: list[str], tmp_path: Path, capsys: Any
+):
+    """R-COOLDOWN: uv's exclude-newer and pnpm's minimumReleaseAge refuse a newer one, and it is the
+    version the checks (OSV) must be about."""
+    root = make_repo(tmp_path, "low", dep={"cooldown_days": cooldown})
+    registry, fake = cooled_registry(), add_fake()
+    assert add_dep.main([eco, name], root=root, run=fake, opener=registry, today=TODAY) == 0
+    assert fake.others()[-1] == expect
+    asked = [json.loads(body)["version"] for url, body in registry.bodies if url.endswith("/v1/query")]
+    assert asked == [expect[-1].rpartition("==" if eco == "pypi" else "@")[2]]
+
+
+def test_add_dep_refuses_when_no_release_is_old_enough(tmp_path: Path):
+    root = make_repo(tmp_path, "low", dep={"cooldown_days": 30 * 365})
+    registry, fake = cooled_registry(), add_fake()
+    with pytest.raises(Refused, match="days old"):
+        add_dep.main(["pypi", "orders-lib"], root=root, run=fake, opener=registry, today=TODAY)
+    assert fake.ran("uv") == []
 
 
 @pytest.mark.parametrize("level", ["low", "medium", "high"])
@@ -476,11 +538,14 @@ AI = Path("backend/modules/ai")
 LIVE_HEADER = "# Which version of each AI job is live: `<job> = <version>`.\n"
 
 
+PROMPT_V2 = b"# summarise_order, version 2\n"
+
+
 def ai_repo(tmp_path: Path) -> Path:
     root = make_repo(tmp_path)
     ai = root / AI
     (ai / "prompts" / "summarise_order").mkdir(parents=True)
-    (ai / "prompts" / "summarise_order" / "v2.md").write_text("# summarise_order, version 2\n")
+    (ai / "prompts" / "summarise_order" / "v2.md").write_bytes(PROMPT_V2)
     (ai / "evals" / "summarise_order").mkdir(parents=True)
     (ai / "live.toml").write_text(LIVE_HEADER + "[jobs]\nsummarise_order = 1\nlabel_refund = 3\n")
     return root
@@ -497,6 +562,7 @@ def record(**changes: Any) -> dict[str, Any]:
         "safety_failed": 0,
         "kind": "auto",
         "evidence": "docs/research/2026-12-14-summarise-order-v2",
+        "prompt_sha256": sha(PROMPT_V2),  # the prompt the record was run on
     }
     data.update(changes)
     return data
@@ -525,6 +591,9 @@ def test_prompt_live_needs_a_passing_record_at_live_settings(tmp_path: Path):
         record(kind="manual"),  # its evidence folder doesn't exist
         record(kind="guess"),
         record(passed="12"),
+        record(prompt_sha256=sha(b"# an older draft\n")),  # the prompt changed after the eval ran
+        record(prompt_sha256=None),
+        record(prompt_sha256=sha(PROMPT_V2).upper()),
     ):
         path.write_text(json.dumps(bad))
         with pytest.raises(Refused):
@@ -548,7 +617,26 @@ def test_prompt_live_needs_a_passing_record_at_live_settings(tmp_path: Path):
     assert wrapper_log(root)[-1]["result"] == "live"
 
     (root / "docs/research/manual-check").mkdir(parents=True)
+    (root / "docs/research/manual-check/cases.md").write_text("inputs, outputs, who checked\n")  # not empty
     path.write_text(json.dumps(record(kind="manual", evidence="docs/research/manual-check")))
+    assert prompt_live.main(argv, root=root) == 0
+
+
+def test_prompt_live_manual_evidence_is_a_folder_with_files_under_docs_research(tmp_path: Path):
+    """Image and audio jobs are checked by a person; their evidence sits under docs/research/."""
+    root = ai_repo(tmp_path)
+    path = root / AI / "evals" / "summarise_order" / "v2.json"
+    argv = ["summarise_order", "2", "--decision", GRANT]
+    evidence = "docs/research/2026-12-14-summarise-order-v2"
+    (root / evidence).mkdir(parents=True)
+    (root / "backend" / "notes").mkdir(parents=True)
+    (root / "backend" / "notes" / "cases.md").write_text("12 cases checked\n")
+    for where, why in ((evidence, "empty"), ("backend/notes", "docs/research"), ("docs/research", "docs/research")):
+        path.write_text(json.dumps(record(kind="manual", evidence=where)))
+        with pytest.raises(Refused, match=why):
+            prompt_live.main(argv, root=root)
+    (root / evidence / "cases.md").write_text("inputs, outputs, who checked\n")
+    path.write_text(json.dumps(record(kind="manual", evidence=evidence)))
     assert prompt_live.main(argv, root=root) == 0
 
 

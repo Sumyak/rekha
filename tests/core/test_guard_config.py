@@ -65,6 +65,7 @@ def test_high_config(tmp_path):
         ],
     }
     assert data["dep"]["gate"] == "ask" and data["dep"]["min_age_days"] == 90 and data["dep"]["min_downloads"] == 1000
+    assert data["dep"]["cooldown_days"] == 7  # R-COOLDOWN at High: make add-dep picks a week-old release
     assert data["stop"] == {"cap_s": 60, "max_blocks": 3}
     # spec 05 moment 6: verify and e2e both gate a merge (merge.py) and main (protect.py)
     assert data["merge"] == {"required_checks": ["verify", "e2e"]}
@@ -79,7 +80,7 @@ def test_low_config_clicks_only_for_the_guard_and_warns_on_packages(tmp_path):
     out = rendered(tmp_path, base="min-low.json")
     data = config_toml(out)
     assert data["level"] == "low" and "R-ASK" not in data["rules"]
-    assert data["dep"]["gate"] == "warn"
+    assert data["dep"]["gate"] == "warn" and data["dep"]["cooldown_days"] == 1
     cfg = load_config(out)
     # R034: the guard's own files and the agent's permission settings wait for a click at every level
     low_click = ("tools/guard/**", ".claude/settings*.json", ".claude/hooks/**", ".rekha/**")

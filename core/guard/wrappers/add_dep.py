@@ -12,6 +12,10 @@ tools/guard/config.toml [dep] hosts (redirects too). It checks that:
 - it had at least [dep] min_downloads downloads last month;
 - OSV lists no advisory for the version it would add.
 
+The version it adds is the newest stable release at least [dep] cooldown_days old (R-COOLDOWN), no
+newer than the registry's latest: uv's exclude-newer and pnpm's minimumReleaseAge would refuse a newer
+one, and the checks must be about the version that is installed. None that old: it refuses.
+
 A package failing a check, or one whose check couldn't be done, is doubtful. By [dep] gate:
 - `warn` (Low): warns and adds;
 - `block` (Medium): refuses, unless the owner granted it (--decision);
@@ -34,7 +38,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +71,7 @@ NAMES = {
     "npm": re.compile(r"(?:@[a-z0-9][a-z0-9._~-]{0,100}/)?[a-z0-9][a-z0-9._~-]{0,150}"),
 }
 VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+!_-]{0,63}")
+STABLE = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,5}")  # no pre-release, dev, post or local part
 FIX_NAME = "pass the package's name only, exactly as the registry lists it (no version, path or URL)"
 FIX_DOUBT = "pick an established package that does the job, or ask the owner and pass --decision NNNN with their grant"
 
@@ -154,6 +159,36 @@ class Facts:
     downloads: int | None = None
     advisories: list[str] | None = None
     notes: list[str] = field(default_factory=list)  # checks that couldn't be done, and why
+    released: dict[str, datetime] = field(default_factory=dict)  # each version's release time
+    latest: str = ""  # the registry's latest, when the cooldown picked an older one
+
+
+def _key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def cool_down(facts: Facts, name: str, days: int, today: date) -> None:
+    """Make facts.version the newest stable release at least `days` old, no newer than the latest."""
+    if days <= 0 or not facts.released:
+        return
+    cutoff = today - timedelta(days=days)
+
+    def old_enough(version: str) -> bool:
+        moment = facts.released.get(version)
+        return moment is not None and moment.astimezone(UTC).date() <= cutoff
+
+    if old_enough(facts.version):
+        return
+    ceiling = _key(facts.version) if STABLE.fullmatch(facts.version) else None
+    found = [
+        v for v in facts.released if STABLE.fullmatch(v) and old_enough(v) and (ceiling is None or _key(v) <= ceiling)
+    ]
+    if not found:
+        refuse(
+            f"no stable release of {name} is {days} days old yet, and newer ones wait out the cooldown (R-COOLDOWN)",
+            f"wait until {facts.version} is {days} days old, or tell the owner why it can't wait",
+        )
+    facts.latest, facts.version = facts.version, max(found, key=_key)
 
 
 def _host(url: str) -> str:
@@ -216,7 +251,7 @@ def _dict(value: object) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def pypi_facts(lookup: Lookup, name: str) -> Facts:
+def pypi_facts(lookup: Lookup, name: str, cooldown_days: int = 0, today: date | None = None) -> Facts:
     norm = re.sub(r"[-_.]+", "-", name).lower()
     data = _registry(lookup, f"https://pypi.org/pypi/{norm}/json", name, "PyPI")
     info = _dict(data.get("info"))
@@ -230,6 +265,14 @@ def pypi_facts(lookup: Lookup, name: str) -> Facts:
         if isinstance(f, dict) and (moment := _when(f.get("upload_time_iso_8601"))) is not None
     ]
     facts.first_release = min(times, default=None)
+    for version, files in releases.items():
+        kept = (
+            [f for f in files if isinstance(f, dict) and f.get("yanked") is not True] if isinstance(files, list) else []
+        )
+        moments = [m for f in kept if (m := _when(f.get("upload_time_iso_8601"))) is not None]
+        if moments:  # a version whose files were all yanked is withdrawn
+            facts.released[version] = min(moments)
+    cool_down(facts, name, cooldown_days, today or datetime.now(UTC).date())
     stats = _optional(lookup, facts, "downloads", f"https://pypistats.org/api/packages/{norm}/recent")
     if isinstance(stats, dict):
         month = _dict(stats.get("data")).get("last_month")
@@ -238,11 +281,16 @@ def pypi_facts(lookup: Lookup, name: str) -> Facts:
     return facts
 
 
-def npm_facts(lookup: Lookup, name: str) -> Facts:
+def npm_facts(lookup: Lookup, name: str, cooldown_days: int = 0, today: date | None = None) -> Facts:
     data = _registry(lookup, f"https://registry.npmjs.org/{name.replace('/', '%2f')}", name, "npm")
     tags = _dict(data.get("dist-tags"))
     facts = Facts("npm", _version(tags.get("latest"), name, "npm"))
-    facts.first_release = _when(_dict(data.get("time")).get("created"))
+    times = _dict(data.get("time"))
+    facts.first_release = _when(times.get("created"))
+    for version, value in times.items():
+        if version not in ("created", "modified") and (moment := _when(value)) is not None:
+            facts.released[version] = moment
+    cool_down(facts, name, cooldown_days, today or datetime.now(UTC).date())
     stats = _optional(lookup, facts, "downloads", f"https://api.npmjs.org/downloads/point/last-month/{name}")
     if isinstance(stats, dict):
         count = stats.get("downloads")
@@ -308,11 +356,17 @@ def main(
 
         deadline = time.monotonic() + BUDGET_S
         lookup = Lookup(opener or http_opener(cfg.dep.hosts, deadline), cfg.dep.hosts, deadline)
-        facts = pypi_facts(lookup, name) if eco == "pypi" else npm_facts(lookup, name)
-        found = doubts(facts, cfg, today or datetime.now(UTC).date())
+        today = today or datetime.now(UTC).date()
+        get_facts = pypi_facts if eco == "pypi" else npm_facts
+        facts = get_facts(lookup, name, cfg.dep.cooldown_days, today)
+        found = doubts(facts, cfg, today)
         first = facts.first_release.date().isoformat() if facts.first_release else "unknown"
         downloads = f"{facts.downloads:,}" if facts.downloads is not None else "unknown"
         print(f"{name} {facts.version} on {facts.registry}: first release {first}, {downloads} downloads last month.")
+        if facts.latest:
+            print(
+                f"({facts.latest} is newer but not {cfg.dep.cooldown_days} days old yet, so {facts.version} is added.)"
+            )
         if found:
             doubt = f"{name} {facts.version} is doubtful: " + "; ".join(found)
             if gate == "block" and not args.decision:
