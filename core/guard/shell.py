@@ -763,6 +763,10 @@ class _Parser:
             rest = words[1:]
             if name == "env":
                 words, cd = self._env(rest, env, cd)
+                split = any(w.text in ("-S", "--split-string") or w.text.startswith("--split-string=") for w in rest)
+                if not words and not split:  # `env` with no program prints the environment
+                    self.emit(Command(["env"], env, cd, redirects))
+                    return
                 continue
             if name == "arch":
                 words, cd = _skip_options(rest, {"-e", "-d", "-arch"}, cd)
@@ -854,6 +858,8 @@ class _Parser:
                 raise Unparseable("an alias definition")
             break
         if not words:
+            if redirects:  # `exec > file`, `command > file`: the redirect still counts
+                self.emit(Command([], env, cd, redirects))
             return
         argv = [w.text for w in words]
         unknown = frozenset(i for i, w in enumerate(words) if w.dynamic)

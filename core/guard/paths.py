@@ -13,6 +13,7 @@ import glob as globlib
 import os
 import re
 import subprocess
+import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -83,6 +84,9 @@ def _home(raw: str) -> str:
 
 def lexical(raw: str, cwd: Path) -> Path:
     """The absolute path `raw` names from `cwd`, with `~` expanded and `..` folded (as `cd` does)."""
+    for prefix in ("${PWD}", "$PWD"):  # the shell's own idea of the current folder
+        if raw == prefix or raw.startswith(prefix + "/"):
+            raw = str(cwd) + raw[len(prefix) :]
     return Path(os.path.normpath(Path(cwd) / _home(raw)))
 
 
@@ -261,7 +265,18 @@ def on_main(top: Path, rel: str, branches: tuple[str, ...], refs: dict[Path, str
     ref = refs[top]
     if ref is None:
         return False
-    return run_git(top, "cat-file", "-e", f"{ref}:{rel}").returncode == 0
+    if run_git(top, "cat-file", "-e", f"{ref}:{rel}").returncode == 0:
+        return True
+    if not ignores_case(top):
+        return False
+    # on a disk that ignores case, `Migrations/0001.py` is the committed `migrations/0001.py`
+    listed = run_git(top, "ls-tree", "-r", "--name-only", "-z", ref)
+    want = _fold(rel)
+    return any(_fold(name) == want for name in listed.stdout.split("\0") if name)
+
+
+def _fold(name: str) -> str:
+    return unicodedata.normalize("NFC", name).casefold()
 
 
 # --- what a call touches -----------------------------------------------------------------------------
@@ -454,6 +469,28 @@ def bind(commands: list[Command]) -> list[Command]:
     return out
 
 
+def _left_out(cmd: Command) -> set[int]:
+    """The argv indexes of names a command is told to leave out (`--exclude=.env*`, `-g '!.env*'`): naming
+    a secrets file there keeps it closed, so it isn't a read of it."""
+    if not cmd.argv:
+        return set()
+    name = program(cmd.argv[0])
+    out: set[int] = set()
+    argv = cmd.argv
+    for i, a in enumerate(argv):
+        if i == 0:
+            continue
+        if a.startswith(("--exclude=", "--exclude-dir=", "--glob=!", "-g!")):
+            out.add(i)
+        elif a in ("--exclude", "--exclude-dir") and i + 1 < len(argv):
+            out.add(i + 1)
+        elif a in ("-g", "--glob") and i + 1 < len(argv) and argv[i + 1].startswith("!"):
+            out.add(i + 1)
+        elif a == "-x" and name in ("zip", "tar", "7z") and i + 1 < len(argv):
+            out.add(i + 1)
+    return out
+
+
 def bash_read_targets(call: ToolCall) -> list[Target]:
     text = call.input.get("command")
     if not isinstance(text, str):
@@ -469,13 +506,19 @@ def bash_read_targets(call: ToolCall) -> list[Target]:
         folders = [known] if known is not None else [call.cwd, Path.home()]
         code = inline_code(cmd)
         # every argument, redirect target and assigned value (`F=.env; cat $F`, `for f in .env`)
-        words = [*cmd.argv[1:], *(target for _, target in cmd.redirects), *cmd.env.values()]
+        left_out = _left_out(cmd)
+        words = [
+            *(w for i, w in enumerate(cmd.argv[1:], 1) if i not in left_out),
+            *(target for _, target in cmd.redirects),
+            *cmd.env.values(),
+        ]
         for folder in folders:
             if code is not None:
                 out.extend(_text_targets(code, folder))
             for word in words:
                 # also `--opt=value`, `@file` and `<rev>:<path>` (git show HEAD:.env)
-                for raw in {word, word.partition("=")[2], word.rpartition(":")[2], word.lstrip("@")} - {""}:
+                after = word.partition("=")[2]  # `-F f=@.env` and `-F f=<.env` read the file
+                for raw in {word, after, after.lstrip("@<"), word.rpartition(":")[2], word.lstrip("@")} - {""}:
                     out.extend(Target(raw, p) for p in expand(raw, folder))
     return out
 
@@ -598,6 +641,7 @@ _CODE_WRITES = re.compile(
     _CODE_DELETES.pattern
     + r"|\b(?:write\w*|writeFile\w*|appendFile\w*|truncate\w*|copyfile\w*|copy2|copytree|chmod)\b"
     + r"""|open\s*\([^)]*,\s*['"][wax]"""
+    + r"""|\bopen\s*\(?\s*[\w$]*\s*,\s*['"]\s*\+?>"""  # perl: open F, ">file"
 )
 _DELETERS = frozenset({"rm", "unlink", "shred", "rmdir", "trash"})
 _FIND_RUNS = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
@@ -684,7 +728,7 @@ def command_writes(cmd: Command, folder: Path) -> list[Target]:
             if dest_path.is_dir():
                 for raw in sources:
                     add(str(dest_path / Path(raw).name), whole=True)
-    elif name == "sed" and any(a == "--in-place" or a.startswith(("-i", "--in-place=")) for a in args):
+    elif name == "sed" and any(a.startswith("--in-place") or re.match(r"^-[a-zA-Z]*i", a) for a in args):
         for raw in _positionals(args, {"-e", "-f", "--expression", "--file", "-l", "--line-length"})[0]:
             add(raw)  # the script too: a path that doesn't exist matches nothing that matters
     elif name.startswith(("perl", "ruby")) and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
@@ -701,6 +745,76 @@ def command_writes(cmd: Command, folder: Path) -> list[Target]:
             add(values.get(key, ""), whole=True)
     elif name == "git":
         out.extend(_git_writes(cmd, folder))
+    elif name == "patch":
+        out.extend(_patch_writes(cmd, folder))
+    return out
+
+
+_DIFF_FILE = re.compile(
+    r"^(?:\+\+\+|---) (?:[ab]/)?([^\t\n]+)|^diff --git (?:a/)?(\S+) (?:b/)?(\S+)|^rename to (.+)$", re.M
+)
+MAX_PATCH = 1_000_000
+
+
+def _patch_files(text: str) -> list[str]:
+    """The file names a unified diff's headers name (both sides, with and without an `a/` `b/` prefix)."""
+    names: set[str] = set()
+    for m in _DIFF_FILE.finditer(text):
+        for raw in m.groups():
+            if raw and raw != "/dev/null":
+                names.add(raw.strip())
+                names.add(raw.strip().split("/", 1)[-1])  # -p1
+    return sorted(names)
+
+
+def patch_targets(files: list[str], folder: Path) -> list[Target]:
+    """Files a diff file changes: its headers are read when the file exists now."""
+    out: list[Target] = []
+    for raw in files:
+        path = lexical(raw, folder)
+        if path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_PATCH:
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            out.extend(Target(n, lexical(n, folder), write=True) for n in _patch_files(text))
+    return out
+
+
+def _patch_writes(cmd: Command, folder: Path) -> list[Target]:
+    """`patch FILE [PATCHFILE]` writes FILE; `patch -i X` / `patch < X` writes the files X's headers
+    name. A diff file the call writes itself isn't there yet to read."""
+    args = cmd.argv[1:]
+    pos, values = _positionals(
+        args,
+        {
+            "-i",
+            "--input",
+            "-p",
+            "--strip",
+            "-d",
+            "--directory",
+            "-o",
+            "--output",
+            "-r",
+            "--reject-file",
+            "-B",
+            "-V",
+            "-z",
+            "-F",
+            "-D",
+        },
+    )
+    out: list[Target] = []
+    for raw in (values.get("-o"), values.get("--output")):
+        if raw:
+            out.append(Target(raw, lexical(raw, folder), write=True, replace=True))
+    if pos:
+        out.append(Target(pos[0], lexical(pos[0], folder), write=True))
+    inputs = [v for k, v in values.items() if k in ("-i", "--input")]
+    inputs += [t for op, t in cmd.redirects if op == "<"]
+    inputs += pos[1:2]
+    out.extend(patch_targets(inputs, folder))
     return out
 
 
@@ -744,6 +858,10 @@ def _git_writes(cmd: Command, folder: Path) -> list[Target]:
     if call.subcommand == "rm":
         pos = _positionals(call.args, {"--pathspec-from-file"})[0]
         out.extend(Target(raw, p, write=True, delete=True) for raw in pos for p in expand(raw, call.cwd))
+    elif call.subcommand == "apply":
+        out.extend(
+            patch_targets(_positionals(call.args, {"-p", "-C", "--directory", "--include", "--exclude"})[0], call.cwd)
+        )
     elif call.subcommand == "mv":
         pos = _positionals(call.args, set())[0]
         for raw in pos[:-1]:

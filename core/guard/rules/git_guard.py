@@ -280,6 +280,8 @@ def _guarded_key(key: str) -> str | None:
     k = key.lower()
     if k == "core.hookspath":
         return "can turn the git hooks off"
+    if k.startswith("alias."):
+        return "defines a git alias, which the guard can read only when the alias runs"
     if k == "include.path" or (k.startswith("includeif.") and k.endswith(".path")):
         return "loads git settings from another file, which can turn the hooks off"
     if k.startswith("remote.") and k.rsplit(".", 1)[-1] in ("push", "mirror"):
@@ -337,6 +339,8 @@ class _Checker:
             "branch": self.branch,
             "update-ref": self.update_ref,
             "symbolic-ref": self.symbolic_ref,
+            "fast-import": self.fast_import,
+            "filter-branch": self.filter_branch,
             "switch": self.switch,
             "checkout": self.checkout,
             "config": self.config,
@@ -563,9 +567,12 @@ class _Checker:
         flag = a.short("f") or a.long(*_FORCE)
         if flag:
             raise _Block(f"a force-push (`{flag}`)", FIX_FORCE)
-        flag = a.long("mirror", "all", "branches")
+        flag = a.long("mirror", "all", "branches", "prune")
         if flag:
-            raise _Block(f"`git push {flag}` pushes every branch, protected ones too", FIX_PUSH)
+            raise _Block(f"`git push {flag}` pushes or deletes every branch, protected ones too", FIX_PUSH)
+        flag = a.long("receive-pack", "exec")
+        if flag:
+            raise _Block(f"`git push {flag}` runs another program as the remote end", FIX_PUSH)
         flag = a.long("no-verify")
         if flag:
             raise _Block(f"`git push {flag}` skips the pre-push hook", FIX_HOOKS)
@@ -616,6 +623,8 @@ class _Checker:
                 raise _Block("`git push <remote> :` pushes every matching branch", FIX_PUSH)
             if dst in ("HEAD", "@") and not delete:
                 out.extend(self.names(g))
+            elif any(ch in dst for ch in "*?["):
+                out.append(dst if dst.startswith(("refs/", "heads/")) else _branch(dst))
             else:
                 out.append(_branch(dst))
         return out
@@ -634,6 +643,10 @@ class _Checker:
 
     def check_targets(self, names: list[str]) -> None:
         for name in names:
+            if any(ch in name for ch in "*?[") and not self.is_protected(name):
+                # `refs/*:refs/*` or `refs/heads/*`: a pattern that takes in a protected branch's full name
+                if any(fnmatchcase(f"refs/heads/{p}", name) or fnmatchcase(f"heads/{p}", name) for p in self.protected):
+                    raise _Block(f"pushing to {name}, which takes in a protected branch", FIX_PUSH)
             if self.is_protected(name):
                 if name == "?":
                     raise _Block("pushing a branch the guard can't name", FIX_SWITCH)
@@ -738,6 +751,18 @@ class _Checker:
         for name in names:
             if self.is_protected(name):
                 raise _Block(f"moving the protected branch {name} with git update-ref", FIX_BRANCH)
+
+    def fast_import(self, g: _Git) -> None:
+        raise _Block("`git fast-import` reads the refs it moves from its input, protected branches too", FIX_RUNTIME)
+
+    def filter_branch(self, g: _Git) -> None:
+        a = g.args
+        if a.long("all", "branches") or a.dynamic:
+            raise _Block("`git filter-branch --all` rewrites every branch, protected ones too", FIX_BRANCH)
+        for name in a.positionals:
+            if self.is_protected(_branch(name)):
+                raise _Block(f"`git filter-branch` rewrites the protected branch {name}", FIX_BRANCH)
+        self.on_protected(g, "rewriting history")
 
     def symbolic_ref(self, g: _Git) -> None:
         a = g.args
