@@ -14,7 +14,8 @@ This check is the cheap half, read from the code before a browser is needed:
   under 11 on a raw button, link or control (`h-[24px]`, `min-h-px` and `min-h-auto` count too);
   `shared/ui/Button.tsx` keeps `min-h-11` and `min-w-11`
 - index.html: `lang`, a `<title>`, and a viewport that doesn't stop zooming
-- the browser specs exist, and the spec's axe tags are the ones the level asks for (`tags` in the data)
+- the browser specs exist, and every axe run in the spec takes the tags the level asks for (`tags` in the
+  data), written out, and switches no rule off
 
 The [[instance]] in tools/checks/a11y.toml: `level` (aa or basic), `tags`, `spec`, `keyboard`, `button`, `html`,
 `message`, `fix`. Written by Rekha; standard library only, plus Node (ui_facts.mjs).
@@ -281,15 +282,39 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                 if not (root / rel).is_file():
                     add(rel, None, f"the browser spec for {why} is missing", "restore it from git")
                 elif key == "spec":
-                    tags = re.findall(r"withTags\(\s*\[([^\]]*)\]", (root / rel).read_text(encoding="utf-8"))
-                    got = sorted(re.findall(r"[\"']([\w-]+)[\"']", tags[0])) if tags else []
-                    if got != sorted(instance["tags"]):
-                        add(
-                            rel,
-                            1,
-                            f"its axe tags are {got}, not {sorted(instance['tags'])} (level {instance['level']})",
-                            "set withTags to the tags the accessibility level asks for",
-                        )
+                    for line, problem, fix in axe_runs((root / rel).read_text(encoding="utf-8"), instance):
+                        add(rel, line, problem, fix)
+    return found
+
+
+WITH_TAGS = re.compile(r"\.withTags\(([^)]*)\)")
+TAG_LIST = re.compile(r"\s*\[([^\]]*)\]\s*,?\s*")
+DISABLE = re.compile(r"\.disableRules\(")
+
+
+def axe_runs(text: str, instance: dict[str, Any]) -> list[tuple[int, str, str]]:
+    """Every axe run in the spec takes the level's tags, written out, and switches no rule off: a second run,
+    a variable or a disableRules call could otherwise check less than the level asks for."""
+    want = sorted(instance["tags"])
+    level = f"(level {instance['level']})"
+    fix = "set withTags to the tags the accessibility level asks for, written out in the call"
+    runs = list(WITH_TAGS.finditer(text))
+    if not runs:
+        return [(1, f"its axe tags are [], not {want} {level}", fix)]
+    found: list[tuple[int, str, str]] = []
+    for run in runs:
+        line = text.count("\n", 0, run.start()) + 1
+        listed = TAG_LIST.fullmatch(run.group(1))
+        got = sorted(re.findall(r"[\"']([\w-]+)[\"']", listed.group(1))) if listed else None
+        if got is None:
+            found.append((line, f"its axe tags are `{run.group(1).strip()}`, not the list {want} {level}", fix))
+        elif got != want:
+            found.append((line, f"its axe tags are {got}, not {want} {level}", fix))
+    for off in DISABLE.finditer(text):
+        line = text.count("\n", 0, off.start()) + 1
+        found.append(
+            (line, "an axe run switches rules off (disableRules)", "remove disableRules; fix the page instead")
+        )
     return found
 
 

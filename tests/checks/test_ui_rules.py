@@ -126,6 +126,32 @@ def test_the_first_flow_axe_tags_follow_the_level(tmp_path):
         assert axe_tags(repo, spec.relative_to(repo).as_posix()) == [BASIC_TAGS], spec
 
 
+A11Y_SPEC = "frontend/e2e/rules/a11y.spec.ts"
+SECOND_RUN = 'test("planted", async ({ page }) => {\n  const r = await new AxeBuilder({ page })%s.analyze();\n  expect(r.violations).toEqual([]);\n});\n'
+
+
+@pytest.mark.parametrize(
+    ("name", "run"),
+    [
+        ("a second run with fewer tags", '.withTags(["wcag2a"])'),
+        ("tags from a variable", ".withTags(TAGS)"),
+        (
+            "rules switched off",
+            '.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).disableRules(["color-contrast"])',
+        ),
+    ],
+)
+def test_every_axe_run_in_the_a11y_spec_runs_the_levels_tags(rendered, tmp_path, name, run):
+    """The check read only the first withTags call, so a second axe run could quietly check less."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    spec = repo / A11Y_SPEC
+    assert run_checks(repo, "a11y", A11Y_SPEC).returncode == 0
+    spec.write_text(spec.read_text() + "\n" + SECOND_RUN % run)
+    done = run_checks(repo, "a11y", A11Y_SPEC)
+    assert done.returncode == 1 and f"R-A11Y broken in {A11Y_SPEC}:" in done.stdout, name + done.stdout + done.stderr
+    assert "Fix:" in done.stdout
+
+
 def test_the_fix_text_for_a_missing_tag_names_the_current_tags(rendered):
     text = (rendered("full-high") / "tools/checks/a11y.py").read_text()
     assert 'tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]' in text
