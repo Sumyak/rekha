@@ -553,3 +553,239 @@ def test_the_guards_own_log_and_stop_counter_are_written_only_by_the_guard(tool,
     code, _, err = call(root, tool, capsys, **tool_input)
     assert code == 2 and err.startswith("R-DONE broken in .rekha/logs"), err
     assert call(root, "Bash", capsys, command="tail -5 .rekha/logs/hooks.jsonl")[0] == 0  # reading is fine
+
+
+# --- 04-final: attacks on the restore check and the folder walk ----------------------------------
+
+RESTORE_ALL = "git checkout HEAD -- ."
+RESTORE_WILD = "git restore --source=HEAD 'back*0001_initial.py'"
+
+
+def test_a_whole_repo_restore_is_checked_past_the_walk_limit(tmp_path, capsys, monkeypatch):
+    """git lists the files a restore rewrites, so a big repo doesn't run out the folder walk."""
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    monkeypatch.setattr(paths, "MAX_WALK", 3)
+    code, _, err = call(root, "Bash", capsys, command=RESTORE_ALL)
+    assert code == 2 and err.startswith("R-MIGR broken in backend/modules/orders/migrations/0001_initial.py"), err
+
+
+@pytest.mark.parametrize("command", [RESTORE_WILD, RESTORE_ALL, "git restore --source=HEAD :/", "git rm 'back*.py'"])
+def test_a_restore_git_cannot_list_is_read_as_the_whole_repo(command, tmp_path, capsys, monkeypatch):
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    real = paths.run_git
+
+    def no_listing(top, *args):
+        if "ls-files" in args:
+            raise paths.GitUnavailable("git isn't on PATH")
+        return real(top, *args)
+
+    monkeypatch.setattr(paths, "run_git", no_listing)
+    code, _, err = call(root, "Bash", capsys, command=command)
+    assert code == 2 and err.startswith("R-MIGR broken in "), err
+
+
+def test_a_restore_brings_in_files_that_are_only_in_the_other_tree(tmp_path, capsys):
+    """`git checkout other -- <paths>` also writes files that are in `other` and not here."""
+    root = build_repo(tmp_path / "repo", level_config("medium"))
+    git(root, "stash", "-q", "--include-untracked")
+    git(root, "switch", "-q", "-c", "other")
+    (root / "frontend/src/shared/api/extra.ts").write_text("export const b = 2\n")
+    (root / "backend/modules/orders/migrations/0003_more.py").write_text("c = 3\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "other")
+    git(root, "switch", "-q", "task-1")
+    git(root, "stash", "pop", "-q")
+    code, _, err = call(root, "Bash", capsys, command="git checkout other -- 'front*extra.ts'")
+    assert code == 2 and err.startswith("R-GEN broken in frontend/src/shared/api/extra.ts"), err
+    code, out, err = call(
+        root, "Bash", capsys, command="git checkout other -- backend/modules/orders/migrations/0003_more.py"
+    )
+    assert answer(code, out) == "ask", err
+    for command in (
+        "git checkout other -- 'back*0003_more.py'",
+        "git restore --source other 'back*0003_more.py'",
+        "git restore -sother 'backend/modules/orders/migrations/0003*'",
+        "git restore --sour=other 'back*0003_more.py'",
+        "git restore --so other 'back*0003_more.py'",
+        "git restore -qsother 'back*0003_more.py'",
+        "git restore -Wsother 'back*0003_more.py'",
+        "git restore -q -s other 'back*0003_more.py'",
+    ):
+        code, out, err = call(root, "Bash", capsys, command=command)
+        assert answer(code, out) == "ask", (command, err)
+        assert "a new file at backend/modules/orders/migrations/0003_more.py" in out
+
+
+@pytest.mark.parametrize(
+    "link,command,rule",
+    [
+        ("backend/modules/orders/tests", "rm -rf t/", "R-TESTS"),
+        ("backend/modules/orders/tests", "find t/ -type f -delete", "R-TESTS"),
+        ("backend/modules/orders/tests", "find -L t -name '*.py' -delete", "R-TESTS"),
+        ("backend/modules/orders/migrations", "rm -rf t/", "R-MIGR"),
+        ("backend/modules/orders/migrations", "find t/ -type f -exec sed -i s/a/b/ {} +", "R-MIGR"),
+        ("backend/modules/orders", "find t/ -name '0001*' -delete", "R-MIGR"),
+    ],
+)
+def test_a_link_to_a_folder_does_not_hide_the_files_in_it(link, command, rule, tmp_path, capsys):
+    """Made in an earlier call (`ln -s backend/modules/orders/tests t`), then `rm -rf t/`."""
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    (root / "t").symlink_to(link)
+    code, _, err = call(root, "Bash", capsys, command=command)
+    assert code == 2 and err.startswith(f"{rule} broken in backend/modules/orders/"), err
+
+
+@pytest.mark.parametrize("command", ["rm t", "rm -rf t", "unlink t", "mv t t2", "find t -delete"])
+def test_removing_only_the_link_is_fine(command, tmp_path, capsys):
+    """Without a trailing slash (or find -L) the command takes the link, not the files behind it."""
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    (root / "t").symlink_to("backend/modules/orders/tests")
+    code, out, err = call(root, "Bash", capsys, command=command)
+    assert answer(code, out) == "allow", err or out
+
+
+@pytest.mark.parametrize(
+    "command,rule",
+    [
+        ("rm -rf ln/migrations", "R-MIGR"),
+        ("find ln/tests -delete", "R-TESTS"),
+        ("rm -rf ln/tests/", "R-TESTS"),
+        ("find ln/migrations -type f -exec sed -i s/a/b/ {} +", "R-MIGR"),
+    ],
+)
+def test_a_link_higher_up_the_path_does_not_hide_the_files(command, rule, tmp_path, capsys):
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    (root / "ln").symlink_to("backend/modules/orders")
+    code, _, err = call(root, "Bash", capsys, command=command)
+    assert code == 2 and err.startswith(f"{rule} broken in backend/modules/orders/"), err
+
+
+def test_a_link_to_a_folder_reaches_the_ask_first_files_too(tmp_path, capsys):
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    (root / "c").symlink_to("backend/config/settings")
+    code, out, err = call(root, "Bash", capsys, command="find c/ -type f -exec sed -i s/False/True/ {} +")
+    assert answer(code, out) == "ask", err
+    assert "backend/config/settings/production.py" in out
+
+
+def test_deleting_installed_packages_is_fine_whatever_they_hold(tmp_path, capsys):
+    """node_modules and .venv hold other people's Makefiles and tests; no rule protects those."""
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    data = level_config("high")
+    data["ask"] = {**data["ask"], "paths": ["Makefile", "tools/guard/**"]}
+    write_config(root, data)
+    for rel in (
+        "frontend/node_modules/pkg/Makefile",
+        ".venv/lib/pkg/Makefile",
+        "frontend/node_modules/pkg/package.json",
+    ):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text("x\n")
+    (root / "Makefile").write_text("verify:\n\t@true\n")
+    for command in ("rm -rf frontend/node_modules", "rm -rf .venv", "rm -rf frontend/node_modules/pkg"):
+        code, out, err = call(root, "Bash", capsys, command=command)
+        assert answer(code, out) == "allow", (command, err, out)
+    code, out, err = call(root, "Bash", capsys, command="rm -f Makefile")
+    assert answer(code, out) == "ask", err
+
+
+@pytest.mark.parametrize(
+    "command,expect",
+    [
+        ("cp -r scratch/. backend/modules/orders/migrations", "block"),
+        ("cp -R scratch/ backend/modules/orders/migrations/", "block"),
+        ("cp -a scratch/. backend/modules/orders/migrations/", "block"),
+        ("rsync -a scratch/ backend/modules/orders/migrations/", "block"),
+        ("rsync -r -t scratch/ backend/modules/orders/migrations/", "block"),
+        ("rsync -rtgo scratch/ backend/modules/orders/migrations/", "block"),
+        ("git mv -f scratch/0001_initial.py backend/modules/orders/migrations/", "block"),
+        ("git mv scratch backend/modules/orders/migrations2", "allow"),
+        ("cp -r migrations backend/modules/orders", "block"),
+        ("cp -r scratch/. backend/modules/orders", "allow"),
+        ("cp -r scratch docs", "allow"),
+    ],
+)
+def test_copying_a_folder_over_protected_files_is_seen(command, expect, tmp_path, capsys):
+    """Staged in an earlier call (`scratch/0001_initial.py`), then copied over the committed one."""
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    for folder in ("scratch", "migrations"):
+        (root / folder).mkdir()
+        (root / folder / "0001_initial.py").write_text("a = 2\n")
+    code, out, err = call(root, "Bash", capsys, command=command)
+    assert answer(code, out) == expect, err or out
+    if expect == "block":
+        assert err.startswith("R-MIGR broken in backend/modules/orders/migrations/0001_initial.py"), err
+
+
+def test_copying_a_folder_over_the_ask_first_files_asks(tmp_path, capsys):
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    (root / "scratch").mkdir()
+    (root / "scratch/production.py").write_text("DEBUG = True\n")
+    code, out, err = call(root, "Bash", capsys, command="cp -r scratch/. backend/config/settings")
+    assert answer(code, out) == "ask", err
+
+
+@pytest.mark.parametrize(
+    "command,expect",
+    [
+        ("mv scratch backend/modules/orders/migrations", "allow"),  # lands in migrations/scratch/
+        ("mv migrations backend/modules/orders", "block"),
+        ("cp -r frontend/node_modules/evil/. backend/modules/orders/migrations", "block"),
+        ("cp -r scratch/. t", "block"),  # t is a link to the migrations folder
+        ("cp -r deps/. .", "deps"),
+    ],
+)
+def test_moved_and_hidden_folders_are_seen_too(command, expect, tmp_path, capsys):
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    for folder in ("scratch", "migrations", "frontend/node_modules/evil"):
+        (root / folder).mkdir(parents=True)
+        (root / folder / "0001_initial.py").write_text("a = 2\n")
+    (root / "deps").mkdir()
+    (root / "deps/uv.lock").write_text("version = 2\n")
+    (root / "t").symlink_to("backend/modules/orders/migrations")
+    code, out, err = call(root, "Bash", capsys, command=command)
+    if expect == "deps":
+        assert code == 2 and err.startswith("R-DEPS broken in uv.lock"), err
+    else:
+        assert answer(code, out) == expect, err or out
+
+
+def test_a_repo_under_a_folder_named_like_a_cache_is_still_walked(tmp_path, capsys):
+    root = build_repo(tmp_path / ".venv" / "node_modules" / "repo", level_config("high"))
+    code, _, err = call(root, "Bash", capsys, command="rm -rf backend/modules/orders/tests")
+    assert code == 2 and err.startswith("R-TESTS broken in "), err
+
+
+def test_a_folder_too_big_to_name_file_by_file_is_a_guess_at_its_destination(tmp_path, capsys, monkeypatch):
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    (root / "big").mkdir()
+    for i in range(8):
+        (root / "big" / f"a{i}.txt").write_text("x\n")
+    (root / "big" / "z0001_initial.py").write_text("a = 2\n")
+    monkeypatch.setattr(paths, "MAX_WALK", 3)
+    code, _, err = call(root, "Bash", capsys, command="cp -r big/. backend/modules/orders/migrations")
+    assert code == 2 and err.startswith("R-MIGR broken in backend/modules/orders/migrations/0001_initial.py"), err
+    assert "may" in err
+    for command in ("cp -r big docs2", "mv big big2", "cp -r big/. docs"):
+        code, out, err = call(root, "Bash", capsys, command=command)
+        assert answer(code, out) == "allow", (command, err)
+
+
+def test_other_peoples_makefiles_and_manifests_deeper_down_are_not_ours(tmp_path, capsys):
+    """Inside a folder that is copied, moved or deleted, a bare name (`Makefile`, `package.json`) counts
+    at the repo top only; a path the config spells out (frontend/package.json) counts anywhere."""
+    root = build_repo(tmp_path / "repo", level_config("high"))
+    data = level_config("high")
+    data["ask"] = {**data["ask"], "paths": ["Makefile", "tools/guard/**"]}
+    write_config(root, data)
+    for rel in ("vendor/lib/Makefile", "vendor/lib/package.json", "build/Makefile", "Makefile", "top/Makefile"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text("x\n")
+    for command in ("rm -rf vendor/lib", "rm -rf build", "mv vendor/lib vendor/lib2", "cp -r vendor/lib vendor/lib3"):
+        code, out, err = call(root, "Bash", capsys, command=command)
+        assert answer(code, out) == "allow", (command, err, out)
+    for command in ("rm vendor/lib/Makefile", "cp -r top/. .", "find . -name Makefile -delete"):
+        code, out, err = call(root, "Bash", capsys, command=command)
+        assert answer(code, out) == "ask", (command, err)
+    code, _, err = call(root, "Bash", capsys, command="rm -rf frontend")
+    assert code == 2, err  # the generated client is in there; frontend/package.json too

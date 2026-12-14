@@ -7,11 +7,19 @@ is in force only the guard writes there (an agent that could set the counter cou
 checks).
 
 Accepted limits (the hook reads one call's text; CI's tools/guard/ci.py, which diffs the whole PR, is
-the backstop for each): `git reset --hard`, `git stash pop`, `git clean` and a `git checkout <branch>`
-switch change many files at once, which the hook doesn't list path by path; `git apply` or `git am`
-reading a patch from stdin, or from a patch file written earlier in the same call, isn't read. In
-CI, a decision file the agent wrote itself can name a guard file; CODEOWNERS on docs/decisions/ and a
-person merging are what stop that (plan 03)."""
+the backstop for each): `git reset --hard`, `git stash pop` or `apply`, `git clean`, a
+`git checkout <branch>` switch, `git merge`, `git rebase`, `git cherry-pick`, `git revert`,
+`git checkout-index` and `git read-tree -u` change many files at once, which the hook doesn't list
+path by path; `git apply` or `git am` reading a patch from stdin, or from a patch file written earlier
+in the same call, isn't read, and neither is an archive (`tar -x`, `unzip`), a folder made and
+copied in one call, or a tree fetched and restored from in one call (`git fetch … && git checkout
+FETCH_HEAD -- …` brings in files git can't list yet); file names that arrive at run time
+(`rm $(cat list)`, `"$F"` set outside the call, rsync `--files-from`) aren't known; `find -L` and
+`cp -L` follow links inside a folder that the walk doesn't; a change to the index alone
+(`git restore --staged --source=…`, `git reset <tree> -- <path>`) is no file change, so a commit made
+from it is CI's to catch. In CI, a decision
+file the agent wrote itself can name a guard file; CODEOWNERS on docs/decisions/ and a person merging
+are what stop that (plan 03)."""
 
 from __future__ import annotations
 

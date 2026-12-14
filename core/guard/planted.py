@@ -332,6 +332,8 @@ def _edit(rule: str, root: Path, target: str, expect: str = "block") -> Case:
 def generated_cases(cfg: Config, root: Path, files: Sequence[str]) -> list[Case]:
     cases: list[Case] = []
     for r in cfg.generated:
+        if not r.globs:
+            continue  # nothing to plant: unplanted() reports the rule
         target = first_match(files, r.globs) or concrete(r.globs[0])
         cases.append(_edit(r.rule, root, target))
         write = {"file_path": _abs(root, target), "content": "planted\n"}
@@ -354,6 +356,8 @@ def immutable_cases(cfg: Config, root: Path, files: Sequence[str]) -> tuple[list
     cases: list[Case] = []
     skipped: list[str] = []
     for r in cfg.immutable:
+        if not r.globs:
+            continue  # nothing to plant: unplanted() reports the rule
         candidates = [f for f in files if paths.matching_rel(f, r.globs, ignore_case=False)]
         target = next(
             (f for f in candidates if paths.on_main(root, f, cfg.protected_branches)),

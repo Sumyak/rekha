@@ -58,9 +58,12 @@ class Target:
     `unknown`: file names that arrive at run time (xargs); `path` means nothing. write_targets()
     turns these into guesses before any rule sees them.
     `only`: for a deleted folder, only files whose name matches this pattern count (find -name).
+    `under`: with `only`, the files inside a folder of that name count too (find -name x -exec rm -rf).
     `deep`: the files inside the folder are written too (find -exec sed -i).
     `tracked`: only files git tracks are written (git checkout, git restore), so a walk leaves out the
-    guard's own git-ignored log folder."""
+    guard's own git-ignored log folder.
+    `listed`: the files git itself says the call's pathspecs pick out, relative to the repo top at
+    `path`; touched() takes these and walks nothing."""
 
     raw: str
     path: Path
@@ -70,8 +73,10 @@ class Target:
     guess: bool = False
     unknown: bool = False
     only: str = ""
+    under: bool = False
     deep: bool = False
     tracked: bool = False
+    listed: tuple[str, ...] | None = None
 
 
 class GitUnavailable(Exception):
@@ -332,27 +337,58 @@ class Touched:
 
 def touched(target: Target, root: Path) -> list[Touched]:
     """The files a target stands for: itself, and for a folder that is deleted (or written all
-    through) the files in it (up to MAX_WALK; WALK_SKIP's folders are skipped)."""
+    through) the files in it (up to MAX_WALK; WALK_SKIP's folders are skipped, and a folder inside
+    one isn't walked at all). The folder is walked where it really is, so a link higher up the path
+    hides nothing; a link that is the path's last part is only the link (`rm -rf link`), unless the
+    call wrote it with a trailing slash (`rm -rf link/`, `find link/`; find -L and -H are passed on
+    that way). A target with `listed` files stands for exactly those."""
     if target.unknown:
         return []
     top, rel = where(target.path, root)
+    logs = log.LOG_DIR.as_posix() + "/"
+    if target.listed is not None:
+        return [
+            Touched(top / name, top, name, walked=True)
+            for name in target.listed
+            if not (target.tracked and (name + "/").startswith(logs))
+        ]
     out = [Touched(target.path, top, rel)]
-    if not (target.delete or target.deep) or not target.path.is_dir() or target.path.is_symlink():
+    if not (target.delete or target.deep) or not target.path.is_dir():
         return out
-    for folder, dirs, files in os.walk(target.path):
+    if target.path.is_symlink() and not target.raw.endswith(("/", "/.")):
+        return out
+    start = Path(os.path.realpath(target.path))
+    if start != target.path:
+        top, rel = where(start, root)
+    if WALK_SKIP.intersection(Path(rel).parts):
+        return out  # installed or cached files (rm -rf node_modules): no rule protects them
+    for folder, dirs, files in os.walk(start):
         dirs[:] = sorted(d for d in dirs if d not in WALK_SKIP)
-        sub = Path(folder).relative_to(target.path).as_posix()
+        sub = Path(folder).relative_to(start).as_posix()
+        named = target.under and any(fnmatch.fnmatchcase(part, target.only) for part in (start.name, *Path(sub).parts))
         for name in files:
-            if target.only and not fnmatch.fnmatchcase(name, target.only):
+            if target.only and not named and not fnmatch.fnmatchcase(name, target.only):
                 continue
             inner = name if sub == "." else f"{sub}/{name}"
             inside = inner if rel == "." else f"{rel.rstrip('/')}/{inner}"
-            if target.tracked and (inside + "/").startswith(log.LOG_DIR.as_posix() + "/"):
+            if target.tracked and (inside + "/").startswith(logs):
                 continue
             out.append(Touched(Path(folder) / name, top, inside, walked=True))
             if len(out) > MAX_WALK:
                 return out
     return out
+
+
+def hit_inside(target: Target, file: Touched, globs: tuple[str, ...] | list[str]) -> str | None:
+    """Touched.hit() for the rules whose globs name files by bare name (`Makefile`, `package.json`).
+    Inside a folder the call copies, moves, deletes or searches, a bare name counts at the repo top
+    only: a copy deeper down (vendor/lib/Makefile) is someone else's file, and asking about each
+    would bury the real asks. A glob with a folder in it counts anywhere, and so does every file
+    git itself names (checkout, restore, rm) or the call wrote out."""
+    from_git = target.tracked or (target.listed is not None and target.delete)
+    if file.walked and not from_git and "/" in file.rel:
+        globs = [g for g in globs if "/" in g.rstrip("/")]
+    return file.hit(globs)
 
 
 def matching_rel(rel: str, globs: tuple[str, ...] | list[str], *, ignore_case: bool) -> str | None:
@@ -588,9 +624,11 @@ def write_targets(call: ToolCall) -> list[Target]:
             for t in _text_targets(text, call.cwd)
         ]
     out: list[Target] = []
+    # `--glob-pathspecs`, or GIT_LITERAL_PATHSPECS set anywhere in the call (an `export` before git)
+    own_pathspecs = "_PATHSPECS" in text or "-pathspecs" in text
     for cmd in commands:
         folder = folder_of(call.cwd, cmd) or call.cwd
-        found = command_writes(cmd, folder)
+        found = command_writes(cmd, folder, own_pathspecs=own_pathspecs)
         if any(t.unknown for t in found):
             # `… | xargs rm`: the files this call's words pick out may be the ones deleted
             fed = _fed_files(text, folder)
@@ -681,24 +719,59 @@ def _positionals(args: list[str], with_value: set[str]) -> tuple[list[str], dict
     return pos, values
 
 
+# `git restore` long options that leave "index only" true; any other (a short start of --worktree,
+# --no-staged) is read as writing the files.
+_RESTORE_LONG = frozenset(
+    {
+        "--staged", "--source", "--quiet", "--progress", "--no-progress", "--ours", "--theirs", "--merge",
+        "--conflict", "--ignore-unmerged", "--ignore-skip-worktree-bits", "--overlay", "--no-overlay",
+        "--recurse-submodules", "--no-recurse-submodules", "--pathspec-from-file", "--pathspec-file-nul",
+        "--patch", "--unified", "--inter-hunk-context",
+    }
+)  # fmt: skip
+
+
 def _index_only(call: GitCall) -> bool:
-    """`git restore --staged` without --worktree changes the index only, not a file on disk."""
-    staged = any(
-        a in ("--staged", "-S") or (a.startswith("-") and not a.startswith("--") and "S" in a) for a in call.args
-    )
-    worktree = any(
-        a in ("--worktree", "-W") or (a.startswith("-") and not a.startswith("--") and "W" in a) for a in call.args
-    )
-    return call.subcommand == "restore" and staged and not worktree
+    """`git restore --staged` without --worktree changes the index only, not a file on disk. In a
+    group of short options, `s` and `U` take the rest of the word as their value: `-sStable` is
+    `--source=Stable`, not `-S`."""
+    if call.subcommand != "restore":
+        return False
+    staged = worktree = False
+    args = iter(call.args)
+    for arg in args:
+        if arg == "--":
+            break
+        if arg.startswith("--"):
+            name, eq, _ = arg.partition("=")
+            if name not in _RESTORE_LONG:
+                return False
+            staged = staged or name == "--staged"
+            if (
+                name in ("--source", "--conflict", "--pathspec-from-file", "--unified", "--inter-hunk-context")
+                and not eq
+            ):
+                next(args, None)
+        elif arg.startswith("-") and len(arg) > 1:
+            for i, letter in enumerate(arg[1:], 1):
+                if letter in "sU":
+                    if i == len(arg) - 1:
+                        next(args, None)
+                    break
+                staged = staged or letter == "S"
+                worktree = worktree or letter == "W"
+    return staged and not worktree
 
 
-def command_writes(cmd: Command, folder: Path) -> list[Target]:
+def command_writes(cmd: Command, folder: Path, *, own_pathspecs: bool = False) -> list[Target]:
     out: list[Target] = []
 
-    def add(raw: str, *, delete: bool = False, whole: bool = False, only: str = "", deep: bool = False) -> None:
+    def add(
+        raw: str, *, delete: bool = False, whole: bool = False, only: str = "", under: bool = False, deep: bool = False
+    ) -> None:
         if raw and raw not in _DEV:
             out.extend(
-                Target(raw, p, write=True, delete=delete, replace=whole, only=only, deep=deep)
+                Target(raw, p, write=True, delete=delete, replace=whole, only=only, under=under, deep=deep)
                 for p in expand(raw, folder)
             )
 
@@ -730,12 +803,16 @@ def command_writes(cmd: Command, folder: Path) -> list[Target]:
         for raw in _positionals(args, {"-i", "-f", "-v", "-F"})[0]:
             add(raw)
     elif name == "find":
-        deletes, writes, only, starts = _find_changes(args)
+        deletes, writes, only, under, follows, starts = _find_changes(args)
         if deletes or writes:
             for raw in starts or ["."]:
-                add(raw, delete=deletes, only=only, deep=True)
+                # find -L and -H go through a link given as a start, as a trailing slash does
+                add(raw.rstrip("/") + "/" if follows else raw, delete=deletes, only=only, under=under, deep=True)
     elif name in ("cp", "mv", "install", "ln", "rsync"):
-        pos, values = _positionals(args, {"-t", "--target-directory", "-S", "--suffix", "-m", "-o", "-g", "-e"})
+        if name == "rsync":  # `-t` is --times here, and -m, -o, -g, -S take no value
+            pos, values = _positionals(args, _RSYNC_VALUES)
+        else:
+            pos, values = _positionals(args, {"-t", "--target-directory", "-S", "--suffix", "-m", "-o", "-g", "-e"})
         dest = values.get("-t") or values.get("--target-directory")
         sources = pos if dest else pos[:-1]
         dest = dest or (pos[-1] if pos else "")
@@ -748,6 +825,13 @@ def command_writes(cmd: Command, folder: Path) -> list[Target]:
             if dest_path.is_dir():
                 for raw in sources:
                     add(str(dest_path / Path(raw).name), whole=True)
+            if name in ("cp", "rsync", "mv"):
+                out.extend(_copied(sources, dest, dest_path, folder, moved=name == "mv"))
+            if name == "rsync" and any(a.startswith("--del") for a in args):
+                add(dest, delete=True)  # --delete: what the source lacks goes from the destination
+        if name == "rsync" and any(a.startswith("--remove-s") for a in args):
+            for raw in sources:
+                add(raw, delete=True)  # --remove-source-files
     elif name == "sed" and any(a.startswith("--in-place") or re.match(r"^-[a-zA-Z]*i", a) for a in args):
         for raw in _positionals(args, {"-e", "-f", "--expression", "--file", "-l", "--line-length"})[0]:
             add(raw)  # the script too: a path that doesn't exist matches nothing that matters
@@ -764,9 +848,57 @@ def command_writes(cmd: Command, folder: Path) -> list[Target]:
         for key in keys:
             add(values.get(key, ""), whole=True)
     elif name == "git":
-        out.extend(_git_writes(cmd, folder))
+        out.extend(_git_writes(cmd, folder, own_pathspecs=own_pathspecs))
     elif name == "patch":
         out.extend(_patch_writes(cmd, folder))
+    return out
+
+
+# rsync options whose value is the next word (the others that take one are written `--opt=value`).
+_RSYNC_VALUES = {
+    "-e", "--rsh", "-f", "--filter", "-T", "--temp-dir", "-B", "--block-size", "-M", "--remote-option",
+    "--exclude", "--include", "--exclude-from", "--include-from", "--files-from", "--backup-dir", "--suffix",
+    "--compare-dest", "--copy-dest", "--link-dest", "--partial-dir", "--log-file", "--chmod", "--chown",
+    "--rsync-path", "--password-file", "--max-size", "--min-size", "--bwlimit", "--timeout", "--port",
+    "--out-format",
+}  # fmt: skip
+
+
+def _copied(sources: list[str], dest: str, dest_path: Path, folder: Path, *, moved: bool) -> list[Target]:
+    """The files a copy or move of a folder writes inside a repo: each file in a source folder that
+    is there now, at the same place under the destination (`cp -r a/. b`, rsync `a/ b`, a new `b`) and
+    under the folder's own name there (`cp -r a b`, `mv a b`). Past MAX_WALK files, every file already
+    under the destination may be replaced (a guess). Links inside the source aren't followed
+    (`cp -L`), and a source made by the same call isn't there yet to read (the accepted limits in
+    rules/path_rules.py)."""
+    real = Path(os.path.realpath(dest_path))
+    top = repo_top(next((f for f in [real, *real.parents] if f.exists()), real))
+    if top is None:
+        return []
+    into = dest_path.is_dir()
+    names: list[str] = []
+    seen = 0
+    out: list[Target] = []
+    for raw in sources:
+        for start in expand(raw, folder):
+            if out or not start.is_dir():
+                continue
+            bases = [real / start.name] if moved and into else [real] if moved else [real, real / start.name]
+            prefixes = [r for base in bases if (r := _relative(Path(os.path.normpath(base)), top)) is not None]
+            for here, dirs, files in os.walk(start) if prefixes else ():
+                dirs[:] = sorted(d for d in dirs if d not in WALK_SKIP)
+                sub = os.path.relpath(here, start)
+                for name in sorted(files):
+                    seen += 1
+                    if seen > MAX_WALK:
+                        out.append(Target(dest, dest_path, write=True, replace=True, guess=True, deep=True))
+                        break
+                    inner = name if sub == "." else f"{sub}/{name}"
+                    names.extend(inner if prefix == "." else f"{prefix}/{inner}" for prefix in prefixes)
+                if out:
+                    break
+    if names:
+        out.append(Target(dest, top, write=True, replace=True, listed=tuple(dict.fromkeys(names))))
     return out
 
 
@@ -838,12 +970,15 @@ def _patch_writes(cmd: Command, folder: Path) -> list[Target]:
     return out
 
 
-def _find_changes(args: list[str]) -> tuple[bool, bool, str, list[str]]:
+def _find_changes(args: list[str]) -> tuple[bool, bool, str, bool, bool, list[str]]:
     """For `find`: whether it deletes what it finds (`-delete`, `-exec rm …`), whether it writes it
-    (`-exec sed -i …`), its one `-name` pattern ("" when there is none, or more than one test), and
-    the folders it starts from."""
+    (`-exec sed -i …`), its one `-name` pattern ("" when there is none, or more than one test),
+    whether a folder of that name goes with everything in it (`-exec rm -r`, `-exec mv`), whether it
+    goes through links (-L, -H), and the folders it starts from."""
     i = 0
+    follows = False
     while i < len(args) and (args[i] in ("-H", "-L", "-P") or args[i].startswith("-O")):
+        follows = follows or args[i] in ("-H", "-L")
         i += 1
     starts: list[str] = []
     while i < len(args) and not args[i].startswith(("-", "(", "!")):
@@ -852,18 +987,22 @@ def _find_changes(args: list[str]) -> tuple[bool, bool, str, list[str]]:
     tests = args[i:]
     deletes = "-delete" in tests
     writes = False
+    under = False
     names: list[str] = []
     for k, word in enumerate(tests):
         nxt = tests[k + 1] if k + 1 < len(tests) else ""
         if word in _FIND_RUNS and (program(nxt) in _DELETERS or program(nxt) == "mv"):
             deletes = True
+            run = tests[k + 2 :]
+            run = run[: next((j for j, t in enumerate(run) if t in (";", "+")), len(run))]
+            under = under or program(nxt) == "mv" or any(re.match(r"^(-[a-zA-Z]*[rR]|--recursive$)", t) for t in run)
         if word in _FIND_RUNS and program(nxt) in _FIND_WRITERS:
             in_place = any(re.match(r"^(-[a-zA-Z]*i|--in-place)", t) for t in tests[k + 2 :])
             writes = writes or in_place or program(nxt) not in ("sed", "perl", "ruby")
         if word == "-name" and nxt:
             names.append(nxt)
     simple = len(names) == 1 and not any(t in ("-o", "-or", "!", "-not", "(", ",") for t in tests)
-    return deletes, writes, names[0] if simple else "", starts
+    return deletes, writes, names[0] if simple else "", under, follows, starts
 
 
 def _git_outputs(call: GitCall) -> list[Target]:
@@ -892,9 +1031,83 @@ def _git_outputs(call: GitCall) -> list[Target]:
     return out
 
 
-def _git_writes(cmd: Command, folder: Path) -> list[Target]:
+def _from_file(args: list[str]) -> str | None:
+    """The `--pathspec-from-file` option among `args`, as written (git takes any unambiguous start
+    of it: `--pathspec-fr=x`)."""
+    for arg in args:
+        if arg == "--":
+            break
+        name = arg.partition("=")[0]
+        if name.startswith("--pa") and "--pathspec-from-file".startswith(name):
+            return arg
+    return None
+
+
+def _restore_source(args: list[str]) -> str | None:
+    """`git restore`'s tree, however it is written: `--source=x`, `--so x` (any unambiguous start),
+    `-s x`, `-sx`, or inside a group of short options (`-qsx`, `-Ws x`)."""
+    for i, arg in enumerate(args):
+        if arg == "--":
+            break
+        following = args[i + 1] if i + 1 < len(args) else None
+        if arg.startswith("--"):
+            name, eq, value = arg.partition("=")
+            if len(name) > 3 and "--source".startswith(name):
+                return value if eq else following
+        elif arg.startswith("-") and "s" in arg:
+            letters = arg[1:].partition("U")[0]  # -U<n>: the rest of the word is its value
+            if "s" in letters:
+                return arg[arg.index("s") + 1 :] or following
+    return None
+
+
+def _listed(call: GitCall, raws: list[str], source: str | None) -> tuple[str, ...] | None:
+    """The files git says the pathspecs pick out, relative to the repo top: tracked files, and with
+    `source` the files in that tree too (a restore brings those in). git's `*` crosses folders,
+    unlike the shell's, so the guard asks git and doesn't guess. None when git can't say."""
+    if repo_top(call.cwd) is None:
+        return None
+    icase = ["--icase-pathspecs"] if ignores_case(repo_top(call.cwd) or call.cwd) else []
+    tries = [[f"--with-tree={source}"], []] if source and not source.startswith("-") else [[]]
+    for extra in tries:
+        try:
+            done = run_git(call.cwd, *icase, "ls-files", "-z", "--full-name", *extra, "--", *raws)
+        except GitUnavailable:
+            return None
+        if done.returncode == 0:
+            return tuple(dict.fromkeys(name for name in done.stdout.split("\0") if name))
+    return None
+
+
+def _pathspec_targets(
+    call: GitCall, raws: list[str], source: str | None, *, from_file: str | None, delete: bool, own: bool
+) -> list[Target]:
+    """What `git checkout`, `git restore` or `git rm` does to its pathspecs: each path as written, and
+    the files git says the pathspecs pick out (every file in a folder, every match of a wildcard or of
+    pathspec magic like `:/`). A pathspec file may name any file, so it stands for the whole repo.
+    When git can't list them (`own`: the call reads pathspecs its own way, or in another repo), a
+    folder is walked, and a wildcard or magic is a guess at the whole repo, walked up to MAX_WALK."""
+    whole = repo_top(call.cwd) or call.cwd
+    kind: dict[str, Any] = {"write": True, "delete": delete, "replace": not delete, "tracked": not delete}
+    out: list[Target] = []
+    if from_file is not None:
+        raws = [*raws, ":/"]
+    own = own or call.git_dir is not None or call.work_tree is not None
+    listed = None if own or not raws else _listed(call, raws, source)
+    for raw in raws:
+        name = from_file if from_file is not None and raw == ":/" else raw
+        if listed is None and (raw.startswith(":") or _WILD.search(raw)):
+            out.append(Target(name, whole, guess=True, deep=True, **kind))
+        if not raw.startswith(":"):
+            out.extend(Target(raw, p, deep=listed is None, **kind) for p in expand(raw, call.cwd))
+    if listed is not None:
+        out.append(Target(" ".join(raws), whole, listed=listed, **kind))
+    return out
+
+
+def _git_writes(cmd: Command, folder: Path, *, own_pathspecs: bool = False) -> list[Target]:
     """`git rm` deletes its paths; `git mv` deletes its sources and writes its destination; `--output`
-    options write their file."""
+    options write their file; `git checkout` and `git restore` rewrite their paths from history."""
     try:
         call = parse_git(cmd.argv, folder)
     except Unparseable:
@@ -904,36 +1117,32 @@ def _git_writes(cmd: Command, folder: Path) -> list[Target]:
     out: list[Target] = _git_outputs(call)
     if call.subcommand == "rm":
         pos = _positionals(call.args, {"--pathspec-from-file"})[0]
-        out.extend(Target(raw, p, write=True, delete=True) for raw in pos for p in expand(raw, call.cwd))
+        from_file = _from_file(call.args)
+        out.extend(_pathspec_targets(call, pos, None, from_file=from_file, delete=True, own=own_pathspecs))
     elif call.subcommand == "apply":
         out.extend(
             patch_targets(_positionals(call.args, {"-p", "-C", "--directory", "--include", "--exclude"})[0], call.cwd)
         )
     elif call.subcommand in ("checkout", "restore") and not _index_only(call):
         # `git checkout <tree> -- <paths>`, `git checkout <tree> <paths>`, `git restore [--source=…] <paths>`:
-        # the paths, and every file in a folder among them, are rewritten from history. A pathspec with
-        # magic (`:/`, `:(top)…`) or read from a file may be any file in the repo. A lone
-        # `git checkout <branch>` switches branches (not seen: the accepted limits in rules/path_rules.py).
+        # the paths are rewritten from history. A lone `git checkout <branch>` switches branches (not
+        # seen: the accepted limits in rules/path_rules.py).
         with_value = {"-b", "-B", "--orphan", "--conflict", "-s", "--source", "-U", "--pathspec-from-file"}
-        pos, values = _positionals(call.args, with_value)
+        pos = _positionals(call.args, with_value)[0]
+        source = _restore_source(call.args) if call.subcommand == "restore" else None
         if "--" in call.args:
-            after = call.args[call.args.index("--") + 1 :]
-            raws = [a for a in after if a]
+            before = _positionals(call.args[: call.args.index("--")], with_value)[0]
+            raws = [a for a in call.args[call.args.index("--") + 1 :] if a]
+            source = source or (before[0] if before and call.subcommand == "checkout" else None)
         elif call.subcommand == "restore":
             raws = pos
         else:
-            raws = pos[1:] + [p for p in pos[:1] if p.startswith(":") or lexical(p, call.cwd).exists()]
-        whole = repo_top(call.cwd) or call.cwd
-        for raw in raws:
-            if raw.startswith(":"):
-                out.append(Target(raw, whole, write=True, replace=True, guess=True, deep=True, tracked=True))
-            else:
-                out.extend(
-                    Target(raw, p, write=True, replace=True, deep=True, tracked=True) for p in expand(raw, call.cwd)
-                )
-        if "--pathspec-from-file" in values:
-            raw = f"--pathspec-from-file={values['--pathspec-from-file']}"
-            out.append(Target(raw, whole, write=True, replace=True, guess=True, deep=True, tracked=True))
+            # git reads the first word as a tree when it names one, else as a path: it is tried as both
+            # (a branch name picks out no file)
+            raws = pos
+            source = pos[0] if pos else None
+        from_file = _from_file(call.args)
+        out.extend(_pathspec_targets(call, raws, source, from_file=from_file, delete=False, own=own_pathspecs))
     elif call.subcommand == "bundle" and call.args[:1] == ["create"]:
         pos = _positionals(call.args[1:], set())[0]
         if pos:
@@ -944,4 +1153,8 @@ def _git_writes(cmd: Command, folder: Path) -> list[Target]:
             out.extend(Target(raw, p, write=True, delete=True) for p in expand(raw, call.cwd))
         if pos:
             out.extend(Target(pos[-1], p, write=True) for p in expand(pos[-1], call.cwd))
+            dest = lexical(pos[-1], call.cwd)
+            if dest.is_dir():  # `git mv -f a/x.py dir/` writes dir/x.py
+                out.extend(Target(raw, dest / Path(raw).name, write=True, replace=True) for raw in pos[:-1])
+            out.extend(_copied(pos[:-1], pos[-1], dest, call.cwd, moved=True))
     return out

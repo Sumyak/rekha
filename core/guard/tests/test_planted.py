@@ -464,3 +464,57 @@ def test_an_owners_never_the_hook_doesnt_check_isnt_a_miss(tmp_path):
     done = planted(root)
     assert done.returncode == 0, done.stdout + done.stderr
     assert "R-NEVER-3" not in done.stdout
+
+
+# --- 04-final: attacks on which nevers count as hook rules -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "section,item",
+    [
+        ("generated", {"rule": "R-NEVER-4", "globs": ["data/prices/**"]}),
+        ("immutable", {"rule": "R-NEVER-4", "globs": ["backend/modules/orders/migrations/**"]}),
+        ("ask", {"rule": "R-NEVER-4", "paths": ["data/prices/**"], "commands": []}),
+        ("ask", {"rule": "R-NEVER-4", "paths": [], "commands": ["make deploy"]}),
+    ],
+)
+def test_each_kind_of_never_the_hook_checks_is_planted_and_caught(tmp_path, section, item):
+    root = make_repo(tmp_path)
+    data = config_data(rules=["R-SECRETS", "R-NEVER-4"])
+    data[section] = {**data[section], "never": [item]}
+    write_config(root, data, stack_data())
+    done = planted(root)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "R-NEVER-4 caught all " in done.stdout
+
+
+@pytest.mark.parametrize(
+    "section,item",
+    [
+        ("generated", {"rule": "R-NEVER-4", "globs": []}),
+        ("immutable", {"rule": "R-NEVER-4", "globs": []}),
+        ("ask", {"rule": "R-NEVER-4", "paths": [], "commands": []}),
+    ],
+)
+def test_a_hook_never_with_nothing_to_plant_is_a_miss(tmp_path, section, item):
+    """An item that names the never and protects nothing can't pass as "caught"."""
+    root = make_repo(tmp_path)
+    data = config_data(rules=["R-SECRETS", "R-NEVER-4"])
+    data[section] = {**data[section], "never": [item]}
+    write_config(root, data, stack_data())
+    done = planted(root)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "R-NEVER-4 is in force here but has no planted case" in done.stdout
+
+
+def test_a_hook_never_the_guard_lets_through_is_a_miss(tmp_path):
+    """The never's item is in the config, and the hook answers allow: the run fails and says which."""
+    root = make_repo(tmp_path)
+    data = config_data(rules=["R-SECRETS", "R-NEVER-4"])
+    data["ask"] = {**data["ask"], "never": [{"rule": "R-NEVER-4", "paths": ["data/prices/**"], "commands": []}]}
+    write_config(root, data, stack_data())
+    gate = root / "tools/guard/rules/ask_gate.py"
+    gate.write_text(gate.read_text().replace("    for item in cfg.ask:", "    for item in ():"))
+    done = planted(root)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "R-NEVER-4 missed" in done.stdout

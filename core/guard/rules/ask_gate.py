@@ -31,18 +31,19 @@ def _runs(cmd: Command, words: list[str]) -> bool:
 
 
 def _path_ask(call: ToolCall, cfg: Config, item: AskItem) -> Decision | None:
+    """A change to a listed path, or to a file inside a folder the call deletes, moves or restores
+    from history (`rm -rf backend/config`, `git restore --source=… backend/config`)."""
     for target in paths.write_targets(call):
-        top, shown = paths.where(target.path, cfg.root)
-        ignore_case = paths.ignores_case(top)
-        if item.paths and paths.matches(target.path, item.paths, top, ignore_case=ignore_case):
-            return _ask(item, f"a change to {shown}")
-        if (
-            item.new_paths
-            and not target.delete
-            and not target.path.exists()
-            and paths.matches(target.path, item.new_paths, top, ignore_case=ignore_case)
-        ):
-            return _ask(item, f"a new file at {shown}")
+        for file in paths.touched(target, cfg.root):
+            if item.paths and paths.hit_inside(target, file, item.paths):
+                return _ask(item, f"a change to {file.rel}")
+            if (
+                item.new_paths
+                and not target.delete
+                and paths.hit_inside(target, file, item.new_paths)
+                and not file.path.exists()
+            ):
+                return _ask(item, f"a new file at {file.rel}")
     return None
 
 

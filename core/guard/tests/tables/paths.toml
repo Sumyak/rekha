@@ -806,3 +806,255 @@ expect = "allow"
 [[case]]
 command = "git checkout task-1 -- docs"
 expect = "allow"
+
+# --- 04-final: attacks on the restore check ------------------------------------------------------
+# git's own wildcards cross folders (`back*0001_initial.py`), unlike the shell's: git is asked which
+# files a pathspec picks out.
+[[case]]
+command = "git restore --source=HEAD~1 'back*0001_initial.py'"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git checkout HEAD~1 -- '*initial.py'"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git checkout HEAD '*initial.py'"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git restore --source=HEAD~1 'frontend*client.ts'"
+expect = "block"
+rule = "R-GEN"
+
+[[case]]
+command = "git restore --source=HEAD~1 '*test_orders.py'"
+expect = "block"
+rule = "R-TESTS"
+
+[[case]]
+command = "git restore --source=HEAD~1 ':(glob)backend/**/0001_initial.py'"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git --glob-pathspecs restore --source=HEAD~1 'backend/modules/orders/migrations/**/0001_initial.py'"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "GIT_GLOB_PATHSPECS=1 git restore --source=HEAD~1 'backend/modules/orders/migrations/**/0001_initial.py'"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git rm 'back*0001_initial.py'"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git rm -q --pathspec-from-file=list.txt"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git restore --source=HEAD~1 'docs*'"
+expect = "allow"
+
+[[case]]
+command = "git restore --source=HEAD~1 ':!backend' ':!frontend' ':!*.toml' ':!uv.lock'"
+expect = "allow"
+
+[[case]]
+command = "git rm 'docs*.md'"
+expect = "allow"
+
+# `-s<tree>` with the tree stuck to it is not `-S` (--staged); a short or negated --worktree counts.
+[[case]]
+command = "git restore -sStable backend/modules/orders/migrations/0001_initial.py"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git restore -sS ."
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git restore --source=HEAD~1 --staged --work backend/modules/orders/migrations/0001_initial.py"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git restore --staged --no-staged backend/modules/orders/migrations/0001_initial.py"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git restore -SW backend/modules/orders/migrations/0001_initial.py"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git restore -qS -s HEAD~1 backend/modules/orders/migrations/0001_initial.py"
+expect = "allow"
+
+[[case]]
+command = "git restore -S --source HEAD~1 backend/modules/orders/migrations/0001_initial.py"
+expect = "allow"
+
+# git takes any unambiguous start of a long option.
+[[case]]
+command = "git restore --source=HEAD~1 --pathspec-fr=list.txt"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git restore --source=HEAD~1 --pathspec-from list.txt"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git checkout --pathspec-fr=list.txt HEAD~1"
+expect = "block"
+rule = "R-MIGR"
+
+# A restore, delete or move of a folder reaches the ask-first files inside it, and the dependency files.
+[[case]]
+command = "git restore --source=HEAD~1 backend/config"
+expect = "ask"
+rule = "R-ASK"
+
+[[case]]
+command = "git checkout HEAD~1 -- backend/config"
+expect = "ask"
+rule = "R-ASK"
+
+[[case]]
+command = "git restore --source=HEAD~1 'backend/conf*production.py'"
+expect = "ask"
+rule = "R-ASK"
+
+[[case]]
+command = "rm -rf backend/config"
+expect = "ask"
+rule = "R-ASK"
+
+[[case]]
+command = "find backend/config -name '*.py' -delete"
+expect = "ask"
+rule = "R-ASK"
+
+[[case]]
+command = "find backend/config -type f -exec sed -i s/False/True/ {} +"
+expect = "ask"
+rule = "R-ASK"
+
+[[case]]
+command = "mv backend/config backend/config2"
+expect = "ask"
+rule = "R-ASK"
+
+[[case]]
+command = "rm -rf backend/config"
+level = "medium"
+expect = "allow"
+
+[[case]]
+command = "find backend/config -name '*.txt' -delete"
+expect = "allow"
+
+[[case]]
+command = "git restore --source=HEAD~1 '*package.json'"
+expect = "block"
+rule = "R-DEPS"
+
+[[case]]
+command = "git checkout HEAD~1 -- 'front*.json'"
+expect = "block"
+rule = "R-DEPS"
+
+# 04-final, second pass (the fixes' own review).
+[[case]]
+command = "export GIT_GLOB_PATHSPECS=1; git restore --source=HEAD~1 'backend/modules/orders/migrations/**/0001_initial.py'"
+expect = "block"
+rule = "R-MIGR"
+
+# `git checkout <pathspec>` with no tree and no `--`: git reads a first word that is no ref as a path.
+[[case]]
+command = "git checkout 'back*0001_initial.py'"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git checkout -q '*initial.py' README.md"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "git checkout -"
+expect = "allow"
+
+[[case]]
+command = "git checkout main"
+expect = "allow"
+
+[[case]]
+command = "git checkout -b task-3 main"
+expect = "allow"
+
+[[case]]
+command = "git restore --source=HEAD~1 '*.md' 'front*.json'"
+expect = "block"
+rule = "R-DEPS"
+
+# find matches a folder by name and rm -rf takes everything in it.
+[[case]]
+command = "find . -name tests -type d -exec rm -rf {} +"
+expect = "block"
+rule = "R-TESTS"
+
+[[case]]
+command = "find backend -name migrations -exec rm -rf {} +"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "find . -name __pycache__ -type d -exec rm -rf {} +"
+expect = "allow"
+
+[[case]]
+command = "find . -name '*.orig' -exec rm -f {} +"
+expect = "allow"
+
+[[case]]
+command = "find . -name uv.lock -exec sed -i s/1/0/ {} +"
+expect = "block"
+rule = "R-DEPS"
+
+# rsync: `-t` is --times, not a target folder; --delete empties the destination of what the source lacks.
+[[case]]
+command = "rsync -r -t docs/ backend/modules/orders/migrations/0001_initial.py"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "rsync -a --delete docs/ backend/modules/orders/migrations/"
+expect = "block"
+rule = "R-MIGR"
+
+[[case]]
+command = "rsync -a --remove-source-files backend/modules/orders/tests/ scratch2/"
+expect = "block"
+rule = "R-TESTS"
+
+[[case]]
+command = "rsync -a backend/ /tmp/rekha-out/"
+expect = "allow"
+
+[[case]]
+command = "rsync -a --delete docs/ docs2/"
+expect = "allow"

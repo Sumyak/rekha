@@ -281,8 +281,10 @@ def check(call: ToolCall, cfg: Config) -> Decision | None:
         return None
     if cfg.dep.files:
         for target in paths.write_targets(call):
-            top, shown = paths.where(target.path, cfg.root)
-            if paths.matches(target.path, cfg.dep.files, top, ignore_case=paths.ignores_case(top)):
+            # also the files inside a folder the call restores from history, copies over or rewrites
+            files = paths.touched(target, cfg.root)
+            shown = next((f.rel for f in files if paths.hit_inside(target, f, cfg.dep.files)), None)
+            if shown is not None:
                 if target.guess:
                     what = "the command may change a dependency file (the guard can't read all of the command)"
                     return Decision("block", RULE, broken(RULE, shown, None, what, f"{FIX_FILE}; {paths.GUESS_FIX}"))
