@@ -524,6 +524,44 @@ def test_a_later_line_that_takes_a_guard_file_away_is_caught(tmp_path, line, wor
     assert words in done.stdout
 
 
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("/.git* @someone-else", "`.github/"),  # git's own reading: `.git*` is the folder .github, so all in it
+        ("/tools/gu* @someone-else", "`tools/guard/"),
+        ("/tools/g?ard @someone-else", "`tools/guard/"),
+        ("dec*ions @someone-else", "`docs/decisions/"),
+    ],
+)
+def test_a_later_wildcard_that_may_name_a_guard_folder_is_caught(tmp_path, line, words):
+    """GitHub's page says only that `docs/*` stops at the files directly in docs/. For any other name
+    ending in a wildcard, git's own rule (and so, most likely, GitHub's) is that it names a folder too,
+    and all that is in it. Both readings must leave the guard files with the owner."""
+    repo = with_owner(tmp_path)
+    path = repo / CODEOWNERS
+    path.write_text(path.read_text() + line + "\n")
+    done = checks_with(repo, {}, "guard-owners")
+    last = f"{CODEOWNERS}:{len(path.read_text().splitlines())}"
+    assert done.returncode == 1 and last in broken(done, "R-GUARDS"), done.stdout + done.stderr
+    assert words in done.stdout
+
+
+def test_a_guard_line_must_cover_its_folder_under_either_reading(tmp_path):
+    """The other way round: a guard line rewritten with a wildcard covers the folder only on git's reading,
+    so it doesn't count as covering it."""
+    repo = with_owner(tmp_path)
+    path = repo / CODEOWNERS
+    path.write_text(path.read_text().replace(f"/tools/guard/ @{OWNER}", f"/tools/guar* @{OWNER}"))
+    done = checks_with(repo, {}, "guard-owners")
+    assert done.returncode == 1 and "`tools/guard/` has no code owner" in done.stdout, done.stdout + done.stderr
+    path.write_text(path.read_text().replace(f"/tools/guar* @{OWNER}", f"/tools/guard/** @{OWNER}"))
+    done = checks_with(repo, {}, "guard-owners")
+    assert done.returncode == 0, done.stdout + done.stderr  # `/**` is everything inside, on any reading
+    path.write_text(path.read_text() + "/tools/* @someone-else\n")  # GitHub's own example: direct files only
+    done = checks_with(repo, {}, "guard-owners")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
 def test_a_missing_or_misowned_guard_line_is_caught(tmp_path):
     repo = with_owner(tmp_path)
     path = repo / CODEOWNERS
@@ -650,7 +688,13 @@ def test_codeowners_patterns_match_as_github_reads_them():
         ("*", ".github/workflows/verify.yml", True),
         ("/build/logs/", "build/logs/a/b.txt", True),
         ("/build/logs/", "x/build/logs/b.txt", False),
+        ("/tools/*", "tools/guard/hook.py", False),  # GitHub's own example (`docs/*`): the direct files only
+        ("/tools/gu*", "tools/guard", True),
+        ("/tools/gu*", "tools/guard/hook.py", False),  # as written on GitHub's page; `wide` is git's reading
     ]
+    assert lib.matches("/tools/gu*", "tools/guard/hook.py", wide=True) is True
+    assert lib.matches("/tools/*", "tools/guard/hook.py", wide=True) is False
+    assert lib.matches("*.py", "tools/x.py/inner.txt", wide=True) is True
     assert lib.owners_of("*.js    @js-owner #an inline comment") == ("*.js", ["@js-owner"])
     assert lib.owners_of("/apps/github") == ("/apps/github", [])  # no owner: the files have none
     for pattern, path, expected in cases:

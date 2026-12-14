@@ -102,27 +102,31 @@ def _translate(body: str) -> str:
     return out
 
 
-_PATTERNS: dict[str, re.Pattern[str]] = {}
+_PATTERNS: dict[tuple[str, bool], re.Pattern[str]] = {}
 
 
-def matches(pattern: str, path: str) -> bool:
+def matches(pattern: str, path: str, wide: bool = False) -> bool:
     """GitHub's CODEOWNERS matching (gitignore's, mostly): a `/` at the start or in the middle ties the
     pattern to the root, otherwise it matches at any depth; a trailing `/` means a folder's contents; a
     pattern whose last part has no wildcard covers what is inside it too (`/apps/github`, `**/logs`),
-    while `docs/*` is only the files directly in docs/."""
-    if pattern not in _PATTERNS:
+    while `docs/*` is only the files directly in docs/.
+
+    GitHub's page doesn't say what a last part like `gu*` or `*.py` does when it names a folder. `wide`
+    reads it as git does (the folder, so all that is in it); without it, only the name itself matches.
+    The check asks both ways, and the owner must win both."""
+    if (pattern, wide) not in _PATTERNS:
         folder = pattern.endswith("/")
         body = pattern.strip("/")
         anchored = pattern.startswith("/") or "/" in body
         last = body.rsplit("/", 1)[-1]
         if folder:
             tail = "/.*"
-        elif any(c in last for c in "*?"):
+        elif last == "*" or (any(c in last for c in "*?") and not wide):
             tail = ""
         else:
             tail = "(?:/.*)?"
-        _PATTERNS[pattern] = re.compile(("" if anchored else "(?:.*/)?") + _translate(body) + tail + r"\Z")
-    return bool(_PATTERNS[pattern].match(path))
+        _PATTERNS[pattern, wide] = re.compile(("" if anchored else "(?:.*/)?") + _translate(body) + tail + r"\Z")
+    return bool(_PATTERNS[pattern, wide].match(path))
 
 
 def _examples(pattern: str) -> list[str]:
@@ -143,7 +147,7 @@ def _paths(guard: str, rules: list[tuple[int, str, list[str]]], files: list[str]
     for _, pattern, _ in rules:
         for example in _examples(pattern):
             for path in (example, folder + example):
-                if path.startswith(folder) and matches(pattern, path):
+                if path.startswith(folder) and matches(pattern, path, wide=True):
                     paths.append(path)
     return list(dict.fromkeys(paths))
 
@@ -170,16 +174,17 @@ def _check_file(rel: str, text: str, instance: dict[str, Any], files: list[str],
     for guard in checklib.strings(instance["guarded"], "guarded"):
         shown = guard.lstrip("/")
         for path in _paths(guard, rules, files):
-            winner = next((r for r in reversed(rules) if matches(r[1], path)), None)
-            if winner is None:
-                what = f"`{shown}` has no code owner: no line covers `{path}`"
-                found.setdefault((guard, None), Violation(rule, rel, None, f"{instance['message']}: {what}", fix))
-                continue
-            n, _, owners = winner
-            if [o.casefold() for o in owners] != [expected.casefold()]:
-                who = " and ".join(owners) if owners else "nobody"
-                what = f"`{path}` is owned by {who} (line {n}), not by {expected} alone"
-                found.setdefault((guard, n), Violation(rule, rel, n, f"{instance['message']}: {what}", fix))
+            for wide in (False, True):  # as GitHub's page reads a wildcard, and as git does
+                winner = next((r for r in reversed(rules) if matches(r[1], path, wide)), None)
+                if winner is None:
+                    what = f"`{shown}` has no code owner: no line covers `{path}`"
+                    found.setdefault((guard, None), Violation(rule, rel, None, f"{instance['message']}: {what}", fix))
+                    continue
+                n, _, owners = winner
+                if [o.casefold() for o in owners] != [expected.casefold()]:
+                    who = " and ".join(owners) if owners else "nobody"
+                    what = f"`{path}` is owned by {who} (line {n}), not by {expected} alone"
+                    found.setdefault((guard, n), Violation(rule, rel, n, f"{instance['message']}: {what}", fix))
     out = list(found.values())
     if not instance["owner"] and on_github and instance["placeholder"] in text:
         out.append(
