@@ -44,6 +44,30 @@ def test_render_refuses_a_first_feature_that_would_shadow_a_module_file(tmp_path
     assert f"`{name}`" in str(raised.value) and "modules.first_feature" in str(raised.value)
 
 
+def test_render_refuses_a_first_feature_named_like_a_role(tmp_path):
+    """The feature's screen is the route `/<feature>` and a role's home is `/<role>/home`: with the same
+    name the router makes the home a child page of the feature's screen, and it never shows.
+    `make new-screen` refuses the same thing."""
+    role = load("min-low.json")["answers"]["A2"][0]
+    with pytest.raises(ProfileError) as raised:
+        render(profile_with(tmp_path, feature=role), tmp_path / "out")
+    text = str(raised.value)
+    assert f"`{role}`" in text and "role" in text and "modules.first_feature" in text and "Fix:" in text
+    assert not (tmp_path / "out" / "Makefile").exists()
+
+
+def test_a_pack_without_screens_lets_a_feature_share_a_roles_name(pack):
+    import dataclasses
+
+    from rekha.profile import pack_name_problems
+
+    data = load("min-low.json")
+    data["modules"]["first_feature"] = data["answers"]["A2"][0]
+    assert [p.path for p in pack_name_problems(data, pack)] == ["modules.first_feature"]
+    no_ui = dataclasses.replace(pack, flags={**pack.flags, "has_ui": False})
+    assert pack_name_problems(data, no_ui) == []
+
+
 def test_an_ordinary_name_still_renders(tmp_path):
     render(profile_with(tmp_path, module="order_items", feature="place_order"), tmp_path / "out")
     assert (tmp_path / "out/backend/modules/order_items/place_order/logic.py").is_file()

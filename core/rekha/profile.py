@@ -394,7 +394,8 @@ def name_problem(value: Any, path: str, kind: str) -> Problem | None:
 
 def pack_name_problems(data: dict[str, Any], pack: Pack) -> list[Problem]:
     """Module and first-feature names the pack's own stack already uses (its `reserved_*` lists):
-    for Django, a module named like an installed app (`messages`) would share its label."""
+    for Django, a module named like an installed app (`messages`) would share its label. In a pack
+    with screens, the first feature can't share a role's name either: both become routes."""
     modules = data.get("modules") if isinstance(data.get("modules"), dict) else {}
     assert isinstance(modules, dict)
     out: list[Problem] = []
@@ -417,6 +418,17 @@ def pack_name_problems(data: dict[str, Any], pack: Pack) -> list[Problem]:
                 "modules.first_feature",
                 f"`{feature}` is the name of a file or folder every module already has.",
                 f"Use another name, like `{feature}_feature` or the feature's verb (`place_order`).",
+            )
+        )
+    answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
+    assert isinstance(answers, dict)
+    if pack.flags.get("has_ui") and isinstance(feature, str) and feature in _strs(answers.get("A2")):
+        out.append(
+            Problem(
+                "modules.first_feature",
+                f"`{feature}` is also the name of a role, and the feature's screen would take the place of "
+                "that role's home page.",
+                "Use another name, like the feature's verb (`place_order`).",
             )
         )
     return out
