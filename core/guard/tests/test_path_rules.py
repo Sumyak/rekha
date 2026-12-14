@@ -191,14 +191,14 @@ def test_generated_client_edit_is_blocked_with_the_fix(repo_at, capsys):
     assert "Fix: change the backend schema and run make api." in err
 
 
-def test_committed_migration_is_blocked_and_a_new_one_asks_at_medium(repo_at, capsys):
+def test_committed_migration_is_blocked_and_a_new_one_waits_for_a_yes_at_medium(repo_at, capsys):
     root = repo_at("medium")
     committed = "backend/modules/orders/migrations/0001_initial.py"
     code, _, err = call(root, "Edit", capsys, file_path=committed, old_string="a", new_string="b")
     assert code == 2 and err.startswith(f"R-MIGR broken in {committed}: ")
     assert "make new-migration" in err
-    code, out, _ = call(root, "Write", capsys, file_path="backend/modules/orders/migrations/0003_new.py", content="x")
-    assert answer(code, out) == "ask"
+    code, out, err = call(root, "Write", capsys, file_path="backend/modules/orders/migrations/0003_new.py", content="x")
+    assert answer(code, out) == "block" and err.startswith("R-ASK broken in ")  # R034: no recorded yes
     code, out, _ = call(
         root,
         "Edit",
@@ -274,6 +274,8 @@ def test_deleting_other_files_is_fine(repo_at, capsys):
 
 
 def test_ask_items_by_level(repo_at, capsys):
+    """R034: an ask-first item with no recorded yes is blocked with the fix (ask in chat, record the
+    decision); make add-dep asks for the decision itself, so the hook lets it run at every level."""
     asks: dict[str, set[str]] = {}
     calls = {
         "new migration": ("Write", {"file_path": "backend/modules/orders/migrations/0003_new.py", "content": "x"}),
@@ -288,13 +290,14 @@ def test_ask_items_by_level(repo_at, capsys):
         asks[level] = set()
         for name, (tool, tool_input) in calls.items():
             code, out, err = call(root, tool, capsys, **tool_input)
-            assert code == 0, err
-            if answer(code, out) == "ask":
+            assert answer(code, out) != "ask", (level, name, out)
+            if answer(code, out) == "block":
+                assert err.startswith("R-ASK broken in ") and "ask the owner in chat" in err, err
                 asks[level].add(name)
     assert asks == {
         "low": set(),
         "medium": {"new migration"},
-        "high": {"new migration", "production settings", "make add-dep"},
+        "high": {"new migration", "production settings"},
     }
 
 
@@ -311,9 +314,13 @@ GUARD_FILES = [
 ]
 
 
-def test_guard_files_ask_at_medium_and_up(tmp_path, capsys):
-    """Medium and up: a change to the guard's own files waits for the owner, so an agent can't switch a
-    rule off in tools/guard/config.toml before CI sees it (R-GUARDS)."""
+CORE_GUARD_FILES = ["tools/guard/**", ".claude/settings*.json", ".claude/hooks/**", ".rekha/**"]
+
+
+def test_guard_files_ask_at_every_level(tmp_path, capsys):
+    """A change to the guard's own files and the agent's permission settings waits for the owner's click,
+    so an agent can't switch a rule off in tools/guard/config.toml before CI sees it (R034). Low lists
+    those; Medium and up the whole of section 05's guard files (R-GUARDS)."""
     edits = {
         "config": ("Edit", {"file_path": "tools/guard/config.toml", "old_string": "a", "new_string": "b"}),
         "settings": ("Write", {"file_path": ".claude/settings.json", "content": "{}"}),
@@ -326,17 +333,19 @@ def test_guard_files_ask_at_medium_and_up(tmp_path, capsys):
     }
     for level in LEVELS:
         config = level_config(level)
+        config["ask"] = {**config["ask"], "paths": CORE_GUARD_FILES if level == "low" else GUARD_FILES}
         if level != "low":
-            config["ask"] = {**config["ask"], "paths": GUARD_FILES}
+            config["rules"] = [*config["rules"], "R-GUARDS"]
         root = build_repo(tmp_path / level, config)
         for name, (tool, tool_input) in edits.items():
             code, out, err = call(root, tool, capsys, **tool_input)
-            if level == "low":
+            if level == "low" and name == "git hook":
                 assert answer(code, out) == "allow", (level, name, err)
                 continue
             assert answer(code, out) == "ask", (level, name, err)
             reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
-            assert reason.startswith("R-GUARDS: ") and "docs/rules.md#r-guards" in reason, reason
+            why = "tools/guard/README.md" if level == "low" else "docs/rules.md#r-guards"
+            assert reason.startswith("R-GUARDS: ") and f"Why: {why}" in reason, reason
         other = {"file_path": "backend/modules/orders/api.py", "old_string": "a", "new_string": "b"}
         code, out, _ = call(root, "Edit", capsys, **other)
         assert answer(code, out) == "allow", level  # the rest of the repo doesn't ask
@@ -372,7 +381,7 @@ def test_never_params_reach_the_guard(tmp_path, capsys):
         "ask": {
             "new_migrations": True,
             "production_settings": True,
-            "commands": ["make add-dep"],
+            "commands": [],
             "never": [{"rule": "R-NEVER-3", "paths": ["docs/legal/**"], "commands": ["make send-mail"]}],
         },
     }
@@ -386,11 +395,10 @@ def test_never_params_reach_the_guard(tmp_path, capsys):
     assert code == 2 and err.startswith("R-NEVER-2 broken in docs/decisions/0001-start.md: ")
     code, out, _ = call(root, "Write", capsys, file_path="docs/decisions/0002-next.md", content="x")
     assert answer(code, out) == "allow"  # not on origin/main yet
-    code, out, _ = call(root, "Edit", capsys, file_path="docs/legal/terms.md", old_string="a", new_string="b")
-    assert answer(code, out) == "ask"
-    assert json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"].startswith("R-NEVER-3:")
-    code, out, _ = call(root, "Bash", capsys, command="make send-mail TO=team")
-    assert answer(code, out) == "ask"
+    code, out, err = call(root, "Edit", capsys, file_path="docs/legal/terms.md", old_string="a", new_string="b")
+    assert answer(code, out) == "block" and err.startswith("R-NEVER-3 broken in docs/legal/terms.md: ")
+    code, out, err = call(root, "Bash", capsys, command="make send-mail TO=team")
+    assert answer(code, out) == "block" and err.startswith("R-NEVER-3 broken in the Bash call: ")
 
 
 # --- paths.py ------------------------------------------------------------------------------------
@@ -600,7 +608,7 @@ def test_a_restore_brings_in_files_that_are_only_in_the_other_tree(tmp_path, cap
     code, out, err = call(
         root, "Bash", capsys, command="git checkout other -- backend/modules/orders/migrations/0003_more.py"
     )
-    assert answer(code, out) == "ask", err
+    assert answer(code, out) == "block", err  # R034: a new migration waits for a recorded yes
     for command in (
         "git checkout other -- 'back*0003_more.py'",
         "git restore --source other 'back*0003_more.py'",
@@ -612,8 +620,8 @@ def test_a_restore_brings_in_files_that_are_only_in_the_other_tree(tmp_path, cap
         "git restore -q -s other 'back*0003_more.py'",
     ):
         code, out, err = call(root, "Bash", capsys, command=command)
-        assert answer(code, out) == "ask", (command, err)
-        assert "a new file at backend/modules/orders/migrations/0003_more.py" in out
+        assert answer(code, out) == "block", (command, err)
+        assert "a new file at backend/modules/orders/migrations/0003_more.py" in err
 
 
 @pytest.mark.parametrize(
@@ -666,8 +674,8 @@ def test_a_link_to_a_folder_reaches_the_ask_first_files_too(tmp_path, capsys):
     root = build_repo(tmp_path / "repo", level_config("high"))
     (root / "c").symlink_to("backend/config/settings")
     code, out, err = call(root, "Bash", capsys, command="find c/ -type f -exec sed -i s/False/True/ {} +")
-    assert answer(code, out) == "ask", err
-    assert "backend/config/settings/production.py" in out
+    assert answer(code, out) == "block", out
+    assert "backend/config/settings/production.py" in err
 
 
 def test_deleting_installed_packages_is_fine_whatever_they_hold(tmp_path, capsys):
@@ -719,12 +727,12 @@ def test_copying_a_folder_over_protected_files_is_seen(command, expect, tmp_path
         assert err.startswith("R-MIGR broken in backend/modules/orders/migrations/0001_initial.py"), err
 
 
-def test_copying_a_folder_over_the_ask_first_files_asks(tmp_path, capsys):
+def test_copying_a_folder_over_the_ask_first_files_waits_for_a_yes(tmp_path, capsys):
     root = build_repo(tmp_path / "repo", level_config("high"))
     (root / "scratch").mkdir()
     (root / "scratch/production.py").write_text("DEBUG = True\n")
     code, out, err = call(root, "Bash", capsys, command="cp -r scratch/. backend/config/settings")
-    assert answer(code, out) == "ask", err
+    assert answer(code, out) == "block" and err.startswith("R-ASK broken in backend/config/settings/"), out
 
 
 @pytest.mark.parametrize(

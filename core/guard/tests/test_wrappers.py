@@ -173,6 +173,11 @@ def test_wrappers_needing_a_grant_refuse_without_an_existing_decision(
     message = str(refused.value.code)
     assert "decision" in message
     assert "Fix:" in message
+    # R034: the fix is the agent's instructions: ask in chat, record the owner's words, pass the id
+    if decision == "0008":
+        assert "The owner's words:" in message
+    else:
+        assert "ask the owner in chat" in message and "make decision NAME=" in message, message
     assert fake.others() == [] and opened == []  # it refused before acting or asking anyone
 
 

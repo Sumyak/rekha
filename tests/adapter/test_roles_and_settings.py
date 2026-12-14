@@ -63,12 +63,25 @@ BUILDER_ALLOW = [
     "Bash(git commit *)",
     "Bash(tools/guard/wrappers/push.py *)",
     "Bash(python3 tools/guard/wrappers/push.py *)",
+    "Bash(tools/guard/wrappers/accept_edit.py *)",
+    "Bash(python3 tools/guard/wrappers/accept_edit.py *)",
+    "Bash(tools/guard/wrappers/merge.py *)",
+    "Bash(python3 tools/guard/wrappers/merge.py *)",
+    "Bash(tools/guard/wrappers/prompt_live.py *)",
+    "Bash(python3 tools/guard/wrappers/prompt_live.py *)",
+    "Bash(tools/guard/wrappers/prod_query.py *)",
+    "Bash(python3 tools/guard/wrappers/prod_query.py *)",
     "Bash(gh pr create *)",
     "Bash(gh pr view *)",
     "Bash(gh pr list *)",
     "Bash(gh pr checks *)",
 ]
-WRAPPER_ASKS = ["accept_edit", "prompt_live", "prod_query"]
+# R034: these need the owner's decision (`--decision NNNN`), which the wrapper checks, so they run
+# with no popup. push.py needs none: pushing a branch is in the builder's `can`.
+GRANTED_WRAPPERS = ["accept_edit", "merge", "prompt_live", "prod_query"]
+# R034: what still waits for a click at Low (the guard's own files and the agent's permission settings);
+# Medium and up, all of GUARD_FILES.
+CLICK_LOW = ["tools/guard/**", ".claude/settings*.json", ".claude/hooks/**", ".rekha/**"]
 FIELDS = ("reads_untrusted", "holds", "can", "tools", "deny_read", "network", "task_source")
 SHIMS = {
     "PreToolUse": "pre-tool-use",
@@ -241,17 +254,44 @@ def test_merge_deny_rule_only_when_a_person_merges(rendered, tmp_path):
     for merger in ("agent", "agent-low-risk"):
         perms = settings_of(variant(tmp_path, f"merge-{merger}", base="full-high", C2=merger))["permissions"]
         assert "Bash(gh pr merge*)" not in perms["deny"]
-        assert "Bash(*tools/guard/wrappers/merge.py*)" in perms["ask"]  # with its decision, the person says yes
+        assert not [rule for rule in perms["deny"] if "merge.py" in rule]
+        # R034: the wrapper checks the owner's decision, so no popup
+        assert "Bash(tools/guard/wrappers/merge.py *)" in perms["allow"]
+        assert not [rule for rule in perms.get("ask", []) if "merge" in rule]
 
 
-def test_wrappers_beyond_the_builders_can_ask_the_person(rendered):
-    """Section 07: the builder can push a branch and open a PR; the other wrappers wait for the person."""
-    for name in ("min-low", "full-high"):
-        perms = settings_of(rendered(name))["permissions"]
-        for wrapper in WRAPPER_ASKS:
-            assert f"Bash(*tools/guard/wrappers/{wrapper}.py*)" in perms["ask"], (name, wrapper)
+def test_wrappers_that_need_a_decision_run_without_a_popup(rendered, tmp_path):
+    """R034: the owner's yes is spoken and recorded as a decision the wrapper checks, so the wrappers are
+    allowed and nothing asks for them; protect.py --apply stays the person's own command."""
+    medium = variant(tmp_path, "medium", B1="medium")
+    for name, repo in (("low", rendered("min-low")), ("medium", medium), ("high", rendered("full-high"))):
+        perms = settings_of(repo)["permissions"]
+        for wrapper in ["push", *GRANTED_WRAPPERS]:
+            assert f"Bash(tools/guard/wrappers/{wrapper}.py *)" in perms["allow"], (name, wrapper)
+            assert f"Bash(python3 tools/guard/wrappers/{wrapper}.py *)" in perms["allow"], (name, wrapper)
+        assert not [rule for rule in perms.get("ask", []) if rule.startswith("Bash(")], name
         assert "Bash(*tools/guard/wrappers/protect.py*--apply*)" in perms["deny"], name
-        assert not [r for r in perms["allow"] if "wrappers/" in r and "push.py" not in r], name
+        assert not [rule for rule in perms["allow"] if "protect.py" in rule], name
+        # SQ17: no production reads at High, whatever a decision says (the wrapper refuses there too)
+        prod = "Bash(*tools/guard/wrappers/prod_query.py*)"
+        assert (prod in perms["deny"]) == (name == "high"), name
+
+
+def test_a_wrapper_without_a_decision_says_to_ask_the_owner_in_chat(rendered, tmp_path):
+    """R034: the refusal is the agent's instructions: ask in chat, record the words, pass the id."""
+    repo = tmp_path / "repo"
+    shutil.copytree(rendered("min-low"), repo)
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    result = subprocess.run(
+        [sys.executable, "-I", str(repo / "tools/guard/wrappers/accept_edit.py"), "tools/guard/config.toml"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode != 0
+    for words in ("ask the owner in chat", "make decision NAME=", "--decision", "The owner's words"):
+        assert words in result.stderr, (words, result.stderr)
 
 
 def test_settings_deny_raw_risky_commands(rendered):
@@ -311,26 +351,45 @@ def test_impeccable_launcher_follows_has_ui(rendered, pack):
     assert "Bash(npx *)" in no_ui  # raw runners stay denied (R-DEPS)
 
 
-def test_guard_files_ask_at_medium_and_up(rendered, tmp_path):
+def test_guard_files_click_at_every_level(rendered, tmp_path):
+    """R034: the only asks left are edits to the guard's own files and the agent's permission settings
+    (Low: the guard, .claude/settings*.json, .claude/hooks and .rekha; Medium and up, section 05's list)."""
     asks = {
         "low": settings_of(rendered("min-low"))["permissions"].get("ask", []),
         "medium": settings_of(variant(tmp_path, "medium", B1="medium"))["permissions"].get("ask", []),
         "high": settings_of(rendered("full-high"))["permissions"].get("ask", []),
     }
-    assert not [rule for rule in asks["low"] if rule.startswith("Edit(")]
+    assert asks["low"] == [f"Edit(/{glob})" for glob in CLICK_LOW]
     for level in ("medium", "high"):
-        for glob in GUARD_FILES:
-            assert f"Edit(/{glob})" in asks[level], (level, glob)
-    assert "Bash(make add-dep*)" in asks["high"] and "Bash(make add-dep*)" not in asks["medium"]
+        assert asks[level] == [f"Edit(/{glob})" for glob in GUARD_FILES], level
+    assert {"tools/guard/**", ".claude/**", ".rekha/**"} <= set(GUARD_FILES)  # it covers the Low list
 
 
-def test_guard_config_asks_for_guard_files_at_medium_and_up(rendered, tmp_path):
+def test_guard_config_clicks_for_guard_files_at_every_level(rendered, tmp_path):
     from guard.config import load_config
 
-    assert load_config(rendered("min-low")).ask == ()
+    low = load_config(rendered("min-low"))
+    assert [(item.rule, item.paths, item.click) for item in low.ask] == [("R-GUARDS", tuple(CLICK_LOW), True)]
     for repo in (variant(tmp_path, "medium", B1="medium"), rendered("full-high")):
         items = {item.rule: item for item in load_config(repo).ask}
-        assert items["R-GUARDS"].paths == tuple(GUARD_FILES)
+        assert items["R-GUARDS"].paths == tuple(GUARD_FILES) and items["R-GUARDS"].click
+        # R034: make add-dep waits for a decision in the wrapper, not for a click
+        assert not [item for item in load_config(repo).ask if "make add-dep" in item.commands]
+        assert [item.rule for item in load_config(repo).ask if item.click] == ["R-GUARDS"]
+
+
+def test_bypass_mode_is_off_at_high_only(rendered, tmp_path):
+    """R035: at High, `--dangerously-skip-permissions` and the bypass mode can't start (F50)."""
+    assert settings_of(rendered("full-high"))["permissions"]["disableBypassPermissionsMode"] == "disable"
+    for repo in (rendered("min-low"), variant(tmp_path, "medium", B1="medium")):
+        assert "disableBypassPermissionsMode" not in settings_of(repo)["permissions"]
+
+
+def test_the_sandbox_is_left_to_the_project(rendered, odd, tmp_path):
+    """R036: no sandbox key either way, so Claude Code's default (off) holds until the project turns it on."""
+    for repo in (rendered("min-low"), variant(tmp_path, "medium", B1="medium"), rendered("full-high"), odd):
+        text = (repo / ".claude/settings.json").read_text()
+        assert "sandbox" not in text and "Sandbox" not in text
 
 
 def facts_names() -> set[str]:
@@ -347,7 +406,7 @@ def test_settings_use_only_names_listed_in_the_facts_file(rendered, odd):
     for repo in (rendered("min-low"), rendered("full-high"), odd):
         settings = settings_of(repo)
         assert set(settings) == {"permissions", "hooks"}
-        assert set(settings["permissions"]) <= {"allow", "ask", "deny"} <= names
+        assert set(settings["permissions"]) <= {"allow", "ask", "deny", "disableBypassPermissionsMode"} <= names
         assert set(settings["hooks"]) == set(SHIMS)
         for event, entries in settings["hooks"].items():
             assert event in names, event

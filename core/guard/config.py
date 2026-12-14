@@ -38,12 +38,18 @@ class PathRule:
 @dataclass(frozen=True)
 class AskItem:
     """Something that waits for the owner's yes: edits to `paths`, new files at `new_paths`, and
-    commands starting with one of `commands`."""
+    commands starting with one of `commands`.
+
+    The yes is spoken (R034): a decision on this branch that quotes the owner's words and names the
+    file or command lets the call through, and without one the hook blocks with the fix. `click` items
+    (the guard's own files and the agent's permission settings) wait for the owner's click in Claude
+    Code instead, whatever a decision says."""
 
     rule: str
     paths: tuple[str, ...] = ()
     new_paths: tuple[str, ...] = ()
     commands: tuple[str, ...] = ()
+    click: bool = False
 
 
 @dataclass(frozen=True)
@@ -254,11 +260,11 @@ def load_config(root: Path) -> Config:
         )
         if item.paths or item.new_paths or item.commands:
             ask.append(item)
-    # The guard's own files (Medium and up). Listed paths ask whatever `rules` says: taking R-GUARDS out
-    # of the list must not be the way to lift them.
+    # The guard's own files and the agent's permission settings: a click at every level (R034). Listed
+    # paths ask whatever `rules` says: taking R-GUARDS out of the list must not be the way to lift them.
     guard_files = c.strs("paths", ask_table, name="ask.paths")
     if guard_files:
-        ask.append(AskItem("R-GUARDS", paths=guard_files))
+        ask.append(AskItem("R-GUARDS", paths=guard_files, click=True))
     for item in c.items("never", ask_table, name="ask.never"):
         ask.append(
             AskItem(

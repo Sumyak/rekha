@@ -84,9 +84,10 @@ if __name__ == "__main__" and not __package__:
 
 from guard import paths  # noqa: E402
 from guard.config import CONFIG, STACK, Config, ConfigError, PathRule, load_config  # noqa: E402
+from guard.decisions import DECISION_FILE, DECISIONS, OWNER_WORDS, names  # noqa: E402
 from guard.message import broken  # noqa: E402
 from guard.rules import test_integrity  # noqa: E402
-from guard.wrappers._common import DECISION_FILE, DECISIONS, MANIFEST, OWNER_WORDS  # noqa: E402
+from guard.wrappers._common import MANIFEST  # noqa: E402
 
 # Section 05's guard files (R-GUARDS), at the repo's top. `make` also reads GNUmakefile and makefile
 # before Makefile, so a new one would quietly replace every target.
@@ -338,10 +339,6 @@ def section(body: str, name: str) -> str:
             )
             parts.append(body[head.end() : end])
     return "\n".join(parts)
-
-
-def names(text: str, rel: str) -> bool:
-    return re.search(rf"(?<![\w./-]){re.escape(rel)}(?![\w/-]|\.\w)", text) is not None
 
 
 # --- one run -----------------------------------------------------------------------------------------

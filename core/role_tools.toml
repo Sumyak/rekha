@@ -12,9 +12,11 @@ schema_version = 1
 
 # Edits stay in the project folder; reads there need no rule (a bare `Read` would approve reads
 # anywhere). Pushes go through the push wrapper; everything risky is denied in settings and checked
-# by the PreToolUse hook. Raw `git push` isn't here, so it asks the person; so do accept_edit,
-# prompt_live and prod_query, through settings' ask rules. merge.py asks too, unless R-MERGE is in
-# force: then it is denied and a person merges. No `gh pr comment`: commenting isn't in its `can`.
+# by the PreToolUse hook. Raw `git push` isn't here, so Claude Code asks the person. The wrappers
+# beyond its `can` (accept_edit, merge, prompt_live, prod_query) are here because each refuses
+# without the owner's decision (R034: the yes is spoken in chat and recorded, not clicked). Settings
+# deny merge.py when R-MERGE is in force (a person merges) and prod_query.py at High (SQ17); a deny
+# beats this list. No `gh pr comment`: commenting isn't in its `can`.
 [role.builder]
 tools = [
   "Edit(/**)",
@@ -22,6 +24,10 @@ tools = [
   "Bash(git status *)", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)",
   "Bash(git switch *)", "Bash(git fetch *)", "Bash(git add *)", "Bash(git commit *)",
   "Bash(tools/guard/wrappers/push.py *)", "Bash(python3 tools/guard/wrappers/push.py *)",
+  "Bash(tools/guard/wrappers/accept_edit.py *)", "Bash(python3 tools/guard/wrappers/accept_edit.py *)",
+  "Bash(tools/guard/wrappers/merge.py *)", "Bash(python3 tools/guard/wrappers/merge.py *)",
+  "Bash(tools/guard/wrappers/prompt_live.py *)", "Bash(python3 tools/guard/wrappers/prompt_live.py *)",
+  "Bash(tools/guard/wrappers/prod_query.py *)", "Bash(python3 tools/guard/wrappers/prod_query.py *)",
   "Bash(gh pr create *)", "Bash(gh pr view *)", "Bash(gh pr list *)", "Bash(gh pr checks *)",
 ]
 
