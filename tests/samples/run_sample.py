@@ -5,7 +5,9 @@ own commands (`make setup`, `make verify`, `make e2e`), and always remove what i
 
 - Each sample has its own Compose project name and database name, so samples (and a developer's own
   `make dev`) never touch each other. Containers and volumes are removed at the end, pass or fail.
-- Steps are a registry: `STEPS[name] = fn(sample) -> exit code`. Plan 07 registers `planted` and `health`.
+- Steps are a registry: `STEPS[name] = fn(sample) -> exit code`. Plan 04 registers `guard-planted` (the
+  hook rules' planted cases, through the Claude adapter's hook scripts); plan 07 registers `planted`
+  and `health`.
 - Nothing is reused from other runs: a new folder, a new git history, no `node_modules` or `.venv`.
 - Everything the steps print goes to one log file, with a header line per step.
 """
@@ -166,6 +168,12 @@ def step_break_a_pin(sample: Sample) -> int:
     return 0
 
 
+def step_guard_planted(sample: Sample) -> int:
+    """Plan 04 T9: every hook rule in force blocks its planted calls, sent through .claude/hooks the way
+    Claude Code sends them (R-DONE's case runs the installed repo's fast check)."""
+    return sample.run("uv", "run", "python", "tools/guard/planted.py", "--via", ".claude/hooks", timeout=600)
+
+
 STEPS: dict[str, Callable[[Sample], int]] = {
     "render": step_render,
     "setup": step_setup,
@@ -173,6 +181,7 @@ STEPS: dict[str, Callable[[Sample], int]] = {
     "e2e": step_e2e,
     "db-then-fail": step_db_then_fail,
     "break-a-pin": step_break_a_pin,
+    "guard-planted": step_guard_planted,
 }
 
 

@@ -18,6 +18,12 @@ fix = "change what it is made from (the backend's endpoints, the route files or 
 "frontend/src/app/routeTree.gen.ts" = ["frontend/src/app/routes/**", "frontend/vite.config.ts", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
 "backend/modules/accounts/role_screens.json" = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "tools/screens.py", "tools/api.py"]
 
+[planted]
+# R-DONE's planted case (tools/guard/planted.py): this file, written for a moment, fails the Stop
+# hook's fast check (ruff format reports it), then is removed.
+failing_file = "backend/rekha_planted_r_done.py"
+failing_text = "x=1\n"
+
 [migrations]
 # R-MIGR: a migration already on origin/main never changes. At Medium and up a new one asks first (R-ASK).
 globs = ["backend/modules/*/migrations/[0-9]*.py"]

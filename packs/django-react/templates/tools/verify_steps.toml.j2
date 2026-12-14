@@ -109,6 +109,16 @@ run = ["uv", "run", "pytest", "-q", "-p", "no:django", "tools/guard/tests"]
 levels = ["verify", "full"]
 paths = ["tools/guard/**", ".rekha/roles.toml", ".claude/**", "pyproject.toml"]
 
+# Plan 04 T9: each hook rule in force proves itself. tools/guard/planted.py sends tool calls that break
+# it through the hook (and plants a failing file for the Stop hook's check), and fails when one gets
+# through. Not in the fast run: it runs that fast check itself.
+[[step]]
+id = "guard-planted"
+group = "guards"
+run = ["uv", "run", "python", "tools/guard/planted.py"]
+levels = ["verify", "full"]
+paths = ["tools/guard/**", ".rekha/roles.toml", ".claude/**", "Makefile", "tools/verify.py", "tools/verify_steps.toml"]
+
 [[step]]
 id = "unit-py"
 group = "unit"
