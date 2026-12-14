@@ -55,9 +55,12 @@ def _reason(gh: GhCall) -> str | None:
         return "the gh command is known only at run time"
     if gh.group == "pr" and gh.action == "merge":
         return "merging a pull request (gh pr merge)"
-    if gh.group == "pr" and gh.action == "review":
-        if gh.dynamic or any(f.name in ("-a", "--approve") for f in gh.flags):
-            return "approving a pull request (gh pr review --approve)"
+    if (
+        gh.group == "pr"
+        and gh.action == "review"
+        and (gh.dynamic or any(f.name in ("-a", "--approve") for f in gh.flags))
+    ):
+        return "approving a pull request (gh pr review --approve)"
     if gh.group == "api":
         return _api_reason(parse_api(gh))
     if gh.group == "alias" and gh.action in ("set", "import"):

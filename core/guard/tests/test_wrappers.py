@@ -684,7 +684,7 @@ def test_protect_check_maps_403_upgrade_to_not_available_on_plan(tmp_path: Path,
 
     report = check_json(root, protect_fake(http(403, UPGRADE), http(403, UPGRADE)), capsys)
     assert report["github"] is True and report["branch"] == "main"
-    assert report["items"] == {item: "not-available-on-plan" for item in items}
+    assert report["items"] == dict.fromkeys(items, "not-available-on-plan")
 
     stderr_only = (1, "", "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)")
     report = check_json(root, protect_fake(stderr_only, stderr_only), capsys)

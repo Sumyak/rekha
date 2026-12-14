@@ -56,18 +56,139 @@ FIX_OWN_CALL = "run it in its own call, after the worktree exists"
 
 # git's own commands. A name not here may be an alias, which is read from the repo's settings.
 _KNOWN = frozenset(
-    """add am annotate apply archive backfill bisect blame branch bugreport bundle cat-file check-attr
-    check-ignore check-mailmap check-ref-format checkout checkout-index cherry cherry-pick citool clean clone
-    column commit commit-graph commit-tree config count-objects credential describe diagnose diff diff-files
-    diff-index diff-tree difftool fast-export fast-import fetch fetch-pack filter-branch for-each-ref
-    for-each-repo format-patch fsck gc get-tar-commit-id grep gui hash-object help hook index-pack init init-db
-    instaweb interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge merge-base
-    merge-file merge-index merge-tree mergetool mktag mktree multi-pack-index mv name-rev notes pack-objects
-    pack-refs prune prune-packed pull push range-diff read-tree rebase receive-pack reflog refs remote repack
-    replace replay request-pull rerere reset restore rev-list rev-parse revert rm send-email send-pack shortlog
-    show show-branch show-index show-ref sparse-checkout stash status stripspace submodule switch symbolic-ref
-    tag unpack-file unpack-objects update-index update-ref update-server-info upload-archive upload-pack var
-    verify-commit verify-pack verify-tag version whatchanged worktree write-tree""".split()
+    {
+        "add",
+        "am",
+        "annotate",
+        "apply",
+        "archive",
+        "backfill",
+        "bisect",
+        "blame",
+        "branch",
+        "bugreport",
+        "bundle",
+        "cat-file",
+        "check-attr",
+        "check-ignore",
+        "check-mailmap",
+        "check-ref-format",
+        "checkout",
+        "checkout-index",
+        "cherry",
+        "cherry-pick",
+        "citool",
+        "clean",
+        "clone",
+        "column",
+        "commit",
+        "commit-graph",
+        "commit-tree",
+        "config",
+        "count-objects",
+        "credential",
+        "describe",
+        "diagnose",
+        "diff",
+        "diff-files",
+        "diff-index",
+        "diff-tree",
+        "difftool",
+        "fast-export",
+        "fast-import",
+        "fetch",
+        "fetch-pack",
+        "filter-branch",
+        "for-each-ref",
+        "for-each-repo",
+        "format-patch",
+        "fsck",
+        "gc",
+        "get-tar-commit-id",
+        "grep",
+        "gui",
+        "hash-object",
+        "help",
+        "hook",
+        "index-pack",
+        "init",
+        "init-db",
+        "instaweb",
+        "interpret-trailers",
+        "log",
+        "ls-files",
+        "ls-remote",
+        "ls-tree",
+        "mailinfo",
+        "mailsplit",
+        "maintenance",
+        "merge",
+        "merge-base",
+        "merge-file",
+        "merge-index",
+        "merge-tree",
+        "mergetool",
+        "mktag",
+        "mktree",
+        "multi-pack-index",
+        "mv",
+        "name-rev",
+        "notes",
+        "pack-objects",
+        "pack-refs",
+        "prune",
+        "prune-packed",
+        "pull",
+        "push",
+        "range-diff",
+        "read-tree",
+        "rebase",
+        "receive-pack",
+        "reflog",
+        "refs",
+        "remote",
+        "repack",
+        "replace",
+        "replay",
+        "request-pull",
+        "rerere",
+        "reset",
+        "restore",
+        "rev-list",
+        "rev-parse",
+        "revert",
+        "rm",
+        "send-email",
+        "send-pack",
+        "shortlog",
+        "show",
+        "show-branch",
+        "show-index",
+        "show-ref",
+        "sparse-checkout",
+        "stash",
+        "status",
+        "stripspace",
+        "submodule",
+        "switch",
+        "symbolic-ref",
+        "tag",
+        "unpack-file",
+        "unpack-objects",
+        "update-index",
+        "update-ref",
+        "update-server-info",
+        "upload-archive",
+        "upload-pack",
+        "var",
+        "verify-commit",
+        "verify-pack",
+        "verify-tag",
+        "version",
+        "whatchanged",
+        "worktree",
+        "write-tree",
+    }
 )
 # Commands that run git hooks: settings or variables that turn hooks off are refused on these.
 _HOOKED = frozenset({"commit", "push", "merge", "rebase", "am", "cherry-pick", "revert", "pull"})
@@ -643,10 +764,13 @@ class _Checker:
 
     def check_targets(self, names: list[str]) -> None:
         for name in names:
-            if any(ch in name for ch in "*?[") and not self.is_protected(name):
-                # `refs/*:refs/*` or `refs/heads/*`: a pattern that takes in a protected branch's full name
-                if any(fnmatchcase(f"refs/heads/{p}", name) or fnmatchcase(f"heads/{p}", name) for p in self.protected):
-                    raise _Block(f"pushing to {name}, which takes in a protected branch", FIX_PUSH)
+            # `refs/*:refs/*` or `refs/heads/*`: a pattern that takes in a protected branch's full name
+            if (
+                any(ch in name for ch in "*?[")
+                and not self.is_protected(name)
+                and any(fnmatchcase(f"refs/heads/{p}", name) or fnmatchcase(f"heads/{p}", name) for p in self.protected)
+            ):
+                raise _Block(f"pushing to {name}, which takes in a protected branch", FIX_PUSH)
             if self.is_protected(name):
                 if name == "?":
                     raise _Block("pushing a branch the guard can't name", FIX_SWITCH)

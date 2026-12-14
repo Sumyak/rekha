@@ -50,7 +50,7 @@ class OwnedDrift(RenderError):
             "These files belong to Rekha and were changed by hand, so nothing was written:\n"
             f"{lines}\n"
             "Fix: re-run with --overwrite-owned to replace them, or keep the edit by recording a decision "
-            "(tools/guard/accept_edit.py <path> --decision NNNN)."
+            "(tools/guard/wrappers/accept_edit.py <path> --decision NNNN)."
         )
 
 

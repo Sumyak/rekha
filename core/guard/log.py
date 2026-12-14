@@ -6,6 +6,7 @@ tool's name, the rule id, the decision, the time taken and the session id."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from datetime import UTC, datetime
@@ -43,7 +44,5 @@ def record(root: Path, *, hook: str, tool: str, rule: str | None, decision: str,
         "ms": int(ms),
         "session": safe_name(session),
     }
-    try:
+    with contextlib.suppress(OSError, ValueError):
         append(root, "hooks.jsonl", line)
-    except (OSError, ValueError):
-        pass

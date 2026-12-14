@@ -482,11 +482,11 @@ def _left_out(cmd: Command) -> set[int]:
             continue
         if a.startswith(("--exclude=", "--exclude-dir=", "--glob=!", "-g!")):
             out.add(i)
-        elif a in ("--exclude", "--exclude-dir") and i + 1 < len(argv):
-            out.add(i + 1)
-        elif a in ("-g", "--glob") and i + 1 < len(argv) and argv[i + 1].startswith("!"):
-            out.add(i + 1)
-        elif a == "-x" and name in ("zip", "tar", "7z") and i + 1 < len(argv):
+        elif (
+            (a in ("--exclude", "--exclude-dir") and i + 1 < len(argv))
+            or (a in ("-g", "--glob") and i + 1 < len(argv) and argv[i + 1].startswith("!"))
+            or (a == "-x" and name in ("zip", "tar", "7z") and i + 1 < len(argv))
+        ):
             out.add(i + 1)
     return out
 
