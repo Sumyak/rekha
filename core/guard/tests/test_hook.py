@@ -15,7 +15,7 @@ from guard import hook
 from guard.config import ConfigError, load_config
 from guard.message import broken
 from guard.model import Decision, ToolCall
-from guard.tests.helpers import config_data, last_log, log_lines, payload, write_config
+from guard.tests.helpers import config_data, last_log, log_lines, payload, stack_data, write_config
 
 GUARD = Path(hook.__file__).resolve().parent
 
@@ -245,6 +245,33 @@ def test_config_takes_the_nevers(tmp_path):
         ("config/pricing.toml",),
         ("make deploy",),
     )
+
+
+def test_config_reads_what_generated_files_are_made_from(tmp_path):
+    """CI's half of R-GEN (ci.py) wants a generated file's sources changed in the same PR."""
+    generated = {
+        "globs": ["a/**", "b.ts", "c.json"],
+        "fix": "regenerate",
+        "sources": {"a/**": ["src/**"], "c.json": ["nav.ts"]},
+    }
+    never = [{"rule": "R-NEVER-5", "globs": ["docs/api/*.md"], "sources": ["docs/src/**"]}]
+    root = write_config(tmp_path, config_data(generated={"never": never}), stack_data(generated=generated))
+    cfg = load_config(root)
+    assert [(r.rule, r.globs, r.sources) for r in cfg.generated] == [
+        ("R-GEN", ("a/**",), ("src/**",)),
+        ("R-GEN", ("c.json",), ("nav.ts",)),
+        ("R-GEN", ("b.ts",), ()),
+        ("R-NEVER-5", ("docs/api/*.md",), ("docs/src/**",)),
+    ]
+    assert {r.fix for r in cfg.generated[:3]} == {"regenerate"}
+
+
+@pytest.mark.parametrize("sources", [{"x/**": ["src/**"]}, {"a/**": "src/**"}, {"a/**": [""]}, ["src/**"]])
+def test_generated_sources_name_the_generated_globs(tmp_path, sources):
+    """A key that isn't one of the globs would leave that glob with no sources, unnoticed."""
+    root = write_config(tmp_path, config_data(), stack_data(generated={"globs": ["a/**"], "sources": sources}))
+    with pytest.raises(ConfigError, match="sources"):
+        load_config(root)
 
 
 @pytest.mark.parametrize(

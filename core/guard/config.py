@@ -24,12 +24,15 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True)
 class PathRule:
-    """Files a rule protects. `committed_only`: only files already on origin/main (R-MIGR)."""
+    """Files a rule protects. `committed_only`: only files already on origin/main (R-MIGR).
+    `sources`: for generated files, what they are made from; CI (ci.py) wants one of these changed in
+    the same PR. Empty means unknown, and then the PR needs a decision."""
 
     rule: str
     globs: tuple[str, ...]
     fix: str
     committed_only: bool = False
+    sources: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -168,6 +171,21 @@ class _Reader:
         return value
 
 
+def _by_source(r: _Reader, rule: str, globs: tuple[str, ...], fix: str, table: dict[str, Any]) -> list[PathRule]:
+    """One PathRule per generated glob that lists its sources ([generated.sources], keyed by the glob),
+    then one for the rest. A key that isn't one of the globs is an error, so a typo can't hide one."""
+    stray = [key for key in table if key not in globs]
+    if stray:
+        raise r._bad(f"generated.sources.{stray[0]}", "keyed by one of generated.globs")
+    out = [
+        PathRule(rule, (glob,), fix, sources=r.strs(glob, table, name=f"generated.sources.{glob}"))
+        for glob in globs
+        if glob in table
+    ]
+    rest = tuple(glob for glob in globs if glob not in table)
+    return [*out, PathRule(rule, rest, fix)] if rest else out
+
+
 def load_config(root: Path) -> Config:
     root = Path(root)
     c = _Reader(CONFIG, _read(root, CONFIG))
@@ -189,12 +207,13 @@ def load_config(root: Path) -> Config:
         globs = s.strs("globs", gen_stack, name="generated.globs")
         if globs:
             fix = s.text("fix", gen_stack, default="change the source the file is generated from, then regenerate it")
-            generated.append(PathRule("R-GEN", globs, fix))
+            generated += _by_source(s, "R-GEN", globs, fix, s.table("sources", gen_stack))
     for item in c.items("never", c.table("generated"), name="generated.never"):
         rule = c.text("rule", item, name="generated.never.rule")
         globs = c.strs("globs", item, name="generated.never.globs")
         fix = c.text("fix", item, default="change the source the file is generated from", name="generated.never.fix")
-        generated.append(PathRule(rule, globs, fix))
+        sources = c.strs("sources", item, name="generated.never.sources")
+        generated.append(PathRule(rule, globs, fix, sources=sources))
 
     migrations = s.table("migrations")
     migration_globs = s.strs("globs", migrations, name="migrations.globs")

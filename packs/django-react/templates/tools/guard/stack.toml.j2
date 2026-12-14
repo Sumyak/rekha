@@ -11,6 +11,13 @@ schema_version = 1
 globs = ["frontend/src/shared/api/**", "frontend/src/app/routeTree.gen.ts", "backend/modules/accounts/role_screens.json"]
 fix = "change what it is made from (the backend's endpoints, the route files or frontend/src/app/nav.ts), then run make api; the route tree is rebuilt by pnpm --dir frontend build"
 
+[generated.sources]
+# What each is made from. CI (tools/guard/ci.py) fails a PR that changes a generated file while none
+# of its sources changed; a generated file never counts as a source.
+"frontend/src/shared/api/**" = ["backend/**", "tools/api.py", "pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+"frontend/src/app/routeTree.gen.ts" = ["frontend/src/app/routes/**", "frontend/vite.config.ts", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+"backend/modules/accounts/role_screens.json" = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "tools/screens.py", "tools/api.py"]
+
 [migrations]
 # R-MIGR: a migration already on origin/main never changes. At Medium and up a new one asks first (R-ASK).
 globs = ["backend/modules/*/migrations/[0-9]*.py"]

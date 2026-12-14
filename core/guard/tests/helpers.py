@@ -99,6 +99,10 @@ def _toml_value(value: Any) -> str:
     raise TypeError(f"can't write {value!r} as TOML")
 
 
+def _key(key: str) -> str:
+    return key if key and all(c.isalnum() or c in "_-" for c in key) else json.dumps(key)
+
+
 def to_toml(data: dict[str, Any], prefix: str = "") -> str:
     """A small TOML writer for test data: values, tables and arrays of tables."""
     lines: list[str] = []
@@ -110,13 +114,13 @@ def to_toml(data: dict[str, Any], prefix: str = "") -> str:
         elif isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
             arrays.append((key, value))
         else:
-            lines.append(f"{key} = {_toml_value(value)}")
+            lines.append(f"{_key(key)} = {_toml_value(value)}")
     out = "\n".join(lines) + ("\n" if lines else "")
     for key, table in tables:
-        name = f"{prefix}{key}"
+        name = f"{prefix}{_key(key)}"
         out += f"\n[{name}]\n" + to_toml(table, prefix=f"{name}.")
     for key, items in arrays:
-        name = f"{prefix}{key}"
+        name = f"{prefix}{_key(key)}"
         for item in items:
             out += f"\n[[{name}]]\n" + to_toml(item, prefix=f"{name}.")
     return out
