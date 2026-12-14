@@ -110,3 +110,18 @@ Each line was found by a review of an earlier branch and changes what a later ta
 - Plan 06 (health): require Claude Code v2.1.295 or newer; skip `rekha-planted` sessions in the logs; warn about sessions not started at the repo root (F48).
 - Plan 07: use the `guard-planted` STEPS entry (`STEPS["guard-planted"]`) for hook planted cases.
 - `git checkout -- .` is blocked in any repo with a migration on main; agents name the files to discard.
+
+## From the checks review (03 T4–T5)
+
+- Plan 04: eval records need `prompt_sha256`. Manual evidence sits under `docs/research/`. Guard `backend/modules/ai/evals/**` and `live.toml` so only the wrapper writes them. Update the overview's record-format line.
+- Plan 05 skills (add-module, add-check, task):
+  - keys to shared tables are hidden (`related_name="+"`);
+  - upserts name `organisation` in `unique_fields`;
+  - finish work inside `scoped(org)` and never `yield` there;
+  - fixtures and `loaddata` need `unscoped("why")`;
+  - deleting a user or organisation needs a scope.
+- Plan 06 health: read production's `pg_trigger` for append-only tables (level 3+).
+- Deploy (later): two database roles; the app role does not own the tables.
+- Make `core/scoping.py` and `core/append_only.py` owned (proposed R032, pending the owner's yes).
+- `accounts.User` is unscoped by design: any module can list every organisation's users through accounts. Note it in the accounts module docs.
+- R031 (2026-12-14, the owner's "ok keep going" on the proposal): a scoped-data never without E3 = yes is refused at `validate_profile`, with a fix line. Record it with plan 03's PR.
