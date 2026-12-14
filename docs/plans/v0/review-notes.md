@@ -185,3 +185,11 @@ Carry forward:
 - Plan 06 health: report missing git hooks.
 - T9: guard list lives in three places (CODEOWNERS.j2, guard_owners.toml.j2, GUARDED in test_ci.py); mid-medium fixture asserts the 14 guard paths; pr_shape.toml has an optional template key.
 - Limits: a PR can edit verify.yml itself (only code-owner review stops it); a fork PR can post a rival verify; GHE/SSH aliases not seen as GitHub; no hooks until make setup after git init.
+
+## Owner decisions, 15 Dec (PR #4 merged at 651c232)
+
+- R034 spoken approvals (guard follow-up v0-04b-guard): risky wrappers take a recorded decision (`--decision`), no popup; a click stays only for edits to the guard's own files / agent permission settings and for switching the guard off. Plan 05 skills (task, ship, add-dep, prompt-live...) must teach: ask in chat, record the owner's words as a decision, pass `--decision`. Plan 06 health: report wrapper calls without a decision.
+- R035 bypass mode off at High only; limits listed in the guard docs.
+- R036 sandbox off by default, each project may turn it on; R025's container rule for unattended agents stays.
+- To record with the checks PR (rows after R032): R037 exceptions expire at most 90 days after they're written (build it in exceptions.py, with a test); R038 Renovate PRs fill the six PR sections through renovate.json's PR body template, no bot exemption from R-PR (build it); R039 the PR workflow runs only for PRs into main; R040 R-CVE uses OSV-Scanner only, for both lockfiles.
+- After the checks PR: merge main (guards) into it and run the 5 skipped guard planted tests; then unify ci.py GUARD_FILES with checks/_guard_paths.j2.
