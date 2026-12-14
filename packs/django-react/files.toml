@@ -99,7 +99,7 @@ dest = "backend/modules/core/events.py"
 kind = "seeded"
 
 [[file]]
-src = "templates/backend/modules/core/AGENTS.md"
+src = "templates/backend/modules/core/AGENTS.md.j2"
 dest = "backend/modules/core/AGENTS.md"
 kind = "seeded"
 
@@ -137,6 +137,33 @@ kind = "seeded"
 src = "templates/backend/modules/core/tests/test_logging.py"
 dest = "backend/modules/core/tests/test_logging.py"
 kind = "seeded"
+
+# R-APPEND and R-TENANT's guards (plan 03 T5): the append-only trigger, and organisation scoping.
+
+[[file]]
+src = "templates/backend/modules/core/append_only.py"
+dest = "backend/modules/core/append_only.py"
+kind = "seeded"
+when = "flags.has_db"
+
+[[file]]
+src = "templates/backend/modules/core/tests/test_append_only.py"
+dest = "backend/modules/core/tests/test_append_only.py"
+kind = "seeded"
+when = "flags.has_db"
+
+[[file]]
+src = "templates/backend/modules/core/scoping.py"
+dest = "backend/modules/core/scoping.py"
+kind = "seeded"
+when = "answers.E3"
+
+# Its tests are in backend/tests/, which may import any module: they need accounts' organisations.
+[[file]]
+src = "templates/backend/tests/test_scoping.py"
+dest = "backend/tests/test_scoping.py"
+kind = "seeded"
+when = "answers.E3"
 
 [[file]]
 src = "templates/backend/modules/core/jobs.py"
@@ -751,6 +778,21 @@ dest = "tools/checks/doc_fresh.py"
 kind = "owned"
 
 [[file]]
+src = "templates/tools/checks/immutable_record.py"
+dest = "tools/checks/immutable_record.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scoped_data.py"
+dest = "tools/checks/scoped_data.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/ai_gate.py"
+dest = "tools/checks/ai_gate.py"
+kind = "owned"
+
+[[file]]
 src = "templates/backend/tests/rules/harness.py"
 dest = "backend/tests/rules/harness.py"
 kind = "owned"
@@ -769,6 +811,26 @@ kind = "owned"
 src = "templates/backend/tests/rules/test_empty_rules.py"
 dest = "backend/tests/rules/test_empty_rules.py"
 kind = "owned"
+
+# The data rules' tests against the database (plan 03 T5), where their capability has rules.
+
+[[file]]
+src = "templates/backend/tests/rules/test_append_only.py"
+dest = "backend/tests/rules/test_append_only.py"
+kind = "owned"
+when = "'immutable-record' in checks_by_capability"
+
+[[file]]
+src = "templates/backend/tests/rules/test_tenant_leak.py"
+dest = "backend/tests/rules/test_tenant_leak.py"
+kind = "owned"
+when = "answers.E3 and 'scoped-data' in checks_by_capability"
+
+[[file]]
+src = "templates/backend/tests/rules/test_ai_gate.py"
+dest = "backend/tests/rules/test_ai_gate.py"
+kind = "owned"
+when = "'ai-gate' in checks_by_capability"
 
 [[file]]
 src = "templates/backend/tests/rules/planted/__init__.py"

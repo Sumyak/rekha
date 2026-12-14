@@ -281,10 +281,13 @@ def test_scaffold_then_verify_passes(name, copy):
         for step in steps:
             done = run(repo, *step)
             assert done.returncode == 0, (step, done.stdout, done.stderr)
+        # With organisations (E3), a module's model is scoped to one (R-TENANT).
+        scoped = (repo / "backend/modules/core/scoping.py").exists()
+        base = "ScopedModel" if scoped else "models.Model"
+        imports = "from django.db import models\n" + ("\nfrom modules.core.api import ScopedModel\n" if scoped else "")
         models = repo / "backend/modules/billing/models.py"
         models.write_text(
-            models.read_text()
-            + "\nfrom django.db import models\n\n\nclass Charge(models.Model):\n    cents = models.IntegerField()\n"
+            models.read_text() + f"\n{imports}\n\nclass Charge({base}):\n    cents = models.IntegerField()\n"
         )
         done = run(repo, "make", "new-migration", "MODULE=billing")
         assert done.returncode == 0, done.stdout + done.stderr

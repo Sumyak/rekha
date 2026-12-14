@@ -1,15 +1,35 @@
 """The core module's public functions: the only file other modules import from `core`."""
+{% set names = ["Adapter", "mask", "notify", "now", "subscribe", "today"] %}
+{% if flags.has_db %}{% set names = names + ["AppendOnly"] %}{% endif %}
+{% if flags.has_jobs %}{% set names = names + ["job"] %}{% endif %}
+{% if answers.E3 %}
+{% set names = names + ["ScopedManager", "ScopedModel", "ScopedQuerySet", "UnscopedQuery", "organisation_in_scope", "scoped", "unscoped"] %}
+{% endif %}
 
 from modules.core.adapters import Adapter
+{% if flags.has_db %}
+from modules.core.append_only import AppendOnly
+{% endif %}
 from modules.core.clock import now, today
 from modules.core.events import notify, subscribe
 {% if flags.has_jobs %}
 from modules.core.jobs import job
 {% endif %}
 from modules.core.logging import mask
-
-{% if flags.has_jobs %}
-__all__ = ["Adapter", "job", "mask", "notify", "now", "subscribe", "today"]
-{% else %}
-__all__ = ["Adapter", "mask", "notify", "now", "subscribe", "today"]
+{% if answers.E3 %}
+from modules.core.scoping import (
+    ScopedManager,
+    ScopedModel,
+    ScopedQuerySet,
+    UnscopedQuery,
+    organisation_in_scope,
+    scoped,
+    unscoped,
+)
 {% endif %}
+
+__all__ = [
+{% for name in names | sort(case_sensitive=true) %}
+    "{{ name }}",
+{% endfor %}
+]

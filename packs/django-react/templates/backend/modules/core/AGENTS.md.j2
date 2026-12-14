@@ -1,0 +1,13 @@
+# core
+
+Shared plumbing every module may use: the clock, the base class for outside services, events{% if flags.has_jobs %}, the job helper{% endif %}, the append-only guard{% if answers.E3 %} and organisation scoping{% endif %}. It sits at the bottom of the layer map and imports no other module.
+
+- Import only from `modules.core.api`.
+- Ask for the time with `now()` and `today()`; never call `datetime.now()` elsewhere. Tests move the clock with `time_machine`.
+- An adapter needs a real class and a `fake()`; `Adapter.build()` picks the fake in tests and local runs.
+- Events are synchronous: a failing handler raises to whoever called `notify`.
+- Every log line passes through `logging.py`'s filter, which masks emails and phone numbers. Still log ids, never a person's details; `mask()` hides them where text must be shown.
+- A table whose rows never change or get deleted gets `AppendOnly("module.Model")` in its migration, after the table is made: a Postgres trigger then refuses every UPDATE, DELETE and TRUNCATE. A correction is a new row pointing to the old one.
+{% if answers.E3 %}
+- Every model outside accounts and core subclasses `ScopedModel` (with `class Meta(ScopedModel.Meta)` if it has a Meta). Its queries run inside `with scoped(organisation):`; work across organisations goes in `with unscoped("why"):`, which is logged. `ScopedModel` names `accounts.Organisation` by label only.
+{% endif %}

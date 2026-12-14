@@ -132,8 +132,14 @@ check = "tools/checks/run.py banned-api: ruff's banned-api rule for Python names
 [capabilities.immutable-path]
 
 [capabilities.immutable-record]
+template = "checks/immutable_record.toml.j2"
+planted = "planted/rule.py.j2"
+check = "a Postgres trigger, AppendOnly in the model's migration, refuses UPDATE, DELETE and TRUNCATE on the table (backend/tests/rules/test_append_only.py checks it is there); tools/checks/run.py immutable-record: no ORM call, raw SQL or migration changes or deletes its rows, and nothing switches the trigger off"
 
 [capabilities.scoped-data]
+template = "checks/scoped_data.toml.j2"
+planted = "planted/rule.py.j2"
+check = "ScopedModel's managers refuse queries outside scoped(organisation) and see one organisation's rows inside it (backend/tests/rules/test_tenant_leak.py checks every model and manager); tools/checks/run.py scoped-data: every model outside accounts and core is a ScopedModel, with no unscoped manager and no raw SQL"
 
 [capabilities.secret-scan]
 planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_scan.py"
@@ -156,7 +162,10 @@ planted = "planted/rule.py.j2"
 check = "tools/checks/run.py pii-guard: a scan of tests, fixtures, seed data and prompts for real-looking email, phone, id and card values, and of backend code for personal fields reaching a log line, an error or a prompt; modules/core/logging.py masks emails and phone numbers in every log line"
 
 [capabilities.ai-gate]
+template = "checks/ai_gate.toml.j2"
+planted = "planted/rule.py.j2"
 planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_gate.py"
+check = "tools/checks/run.py ai-gate: every job in backend/modules/ai/live.toml has an eval record at its live model, temperature and tools, with at least 3 runs per case, every case passed and no safety case failed, and a manual eval's evidence folder"
 
 [capabilities.ask-gate]
 

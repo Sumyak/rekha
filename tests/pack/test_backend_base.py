@@ -48,6 +48,18 @@ def test_core_public_api(repo):
     if (repo / "backend/modules/core/jobs.py").exists():
         expected.add("job")
         assert "from modules.core.jobs import job" in (repo / "backend/modules/core/api.py").read_text()
+    if (repo / "backend/modules/core/append_only.py").exists():
+        expected.add("AppendOnly")
+    if (repo / "backend/modules/core/scoping.py").exists():
+        expected |= {
+            "ScopedManager",
+            "ScopedModel",
+            "ScopedQuerySet",
+            "UnscopedQuery",
+            "organisation_in_scope",
+            "scoped",
+            "unscoped",
+        }
     assert set(exported) == expected
 
 

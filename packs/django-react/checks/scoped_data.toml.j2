@@ -1,0 +1,21 @@
+{#- tools/checks/scoped_data.toml: every query is scoped to one organisation (section 05). Owned: the
+    add-check skill changes it with the owner's decision, and a later render writes the same.
+    tools/checks/scoped_data.py says what each key means. -#}
+# The scoped-data rules: every query is scoped to one organisation (section 05). The guard runs with
+# the code (ScopedModel in modules.core.api); backend/tests/rules/test_tenant_leak.py tests it.
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first). Run: tools/checks/run.py scoped-data
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+{% if item.rule.source == "never" %}
+models = {{ item.params.models | tojson }}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line)) | toml_str }}
+{% else %}
+# Models that are shared by every organisation on purpose, as module.Model, each with a decision.
+exempt = []
+message = "one organisation's data can reach another"
+{% endif %}
+fix = "subclass ScopedModel (from modules.core.api), and read and write its rows inside scoped(organisation)"
+{% endfor %}
