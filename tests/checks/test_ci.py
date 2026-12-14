@@ -784,6 +784,8 @@ def test_real_answers_that_look_slight_still_count(rendered):
         "No reviewer found anything.\n\n- None\n",
         "[^1]\n\n[^1]: 212 passed.",
         "`make verify`",
+        "<https://example.test/runs/212>",  # a link written the short way is no empty tag
+        "x < 5 and y > 3",
     ):
         assert problems(rendered, body(FILLED | {"Tests": text})) == [], text
     assert problems(rendered, body(FILLED | {"Defaulted": "- None\n"})) == []

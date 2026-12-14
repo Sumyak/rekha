@@ -60,11 +60,11 @@ LIST_MARK = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 LINK_DEF = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:")  # `[name]: url` shows nothing (a footnote's text does)
 QUOTE = re.compile(r"^(?:>\s*)+")
 BOX = re.compile(r"^\[[ xX]?\]\s*")
-# What GitHub shows nothing for: entities, tags (but a picture or link, which has a src or href), and
-# zero-width characters.
+# What GitHub shows nothing for: entities, tags (but a picture or link, which has a src or href, and a
+# link written as `<https://...>`), and zero-width characters.
 UNSEEN = re.compile(
     r"&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9A-Fa-f]+);"
-    r"|<(?![^>]*\b(?:src|href)\s*=)[^>\n]*>"
+    r"|<(?![a-z][a-z0-9+.-]*:)(?![^>]*\b(?:src|href)\s*=)[^>\n]*>"
     r"|[\u00ad\u200b-\u200f\u2060\ufeff]"
 )
 SAME = 0.9  # how alike a section and the template's placeholder are when one was copied from the other
