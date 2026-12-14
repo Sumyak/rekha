@@ -102,3 +102,11 @@ Each line was found by a review of an earlier branch and changes what a later ta
 
 - R029 (2026-12-14, "yes keep both"): the frontend uses relative imports only, so the boundary check refuses import aliases.
 - R030 (2026-12-14, "yes keep both"): any edit to a check, its data or a rule test fails the registry until it is recorded with `accept_edit.py --decision`.
+
+## From the guards build (04 T7–T9)
+
+- Plan 03: `verify.yml` runs the base branch's copy of `ci.py` with `fetch-depth: 0` (the recipe is in `ci.py`'s docstring). CODEOWNERS covers the workflow and `docs/decisions/`. R-SECRETS needs a `planted_dest`.
+- Plan 05: the subagents' tools come from `role_tools`. The QA agent writes under the repo, not `/tmp`. Skills need `python3` 3.11 or newer.
+- Plan 06 (health): require Claude Code v2.1.295 or newer; skip `rekha-planted` sessions in the logs; warn about sessions not started at the repo root (F48).
+- Plan 07: use the `guard-planted` STEPS entry (`STEPS["guard-planted"]`) for hook planted cases.
+- `git checkout -- .` is blocked in any repo with a migration on main; agents name the files to discard.
