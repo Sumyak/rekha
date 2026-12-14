@@ -1292,3 +1292,110 @@ expect = "allow"
 command = "git diff --exit-code"
 branch = "task-1"
 expect = "allow"
+
+# --- 04 review 2: make and git program options, any start of them; make variables and environment ---
+
+[[case]]
+command = """make --f=/tmp/planted.mk verify"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """make --e=x verify"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """make 'X$(shell id)=1' verify"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """NAME='$(shell id)' make screens"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """NAME='x; echo hi' make screens"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """export NAME='$(shell id)'; make screens"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """uv run make --eval=x verify"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """uv run make -f /tmp/planted.mk verify"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git push --e=./rp.sh origin task-1"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git ls-remote --u=./up.sh origin"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git clone --up=./up.sh origin copy"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git -c remote.origin.uploadpack=./up.sh fetch"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git -c remote.origin.receivepack=./rp.sh push origin task-1"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git -c remote.origin.vcs=x fetch"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git -c core.alternateRefsCommand=./x fetch"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """CI=1 make verify"""
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = """uv run make verify"""
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = """make test K=not-slow"""
+branch = "task-1"
+expect = "allow"

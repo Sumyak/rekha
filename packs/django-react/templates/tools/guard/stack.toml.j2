@@ -32,6 +32,14 @@ fix = "add a new migration instead: make new-migration MODULE=<module>"
 [tests]
 # R-TESTS: where tests live. No skip, xfail, only or todo marker is added to these, and none is deleted.
 globs = ["backend/**/tests/**/*.py", "backend/**/test_*.py", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/e2e/**/*.spec.ts", "tools/**/tests/**/*.py"]
+# What decides which tests run (CI, tools/guard/ci.py): a PR that changes one of these files, or one of
+# these keys inside a file shared with other settings, names it in its Tests section. At any depth:
+# pytest and vitest read the settings file nearest to the tests they run.
+config = ["**/conftest.py", "**/pytest.ini", "**/.pytest.ini", "**/tox.ini", "**/setup.cfg", "**/vite.config.*", "**/vitest.config.*", "**/vitest.workspace.*", "**/playwright.config.*"]
+
+[tests.config_keys]
+"**/pyproject.toml" = ["tool.pytest"]
+"**/package.json" = ["scripts"]
 
 [production]
 # R-ASK at High: the production settings wait for the owner's yes.

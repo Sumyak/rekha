@@ -5,14 +5,27 @@ roles file. Standard library and pytest only (these tests also run inside every 
 
 from __future__ import annotations
 
+import os
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
-from guard.tests.helpers import HIGH_RULES, config_data, git, init_repo, log_lines, stack_data, write_config
+from guard import paths
+from guard import planted as planted_module
+from guard.tests.helpers import (
+    HIGH_RULES,
+    config_data,
+    git,
+    init_repo,
+    log_lines,
+    stack_data,
+    write_config,
+)
 
 GUARD = Path(__file__).resolve().parents[1]
 PLANTED_FILE = "backend/rekha_planted_r_done.py"
@@ -39,7 +52,12 @@ GUARD_GLOBS = ["tools/guard/**", ".claude/**", ".rekha/**"]
 
 
 def make_repo(
-    tmp_path: Path, *, rules: list[str] = ALL, level: str = "high", planted: bool = True, in_git: bool = True
+    tmp_path: Path,
+    *,
+    rules: list[str] = ALL,
+    level: str = "high",
+    planted: bool = True,
+    in_git: bool = True,
 ) -> Path:
     root = init_repo(tmp_path / "repo") if in_git else tmp_path / "repo"
     shutil.copytree(GUARD, root / "tools" / "guard", ignore=shutil.ignore_patterns("__pycache__"))
@@ -94,7 +112,16 @@ def test_outside_git_it_plants_from_the_files_on_disk(tmp_path):
     root = make_repo(tmp_path, in_git=False)
     done = planted(root)
     assert done.returncode == 0, done.stdout + done.stderr
-    for rule in ("R-SECRETS", "R-GIT", "R-TESTS", "R-GEN", "R-ASK", "R-GUARDS", "R-DEPS", "R-ROLESPLIT"):
+    for rule in (
+        "R-SECRETS",
+        "R-GIT",
+        "R-TESTS",
+        "R-GEN",
+        "R-ASK",
+        "R-GUARDS",
+        "R-DEPS",
+        "R-ROLESPLIT",
+    ):
         assert f"{rule} caught all " in done.stdout, rule
     assert "skipped R-DONE: this folder isn't a git repo" in done.stdout
     assert "skipped R-MIGR: no file it protects is on main yet" in done.stdout
@@ -158,9 +185,56 @@ def test_a_block_with_another_rules_message_is_a_miss(tmp_path):
     script = hooks / "pre-tool-use.sh"
     script.write_text("#!/bin/sh\ncat >/dev/null\necho 'R-GIT broken in x: no.' >&2\nexit 2\n")
     script.chmod(0o755)
-    done = planted(root, "--via", "fake-hooks", "--rule", "R-SECRETS", "--rule", "R-GIT")
+    done = planted(root, "--via", "fake-hooks", "--rule", "R-SECRETS", "--rule", "R-MERGE")
     assert done.returncode == 1
-    assert "R-SECRETS missed " in done.stdout and "R-GIT caught all " in done.stdout
+    assert "R-SECRETS missed " in done.stdout and "R-MERGE missed " in done.stdout
+
+
+def test_a_block_for_another_reason_is_a_miss(tmp_path):
+    """Each case names the reason it plants: R-GIT's message for something else doesn't count."""
+    root = make_repo(tmp_path)
+    hooks = root / "fake-hooks"
+    hooks.mkdir()
+    script = hooks / "pre-tool-use.sh"
+    script.write_text("#!/bin/sh\ncat >/dev/null\necho 'R-GIT broken in the Bash call: no.' >&2\nexit 2\n")
+    script.chmod(0o755)
+    done = planted(root, "--via", "fake-hooks", "--rule", "R-GIT")
+    assert done.returncode == 1 and "R-GIT missed " in done.stdout
+    assert "git push --force origin HEAD (expected block)" in done.stdout
+    assert "<a checkout on a task branch> commit (expected allow)" in done.stdout  # blocked, not allowed
+
+
+# A hook that reads the branch from the folder the call starts in, not from `git -C` or `cd`.
+BLIND = """#!/bin/sh
+input=$(cat)
+case $input in
+  *"commit --allow-empty -m planted"*)
+    if [ "$(git symbolic-ref --short HEAD)" = main ]; then
+      echo "R-GIT broken in the Bash call: committing on the protected branch main." >&2
+      exit 2
+    fi
+    exit 0 ;;
+esac
+printf '%s' "$input" | {python} -I -S "$PWD/tools/guard/hook.py" pre-tool-use
+"""
+
+
+@pytest.mark.parametrize("branch", ["main", "task-1"])
+def test_a_hook_that_doesnt_follow_the_folder_is_a_miss(tmp_path, branch):
+    """The commits in the scratch checkouts (one on main, one on a task branch) catch a hook that
+    reads the branch from where the call starts, whichever branch this repo is on."""
+    root = make_repo(tmp_path)
+    if branch != "main":
+        git(root, "switch", "-q", "-c", branch)
+    hooks = root / "fake-hooks"
+    hooks.mkdir()
+    (hooks / "pre-tool-use.sh").write_text(BLIND.format(python=sys.executable))
+    (hooks / "pre-tool-use.sh").chmod(0o755)
+    done = planted(root, "--via", "fake-hooks", "--rule", "R-GIT")
+    assert done.returncode == 1 and "R-GIT missed 2 of " in done.stdout, done.stdout
+    assert "checkout on " in done.stdout
+    real = planted(root, "--rule", "R-GIT")
+    assert real.returncode == 0 and "R-GIT caught all " in real.stdout, real.stdout
 
 
 def test_through_the_rule_list(tmp_path):
@@ -222,3 +296,171 @@ def test_the_roles_case_names_its_role(tmp_path):
     assert done.returncode == 0, done.stdout + done.stderr
     roles = (root / ".rekha/roles.toml").read_text()
     assert "rekha_planted" not in roles  # the case ran on a copy
+
+
+def test_a_rule_in_force_with_no_case_is_a_miss(tmp_path):
+    """R-SECRETS with no paths to plant: nothing proves the hook enforces it, so the run fails."""
+    root = make_repo(tmp_path)
+    write_config(
+        root,
+        config_data(rules=["R-SECRETS", "R-GIT"], deny_read={"globs": []}),
+        stack_data(),
+    )
+    done = planted(root)
+    assert done.returncode == 1
+    assert "R-SECRETS is in force here but has no planted case" in done.stdout
+    assert "R-GIT caught all " in done.stdout
+
+
+def test_only_a_skipped_rule_asked_for_says_why(tmp_path):
+    root = init_repo(tmp_path / "repo")
+    shutil.copytree(GUARD, root / "tools" / "guard", ignore=shutil.ignore_patterns("__pycache__"))
+    write_config(root, config_data(rules=["R-MIGR"]), stack_data())
+    done = planted(root, "--rule", "R-MIGR")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "skipped R-MIGR: no file it protects is on main yet" in done.stdout
+    assert "isn't in force" not in done.stderr
+
+
+@pytest.mark.parametrize(
+    "failing_file",
+    [
+        "/tmp/rekha_planted.py",
+        "~/rekha_planted.py",
+        "../rekha_planted.py",
+        "backend/../../rekha_planted.py",
+        "backend//rekha_planted.py",
+        "tools/guard/rekha_planted.py",
+        ".claude/rekha_planted.py",
+        ".env.planted",
+        "backend/config/settings/production.py",
+        "frontend/src/shared/api/planted.ts",
+        "pyproject.toml",
+    ],
+)
+def test_the_planted_file_must_be_a_harmless_path(tmp_path, failing_file):
+    """R-DONE writes the file itself: never outside the repo, over a guard file, a secret, a file a
+    rule protects or a dependency file."""
+    root = make_repo(tmp_path)
+    stack = stack_data(
+        stop={"command": STOP},
+        planted={"failing_file": failing_file, "failing_text": "x=1\n"},
+    )
+    write_config(root, _config_of(root), stack)
+    done = planted(root, "--rule", "R-DONE")
+    assert done.returncode == 2 and "failing_file" in done.stderr, done.stdout + done.stderr
+    assert not (tmp_path / "rekha_planted.py").exists()
+
+
+# The Stop command: waits while the planted file exists, so the run can be stopped mid-plant.
+SLOW_STOP = [
+    sys.executable,
+    "-c",
+    "import pathlib, time; p = pathlib.Path('backend/rekha_planted_r_done.py'); "
+    "[time.sleep(0.1) for _ in range(100) if p.exists()]",
+]
+
+
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGHUP])
+def test_a_stopped_run_leaves_nothing_behind(tmp_path, sig):
+    root = make_repo(tmp_path)
+    write_config(
+        root,
+        _config_of(root),
+        stack_data(
+            stop={"command": SLOW_STOP},
+            planted={"failing_file": PLANTED_FILE, "failing_text": "x=1\n"},
+        ),
+    )
+    git(root, "commit", "-q", "-am", "slow stop")
+    run = subprocess.Popen(
+        [sys.executable, str(root / "tools/guard/planted.py"), "--rule", "R-DONE"],
+        cwd=root,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    deadline = time.monotonic() + 30
+    while not (root / PLANTED_FILE).exists() and time.monotonic() < deadline and run.poll() is None:
+        time.sleep(0.05)
+    assert (root / PLANTED_FILE).exists(), "the file was never planted"
+    time.sleep(0.3)  # the Stop hook is running
+    run.send_signal(sig)
+    run.communicate(timeout=60)
+    assert run.returncode != 0
+    assert not (root / PLANTED_FILE).exists()
+    assert git(root, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+def _config_of(root: Path) -> dict:
+    never = [{"rule": "R-NEVER-9", "globs": ["data/prices/**"]}]
+    config = config_data(rules=[*ALL, "R-NEVER-9"], generated={"never": never})
+    config["ask"] = {**config["ask"], "paths": GUARD_GLOBS}
+    return config
+
+
+def test_a_roles_check_that_fails_for_another_reason_is_a_miss(tmp_path):
+    """roles.py refusing the planted role itself (a key it doesn't know) names the role too: that
+    isn't R-ROLESPLIT catching the three legs."""
+    root = make_repo(tmp_path)
+    (root / "tools/guard/roles.py").write_text(
+        "print('R-ROLESPLIT broken in .rekha/roles.toml: role rekha_planted has a key the file doesn\\'t know.')\n"
+        "raise SystemExit(1)\n"
+    )
+    done = planted(root, "--rule", "R-ROLESPLIT")
+    assert done.returncode == 1 and "R-ROLESPLIT missed 1 of 1" in done.stdout, done.stdout
+
+
+def test_the_planted_role_is_a_copy_of_a_real_one():
+    text = ROLES.replace('network = "sandbox-default"', 'network = "none"\nextra = ["kept"]')
+    role = planted_module.planted_role(text)
+    assert "[role.rekha_planted]" in role and '"network" = "none"' in role and '"extra" = ["kept"]' in role
+    assert '"reads_untrusted" = true' in role
+    assert '"holds" = ["dev_db", "prod_db"]' in role and '"can" = ["push_branch", "open_pr", "merge"]' in role
+    with pytest.raises(planted_module.CantPlant, match="no \\[role"):
+        planted_module.planted_role("schema_version = 1\n")
+
+
+@pytest.mark.parametrize(
+    "glob",
+    [
+        "data/[!x]*.csv",
+        "data/[xyz].csv",
+        "**/*.py",
+        "a/?.txt",
+        "[!.]*",
+        "backend/[0-9]*.py",
+        "x/[!a-z]",
+    ],
+)
+def test_a_concrete_path_matches_its_glob(glob):
+    path = planted_module.concrete(glob)
+    assert paths.matching_rel(path, (glob,), ignore_case=False) is not None, path
+
+
+def test_it_loads_its_own_guard_package(tmp_path):
+    """Run as a file, it loads the guard next to it: a `guard` package earlier on the path can't stand in."""
+    root = make_repo(tmp_path)
+    shadow = tmp_path / "shadow" / "guard"
+    shadow.mkdir(parents=True)
+    (shadow / "__init__.py").write_text("raise SystemExit('the shadow guard ran')\n")
+    done = subprocess.run(
+        [sys.executable, str(root / "tools/guard/planted.py"), "--rule", "R-MERGE"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={**os.environ, "PYTHONPATH": str(shadow.parent)},
+        check=False,
+    )
+    assert done.returncode == 0 and "R-MERGE caught all" in done.stdout, done.stdout + done.stderr
+
+
+def test_an_owners_never_the_hook_doesnt_check_isnt_a_miss(tmp_path):
+    """A banned-API or boundary never (R-NEVER-3 here) is checked by lint and tests, not the hook: only
+    a never with a generated, immutable or ask-gate item needs a planted case."""
+    root = make_repo(tmp_path)
+    write_config(root, config_data(rules=["R-SECRETS", "R-NEVER-3"]), stack_data())
+    done = planted(root)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "R-NEVER-3" not in done.stdout

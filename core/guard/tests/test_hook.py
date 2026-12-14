@@ -416,3 +416,16 @@ def test_a_log_folder_that_cant_be_written_changes_nothing(tmp_path, monkeypatch
     assert hook.main("pre-tool-use", payload(command="ls"), repo) == 0
     assert hook.main("stop", "{}", repo) == 0
     assert hook.main("post-tool-use", "{}", repo) == 0
+
+
+def test_an_ask_in_a_skills_command_blocks_and_says_why(repo, capsys):
+    """PreSkillShellCommand has no prompt (facts F46): an ask stops the command anyway, so the guard says
+    so itself instead of sending an ask the event can't show."""
+    data = json.loads(payload(command="make add-dep ECO=pypi NAME=attrs", cwd=repo))
+    assert hook.main("pre-tool-use", json.dumps(data), repo) == 0
+    out, _ = capsys.readouterr()
+    assert json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "ask"
+    data["hook_event_name"] = "PreSkillShellCommand"
+    assert hook.main("pre-tool-use", json.dumps(data), repo) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and "R-ASK" in err and "can't wait for the owner's yes" in err

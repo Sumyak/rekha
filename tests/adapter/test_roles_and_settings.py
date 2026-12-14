@@ -594,6 +594,53 @@ def test_no_project_python_runs_in_the_hook(rendered, tmp_path):
     assert blocked.returncode == 2 and "R-SECRETS broken" in blocked.stderr, blocked.stderr
 
 
+@pytest.mark.parametrize("where", ["inside", "relative", "linked", "other-case"])
+def test_a_uv_in_the_repo_never_runs_in_the_hook(rendered, tmp_path, where):
+    """An agent can write repo/.venv/bin/uv (git ignores it): PATH is cleaned before uv is looked up,
+    so neither that folder, a relative entry, nor a link from outside into the repo finds it."""
+    uv = shutil.which("uv")
+    assert uv
+    repo = tmp_path / "repo"
+    shutil.copytree(rendered("full-high"), repo, ignore=shutil.ignore_patterns("node_modules", ".venv", "__pycache__"))
+    marker = tmp_path / "ran"
+    fake = repo / ".venv/bin/uv"
+    fake.parent.mkdir(parents=True)
+    fake.write_text(f"#!/bin/sh\necho ran > {marker}\nexit 0\n")
+    fake.chmod(0o755)
+    (tmp_path / "linked").symlink_to(repo / ".venv/bin")
+    other_case = tmp_path / "REPO" / ".venv/bin"  # the same folder on a case-insensitive disk (macOS)
+    if where == "other-case" and not other_case.is_dir():
+        pytest.skip("this disk tells letter cases apart")
+    entry = {
+        "inside": str(repo / ".venv/bin"),
+        "relative": ".venv/bin",
+        "linked": str(tmp_path / "linked"),
+        "other-case": str(other_case),
+    }[where]
+    env = {"PATH": f"{entry}:{Path(uv).parent}:/usr/bin:/bin", "HOME": os.environ.get("HOME", str(tmp_path))}
+    for event, payload in (
+        ("PreToolUse", call("Read", repo, file_path=str(repo / "README.md"))),
+        ("PostToolUse", call("Edit", repo, file_path=str(repo / "README.md"))),
+        ("Stop", json.dumps({"session_id": "t7", "stop_hook_active": True})),
+    ):
+        spawn(handler(repo, event), payload, cwd=repo, env=env)
+        assert not marker.exists(), (where, event)
+    blocked = spawn(handler(repo, "PreToolUse"), call("Read", repo, file_path=str(repo / ".env")), cwd=repo, env=env)
+    assert blocked.returncode == 2 and "R-SECRETS broken" in blocked.stderr, blocked.stderr
+
+
+def test_a_uv_found_only_in_the_repo_blocks(rendered, tmp_path):
+    shim, env = shim_without_uv(rendered("full-high"), tmp_path, "pre-tool-use")
+    repo = shim.parents[2]
+    fake = repo / ".venv/bin/uv"
+    fake.parent.mkdir(parents=True)
+    fake.write_text("#!/bin/sh\nexit 0\n")
+    fake.chmod(0o755)
+    env = {**env, "PATH": str(repo / ".venv/bin")}
+    done = spawn(["/bin/sh", str(shim)], call("Read", repo, file_path="README.md"), cwd=repo, env=env)
+    assert done.returncode == 2 and "outside this repo" in done.stderr, done.stderr
+
+
 def test_a_pre_tool_use_call_through_the_shim_is_quick(rendered):
     repo = rendered("full-high")
     pre = handler(repo, "PreToolUse")
@@ -632,6 +679,13 @@ def test_stack_toml_loads_and_names_real_files(rendered):
         assert "frontend/src/app/routeTree.gen.ts" in hits(stack["generated"]["globs"])
         assert "backend/modules/accounts/role_screens.json" in hits(stack["generated"]["globs"])
         assert len(hits(stack["tests"]["globs"])) > 5
+        test_settings = set(hits(stack["tests"]["config"]))
+        assert {"backend/conftest.py", "frontend/vitest.config.ts", "frontend/playwright.config.ts"} <= test_settings
+        assert cfg.tests.config == tuple(stack["tests"]["config"])
+        pyproject = tomllib.loads((repo / "pyproject.toml").read_text())
+        assert "pytest" in pyproject["tool"] and cfg.tests.config_keys["**/pyproject.toml"] == ("tool.pytest",)
+        for glob in cfg.tests.config_keys:
+            assert hits([glob]), glob
         assert hits(stack["production"]["paths"]) == ["backend/config/settings/production.py"]
         for dep_file in ("pyproject.toml", "package.json", "frontend/package.json", "pnpm-workspace.yaml"):
             assert dep_file in stack["dep"]["files"] and (repo / dep_file).is_file(), dep_file

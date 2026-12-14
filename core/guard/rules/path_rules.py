@@ -4,7 +4,14 @@ origin/main (or main, in a repo with no remote). CI's drift and migration checks
 
 Also the guard's own log folder (.rekha/logs): it holds the Stop hook's try counter, so while R-DONE
 is in force only the guard writes there (an agent that could set the counter could stop with failing
-checks)."""
+checks).
+
+Accepted limits (the hook reads one call's text; CI's tools/guard/ci.py, which diffs the whole PR, is
+the backstop for each): `git reset --hard`, `git stash pop`, `git clean` and a `git checkout <branch>`
+switch change many files at once, which the hook doesn't list path by path; `git apply` or `git am`
+reading a patch from stdin, or from a patch file written earlier in the same call, isn't read. In
+CI, a decision file the agent wrote itself can name a guard file; CODEOWNERS on docs/decisions/ and a
+person merging are what stop that (plan 03)."""
 
 from __future__ import annotations
 

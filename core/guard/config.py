@@ -52,6 +52,10 @@ class TestsConfig:
 
     enabled: bool
     globs: tuple[str, ...]
+    # What decides which tests run (CI wants an edit named in the PR's Tests section): whole files, and
+    # dotted keys inside files shared with other settings, by glob ({"**/pyproject.toml": ("tool.pytest",)}).
+    config: tuple[str, ...] = ()
+    config_keys: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -230,7 +234,13 @@ def load_config(root: Path) -> Config:
         immutable.append(PathRule(rule, globs, fix, committed_only=True))
 
     tests_stack = s.table("tests")
-    tests = TestsConfig("R-TESTS" in rules, s.strs("globs", tests_stack, name="tests.globs"))
+    keys_table = s.table("config_keys", tests_stack)
+    tests = TestsConfig(
+        "R-TESTS" in rules,
+        s.strs("globs", tests_stack, name="tests.globs"),
+        config=s.strs("config", tests_stack, name="tests.config"),
+        config_keys={f: s.strs(f, keys_table, name=f"tests.config_keys.{f}") for f in keys_table},
+    )
 
     ask_table = c.table("ask")
     ask: list[AskItem] = []

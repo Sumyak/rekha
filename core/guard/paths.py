@@ -18,12 +18,16 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from guard import log
 from guard.gitargs import GitCall, parse_git
 from guard.model import ToolCall
 from guard.shell import Command, Unparseable, brace_expand, inline_code, program, split_commands
 
 MAX_GLOB = 1000  # files a wildcard in a command may stand for; more are not looked at
 MAX_WALK = 5000  # files looked at inside a folder that a command deletes
+# Folders a walk skips: git's own, and installed or cached files no rule protects (so a whole-repo
+# walk reaches the files that matter within MAX_WALK).
+WALK_SKIP = frozenset({".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"})
 TIMEOUT_S = 2.0
 
 # The input fields that name a file or folder, per file tool (docs/research/claude-code-facts.md).
@@ -54,7 +58,9 @@ class Target:
     `unknown`: file names that arrive at run time (xargs); `path` means nothing. write_targets()
     turns these into guesses before any rule sees them.
     `only`: for a deleted folder, only files whose name matches this pattern count (find -name).
-    `deep`: the files inside the folder are written too (find -exec sed -i)."""
+    `deep`: the files inside the folder are written too (find -exec sed -i).
+    `tracked`: only files git tracks are written (git checkout, git restore), so a walk leaves out the
+    guard's own git-ignored log folder."""
 
     raw: str
     path: Path
@@ -65,6 +71,7 @@ class Target:
     unknown: bool = False
     only: str = ""
     deep: bool = False
+    tracked: bool = False
 
 
 class GitUnavailable(Exception):
@@ -325,7 +332,7 @@ class Touched:
 
 def touched(target: Target, root: Path) -> list[Touched]:
     """The files a target stands for: itself, and for a folder that is deleted (or written all
-    through) the files in it (up to MAX_WALK; .git is skipped)."""
+    through) the files in it (up to MAX_WALK; WALK_SKIP's folders are skipped)."""
     if target.unknown:
         return []
     top, rel = where(target.path, root)
@@ -333,13 +340,15 @@ def touched(target: Target, root: Path) -> list[Touched]:
     if not (target.delete or target.deep) or not target.path.is_dir() or target.path.is_symlink():
         return out
     for folder, dirs, files in os.walk(target.path):
-        dirs[:] = [d for d in dirs if d != ".git"]
+        dirs[:] = sorted(d for d in dirs if d not in WALK_SKIP)
         sub = Path(folder).relative_to(target.path).as_posix()
         for name in files:
             if target.only and not fnmatch.fnmatchcase(name, target.only):
                 continue
             inner = name if sub == "." else f"{sub}/{name}"
             inside = inner if rel == "." else f"{rel.rstrip('/')}/{inner}"
+            if target.tracked and (inside + "/").startswith(log.LOG_DIR.as_posix() + "/"):
+                continue
             out.append(Touched(Path(folder) / name, top, inside, walked=True))
             if len(out) > MAX_WALK:
                 return out
@@ -672,6 +681,17 @@ def _positionals(args: list[str], with_value: set[str]) -> tuple[list[str], dict
     return pos, values
 
 
+def _index_only(call: GitCall) -> bool:
+    """`git restore --staged` without --worktree changes the index only, not a file on disk."""
+    staged = any(
+        a in ("--staged", "-S") or (a.startswith("-") and not a.startswith("--") and "S" in a) for a in call.args
+    )
+    worktree = any(
+        a in ("--worktree", "-W") or (a.startswith("-") and not a.startswith("--") and "W" in a) for a in call.args
+    )
+    return call.subcommand == "restore" and staged and not worktree
+
+
 def command_writes(cmd: Command, folder: Path) -> list[Target]:
     out: list[Target] = []
 
@@ -857,12 +877,14 @@ def _git_outputs(call: GitCall) -> list[Target]:
             break
         name, eq, value = arg.partition("=")
         folder = False
-        if arg.startswith("--") and len(name) >= 4 and "--output-directory".startswith(name):
+        short = arg.startswith("-") and not arg.startswith("--")
+        if arg.startswith("--") and len(name) > 2 and "--output-directory".startswith(name):
             folder = name.startswith("--output-")
             value = value if eq else (args[i + 1] if i + 1 < len(args) else "")
-        elif call.subcommand in ("format-patch", "archive") and arg.startswith("-o"):
+        elif call.subcommand in ("format-patch", "archive") and short and "o" in arg[1:]:  # also `-ko`
             folder = call.subcommand == "format-patch"
-            value = arg[2:] or (args[i + 1] if i + 1 < len(args) else "")
+            rest = arg[arg.index("o", 1) + 1 :]
+            value = rest or (args[i + 1] if i + 1 < len(args) else "")
         else:
             continue
         if value:
@@ -887,6 +909,35 @@ def _git_writes(cmd: Command, folder: Path) -> list[Target]:
         out.extend(
             patch_targets(_positionals(call.args, {"-p", "-C", "--directory", "--include", "--exclude"})[0], call.cwd)
         )
+    elif call.subcommand in ("checkout", "restore") and not _index_only(call):
+        # `git checkout <tree> -- <paths>`, `git checkout <tree> <paths>`, `git restore [--source=…] <paths>`:
+        # the paths, and every file in a folder among them, are rewritten from history. A pathspec with
+        # magic (`:/`, `:(top)…`) or read from a file may be any file in the repo. A lone
+        # `git checkout <branch>` switches branches (not seen: the accepted limits in rules/path_rules.py).
+        with_value = {"-b", "-B", "--orphan", "--conflict", "-s", "--source", "-U", "--pathspec-from-file"}
+        pos, values = _positionals(call.args, with_value)
+        if "--" in call.args:
+            after = call.args[call.args.index("--") + 1 :]
+            raws = [a for a in after if a]
+        elif call.subcommand == "restore":
+            raws = pos
+        else:
+            raws = pos[1:] + [p for p in pos[:1] if p.startswith(":") or lexical(p, call.cwd).exists()]
+        whole = repo_top(call.cwd) or call.cwd
+        for raw in raws:
+            if raw.startswith(":"):
+                out.append(Target(raw, whole, write=True, replace=True, guess=True, deep=True, tracked=True))
+            else:
+                out.extend(
+                    Target(raw, p, write=True, replace=True, deep=True, tracked=True) for p in expand(raw, call.cwd)
+                )
+        if "--pathspec-from-file" in values:
+            raw = f"--pathspec-from-file={values['--pathspec-from-file']}"
+            out.append(Target(raw, whole, write=True, replace=True, guess=True, deep=True, tracked=True))
+    elif call.subcommand == "bundle" and call.args[:1] == ["create"]:
+        pos = _positionals(call.args[1:], set())[0]
+        if pos:
+            out.extend(Target(pos[0], p, write=True, replace=True) for p in expand(pos[0], call.cwd))
     elif call.subcommand == "mv":
         pos = _positionals(call.args, set())[0]
         for raw in pos[:-1]:

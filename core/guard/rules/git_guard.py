@@ -433,6 +433,8 @@ def _guarded_key(key: str) -> str | None:
         return "changes the identity git pushes as"
     if (
         k in ("core.fsmonitor", "core.editor", "sequence.editor", "diff.external", "core.gitproxy")
+        or k in ("core.alternaterefscommand", "interactive.difffilter")
+        or (k.startswith("remote.") and k.rsplit(".", 1)[-1] in ("uploadpack", "receivepack", "vcs"))
         or k in ("gpg.program", "uploadpack.packobjectshook", "protocol.allow")
         or (k.startswith("protocol.") and k.endswith(".allow"))
         or (k.startswith("diff.") and k.endswith((".textconv", ".command")))
@@ -606,7 +608,7 @@ class _Checker:
             if arg == "--":
                 return
             name = arg.partition("=")[0]
-            if arg.startswith("--") and len(name) >= 5 and any(o.startswith(name) for o in _PROGRAM_OPTIONS):
+            if arg.startswith("--") and len(name) > 2 and any(o.startswith(name) for o in _PROGRAM_OPTIONS):
                 raise _Block(f"`git {call.subcommand} {name}` names a program for git to run", FIX_PROGRAM)
             short = arg.startswith("-") and not arg.startswith("--")
             if short and call.subcommand in ("clone", "ls-remote") and "u" in arg[1:]:
@@ -615,9 +617,14 @@ class _Checker:
     def make(self, cmd: Command) -> None:
         """make with another makefile, folder or shell, `--eval` text, or a variable whose value a recipe's
         shell could run: what runs is known only to make, so the guard can't check it (a push may hide there)."""
-        for var in cmd.env:
+        for var, value in {**self.exported, **cmd.env}.items():
             if var in _MAKE_VARS:
                 raise _Block(f"`{var}=` changes what make runs", FIX_MAKE)
+            if _SHELL_CHARS.search(value):  # make reads the environment as variables a recipe may expand
+                raise _Block(
+                    f"the value of `{var}` holds `$`, quotes or shell characters, which a recipe's shell may run",
+                    FIX_MAKE,
+                )
         if cmd.open_args:
             raise _Block("make gets more arguments at run time (xargs)", FIX_MAKE)
         for i, arg in enumerate(cmd.argv[1:], start=1):
@@ -625,7 +632,7 @@ class _Checker:
                 raise _Block("an argument to make is known only at run time", FIX_MAKE)
             if arg.startswith("--"):
                 name = arg.partition("=")[0]
-                if len(name) >= 4 and any(o.startswith(name) for o in _MAKE_LONG):
+                if len(name) > 2 and any(o.startswith(name) for o in _MAKE_LONG):  # make takes any start
                     raise _Block(f"`make {name}` runs make code the guard can't read", FIX_MAKE)
                 continue
             if arg.startswith("-") and len(arg) > 1:
@@ -641,9 +648,9 @@ class _Checker:
             base = name.rstrip(":+?!").split()[-1] if name.rstrip(":+?!").split() else ""
             if base in _MAKE_VARS or name.endswith("!"):
                 raise _Block(f"`make {name}=` changes what make runs", FIX_MAKE)
-            if _SHELL_CHARS.search(value):
+            if _SHELL_CHARS.search(arg):  # make expands the name too: `X$(shell …)=1`
                 raise _Block(
-                    f"the value of `{base}` holds `$`, quotes or shell characters, which a recipe's shell may run",
+                    f"`{base or name}=` holds `$`, quotes or shell characters, which make or a recipe's shell may run",
                     FIX_MAKE,
                 )
 

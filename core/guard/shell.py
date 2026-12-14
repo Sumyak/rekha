@@ -605,7 +605,7 @@ def _nestable(name: str) -> bool:
         or name in _WRAPPERS
         or name in AWKS
         or bool(INTERPRETERS.match(name))
-        or name in ("eval", "trap", "expect")
+        or name in ("eval", "trap", "expect", "make", "gmake")
     )
 
 

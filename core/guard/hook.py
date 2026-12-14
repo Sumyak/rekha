@@ -198,6 +198,21 @@ def _pre_tool_use(stdin_text: str, root: Path) -> tuple[Decision, str, str]:
         return Decision("block", None, _blocked(f"the guard crashed ({type(e).__name__})", FIX_REPORT)), tool, session
 
 
+SKILL_ASK = (
+    "A skill's own command can't wait for the owner's yes, so it is stopped. Fix: ask the owner, then run "
+    "the command yourself, where the yes can be given."
+)
+
+
+def _event_name(stdin_text: str) -> str:
+    try:
+        data = json.loads(stdin_text)
+    except ValueError:
+        return ""
+    name = data.get("hook_event_name") if isinstance(data, dict) else None
+    return name if isinstance(name, str) else ""
+
+
 def _ask_json(message: str) -> str:
     return json.dumps(
         {
@@ -257,6 +272,9 @@ def main(event: str, stdin_text: str, root: Path) -> int:
             print(decision.message, file=sys.stderr)
             return 2
         if decision.action == "ask":
+            if _event_name(stdin_text) == "PreSkillShellCommand":  # no prompt there: say why it stopped
+                print(f"{decision.message}\n{SKILL_ASK}", file=sys.stderr)
+                return 2
             print(_ask_json(decision.message))
         return 0
 
