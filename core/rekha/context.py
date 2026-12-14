@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import tomllib
 from typing import Any
 
+from rekha import CORE
 from rekha.derive import derive
+from rekha.expr import truth
 from rekha.interview import fill_defaults
 from rekha.pack import Pack
 from rekha.profile import Profile
@@ -21,6 +24,7 @@ CONTEXT_KEYS = (
     "strictness",
     "flags",
     "roles",
+    "role_tools",
     "modules",
     "rules",
     "checks_by_capability",
@@ -68,6 +72,31 @@ def _rule_dict(rule: RuleInstance, pack: Pack) -> dict[str, Any]:
     return out
 
 
+READ_ONLY = ("Read", "Grep", "Glob")
+READ_ONLY_ROLES = ("reviewer", "chat_bot")  # they read and report (section 07)
+
+
+def role_tools(namespace: dict[str, Any]) -> dict[str, list[str]]:
+    """The tools of each agent role this profile writes (core/role_tools.toml, section 07). The reviewer
+    and the chat bot fail closed: an entry that is missing, malformed or names anything but Read, Grep
+    and Glob gives exactly those three. Any other malformed entry is an error, never an empty list."""
+    data = tomllib.loads((CORE / "role_tools.toml").read_text(encoding="utf-8"))
+    out: dict[str, list[str]] = {}
+    for name, role in data.get("role", {}).items():
+        if "when" in role and not truth(role["when"], namespace):
+            continue
+        tools = role.get("tools")
+        ok = isinstance(tools, list) and bool(tools) and all(isinstance(t, str) and t.strip() for t in tools)
+        if name in READ_ONLY_ROLES:
+            out[name] = list(tools) if ok and set(tools) <= set(READ_ONLY) else list(READ_ONLY)
+        elif ok:
+            out[name] = list(tools)
+        else:
+            raise ValueError(f"core/role_tools.toml: role {name} needs `tools`, a non-empty list of text")
+    out.setdefault("reviewer", list(READ_ONLY))  # every profile writes the reviewers
+    return out
+
+
 def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
     rules = resolve_rules(profile, pack)
     flags = profile_flags(profile, pack)
@@ -81,6 +110,7 @@ def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
             by_capability.setdefault(check["capability"], []).append(
                 {"rule": rule, "capability": check["capability"], "params": copy.deepcopy(check["params"])}
             )
+    derived = dataclasses.asdict(derive(profile, flags=flags))
     return {
         "profile": profile.to_dict(),
         "answers": answers,
@@ -88,6 +118,9 @@ def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
         "strictness": profile.strictness,
         "flags": flags,
         "roles": list(answers.get("A2", [])),
+        "role_tools": role_tools(
+            {"answers": answers, "flags": flags, "strictness": profile.strictness, "derived": derived}
+        ),
         "modules": {
             "layers": copy.deepcopy(profile.modules["layers"]),
             "critical": profile.critical,
@@ -96,7 +129,7 @@ def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
         },
         "rules": rule_dicts,
         "checks_by_capability": dict(sorted(by_capability.items())),
-        "derived": dataclasses.asdict(derive(profile, flags=flags)),
+        "derived": derived,
         "versions": dict(profile.versions),
         "limits": dict(profile.limits),
         "created": profile.created,

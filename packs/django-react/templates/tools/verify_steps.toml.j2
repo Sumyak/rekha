@@ -131,6 +131,27 @@ levels = ["fast", "verify", "full"]
 paths = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "frontend/e2e/rules/__snapshots__/**", "backend/modules/accounts/role_screens.json"]
 
 
+# Plan 04: the guard's own tests (hook rules, wrappers) and R-ROLESPLIT on .rekha/roles.toml. They
+# need no database and no Django, so pytest-django is switched off for them. About 1,500 tests, under
+# a minute, so not in the fast run: the Stop hook runs `make verify-fast` within 60 s, and agents
+# can't change the guard's files without the owner anyway.
+[[step]]
+id = "guard-tests"
+group = "guards"
+run = ["uv", "run", "pytest", "-q", "-p", "no:django", "tools/guard/tests"]
+levels = ["verify", "full"]
+paths = ["tools/guard/**", ".rekha/roles.toml", ".claude/**", "pyproject.toml"]
+
+# Plan 04 T9: each hook rule in force proves itself. tools/guard/planted.py sends tool calls that break
+# it through the hook (and plants a failing file for the Stop hook's check), and fails when one gets
+# through. Not in the fast run: it runs that fast check itself.
+[[step]]
+id = "guard-planted"
+group = "guards"
+run = ["uv", "run", "python", "tools/guard/planted.py"]
+levels = ["verify", "full"]
+paths = ["tools/guard/**", ".rekha/roles.toml", ".claude/**", "Makefile", "tools/verify.py", "tools/verify_steps.toml"]
+
 [[step]]
 id = "unit-py"
 group = "unit"

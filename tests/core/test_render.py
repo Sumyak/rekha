@@ -207,6 +207,7 @@ def test_edited_owned_file_stops_the_render(tmp_path):
         render(profile, out, rekha_root=FIXTURES)
     assert e.value.paths == ["Makefile"]  # CLI exit 3; --overwrite-owned regenerates
     assert e.value.drift == [Drift("Makefile", "owned", "changed")]
+    assert "tools/guard/wrappers/accept_edit.py <path> --decision NNNN" in str(e.value)  # where the wrapper lives
     assert (out / "Makefile").read_text() == "x" and (out / ".rekha/manifest.json").read_bytes() == before
     result = render(profile, out, rekha_root=FIXTURES, overwrite_owned=True)
     assert (out / "Makefile").read_text().startswith("# Rendered at high")
@@ -555,6 +556,7 @@ def test_context_has_exactly_the_overview_keys():
             "strictness",
             "flags",
             "roles",
+            "role_tools",
             "modules",
             "rules",
             "checks_by_capability",
