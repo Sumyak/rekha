@@ -7,10 +7,12 @@ This check is the cheap half, read from the code before a browser is needed:
   `Textarea` or the raw ones) with no label, `id` or `aria-label`; an `<iframe>` with no `title`
 - a click handler on something a keyboard can't reach (`div`, `span`, ... with `onClick` and no `role` and `tabIndex`)
 - `tabIndex` above 0; `aria-hidden` on something that takes focus; `autoPlay`, `<marquee>`, `<blink>`
-- a focus ring removed (`outline-none`) with no `focus-visible:` ring or outline in its place
+- a focus ring removed (`outline-none`, or `outline: none` in CSS) with no `focus-visible:` ring or outline in
+  its place
 - an animation not wrapped in `motion-safe:` (reduced motion)
 - a touch target under 44px: `min-h-N` or `min-w-N` under 11 on a `Button`; any `h-`, `w-`, `size-` or `min-`
-  under 11 on a raw button, link or control; `shared/ui/Button.tsx` keeps `min-h-11` and `min-w-11`
+  under 11 on a raw button, link or control (`h-[24px]`, `min-h-px` and `min-h-auto` count too);
+  `shared/ui/Button.tsx` keeps `min-h-11` and `min-w-11`
 - index.html: `lang`, a `<title>`, and a viewport that doesn't stop zooming
 - the browser specs exist, and the spec's axe tags are the ones the level asks for (`tags` in the data)
 
@@ -57,7 +59,8 @@ NOT_FOCUSABLE = {
 FOCUSABLE = NAMED | CONTROLS
 BUTTON_TYPES = ("hidden", "submit", "button", "reset", "image")
 MIN_TARGET = 11  # in Tailwind's spacing steps: 11 x 4px = 44px
-SIZE = re.compile(r"^(?:min-)?(h|w)-(\d+(?:\.\d+)?)$|^size-(\d+(?:\.\d+)?)$")
+# h-8, min-w-11, size-6, and the written ones: h-[24px], min-h-[2rem], min-h-px. In Tailwind's 4px steps.
+SIZE = re.compile(r"^(min-)?(?:h|w|size)-(\d+(?:\.\d+)?|px|auto|fit|min|max|\[\s*\d*\.?\d+(?:px|rem|em)\s*\])$")
 OUTLINE_OFF = re.compile(r"^(?:outline-none|outline-hidden|outline-0)$")
 FOCUS_RING = re.compile(r"^(?:focus|focus-visible|focus-within):(?:ring|outline)-(?!none$|hidden$|0$)")
 ANIMATION = re.compile(r"^animate-(?!none$)")
@@ -79,16 +82,33 @@ def targets(instance: dict[str, Any]) -> list[str]:
     return [instance["spec"], instance["keyboard"], instance["button"], instance["html"]]
 
 
+def steps(value: str, minimum: bool) -> float | None:
+    """A size class's value in 4px steps; None when it doesn't fix a size (`h-auto`, `w-fit`). A minimum of
+    auto, fit, min or max is no floor at all, so it counts as 0."""
+    if re.fullmatch(r"\d+(?:\.\d+)?", value):
+        return float(value)
+    if value == "px":
+        return 0.25
+    if value in ("auto", "fit", "min", "max"):
+        return 0.0 if minimum else None
+    m = re.fullmatch(r"\[\s*(\d*\.?\d+)(px|rem|em)\s*\]", value)
+    if m:
+        return float(m.group(1)) / 4 if m.group(2) == "px" else float(m.group(1)) * 4
+    return None
+
+
 def sized(classes: list[str]) -> list[tuple[str, float, str]]:
-    """(kind, steps, class) for each fixed height, width or size among the classes, variants dropped when
-    they are only states; a size under a breakpoint still counts (a phone matters most)."""
+    """(kind, steps, class) for each height, width or size among the classes, variants dropped when they are
+    only states; a size under a breakpoint still counts (a phone matters most)."""
     out = []
     for c in classes:
         _, utility = uilib.split_variants(c)
         m = SIZE.match(utility.lstrip("!"))
         if m:
-            kind = "min" if utility.lstrip("!").startswith("min-") else "fixed"
-            out.append((kind, float(m.group(2) or m.group(3)), c))
+            kind = "min" if m.group(1) else "fixed"
+            value = steps(m.group(2), kind == "min")
+            if value is not None:
+                out.append((kind, value, c))
     return out
 
 
@@ -100,13 +120,19 @@ def element_problems(el: dict[str, Any]) -> list[str]:
         out.append(f'`<{name}>` has no `alt` (use alt="" for a picture that only decorates)')
     if (name in NAMED or role in ("button", "link")) and el["named"] == "none":
         out.append(f"`<{name}>` has no text or label, so a screen reader says nothing for it")
-    unlabelled = not (set(attrs) & {"aria-label", "aria-labelledby", "id", "title"}) and not el["spread"]
+    naming = {"aria-label", "aria-labelledby", "id", "title"}
+    given = {n for n in naming & set(attrs) if not (attrs[n]["kind"] == "str" and not attrs[n]["value"].strip())}
+    unlabelled = not given and not el["spread"]
     if name in CONTROLS and unlabelled and attrs.get("type", {}).get("value") not in BUTTON_TYPES:
         out.append(f"`<{name}>` has no label: wrap it in a Field, or give it an id and a label, or aria-label")
     if name == "iframe" and "title" not in attrs:
         out.append("`<iframe>` has no `title`")
     if name in NOT_FOCUSABLE and "onClick" in attrs and "role" not in attrs and "tabIndex" not in attrs:
         out.append(f"`<{name} onClick>` can't be reached or used with a keyboard: use a Button")
+    if name == "a" and "onClick" in attrs and "href" not in attrs and "tabIndex" not in attrs and not el["spread"]:
+        out.append(
+            "`<a onClick>` with no href can't be reached or used with a keyboard: use a Button, or give it an href"
+        )
     if role in ("button", "link") and name in NOT_FOCUSABLE and "tabIndex" not in attrs:
         out.append(f'`<{name} role="{role}">` can\'t take focus: use a Button or a link')
     tab = attrs.get("tabIndex")
@@ -160,6 +186,24 @@ def string_problems(value: str) -> list[str]:
     return out
 
 
+OUTLINE_OFF_CSS = re.compile(
+    r"(?:^|[;{\s])outline(?:-style|-width)?\s*:\s*(?:none|0(?:px)?)\s*(?:!important\s*)?(?:;|$)"
+)
+
+
+def css_focus_problems(text: str) -> list[int]:
+    """The lines where a CSS rule takes the focus outline away with nothing in its place: no box-shadow in the
+    same rule, and not a rule for mouse focus only (`:focus:not(:focus-visible)`)."""
+    code = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
+    out = []
+    for block in re.finditer(r"([^{}]*)\{([^{}]*)\}", code):
+        selector, body = block.group(1), block.group(2)
+        off = OUTLINE_OFF_CSS.search(body)
+        if off and ":not(:focus-visible)" not in selector.replace(" ", "") and not re.search(r"box-shadow\s*:", body):
+            out.append(code.count("\n", 0, block.start(2) + off.start()) + 1)
+    return out
+
+
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
     for instance in instances:
         validate(instance)
@@ -186,6 +230,16 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                 if not (set(s["value"].split()) <= on_elements):  # strings that aren't only an element's classes
                     for problem in string_problems(s["value"]):
                         add(rel, s["line"], problem, "keep a visible focus ring, and put animation under motion-safe:")
+        for rel in universe:
+            if rel.startswith("frontend/src/") and rel.endswith(".css") and (root / rel).is_file():
+                for line in css_focus_problems((root / rel).read_text(encoding="utf-8", errors="replace")):
+                    add(
+                        rel,
+                        line,
+                        "a focus outline is removed in CSS with nothing in its place",
+                        "keep the outline (src/styles/app.css draws one for :focus-visible), or remove it only for "
+                        "`:focus:not(:focus-visible)`",
+                    )
         if whole or instance["button"] in universe:
             text = (
                 (root / instance["button"]).read_text(encoding="utf-8", errors="replace")
@@ -244,12 +298,13 @@ EXAMPLES = {
     "click.tsx": "export const Planted = () => <div onClick={() => undefined}>planted</div>;\n",
     "target.tsx": BUTTON + 'export const Planted = () => <Button className="min-h-8">Planted</Button>;\n',
     "focus.tsx": 'export const Planted = () => <a href="/planted" className="outline-none">Planted</a>;\n',
+    "focus.css": ".planted:focus {\n  outline: none;\n}\n",
 }
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
     """One file for each kind of finding: an image with no alt, a button with no name, a click handler on a
-    div, a target under 44px, and a removed focus ring."""
+    div, a target under 44px, and a removed focus ring (in a class and in CSS)."""
     validate(instance)
     tag = f"planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     return {f"frontend/src/features/{tag}/{name}": text for name, text in EXAMPLES.items()}

@@ -6,7 +6,12 @@ An [[instance]] in tools/checks/nav_map.toml has an `aspect`:
                       file, and every route file a screen or tab; ids and paths are unique; every role has
                       one home screen it has; one screen per entity, and an entity for every canonical
                       screen; every screen is in some role's menu; the menu and the tabs are built from the
-                      map (screensFor, `.tabs`); the manifest test nav.test.ts is still there.
+                      map (screensFor, `.tabs`); the manifest test nav.test.ts is still there. And nothing else
+                      writes a screen's path or label: a string that is a screen's path (or starts with it)
+                      outside nav.ts and links.ts, and a screen's label written as a link's text or name, a
+                      page heading (h1) or a `label:`/`title:` of a hand-made item, are refused, since that is
+                      how a renamed screen leaves stale links and labels behind. A lazy half alone
+                      (`x.lazy.tsx` with no `x.tsx`) is a route too: the router makes one from it.
     aspect = "roles"  R-ROLES: each screen names its roles (known ones, each once); the server's copy
                       (role_screens.json) is the map's, and the backend's Role enum is the frontend's; each
                       role's committed menu snapshot is what the map gives it; each route's `beforeLoad`
@@ -76,12 +81,9 @@ def snapshot_text(screens: list[Any]) -> str:
 
 
 def routes_of(root: Path, universe: list[str]) -> list[uilib.Route]:
-    """The route files; a `x.lazy.tsx` holds only the lazy half of the route `x.tsx` makes, so it isn't one."""
-    return [
-        uilib.read_route(root, f)
-        for f in uilib.route_files(universe)
-        if (root / f).is_file() and ".lazy." not in Path(f).name
-    ]
+    """The routes, one per path: a `x.lazy.tsx` beside `x.tsx` is only the lazy half of that route, but alone it
+    is the route (the router makes one from it, with nothing in `beforeLoad`)."""
+    return uilib.routes(root, universe)
 
 
 def pathless(path: str) -> bool:
@@ -259,6 +261,133 @@ def check_nav(instance: dict[str, Any], root: Path, universe: list[str], scoped:
             "the manifest test of the screen map is missing",
             "restore it from git; it compares the map with the router",
         )
+    found += written_elsewhere(instance, root, universe, scoped, mapped)
+    return found
+
+
+# --- nothing else writes a screen's path or label -------------------------------------------------------------
+
+LINKISH = ("Link", "NavLink", "a")
+NAMING_ATTRS = ("aria-label", "title")
+NAMING_PROPS = ("label", "title")
+LINK_HELPER = re.compile(r"export\s+function\s+(\w+)\s*\([^)]*\)[^{]*\{\s*return\s*\{\s*to:\s*[\"']([^\"']+)[\"']")
+
+
+def fold(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def link_helpers(root: Path) -> dict[str, str]:
+    """path -> the links.ts helper that returns it (`/orders` -> `ordersLink`)."""
+    path = root / uilib.LINKS
+    text = strip_comments(path.read_text(encoding="utf-8", errors="replace")) if path.is_file() else ""
+    return {uilib.normal(m.group(2)): m.group(1) for m in LINK_HELPER.finditer(text)}
+
+
+def written_elsewhere(
+    instance: dict[str, Any],
+    root: Path,
+    universe: list[str],
+    scoped: list[str] | None,
+    mapped: uilib.ScreenMap,
+) -> list[Violation]:
+    """A screen's path or label written outside nav.ts (and, for paths, links.ts): the pilot's stale links and
+    labels came from exactly this. Paths are found in the strings; labels where they name a place: a link's text
+    or name, a page heading, or a hand-made menu item's `label:`/`title:`."""
+    found: list[Violation] = []
+    seen: set[tuple[str, int, str]] = set()
+
+    def add(path: str, line: int, what: str, fix: str) -> None:
+        if (path, line, what) not in seen:
+            seen.add((path, line, what))
+            found.append(Violation(instance["rule"], path, line, f"{instance['message']}: {what}", fix))
+
+    paths: dict[str, str] = {}
+    labels: dict[str, list[str]] = {}
+    for s in mapped.screens:
+        paths.setdefault(uilib.normal(s.to), s.id)
+        labels.setdefault(fold(s.label), []).append(s.id)
+        for tab in s.tabs:
+            to, label = str(tab.get("to", "")), str(tab.get("label", ""))
+            who = f"{s.id}, tab {tab.get('id', '?')}"
+            if to.startswith("/"):
+                paths.setdefault(uilib.normal(to), who)
+            if label.strip():
+                labels.setdefault(fold(label), []).append(who)
+    paths = {p: who for p, who in paths.items() if p != "/"}
+    helpers = link_helpers(root)
+    # A route file names its own path in createFileRoute (or createLazyFileRoute, in a lazy half).
+    own = {
+        r.file: uilib.normal(r.path)
+        for r in (uilib.read_route(root, f) for f in uilib.route_files(universe) if (root / f).is_file())
+        if r.path
+    }
+    # Which files to read closely (with Node): a label in a naming attribute or property, as JSX text, or as a
+    # string in braces. Anything else (`kind: "home"`) can't be one of the places a label is refused.
+    words = "|".join(re.escape(" ".join(label.split())).replace(r"\ ", r"\s+") for label in labels)
+    maybe_label = (
+        re.compile(
+            rf"(?:\b(?:label|title|aria-label)\s*[:=]\s*\{{?\s*|\{{\s*)([\"'`])\s*(?:{words})\s*\1|>\s*(?:{words})\s*[<{{]",
+            re.IGNORECASE,
+        )
+        if words
+        else None
+    )
+
+    candidates = [
+        f
+        for f in uilib.ui_files(universe)
+        if f not in (uilib.NAV, uilib.LINKS) and (scoped is None or f in scoped) and (root / f).is_file()
+    ]
+    need_facts: list[str] = []
+    for rel in candidates:
+        code = strip_comments((root / rel).read_text(encoding="utf-8", errors="replace"))
+        if any(p in code for p in paths):
+            for value, line in uilib.string_literals(code):
+                text = value.strip()
+                for p, who in paths.items():
+                    if (text == p or text.startswith((p + "/", p + "?", p + "#"))) and uilib.normal(text) != own.get(
+                        rel
+                    ):
+                        helper = helpers.get(p)
+                        add(
+                            rel,
+                            line,
+                            f"the path `{text}` of the screen `{who}` is written here; a screen's path is written "
+                            "only in nav.ts and src/shared/links.ts",
+                            f"use {helper}() from src/shared/links.ts"
+                            if helper
+                            else "add a helper for it to src/shared/links.ts and use that (or read `to` from nav.ts)",
+                        )
+                        break
+        if maybe_label is not None and maybe_label.search(code):
+            need_facts.append(rel)
+
+    for rel, fact in uilib.facts(root, need_facts).items():
+        hits: list[tuple[int, str, str]] = []
+        for el in fact["jsx"]:
+            attrs = el["attrs"]
+            linkish = el["name"] in LINKISH or "to" in attrs or "href" in attrs
+            if (linkish or el["name"] == "h1") and fold(el.get("text", "")) in labels:
+                hits.append((el["line"], el["text"], "a link's text" if linkish else "the page heading"))
+            if linkish:
+                for name in NAMING_ATTRS:
+                    a = attrs.get(name)
+                    if a and a["kind"] == "str" and fold(a["value"]) in labels:
+                        hits.append((el["line"], a["value"], f"a link's {name}"))
+        for prop in fact.get("props", []):
+            if prop["key"] in NAMING_PROPS and fold(prop["value"]) in labels:
+                hits.append((prop["line"], prop["value"], f"a hand-made item's `{prop['key']}`"))
+        for line, text, where in hits:
+            ids = labels[fold(text)]
+            add(
+                rel,
+                line,
+                f"the label `{' '.join(text.split())}` of `{', '.join(ids)}` is written here as {where}, so renaming "
+                "the screen in nav.ts leaves it stale",
+                f'read it from the map: screenById("{ids[0].split(",")[0]}")?.label (the menu, tabs and breadcrumbs '
+                "already do), or word it so it isn't the screen's name",
+            )
     return found
 
 
@@ -314,6 +443,11 @@ def backend_roles(root: Path) -> list[str] | None:
 def guard_problem(route: uilib.Route, text: str, screen_ids: dict[str, str], owner: str | None) -> str | None:
     """Why a route's guard isn't one, or None."""
     code = strip_comments(text)
+    if route.lazy:
+        return (
+            "it is a lazy half with no route file beside it, and a lazy half can't hold a `beforeLoad`, "
+            "so any signed-in role can open it"
+        )
     if not route.guards:
         return "no `requireScreen(...)` in its `beforeLoad`, so any signed-in role can open it"
     if not re.search(r"(?:=>|\breturn|\bawait)\s*requireScreen\(", code):
@@ -420,13 +554,21 @@ def check_frontend_roles(
             r, (root / r.file).read_text(encoding="utf-8", errors="replace"), ids, owners.get(uilib.normal(r.path))
         )
         if problem:
+            guard = 'beforeLoad: ({ context }) => requireScreen(context.queryClient, "<the screen\'s id>")'
             add(
                 r.file,
                 r.line,
                 f"the route `{r.path}`: {problem}",
-                'write beforeLoad: ({ context }) => requireScreen(context.queryClient, "<the screen\'s id>")',
+                f'add {lazy_partner(r.file)} beside it with createFileRoute("{r.path}") and {guard}'
+                if r.lazy
+                else f"write {guard}",
             )
     return found
+
+
+def lazy_partner(rel: str) -> str:
+    """`routes/reports.lazy.tsx` -> `reports.tsx`: the route file a lazy half belongs beside."""
+    return Path(rel).name.replace(".lazy.", ".")
 
 
 # --- the API: closed by default ---------------------------------------------------------------------------------
@@ -649,12 +791,18 @@ UNKNOWN_SCREEN = (
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
-    """R-NAV: a route no screen has. R-ROLES: a route with no guard, and API routes anyone, or a
-    foreign check, or a screen that doesn't exist, lets in."""
+    """R-NAV: a route no screen has, and a screen's label and path written outside the map. R-ROLES: a route
+    with no guard, and API routes anyone, or a foreign check, or a screen that doesn't exist, lets in."""
     validate(instance)
     tag = f"planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     route = f"{uilib.ROUTES}/{tag}.tsx"
     files = {route: ROUTE.replace("@PATH@", tag.replace("_", "-"))}
+    if instance["aspect"] == "nav":
+        first = uilib.read_map(root).screens[0]
+        files[f"frontend/src/features/{tag}/written.tsx"] = (
+            f"export const Planted = () => <h1>{{{json.dumps(first.label)}}}</h1>;\n"
+            f"export const where = {json.dumps(first.to)};\n"
+        )
     if instance["aspect"] == "roles":
         files |= {
             f"backend/modules/core/_{tag}_open.py": OPEN_ROUTE,

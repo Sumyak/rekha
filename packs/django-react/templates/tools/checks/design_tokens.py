@@ -11,8 +11,10 @@ What it refuses, wherever the frontend's own code is (tests and the generated cl
 - a raw colour in code (`#1a2b3c`, `rgb(...)`, `fill="red"`);
 - a raw `<button>`, `<input>`, `<select>`, `<textarea>` or `<table>` outside `src/shared/ui`, however it is
   made (`createElement("button")`);
-- in CSS (`*.css` besides theme.css): a raw colour, a font family that isn't a `--font-*` token, a raw length
-  (except in the `sizes` files), `@theme` or `@config` outside theme.css; a `tailwind.config.*` file;
+- in CSS (`*.css` besides theme.css): a raw colour (in a property or a variable of the page's own, also inside
+  a one-line `@media`/`@layer`), a font family that isn't a `--font-*` token, a raw length (except in the
+  `sizes` files), a class `@apply` names that the rules above refuse, `@theme` or `@config` outside theme.css;
+  a `tailwind.config.*` file;
 - theme.css losing the lines (`--color-*: initial;` and its kin) that switch Tailwind's defaults off.
 
 The [[instance]] in tools/checks/design_tokens.toml: `theme`, `shared_ui` (globs where raw elements may be),
@@ -42,7 +44,8 @@ COLOUR_UTILITIES = (
 )
 RADIUS_SIDES = r"(?:-(?:t|b|l|r|s|e|tl|tr|bl|br|ss|se|es|ee))?"
 ARBITRARY = re.compile(r"^!?-?([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-\[(.+)\](?:/[\w.%\[\]-]+)?!?$")
-ARBITRARY_VAR = re.compile(r"^!?-?[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\((--[\w-]+)\)(?:/[\w.%\[\]-]+)?!?$")
+# `bg-(--x)`, with or without a type hint: `bg-(color:--x)`.
+ARBITRARY_VAR = re.compile(r"^!?-?[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\((?:[a-z-]+:)?(--[\w-]+)\)(?:/[\w.%\[\]-]+)?!?$")
 ARBITRARY_PROPERTY = re.compile(r"^!?\[[a-z-]+:.+\]!?$")
 RAW_VARIANT = re.compile(r"^(?:@?min|@?max)-\[.*\]$")
 VAR_OF_TOKEN = re.compile(r"^var\((--[\w-]+)(?:\s*,[^)]*)?\)$")
@@ -195,33 +198,35 @@ def strip_css_comments(text: str) -> str:
     return re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
 
 
-def css_problems(text: str, sizes: bool) -> list[tuple[int, str]]:
+AT_RULES = ("@media", "@container", "@supports", "@import", "@layer", "@custom-media", "@starting-style")
+
+
+def css_problems(text: str, sizes: bool, tokens: dict[str, set[str]]) -> list[tuple[int, str]]:
     out: list[tuple[int, str]] = []
     code = re.sub(r"url\([^)]*\)", "url()", strip_css_comments(text))
     for n, line in enumerate(code.splitlines(), 1):
         stripped = line.strip()
-        if stripped.startswith(("@media", "@container", "@supports", "@import", "@layer", "@custom-media")):
-            continue
         if stripped.startswith("@theme") or re.match(r"@config\b", stripped):
             out.append((n, "defines tokens or a config outside theme.css"))
+        if stripped.startswith(AT_RULES):
+            # The at-rule's own condition (`(min-width: 40rem)`) is not a style; what follows its `{` is.
+            line = line.split("{", 1)[1] if "{" in line else ""
         if HEX.search(line) or COLOUR_FUNCTION.search(line):
             out.append((n, "a raw colour"))
-        m = re.search(rf"(?:^|[{{;\s])(?:{COLOUR_PROPERTIES})\s*:\s*([^;}}]+)", line)
-        if m and any(w in NAMED_COLOURS for w in re.findall(r"[a-z]+", m.group(1).lower()) if "var(" not in m.group(1)):
-            out.append((n, "a named colour"))
+        # A colour property, or a variable of the page's own (`--brand: tomato`), set to a named colour.
+        for m in re.finditer(rf"(?:^|[{{;\s])(?:{COLOUR_PROPERTIES}|--[\w-]+)\s*:\s*([^;}}]+)", line):
+            value = re.sub(r"var\([^)]*\)", "", m.group(1)).lower()
+            if any(w in NAMED_COLOURS for w in re.findall(r"[a-z]+", value)):
+                out.append((n, "a named colour"))
+                break
         fam = re.search(r"font-family\s*:\s*([^;}]+)", line)
         if fam and not re.match(r"\s*(var\(--font-[\w-]+\)|inherit|initial|unset|revert)\s*$", fam.group(1)):
             out.append((n, "a font family that isn't a --font token"))
         if sizes and LENGTH.search(re.sub(r"var\([^)]*\)", "", line)) and ":" in line:
             out.append((n, "a raw length"))
-        for apply in re.findall(r"@apply\s+([^;]+)", line):
+        for apply in re.findall(r"@apply\s+([^;}]+)", line):
             for word in apply.split():
-                out += [
-                    (n, p)
-                    for p in class_problems(
-                        word, {"color": set(), "font": set(), "text": set(), "radius": set(), "other": set()}
-                    )
-                ]
+                out += [(n, p) for p in class_problems(word, tokens)]
     return out
 
 
@@ -361,7 +366,7 @@ def one(instance: dict[str, Any], universe: list[str], root: Path, whole: bool) 
     for rel in universe:
         if rel.startswith("frontend/") and rel.endswith(".css") and rel != theme and (root / rel).is_file():
             text = (root / rel).read_text(encoding="utf-8", errors="replace")
-            for line, what in css_problems(text, not checklib.matches(rel, sizes_files)):
+            for line, what in css_problems(text, not checklib.matches(rel, sizes_files), tokens):
                 add(
                     rel,
                     line,

@@ -5,6 +5,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import type { Page } from "@playwright/test";
+
 import { homeScreenFor, screens, screensFor } from "../../src/app/nav";
 import { roles } from "../../src/shared/roles";
 import { expect, test, useSeedRestore } from "../fixtures";
@@ -18,6 +20,12 @@ const snapshot = (role: string) =>
   );
 
 const ending = (path: string) => new RegExp(`${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+
+/** A screen is judged once it has its answer: nothing on it is still loading (a failed request has retried
+ * and shows its error by then). Checking sooner would pass a screen whose data is about to fail. */
+async function settled(page: Page) {
+  await expect(page.locator('main [data-state="loading"]')).toHaveCount(0, { timeout: 15_000 });
+}
 
 for (const role of roles) {
   test(`${role}: the menu is the committed one, and every item and tab opens`, async ({
@@ -36,6 +44,7 @@ for (const role of roles) {
       await menu.locator(`a[href="${screen.to}"]`).click();
       await expect(page).toHaveURL(ending(screen.to));
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await settled(page);
       await expect(page.getByText("That page doesn't exist")).toHaveCount(0);
       await expect(page.locator('main [role="alert"]')).toHaveCount(0);
       for (const tab of screen.tabs ?? []) {
@@ -44,6 +53,7 @@ for (const role of roles) {
           .locator(`a[href="${tab.to}"]`)
           .click();
         await expect(page).toHaveURL(ending(tab.to));
+        await settled(page);
         await expect(page.getByText("That page doesn't exist")).toHaveCount(0);
         await expect(page.locator('main [role="alert"]')).toHaveCount(0);
       }

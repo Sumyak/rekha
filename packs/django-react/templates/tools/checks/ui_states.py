@@ -1,7 +1,8 @@
 """The screen-states check (section 05: R-STATES): a screen that shows data handles loading, empty and error.
 
-For each route (`frontend/src/app/routes`), the check follows its imports (the route file, its feature folder,
-the shared components, not the shell's guard, the map or the router) and asks two things:
+For each route (`frontend/src/app/routes`), the check follows its imports (the route file and its lazy half
+`x.lazy.tsx` if it has one, its feature folder, the shared components, not the shell's guard, the map or the
+router) and asks two things:
 
 - Does the screen show data? Yes when what the route reaches calls `useQuery`, `useSuspenseQuery`,
   `useInfiniteQuery`, `useQueries`, `useLoaderData`, `fetch`, has a `loader:`, or imports the generated API
@@ -137,7 +138,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     owners |= {uilib.normal(str(t.get("to", ""))): s for s in mapped.screens for t in s.tabs}
     found: list[Violation] = []
     by_file = uilib.facts(root, ui)
-    routes = [uilib.read_route(root, f) for f in uilib.route_files(universe_list) if (root / f).is_file()]
+    routes = uilib.routes(root, universe_list)
     for instance in instances:
         shared = checklib.strings(instance.get("shared_ui"), "shared_ui")
         stop = tuple(checklib.strings(instance.get("stop"), "stop"))
@@ -146,15 +147,20 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         def add(path: str, line: int | None, what: str, fix: str, instance: dict[str, Any] = instance) -> None:
             found.append(Violation(instance["rule"], path, line, f"{instance['message']}: {what}", fix))
 
+        # A fast run names the changed files: a screen is checked again when anything it reaches changed (its
+        # View, a hook, a shared component), and every screen when the map did.
+        changed = None if files is None or uilib.NAV in files else set(files)
         for route in routes:
-            if files is not None and route.file not in files:
-                continue
+            # The route file and its lazy half (`x.lazy.tsx`, which the router joins to it) are one screen.
+            parts = [f for f in route.parts if f in by_file]
             if route.path is None or uilib.normal(route.path) in ("/", "/sign-in") or nav_map.pathless(route.path):
                 continue
-            if route.file not in by_file:
+            if not parts:
+                continue
+            reach = list(dict.fromkeys(f for part in parts for f in uilib.closure(part, ui_set, by_file, stop)))
+            if changed is not None and not changed & set(reach):
                 continue
             screen = owners.get(uilib.normal(route.path))
-            reach = uilib.closure(route.file, ui_set, by_file, stop)
             texts = {f: (root / f).read_text(encoding="utf-8", errors="replace") for f in reach}
             signals = sorted({s for f in reach for s in data_signals(by_file[f], f, texts[f])})
             handled = {state: any(renders(f, by_file, names[state], shared, ui_set) for f in reach) for state in STATES}

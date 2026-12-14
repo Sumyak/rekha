@@ -9,8 +9,10 @@
 //            spread  true when `{...props}` may add attributes
 //            named   how a person finds out what it is: "text" | "label" | "none"
 //            classes the class names written in its className, however built
+//            text    the text written inside it (its own and its children's), spaces folded
 //   calls    [{name, object, line, arg0}]    every call by name (`a.b(x)` -> name b, object a); arg0 if text
 //   members  {name: first line}             names read as `.name` or taken out by destructuring (`.isError`, `{ error }`)
+//   props    [{key, value, line}]           every object property whose value is plain text (`label: "Orders"`)
 // It uses the frontend's own TypeScript parser, so what the checks see is what the build compiles.
 // Rekha writes it; nothing here judges anything: the rules are in the Python checks.
 import { readFileSync } from "node:fs";
@@ -111,6 +113,18 @@ function childName(list) {
   return found;
 }
 
+/** The text written inside a JSX element: its text, and plain strings in braces, with nested elements'. */
+function writtenText(list, out = []) {
+  for (const child of list) {
+    if (child.type === "JSXText") out.push(child.value);
+    else if (child.type === "JSXExpressionContainer") {
+      const text = plain(child.expression);
+      if (text !== null) out.push(text);
+    } else if (child.type === "JSXElement" || child.type === "JSXFragment") writtenText(child.children, out);
+  }
+  return out;
+}
+
 function facts(text, file) {
   const ast = parser.parseForESLint(text, {
     sourceType: "module",
@@ -119,7 +133,7 @@ function facts(text, file) {
     range: true,
     loc: true,
   }).ast;
-  const out = { imports: [], strings: [], jsx: [], calls: [], members: {} };
+  const out = { imports: [], strings: [], jsx: [], calls: [], members: {}, props: [] };
   const members = Object.create(null);
   const seen = (name, line) => {
     if (!(name in members)) members[name] = line;
@@ -165,6 +179,12 @@ function facts(text, file) {
         if (!node.computed && node.property.type === "Identifier") seen(node.property.name, line);
         else if (node.computed && plain(node.property) !== null) seen(plain(node.property), line);
         break;
+      case "Property": {
+        const key = node.computed ? null : node.key.type === "Identifier" ? node.key.name : plain(node.key);
+        const value = plain(node.value);
+        if (key !== null && value !== null) out.props.push({ key, value, line });
+        break;
+      }
       case "ObjectPattern":
         for (const property of node.properties) {
           if (property.type === "Property" && property.key.type === "Identifier") seen(property.key.name, line);
@@ -199,6 +219,7 @@ function facts(text, file) {
           spread,
           named: namedBy(node),
           classes: classes.flatMap((c) => c.split(/\s+/)).filter(Boolean),
+          text: writtenText(node.children).join(" ").replace(/\s+/g, " ").trim(),
           depth,
         });
         break;

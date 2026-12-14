@@ -255,7 +255,8 @@ def read_map(root: Path) -> ScreenMap:
 
 # --- routes ---------------------------------------------------------------------------------------------------
 
-CREATE_ROUTE = re.compile(r"\bcreateFileRoute\(\s*([\"'`])([^\"'`]*)\1\s*\)")
+# `createLazyFileRoute` too: a `x.lazy.tsx` with no `x.tsx` beside it still makes a route (the router adds the rest).
+CREATE_ROUTE = re.compile(r"\bcreate(Lazy)?FileRoute\(\s*([\"'`])([^\"'`]*)\2\s*\)")
 REQUIRE_SCREEN = re.compile(r"\brequireScreen\(\s*[\w.]+\s*,\s*([A-Za-z_$][\w$]*|\"[^\"]*\"|'[^']*')\s*\)")
 CONSTANT = r"\b(?:const|let|var)\s+{name}\s*(?::[^=]+)?=\s*([\"'])([^\"']*)\1"
 
@@ -266,6 +267,8 @@ class Route:
     path: str | None  # what createFileRoute names; None when the file doesn't make a route
     guards: list[str]  # the screen ids requireScreen is called with ("?" when it can't be told)
     line: int
+    lazy: bool = False  # made with createLazyFileRoute: only the component half of a route
+    parts: list[str] = field(default_factory=list)  # this file and the lazy half the router joins to it
 
 
 def route_files(universe: list[str]) -> list[str]:
@@ -291,7 +294,27 @@ def read_route(root: Path, rel: str) -> Route:
             const = re.search(CONSTANT.format(name=re.escape(arg)), text)
             guards.append(const.group(2) if const else "?")
     line = text.count("\n", 0, made.start()) + 1 if made else 1
-    return Route(rel, made.group(2) if made else None, guards, line)
+    return Route(rel, made.group(3) if made else None, guards, line, lazy=bool(made and made.group(1)))
+
+
+def routes(root: Path, universe: list[str]) -> list[Route]:
+    """Every route, one per path: the route file, or the lazy half when there is no route file for its path
+    (the router then makes the route from the lazy half alone). Each carries `parts`: its file and the lazy
+    half beside it, which the router joins to it. A file that makes no route is kept, with path None, so the
+    checks can say so."""
+    read = [read_route(root, f) for f in route_files(universe) if (root / f).is_file()]
+    lazy_halves: dict[str, list[str]] = {}
+    for r in read:
+        if r.lazy and r.path is not None:
+            lazy_halves.setdefault(normal(r.path), []).append(r.file)
+    whole = {normal(r.path) for r in read if r.path and not r.lazy}
+    out = []
+    for r in read:
+        if r.lazy and (r.path is None or normal(r.path) in whole):
+            continue
+        r.parts = [r.file] + [f for f in lazy_halves.get(normal(r.path), []) if f != r.file] if r.path else [r.file]
+        out.append(r)
+    return out
 
 
 def normal(path: str) -> str:
@@ -324,7 +347,10 @@ def facts(root: Path, files: list[str]) -> dict[str, dict[str, Any]]:
                     f"The frontend's packages aren't installed ({missing.group(1)} is missing), so its rules can't be "
                     "checked. Fix: run `make setup`."
                 )
-            raise checklib.DataError(f"The frontend couldn't be read: {done.stderr.strip()[-800:]}")
+            raise checklib.DataError(
+                f"The frontend couldn't be read: {done.stderr.strip()[-800:]}. Fix: run `make setup`, then correct "
+                "what the message names (`make lint` shows where)."
+            )
         for rel, found in json.loads(done.stdout).items():
             if "error" in found:
                 raise checklib.DataError(
@@ -423,3 +449,42 @@ def target_path(importer: str, source: str) -> str | None:
         elif piece not in (".", ""):
             parts.append(piece)
     return "/".join(parts)
+
+
+# --- strings in TypeScript, without Node ---------------------------------------------------------------------
+
+
+def string_literals(code: str) -> list[tuple[str, int]]:
+    """(text, line) for each quoted string in code whose comments are already blanked, and for each text part
+    of a template (`/a/${x}/b` gives `/a/` and `/b`). Good enough to find a written path; the Node facts are
+    used where more is needed."""
+    out: list[tuple[str, int]] = []
+    i, n = 0, len(code)
+    while i < n:
+        quote = code[i]
+        if quote not in "\"'`":
+            i += 1
+            continue
+        start_line = code.count("\n", 0, i) + 1
+        i += 1
+        part: list[str] = []
+        while i < n and code[i] != quote:
+            if code[i] == "\\":
+                part.append(code[i + 1 : i + 2])
+                i += 2
+                continue
+            if quote != "`" and code[i] == "\n":
+                break  # not a string after all (a quote in a regex or in JSX text)
+            if quote == "`" and code.startswith("${", i):
+                out.append(("".join(part), start_line))
+                part = []
+                depth, i = 1, i + 2
+                while i < n and depth:
+                    depth += {"{": 1, "}": -1}.get(code[i], 0)
+                    i += 1
+                continue
+            part.append(code[i])
+            i += 1
+        out.append(("".join(part), start_line))
+        i += 1
+    return out

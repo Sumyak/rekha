@@ -844,8 +844,8 @@ kind = "owned"
 
 # ---- T6: the UI rules (plan 03 T6) ---------------------------------------------------------------------
 # The runners for the screen map, accessibility, design tokens and screen states, and the live half of each
-# rule: a vitest, three Playwright specs, a menu snapshot per role and the API-by-role test. All owned: a hand
-# edit is recorded with a decision (the add-check skill says how).
+# rule: a vitest, three Playwright specs, a menu snapshot per role and the API-by-role test. All owned but the
+# snapshots: a hand edit is recorded with a decision (the add-check skill says how).
 
 [[file]]
 src = "templates/tools/checks/uilib.py"
@@ -883,10 +883,12 @@ dest = "frontend/e2e/rules/roles.spec.ts"
 kind = "owned"
 when = "'nav-map' in checks_by_capability"
 
+# Each role's menu is written from nav.ts by `make api` (so every new screen changes it), like role_screens.json:
+# seeded, the team's after init. The nav-map check and roles.spec.ts compare it with the map.
 [[file]]
 src = "templates/_ui_rules/menu.aria.yml.j2"
 dest = "frontend/e2e/rules/__snapshots__/menu.{{ role }}.aria.yml"
-kind = "owned"
+kind = "seeded"
 when = "'nav-map' in checks_by_capability"
 for_each = "roles"
 as = "role"

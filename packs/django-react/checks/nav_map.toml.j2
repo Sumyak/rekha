@@ -13,8 +13,8 @@ rule = {{ id | toml_str }}
 aspect = "nav"
 # Frontend routes that are not screens of the map.
 public_routes = ["/", "/sign-in"]
-message = "the screen map and the routes have drifted apart"
-fix = "keep frontend/src/app/nav.ts, the route files and the menu in step: `make new-screen` adds a screen with its route"
+message = "the screen map (nav.ts) and the code disagree"
+fix = "keep frontend/src/app/nav.ts, the route files and the menu in step (`make new-screen` adds a screen with its route), and write a screen's path and label only in nav.ts and links.ts"
 {% else %}
 aspect = "roles"
 # Frontend routes anyone may open, signed in or not.

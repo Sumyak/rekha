@@ -17,6 +17,8 @@ useSeedRestore();
 const BLOCKING = new Set(["serious", "critical"]);
 
 async function checkPage(page: Page, name: string) {
+  // Judge the screen as people see it once it has its data, not its loading state.
+  await expect(page.locator('main [data-state="loading"]')).toHaveCount(0, { timeout: 15_000 });
   const result = await new AxeBuilder({ page }).withTags({{ tags | tojson }}).analyze();
   expect(
     result.violations.filter((v) => BLOCKING.has(v.impact ?? "")),

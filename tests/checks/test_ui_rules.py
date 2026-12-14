@@ -8,15 +8,18 @@ frontend's packages exist: the clean trees, the planted tests, the bypass sweep 
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tomllib
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
-from tests.checks.helpers import copy_of, planted_test, planting, pytest_in, run_checks
-from tests.pack.conftest import render_variant
+from tests.checks.helpers import copy_of, in_repo, planted_test, planting, pytest_in, run_checks
+from tests.pack.conftest import compose_down, make_setup, render_variant
 
 CAPABILITY = {
     "R-NAV": "nav-map",
@@ -96,6 +99,24 @@ def test_one_menu_snapshot_per_role(rendered):
     assert shots == [f"menu.{r}.aria.yml" for r in roles] and len(roles) >= 2
 
 
+def test_make_api_may_rewrite_the_menu_snapshots_without_blocking_a_re_render(tmp_path):
+    """Each role's menu snapshot is written from nav.ts by `make api` (every `make new-screen` changes it), like
+    role_screens.json: the team's file after init, so a later render neither refuses nor resets it."""
+    from rekha.render import render
+    from tests.pack.conftest import write_profile
+
+    out = tmp_path / "repo"
+    profile = write_profile(out / ".rekha" / "profile.json", "full-high")
+    render(profile, out)
+    shot = out / "frontend/e2e/rules/__snapshots__/menu.owner.aria.yml"
+    grown = shot.read_text() + '    - listitem:\n        - link "Reports":\n            - /url: /reports\n'
+    shot.write_text(grown)
+    render(profile, out)
+    assert shot.read_text() == grown
+    manifest = json.loads((out / ".rekha/manifest.json").read_text())["files"]
+    assert manifest["frontend/e2e/rules/__snapshots__/menu.owner.aria.yml"]["kind"] == "seeded"
+
+
 # --- R-NAV and R-ROLES, in a rendered tree (pure Python) -------------------------------------------------------
 
 
@@ -124,6 +145,76 @@ def test_r_nav_catches_a_map_that_drifted(rendered, tmp_path, name, edit, words)
     done = nav_with(repo, edit)
     assert done.returncode == 1 and (broken(done, "R-NAV") or broken(done, "R-ROLES")), name + done.stdout + done.stderr
     assert words in done.stdout and "Fix:" in done.stdout
+
+
+LAZY_ONLY = (
+    'import { createLazyFileRoute } from "@tanstack/react-router";\n\n'
+    'export const Route = createLazyFileRoute("/reports")({ component: () => <h1>Reports</h1> });\n'
+)
+
+
+def test_a_lazy_route_with_no_screen_and_no_guard_is_caught(rendered, tmp_path):
+    """The router makes `/reports` from `reports.lazy.tsx` alone (a virtual route), with no beforeLoad."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    with planting(repo, {"frontend/src/app/routes/reports.lazy.tsx": LAZY_ONLY}) as files:
+        done = run_checks(repo, "nav-map", *files)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert broken(done, "R-NAV") == ["frontend/src/app/routes/reports.lazy.tsx:3"], done.stdout
+    assert broken(done, "R-ROLES") == ["frontend/src/app/routes/reports.lazy.tsx:3"], done.stdout
+    assert "`/reports`" in done.stdout and "reports.tsx" in done.stdout and "Fix:" in done.stdout
+
+
+def test_a_lazy_half_next_to_its_route_is_not_a_second_route(rendered, tmp_path):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    lazy = LAZY_ONLY.replace("/reports", "/place-order").replace("<h1>Reports</h1>", "null")
+    with planting(repo, {"frontend/src/app/routes/place-order.lazy.tsx": lazy}) as files:
+        done = run_checks(repo, "nav-map", *files)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        'const to = "/place-order" as const;\nexport default to;\n',
+        "export const at = (id: string) => `/place-order/${id}`;\n",
+        'export const here = () => window.location.pathname === "/place-order";\n',
+        "export const go = '/place-order?tab=open';\n",
+    ],
+)
+def test_r_nav_catches_a_screen_path_typed_outside_the_map(rendered, tmp_path, code):
+    """No path is written anywhere but nav.ts and links.ts (section 04, the screen map)."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    with planting(repo, {"frontend/src/features/place_order/where.ts": code}) as files:
+        done = run_checks(repo, "nav-map", *files)
+    assert done.returncode == 1 and broken(done, "R-NAV"), done.stdout + done.stderr
+    assert "/place-order" in done.stdout and "placeOrderLink" in done.stdout and "Fix:" in done.stdout
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        'export const api = "/api/place-order";\n',  # an API path, not a page
+        'export const other = "/place-orders";\n',  # another word that starts the same
+        "// the page lives at /place-order\nexport const x = 1;\n",  # a comment
+    ],
+)
+def test_strings_that_only_look_like_a_screen_path_are_fine(rendered, tmp_path, code):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    with planting(repo, {"frontend/src/features/place_order/where.ts": code}) as files:
+        done = run_checks(repo, "nav-map", *files)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_failing_facts_run_says_the_fix(rendered, monkeypatch):
+    """Every message ends with a Fix: line, also when Node itself fails on the frontend."""
+    from tests.pack.conftest import load_tool
+
+    uilib = load_tool("tools/checks/uilib.py")
+    failed = subprocess.CompletedProcess([], 1, stdout="", stderr="SyntaxError: something odd")
+    monkeypatch.setattr(uilib.subprocess, "run", lambda *a, **k: failed)
+    monkeypatch.setattr(uilib.shutil, "which", lambda name: "/usr/bin/node")
+    with pytest.raises(uilib.checklib.DataError, match=r"something odd.*Fix: "):
+        uilib.facts(rendered("full-high"), ["frontend/src/main.tsx"])
 
 
 def test_server_and_menu_disagreeing_fails_r_roles(rendered, tmp_path):
@@ -315,12 +406,136 @@ BYPASS = [
         {"frontend/src/features/zz/a.jsx": "export const A = () => <div style={{margin: 1}}>x</div>;"},
         "inline",
     ),
+    # token classes in @apply are tokens; CSS inside a one-line at-rule and named colours in variables are still read
+    (
+        "design-tokens",
+        "R-TOKENS",
+        {"frontend/src/features/zz/a.css": ".a { @apply text-lg rounded-md bg-accent; }"},
+        None,
+    ),
+    (
+        "design-tokens",
+        "R-TOKENS",
+        {"frontend/src/features/zz/a.css": "@media (min-width: 40rem) { .a { color: #ff0000; } }"},
+        "raw colour",
+    ),
+    (
+        "design-tokens",
+        "R-TOKENS",
+        {"frontend/src/features/zz/a.css": "@layer components { .a { background: tomato; } }"},
+        "named colour",
+    ),
+    (
+        "design-tokens",
+        "R-TOKENS",
+        {"frontend/src/features/zz/a.css": ".a { --brand: tomato; }\n.b { color: var(--brand); }"},
+        "named colour",
+    ),
+    (
+        "design-tokens",
+        "R-TOKENS",
+        {"frontend/src/features/zz/a.tsx": 'export const A = () => <div className="bg-(color:--nope)">x</div>;'},
+        "variable",
+    ),
+    (
+        "design-tokens",
+        "R-TOKENS",
+        {"frontend/src/features/zz/a.tsx": 'export const A = () => <div className="bg-(color:--color-ink)">x</div>;'},
+        None,
+    ),
+    # R-NAV: a screen's label is written only in nav.ts (a link, a page heading or a hand-made menu item)
+    (
+        "nav-map",
+        "R-NAV",
+        {
+            "frontend/src/features/zz/a.tsx": 'import { Link } from "@tanstack/react-router";\nimport { placeOrderLink } from "../../shared/links";\nexport const A = () => <Link {...placeOrderLink()}>\n  Place order\n</Link>;'
+        },
+        "label",
+    ),
+    (
+        "nav-map",
+        "R-NAV",
+        {"frontend/src/features/zz/a.tsx": "export const A = () => <h1>place order</h1>;"},
+        "label",
+    ),
+    (
+        "nav-map",
+        "R-NAV",
+        {
+            "frontend/src/features/zz/a.ts": 'import { placeOrderLink } from "../../shared/links";\nexport const items = [{ label: "Place order", ...placeOrderLink() }];'
+        },
+        "label",
+    ),
+    (
+        "nav-map",
+        "R-NAV",
+        {
+            "frontend/src/features/zz/a.tsx": 'import { Link } from "@tanstack/react-router";\nimport { placeOrderLink } from "../../shared/links";\nexport const A = () => <Link {...placeOrderLink()} aria-label="Place order"><span aria-hidden="true">+</span></Link>;'
+        },
+        "label",
+    ),
+    (
+        "nav-map",
+        "R-NAV",
+        {
+            "frontend/src/features/zz/a.tsx": 'import { Button } from "../../shared/ui/Button";\nimport { EmptyState } from "../../shared/ui/EmptyState";\nexport const A = () => <EmptyState title="Place order" action={<Button>Place order</Button>} />;'
+        },
+        None,
+    ),
     # a11y
     (
         "a11y",
         "R-A11Y",
         {"frontend/src/features/zz/a.tsx": "export const A = () => <button onClick={f}><X /></button>;"},
         "no text or label",
+    ),
+    (
+        "a11y",
+        "R-A11Y",
+        {
+            "frontend/src/features/zz/a.tsx": 'import { Button } from "../../shared/ui/Button";\nexport const A = () => <Button className="min-h-[30px]">x</Button>;'
+        },
+        "under 44px",
+    ),
+    (
+        "a11y",
+        "R-A11Y",
+        {
+            "frontend/src/features/zz/a.tsx": 'import { Button } from "../../shared/ui/Button";\nexport const A = () => <Button className="min-h-px">x</Button>;'
+        },
+        "under 44px",
+    ),
+    (
+        "a11y",
+        "R-A11Y",
+        {"frontend/src/features/zz/a.tsx": 'export const A = () => <button className="h-[24px]">x</button>;'},
+        "under 44px",
+    ),
+    (
+        "a11y",
+        "R-A11Y",
+        {"frontend/src/features/zz/a.tsx": 'export const A = () => <a href="#x" className="h-[3rem]">x</a>;'},
+        None,
+    ),
+    ("a11y", "R-A11Y", {"frontend/src/features/zz/a.css": ".a:focus { outline: none; }"}, "focus outline"),
+    (
+        "a11y",
+        "R-A11Y",
+        {"frontend/src/features/zz/a.css": "@media screen { .a:focus-visible { outline: 0 } }"},
+        "focus outline",
+    ),
+    ("a11y", "R-A11Y", {"frontend/src/features/zz/a.css": ".a:focus:not(:focus-visible) { outline: none; }"}, None),
+    (
+        "a11y",
+        "R-A11Y",
+        {"frontend/src/features/zz/a.tsx": 'export const A = () => <input aria-label=" " />;'},
+        "no label",
+    ),
+    (
+        "a11y",
+        "R-A11Y",
+        {"frontend/src/features/zz/a.tsx": "export const A = () => <a onClick={() => undefined}>Go</a>;"},
+        "keyboard",
     ),
     (
         "a11y",
@@ -503,3 +718,142 @@ def test_the_scaffolds_write_what_the_ui_rules_accept(installed, tmp_path, profi
     for capability in sorted(set(CAPABILITY[r] for r in RULES[profile])):
         done = run_checks(repo, capability)
         assert done.returncode == 0, (capability, done.stdout + done.stderr)
+
+
+LAZY_SCREEN = {
+    "frontend/src/app/routes/reports.tsx": (
+        'import { createFileRoute } from "@tanstack/react-router";\n\n'
+        'import { requireScreen } from "../shell/guard";\n\n'
+        'export const Route = createFileRoute("/reports")({\n'
+        '  beforeLoad: ({ context }) => requireScreen(context.queryClient, "reports"),\n'
+        "});\n"
+    ),
+    "frontend/src/app/routes/reports.lazy.tsx": (
+        'import { useQuery } from "@tanstack/react-query";\n'
+        'import { createLazyFileRoute } from "@tanstack/react-router";\n\n'
+        'import { EmptyState } from "../../shared/ui/EmptyState";\n'
+        'import { ErrorState } from "../../shared/ui/ErrorState";\n'
+        'import { LoadingState } from "../../shared/ui/Skeleton";\n\n'
+        'export const Route = createLazyFileRoute("/reports")({ component: Reports });\n\n'
+        "function Reports() {\n"
+        '  const query = useQuery({ queryKey: ["reports"], queryFn: () => Promise.resolve([] as string[]) });\n'
+        "  if (query.isPending) return <LoadingState />;\n"
+        "  if (query.isError) return <ErrorState onRetry={() => undefined} />;\n"
+        '  return <EmptyState title="Nothing yet" />;\n'
+        "}\n"
+    ),
+}
+
+
+@pytest.mark.sample
+@pytest.mark.parametrize(("states", "words"), [('["loading", "empty", "error"]', None), ('["empty"]', "declare")])
+def test_a_screen_whose_component_is_in_its_lazy_half_is_judged_by_it(installed, tmp_path, states, words):
+    """`reports.tsx` holds the guard and `reports.lazy.tsx` the page: R-STATES reads both, as the router joins them."""
+    repo = copy_of(installed("full-high"), tmp_path)
+    (repo / "frontend/node_modules").symlink_to(installed("full-high") / "frontend/node_modules")
+    nav = repo / NAV
+    entry = f'  {{ id: "reports", label: "Reports", to: "/reports", roles: ["owner"], states: {states} }},\n'
+    nav.write_text(nav.read_text().replace("  // screens:end", entry + "  // screens:end"))
+    with planting(repo, LAZY_SCREEN) as files:
+        done = run_checks(repo, "ui-states", *files)
+    if words is None:
+        assert done.returncode == 0, done.stdout + done.stderr
+    else:
+        assert done.returncode == 1 and words in done.stdout and "Fix:" in done.stdout, done.stdout + done.stderr
+
+
+@contextmanager
+def edited(repo: Path, edits: dict[str, Callable[[str], str]]) -> Iterator[None]:
+    """Change files of a repo for one case (each `edit(text) -> text` must change it), and put them back."""
+    keep = {rel: (repo / rel).read_text() for rel in edits}
+    try:
+        for rel, edit in edits.items():
+            changed = edit(keep[rel])
+            assert changed != keep[rel], f"the edit of {rel} changed nothing"
+            (repo / rel).write_text(changed)
+        yield
+    finally:
+        for rel, text in keep.items():
+            (repo / rel).write_text(text)
+
+
+FAILING_DATA = """import { useQuery } from "@tanstack/react-query";
+
+import { statusOf, type Entry } from "./logic";
+
+export function usePlaceOrder() {
+  const query = useQuery({
+    queryKey: ["place_order", "entries"],
+    queryFn: (): Promise<Entry[]> => fetch("/api/no-such-thing").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))),
+  });
+  const entries = query.data ?? [];
+  return {
+    status: statusOf({ loading: query.isPending, failed: query.isError, count: entries.length }),
+    entries,
+    onRetry: () => void query.refetch(),
+  };
+}
+"""
+BROWSER_CASES = [
+    # (what, the edits, the spec, its test, words the failure must hold)
+    (
+        "the menu isn't its committed snapshot",
+        {NAV: lambda t: t.replace('label: "Place order"', 'label: "New order"')},
+        "e2e/rules/roles.spec.ts",
+        "owner: the menu",
+        "toMatchAriaSnapshot",
+    ),
+    (
+        "a screen in the menu fails to get its data",
+        {"frontend/src/features/place_order/usePlaceOrder.ts": lambda t: FAILING_DATA},
+        "e2e/rules/roles.spec.ts",
+        "staff: the menu",
+        'main [role="alert"]',
+    ),
+    (
+        "a role gets into another role's screen",
+        {"frontend/src/app/routes/owner.home.tsx": lambda t: re.sub(r"\n\s*beforeLoad:[^\n]*", "", t)},
+        "e2e/rules/roles.spec.ts",
+        "staff: a screen of another role",
+        "toHaveURL",
+    ),
+    (
+        "an image with no alt",
+        {"frontend/src/app/shell/Home.tsx": lambda t: t.replace("</h1>", '<img src="/x.png" /></h1>', 1)},
+        "e2e/rules/a11y.spec.ts",
+        "owner-home as owner",
+        "image-alt",
+    ),
+]
+
+
+@pytest.mark.sample
+def test_the_browser_specs_fail_on_what_they_guard(rendered):
+    """The live halves prove themselves too (plan 03 T6, step 5): each planted case fails its Playwright test,
+    for the stated reason, in a real browser against the sample's own servers."""
+    repo = rendered("full-high")
+    try:
+        make_setup(repo)
+        for what, edits, spec, title, words in BROWSER_CASES:
+            with edited(repo, edits):
+                done = in_repo(repo, "pnpm", "--dir", "frontend", "exec", "playwright", "test", spec, "--grep", title)
+            out = done.stdout + done.stderr
+            assert done.returncode != 0 and "1 failed" in out, f"{what}: the spec passed\n{out[-3000:]}"
+            assert words in out, f"{what}: failed, but not for the stated reason\n{out[-3000:]}"
+    finally:
+        compose_down(repo)
+
+
+@pytest.mark.sample
+@pytest.mark.parametrize("changed", ["frontend/src/features/place_order/View.tsx", NAV])
+def test_a_fast_run_rechecks_the_screens_a_changed_file_reaches(installed, tmp_path, changed):
+    """verify-fast passes only the changed files: a View that stops rendering its error state is still caught
+    though its route file didn't change (and a changed nav.ts re-checks every screen)."""
+    repo = copy_of(installed("full-high"), tmp_path)
+    (repo / "frontend/node_modules").symlink_to(installed("full-high") / "frontend/node_modules")
+    view = repo / "frontend/src/features/place_order/View.tsx"
+    view.write_text(re.sub(r"\n\s*\{status === \"error\" \? <ErrorState[^\n]*\n", "\n", view.read_text()))
+    view.write_text(view.read_text().replace('import { ErrorState } from "../../shared/ui/ErrorState";\n', ""))
+    assert "ErrorState" not in view.read_text()
+    done = run_checks(repo, "ui-states", changed)
+    assert done.returncode == 1 and "ErrorState" in done.stdout and "Fix:" in done.stdout, done.stdout + done.stderr
