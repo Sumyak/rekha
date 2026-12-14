@@ -841,3 +841,76 @@ kind = "owned"
 src = "templates/backend/tests/architecture/test_layers_match.py"
 dest = "backend/tests/architecture/test_layers_match.py"
 kind = "owned"
+
+# ---- T6: the UI rules (plan 03 T6) ---------------------------------------------------------------------
+# The runners for the screen map, accessibility, design tokens and screen states, and the live half of each
+# rule: a vitest, three Playwright specs, a menu snapshot per role and the API-by-role test. All owned: a hand
+# edit is recorded with a decision (the add-check skill says how).
+
+[[file]]
+src = "templates/tools/checks/uilib.py"
+dest = "tools/checks/uilib.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/ui_facts.mjs"
+dest = "tools/checks/ui_facts.mjs"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/nav_map.py"
+dest = "tools/checks/nav_map.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/a11y.py"
+dest = "tools/checks/a11y.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/design_tokens.py"
+dest = "tools/checks/design_tokens.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/ui_states.py"
+dest = "tools/checks/ui_states.py"
+kind = "owned"
+
+[[file]]
+src = "templates/_ui_rules/roles.spec.ts"
+dest = "frontend/e2e/rules/roles.spec.ts"
+kind = "owned"
+when = "'nav-map' in checks_by_capability"
+
+[[file]]
+src = "templates/_ui_rules/menu.aria.yml.j2"
+dest = "frontend/e2e/rules/__snapshots__/menu.{{ role }}.aria.yml"
+kind = "owned"
+when = "'nav-map' in checks_by_capability"
+for_each = "roles"
+as = "role"
+
+[[file]]
+src = "templates/_ui_rules/a11y.spec.ts.j2"
+dest = "frontend/e2e/rules/a11y.spec.ts"
+kind = "owned"
+when = "'a11y' in checks_by_capability"
+
+[[file]]
+src = "templates/_ui_rules/keyboard.spec.ts"
+dest = "frontend/e2e/rules/keyboard.spec.ts"
+kind = "owned"
+when = "'a11y' in checks_by_capability"
+
+[[file]]
+src = "templates/_ui_rules/states.test.tsx"
+dest = "frontend/src/app/states.test.tsx"
+kind = "owned"
+when = "'ui-states' in checks_by_capability"
+
+[[file]]
+src = "templates/backend/tests/rules/test_api_roles.py"
+dest = "backend/tests/rules/test_api_roles.py"
+kind = "owned"
+when = "'nav-map' in checks_by_capability"

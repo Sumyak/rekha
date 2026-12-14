@@ -1,0 +1,10 @@
+{#- One role's menu as Playwright's aria snapshot writes it (indented as Prettier leaves YAML): its home
+    screen, then the first feature's screen. `make api` (tools/screens.py) rewrites it from nav.ts when the
+    map changes. -#}
+- list:
+    - listitem:
+        - link "Home":
+            - /url: /{{ role }}/home
+    - listitem:
+        - link {{ (modules.first_feature.replace("_", " ") | capitalize) | tojson }}:
+            - /url: /{{ modules.first_feature | replace("_", "-") }}

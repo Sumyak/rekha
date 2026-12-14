@@ -1,0 +1,19 @@
+{#- tools/checks/design_tokens.toml: the styles rule (section 05). Owned: the add-check skill changes it
+    with the owner's decision, and a later render writes the same. tools/checks/design_tokens.py says what
+    each key means. -#}
+# The design-tokens rule: styles come from src/styles/theme.css and the shared components (section 05).
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first). Run: tools/checks/run.py design-tokens
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+theme = "frontend/src/styles/theme.css"
+# Where the raw elements below may be written.
+shared_ui = ["frontend/src/shared/ui/**"]
+raw_elements = ["button", "input", "select", "textarea", "table"]
+# CSS files that may hold raw lengths (the base layer); colours and fonts are never raw anywhere.
+sizes = ["frontend/src/styles/app.css"]
+message = "a style that isn't from the design tokens or the shared components"
+fix = "use a token class (bg-accent, p-4, text-lg, rounded-md) or a shared component; add a token to src/styles/theme.css with the owner's decision"
+{% endfor %}

@@ -175,6 +175,10 @@ planted = "planted/rule.py.j2"
 check = "tools/checks/run.py log-shape: every log call at warning or above inside an except block passes exc_info, or is logger.exception"
 
 [capabilities.nav-map]
+# T6 (plan 03): the UI rules
+template = "checks/nav_map.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py nav-map: nav.ts is read as plain data and compared with the route files, the roles, role_screens.json, the menu snapshots, each route's requireScreen guard and the API's auth (closed by default; only require_screen and require_role narrow it); frontend/src/app/nav.test.ts and the Playwright spec e2e/rules/roles.spec.ts check the same in the router and the browser, and backend/tests/rules/test_api_roles.py calls every API route as every role"
 
 [capabilities.dep-gate]
 
@@ -201,7 +205,19 @@ planted = "planted/rule.py.j2"
 check = "tools/checks/run.py rule-test: docs/rules.md is read, and each behaviour rule needs a test_<rule slug>_table in its module that pytest runs, parametrized over its cases"
 
 [capabilities.design-tokens]
+# T6 (plan 03): the UI rules
+template = "checks/design_tokens.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py design-tokens: every string, class and style of the frontend's code and CSS is read, with no arbitrary Tailwind value, no style prop, no raw colour or font, and no raw button, input, select, textarea or table outside src/shared/ui"
 
 [capabilities.ui-states]
+# T6 (plan 03): the UI rules
+template = "checks/ui_states.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py ui-states: each route's imports are followed, and a screen that shows data must declare and render loading, empty and error (the shared LoadingState, EmptyState and ErrorState); frontend/src/app/states.test.tsx renders each screen slow, empty and failing"
 
 [capabilities.a11y]
+# T6 (plan 03): the UI rules
+template = "checks/a11y.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py a11y: labels, alt text, button names, keyboard reach, focus rings, reduced motion and 44px targets read from the code; frontend/e2e/rules/a11y.spec.ts runs axe on every screen as each role that has it (serious and critical findings fail), and keyboard.spec.ts walks the first flow by keyboard"
