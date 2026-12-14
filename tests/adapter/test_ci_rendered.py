@@ -96,6 +96,18 @@ def test_each_ci_rule_catches_its_change(branch, name):
         assert f"Why: docs/rules.md#{rule.lower()}" in done.stdout
 
 
+@pytest.mark.parametrize("rel", ["backend/pytest.toml", "backend/modules/accounts/.pytest.toml", "pytest.toml"])
+def test_a_new_pytest_settings_file_must_be_named(branch, rel):
+    """pytest 9 reads pytest.toml and .pytest.toml before every other settings file, nearest first."""
+    repo = branch("full-high")
+    (repo / rel).write_text('[pytest]\naddopts = ["-k", "nothing"]\n')
+    commit(repo)
+    done = ci(repo, "")
+    assert done.returncode == 1 and f"R-TESTS broken in {rel}" in done.stdout, done.stdout + done.stderr
+    done = ci(repo, TESTS_BODY.format(tests=f"{rel}: new settings"))
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
 def test_a_generated_file_changed_with_its_source_passes(branch):
     repo = branch("full-high")
     routes = sorted((repo / "frontend/src/app/routes").rglob("*.tsx"))

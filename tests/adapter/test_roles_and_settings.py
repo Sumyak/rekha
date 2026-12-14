@@ -200,8 +200,11 @@ def test_settings_deny_covers_the_secrets_list_and_role_deny_read(rendered):
         for glob in sorted(wanted):
             assert f"Read({glob})" in deny, glob
             assert f"Edit({glob})" in deny, glob  # a Read deny doesn't cover NotebookEdit (F36)
-            if "/" not in glob:  # `.env*` matches from the starting folder; `**/.env*` deeper down (F41)
-                assert f"Read(**/{glob})" in deny and f"Edit(**/{glob})" in deny, glob
+            if "/" not in glob:
+                # `.env*` alone matches at any depth, but only under the folder the session is in;
+                # `//**/.env*` is anywhere on the disk, as the guard's own R-SECRETS reads it (F41)
+                assert f"Read(//**/{glob})" in deny and f"Edit(//**/{glob})" in deny, glob
+                assert f"Read(**/{glob})" not in deny, "the same rule as the bare name (F41)"
 
 
 def test_settings_allow_equals_builder_tools(rendered):
@@ -594,10 +597,27 @@ def test_no_project_python_runs_in_the_hook(rendered, tmp_path):
     assert blocked.returncode == 2 and "R-SECRETS broken" in blocked.stderr, blocked.stderr
 
 
-@pytest.mark.parametrize("where", ["inside", "relative", "linked", "other-case"])
+UV_IN_REPO = [
+    "inside",
+    "relative",
+    "linked",
+    "other-case",
+    # 04-final: more spellings of the same folder
+    "dot-dot",
+    "extra-slashes",
+    "linked-repo",
+    "linked-other-case",
+    "data-volume",
+    "empty-entry",
+    "dot-entry",
+]
+
+
+@pytest.mark.parametrize("where", UV_IN_REPO)
 def test_a_uv_in_the_repo_never_runs_in_the_hook(rendered, tmp_path, where):
     """An agent can write repo/.venv/bin/uv (git ignores it): PATH is cleaned before uv is looked up,
-    so neither that folder, a relative entry, nor a link from outside into the repo finds it."""
+    so neither that folder, a relative or empty entry (the working folder), nor any other spelling of
+    it (a link from outside, `..`, another letter case, macOS's /System/Volumes/Data) finds it."""
     uv = shutil.which("uv")
     assert uv
     repo = tmp_path / "repo"
@@ -608,24 +628,37 @@ def test_a_uv_in_the_repo_never_runs_in_the_hook(rendered, tmp_path, where):
     fake.write_text(f"#!/bin/sh\necho ran > {marker}\nexit 0\n")
     fake.chmod(0o755)
     (tmp_path / "linked").symlink_to(repo / ".venv/bin")
+    (tmp_path / "linked-repo").symlink_to(repo)
+    (tmp_path / "linked-case").symlink_to(tmp_path / "REPO" / ".VENV" / "bin")
     other_case = tmp_path / "REPO" / ".venv/bin"  # the same folder on a case-insensitive disk (macOS)
-    if where == "other-case" and not other_case.is_dir():
+    if where in ("other-case", "linked-other-case") and not other_case.is_dir():
         pytest.skip("this disk tells letter cases apart")
+    data_volume = Path(f"/System/Volumes/Data{(repo / '.venv/bin').resolve()}")  # macOS: the same disk
+    if where == "data-volume" and not data_volume.is_dir():
+        pytest.skip("no /System/Volumes/Data here")
     entry = {
         "inside": str(repo / ".venv/bin"),
         "relative": ".venv/bin",
         "linked": str(tmp_path / "linked"),
         "other-case": str(other_case),
+        "dot-dot": f"{tmp_path}/linked/../../repo/.venv/bin/../bin",
+        "extra-slashes": f"{repo}//.venv///bin/",
+        "linked-repo": str(tmp_path / "linked-repo" / ".venv/bin"),
+        "linked-other-case": str(tmp_path / "linked-case"),
+        "data-volume": str(data_volume),
+        "empty-entry": "",
+        "dot-entry": ".",
     }[where]
+    cwd = fake.parent if where in ("empty-entry", "dot-entry") else repo
     env = {"PATH": f"{entry}:{Path(uv).parent}:/usr/bin:/bin", "HOME": os.environ.get("HOME", str(tmp_path))}
     for event, payload in (
         ("PreToolUse", call("Read", repo, file_path=str(repo / "README.md"))),
         ("PostToolUse", call("Edit", repo, file_path=str(repo / "README.md"))),
         ("Stop", json.dumps({"session_id": "t7", "stop_hook_active": True})),
     ):
-        spawn(handler(repo, event), payload, cwd=repo, env=env)
+        spawn(handler(repo, event), payload, cwd=cwd, env=env)
         assert not marker.exists(), (where, event)
-    blocked = spawn(handler(repo, "PreToolUse"), call("Read", repo, file_path=str(repo / ".env")), cwd=repo, env=env)
+    blocked = spawn(handler(repo, "PreToolUse"), call("Read", repo, file_path=str(repo / ".env")), cwd=cwd, env=env)
     assert blocked.returncode == 2 and "R-SECRETS broken" in blocked.stderr, blocked.stderr
 
 
@@ -690,6 +723,26 @@ def test_stack_toml_loads_and_names_real_files(rendered):
         for dep_file in ("pyproject.toml", "package.json", "frontend/package.json", "pnpm-workspace.yaml"):
             assert dep_file in stack["dep"]["files"] and (repo / dep_file).is_file(), dep_file
         assert cfg.stop.command == ("make", "verify-fast") and "make" in (repo / "Makefile").read_text()
+
+
+# The settings files pytest finds by name, in its own order (pytest 9.2's CONFIG_LOADERS_BY_NAME).
+PYTEST_SETTINGS = ("pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg")
+
+
+def test_every_settings_file_pytest_reads_is_a_test_setting(rendered):
+    """A new `pytest.toml` next to the tests can deselect them all (`addopts = "-k nothing"`), so each
+    name pytest looks for, at the top and deeper down, is in [tests] config or config_keys."""
+    from _pytest.config import findpaths
+
+    from guard import paths
+    from guard.config import load_config
+
+    names = set(PYTEST_SETTINGS) | set(getattr(findpaths, "CONFIG_LOADERS_BY_NAME", ()))
+    cfg = load_config(rendered("full-high"))
+    globs = [*cfg.tests.config, *cfg.tests.config_keys]
+    for name in sorted(names):
+        for rel in (name, f"backend/{name}", f"backend/modules/accounts/tests/{name}"):
+            assert paths.matching_rel(rel, globs, ignore_case=False), rel
 
 
 def test_guard_tests_are_a_verify_step(rendered):

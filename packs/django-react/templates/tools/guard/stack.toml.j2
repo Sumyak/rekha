@@ -35,7 +35,7 @@ globs = ["backend/**/tests/**/*.py", "backend/**/test_*.py", "frontend/src/**/*.
 # What decides which tests run (CI, tools/guard/ci.py): a PR that changes one of these files, or one of
 # these keys inside a file shared with other settings, names it in its Tests section. At any depth:
 # pytest and vitest read the settings file nearest to the tests they run.
-config = ["**/conftest.py", "**/pytest.ini", "**/.pytest.ini", "**/tox.ini", "**/setup.cfg", "**/vite.config.*", "**/vitest.config.*", "**/vitest.workspace.*", "**/playwright.config.*"]
+config = ["**/conftest.py", "**/pytest.toml", "**/.pytest.toml", "**/pytest.ini", "**/.pytest.ini", "**/tox.ini", "**/setup.cfg", "**/vite.config.*", "**/vitest.config.*", "**/vitest.workspace.*", "**/playwright.config.*"]
 
 [tests.config_keys]
 "**/pyproject.toml" = ["tool.pytest"]

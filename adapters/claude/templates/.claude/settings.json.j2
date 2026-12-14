@@ -13,10 +13,10 @@
 {% set ids = rules | rejectattr("state", "equalto", "prose-only") | map(attribute="id") | list %}
 {% set secrets = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json"] %}
 {% set guard_files = ["tools/guard/**", ".claude/**", ".rekha/**", ".githooks/**", ".github/**", "Makefile", "GNUmakefile", "makefile", ".pre-commit-config.yaml"] %}
-{#- A slashless pattern like `.env*` matches from the folder the session starts in; `**/.env*` also
-    matches it deeper down (F41). -#}
+{#- A slashless pattern like `.env*` matches at any depth, but only under the folder the session is in
+    (`**/.env*` is the same rule); `//**/.env*` matches anywhere on the disk, as R-SECRETS does (F41). -#}
 {% set deep = [] %}
-{% for glob in secrets if "/" not in glob %}{% set _ = deep.append("**/" ~ glob) %}{% endfor %}
+{% for glob in secrets if "/" not in glob %}{% set _ = deep.append("//**/" ~ glob) %}{% endfor %}
 {% set wrappers = "tools/guard/wrappers/" %}
 {% set deny = [] %}
 {% if "R-SECRETS" in ids %}
