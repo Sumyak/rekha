@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "rekha_version": "0.1.0",
+  "pack": "django-react",
+  "adapters": [
+    "claude"
+  ],
+  "answers": {
+    "A0": "Corner Shop Orders",
+    "A1": "An ordering tool for small shops: owners take orders, staff pack them.",
+    "A2": [
+      "owner",
+      "staff",
+      "customer"
+    ],
+    "A3": "Customer places an order → staff see it → staff mark it packed",
+    "S1": "pilot",
+    "B1": "high",
+    "B2": [
+      "personal",
+      "health-children"
+    ],
+    "B4": true,
+    "C2": "person",
+    "E3": true,
+    "E4": true,
+    "H1": [
+      "orders",
+      "payments"
+    ],
+    "F1": "A dense work tool for the staff screens; a calm dashboard for the order tables",
+    "F2": "both",
+    "A4": [],
+    "B5": [
+      "orders.SignedAgreement"
+    ],
+    "C1": "session",
+    "C4": "plain",
+    "D1": "github-issues",
+    "D4": "worktrees",
+    "E1": "pack",
+    "E2": [
+      "email"
+    ],
+    "E5": "later",
+    "E6": [
+      "en"
+    ],
+    "E7": false,
+    "E8": "github-issue",
+    "F3": "aa"
+  },
+  "sources": {
+    "A0": "owner",
+    "A1": "owner",
+    "A2": "owner",
+    "A3": "owner",
+    "S1": "owner",
+    "B1": "owner",
+    "B2": "owner",
+    "B3": "owner",
+    "B4": "owner",
+    "C2": "owner",
+    "E3": "owner",
+    "E4": "owner",
+    "H1": "owner",
+    "F1": "owner",
+    "F2": "owner",
+    "A4": "default",
+    "B5": "owner",
+    "C1": "default",
+    "C4": "default",
+    "D1": "default",
+    "D4": "default",
+    "E1": "default",
+    "E2": "default",
+    "E5": "default",
+    "E6": "default",
+    "E7": "default",
+    "E8": "default",
+    "F3": "default"
+  },
+  "strictness": "high",
+  "nevers": [
+    {
+      "id": "R-NEVER-1",
+      "text": "Never call the payment provider outside payments",
+      "capability": "banned-api",
+      "params": {
+        "pattern": "payment_provider",
+        "allowed": [
+          "backend/modules/payments/**"
+        ]
+      }
+    },
+    {
+      "id": "R-NEVER-2",
+      "text": "Never change a signed agreement",
+      "capability": "immutable-record",
+      "params": {
+        "table": "orders.SignedAgreement"
+      }
+    },
+    {
+      "id": "R-NEVER-3",
+      "text": "Never send an order reminder after 9 pm",
+      "capability": "rule-test",
+      "params": {
+        "module": "orders"
+      }
+    }
+  ],
+  "modules": {
+    "layers": [
+      [
+        "reports"
+      ],
+      [
+        "orders",
+        "payments"
+      ]
+    ],
+    "first": "orders",
+    "first_feature": "place_order"
+  },
+  "versions": {
+    "python": "3.13",
+    "node": "24",
+    "postgres": "17",
+    "django": "5.2.20",
+    "django_ninja": "1.8.0",
+    "django_allauth": "65.23.1",
+    "psycopg": "3.3.9",
+    "procrastinate": "3.12.0",
+    "gunicorn": "27.0.1",
+    "whitenoise": "6.12.0",
+    "pytest": "9.2.0",
+    "pytest_django": "4.14.0",
+    "time_machine": "3.6.0",
+    "ruff": "0.17.6",
+    "pyright": "1.1.414",
+    "django_stubs": "5.2.9",
+    "pre_commit": "4.7.0",
+    "pnpm": "12.27.0",
+    "typescript": "6.0.3",
+    "react": "19.3.1",
+    "react_dom": "19.3.1",
+    "vite": "8.4.1",
+    "vitejs_plugin_react": "6.3.1",
+    "tanstack_react_router": "1.171.0",
+    "tanstack_router_plugin": "1.170.1",
+    "tanstack_react_query": "5.108.6",
+    "tailwindcss": "4.3.5",
+    "tailwindcss_vite": "4.3.5",
+    "hey_api_openapi_ts": "0.99.0",
+    "eslint": "10.16.0",
+    "eslint_js": "10.0.1",
+    "typescript_eslint": "8.74.0",
+    "eslint_plugin_boundaries": "7.4.5",
+    "prettier": "3.10.2",
+    "msw": "3.0.9",
+    "vitest": "5.1.2",
+    "jsdom": "31.0.1",
+    "testing_library_react": "16.3.3",
+    "testing_library_jest_dom": "8.0.0",
+    "testing_library_user_event": "14.6.14",
+    "playwright_test": "1.65.2",
+    "axe_core_playwright": "4.14.1",
+    "types_react": "19.3.3",
+    "types_react_dom": "19.3.0",
+    "types_node": "24.19.4",
+    "globals": "17.15.0",
+    "class_variance_authority": "0.7.1",
+    "clsx": "2.1.1",
+    "tailwind_merge": "3.7.3",
+    "lucide_react": "1.88.0"
+  },
+  "limits": {
+    "question_budget": 3,
+    "owner_wait_days": 7,
+    "ci_rounds": 2,
+    "doc_fresh_days": 90
+  },
+  "created": "2026-12-20"
+}
