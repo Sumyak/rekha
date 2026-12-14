@@ -125,3 +125,7 @@ Each line was found by a review of an earlier branch and changes what a later ta
 - Make `core/scoping.py` and `core/append_only.py` owned (proposed R032, pending the owner's yes).
 - `accounts.User` is unscoped by design: any module can list every organisation's users through accounts. Note it in the accounts module docs.
 - R031 (2026-12-14, the owner's "ok keep going" on the proposal): a scoped-data never without E3 = yes is refused at `validate_profile`, with a fix line. Record it with plan 03's PR.
+
+## Parked for later (owner asked, 2026-12-14)
+
+- An archive step for add-only tables (move old rows to cheaper storage without breaking the rule), in case storage becomes a problem. Today the only route is a decision plus a migration that lifts the lock for that table.
