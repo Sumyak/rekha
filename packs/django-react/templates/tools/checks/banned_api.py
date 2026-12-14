@@ -18,13 +18,17 @@ Each [[instance]] in tools/checks/banned_api.toml bans one pattern on one side:
     message  what was found; fix: what to do instead
 
 Backend names go to ruff's banned-api rule, one ruff run per set of instances that share their
-places, so one rule's exception never lifts another's. Backend text, regex and TODO comments are read
+places, so one rule's exception never lifts another's; a name imported by its text
+(`importlib.import_module("stripe")`) and a use of a Python builtin (`eval`, `print`), which no import
+leads to, are read here. Backend text, regex and TODO comments are read
 with Python's tokenizer. The frontend goes to ESLint, through tools/checks/eslint_banned.mjs. Written
 by Rekha; standard library only, plus the tools it runs.
 """
 
 from __future__ import annotations
 
+import ast
+import builtins
 import io
 import json
 import re
@@ -139,6 +143,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
             found += _python_text(instance, files_for(instance, universe), root)
     for group in by_place.values():
         found += _ruff(group, files_for(group[0], universe), root)
+        found += _named_as_text(group, files_for(group[0], universe), root)
+        found += _builtins(group, files_for(group[0], universe), root)
     frontend = [(i, files_for(i, universe)) for i in instances if i["side"] == "frontend"]
     found += _eslint([(i, f) for i, f in frontend if f], root)
     return found
@@ -182,6 +188,67 @@ def _ruff(group: list[dict[str, Any]], files: list[str], root: Path) -> list[Vio
                 rel = (checklib.rel_paths([item["filename"]], root) or [item["filename"]])[0]
                 found += [violation(i, rel, item["location"]["row"]) for i in names.get(m.group(1), [])]
     return found
+
+
+def _named_as_text(group: list[dict[str, Any]], files: list[str], root: Path) -> list[Violation]:
+    """A banned name imported by its text, which ruff doesn't follow: `importlib.import_module("stripe")`,
+    `__import__("stripe")`, Django's `import_string("stripe.Charge")`."""
+    found: list[Violation] = []
+    for rel in files:
+        text = (root / rel).read_text(encoding="utf-8", errors="replace")
+        if not any(name in text for name in checklib.IMPORTERS):
+            continue
+        tree = checklib.parse(text)
+        if tree is None:
+            continue
+        for line, _, args in checklib.named_calls(tree, checklib.IMPORTERS):
+            found += [violation(i, rel, line) for i in group if checklib.is_or_under(args[0], i["pattern"])]
+    return found
+
+
+def is_builtin(instance: dict[str, Any]) -> bool:
+    return instance["side"] == "backend" and kind(instance) == "name" and hasattr(builtins, instance["pattern"])
+
+
+def _bound(tree: ast.Module) -> set[str]:
+    """The names a file gives a meaning of its own: assigned, defined, imported or taken as an argument."""
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            names.add(node.id)
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            names.add(node.name)
+        elif isinstance(node, ast.arg):
+            names.add(node.arg)
+        elif isinstance(node, ast.Import | ast.ImportFrom):
+            names.update(a.asname or a.name.split(".")[0] for a in node.names)
+    return names
+
+
+def _builtins(group: list[dict[str, Any]], files: list[str], root: Path) -> list[Violation]:
+    """A banned Python builtin (`eval`, `print`, `open`): nothing imports it, so ruff's rule has nothing
+    to follow. Its use is read here: the bare name, or `builtins.eval`. A file that defines its own
+    `eval` is left alone."""
+    banned = {i["pattern"]: i for i in group if is_builtin(i)}
+    found: list[Violation] = []
+    for rel in files if banned else []:
+        text = (root / rel).read_text(encoding="utf-8", errors="replace")
+        if not any(name in text for name in banned):
+            continue
+        tree = checklib.parse(text)
+        if tree is None:
+            continue
+        own = _bound(tree)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                name = node.id
+            elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "builtins":
+                name = node.attr
+            else:
+                continue
+            if name in banned and name not in own:
+                found.append(violation(banned[name], rel, node.lineno))
+    return sorted(found, key=lambda v: (v.path, v.line or 0))
 
 
 # --- Python text, regex and TODO comments ------------------------------------------------------------------
@@ -292,6 +359,8 @@ def example(instance: dict[str, Any]) -> str:
     if k == "todo":
         word = next(w.strip() for w in pattern.split("|") if w.strip())
         return f"# {word}: tidy this up\n" if backend else f"// {word}: tidy this up\nexport {{}};\n"
+    if is_builtin(instance):
+        return f"PLANTED = {pattern}\n"
     if k == "name" and backend:
         first = pattern.split(".")[0]
         return f"import {pattern}\n" if "." not in pattern else f"import {first}\n\nPLANTED = {pattern}\n"

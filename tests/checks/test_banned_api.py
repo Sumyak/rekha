@@ -83,6 +83,85 @@ def test_r_pure_catches_models_and_the_core_clock_in_logic(tmp_path, rendered):
     assert broken(done, "R-PURE") == ["backend/modules/orders/a/logic.py:1", "backend/modules/orders/b/logic.py:1"]
 
 
+def test_r_pure_catches_every_way_to_write_an_impure_import(tmp_path, rendered):
+    """Review: `from . import models` and its like passed, as did a service or settings reached by import."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    impure = [
+        "from . import models",
+        "from .. import models",
+        "from modules.orders import models",
+        "from modules.orders import api, models",
+        "from .. import (\n    api,\n    models,\n)",
+        "import modules.orders.models as m",
+        "import json, modules.orders.models",
+        "def late():\n    from ..models import Order\n    return Order",
+        "from .service import place",
+        "from . import service",
+        "from ..adapters import Gateway",
+        "from modules.orders import tasks",
+        "from .endpoint import router",
+        "from django.apps import apps",
+        "from django.conf import settings",
+        "from django.contrib.auth import get_user_model",
+        "from django.core.cache import cache",
+        "from django.core.mail import send_mail",
+        "import urllib3",
+        "from datetime import datetime\n\nX = datetime.utcnow()",
+        "import time\n\nX = time.time_ns()",
+        "import time\n\nX = time.localtime()",
+        "from dotenv import dotenv_values",
+    ]
+    pure = [
+        "from .schemas import Order",
+        "from . import schemas",
+        "from .rules import tasks_due, service_fee, models_seen",
+        "from django.utils.text import slugify",
+        "from datetime import timedelta\n\ndef later(now):\n    return now + timedelta(1)",
+        "import time\n\ndef local(at: float) -> time.struct_time:\n    return time.localtime(at)",
+        "# from . import models\nX = 1",
+    ]
+    files = {f"backend/modules/orders/impure_{n}/logic.py": line + "\n" for n, line in enumerate(impure)}
+    clean = {f"backend/modules/orders/pure_{n}/logic.py": line + "\n" for n, line in enumerate(pure)}
+    with planting(repo, files | clean):
+        done = run_checks(repo, "banned-api", "--rule", "R-PURE", *files, *clean)
+    caught = {place.rsplit(":", 1)[0] for place in broken(done, "R-PURE")}
+    assert caught == set(files), (sorted(set(files) - caught), sorted(caught - set(files)), done.stderr)
+
+
+def test_other_spellings_of_the_clock_and_the_environment_are_caught(tmp_path, rendered):
+    """Review: utcnow(), today(), time_ns(), a bare localdate() and the .env libraries passed."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    clock = [
+        "from datetime import datetime\n\nX = datetime.utcnow()",
+        "from datetime import datetime\n\nX = datetime.today()",
+        "import time\n\nX = time.time_ns()",
+        "from django.utils import timezone\n\nX = timezone.localdate()",
+        "from django.utils.timezone import localtime\n\nX = localtime()",
+        "import time\n\nX = time.gmtime( )",
+    ]
+    env = [
+        "import os\n\nX = os.environb",
+        "from dotenv import dotenv_values",
+        "import environ",
+        "from decouple import config",
+    ]
+    fine = [
+        "from django.utils import timezone\n\ndef local(at):\n    return timezone.localtime(at)",
+        "import time\n\nSTARTED = time.monotonic()",
+        "# timezone.localdate() is for core\nX = 1",
+    ]
+    clock_files = {f"backend/modules/orders/clock_{n}.py": text + "\n" for n, text in enumerate(clock)}
+    env_files = {f"backend/modules/orders/env_{n}.py": text + "\n" for n, text in enumerate(env)}
+    fine_files = {f"backend/modules/orders/fine_{n}.py": text + "\n" for n, text in enumerate(fine)}
+    with planting(repo, clock_files | env_files | fine_files):
+        done = run_checks(repo, "banned-api", *clock_files, *env_files, *fine_files)
+    assert {p.rsplit(":", 1)[0] for p in broken(done, "R-CLOCK")} == set(clock_files), done.stdout + done.stderr
+    assert {p.rsplit(":", 1)[0] for p in broken(done, "R-ENV")} == set(env_files), done.stdout + done.stderr
+    core = {"backend/modules/core/clock2.py": "from django.utils import timezone\n\nX = timezone.localdate()\n"}
+    with planting(repo, core):
+        assert run_checks(repo, "banned-api", *core).returncode == 0  # core is where the clock is read
+
+
 def test_r_stage_bans_switch_settings_but_not_the_auth_librarys_own(tmp_path, rendered):
     repo = copy_of(rendered("full-high"), tmp_path)
     assert "ACCOUNT_SIGNUP_ENABLED" in (repo / "backend/config/settings/base.py").read_text()
@@ -136,6 +215,25 @@ def test_allowed_path_lifts_only_its_own_rule(tmp_path, rendered):
         done = run_checks(repo, "banned-api", *files)
     assert broken(done, "R-NEVER-1") == ["backend/modules/orders/charge.py:1"]
     assert broken(done, "R-CLOCK") == ["backend/modules/payments/charge.py:4"]
+
+
+def test_a_banned_name_imported_as_text_is_caught(tmp_path, rendered):
+    """Review: importlib.import_module("payment_provider") passed; ruff follows import statements only."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    files = {
+        "backend/modules/orders/late.py": (
+            "import importlib\n\nfrom django.utils.module_loading import import_string\n\n"
+            'A = importlib.import_module("payment_provider")\n'
+            'B = import_string("payment_provider.Charge")\n'
+            'C = __import__("payment_provider")\n'
+            'D = importlib.import_module("payment_provider_notes")\n'
+            "E = importlib.import_module(NAME)\n"
+        ),
+        "backend/modules/payments/late.py": 'import importlib\n\nA = importlib.import_module("payment_provider")\n',
+    }
+    with planting(repo, files):
+        done = run_checks(repo, "banned-api", "--rule", "R-NEVER-1", *files)
+    assert broken(done, "R-NEVER-1") == [f"backend/modules/orders/late.py:{n}" for n in (5, 6, 7)], done.stdout
 
 
 def test_core_may_read_the_clock_and_env_py_the_environment(tmp_path, rendered):
@@ -229,6 +327,30 @@ def test_a_never_without_a_place_checks_both_sides(tmp_path):
     }
     repo = render_variant(tmp_path, "both", lambda d: d["nevers"].append(never))
     assert [i["side"] for i in instances(repo) if i["rule"] == "R-NEVER-2"] == ["backend", "frontend"]
+
+
+def test_a_never_naming_a_python_builtin_catches_its_use(tmp_path):
+    """`eval` and `print` are never imported, so ruff's banned-api has nothing to follow: the use is read."""
+    never = {
+        "id": "R-NEVER-2",
+        "text": "Never use eval",
+        "capability": "banned-api",
+        "params": {"pattern": "eval", "allowed": ["backend/modules/stock/**"]},
+    }
+    repo = render_variant(tmp_path, "builtin", lambda d: d["nevers"].append(never))
+    files = {
+        "backend/a.py": "X = eval('1')\n",
+        "backend/b.py": "import builtins\n\nrun = eval\nY = builtins.eval('1')\n",
+        "backend/own.py": "def eval(text):\n    return text\n\n\nZ = eval('1')\n",
+        "backend/word.py": "X = 'eval'  # eval\nY = model.eval()\nevaluate = 1\n",
+        "backend/modules/stock/ok.py": "X = eval('1')\n",
+    }
+    with planting(repo, files):
+        done = run_checks(repo, "banned-api", "--rule", "R-NEVER-2", *files)
+    assert broken(done, "R-NEVER-2") == ["backend/a.py:1", "backend/b.py:3", "backend/b.py:4"], done.stdout
+    runner = load_tool("tools/checks/banned_api.py")
+    mine = next(i for i in instances(repo) if i["rule"] == "R-NEVER-2" and i["side"] == "backend")
+    assert list(runner.planted(mine, 1, repo).values()) == ["PLANTED = eval\n"]
 
 
 def test_bad_data_stops_with_a_fix(tmp_path, rendered):
@@ -341,3 +463,51 @@ def test_the_frontends_environment_is_read_in_its_two_places(installed):
             "frontend/worktree.ts",
         )
     assert broken(done, "R-ENV") == ["frontend/e2e/zz_env.ts:1", "frontend/src/shared/zz_env.ts:1"], done.stdout
+
+
+@pytest.mark.sample
+def test_frontend_paths_built_or_handed_to_the_browser_are_caught(installed):
+    """Review: a path joined or chosen inside `to`, a quoted key, and location or history calls passed."""
+    repo = installed("full-high")
+    links = "frontend/src/features/place_order/ZzMoreLinks.tsx"
+    text = (
+        "declare const navigate: (o: unknown) => void;\n"
+        "declare const id: string;\n"
+        "declare const ok: boolean;\n"
+        'navigate({ to: "/orders/" + id });\n'
+        'navigate({ to: ok ? "/a" : "/b" });\n'
+        'export const quoted = { "href": "/x" };\n'
+        'window.location.assign("/sign-in");\n'
+        "location.replace(`/orders/${id}`);\n"
+        'history.pushState(null, "", "/orders");\n'
+        'window.open("/orders");\n'
+        'window.location.href = "/x";\n'
+        'export const fine = "a/b".replace("/", "-");\n'
+        'export const api = () => fetch("/api/orders");\n'
+        'export const out = { href: "https://example.test/x" };\n'
+        "export const shown = <p>{`/not/a/link`}</p>;\n"
+    )
+    with planting(repo, {links: text}):
+        done = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "banned-api", "--rule", "R-LINKS", links)
+    assert broken(done, "R-LINKS") == [f"{links}:{n}" for n in range(4, 12)], done.stdout + done.stderr
+
+
+@pytest.mark.sample
+def test_frontend_env_taken_apart_and_a_flag_library_loaded_late_are_caught(installed):
+    """Review: `const { env } = import.meta`, `import { env } from "node:process"` and `import()` passed."""
+    repo = installed("full-high")
+    files = {
+        "frontend/src/shared/zz_env2.ts": "const { env } = import.meta;\nexport const mode: unknown = env;\n",
+        "frontend/e2e/zz_env2.ts": (
+            'import { env } from "node:process";\nconst { env: other } = process;\nexport const ci = [env, other];\n'
+        ),
+        "frontend/src/shared/zz_flags.ts": 'export const load = () => import("launchdarkly-js-client-sdk");\n',
+    }
+    with planting(repo, files):
+        done = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "banned-api", *files)
+    assert broken(done, "R-ENV") == [
+        "frontend/e2e/zz_env2.ts:1",
+        "frontend/e2e/zz_env2.ts:2",
+        "frontend/src/shared/zz_env2.ts:1",
+    ], done.stdout + done.stderr
+    assert broken(done, "R-STAGE") == ["frontend/src/shared/zz_flags.ts:1"], done.stdout + done.stderr

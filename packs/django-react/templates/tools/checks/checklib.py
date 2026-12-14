@@ -7,6 +7,7 @@ Written by Rekha; standard library only.
 
 from __future__ import annotations
 
+import ast
 import importlib
 import json
 import re
@@ -20,20 +21,28 @@ ROOT = Path(__file__).resolve().parents[2]
 CHECKS = "tools/checks"
 RULES_JSON = f"{CHECKS}/rules.json"
 PLANTED_DIR = "backend/tests/rules/planted"
+# Folders skipped wherever they are: installed packages and caches.
 SKIP_DIRS = {
     ".git",
     "node_modules",
     ".venv",
-    "venv",
     "__pycache__",
-    "dist",
-    "build",
-    "playwright-report",
-    "test-results",
     ".pytest_cache",
     ".ruff_cache",
     ".mypy_cache",
+    ".pyright",
+}
+# Folders skipped only at these places, where they are output or Rekha's own. Elsewhere a folder
+# with such a name is code like any other (a feature named `build`), and is checked.
+SKIP_PATHS = {
     ".rekha",
+    "venv",
+    "build",
+    "dist",
+    "frontend/build",
+    "frontend/dist",
+    "frontend/playwright-report",
+    "frontend/test-results",
 }
 # Files no rule check reads: generated, or the planted tests themselves (they name the rules they prove).
 NOT_CHECKED = (
@@ -68,7 +77,7 @@ def all_files(root: Path = ROOT) -> list[str]:
             if entry.is_symlink():
                 continue
             if entry.is_dir():
-                if entry.name not in SKIP_DIRS:
+                if entry.name not in SKIP_DIRS and entry.relative_to(root).as_posix() not in SKIP_PATHS:
                     stack.append(entry)
             elif entry.is_file():
                 found.append(entry.relative_to(root).as_posix())
@@ -134,7 +143,9 @@ def live(pattern: str, files: list[str]) -> bool:
 
 
 def rel_paths(files: list[str] | None, root: Path = ROOT) -> list[str] | None:
-    """Paths given on a command line, as repo-relative `/` paths (None stays None: every file)."""
+    """Paths given on a command line, as repo-relative `/` paths (None stays None: every file).
+    A path that isn't a file here (deleted since, or outside the repo) is left out: there is
+    nothing in it to check."""
     if files is None:
         return None
     out = []
@@ -145,8 +156,64 @@ def rel_paths(files: list[str] | None, root: Path = ROOT) -> list[str] | None:
                 p = p.resolve().relative_to(root.resolve())
             except ValueError:
                 continue
-        out.append(p.as_posix().removeprefix("./"))
+        rel = p.as_posix().removeprefix("./")
+        if (root / rel).is_file():
+            out.append(rel)
     return out
+
+
+# --- Python source: imports written as text ---------------------------------------------------------
+# The linters follow `import` statements. These read what they can't: a module named in a string.
+
+# Functions that import the module (or the object) their first argument names.
+IMPORTERS = ("import_module", "__import__", "import_string")
+
+
+def parse(text: str) -> ast.Module | None:
+    """The file's syntax tree, or None if it doesn't parse (ruff reports that)."""
+    try:
+        return ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
+
+
+def named_calls(tree: ast.Module, names: tuple[str, ...]) -> list[tuple[int, str, list[str]]]:
+    """(line, the function's name, its leading text arguments) for each call of one of `names` whose
+    first argument is written out as text: `importlib.import_module("modules.orders.models")`."""
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else None
+        if name not in names:
+            continue
+        args: list[str] = []
+        for arg in node.args:
+            if not (isinstance(arg, ast.Constant) and isinstance(arg.value, str)):
+                break
+            args.append(arg.value)
+        if args:
+            found.append((node.lineno, name, args))
+    return sorted(found)
+
+
+def imported(tree: ast.Module) -> list[tuple[int, str]]:
+    """(line, dotted name) for everything an absolute import statement may bring in:
+    `from google import genai` gives `google` and `google.genai`."""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found += [(node.lineno, alias.name) for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            found.append((node.lineno, node.module))
+            found += [(node.lineno, f"{node.module}.{alias.name}") for alias in node.names if alias.name != "*"]
+    return sorted(set(found))
+
+
+def is_or_under(name: str, package: str) -> bool:
+    """Whether dotted `name` is `package` or something inside it."""
+    return name == package or name.startswith(package + ".")
 
 
 # --- data files, runners and the rule list -----------------------------------------------------------
