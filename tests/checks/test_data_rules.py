@@ -862,7 +862,7 @@ def test_the_database_guards_in_a_repo(tmp_path, rendered):
         )
         assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
         # Nothing skips but the hook rules' planted tests, while the render has no tools/guard/ (plan 04 writes it).
-        for line in (l for l in done.stdout.splitlines() if " SKIPPED" in l):
+        for line in (x for x in done.stdout.splitlines() if " SKIPPED" in x):
             path = line.split("::", 1)[0]
             assert path.startswith("backend/tests/rules/planted/"), line
             assert "expect_guarded" in (repo / path).read_text(), line
