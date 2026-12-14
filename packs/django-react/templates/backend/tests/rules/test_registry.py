@@ -5,10 +5,14 @@ The rule list is tools/checks/rules.json: it holds every rule, Rekha's defaults 
 .rekha/profile.json holds only the owner's "nevers", so the profile is checked against the list:
 - every rule has its entry in docs/rules.md, and every entry is a rule;
 - the profile's nevers are the list's R-NEVER rules, with the same capability;
-- for each capability this repo checks with a runner in tools/checks, every active rule has an
-  [[instance]] in that capability's data file and a planted test, and every instance and planted
-  test belongs to an active rule of that capability;
-- every planted test has the three-line shape;
+- every capability of a rule is named in tools/checks/checklib.py's CHECKED (a runner here and a planted
+  test for each rule) or ELSEWHERE (plan 04's hook rules and plan 05's roles); a CHECKED capability whose
+  runner is gone fails here, it is never skipped;
+- for each CHECKED capability, every active rule has an [[instance]] in that capability's data file (a
+  hook capability reads its rules from tools/guard/ instead) and a planted test, and every instance and
+  planted test belongs to an active rule of that capability;
+- every planted test has the three-line shape (`expect_guarded` for the hook capabilities, `expect_broken`
+  for the others);
 - a pending or prose-only rule says why in docs/rules.md;
 - the checks, their data files, the planted tests and the guards for organisation scoping and
   add-only records (R032) are as .rekha/manifest.json records them, so an instance taken out of a
@@ -53,8 +57,14 @@ def rules() -> dict[str, dict[str, Any]]:
 
 
 def checked(rule: dict[str, Any]) -> list[str]:
-    """The rule's capabilities that this repo checks with a runner (and so must plant)."""
-    return [c for c in rule["capabilities"] if lib.has_runner(c, ROOT)]
+    """The rule's capabilities that this repo checks with a runner and must plant: the explicit list in
+    checklib (CHECKED), never "whatever has a runner", which let a missing runner go unchecked."""
+    return [c for c in rule["capabilities"] if c in lib.CHECKED]
+
+
+def planted_helper(capability: str) -> str:
+    """The harness call a capability's planted test makes: files for a check, tool calls for a hook rule."""
+    return "expect_guarded" if capability in lib.GUARDED_BY_HOOK else "expect_broken"
 
 
 def entries() -> dict[str, list[str]]:
@@ -112,10 +122,14 @@ def three_lines(path: Path, rel: str) -> tuple[str, str]:
     assert len(fn.body) == 1 and isinstance(fn.body[0], ast.Expr), shape
     call = fn.body[0].value
     assert isinstance(call, ast.Call) and not call.keywords and len(call.args) == 3, shape
-    assert isinstance(call.func, ast.Attribute) and call.func.attr == "expect_broken", shape
+    assert isinstance(call.func, ast.Attribute) and call.func.attr in ("expect_broken", "expect_guarded"), shape
     assert isinstance(call.func.value, ast.Name) and call.func.value.id == "harness", shape
     capability, rule, example = call.args
     assert isinstance(capability, ast.Constant) and isinstance(capability.value, str), shape
+    assert call.func.attr == planted_helper(capability.value), (
+        f"{rel}: {capability.value} is planted with harness.{planted_helper(capability.value)}, not "
+        f"harness.{call.func.attr}. Fix: use the right one (a hook rule's example is a tool call, a check's is a file)."
+    )
     assert isinstance(rule, ast.Constant) and isinstance(rule.value, str), shape
     assert isinstance(example, ast.Call) and not example.keywords and len(example.args) == 1, shape
     assert isinstance(example.func, ast.Attribute) and isinstance(example.func.value, ast.Name), shape
@@ -177,12 +191,32 @@ def test_the_profiles_nevers_are_the_rule_lists_nevers():
             )
 
 
+def test_every_capability_is_checked_here_or_named_as_someone_elses_and_has_its_runner():
+    """The explicit list: a rule can't name a capability nobody checks, and a CHECKED one can't lose its runner."""
+    known = set(lib.CHECKED) | set(lib.ELSEWHERE)
+    assert not set(lib.CHECKED) & set(lib.ELSEWHERE), "tools/checks/checklib.py lists a capability twice."
+    for rid, rule in rules().items():
+        for capability in rule["capabilities"]:
+            assert capability in known, (
+                f"{rid} names the capability {capability}, which tools/checks/checklib.py lists in neither CHECKED "
+                f"nor ELSEWHERE, so nothing proves it. Fix: add a runner and a planted test and list it in CHECKED "
+                "(the add-check skill says how), or, if plan 04's hook or plan 05's roles enforce it, in ELSEWHERE."
+            )
+            if rule["state"] == "active" and capability in lib.CHECKED:
+                assert lib.has_runner(capability, ROOT), (
+                    f"{rid} is checked by {capability}, whose runner tools/checks/{lib.module_name(capability)}.py "
+                    "isn't there, so nothing checks it. Fix: restore the runner from git."
+                )
+
+
 def test_every_active_rule_has_an_instance_in_each_checked_capability_and_the_reverse():
     all_rules = rules()
     for rid, rule in all_rules.items():
         if rule["state"] != "active":
             continue
         for capability in checked(rule):
+            if capability in lib.GUARDED_BY_HOOK:
+                continue  # the hook reads these rules from tools/guard/; the planted test proves them
             have = [i for i in lib.load_instances(capability, ROOT) if i["rule"] == rid]
             assert have, (
                 f"{rid} has no [[instance]] in {lib.data_path(capability)}, so nothing checks it. "
@@ -253,6 +287,20 @@ def test_pending_and_prose_only_rules_say_why():
                 f"{rid} is pending, so its entry must say what it waits for. "
                 "Fix: write `- Planted violation: pending (<what isn't written yet>)`."
             )
+
+
+def test_the_guard_is_there_when_the_render_wrote_it():
+    """The hook rules' planted tests skip when the render has no tools/guard/ (conftest.py allows that one
+    skip), so a deleted guard must not look like one: if the manifest says the render wrote it, it is here."""
+    files = json.loads(MANIFEST.read_text(encoding="utf-8")).get("files", {}) if MANIFEST.is_file() else {}
+    if "tools/guard/hook.py" not in files:
+        return
+    for rel in ("tools/guard/hook.py", "tools/guard/config.toml", "tools/guard/stack.toml"):
+        assert (ROOT / rel).is_file(), (
+            f"{rel} is missing, though .rekha/manifest.json says the render wrote it, so the guard's rules "
+            f"(R-GEN, R-MIGR, R-ASK and the owner's nevers) aren't enforced or proved. Fix: restore it with "
+            f"`git checkout -- {rel}`."
+        )
 
 
 def test_the_checks_and_their_data_are_as_recorded():

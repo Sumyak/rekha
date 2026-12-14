@@ -1,6 +1,7 @@
-{#- The axe tags follow the accessibility level (F3): WCAG 2.x A for "basic", A and AA for "aa". -#}
+{#- The axe tags follow the accessibility level (F3): WCAG 2.0 and 2.1 A for "basic"; for "aa" AA too, and 2.2 AA
+    (its target-size rule is the 44px touch targets). checks/a11y.toml.j2 and _role/first-flow.spec.ts.j2 say the same. -#}
 {% set level = checks_by_capability["a11y"][0].params.level | default("aa", true) %}
-{% set tags = ["wcag2a", "wcag2aa"] if level == "aa" else ["wcag2a"] %}
+{% set tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] if level == "aa" else ["wcag2a", "wcag21a"] %}
 // Every screen in the screen map, as each role that has it (R-A11Y): it loads, has one main heading, axe
 // finds nothing serious or critical against the WCAG tags the accessibility level asks for ({{ level }}),
 // and every button, field and link outside running text is at least 44px each way. The sign-in page too.

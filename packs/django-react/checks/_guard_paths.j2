@@ -1,0 +1,20 @@
+{#- The guard paths (section 05, R-GUARDS): the one list .github/CODEOWNERS and tools/checks/guard_owners.toml
+    both take, so the two can't drift. Not rendered by itself: pack.toml names no capability for it. Rekha's
+    tests (tests/checks/test_ci.py's GUARDED) keep their own copy and require the renders to equal it; plan 04's
+    tools/guard/ci.py names the same files as globs. -#}
+{% set guarded = [
+    "/.claude/",
+    "/.rekha/",
+    "/tools/guard/",
+    "/tools/checks/",
+    "/.github/",
+    "/.github/workflows/",
+    "/.githooks/",
+    "/Makefile",
+    "/GNUmakefile",
+    "/makefile",
+    "/.pre-commit-config.yaml",
+    "/pnpm-workspace.yaml",
+    "/renovate.json",
+    "/docs/decisions/",
+] %}

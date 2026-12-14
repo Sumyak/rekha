@@ -6,6 +6,10 @@ import { roles } from "../src/shared/roles";
 import { DEMO_PASSWORD, demoEmail, expect, test, useSeedRestore } from "./fixtures";
 import { screenshot } from "./screenshot";
 
+// WCAG 2.0 and 2.1 A and AA, and 2.2 AA (its target-size rule is the 44px touch targets); the same tags as
+// rules/a11y.spec.ts at the "aa" level.
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
 useSeedRestore();
 
 const [role] = roles;
@@ -19,7 +23,7 @@ test("the sign-in page has no accessibility problems and says what a wrong passw
   const name = await page.title();
   expect(name).not.toBe("");
   await expect(page.getByRole("banner")).toContainText(name);
-  const clean = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  const clean = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(clean.violations).toEqual([]);
   await screenshot(page, "sign-in");
 
@@ -28,7 +32,7 @@ test("the sign-in page has no accessibility problems and says what a wrong passw
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("alert")).toContainText("That email and password don't match.");
   await expect(page).toHaveURL(/\/sign-in$/);
-  const withError = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  const withError = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(withError.violations).toEqual([]);
   await screenshot(page, "sign-in-error");
 });

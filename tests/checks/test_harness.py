@@ -94,7 +94,9 @@ def test_check_tools_are_stdlib_only(repo):
         mods = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}
         mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
         local = {p.stem for p in (repo / "tools/checks").glob("*.py")}  # checklib, report, registry ...
-        assert mods <= set(sys.stdlib_module_names) | local, (path, mods)
+        # the harness is a pytest helper (it skips, with pytest's own skip); the checks themselves are stdlib only
+        allowed = {"pytest"} if path.name == "harness.py" else set()
+        assert mods <= set(sys.stdlib_module_names) | local | allowed, (path, mods)
 
 
 # --- plant -----------------------------------------------------------------------------------------------

@@ -13,6 +13,10 @@ Each capability `x-y` has its instances in tools/checks/x_y.toml and its runner 
     targets(instance) -> list[str]                     globs it looks at and allows; each must name files
     planted(instance, n, root) -> dict[str, str]       a breaking example (the planted tests write it)
 
+A hook capability (generated-path, immutable-path, ask-gate: plan 04's hook enforces them) has no data file,
+no `check` and no `targets`; its runner has HOOK_ONLY, `instances(rule_id, root)` and a `planted` that returns
+tool calls (guardlib.py), which the planted tests send through the hook.
+
 Exit codes: 0 nothing broken; 1 a rule is broken, each printed as section 05 writes it; 2 a usage or
 data problem (the message says the fix). Written by Rekha; standard library only.
 """
@@ -116,13 +120,20 @@ def main(argv: list[str] | None = None, root: Path = checklib.ROOT) -> int:
         else:
             if not checklib.has_runner(args.what, root):
                 runners = sorted(p.stem.replace("_", "-") for p in (root / checklib.CHECKS).glob("*.py"))
-                known = [r for r in runners if r not in ("checklib", "report", "run")]
+                known = [r for r in runners if r not in ("checklib", "report", "run", "guardlib")]
                 print(
                     f"This repo has no `{args.what}` check ({checklib.CHECKS}/{checklib.module_name(args.what)}.py). "
                     f"Fix: name one it has: {', '.join(known) or 'none yet'}, `all` or `empty`.",
                     file=sys.stderr,
                 )
                 return 2
+            hook_only = getattr(checklib.runner(args.what), "HOOK_ONLY", None)
+            if hook_only:
+                print(
+                    f"{args.what} rules aren't checked here: {hook_only}. Its planted tests prove it "
+                    "(backend/tests/rules/planted)."
+                )
+                return 0
             if not (root / checklib.data_path(args.what)).is_file():
                 if args.rule:
                     print(

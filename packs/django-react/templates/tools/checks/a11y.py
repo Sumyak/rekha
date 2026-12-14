@@ -71,7 +71,9 @@ def validate(instance: dict[str, Any]) -> None:
     if instance.get("level") not in ("aa", "basic"):
         raise checklib.DataError(f'{where}: `level` is "aa" or "basic". Fix: set it to the accessibility level.')
     if not checklib.strings(instance.get("tags"), f"{where}: tags"):
-        raise checklib.DataError(f'{where}: `tags` names the axe tags. Fix: tags = ["wcag2a", "wcag2aa"].')
+        raise checklib.DataError(
+            f'{where}: `tags` names the axe tags. Fix: tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"].'
+        )
     for key in ("spec", "keyboard", "button", "html"):
         if not isinstance(instance.get(key), str):
             raise checklib.DataError(f"{where}: `{key}` is a path. Fix: set it.")

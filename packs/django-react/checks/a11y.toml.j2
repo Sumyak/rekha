@@ -9,8 +9,9 @@
 [[instance]]
 rule = {{ item.rule.id | toml_str }}
 level = {{ level | toml_str }}
-# The axe tags frontend/e2e/rules/a11y.spec.ts runs: WCAG 2.x level A, and AA for the "aa" level.
-tags = {{ (["wcag2a", "wcag2aa"] if level == "aa" else ["wcag2a"]) | tojson }}
+# The axe tags frontend/e2e/rules/a11y.spec.ts runs: WCAG 2.0 and 2.1 level A, and for the "aa" level AA too,
+# with 2.2 AA (target size). The first-flow spec uses the same tags.
+tags = {{ (["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] if level == "aa" else ["wcag2a", "wcag21a"]) | tojson }}
 spec = "frontend/e2e/rules/a11y.spec.ts"
 keyboard = "frontend/e2e/rules/keyboard.spec.ts"
 button = "frontend/src/shared/ui/Button.tsx"

@@ -1024,3 +1024,26 @@ mode = "755"
 src = "templates/tools/checks/guard_owners.py"
 dest = "tools/checks/guard_owners.py"
 kind = "owned"
+
+# T9 (plan 03): the hook capabilities' runners. They check no file: they build the planted tool calls from
+# tools/guard/'s settings (guardlib.py), which the planted tests send through plan 04's hook.
+
+[[file]]
+src = "templates/tools/checks/guardlib.py"
+dest = "tools/checks/guardlib.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/generated_path.py"
+dest = "tools/checks/generated_path.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/immutable_path.py"
+dest = "tools/checks/immutable_path.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/ask_gate.py"
+dest = "tools/checks/ask_gate.py"
+kind = "owned"

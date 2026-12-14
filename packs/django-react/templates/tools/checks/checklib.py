@@ -366,6 +366,47 @@ def data_path(capability: str) -> str:
     return f"{CHECKS}/{module_name(capability)}.toml"
 
 
+# Every capability is in exactly one of these lists (a test in Rekha's repo checks it against the pack's
+# 30 capabilities, and the registry test fails for a rule that names one that is in neither).
+# CHECKED: this repo checks it with a runner, tools/checks/<capability>.py, and proves it with a planted test
+# for each rule that uses it. A missing runner fails the registry; it never goes unchecked without a word.
+CHECKED = (
+    "a11y",
+    "ai-gate",
+    "ask-gate",
+    "banned-api",
+    "boundary",
+    "dep-audit",
+    "dep-cooldown",
+    "dep-lock",
+    "design-tokens",
+    "doc-fresh",
+    "generated-path",
+    "guard-owners",
+    "immutable-path",
+    "immutable-record",
+    "log-shape",
+    "nav-map",
+    "pii-guard",
+    "pr-shape",
+    "rule-test",
+    "sast",
+    "scoped-data",
+    "secret-scan",
+    "ui-states",
+)
+# CHECKED capabilities that plan 04's hook enforces: their planted example is a tool call sent through
+# the hook (harness.run_guard), and they read their rules from tools/guard/ (config.toml and stack.toml).
+GUARDED_BY_HOOK = ("generated-path", "immutable-path", "ask-gate")
+# ELSEWHERE: enforced and proved by plan 04's hook rules (tools/guard/planted.py) or plan 05's roles.
+ELSEWHERE = ("deny-read", "dep-gate", "git-guard", "merge-guard", "role-split", "stop-check", "test-integrity")
+
+
+class GuardMissing(Exception):
+    """The guard (tools/guard/: its settings and its hook) isn't in this repo, so a hook rule can't be
+    planted. The planted test skips, saying why."""
+
+
 def has_runner(capability: str, root: Path = ROOT) -> bool:
     return (root / CHECKS / f"{module_name(capability)}.py").is_file()
 

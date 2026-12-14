@@ -30,7 +30,7 @@ dev = [
 [tool.uv]
 package = false
 # R-COOLDOWN: a release must be {{ derived.dep.cooldown_days }} day{{ "s" if derived.dep.cooldown_days != 1 }} old before uv will install it.
-exclude-newer = "{{ derived.dep.cooldown_days }} days"
+exclude-newer = "{{ derived.dep.cooldown_days }} day{{ "s" if derived.dep.cooldown_days != 1 }}"
 {% if not derived.dep.source_builds %}
 # R-LOCK at High: never build a Python package from source; one that has no wheel is an ask-first item.
 no-build = true

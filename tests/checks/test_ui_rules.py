@@ -83,13 +83,52 @@ def test_r_tokens_and_r_states_are_absent_at_low_and_r_a11y_is_not(rendered):
     assert "### R-A11Y:" in text and "### R-TOKENS:" not in text and "### R-STATES:" not in text
 
 
+AA_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]  # WCAG 2.0 and 2.1 A and AA, and 2.2 AA
+BASIC_TAGS = ["wcag2a", "wcag21a"]
+
+
+def axe_tags(repo, rel):
+    """The tags of each `withTags([...])` in a spec."""
+    text = (repo / rel).read_text()
+    return [re.findall(r'"([\w-]+)"', group) for group in re.findall(r"withTags\(\s*\[([^\]]*)\]", text)]
+
+
 def test_a11y_tags_follow_f3(tmp_path, rendered):
     [aa] = instances(rendered("full-high"), "a11y")
-    assert (aa["level"], aa["tags"]) == ("aa", ["wcag2a", "wcag2aa"])
+    assert (aa["level"], aa["tags"]) == ("aa", AA_TAGS)
     repo = render_variant(tmp_path, "basic", lambda d: d["answers"].update(F3="basic"), profile="full-high")
     [basic] = instances(repo, "a11y")
-    assert (basic["level"], basic["tags"]) == ("basic", ["wcag2a"])
-    assert '.withTags(["wcag2a"])' in (repo / "frontend/e2e/rules/a11y.spec.ts").read_text()
+    assert (basic["level"], basic["tags"]) == ("basic", BASIC_TAGS)
+    assert axe_tags(repo, "frontend/e2e/rules/a11y.spec.ts") == [BASIC_TAGS]
+
+
+@pytest.mark.parametrize("profile", ["min-low", "full-high", "mid-medium"])
+def test_every_axe_run_uses_the_wcag_21_and_22_tags_too(rendered, profile):
+    """WCAG 2.1 and 2.2 AA are the target-size, reflow and text-spacing rules; 2.2's target-size one is why the
+    house rule of 44px touch targets is also checked in the browser."""
+    repo = rendered(profile)
+    assert axe_tags(repo, "frontend/e2e/rules/a11y.spec.ts") == [AA_TAGS]
+    sign_in = (repo / "frontend/e2e/sign-in.spec.ts").read_text()  # one list, used by both of its axe runs
+    declared = re.search(r"const AXE_TAGS = \[([^\]]*)\]", sign_in)
+    assert declared and sign_in.count("withTags(AXE_TAGS)") == 2
+    assert re.findall(r'"([\w-]+)"', declared.group(1)) == AA_TAGS
+    firsts = sorted((repo / "frontend/e2e").glob("first-flow.*.spec.ts"))
+    assert firsts, "no first-flow spec rendered"
+    for spec in firsts:
+        assert axe_tags(repo, spec.relative_to(repo).as_posix()) == [AA_TAGS], spec
+
+
+def test_the_first_flow_axe_tags_follow_the_level(tmp_path):
+    repo = render_variant(tmp_path, "basic2", lambda d: d["answers"].update(F3="basic"), profile="full-high")
+    specs = sorted((repo / "frontend/e2e").glob("first-flow.*.spec.ts"))
+    assert specs
+    for spec in specs:
+        assert axe_tags(repo, spec.relative_to(repo).as_posix()) == [BASIC_TAGS], spec
+
+
+def test_the_fix_text_for_a_missing_tag_names_the_current_tags(rendered):
+    text = (rendered("full-high") / "tools/checks/a11y.py").read_text()
+    assert 'tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]' in text
 
 
 def test_one_menu_snapshot_per_role(rendered):
@@ -857,3 +896,16 @@ def test_a_fast_run_rechecks_the_screens_a_changed_file_reaches(installed, tmp_p
     assert "ErrorState" not in view.read_text()
     done = run_checks(repo, "ui-states", changed)
     assert done.returncode == 1 and "ErrorState" in done.stdout and "Fix:" in done.stdout, done.stdout + done.stderr
+
+
+@pytest.mark.sample
+def test_a_spec_with_other_tags_than_the_level_asks_for_is_refused(installed):
+    repo = installed("full-high")
+    spec = repo / "frontend/e2e/rules/a11y.spec.ts"
+    original = spec.read_text()
+    try:
+        spec.write_text(original.replace(', "wcag22aa"', ""))
+        done = run_checks(repo, "a11y")
+    finally:
+        spec.write_text(original)
+    assert done.returncode == 1 and "its axe tags are" in done.stdout and "wcag22aa" in done.stdout, done.stdout

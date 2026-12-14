@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "rekha_version": "0.1.0",
+  "pack": "django-react",
+  "adapters": [
+    "claude"
+  ],
+  "answers": {
+    "A0": "Neighbourhood Bakery",
+    "A1": "Orders for a small bakery: the owner sets the menu, staff bake and hand over.",
+    "A2": [
+      "owner",
+      "staff"
+    ],
+    "A3": "Staff open the day's orders → mark one baked → mark it handed over",
+    "S1": "pilot",
+    "B1": "medium",
+    "B2": [
+      "personal"
+    ],
+    "B4": false,
+    "C2": "person",
+    "E3": true,
+    "E4": false,
+    "H1": [
+      "orders"
+    ],
+    "F1": "A calm list for the bakery counter",
+    "F2": "both"
+  },
+  "sources": {
+    "A0": "owner",
+    "A1": "owner",
+    "A2": "owner",
+    "A3": "owner",
+    "S1": "owner",
+    "B1": "owner",
+    "B2": "owner",
+    "C2": "owner",
+    "E3": "owner",
+    "E4": "owner",
+    "H1": "owner",
+    "F1": "owner",
+    "F2": "owner"
+  },
+  "strictness": "medium",
+  "nevers": [
+    {
+      "id": "R-NEVER-1",
+      "text": "Never call the card provider outside payments",
+      "capability": "banned-api",
+      "params": {
+        "pattern": "card_provider",
+        "allowed": [
+          "backend/modules/payments/**"
+        ]
+      }
+    },
+    {
+      "id": "R-NEVER-2",
+      "text": "Never change the price list without me",
+      "capability": "ask-gate",
+      "params": {
+        "paths": [
+          "backend/modules/orders/prices.py"
+        ],
+        "commands": [
+          "make reprice"
+        ]
+      }
+    }
+  ],
+  "modules": {
+    "layers": [
+      [
+        "orders",
+        "payments"
+      ]
+    ],
+    "first": "orders",
+    "first_feature": "place_order"
+  },
+  "versions": {
+    "python": "3.13",
+    "django": "5.2",
+    "node": "24",
+    "typescript": "6"
+  },
+  "limits": {
+    "question_budget": 3,
+    "owner_wait_days": 7,
+    "ci_rounds": 2
+  },
+  "created": "2026-12-14"
+}

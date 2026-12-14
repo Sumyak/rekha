@@ -10,19 +10,31 @@ the add-check skill writes them exactly as the render does:
 `planted_<capability>(rule_id)` asks the capability's runner (tools/checks/<capability>.py) for a
 breaking example of each of the rule's instances in tools/checks/<capability>.toml. `expect_broken`
 writes the examples at their real paths, runs the check on them and expects it to fail with this
-rule's message for every one, then removes them, pass or fail. Written by Rekha.
+rule's message for every one, then removes them, pass or fail.
+
+The rules plan 04's hook enforces (`generated-path`, `immutable-path`, `ask-gate`) are planted as tool calls, not
+files: `planted_<capability>(rule_id)` returns {label: tool call}, `run_guard(tool_call)` sends one through
+`tools/guard/hook.py pre-tool-use` and returns its Decision, and `expect_guarded` expects the rule's block (the
+owner's ask, for `ask-gate`) for every call and reports each one the hook let through. Written by Rekha.
 """
 
 from __future__ import annotations
 
 import importlib
+import json
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
+import tomllib
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 CHECKS = ROOT / "tools" / "checks"
@@ -91,22 +103,144 @@ def expect_broken(capability: str, rule_id: str, files: dict[str, str]) -> None:
     assert not missed, f"{rule_id}: the check didn't catch {', '.join(missed)}.\n{shown}"
 
 
-def planted(capability: str, rule_id: str) -> dict[str, str]:
+def planted(capability: str, rule_id: str) -> dict[str, Any]:
     """A breaking example for each of the rule's instances, built by the capability's runner from
-    the instance's own data (so the example follows the rule when the rule changes)."""
+    the instance's own data (so the example follows the rule when the rule changes). A file check's
+    example is {path: text}; a hook rule's is {label: tool call}."""
     lib = _checklib()
-    instances = [i for i in lib.load_instances(capability) if i["rule"] == rule_id]
-    assert instances, (
-        f"{rule_id} has no [[instance]] in {lib.data_path(capability)}, so there is nothing to plant. "
-        "Fix: add it (the add-check skill says how)."
-    )
     runner = lib.runner(capability)
-    files: dict[str, str] = {}
+    if hasattr(runner, "HOOK_ONLY"):
+        try:
+            instances = runner.instances(rule_id, ROOT)
+        except lib.GuardMissing as e:
+            pytest.skip(f"{GUARD_SKIP}: {e}")
+        assert instances, (
+            f"{rule_id} has nothing to plant for {capability}: it isn't in tools/guard/config.toml's rules, "
+            "or the guard's settings list nothing for it. Fix: check the rule is active and its settings (the "
+            "add-check skill says how)."
+        )
+    else:
+        instances = [i for i in lib.load_instances(capability) if i["rule"] == rule_id]
+        assert instances, (
+            f"{rule_id} has no [[instance]] in {lib.data_path(capability)}, so there is nothing to plant. "
+            "Fix: add it (the add-check skill says how)."
+        )
+    found: dict[str, Any] = {}
     for n, instance in enumerate(instances, 1):
-        for path, text in runner.planted(instance, n, ROOT).items():
-            assert path not in files, f"{rule_id}: two instances plant the same file {path}."
-            files[path] = text
-    return files
+        for path, example in runner.planted(instance, n, ROOT).items():
+            assert path not in found, f"{rule_id}: two instances plant the same file {path}."
+            found[path] = example
+    return found
+
+
+# --- the rules plan 04's hook enforces -------------------------------------------------------------------------------
+
+HOOK_TIMEOUT_S = 60
+SESSION = "rekha-planted"  # `make health` leaves sessions with this name out of its counts
+RULE_AT_START = re.compile(r"R-[A-Z0-9]+(?:-[A-Z0-9]+)*")
+# The one skip a planted test may make (conftest.py lets it through): the render wrote no guard at all. The
+# registry test fails when the render did write it and it has gone, so this can't switch a rule off.
+GUARD_SKIP = "tools/guard isn't in this render"
+
+
+@dataclass(frozen=True)
+class Decision:
+    """What the hook answered: `block` (exit 2, the message on stderr), `ask` (the owner is asked; the
+    message is the reason) or `allow`. `rule` is the rule id the message starts with, if it does."""
+
+    action: str
+    rule: str | None
+    message: str
+
+
+def run_guard(tool_call: dict[str, Any], root: Path = ROOT) -> Decision:
+    """Send a tool call (`{"tool_name": ..., "tool_input": {...}}`) through `tools/guard/hook.py pre-tool-use`
+    as Claude Code would (a relative `file_path` is made absolute under `root`), and read the answer. The hook
+    failing in any other way fails the test."""
+    hook = root / "tools" / "guard" / "hook.py"
+    if not hook.is_file():
+        pytest.skip(f"{GUARD_SKIP}, so its rules can't be planted")
+    tool_input = dict(tool_call.get("tool_input", {}))
+    for key in ("file_path", "notebook_path"):
+        if isinstance(tool_input.get(key), str) and not Path(tool_input[key]).is_absolute():
+            tool_input[key] = str(root / tool_input[key])
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "session_id": SESSION,
+        "cwd": str(root),
+        **tool_call,
+        "tool_input": tool_input,
+    }
+    done = subprocess.run(
+        [sys.executable, str(hook), "pre-tool-use"],
+        input=json.dumps(payload),
+        cwd=root,
+        text=True,
+        capture_output=True,
+        timeout=HOOK_TIMEOUT_S,
+        check=False,
+    )
+    shown = f"exit {done.returncode}\n--- stdout\n{done.stdout}\n--- stderr\n{done.stderr}"
+
+    def decision(action: str, message: str) -> Decision:
+        found = RULE_AT_START.match(message.strip())
+        return Decision(action, found.group(0) if found else None, message.strip())
+
+    if done.returncode == 2:
+        return decision("block", done.stderr)
+    assert done.returncode == 0, f"the guard's hook failed.\n{shown}"
+    if not done.stdout.strip():
+        return Decision("allow", None, "")
+    try:
+        answer = json.loads(done.stdout)["hookSpecificOutput"]
+    except (ValueError, KeyError, TypeError):
+        raise AssertionError(f"the guard's hook printed something that isn't an answer.\n{shown}") from None
+    assert answer.get("permissionDecision") == "ask", f"the guard's hook answered something unexpected.\n{shown}"
+    return decision("ask", str(answer.get("permissionDecisionReason", "")))
+
+
+@contextmanager
+def committed_scratch(paths: list[str]) -> Iterator[Path]:
+    """A scratch repo outside this one with a copy of tools/guard/ and each of `paths` committed to the
+    protected branch. The guard only refuses a change to a file that is already merged (R-MIGR), and this repo
+    may have none, so the planted example is committed there."""
+    guard = ROOT / "tools" / "guard"
+    if not (guard / "hook.py").is_file():
+        pytest.skip(f"{GUARD_SKIP}, so its rules can't be planted")
+    config = tomllib.loads((guard / "config.toml").read_text(encoding="utf-8"))
+    branch = (config.get("protected_branches") or ["main"])[0]
+    with tempfile.TemporaryDirectory(prefix="rekha-planted-") as tmp:
+        scratch = Path(tmp).resolve() / "repo"
+        shutil.copytree(guard, scratch / "tools" / "guard", ignore=shutil.ignore_patterns("__pycache__"))
+        for rel in paths:
+            (scratch / rel).parent.mkdir(parents=True, exist_ok=True)
+            (scratch / rel).write_text("a = 1\n", encoding="utf-8")
+        identity = ["-c", "user.name=planted", "-c", "user.email=planted@example.test"]
+        for args in (["init", "-q", "-b", branch], ["add", "-A"], [*identity, "commit", "-qm", "planted"]):
+            made = subprocess.run(["git", *args], cwd=scratch, text=True, capture_output=True, check=False)
+            assert made.returncode == 0, f"git {args[0]} failed in the scratch repo: {made.stderr}"
+        yield scratch
+
+
+def expect_guarded(capability: str, rule_id: str, calls: dict[str, Any]) -> None:
+    """Send every planted call through the hook and expect `rule_id`'s answer: a block, or for `ask-gate`
+    an ask. Every call the hook let through (or another rule answered) is reported, not only the first."""
+    assert calls, f"{rule_id}: there is no planted example to send. Fix: check the guard's settings."
+    want = "ask" if capability == "ask-gate" else "block"
+    with ExitStack() as stack:
+        root = ROOT
+        if capability == "immutable-path":  # only a file already on the protected branch is refused
+            root = stack.enter_context(committed_scratch(list(calls)))
+        missed = []
+        for label, call in calls.items():
+            got = run_guard(call, root)
+            if got.action != want or got.rule != rule_id:
+                first = got.message.splitlines()[0] if got.message else ""
+                by = f" by {got.rule}" if got.rule else ""
+                missed.append(f"  {label}: expected a {want} by {rule_id}, got {got.action}{by}. {first}".rstrip())
+    assert not missed, f"{rule_id}: the guard's hook didn't answer the planted call(s) as the rule says:\n" + "\n".join(
+        missed
+    )
 
 
 def __getattr__(name: str) -> Callable[[str], dict[str, str]]:
