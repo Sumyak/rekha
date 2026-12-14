@@ -29,6 +29,7 @@ PACKAGES = {
     "ruff": ("pypi", "ruff"),
     "pyright": ("pypi", "pyright"),
     "django_stubs": ("pypi", "django-stubs"),
+    "pre_commit": ("pypi", "pre-commit"),
     "pnpm": ("npm", "pnpm"),
     "typescript": ("npm", "typescript"),
     "react": ("npm", "react"),

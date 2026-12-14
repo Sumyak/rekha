@@ -1,0 +1,10 @@
+---
+last_verified: {{ created }}
+---
+# Glossary
+
+Words that mean something special here. Use them the same way in code, docs and tasks.
+{% for word in answers.A4 | default([], true) %}
+
+- {{ word | one_line | md_escape }}
+{% endfor %}

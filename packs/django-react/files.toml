@@ -2,7 +2,7 @@ schema_version = 1
 # The django-react pack's files (section 04's tree). Task by task:
 #   T1 root files and tools, T2 backend base, T3 accounts, T4 modules, scaffolds, layer map and AI.
 #   T5 frontend base, API client, sign-in calls; T6 screen map; T7 seed data and browser tests.
-# Left to a later task: T8 docs.
+#   T8 AGENTS.md, docs and dependency settings.
 
 # ---- T1: root files, verify ladder, setup, worktree variables ---------------------------------
 
@@ -595,5 +595,70 @@ dest = "frontend/e2e/first-flow.{{ role }}.spec.ts"
 kind = "seeded"
 for_each = "roles"
 as = "role"
+
+# ---- T8: AGENTS.md, docs, dependency settings -------------------------------------------------------
+# Docs are the team's after init (seeded); the dependency settings are Rekha's (owned: pyproject.toml,
+# pnpm-workspace.yaml and package.json are listed above).
+
+[[file]]
+src = "templates/AGENTS.md.j2"
+dest = "AGENTS.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/CLAUDE.md"
+dest = "CLAUDE.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/renovate.json.j2"
+dest = "renovate.json"
+kind = "owned"
+
+[[file]]
+src = "templates/docs/product.md.j2"
+dest = "docs/product.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/glossary.md.j2"
+dest = "docs/glossary.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/deploy.md.j2"
+dest = "docs/deploy.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/cleanup.md.j2"
+dest = "docs/cleanup.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/parked.md.j2"
+dest = "docs/parked.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/handoffs/learned.md.j2"
+dest = "docs/handoffs/learned.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/plans/active/.gitkeep"
+dest = "docs/plans/active/.gitkeep"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/plans/done/.gitkeep"
+dest = "docs/plans/done/.gitkeep"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/research/README.md.j2"
+dest = "docs/research/README.md"
+kind = "seeded"
+when = "flags.has_ai"
 
 # TODO(plan 05, T8): NOTICE.md.j2 is written by plan 05's branch; add its [[file]] entry when it lands.
