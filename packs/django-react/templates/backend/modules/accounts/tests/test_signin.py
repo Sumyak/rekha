@@ -44,6 +44,25 @@ def test_a_wrong_password_signs_nobody_in():
     assert client.get("/api/accounts/me").status_code == 401
 
 
+def test_too_many_wrong_passwords_lock_the_login_and_say_so_with_a_code():
+    """The sign-in page tells this apart from a wrong password by the error's code
+    (frontend/src/shared/auth.ts), so the code is part of what the page relies on."""
+    from django.core.cache import cache
+
+    user = create_user("locked@example.test", next(iter(Role)), password=PASSWORD)
+    client, headers = csrf_client()
+    try:
+        answers = [sign_in(client, headers, user.email, "not-the-password") for _ in range(8)]
+        codes = [error["code"] for error in answers[-1].json()["errors"]]
+        assert answers[-1].status_code == 400 and codes == ["too_many_login_attempts"]
+        assert answers[0].json()["errors"][0]["code"] != "too_many_login_attempts"  # the first is just wrong
+        right = sign_in(client, headers, user.email, PASSWORD)  # locked out: even the right password waits
+        assert right.status_code == 400 and right.json()["errors"][0]["code"] == "too_many_login_attempts"
+        assert client.get("/api/accounts/me").status_code == 401
+    finally:
+        cache.clear()  # the count lives in the cache; the next test starts clean
+
+
 def test_csrf_is_required_on_post():
     user = create_user("person@example.test", next(iter(Role)), password=PASSWORD)
     client = Client(enforce_csrf_checks=True)
