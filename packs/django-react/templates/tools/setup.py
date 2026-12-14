@@ -118,6 +118,30 @@ def install(env: dict[str, str]) -> None:
         )
 
 
+SEMGREP = "tools/checks/scanners/semgrep"  # its own project, so none of its packages is in the app's
+
+
+def scanners(env: dict[str, str]) -> None:
+    """The secret scan's gitleaks (a pinned, sha256-checked download, kept outside the repo) and, from
+    Medium, Semgrep in its own locked environment, .rekha/venvs/semgrep (R-SAST)."""
+    if (ROOT / "tools" / "checks" / "secret_scan.toml").exists():
+        step(
+            env,
+            "installing gitleaks for the secret scan (pinned; quick if it is already there)",
+            "uv",
+            "run",
+            "python",
+            "tools/checks/scanners.py",
+            "install",
+            "gitleaks",
+        )
+    if (ROOT / SEMGREP / "pyproject.toml").exists():
+        own = {**env, "UV_PROJECT_ENVIRONMENT": str(ROOT / ".rekha" / "venvs" / "semgrep")}
+        if not (ROOT / SEMGREP / "uv.lock").exists():
+            step(own, "no uv.lock for Semgrep yet: resolving it once", "uv", "lock", "--project", SEMGREP)
+        step(own, "installing Semgrep in its own environment (locked)", "uv", "sync", "--locked", "--project", SEMGREP)
+
+
 def ensure_client(env: dict[str, str]) -> None:
     """The generated API client is committed once it exists; a fresh render has none, so make it now."""
     client = ROOT / "frontend" / "src" / "shared" / "api"
@@ -160,6 +184,7 @@ def main(argv: list[str] | None = None) -> int:
                 ensure_dev_ports_free(env)
             return 0
         install(env)
+        scanners(env)
         if not args.no_db:
             ensure_database(env)
             if (ROOT / "backend" / "manage.py").exists():

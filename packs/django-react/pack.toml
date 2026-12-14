@@ -73,6 +73,7 @@ pyright = "1.1.414"
 django_stubs = "5.2.9"
 pre_commit = "4.7.0"
 import_linter = "2.17"
+semgrep = "1.188.0"  # T7: R-SAST from Medium, in its own environment (tools/checks/scanners/semgrep)
 pnpm = "12.27.0"
 typescript = "6.0.3"
 react = "19.3.1"
@@ -141,8 +142,12 @@ template = "checks/scoped_data.toml.j2"
 planted = "planted/rule.py.j2"
 check = "ScopedModel's managers refuse queries outside scoped(organisation) and see one organisation's rows inside it (backend/tests/rules/test_tenant_leak.py checks every model and manager); tools/checks/run.py scoped-data: every model outside accounts and core is a ScopedModel, with no unscoped manager, no raw SQL, and its keys to shared tables hidden"
 
+# T7: R-SECRETS' scan half (plan 04's deny-read is the other half, so the planted test has its own name).
 [capabilities.secret-scan]
+template = "checks/secret_scan.toml.j2"
+planted = "planted/rule.py.j2"
 planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_scan.py"
+check = "tools/checks/run.py secret-scan: gitleaks (pinned, sha256-checked, installed by make setup) with its default rules over every file git would commit, its findings redacted; gitleaks:allow comments and .gitleaksignore files change nothing"
 
 [capabilities.deny-read]
 
@@ -178,13 +183,27 @@ check = "tools/checks/run.py log-shape: every log call at warning or above insid
 
 [capabilities.dep-gate]
 
+# T7: dependency and code security. Exceptions to R-COOLDOWN, R-CVE, R-SAST and the secret scan are
+# entries in .rekha/exceptions.toml with a reason, an expiry and a decision.
 [capabilities.dep-cooldown]
+template = "checks/dep_cooldown.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py dep-cooldown: uv's exclude-newer, pnpm's minimumReleaseAge and Renovate's minimumReleaseAge equal the level's cooldown, nothing switches pnpm's lockfile age check off, uv.lock holds no file uploaded inside the cooldown, and every per-package exemption has an exception; pnpm refuses a too-new pnpm-lock.yaml entry at each locked install"
 
 [capabilities.dep-lock]
+template = "checks/dep_lock.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py dep-lock: every Python project and pnpm workspace has its lockfile, not git-ignored, in step with it (`uv lock --check --offline`, `pnpm install --frozen-lockfile --lockfile-only --offline`) and hashing every file; install scripts run only for allowBuilds' packages, and at High uv never builds from source"
 
 [capabilities.dep-audit]
+template = "checks/dep_audit.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/dep_audit.py (network; the workflows, at the level's pace): OSV-Scanner (pinned, sha256-checked) over uv.lock and pnpm-lock.yaml, each finding fixed or excepted, logged in .rekha/logs/audit.json; tools/checks/run.py dep-audit (offline): every exception has a reason, an expiry and a decision, and recorded reports are triaged"
 
 [capabilities.sast]
+template = "checks/sast.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py sast: ruff's security rules (S) over the backend, `# noqa` ignored; from Medium, Semgrep (pinned, its own environment) with tools/checks/scanners/semgrep.yml over the backend and the frontend, `# nosemgrep` ignored"
 
 [capabilities.role-split]
 

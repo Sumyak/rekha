@@ -19,8 +19,9 @@ frontend/playwright-report/
 .env.*
 .claude/settings.local.json
 
-# Rekha's local logs
+# Rekha's local logs, and Semgrep's own environment (R-SAST; `make setup` makes it)
 .rekha/logs/
+.rekha/venvs/
 
 # Editors and systems
 .DS_Store

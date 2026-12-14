@@ -841,3 +841,77 @@ kind = "owned"
 src = "templates/backend/tests/architecture/test_layers_match.py"
 dest = "backend/tests/architecture/test_layers_match.py"
 kind = "owned"
+
+# ---- plan 03 T7: dependency and code security ---------------------------------------------------------
+# The runners for R-COOLDOWN, R-LOCK, R-CVE, R-SAST and the secret scan, what they share, and the
+# scanners' pins and settings (in tools/checks/scanners/, so run.py doesn't take them for rule data).
+# The owner's exceptions to these rules are the team's file (seeded), each entry needing a decision.
+
+[[file]]
+src = "templates/tools/checks/exceptions.py"
+dest = "tools/checks/exceptions.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/deplib.py"
+dest = "tools/checks/deplib.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scanners.py"
+dest = "tools/checks/scanners.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/scanners/pins.toml"
+dest = "tools/checks/scanners/pins.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scanners/gitleaks.toml"
+dest = "tools/checks/scanners/gitleaks.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scanners/semgrep.yml"
+dest = "tools/checks/scanners/semgrep.yml"
+kind = "owned"
+when = "derived.dep.semgrep"
+
+[[file]]
+src = "templates/tools/checks/scanners/semgrep/pyproject.toml.j2"
+dest = "tools/checks/scanners/semgrep/pyproject.toml"
+kind = "owned"
+when = "derived.dep.semgrep"
+
+[[file]]
+src = "templates/tools/checks/dep_cooldown.py"
+dest = "tools/checks/dep_cooldown.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/dep_lock.py"
+dest = "tools/checks/dep_lock.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/dep_audit.py"
+dest = "tools/checks/dep_audit.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/sast.py"
+dest = "tools/checks/sast.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/secret_scan.py"
+dest = "tools/checks/secret_scan.py"
+kind = "owned"
+
+[[file]]
+src = "templates/.rekha/exceptions.toml"
+dest = ".rekha/exceptions.toml"
+kind = "seeded"

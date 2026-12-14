@@ -31,6 +31,7 @@ PACKAGES = {
     "django_stubs": ("pypi", "django-stubs"),
     "pre_commit": ("pypi", "pre-commit"),
     "import_linter": ("pypi", "import-linter"),
+    "semgrep": ("pypi", "semgrep"),  # T7
     "pnpm": ("npm", "pnpm"),
     "typescript": ("npm", "typescript"),
     "react": ("npm", "react"),

@@ -100,12 +100,14 @@ paths = ["docs/decisions/**"]
 # The rule checks (section 05): every capability with a data file in tools/checks. A fast run checks
 # the changed files; a changed data file or layer map checks everything. The planted tests that
 # prove each check are in backend/tests/rules/planted and run with the unit tests.
+# T7: every changed file, since a lockfile, an exception or any file with a secret in it can break a
+# rule; each check looks only at the files it is about.
 [[step]]
 id = "checks"
 group = "checks"
 run = ["uv", "run", "python", "tools/checks/run.py", "all"]
 levels = ["fast", "verify", "full"]
-paths = ["backend/**", "frontend/**", "tools/checks/**", "architecture/**", ".rekha/profile.json"]
+paths = ["**"]
 per_file = true
 targets = []
 

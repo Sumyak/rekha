@@ -1,0 +1,16 @@
+{#- tools/checks/dep_cooldown.toml: a new release waits the level's cooldown before it is installed
+    (section 05). Owned: the add-check skill changes it with the owner's decision, and a later render
+    writes the same. tools/checks/dep_cooldown.py says what each key means. -#}
+# The dep-cooldown rule: a release waits the level's cooldown before uv, pnpm or Renovate takes it
+# (section 05). Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the
+# owner's decision first); an urgent fix gets a per-package exception in .rekha/exceptions.toml.
+# Run: tools/checks/run.py dep-cooldown
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+days = {{ item.params.days }}
+manifests = ["pyproject.toml", "pnpm-workspace.yaml", "renovate.json"]
+message = "a package can be installed before the cooldown is over"
+fix = "keep the cooldown at {{ item.params.days }} day{{ 's' if item.params.days != 1 }}; an urgent fix gets a per-package exception in .rekha/exceptions.toml with a decision"
+{% endfor %}

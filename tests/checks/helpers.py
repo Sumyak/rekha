@@ -18,7 +18,8 @@ from typing import Any
 
 from tests.pack.conftest import sample_folder_name
 
-IGNORE = shutil.ignore_patterns(".venv", "node_modules", "__pycache__", "dist", ".ruff_cache")
+# `venvs`: .rekha/venvs, Semgrep's own environment (plan 03 T7), hundreds of megabytes.
+IGNORE = shutil.ignore_patterns(".venv", "venvs", "node_modules", "__pycache__", "dist", ".ruff_cache")
 
 
 def copy_of(repo: Path, tmp: Path, name: str = "repo") -> Path:
