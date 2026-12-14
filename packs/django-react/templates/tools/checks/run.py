@@ -32,13 +32,19 @@ EVERYTHING = ("tools/checks/**", "architecture/**", ".rekha/profile.json")
 
 
 def capabilities(root: Path) -> list[str]:
-    """Every capability with both a data file and a runner, sorted."""
+    """Every capability with a data file, sorted. A data file whose runner is gone stops the run:
+    its rules would otherwise go unchecked without a word."""
     folder = root / checklib.CHECKS
     found = []
     for path in sorted(folder.glob("*.toml")):
         capability = path.stem.replace("_", "-")
-        if checklib.has_runner(capability, root):
-            found.append(capability)
+        if not checklib.has_runner(capability, root):
+            raise checklib.DataError(
+                f"{checklib.data_path(capability)} has rules, but their check "
+                f"({checklib.CHECKS}/{checklib.module_name(capability)}.py) is missing, so nothing checks them. "
+                "Fix: restore the check from git."
+            )
+        found.append(capability)
     return found
 
 

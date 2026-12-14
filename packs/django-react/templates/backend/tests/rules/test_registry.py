@@ -9,13 +9,16 @@ The rule list is tools/checks/rules.json: it holds every rule, Rekha's defaults 
   [[instance]] in that capability's data file and a planted test, and every instance and planted
   test belongs to an active rule of that capability;
 - every planted test has the three-line shape;
-- a pending or prose-only rule says why in docs/rules.md.
+- a pending or prose-only rule says why in docs/rules.md;
+- the checks, their data files and the planted tests are as .rekha/manifest.json records them, so
+  an instance taken out of a data file (or a check made weaker) shows, unless a decision recorded it.
 Written by Rekha.
 """
 
 from __future__ import annotations
 
 import ast
+import hashlib
 import importlib
 import json
 import re
@@ -28,6 +31,9 @@ CHECKS = ROOT / "tools" / "checks"
 PLANTED = Path(__file__).resolve().parent / "planted"
 RULES_MD = ROOT / "docs" / "rules.md"
 PROFILE = ROOT / ".rekha" / "profile.json"
+MANIFEST = ROOT / ".rekha" / "manifest.json"
+# Rekha's files that decide what is checked: the runners and their data, and the tests that prove them.
+RECORDED = ("tools/checks/", "backend/tests/rules/")
 ENTRY = re.compile(r"^### (\S+): ", re.M)
 
 if str(CHECKS) not in sys.path:
@@ -240,3 +246,27 @@ def test_pending_and_prose_only_rules_say_why():
                 f"{rid} is pending, so its entry must say what it waits for. "
                 "Fix: write `- Planted violation: pending (<what isn't written yet>)`."
             )
+
+
+def test_the_checks_and_their_data_are_as_recorded():
+    """Removing one of a rule's instances, or weakening a check, leaves every other test here green:
+    the rule still has an instance and a planted test. So Rekha's own record of these files is
+    checked too. A change the owner decided is recorded with accept_edit, which updates the record."""
+    assert MANIFEST.is_file(), ".rekha/manifest.json is missing. Fix: restore it from git."
+    files = json.loads(MANIFEST.read_text(encoding="utf-8")).get("files", {})
+    recorded = {rel: e for rel, e in files.items() if rel.startswith(RECORDED) and e.get("kind") == "owned"}
+    assert recorded, ".rekha/manifest.json records no check files. Fix: restore it from git."
+    changed = []
+    for rel, entry in sorted(recorded.items()):
+        path = ROOT / rel
+        if not path.is_file():
+            changed.append(f"{rel} is missing")
+        elif hashlib.sha256(path.read_bytes()).hexdigest() != entry.get("sha256"):
+            changed.append(f"{rel} was changed")
+    assert not changed, (
+        "These files of Rekha's aren't as .rekha/manifest.json records them:\n  "
+        + "\n  ".join(changed)
+        + "\nFix: if the owner decided the change (the add-check skill), record each file with "
+        "`python tools/guard/wrappers/accept_edit.py <path> --decision <id>`; "
+        "if not, put it back with `git checkout -- <path>`."
+    )

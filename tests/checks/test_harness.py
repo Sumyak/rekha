@@ -17,7 +17,7 @@ import pytest
 from rekha.context import build_context
 from rekha.profile import load_profile
 from rekha.rules import load_capabilities
-from tests.checks.helpers import copy_of, edit_json, planted_test, pytest_in, registry, run_checks
+from tests.checks.helpers import copy_of, edit_json, planted_test, planting, pytest_in, registry, run_checks
 from tests.pack.conftest import load_tool
 
 CHECK_TOOLS = ("tools/checks/report.py", "tools/checks/checklib.py", "tools/checks/run.py")
@@ -160,6 +160,59 @@ def test_run_names_a_check_the_repo_lacks(repo):
     assert done.returncode == 2 and "no `no-such-check` check" in done.stderr and "Fix:" in done.stderr
 
 
+def test_rule_matching_no_files_fails(tmp_path, rendered):
+    """A renamed folder can't switch a rule off: the rule fails by name (plan 03, Review Focus 4)."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / "backend/modules/payments").rename(repo / "backend/modules/billing")
+    done = run_checks(repo, "empty")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert (
+        "R-NEVER-1 broken in tools/checks/banned_api.toml: `backend/modules/payments/**` matches no files.\n"
+        "Fix: point the rule at where those files are now (a folder may have been renamed), or remove the rule "
+        "with a decision. Why: docs/rules.md#r-never-1"
+    ) in done.stdout
+    assert "R-PURE broken in tools/checks/banned_api.toml: `backend/modules/payments/**/logic.py`" in done.stdout
+
+
+def test_a_data_file_without_its_check_stops_the_run(tmp_path, rendered):
+    """Review: with banned_api.py gone, `all` and `empty` skipped its rules and said nothing was broken."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "tools/checks/banned_api.py").unlink()
+    for what in ("all", "empty"):
+        done = run_checks(repo, what)
+        assert done.returncode == 2, (what, done.stdout + done.stderr)
+        assert "tools/checks/banned_api.toml has rules, but their check (tools/checks/banned_api.py) is missing" in (
+            done.stderr
+        )
+        assert "Fix: restore the check from git." in done.stderr
+
+
+def test_a_path_that_is_gone_is_left_out(repo):
+    done = run_checks(repo, "banned-api", "backend/modules/gone.py", "/somewhere/else.py")
+    assert done.returncode == 0 and done.stdout == "No rule broken.\n", done.stdout + done.stderr
+
+
+def test_a_code_folder_named_like_build_output_is_still_checked(tmp_path, rendered):
+    """Review: any folder named build, dist or venv was skipped, so a feature of that name went unchecked."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    lib = load_from(repo, "tools/checks/checklib.py")
+    files = {
+        "backend/modules/stock/build/service.py": "X = 1  # TODO: tidy\n",
+        "backend/modules/stock/dist/service.py": "X = 1  # TODO: tidy\n",
+        "frontend/dist/assets/app.js": "// TODO: built output\n",
+        "build/lib/thing.py": "X = 1  # TODO: built output\n",
+        "frontend/node_modules/pkg/index.js": "// TODO: someone else's\n",
+    }
+    with planting(repo, files):
+        seen = set(lib.all_files(repo))
+        done = run_checks(repo, "banned-api", "--rule", "R-TODO", *list(files)[:2])
+    assert seen & set(files) == set(list(files)[:2])
+    assert [line.split(": ")[0] for line in done.stdout.splitlines() if " broken in " in line] == [
+        "R-TODO broken in backend/modules/stock/build/service.py:1",
+        "R-TODO broken in backend/modules/stock/dist/service.py:1",
+    ], done.stdout + done.stderr
+
+
 def test_run_refuses_a_rule_for_all():
     tool = load_tool("tools/checks/run.py")
     assert tool.main(["all", "--rule", "R-CLOCK"]) == 2
@@ -169,6 +222,67 @@ def test_run_refuses_a_rule_for_all():
 
 
 def test_registry_passes_on_a_fresh_render(repo):
+    done = registry(repo)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_registry_test_fails_when_a_planted_file_is_missing(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / "backend/tests/rules/planted/r_never_1.py").unlink()
+    done = registry(repo)
+    assert done.returncode == 1 and "R-NEVER-1 has no planted test for banned-api" in done.stdout, done.stdout
+
+
+def remove_instance(repo: Path, marker: str) -> None:
+    """Take the one [[instance]] holding `marker` out of the banned-api data file."""
+    data = repo / "tools/checks/banned_api.toml"
+    blocks = data.read_text().split("\n[[instance]]\n")
+    kept = [b for b in blocks if marker not in b]
+    assert len(kept) == len(blocks) - 1, marker
+    data.write_text("\n[[instance]]\n".join(kept))
+
+
+def test_registry_fails_when_a_rules_only_instance_is_removed(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    remove_instance(repo, 'rule = "R-NEVER-1"')
+    done = registry(repo)
+    assert done.returncode == 1 and "R-NEVER-1 has no [[instance]] in tools/checks/banned_api.toml" in done.stdout
+
+
+def test_registry_fails_when_one_of_a_rules_instances_is_removed(tmp_path, rendered):
+    """Review: R-CLOCK has several instances; taking `time.time` out left the registry test green."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    remove_instance(repo, 'rule = "R-CLOCK"\nside = "backend"\npattern = "time.time"\n')
+    done = registry(repo)
+    assert done.returncode == 1 and "tools/checks/banned_api.toml was changed" in done.stdout, done.stdout
+    assert "accept_edit.py <path> --decision <id>" in done.stdout and "git checkout -- <path>" in done.stdout
+
+
+def test_registry_fails_when_a_check_is_weakened_or_removed(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    runner = repo / "tools/checks/banned_api.py"
+    runner.write_text(runner.read_text() + "\n\ndef check(instances, files, root=None):\n    return []\n")
+    (repo / "backend/tests/rules/conftest.py").unlink()
+    done = registry(repo)
+    assert done.returncode == 1, done.stdout
+    assert "tools/checks/banned_api.py was changed" in done.stdout
+    assert "backend/tests/rules/conftest.py is missing" in done.stdout
+
+
+def test_registry_passes_once_a_decided_edit_is_recorded(tmp_path, rendered):
+    """What tools/guard/wrappers/accept_edit.py does (plan 04): the entry takes the file's new hash."""
+    import hashlib
+
+    repo = copy_of(rendered("full-high"), tmp_path)
+    remove_instance(repo, 'rule = "R-CLOCK"\nside = "backend"\npattern = "time.time"\n')
+    data = repo / "tools/checks/banned_api.toml"
+
+    def record(manifest):
+        manifest["files"]["tools/checks/banned_api.toml"].update(
+            sha256=hashlib.sha256(data.read_bytes()).hexdigest(), decision="0002"
+        )
+
+    edit_json(repo / ".rekha/manifest.json", record)
     done = registry(repo)
     assert done.returncode == 0, done.stdout + done.stderr
 
