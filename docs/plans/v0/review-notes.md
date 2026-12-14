@@ -129,3 +129,22 @@ Each line was found by a review of an earlier branch and changes what a later ta
 ## Parked for later (owner asked, 2026-12-14)
 
 - An archive step for add-only tables (move old rows to cheaper storage without breaking the rule), in case storage becomes a problem. Today the only route is a decision plus a migration that lifts the lock for that table.
+
+## One source for decision facts (R033, owner: "before adding do research and be sure that this is the best way, and if yes your call")
+
+Research: `docs/research/no-two-truths.md`. The chosen option is (b), not owned regions inside seeded files.
+
+- **The facts file.** `docs/facts.md` is owned, rendered from the profile and at most 40 lines. It holds every setup-decision fact: who decides, who merges, stage, level, ask-first, reviewers, limits, and the top-five Never in the owner's words.
+- **Root files.** The root `CLAUDE.md` becomes owned: `@AGENTS.md` plus `@docs/facts.md`. AGENTS.md keeps one plain pointer line to the facts file, for other agents.
+- **Seeded files** (AGENTS.md, skills, review agents, docs) hold no decision-derived facts. They point to `docs/facts.md` or cite rule ids instead.
+- **Check 1** (Rekha's own tests): a seeded template may not read `answers`, `derived`, `limits`, `strictness` or `rules`, and flipping any answer changes no seeded file.
+- **Check 2** (render-fresh): the manifest stores a profile hash, and verify fails if the profile changed without a re-render.
+- **Check 3** (extends doc-fresh): every R-id, decision id and facts anchor cited in Markdown must exist.
+- **Cut:** marker regions and the "restates a rule" check. The spec reviewer is a backstop only.
+- **Owner picks, taken as the research recommended:**
+  - the file lives in `docs/facts.md`;
+  - the top-five Never stays in it, with add-check updating it and the registry test catching a miss;
+  - other agents get a pointer, not an import;
+  - `rekha change` (v0.1) needs the plugin.
+- **v0.1:** `rekha change <question> <answer> --decision N`, a seed-changed gate, and supersession (`make decision … SUPERSEDES=NNNN`).
+- **When:** after plans 03, 04 and 05 T1–T6 merge, as its own branch `v0-08-facts`, about 1–1.5 days. It touches plans 01 T4–T8, 02 T8, 03 T1/T4, 05 T3–T6, 06 and 07 T3.
