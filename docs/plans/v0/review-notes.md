@@ -173,3 +173,15 @@ Carry forward:
 - Core drift message says tools/guard/accept_edit.py; should be tools/guard/wrappers/accept_edit.py.
 - T9: add a mid-medium fixture; Low renders "1 days".
 - Known limits: gitleaks default path skips (PDFs, images, venv/lib); allowBuilds additions need no decision; custom registry/index unchecked; fast run can't see deleted files; other checks skip migrations and *.gen.*; scanner timeout shows a traceback.
+
+## Checks T8 review (commit and PR moments), 8b97c09..69f6362; merged into v0-03-checks at 555afa8
+
+Fixed: CODEOWNERS read as GitHub reads it (unicode separators, size cap, wrong-case file, trailing wildcards), guard list adds pnpm-workspace.yaml, renovate.json, GNUmakefile/makefile, .githooks/; PR sections end at any required heading, invisible/nothing text and edited placeholders refused; workflow runs only for PRs into main (owner may overturn); hooks installed only at git's top level; Prettier --ignore-unknown.
+
+Carry forward:
+- Plan 04 protect.py: set require_code_owner_reviews at Medium and up; require e2e as well as verify (spec 05 moment 6) and pin both to the GitHub Actions app; read GitHub's CODEOWNERS errors endpoint (or in health).
+- Plan 04 ci.py: docstring recipe -> the .rekha/base sparse checkout; add pnpm-workspace.yaml, renovate.json, tools/checks/**, docs/decisions/** to GUARD_FILES so both halves of R-GUARDS share one list.
+- Owner decision: Renovate PRs fail R-PR (no six headings). Recommend: renovate.json's prBodyTemplate fills the six headings.
+- Plan 06 health: report missing git hooks.
+- T9: guard list lives in three places (CODEOWNERS.j2, guard_owners.toml.j2, GUARDED in test_ci.py); mid-medium fixture asserts the 14 guard paths; pr_shape.toml has an optional template key.
+- Limits: a PR can edit verify.yml itself (only code-owner review stops it); a fork PR can post a rival verify; GHE/SSH aliases not seen as GitHub; no hooks until make setup after git init.
