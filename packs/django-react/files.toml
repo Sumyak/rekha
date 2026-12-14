@@ -992,3 +992,35 @@ src = "templates/backend/tests/rules/test_api_roles.py"
 dest = "backend/tests/rules/test_api_roles.py"
 kind = "owned"
 when = "'nav-map' in checks_by_capability"
+
+# ---- plan 03 T8: the commit and pull request moments ------------------------------------------------------
+# The git hooks (pre-commit on the staged files, pre-push `make verify-fast`), the pull request workflow,
+# R-PR's and R-GUARDS' runners (their data files and planted tests come from pack.toml), and CODEOWNERS at
+# Medium and up (SQ13). All Rekha's (owned): changing one needs the owner's recorded decision.
+
+[[file]]
+src = "templates/.pre-commit-config.yaml.j2"
+dest = ".pre-commit-config.yaml"
+kind = "owned"
+
+[[file]]
+src = "templates/.github/workflows/verify.yml.j2"
+dest = ".github/workflows/verify.yml"
+kind = "owned"
+
+[[file]]
+src = "templates/.github/CODEOWNERS.j2"
+dest = ".github/CODEOWNERS"
+kind = "owned"
+when = "'guard-owners' in checks_by_capability"
+
+[[file]]
+src = "templates/tools/checks/pr_shape.py"
+dest = "tools/checks/pr_shape.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/guard_owners.py"
+dest = "tools/checks/guard_owners.py"
+kind = "owned"

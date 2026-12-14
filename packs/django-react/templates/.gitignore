@@ -22,6 +22,8 @@ frontend/playwright-report/
 # Rekha's local logs, and Semgrep's own environment (R-SAST; `make setup` makes it)
 .rekha/logs/
 .rekha/venvs/
+# The base branch's guard, which the pull request workflow checks out beside the change
+.rekha/base/
 
 # Editors and systems
 .DS_Store

@@ -107,6 +107,8 @@ class_variance_authority = "0.7.1"
 clsx = "2.1.1"
 tailwind_merge = "3.7.3"
 lucide_react = "1.88.0"
+# plan 03 T8: the uv the workflows install (astral-sh/setup-uv, checksum required), by the same 7-day rule
+uv = "0.13.12"
 
 # One table per core capability (the render refuses a rule whose capability has no table):
 #   template      checks/<capability>.toml.j2 -> tools/checks/<capability>.toml, the rules' instances
@@ -160,6 +162,10 @@ check = "tools/checks/run.py secret-scan: gitleaks (pinned, installed by make se
 [capabilities.stop-check]
 
 [capabilities.guard-owners]
+# plan 03 T8: R-GUARDS' CODEOWNERS half (Medium and up); plan 04's tools/guard/ci.py is the hash half
+template = "checks/guard_owners.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/run.py guard-owners: .github/CODEOWNERS (and any other CODEOWNERS GitHub would read) makes the owner, and only the owner, code owner of every guard path (the agent's settings, Rekha's files, the guard and the checks, the workflows, git hooks, every name `make` reads, the pre-commit config, pnpm-workspace.yaml, renovate.json, the decisions), judged as GitHub does, the last matching line winning and lines split as GitHub splits them; the placeholder owner left until init step 10 fails once the repo is on GitHub. The pull request workflow also runs tools/guard/ci.py from the base branch, which fails an owned file changed without a decision"
 
 [capabilities.pii-guard]
 template = "checks/pii_guard.toml.j2"
@@ -212,6 +218,10 @@ check = "tools/checks/run.py sast: ruff's security rules (S) over the backend, m
 [capabilities.role-split]
 
 [capabilities.pr-shape]
+# plan 03 T8: R-PR
+template = "checks/pr_shape.toml.j2"
+planted = "planted/rule.py.j2"
+check = "tools/checks/pr_shape.py, in the pull request workflow: the PR's body (read from the event file, never through a shell) has each of section 08's six headings with something written under it; a section holding only the template's placeholder (an HTML comment) or a word like N/A is empty, and only Defaulted may say None. tools/checks/run.py pr-shape checks a body saved as `*.pr.md` the same way"
 
 [capabilities.doc-fresh]
 template = "checks/doc_fresh.toml.j2"

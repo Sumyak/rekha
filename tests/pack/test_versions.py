@@ -65,6 +65,7 @@ PACKAGES = {
     "clsx": ("npm", "clsx"),
     "tailwind_merge": ("npm", "tailwind-merge"),
     "lucide_react": ("npm", "lucide-react"),
+    "uv": ("pypi", "uv"),  # plan 03 T8: the workflows' uv
 }
 RUNTIMES = {"python", "node", "postgres"}
 
