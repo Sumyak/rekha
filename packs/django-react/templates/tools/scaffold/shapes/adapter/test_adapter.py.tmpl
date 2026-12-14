@@ -1,0 +1,9 @@
+from modules.@MODULE@.adapters import @CLASS@, Fake@CLASS@
+
+
+def test_the_fake_works_offline():
+    assert @CLASS@.fake().ping() is True
+
+
+def test_build_gives_the_fake_in_the_tests():
+    assert isinstance(@CLASS@.build(), Fake@CLASS@)

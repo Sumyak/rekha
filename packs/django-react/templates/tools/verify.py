@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""The verify ladder: run the steps in tools/verify_steps.toml for one level, in order, and stop
+at the first failure (sections 04 and 05).
+
+    tools/verify.py --fast         changed files only; under a minute (hooks, pre-push)
+    tools/verify.py                everything a PR needs (CI)
+    tools/verify.py --full         verify plus browser and slow tests, tests in parallel shards
+    tools/verify.py --only lint    one step or group by name, whatever the level
+
+Each step is a command (an argv list, never a shell string). Prints each step's time and appends
+one line per run to .rekha/logs/verify.jsonl. Written by Rekha; standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import tomllib
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+STEPS_FILE = ROOT / "tools" / "verify_steps.toml"
+LOG_FILE = ROOT / ".rekha" / "logs" / "verify.jsonl"
+MAX_SHARDS = 4
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import worktree_env  # noqa: E402
+
+# --- reading the steps ------------------------------------------------------------------------
+
+
+def load_steps(path: Path = STEPS_FILE) -> list[dict[str, Any]]:
+    steps = tomllib.loads(path.read_text(encoding="utf-8")).get("step", [])
+    seen: set[str] = set()
+    for step in steps:
+        for key in ("id", "run", "levels", "paths"):
+            if key not in step:
+                raise SystemExit(f"{path}: a step has no `{key}`. Fix: add it.")
+        if step["id"] in seen:
+            raise SystemExit(f"{path}: step id {step['id']!r} is used twice. Fix: give each step its own id.")
+        seen.add(step["id"])
+    return steps
+
+
+# --- which files changed ------------------------------------------------------------------------
+
+
+def _git(*args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=ROOT, text=True, capture_output=True, check=False)
+    return done.stdout if done.returncode == 0 else ""
+
+
+def changed_files(base: str | None = None) -> list[str]:
+    """Files changed since the merge base with origin/main (or `base`), plus uncommitted and new files."""
+    ref = base
+    if ref is None:
+        for candidate in ("origin/main", "main"):
+            if _git("rev-parse", "--verify", "-q", candidate).strip():
+                ref = _git("merge-base", "HEAD", candidate).strip() or candidate
+                break
+    names: set[str] = set()
+    if ref:
+        names |= set(_git("diff", "--name-only", ref).splitlines())
+    else:
+        names |= set(_git("diff", "--name-only", "HEAD").splitlines())
+    names |= set(_git("ls-files", "-m", "-o", "--exclude-standard").splitlines())
+    return sorted(n for n in names if n and (ROOT / n).exists())
+
+
+def _glob_regex(pattern: str) -> re.Pattern[str]:
+    """`**` crosses folders, `*` and `?` stay inside one; `**/` may match nothing."""
+    out, i = "", 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out += "(?:.*/)?"
+            i += 3
+        elif pattern.startswith("**", i):
+            out += ".*"
+            i += 2
+        elif pattern[i] == "*":
+            out += "[^/]*"
+            i += 1
+        elif pattern[i] == "?":
+            out += "[^/]"
+            i += 1
+        else:
+            out += re.escape(pattern[i])
+            i += 1
+    return re.compile(out + r"\Z")
+
+
+def matches(path: str, patterns: list[str]) -> bool:
+    return any(_glob_regex(p).match(path) for p in patterns)
+
+
+def matched_files(files: list[str], patterns: list[str]) -> list[str]:
+    return [f for f in files if matches(f, patterns)]
+
+
+# --- tests, in parts --------------------------------------------------------------------------
+
+
+def fast_test_targets(files: list[str]) -> list[str]:
+    """The backend test folders a fast run needs: the changed modules, or everything if shared code changed."""
+    backend = [f for f in files if f.startswith("backend/")]
+    if not backend:
+        return []
+    modules: list[str] = []
+    for f in backend:
+        m = re.match(r"backend/modules/([^/]+)/", f)
+        if not m:
+            return ["backend"]
+        target = f"backend/modules/{m.group(1)}"
+        if target not in modules:
+            modules.append(target)
+    return sorted(modules)
+
+
+def split_shards(files: list[str], count: int) -> list[list[str]]:
+    """Spread files over `count` parts, round robin, so a run's parts are about equal."""
+    parts: list[list[str]] = [[] for _ in range(count)]
+    for i, f in enumerate(sorted(files)):
+        parts[i % count].append(f)
+    return parts
+
+
+def shard_env(folder: str, index: int) -> dict[str, str]:
+    """The environment for shard `index`: its own database name, the worktree's one Postgres (on the
+    port set in the shell, if one is)."""
+    base = worktree_env.current(folder)
+    own = worktree_env.derive(f"{folder}-shard-{index}")
+    return {"APP_DB_NAME": own.db_name, "APP_DB_PORT": base["APP_DB_PORT"], "APP_WEB_PORT": base["APP_WEB_PORT"]}
+
+
+def test_files(step: dict[str, Any]) -> list[str]:
+    patterns = step.get("shard_files", ["backend/**/test_*.py"])
+    found = (
+        [p.relative_to(ROOT).as_posix() for p in (ROOT / "backend").rglob("test_*.py")]
+        if (ROOT / "backend").is_dir()
+        else []
+    )
+    return sorted(matched_files(found, patterns))
+
+
+# --- running ---------------------------------------------------------------------------------
+
+
+def base_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env.update(worktree_env.current())
+    return env
+
+
+def ensure_db() -> bool:
+    done = subprocess.run([sys.executable, str(ROOT / "tools" / "setup.py"), "--db-only"], cwd=ROOT, check=False)
+    return done.returncode == 0
+
+
+def run_command(argv: list[str], cwd: str, env: dict[str, str]) -> int:
+    try:
+        return subprocess.run(argv, cwd=ROOT / cwd, env=env, check=False).returncode
+    except FileNotFoundError:
+        print(f"Can't run `{argv[0]}`: it isn't installed. Fix: run `make setup`, then try again.", file=sys.stderr)
+        return 127
+
+
+def run_sharded(step: dict[str, Any], env: dict[str, str]) -> int:
+    files = test_files(step)
+    count = max(1, min(MAX_SHARDS, os.cpu_count() or 1, len(files)))
+    if count <= 1:
+        return run_command(step["run"], step.get("cwd", "."), env)
+    folder = ROOT.name
+    procs = []
+    for i, part in enumerate(split_shards(files, count)):
+        shard = {**env, **shard_env(folder, i)}
+        procs.append(subprocess.Popen([*step["run"], *part], cwd=ROOT / step.get("cwd", "."), env=shard))
+    codes = [p.wait() for p in procs]
+    ok = step.get("ok_codes", [0])
+    return next((c for c in codes if c not in ok), 0)
+
+
+def plan(
+    steps: list[dict[str, Any]], level: str, only: str | None, files: list[str] | None
+) -> list[tuple[dict[str, Any], str | None]]:
+    """(step, why it is skipped or None) for every step this run considers, in order."""
+    out: list[tuple[dict[str, Any], str | None]] = []
+    for step in steps:
+        if only is not None:
+            if only not in (step["id"], step.get("group")):
+                continue
+        elif level not in step["levels"]:
+            continue
+        missing = [n for n in step.get("needs", []) if not (ROOT / n).exists()]
+        if missing:
+            out.append((step, f"{', '.join(missing)} isn't there"))
+        elif files is not None and not matched_files(files, step["paths"]):
+            out.append((step, "no changed file matches"))
+        else:
+            out.append((step, None))
+    return out
+
+
+def _relative_to(files: list[str], cwd: str) -> list[str]:
+    """Paths as the command (run in `cwd`) sees them."""
+    if cwd in ("", "."):
+        return files
+    return [f[len(cwd) + 1 :] for f in files if f.startswith(cwd + "/")]
+
+
+def command_for(step: dict[str, Any], level: str, files: list[str] | None) -> list[str]:
+    """The step's argv. A `per_file` step gets the changed files that match its paths in a fast run
+    and its `targets` otherwise; a `scope = "modules"` step gets the changed modules' test folders."""
+    argv = list(step["run"])
+    cwd = step.get("cwd", ".")
+    if step.get("per_file"):
+        if level == "fast" and files is not None:
+            argv += _relative_to(matched_files(files, step["paths"]), cwd)
+        else:
+            argv += step.get("targets", [])
+    if level == "fast" and files is not None and step.get("scope") == "modules":
+        argv += fast_test_targets(files)
+    return argv
+
+
+def head() -> str:
+    return _git("rev-parse", "HEAD").strip()
+
+
+def log_run(level: str, seconds: float, ok: bool) -> None:
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    line = {
+        "ts": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "level": level,
+        "seconds": round(seconds, 1),
+        "ok": ok,
+        "head": head(),
+    }
+    with LOG_FILE.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(line) + "\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run the verify ladder.")
+    level = parser.add_mutually_exclusive_group()
+    level.add_argument("--fast", action="store_true", help="changed files only")
+    level.add_argument("--full", action="store_true", help="everything, plus browser and slow tests")
+    parser.add_argument("--only", help="run one step id or group (lint, types, unit, e2e, ...) at any level")
+    parser.add_argument("--base", help="compare against this ref instead of the merge base with origin/main")
+    args = parser.parse_args(argv)
+    name = "fast" if args.fast else "full" if args.full else "verify"
+
+    steps = load_steps()
+    files = changed_files(args.base) if args.fast and args.only is None else None
+    chosen = plan(steps, name, args.only, files)
+    if args.only is not None and not chosen:
+        known = sorted({s["id"] for s in steps} | {s.get("group", "") for s in steps} - {""})
+        print(f"No step or group called `{args.only}`. Fix: use one of {', '.join(known)}.", file=sys.stderr)
+        return 2
+
+    env = base_env()
+    started = time.monotonic()
+    db_ready = False
+    ok = True
+    for step, why in chosen:
+        if why is not None:
+            print(f"skipped  {step['id']}  ({why})", flush=True)
+            continue
+        if step.get("db") and not db_ready:
+            if not ensure_db():
+                ok = False
+                print(f"FAILED  {step['id']}: the database isn't running (see above).", flush=True)
+                break
+            db_ready = True
+        cmd = command_for(step, name, files)
+        began = time.monotonic()
+        print(f"running  {step['id']}: {' '.join(cmd)}", flush=True)
+        if name == "full" and step.get("shard"):
+            code = run_sharded({**step, "run": cmd}, env)
+        else:
+            code = run_command(cmd, step.get("cwd", "."), env)
+        took = time.monotonic() - began
+        if code in step.get("ok_codes", [0]):
+            print(f"ok       {step['id']}  {took:.1f}s", flush=True)
+            continue
+        ok = False
+        print(
+            f"FAILED   {step['id']}  {took:.1f}s  (exit {code}). Stopped here; fix this step and run it again.",
+            flush=True,
+        )
+        break
+    total = time.monotonic() - started
+    print(f"{'passed' if ok else 'FAILED'}  {name}  {total:.1f}s", flush=True)
+    if args.only is None:
+        log_run(name, total, ok)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

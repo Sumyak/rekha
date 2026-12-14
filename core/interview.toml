@@ -6,7 +6,8 @@
 #                 ("*" = the owner names it: answer with the value itself, e.g. a list)
 #   recommend     the recommended option's label; `why` is one line on why it matters
 #   recommend_if  [{ when = { <id> = <value> }, recommend = <label>, why = ... }], first match wins
-#   open          no options: the owner describes it (B3 and H1 come with Rekha's proposals)
+#   open          no options: the owner describes it (B3 and H1 come with Rekha's proposals).
+#                 A0, the product's name, is one line of at most 60 characters (profile.py checks)
 #   default       an open question's value when it isn't asked (detailed questions only)
 #   multi         several options may be picked; the stored value is a list
 #   depends_on    asked only after these are answered
@@ -17,6 +18,15 @@
 schema_version = 1
 
 # --- core ---------------------------------------------------------------------------------------
+
+[[question]]
+id = "A0"
+header = "Name"
+text = "What's it called?"
+open = true
+tier = "core"
+depends_on = []
+derives = { files = ["frontend/index.html", "frontend/src/app/shell/Shell.tsx", "AGENTS.md", "docs/product.md"], note = "The product's name: the app header, the browser tab title, AGENTS.md and the product doc" }
 
 [[question]]
 id = "A1"

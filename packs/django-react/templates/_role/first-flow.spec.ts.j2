@@ -1,0 +1,43 @@
+// The first flow, as the "{{ role }}" role: placeholder until the product's own first flow is
+// written. It signs in with the keyboard alone, lands on the role's home screen, and checks the
+// menu, the page's accessibility (axe) and how it looks at both widths.
+import AxeBuilder from "@axe-core/playwright";
+
+import { DEMO_PASSWORD, demoEmail, expect, test, useSeedRestore } from "./fixtures";
+import { screenshot } from "./screenshot";
+
+useSeedRestore();
+
+test("{{ role }} signs in with the keyboard and lands on their home screen", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  await page.keyboard.press("Tab"); // the skip link comes first
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Email")).toBeFocused();
+  await page.keyboard.type(demoEmail({{ role | tojson }}));
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(DEMO_PASSWORD);
+  await page.keyboard.press("Enter");
+
+  await expect(page).toHaveURL(/\/{{ role }}\/home$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" })).toMatchAriaSnapshot(`
+    - list:
+      - listitem:
+        - link "Home":
+          - /url: /{{ role }}/home
+  `);
+
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(result.violations).toEqual([]);
+  await screenshot(page, "{{ role }}-home");
+});
+
+test("{{ role }} can sign out again", async ({ page, asRole }) => {
+  await asRole({{ role | tojson }});
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/{{ role }}\/home$/);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+});

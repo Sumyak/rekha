@@ -1,0 +1,79 @@
+{#- AGENTS.md (section 04): six parts, short, and nothing the code can tell (no versions, no architecture).
+    Seeded: written once, then the team's. Owner text goes through one_line and md_escape. -#}
+{% set deciders = {
+  "session": "The owner decides what the product does. Ask them in the session, before you build.",
+  "issue": "The owner decides what the product does. Ask on the GitHub issue, before you build.",
+  "someone-else": "Someone the owner named decides what the product does. Ask them, before you build.",
+} %}
+{% set merging = {
+  "person": "A person merges every PR. Agents never merge.",
+  "agent": "An agent merges only after every check and review passes, through the merge wrapper below.",
+  "agent-low-risk": "An agent merges low-risk PRs after every check and review passes; a person merges the rest.",
+} %}
+{% set sources = {"github-issues": "GitHub issues", "linear": "Linear", "clickup": "ClickUp", "chat": "chat"} %}
+{% set product = answers.A1.splitlines() | map("trim") | select | list %}
+# {{ product_name | one_line | md_escape }}: notes for agents
+
+## What this is
+
+The product is called {{ product_name | one_line | md_escape }}.
+
+{% for line in product[:2] %}
+{{ line | one_line | md_escape }}
+{% endfor %}
+
+## Commands
+
+Run these, never the bare tools (`pytest`, `ruff`, `pnpm`, `manage.py`).
+
+- `make setup` once, then `make dev` to run the app (it prints a demo login for each role){% if flags.has_jobs %}; `make worker` runs the background jobs{% endif %}.
+- `make fix` formats; `make lint`, `make typecheck`, `make test` check one thing each.
+- `make verify-fast` after each change; `make verify` before a PR; `make e2e` for browser tests; `make verify-full` for everything.
+- `make api` rebuilds the API client after a route or schema changes.
+- `make screens NAME=<screen>` lists the links to a screen: run it before you change one.
+- `make decision NAME=<short-name>` writes a decision file; `make health` checks this setup.
+- `make add-dep ECO=<pypi or npm> NAME=<package>` is the only way to add a package.
+- Scaffolds: `make new-module`, `make new-feature`, `make new-screen`, `make new-adapter`, `make new-migration`{% if flags.has_jobs %}, `make new-job`{% endif %}{% if flags.has_ai %}, `make new-ai-job`{% endif %}. A missing argument prints its example.
+
+## Who decides, and ask first
+
+- {{ deciders[answers.C1] }}
+- Never invent behaviour for something open: ask a short question, with your pick.
+- {{ merging[answers.C2] }}
+- Work comes from {{ sources[answers.D1] }}.
+{% if modules.critical %}
+- Critical modules (extra review): {{ modules.critical | map("one_line") | map("md_code") | join(", ") }}.
+{% endif %}
+- Ask first, never without a yes, before:
+{% for item in derived.ask_first %}
+  - {{ item }}
+{% endfor %}
+
+## When you do X, read Y
+
+- **Any task:** the `task` skill, from pick-up to PR.
+- **Change behaviour:** `docs/spec/<module>.md` first, and a decision (`make decision`).
+- **Add or change a rule:** `docs/rules.md` and the `add-check` skill.
+{% if flags.has_ui %}
+- **UI work:** the `design` skill and `docs/design.md`. Impeccable is written guidance only: never run its installer, launcher or scripts (R026).
+{% endif %}
+- **Add a route:** routes are closed by default. Narrow each with `require_screen` or `require_role` from `modules.accounts.api`. Add a public route only to `PUBLIC` in `backend/config/tests/test_api_auth.py`, with a decision.
+- **Commit, push, merge:** `git commit -F <file>` and `gh pr create --body-file <file>`; here-docs in git and gh commands are blocked. Use the wrappers in `tools/guard/wrappers/`: `push.py`, `merge.py <pr> --decision <id>`, `accept_edit.py`, and `add_dep.py` (through `make add-dep ECO=… NAME=…`).
+- **Deploy or add a setting:** `docs/deploy.md`.
+- **Leave anything outside the repo** (test data, a port, a key): a row in `docs/cleanup.md`.
+- **Learn something twice, or have an open question:** `docs/handoffs/learned.md` or `docs/parked.md`.
+- **Meet a word you don't know:** `docs/glossary.md`.
+
+## Traps
+
+None yet. Anything corrected twice goes here, or better, becomes a check.
+
+## Never
+
+{% for rule in (rules | selectattr("source", "eq", "never") | list) + (rules | selectattr("source", "ne", "never") | list) %}
+{% if loop.index <= 5 %}
+- {{ (rule.text | one_line | md_escape) if rule.source == "never" else rule.text }} ({{ rule.id }})
+{% endif %}
+{% endfor %}
+
+All of them, with their checks: `docs/rules.md`.

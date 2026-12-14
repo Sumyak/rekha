@@ -6,6 +6,7 @@
     "claude"
   ],
   "answers": {
+    "A0": "Shelf Counter",
     "A1": "A stock list for one small shop: staff count what's on the shelves.",
     "A2": [
       "staff"
@@ -25,6 +26,7 @@
     "F2": "phone"
   },
   "sources": {
+    "A0": "owner",
     "A1": "owner",
     "A2": "owner",
     "A3": "owner",

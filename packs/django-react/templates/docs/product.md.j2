@@ -1,0 +1,30 @@
+---
+last_verified: {{ created }}
+---
+# Product
+
+Name: {{ product_name | one_line | md_escape }}
+
+{{ answers.A1 | md_escape }}
+
+## Who uses it
+
+{% for role in roles %}
+- {{ role | one_line | md_escape }}
+{% endfor %}
+
+{% if answers.A3 is defined %}
+## The first flow
+
+{{ answers.A3 | md_escape }}
+
+{% endif %}
+## Stage
+
+{{ answers.S1 }}. The owner's words above are the source of truth for what the product is for; behaviour lives in `docs/spec/`.
+{% if flags.has_ui and answers.F1 is defined %}
+
+## How it should feel
+
+{{ answers.F1 | md_escape }}
+{% endif %}

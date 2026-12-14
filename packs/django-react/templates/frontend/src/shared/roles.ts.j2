@@ -1,0 +1,14 @@
+// The product's roles (interview answer A2). Backend: `modules/accounts/roles.py`. These are
+// strings, never identifiers: a role may be called anything.
+{% set inline = "export const roles = [" ~ (roles | map("tojson") | join(", ")) ~ "] as const;" %}
+{% if inline | length <= 100 %}
+{{ inline }}
+{% else %}
+export const roles = [
+{% for role in roles %}
+  {{ role | tojson }},
+{% endfor %}
+] as const;
+{% endif %}
+
+export type Role = (typeof roles)[number];

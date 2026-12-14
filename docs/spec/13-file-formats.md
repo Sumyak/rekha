@@ -11,6 +11,7 @@ The contracts between Rekha's parts: the interview writes these files, the rende
   "pack": "django-react",
   "adapters": ["claude"],
   "answers": {
+    "A0": "Corner Shop Orders",
     "A1": "An ordering tool for small shops: owners take orders, staff pack them.",
     "A2": ["owner", "staff", "customer"],
     "A3": "Customer places an order → staff see it → staff mark it packed",
@@ -19,7 +20,7 @@ The contracts between Rekha's parts: the interview writes these files, the rende
     "H1": ["orders", "payments"],
     "F1": "Linear for density; Stripe's dashboard for tables", "F2": "both"
   },
-  "sources": { "A1": "owner", "E7": "default", "E8": "default" },
+  "sources": { "A0": "owner", "A1": "owner", "E7": "default", "E8": "default" },
   "strictness": "high",
   "nevers": [
     { "id": "R-NEVER-1", "text": "Never call the payment provider outside payments",
@@ -138,3 +139,9 @@ One entry per rule, read by `health`, the reviewers and the R-PURE check:
 ```
 
 The id comes from `make decision`, which takes the next free number.
+
+## Addition (2026-12-14, R027): the product's name
+
+- `answers.A0` holds the product's name: one line of text, 1 to 60 characters, with at least one visible character, no line break of any kind, no control character (a tab counts) and no text-direction code (U+202A to U+202E, U+2066 to U+2069). It is required in a profile (a draft may lack it) and has no default, so it can't be skipped. `rekha interview` trims spaces at its ends when it saves it, and always takes it as text (`rekha interview answer A0 2048` saves the name "2048"). A profile written before this question has no A0: the render refuses it and says to add the name to the profile's answers.
+- `interview.toml` gains `A0`: header "Name", "What's it called?", open, core, first in the file.
+- The render context gains `product_name` (the same text as `answers.A0`). Packs put it through `one_line` and the escaping for the place: HTML text with `e`, a JSX string expression with `tojson`, Markdown with `md_escape`.

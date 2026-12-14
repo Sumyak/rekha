@@ -12,6 +12,7 @@ SECTION_13_EXAMPLE = {
     "pack": "django-react",
     "adapters": ["claude"],
     "answers": {
+        "A0": "Corner Shop Orders",
         "A1": "An ordering tool for small shops: owners take orders, staff pack them.",
         "A2": ["owner", "staff", "customer"],
         "A3": "Customer places an order → staff see it → staff mark it packed",
@@ -26,7 +27,7 @@ SECTION_13_EXAMPLE = {
         "F1": "A dense work tool for density; a calm dashboard for tables",
         "F2": "both",
     },
-    "sources": {"A1": "owner", "E7": "default", "E8": "default"},
+    "sources": {"A0": "owner", "A1": "owner", "E7": "default", "E8": "default"},
     "strictness": "high",
     "nevers": [
         {
@@ -344,3 +345,67 @@ def test_to_dict_round_trips(tmp_path):
     again = load_profile(write_json(tmp_path / "p.json", p.to_dict()))
     assert again == p
     assert json.loads(json.dumps(p.to_dict())) == p.to_dict()
+
+
+# --- A0: the product's name (R027) --------------------------------------------------------------
+
+
+def test_the_name_is_required_in_a_profile_but_not_in_a_draft():
+    data = load("full-high.json")
+    del data["answers"]["A0"]
+    assert paths(validate_profile(data)) == ["answers.A0"]
+    assert validate_profile(data, draft=True) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "word"),
+    [
+        ("", "empty"),
+        ("  ", "empty"),
+        ("x" * 61, "60"),
+        ("Corner\nShop", "one line"),
+        ("Corner\u2029Shop", "one line"),
+        ("Corner\x0bShop", "one line"),
+        ("Corner\x00Shop", "control"),
+        ("Corner\tShop", "control"),
+        (7, "text"),
+    ],
+)
+def test_a_bad_name_is_a_problem_with_a_fix(name, word):
+    [p] = validate_profile(with_answer("A0", name))
+    assert p.path == "answers.A0" and word in p.message + p.fix and p.fix.endswith(".")
+
+
+def test_a_good_name_is_valid():
+    for name in ["Corner Shop Orders", "x" * 60, 'Café "Zéro" <b> & `x`', "Ünï 店", "2048"]:
+        assert validate_profile(with_answer("A0", name)) == [], name
+
+
+@pytest.mark.parametrize("name", ["\u200b", "\u200b \u2060", "\u00ad\u200d", "\ufeff"])
+def test_a_name_of_only_invisible_characters_is_empty(name):
+    [p] = validate_profile(with_answer("A0", name))
+    assert p.path == "answers.A0" and "empty" in p.message and "Fix" not in p.fix and p.fix.endswith(".")
+
+
+@pytest.mark.parametrize("name", ["Corner\u202eShop", "\u2066Shop\u2069", "Shop\u202a"])
+def test_a_name_with_a_text_direction_code_is_refused(name):
+    """These codes reorder the letters that follow, in the header and in every file the name is written to."""
+    [p] = validate_profile(with_answer("A0", name))
+    assert p.path == "answers.A0" and "control" in p.message and p.fix.endswith(".")
+
+
+def test_names_in_other_scripts_and_joined_emoji_are_valid():
+    for name in ["नमस्ते दुकान", "متجر الزاوية", "شاپ\u200cیار", "Kitchen 👩\u200d🍳"]:
+        assert validate_profile(with_answer("A0", name)) == [], name
+
+
+def test_a_profile_from_before_the_name_question_says_how_to_add_it():
+    """An older profile has no A0, and its draft is gone, so the fix is to add the name to the profile."""
+    data = load("full-high.json")
+    del data["answers"]["A0"]
+    [p] = validate_profile(data)
+    assert p.path == "answers.A0" and p.message == "This is missing."
+    assert "the product's name" in p.fix and '"A0": "' in p.fix and "60" in p.fix
+    other = load("full-high.json")
+    del other["answers"]["A1"]
+    assert [x.fix for x in validate_profile(other)] == ["Answer A1 in the interview."]

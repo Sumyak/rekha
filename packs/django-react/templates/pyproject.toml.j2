@@ -1,0 +1,67 @@
+[project]
+name = "app"
+version = "0.1.0"
+description = "The product's backend and its React frontend (see docs/product.md)."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "django=={{ versions.django }}",
+    "django-ninja=={{ versions.django_ninja }}",
+    "django-allauth=={{ versions.django_allauth }}",
+    "psycopg[binary]=={{ versions.psycopg }}",
+    "gunicorn=={{ versions.gunicorn }}",
+    "whitenoise=={{ versions.whitenoise }}",
+{% if flags.has_jobs %}
+    "procrastinate[django]=={{ versions.procrastinate }}",
+{% endif %}
+]
+
+[dependency-groups]
+dev = [
+    "pytest=={{ versions.pytest }}",
+    "pytest-django=={{ versions.pytest_django }}",
+    "time-machine=={{ versions.time_machine }}",
+    "ruff=={{ versions.ruff }}",
+    "pyright=={{ versions.pyright }}",
+    "django-stubs=={{ versions.django_stubs }}",
+    "pre-commit=={{ versions.pre_commit }}",
+]
+
+[tool.uv]
+package = false
+# R-COOLDOWN: a release must be {{ derived.dep.cooldown_days }} day{{ "s" if derived.dep.cooldown_days != 1 }} old before uv will install it.
+exclude-newer = "{{ derived.dep.cooldown_days }} days"
+{% if not derived.dep.source_builds %}
+# R-LOCK at High: never build a Python package from source; one that has no wheel is an ask-first item.
+no-build = true
+{% endif %}
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+pythonpath = ["backend"]
+testpaths = ["backend"]
+python_files = ["test_*.py"]
+addopts = "-p no:cacheprovider --strict-markers"
+markers = ["slow: slow tests, run by `make verify-full` and the nightly run only"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["frontend", "node_modules"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/migrations/*.py" = ["E501", "UP", "B", "I"]
+"**/tests/**" = ["B011"]
+"tools/**" = ["DTZ"]  # the tools are plain scripts, not app code: the clock rule is for backend/
+
+[tool.ruff.lint.isort]
+known-first-party = ["config", "modules", "seed"]
+
+[tool.pyright]
+include = ["backend", "tools"]
+exclude = ["**/migrations", "frontend", "**/node_modules"]
+extraPaths = ["backend"]
+pythonVersion = "{{ versions.python }}"
+typeCheckingMode = "standard"
