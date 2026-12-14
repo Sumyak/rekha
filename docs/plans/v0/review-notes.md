@@ -83,3 +83,17 @@ Each line was found by a review of an earlier branch and changes what a later ta
 - Plan 03: allow `config` to import `modules.*.endpoint` and `modules.accounts.api`. The `PUBLIC` allow-list is a rule-test candidate. Add a live test that one role calls another role's route and gets 403, once a feature has a route.
 - T9: consider a verify step that builds the frontend and diffs `routeTree.gen.ts`, since the template copies the router plugin's ordering.
 - The no-barrel check exempts `shared/api` (the generated client).
+
+## From the checks review (03 T1–T3)
+
+- Plan 05 add-check:
+  - the parameter table must list the required keys `side` (banned-api) and `kind = "never"` (boundary);
+  - at Low there is no `boundary.toml` to copy from;
+  - the `accept_edit` step is now required for the registry to pass;
+  - say when to use `kind = "text"`/`"regex"` instead of the inferred `name`; object methods like `objects.raw` aren't caught as `name`;
+  - a never's `kind` isn't carried in the profile, so a re-render won't reproduce a hand-set kind. Plan a profile field or record it.
+- T4–T9: the registry gates on `has_runner`, so a capability without a runner goes unchecked without any warning. T9 replaces that with an explicit list. Guard capabilities (immutable-path, generated-path, ask-gate) need runners and `planted_*` helpers in `tools/checks`. `planted()` may return several files, and each one must be reported.
+- The registry compares owned files under `tools/checks/` and `backend/tests/rules/` with `.rekha/manifest.json`. Any edit needs `tools/guard/wrappers/accept_edit.py <path> --decision <id>` (plan 04).
+- The frontend boundary check refuses import aliases (tsconfig `paths`/`baseUrl`, package.json `imports`, Vite `alias`), because zones are judged by path. Skills and scaffolds use relative imports.
+- R-GUARDS's CODEOWNERS list adds `tools/checks/**`.
+- `Why: docs/rules.md#r-x` anchors must match GitHub's heading anchors.
