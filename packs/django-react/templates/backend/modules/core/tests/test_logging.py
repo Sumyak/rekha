@@ -48,6 +48,30 @@ def test_extra_values_and_the_traceback_are_masked_too():
     assert "[phone]" in line and "no account for [email]" in line
 
 
+def test_values_inside_an_extra_dict_or_list_are_masked():
+    made = record("lookup failed", buyer={"email": EMAIL, "phones": [PHONE, 7]}, tried=(EMAIL,))
+    line = shown(made, "%(message)s %(buyer)s %(tried)s")
+    assert EMAIL not in line and PHONE not in line
+    assert line == "lookup failed {'email': '[email]', 'phones': ['[phone]', 7]} ('[email]',)"
+
+
+@pytest.mark.parametrize(
+    ("text", "masked"),
+    [
+        # as a web address carries it
+        ("GET /api/orders?email=shop.buyer%40example.test HTTP/1.1", "GET /api/orders?email=[email] HTTP/1.1"),
+        ("GET /api/orders?email=shop.buyer%2540example.test", "GET /api/orders?email=[email]"),
+        ("to Shop Buyer <shop.buyer@example.test>", "to Shop Buyer <[email]>"),
+        ("to mailto:shop.buyer@example.test.", "to mailto:[email]."),
+        # letters beyond a to z
+        ("to b\u00fcyer@example.test", "to [email]"),
+        ("to shop.buyer@b\u00fccher.example", "to [email]"),
+    ],
+)
+def test_an_email_address_is_masked_however_it_is_written(text, masked):
+    assert mask(text) == masked
+
+
 @pytest.mark.parametrize("text", ["on 2026-12-14 at 10:30:00", "order 1234567", "from 192.168.100.200", "v1.22.333"])
 def test_dates_times_ids_and_addresses_are_left_alone(text):
     assert mask(text) == text

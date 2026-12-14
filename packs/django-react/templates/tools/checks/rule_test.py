@@ -6,8 +6,9 @@ function named `test_<rule slug>_table` (R-NEVER-3 -> `test_r_never_3_table`) un
 backend/modules/<module>/ that:
 - is in a file pytest collects (test_*.py), at the top of it or in a Test* class;
 - is parametrized with `pytest.mark.parametrize` over at least one row, written out or named;
-- asserts something (an `assert`, or `pytest.raises`);
-- isn't skipped or marked to fail, and neither is its file.
+- asserts something (an `assert` of more than a fixed value, or `pytest.raises`);
+- isn't skipped or marked to fail (by a mark, `unittest.skip`, or `pytest.skip()` in its body), and
+  neither is its class, its file, or every row of its table.
 
 Each [[instance]] in tools/checks/rule_test.toml is one of:
     kind = "registry"  (R-RULES) docs/rules.md reads cleanly; every behaviour rule names a module
@@ -40,6 +41,7 @@ MODULES = "backend/modules"
 TABLE = re.compile(r"test_(r_[a-z0-9_]+)_table")
 COLLECTED = re.compile(r"test_[^/]*\.py")  # the repo's pytest `python_files` (planted tests aside)
 SKIPS = {"skip", "skipif", "xfail"}
+UNITTEST_SKIPS = {"skip", "skipIf", "skipUnless", "expectedFailure"}
 ORPHAN = "docs/rules.md has no behaviour rule for"
 
 Report = Callable[..., None]
@@ -82,7 +84,32 @@ def _marks(decorators: list[ast.expr]) -> list[tuple[str, ast.expr]]:
             out.append((target.attr, deco))
         elif isinstance(target, ast.Name) and target.id in SKIPS | {"parametrize"}:
             out.append((target.id, deco))
+        elif isinstance(target, ast.Attribute) and target.attr in UNITTEST_SKIPS:
+            out.append(("skip", deco))  # @unittest.skip("later")
     return out
+
+
+def _skips_itself(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """`pytest.skip(...)`, `pytest.xfail(...)` or `self.skipTest(...)` called in the test's own body."""
+    for statement in fn.body:  # the body only: a mark on one row of the table is not the test skipping
+        for node in ast.walk(statement):
+            func = node.func if isinstance(node, ast.Call) else None
+            if isinstance(func, ast.Attribute) and func.attr in ("skip", "xfail", "skipTest"):
+                return True
+    return False
+
+
+def _row_skipped(row: ast.expr) -> bool:
+    """`pytest.param(..., marks=pytest.mark.skip)` (one mark or a list of them)."""
+    if not (isinstance(row, ast.Call) and isinstance(row.func, ast.Attribute | ast.Name)):
+        return False
+    if (row.func.attr if isinstance(row.func, ast.Attribute) else row.func.id) != "param":
+        return False
+    for keyword in row.keywords:
+        if keyword.arg == "marks":
+            marks = keyword.value.elts if isinstance(keyword.value, ast.List | ast.Tuple) else [keyword.value]
+            return any(name in SKIPS for name, _ in _marks(marks))
+    return False
 
 
 def _file_skips(tree: ast.Module) -> bool:
@@ -99,9 +126,21 @@ def _file_skips(tree: ast.Module) -> bool:
     return False
 
 
+def _switched_off(body: list[ast.stmt]) -> bool:
+    """`__test__ = False` in a file or a class: pytest collects nothing from it."""
+    for node in body:
+        named = isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "__test__" for t in node.targets
+        )
+        if named and isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and not node.value.value:
+            return True
+    return False
+
+
 def _rows(values: ast.expr, tree: ast.Module) -> int | None:
-    """How many rows a table has: a list, tuple or set written out, or a name the file assigns one to.
-    None when it is built another way (a function call), which counts as rows."""
+    """How many rows of a table run: a list, tuple or set written out, or a name the file assigns one
+    to, less the rows marked to skip. None when it is built another way (a function call), which
+    counts as rows."""
     if isinstance(values, ast.Name):
         wanted = values.id
         for node in tree.body:
@@ -114,26 +153,43 @@ def _rows(values: ast.expr, tree: ast.Module) -> int | None:
             if any(isinstance(t, ast.Name) and t.id == wanted for t in names):
                 values = value
     if isinstance(values, ast.List | ast.Tuple | ast.Set):
-        return len(values.elts)
+        return sum(1 for row in values.elts if not _row_skipped(row))
     return None
+
+
+def _written_rows(values: ast.expr, tree: ast.Module) -> bool:
+    """Whether the table has any row written out (so "no rows run" means "every row is skipped")."""
+    if isinstance(values, ast.Name):
+        wanted = values.id
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == wanted for t in node.targets):
+                values = node.value
+    return isinstance(values, ast.List | ast.Tuple | ast.Set) and bool(values.elts)
 
 
 def _asserts(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     for node in ast.walk(fn):
-        if isinstance(node, ast.Assert):
-            return True
+        if isinstance(node, ast.Assert) and not isinstance(node.test, ast.Constant):
+            return True  # `assert True` asserts nothing
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "raises":
             return True
     return False
 
 
-def problems_of(fn: ast.FunctionDef | ast.AsyncFunctionDef, tree: ast.Module, path: str, collected: bool) -> list[str]:
+def problems_of(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+    tree: ast.Module,
+    path: str,
+    collected: bool,
+    cls: ast.ClassDef | None = None,
+) -> list[str]:
     """What keeps a `test_<slug>_table` from being a table test pytest runs ([] when it is one)."""
     problems = []
     if not collected:
         problems.append("pytest never collects it (it must be at the top of a test_*.py file, or in a Test* class)")
     marks = _marks(fn.decorator_list)
-    if any(name in SKIPS for name, _ in marks) or _file_skips(tree):
+    around = _marks(cls.decorator_list) if cls is not None else []
+    if any(name in SKIPS for name, _ in [*marks, *around]) or _file_skips(tree) or _skips_itself(fn):
         problems.append("it is skipped or marked to fail")
     tables = [deco for name, deco in marks if name == "parametrize" and isinstance(deco, ast.Call)]
     if not tables:
@@ -143,7 +199,8 @@ def problems_of(fn: ast.FunctionDef | ast.AsyncFunctionDef, tree: ast.Module, pa
             deco.args[1] if len(deco.args) > 1 else next((k.value for k in deco.keywords if k.arg == "argvalues"), None)
         )
         if values is not None and _rows(values, tree) == 0:
-            problems.append("its table has no rows")
+            skipped = _written_rows(values, tree)
+            problems.append("every row of its table is skipped" if skipped else "its table has no rows")
     if not _asserts(fn):
         problems.append("it asserts nothing")
     return problems
@@ -161,18 +218,19 @@ def table_tests(root: Path, files: list[str]) -> dict[str, list[tuple[str, int, 
         tree = checklib.parse(text)
         if tree is None:
             continue
-        good_file = bool(COLLECTED.fullmatch(rel.rsplit("/", 1)[-1]))
+        good_file = bool(COLLECTED.fullmatch(rel.rsplit("/", 1)[-1])) and not _switched_off(tree.body)
         top = set(map(id, tree.body))
         in_class = {
-            id(item)
+            id(item): cls
             for cls in tree.body
-            if isinstance(cls, ast.ClassDef) and cls.name.startswith("Test")
+            if isinstance(cls, ast.ClassDef) and cls.name.startswith("Test") and not _switched_off(cls.body)
             for item in cls.body
         }
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and (m := TABLE.fullmatch(node.name)):
                 collected = good_file and (id(node) in top or id(node) in in_class)
-                found.setdefault(m.group(1), []).append((rel, node.lineno, problems_of(node, tree, rel, collected)))
+                problems = problems_of(node, tree, rel, collected, in_class.get(id(node)))
+                found.setdefault(m.group(1), []).append((rel, node.lineno, problems))
     return found
 
 

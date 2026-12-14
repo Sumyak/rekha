@@ -356,6 +356,36 @@ CODE = "backend/modules/orders/zz_pii.py"
         LOGGER + 'def run(user):\n    logger.info("for %s", user.get_full_name())\n',
         LOGGER + 'def run(user):\n    logger.info("for %s", getattr(user, "email"))\n',
         LOGGER + 'def run(order):\n    logger.info("for %s", order.customer_name)\n',
+        # the value kept under another name first
+        LOGGER + 'def run(user):\n    who = user.email\n    logger.info("signed in: %s", who)\n',
+        LOGGER + 'def run(user):\n    line = f"signed in: {user.first_name}"\n    logger.info(line)\n',
+        LOGGER + 'def run(user):\n    who, n = user.email, user.pk\n    logger.info("in: %s", who)\n',
+        LOGGER + 'def run(user):\n    if who := user.phone:\n        logger.info("in: %s", who)\n',
+        LOGGER + 'def run(users):\n    for who in [u.email for u in users]:\n        logger.info("in: %s", who)\n',
+        LOGGER + "def run(user):\n    who = user.email\n    again = who.lower()\n    logger.info(again)\n",
+        'def run(user):\n    problem = ValueError(f"no account for {user.email}")\n    raise problem\n',
+        'from modules.ai import api\n\n\ndef run(user):\n    text = f"Hi {user.first_name}"\n'
+        '    return api.run("greet", text)\n',
+        # read from the database by the column's name
+        LOGGER + 'def run(rows):\n    logger.info("%s", list(rows.values_list("email", flat=True)))\n',
+        LOGGER + 'def run(rows):\n    logger.info("%s", rows.values("pk", "phone_number"))\n',
+        # a whole record, whatever it holds
+        LOGGER + 'def run(user):\n    logger.info("signed in", extra=vars(user))\n',
+        LOGGER + 'def run(user):\n    logger.info("signed in: %s", user.__dict__)\n',
+        LOGGER + 'def run(request):\n    logger.info("sent: %s", request.POST)\n',
+        LOGGER + 'def run(self):\n    logger.info("sent: %s", self.request.body)\n',
+        LOGGER + 'def run(payload):\n    logger.info("sent: %s", payload.model_dump())\n',
+        LOGGER + 'def run(payload):\n    logger.info("sent: %s", payload.dict())\n',
+        LOGGER + 'def run(form):\n    logger.info("sent: %s", form.cleaned_data)\n',
+        # the other ways a line leaves the program
+        "import sys\n\n\ndef run(user):\n    sys.stderr.write(user.email)\n",
+        'import warnings\n\n\ndef run(user):\n    warnings.warn(f"odd address {user.email}", stacklevel=2)\n',
+        'def run(user):\n    assert user.is_active, f"{user.email} is switched off"\n',
+        "import structlog\n\nlog = structlog.get_logger()\n\n\n"
+        'def run(user):\n    log.bind(who=user.email).info("in")\n',
+        # what a row prints as ends up in every line that names the row
+        "class Buyer:\n    def __str__(self):\n        return self.email\n",
+        'class Buyer:\n    def __repr__(self) -> str:\n        return f"<Buyer {self.full_name}>"\n',
     ],
 )
 def test_r_pii_catches_personal_fields_reaching_logs_errors_and_prompts(tmp_path, rendered, text):
@@ -376,6 +406,20 @@ def test_r_pii_catches_personal_fields_reaching_logs_errors_and_prompts(tmp_path
         'def run(user):\n    raise ValueError("A user needs an email address. Fix: pass one.")\n',
         'def run(job):\n    raise ValueError(f"{job.name} failed")\n',
         'from modules.ai import api\n\n\ndef run(order):\n    return api.run("summarise", order.notes)\n',
+        # a row found by its email is not the email; neither is a yes or no about it
+        LOGGER + 'def run(email):\n    user = find(email=email)\n    logger.info("signed in: %s", user.pk)\n',
+        LOGGER + 'def run(user):\n    known = user.email is not None\n    logger.info("has one: %s", known)\n',
+        LOGGER + 'def run(user):\n    logger.info("has one: %s", user.email is not None)\n',
+        LOGGER + 'def run(user):\n    logger.info("has one: %s", not user.phone)\n',
+        LOGGER + 'def run(user):\n    n = len(user.emails)\n    logger.info("emails: %s", n)\n',
+        LOGGER + 'def run(user):\n    who = mask(user.email)\n    logger.info("signed in: %s", who)\n',
+        LOGGER + 'def run(user):\n    who = user.email\n    send(who)\n    logger.info("sent to %s", user.pk)\n',
+        LOGGER + 'def run(response):\n    logger.info("limit: %s", response.headers)\n',
+        LOGGER + 'def run(rows):\n    logger.info("ids: %s", list(rows.values_list("pk", flat=True)))\n',
+        LOGGER + 'def run(request):\n    logger.info("asked for %s", request.path)\n',
+        'class Buyer:\n    def __str__(self):\n        return f"buyer {self.pk}"\n',
+        "class Shop:\n    def __str__(self):\n        return self.name\n",
+        'def run(user):\n    assert user.email, "A user needs an email address."\n',
     ],
 )
 def test_r_pii_allows_ids_masked_values_and_plain_words(tmp_path, rendered, text):
@@ -491,6 +535,47 @@ def test_rule_without_a_test_is_reported_until_written(tmp_path, rendered):
             "pytest never collects it",
         ),
         ("backend/modules/payments/tests/test_reminders.py", TABLE, "outside its module"),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace("    assert (hour", '    pytest.skip("later")\n    assert (hour'),
+            "skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace("    assert (hour", '    pytest.xfail("later")\n    assert (hour'),
+            "skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            "import pytest\n\n\n@pytest.mark.skip\nclass TestReminders:\n"
+            '    @pytest.mark.parametrize("hour", [20, 22])\n'
+            "    def test_r_never_3_table(self, hour):\n        assert hour\n",
+            "skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            "import unittest\n\n"
+            + TABLE.replace("@pytest.mark.parametrize", '@unittest.skip("later")\n@pytest.mark.parametrize'),
+            "skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace(
+                "[(20, True), (22, False)]",
+                "[pytest.param(20, True, marks=pytest.mark.skip), pytest.param(22, False, marks=[pytest.mark.xfail])]",
+            ),
+            "every row of its table is skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace("CASES = ", "__test__ = False\nCASES = "),
+            "pytest never collects it",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace("    assert (hour < 21) is allowed\n", "    assert True\n"),
+            "asserts nothing",
+        ),
     ],
 )
 def test_a_table_test_pytest_wont_run_as_a_table_is_reported(tmp_path, rendered, path, text, problem):
@@ -500,6 +585,20 @@ def test_a_table_test_pytest_wont_run_as_a_table_is_reported(tmp_path, rendered,
     done = run_checks(repo, "rule-test")  # pending, but a table test that isn't one is still reported
     assert done.returncode == 1 and problem in done.stdout, done.stdout
     assert [p.split(":")[0] for p in broken(done, "R-RULES")] == [path], done.stdout
+
+
+def test_a_table_with_one_row_set_aside_is_still_a_table(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    activate(repo)
+    text = TABLE.replace("(22, False)]", '(22, False), pytest.param(23, False, marks=pytest.mark.skip(reason="x"))]')
+    (repo / "backend/modules/orders/tests/test_reminders.py").write_text(text)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+    inline = text.replace("CASES)", text.split("CASES = ", 1)[1].split("\n", 1)[0] + ")")  # the rows in the mark
+    assert 'marks=pytest.mark.skip(reason="x"))])' in inline
+    (repo / "backend/modules/orders/tests/test_reminders.py").write_text(inline)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
 
 
 def test_a_table_test_for_no_behaviour_rule_is_reported(tmp_path, rendered):

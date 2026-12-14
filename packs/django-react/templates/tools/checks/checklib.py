@@ -331,6 +331,9 @@ class _LogFinder:
             self.visit(child, in_except)
 
 
+LogFinder = _LogFinder  # for a check that asks `is_logger(node)` of calls log_calls() doesn't list
+
+
 def log_calls(tree: ast.Module) -> list[LogCall]:
     """Every call in the file that writes a log line, in source order."""
     finder = _LogFinder(tree)
