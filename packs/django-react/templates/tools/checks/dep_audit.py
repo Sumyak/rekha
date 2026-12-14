@@ -16,8 +16,9 @@ Two halves:
   ({"ts", "findings"}). Exit 0: nothing to triage; 1: findings (printed as section 05 writes them);
   2: it couldn't run (no network, no lockfile), with the reason.
 - The check (`tools/checks/run.py dep-audit`, offline, in `make verify`) reads the exceptions
-  (.rekha/exceptions.toml): each R-CVE entry has a reason, an expiry and a decision, and no entry
-  names a rule that takes none. Given a recorded report, it triages that the same way.
+  (.rekha/exceptions.toml): each R-CVE entry has a reason, the day it was written, an expiry at most
+  90 days later and a decision, and no entry names a rule that takes none. Given a recorded report,
+  it triages that the same way.
 A finding is excused while an exception with rule R-CVE names its advisory id or one of its aliases.
     run(root) -> list[Finding]          the audit (network)
     triage(report, root) -> list[Finding]

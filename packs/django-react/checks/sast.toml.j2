@@ -31,5 +31,5 @@ semgrep_config = "tools/checks/scanners/semgrep.yml"
 semgrep_files = ["backend/**/*.py", "frontend/src/**/*.ts", "frontend/src/**/*.tsx"]
 {% endif %}
 message = "code has a common security flaw"
-fix = "if it is a false positive, record an exception in .rekha/exceptions.toml with a reason, an expiry and a decision"
+fix = "if it is a false positive, record an exception in .rekha/exceptions.toml with a reason, the day it is written, an expiry at most 90 days later and a decision"
 {% endfor %}

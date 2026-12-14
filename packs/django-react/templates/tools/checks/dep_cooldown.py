@@ -24,7 +24,8 @@ Wherever they are in the repo:
 - renovate.json waits `days` (`minimumReleaseAge`, with `internalChecksFilter: "strict"`), and no
   package rule waits less, except for packages with an exception.
 An exception is an entry in .rekha/exceptions.toml with this rule and the package's name as target,
-a reason, an expiry and a decision: the per-package exception an urgent fix gets.
+a reason, the day it was written, an expiry (at most 90 days later) and a decision: the per-package
+exception an urgent fix gets.
 Written by Rekha; standard library only.
 """
 
@@ -98,7 +99,8 @@ class _Found:
     def exception_fix(self, name: str, first: str = "remove it") -> str:
         return (
             f"{first}, or record a per-package exception in {exceptions.PATH}: rule {self.rule}, target "
-            f"`{deplib.package_name(name)}`, a reason, an expiry and a decision"
+            f"`{deplib.package_name(name)}`, a reason, the day it is written, an expiry at most 90 days later and "
+            "a decision"
         )
 
     # --- uv -------------------------------------------------------------------------------------------------

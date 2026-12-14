@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from tests.checks.helpers import copy_of, in_repo, planted_test, planting, run_checks
+from tests.checks.test_harness import load_from
 from tests.pack.conftest import TEMPLATES, render_variant
 
 DATA = {
@@ -41,6 +42,8 @@ PLANTED = {
 DECISION = "0001"  # docs/decisions/0001-initial-setup.md, which every render has
 TODAY = datetime.date.today()
 LATER = TODAY + datetime.timedelta(days=30)  # still unexpired if a run crosses midnight
+WRITTEN = TODAY - datetime.timedelta(days=10)  # an exception is written on a day that has come (R037)
+CAP = 90  # R037: an exception expires at most 90 days after it is written
 
 
 def instances(repo: Path, capability: str) -> list[dict]:
@@ -71,6 +74,7 @@ def exception(rule: str, target: str, expires: datetime.date | None, override: d
         "rule": f'"{rule}"',
         "target": f'"{target}"',
         "reason": '"the advisory is about a function nothing here calls"',
+        "written": WRITTEN.isoformat(),
         "expires": expires.isoformat() if expires else None,
         "decision": f'"{DECISION}"',
     }
@@ -227,6 +231,8 @@ def test_expired_exception_stops_excusing(tmp_path, rendered):
         ({"decision": '"0099"'}, "names decision 0099, which isn't in docs/decisions/"),
         ({"decision": "true"}, "an exception has no decision"),
         ({"target": None}, "an exception has no target"),
+        ({"written": None}, "an exception has no written date"),
+        ({"written": '"last week"'}, "an exception has no written date"),
     ],
 )
 def test_exception_without_reason_expiry_or_decision_is_a_violation(tmp_path, rendered, override, words):
@@ -244,6 +250,90 @@ def test_exception_without_reason_expiry_or_decision_is_a_violation(tmp_path, re
     assert f"R-CVE broken in .rekha/exceptions.toml:{line}: " in done.stdout and words in done.stdout, done.stdout
     assert "audit/osv-scanner.json" in broken(done, "R-CVE")  # and it excuses nothing
     assert "Fix: give it rule, target, reason, expires" in done.stdout
+
+
+def triaged(repo: Path, entry: str) -> subprocess.CompletedProcess[str]:
+    """The recorded advisory, triaged with this one exception in place."""
+    path = repo / ".rekha/exceptions.toml"
+    original = path.read_text()
+    write_exceptions(repo, entry)
+    try:
+        return run_checks(repo, "dep-audit")
+    finally:
+        path.write_text(original)
+
+
+def exception_line(repo: Path) -> int:
+    """The line of the exception write_exceptions adds (the file's first `[[exception]]`)."""
+    text = (repo / ".rekha/exceptions.toml").read_text() + "\n" + exception("R-CVE", "x", LATER)
+    return next(i for i, line in enumerate(text.splitlines(), 1) if line == "[[exception]]")
+
+
+def test_an_exception_lasts_at_most_90_days_from_the_day_it_was_written(tmp_path, rendered):
+    """R037: an exception expires at most 90 days after it is written. One that reaches further excuses
+    nothing and is reported where it is written, with the latest expiry it may have."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "audit").mkdir()
+    (repo / "audit/osv-scanner.json").write_text(osv_report())
+    cap = WRITTEN + datetime.timedelta(days=CAP)
+    done = triaged(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", cap))
+    assert done.returncode == 0, done.stdout + done.stderr  # 90 days is the limit, not past it
+    too_far = cap + datetime.timedelta(days=1)
+    done = triaged(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", too_far))
+    assert done.returncode == 1, done.stdout + done.stderr
+    line = exception_line(repo)
+    assert (
+        f"R-CVE broken in .rekha/exceptions.toml:{line}: an exception expires on {too_far.isoformat()}, "
+        f"{CAP + 1} days after it was written on {WRITTEN.isoformat()}; an exception lasts at most {CAP} days, "
+        "so it excuses nothing."
+    ) in done.stdout, done.stdout
+    assert f"Fix: set expires to {cap.isoformat()} or earlier" in done.stdout, done.stdout
+    assert "fresh reason" in done.stdout  # how to keep it longer: renew it on purpose
+    assert "audit/osv-scanner.json" in broken(done, "R-CVE")  # the advisory is reported again
+
+
+def test_an_exception_written_on_a_day_still_to_come_excuses_nothing(tmp_path, rendered):
+    """A written date in the future would stretch the 90 days: it is refused."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "audit").mkdir()
+    (repo / "audit/osv-scanner.json").write_text(osv_report())
+    ahead = TODAY + datetime.timedelta(days=2)  # still ahead if a run crosses midnight
+    entry = exception(
+        "R-CVE", "GHSA-aaaa-bbbb-cccc", ahead + datetime.timedelta(days=30), {"written": ahead.isoformat()}
+    )
+    done = triaged(repo, entry)
+    assert done.returncode == 1, done.stdout + done.stderr
+    line = exception_line(repo)
+    assert (
+        f"R-CVE broken in .rekha/exceptions.toml:{line}: an exception was written on {ahead.isoformat()}, "
+        "a day still to come"
+    ) in done.stdout, done.stdout
+    assert "Fix: write the day the exception was written" in done.stdout, done.stdout
+    assert "audit/osv-scanner.json" in broken(done, "R-CVE")
+
+
+def test_the_90_day_cap_holds_for_every_rule_that_takes_exceptions(tmp_path, rendered):
+    """exceptions.py is shared by R-COOLDOWN, R-CVE, R-SAST and R-SECRETS: an entry past the cap is each
+    rule's problem, and excuses nothing for any of them."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    checks = str(repo / "tools/checks")
+    if checks not in sys.path:
+        sys.path.insert(0, checks)
+    lib = load_from(repo, "tools/checks/exceptions.py")
+    too_far = WRITTEN + datetime.timedelta(days=CAP + 30)
+    rules = ("R-COOLDOWN", "R-CVE", "R-SAST", "R-SECRETS")
+    write_exceptions(repo, *(exception(rule, f"target-of-{rule}", too_far) for rule in rules))
+    for rule in rules:
+        [problem] = lib.problems(rule, repo)
+        assert problem.rule == rule and f"an exception lasts at most {CAP} days" in problem.what, problem
+        assert "set expires to" in problem.fix
+        assert lib.excused(rule, repo) == set() and not lib.active(rule, f"target-of-{rule}", TODAY, repo)
+    assert lib.load(repo) == []  # nothing past the cap is a usable exception
+
+
+def test_the_exceptions_file_says_how_an_exception_is_written(rendered):
+    text = (rendered("min-low") / ".rekha/exceptions.toml").read_text()
+    assert "#   written = " in text and "at most 90 days" in text
 
 
 def test_an_exception_for_a_rule_that_takes_none_is_reported(tmp_path, rendered):
