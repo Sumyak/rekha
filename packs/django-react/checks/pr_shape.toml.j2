@@ -1,0 +1,19 @@
+{#- tools/checks/pr_shape.toml: every pull request has its required sections filled in (section 08, R-PR).
+    Owned: the add-check skill changes it with the owner's decision, and a later render writes the same.
+    tools/checks/pr_shape.py says what each key means. -#}
+# The pr-shape rule: a pull request's body has each section the PR template asks for, with something
+# written under it (section 08). Written by Rekha from .rekha/profile.json. Change it with the add-check
+# skill (the owner's decision first); tools/checks/pr_shape.py says what each key means. The pull request
+# workflow runs tools/checks/pr_shape.py on the PR's own body; `tools/checks/run.py pr-shape F.pr.md`
+# checks a body saved in a file, before `gh pr create --body-file F.pr.md`.
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+sections = ["Decision", "What changed", "Tests", "Checked as a user", "Reviews", "Defaulted"]
+may_be_none = ["Defaulted"]
+nothing = ["none", "n/a", "na", "tbd", "todo", "-", "...", "nothing"]
+bodies = ["**/*.pr.md"]
+message = "the pull request isn't filled in"
+fix = "write it under the PR template's heading, in place of the placeholder comment, which says what the section holds; only Defaulted may say None"
+{% endfor %}

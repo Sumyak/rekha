@@ -1,0 +1,23 @@
+{#- .github/CODEOWNERS (Medium and up, R-GUARDS): the owner is the code owner of every guard path, and the
+    only one. `guarded` in checks/guard_owners.toml.j2 is the same list; Rekha's tests keep them equal. -#}
+{% set login = (profile.get("identities") or {}).get("owner_github_login", "") %}
+{% set owner = "@" ~ login if login else "@REKHA_OWNER_TODO" %}
+# Written by Rekha (owned): the code owners of the guard files (R-GUARDS). With code-owner review on in
+# branch protection, a change to any of these paths waits for the owner's approval, so an agent can't
+# change its own guardrails. The last matching line wins: add lines of your own above these, never below.
+# Changing this file needs the owner's recorded decision; tools/checks/run.py guard-owners checks it.
+{% if not login %}
+# TODO(init step 10): @REKHA_OWNER_TODO stands in for the owner's GitHub login until `rekha init` records
+# it (identities.owner_github_login in .rekha/profile.json) and renders this file again. The guard-owners
+# check fails while it is here and the repo is on GitHub.
+{% endif %}
+
+/.claude/ {{ owner }}
+/.rekha/ {{ owner }}
+/tools/guard/ {{ owner }}
+/tools/checks/ {{ owner }}
+/.github/ {{ owner }}
+/.github/workflows/ {{ owner }}
+/Makefile {{ owner }}
+/.pre-commit-config.yaml {{ owner }}
+/docs/decisions/ {{ owner }}

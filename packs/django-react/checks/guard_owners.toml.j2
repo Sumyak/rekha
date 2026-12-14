@@ -1,0 +1,30 @@
+{#- tools/checks/guard_owners.toml: the guard files are the owner's to approve (section 05, R-GUARDS, Medium
+    and up). Owned: the add-check skill changes it with the owner's decision, and a later render writes the
+    same. tools/checks/guard_owners.py says what each key means. `guarded` is the list .github/CODEOWNERS.j2
+    writes; Rekha's tests keep the two the same. -#}
+{% set owner = (profile.get("identities") or {}).get("owner_github_login", "") %}
+# The guard-owners rule: CODEOWNERS makes the owner, and only the owner, the code owner of every guard
+# file (section 05). Written by Rekha from .rekha/profile.json: init step 10 records the owner's GitHub
+# login, and the next render writes it here and in .github/CODEOWNERS. Change it with the add-check skill
+# (the owner's decision first). Run: tools/checks/run.py guard-owners
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+codeowners = ".github/CODEOWNERS"
+guarded = [
+    "/.claude/",
+    "/.rekha/",
+    "/tools/guard/",
+    "/tools/checks/",
+    "/.github/",
+    "/.github/workflows/",
+    "/Makefile",
+    "/.pre-commit-config.yaml",
+    "/docs/decisions/",
+]
+owner = {{ owner | toml_str }}
+placeholder = "@REKHA_OWNER_TODO"
+message = "a guard file isn't the owner's alone to approve"
+fix = "in .github/CODEOWNERS, make the owner the only code owner of it, and keep any wider line above the guard lines (the last matching line wins); changing CODEOWNERS needs the owner's recorded decision"
+{% endfor %}

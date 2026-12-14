@@ -6,6 +6,7 @@ at the first failure (sections 04 and 05).
     tools/verify.py                everything a PR needs (CI)
     tools/verify.py --full         verify plus browser and slow tests, tests in parallel shards
     tools/verify.py --only lint    one step or group by name, whatever the level
+    tools/verify.py --fast --only lint --files A B   only these files (the pre-commit hook's staged files)
 
 Each step is a command (an argv list, never a shell string). Prints each step's time and appends
 one line per run to .rekha/logs/verify.jsonl. Written by Rekha; standard library only.
@@ -257,11 +258,22 @@ def main(argv: list[str] | None = None) -> int:
     level.add_argument("--full", action="store_true", help="everything, plus browser and slow tests")
     parser.add_argument("--only", help="run one step id or group (lint, types, unit, e2e, ...) at any level")
     parser.add_argument("--base", help="compare against this ref instead of the merge base with origin/main")
+    parser.add_argument(
+        "--files",
+        nargs="*",
+        help="a fast run on only these files, not the changed ones (pre-commit passes the staged files)",
+    )
     args = parser.parse_args(argv)
-    name = "fast" if args.fast else "full" if args.full else "verify"
+    if args.files is not None and args.full:
+        print("--files is a fast run on those files. Fix: drop --full.", file=sys.stderr)
+        return 2
+    name = "fast" if args.fast or args.files is not None else "full" if args.full else "verify"
 
     steps = load_steps()
-    files = changed_files(args.base) if args.fast and args.only is None else None
+    if args.files is not None:
+        files: list[str] | None = sorted({f.replace("\\", "/").removeprefix("./") for f in args.files})
+    else:
+        files = changed_files(args.base) if args.fast and args.only is None else None
     chosen = plan(steps, name, args.only, files)
     if args.only is not None and not chosen:
         known = sorted({s["id"] for s in steps} | {s.get("group", "") for s in steps} - {""})

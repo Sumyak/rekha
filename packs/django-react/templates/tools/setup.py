@@ -150,19 +150,28 @@ def ensure_client(env: dict[str, str]) -> None:
 
 
 def hooks(env: dict[str, str]) -> None:
-    if (ROOT / ".pre-commit-config.yaml").exists():
-        step(
-            env,
-            "installing git hooks",
-            "uv",
-            "run",
-            "pre-commit",
-            "install",
-            "--hook-type",
-            "pre-commit",
-            "--hook-type",
-            "pre-push",
+    """The pre-commit and pre-push hooks (.pre-commit-config.yaml). They live in the git repo, so a
+    folder that isn't one yet gets them from the first `make setup` after `git init`."""
+    if not (ROOT / ".pre-commit-config.yaml").exists():
+        return
+    if shutil.which("git") is None or run(env, "git", "rev-parse", "--git-dir", capture=True).returncode != 0:
+        print(
+            "setup: not a git repo yet, so the git hooks aren't installed. Run `make setup` again after `git init`.",
+            flush=True,
         )
+        return
+    step(
+        env,
+        "installing git hooks (pre-commit, pre-push)",
+        "uv",
+        "run",
+        "pre-commit",
+        "install",
+        "--hook-type",
+        "pre-commit",
+        "--hook-type",
+        "pre-push",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
