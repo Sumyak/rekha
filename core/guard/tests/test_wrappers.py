@@ -639,11 +639,17 @@ UPGRADE = json.dumps(
         "status": "403",
     }
 )
+ACTIONS = 15368  # the GitHub Actions app (facts G4)
 CLASSIC_ON = {
-    "required_status_checks": {"strict": False, "contexts": ["verify"], "checks": [{"context": "verify"}]},
-    "required_pull_request_reviews": {"required_approving_review_count": 1},
+    "required_status_checks": {
+        "strict": False,
+        "contexts": ["verify"],
+        "checks": [{"context": "verify", "app_id": ACTIONS}],
+    },
+    "required_pull_request_reviews": {"required_approving_review_count": 1, "require_code_owner_reviews": True},
     "allow_force_pushes": {"enabled": False},
 }
+NO_CODEOWNERS_ERRORS = {"errors": []}
 RULES_UPDATE = [{"type": "update", "ruleset_id": 7}, {"type": "pull_request", "ruleset_id": 7}]
 RULESET_7 = {
     "id": 7,
@@ -659,11 +665,16 @@ def http(status: int, body: Any, reason: str = "") -> tuple[int, str, str]:
     return (0 if status < 400 else 1, out, "" if status < 400 else f"gh: request failed (HTTP {status})")
 
 
-def protect_fake(protection: Any, rules: Any, ruleset: Any = None, user: str = OWNER) -> FakeRun:
+def protect_fake(
+    protection: Any, rules: Any, ruleset: Any = None, user: str = OWNER, codeowners: Any = None
+) -> FakeRun:
     return FakeRun(
         {
             ("gh", "api", "--include", "repos/{owner}/{repo}/branches/main/protection"): protection,
             ("gh", "api", "--include", "repos/{owner}/{repo}/rules/branches/main"): rules,
+            ("gh", "api", "--include", "repos/{owner}/{repo}/codeowners/errors"): (
+                codeowners if codeowners is not None else rules
+            ),
             ("gh", "api", "--include", "repos/{owner}/{repo}/rulesets/7"): ruleset or http(200, RULESET_7),
             ("gh", "api", "user"): (0, user + "\n"),
             ("gh", "api", "--include", "repos/{owner}/{repo}/rulesets"): http(200, []),
@@ -685,7 +696,15 @@ def check_json(root: Path, fake: FakeRun, capsys: Any) -> dict[str, Any]:
 
 def test_protect_check_maps_403_upgrade_to_not_available_on_plan(tmp_path: Path, capsys: Any):
     root = github_repo(tmp_path)
-    items = ["pr-required", "verify-required", "no-force-push", "review-by-other", "owner-only-updates"]
+    items = [
+        "pr-required",
+        "verify-required",
+        "no-force-push",
+        "code-owner-review",
+        "codeowners-valid",
+        "review-by-other",
+        "owner-only-updates",
+    ]
 
     report = check_json(root, protect_fake(http(403, UPGRADE), http(403, UPGRADE)), capsys)
     assert report["github"] is True and report["branch"] == "main"
@@ -695,10 +714,12 @@ def test_protect_check_maps_403_upgrade_to_not_available_on_plan(tmp_path: Path,
     report = check_json(root, protect_fake(stderr_only, stderr_only), capsys)
     assert set(report["items"].values()) == {"not-available-on-plan"}
 
-    report = check_json(root, protect_fake(http(404, {"message": "Branch not protected"}), http(200, [])), capsys)
+    unprotected = protect_fake(http(404, {"message": "Branch not protected"}), http(200, []), codeowners=http(404, {}))
+    report = check_json(root, unprotected, capsys)
     assert set(report["items"].values()) == {"off"}
 
-    report = check_json(root, protect_fake(http(200, CLASSIC_ON), http(200, RULES_UPDATE)), capsys)
+    on = protect_fake(http(200, CLASSIC_ON), http(200, RULES_UPDATE), codeowners=http(200, NO_CODEOWNERS_ERRORS))
+    report = check_json(root, on, capsys)
     assert set(report["items"].values()) == {"on"}
 
     anyone = http(200, {**RULESET_7, "bypass_actors": [{"actor_id": 2, "actor_type": "RepositoryRole"}]})
@@ -713,7 +734,9 @@ def test_protect_check_maps_403_upgrade_to_not_available_on_plan(tmp_path: Path,
     report = check_json(root, missing_gh, capsys)
     assert set(report["items"].values()) == {"unknown"}
 
-    no_merge_rule = github_repo(tmp_path / "solo", rules=[r for r in config_data()["rules"] if r != "R-MERGE"])
+    no_merge_rule = github_repo(
+        tmp_path / "solo", level="low", rules=[r for r in config_data()["rules"] if r != "R-MERGE"]
+    )
     report = check_json(no_merge_rule, protect_fake(http(200, CLASSIC_ON), http(200, [])), capsys)
     assert set(report["items"]) == {"pr-required", "verify-required", "no-force-push"}
 
@@ -754,12 +777,134 @@ def test_protect_apply_refuses_as_the_agent_identity(tmp_path: Path, capsys: Any
     out = capsys.readouterr().out
     assert out.index("PUT repos/{owner}/{repo}/branches/main/protection") < out.index("done")
     bodies = [json.loads(kwargs["input"]) for cmd, kwargs in owner.calls if cmd[:3] == ["gh", "api", "--method"]]
-    assert bodies[0]["required_status_checks"]["contexts"] == ["verify"]
+    # each required check pinned to the GitHub Actions app, so a commit status or another app's check of
+    # the same name can't stand in for it (facts G6)
+    assert bodies[0]["required_status_checks"] == {
+        "strict": False,
+        "checks": [{"context": "verify", "app_id": ACTIONS}],
+    }
+    assert bodies[0]["required_pull_request_reviews"]["require_code_owner_reviews"] is True  # Medium and up
     assert bodies[0]["allow_force_pushes"] is False
     assert bodies[0]["required_pull_request_reviews"]["required_approving_review_count"] == 1
     assert bodies[1]["rules"] == [{"type": "update", "parameters": {"update_allows_fetch_and_merge": False}}]
     assert bodies[1]["conditions"] == {"ref_name": {"include": ["refs/heads/main"], "exclude": []}}
     assert bodies[1]["bypass_actors"] == [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]
+
+
+def checks_repo(tmp_path: Path, level: str = "high") -> Path:
+    return github_repo(tmp_path, level=level, merge={"required_checks": ["verify", "e2e"]})
+
+
+def test_protect_requires_every_check_pinned_to_github_actions(tmp_path: Path, capsys: Any):
+    """Spec 05 moment 6: verify and e2e are both required, each from the GitHub Actions app."""
+    root = checks_repo(tmp_path)
+    codeowners = http(200, NO_CODEOWNERS_ERRORS)
+
+    def classic(*checks: dict[str, Any]) -> tuple[int, str, str]:
+        return http(200, {**CLASSIC_ON, "required_status_checks": {"strict": False, "checks": list(checks)}})
+
+    both = classic({"context": "verify", "app_id": ACTIONS}, {"context": "e2e", "app_id": ACTIONS})
+    items = check_json(root, protect_fake(both, http(200, []), codeowners=codeowners), capsys)["items"]
+    assert items["verify-required"] == "on" and items["e2e-required"] == "on"
+    assert list(items)[:4] == ["pr-required", "verify-required", "e2e-required", "no-force-push"]
+
+    any_source = classic({"context": "verify", "app_id": ACTIONS}, {"context": "e2e", "app_id": None})
+    items = check_json(root, protect_fake(any_source, http(200, []), codeowners=codeowners), capsys)["items"]
+    assert items["verify-required"] == "on" and items["e2e-required"] == "off"  # not pinned: anyone can post it
+
+    other_app = classic({"context": "verify", "app_id": 99}, {"context": "e2e", "app_id": ACTIONS})
+    items = check_json(root, protect_fake(other_app, http(200, []), codeowners=codeowners), capsys)["items"]
+    assert items["verify-required"] == "off"
+
+    contexts_only = http(
+        200, {**CLASSIC_ON, "required_status_checks": {"strict": False, "contexts": ["verify", "e2e"]}}
+    )
+    items = check_json(root, protect_fake(contexts_only, http(200, []), codeowners=codeowners), capsys)["items"]
+    assert items["verify-required"] == "off" and items["e2e-required"] == "off"
+
+    pinned = [{"context": "verify", "integration_id": ACTIONS}, {"context": "e2e"}]
+    ruleset = http(200, [{"type": "required_status_checks", "parameters": {"required_status_checks": pinned}}])
+    items = check_json(root, protect_fake(http(404, {}), ruleset, codeowners=codeowners), capsys)["items"]
+    assert items["verify-required"] == "on" and items["e2e-required"] == "off"
+
+    owner = protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=codeowners)
+    assert protect.main(["--apply"], root=root, run=owner) == 0
+    body = json.loads(next(kwargs["input"] for cmd, kwargs in owner.calls if cmd[:3] == ["gh", "api", "--method"]))
+    assert body["required_status_checks"] == {
+        "strict": False,
+        "checks": [{"context": "verify", "app_id": ACTIONS}, {"context": "e2e", "app_id": ACTIONS}],
+    }
+
+
+def test_protect_code_owners_from_medium_up(tmp_path: Path, capsys: Any):
+    """Medium and up: code owners must approve changes to their files, and GitHub must read CODEOWNERS
+    without errors (a line it can't read protects nothing)."""
+    low = checks_repo(tmp_path / "low", level="low")
+    items = check_json(low, protect_fake(http(200, CLASSIC_ON), http(200, [])), capsys)["items"]
+    assert "code-owner-review" not in items and "codeowners-valid" not in items
+    owner = protect_fake(http(200, CLASSIC_ON), http(200, []))
+    assert protect.main(["--apply"], root=low, run=owner) == 0
+    body = json.loads(next(kwargs["input"] for cmd, kwargs in owner.calls if cmd[:3] == ["gh", "api", "--method"]))
+    assert body["required_pull_request_reviews"]["require_code_owner_reviews"] is False
+    capsys.readouterr()
+
+    root = checks_repo(tmp_path / "medium", level="medium")
+    clean = http(200, NO_CODEOWNERS_ERRORS)
+    no_owners = {**CLASSIC_ON, "required_pull_request_reviews": {"required_approving_review_count": 0}}
+    items = check_json(root, protect_fake(http(200, no_owners), http(200, []), codeowners=clean), capsys)["items"]
+    assert items["code-owner-review"] == "off" and items["codeowners-valid"] == "on"
+
+    rule = {"type": "pull_request", "parameters": {"require_code_owner_review": True}}
+    items = check_json(root, protect_fake(http(404, {}), http(200, [rule]), codeowners=clean), capsys)["items"]
+    assert items["code-owner-review"] == "on"
+
+    error = {
+        "line": 3,
+        "column": 1,
+        "kind": "Unknown owner",
+        "source": "/tools/guard/ @nobody-here\n",
+        "message": "Unknown owner on line 3",
+        "path": ".github/CODEOWNERS",
+    }
+    broken = http(200, {"errors": [error]})
+    report = check_json(root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=broken), capsys)
+    assert report["items"]["codeowners-valid"] == "off"
+    assert report["codeowners_errors"] == [
+        {"path": ".github/CODEOWNERS", "line": 3, "kind": "Unknown owner", "message": "Unknown owner on line 3"}
+    ]
+    assert (
+        protect.main(["--check"], root=root, run=protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=broken))
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "codeowners-valid: off" in out and ".github/CODEOWNERS:3: Unknown owner" in out
+
+    missing = http(404, {"message": "Not Found"})
+    report = check_json(root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=missing), capsys)
+    assert report["items"]["codeowners-valid"] == "off"  # no CODEOWNERS file: nobody owns the guard's files
+    forbidden = http(403, {"message": "Resource not accessible"})
+    report = check_json(root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=forbidden), capsys)
+    assert report["items"]["codeowners-valid"] == "unknown"
+
+
+def test_merge_config_reads_one_check_or_a_list(tmp_path: Path):
+    from guard.config import ConfigError, load_config
+
+    root = make_repo(tmp_path)  # an older config.toml: required_check = "verify"
+    assert load_config(root).merge.required_checks == ("verify",)
+    write_config(root, config_data(merge={"required_checks": []}))
+    with pytest.raises(ConfigError, match="required_checks"):
+        load_config(root)
+
+
+def test_merge_needs_every_required_check(tmp_path: Path):
+    root = make_repo(tmp_path, merge={"required_checks": ["verify", "e2e"]})
+    fake = merge_fake([{"name": "verify", "bucket": "pass"}])
+    with pytest.raises(Refused, match="e2e"):
+        merge.main(["12", "--decision", GRANT], root=root, run=fake)
+    assert fake.ran("gh", "pr", "merge") == []
+    fake = merge_fake([{"name": "verify", "bucket": "pass"}, {"name": "e2e", "bucket": "pass"}])
+    assert merge.main(["12", "--decision", GRANT], root=root, run=fake) == 0
 
 
 # --- agent_session ---------------------------------------------------------------------------------

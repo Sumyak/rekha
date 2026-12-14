@@ -6,16 +6,22 @@
 
 The items:
 - `pr-required`: changes reach main only through a pull request;
-- `verify-required`: the required check (tools/guard/config.toml [merge] required_check) must pass;
+- `<check>-required`, one per check in tools/guard/config.toml [merge] required_checks (`verify` and
+  `e2e`, spec 05 moment 6): the check must pass, and it counts only from the GitHub Actions app, so a
+  commit status or another app's check with the same name can't stand in for it;
 - `no-force-push`: nobody force-pushes main;
+- Medium and up, `code-owner-review`: the code owners (CODEOWNERS: the guard's own files, the workflow
+  and the decisions) approve changes to their files; and `codeowners-valid`: GitHub reads CODEOWNERS
+  without errors (a line it can't read protects nothing; no CODEOWNERS file is `off`);
 - with R-MERGE (agents never merge), also `review-by-other`: an approving review, which GitHub never
   takes from the pull request's author, and `owner-only-updates`: a ruleset letting only the owner
   (the repo's admin role; the agent's account has no admin rights) update main.
 
 `--check` reports each item as `on`, `off`, `not-available-on-plan` (GitHub answered 403 "Upgrade to
 GitHub Pro or make this repository public") or `unknown` (gh couldn't say: no GitHub remote, no gh, no
-login, or no admin rights to read it). `--json` prints
-`{"schema_version": 1, "github": bool, "branch": "main", "items": {item: state}}` for `health`.
+login, or no admin rights to read it), then each CODEOWNERS error GitHub reports. `--json` prints
+`{"schema_version": 1, "github": bool, "branch": "main", "items": {item: state}}` for `health`, plus
+`"codeowners_errors": [{path, line, kind, message}]` from Medium up.
 `--apply` prints every call first, then makes them; it refuses inside an agent session and unless gh
 is logged in as the owner named in .rekha/profile.json. Every use is logged (section 07).
 """
@@ -56,6 +62,9 @@ from guard.wrappers._common import (  # noqa: E402
 TIMEOUT_S = 30
 PLAN = "not-available-on-plan"
 ADMIN_ROLE = 5  # the repository admin role's id in a ruleset's bypass list
+ACTIONS_APP = 15368  # the GitHub Actions app's id (facts G4): required checks are pinned to it
+CODE_OWNER_LEVELS = ("medium", "high")
+MAX_ERRORS = 50
 RULESET_NAME = "rekha: only the owner updates main"
 GITHUB = re.compile(r"^(?:https://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)", re.IGNORECASE)
 MAX_RULESETS = 20
@@ -144,22 +153,53 @@ def _reviews(classic: dict[str, Any]) -> dict[str, Any]:
     return reviews if isinstance(reviews, dict) else {}
 
 
+def _pinned(item: object, check: str, key: str) -> bool:
+    return isinstance(item, dict) and item.get("context") == check and item.get(key) == ACTIONS_APP
+
+
 def _classic_checks(classic: dict[str, Any], check: str) -> bool:
+    """`checks` names the check with the GitHub Actions app (facts G6). A name in `contexts` alone, or
+    with any other app, can be posted by anyone who can write a commit status."""
     required = classic.get("required_status_checks")
-    if not isinstance(required, dict):
-        return False
-    contexts, checks = required.get("contexts"), required.get("checks")
-    if isinstance(contexts, list) and check in contexts:
-        return True
-    return isinstance(checks, list) and any(isinstance(c, dict) and c.get("context") == check for c in checks)
+    checks = required.get("checks") if isinstance(required, dict) else None
+    return isinstance(checks, list) and any(_pinned(c, check, "app_id") for c in checks)
 
 
 def _rule_checks(rules: list[Any], check: str) -> bool:
     for rule in _rules(rules, "required_status_checks"):
         listed = _params(rule).get("required_status_checks")
-        if isinstance(listed, list) and any(isinstance(c, dict) and c.get("context") == check for c in listed):
+        if isinstance(listed, list) and any(_pinned(c, check, "integration_id") for c in listed):
             return True
     return False
+
+
+def _clean(value: object, limit: int = 200) -> str:
+    return re.sub(r"[\x00-\x1f\x7f]", " ", str(value))[:limit]
+
+
+def codeowners_valid(run: Runner, root: Path, errors: list[dict[str, Any]]) -> str:
+    """GitHub's own reading of CODEOWNERS (facts G5): `on` with no errors; `off` with errors (added to
+    `errors`) or no CODEOWNERS file (404)."""
+    answer = api(run, root, "repos/{owner}/{repo}/codeowners/errors")
+    if answer.status == 404:
+        return "off"
+    if answer.upgrade:
+        return PLAN
+    found = answer.data.get("errors") if isinstance(answer.data, dict) else None
+    if answer.status != 200 or not isinstance(found, list):
+        return "unknown"
+    for e in found[:MAX_ERRORS]:
+        if isinstance(e, dict):
+            line = e.get("line")
+            errors.append(
+                {
+                    "path": _clean(e.get("path", "CODEOWNERS")),
+                    "line": line if isinstance(line, int) and not isinstance(line, bool) else 0,
+                    "kind": _clean(e.get("kind", "")),
+                    "message": _clean(e.get("message", "")),
+                }
+            )
+    return "off" if found else "on"
 
 
 def _count(value: object) -> int:
@@ -222,8 +262,10 @@ def is_github(run: Runner, root: Path) -> bool:
 
 
 def items(cfg: Config) -> list[str]:
-    base = ["pr-required", "verify-required", "no-force-push"]
-    return base + (["review-by-other", "owner-only-updates"] if cfg.merge.enabled else [])
+    names = ["pr-required", *(f"{check}-required" for check in cfg.merge.required_checks), "no-force-push"]
+    if cfg.level in CODE_OWNER_LEVELS:
+        names += ["code-owner-review", "codeowners-valid"]
+    return names + (["review-by-other", "owner-only-updates"] if cfg.merge.enabled else [])
 
 
 def _no_force(classic: dict[str, Any]) -> bool:
@@ -231,23 +273,28 @@ def _no_force(classic: dict[str, Any]) -> bool:
     return bool(classic) and isinstance(force, dict) and force.get("enabled") is False
 
 
-def check(run: Runner, root: Path, cfg: Config, branch: str, github: bool) -> dict[str, str]:
+def check(
+    run: Runner, root: Path, cfg: Config, branch: str, github: bool, errors: list[dict[str, Any]] | None = None
+) -> dict[str, str]:
+    """Each item's state; CODEOWNERS errors GitHub reports go into `errors`."""
     names = items(cfg)
     if not github:
         return dict.fromkeys(names, "unknown")
     classic = _view(api(run, root, f"repos/{{owner}}/{{repo}}/branches/{branch}/protection"), dict)
     rules = _view(api(run, root, f"repos/{{owner}}/{{repo}}/rules/branches/{branch}"), list)
-    required = cfg.merge.required_check
     owner_id = identities(root).get("owner_github_id")
     states = {
         "pr-required": _state(
             _each(classic, lambda c: "required_pull_request_reviews" in c),
             _each(rules, lambda r: bool(_rules(r, "pull_request"))),
         ),
-        "verify-required": _state(
-            _each(classic, lambda c: _classic_checks(c, required)),
-            _each(rules, lambda r: _rule_checks(r, required)),
-        ),
+        **{
+            f"{name}-required": _state(
+                _each(classic, lambda c, name=name: _classic_checks(c, name)),
+                _each(rules, lambda r, name=name: _rule_checks(r, name)),
+            )
+            for name in cfg.merge.required_checks
+        },
         "no-force-push": _state(
             _each(classic, _no_force),
             _each(rules, lambda r: bool(_rules(r, "non_fast_forward"))),
@@ -264,8 +311,19 @@ def check(run: Runner, root: Path, cfg: Config, branch: str, github: bool) -> di
         "owner-only-updates": _state(
             _each(classic, lambda c: False),  # branch protection can't name who updates main on a personal repo
             _each(rules, lambda r: owner_only_updates(run, root, r, branch, owner_id)),
+        )
+        if "owner-only-updates" in names
+        else "unknown",
+        "code-owner-review": _state(
+            _each(classic, lambda c: _reviews(c).get("require_code_owner_reviews") is True),
+            _each(
+                rules,
+                lambda r: any(_params(p).get("require_code_owner_review") is True for p in _rules(r, "pull_request")),
+            ),
         ),
     }
+    if "codeowners-valid" in names:
+        states["codeowners-valid"] = codeowners_valid(run, root, [] if errors is None else errors)
     return {name: states[name] for name in names}
 
 
@@ -276,11 +334,16 @@ def planned_calls(run: Runner, root: Path, cfg: Config, branch: str) -> list[tup
             "PUT",
             f"repos/{{owner}}/{{repo}}/branches/{branch}/protection",
             {
-                "required_status_checks": {"strict": False, "contexts": [cfg.merge.required_check]},
+                # `checks`, not the closing-down `contexts`: each check from the GitHub Actions app (G6)
+                "required_status_checks": {
+                    "strict": False,
+                    "checks": [{"context": name, "app_id": ACTIONS_APP} for name in cfg.merge.required_checks],
+                },
                 "enforce_admins": False,
                 "required_pull_request_reviews": {
                     "required_approving_review_count": 1 if merge_rule else 0,
                     "dismiss_stale_reviews": True,
+                    "require_code_owner_reviews": cfg.level in CODE_OWNER_LEVELS,
                     "require_last_push_approval": merge_rule,
                 },
                 "restrictions": None,
@@ -379,13 +442,18 @@ def main(
             use.result = "applied"
             return 0
         github = is_github(run, use.root)
-        states = check(run, use.root, cfg, branch, github)
+        errors: list[dict[str, Any]] = []
+        states = check(run, use.root, cfg, branch, github, errors)
         if args.json:
-            report = {"schema_version": 1, "github": github, "branch": branch, "items": states}
+            report: dict[str, Any] = {"schema_version": 1, "github": github, "branch": branch, "items": states}
+            if "codeowners-valid" in states:
+                report["codeowners_errors"] = errors
             print(json.dumps(report, indent=2))
         else:
             for name, state in states.items():
                 print(f"{name}: {state}")
+            for e in errors:
+                print(f"  {e['path']}:{e['line']}: {e['kind']}: {e['message']}")
         use.result = "checked"
     return 0
 

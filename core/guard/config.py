@@ -87,7 +87,7 @@ class StopConfig:
 @dataclass(frozen=True)
 class MergeConfig:
     enabled: bool  # R-MERGE: agents never merge
-    required_check: str
+    required_checks: tuple[str, ...]  # every one must pass before merge.py merges (spec 05 moment 6)
 
 
 @dataclass(frozen=True)
@@ -299,7 +299,13 @@ def load_config(root: Path) -> Config:
     )
 
     merge = c.table("merge")
-    merge_config = MergeConfig("R-MERGE" in rules, c.text("required_check", merge, default="verify"))
+    if "required_checks" in merge:
+        required = c.strs("required_checks", merge, name="merge.required_checks")
+        if not required:
+            raise c._bad("merge.required_checks", "a list naming at least one check")
+    else:  # an older config.toml: one check
+        required = (c.text("required_check", merge, default="verify", name="merge.required_check"),)
+    merge_config = MergeConfig("R-MERGE" in rules, required)
 
     fmt_table = s.table("format")
     fmt = {ext: s.strs(ext, fmt_table, name=f"format.{ext}") for ext in fmt_table}

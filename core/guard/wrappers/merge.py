@@ -2,9 +2,9 @@
 """Merge a pull request with the owner's grant: python tools/guard/wrappers/merge.py <pr> --decision NNNN
 
 Rendered only where agents may merge (C2 isn't "a person"). It refuses unless the decision exists and
-quotes the owner's words, the pull request is open, not a draft and has no conflicts, the required
-check (tools/guard/config.toml [merge] required_check) passed, and no other check failed or is still
-running. It merges only the commit those checks ran on (--match-head-commit), never with --admin.
+quotes the owner's words, the pull request is open, not a draft and has no conflicts, every required
+check (tools/guard/config.toml [merge] required_checks: verify and e2e) passed, and no other check
+failed or is still running. It merges only the commit those checks ran on (--match-head-commit), never with --admin.
 Every use is logged (section 07).
 """
 
@@ -43,7 +43,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None, run: Ru
         if not PR.fullmatch(args.pr):
             refuse(f"`{args.pr}` isn't a pull request number", "pass the number only, like 12")
         require_decision(use.root, args.decision)
-        required = config(use.root).merge.required_check
+        required = config(use.root).merge.required_checks
 
         view = call(
             run,
@@ -74,8 +74,9 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None, run: Ru
         not_green = sorted(f"{c.get('name')} ({c.get('bucket')})" for c in found if c.get("bucket") not in GREEN)
         if not_green:
             refuse(f"pull request {args.pr} has checks that aren't green: {', '.join(not_green)}", FIX_WAIT)
-        if not any(c.get("name") == required and c.get("bucket") == "pass" for c in found):
-            refuse(f"the required check `{required}` hasn't passed on pull request {args.pr}", FIX_WAIT)
+        for name in required:
+            if not any(c.get("name") == name and c.get("bucket") == "pass" for c in found):
+                refuse(f"the required check `{name}` hasn't passed on pull request {args.pr}", FIX_WAIT)
 
         done = call(
             run,

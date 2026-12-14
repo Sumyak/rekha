@@ -66,7 +66,10 @@ def test_high_config(tmp_path):
     }
     assert data["dep"]["gate"] == "ask" and data["dep"]["min_age_days"] == 90 and data["dep"]["min_downloads"] == 1000
     assert data["stop"] == {"cap_s": 60, "max_blocks": 3}
+    # spec 05 moment 6: verify and e2e both gate a merge (merge.py) and main (protect.py)
+    assert data["merge"] == {"required_checks": ["verify", "e2e"]}
     cfg = load_config(out)
+    assert cfg.merge.required_checks == ("verify", "e2e")
     assert cfg.merge.enabled and not [item for item in cfg.ask if item.commands]
     assert [item.rule for item in cfg.ask if item.click] == ["R-GUARDS"]
     assert ".env*" in cfg.deny_read and "~/.ssh/**" in cfg.deny_read

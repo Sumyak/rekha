@@ -114,10 +114,13 @@ Checked 14 Dec 2026 against H, P, T = https://code.claude.com/docs/en/tools-refe
 
 ## GitHub facts the wrappers use (plan 04 T6)
 
-Checked 14 Dec 2026 against [the repository rules API](https://docs.github.com/en/rest/repos/rules) (R).
+Checked 14 Dec 2026 against [the repository rules API](https://docs.github.com/en/rest/repos/rules) (R); 15 Dec 2026 against [branch protection](https://docs.github.com/en/rest/branches/branch-protection) (B), [the CODEOWNERS errors endpoint](https://docs.github.com/en/rest/repos/repos#list-codeowners-errors) (C) and the API itself (A).
 
 | # | Fact | Source |
 |---|---|---|
 | G1 | A ruleset's `bypass_actors` items are `{actor_id, actor_type, bypass_mode}`; `actor_id` is required for `Integration`, `RepositoryRole`, `Team` and `User`. | R |
 | G2 | Rule types include `update`, `non_fast_forward`, `pull_request` (`parameters.required_approving_review_count`) and `required_status_checks` (`parameters.required_status_checks[].context`); `update` needs `parameters.update_allows_fetch_and_merge`. | R |
 | G3 | Not confirmed by the docs: that `actor_id` 5 is the repository admin role, and that "Get rules for a branch" returns each rule's `ruleset_id`. `protect.py` uses 5 (widely used, unverified) and falls back to listing the rulesets when `ruleset_id` is absent. A `--check` that reads `off` for `owner-only-updates` on a correctly set repo points here first. | — |
+| G4 | The GitHub Actions app's id is 15368 (`gh api apps/github-actions` answers `{"id": 15368, "slug": "github-actions"}`, 15 Dec 2026). `protect.py` pins each required check to it. | A |
+| G5 | `GET /repos/{owner}/{repo}/codeowners/errors` lists the errors GitHub finds in CODEOWNERS (`errors[]`: `line`, `column`, `kind`, `message`, `path`, sometimes `source` and `suggestion`); it answers 404 when the repo has no CODEOWNERS file. `protect.py --check` reports them (`codeowners-valid`). | C |
+| G6 | Branch protection's `required_status_checks` takes `checks: [{context, app_id}]` (`contexts`, names only, is closing down); a missing `app_id` means the most recent app to set the check. In a ruleset the same pin is `required_status_checks[].integration_id`. Not yet tried on a live repo: that a PUT with `checks` and no `contexts` is accepted, and that GET returns the pinned `app_id`. | B |
