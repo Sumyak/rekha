@@ -119,6 +119,15 @@ run = ["uv", "run", "python", "tools/checks/run.py", "empty"]
 levels = ["fast", "verify", "full"]
 paths = ["backend/**", "frontend/**", "tools/checks/**", "architecture/**"]
 
+# T6 (plan 03): the UI rules. Each role's menu snapshot (frontend/e2e/rules/__snapshots__) is written from the
+# screen map; the rule checks themselves run in `checks`, the vitest and Playwright halves in unit-ts and e2e.
+[[step]]
+id = "menu-snapshots"
+group = "checks"
+run = ["uv", "run", "python", "tools/screens.py", "--check-role-screens"]
+levels = ["fast", "verify", "full"]
+paths = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "frontend/e2e/rules/__snapshots__/**", "backend/modules/accounts/role_screens.json"]
+
 
 [[step]]
 id = "unit-py"

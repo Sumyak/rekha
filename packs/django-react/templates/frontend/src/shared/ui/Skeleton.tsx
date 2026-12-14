@@ -16,7 +16,7 @@ export function Skeleton({ className, ...props }: ComponentProps<"div">) {
 /** The loading state of a screen: a few blocks, announced once as "Loading". */
 export function LoadingState({ label = "Loading" }: { label?: string }) {
   return (
-    <div role="status" className="flex flex-col gap-3">
+    <div role="status" data-state="loading" className="flex flex-col gap-3">
       <span className="sr-only">{label}</span>
       <Skeleton className="h-6 w-1/3" />
       <Skeleton className="h-12 w-full" />

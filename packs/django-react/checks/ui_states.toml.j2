@@ -1,0 +1,19 @@
+{#- tools/checks/ui_states.toml: the screen-states rule (section 05). Owned: the add-check skill changes it
+    with the owner's decision, and a later render writes the same. tools/checks/ui_states.py says what each
+    key means. -#}
+# The ui-states rule: every screen that shows data handles loading, empty and error (section 05). Written
+# by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision first).
+# Run: tools/checks/run.py ui-states
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+shared_ui = ["frontend/src/shared/ui/**"]
+loading = ["LoadingState", "Skeleton"]
+empty = ["EmptyState"]
+error = ["ErrorState"]
+# The shell's own files, which a screen reaches but which are not the screen.
+stop = ["frontend/src/app/shell/guard.ts", "frontend/src/app/nav.ts", "frontend/src/app/router.ts", "frontend/src/app/context.ts"]
+message = "a screen doesn't handle all of loading, empty and error"
+fix = "declare states: [\"loading\", \"empty\", \"error\"] in nav.ts and render LoadingState, EmptyState and ErrorState from src/shared/ui"
+{% endfor %}
