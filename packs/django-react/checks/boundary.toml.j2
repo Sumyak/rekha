@@ -23,7 +23,7 @@ fix = {{ fix | toml_str }}
 {{ instance(id, "frontend", "a frontend import crosses shared -> features -> app", "shared code imports only shared and lib, a feature only shared and lib (never another feature), app anything; move what two features share into src/shared") -}}
 {{ instance(id, "barrel", "a barrel file (index.ts) in frontend/src", "import each file from where it is, and delete the barrel") -}}
 {% elif id == "R-AI" %}
-{{ instance(id, "providers", "an AI provider's package is imported outside the ai module", "call the provider through modules.ai.api, so prompts, evals and limits stay in one place", {"packages": ["anthropic", "openai", "mistralai", "cohere", "groq", "together", "replicate", "ollama", "litellm", "langchain", "langchain_core", "langchain_community", "langchain_openai", "langchain_anthropic", "llama_index", "vertexai"]}) -}}
+{{ instance(id, "providers", "an AI provider's package is imported outside the ai module", "call the provider through modules.ai.api, so prompts, evals and limits stay in one place", {"packages": ["anthropic", "openai", "mistralai", "cohere", "groq", "together", "replicate", "ollama", "litellm", "langchain", "langchain_core", "langchain_community", "langchain_openai", "langchain_anthropic", "llama_index", "vertexai", "google.genai", "google.generativeai"]}) -}}
 {% elif item.rule.source == "never" %}
 {% set source = item.params["from"] | one_line %}
 {% set target = item.params["to"] | one_line %}

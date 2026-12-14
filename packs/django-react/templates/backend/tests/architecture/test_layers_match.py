@@ -1,6 +1,7 @@
 """architecture/layers.toml is the one layer map (section 13). The module folders, INSTALLED_APPS and
 the import contracts tools/checks/boundary.py builds all follow it, its `critical` list is the
-profile's H1 answer, and the frontend keeps its own order: shared -> features -> app."""
+profile's H1 answer and the modules whose logic.py R-PURE keeps pure, and the frontend keeps its own
+order: shared -> features -> app."""
 
 from __future__ import annotations
 
@@ -62,6 +63,25 @@ def test_critical_modules_are_the_profiles_h1_answer():
     assert set(critical) <= set(modules_top_to_bottom())
 
 
+def test_the_pure_logic_rule_covers_exactly_the_critical_modules():
+    """R-PURE names its modules in tools/checks/banned_api.toml, so a module made critical later
+    must be added there too, or its logic.py would go unchecked."""
+    data = ROOT / "tools" / "checks" / "banned_api.toml"
+    instances = tomllib.loads(data.read_text(encoding="utf-8")).get("instance", []) if data.is_file() else []
+    pure = [i for i in instances if i["rule"] == "R-PURE"]
+    expected = [f"backend/modules/{m}/**/logic.py" for m in layer_map()["critical"]]
+    for instance in pure:
+        assert instance.get("only_in") == expected, (
+            f"R-PURE's `{instance['pattern']}` covers {instance.get('only_in')}, and the critical modules are "
+            f"{layer_map()['critical']}. Fix: set only_in = {expected} on every R-PURE instance in "
+            "tools/checks/banned_api.toml (the add-check skill says how to record the edit)."
+        )
+    assert pure or not expected, (
+        f"{layer_map()['critical']} are critical, and tools/checks/banned_api.toml has no R-PURE rule for their "
+        "logic.py. Fix: add the R-PURE instances (the add-check skill says how)."
+    )
+
+
 def test_the_import_contracts_follow_the_layer_map():
     instances = [{"rule": "R-LAYERS", "kind": "layers"}, {"rule": "R-LAYERS", "kind": "public-api"}]
     config = boundary().contracts(instances, ROOT)
@@ -89,7 +109,8 @@ def test_the_frontend_zones_are_shared_features_app():
         "const config = (await import(process.argv[1])).default;"
         "const zone = config.find((c) => c.settings?.['boundaries/elements']);"
         "console.log(JSON.stringify({elements: zone.settings['boundaries/elements'],"
-        " rule: zone.rules['boundaries/dependencies']}));"
+        " rule: zone.rules['boundaries/dependencies'], files: zone.files,"
+        " unknown: [zone.rules['boundaries/no-unknown-files'], zone.rules['boundaries/no-unknown-dependencies']]}));"
     )
     url = (ROOT / "frontend" / "eslint.config.js").as_uri()
     done = subprocess.run(
@@ -110,3 +131,6 @@ def test_the_frontend_zones_are_shared_features_app():
         allowed = policy["allow"]["to"]["element"]
         policies[policy["from"]["element"]["type"]] = allowed.get("types", [allowed.get("type")])
     assert policies == FRONTEND_POLICIES
+    # Nothing in src sits outside the zones, whatever kind of source file it is.
+    assert zones["unknown"] == ["error", "error"], "Fix: keep both boundaries/no-unknown rules on"
+    assert zones["files"] == ["src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"]
