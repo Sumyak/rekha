@@ -12,7 +12,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       action={
         <Link
           to="/"
-          className="inline-flex min-h-11 items-center text-base underline underline-offset-4"
+          className="inline-flex min-h-11 min-w-11 items-center text-base underline underline-offset-4"
         >
           Go to the start
         </Link>

@@ -270,3 +270,12 @@ def test_the_frontend_import_rules_catch_a_plant(rendered):
         for rel in planted:
             (repo / "frontend" / rel).unlink(missing_ok=True)
         compose_down(repo)
+
+
+def test_every_tappable_inline_element_is_at_least_44px_in_both_directions(repo):
+    """A short label ("Home") made a 41px-wide link; a height rule alone doesn't make a touch target."""
+    for path in src_files(repo, ".tsx"):
+        for classes in re.findall(r'className="([^"]*\bmin-h-11\b[^"]*)"', path.read_text()):
+            is_block = "flex-col" in classes or re.search(r"\bflex\b", classes) and "inline-flex" not in classes
+            if not is_block:
+                assert "min-w-11" in classes, f"{path.name}: `{classes}` is 44px tall but can be narrower"

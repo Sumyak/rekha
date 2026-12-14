@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { getMeOptions } from "../../shared/api/@tanstack/react-query.gen";
-import { signOut } from "../../shared/auth";
+import { AuthError, signOut } from "../../shared/auth";
 import { signInLink } from "../../shared/links";
 import { Button } from "../../shared/ui/Button";
 import { screenAt } from "../nav";
@@ -18,8 +19,18 @@ export function Shell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const found = screenAt(pathname);
 
+  const [signOutError, setSignOutError] = useState<string>();
+
   async function onSignOut() {
-    await signOut();
+    setSignOutError(undefined);
+    try {
+      await signOut();
+    } catch (caught) {
+      setSignOutError(
+        caught instanceof AuthError ? caught.message : "Couldn't sign out. Try again.",
+      );
+      return;
+    }
     queryClient.clear();
     await navigate(signInLink());
   }
@@ -47,6 +58,14 @@ export function Shell() {
           ) : null}
         </div>
       </header>
+      {signOutError ? (
+        <p
+          role="alert"
+          className="mx-auto mt-4 max-w-5xl rounded-md border-2 border-danger bg-danger-soft p-3 text-sm text-ink"
+        >
+          {signOutError}
+        </p>
+      ) : null}
       <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 md:flex-row md:gap-8 md:p-6">
         {me ? <Menu role={me.role} /> : null}
         <main id="main" tabIndex={-1} className="min-w-0 flex-1">

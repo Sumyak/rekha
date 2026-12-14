@@ -107,3 +107,34 @@ describe("signing in", () => {
     );
   });
 });
+
+describe("signing out", () => {
+  it("returns to the sign-in page and forgets the person", async () => {
+    signedInAs(roles[0]);
+    document.cookie = "csrftoken=t; path=/";
+    server.use(
+      http.delete("*/_allauth/browser/v1/auth/session", () => {
+        server.resetHandlers();
+        return HttpResponse.json({ status: 401 }, { status: 401 });
+      }),
+    );
+    const router = renderAt(homeScreenFor(roles[0])?.to ?? "/");
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await heading()).toHaveTextContent("Sign in");
+    expect(router.state.location.pathname).toBe("/sign-in");
+  });
+
+  it("says so in words when the server can't sign them out, and stays put", async () => {
+    signedInAs(roles[0]);
+    document.cookie = "csrftoken=t; path=/";
+    server.use(
+      http.delete("*/_allauth/browser/v1/auth/session", () =>
+        HttpResponse.json({}, { status: 500 }),
+      ),
+    );
+    const router = renderAt(homeScreenFor(roles[0])?.to ?? "/");
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't sign out");
+    expect(router.state.location.pathname).toBe(homeScreenFor(roles[0])?.to);
+  });
+});
