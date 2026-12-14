@@ -160,3 +160,16 @@ Carry forward:
 - Design note needed: a path-param screen in a menu (`/orders/$id`) breaks menu links and a11y goto targets.
 - add-screen skill (plan 05): read labels with `screenById(id)?.label`, never type them.
 - Tell the owner: data screens are inferred from code; R-TOKENS is a Python+Node runner, not ESLint (no in-editor feedback); browser planted tests replaced by one sample test that proves each spec fails for its reason.
+
+## Checks T7 review (deps and code security), 2221b26
+
+Fixed: pnpm settings set via include/configDependencies/pnpmfile; yes/no/on/off spellings; YAML anchors/tags/quoted keys; scanner binaries re-hashed on every use; git/URL/no-time packages need an exception; R-SAST reads migrations and *.gen.*; crashes exit 2 with a Fix line.
+
+Carry forward:
+- Owner decision needed: cap on how far ahead an exception may expire (today 9999-12-31 passes).
+- Decision row: R-CVE uses OSV-Scanner only (spec 05 names pip-audit too).
+- Plan 02 pins: cross-spawn 7.0.6 and js-yaml 4.2.0 (dev-only) carry 6 advisories, so the real audit fails on a fresh render. Re-pin or pnpm overrides before the PR audit is on.
+- CODEOWNERS (T8): add pnpm-workspace.yaml (holds allowBuilds) and renovate.json.
+- Core drift message says tools/guard/accept_edit.py; should be tools/guard/wrappers/accept_edit.py.
+- T9: add a mid-medium fixture; Low renders "1 days".
+- Known limits: gitleaks default path skips (PDFs, images, venv/lib); allowBuilds additions need no decision; custom registry/index unchecked; fast run can't see deleted files; other checks skip migrations and *.gen.*; scanner timeout shows a traceback.
