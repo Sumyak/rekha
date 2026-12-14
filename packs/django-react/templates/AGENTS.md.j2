@@ -26,7 +26,7 @@ The product is called {{ product_name | one_line | md_escape }}.
 
 Run these, never the bare tools (`pytest`, `ruff`, `pnpm`, `manage.py`).
 
-- `make setup` once, then `make dev` to run the app{% if flags.has_jobs %}; `make worker` runs the background jobs{% endif %}.
+- `make setup` once, then `make dev` to run the app (it prints a demo login for each role){% if flags.has_jobs %}; `make worker` runs the background jobs{% endif %}.
 - `make fix` formats; `make lint`, `make typecheck`, `make test` check one thing each.
 - `make verify-fast` after each change; `make verify` before a PR; `make e2e` for browser tests; `make verify-full` for everything.
 - `make api` rebuilds the API client after a route or schema changes.

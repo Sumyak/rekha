@@ -25,7 +25,7 @@ reserved_features = [
 # Makefile is the one place a person, an agent and CI start from (section 04).
 [commands]
 setup = "tools/setup.py"
-dev = "docker compose up -d --wait db, then manage.py runserver and pnpm dev"
+dev = "docker compose up -d --wait db, manage.py migrate, backend/seed.py (the demo logins), then manage.py runserver and pnpm dev"
 worker = "manage.py procrastinate worker"
 agent = "tools/guard/wrappers/agent_session.py"
 fix = "ruff format and ruff check --fix, prettier --write and eslint --fix"

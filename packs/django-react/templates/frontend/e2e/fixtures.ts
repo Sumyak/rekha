@@ -34,7 +34,7 @@ export const test = base.extend<Fixtures>({
       });
       expect(
         response.ok(),
-        `signing in as ${role} (is the seed data there? run backend/seed.py)`,
+        `signing in as ${role} (is the seed data there? \`make dev\` makes it)`,
       ).toBe(true);
     });
   },
