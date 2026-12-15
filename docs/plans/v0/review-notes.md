@@ -235,3 +235,11 @@ The owner's words: "yes add all of them, go ahead" and "be sure what you are mak
 - Open for the owner: prod_query a click in builder sessions (reviewer's pick) vs R034's no-popup; a CI R-ASK check that an ask-first file in the diff cites a decision naming it.
 - Don't run protect.py --apply until the checks workflow (jobs verify and e2e) is merged.
 - After the checks PR: unify ci.py GUARD_FILES with checks/_guard_paths.j2; guard backend/modules/ai/evals/** once the eval runner exists.
+
+## Owner decisions, 15 Dec evening
+
+The owner's words: "yes merge both, go with all your picks"; "yes make it the 3-way choice, keep going, but be sure its the best way".
+- PR #5 merged; PR #6 merging after main is merged in and verify passes.
+- Plan 08 picks as the critique gave them (PQ1 yes lean; PQ2 own later.py, models.py, tasks.py, apps.py; PQ3 refuse; PQ4–PQ6 yes; PQ7 QA agent and design reviewer to v0.1, keep init-playback and the four health findings; PQ8 40 lines/4,000 chars, 120, 150); the reminder is an AGENTS.md line, not a hook; `retried` optional; no notify_later; health/protect.py say plainly when CI never runs under R047.
+- CI backstop (R-ASK in CI): an ask-first file in the PR diff must cite a decision naming it. Renovate: one standing decision lets it bump the workflow's action pins.
+- R051 production access is a 3-way choice in the playback: automatic through a separate production reader (default when there is a production database), a click each time, or none. The builder never runs raw production queries itself. Web research first (docs/research/prod-access.md), then build. Supersedes the earlier "prod reads keep the click" pick.
