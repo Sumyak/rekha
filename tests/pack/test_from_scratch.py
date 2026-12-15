@@ -14,6 +14,7 @@ import tomllib
 import pytest
 
 from tests.helpers import fixture
+from tests.pack.conftest import rendered_or_built_later
 from tests.samples import run_sample as runner
 from tests.samples.run_sample import PROJECT_PREFIX, STEPS, Sample, SampleResult, leftovers, run_sample, tear_down
 
@@ -78,8 +79,8 @@ def test_every_needs_path_in_the_verify_steps_is_rendered(rendered):
         repo = rendered(name)
         steps = tomllib.loads((repo / "tools/verify_steps.toml").read_text())["step"]
         for s in steps:
-            for need in s.get("needs", []):
-                assert (repo / need).exists(), (name, s["id"], need)
+            for need in s.get("needs", []):  # or a later task writes it (plan 08 T0's `built_by`)
+                assert rendered_or_built_later(repo, need), (name, s["id"], need)
 
 
 def test_the_e2e_step_does_not_depend_on_a_needs_list(rendered):

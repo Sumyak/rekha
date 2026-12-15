@@ -1,13 +1,5 @@
-{#- The resolved rule list (overview, "Formats added"): every rule this repo keeps, its state and the
-    capabilities that check it. The checks, the registry test and `make health` read it. -#}
-{% set out = [] %}
-{% for rule in rules %}
-{% set caps = [] %}
-{% for check in rule.checks %}
-{% if check.capability not in caps %}
-{% set _ = caps.append(check.capability) %}
-{% endif %}
-{% endfor %}
-{% set _ = out.append({"id": rule.id, "slug": rule.slug, "state": rule.state, "capabilities": caps}) %}
-{% endfor %}
-{{ out | tojson(indent=2) }}
+{#- The resolved rule list (overview, "Formats added"; plan 08 T0): every rule this repo keeps, its text word
+    for word, where it comes from, its state, the capabilities that check it, the targets it still waits for and,
+    for a never, its fingerprint. The checks, the registry test and `make health` read it. tools/rules.py writes
+    the rows and the JSON, for the render and for `make rules` alike. -#}
+{{ rules | rules_json }}

@@ -12,6 +12,7 @@ from rekha.derive import derive
 from rekha.expr import ExprError, evaluate, truth
 from rekha.pack import Pack, PackError, read_toml
 from rekha.profile import Profile
+from rekha.shared import rules_tool
 from rekha.templating import slug
 
 LEVEL_RANK = {"L": 0, "M": 1, "H": 2}
@@ -27,6 +28,7 @@ class Capability:
     moments: tuple[int, ...] = ()
     kind: str | None = None
     pending: str | None = None
+    target: str | None = None  # the param naming what a rule waits for (plan 08 T0)
 
 
 @dataclass(frozen=True)
@@ -73,12 +75,15 @@ class RuleInstance:
     reason: str | None = None  # why a prose-only rule has no check
     missing: str | None = None  # what a pending rule waits for
     because: tuple[str, ...] = ()  # the interview answers it follows
+    waiting: tuple[str, ...] = ()  # targets not written yet: no `activated` row in the profile (plan 08 T0)
+    fingerprint: str | None = None  # a never's fingerprint (tools/rules.py); None for a default rule
 
     def to_dict(self) -> dict[str, Any]:
         out = dataclasses.asdict(self)
         out["checks"] = [dataclasses.asdict(c) for c in self.checks]
         out["moments"] = list(self.moments)
         out["because"] = list(self.because)
+        out["waiting"] = list(self.waiting)
         return out
 
 
@@ -97,6 +102,7 @@ def load_capabilities() -> dict[str, Capability]:
             moments=tuple(spec.get("moments", ())),
             kind=spec.get("kind"),
             pending=spec.get("pending"),
+            target=spec.get("target"),
         )
         for cap_id, spec in data["capability"].items()
     }
@@ -162,6 +168,8 @@ def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
         "derived": derived,
     }
     rank = STRICTNESS_RANK[profile.strictness]
+    tool = rules_tool()  # the repo's tools/rules.py: one rule for what waits and what is active
+    activated = [dict(a) for a in profile.activated]
     out: list[RuleInstance] = []
 
     for rule in load_default_rules():
@@ -173,6 +181,8 @@ def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
             checks = tuple(_checks(rule, namespace))
         except ExprError as e:
             raise RulesDataError(f"core/rules.toml {rule.id}: {e}") from None
+        targets = [t for c in checks for t in tool.targets_of(c.capability, c.params)]
+        waiting, state = tool.waiting_and_state(targets, tool.activated_targets(activated, rule.id))
         missing = [m for c in checks if (m := _pending(caps[c.capability], c.params, rule.id))]
         out.append(
             RuleInstance(
@@ -183,9 +193,10 @@ def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
                 source="default",
                 checks=checks,
                 moments=rule.moments,
-                state="pending" if missing else "active",
-                missing="; ".join(missing) or None,
+                state=state,
+                missing="; ".join(missing) if state == "pending" else None,
                 because=rule.because,
+                waiting=tuple(waiting),
             )
         )
 
@@ -203,11 +214,12 @@ def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
                     state="prose-only",
                     reason=never.reason,
                     because=("B3",),
+                    fingerprint=tool.fingerprint(never.to_dict()),
                 )
             )
             continue
         cap = caps[never.capability]
-        missing = _pending(cap, never.params, never.id)
+        row = tool.never_row(never.to_dict(), activated)
         out.append(
             RuleInstance(
                 id=never.id,
@@ -217,13 +229,16 @@ def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
                 source="never",
                 checks=(CheckSpec(never.capability, dict(never.params)),),
                 moments=cap.moments,
-                state="pending" if missing else "active",
+                state=row["state"],
                 reason=never.reason,
-                missing=missing,
+                missing=_pending(cap, never.params, never.id) if row["state"] == "pending" else None,
                 because=("B3",),
+                waiting=tuple(row["waiting"]),
+                fingerprint=row["fingerprint"],
             )
         )
 
+    _check_activated(profile, out, tool)
     lacking = [
         f"{pack.name} has no check for {c.capability} ({r.id})"
         for r in out
@@ -247,3 +262,22 @@ def _checks(rule: RuleDef, namespace: dict[str, Any]) -> list[CheckSpec]:
             params = dict(check.params) | {k: evaluate(v, scope) for k, v in check.params_expr.items()}
             out.append(CheckSpec(check.capability, params))
     return out
+
+
+def _check_activated(profile: Profile, rules: list[RuleInstance], tool: Any) -> None:
+    """Every `activated` row names a rule this profile has and one of the targets it waits for. The profile's
+    own check covers the nevers; a default rule's targets are known only here (they follow the answers)."""
+    targets = {r.id: [t for c in r.checks for t in tool.targets_of(c.capability, c.params)] for r in rules}
+    for n, row in enumerate(profile.activated):
+        rule, target = row["rule"], row["target"]
+        if rule not in targets:
+            raise RulesDataError(
+                f".rekha/profile.json activated[{n}]: {rule} isn't a rule of this profile. Fix: remove the row, "
+                "or correct the rule id."
+            )
+        if target not in targets[rule]:
+            have = ", ".join(targets[rule]) or "nothing (it waits for no code)"
+            raise RulesDataError(
+                f".rekha/profile.json activated[{n}]: {rule} has no target {target}; it waits for {have}. "
+                "Fix: correct the target, or remove the row."
+            )

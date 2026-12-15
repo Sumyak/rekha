@@ -23,9 +23,42 @@ def make_env(loader: BaseLoader | None = None) -> SandboxedEnvironment:
         autoescape=False,
     )
     env.filters.update(
-        tojson=tojson, toml_str=toml_str, md_escape=md_escape, md_code=md_code, one_line=one_line, slug=slug
+        tojson=tojson,
+        toml_str=toml_str,
+        md_escape=md_escape,
+        md_code=md_code,
+        one_line=one_line,
+        slug=slug,
+        rules_json=rules_json,
     )
     return env
+
+
+def rules_json(rules: list[dict[str, Any]]) -> str:
+    """`tools/checks/rules.json` from the render context's `rules`, written by the repo's own `tools/rules.py`
+    (its rows and its JSON), so `make rules` writes the same bytes as a render (plan 08 T0)."""
+    from rekha.shared import rules_tool
+
+    tool = rules_tool()
+    rows = []
+    for rule in rules:
+        capabilities: list[str] = []
+        for check in rule["checks"]:
+            if check["capability"] not in capabilities:
+                capabilities.append(check["capability"])
+        rows.append(
+            tool.row(
+                rule["id"],
+                rule["slug"],
+                rule["text"],
+                rule["source"],
+                rule["state"],
+                capabilities,
+                rule["waiting"],
+                rule["fingerprint"],
+            )
+        )
+    return tool.dumps(rows)
 
 
 def tojson(value: Any, indent: int | None = None) -> str:

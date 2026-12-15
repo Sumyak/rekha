@@ -80,7 +80,8 @@ def test_rules_json_is_the_resolved_rule_list(repo, pack):
     listed = json.loads((repo / "tools/checks/rules.json").read_text())
     assert [r["id"] for r in listed] == [r["id"] for r in ctx["rules"]]
     for entry, rule in zip(listed, ctx["rules"], strict=True):
-        assert set(entry) == {"id", "slug", "state", "capabilities"}
+        # plan 08 T0's shape: the rule's text, where it came from, what it waits for, the never's fingerprint
+        assert list(entry) == ["id", "slug", "text", "source", "state", "capabilities", "waiting", "fingerprint"]
         assert entry["slug"] == rule["slug"] and entry["state"] == rule["state"]
         assert entry["capabilities"] == list(dict.fromkeys(c["capability"] for c in rule["checks"]))
 

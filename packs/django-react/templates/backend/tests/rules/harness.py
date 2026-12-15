@@ -126,7 +126,8 @@ def planted(capability: str, rule_id: str) -> dict[str, Any]:
             "add-check skill says how)."
         )
     else:
-        instances = [i for i in lib.load_instances(capability) if i["rule"] == rule_id]
+        # what the check runs (no waiting target), from this repo's own data files
+        instances = lib.active_instances(capability, root=ROOT, rule=rule_id)
         assert instances, (
             f"{rule_id} has no [[instance]] in {lib.data_path(capability)}, so there is nothing to plant. "
             "Fix: add it (the add-check skill says how)."

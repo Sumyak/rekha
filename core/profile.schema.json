@@ -98,6 +98,36 @@
         "$ref": "#/$defs/never"
       }
     },
+    "activated": {
+      "type": "array",
+      "x-fix": "Add a row with `make rule-activate RULE=… TARGET=… DECISION=…`, never by hand.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule",
+          "target",
+          "decision"
+        ],
+        "properties": {
+          "rule": {
+            "type": "string",
+            "pattern": "^R-[A-Z0-9]+(?:-[A-Z0-9]+)*$",
+            "x-fix": "Use a rule id, like R-NEVER-3 or R-APPEND."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "x-fix": "Use what the rule waits for: its module, or a model as module.Model."
+          },
+          "decision": {
+            "type": "string",
+            "pattern": "^[0-9]{4,}$",
+            "x-fix": "Use the decision's id: four digits or more, like 0163."
+          }
+        }
+      }
+    },
     "modules": {
       "type": "object",
       "additionalProperties": false,

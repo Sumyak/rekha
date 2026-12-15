@@ -1,13 +1,33 @@
 import re
 
-from tests.pack.conftest import make_targets
+from tests.pack.conftest import make_targets, run
 
 BASE = [
     "setup", "dev", "agent", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "e2e", "verify-full",
     "api", "health", "screens", "decision", "add-dep", "new-module", "new-feature", "new-screen", "new-adapter",
     "new-migration",
+    # plan 08 (registered in its T0): context, feature plans, flows, the rule lifecycle
+    "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",
 ]  # fmt: skip
-OPTIONAL = ["worker", "new-job", "new-ai-job"]
+JOBS = ["worker", "new-job", "later"]  # with jobs on (E4)
+AI = ["new-ai-job"]  # with AI on (B4)
+OPTIONAL = JOBS + AI
+# Plan 09 (production reads) moved to v0.1 (R064): none of its targets is registered in v0.
+V01 = ["prod-reader", "prod-reader-setup", "prod-reader-check", "prod-views"]
+# Who builds each target's script, while it isn't there: the target says so and exits 2 (plan 08,
+# "Shared files have one owner"). Plan 07's `stubs` step proves none is left at the end.
+UNBUILT = {
+    "context": "plan 08 T4",
+    "plan": "plan 08 T10",
+    "plan-resume": "plan 08 T10",
+    "plan-done": "plan 08 T10",
+    "new-workflow": "plan 08 T8",
+    "rule-activate": "plan 08 T9",
+    "later": "plan 08 T7",
+    "health": "plan 06 T1",
+}
+# A value for every argument a target needs, so `make -n` expands each one.
+ARGS = ["NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "RULE=R-X", "TARGET=x", "DECISION=0001"]
 
 
 def test_targets_are_exactly_the_spec_list(rendered):
@@ -21,6 +41,15 @@ def test_makefile_never_reads_env_files(repo):
 
 def test_pack_commands_cover_every_target(pack):
     assert set(pack.commands) == set(BASE) | set(OPTIONAL)
+    assert all(text.strip() for text in pack.commands.values())
+    assert not set(pack.commands) & set(V01)
+
+
+def test_images_table_is_separate_from_versions(pack):
+    assert set(pack.images) == {"postgres"}
+    assert re.fullmatch(r"postgres:17\.\d+@sha256:[0-9a-f]{64}", pack.images["postgres"])
+    assert "postgres" in pack.versions and "@" not in pack.versions["postgres"]  # [versions] stays exact pins
+    assert not set(pack.images) & {k for k, v in pack.versions.items() if "@" in v}
 
 
 def test_pack_versions_are_exact_pins(pack):
@@ -38,9 +67,22 @@ def test_pack_manifest_basics(pack):
     assert pack.flags == {"has_ui": True, "has_db": True, "has_api_contract": True}
 
 
-def test_unwritten_tools_say_so_and_exit_1(repo):
+def test_an_unbuilt_target_says_so_and_exits_2(rendered):
+    repo = rendered("full-high")
+    for target in ("context", "later", "health"):
+        done = run(repo, "make", "--no-print-directory", target)
+        assert done.returncode == 2, (target, done.stdout, done.stderr)
+        assert f"make {target}: not built yet ({UNBUILT[target]})." in done.stderr, done.stderr
+    done = run(
+        repo, "make", "--no-print-directory", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0002"
+    )
+    assert done.returncode == 2 and "make rule-activate: not built yet (plan 08 T9)." in done.stderr, done.stderr
     text = (repo / "Makefile").read_text()
-    assert "not installed yet" in text  # the stub for agent, add-dep, health (plans 04 and 06)
+    assert "not installed yet" not in text  # plan 08 T0 replaced the old stub with `built`
+    for target, task in UNBUILT.items():
+        if target in make_targets(repo) and target != "rule-activate":  # tools/rules.py says it for activate
+            recipe = text.split(f"\n{target}:", 1)[1].split("\n\n", 1)[0]
+            assert "$(call built," in recipe and f",{task}," in recipe, target
 
 
 def test_each_target_is_phony_and_documented(repo):
@@ -52,11 +94,37 @@ def test_each_target_is_phony_and_documented(repo):
 
 
 def test_makefile_passes_make_dry_run(repo):
-    from tests.pack.conftest import run
-
-    for target in ("verify-fast", "verify", "test", "lint", "typecheck", "fix", "decision", "new-module"):
-        done = run(repo, "make", "-n", target, "NAME=x", "MODULE=x", "NAME2=y")
+    for target in make_targets(repo):
+        done = run(repo, "make", "-n", target, *ARGS)
         assert done.returncode == 0, (target, done.stderr)
+
+
+def test_new_arguments_are_passed_on(rendered):
+    """`make decision` takes MODULES (with FEATURE, RULES, SUPERSEDES: plan 08 T1); `make new-module` takes
+    CRITICAL and DECISION (plan 08 T16). Each is passed on to its script as a flag."""
+    repo = rendered("full-high")
+    done = run(repo, "make", "-n", "decision", "NAME=x", "MODULES=orders,payments", "FEATURE=orders/place_order",
+               "RULES=R-NEVER-2", "SUPERSEDES=0002", "TITLE=T")  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    for flag in ('--modules "orders,payments"', '--feature "orders/place_order"', '--rules "R-NEVER-2"',
+                 '--supersedes "0002"', '--title "T"'):  # fmt: skip
+        assert flag in done.stdout, (flag, done.stdout)
+    done = run(repo, "make", "-n", "new-module", "NAME=refunds", "CRITICAL=1", "DECISION=0171")
+    assert done.returncode == 0 and "--critical" in done.stdout and '--decision "0171"' in done.stdout, done.stdout
+    done = run(repo, "make", "-n", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0163")
+    assert 'tools/rules.py activate --rule "R-NEVER-3" --target "orders" --decision "0163"' in done.stdout
+
+
+def test_a_target_missing_its_argument_says_how(rendered):
+    repo = rendered("full-high")
+    for target, needed in (
+        ("rule-activate", "RULE"),
+        ("plan", "NAME"),
+        ("plan-done", "NAME"),
+        ("new-workflow", "MODULE"),
+    ):
+        done = run(repo, "make", "-n", target)
+        assert done.returncode == 2 and f"{needed} is missing. Fix: make {target} " in done.stderr, done.stderr
 
 
 def test_make_dev_makes_the_demo_logins_before_the_servers_start(repo):

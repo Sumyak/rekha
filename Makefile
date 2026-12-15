@@ -2,7 +2,7 @@
 .PHONY: setup fix lint typecheck test verify
 
 # Python files copied as is into rendered repos (core/templates is excluded from the plain run).
-COPIED_PY = core/templates/tools/decision.py
+COPIED_PY = core/templates/tools/decision.py core/templates/tools/rules.py
 
 setup:
 	uv sync --locked

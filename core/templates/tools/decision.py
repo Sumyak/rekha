@@ -21,7 +21,7 @@ from pathlib import Path
 
 FOLDER = "docs/decisions"
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-FILE = re.compile(r"^(\d{4,})-[a-z0-9][a-z0-9-]*\.md$")
+FILE = re.compile(r"^([0-9]{4,})-[a-z0-9][a-z0-9-]*\.md$")  # a decision id: the guard's grammar (plan 08 T0)
 NAME_FIX = "Fix: use a short name like payments-stay-inside: lower-case letters, digits and dashes."
 
 

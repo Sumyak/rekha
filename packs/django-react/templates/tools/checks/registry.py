@@ -25,7 +25,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-HEADING = re.compile(r"### (R-[A-Z0-9]+(?:-[A-Z0-9]+)*): (\S.*)")
+# A rule id: the one grammar every parser imports (plan 08 T0). R-A11Y, R-NEVER-12.
+RULE_ID = re.compile(r"R-[A-Z0-9]+(?:-[A-Z0-9]+)*")
+HEADING = re.compile(rf"### ({RULE_ID.pattern}): (\S.*)")
 BULLETS = ("Capability", "Check", "Planted violation", "Why")
 CAPABILITY = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 PARAM_KEY = re.compile(r"[a-z_][a-z0-9_]*")

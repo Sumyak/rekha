@@ -11,15 +11,15 @@ FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
 # `make` with no goal runs the quick check.
 .DEFAULT_GOAL := verify-fast
 
-# A tool a later part of the setup installs. Until then the target says so and exits 1.
-# $(1) = the script, $(2) = its arguments.
-define run_tool
-@if [ -f $(1) ]; then $(TOOL) $(1) $(2); else echo "make: $(1) is not installed yet (it comes with a later part of the setup)." >&2; exit 1; fi
+# A command a later task of the plans builds. Until its script is there the target says so and exits 2;
+# plan 07's `stubs` step proves none is left. $(1) = the script, $(2) = the task, $(3) = the command.
+define built
+@if [ -f $(1) ]; then $(3); else echo "make $@: not built yet ($(2))." >&2; exit 2; fi
 endef
 comma := ,
 need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 
-.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens decision add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %}
+.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens decision add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %}
 
 
 setup:
@@ -74,15 +74,15 @@ api:
 	@$(TOOL) tools/api.py
 
 health:
-	$(call run_tool,tools/health/run.py,$(if $(ONLY),--only $(ONLY)) $(if $(MIN_LEVEL),--min-level $(MIN_LEVEL)))
+	$(call built,tools/health/run.py,plan 06 T1,$(UV) python tools/health/run.py $(if $(ONLY),--only $(ONLY)) $(if $(MIN_LEVEL),--min-level $(MIN_LEVEL)) $(if $(SEEN),--seen))
 
 screens:
 	$(call need,NAME,make screens NAME=order)
 	@$(TOOL) tools/screens.py "$(NAME)"
 
 decision:
-	$(call need,NAME,make decision NAME=short-name-of-the-decision)
-	@$(TOOL) tools/decision.py new "$(NAME)" $(if $(TITLE),--title "$(TITLE)")
+	$(call need,NAME,make decision NAME=short-name-of-the-decision MODULES=orders)
+	@$(TOOL) tools/decision.py new "$(NAME)" $(if $(TITLE),--title "$(TITLE)") $(if $(MODULES),--modules "$(MODULES)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(RULES),--rules "$(RULES)") $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)")
 
 add-dep:
 	$(call need,ECO,make add-dep ECO=pypi NAME=package)
@@ -90,8 +90,8 @@ add-dep:
 	@$(TOOL) tools/guard/wrappers/add_dep.py "$(ECO)" "$(NAME)" $(if $(DECISION),--decision "$(DECISION)")
 
 new-module:
-	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts])
-	@$(TOOL) tools/scaffold/new_module.py "$(NAME)" $(if $(ABOVE),--above "$(ABOVE)")
+	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts] [CRITICAL=1 DECISION=0012])
+	@$(TOOL) tools/scaffold/new_module.py "$(NAME)" $(if $(ABOVE),--above "$(ABOVE)") $(if $(CRITICAL),--critical) $(if $(DECISION),--decision "$(DECISION)")
 
 new-feature:
 	$(call need,MODULE,make new-feature MODULE=orders NAME=place_order)
@@ -123,4 +123,41 @@ new-job:
 new-ai-job:
 	$(call need,NAME,make new-ai-job NAME=summarise_order)
 	@$(TOOL) tools/scaffold/new_ai_job.py "$(NAME)"
+{% endif %}
+
+# Plan 08: context, feature plans, flows and the rule lifecycle (registered in its T0).
+
+context:
+	$(call built,tools/context.py,plan 08 T4,$(TOOL) tools/context.py $(if $(MODULE),--module "$(MODULE)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(CHANGED),--changed) $(if $(CHECK),--check) $(if $(ALL),--all) $(if $(TODAY),--today "$(TODAY)"))
+
+plan:
+	$(call need,NAME,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	$(call need,MODULES,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	$(call built,tools/plan.py,plan 08 T10,$(TOOL) tools/plan.py new "$(NAME)" --modules "$(MODULES)" $(if $(FEATURES),--features "$(FEATURES)") $(if $(TASK),--task "$(TASK)"))
+
+plan-resume:
+	$(call built,tools/plan.py,plan 08 T10,$(TOOL) tools/plan.py resume $(if $(NAME),"$(NAME)"))
+
+plan-done:
+	$(call need,NAME,make plan-done NAME=cancel-order)
+	$(call built,tools/plan.py,plan 08 T10,$(TOOL) tools/plan.py done "$(NAME)")
+
+new-workflow:
+	$(call need,MODULE,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
+	$(call need,NAME,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
+	$(call need,KIND,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
+	$(call built,tools/scaffold/new_workflow.py,plan 08 T8,$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" $(if $(STEPS),--steps "$(STEPS)"))
+
+rules:
+	@$(TOOL) tools/rules.py sync
+
+rule-activate:
+	$(call need,RULE,make rule-activate RULE=R-NEVER-3 TARGET=orders DECISION=0163)
+	$(call need,TARGET,make rule-activate RULE=R-NEVER-3 TARGET=orders DECISION=0163)
+	$(call need,DECISION,make rule-activate RULE=R-NEVER-3 TARGET=orders DECISION=0163)
+	@$(TOOL) tools/rules.py activate --rule "$(RULE)" --target "$(TARGET)" --decision "$(DECISION)"
+{% if flags.has_jobs %}
+
+later:
+	$(call built,backend/modules/core/management/commands/later_actions.py,plan 08 T7,$(TOOL) tools/setup.py --db-only && $(UV) python backend/manage.py later_actions $(if $(RETRY),--retry "$(RETRY)") $(if $(DONE),--done "$(DONE)") $(if $(CHECKED),--checked))
 {% endif %}

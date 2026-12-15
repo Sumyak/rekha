@@ -55,6 +55,11 @@ NOT_CHECKED = (
 )
 # Inactive rules: a pending rule waits for code that doesn't exist yet, a prose-only rule has no check.
 INACTIVE = ("pending", "prose-only")
+# The instance key that names what a rule waits for (tools/rules.py's TARGETS, plan 08 T0). An active rule's
+# instance whose target is still in its `waiting` list doesn't run yet.
+TARGETS = {"rule-test": "module", "immutable-record": "table", "scoped-data": "models"}
+# A decision id: four digits or more (the guard's grammar, tools/guard/decisions.py; plan 08 T0).
+DECISION_ID = re.compile(r"[0-9]{4,}")
 
 
 class DataError(Exception):
@@ -457,7 +462,8 @@ def load_instances(capability: str, root: Path = ROOT) -> list[dict[str, Any]]:
 
 
 def load_rules(root: Path = ROOT) -> list[dict[str, Any]]:
-    """The resolved rule list (tools/checks/rules.json): `[{"id", "slug", "state", "capabilities"}]`."""
+    """The resolved rule list (tools/checks/rules.json): `[{"id", "slug", "text", "source", "state",
+    "capabilities", "waiting", "fingerprint"}]` (plan 08 T0)."""
     path = root / RULES_JSON
     if not path.is_file():
         raise DataError(f"{RULES_JSON} is missing. Fix: restore it from git (Rekha's render writes it).")
@@ -465,7 +471,7 @@ def load_rules(root: Path = ROOT) -> list[dict[str, Any]]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         raise DataError(f"{RULES_JSON} isn't valid JSON ({e}). Fix: correct it, or restore it from git.") from None
-    shape = '{"id": …, "slug": …, "state": …, "capabilities": […]}'
+    shape = '{"id": …, "slug": …, "text": …, "source": …, "state": …, "capabilities": […], "waiting": […], …}'
     if not isinstance(data, list):
         raise DataError(f"{RULES_JSON} must be a list of entries shaped {shape}. Fix: correct it.")
     for n, rule in enumerate(data, 1):
@@ -476,6 +482,10 @@ def load_rules(root: Path = ROOT) -> list[dict[str, Any]]:
             and rule.get("state") in ("active", *INACTIVE)
             and isinstance(rule.get("capabilities"), list)
             and all(isinstance(c, str) for c in rule["capabilities"])
+            and isinstance(rule.get("text"), str)
+            and rule.get("source") in ("default", "never")
+            and isinstance(rule.get("waiting"), list)
+            and all(isinstance(w, str) for w in rule["waiting"])
         )
         if not ok:
             raise DataError(
@@ -488,3 +498,27 @@ def load_rules(root: Path = ROOT) -> list[dict[str, Any]]:
 def inactive_rules(root: Path = ROOT) -> set[str]:
     """Rules whose checks don't run: pending (waiting for code) or prose only."""
     return {r["id"] for r in load_rules(root) if r["state"] in INACTIVE}
+
+
+def active_instances(capability: str, root: Path = ROOT, rule: str | None = None) -> list[dict[str, Any]]:
+    """The instances whose checks run now: the active rules' (plan 08 T0), less what still waits. An instance
+    whose target is in its rule's `waiting` list is skipped; a list target (scoped-data's `models`) keeps the
+    models that are written, and is skipped when none is."""
+    rules = {r["id"]: r for r in load_rules(root)}
+    key = TARGETS.get(capability)
+    out: list[dict[str, Any]] = []
+    for instance in load_instances(capability, root):
+        entry = rules.get(instance["rule"])
+        if entry is None or entry["state"] in INACTIVE or (rule is not None and instance["rule"] != rule):
+            continue
+        waiting = set(entry["waiting"])
+        value = instance.get(key) if key else None
+        if isinstance(value, list):
+            kept = [v for v in value if v not in waiting]
+            if not kept:
+                continue
+            instance = {**instance, key: kept} if len(kept) != len(value) else instance
+        elif isinstance(value, str) and value in waiting:
+            continue
+        out.append(instance)
+    return out
