@@ -348,7 +348,7 @@ class Use:
         self.argv = list(sys.argv[1:] if argv is None else argv)
         self.root = Path(root) if root is not None else repo_root()
         self.env = env
-        self.logged_args: list[str] = self.argv  # a wrapper may log less (prod_query hides its query)
+        self.logged_args: list[str] = self.argv  # a wrapper may log less
         self.decision_id: str | None = None
         self.result = "done"
 

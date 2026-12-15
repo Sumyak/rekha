@@ -238,3 +238,7 @@ R-CVE uses OSV-Scanner alone, over both lockfiles (`uv.lock` and `pnpm-lock.yaml
 
   The owner still merges each one. The standing decision is never a yes for anything else: not for any other edit of the file, not as a recorded decision on a pull request that isn't Renovate's, even if it names the file, and not as any other wrapper's `--decision` (`make add-dep`, `merge.py` and the rest), whatever its words name. Later (plan 08): the Postgres image digest in `docker-compose.yml` needs the same route.
 - **One guard list.** R-GUARDS' files in CI come from `tools/guard/stack.toml` `[guard] files`, which the pack writes from the same list as `.github/CODEOWNERS` and `tools/checks/guard_owners.toml`. `ci.py` keeps no list of its own, and from Medium up a stack that lists none is a finding.
+
+## Addition (2026-12-15, R057): production reads are off
+
+This replaces two lines of the R034 addition above. `prod_query.py` is no longer in the builder's allow list, and settings deny it at every level, not only at High. The script itself refuses whatever it is given, with or without a decision. R-SECRETS also treats a variable named like a production database address as a secret: a command can't print it or pass it on. Section 07's R057 addition has the whole of it.

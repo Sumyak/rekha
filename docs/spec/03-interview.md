@@ -105,3 +105,7 @@ The v0 pack (Django + React) always has a UI and a database. Later packs without
 ## Addition (2026-12-14, R027): the name question
 
 The core starts with A0, "What's it called?": a short free-text answer, one line of at most 60 characters. The core is now 13 questions. The name shows in the playback, the profile (`answers.A0`), the app header, the browser tab title, `AGENTS.md` ("What this is" and its title) and `docs/product.md`. It has no default and can't be skipped, like F1.
+
+## Addition (2026-12-15, R057): production access is off for now
+
+In "Derived from B1", the row "Production access for agents" reads "Not available yet" at every level, and the High row of "Strictness levels" is true of Low and Medium too: no production access for agents. Today's reader leaked, so it is off until the new production reader is in (section 07's R057 addition). The playback shows this text; no answer or correction there turns the old reader on. The owner's three-way choice comes with the new reader.

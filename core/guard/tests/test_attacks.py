@@ -546,6 +546,34 @@ def test_the_secrets_are_named_in_the_message(repo_at, capsys):  # noqa: F811
     assert code == 2 and "--exclude" in err, err
 
 
+# 09-T1-review (R057): a variable named like a production database address is one the launcher leaves out of
+# the session (roles.production_address). In a session started without it, a command still can't print or
+# pass one on: R-SECRETS reads the same names, not only its own list (which knew DATABASE_URL and DB_URL).
+ADDRESS_NAMES = [
+    "echo $LIVE_POSTGRES_URI",
+    "echo ${PROD_PG_URI}",
+    "printenv PROD_POSTGRES_URL",
+    'psql "$PG_URL_PROD" -c "select 1"',
+    "pg_dump $REPLICA_POSTGRES_URI > /tmp/orders.sql",
+    "X=$POSTGRES_URI_PRODUCTION make dev",
+    "python3 -c \"import os; print(os.environ['LIVE_PG_URI'])\"",
+    "python3 -c \"import os, psycopg; psycopg.connect(os.getenv('READ_ONLY_PG_URI'))\"",
+]
+
+
+@pytest.mark.parametrize("level", ["low", "medium", "high"])
+@pytest.mark.parametrize("command", ADDRESS_NAMES)
+def test_a_command_cant_name_a_production_address_variable(command, level, repo_at, capsys):  # noqa: F811
+    code, out, err = call(repo_at(level), "Bash", capsys, command=command)
+    assert code == 2 and err.startswith("R-SECRETS broken in "), f"ALLOWED: {command!r}"
+
+
+@pytest.mark.parametrize("command", ["echo $PROD_REGION", "printenv PGPORT", "echo $LIVE_URL $DB_POOL_SIZE"])
+def test_a_plain_name_near_one_stays_allowed(command, repo_at, capsys):  # noqa: F811
+    code, out, err = call(repo_at("high"), "Bash", capsys, command=command)
+    assert answer(code, out) == "allow", err or out
+
+
 def test_a_committed_migration_is_protected_in_any_case_on_a_disk_that_ignores_case(repo_at, capsys):  # noqa: F811
     from guard import paths
 

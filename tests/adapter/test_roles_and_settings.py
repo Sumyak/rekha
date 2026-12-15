@@ -69,16 +69,16 @@ BUILDER_ALLOW = [
     "Bash(python3 tools/guard/wrappers/merge.py *)",
     "Bash(tools/guard/wrappers/prompt_live.py *)",
     "Bash(python3 tools/guard/wrappers/prompt_live.py *)",
-    "Bash(tools/guard/wrappers/prod_query.py *)",
-    "Bash(python3 tools/guard/wrappers/prod_query.py *)",
     "Bash(gh pr create *)",
     "Bash(gh pr view *)",
     "Bash(gh pr list *)",
     "Bash(gh pr checks *)",
 ]
 # R034: these need the owner's decision (`--decision NNNN`), which the wrapper checks, so they run
-# with no popup. push.py needs none: pushing a branch is in the builder's `can`.
-GRANTED_WRAPPERS = ["accept_edit", "merge", "prompt_live", "prod_query"]
+# with no popup. push.py needs none: pushing a branch is in the builder's `can`. prod_query.py is off
+# (R057): no role lists it and settings deny it at every level.
+GRANTED_WRAPPERS = ["accept_edit", "merge", "prompt_live"]
+PROD_QUERY_DENY = "Bash(*tools/guard/wrappers/prod_query.py*)"
 # R034: what still waits for a click at Low (the guard's own files and the agent's permission settings);
 # Medium and up, all of GUARD_FILES.
 CLICK_LOW = ["tools/guard/**", ".claude/settings*.json", ".claude/hooks/**", ".rekha/**"]
@@ -152,11 +152,24 @@ def test_chat_bot_only_with_e7_and_holds_nothing(rendered, tmp_path):
     assert bot["tools"] == ["Read", "Grep", "Glob"] and bot["network"] == "none"
 
 
-def test_production_reader_absent_at_high(rendered, tmp_path):
-    assert "production_reader" not in roles_of(rendered("full-high"))["role"]
-    low = roles_of(rendered("min-low"))["role"]["production_reader"]
-    assert low["reads_untrusted"] is False and low["holds"] == ["prod_readonly_db"] and low["can"] == ["run_query"]
-    assert "production_reader" in roles_of(variant(tmp_path, "medium", B1="medium"))["role"]
+def test_production_reader_absent_at_every_level(rendered, tmp_path):
+    """R057: today's reader is off at every level; plan 09 writes the new one as a program (its Task 2)."""
+    for repo in (rendered("min-low"), variant(tmp_path, "medium", B1="medium"), rendered("full-high")):
+        assert "production_reader" not in roles_of(repo)["role"], repo.name
+
+
+def test_no_role_lists_prod_query(rendered):
+    """R057: neither core/role_tools.toml nor any rendered .rekha/roles.toml gives a role prod_query.py."""
+    source = tomllib.loads((rekha.CORE / "role_tools.toml").read_text())
+    assert "production_reader" not in source["role"]
+    assert not [(name, t) for name, role in source["role"].items() for t in role["tools"] if "prod_query" in t]
+    for profile in ("min-low", "mid-medium", "full-high"):
+        repo = rendered(profile)
+        listed = [
+            (name, t) for name, role in roles_of(repo)["role"].items() for t in role["tools"] if "prod_query" in t
+        ]
+        assert listed == [], profile
+        assert "prod_query" not in json.dumps(settings_of(repo)["permissions"]["allow"]), profile
 
 
 def test_qa_agent_follows_the_level(rendered, tmp_path):
@@ -272,9 +285,25 @@ def test_wrappers_that_need_a_decision_run_without_a_popup(rendered, tmp_path):
         assert not [rule for rule in perms.get("ask", []) if rule.startswith("Bash(")], name
         assert "Bash(*tools/guard/wrappers/protect.py*--apply*)" in perms["deny"], name
         assert not [rule for rule in perms["allow"] if "protect.py" in rule], name
-        # SQ17: no production reads at High, whatever a decision says (the wrapper refuses there too)
-        prod = "Bash(*tools/guard/wrappers/prod_query.py*)"
-        assert (prod in perms["deny"]) == (name == "high"), name
+        # R057: no production reads at any level, whatever a decision says (the wrapper refuses too)
+        assert PROD_QUERY_DENY in perms["deny"], name
+        assert not [rule for rule in perms["allow"] if "prod_query" in rule], name
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
+def test_settings_deny_prod_query_everywhere(rendered, profile):
+    """R057: today's production reader is off until plan 09's reader is in: denied at every level, and the
+    deny catches each way of running it."""
+    deny = settings_of(rendered(profile))["permissions"]["deny"]
+    assert PROD_QUERY_DENY in deny
+    rule = re.compile(re.escape(PROD_QUERY_DENY[5:-1]).replace(r"\*", ".*"))
+    for command in (
+        "tools/guard/wrappers/prod_query.py --file q.sql",
+        "python3 tools/guard/wrappers/prod_query.py --name open_orders",
+        "./tools/guard/wrappers/prod_query.py",
+        "uv run python tools/guard/wrappers/prod_query.py --file q.sql --decision 0007",
+    ):
+        assert rule.fullmatch(command), command
 
 
 def test_a_wrapper_without_a_decision_says_to_ask_the_owner_in_chat(rendered, tmp_path):
