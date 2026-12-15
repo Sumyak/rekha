@@ -36,7 +36,7 @@ def _shared(p: argparse.ArgumentParser, *, suppress: bool) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rekha", description="Rekha: set up an agent-native repo.")
     parser.add_argument("--version", action="version", version=f"rekha {__version__}")
-    sub = parser.add_subparsers(dest="command", metavar="{interview,render,check}")
+    sub = parser.add_subparsers(dest="command", metavar="{interview,render,check,identities}")
 
     iv = sub.add_parser("interview", help="the interview, as data (reads and writes .rekha/profile.draft.json)")
     iv.add_argument("--answers", type=Path, help="replay an answers file without the question tool")
@@ -58,6 +58,13 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument(
         "--overwrite-owned", action="store_true", help="replace owned files that were edited, decided edits included"
     )
+
+    ids = sub.add_parser("identities", help="write the profile's four identity fields and nothing else")
+    ids.add_argument("--profile", type=Path, required=True, help="the profile (.rekha/profile.json)")
+    ids.add_argument("--owner-login", required=True, help="the owner's GitHub login")
+    ids.add_argument("--owner-id", type=int, required=True, help="the owner's numeric GitHub id")
+    ids.add_argument("--agent-login", required=True, help="the agent account's GitHub login")
+    ids.add_argument("--repository", required=True, help="the project's repository, as <host>/<owner>/<name>")
 
     ck = sub.add_parser("check", help="preflight and profile checks")
     checks = ck.add_subparsers(dest="check", metavar="{preflight,profile}", required=True)
@@ -92,6 +99,8 @@ def main(argv: list[str] | None = None) -> int:
             return _interview(args)
         if args.command == "render":
             return _render(args)
+        if args.command == "identities":
+            return _identities(args)
         return _check(args)
     except UsageError as e:
         print(f"rekha: {e}", file=sys.stderr)
@@ -176,6 +185,24 @@ def _render(args: argparse.Namespace) -> int:
         print("docs/rules.md is the team's file, so it was kept as it is. Add these entries to it:")
         for note in result.notes:
             print(f"\n{note.entry}")
+    return OK
+
+
+def _identities(args: argparse.Namespace) -> int:
+    from rekha import identities
+
+    profile: Path = args.profile
+    found = identities.write(
+        profile,
+        {
+            "owner_github_login": args.owner_login,
+            "owner_github_id": args.owner_id,
+            "agent_github_login": args.agent_login,
+            "repository": args.repository,
+        },
+    )
+    print(f"Wrote the identities in {profile}: {', '.join(f'{k} {v}' for k, v in found.items())}.")
+    print(f"Run rekha render --profile {profile} next: CODEOWNERS and the guard's settings carry them.")
     return OK
 
 
