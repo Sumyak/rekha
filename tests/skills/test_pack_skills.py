@@ -105,6 +105,15 @@ def test_add_screen_lists_the_judgment_parts():
     assert "`design` skill" in t
 
 
+def test_add_screen_leaves_the_menu_snapshots_to_the_tools():
+    # tools/guard/stack.toml on main lists frontend/e2e/rules/__snapshots__/** as generated (R-GEN): the
+    # hook blocks a hand edit. tools/screens.py writes them from nav.ts (the scaffold calls it; make api
+    # runs it), on the checks branch.
+    t = skill_text("add-screen", VARIANTS["full-high"])
+    assert "update the per-role menu snapshots" not in t
+    assert "`make api`" in t and "R-GEN" in t and "never by hand" in t
+
+
 def test_every_pack_skill_has_a_judgment_section_with_tests_and_the_spec():
     for skill in ("add-module", "add-adapter", "add-job", "add-ai-job", "add-migration"):
         t = skill_text(skill, VARIANTS["full-high"])
