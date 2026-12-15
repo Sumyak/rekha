@@ -957,7 +957,28 @@ def renovate_body(template: str, fields: dict[str, str]) -> str:
         body = body.replace(f"{{{{{{{name}}}}}}}", fields.get(name, ""))
     assert "{{" not in body, body
     body = re.sub(r"\n\n\n+", "\n\n", body.strip())
-    return body + "\n\n<!--renovate-debug:eyJ0ZXN0Ijp0cnVlfQ==-->\n"
+    return body + "\n<!--renovate-debug:eyJ0ZXN0Ijp0cnVlfQ==-->\n"
+
+
+GITHUB_BODY_LIMIT = 60_000  # the most Renovate puts in a pull request body on GitHub
+
+
+def renovate_cut(body: str, limit: int = GITHUB_BODY_LIMIT) -> str:
+    """How Renovate fits a body over the limit when it hasn't cut its fields first (every Renovate before
+    4 Dec 2026, renovatebot/renovate#47462; later ones cut `changelogs` and `notes` first and keep this as
+    the last resort): a note on top, then the text between the last "### Release Notes" and the
+    "### Configuration" after it is cut to fit, or, without those headings, the end of the body."""
+    if len(body) < limit:
+        return body
+    note = "> [!NOTE]\n> This PR body was truncated due to platform limits.\n\n"
+    notice = "\n\n> [!IMPORTANT]\n> PR body was truncated to here.\n"
+    text = note + body
+    parts = re.fullmatch(r"(.*### Release Notes)(.*)### Configuration(.*)", text, re.S)
+    divider = "\n\n</details>\n\n---\n\n### Configuration"
+    room = limit - len(notice) - (len(parts[1]) + len(parts[3]) + len(divider) if parts else 0)
+    if parts is None or room <= 0:
+        return text[: limit - len(notice)] + notice
+    return parts[1] + parts[2][:room] + notice + divider + parts[3]
 
 
 def shape_of(repo: Path, tmp_path: Path, body: str) -> subprocess.CompletedProcess[str]:
@@ -1006,7 +1027,26 @@ def test_a_renovate_body_passes_r_pr(tmp_path, repo, fields):
     assert days in body  # What changed says how long each release has waited
     if fields:
         assert "example-widget" in body.split("## Tests")[0]  # the updates table is under What changed
-        assert "rebase-check" in body.split("## Defaulted")[1]  # and Renovate's own controls stay after Defaulted
+        after = body.split("## Defaulted")[1]  # the release notes and Renovate's own controls come after Defaulted
+        assert "### Release Notes" in after and "rebase-check" in after
+
+
+def test_a_renovate_body_cut_to_githubs_limit_keeps_the_six_sections(tmp_path, repo):
+    """Release notes can run past what a body may hold (a grouped update, a long changelog). Renovate then cuts
+    the text between its release notes and its configuration, so the six sections come before the release
+    notes: a cut body still passes R-PR."""
+    notes = "".join(f"- example-widget change {n}: faster fixtures and clearer errors\n" for n in range(1500))
+    fields = {
+        **RENOVATE_SAMPLE,
+        "changelogs": RENOVATE_SAMPLE["changelogs"].replace("- faster fixtures\n", notes),
+    }
+    body = renovate_body(renovate_template(repo), fields)
+    assert len(body) > GITHUB_BODY_LIMIT
+    cut = renovate_cut(body)
+    assert len(cut) <= GITHUB_BODY_LIMIT and "truncated to here" in cut
+    done = shape_of(repo, tmp_path, cut)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "rebase-check" in cut  # Renovate's own controls survive the cut too
 
 
 def test_a_renovate_body_passes_with_the_pr_templates_placeholders_in_the_repo(tmp_path, rendered):
