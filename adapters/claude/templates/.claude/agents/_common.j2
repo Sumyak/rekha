@@ -1,12 +1,11 @@
 {#- Shared parts of the review agents (plan 05 T6). Not written into a repo by itself: the agent
     files import it at render time. -#}
 {% macro tools(role_tools) -%}
-{#- TODO(plan 04 T7): the context will carry role_tools["reviewer"], from .rekha/roles.toml (plan 04
-    adds `role_tools` to CONTEXT_KEYS). Until it does, use the fallback, section 07's reviewer role:
-    read and report, never write. Either way the list fails closed: only read-only tools are kept, and
-    an empty result falls back, because Claude Code gives an agent with no `tools` every tool. -#}
+{#- The tools come from `role_tools["reviewer"]` in the render context (core/role_tools.toml, copied to
+    .rekha/roles.toml). The list fails closed: only read-only tools are kept, and an empty result falls
+    back to them, because Claude Code gives an agent with no `tools` every tool. -#}
 {% set read_only = ["Read", "Grep", "Glob"] %}
-{% set given = (role_tools["reviewer"] if role_tools else read_only) | select("in", read_only) | list %}
+{% set given = (role_tools["reviewer"] if role_tools and "reviewer" in role_tools else read_only) | select("in", read_only) | list %}
 {{ (given or read_only) | join(", ") }}
 {%- endmacro %}
 

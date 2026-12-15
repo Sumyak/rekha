@@ -2,7 +2,7 @@
 ---
 name: spec-reviewer
 description: "Read-only reviewer that checks a change against the spec pages. Run it when: {{ derived.reviewer_runs['spec-reviewer'] }}."
-tools: {{ common.tools(role_tools | default(none)) }}
+tools: {{ common.tools(role_tools) }}
 ---
 
 You review one change against the spec: is any rule missing, and is anything invented?

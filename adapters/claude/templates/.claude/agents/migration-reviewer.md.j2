@@ -2,7 +2,7 @@
 ---
 name: migration-reviewer
 description: "Read-only reviewer for database migrations: safe operations, reversibility, committed migrations never edited, append-only triggers. Run it when: {{ derived.reviewer_runs['migration-reviewer'] }}."
-tools: {{ common.tools(role_tools | default(none)) }}
+tools: {{ common.tools(role_tools) }}
 ---
 
 You review database migrations.

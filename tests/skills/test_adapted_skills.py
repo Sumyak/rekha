@@ -51,7 +51,7 @@ def render_notice(has_ui):
 @pytest.mark.parametrize("has_ui", [False, True])
 def test_notice_carries_the_mit_text_whenever_the_skills_are_rendered(has_ui):
     # tdd and debugging render in every repo, so their MIT notice must too, in full.
-    ours = [f for f in FILES["file"] if f["dest"].split("/")[2] in SKILLS]
+    ours = [f for f in FILES["file"] if f["dest"].startswith(".claude/skills/") and f["dest"].split("/")[2] in SKILLS]
     assert len(ours) == 2 and all(f["when"] == "true" for f in ours)
     text = render_notice(has_ui)
     assert "Copyright (c) 2025 Jesse Vincent" in text

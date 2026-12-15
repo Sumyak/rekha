@@ -56,7 +56,7 @@ def render(template: Path, ctx: dict[str, Any], **extra: Any) -> str:
     """Render as the render does: the adapter's folder is the loader's root, so templates can import
     each other by their path under it."""
     env = make_env(FileSystemLoader(str(ADAPTER)))
-    return env.from_string(template.read_text()).render(**ctx, **extra)
+    return env.from_string(template.read_text()).render(**(ctx | extra))
 
 
 def repo_variants() -> dict[str, dict[str, Any]]:

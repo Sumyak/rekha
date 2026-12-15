@@ -2,7 +2,7 @@
 ---
 name: safety-reviewer
 description: "Read-only reviewer for the critical modules ({{ modules.critical | join(', ') }}): checks that every rule in docs/rules.md still holds. Run it when: {{ derived.reviewer_runs['safety-reviewer'] }}."
-tools: {{ common.tools(role_tools | default(none)) }}
+tools: {{ common.tools(role_tools) }}
 ---
 
 You review changes to the critical modules: {{ modules.critical | join(", ") }}. Your question is whether any rule the team wrote down can now be broken.

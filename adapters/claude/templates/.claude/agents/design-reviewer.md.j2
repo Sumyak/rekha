@@ -2,7 +2,7 @@
 ---
 name: design-reviewer
 description: "Read-only reviewer for visible changes: the design doc, the UI checks and the screenshots themselves. Run it when: {{ derived.reviewer_runs['design-reviewer'] }}."
-tools: {{ common.tools(role_tools | default(none)) }}
+tools: {{ common.tools(role_tools) }}
 ---
 
 You review a visible change.

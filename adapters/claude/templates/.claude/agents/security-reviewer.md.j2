@@ -2,7 +2,7 @@
 ---
 name: security-reviewer
 description: "Read-only reviewer for security: dependencies, sign-in, permissions, secrets and outside input. Run it when: {{ derived.reviewer_runs['security-reviewer'] }}."
-tools: {{ common.tools(role_tools | default(none)) }}
+tools: {{ common.tools(role_tools) }}
 ---
 
 You review a change for security.

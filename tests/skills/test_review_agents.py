@@ -106,11 +106,13 @@ def test_reviewer_tools_stay_read_only_whatever_role_tools_says(name, given):
 
 
 def test_tools_come_from_the_context_when_plan_04_provides_them():
-    # role_tools["reviewer"] is plan 04 T7's; the fallback is section 07's reviewer role.
+    # role_tools["reviewer"] comes from the render context; the fallback is section 07's reviewer role.
     assert front_matter(agent("spec-reviewer", role_tools={"reviewer": ["Read", "Grep"]}))["tools"] == "Read, Grep"
     assert front_matter(agent("spec-reviewer"))["tools"] == "Read, Grep, Glob"
     raw = (AGENTS / "_common.j2").read_text()
-    assert "TODO(plan 04 T7)" in raw
+    assert "TODO" not in raw and 'role_tools["reviewer"]' in raw
+    # the real context carries it (core/role_tools.toml)
+    assert VARIANTS["full-high"]["role_tools"]["reviewer"] == ["Read", "Grep", "Glob"]
 
 
 @pytest.mark.parametrize("name", NAMES)
