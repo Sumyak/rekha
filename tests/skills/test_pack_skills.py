@@ -277,6 +277,42 @@ def test_add_check_says_how_to_start_a_data_file_a_low_repo_lacks():
     assert "`tools/checks/<capability>.py`" in t  # each runner's docstring says what its keys mean
 
 
+def check_steps(name="full-high"):
+    return re.split(r"^### \d+\. ", check_text(name), flags=re.M)
+
+
+def test_a_behaviour_rule_comes_with_its_table_test():
+    # tools/checks/rule_test.py (v0-03-checks): an active rule-test rule needs test_<slug>_table in a
+    # test_*.py under backend/modules/<module>/, parametrized and asserting; without it the check fails.
+    t = check_text()
+    assert "`test_<slug>_table`" in t and "`test_r_never_5_table`" in t
+    assert "`backend/modules/<module>/`" in t and "parametrize" in t
+
+
+def test_a_rule_waiting_for_its_target_is_pending_with_no_planted_test():
+    # test_registry.py (v0-03-checks) refuses a planted test for a rule that isn't active, and a pending
+    # rule's entry must say `- Planted violation: pending (...)`.
+    steps = check_steps()
+    assert '`"state": "pending"`' in steps[7] and "`- Planted violation: pending (<what it waits for>)`" in steps[7]
+    assert "no planted test" in steps[7]
+    assert "pending rule" in steps[0] and "skip step 6" in steps[0]
+
+
+def test_accept_edit_is_run_only_for_owned_files_that_were_there():
+    # accept_edit.py refuses a seeded file (docs/rules.md), a file the manifest doesn't list
+    # (.rekha/profile.json, a new planted test) and prints "Commit .rekha/manifest.json too".
+    step8 = check_steps()[8]
+    assert "`docs/rules.md`" in step8 and "`.rekha/profile.json`" in step8 and "created" in step8
+    assert "commit `.rekha/manifest.json`" in step8.lower()
+    assert "`make test`" in check_steps()[9]  # the planted test runs through make, never bare pytest
+
+
+def test_an_exception_edit_also_waits_for_the_click():
+    t = check_text()
+    section = t[t.index("## An exception") :]
+    assert "click" in section.split("## Asking")[0]
+
+
 def test_add_module_never_hand_edits_the_critical_list():
     # Critical modules come from H1 in the profile; the render writes them into layers.toml, the
     # R-PURE checks and the safety reviewer. A hand edit to layers.toml alone is reverted by the next
