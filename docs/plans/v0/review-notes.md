@@ -282,3 +282,42 @@ The outside reviewer's answer to our response agreed with every F-finding and se
 - R060 Renovate's pins-only and version-only PRs merge unattended. CI checks the diff is pins-only or version-only, under the standing grant, opened by Renovate from a `renovate/` branch with no commit by anyone else (every commit's author and committer is Renovate; otherwise the owner's decision is needed). The manifest's hash catches up after merge: the next guard or verify run records it under the grant, with a log line. Built in G4.
 - Plan 09 at about 72.5 h is accepted (OQ10).
 - Plan 08's owner questions OQ5–OQ14 go as their picks: activation is a recorded decision; a "never" over 300 characters shows as its id plus a link; the proof's cap is 42 runs; the order of precedence (rules and facts, then a current decision, then an older spec line, otherwise ask); the production choice is E9 (auto from the pilot stage, none for a prototype); password, token and session columns are never listable; `make health SEEN=1`; the transcript sits behind one function and fails closed. OQ14 is superseded by R060.
+
+## Fourth outside review (15 Dec): our verdicts
+
+Taken as input, not as the verdict. Claims checked in code: setup.py skips the hooks outside a git repo; `require_decision` passes when any one name matches; verify.yml runs only on `pull_request` with `contents: read`; R-MERGE (and so the update ruleset) exists only when C2 = person. All true.
+
+**Agreed and applied as fixes inside existing tasks (no new process):**
+- Approval binding (their Critical 1), G3: a spoken yes counts only in the current session, and only as the owner's next message after the agent's message that names the decision's operation and paths. Old sessions' words never count. A decision whose `- What changed:` grows after the yes loses it.
+- R059 contract (Critical 2), G3: the owner's numeric GitHub id comes from the base branch's profile. A separate trusted workflow on `issue_comment` runs only base-branch code, never the PR's. It reads the comment through the API and posts a commit status (`rekha/approvals`) on the PR head; that status is required. A new head commit re-runs it. An edited comment uses its current text; a deleted comment withdraws the approval. A failing or unverifiable API means not approved. One comment may approve several named decisions.
+- Our own addition (found while checking R055): the update ruleset, with the admin bypass on pull requests only, is created at every C2, not only when R-MERGE is on. Otherwise "nobody pushes straight to main" is false when an agent merges. Health's sentences are built from the protections actually observed.
+- Production reader (Critical 3), plan 09 T4: the reader runs its own code, not only its config, from its trusted copy of main. It starts from an owner launcher outside the builder's checkout. The reader-integrity check moves from v0.1 into T4.
+- Column kinds (Critical 4), plan 09 T7:
+  - a kind makes a column eligible, not approved: the setup playback lists every column the reader will show, the owner confirms the list once, and any later change to it needs a decision;
+  - secret-bearing columns are never listable, whatever their names say;
+  - views keep the organisation scope when E3 is on, and cross-organisation reads need an owner decision;
+  - the reader compares each deployed view's definition, not only its column names.
+- Database role (High 8), plan 09 T6: explicit schema ownership and migration-role grants; checks of effective privileges, including column grants, functions and PUBLIC; account for other roles before revoking from PUBLIC; live tests with three separate identities.
+- Stale authority (High 9), plan 09 T4: tighter settings apply at once; wider ones need the owner's confirmation; a refreshed config applies only after every check passes again; a policy older than the refresh interval stops new reads.
+- Plan 08:
+  - rule activation covers default rules too;
+  - activation and critical-module decisions must name both values (a new `require_all`);
+  - at High, a new entry point in an active rule's module must be covered or marked not applicable with a reason;
+  - the enforcement parameters that can be derived are compared with the profile, and scenario 2 plants a changed fingerprint with the old parameter left in;
+  - in T7, an ambiguous result from a provider with no idempotency is `needs_person/outcome_unknown` at once, and the organisation is part of uniqueness when E3 is on;
+  - the small-task probe uses a non-critical module, and blocked runs make a comparison inconclusive, never missing.
+- Plan 09 T8: the SQL gate gets a named-query mode that accepts `$n` parameters with exact types; the `returns` check stays at High (off the cut list). The SQL log lives with the reader's credentials, with a retention period and crash-safe writes.
+- Plan 06: the wiring proof adds up every required entry-point case from the real run, so one skipped or uncollected case fails it; a cached run is the newest applicable one. OQ12's "last seen" is a merge commit, not a decision number.
+- Init: `git init` runs before `make setup`, so the hooks are in before the first commit.
+- Build order: every dependency correction in their section 3 (stage 0 is done; the repository identity moves to T0/G1; G4's contract is available without waiting for G2's live check; the shared rule rebuild and `ways_in()` move ahead of T9; T17 needs through T13 plus T16; `evals.yml` lands before T15; the Low sample gains a behaviour rule; the High fixture for the superseded-merge scenario has an agent merging).
+
+**Where we differ from the review:**
+- Manifest after an unattended merge (High 7): instead of recording or deriving the hash after the merge, the owned-file hash of dependency manifests (pyproject.toml, package.json files) and docker-compose's image line is taken over a normalised form. Version specifiers of packages already listed, and the image digest, are left out; package names, the image name and the tag stay in. A version or digest bump never changes the hash, so nothing goes stale, nothing is written after the merge, and a clean checkout stays clean. A new package still changes it and goes through add-dep. Version-bump risk stays covered by R-COOLDOWN, R-CVE and R-LOCK.
+- Renovate's origin (High 6): agreed, and concretely: every commit in the full range (paginated, or compared from the merge base) must be GitHub-verified, with Renovate's bot as author. Unverifiable means not unattended. The diff check stays independent of the author check.
+
+**Owner questions this raises (asked 15 Dec):**
+- Q1 At High, a risky go-ahead also needs the owner's PR comment, one tap from the phone; chat alone lets the agent go on locally. At Medium, a bound chat yes is enough.
+- Q2 The production reader runs as a separate account on the computer (a one-time setup with the admin password); without it, production reads stay off. The same account can't keep secrets from the agent.
+- Q3 Renovate: library and Postgres updates merge unattended; GitHub Actions pin updates stay owner-merged (CODEOWNERS on workflows) until v0.1's layered rulesets. Under C2 = person, the owner merges Renovate's PRs as well.
+
+No fifth design review; the next review is of the built code.
