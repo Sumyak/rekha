@@ -321,3 +321,9 @@ Taken as input, not as the verdict. Claims checked in code: setup.py skips the h
 - Q3 Renovate: library and Postgres updates merge unattended; GitHub Actions pin updates stay owner-merged (CODEOWNERS on workflows) until v0.1's layered rulesets. Under C2 = person, the owner merges Renovate's PRs as well.
 
 No fifth design review; the next review is of the built code.
+
+## Owner yes on Q1–Q3 (15 Dec: "yes to all your picks, keep going")
+
+- R061 (Q1): at High, a decision that grants an ask-first action passes CI only with the owner's PR comment (R059). A bound chat yes lets the agent go on locally. At Medium, a bound chat yes is enough.
+- R062 (Q2): the production reader runs as a separate OS account, set up once by the owner. Without it, production reads stay off.
+- R063 (Q3): Renovate's library and Postgres digest updates merge unattended (normalised hashing, GitHub-verified Renovate commits). GitHub Actions pin updates stay owner-merged until v0.1's layered rulesets. Under C2 = person, the owner merges Renovate's PRs. This narrows R060.
