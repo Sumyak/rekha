@@ -84,6 +84,12 @@ login and its branch prefix. The standing decision is never a yes for anything e
 workflow, and the same pin moved in anyone else's pull request, needs the owner's own decision, and no other
 wrapper (`make add-dep`, `merge.py` and the rest) takes it as `--decision`, whatever its words name.
 
+What CI can't tell: who pushed each commit. It knows who opened the pull request, not who pushed to its
+branch, and step 2 is a push by someone else by design. So anyone who can push to Renovate's branch can
+move a pin to another full commit of the same action (an older release, say), and CI passes. The owner's
+review of the workflow's diff (CODEOWNERS, Medium and up) is the check there: each pin is the release
+Renovate's table names. The workflow file itself is CODEOWNERS' to guard in any case (`ci.py`'s own notes).
+
 ## What still waits for a click
 
 Two things stay a real click in Claude Code, even after a yes in chat, because an agent can't tell the
