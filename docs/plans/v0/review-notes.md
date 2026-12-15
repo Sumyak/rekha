@@ -219,3 +219,12 @@ The owner's words: "yes agree with all picks, go ahead". Rows to record with the
 - docker-compose uses `postgres:{{ versions.postgres }}`, a mutable tag, not a digest.
 - core/events.py is synchronous and in-memory only: no durable record for an action that must complete after commit (fits B).
 - Plan 03 line ~282 still says `onlyBuiltDependencies`; the code (T7) uses `allowBuilds` and refuses `onlyBuiltDependencies`. Plan text is stale only.
+
+## Owner yes on the outside review's second pass, 15 Dec (R047–R050)
+
+The owner's words: "yes add all of them, go ahead" and "be sure what you are making is gonna be better not worse", and to weigh the first user's pilot lessons and the second user's lessons.
+- R047 branches must be up to date before merge at Medium and High (protect.py strict; v0-04b-guard review).
+- R048 pin the Postgres image by digest, with Renovate proposing updates.
+- R049 `make context CHANGED=1` (impact of the current change) and context output in three tiers (must read / likely affected / further reading), always saying what was left out.
+- R050 at High a rule's tests cover the blocked case, the allowed case and the boundary; feature plans record the last verified commit and evidence per acceptance item, and a fresh agent re-runs that baseline first. v0.1: automatic break-the-rule proof, CI-posted test evidence, transitive action pinning, duplication in health, a 3-task growth probe.
+- Fix the R033 design: instruction templates hold no decision facts; product documents seeded from answers (rules.md, product.md) get consistency tests.
