@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Merge a pull request with the owner's grant: python tools/guard/wrappers/merge.py <pr> --decision NNNN
 
-Rendered only where agents may merge (C2 isn't "a person"). It refuses unless the decision exists and
-quotes the owner's words, the pull request is open, not a draft and has no conflicts, every required
-check (tools/guard/config.toml [merge] required_checks: verify and e2e) passed, and no other check
-failed or is still running. It merges only the commit those checks ran on (--match-head-commit), never with --admin.
+Rendered only where agents may merge (C2 isn't "a person"). It refuses unless the decision exists,
+quotes the owner's words and names merge.py on `- What changed:`, the pull request is open, not a
+draft and has no conflicts, every required check (tools/guard/config.toml [merge] required_checks:
+verify and e2e) passed, and no other check failed or is still running. It merges only the commit those
+checks ran on (--match-head-commit), never with --admin.
 Every use is logged (section 07).
 """
 
@@ -22,7 +23,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
 
-from guard.wrappers._common import Parser, Runner, Use, call, config, json_out, refuse, require_decision  # noqa: E402
+from guard.wrappers._common import Parser, Runner, Use, call, config, json_out, refuse, require_decision, script_names  # noqa: E402
 
 TIMEOUT_S = 60
 PR = re.compile(r"[1-9][0-9]{0,9}")
@@ -42,7 +43,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None, run: Ru
         use.decision_id = args.decision
         if not PR.fullmatch(args.pr):
             refuse(f"`{args.pr}` isn't a pull request number", "pass the number only, like 12")
-        require_decision(use.root, args.decision)
+        require_decision(use.root, args.decision, script_names("merge"))
         required = config(use.root).merge.required_checks
 
         view = call(

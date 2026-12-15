@@ -346,7 +346,7 @@ def main(
         if gate == "ask" and not args.decision:
             refuse(f"here a person approves every new package, so adding {name} needs the owner's grant", FIX_GRANT)
         if args.decision:
-            require_decision(use.root, args.decision)
+            require_decision(use.root, args.decision, (name,))
         template = cfg.dep.add.get(eco)
         if not template:
             refuse(

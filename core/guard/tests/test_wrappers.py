@@ -27,7 +27,10 @@ TODAY = date(2026, 12, 14)
 GATES = {"low": "warn", "medium": "block", "high": "ask"}
 GRANT_TEXT = (
     "# 0007 · Agents may merge green changes\n- Date: 2026-12-14\n"
-    '- The owner\'s words: "merge green orders changes yourself"\n- What changed: merge.py allowed\n'
+    '- The owner\'s words: "merge green orders changes yourself"\n'
+    "- What changed: merge.py, prompt_live.py and prod_query.py allowed; the packages and files below\n"
+    "  - orders-lib and @orders/widgets\n"
+    "  - tools/decision.py, docs/rules.md, tools/vendored.py, README.md, .rekha/manifest.json\n"
 )
 EMPTY_GRANT = "# 0008 · Draft\n- Date: 2026-12-14\n- The owner's words: \n- What changed: \n"
 
@@ -179,6 +182,58 @@ def test_wrappers_needing_a_grant_refuse_without_an_existing_decision(
     else:
         assert "ask the owner in chat" in message and "make decision NAME=" in message, message
     assert fake.others() == [] and opened == []  # it refused before acting or asking anyone
+
+
+SETUP_TEXT = (  # the first decision Rekha writes in every repo: no go-ahead for anything
+    "# 0001 · Initial setup\n- Date: 2026-12-14\n"
+    '- The owner\'s words: the "never" rules from the interview, quoted below\n'
+    "- What changed: Rekha set up this repo from `.rekha/profile.json`; R-NEVER-1 added to docs/rules.md.\n"
+)
+
+
+@pytest.mark.parametrize(
+    "script,argv,level,named",
+    [
+        ("merge", ["12"], "high", "merge.py"),
+        ("prompt_live", ["summarise_order", "2"], "high", "prompt_live.py"),
+        ("accept_edit", ["tools/decision.py"], "high", "tools/decision.py"),
+        ("prod_query", ["--file", "query.sql"], "medium", "prod_query.py"),
+        ("add_dep", ["pypi", "orders-lib"], "high", "orders-lib"),
+    ],
+)
+def test_a_decision_about_something_else_grants_no_wrapper(
+    script: str, argv: list[str], level: str, named: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """R034: the yes is for one thing. The setup decision in every repo, a "no" that mentions the
+    wrapper in the owner's words, or a yes for another step doesn't run this one."""
+    root = make_repo(tmp_path, level)
+    decisions = root / "docs" / "decisions"
+    (decisions / "0001-initial-setup.md").write_text(SETUP_TEXT)
+    other = f'# 0002 · No\n- Date: 2026-12-14\n- The owner\'s words: "no {named} for now"\n- What changed: nothing\n'
+    (decisions / "0002-no.md").write_text(other)
+    (root / "query.sql").write_text("SELECT count(*) FROM orders\n")
+    monkeypatch.setenv(prod_query.URL_ENV, "postgres://reader:pw@db.example.org/orders")
+    fake = FakeRun()
+    opened: list[str] = []
+
+    def opener(url: str, body: bytes | None) -> tuple[int, bytes]:
+        opened.append(url)
+        return 500, b""
+
+    mains: dict[str, Callable[..., int]] = {
+        "merge": lambda a: merge.main(a, root=root, run=fake),
+        "prompt_live": lambda a: prompt_live.main(a, root=root),
+        "accept_edit": lambda a: accept_edit.main(a, root=root),
+        "prod_query": lambda a: prod_query.main(a, root=root, run=fake),
+        "add_dep": lambda a: add_dep.main(a, root=root, run=fake, opener=opener),
+    }
+    for grant in ("0001", "0002"):
+        with pytest.raises(Refused) as refused:
+            mains[script]([*argv, "--decision", grant])
+        message = str(refused.value.code)
+        assert f"decision {grant} doesn't say it covers {named}" in message, message
+        assert f"name {named} on its `- What changed:` line" in message
+    assert fake.others() == [] and opened == []
 
 
 def test_a_grant_counts_only_from_a_plain_file_in_the_decisions_folder(tmp_path: Path):

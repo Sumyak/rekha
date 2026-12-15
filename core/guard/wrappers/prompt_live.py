@@ -36,7 +36,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
 
-from guard.wrappers._common import Parser, Use, refuse, require_decision, write_atomic  # noqa: E402
+from guard.wrappers._common import Parser, Use, refuse, require_decision, script_names, write_atomic  # noqa: E402
 
 AI = "backend/modules/ai"
 LIVE = f"{AI}/live.toml"
@@ -176,7 +176,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None) -> int:
         if not VERSION.fullmatch(args.version):
             refuse(f"`{args.version}` isn't a prompt version", "pass the version number only, like 2")
         version = int(args.version)
-        require_decision(use.root, args.decision)
+        require_decision(use.root, args.decision, script_names("prompt_live"))
         prompt = use.root / AI / "prompts" / args.job / f"v{version}.md"
         if prompt.is_symlink() or not prompt.is_file():
             refuse(f"there's no prompt {AI}/prompts/{args.job}/v{version}.md", "write the prompt version first")

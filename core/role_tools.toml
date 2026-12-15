@@ -14,9 +14,9 @@ schema_version = 1
 # anywhere). Pushes go through the push wrapper; everything risky is denied in settings and checked
 # by the PreToolUse hook. Raw `git push` isn't here, so Claude Code asks the person. The wrappers
 # beyond its `can` (accept_edit, merge, prompt_live, prod_query) are here because each refuses
-# without the owner's decision (R034: the yes is spoken in chat and recorded, not clicked). Settings
-# deny merge.py when R-MERGE is in force (a person merges) and prod_query.py at High (SQ17); a deny
-# beats this list. No `gh pr comment`: commenting isn't in its `can`.
+# without the owner's decision naming it (R034: the yes is spoken in chat and recorded, not
+# clicked). Settings deny merge.py when R-MERGE is in force (a person merges) and prod_query.py at
+# High (SQ17); a deny beats this list. No `gh pr comment`: commenting isn't in its `can`.
 [role.builder]
 tools = [
   "Edit(/**)",
