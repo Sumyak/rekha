@@ -2,7 +2,7 @@
 
 The sample run is one fixed list of steps. Other plans add theirs through `register()`, and a step that is
 registered but not built yet fails the run and says which plan builds it, so a gap can't pass quietly.
-The steps themselves (`planted`, `health`, `stubs`, plan 08's and plan 09's) come in stage 5."""
+The steps themselves (`planted`, `health`, `stubs` and plan 08's) come in stage 5."""
 
 from __future__ import annotations
 
@@ -23,11 +23,11 @@ from tests.render.profiles import profile
 from tests.samples import run_sample as runner
 from tests.samples.run_sample import EXTRA_STEPS, STEPS, NotBuilt, register, run_sample
 
-FULL_RUN = ["render", "setup", "verify", "e2e", "planted", "plan08", "prodread", "health", "stubs"]
+# Plan 09 (and its `prodread` step) moved to v0.1 (R064), so the run has no production-reader step.
+FULL_RUN = ["render", "setup", "verify", "e2e", "planted", "plan08", "health", "stubs"]
 NOT_BUILT = {
     "planted": "plan 07 T4",
     "plan08": "plan 08 T13",
-    "prodread": "plan 09 T11",
     "health": "plan 07 T4",
     "stubs": "plan 07 T4",
 }

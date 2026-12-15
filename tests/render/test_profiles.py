@@ -117,18 +117,14 @@ def test_detailed_questions_are_all_defaulted(name):
     p = load(name)
     detailed = {q.id for q in load_questions() if q.tier == "detailed"} - ANSWERED_DETAILED
     assert detailed and all(p.sources[qid] == "default" for qid in detailed)
-    # Neither sample sets E9 (production access): plan 09 T2 derives it from S1.
+    # Neither sample sets E9 (production access): it doesn't exist in v0 (R064, plan 09 is v0.1).
     assert "E9" not in json.loads(answers(name).read_text())["answers"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="plan 09 T2 derives production access from S1 when E9 is unset (auto at pilot, none for a prototype)",
-)
 def test_derived_production_access_per_sample():
-    high, low = derive(load("regulated-high")), derive(load("prototype-low"))
-    assert (high.prod_access, getattr(high, "prod_query", None)) == ("auto", "named")
-    assert low.prod_access == "none"
+    """R064: plan 09 is v0.1, so production reads stay off in v0 (R057) for every sample, High included."""
+    for name in NAMES:
+        assert derive(load(name)).prod_access == "none", name
 
 
 # --- variant(): a replayed fixture with some answers changed, never stored ---------------------------

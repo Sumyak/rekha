@@ -4,7 +4,8 @@ own commands (`make setup`, `make verify`, `make e2e`, ...), and always remove w
     run_sample(profile_path, work, *, steps=None) -> SampleResult     # steps=None: the whole run
 
 - The run is a registry with a fixed order, `STEPS` (plan 07 T4): render, setup, verify, e2e, planted,
-  plan08 (plan 08 T13), prodread (plan 09 T11), health, stubs. Each step is `fn(sample) -> exit code`.
+  plan08 (plan 08 T13), health, stubs. Each step is `fn(sample) -> exit code`. (Plan 09's `prodread`
+  step is v0.1 with the rest of plan 09, R064.)
 - `register(name, fn, after=...)` is how another plan adds its step; the integration owner makes the call
   here. A step that is registered and not built yet is `NotBuilt("plan NN T<n>")`: it prints "not built
   yet (plan NN T<n>)" and fails the run, so a gap can't pass quietly.
@@ -260,7 +261,6 @@ register("verify", step_verify)
 register("e2e", step_e2e)
 register("planted", NotBuilt("plan 07 T4"))  # the rules' and the guard's planted violations, by rule id
 register("plan08", NotBuilt("plan 08 T13"))  # flows, the rule lifecycle, plans, `make context`
-register("prodread", NotBuilt("plan 09 T11"))  # the production reader's files, checks and planted cases
 register("health", NotBuilt("plan 07 T4"))  # `make health MIN_LEVEL=3`
 register("stubs", NotBuilt("plan 07 T4"))  # no Make target still says "not built yet"
 
