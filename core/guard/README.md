@@ -49,6 +49,47 @@ under it), and that isn't merged yet:
   (`git worktree add`) are read from their own top; an empty `.git` folder or a new repo started in a
   subfolder leaves the files under it on this repo's rules.
 
+## CI checks the same yes on the whole pull request (R052)
+
+The hook sees one call at a time and trusts the decisions on the branch. CI (`ci.py`, run from the base
+branch's copy) checks the pull request as a whole:
+
+- **Ask-first files (R-ASK and the owner's ask-first "nevers").** For each listed file the pull request
+  adds, changes, deletes or renames (a new migration from Medium up, the production settings at High), a
+  decision the pull request adds must quote the owner and name that file on its `- What changed:` item,
+  read with the hook's own code (`decisions.py`). A decision written, used and then deleted, one already
+  merged, or one for another file fails, with a Fix line.
+- **The guard's files (R-GUARDS, Medium and up).** Which files they are comes from `stack.toml`
+  `[guard] files`, the same list as `.github/CODEOWNERS`; `ci.py` keeps none of its own.
+
+## Renovate's action pins: one standing decision (R052)
+
+Renovate keeps the GitHub Actions in the pull request workflow pinned to full commits and moves them to
+newer releases. The workflow is one of Rekha's owned files, so each move has to be recorded. Every repo
+starts with `docs/decisions/0002-renovate-action-pins.md`, the owner's standing yes for exactly that:
+
+1. Renovate opens its pull request. Its Decision section names 0002.
+2. CI fails once, with the fix: on Renovate's branch, run
+   `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, then commit
+   `.rekha/manifest.json` and push. The wrapper records the move only on a `renovate/` branch and only
+   when the file differs from the recorded version by moved pins alone (`pins.py`: the same action on
+   each `uses:` line, a new full commit, a new version comment).
+3. CI passes when the pull request is Renovate's own (`renovate[bot]`, a `renovate/` branch of this repo),
+   0002 is on the base branch, unchanged and named, only pins moved, and the manifest records the move
+   under 0002 and nothing else.
+4. The owner merges it, as any other pull request.
+
+`stack.toml` `[action_pins]` lists the files, the grant 0002 names (`renovate-action-pins`), Renovate's
+login and its branch prefix. The standing decision is never a yes for anything else: any other edit of the
+workflow, and the same pin moved in anyone else's pull request, needs the owner's own decision, and no other
+wrapper (`make add-dep`, `merge.py` and the rest) takes it as `--decision`, whatever its words name.
+
+What CI can't tell: who pushed each commit. It knows who opened the pull request, not who pushed to its
+branch, and step 2 is a push by someone else by design. So anyone who can push to Renovate's branch can
+move a pin to another full commit of the same action (an older release, say), and CI passes. The owner's
+review of the workflow's diff (CODEOWNERS, Medium and up) is the check there: each pin is the release
+Renovate's table names. The workflow file itself is CODEOWNERS' to guard in any case (`ci.py`'s own notes).
+
 ## What still waits for a click
 
 Two things stay a real click in Claude Code, even after a yes in chat, because an agent can't tell the
@@ -137,9 +178,9 @@ The hook reads the command or the edit in front of it. These are accepted, not f
   tricked one, can write a decision that claims the owner said yes.
 
 The backstop is outside the agent's reach: CI's check of the whole pull request (`ci.py`, run from the
-base branch's copy: tests, generated and migration files, and from Medium up the guard's own files, the
-decisions and owned files changed without a decision that names them), the code owners' review (Medium
-and up) and the owner's merge.
+base branch's copy: tests, generated and migration files, ask-first files changed without a decision the
+pull request adds that names them, and from Medium up the guard's own files, the decisions and owned files
+changed without a decision that names them), the code owners' review (Medium and up) and the owner's merge.
 
 ## Later (v0.1, not built)
 

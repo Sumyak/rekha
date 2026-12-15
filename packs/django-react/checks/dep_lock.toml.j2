@@ -1,0 +1,16 @@
+{#- tools/checks/dep_lock.toml: installs are locked, and package build code runs only when allowed
+    (section 05). Owned: the add-check skill changes it with the owner's decision, and a later render
+    writes the same. tools/checks/dep_lock.py says what each key means. -#}
+# The dep-lock rule: every install comes from a committed lockfile in step with its project, and
+# install scripts run only for the packages allowed (section 05). Written by Rekha from
+# .rekha/profile.json. Change it with the add-check skill (the owner's decision first).
+# Run: tools/checks/run.py dep-lock
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+source_builds = {{ "true" if item.params.source_builds else "false" }}
+manifests = ["pyproject.toml", "pnpm-workspace.yaml"]
+message = "an install isn't locked, or runs build code that wasn't allowed"
+fix = "add packages with `make add-dep`, which locks them, and commit both lockfiles"
+{% endfor %}

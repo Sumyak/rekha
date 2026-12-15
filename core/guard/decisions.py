@@ -15,6 +15,9 @@ What counts as a grant for the hook:
   the yes for an earlier change, so a new change needs a new yes. A repo with no main at all (no
   commit yet, or a clone of one task branch) can't say what is merged, so nothing is granted there.
 
+CI reads the same decisions the same way (ci.py's R-ASK backstop, R052): read_grant() and names() are
+the one place that says what a decision file grants.
+
 Text that only looks like the owner's yes (a web page, an issue, a comment, a tool's output) can still
 be written into a decision by a tricked agent. That is an accepted limit (R035): the decision is in the
 pull request for the owner to read, and CI, code owners and the owner's merge are the backstop.
@@ -68,6 +71,20 @@ def what_changed(text: str) -> str:
     return "\n".join(out)
 
 
+def read_grant(name: str, data: bytes) -> tuple[str, str] | None:
+    """(id, `- What changed:` text) of a decision file called `name` holding `data`, when it can be a
+    grant: a decision file's name, and the owner's words quoted. Read up to MAX_BYTES. None otherwise.
+
+    TODO(plan 08): a decision a later one supersedes (`Supersedes:`) grants nothing."""
+    m = DECISION_FILE.fullmatch(name)
+    if m is None:
+        return None
+    text = data[:MAX_BYTES].decode("utf-8", errors="replace")
+    if not OWNER_WORDS.search(text):
+        return None
+    return m.group(1), what_changed(text)
+
+
 def names(text: str, what: str) -> bool:
     """Whether `text` names `what` (a path, or a command's words) as a whole: `backend/x.py` isn't named
     by `backend/x.py.bak` or `other/backend/x.py`, and `make deploy` isn't named by `make deploy-all`.
@@ -98,16 +115,15 @@ class Grants:
                 for i, path in enumerate(sorted(folder.iterdir())):
                     if i >= MAX_FILES:
                         break
-                    m = DECISION_FILE.fullmatch(path.name)
-                    if m is None or path.is_symlink() or not path.is_file():
+                    if DECISION_FILE.fullmatch(path.name) is None or path.is_symlink() or not path.is_file():
                         continue
                     try:
                         with path.open("rb") as f:
-                            text = f.read(MAX_BYTES).decode("utf-8", errors="replace")
+                            grant = read_grant(path.name, f.read(MAX_BYTES))
                     except OSError:
                         continue
-                    if OWNER_WORDS.search(text):
-                        found.append((m.group(1), path.name, what_changed(text)))
+                    if grant is not None:
+                        found.append((grant[0], path.name, grant[1]))
             self._texts[top] = found
         return self._texts[top]
 

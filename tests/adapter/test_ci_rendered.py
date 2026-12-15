@@ -134,11 +134,12 @@ def test_r_guards_follows_the_level(branch):
 def test_an_accepted_edit_with_its_decision_passes(branch):
     repo = branch("full-high")
     append(repo, "Makefile", "\nextra:\n\t@true\n")
-    (repo / "docs/decisions/0002-extra-make-target.md").write_text(
-        '# 0002 · Extra make target\n- The owner\'s words: "add the extra target"\n- What changed: Makefile\n'
+    # 0003: every render starts with 0001 (the setup) and 0002 (Renovate's action pins, R052)
+    (repo / "docs/decisions/0003-extra-make-target.md").write_text(
+        '# 0003 · Extra make target\n- The owner\'s words: "add the extra target"\n- What changed: Makefile\n'
     )
     accepted = subprocess.run(
-        [sys.executable, "tools/guard/wrappers/accept_edit.py", "Makefile", "--decision", "0002"],
+        [sys.executable, "tools/guard/wrappers/accept_edit.py", "Makefile", "--decision", "0003"],
         cwd=repo,
         capture_output=True,
         text=True,
@@ -146,7 +147,7 @@ def test_an_accepted_edit_with_its_decision_passes(branch):
     )
     assert accepted.returncode == 0, accepted.stderr
     commit(repo)
-    done = ci(repo, "## Decision\n0002\n")
+    done = ci(repo, "## Decision\n0003\n")
     assert done.returncode == 0, done.stdout + done.stderr
 
 

@@ -33,6 +33,24 @@ MIGRATION = "backend/modules/accounts/migrations/0001_initial.py"
 SERVICE = "backend/modules/orders/place_order/service.py"
 SOURCES = ["backend/**", "frontend/src/app/routes/**", "tools/api.py"]
 GUARD_GLOBS = ["tools/guard/**", ".claude/**", ".rekha/**", ".githooks/**"]
+# R-GUARDS' files as the stack lists them (stack.toml [guard] files; the pack writes them from the checks'
+# one list, the one CODEOWNERS takes too). ci.py keeps no list of its own (R052).
+GUARD_LIST = [
+    ".claude/**",
+    ".rekha/**",
+    "tools/guard/**",
+    "tools/checks/**",
+    ".github/**",
+    ".github/workflows/**",
+    ".githooks/**",
+    "Makefile",
+    "GNUmakefile",
+    "makefile",
+    ".pre-commit-config.yaml",
+    "pnpm-workspace.yaml",
+    "renovate.json",
+    "docs/decisions/**",
+]
 OWNER_WORDS = '- The owner\'s words: "yes, change it"\n'
 
 TESTS_BODY = "## Decision\nNone\n\n## Tests\n{tests}\n\n## Reviews\nDone\n"
@@ -53,6 +71,7 @@ def _config(level: str = "high", rules: list[str] | None = None, **changes) -> d
 
 
 def _stack(**changes) -> dict:
+    changes.setdefault("guard", {"files": GUARD_LIST})
     data = stack_data(**changes)
     data["generated"] = {
         **data["generated"],
@@ -410,19 +429,35 @@ def test_owner_never_rule_with_sources_needs_a_source_change(make_repo, capsys):
 # --- R-MIGR: a migration already on the base never changes -------------------------------------------
 
 
+NEW_MIGRATION = "backend/modules/accounts/migrations/0002_more.py"
+PRODUCTION = "backend/config/settings/production.py"
+
+
+def _grant(root: Path, number: str, changed: str, name: str = "owner-yes", words: bool = True) -> str:
+    """A decision as `make decision` writes it, quoting the owner (or not) and naming `changed`."""
+    rel = f"docs/decisions/{number}-{name}.md"
+    words_line = OWNER_WORDS if words else ""
+    _write(root, rel, f"# {number} · The owner's yes\n{words_line}- What changed: {changed}\n")
+    return rel
+
+
 def test_a_new_migration_passes(repo, capsys):
-    _new("backend/modules/accounts/migrations/0002_more.py", "operations = []\n")(repo)
+    """R-MIGR lets a new migration through. (At Medium and up it is an ask-first item too, so since R052
+    CI wants the owner's decision for it; this test added it then.)"""
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", NEW_MIGRATION)
     _commit(repo, "new migration")
-    code, out, _ = run_ci(repo, "", capsys=capsys)
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
     assert code == 0, out
 
 
 def test_a_migration_added_on_the_branch_may_change_again(repo, capsys):
-    _new("backend/modules/accounts/migrations/0002_more.py", "operations = []\n")(repo)
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", NEW_MIGRATION)
     _commit(repo, "new migration")
-    _add_line("backend/modules/accounts/migrations/0002_more.py", "# fixed")(repo)
+    _add_line(NEW_MIGRATION, "# fixed")(repo)
     _commit(repo, "fix it")
-    code, out, _ = run_ci(repo, "", capsys=capsys)
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
     assert code == 0, out
 
 
@@ -685,6 +720,225 @@ def test_rules_dropped_in_the_pr_still_apply(repo, capsys):
     code, out, _ = run_ci(repo, TESTS_BODY.format(tests=TEST_PY), capsys=capsys)
     assert code == 1
     assert f"R-TESTS broken in {TEST_PY}" in out and "R-GUARDS broken in tools/guard/config.toml" in out
+
+
+# --- R-ASK in CI: an ask-first file in the diff needs the owner's decision (R052) --------------------
+
+
+@pytest.mark.parametrize(
+    "change,where,what",
+    [
+        (_new(NEW_MIGRATION, "operations = []\n"), NEW_MIGRATION, "a new file at"),
+        (_new(PRODUCTION, "DEBUG = False\n"), PRODUCTION, "a change to"),
+    ],
+)
+def test_an_ask_first_file_without_a_decision_fails(repo, capsys, change, where, what):
+    change(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {where}: {what} {where} is on the ask-first list" in out, out
+    assert "make decision NAME=" in out and f"naming {where}" in out and "Why: docs/rules.md#r-ask" in out
+
+
+def test_a_decision_added_in_the_pr_that_names_the_file_passes(repo, capsys):
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", f"{PRODUCTION} turns DEBUG off;\n  {NEW_MIGRATION} adds the table")
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 0, out
+
+
+def test_each_ask_first_file_needs_its_own_name(repo, capsys):
+    """A decision added in the PR is the yes only for what its `- What changed:` names, file by file (R-GUARDS
+    takes any decision the PR adds; R-ASK doesn't)."""
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", NEW_MIGRATION)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out and f"R-ASK broken in {NEW_MIGRATION}" not in out
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        "- What changed: backend/modules/accounts/migrations/0003_other.py\n",  # another file
+        "- What changed: backend/modules/accounts/migrations/0002_more.py.bak\n",  # not the file as a whole
+        "- What changed: the accounts table\n\nSee backend/modules/accounts/migrations/0002_more.py.\n",  # a note
+        "- What changed: backend/modules/accounts/migrations/\n",  # its folder
+        "- What changed: backend/modules/accounts/migrations/**\n",  # a glob
+        "- What changed: backend/modules/accounts/migrations/0002_MORE.py\n",  # another file, in another case
+        "- What changed: ./backend/modules/accounts/migrations/0002_more.py\n",  # not the path from the top
+    ],
+)
+def test_a_decision_that_doesnt_name_the_file_on_what_changed_fails(repo, capsys, decision):
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _write(repo, "docs/decisions/0002-owner-yes.md", "# 0002 · Yes\n" + OWNER_WORDS + decision)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out, out
+
+
+def test_a_decision_without_the_owners_words_fails(repo, capsys):
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", NEW_MIGRATION, words=False)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out, out
+
+
+def test_a_decision_written_used_then_deleted_fails(repo, capsys):
+    """The hook let the migration through while the decision was on the branch; the PR as a whole has none."""
+    rel = _grant(repo, "0002", NEW_MIGRATION)
+    _commit(repo, "the owner's yes")
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _commit(repo, "new migration")
+    git(repo, "rm", "-q", rel)
+    _commit(repo, "tidy")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out, out
+
+
+def test_a_decision_already_on_the_base_was_for_an_earlier_change(repo, capsys):
+    """Merged means it was the yes for an earlier change, as the hook reads it, even when the branch has it."""
+    _on_main(repo, "docs/decisions/0002-production.md", "# 0002\n" + OWNER_WORDS + f"- What changed: {PRODUCTION}\n")
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out, out
+
+
+def test_a_decision_on_the_base_branch_after_the_branch_started_was_for_an_earlier_change(repo, capsys):
+    rel = "docs/decisions/0002-production.md"
+    text = "# 0002\n" + OWNER_WORDS + f"- What changed: {PRODUCTION}\n"
+    git(repo, "switch", "-q", "main")
+    _write(repo, rel, text)
+    _commit(repo, "on main")
+    git(repo, "switch", "-q", "work")
+    _write(repo, rel, text)
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out, out
+
+
+def test_a_merged_decision_edited_in_the_pr_to_name_the_file_is_still_merged(repo, capsys):
+    """Editing a decision already on the base (or docs/decisions.md) is no new yes: the PR adds one instead."""
+    rel = "docs/decisions/0002-receipts.md"
+    _on_main(repo, rel, "# 0002\n" + OWNER_WORDS + "- What changed: docs/receipts.md\n")
+    _write(repo, rel, "# 0002\n" + OWNER_WORDS + f"- What changed: docs/receipts.md; {PRODUCTION}\n")
+    _write(repo, "docs/decisions.md", f"| 0002 | {PRODUCTION} |\n")
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out, out
+
+
+def test_a_change_to_a_migration_on_the_base_is_r_migr_not_a_new_ask_first_file(repo, capsys):
+    _add_line(MIGRATION, "# tidy")(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-MIGR broken in {MIGRATION}" in out and "R-ASK" not in out, out
+
+
+def test_deleting_a_listed_file_needs_the_decision_too(repo, capsys):
+    _on_main(repo, PRODUCTION, "DEBUG = False\n")
+    git(repo, "rm", "-q", PRODUCTION)
+    _commit(repo, "delete")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}: a change to {PRODUCTION}" in out, out
+
+
+def test_the_ask_first_list_at_the_base_still_applies(repo, capsys):
+    """A PR that takes the item off the list is still checked by the base's list (and R-GUARDS sees the edit)."""
+    weaker = _config()
+    weaker["ask"] = {**weaker["ask"], "new_migrations": False, "production_settings": False}
+    write_config(repo, weaker, _stack())
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _commit(repo, "weaken")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out, out
+
+
+def test_r_ask_is_off_at_low_but_an_owners_ask_never_is_not(make_repo, capsys):
+    """R-ASK is Medium and up; an owner's `ask-gate` never applies at every level, as in the hook."""
+    config = _config(level="low", rules=[r for r in HIGH_RULES if r != "R-ASK"])
+    config["ask"] = {**config["ask"], "never": [{"rule": "R-NEVER-2", "paths": ["config/prices.toml"]}]}
+    root = make_repo(config=config)
+    _new(NEW_MIGRATION, "operations = []\n")(root)
+    _new("config/prices.toml", "tea = 2\n")(root)
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and "R-NEVER-2 broken in config/prices.toml" in out, out
+    assert "R-ASK" not in out
+    _grant(root, "0002", "config/prices.toml")
+    _commit(root, "the owner's yes")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 0, out
+
+
+def test_a_guard_click_item_isnt_an_ask_first_file_here(repo, capsys):
+    """The guard's own files (the hook's click list) are R-GUARDS' business in CI, not R-ASK's."""
+    _new(".githooks/pre-push", "exit 0\n")(repo)
+    _commit(repo, "hook")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert "R-GUARDS broken in .githooks/pre-push" in out and "R-ASK" not in out
+
+
+# --- one guard list: the stack's (R052) --------------------------------------------------------------
+
+
+def test_ci_keeps_no_guard_list_of_its_own():
+    """R-GUARDS' files come from the rendered stack settings, which the pack writes from the same list as
+    CODEOWNERS, so the two can't drift apart. Core stays stack-neutral: it names no stack's files."""
+    assert not hasattr(ci, "GUARD_FILES")
+    text = (GUARD / "ci.py").read_text()
+    assert "pnpm-workspace.yaml" not in text and "renovate.json" not in text
+
+
+def test_the_guard_files_are_the_stacks(make_repo, capsys):
+    root = make_repo(stack=_stack(guard={"files": ["docs/policies/**"]}))
+    _new("docs/policies/retention.md", "keep for a year\n")(root)
+    _new("pnpm-workspace.yaml", "packages: []\n")(root)  # not on this stack's list
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in docs/policies/retention.md" in out
+    assert "pnpm-workspace.yaml" not in out
+
+
+def test_a_stack_with_no_guard_list_is_a_finding(make_repo, capsys):
+    """From Medium up, a stack.toml that lists no guard files can't say what R-GUARDS covers: it fails closed."""
+    stack = _stack()
+    del stack["guard"]
+    root = make_repo(stack=stack)
+    _add_line(SERVICE, "# more")(root)
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in tools/guard/stack.toml" in out and "[guard] files" in out
+
+
+def test_no_guard_list_is_fine_at_low(tmp_path, capsys):
+    stack = _stack()
+    del stack["guard"]
+    root = init_repo(tmp_path / "low")
+    write_config(root, _config(level="low", rules=list(HIGH_RULES)), stack)
+    _write(root, SERVICE, "def place():\n    return 1\n")
+    _commit(root, "base")
+    git(root, "switch", "-q", "-c", "work")
+    _add_line(SERVICE, "# more")(root)
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 0, out
+
+
+def test_a_guard_file_dropped_from_the_list_in_the_pr_is_still_guarded(repo, capsys):
+    narrower = _stack(guard={"files": [g for g in GUARD_LIST if g != "renovate.json"]})
+    write_config(repo, _config(), narrower)
+    _new("renovate.json", "{}\n")(repo)
+    _commit(repo, "narrow the list")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in renovate.json" in out
 
 
 # --- when it can't check, it says so and why ---------------------------------------------------------

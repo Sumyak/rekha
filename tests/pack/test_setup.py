@@ -92,7 +92,8 @@ def test_setup_locks_only_when_no_lockfile(tmp_path):
 def test_setup_installs_git_hooks_only_if_pre_commit_config_exists(tmp_path):
     repo = setup_repo(tmp_path)
     log = tmp_path / "calls.log"
-    env = fake_bin(tmp_path, docker="exit 0", uv=f'echo "uv $*" >> {log}', git="exit 0")
+    # the stand-in git answers as git does in a repo: `rev-parse --show-toplevel` prints the repo's folder
+    env = fake_bin(tmp_path, docker="exit 0", uv=f'echo "uv $*" >> {log}', git=f'echo "{repo}"')
     (repo / "pyproject.toml").write_text("")
     (repo / "uv.lock").write_text("")
     run_setup(repo, env, "--no-db")

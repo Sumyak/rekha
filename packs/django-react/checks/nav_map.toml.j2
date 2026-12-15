@@ -1,0 +1,29 @@
+{#- tools/checks/nav_map.toml: the screen map's rules (section 05). Owned: the add-check skill changes it
+    with the owner's decision, and a later render writes the same. tools/checks/nav_map.py says what each
+    key means. -#}
+# The nav-map rules: R-NAV (every screen is in the map and the reverse) and R-ROLES (each role sees exactly
+# its screens, and the server agrees). Written by Rekha from .rekha/profile.json. Change it with the
+# add-check skill (the owner's decision first). Run: tools/checks/run.py nav-map
+{% for item in instances %}
+{% set id = item.rule.id %}
+
+[[instance]]
+rule = {{ id | toml_str }}
+{% if id == "R-NAV" %}
+aspect = "nav"
+# Frontend routes that are not screens of the map.
+public_routes = ["/", "/sign-in"]
+message = "the screen map (nav.ts) and the code disagree"
+fix = "keep frontend/src/app/nav.ts, the route files and the menu in step (`make new-screen` adds a screen with its route), and write a screen's path and label only in nav.ts and links.ts"
+{% else %}
+aspect = "roles"
+# Frontend routes anyone may open, signed in or not.
+public_routes = ["/", "/sign-in"]
+# API functions that may have `auth=None`, in backend/config/api.py. Opening one more is the owner's decision.
+public_api = ["health"]
+# What backend/config/urls.py may route besides the API: allauth's browser endpoints and the built frontend.
+django_urls = ["api.urls", "allauth.headless.urls", ", frontend)"]
+message = "a role can reach what the map doesn't give it"
+fix = "keep each screen's roles, role_screens.json, the menu snapshots, the route guards and the API's auth in step with nav.ts"
+{% endif %}
+{% endfor %}

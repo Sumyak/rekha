@@ -594,6 +594,18 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
         if capability == "scoped-data":
             for j, ref in enumerate(_strs(params.get("models"))):
                 check_model(ref, f"nevers[{i}].params.models[{j}]")
+            # A scoped-data rule is kept by the organisation guard, which is written only for E3.
+            if answers.get("E3") is not True:
+                out.append(
+                    Problem(
+                        f"nevers[{i}].capability",
+                        "A `scoped-data` rule keeps one organisation's rows from another, but this product "
+                        "has no organisations (E3 is no), so there is nothing to scope the rows by.",
+                        "Answer yes to E3 if organisations share the app; or give this never another "
+                        "capability: `rule-test` for who may see what (a table test in its module), or "
+                        "`prose-only` with the reason.",
+                    )
+                )
 
     # v0 builds only the recommended answer of most detailed questions (SQ6).
     for qid, default in v0_defaults().items():

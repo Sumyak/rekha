@@ -1,0 +1,21 @@
+{#- tools/checks/a11y.toml: the accessibility rule (section 05). Owned: the add-check skill changes it with
+    the owner's decision, and a later render writes the same. tools/checks/a11y.py says what each key means. -#}
+# The a11y rule: no serious accessibility failures (section 05). Written by Rekha from .rekha/profile.json
+# (the accessibility level, answer F3). Change it with the add-check skill (the owner's decision first).
+# Run: tools/checks/run.py a11y
+{% for item in instances %}
+{% set level = item.params.level | default("aa", true) %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+level = {{ level | toml_str }}
+# The axe tags frontend/e2e/rules/a11y.spec.ts runs: WCAG 2.0 and 2.1 level A, and for the "aa" level AA too,
+# with 2.2 AA (target size). The first-flow spec uses the same tags.
+tags = {{ (["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] if level == "aa" else ["wcag2a", "wcag21a"]) | tojson }}
+spec = "frontend/e2e/rules/a11y.spec.ts"
+keyboard = "frontend/e2e/rules/keyboard.spec.ts"
+button = "frontend/src/shared/ui/Button.tsx"
+html = "frontend/index.html"
+message = "an accessibility problem in the code"
+fix = "give it a text or label, a visible focus ring and a 44px target, and use the shared components"
+{% endfor %}

@@ -52,9 +52,10 @@ export default defineConfig(
   },
   { files: ["src/lib/config.ts"], rules: { "no-restricted-syntax": "off" } },
   {
-    files: ["src/**/*.{ts,tsx}"],
-    // Tests, their fakes and the entry point may import from anywhere.
-    ignores: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/main.tsx"],
+    // Every kind of source file, so a .js file can't sit outside the import rules.
+    files: ["src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
+    // Tests, their fakes and the entry point may import from anywhere; type declarations import nothing.
+    ignores: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/main.tsx", "src/**/*.d.ts"],
     plugins: { boundaries },
     settings: {
       "import/resolver": { node: { extensions: [".ts", ".tsx", ".js", ".json"] } },
@@ -67,6 +68,10 @@ export default defineConfig(
       ],
     },
     rules: {
+      // Every file in src belongs to shared, lib, styles, a feature or app. A file anywhere else
+      // (src/utils, or loose in src/features) would be outside every rule below, so it isn't allowed.
+      "boundaries/no-unknown-files": "error",
+      "boundaries/no-unknown-dependencies": "error",
       "boundaries/dependencies": [
         "error",
         {

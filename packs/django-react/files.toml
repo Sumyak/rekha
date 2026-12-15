@@ -105,7 +105,7 @@ dest = "backend/modules/core/events.py"
 kind = "seeded"
 
 [[file]]
-src = "templates/backend/modules/core/AGENTS.md"
+src = "templates/backend/modules/core/AGENTS.md.j2"
 dest = "backend/modules/core/AGENTS.md"
 kind = "seeded"
 
@@ -133,6 +133,45 @@ kind = "seeded"
 src = "templates/backend/modules/core/tests/test_events.py"
 dest = "backend/modules/core/tests/test_events.py"
 kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/core/logging.py"
+dest = "backend/modules/core/logging.py"
+kind = "seeded"
+
+[[file]]
+src = "templates/backend/modules/core/tests/test_logging.py"
+dest = "backend/modules/core/tests/test_logging.py"
+kind = "seeded"
+
+# R-APPEND and R-TENANT's guards (plan 03 T5): the append-only trigger, and organisation scoping.
+# The guards themselves are owned (R032): changing one needs the owner's recorded decision, and
+# backend/tests/rules/test_registry.py fails on a hand edit. Their tests are the team's (seeded).
+
+[[file]]
+src = "templates/backend/modules/core/append_only.py"
+dest = "backend/modules/core/append_only.py"
+kind = "owned"
+when = "flags.has_db"
+
+[[file]]
+src = "templates/backend/modules/core/tests/test_append_only.py"
+dest = "backend/modules/core/tests/test_append_only.py"
+kind = "seeded"
+when = "flags.has_db"
+
+[[file]]
+src = "templates/backend/modules/core/scoping.py"
+dest = "backend/modules/core/scoping.py"
+kind = "owned"
+when = "answers.E3"
+
+# Its tests are in backend/tests/, which may import any module: they need accounts' organisations.
+[[file]]
+src = "templates/backend/tests/test_scoping.py"
+dest = "backend/tests/test_scoping.py"
+kind = "seeded"
+when = "answers.E3"
 
 [[file]]
 src = "templates/backend/modules/core/jobs.py"
@@ -595,7 +634,7 @@ dest = "backend/seed.py"
 kind = "seeded"
 
 [[file]]
-src = "templates/backend/tests/test_seed.py"
+src = "templates/backend/tests/test_seed.py.j2"
 dest = "backend/tests/test_seed.py"
 kind = "seeded"
 
@@ -626,6 +665,13 @@ kind = "seeded"
 src = "templates/renovate.json.j2"
 dest = "renovate.json"
 kind = "owned"
+
+# R052: the owner's standing decision for Renovate's moves of the workflow's action pins (seeded: the
+# team's after the first render, like 0001).
+[[file]]
+src = "templates/docs/decisions/0002-renovate-action-pins.md.j2"
+dest = "docs/decisions/0002-renovate-action-pins.md"
+kind = "seeded"
 
 [[file]]
 src = "templates/docs/product.md.j2"
@@ -674,3 +720,343 @@ kind = "seeded"
 when = "flags.has_ai"
 
 # TODO(plan 05, T8): NOTICE.md.j2 is written by plan 05's branch; add its [[file]] entry when it lands.
+
+# ---- plan 03: the rule checks ----------------------------------------------------------------------
+# tools/checks holds a runner per capability; its data files (tools/checks/<capability>.toml) and the
+# planted tests come from pack.toml's [capabilities.*] tables, one per rule. All of it is Rekha's
+# (owned): a hand edit is recorded with a decision (the add-check skill says how).
+
+[[file]]
+src = "templates/tools/checks/report.py"
+dest = "tools/checks/report.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/checklib.py"
+dest = "tools/checks/checklib.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/run.py"
+dest = "tools/checks/run.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/rules.json.j2"
+dest = "tools/checks/rules.json"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/banned_api.py"
+dest = "tools/checks/banned_api.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/eslint_banned.mjs"
+dest = "tools/checks/eslint_banned.mjs"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/boundary.py"
+dest = "tools/checks/boundary.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/eslint_boundaries.mjs"
+dest = "tools/checks/eslint_boundaries.mjs"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/registry.py"
+dest = "tools/checks/registry.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/log_shape.py"
+dest = "tools/checks/log_shape.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/pii_guard.py"
+dest = "tools/checks/pii_guard.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/rule_test.py"
+dest = "tools/checks/rule_test.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/doc_fresh.py"
+dest = "tools/checks/doc_fresh.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/immutable_record.py"
+dest = "tools/checks/immutable_record.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scoped_data.py"
+dest = "tools/checks/scoped_data.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/ai_gate.py"
+dest = "tools/checks/ai_gate.py"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/rules/harness.py"
+dest = "backend/tests/rules/harness.py"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/rules/conftest.py"
+dest = "backend/tests/rules/conftest.py"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/rules/test_registry.py"
+dest = "backend/tests/rules/test_registry.py"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/rules/test_empty_rules.py"
+dest = "backend/tests/rules/test_empty_rules.py"
+kind = "owned"
+
+# The data rules' tests against the database (plan 03 T5), where their capability has rules.
+
+[[file]]
+src = "templates/backend/tests/rules/test_append_only.py"
+dest = "backend/tests/rules/test_append_only.py"
+kind = "owned"
+when = "'immutable-record' in checks_by_capability"
+
+[[file]]
+src = "templates/backend/tests/rules/test_tenant_leak.py"
+dest = "backend/tests/rules/test_tenant_leak.py"
+kind = "owned"
+when = "answers.E3 and 'scoped-data' in checks_by_capability"
+
+[[file]]
+src = "templates/backend/tests/rules/test_ai_gate.py"
+dest = "backend/tests/rules/test_ai_gate.py"
+kind = "owned"
+when = "'ai-gate' in checks_by_capability"
+
+[[file]]
+src = "templates/backend/tests/rules/planted/__init__.py"
+dest = "backend/tests/rules/planted/__init__.py"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/architecture/test_layers_match.py"
+dest = "backend/tests/architecture/test_layers_match.py"
+kind = "owned"
+
+# ---- plan 03 T7: dependency and code security ---------------------------------------------------------
+# The runners for R-COOLDOWN, R-LOCK, R-CVE, R-SAST and the secret scan, what they share, and the
+# scanners' pins and settings (in tools/checks/scanners/, so run.py doesn't take them for rule data).
+# The owner's exceptions to these rules are the team's file (seeded), each entry needing a decision.
+
+[[file]]
+src = "templates/tools/checks/exceptions.py"
+dest = "tools/checks/exceptions.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/deplib.py"
+dest = "tools/checks/deplib.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scanners.py"
+dest = "tools/checks/scanners.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/scanners/pins.toml"
+dest = "tools/checks/scanners/pins.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scanners/gitleaks.toml"
+dest = "tools/checks/scanners/gitleaks.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scanners/semgrep.yml"
+dest = "tools/checks/scanners/semgrep.yml"
+kind = "owned"
+when = "derived.dep.semgrep"
+
+[[file]]
+src = "templates/tools/checks/scanners/semgrep/pyproject.toml.j2"
+dest = "tools/checks/scanners/semgrep/pyproject.toml"
+kind = "owned"
+when = "derived.dep.semgrep"
+
+[[file]]
+src = "templates/tools/checks/dep_cooldown.py"
+dest = "tools/checks/dep_cooldown.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/dep_lock.py"
+dest = "tools/checks/dep_lock.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/dep_audit.py"
+dest = "tools/checks/dep_audit.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/sast.py"
+dest = "tools/checks/sast.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/secret_scan.py"
+dest = "tools/checks/secret_scan.py"
+kind = "owned"
+
+[[file]]
+src = "templates/.rekha/exceptions.toml"
+dest = ".rekha/exceptions.toml"
+kind = "seeded"
+
+# ---- T6: the UI rules (plan 03 T6) ---------------------------------------------------------------------
+# The runners for the screen map, accessibility, design tokens and screen states, and the live half of each
+# rule: a vitest, three Playwright specs, a menu snapshot per role and the API-by-role test. All owned but the
+# snapshots: a hand edit is recorded with a decision (the add-check skill says how).
+
+[[file]]
+src = "templates/tools/checks/uilib.py"
+dest = "tools/checks/uilib.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/ui_facts.mjs"
+dest = "tools/checks/ui_facts.mjs"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/nav_map.py"
+dest = "tools/checks/nav_map.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/a11y.py"
+dest = "tools/checks/a11y.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/design_tokens.py"
+dest = "tools/checks/design_tokens.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/ui_states.py"
+dest = "tools/checks/ui_states.py"
+kind = "owned"
+
+[[file]]
+src = "templates/_ui_rules/roles.spec.ts"
+dest = "frontend/e2e/rules/roles.spec.ts"
+kind = "owned"
+when = "'nav-map' in checks_by_capability"
+
+# Each role's menu is written from nav.ts by `make api` (so every new screen changes it), like role_screens.json:
+# seeded, the team's after init. The nav-map check and roles.spec.ts compare it with the map.
+[[file]]
+src = "templates/_ui_rules/menu.aria.yml.j2"
+dest = "frontend/e2e/rules/__snapshots__/menu.{{ role }}.aria.yml"
+kind = "seeded"
+when = "'nav-map' in checks_by_capability"
+for_each = "roles"
+as = "role"
+
+[[file]]
+src = "templates/_ui_rules/a11y.spec.ts.j2"
+dest = "frontend/e2e/rules/a11y.spec.ts"
+kind = "owned"
+when = "'a11y' in checks_by_capability"
+
+[[file]]
+src = "templates/_ui_rules/keyboard.spec.ts"
+dest = "frontend/e2e/rules/keyboard.spec.ts"
+kind = "owned"
+when = "'a11y' in checks_by_capability"
+
+[[file]]
+src = "templates/_ui_rules/states.test.tsx"
+dest = "frontend/src/app/states.test.tsx"
+kind = "owned"
+when = "'ui-states' in checks_by_capability"
+
+[[file]]
+src = "templates/backend/tests/rules/test_api_roles.py"
+dest = "backend/tests/rules/test_api_roles.py"
+kind = "owned"
+when = "'nav-map' in checks_by_capability"
+
+# ---- plan 03 T8: the commit and pull request moments ------------------------------------------------------
+# The git hooks (pre-commit on the staged files, pre-push `make verify-fast`), the pull request workflow,
+# R-PR's and R-GUARDS' runners (their data files and planted tests come from pack.toml), and CODEOWNERS at
+# Medium and up (SQ13). All Rekha's (owned): changing one needs the owner's recorded decision.
+
+[[file]]
+src = "templates/.pre-commit-config.yaml.j2"
+dest = ".pre-commit-config.yaml"
+kind = "owned"
+
+[[file]]
+src = "templates/.github/workflows/verify.yml.j2"
+dest = ".github/workflows/verify.yml"
+kind = "owned"
+
+[[file]]
+src = "templates/.github/CODEOWNERS.j2"
+dest = ".github/CODEOWNERS"
+kind = "owned"
+when = "'guard-owners' in checks_by_capability"
+
+[[file]]
+src = "templates/tools/checks/pr_shape.py"
+dest = "tools/checks/pr_shape.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/guard_owners.py"
+dest = "tools/checks/guard_owners.py"
+kind = "owned"
+
+# T9 (plan 03): the hook capabilities' runners. They check no file: they build the planted tool calls from
+# tools/guard/'s settings (guardlib.py), which the planted tests send through plan 04's hook.
+
+[[file]]
+src = "templates/tools/checks/guardlib.py"
+dest = "tools/checks/guardlib.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/generated_path.py"
+dest = "tools/checks/generated_path.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/immutable_path.py"
+dest = "tools/checks/immutable_path.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/ask_gate.py"
+dest = "tools/checks/ask_gate.py"
+kind = "owned"

@@ -21,10 +21,11 @@ def pnpm_setting(repo, name: str) -> str:
 @pytest.mark.parametrize("profile,days", [("min-low", 1), ("full-high", 7)])
 def test_cooldown_days_in_uv_pnpm_and_renovate(rendered, profile, days):
     repo = rendered(profile)
-    assert uv_settings(repo)["exclude-newer"] == f"{days} days"
+    spoken = f"{days} day{'s' if days != 1 else ''}"  # "1 day", never "1 days"
+    assert uv_settings(repo)["exclude-newer"] == spoken
     assert pnpm_setting(repo, "minimumReleaseAge") == str(days * 24 * 60)  # minutes
     renovate = json.loads((repo / "renovate.json").read_text())
-    assert renovate["minimumReleaseAge"] == f"{days} days"
+    assert renovate["minimumReleaseAge"] == spoken
     assert renovate["internalChecksFilter"] == "strict"  # a release still in its cooldown isn't proposed
 
 

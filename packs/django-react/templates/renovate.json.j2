@@ -1,11 +1,63 @@
+{#- renovate.json: dependency updates under the cooldown (section 05, R-COOLDOWN). Owned.
+    prBodyTemplate writes the six sections R-PR asks of every pull request (R038: Renovate gets no
+    exemption), with Renovate's own fields under them: header, table, warnings and notes under What
+    changed; changelogs (the release notes), configDescription, controls (the rebase box) and footer
+    after Defaulted. The release notes come after the six sections because a body over GitHub's limit
+    is cut there: Renovate cuts the changelogs field, or (before 4 Dec 2026) the text between
+    "### Release Notes" and "### Configuration", so the sections are never what goes.
+    Only plain `{{{field}}}`s, so the body is the text with the fields filled in
+    (docs.renovatebot.com/configuration-options/#prbodytemplate). A blank line follows each run of
+    fields (trim_blocks takes one newline after a raw block): a heading right after Renovate's last line,
+    which may close an HTML block such as </details>, wouldn't show as one on GitHub.
+    A security fix ([SECURITY] in the title) skips Renovate's wait: vulnerabilityAlerts' own
+    minimumReleaseAge is null by default. uv's exclude-newer and pnpm's minimumReleaseAge still refuse
+    a release inside the cooldown when the lockfile is updated, and the locked installs and dep-cooldown
+    refuse a lockfile that holds one, so it lands only with a per-package exception (the body says so). -#}
+{% set wait = derived.dep.cooldown_days ~ " day" ~ ("s" if derived.dep.cooldown_days != 1 else "") %}
+{% set pr_body %}
+## Decision
+
+Dependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision 0001 (the initial setup) set up. Renovate opened this pull request on its own: no task asked for it.
+
+A move of the GitHub Actions pinned in .github/workflows/verify.yml is under the owner's standing decision 0002, and covers the pins only. Record it on this branch with `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, then commit .rekha/manifest.json and push; CI checks that nothing else moved.
+
+## What changed
+
+Renovate moves the packages below to newer releases. Each release waited out the cooldown ({{ wait }}), except a security fix ([SECURITY] in the title), which can come sooner: a release still inside the cooldown passes only with a per-package exception in .rekha/exceptions.toml.
+
+{% raw %}{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}{% endraw %}
+
+
+## Tests
+
+The full verify workflow runs on this pull request: `make verify` and the browser tests (`make e2e`). Merge it only once both pass.
+
+## Checked as a user
+
+Not by hand: Renovate can't use the app. The browser tests walk the app's screens on this pull request; whoever merges it tries the app (`make dev`) first when the release notes below change what people see.
+
+## Reviews
+
+No agent reviewed it: Renovate opened it. Whoever merges it reads the release notes below first.
+
+## Defaulted
+
+None
+
+## From Renovate
+
+{% raw %}{{{changelogs}}}{{{configDescription}}}{{{controls}}}{{{footer}}}{% endraw %}
+
+{% endset %}
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "rangeStrategy": "pin",
-  "minimumReleaseAge": "{{ derived.dep.cooldown_days }} days",
+  "minimumReleaseAge": "{{ wait }}",
   "internalChecksFilter": "strict",
   "labels": ["dependencies"],
   "prConcurrentLimit": 5,
+  "prBodyTemplate": {{ pr_body | trim | tojson }},
   "packageRules": [
     {
       "matchManagers": ["github-actions"],

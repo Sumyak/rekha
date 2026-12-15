@@ -1,0 +1,75 @@
+{#- tools/checks/pii_guard.toml: no personal data in logs, fixtures or prompts (section 05). Owned:
+    the add-check skill changes it with the owner's decision, and a later render writes the same.
+    tools/checks/pii_guard.py says what each key means. -#}
+{% set fields_of = {
+    "email": ["email", "email_address"],
+    "phone": ["phone", "phone_number", "mobile", "telephone", "tel"],
+    "id-number": ["national_id", "id_number", "passport", "passport_number", "ssn", "tax_id"],
+    "card": ["card_number", "cvv", "cvc", "iban", "account_number", "sort_code", "routing_number"],
+} %}
+{% set kinds_of = {"personal": ["email", "phone", "id-number"], "health-children": ["email", "phone", "id-number"], "payments": ["card"]} %}
+{% set personal_fields = ["first_name", "last_name", "full_name", "given_name", "family_name", "middle_name", "surname", "username", "customer_name", "contact_name", "address", "street", "postcode", "postal_code", "zip_code", "date_of_birth", "dob", "birth_date", "birthday"] %}
+{% set health_fields = ["diagnosis", "medication", "allergies", "guardian_name"] %}
+{% set synonyms = {
+    "email": "email", "emails": "email", "email address": "email", "email addresses": "email",
+    "phone": "phone", "phones": "phone", "phone number": "phone", "phone numbers": "phone", "mobile number": "phone", "mobile numbers": "phone",
+    "id-number": "id-number", "id number": "id-number", "id numbers": "id-number", "national id": "id-number", "national ids": "id-number",
+    "card": "card", "cards": "card", "card number": "card", "card numbers": "card",
+} %}
+{% set code_globs = ["backend/**/*.py"] %}
+{% set fixture_globs = ["backend/**/fixtures/**", "backend/**/tests/**", "backend/**/test_*.py", "backend/**/conftest.py", "backend/seed.py"] + (["frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**", "frontend/e2e/**"] if flags.has_ui else []) %}
+{% set prompt_globs = ["backend/modules/ai/prompts/**", "backend/modules/ai/eval_cases/**", "backend/modules/ai/evals/**", "docs/research/**"] if flags.has_ai else ["backend/modules/ai/prompts/**"] %}
+# The pii-guard rules: no personal data in logs, fixtures or prompts (section 05). Written by Rekha
+# from .rekha/profile.json. Change it with the add-check skill (the owner's decision first);
+# tools/checks/pii_guard.py says what each key means. Run: tools/checks/run.py pii-guard
+{% for item in instances %}
+{% set ns = namespace(kinds=[], fields=[], texts=[]) %}
+{% if item.rule.id == "R-PII" %}
+{% for data in item.params.data %}
+{% for kind in kinds_of.get(data, []) %}{% if kind not in ns.kinds %}{% set ns.kinds = ns.kinds + [kind] %}{% endif %}{% endfor %}
+{% endfor %}
+{% set ns.fields = personal_fields + (health_fields if "health-children" in item.params.data else []) %}
+{% else %}
+{% for pattern in item.params.patterns %}
+{% set word = pattern | one_line | trim %}
+{% if word | lower in synonyms %}
+{% set kind = synonyms[word | lower] %}
+{% if kind not in ns.kinds %}{% set ns.kinds = ns.kinds + [kind] %}{% endif %}
+{% elif word and word[0] not in "0123456789" and (word | list | reject("in", "abcdefghijklmnopqrstuvwxyz0123456789_") | list | length) == 0 %}
+{% set ns.fields = ns.fields + [word] %}
+{% else %}
+{% set ns.texts = ns.texts + [word] %}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% for kind in ns.kinds %}{% for field in fields_of[kind] %}{% if field not in ns.fields %}{% set ns.fields = ns.fields + [field] %}{% endif %}{% endfor %}{% endfor %}
+{% set wanted = item.params.places | map("lower") | list %}
+{% set places = [] %}
+{% for place in ["logs", "fixtures", "prompts"] %}{% if place in wanted and (place != "prompts" or flags.has_ai) %}{% set _ = places.append(place) %}{% endif %}{% endfor %}
+{% if not places %}{% set places = wanted %}{% endif %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+places = {{ places | tojson }}
+kinds = {{ ns.kinds | tojson }}
+fields = {{ ns.fields | tojson }}
+{% if ns.texts %}
+texts = {{ ns.texts | tojson }}
+{% endif %}
+{% if "logs" in places or "prompts" in places %}
+code = {{ code_globs | tojson }}
+{% endif %}
+{% if "fixtures" in places %}
+fixtures = {{ fixture_globs | tojson }}
+{% endif %}
+{% if "prompts" in places %}
+prompts = {{ prompt_globs | tojson }}
+{% endif %}
+{% if item.rule.id == "R-PII" %}
+message = "personal data where it can leak"
+fix = "log or send an id (the row's pk), never the person's details; mask what must be shown (mask() in modules.core.api)"
+{% else %}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line)) | toml_str }}
+fix = "keep it out: log or send an id, never the person's details"
+{% endif %}
+{% endfor %}

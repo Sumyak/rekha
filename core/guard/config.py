@@ -92,6 +92,19 @@ class MergeConfig:
 
 
 @dataclass(frozen=True)
+class ActionPins:
+    """R052: the owner's standing decision for a bot's moves of pinned GitHub Actions (stack.toml
+    [action_pins]): in `files`, a pull request by `author` from a branch starting `branch_prefix` that only
+    moves pins (guard/pins.py) passes R-GUARDS once accept_edit.py records it under a decision whose
+    `- What changed:` names `grant`. Such a decision is never a yes for anything else."""
+
+    files: tuple[str, ...]
+    grant: str
+    author: str
+    branch_prefix: str
+
+
+@dataclass(frozen=True)
 class Config:
     root: Path
     level: str
@@ -106,6 +119,10 @@ class Config:
     stop: StopConfig
     merge: MergeConfig
     format: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # R-GUARDS' files for CI (ci.py), from the stack (stack.toml [guard] files): the one list the stack's
+    # CODEOWNERS takes too. Wider than the hook's click list ([ask] paths).
+    guard_files: tuple[str, ...] = ()
+    action_pins: ActionPins | None = None  # R052: the stack's standing grant for a bot's pin moves
 
     def on(self, rule_id: str) -> bool:
         return rule_id in self.rules
@@ -320,6 +337,17 @@ def load_config(root: Path) -> Config:
 
     fmt_table = s.table("format")
     fmt = {ext: s.strs(ext, fmt_table, name=f"format.{ext}") for ext in fmt_table}
+    guard_files = s.strs("files", s.table("guard"), name="guard.files")
+    pins_table = s.table("action_pins")
+    action_pins = None
+    if s.strs("files", pins_table, name="action_pins.files"):
+        fields = {
+            key: s.text(key, pins_table, name=f"action_pins.{key}") for key in ("grant", "author", "branch_prefix")
+        }
+        for key, value in fields.items():
+            if not value.strip() or any(c.isspace() for c in value):
+                raise s._bad(f"action_pins.{key}", "text with no spaces")
+        action_pins = ActionPins(s.strs("files", pins_table, name="action_pins.files"), **fields)
 
     return Config(
         root=root,
@@ -335,4 +363,6 @@ def load_config(root: Path) -> Config:
         stop=stop_config,
         merge=merge_config,
         format=fmt,
+        guard_files=guard_files,
+        action_pins=action_pins,
     )

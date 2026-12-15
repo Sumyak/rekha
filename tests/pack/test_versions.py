@@ -30,6 +30,8 @@ PACKAGES = {
     "pyright": ("pypi", "pyright"),
     "django_stubs": ("pypi", "django-stubs"),
     "pre_commit": ("pypi", "pre-commit"),
+    "import_linter": ("pypi", "import-linter"),
+    "semgrep": ("pypi", "semgrep"),  # T7
     "pnpm": ("npm", "pnpm"),
     "typescript": ("npm", "typescript"),
     "react": ("npm", "react"),
@@ -63,6 +65,7 @@ PACKAGES = {
     "clsx": ("npm", "clsx"),
     "tailwind_merge": ("npm", "tailwind-merge"),
     "lucide_react": ("npm", "lucide-react"),
+    "uv": ("pypi", "uv"),  # plan 03 T8: the workflows' uv
 }
 RUNTIMES = {"python", "node", "postgres"}
 
