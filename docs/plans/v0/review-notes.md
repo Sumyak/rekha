@@ -200,3 +200,22 @@ The owner's words: "yeah growth test in v0.1, else you cna do yes".
 - v0 adds: A `make context MODULE=x` with decisions tagged by module (one piece of work with R033 facts); B a pattern + `make new-workflow` scaffold + skill for flows spanning modules (checks in v0.1); C at High each behaviour rule needs a table test and a test through the real endpoint/job; D one persistent plan file per feature in plans/active/.
 - v0.1: the growth eval (bare vs Rekha vs Rekha + context, after 10/50/100 features, fresh sessions).
 - Research first (web, cited) before any of it is built: docs/research/context-and-workflows.md, then decision rows R041+ and plan edits.
+
+## Owner decisions on the research (docs/research/context-and-workflows.md), 15 Dec
+
+The owner's words: "yes agree with all picks, go ahead". Rows to record with the A+R033 branch:
+- R041 supersession in v0: a newer decision names `Supersedes:`; `make context` hides superseded decisions by default.
+- R042 every decision names its modules (`repo` for setup decisions).
+- R043 a cross-module flow is owned by a module above every module it calls; the scaffold refuses otherwise (peers: change the layer map by a decision).
+- R044 flows that call outside services need background jobs; with jobs off only the one-transaction rung exists.
+- R045 Claude Code auto memory is off in rendered project settings, at every level.
+- R046 wiring tests required at High only (Medium lists the gap in health); a plan file only for features of more than one PR; the `make context` reminder is a warning in v0.
+- Also in v0 (research finding, not a decision): schedule Procrastinate's stalled-job retry.
+
+## Outside review, second pass, 15 Dec: verified facts
+
+- R033 design conflict (confirmed): `docs/rules.md` is seeded and renders `rules` (core/files.toml; core/templates/docs/rules.md.j2). The "seeded templates may not read answers/rules" check must split instruction templates (no decision facts) from product documents seeded from answers (rules.md, product.md): the latter get explicit consistency tests instead.
+- protect.py sets `strict: False` (main line 279; still in v0-04b-guard): a branch can merge without being up to date with main.
+- docker-compose uses `postgres:{{ versions.postgres }}`, a mutable tag, not a digest.
+- core/events.py is synchronous and in-memory only: no durable record for an action that must complete after commit (fits B).
+- Plan 03 line ~282 still says `onlyBuiltDependencies`; the code (T7) uses `allowBuilds` and refuses `onlyBuiltDependencies`. Plan text is stale only.
