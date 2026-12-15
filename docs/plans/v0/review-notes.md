@@ -262,3 +262,9 @@ The outside reviewer's answer to our response agreed with every F-finding and se
 - R058 Renovate gets a separate narrow standing grant for the Postgres image digest (image name, tag and service settings unchanged; any other change in the same PR is refused), apart from the action-pin grant.
 - Plan 08 adds an acceptance scenario: an outside service performs the action, the worker dies before recording it, another worker resumes; the action is deduplicated or marked for reconciliation, and a provider with no idempotency key needs reconciliation before a retry.
 - The five acceptance scenarios are approved. v0 scope freezes once plans 08 and 09 pass the fourth review: build it, then measure with the with/without experiment. A high bar for adding more process.
+
+## Checks fix follow-ups (15 Dec, from the R052 build)
+
+- Renovate's npm and PyPI PRs edit owned files (pyproject.toml, package.json, frontend/package.json) and fail R-GUARDS's owned-file hash check at Medium and up, so dependency updates would wait for a person. That breaks "main is automated". Fix in the guard-tighten lane: a standing grant per lockfile/manifest kind, using the same pins-only route as action pins. A version-only change to a dependency already listed counts; any new package still goes through add-dep.
+- The Postgres digest in docker-compose.yml uses the same route (R058) as an image-pin variant.
+- The init playback names the standing grants it seeds (0002 action pins and the ones above).
