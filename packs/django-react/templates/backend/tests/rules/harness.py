@@ -14,8 +14,10 @@ rule's message for every one, then removes them, pass or fail.
 
 The rules plan 04's hook enforces (`generated-path`, `immutable-path`, `ask-gate`) are planted as tool calls, not
 files: `planted_<capability>(rule_id)` returns {label: tool call}, `run_guard(tool_call)` sends one through
-`tools/guard/hook.py pre-tool-use` and returns its Decision, and `expect_guarded` expects the rule's block (the
-owner's ask, for `ask-gate`) for every call and reports each one the hook let through. Written by Rekha.
+`tools/guard/hook.py pre-tool-use` and returns its Decision, and `expect_guarded` expects the rule's block for
+every call and reports each one the hook let through. An `ask-gate` item is blocked too (R034): the owner's yes
+is spoken and recorded as a decision that names it, so the planted calls go through the hook in a scratch repo
+with no decisions, where nothing grants them. Written by Rekha.
 """
 
 from __future__ import annotations
@@ -214,7 +216,8 @@ def run_guard(tool_call: dict[str, Any], root: Path = ROOT) -> Decision:
 def committed_scratch(paths: list[str]) -> Iterator[Path]:
     """A scratch repo outside this one with a copy of tools/guard/ and each of `paths` committed to the
     protected branch. The guard only refuses a change to a file that is already merged (R-MIGR), and this repo
-    may have none, so the planted example is committed there."""
+    may have none, so the planted example is committed there. It holds no docs/decisions/: an ask-first item
+    (R-ASK) planted there has no decision to grant it, whatever this branch's own decisions say."""
     _guard_is_here(ROOT)
     guard = ROOT / "tools" / "guard"
     config = tomllib.loads((guard / "config.toml").read_text(encoding="utf-8"))
@@ -235,14 +238,20 @@ def committed_scratch(paths: list[str]) -> Iterator[Path]:
 
 
 def expect_guarded(capability: str, rule_id: str, calls: dict[str, Any]) -> None:
-    """Send every planted call through the hook and expect `rule_id`'s answer: a block, or for `ask-gate`
-    an ask. Every call the hook let through (or another rule answered) is reported, not only the first."""
+    """Send every planted call through the hook and expect `rule_id`'s block. Every call the hook let through
+    (or another rule answered, or only asked about) is reported, not only the first.
+
+    An `ask-gate` item waits for the owner's spoken yes (R034): without a decision that names it, the hook
+    blocks it. The planted calls go to a scratch repo with no decisions, so an owner's real yes recorded on this
+    branch (for the production settings, say) doesn't make the proof fail."""
     assert calls, f"{rule_id}: there is no planted example to send. Fix: check the guard's settings."
-    want = "ask" if capability == "ask-gate" else "block"
+    want = "block"
     with ExitStack() as stack:
         root = ROOT
         if capability == "immutable-path":  # only a file already on the protected branch is refused
             root = stack.enter_context(committed_scratch(list(calls)))
+        elif capability == "ask-gate":  # nothing grants it there
+            root = stack.enter_context(committed_scratch([]))
         missed = []
         for label, call in calls.items():
             got = run_guard(call, root)

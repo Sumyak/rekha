@@ -1,7 +1,9 @@
 """R-ASK and the owner's "never do X without the owner" rules: what is on the ask-first list waits for the
-owner's yes. The hook asks (plan 04); this runner builds the planted examples: a write to each listed path
-(R-ASK: the production settings at High), a new migration (Medium and up), and each listed command. See
-guardlib.py. Written by Rekha; standard library only."""
+owner's yes. The yes is spoken (R034): plan 04's hook blocks the item until a decision on the branch quotes the
+owner and names it, and CI (tools/guard/ci.py) fails a pull request that changes a listed file without one
+(R052). This runner builds the planted examples: a write to each listed path (R-ASK: the production settings
+at High), a new migration (Medium and up), and each listed command. See guardlib.py. Written by Rekha;
+standard library only."""
 
 from __future__ import annotations
 
@@ -11,7 +13,7 @@ from typing import Any
 import checklib
 import guardlib
 
-HOOK_ONLY = "the guard's hook (tools/guard/hook.py) asks the owner before a change to what is on the ask-first list"
+HOOK_ONLY = "the guard's hook (tools/guard/hook.py) blocks a change to what is on the ask-first list until a decision names it"
 
 
 def instances(rule_id: str, root: Path = checklib.ROOT) -> list[dict[str, Any]]:

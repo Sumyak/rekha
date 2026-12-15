@@ -294,24 +294,45 @@ def test_registry_passes_once_a_decided_edit_is_recorded(tmp_path, rendered):
 
 def test_the_real_accept_edit_wrapper_records_a_decided_edit(tmp_path, rendered):
     """R030 end to end, now that plan 04's wrapper is in every render: the edit fails the registry until
-    `tools/guard/wrappers/accept_edit.py <path> --decision <id>` records it, and then passes."""
+    `tools/guard/wrappers/accept_edit.py <path> --decision <id>` records it, and then passes. The decision
+    is the owner's yes for this file (R034): it quotes them and names the file on `- What changed:`, so the
+    setup decision every repo starts with (0001) records nothing."""
     repo = copy_of(rendered("full-high"), tmp_path)
     remove_instance(repo, 'rule = "R-CLOCK"\nside = "backend"\npattern = "time.time"\n')
     done = registry(repo)
     assert done.returncode == 1 and "tools/checks/banned_api.toml was changed" in done.stdout, done.stdout[-2000:]
     clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     subprocess.run(["git", "init", "-q"], cwd=repo, env=clean, check=True)  # the wrappers act on a git repo
-    accept = subprocess.run(
-        [sys.executable, "tools/guard/wrappers/accept_edit.py", "tools/checks/banned_api.toml", "--decision", "0001"],
-        cwd=repo,
-        env=clean,
-        text=True,
-        capture_output=True,
-        timeout=60,
+
+    def accept(decision: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                "tools/guard/wrappers/accept_edit.py",
+                "tools/checks/banned_api.toml",
+                "--decision",
+                decision,
+            ],
+            cwd=repo,
+            env=clean,
+            text=True,
+            capture_output=True,
+            timeout=60,
+        )
+
+    setup = accept("0001")
+    refused = setup.stdout + setup.stderr
+    assert setup.returncode == 1 and "doesn't say it covers tools/checks/banned_api.toml" in refused, refused
+    (repo / "docs/decisions/0009-time-time-allowed.md").write_text(
+        "# 0009 · time.time is allowed in the backend\n"
+        "- Date: 2026-12-15\n"
+        '- The owner\'s words: "yes, drop the time.time ban"\n'
+        "- What changed: tools/checks/banned_api.toml: R-CLOCK no longer bans time.time in the backend\n"
     )
-    assert accept.returncode == 0, accept.stdout + accept.stderr
+    done = accept("0009")
+    assert done.returncode == 0, done.stdout + done.stderr
     manifest = json.loads((repo / ".rekha/manifest.json").read_text())
-    assert manifest["files"]["tools/checks/banned_api.toml"]["decision"] == "0001"
+    assert manifest["files"]["tools/checks/banned_api.toml"]["decision"] == "0009"
     done = registry(repo)
     assert done.returncode == 0, done.stdout[-2000:]
 

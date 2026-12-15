@@ -184,9 +184,11 @@ def test_the_job_named_verify_is_the_required_check(repo):
     verify_runs = runs(repo, "verify")
     assert verify_runs.index("make setup") < verify_runs.index("make verify")
     assert runs(repo, "e2e") == ["make setup", "make e2e"]
-    config = repo / "tools/guard/config.toml"  # plan 04's: the check branch protection requires
-    if config.is_file():
-        assert tomllib.loads(config.read_text())["merge"]["required_check"] == "verify"
+    # plan 04's: the checks branch protection requires (protect.py) and merge.py waits for, each a job here
+    # (R035 made it both jobs, `required_checks`, where it was `verify` alone)
+    merge = tomllib.loads((repo / "tools/guard/config.toml").read_text())["merge"]
+    assert merge["required_checks"] == ["verify", "e2e"] and "required_check" not in merge
+    assert set(merge["required_checks"]) == {job["name"] for job in jobs.values()}
 
 
 def test_workflow_runs_make_targets_only(repo):

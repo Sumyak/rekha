@@ -3,8 +3,10 @@
 
 These rules are enforced by plan 04's hook (tools/guard/hook.py pre-tool-use), so their planted examples are
 tool calls, not files: the harness sends each one through the hook (`harness.run_guard(tool_call) ->
-Decision`) and expects the rule's block (or, for `ask-gate`, its ask). The runners in tools/checks read
-what the guard reads (tools/guard/config.toml and stack.toml), so the example follows the rule when it changes.
+Decision`) and expects the rule's block. An `ask-gate` item is blocked too since R034 (the owner's yes is a
+decision that names it, not a click), so its calls go through the hook in a scratch repo with no decisions. The
+runners in tools/checks read what the guard reads (tools/guard/config.toml and stack.toml), so the example
+follows the rule when it changes.
 
 Every render writes the guard (plan 04, at every level), so these planted tests never skip: a render without
 it fails them. The tests of the real hook run the rendered repo's own planted tests; the others use a stand-in
@@ -325,16 +327,38 @@ def test_expect_guarded_wants_this_rules_block_not_another(tmp_path, rendered, f
         harness.expect_guarded("generated-path", "R-GEN", harness.planted_generated_path("R-GEN"))
 
 
-def test_expect_guarded_wants_an_ask_for_ask_gate_and_a_block_for_the_others(tmp_path, rendered, fake):
+def test_expect_guarded_wants_a_block_for_ask_gate_too(tmp_path, rendered, fake):
+    """R034: an ask-first item is blocked until a decision names it; the hook no longer asks. (This test
+    wanted the ask before R034; an ask is now a miss, for ask-gate as for the others.)"""
     repo = guarded(tmp_path, rendered)
     harness = load_from(repo, HARNESS)
-    fake("ask:R-ASK")
+    fake("block:R-ASK")
     harness.expect_guarded("ask-gate", "R-ASK", harness.planted_ask_gate("R-ASK"))
+    fake("ask:R-ASK")  # a click where the rule blocks until the owner's recorded yes
+    with pytest.raises(AssertionError, match="expected a block by R-ASK, got ask"):
+        harness.expect_guarded("ask-gate", "R-ASK", harness.planted_ask_gate("R-ASK"))
+    fake("ask:R-GEN")
     with pytest.raises(AssertionError, match="ask"):
         harness.expect_guarded("generated-path", "R-GEN", harness.planted_generated_path("R-GEN"))
-    fake("block:R-ASK")  # a block where the owner should be asked is not what the rule says
-    with pytest.raises(AssertionError, match="block"):
-        harness.expect_guarded("ask-gate", "R-ASK", harness.planted_ask_gate("R-ASK"))
+
+
+def test_ask_gate_calls_go_where_no_decision_grants_them(tmp_path, rendered, fake):
+    """The planted R-ASK calls reach the hook in a scratch repo with the guard and no decisions, so an owner's
+    yes recorded on this branch (here, for the production settings) can't let a planted call through."""
+    repo = guarded(tmp_path, rendered)
+    (repo / "docs/decisions/0009-production-settings.md").write_text(
+        "# 0009 · Production settings\n- The owner's words: \"yes\"\n"
+        "- What changed: backend/config/settings/production.py\n"
+    )
+    log = fake("block:R-ASK")
+    harness = load_from(repo, HARNESS)
+    harness.expect_guarded("ask-gate", "R-ASK", harness.planted_ask_gate("R-ASK"))
+    sent = [json.loads(line) for line in log.read_text().splitlines()]
+    assert len(sent) == 3
+    for call in sent:
+        assert Path(call["cwd"]).resolve() != repo.resolve()
+        assert "tools/guard/hook.py" in call["committed"]
+        assert not [f for f in call["committed"] if f.startswith("docs/")]
 
 
 def test_expect_guarded_with_nothing_to_plant_fails(tmp_path, rendered):
