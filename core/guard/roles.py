@@ -34,9 +34,13 @@ MAY = frozenset({"push_branch", "open_pr", "comment", "file_task"})  # actions t
 SAFE_HOLDS = frozenset({"dev_db", "ai_key_capped", "git_agent_identity", "seed_logins"})  # reach nothing private
 FIX_FILE = "restore .rekha/roles.toml from git, or re-render the repo with Rekha"
 # R057: a production database address never reaches an agent's session. Known by its name for now; plan 09
-# Task 10 also reads the value (a postgres:// address whose host isn't local).
+# Task 10 also reads the value (a postgres:// address whose host isn't local). The name holds a word from each
+# of the three groups, in any order: DATABASE_URL_PROD is as common as PROD_DATABASE_URL. `prod` covers
+# `production`. A name like these words (PRODUCT_DB_URL) is left out too: that errs on the safe side.
 PROD_ADDRESS = "PROD_READONLY_DATABASE_URL"  # the variable the old production reader read
-PROD_NAME = re.compile(r"(?i)(prod|production|live|replica|readonly).*(database|db|pg|postgres).*(url|uri|dsn)")
+PROD_NAME = re.compile(
+    r"(?is)(?=.*(?:prod|live|replica|read_?only))(?=.*(?:database|db|pg|postgres))(?=.*(?:url|uri|dsn))"
+)
 
 
 class RolesError(Exception):
@@ -45,9 +49,10 @@ class RolesError(Exception):
 
 def production_address(name: str, value: str) -> bool:
     """True when the environment variable `name` holds, or may hold, a production database address: the old
-    production reader's variable, or a name like one. `value` isn't read yet (plan 09 Task 10); it is never
-    printed or logged."""
-    return name == PROD_ADDRESS or PROD_NAME.search(name) is not None
+    production reader's variable, or a name like one. `value` isn't read yet (plan 09 Task 10), so an address
+    under a plain name (DATABASE_URL pointed at production, PGHOST) isn't known here; it is never printed or
+    logged."""
+    return name == PROD_ADDRESS or PROD_NAME.match(name) is not None
 
 
 @dataclass(frozen=True)

@@ -168,11 +168,26 @@ def test_this_repos_roles_pass_the_split():
         ("LIVE_POSTGRES_URI", "x", True),
         ("REPLICA_PG_DSN", "x", True),
         ("READONLY_DB_URL", "x", True),
+        # 09-T1-review: the same words in any order (a suffix is as common as a prefix), and read_only spelt out
+        ("DATABASE_URL_PROD", "x", True),
+        ("DATABASE_URL_PRODUCTION", "x", True),
+        ("DB_URL_PROD", "x", True),
+        ("DATABASE_PROD_URL", "x", True),
+        ("PG_URL_LIVE", "x", True),
+        ("POSTGRES_URI_REPLICA", "x", True),
+        ("db_dsn_replica", "x", True),
+        ("DATABASE_READONLY_URL", "x", True),
+        ("READ_ONLY_DATABASE_URL", "x", True),
+        ("DATABASE_URL_READ_ONLY", "x", True),
         ("DATABASE_URL", "postgres://u@localhost:5433/app", False),  # the local dev database stays
         ("TEST_DATABASE_URL", "postgres://u@127.0.0.1:5433/test_app", False),
         ("DATABASE_URL", "postgres://u@db:5432/app", False),  # a Compose service name
         ("PGPORT", "5433", False),
         ("PROD_REGION", "x", False),
+        ("PROD_API_URL", "x", False),  # an address, but no database's
+        ("DB_URL", "x", False),
+        ("LIVE_URL", "x", False),
+        ("PROD_DB_POOL_SIZE", "x", False),
     ],
 )
 def test_a_production_address_is_known_by_its_name(name, value, flag):

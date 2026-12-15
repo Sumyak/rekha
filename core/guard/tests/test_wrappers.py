@@ -1234,6 +1234,21 @@ def test_launcher_leaves_a_production_address_out_and_says_so(tmp_path: Path, ca
     assert "s3cr" not in shown and "db.example.org" not in shown
 
 
+def test_launcher_leaves_an_address_out_whatever_the_order_of_its_name(tmp_path: Path, capsys: Any):
+    """09-T1-review: `DATABASE_URL_PROD` is as common as `PROD_DATABASE_URL`. A suffix is left out too."""
+    root = https_repo(tmp_path)
+    suffixed = {"DATABASE_URL_PROD": PROD_URL, "DB_URL_PRODUCTION": PROD_URL, "DATABASE_URL_READ_ONLY": PROD_URL}
+    fake = session_fake()
+    assert agent_session.main([], root=root, run=fake, env={**OWNER_ENV, **suffixed}) == 0
+    for cmd, kw in fake.calls:
+        if cmd[0] != "git":
+            assert not set(suffixed) & set(kw["env"]) and PROD_URL not in kw["env"].values(), cmd
+    printed = capsys.readouterr()
+    left = "DATABASE_URL_PROD, DATABASE_URL_READ_ONLY, DB_URL_PRODUCTION"
+    assert f"left out of the agent's session: {left} (production addresses)\n" in printed.out
+    assert "db.example.org" not in printed.out + printed.err + json.dumps(wrapper_log(root))
+
+
 def test_launcher_keeps_the_local_database_address(tmp_path: Path, capsys: Any):
     root = https_repo(tmp_path)
     local = {
