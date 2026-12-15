@@ -28,7 +28,10 @@ WRAPPERS = ROOT / "core/guard/wrappers"
 WEB_TEXT = "isn't the owner's yes"  # the one line every risky skill carries
 # skill -> (variants it renders in, what its yes must name on `- What changed:`)
 RISKY = {
-    "task": (sorted(VARIANTS), ["`merge.py`", "real path", "`make add-dep ECO=<eco> NAME=<package>`"]),
+    "task": (
+        sorted(VARIANTS),
+        ["real path", "the command on the ask-first list", "`make add-dep ECO=<eco> NAME=<package>`"],
+    ),
     "add-check": (sorted(VARIANTS), ["`accept_edit.py`", "real path"]),
     "add-module": (sorted(VARIANTS), ["real path"]),
     "add-adapter": (sorted(VARIANTS), ["`make add-dep ECO=<eco> NAME=<package>`", "`DECISION=<id>`"]),
@@ -59,11 +62,26 @@ def test_the_yes_names_what_it_covers(skill, variant):
         assert word in t, (skill, word)
 
 
-@pytest.mark.parametrize("variant", sorted(VARIANTS))
-def test_task_names_the_wrapper_the_yes_covers_when_an_agent_merges(variant):
-    t = text("task", variant)
-    assert "`merge.py`" in t  # named in the approval line in every repo, so a yes names the wrapper
-    assert "`DECISION=<id>`" in t
+def approval(t):
+    return t[t.index("## Asking the owner for a yes") :].split("\n## ")[0]
+
+
+@pytest.mark.parametrize("c2", ["person", "agent", "agent-low-risk"])
+def test_task_names_merge_py_only_where_an_agent_may_merge(c2):
+    # Where a person merges (C2 = person), settings deny merge.py and the task skill says "you never
+    # merge": the approval section mustn't offer it as something a yes can cover.
+    data = profile_data("full-high")
+    data["answers"]["C2"] = c2
+    t = skill_text("task", context(data, **FULL))
+    assert ("`merge.py`" in approval(t)) == (c2 != "person"), c2
+    assert "`DECISION=<id>`" in approval(t)
+
+
+def test_what_changed_may_run_on_indented_lines():
+    # guard/decisions.py what_changed(): the `- What changed:` line and the indented lines under it; a
+    # list of files written as top-level bullets under it isn't read.
+    for skill in ("task", "add-check"):
+        assert "indented under it" in approval(text(skill, "full-high")), skill
 
 
 def test_edits_to_the_guards_own_files_still_wait_for_a_click():

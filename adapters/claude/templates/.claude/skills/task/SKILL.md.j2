@@ -135,7 +135,7 @@ A task without acceptance criteria is not started. Draft them from the task and 
 - A correction made twice becomes a check, proposed to the owner as a decision (use `add-check`). It does not become another line of prose.
 - End the session with a handoff note in `docs/handoffs/`: what is done, what is open, and what you learned that is not yet in a rule.
 
-{{ common.ask("the wrapper (`merge.py`), the file by its real path from the repo's top, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}
+{{ common.ask(("the wrapper (`merge.py`), " if answers.C2 != "person" else "") ~ "the file by its real path from the repo's top, the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}
 
 ## When you stop and hand back
 
