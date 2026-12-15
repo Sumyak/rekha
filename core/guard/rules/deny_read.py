@@ -14,6 +14,7 @@ from guard.config import Config
 from guard.gitargs import parse_git
 from guard.message import broken
 from guard.model import Decision, ToolCall
+from guard.roles import production_address
 from guard.shell import Command, Unparseable, inline_code, program, split_commands
 
 RULE = "R-SECRETS"
@@ -52,7 +53,11 @@ SKIPPED = frozenset({".git", "node_modules", ".venv", "__pycache__"})
 
 
 def secret_name(name: str) -> bool:
-    return bool(SECRET_NAME.search(name)) and not name.upper().endswith(PATH_SUFFIX)
+    """A variable whose name says it holds a secret, or a production database address (R057: the names the
+    launcher leaves out of an agent's session; in a session started without it, no command names one)."""
+    if name.upper().endswith(PATH_SUFFIX):
+        return False
+    return bool(SECRET_NAME.search(name)) or production_address(name, "")
 
 
 def _blocked(raw: str, what: str, fix: str) -> Decision:

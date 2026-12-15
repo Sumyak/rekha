@@ -29,7 +29,7 @@ class DepPolicy:
 class Derived:
     ask_first: list[str]
     dep: DepPolicy
-    prod_access: str  # read-only | none
+    prod_access: str  # none at every level until plan 09 Task 2 (R057)
     qa_agent: str  # off | opt-in | on
     reviewers: list[str]
     unattended: str
