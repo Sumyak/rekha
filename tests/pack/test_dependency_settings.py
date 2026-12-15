@@ -21,10 +21,11 @@ def pnpm_setting(repo, name: str) -> str:
 @pytest.mark.parametrize("profile,days", [("min-low", 1), ("full-high", 7)])
 def test_cooldown_days_in_uv_pnpm_and_renovate(rendered, profile, days):
     repo = rendered(profile)
-    assert uv_settings(repo)["exclude-newer"] == f"{days} days"
+    spoken = f"{days} day{'s' if days != 1 else ''}"  # "1 day", never "1 days"
+    assert uv_settings(repo)["exclude-newer"] == spoken
     assert pnpm_setting(repo, "minimumReleaseAge") == str(days * 24 * 60)  # minutes
     renovate = json.loads((repo / "renovate.json").read_text())
-    assert renovate["minimumReleaseAge"] == f"{days} days"
+    assert renovate["minimumReleaseAge"] == spoken
     assert renovate["internalChecksFilter"] == "strict"  # a release still in its cooldown isn't proposed
 
 
@@ -40,10 +41,16 @@ def test_no_source_builds_only_at_high(rendered):
     assert "no-build" not in uv_settings(rendered("min-low"))
 
 
-def test_pnpm_runs_install_scripts_only_for_the_allow_list(repo):
+def test_pnpm_runs_install_scripts_only_for_the_allow_list(repo, pack):
+    """pnpm's allow list is `allowBuilds` (a map of package: true). `onlyBuiltDependencies` was replaced
+    by it in pnpm 11 and has been silently ignored since (pnpm's changelog says so, and pnpm 12 fails an
+    install on a build that only the old setting names), so writing the old name would allow nothing."""
+    assert int(pack.versions["pnpm"].split(".")[0]) >= 11
     text = (repo / "pnpm-workspace.yaml").read_text()
     assert re.search(r"^packages:\n  - frontend$", text, re.M)
-    assert re.search(r"^onlyBuiltDependencies:", text, re.M)  # an empty list is a real answer: nothing builds
+    assert re.search(r"^allowBuilds: \{\}$", text, re.M)  # an empty map is a real answer: nothing builds
+    assert "onlyBuiltDependencies" not in text
+    assert "dangerouslyAllowAllBuilds" not in text
 
 
 def test_pre_commit_is_a_dev_dependency_at_the_packs_pin(repo, pack):

@@ -323,7 +323,10 @@ def _problems_from(error: ValidationError) -> Iterator[Problem]:
         for name in expected:
             if isinstance(instance, dict) and name not in instance:
                 where = _join(path, name)
-                fix = f"Answer {name} in the interview." if path == "answers" else f"Add `{name}`."
+                if path == "answers":
+                    fix = _MISSING_ANSWER_FIX.get(name, f"Answer {name} in the interview.")
+                else:
+                    fix = f"Add `{name}`."
                 yield Problem(where, "This is missing.", fix)
         return
     if kind == "additionalProperties":
@@ -391,7 +394,8 @@ def name_problem(value: Any, path: str, kind: str) -> Problem | None:
 
 def pack_name_problems(data: dict[str, Any], pack: Pack) -> list[Problem]:
     """Module and first-feature names the pack's own stack already uses (its `reserved_*` lists):
-    for Django, a module named like an installed app (`messages`) would share its label."""
+    for Django, a module named like an installed app (`messages`) would share its label. In a pack
+    with screens, the first feature can't share a role's name either: both become routes."""
     modules = data.get("modules") if isinstance(data.get("modules"), dict) else {}
     assert isinstance(modules, dict)
     out: list[Problem] = []
@@ -416,6 +420,17 @@ def pack_name_problems(data: dict[str, Any], pack: Pack) -> list[Problem]:
                 f"Use another name, like `{feature}_feature` or the feature's verb (`place_order`).",
             )
         )
+    answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
+    assert isinstance(answers, dict)
+    if pack.flags.get("has_ui") and isinstance(feature, str) and feature in _strs(answers.get("A2")):
+        out.append(
+            Problem(
+                "modules.first_feature",
+                f"`{feature}` is also the name of a role, and the feature's screen would take the place of "
+                "that role's home page.",
+                "Use another name, like the feature's verb (`place_order`).",
+            )
+        )
     return out
 
 
@@ -426,6 +441,19 @@ def _strs(value: Any) -> list[str]:
 NAME_MAX = 60
 # Every character `str.splitlines()` breaks on: tools read the rendered files line by line.
 _NAME_LINE_BREAK = re.compile("[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
+# Codes that change the direction of the text after them (embeddings, overrides, isolates). In a
+# name they would reorder the letters of the header and of every line the name is written on.
+_NAME_DIRECTION = re.compile("[\u202a-\u202e\u2066-\u2069]")
+# A profile written before the name question (R027) has no A0, and its draft is gone by then.
+_MISSING_ANSWER_FIX = {
+    "A0": "Add the product's name to the profile's answers, like "
+    f'"A0": "Corner Shop Orders" (one line, at most {NAME_MAX} characters).'
+}
+
+
+def _visible(ch: str) -> bool:
+    """Not a space, a control or a format code (a zero-width space, a soft hyphen)."""
+    return unicodedata.category(ch)[0] not in "CZ"
 
 
 def _product_name_problems(name: Any) -> list[Problem]:
@@ -436,11 +464,11 @@ def _product_name_problems(name: Any) -> list[Problem]:
     where = "answers.A0"
     if name == "":
         return []  # the schema's minLength says so
-    if not name.strip():
+    if not any(_visible(ch) for ch in name):  # only spaces or invisible codes
         return [Problem(where, "The name is empty.", "Give the product's name, like `Corner Shop Orders`.")]
     if _NAME_LINE_BREAK.search(name):
         return [Problem(where, "The name has a line break; it must be on one line.", "Write the name on one line.")]
-    if any(unicodedata.category(ch) == "Cc" for ch in name):
+    if any(unicodedata.category(ch) == "Cc" for ch in name) or _NAME_DIRECTION.search(name):
         return [Problem(where, "The name has a control character (a tab or another invisible code).", "Remove it.")]
     if len(name) > NAME_MAX:
         return [
@@ -566,6 +594,18 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
         if capability == "scoped-data":
             for j, ref in enumerate(_strs(params.get("models"))):
                 check_model(ref, f"nevers[{i}].params.models[{j}]")
+            # A scoped-data rule is kept by the organisation guard, which is written only for E3.
+            if answers.get("E3") is not True:
+                out.append(
+                    Problem(
+                        f"nevers[{i}].capability",
+                        "A `scoped-data` rule keeps one organisation's rows from another, but this product "
+                        "has no organisations (E3 is no), so there is nothing to scope the rows by.",
+                        "Answer yes to E3 if organisations share the app; or give this never another "
+                        "capability: `rule-test` for who may see what (a table test in its module), or "
+                        "`prose-only` with the reason.",
+                    )
+                )
 
     # v0 builds only the recommended answer of most detailed questions (SQ6).
     for qid, default in v0_defaults().items():

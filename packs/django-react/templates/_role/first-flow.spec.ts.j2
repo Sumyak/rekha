@@ -1,3 +1,6 @@
+{#- The axe tags follow the accessibility level, as in _ui_rules/a11y.spec.ts.j2. -#}
+{% set level = checks_by_capability["a11y"][0].params.level | default("aa", true) %}
+{% set tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] if level == "aa" else ["wcag2a", "wcag21a"] %}
 // The first flow, as the "{{ role }}" role: placeholder until the product's own first flow is
 // written. It signs in with the keyboard alone, lands on the role's home screen, and checks the
 // menu, the page's accessibility (axe) and how it looks at both widths.
@@ -29,7 +32,15 @@ test("{{ role }} signs in with the keyboard and lands on their home screen", asy
           - /url: /{{ role }}/home
   `);
 
-  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+{# Laid out as Prettier leaves it (printWidth 100): one line when it fits, else one call a line. #}
+{% set axe_line = "  const result = await new AxeBuilder({ page }).withTags(" ~ (tags | tojson) ~ ").analyze();" %}
+{% if axe_line | length <= 100 %}
+{{ axe_line }}
+{% else %}
+  const result = await new AxeBuilder({ page })
+    .withTags({{ tags | tojson }})
+    .analyze();
+{% endif %}
   expect(result.violations).toEqual([]);
   await screenshot(page, "{{ role }}-home");
 });

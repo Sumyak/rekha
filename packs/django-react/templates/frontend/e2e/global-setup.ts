@@ -6,8 +6,7 @@ import { worktree } from "../worktree.ts";
 
 export default function globalSetup(): void {
   const root = fileURLToPath(new URL("../..", import.meta.url));
-  const { env } = worktree();
-  const options = { cwd: root, env: { ...process.env, ...env }, stdio: "inherit" } as const;
+  const options = { cwd: root, env: worktree().childEnv, stdio: "inherit" } as const;
   execFileSync("uv", ["run", "python", "backend/manage.py", "migrate", "--noinput"], options);
   execFileSync("uv", ["run", "python", "backend/seed.py"], options);
 }

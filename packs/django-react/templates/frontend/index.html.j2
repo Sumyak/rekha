@@ -1,10 +1,12 @@
-{#- The product's name (A0) goes into the title through one_line and HTML escaping. -#}
+{#- The product's name (A0) goes into the title through one_line and HTML escaping. Prettier is told
+    to leave the title alone: it would wrap a long escaped name over three lines. -#}
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
+    <!-- prettier-ignore -->
     <title>{{ product_name | one_line | e }}</title>
   </head>
   <body>

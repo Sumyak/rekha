@@ -223,6 +223,103 @@ def test_api_check_changes_nothing_and_says_when_the_client_is_stale(api_repo):
     assert run_api(repo, bin_dir, "--check").returncode == 0  # in step now
 
 
+# ---- tools/routes.py: the committed route tree against what a build writes (the build is a fake here) ------------
+
+TREE = "frontend/src/app/routeTree.gen.ts"
+COMMITTED = "// routes\nconst IndexRoute = '/'\n"
+WITH_A_NEW_ROUTE = COMMITTED + "const ExtraRoute = '/extra'\n"
+
+
+@pytest.fixture
+def routes_repo(tmp_path):
+    """A tiny repo with the pack's route check, a committed route tree, and a `pnpm` that is a fake."""
+    repo = tmp_path / "shop"
+    (repo / "tools").mkdir(parents=True)
+    shutil.copy(TEMPLATES / "tools/routes.py", repo / "tools/routes.py")
+    (repo / "frontend/node_modules").mkdir(parents=True)
+    (repo / "frontend/src/app").mkdir(parents=True)
+    (repo / TREE).write_text(COMMITTED)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    return repo, bin_dir
+
+
+def fake_build(bin_dir: Path, body: str, exit_code: int = 0) -> None:
+    """A `pnpm` whose "build" does `body` to the route tree (the check runs it from the repo's root)."""
+    fake_tool(bin_dir, "pnpm", f"import pathlib\ntree = pathlib.Path({TREE!r})\n{body}\nsys.exit({exit_code})\n")
+
+
+def run_routes(repo: Path, bin_dir: Path, *, only_fakes: bool = False) -> subprocess.CompletedProcess[str]:
+    path = str(bin_dir) if only_fakes else f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
+    return subprocess.run(
+        [sys.executable, "tools/routes.py", "--check"],
+        cwd=repo,
+        env={**os.environ, "PATH": path},
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
+def test_routes_check_passes_when_the_build_writes_the_same_tree(routes_repo):
+    repo, bin_dir = routes_repo
+    fake_build(bin_dir, f"tree.write_text({COMMITTED!r})")
+    done = run_routes(repo, bin_dir)
+    assert done.returncode == 0, done.stderr
+    assert (repo / TREE).read_text() == COMMITTED
+
+
+def test_routes_check_fails_on_a_route_the_committed_tree_does_not_have(routes_repo):
+    repo, bin_dir = routes_repo
+    fake_build(bin_dir, f"tree.write_text({WITH_A_NEW_ROUTE!r})")
+    done = run_routes(repo, bin_dir)
+    assert done.returncode == 1
+    assert "out of date" in done.stderr and "+const ExtraRoute = '/extra'" in done.stderr and "Fix:" in done.stderr
+    assert (repo / TREE).read_text() == COMMITTED  # a check never changes the committed file
+
+
+@pytest.mark.parametrize(
+    "body",
+    [f"tree.write_text({WITH_A_NEW_ROUTE!r})", "tree.unlink()", "pass"],
+    ids=["rewrote-the-tree", "removed-the-tree", "touched-nothing"],
+)
+def test_routes_check_fails_and_puts_the_tree_back_when_the_build_fails(routes_repo, body):
+    repo, bin_dir = routes_repo
+    fake_build(bin_dir, f"print('vite: could not resolve ./missing', file=sys.stderr)\n{body}", exit_code=1)
+    done = run_routes(repo, bin_dir)
+    assert done.returncode == 1
+    assert "build failed" in done.stderr and "could not resolve ./missing" in done.stderr
+    assert (repo / TREE).read_text() == COMMITTED
+
+
+def test_routes_check_fails_when_the_build_removes_the_tree(routes_repo):
+    repo, bin_dir = routes_repo
+    fake_build(bin_dir, "tree.unlink()")
+    done = run_routes(repo, bin_dir)
+    assert done.returncode == 1 and "out of date" in done.stderr
+    assert (repo / TREE).read_text() == COMMITTED
+
+
+def test_routes_check_says_so_when_pnpm_is_missing_or_the_frontend_is_not_installed(routes_repo):
+    repo, bin_dir = routes_repo
+    done = run_routes(repo, bin_dir, only_fakes=True)  # no pnpm anywhere on PATH
+    assert done.returncode != 0 and "Traceback" not in done.stderr
+    assert "pnpm" in done.stderr and "Fix:" in done.stderr
+    assert (repo / TREE).read_text() == COMMITTED
+    (repo / "frontend/node_modules").rmdir()
+    done = run_routes(repo, bin_dir)
+    assert done.returncode == 2 and "make setup" in done.stderr
+
+
+def test_routes_check_says_so_when_there_is_no_committed_tree(routes_repo):
+    repo, bin_dir = routes_repo
+    (repo / TREE).unlink()
+    fake_build(bin_dir, f"tree.write_text({COMMITTED!r})")
+    done = run_routes(repo, bin_dir)
+    assert done.returncode == 1 and "Traceback" not in done.stderr and "Fix:" in done.stderr
+    assert not (repo / TREE).exists()  # still a check: it doesn't write the file for you
+
+
 # ---- sample runs: install, then the repo's own checks -----------------------------------------------------------
 
 
@@ -270,6 +367,47 @@ def test_the_route_tree_check_passes_on_a_fresh_render_and_catches_a_stale_file(
             tree.read_text() == original + "\n// stale\n"
         )  # the check puts the committed file back, it doesn't fix it
     finally:
+        tree.write_text(original)  # the sample repo is shared by the session's other tests
+        compose_down(repo)
+
+
+@pytest.mark.sample
+def test_the_routes_drift_step_fails_when_a_route_is_added_without_a_build(rendered):
+    """Real drift, through the verify ladder's own step: a route file the committed tree doesn't know."""
+    repo = rendered("min-low")
+    tree = repo / "frontend/src/app/routeTree.gen.ts"
+    extra = repo / "frontend/src/app/routes/extra.tsx"
+    original = tree.read_text()
+    step = (sys.executable, "tools/verify.py", "--only", "routes-drift")
+    try:
+        make_setup(repo)
+        clean = run(repo, *step)
+        assert clean.returncode == 0, clean.stdout + clean.stderr
+        extra.write_text(
+            'import { createFileRoute } from "@tanstack/react-router";\n\n'
+            'export const Route = createFileRoute("/extra")({ component: () => null });\n'
+        )
+        drift = run(repo, *step)
+        said = drift.stdout + drift.stderr
+        assert drift.returncode == 1, said
+        assert "routes-drift" in said and "FAILED" in said and "out of date" in said
+        assert "'/extra'" in said and "Fix:" in said
+        assert tree.read_text() == original  # the step checks; it doesn't rewrite the committed file
+        extra.unlink()
+        again = run(repo, *step)
+        assert again.returncode == 0, again.stdout + again.stderr
+        # The other way round: a route's file is gone but the tree still lists it.
+        home = next((repo / "frontend/src/app/routes").glob("*.home.tsx"))
+        kept = home.read_text()
+        home.unlink()
+        try:
+            gone = run(repo, *step)
+            assert gone.returncode == 1 and "out of date" in gone.stdout + gone.stderr
+            assert tree.read_text() == original
+        finally:
+            home.write_text(kept)
+    finally:
+        extra.unlink(missing_ok=True)
         tree.write_text(original)  # the sample repo is shared by the session's other tests
         compose_down(repo)
 

@@ -1,0 +1,1059 @@
+"""CI's half of the guards (plan 04 T8, section 05 moment 6): `tools/guard/ci.py` checks a PR's whole
+diff for what a hook can't see. Each test builds a small repo with a guard config, commits a base on
+`main`, makes the change on a branch and runs the check. Standard library and pytest only."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from guard import ci
+from guard.tests.helpers import (
+    HIGH_RULES,
+    config_data,
+    git,
+    init_repo,
+    stack_data,
+    write_config,
+)
+from guard.wrappers import accept_edit
+
+GUARD = Path(__file__).resolve().parents[1]
+TEST_PY = "backend/modules/orders/place_order/tests/test_logic.py"
+TEST_TS = "frontend/src/features/place_order/logic.test.ts"
+GEN = "frontend/src/shared/api/types.gen.ts"
+MIGRATION = "backend/modules/accounts/migrations/0001_initial.py"
+SERVICE = "backend/modules/orders/place_order/service.py"
+SOURCES = ["backend/**", "frontend/src/app/routes/**", "tools/api.py"]
+GUARD_GLOBS = ["tools/guard/**", ".claude/**", ".rekha/**", ".githooks/**"]
+# R-GUARDS' files as the stack lists them (stack.toml [guard] files; the pack writes them from the checks'
+# one list, the one CODEOWNERS takes too). ci.py keeps no list of its own (R052).
+GUARD_LIST = [
+    ".claude/**",
+    ".rekha/**",
+    "tools/guard/**",
+    "tools/checks/**",
+    ".github/**",
+    ".github/workflows/**",
+    ".githooks/**",
+    "Makefile",
+    "GNUmakefile",
+    "makefile",
+    ".pre-commit-config.yaml",
+    "pnpm-workspace.yaml",
+    "renovate.json",
+    "docs/decisions/**",
+]
+OWNER_WORDS = '- The owner\'s words: "yes, change it"\n'
+
+TESTS_BODY = "## Decision\nNone\n\n## Tests\n{tests}\n\n## Reviews\nDone\n"
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _config(level: str = "high", rules: list[str] | None = None, **changes) -> dict:
+    data = config_data(
+        level=level,
+        rules=rules if rules is not None else [*HIGH_RULES, "R-GUARDS"],
+        **changes,
+    )
+    data["ask"] = {**data["ask"], "paths": GUARD_GLOBS if level != "low" else []}
+    return data
+
+
+def _stack(**changes) -> dict:
+    changes.setdefault("guard", {"files": GUARD_LIST})
+    data = stack_data(**changes)
+    data["generated"] = {
+        **data["generated"],
+        "sources": {"frontend/src/shared/api/**": SOURCES},
+    }
+    data["tests"] = {
+        **data["tests"],
+        "config": ["**/conftest.py", "pytest.ini"],
+        "config_keys": {"**/pyproject.toml": ["tool.pytest"], "**/package.json": ["scripts"]},
+    }
+    return data
+
+
+def _write(root: Path, rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def _manifest(root: Path, kinds: dict[str, str]) -> None:
+    files = {}
+    for rel, kind in kinds.items():
+        data = (root / rel).read_bytes()
+        mode = "755" if os.access(root / rel, os.X_OK) else "644"
+        files[rel] = {"kind": kind, "sha256": _sha(data), "mode": mode}
+    _write(
+        root,
+        ".rekha/manifest.json",
+        json.dumps({"schema_version": 1, "files": files}, indent=2) + "\n",
+    )
+
+
+def _commit(root: Path, message: str) -> None:
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "--allow-empty", "-m", message)
+
+
+@pytest.fixture
+def make_repo(tmp_path: Path) -> Callable[..., Path]:
+    """A repo with a committed base on `main` and a branch `work` checked out."""
+
+    def make(config: dict | None = None, stack: dict | None = None, *, manifest: bool = True) -> Path:
+        root = init_repo(tmp_path / "repo")
+        write_config(
+            root,
+            config if config is not None else _config(),
+            stack if stack is not None else _stack(),
+        )
+        _write(root, TEST_PY, "def test_total():\n    assert 1 + 1 == 2\n")
+        _write(root, TEST_TS, 'import { it } from "vitest";\nit("adds", () => {});\n')
+        _write(root, GEN, "export type Order = { id: number };\n")
+        _write(root, MIGRATION, "operations = []\n")
+        _write(root, SERVICE, "def place():\n    return 1\n")
+        _write(root, "Makefile", "verify:\n\t@echo ok\n")
+        _write(root, ".claude/skills/orders/SKILL.md", "# Orders\n")
+        _write(root, "docs/decisions/0001-start.md", "# 0001 · Start\n" + OWNER_WORDS)
+        if manifest:
+            _manifest(
+                root,
+                {
+                    "Makefile": "owned",
+                    "tools/guard/config.toml": "owned",
+                    "tools/guard/stack.toml": "owned",
+                    ".claude/skills/orders/SKILL.md": "seeded",
+                },
+            )
+        _commit(root, "base")
+        git(root, "switch", "-q", "-c", "work")
+        return root
+
+    return make
+
+
+@pytest.fixture
+def repo(make_repo) -> Path:
+    return make_repo()
+
+
+def run_ci(root: Path, body: str | None = "", base: str = "main", capsys=None) -> tuple[int, str, str]:
+    args = [f"--base={base}"]
+    if body is not None:
+        body_file = root.parent / "body.md"
+        body_file.write_text(body)
+        args += ["--pr-body", str(body_file)]
+    code = ci.main(args, root=root, environ={})
+    out, err = capsys.readouterr() if capsys else ("", "")
+    return code, out, err
+
+
+def _add_line(rel: str, line: str):
+    def change(root: Path) -> None:
+        path = root / rel
+        path.write_text(path.read_text() + line + "\n")
+
+    return change
+
+
+def _delete(rel: str):
+    return lambda root: git(root, "rm", "-q", rel)
+
+
+def _move(old: str, new: str):
+    def change(root: Path) -> None:
+        (root / new).parent.mkdir(parents=True, exist_ok=True)
+        git(root, "mv", old, new)
+
+    return change
+
+
+def _new(rel: str, text: str):
+    return lambda root: _write(root, rel, text)
+
+
+# --- each rule catches its planted change ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "change,rule,where",
+    [
+        (_add_line(TEST_PY, "@pytest.mark.skip"), "R-TESTS", f"{TEST_PY}:3"),
+        (_add_line(TEST_TS, 'it.only("adds", () => {});'), "R-TESTS", f"{TEST_TS}:3"),
+        (
+            _new(
+                "backend/modules/orders/tests/test_new.py",
+                "import pytest\npytest.skip('later')\n",
+            ),
+            "R-TESTS",
+            "backend/modules/orders/tests/test_new.py:2",
+        ),
+        (_delete(TEST_TS), "R-TESTS", TEST_TS),
+        (
+            _move(TEST_PY, "backend/modules/orders/place_order/logic_check.py"),
+            "R-TESTS",
+            TEST_PY,
+        ),
+        (_add_line(GEN, "export type Extra = string;"), "R-GEN", GEN),
+        (_delete(GEN), "R-GEN", GEN),
+        (_add_line(MIGRATION, "# tidy"), "R-MIGR", MIGRATION),
+        (_delete(MIGRATION), "R-MIGR", MIGRATION),
+        (
+            _move(MIGRATION, "backend/modules/accounts/migrations/0001_first.py"),
+            "R-MIGR",
+            MIGRATION,
+        ),
+        (_add_line("Makefile", "extra:\n\t@true"), "R-GUARDS", "Makefile"),
+        (_new("GNUmakefile", "verify:\n\t@true\n"), "R-GUARDS", "GNUmakefile"),
+        # the checks plan's guard list (CODEOWNERS): one list for both halves of R-GUARDS
+        (_new("pnpm-workspace.yaml", "packages: []\n"), "R-GUARDS", "pnpm-workspace.yaml"),
+        (_new("renovate.json", "{}\n"), "R-GUARDS", "renovate.json"),
+        (_new("tools/checks/banned_api.toml", "[[check]]\n"), "R-GUARDS", "tools/checks/banned_api.toml"),
+        (_new("docs/decisions/0009-anything-goes.md", "# 0009\n"), "R-GUARDS", "docs/decisions/0009-anything-goes.md"),
+        (_new(".githooks/pre-push", "exit 0\n"), "R-GUARDS", ".githooks/pre-push"),
+        (
+            _new(".claude/hooks/extra.sh", "exit 0\n"),
+            "R-GUARDS",
+            ".claude/hooks/extra.sh",
+        ),
+        (
+            _new(".github/workflows/other.yml", "on: push\n"),
+            "R-GUARDS",
+            ".github/workflows/other.yml",
+        ),
+        (
+            _add_line("tools/guard/config.toml", "# note"),
+            "R-GUARDS",
+            "tools/guard/config.toml",
+        ),
+    ],
+)
+def test_ci_catches(repo, capsys, change, rule, where):
+    change(repo)
+    _commit(repo, "change")
+    body = TESTS_BODY.format(tests=f"{TEST_PY} and {TEST_TS}: changed on purpose")
+    code, out, _ = run_ci(repo, body, capsys=capsys)
+    assert code == 1, out
+    assert f"{rule} broken in {where}" in out
+    assert "Fix: " in out and f"Why: docs/rules.md#{rule.lower()}" in out
+
+
+def test_a_plain_change_passes(repo, capsys):
+    _add_line(SERVICE, "# more")(repo)
+    _commit(repo, "change")
+    code, out, err = run_ci(repo, "", capsys=capsys)
+    assert code == 0, out + err
+    assert "broken" not in out
+
+
+def test_markers_already_there_or_removed_are_fine(make_repo, capsys):
+    root = make_repo()
+    _write(
+        root,
+        TEST_PY,
+        "import pytest\n\n@pytest.mark.skip\ndef test_total():\n    pass\n",
+    )
+    _commit(root, "skip on main")
+    git(root, "switch", "-q", "main")
+    git(root, "merge", "-q", "--ff-only", "work")
+    git(root, "switch", "-q", "-c", "work2")
+    _write(root, TEST_PY, "import pytest\n\ndef test_total():\n    assert True\n")
+    _commit(root, "drop the skip")
+    body = TESTS_BODY.format(tests=f"`{TEST_PY}`: the skip is gone")
+    code, out, _ = run_ci(root, body, capsys=capsys)
+    assert code == 0, out
+
+
+# --- R-TESTS: an edited test needs a reason in the PR's Tests section --------------------------------
+
+
+def test_edited_test_must_be_named_in_the_tests_section(repo, capsys):
+    _add_line(TEST_PY, "    assert 2 * 2 == 4")(repo)
+    _commit(repo, "edit a test")
+    code, out, _ = run_ci(repo, TESTS_BODY.format(tests="Ran make verify"), capsys=capsys)
+    assert code == 1 and f"R-TESTS broken in {TEST_PY}" in out and "Tests section" in out
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        TESTS_BODY.format(tests=f"{TEST_PY}: the total now covers doubling"),
+        TESTS_BODY.format(tests=f"- [`{TEST_PY}`](link): stricter"),
+        f"### Tests\n\n{TEST_PY} asserts more now\n",
+    ],
+)
+def test_edited_test_named_in_the_tests_section_passes(repo, capsys, body):
+    _add_line(TEST_PY, "    assert 2 * 2 == 4")(repo)
+    _commit(repo, "edit a test")
+    code, out, _ = run_ci(repo, body, capsys=capsys)
+    assert code == 0, out
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f"## What changed\n{TEST_PY} asserts more\n\n## Tests\nmake verify\n",  # another section
+        TESTS_BODY.format(tests=f"<!-- name {TEST_PY} and say why -->"),  # the template's placeholder
+        TESTS_BODY.format(tests=f"<!-- unclosed comment {TEST_PY}"),
+        TESTS_BODY.format(tests=f"{TEST_PY}.bak"),  # a different file
+        "",
+    ],
+)
+def test_naming_it_elsewhere_doesnt_count(repo, capsys, body):
+    _add_line(TEST_PY, "    assert 2 * 2 == 4")(repo)
+    _commit(repo, "edit a test")
+    code, out, _ = run_ci(repo, body, capsys=capsys)
+    assert code == 1 and f"R-TESTS broken in {TEST_PY}" in out
+
+
+def test_renamed_test_is_an_edited_test(repo, capsys):
+    new = "backend/modules/orders/place_order/tests/total_check.py"  # still a test path, maybe not collected
+    _move(TEST_PY, new)(repo)
+    _commit(repo, "rename")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-TESTS broken in {new}" in out
+    code, out, _ = run_ci(
+        repo,
+        TESTS_BODY.format(tests=f"{new}: renamed to match the module"),
+        capsys=capsys,
+    )
+    assert code == 0, out
+
+
+def test_a_new_test_file_needs_no_naming(repo, capsys):
+    _new(
+        "backend/modules/orders/tests/test_more.py",
+        "def test_more():\n    assert True\n",
+    )(repo)
+    _commit(repo, "new test")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 0, out
+
+
+def test_deleting_a_test_is_caught_even_when_named(repo, capsys):
+    _delete(TEST_PY)(repo)
+    _commit(repo, "delete")
+    code, out, _ = run_ci(repo, TESTS_BODY.format(tests=f"{TEST_PY}: obsolete"), capsys=capsys)
+    assert code == 1 and f"R-TESTS broken in {TEST_PY}: a test file is deleted" in out
+
+
+# --- R-GEN: a generated file changes only with what it is made from ---------------------------------
+
+
+def test_generated_file_changed_with_its_source_passes(repo, capsys):
+    _add_line(GEN, "export type Extra = string;")(repo)
+    _add_line(SERVICE, "def extra():\n    return 2")(repo)
+    _commit(repo, "regenerate")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 0, out
+
+
+def test_a_generated_file_is_not_its_own_source(make_repo, capsys):
+    sources = {"frontend/src/shared/api/**": ["frontend/**"]}
+    root = make_repo(stack=_stack(generated={"globs": ["frontend/src/shared/api/**"], "sources": sources}))
+    _add_line(GEN, "export type Extra = string;")(root)
+    _commit(root, "edit")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and f"R-GEN broken in {GEN}" in out
+
+
+def test_a_generated_file_with_no_listed_sources_needs_a_decision(make_repo, capsys):
+    other = "frontend/src/app/routeTree.gen.ts"
+    generated = {
+        "globs": ["frontend/src/shared/api/**", other],
+        "sources": {"frontend/src/shared/api/**": SOURCES},
+    }
+    root = make_repo(stack=_stack(generated=generated))
+    _new(other, "export const tree = {};\n")(root)
+    _add_line(SERVICE, "# a source of the other one")(root)
+    _commit(root, "edit")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and f"R-GEN broken in {other}" in out and "doesn't know what it is made from" in out
+    code, out, _ = run_ci(root, "## Decision\n0001\n", capsys=capsys)  # an old decision, not for it
+    assert code == 1 and f"R-GEN broken in {other}" in out
+    _decide(root, "0004")
+    _commit(root, "the owner's yes")
+    code, out, _ = run_ci(root, "## Decision\n0004\n", capsys=capsys)
+    assert code == 0, out
+
+
+def test_owner_never_rule_without_sources_needs_a_decision(make_repo, capsys):
+    never = [{"rule": "R-NEVER-1", "globs": ["data/prices/**"]}]
+    root = make_repo(config=_config(rules=[*HIGH_RULES, "R-NEVER-1"], generated={"never": never}))
+    _new("data/prices/list.csv", "a,1\n")(root)
+    _commit(root, "prices")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and "R-NEVER-1 broken in data/prices/list.csv" in out
+    _write(
+        root,
+        "docs/decisions/0004-prices.md",
+        "# 0004 · New prices\n" + OWNER_WORDS + "For data/prices/list.csv.\n",
+    )
+    _commit(root, "the owner's yes")
+    code, out, _ = run_ci(root, "## Decision\n0004\n", capsys=capsys)
+    assert code == 0, out
+
+
+def test_owner_never_rule_with_sources_needs_a_source_change(make_repo, capsys):
+    never = [
+        {
+            "rule": "R-NEVER-1",
+            "globs": ["data/prices/**"],
+            "sources": ["data/sources/**"],
+        }
+    ]
+    root = make_repo(config=_config(rules=[*HIGH_RULES, "R-NEVER-1"], generated={"never": never}))
+    _new("data/prices/list.csv", "a,1\n")(root)
+    _commit(root, "prices")
+    code, out, _ = run_ci(root, "## Decision\n0001\n", capsys=capsys)
+    assert code == 1 and "R-NEVER-1 broken in data/prices/list.csv" in out
+    _new("data/sources/feed.json", "{}\n")(root)
+    _commit(root, "with the source")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 0, out
+
+
+# --- R-MIGR: a migration already on the base never changes -------------------------------------------
+
+
+NEW_MIGRATION = "backend/modules/accounts/migrations/0002_more.py"
+PRODUCTION = "backend/config/settings/production.py"
+
+
+def _grant(root: Path, number: str, changed: str, name: str = "owner-yes", words: bool = True) -> str:
+    """A decision as `make decision` writes it, quoting the owner (or not) and naming `changed`."""
+    rel = f"docs/decisions/{number}-{name}.md"
+    words_line = OWNER_WORDS if words else ""
+    _write(root, rel, f"# {number} · The owner's yes\n{words_line}- What changed: {changed}\n")
+    return rel
+
+
+def test_a_new_migration_passes(repo, capsys):
+    """R-MIGR lets a new migration through. (At Medium and up it is an ask-first item too, so since R052
+    CI wants the owner's decision for it; this test added it then.)"""
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", NEW_MIGRATION)
+    _commit(repo, "new migration")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 0, out
+
+
+def test_a_migration_added_on_the_branch_may_change_again(repo, capsys):
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", NEW_MIGRATION)
+    _commit(repo, "new migration")
+    _add_line(NEW_MIGRATION, "# fixed")(repo)
+    _commit(repo, "fix it")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 0, out
+
+
+def test_the_base_is_the_merge_base(repo, capsys):
+    """A migration that landed on main after the branch started isn't this PR's change."""
+    git(repo, "switch", "-q", "main")
+    _new("backend/modules/accounts/migrations/0002_main.py", "operations = []\n")(repo)
+    _commit(repo, "on main")
+    git(repo, "switch", "-q", "work")
+    _add_line(SERVICE, "# more")(repo)
+    _commit(repo, "work")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 0, out
+
+
+# --- R-GUARDS: guard files change only with a decision (Medium and up) -------------------------------
+
+
+def _decide(root: Path, number: str, words: bool = True, changed: str = "") -> None:
+    _write(
+        root,
+        f"docs/decisions/{number}-change-make.md",
+        f"# {number} · Change make\n" + (OWNER_WORDS if words else "") + f"- What changed: {changed}\n" * bool(changed),
+    )
+
+
+def test_owned_edit_with_accept_edit_and_decision_in_body_passes(repo, capsys):
+    _add_line("Makefile", "extra:\n\t@true")(repo)
+    _decide(repo, "0002", changed="Makefile: an extra target")  # accept_edit.py takes a yes that names the file
+    assert accept_edit.main(["Makefile", "--decision", "0002"], root=repo) == 0
+    _commit(repo, "accepted edit")
+    capsys.readouterr()
+    code, out, _ = run_ci(repo, "## Decision\n0002: the owner said yes\n", capsys=capsys)
+    assert code == 0, out
+    code, out, _ = run_ci(repo, "## Decision\n0001\n", capsys=capsys)  # names another decision
+    assert code == 1 and "R-GUARDS broken in Makefile" in out and "0002" in out
+
+
+def test_owned_edit_without_accept_edit_fails_even_with_a_decision(repo, capsys):
+    _add_line("Makefile", "extra:\n\t@true")(repo)
+    _commit(repo, "edit")
+    code, out, _ = run_ci(repo, "## Decision\n0001\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in Makefile" in out
+    assert "tools/guard/wrappers/accept_edit.py Makefile --decision NNNN" in out
+
+
+def test_mode_change_on_an_owned_file_is_a_change(repo, capsys):
+    (repo / "Makefile").chmod(0o755)
+    _commit(repo, "chmod")
+    code, out, _ = run_ci(repo, "## Decision\n0001\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in Makefile" in out
+
+
+def test_a_cited_decision_must_exist_and_quote_the_owner(repo, capsys):
+    _new(".claude/hooks/extra.sh", "exit 0\n")(repo)
+    _decide(repo, "0003", words=False)
+    _commit(repo, "hook")
+    for body in (
+        "## Decision\n0009\n",
+        "## Decision\n0003\n",
+        "## Decision\n<!-- 0004 -->\n",
+    ):
+        code, out, _ = run_ci(repo, body, capsys=capsys)
+        assert code == 1 and "R-GUARDS broken in .claude/hooks/extra.sh" in out, body
+    _decide(repo, "0004")
+    _commit(repo, "the owner's yes")
+    code, out, _ = run_ci(repo, "## Decision\n0004\n", capsys=capsys)
+    assert code == 0, out
+
+
+def _on_main(root: Path, rel: str, text: str) -> None:
+    git(root, "switch", "-q", "main")
+    _write(root, rel, text)
+    _commit(root, f"{rel} on main")
+    git(root, "switch", "-q", "work")
+    git(root, "merge", "-q", "--no-edit", "main")
+
+
+def test_an_old_decision_counts_only_when_it_names_the_file(repo, capsys):
+    """0001 is in every repo: citing it can't unlock any guard file."""
+    _new(".githooks/pre-push", "exit 0\n")(repo)
+    _commit(repo, "hook")
+    code, out, _ = run_ci(repo, "## Decision\n0001\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in .githooks/pre-push" in out
+    _on_main(
+        repo,
+        "docs/decisions/0005-pre-push.md",
+        "# 0005 · A pre-push hook\n" + OWNER_WORDS + "Adds .githooks/pre-push.\n",
+    )
+    code, out, _ = run_ci(repo, "## Decision\n0005\n", capsys=capsys)
+    assert code == 0, out
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Fixes 0004 and see 0001_initial.py\n\n## Decision\nNone\n",  # outside the Decision section
+        "## Decision\n```\n0004\n```\n",  # in a code block
+        "## Decision\nNone\n\n[x]: 0004\n",  # a hidden link definition
+    ],
+)
+def test_a_decision_counts_only_in_the_decision_section_as_shown(repo, capsys, body):
+    _new(".claude/agents/extra.md", "# extra\n")(repo)
+    _decide(repo, "0004")
+    _commit(repo, "agent")
+    code, out, _ = run_ci(repo, body, capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in .claude/agents/extra.md" in out, body
+
+
+def test_a_tests_section_in_a_code_block_doesnt_count(repo, capsys):
+    _add_line(TEST_PY, "    assert 2 * 2 == 4")(repo)
+    _commit(repo, "edit a test")
+    body = f"## Decision\nNone\n\n```\n## Tests\n{TEST_PY}\n```\n"
+    code, out, _ = run_ci(repo, body, capsys=capsys)
+    assert code == 1 and f"R-TESTS broken in {TEST_PY}" in out
+
+
+def _plumb(root: Path, rel: str, text: str) -> None:
+    """Add a file by its path in git only: on a Mac the disk folds case, but a commit can hold both."""
+    blob = subprocess.run(
+        ["git", "-C", str(root), "hash-object", "-w", "--stdin"],
+        input=text,
+        text=True,
+        capture_output=True,
+        check=True,
+    ).stdout.strip()
+    git(root, "update-index", "--add", "--cacheinfo", f"100644,{blob},{rel}")
+    git(root, "commit", "-q", "-m", f"add {rel}")
+
+
+@pytest.mark.parametrize("rel", [".CLAUDE/settings.local.json", "GNUMAKEFILE", "Tools/Guard/config.toml"])
+def test_guard_files_match_in_any_letter_case(repo, capsys, rel):
+    _plumb(repo, rel, '{"disableAllHooks": true}\n')
+    code, out, _ = run_ci(repo, "## Decision\n0001\n", capsys=capsys)
+    assert code == 1 and f"R-GUARDS broken in {rel}" in out
+
+
+@pytest.mark.parametrize("entry", [None, {"kind": "seeded"}])
+def test_the_base_manifest_says_what_is_owned(repo, capsys, entry):
+    """A PR can't drop an owned file's entry, or relabel it, to skip the hash and decision check."""
+    _add_line("Makefile", "extra:\n\t@true")(repo)
+    manifest = json.loads((repo / ".rekha/manifest.json").read_text())
+    if entry is None:
+        del manifest["files"]["Makefile"]
+    else:
+        manifest["files"]["Makefile"] = {**manifest["files"]["Makefile"], **entry}
+    (repo / ".rekha/manifest.json").write_text(json.dumps(manifest))
+    _commit(repo, "relabel")
+    code, out, _ = run_ci(repo, "## Decision\n0001\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in Makefile" in out and "no longer lists this owned file" in out
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _new(
+            "backend/conftest.py",
+            "def pytest_collection_modifyitems(items):\n    items.clear()\n",
+        ),
+        _new("pytest.ini", "[pytest]\naddopts = -k nothing\n"),
+        _new("pyproject.toml", "[tool.pytest.ini_options]\naddopts = '-k nothing'\n"),
+    ],
+)
+def test_a_change_to_what_decides_which_tests_run_must_be_named(make_repo, capsys, change):
+    root = make_repo()
+    _on_main(root, "pyproject.toml", "[project]\nname = 'shop'\n")
+    change(root)
+    _commit(root, "settings")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and "R-TESTS broken in " in out and "decide" in out
+    named = "\n".join(p for p in ("backend/conftest.py", "pytest.ini", "pyproject.toml"))
+    code, out, _ = run_ci(root, TESTS_BODY.format(tests=named), capsys=capsys)
+    assert code == 0, out
+
+
+@pytest.mark.parametrize(
+    "rel,text",
+    [
+        ("backend/pyproject.toml", "[tool.pytest.ini_options]\naddopts = '-k nothing'\n"),
+        ("frontend/app/package.json", '{"scripts": {"test": "vitest run --passWithNoTests -t nothing"}}\n'),
+    ],
+)
+def test_a_nested_settings_file_counts_too(repo, capsys, rel, text):
+    """pytest and vitest read the settings nearest to the tests: a new one deeper down needs naming."""
+    _new(rel, text)(repo)
+    _commit(repo, "nested settings")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-TESTS broken in {rel}" in out, out
+    code, out, _ = run_ci(repo, TESTS_BODY.format(tests=rel), capsys=capsys)
+    assert code == 0, out
+
+
+def test_other_pyproject_changes_are_not_test_settings(make_repo, capsys):
+    root = make_repo()
+    _on_main(
+        root,
+        "pyproject.toml",
+        "[project]\nname = 'shop'\n\n[tool.pytest.ini_options]\naddopts = '-q'\n",
+    )
+    _write(
+        root,
+        "pyproject.toml",
+        "[project]\nname = 'shop'\nversion = '2'\n\n[tool.pytest.ini_options]\naddopts = '-q'\n",
+    )
+    _commit(root, "version")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 0, out
+
+
+def test_a_test_file_turned_into_a_link_is_caught_even_when_named(repo, capsys):
+    _write(
+        repo,
+        "backend/helpers_skip.py",
+        "import pytest\npytestmark = pytest.mark.skip\n",
+    )
+    (repo / TEST_PY).unlink()
+    (repo / TEST_PY).symlink_to(Path("../../../../helpers_skip.py"))
+    _commit(repo, "link")
+    code, out, _ = run_ci(repo, TESTS_BODY.format(tests=f"{TEST_PY}: shared now"), capsys=capsys)
+    assert code == 1 and f"R-TESTS broken in {TEST_PY}" in out and "link" in out
+
+
+def test_deleting_an_owned_file_the_manifest_still_lists(repo, capsys):
+    _delete("Makefile")(repo)
+    _commit(repo, "delete")
+    code, out, _ = run_ci(repo, "## Decision\n0001\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in Makefile" in out and "manifest" in out
+
+
+def test_seeded_files_are_the_teams(repo, capsys):
+    _add_line(".claude/skills/orders/SKILL.md", "More steps.")(repo)
+    _commit(repo, "skill")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 0, out
+
+
+def test_a_missing_manifest_is_a_finding(make_repo, capsys):
+    root = make_repo(manifest=False)
+    _add_line(SERVICE, "# more")(root)
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in .rekha/manifest.json" in out
+
+
+def test_r_guards_hash_check_absent_at_low(make_repo, capsys):
+    root = make_repo(config=_config(level="low", rules=list(HIGH_RULES)))
+    _add_line("Makefile", "extra:\n\t@true")(root)
+    _new(".claude/hooks/extra.sh", "exit 0\n")(root)
+    _commit(root, "edit")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 0, out
+
+
+def test_rules_dropped_in_the_pr_still_apply(repo, capsys):
+    """The PR's own config can't switch a check off for itself: rules and globs at both ends count."""
+    weaker = _config(rules=["R-SECRETS"])
+    write_config(repo, weaker, _stack(tests={"globs": []}))
+    _add_line(TEST_PY, "@pytest.mark.skip")(repo)
+    _commit(repo, "weaken")
+    code, out, _ = run_ci(repo, TESTS_BODY.format(tests=TEST_PY), capsys=capsys)
+    assert code == 1
+    assert f"R-TESTS broken in {TEST_PY}" in out and "R-GUARDS broken in tools/guard/config.toml" in out
+
+
+# --- R-ASK in CI: an ask-first file in the diff needs the owner's decision (R052) --------------------
+
+
+@pytest.mark.parametrize(
+    "change,where,what",
+    [
+        (_new(NEW_MIGRATION, "operations = []\n"), NEW_MIGRATION, "a new file at"),
+        (_new(PRODUCTION, "DEBUG = False\n"), PRODUCTION, "a change to"),
+    ],
+)
+def test_an_ask_first_file_without_a_decision_fails(repo, capsys, change, where, what):
+    change(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {where}: {what} {where} is on the ask-first list" in out, out
+    assert "make decision NAME=" in out and f"naming {where}" in out and "Why: docs/rules.md#r-ask" in out
+
+
+def test_a_decision_added_in_the_pr_that_names_the_file_passes(repo, capsys):
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", f"{PRODUCTION} turns DEBUG off;\n  {NEW_MIGRATION} adds the table")
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 0, out
+
+
+def test_each_ask_first_file_needs_its_own_name(repo, capsys):
+    """A decision added in the PR is the yes only for what its `- What changed:` names, file by file (R-GUARDS
+    takes any decision the PR adds; R-ASK doesn't)."""
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", NEW_MIGRATION)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out and f"R-ASK broken in {NEW_MIGRATION}" not in out
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        "- What changed: backend/modules/accounts/migrations/0003_other.py\n",  # another file
+        "- What changed: backend/modules/accounts/migrations/0002_more.py.bak\n",  # not the file as a whole
+        "- What changed: the accounts table\n\nSee backend/modules/accounts/migrations/0002_more.py.\n",  # a note
+        "- What changed: backend/modules/accounts/migrations/\n",  # its folder
+        "- What changed: backend/modules/accounts/migrations/**\n",  # a glob
+        "- What changed: backend/modules/accounts/migrations/0002_MORE.py\n",  # another file, in another case
+        "- What changed: ./backend/modules/accounts/migrations/0002_more.py\n",  # not the path from the top
+    ],
+)
+def test_a_decision_that_doesnt_name_the_file_on_what_changed_fails(repo, capsys, decision):
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _write(repo, "docs/decisions/0002-owner-yes.md", "# 0002 · Yes\n" + OWNER_WORDS + decision)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out, out
+
+
+def test_a_decision_without_the_owners_words_fails(repo, capsys):
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", NEW_MIGRATION, words=False)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out, out
+
+
+def test_a_decision_written_used_then_deleted_fails(repo, capsys):
+    """The hook let the migration through while the decision was on the branch; the PR as a whole has none."""
+    rel = _grant(repo, "0002", NEW_MIGRATION)
+    _commit(repo, "the owner's yes")
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _commit(repo, "new migration")
+    git(repo, "rm", "-q", rel)
+    _commit(repo, "tidy")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out, out
+
+
+def test_a_decision_already_on_the_base_was_for_an_earlier_change(repo, capsys):
+    """Merged means it was the yes for an earlier change, as the hook reads it, even when the branch has it."""
+    _on_main(repo, "docs/decisions/0002-production.md", "# 0002\n" + OWNER_WORDS + f"- What changed: {PRODUCTION}\n")
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out, out
+
+
+def test_a_decision_on_the_base_branch_after_the_branch_started_was_for_an_earlier_change(repo, capsys):
+    rel = "docs/decisions/0002-production.md"
+    text = "# 0002\n" + OWNER_WORDS + f"- What changed: {PRODUCTION}\n"
+    git(repo, "switch", "-q", "main")
+    _write(repo, rel, text)
+    _commit(repo, "on main")
+    git(repo, "switch", "-q", "work")
+    _write(repo, rel, text)
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out, out
+
+
+def test_a_merged_decision_edited_in_the_pr_to_name_the_file_is_still_merged(repo, capsys):
+    """Editing a decision already on the base (or docs/decisions.md) is no new yes: the PR adds one instead."""
+    rel = "docs/decisions/0002-receipts.md"
+    _on_main(repo, rel, "# 0002\n" + OWNER_WORDS + "- What changed: docs/receipts.md\n")
+    _write(repo, rel, "# 0002\n" + OWNER_WORDS + f"- What changed: docs/receipts.md; {PRODUCTION}\n")
+    _write(repo, "docs/decisions.md", f"| 0002 | {PRODUCTION} |\n")
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out, out
+
+
+def test_a_change_to_a_migration_on_the_base_is_r_migr_not_a_new_ask_first_file(repo, capsys):
+    _add_line(MIGRATION, "# tidy")(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-MIGR broken in {MIGRATION}" in out and "R-ASK" not in out, out
+
+
+def test_deleting_a_listed_file_needs_the_decision_too(repo, capsys):
+    _on_main(repo, PRODUCTION, "DEBUG = False\n")
+    git(repo, "rm", "-q", PRODUCTION)
+    _commit(repo, "delete")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}: a change to {PRODUCTION}" in out, out
+
+
+def test_the_ask_first_list_at_the_base_still_applies(repo, capsys):
+    """A PR that takes the item off the list is still checked by the base's list (and R-GUARDS sees the edit)."""
+    weaker = _config()
+    weaker["ask"] = {**weaker["ask"], "new_migrations": False, "production_settings": False}
+    write_config(repo, weaker, _stack())
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _commit(repo, "weaken")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out, out
+
+
+def test_r_ask_is_off_at_low_but_an_owners_ask_never_is_not(make_repo, capsys):
+    """R-ASK is Medium and up; an owner's `ask-gate` never applies at every level, as in the hook."""
+    config = _config(level="low", rules=[r for r in HIGH_RULES if r != "R-ASK"])
+    config["ask"] = {**config["ask"], "never": [{"rule": "R-NEVER-2", "paths": ["config/prices.toml"]}]}
+    root = make_repo(config=config)
+    _new(NEW_MIGRATION, "operations = []\n")(root)
+    _new("config/prices.toml", "tea = 2\n")(root)
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and "R-NEVER-2 broken in config/prices.toml" in out, out
+    assert "R-ASK" not in out
+    _grant(root, "0002", "config/prices.toml")
+    _commit(root, "the owner's yes")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 0, out
+
+
+def test_a_guard_click_item_isnt_an_ask_first_file_here(repo, capsys):
+    """The guard's own files (the hook's click list) are R-GUARDS' business in CI, not R-ASK's."""
+    _new(".githooks/pre-push", "exit 0\n")(repo)
+    _commit(repo, "hook")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert "R-GUARDS broken in .githooks/pre-push" in out and "R-ASK" not in out
+
+
+# --- one guard list: the stack's (R052) --------------------------------------------------------------
+
+
+def test_ci_keeps_no_guard_list_of_its_own():
+    """R-GUARDS' files come from the rendered stack settings, which the pack writes from the same list as
+    CODEOWNERS, so the two can't drift apart. Core stays stack-neutral: it names no stack's files."""
+    assert not hasattr(ci, "GUARD_FILES")
+    text = (GUARD / "ci.py").read_text()
+    assert "pnpm-workspace.yaml" not in text and "renovate.json" not in text
+
+
+def test_the_guard_files_are_the_stacks(make_repo, capsys):
+    root = make_repo(stack=_stack(guard={"files": ["docs/policies/**"]}))
+    _new("docs/policies/retention.md", "keep for a year\n")(root)
+    _new("pnpm-workspace.yaml", "packages: []\n")(root)  # not on this stack's list
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in docs/policies/retention.md" in out
+    assert "pnpm-workspace.yaml" not in out
+
+
+def test_a_stack_with_no_guard_list_is_a_finding(make_repo, capsys):
+    """From Medium up, a stack.toml that lists no guard files can't say what R-GUARDS covers: it fails closed."""
+    stack = _stack()
+    del stack["guard"]
+    root = make_repo(stack=stack)
+    _add_line(SERVICE, "# more")(root)
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in tools/guard/stack.toml" in out and "[guard] files" in out
+
+
+def test_no_guard_list_is_fine_at_low(tmp_path, capsys):
+    stack = _stack()
+    del stack["guard"]
+    root = init_repo(tmp_path / "low")
+    write_config(root, _config(level="low", rules=list(HIGH_RULES)), stack)
+    _write(root, SERVICE, "def place():\n    return 1\n")
+    _commit(root, "base")
+    git(root, "switch", "-q", "-c", "work")
+    _add_line(SERVICE, "# more")(root)
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 0, out
+
+
+def test_a_guard_file_dropped_from_the_list_in_the_pr_is_still_guarded(repo, capsys):
+    narrower = _stack(guard={"files": [g for g in GUARD_LIST if g != "renovate.json"]})
+    write_config(repo, _config(), narrower)
+    _new("renovate.json", "{}\n")(repo)
+    _commit(repo, "narrow the list")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in renovate.json" in out
+
+
+# --- when it can't check, it says so and why ---------------------------------------------------------
+
+
+def test_shallow_clone_without_the_base_fails_with_the_fix(repo, tmp_path, capsys):
+    _add_line(SERVICE, "# more")(repo)
+    _commit(repo, "change")
+    clone = tmp_path / "clone"
+    subprocess.run(
+        [
+            "git",
+            "clone",
+            "-q",
+            "--depth",
+            "1",
+            "--branch",
+            "work",
+            f"file://{repo}",
+            str(clone),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    code, _, err = run_ci(clone, "", base="origin/main", capsys=capsys)
+    assert code == 2 and "fetch-depth: 0" in err
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(clone),
+            "fetch",
+            "-q",
+            "--depth",
+            "1",
+            "origin",
+            "main:refs/remotes/origin/main",
+        ]
+    )
+    code, _, err = run_ci(clone, "", base="origin/main", capsys=capsys)
+    assert code == 2 and "fetch-depth: 0" in err and "shallow" in err
+
+
+@pytest.mark.parametrize("base", ["no-such-branch", "--output=x", ""])
+def test_an_unusable_base_fails_with_the_fix(repo, capsys, base):
+    code, _, err = run_ci(repo, "", base=base, capsys=capsys)
+    assert code == 2 and "Fix: " in err
+
+
+def test_a_broken_config_at_head_cant_be_checked(repo, capsys):
+    (repo / "tools/guard/config.toml").write_text("rules = [\n")
+    _commit(repo, "break it")
+    code, _, err = run_ci(repo, "", capsys=capsys)
+    assert code == 2 and "tools/guard/config.toml" in err
+
+
+def test_a_broken_config_on_the_base_is_fixed_by_the_pr(make_repo, capsys):
+    """Main's config can't be read: the PR that fixes it is checked with its own rules."""
+    root = make_repo()
+    good = (root / "tools/guard/config.toml").read_text()
+    git(root, "switch", "-q", "main")
+    (root / "tools/guard/config.toml").write_text("rules = [\n")
+    _commit(root, "broken on main")
+    git(root, "switch", "-q", "-c", "fix")
+    (root / "tools/guard/config.toml").write_text(good)
+    _add_line(TEST_PY, "@pytest.mark.skip")(root)
+    _commit(root, "fix")
+    code, out, err = run_ci(root, "## Decision\n0001\n", capsys=capsys)
+    assert code == 1 and "checking with HEAD's rules only" in err
+    assert f"R-TESTS broken in {TEST_PY}" in out
+
+
+def test_no_base_and_no_event_cant_be_checked(repo, capsys):
+    code = ci.main([], root=repo, environ={})
+    _, err = capsys.readouterr()
+    assert code == 2 and "--base" in err
+
+
+def test_the_pull_request_event_gives_the_base_and_body(repo, tmp_path, capsys):
+    """In GitHub Actions the PR's body comes from the event file, never through a shell."""
+    base = git(repo, "rev-parse", "main")
+    _add_line(TEST_PY, "    assert 2 * 2 == 4")(repo)
+    _commit(repo, "edit a test")
+    event = tmp_path / "event.json"
+    body = TESTS_BODY.format(tests=f"{TEST_PY}: $(rm -rf ~) `stricter`")
+    event.write_text(json.dumps({"pull_request": {"base": {"sha": base}, "body": body}}))
+    code = ci.main([], root=repo, environ={"GITHUB_EVENT_PATH": str(event)})
+    out, _ = capsys.readouterr()
+    assert code == 0, out
+    event.write_text(json.dumps({"pull_request": {"base": {"sha": base}, "body": None}}))
+    code = ci.main([], root=repo, environ={"GITHUB_EVENT_PATH": str(event)})
+    out, _ = capsys.readouterr()
+    assert code == 1 and f"R-TESTS broken in {TEST_PY}" in out
+
+
+def test_it_runs_as_a_file_from_any_folder(repo, tmp_path):
+    _add_line(MIGRATION, "# tidy")(repo)
+    _commit(repo, "change")
+    body = tmp_path / "body.md"
+    body.write_text("")
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_EVENT_PATH"}
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(GUARD / "ci.py"),
+            "--base",
+            "main",
+            "--pr-body",
+            str(body),
+        ],
+        cwd=repo / "backend",
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert done.returncode == 1, done.stderr
+    assert f"R-MIGR broken in {MIGRATION}" in done.stdout

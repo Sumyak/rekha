@@ -6,12 +6,16 @@ project and database and removes the containers and volumes at the end, pass or 
 
 from __future__ import annotations
 
+import os
+import subprocess
+import time
 import tomllib
 
 import pytest
 
 from tests.helpers import fixture
-from tests.samples.run_sample import PROJECT_PREFIX, STEPS, SampleResult, leftovers, run_sample
+from tests.samples import run_sample as runner
+from tests.samples.run_sample import PROJECT_PREFIX, STEPS, Sample, SampleResult, leftovers, run_sample, tear_down
 
 VERIFY_BUDGET_SECONDS = 600  # section 05
 
@@ -30,9 +34,12 @@ def test_render_install_verify_first_time(profile, tmp_path):
 
 @pytest.mark.sample
 def test_nothing_is_left_running():
+    """Only this run's own samples are looked at: another branch's samples may be running right now."""
+    if not _results:
+        pytest.skip("the from-scratch samples didn't run in this session")
     for r in _results:
+        assert r.project.startswith(PROJECT_PREFIX)
         assert leftovers(r.project) == [], r.project
-    assert leftovers(PROJECT_PREFIX) == []  # no sample's container or volume anywhere
 
 
 @pytest.mark.sample
@@ -78,3 +85,72 @@ def test_every_needs_path_in_the_verify_steps_is_rendered(rendered):
 def test_the_e2e_step_does_not_depend_on_a_needs_list(rendered):
     steps = tomllib.loads((rendered("min-low") / "tools/verify_steps.toml").read_text())["step"]
     assert [s for s in steps if s["id"] == "e2e" and s.get("needs")] == []
+
+
+# --- clean-up touches only the sample's own project (no Docker needed: the listing is faked) ----
+
+
+MINE = f"{PROJECT_PREFIX}min-low-0123abcd"
+OTHERS = [
+    f"{MINE}9",  # another run whose name only starts like mine
+    f"{PROJECT_PREFIX}full-high-ffff0000",  # another branch's sample, running at the same time
+    "app-min-low-5915e6",  # someone's `make dev`
+]
+
+
+@pytest.fixture
+def fake_docker(monkeypatch):
+    """`docker ps` and `docker volume ls` list my project and three others; removals are recorded."""
+    containers = [f"{MINE}|{MINE}-db-1", *(f"{o}|{o}-db-1" for o in OTHERS), "|no-compose-label"]
+    volumes = [f"{MINE}|{MINE}_db-data", *(f"{o}|{o}_db-data" for o in OTHERS)]
+    removed: list[list[str]] = []
+
+    def listing(*argv: str) -> list[str]:
+        return list(containers if argv[0] == "ps" else volumes)
+
+    def record(argv, **kwargs):
+        removed.append(list(argv))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(runner, "_docker", listing)
+    monkeypatch.setattr(runner.subprocess, "run", record)
+    return removed
+
+
+def test_leftovers_are_only_the_named_project(fake_docker):
+    assert leftovers(MINE) == [f"container {MINE}-db-1", f"volume {MINE}_db-data"]
+    assert leftovers(PROJECT_PREFIX) == []  # a prefix is not a project: nothing matches it
+    assert leftovers("") == []
+
+
+def test_tear_down_removes_only_its_own_project(fake_docker):
+    tear_down(MINE)
+    targets = [argv[-1] for argv in fake_docker]
+    assert targets == [f"{MINE}-db-1", f"{MINE}_db-data", f"{MINE}_default"]
+    assert not [t for t in targets for other in OTHERS if t.startswith(other)]
+
+
+@pytest.mark.parametrize("project", ["", PROJECT_PREFIX, "app-min-low-5915e6", "rekha-sample"])
+def test_tear_down_refuses_a_name_that_is_not_one_sample(fake_docker, project):
+    with pytest.raises(ValueError, match="one sample"):
+        tear_down(project)
+    assert fake_docker == []
+
+
+def test_a_timed_out_command_takes_its_child_processes_with_it(tmp_path):
+    """`make e2e` starts servers of its own; if it times out they must not stay behind on the sample's ports."""
+    with (tmp_path / "log").open("w") as log:
+        sample = Sample(fixture("min-low.json"), tmp_path, MINE, log)
+        sample.repo.mkdir()
+        code = sample.run("sh", "-c", "sleep 300 & echo $! > child.pid; wait", timeout=2)
+    assert code == 124
+    assert "Timed out after 2 s" in (tmp_path / "log").read_text()
+    child = int((sample.repo / "child.pid").read_text())
+    for _ in range(50):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    os.kill(child, 9)
+    pytest.fail("the timed-out command's child process was left running")

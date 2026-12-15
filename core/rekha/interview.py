@@ -267,6 +267,18 @@ def _one_value(q: Question, given: Any) -> Any:
     return _UNKNOWN
 
 
+def typed_value(qid: str, text: str) -> Any:
+    """An answer as typed on the command line: JSON, or plain words taken as text. The name (A0) is
+    always text, so a product called `2048` or `true` is that name, not a number or a yes."""
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError:
+        return text
+    if qid == "A0" and (value is None or isinstance(value, (bool, int, float))):
+        return text
+    return value
+
+
 def normalize(q: Question, given: Any) -> Any:
     """An answer as the profile stores it. Accepts an option's label (with or without
     "(Recommended)") or its stored value."""

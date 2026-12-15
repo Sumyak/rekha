@@ -133,3 +133,16 @@ def test_render_cli_says_which_decided_edits_were_kept_or_replaced(tmp_path, cap
     assert code == 0 and "Kept (edited with a decision):\n- Makefile" in out
     code, out, err = run(capsys, "render", "--profile", str(profile), "--out", str(repo), "--overwrite-owned")
     assert code == 0 and "Replaced (edited since Rekha wrote them):\n- Makefile" in out
+
+
+def test_render_cli_on_a_profile_from_before_the_name_question(tmp_path, capsys):
+    """R027: an older profile has no A0. The render says how to add the name and writes nothing."""
+    repo = tmp_path / "repo"
+    data: dict[str, Any] = load("full-high.json") | {"pack": "pack-mini"}
+    del data["answers"]["A0"]
+    profile = write_json(repo / ".rekha/profile.json", data)
+    code, out, err = run(capsys, "render", "--profile", str(profile), "--out", str(repo))
+    assert code == 1 and out == ""
+    assert "nothing was written" in err and "Traceback" not in err
+    assert "answers.A0: This is missing. Fix: Add the product's name" in err and '"A0": "' in err
+    assert sorted(p.name for p in repo.iterdir()) == [".rekha"]

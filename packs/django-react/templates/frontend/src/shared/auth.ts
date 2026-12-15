@@ -11,6 +11,8 @@ const CSRF_HEADER = "X-CSRFToken";
 export type AuthErrorKind =
   /** Wrong email or password (or not allowed to sign in). */
   | "invalid"
+  /** Too many wrong tries: the server makes this login wait, even with the right password. */
+  | "throttled"
   /** The server could not be reached. */
   | "network"
   /** The server answered with something unexpected. */
@@ -67,11 +69,41 @@ async function fetchOrFail(method: string, url: string, body?: unknown): Promise
   }
 }
 
+// Allauth's code for a login that is locked out after too many wrong passwords. It answers 400,
+// like a wrong password, so the code is the only way to tell them apart.
+const LOCKED_OUT = "too_many_login_attempts";
+
+/** Does the response's body (allauth's `{ errors: [{ code }] }`) carry this error code? */
+async function hasErrorCode(response: Response, code: string): Promise<boolean> {
+  let body: unknown;
+  try {
+    body = await response.clone().json();
+  } catch {
+    return false;
+  }
+  if (typeof body !== "object" || body === null || !("errors" in body)) return false;
+  const { errors } = body;
+  return (
+    Array.isArray(errors) &&
+    errors.some(
+      (error: unknown) =>
+        typeof error === "object" && error !== null && "code" in error && error.code === code,
+    )
+  );
+}
+
 /** Sign in with email and password. Resolves when signed in; throws an `AuthError` otherwise. */
 export async function signIn(email: string, password: string): Promise<void> {
   const response = await send("POST", "/auth/login", { email, password });
   // 409: this browser is already signed in, which is what the person wanted.
   if (response.ok || response.status === 409) return;
+  if (response.status === 429 || (await hasErrorCode(response, LOCKED_OUT))) {
+    throw new AuthError(
+      "throttled",
+      "Too many tries. Wait a few minutes, then try again.",
+      response.status,
+    );
+  }
   if (response.status === 400 || response.status === 401 || response.status === 403) {
     throw new AuthError("invalid", "That email and password don't match.", response.status);
   }

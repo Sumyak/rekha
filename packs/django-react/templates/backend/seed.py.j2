@@ -1,6 +1,8 @@
 """Made-up demo data: one demo login for each role.
 
-    uv run python backend/seed.py
+`make dev` runs this before the servers start and prints the logins, so there is always someone to
+sign in as on your own machine. Run it through `make`, which sets this worktree's database name
+and port.
 
 It is safe to run again (it brings the demo logins back to what they should be and adds nothing
 twice), and it refuses to run where real people sign in. Everything here is invented: the emails

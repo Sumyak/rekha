@@ -34,7 +34,7 @@ export const test = base.extend<Fixtures>({
       });
       expect(
         response.ok(),
-        `signing in as ${role} (is the seed data there? run backend/seed.py)`,
+        `signing in as ${role} (is the seed data there? \`make dev\` makes it)`,
       ).toBe(true);
     });
   },
@@ -43,10 +43,9 @@ export const test = base.extend<Fixtures>({
 /** Put the demo data back as seed.py made it. */
 export function restoreSeed(): void {
   const root = fileURLToPath(new URL("../..", import.meta.url));
-  const { env } = worktree();
   execFileSync("uv", ["run", "python", "backend/seed.py"], {
     cwd: root,
-    env: { ...process.env, ...env },
+    env: worktree().childEnv,
     stdio: "pipe",
   });
 }

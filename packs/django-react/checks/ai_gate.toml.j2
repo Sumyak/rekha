@@ -1,0 +1,15 @@
+{#- tools/checks/ai_gate.toml: a prompt goes live only after a passing eval at its live settings
+    (section 05). Owned: the add-check skill changes it with the owner's decision, and a later render
+    writes the same. tools/checks/ai_gate.py says what each key means. -#}
+# The ai-gate rule: every live prompt has a passing eval record at its live settings (section 05).
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first). Run: tools/checks/run.py ai-gate
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+live = ["backend/modules/ai/live.toml", "backend/modules/ai/**/live.toml"]
+min_runs = 3
+message = "an AI prompt is live without a passing eval at its live settings"
+fix = "run the job's evals at its live settings, then set it live with tools/guard/wrappers/prompt_live.py"
+{% endfor %}

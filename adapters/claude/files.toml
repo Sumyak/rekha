@@ -1,2 +1,178 @@
 schema_version = 1
-# The Claude Code adapter (plan 04 fills this): settings, hook shims, skills, review agents.
+# The Claude Code adapter: settings and hook shims (plan 04), skills and review agents (plan 05).
+
+# ---- plan 04: settings and hook shims (section 05 moments 1-3, section 07's settings table) -------
+# The shims only find uv and hand the call to tools/guard/hook.py, which decides; they are the files
+# .claude/settings.json names, so both are owned.
+
+[[file]]
+src = "templates/.claude/settings.json.j2"
+dest = ".claude/settings.json"
+kind = "owned"
+
+[[file]]
+src = "templates/.claude/hooks/pre-tool-use.sh.j2"
+dest = ".claude/hooks/pre-tool-use.sh"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/.claude/hooks/post-tool-use.sh.j2"
+dest = ".claude/hooks/post-tool-use.sh"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/.claude/hooks/stop.sh.j2"
+dest = ".claude/hooks/stop.sh"
+kind = "owned"
+mode = "755"
+
+# ---- end of plan 04 -------------------------------------------------------------------------------
+
+
+# ---- plan 05: skills and review agents ----
+
+# Outside skills, copied at a pinned commit (see vendor/vendor.lock.toml).
+# Only for repos with a UI. Impeccable is its written guidance only (R026): see vendor/REVIEW.md.
+[[tree]]
+src = "vendor/impeccable"
+dest = ".claude/skills/impeccable"
+kind = "vendored"
+when = "flags.has_ui"
+source = "github.com/pbakaus/impeccable"
+commit = "6a5c946804d4429fbc04662917b5f1d1cd276be9"
+license = "Apache-2.0"
+
+[[tree]]
+src = "vendor/webapp-testing"
+dest = ".claude/skills/webapp-testing"
+kind = "vendored"
+when = "flags.has_ui"
+source = "github.com/anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+license = "Apache-2.0"
+
+# Skills adapted by Rekha; the team's own after init.
+[[file]]
+src = "templates/.claude/skills/tdd/SKILL.md.j2"
+dest = ".claude/skills/tdd/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/debugging/SKILL.md.j2"
+dest = ".claude/skills/debugging/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+# --- plan 05 (skills and review agents): the task flow. Keep these together; plan 04 edits above. ---
+[[file]]
+src = "templates/.claude/skills/task/SKILL.md.j2"
+dest = ".claude/skills/task/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/report/SKILL.md.j2"
+dest = ".claude/skills/report/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/design/SKILL.md.j2"
+dest = ".claude/skills/design/SKILL.md"
+kind = "seeded"
+when = "flags.has_ui"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-check/SKILL.md.j2"
+dest = ".claude/skills/add-check/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-module/SKILL.md.j2"
+dest = ".claude/skills/add-module/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-screen/SKILL.md.j2"
+dest = ".claude/skills/add-screen/SKILL.md"
+kind = "seeded"
+when = "flags.has_ui"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-adapter/SKILL.md.j2"
+dest = ".claude/skills/add-adapter/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-migration/SKILL.md.j2"
+dest = ".claude/skills/add-migration/SKILL.md"
+kind = "seeded"
+when = "flags.has_db"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-job/SKILL.md.j2"
+dest = ".claude/skills/add-job/SKILL.md"
+kind = "seeded"
+when = "flags.has_jobs"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/skills/add-ai-job/SKILL.md.j2"
+dest = ".claude/skills/add-ai-job/SKILL.md"
+kind = "seeded"
+when = "flags.has_ai"
+mode = "644"
+
+# Review agents (rendered when the level's reviewer table has the entry). Seeded: the team's own after init.
+# They live under templates/, never in a top-level agents/ folder: Claude Code would load that as the
+# plugin's own subagents. _common.j2 is imported by the five agent files and is not written itself.
+[[file]]
+src = "templates/.claude/agents/spec-reviewer.md.j2"
+dest = ".claude/agents/spec-reviewer.md"
+kind = "seeded"
+when = "'spec-reviewer' in derived.reviewers"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/agents/safety-reviewer.md.j2"
+dest = ".claude/agents/safety-reviewer.md"
+kind = "seeded"
+when = "'safety-reviewer' in derived.reviewers"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/agents/migration-reviewer.md.j2"
+dest = ".claude/agents/migration-reviewer.md"
+kind = "seeded"
+when = "'migration-reviewer' in derived.reviewers"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/agents/security-reviewer.md.j2"
+dest = ".claude/agents/security-reviewer.md"
+kind = "seeded"
+when = "'security-reviewer' in derived.reviewers"
+mode = "644"
+
+[[file]]
+src = "templates/.claude/agents/design-reviewer.md.j2"
+dest = ".claude/agents/design-reviewer.md"
+kind = "seeded"
+when = "'design-reviewer' in derived.reviewers"
+mode = "644"

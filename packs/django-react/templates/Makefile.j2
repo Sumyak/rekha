@@ -28,6 +28,7 @@ setup:
 dev:
 	@$(TOOL) tools/setup.py --dev
 	@$(UV) python backend/manage.py migrate --noinput
+	@$(UV) python backend/seed.py
 	@echo "Django on http://127.0.0.1:$(APP_WEB_PORT); the frontend dev server (if there is one) on port $(FRONTEND_PORT)."
 	@trap 'kill 0' INT TERM EXIT; \
 	$(UV) python backend/manage.py runserver 127.0.0.1:$(APP_WEB_PORT) & \
@@ -41,7 +42,7 @@ worker:
 {% endif %}
 
 agent:
-	$(call run_tool,tools/guard/wrappers/agent_session.py)
+	@$(TOOL) tools/guard/wrappers/agent_session.py
 
 fix:
 	$(UV) ruff format backend tools
@@ -86,7 +87,7 @@ decision:
 add-dep:
 	$(call need,ECO,make add-dep ECO=pypi NAME=package)
 	$(call need,NAME,make add-dep ECO=pypi NAME=package)
-	$(call run_tool,tools/guard/wrappers/add_dep.py,$(ECO) "$(NAME)" $(if $(DECISION),--decision $(DECISION)))
+	@$(TOOL) tools/guard/wrappers/add_dep.py "$(ECO)" "$(NAME)" $(if $(DECISION),--decision "$(DECISION)")
 
 new-module:
 	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts])

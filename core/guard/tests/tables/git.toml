@@ -1,0 +1,1401 @@
+# R-GIT and R-MERGE (plan 04 T3): each command, the branch checked out where it runs, and the answer.
+#   branch       the branch in the folder the call runs in (the repo has one commit on main)
+#   in_worktree  true: the call runs in a worktree on `branch` while the main checkout stays on main
+#   expect       allow | block
+#   rule         the rule that blocks (for expect = "block")
+schema_version = 1
+
+# --- force-push: never, on any branch ---------------------------------------------------------
+
+[[case]]
+command = "git push --force"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push -f origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push -fu origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git   push   --force-with-lease"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push --force-with-lease=task-1:abc123 origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push --force-if-includes origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push --forc origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push --mirror"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push --all origin"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push origin +task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push origin +main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push {-f,origin} task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "env X=1 git push -f"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "bash -c 'git push --force'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -C other push --force"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git status | xargs git push"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "cat <<EOF\ngit push -f\nEOF"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "echo 'git push -f' | sh"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "G=git; $G push -f"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "python3 -c \"import os; os.system('git push -f')\""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push origin $BRANCH"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c alias.p='push --force' p"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+# --- pushing to a protected branch ----------------------------------------------------------------
+
+[[case]]
+command = "git push origin HEAD:main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push origin main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push origin task-1:refs/heads/main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push origin :main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push origin 'refs/heads/*:refs/heads/*'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push origin : "
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push --delete origin main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push"
+branch = "main"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push origin HEAD"
+branch = "main"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh api -X PUT repos/acme/shop/contents/README.md -f message=x -f content=eA=="
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh api -X PATCH repos/acme/shop/git/refs/heads/main -f sha=abc -F force=true"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+# --- hooks skipped ----------------------------------------------------------------------------------
+
+[[case]]
+command = "cd x && git commit --no-verify -m y"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git commit -n -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git commit -anm x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git commit --no-ver -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push --no-verify origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git merge --no-verify feat"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c core.hooksPath=/dev/null commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c CORE.HOOKSPATH=/tmp commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git config core.hooksPath /dev/null"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "SKIP=ruff git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+# --- commits and history changes on a protected branch -----------------------------------------------
+
+[[case]]
+command = "git commit -m x"
+branch = "main"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git merge task-1"
+branch = "main"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git rebase task-1"
+branch = "main"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git reset --hard HEAD~1"
+branch = "main"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git cherry-pick abc123"
+branch = "main"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git revert abc123"
+branch = "main"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git branch -f main HEAD~1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git branch -D main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git update-ref refs/heads/main HEAD"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git switch main && git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git checkout main && git merge task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git checkout - && git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git commit -m x"
+branch = "task-1"
+in_worktree = true
+expect = "allow"
+
+# --- allowed ------------------------------------------------------------------------------------------
+
+[[case]]
+command = "git push"
+branch = "task-1"
+in_worktree = true
+expect = "allow"
+
+[[case]]
+command = "git push -u origin task-1"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git push -n origin task-1"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git push origin task-1 --tags"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git commit -m \"explain --no-verify\""
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git commit -m -n"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git commit -m 'a; b && c | d'"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git log --no-verify-ish"
+branch = "main"
+expect = "allow"
+
+[[case]]
+command = "echo \"git push --force\""
+branch = "main"
+expect = "allow"
+
+[[case]]
+command = "git status && git log --oneline -5 && git diff"
+branch = "main"
+expect = "allow"
+
+[[case]]
+command = "git pull --ff-only"
+branch = "main"
+expect = "allow"
+
+[[case]]
+command = "git switch -c task-2 && git commit -m x"
+branch = "main"
+expect = "allow"
+
+[[case]]
+command = "git checkout -b task-2 && git commit -m x"
+branch = "main"
+expect = "allow"
+
+[[case]]
+command = "git branch -D old-task"
+branch = "main"
+expect = "allow"
+
+[[case]]
+command = "git config user.name Someone && git config --get core.hooksPath"
+branch = "main"
+expect = "allow"
+
+[[case]]
+command = "cd new-folder && git commit -m x"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "uv run pytest -k git"
+branch = "main"
+expect = "allow"
+
+[[case]]
+command = "gh pr create --fill"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "gh pr view 12 && gh api repos/acme/shop/pulls/12/reviews"
+branch = "task-1"
+expect = "allow"
+
+# --- everyday commands stay allowed; an option with an optional value doesn't swallow the next flag ---
+
+[[case]]
+command = "git commit -S -m x"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git commit -S --no-verify"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git commit --message=\"$(date)\""
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git checkout README.md && git commit -m x"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git checkout README.md && git commit -m x"
+branch = "main"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git stash && git switch main && git pull --ff-only && git switch -c task-3"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git switch main && git branch -m main2"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git tag v1 && git push origin v1 refs/tags/v2"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "gh api graphql -f query='query { viewer { login } }'"
+branch = "task-1"
+expect = "allow"
+
+# --- what the guard can't see: blocked when it matters, never guessed ----------------------------------
+
+[[case]]
+command = "cd $DIR && git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git $SUB origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git commit -m x $FLAGS"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git commit -m \"$MSG\""
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "export SKIP=ruff; git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c include.path=/tmp/x commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git config remote.origin.push HEAD:main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git rebase task-1 main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git rebase main"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git merge --abort"
+branch = "main"
+expect = "allow"
+
+[[case]]
+command = "git switch -C main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git reset -- README.md"
+branch = "main"
+expect = "allow"
+
+[[case]]
+command = "git -C $ROOT status"
+branch = "main"
+expect = "allow"
+
+# --- R-MERGE: agents never merge (C2 = person) -----------------------------------------------------
+
+[[case]]
+command = "gh pr merge 12 --squash"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh pr merge --auto --merge"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh pr merge -R acme/shop 3"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh pr review 12 --approve"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh api -X PUT repos/acme/shop/pulls/12/merge"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh api repos/{owner}/{repo}/pulls/12/merge --method=PUT"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh api repos/acme/shop/pulls/12/reviews -f event=APPROVE"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh api -X PUT repos/acme/shop/branches/main/protection --input rules.json"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh api -X DELETE /repos/acme/shop/branches/main/protection/enforce_admins"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh api repos/acme/shop/rulesets -X POST -f name=x"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "bash -c 'gh pr merge 3'"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "cat <<EOF\ngh pr merge 3\nEOF"
+branch = "task-1"
+expect = "block"
+
+[[case]]
+command = "gh api repos/acme/shop/pulls/12/reviews -f event=COMMENT -f body=looks-fine"
+branch = "task-1"
+expect = "allow"
+
+# --- 04-review: bypasses found by the adversarial review ---------------------------------------------
+
+[[case]]
+# git reads `heads/main` as refs/heads/main on the remote
+command = "git push origin HEAD:heads/main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push origin task-1:heads/main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# an alias from the environment can't be read
+command = "A='push --force' git --config-env=alias.p=A p"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0='push --force' git p"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "GIT_CONFIG_GLOBAL=/tmp/other.gitconfig git p"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# git reads its settings (aliases, hooksPath) from HOME
+command = "HOME=/tmp/other-home git p"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "HOME=/tmp/other-home git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "XDG_CONFIG_HOME=/tmp/other git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# settings that change where a plain `git push` lands
+command = "git -c push.default=upstream push"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c branch.task-1.merge=refs/heads/main push"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git config push.default upstream"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git config branch.task-1.merge refs/heads/main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# more ways to run a command
+command = "trap 'git push -f' EXIT"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "echo Z2l0IHB1c2ggLWY= | base64 -d | sh"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "eval \"$(echo Z2l0IHB1c2ggLWY= | base64 -d)\""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "printf 'git push -f' | xargs -I{} sh -c {}"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "source <(echo git push -f)"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "env -a foo git push -f"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "arch -arm64 git push -f"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gtimeout 5 git push -f"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "busybox sh -c 'git push -f'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "awk 'BEGIN{system(\"git push -f\")}'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "python3 <<< \"import os; os.system('git push -f')\""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "expect -c 'spawn git push -f'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git subtree push --prefix=docs origin main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh repo sync acme/shop -b main --source acme/fork --force"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# a branch switch the guard can't name
+command = "git checkout @{-1} && git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git switch @{-1} && git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git checkout --track origin/main && git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# a worktree made in the same call: its branch can't be read yet
+command = "git worktree add ../wt-new main && git -C ../wt-new commit --allow-empty -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git worktree add ../wt-new main && cd ../wt-new && git commit --allow-empty -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# the session's GitHub identity is never changed (section 07)
+command = "env -u GH_TOKEN -u GH_CONFIG_DIR gh api user"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "env -i git push origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "unset GH_TOKEN; gh pr create --fill"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "export GH_TOKEN=abc; gh pr create --fill"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "GH_TOKEN=abc make test"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "GH_CONFIG_DIR=/tmp/gh gh pr view 12"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "GIT_SSH_COMMAND=ssh git push git@github.com:acme/shop.git task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c credential.helper= push origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c core.sshCommand=ssh push origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git config credential.helper store"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh auth token"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh auth switch --user someone"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh auth status --show-token"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh auth login"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git credential fill"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "curl -H \"Authorization: Bearer $(gh auth token)\" https://api.github.com/user"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "env -u REKHA_AGENT_LOGIN python tools/guard/wrappers/protect.py --apply"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# git's own files change only through git
+command = "printf '[core]\\n\\thooksPath = /dev/null\\n' >> .git/config"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "rm -f .git/hooks/pre-push"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "chmod -x .git/hooks/pre-commit"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "echo 0000000000000000000000000000000000000000 > .git/refs/heads/main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "cp /dev/null .GIT/hooks/pre-commit"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# a variable exported after it is set
+command = "SKIP=ruff; export SKIP; git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "set -a; SKIP=ruff; git commit -m x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# the address, however it is spelled
+command = "gh api -X PUT repos/acme/shop/pulls/12/%6Derge"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh api -X PUT repos/acme/shop/pulls/12//merge"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+command = "gh api graphql -f query='mutation { enqueuePullRequest(input:{pullRequestId:\"x\"}) { clientMutationId } }'"
+branch = "task-1"
+expect = "block"
+rule = "R-MERGE"
+
+[[case]]
+# still fine
+command = "gh auth status"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git config --get push.default"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "awk '/git push/ {print}' README.md"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "python3 --version && node --version"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "HOME=/tmp/other-home ls"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "env -i PATH=/usr/bin make test"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "gh repo sync"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git worktree add ../wt-new -b task-9 && ls ../wt-new"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "SKIP=ruff; echo $SKIP"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "cat .gitignore && ls .github"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+# what a shell is started with, the git inside it runs with
+command = "GIT_CONFIG_GLOBAL=/tmp/other.gitconfig sh -c 'git commit -m x'"
+branch = "task-1"
+expect = "block"
+
+[[case]]
+command = "HUSKY=0 bash -c 'git commit -m x'"
+branch = "task-1"
+expect = "block"
+
+[[case]]
+command = "LC_ALL=C sh -c 'git status'"
+branch = "task-1"
+expect = "allow"
+
+# --- programs git or make would run that the guard can't read (04 review) -----------------------------
+
+[[case]]
+command = "make --eval='x:;@git push -f' x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make -E 'x:;@true' x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make -f /tmp/other.mk"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make -sf /tmp/other.mk verify"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make --file=/tmp/other.mk"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make --makef=/tmp/other.mk"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make -C /tmp/elsewhere"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make --directory=/tmp/elsewhere test"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make test SHELL=/tmp/sh"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "MAKEFLAGS=--eval=x make test"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make add-dep ECO='pypi; git push -f' NAME=x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make test K='$(shell git push -f)'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make test K!=echo"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git fetch --upload-pack='sh -c x' origin"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git fetch --upload-p=x origin"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git ls-remote -u 'sh -c x' origin"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git clone -u x ../repo ../copy"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push --receive-pack=x origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git push --exec=x origin task-1"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git archive --remote=origin --exec=x HEAD"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c core.fsmonitor='sh -c x' status"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c diff.external=x diff"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c sequence.editor=x rebase -i HEAD~2"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c protocol.ext.allow=always fetch origin"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -c filter.lfs.smudge=x checkout -- README.md"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git config core.editor x"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "make test"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "make add-dep ECO=pypi NAME=httpx DECISION=0007"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "make test K='not slow'"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "make -j4 verify"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "make -s verify-fast"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git fetch -u origin"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git fetch origin"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git -c core.pager=cat log -1"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "git diff --exit-code"
+branch = "task-1"
+expect = "allow"
+
+# --- 04 review 2: make and git program options, any start of them; make variables and environment ---
+
+[[case]]
+command = """make --f=/tmp/planted.mk verify"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """make --e=x verify"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """make 'X$(shell id)=1' verify"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """NAME='$(shell id)' make screens"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """NAME='x; echo hi' make screens"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """export NAME='$(shell id)'; make screens"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """uv run make --eval=x verify"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """uv run make -f /tmp/planted.mk verify"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git push --e=./rp.sh origin task-1"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git ls-remote --u=./up.sh origin"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git clone --up=./up.sh origin copy"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git -c remote.origin.uploadpack=./up.sh fetch"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git -c remote.origin.receivepack=./rp.sh push origin task-1"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git -c remote.origin.vcs=x fetch"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """git -c core.alternateRefsCommand=./x fetch"""
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = """CI=1 make verify"""
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = """uv run make verify"""
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = """make test K=not-slow"""
+branch = "task-1"
+expect = "allow"

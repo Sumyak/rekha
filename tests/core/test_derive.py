@@ -73,4 +73,8 @@ def test_reviewer_runs_say_when_each_runs():
     runs = derive(profile("high", H1=["stock"])).reviewer_runs
     assert runs["spec-reviewer"] == "Every PR"
     assert runs["safety-reviewer"] == "A critical module changed; also its plans, before building"
-    assert runs["security-reviewer"].startswith("The same, plus every critical-module change")
+    # Section 09 writes High's cell as "The same, plus ..." beside Medium's; a repo shows one level,
+    # so the text says it in full (05-review).
+    medium = derive(profile("medium", H1=["stock"])).reviewer_runs["security-reviewer"]
+    assert medium == "Dependencies, sign-in, permissions, secrets, outside input"
+    assert runs["security-reviewer"] == f"{medium}; also every critical-module change"

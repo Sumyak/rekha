@@ -23,7 +23,7 @@ export function Dialog({ open, title, onClose, children }: DialogProps) {
       ref={ref}
       aria-labelledby="dialog-title"
       onClose={onClose}
-      className="m-auto w-[min(32rem,calc(100%-2rem))] rounded-lg border border-line bg-surface p-6 text-ink backdrop:bg-ink/40"
+      className="m-auto w-11/12 max-w-lg rounded-lg border border-line bg-surface p-6 text-ink backdrop:bg-ink/40"
     >
       <h2 id="dialog-title" className="text-lg font-medium">
         {title}

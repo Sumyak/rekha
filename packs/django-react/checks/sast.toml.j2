@@ -1,0 +1,35 @@
+{#- tools/checks/sast.toml: the common security flaws of AI-written code are caught (section 05).
+    Owned: the add-check skill changes it with the owner's decision, and a later render writes the
+    same. tools/checks/sast.py says what each key means. -#}
+{% if instances and instances[0].params.semgrep %}
+# The sast rule: ruff's security rules (S) over the backend, and Semgrep with the pack's rules
+# (tools/checks/scanners/semgrep.yml) over the backend and the frontend (section 05). Written by Rekha
+# from .rekha/profile.json. Change it with the add-check skill (the owner's decision first); a false
+# positive gets an exception in .rekha/exceptions.toml.
+{% else %}
+# The sast rule: ruff's security rules (S) over the backend; Semgrep joins them from Medium (section
+# 05). Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's
+# decision first); a false positive gets an exception in .rekha/exceptions.toml.
+{% endif %}
+# Run: tools/checks/run.py sast
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+python = ["backend/**/*.py"]
+ruff_select = ["S"]
+# Left out everywhere: assert (S101: tests and type narrowing), random (S311: not for secrets here, and
+# secrets come from the `secrets` module), and running commands at all (S404, S603, S606, S607: a
+# command with shell=True, S602 and S605, is still caught).
+ruff_ignore = ["S101", "S311", "S404", "S603", "S606", "S607"]
+# Tests, fixtures and demo data use made-up passwords, temporary paths and SQL text on purpose.
+test_files = ["backend/**/tests/**", "backend/**/test_*.py", "backend/**/conftest.py", "backend/seed.py", "backend/config/settings/local.py", "backend/config/settings/test.py"]
+test_ignore = ["S105", "S106", "S107", "S108", "S608"]
+semgrep = {{ "true" if item.params.semgrep else "false" }}
+{% if item.params.semgrep %}
+semgrep_config = "tools/checks/scanners/semgrep.yml"
+semgrep_files = ["backend/**/*.py", "frontend/src/**/*.ts", "frontend/src/**/*.tsx"]
+{% endif %}
+message = "code has a common security flaw"
+fix = "if it is a false positive, record an exception in .rekha/exceptions.toml with a reason, the day it is written, an expiry at most 90 days later and a decision"
+{% endfor %}

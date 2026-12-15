@@ -2,7 +2,15 @@ import json
 
 import pytest
 
-from rekha.profile import Never, Problem, Profile, ProfileError, load_profile, validate_profile
+from rekha.profile import (
+    Never,
+    Problem,
+    Profile,
+    ProfileError,
+    format_problem,
+    load_profile,
+    validate_profile,
+)
 from tests.helpers import fixture, load, with_answer, with_layers, with_nevers, with_role, write_json
 
 # Section 13's example, word for word except the neutral names (R010), plus modules and created.
@@ -159,6 +167,29 @@ def test_every_never_menu_capability_is_accepted():
     ]
     data = with_nevers([n | {"id": f"R-NEVER-{i}", "text": f"Never {i}"} for i, n in enumerate(nevers, 1)])
     assert validate_profile(data) == []
+
+
+def test_a_scoped_data_never_needs_organisations():
+    """A rule that keeps one organisation's rows from another has nothing to scope by when the product
+    has no organisations (E3 is no): the profile is refused, with what to do."""
+    never = {
+        "id": "R-NEVER-1",
+        "text": "Never show one shop's receipts to another",
+        "capability": "scoped-data",
+        "params": {"models": ["orders.Order"]},
+    }
+    data = with_nevers([never])
+    assert data["answers"]["E3"] is True and validate_profile(data) == []
+    for answer in (False, None):
+        data = with_nevers([never])
+        if answer is None:
+            del data["answers"]["E3"]
+        else:
+            data["answers"]["E3"] = answer
+        [p] = [p for p in validate_profile(data) if p.path.startswith("nevers")]
+        assert p.path == "nevers[0].capability"
+        assert "has no organisations" in p.message and "E3" in p.fix and "rule-test" in p.fix
+        assert "Fix: " in format_problem(p)
 
 
 def test_critical_modules_are_in_the_layer_map():
@@ -377,5 +408,35 @@ def test_a_bad_name_is_a_problem_with_a_fix(name, word):
 
 
 def test_a_good_name_is_valid():
-    for name in ["Corner Shop Orders", "x" * 60, 'Café "Zéro" <b> & `x`', "Ünï 店"]:
+    for name in ["Corner Shop Orders", "x" * 60, 'Café "Zéro" <b> & `x`', "Ünï 店", "2048"]:
         assert validate_profile(with_answer("A0", name)) == [], name
+
+
+@pytest.mark.parametrize("name", ["\u200b", "\u200b \u2060", "\u00ad\u200d", "\ufeff"])
+def test_a_name_of_only_invisible_characters_is_empty(name):
+    [p] = validate_profile(with_answer("A0", name))
+    assert p.path == "answers.A0" and "empty" in p.message and "Fix" not in p.fix and p.fix.endswith(".")
+
+
+@pytest.mark.parametrize("name", ["Corner\u202eShop", "\u2066Shop\u2069", "Shop\u202a"])
+def test_a_name_with_a_text_direction_code_is_refused(name):
+    """These codes reorder the letters that follow, in the header and in every file the name is written to."""
+    [p] = validate_profile(with_answer("A0", name))
+    assert p.path == "answers.A0" and "control" in p.message and p.fix.endswith(".")
+
+
+def test_names_in_other_scripts_and_joined_emoji_are_valid():
+    for name in ["नमस्ते दुकान", "متجر الزاوية", "شاپ\u200cیار", "Kitchen 👩\u200d🍳"]:
+        assert validate_profile(with_answer("A0", name)) == [], name
+
+
+def test_a_profile_from_before_the_name_question_says_how_to_add_it():
+    """An older profile has no A0, and its draft is gone, so the fix is to add the name to the profile."""
+    data = load("full-high.json")
+    del data["answers"]["A0"]
+    [p] = validate_profile(data)
+    assert p.path == "answers.A0" and p.message == "This is missing."
+    assert "the product's name" in p.fix and '"A0": "' in p.fix and "60" in p.fix
+    other = load("full-high.json")
+    del other["answers"]["A1"]
+    assert [x.fix for x in validate_profile(other)] == ["Answer A1 in the interview."]

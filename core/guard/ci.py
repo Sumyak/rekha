@@ -1,0 +1,925 @@
+#!/usr/bin/env python3
+"""CI's half of the guards (section 05, moment 6): checks on a pull request's whole diff that a hook,
+seeing one tool call at a time, can't make.
+
+    uv run python tools/guard/ci.py [--base REF] [--pr-body FILE]
+
+In GitHub Actions (plan 03's verify.yml), check out with `fetch-depth: 0` and run it with no
+arguments on a `pull_request` event: the base commit and the PR's body come from the event file
+($GITHUB_EVENT_PATH), so the body, which anyone opening a PR writes, never passes through a shell.
+Elsewhere pass `--base origin/main` and `--pr-body` with a file holding the body.
+
+Run the base's copy, not the PR's: a PR that edits this file or the guard would otherwise judge its
+own R-GUARDS. In the workflow (plan 03's verify.yml), a second, sparse checkout of the base commit
+puts the base's tools/guard in .rekha/base, and the base's ci.py runs from the repo's folder:
+
+    - uses: actions/checkout@<pinned sha>
+      with:
+        ref: ${{ github.event.pull_request.base.sha }}
+        path: .rekha/base
+        sparse-checkout: tools/guard
+        persist-credentials: false
+    - run: python3 -I .rekha/base/tools/guard/ci.py
+
+(the PR's own copy only when the base has none yet). The workflow file itself is CODEOWNERS' to guard.
+
+The diff runs from the merge base of REF and HEAD to HEAD, with renames found. Per rule in force:
+
+- R-TESTS: a test file deleted, moved out of the test folders or turned into a link; a skip, xfail,
+  only or todo marker added; an existing test file, or a setting that decides which tests run (stack.toml
+  `[tests] config` and `config_keys`: conftest.py, pytest's and vitest's settings), changed but not named
+  in the PR's Tests section.
+- R-GEN (and the owner's generated "never" rules): a generated file changed while nothing it is made
+  from did (`sources`); one with no listed sources changes only with a decision for it (below). The
+  regenerate-and-compare half is `make verify` (tools/api.py --check, tools/routes.py --check).
+- R-MIGR (and the owner's immutable "never" rules): a file that exists at the base changed, deleted
+  or renamed.
+- R-ASK (and the owner's ask-gate "never" rules), the hook's backstop (R052): a file on the ask-first
+  list changed (a listed path added, changed, deleted or renamed; a new file where new ones are listed,
+  like a migration from Medium up) while no decision this PR adds quotes the owner and names that file
+  on its `- What changed:` item, as the hook reads decisions (guard/decisions.py). So a decision written,
+  used and then deleted on the branch, one already on the base branch, or one for another file doesn't
+  count. Commands on the list leave nothing in a diff to check; the guard's click list is R-GUARDS'.
+- R-GUARDS (Medium and up): an owned file whose hash or mode in .rekha/manifest.json wasn't updated
+  (accept_edit.py), or whose recorded decision the PR doesn't name; an owned file the manifest no longer
+  lists as owned; any other guard file (a vendored entry, or a file the stack lists as the guard's,
+  stack.toml [guard] files, or the hook's click list, config.toml [ask] paths, in any letter case)
+  changed without a decision for it. A stack that lists no guard files is a finding: R-GUARDS can't
+  say what it covers. Decisions
+  are read from the PR's Decision section only; one counts when docs/decisions/<id>-*.md at HEAD quotes
+  the owner's words and is for the file: this PR adds or changes the decision, or the decision names the
+  file (so the first decision, in every repo, unlocks nothing). What a file is (owned, seeded) comes
+  from the base's manifest, so a PR can't relabel one.
+  One standing grant (R052, stack.toml [action_pins]): in Renovate's own pull request (its login, a
+  branch with its prefix, from this repo), a listed workflow file that only moves action pins
+  (guard/pins.py) passes when a decision on the base branch, unchanged and cited, names the stack's
+  `grant` on its `- What changed:` and the manifest records the move under it (accept_edit.py); the
+  manifest may change for that and nothing else. Such a decision is never a yes for anything else.
+
+Rules and paths come from tools/guard/config.toml and stack.toml at both ends, joined, so a PR that
+drops a rule or narrows a glob is still checked by the old ones (and editing them is itself R-GUARDS).
+
+The PR's body is read as GitHub shows it: HTML comments, fenced code blocks and link reference
+definitions are left out.
+
+Exit 0: nothing found. Exit 1: one `broken(...)` block per finding, on stdout. Exit 2: it can't
+check (no base, a shallow clone, an unreadable config), with the fix on stderr. Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from functools import cached_property
+from pathlib import Path
+from typing import Any
+
+if __name__ == "__main__" and not __package__:
+    # Run as a file: load `guard` from this very folder, by location, as hook.py does. Nothing is added
+    # to sys.path, so no installed package called `guard` and no file next to this one stands in.
+    import importlib.util
+
+    _HERE = Path(__file__).resolve().parent
+    if sys.path and Path(sys.path[0] or ".").resolve() == _HERE:
+        sys.path.pop(0)
+    _SPEC = importlib.util.spec_from_file_location(
+        "guard", _HERE / "__init__.py", submodule_search_locations=[str(_HERE)]
+    )
+    if _SPEC is None or _SPEC.loader is None:
+        raise SystemExit("ci.py can't load the guard package next to it. Fix: re-render the repo (make health).")
+    _GUARD = importlib.util.module_from_spec(_SPEC)
+    sys.modules["guard"] = _GUARD
+    _SPEC.loader.exec_module(_GUARD)
+
+from guard import paths, pins  # noqa: E402
+from guard.config import CONFIG, STACK, ActionPins, AskItem, Config, ConfigError, PathRule, load_config  # noqa: E402
+from guard.decisions import DECISION_FILE, DECISIONS, OWNER_WORDS, names, read_grant, what_changed  # noqa: E402
+from guard.message import broken  # noqa: E402
+from guard.rules import test_integrity  # noqa: E402
+from guard.wrappers._common import MANIFEST  # noqa: E402
+
+# R-GUARDS' files come from the stack's settings (stack.toml [guard] files): the pack writes them from the
+# same list as its CODEOWNERS (the checks' _guard_paths.j2), so CODEOWNERS and CI can't drift apart, and
+# this file names no stack's files (R052). The list is wider than the hook's click list (config.toml
+# [ask] paths): decisions and checks change in a PR with a decision; CI and the code owners see them.
+MAX_BODY = 1_000_000
+TIMEOUT_S = 60
+FIX_FETCH = (
+    "fetch the whole history before this runs (actions/checkout with fetch-depth: 0), or pass --base "
+    "with a branch or commit this clone has"
+)
+FIX_BASE = "pass --base with the branch the PR goes into (like origin/main), or run it on a pull_request event"
+FIX_DECISION = (
+    "record the owner's yes (make decision NAME=<short-name>, quoting their words), then name its id "
+    "in the PR's Decision section"
+)
+FIX_DECISION_FOR = (
+    "record the owner's yes for it (make decision NAME=<short-name>, quoting their words and naming {path}), "
+    "then name its id in the PR's Decision section"
+)
+FIX_TESTS_SECTION = "say why under the PR's Tests section, naming {path}"
+FIX_ASK = (
+    "ask the owner in chat (what and why, with your recommendation); if they say yes, record it with make "
+    "decision NAME=<short-name>, quoting their words and naming {path} on its `- What changed:` line, and "
+    "commit the decision in this PR. A decision already on the base branch was the yes for an earlier change"
+)
+FIX_SOURCES = (
+    "regenerate it with its tool and name the decision that allowed it in the PR's Decision section, or "
+    "list what it is made from (`sources` on its [[generated.never]] item) with a decision"
+)
+COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)  # an unclosed one hides the rest, as on GitHub
+FENCE = re.compile(
+    r"^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[`~]*[ \t]*$|\Z)",
+    re.DOTALL | re.MULTILINE,
+)
+LINK_DEF = re.compile(r"^ {0,3}\[[^\]\n]+\]:[^\n]*$", re.MULTILINE)
+HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$", re.MULTILINE)
+DECISION_REF = re.compile(r"(?<![0-9])[0-9]{4,}(?![0-9])")
+
+
+class CantCheck(Exception):
+    def __init__(self, what: str, fix: str):
+        super().__init__(what)
+        self.what = what
+        self.fix = fix
+
+
+# --- git ---------------------------------------------------------------------------------------------
+
+
+class Git:
+    """Read-only git in one repo. Paths are text relative to the top; contents are bytes."""
+
+    def __init__(self, top: Path):
+        self.top = top
+        self.env = {
+            **os.environ,
+            "LC_ALL": "C",
+            "GIT_OPTIONAL_LOCKS": "0",
+            "GIT_TERMINAL_PROMPT": "0",
+        }
+
+    def run(self, *args: str) -> subprocess.CompletedProcess[bytes]:
+        try:
+            return subprocess.run(
+                ["git", "-C", str(self.top), "-c", "core.quotePath=false", *args],
+                capture_output=True,
+                timeout=TIMEOUT_S,
+                env=self.env,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            )
+        except FileNotFoundError:
+            raise CantCheck("git isn't on PATH", "install git in the CI image") from None
+        except subprocess.TimeoutExpired:
+            raise CantCheck(f"git {args[0]} took over {TIMEOUT_S} s", "rerun the job") from None
+
+    def text(self, *args: str) -> str:
+        done = self.run(*args)
+        if done.returncode != 0:
+            err = done.stderr.decode(errors="replace").strip()
+            raise CantCheck(
+                f"git {args[0]} failed ({err or done.returncode})",
+                "rerun the job; if it fails again, run make health",
+            )
+        return done.stdout.decode("utf-8", errors="surrogateescape")
+
+    def blob(self, rev: str, rel: str) -> bytes | None:
+        """The file's bytes at `rev`, or None when it isn't a file there."""
+        mode = self.mode(rev, rel)
+        if mode is None or not mode.startswith("100"):
+            return None
+        done = self.run("cat-file", "blob", f"{rev}:{rel}")
+        return done.stdout if done.returncode == 0 else None
+
+    def mode(self, rev: str, rel: str) -> str | None:
+        """git's mode for the path at `rev` (100644, 100755, 120000 for a link), or None."""
+        out = self.run("ls-tree", "-z", rev, "--", rel).stdout.decode("utf-8", errors="surrogateescape")
+        for entry in out.split("\0"):
+            meta, _, name = entry.partition("\t")
+            if name == rel and meta:
+                return meta.split(" ")[0]
+        return None
+
+    def names(self, rev: str, folder: str) -> dict[str, str]:
+        """{file name: mode} directly inside `folder` at `rev`."""
+        out = self.run("ls-tree", "-z", rev, "--", f"{folder}/").stdout.decode("utf-8", errors="surrogateescape")
+        found: dict[str, str] = {}
+        for entry in out.split("\0"):
+            meta, _, name = entry.partition("\t")
+            if meta and name.startswith(f"{folder}/"):
+                found[name[len(folder) + 1 :]] = meta.split(" ")[0]
+        return found
+
+
+def merge_base(git: Git, base: str) -> str:
+    if not base or base.startswith("-") or any(c.isspace() or c == "\0" for c in base):
+        raise CantCheck(f"`{base}` isn't a branch or commit name", FIX_BASE)
+    if git.run("rev-parse", "-q", "--verify", f"{base}^{{commit}}").returncode != 0:
+        raise CantCheck(f"the base `{base}` isn't in this clone", FIX_FETCH)
+    done = git.run("merge-base", f"{base}^{{commit}}", "HEAD")
+    if done.returncode != 0:
+        shallow = git.run("rev-parse", "--is-shallow-repository").stdout.strip() == b"true"
+        why = " (this clone is shallow)" if shallow else ""
+        raise CantCheck(
+            f"`{base}` and HEAD share no history here{why}, so the change can't be found",
+            FIX_FETCH,
+        )
+    return done.stdout.decode().strip()
+
+
+@dataclass(frozen=True)
+class Change:
+    status: str  # A added, M modified, D deleted, R renamed, C copied, T type changed
+    old: str | None  # the path at the base (None when added)
+    new: str | None  # the path at HEAD (None when deleted)
+
+
+def changes(git: Git, base: str) -> list[Change]:
+    out = git.text(
+        "diff",
+        "--name-status",
+        "-z",
+        "-M",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-relative",
+        base,
+        "HEAD",
+        "--",
+    )
+    words = out.split("\0")
+    found: list[Change] = []
+    i = 0
+    while i < len(words) and words[i]:
+        status = words[i][0]
+        if status in "RC":
+            found.append(Change(status, words[i + 1] if status == "R" else None, words[i + 2]))
+            if status == "C":  # a copy leaves the original as it was: only the new file is a change
+                found[-1] = Change("A", None, words[i + 2])
+            i += 3
+        else:
+            path = words[i + 1]
+            found.append(
+                Change(
+                    status,
+                    None if status == "A" else path,
+                    None if status == "D" else path,
+                )
+            )
+            i += 2
+    return found
+
+
+# --- the rules in force, at both ends -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Rules:
+    on: frozenset[str]
+    tests: tuple[str, ...]
+    test_config: tuple[str, ...]  # files that decide which tests run
+    test_config_keys: tuple[tuple[str, tuple[str, ...]], ...]  # (file, dotted keys) inside shared files
+    generated: tuple[PathRule, ...]
+    immutable: tuple[PathRule, ...]
+    guard_paths: tuple[str, ...]  # the hook's click list (config.toml [ask] paths, R-GUARDS)
+    guard_files: tuple[str, ...]  # the stack's guard files (stack.toml [guard] files)
+    ask: tuple[AskItem, ...] = ()  # what waits for the owner's spoken yes (not the guard's click list)
+    pin_grants: tuple[str, ...] = ()  # the standing pins grants' names, at either end (never a general yes)
+
+
+def _config_at(git: Git, rev: str, *, required: bool) -> Config | None:
+    texts = {rel: git.blob(rev, rel) for rel in (CONFIG, STACK)}
+    if not required and all(v is None for v in texts.values()):
+        return None  # the base predates the guard
+    with tempfile.TemporaryDirectory() as tmp:
+        for rel, data in texts.items():
+            if data is not None:
+                (Path(tmp) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(tmp) / rel).write_bytes(data)
+        try:
+            return load_config(Path(tmp))
+        except ConfigError as e:
+            where = "HEAD" if rev == "HEAD" else "the base"
+            raise CantCheck(
+                f"at {where}, {e}",
+                "fix the guard's config in this PR (with a decision)",
+            ) from None
+
+
+def _unique(items: Sequence[Any]) -> tuple[Any, ...]:
+    return tuple(dict.fromkeys(items))
+
+
+def joined(configs: Sequence[Config]) -> Rules:
+    return Rules(
+        on=frozenset().union(*(c.rules for c in configs)),
+        tests=_unique([g for c in configs if c.tests.enabled for g in c.tests.globs]),
+        test_config=_unique([g for c in configs if c.tests.enabled for g in c.tests.config]),
+        test_config_keys=_unique(
+            [(f, keys) for c in configs if c.tests.enabled for f, keys in sorted(c.tests.config_keys.items())]
+        ),
+        generated=_unique([r for c in configs for r in c.generated]),
+        immutable=_unique([r for c in configs for r in c.immutable]),
+        guard_paths=_unique([p for c in configs for item in c.ask if item.rule == "R-GUARDS" for p in item.paths]),
+        guard_files=_unique([g for c in configs for g in c.guard_files]),
+        ask=_unique([item for c in configs for item in c.ask if not item.click]),
+        pin_grants=_unique([c.action_pins.grant for c in configs if c.action_pins]),
+    )
+
+
+# --- the PR's words ---------------------------------------------------------------------------------
+
+
+def visible(body: str) -> str:
+    """The body as GitHub shows it, for reading: no HTML comments, fenced code or link definitions."""
+    return LINK_DEF.sub("", FENCE.sub("", COMMENT.sub("", body)))
+
+
+def section(body: str, name: str) -> str:
+    """The text under every heading called `name` (any level), up to the next heading as high."""
+    heads = list(HEADING.finditer(body))
+    parts: list[str] = []
+    for i, head in enumerate(heads):
+        if head.group(2).strip().casefold() == name.casefold():
+            level = len(head.group(1))
+            end = next(
+                (h.start() for h in heads[i + 1 :] if len(h.group(1)) <= level),
+                len(body),
+            )
+            parts.append(body[head.end() : end])
+    return "\n".join(parts)
+
+
+# --- one run -----------------------------------------------------------------------------------------
+
+
+@dataclass
+class Diff:
+    """What each check reads. Plan 03's diff checks can take the same object (see CHECKS)."""
+
+    git: Git
+    base: str  # the merge base's commit
+    changes: list[Change]
+    rules: Rules
+    body: str  # the PR's body as GitHub shows it (visible())
+    tip: str = ""  # the base branch's commit (what is merged), when it isn't the merge base
+    pins: ActionPins | None = None  # the base's standing grant for a bot's action pins (R052), never HEAD's
+    pr: dict[str, Any] = field(default_factory=dict)  # the pull_request event, when there is one
+    _blobs: dict[tuple[str, str], bytes | None] = field(default_factory=dict)
+
+    def blob(self, rev: str, rel: str) -> bytes | None:
+        if (rev, rel) not in self._blobs:
+            self._blobs[(rev, rel)] = self.git.blob(rev, rel)
+        return self._blobs[(rev, rel)]
+
+    def text(self, rev: str, rel: str | None) -> str:
+        data = self.blob(rev, rel) if rel else None
+        return data.decode("utf-8", errors="replace") if data is not None else ""
+
+    @cached_property
+    def paths(self) -> list[str]:
+        """Every changed path, at either end."""
+        return sorted({p for c in self.changes for p in (c.old, c.new) if p})
+
+    @cached_property
+    def cited(self) -> list[str]:
+        """Decision ids in the PR's Decision section."""
+        return list(dict.fromkeys(DECISION_REF.findall(section(self.body, "Decision"))))
+
+    @cached_property
+    def decision_files(self) -> dict[str, str]:
+        """{id: its file} for the cited decisions that exist at HEAD and quote the owner's words."""
+        files = self.git.names("HEAD", DECISIONS)
+        good: dict[str, str] = {}
+        for number in self.cited:
+            matches = [n for n, mode in files.items() if (m := DECISION_FILE.fullmatch(n)) and m.group(1) == number]
+            if len(matches) != 1 or not files[matches[0]].startswith("100"):
+                continue
+            rel = f"{DECISIONS}/{matches[0]}"
+            if OWNER_WORDS.search(self.text("HEAD", rel)):
+                good[number] = rel
+        return good
+
+    @property
+    def decisions(self) -> set[str]:
+        return set(self.decision_files)
+
+    @cached_property
+    def standing(self) -> set[str]:
+        """Cited decisions that are a standing grant for a bot's action pins (R052): their `- What changed:`
+        names a grant from stack.toml [action_pins]. They are never a yes for anything else."""
+        return {
+            number
+            for number, f in self.decision_files.items()
+            if any(names(what_changed(self.text("HEAD", f)), grant) for grant in self.rules.pin_grants)
+        }
+
+    def decided(self, rel: str) -> bool:
+        """A cited decision is for this file: this PR adds or changes it, or it names the file. A standing
+        pins grant isn't."""
+        return any(
+            f in self.paths or names(self.text("HEAD", f), rel)
+            for number, f in self.decision_files.items()
+            if number not in self.standing
+        )
+
+    def _pr(self, *keys: str) -> str:
+        value: Any = self.pr
+        for key in keys:
+            value = value.get(key) if isinstance(value, dict) else None
+        return value if isinstance(value, str) else ""
+
+    def bots(self, grant: ActionPins) -> bool:
+        """The pull request is the bot's own: its login, a branch with its prefix, from this repo."""
+        same = self._pr("head", "repo", "full_name")
+        return (
+            self._pr("user", "login") == grant.author
+            and self._pr("head", "ref").startswith(grant.branch_prefix)
+            and bool(same)
+            and same == self._pr("base", "repo", "full_name")
+        )
+
+    @cached_property
+    def new_grants(self) -> list[tuple[str, str]]:
+        """(id, `- What changed:` text) of each decision at HEAD that can grant an ask-first file, as the
+        hook reads them (decisions.read_grant): a plain file in docs/decisions/ that quotes the owner's
+        words and isn't merged, at neither the merge base nor the base branch's tip. Cited or not."""
+        found: list[tuple[str, str]] = []
+        for name, mode in sorted(self.git.names("HEAD", DECISIONS).items()):
+            rel = f"{DECISIONS}/{name}"
+            merged = any(self.git.mode(rev, rel) is not None for rev in {self.base, self.tip} if rev)
+            if not mode.startswith("100") or merged:
+                continue
+            grant = read_grant(name, self.blob("HEAD", rel) or b"")
+            if grant is not None:
+                found.append(grant)
+        return found
+
+    def granted(self, rel: str) -> bool:
+        """A decision this PR adds names `rel` on its `- What changed:` item."""
+        return any(names(changed, rel) for _, changed in self.new_grants)
+
+
+def _match(rel: str, globs: Sequence[str], *, exact: bool = False) -> bool:
+    """Protected paths match in any letter case: on a Mac `.CLAUDE/x` lands in `.claude/`, and make
+    reads `GNUMAKEFILE`. `exact` for sources, where a looser match would let a change through."""
+    return paths.matching_rel(rel, tuple(globs), ignore_case=not exact) is not None
+
+
+def _at_top(rel: str, globs: Sequence[str]) -> bool:
+    return any(re.fullmatch(paths.glob_regex(g), rel, re.IGNORECASE) for g in globs)
+
+
+def _first_new_marker(before: str, after: str) -> int | None:
+    seen = Counter(line.strip() for line in before.splitlines() if test_integrity.count(line))
+    for number, line in enumerate(after.splitlines(), start=1):
+        if test_integrity.count(line):
+            if seen[line.strip()] > 0:
+                seen[line.strip()] -= 1
+            else:
+                return number
+    return None
+
+
+def _value(data: bytes | None, rel: str, dotted: str) -> object:
+    """The value at `dotted` (like tool.pytest) in a TOML or JSON file; a file that can't be read gives
+    a value no other read gives, so it counts as changed."""
+    if data is None:
+        return None
+    try:
+        tree: Any = tomllib.loads(data.decode()) if rel.endswith(".toml") else json.loads(data)
+    except (ValueError, UnicodeDecodeError):
+        return object()
+    for key in dotted.split("."):
+        tree = tree.get(key) if isinstance(tree, dict) else None
+    return tree
+
+
+def _test_settings(d: Diff, c: Change) -> str | None:
+    """Why the change touches what decides which tests run, if it does."""
+    for p in (c.old, c.new):
+        if p and _match(p, d.rules.test_config):
+            return "a file that decides which tests run changed"
+    for glob, keys in d.rules.test_config_keys:  # pytest and vitest take the nearest file, at any depth
+        if any(p and _match(p, (glob,)) for p in (c.old, c.new)):
+            before = d.blob(d.base, c.old) if c.old else None
+            after = d.blob("HEAD", c.new) if c.new else None
+            changed = [k for k in keys if _value(before, c.old or "", k) != _value(after, c.new or "", k)]
+            if changed:
+                return f"its {', '.join(changed)} settings, which decide which tests run, changed"
+    return None
+
+
+def check_tests(d: Diff) -> list[str]:
+    rule = test_integrity.RULE
+    if not d.rules.tests:
+        return []
+    tests_section = section(d.body, "Tests")
+    out: list[str] = []
+    for c in d.changes:
+        settings = _test_settings(d, c)
+        if settings and not any(names(tests_section, p) for p in {c.old, c.new} if p):
+            shown = c.new or c.old or ""
+            what = f"{settings}, and the PR's Tests section doesn't name it"
+            out.append(broken(rule, shown, None, what, FIX_TESTS_SECTION.format(path=shown)))
+        was = c.old is not None and _match(c.old, d.rules.tests)
+        now = c.new is not None and _match(c.new, d.rules.tests)
+        if now and c.new and not (d.git.mode("HEAD", c.new) or "").startswith("100"):
+            what = "a test file is now a link (or not a plain file), so what it runs isn't checked here"
+            out.append(broken(rule, c.new, None, what, test_integrity.FIX_DELETE))
+            continue
+        if was and c.old and not now:
+            what = (
+                "a test file is deleted" if c.new is None else f"a test file is moved to {c.new}, where it isn't a test"
+            )
+            out.append(broken(rule, c.old, None, what, test_integrity.FIX_DELETE))
+            continue
+        if not now or c.new is None:
+            continue
+        before, after = d.text(d.base, c.old), d.text("HEAD", c.new)
+        added = test_integrity.count(after) - test_integrity.count(before)
+        if added > 0:
+            line = _first_new_marker(before, after)
+            what = f"the change adds {added} skip, xfail, only or todo marker{'s' if added > 1 else ''} to a test"
+            out.append(broken(rule, c.new, line, what, test_integrity.FIX_MARKER))
+        if was and not any(names(tests_section, p) for p in {c.old, c.new} if p):
+            what = "an existing test file changed" + (f" (it was {c.old})" if c.old != c.new else "")
+            what += " and the PR's Tests section doesn't name it"
+            out.append(broken(rule, c.new, None, what, FIX_TESTS_SECTION.format(path=c.new)))
+    return out
+
+
+def check_generated(d: Diff) -> list[str]:
+    out: list[str] = []
+    generated = [g for r in d.rules.generated for g in r.globs]
+    for rel in d.paths:
+        for r in d.rules.generated:
+            if not _match(rel, r.globs):
+                continue
+            if not r.sources:
+                if not d.decided(rel):
+                    what = "a generated file changed, and the guard doesn't know what it is made from"
+                    out.append(broken(r.rule, rel, None, what, FIX_SOURCES))
+            elif not any(_match(p, r.sources, exact=True) and not _match(p, generated) for p in d.paths):
+                what = "a generated file changed, but nothing it is made from did"
+                out.append(
+                    broken(
+                        r.rule,
+                        rel,
+                        None,
+                        what,
+                        f"{r.fix}; regenerate it in the same change as its source",
+                    )
+                )
+    return out
+
+
+def check_immutable(d: Diff) -> list[str]:
+    out: list[str] = []
+    for c in d.changes:
+        if c.old is None:
+            continue
+        for r in d.rules.immutable:
+            if not _match(c.old, r.globs):
+                continue
+            thing = "a migration" if r.rule == "R-MIGR" else "a file this rule keeps as it is"
+            if c.new is None:
+                what = f"{thing} already on the base branch is deleted"
+            elif c.new != c.old:
+                what = f"{thing} already on the base branch is renamed to {c.new}"
+            else:
+                what = f"{thing} already on the base branch changed"
+            out.append(broken(r.rule, c.old, None, what, r.fix))
+    return out
+
+
+def check_ask(d: Diff) -> list[str]:
+    """R-ASK's backstop: each ask-first file the PR changes is named by a decision it adds (R052)."""
+    out: list[str] = []
+    for c in d.changes:
+        for item in d.rules.ask:
+            hits: dict[str, str] = {}
+            for rel in (c.old, c.new):
+                if rel and item.paths and _match(rel, item.paths):
+                    hits.setdefault(rel, f"a change to {rel}")
+            if (
+                c.new
+                and item.new_paths
+                and _match(c.new, item.new_paths)
+                and d.git.mode(d.base, c.new) is None  # new in this PR (a change to an old one is R-MIGR's)
+            ):
+                hits.setdefault(c.new, f"a new file at {c.new}")
+            for rel, what in hits.items():
+                if not d.granted(rel):
+                    what += " is on the ask-first list, and no decision this PR adds quotes the owner and names it"
+                    out.append(broken(item.rule, rel, None, what, FIX_ASK.format(path=rel)))
+    return list(dict.fromkeys(out))
+
+
+def _manifest(d: Diff, rev: str) -> tuple[dict[str, Any] | None, str]:
+    data = d.blob(rev, MANIFEST)
+    if data is None:
+        return None, "is missing"
+    try:
+        loaded = json.loads(data)
+    except (ValueError, UnicodeDecodeError):
+        return None, "isn't valid JSON"
+    files = loaded.get("files") if isinstance(loaded, dict) else None
+    if not isinstance(loaded, dict) or loaded.get("schema_version") != 1 or not isinstance(files, dict):
+        return None, "isn't a manifest this check reads (schema_version 1 with `files`)"
+    return {k: v for k, v in files.items() if isinstance(v, dict)}, ""
+
+
+def _git_mode(mode: str | None) -> str | None:
+    return {"100755": "755", "100644": "644"}.get(mode or "")
+
+
+def _standing_grant(d: Diff, grant: ActionPins) -> str | None:
+    """The cited decision that is the base's standing grant for the action pins: it names the grant on its
+    `- What changed:`, and it is on the base and unchanged, so the pull request can't add or widen it."""
+    for number, f in sorted(d.decision_files.items()):
+        before = d.blob(d.base, f)
+        if before is not None and before == d.blob("HEAD", f) and names(what_changed(d.text("HEAD", f)), grant.grant):
+            return number
+    return None
+
+
+def check_action_pins(d: Diff) -> tuple[set[str], set[str], list[str]]:
+    """R052: (files the standing grant answers for, files it lets through once recorded, findings)."""
+    grant = d.pins
+    if grant is None or not d.bots(grant):
+        return set(), set(), []
+    number = _standing_grant(d, grant)
+    if number is None:
+        return set(), set(), []
+    head = _manifest(d, "HEAD")[0] or {}
+    handled: set[str] = set()
+    recorded: set[str] = set()
+    out: list[str] = []
+    own = "ask the owner for a decision that names {rel}, or leave {rel} as it was but for the pins"
+    for c in d.changes:
+        rel = c.new
+        if c.status != "M" or rel is None or rel != c.old or rel not in grant.files:
+            continue  # added, deleted, renamed or not listed: the usual rules
+        if d.git.mode(d.base, rel) != d.git.mode("HEAD", rel):
+            continue
+        handled.add(rel)
+        why = pins.other_change(d.text(d.base, rel), d.text("HEAD", rel))
+        if why is not None:
+            what = f"the change does more than move action pins ({why}), so standing decision {number} doesn't cover it"
+            out.append(broken("R-GUARDS", rel, None, what, own.format(rel=rel)))
+            continue
+        entry = head.get(rel) or {}
+        data = d.blob("HEAD", rel) or b""
+        if entry.get("sha256") != hashlib.sha256(data).hexdigest() or entry.get("decision") != number:
+            what = f"the action pins moved, and {MANIFEST} doesn't record it under the standing decision {number}"
+            fix = (
+                f"on this branch run python3 tools/guard/wrappers/accept_edit.py {rel} --decision {number}, "
+                f"then commit {MANIFEST} and push"
+            )
+            out.append(broken("R-GUARDS", rel, None, what, fix))
+            continue
+        recorded.add(rel)
+    return handled, recorded, out
+
+
+def _manifest_records_only(d: Diff, recorded: set[str]) -> bool:
+    """The manifest's change is only the new hash and decision of the files in `recorded`."""
+    try:
+        before = json.loads(d.blob(d.base, MANIFEST) or b"")
+        after = json.loads(d.blob("HEAD", MANIFEST) or b"")
+    except (ValueError, UnicodeDecodeError):
+        return False
+    if not recorded or not isinstance(before, dict) or not isinstance(after, dict):
+        return False
+    files_before, files_after = before.get("files"), after.get("files")
+    if not isinstance(files_before, dict) or not isinstance(files_after, dict):
+        return False
+    if {k: v for k, v in before.items() if k != "files"} != {k: v for k, v in after.items() if k != "files"}:
+        return False
+    if set(files_before) != set(files_after):
+        return False
+    for rel, entry in files_after.items():
+        was = files_before[rel]
+        if rel in recorded and isinstance(entry, dict) and isinstance(was, dict):
+            entry = {k: v for k, v in entry.items() if k not in ("sha256", "decision")}
+            was = {k: v for k, v in was.items() if k not in ("sha256", "decision")}
+        if entry != was:
+            return False
+    return True
+
+
+def check_guards(d: Diff) -> list[str]:
+    rule = "R-GUARDS"
+    if rule not in d.rules.on:
+        return []
+    head, why = _manifest(d, "HEAD")
+    if head is None:
+        fix = f"restore it from the base branch (git checkout <base> -- {MANIFEST}) or re-render the repo"
+        return [
+            broken(
+                rule,
+                MANIFEST,
+                None,
+                f"{MANIFEST} {why}, so guard files can't be checked",
+                fix,
+            )
+        ]
+    base = _manifest(d, d.base)[0] or {}
+    handled, recorded, out = check_action_pins(d)
+    if recorded and _manifest_records_only(d, recorded):
+        handled.add(MANIFEST)
+    if not d.rules.guard_files:
+        what = "the stack lists no guard files ([guard] files), so R-GUARDS can't tell which files are the guard's"
+        fix = f"restore it from the base branch (git checkout <base> -- {STACK}) or re-render the repo"
+        out.append(broken(rule, STACK, None, what, fix))
+    for rel in d.paths:
+        if rel in handled:
+            continue
+        now, was = head.get(rel), base.get(rel)
+        kind_was, kind_now = (was or {}).get("kind"), (now or {}).get("kind")
+        guarded = _at_top(rel, d.rules.guard_files) or _match(rel, d.rules.guard_paths)
+        if kind_was == "owned" and kind_now != "owned":  # the base's manifest says what a file is
+            if not d.decided(rel):
+                what = f"{MANIFEST} no longer lists this owned file as owned"
+                fix = f"restore its entry in {MANIFEST}; to give the file up, ask the owner and name their decision"
+                out.append(broken(rule, rel, None, what, fix))
+            continue
+        if kind_was == "seeded" and kind_now == "seeded":
+            continue  # the team's file since init
+        if kind_now != "owned" and not ({kind_was, kind_now} & {"vendored"}) and not guarded:
+            continue
+        if kind_now == "owned" and now is not None:
+            data = d.blob("HEAD", rel)
+            if data is None:
+                what = f"an owned file is deleted (or isn't a plain file), but {MANIFEST} still lists it"
+                fix = "restore it from the base branch; to drop it, ask the owner and re-render with their decision"
+                out.append(broken(rule, rel, None, what, fix))
+                continue
+            mode = _git_mode(d.git.mode("HEAD", rel))
+            if hashlib.sha256(data).hexdigest() != now.get("sha256") or ("mode" in now and mode != now.get("mode")):
+                what = f"an owned file changed, but its hash in {MANIFEST} didn't"
+                fix = (
+                    f"record the owner's yes: python tools/guard/wrappers/accept_edit.py {rel} --decision NNNN, "
+                    f"commit {MANIFEST} too, and name NNNN in the PR's Decision section"
+                )
+                out.append(broken(rule, rel, None, what, fix))
+                continue
+            needed = now.get("decision")
+            if isinstance(needed, str):
+                if needed in d.standing:
+                    what = (
+                        f"{MANIFEST} records this edit under decision {needed}, the standing grant for a bot's "
+                        "action pins, which covers only that bot's pull requests that move nothing but pins"
+                    )
+                    out.append(broken(rule, rel, None, what, FIX_DECISION_FOR.format(path=rel)))
+                elif needed not in d.decisions:
+                    what = f"{MANIFEST} records this edit under decision {needed}, which the PR doesn't name"
+                    if needed in d.cited:
+                        what = f"decision {needed} isn't in {DECISIONS}/ with the owner's words"
+                    out.append(
+                        broken(
+                            rule,
+                            rel,
+                            None,
+                            what,
+                            f"name decision {needed} in the PR's Decision section",
+                        )
+                    )
+                elif not d.decided(rel):
+                    what = f"decision {needed} is neither added in this PR nor about {rel}"
+                    out.append(broken(rule, rel, None, what, FIX_DECISION_FOR.format(path=rel)))
+                continue
+        if not d.decided(rel):
+            what = "a guard file changed and the PR's Decision section names no decision for it"
+            out.append(broken(rule, rel, None, what, FIX_DECISION_FOR.format(path=rel)))
+    return out
+
+
+# The diff checks, in order. Each takes the Diff and returns broken(...) blocks.
+CHECKS: tuple[Callable[[Diff], list[str]], ...] = (
+    check_tests,
+    check_generated,
+    check_immutable,
+    check_ask,
+    check_guards,
+)
+
+
+def run(top: Path, base: str, body: str, pr: Mapping[str, Any] | None = None) -> tuple[list[str], int]:
+    git = Git(top)
+    start = merge_base(git, base)
+    head = _config_at(git, "HEAD", required=True)
+    at_base: Config | None = None
+    try:
+        at_base = _config_at(git, start, required=False)
+        configs = [c for c in (at_base, head) if c]
+    except CantCheck as e:  # a base that can't be read: the PR fixing it is checked by its own rules
+        print(f"ci.py: {e.what}; checking with HEAD's rules only.", file=sys.stderr)
+        configs = [head] if head else []
+    tip = git.text("rev-parse", "-q", "--verify", f"{base}^{{commit}}").strip()
+    d = Diff(
+        git,
+        start,
+        changes(git, start),
+        joined(configs),
+        visible(body),
+        tip=tip,
+        pins=at_base.action_pins if at_base else None,  # a grant only as the base has it
+        pr=dict(pr or {}),
+    )
+    return [finding for check in CHECKS for finding in check(d)], len(d.changes)
+
+
+# --- the command -------------------------------------------------------------------------------------
+
+
+PARSER = argparse.ArgumentParser(
+    prog="ci.py",
+    description="Check a pull request's whole diff for R-TESTS, R-GEN, R-MIGR, R-ASK and R-GUARDS.",
+)
+PARSER.add_argument(
+    "--base",
+    help="the branch or commit the PR goes into (default: the pull_request event's base)",
+)
+PARSER.add_argument(
+    "--pr-body",
+    help="a file holding the PR's body (default: the pull_request event's body)",
+)
+
+
+def _event(environ: Mapping[str, str]) -> dict[str, Any]:
+    path = environ.get("GITHUB_EVENT_PATH")
+    if not path:
+        return {}
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise CantCheck(f"the event file can't be read ({type(e).__name__})", "rerun the job") from None
+    pr = data.get("pull_request") if isinstance(data, dict) else None
+    return pr if isinstance(pr, dict) else {}
+
+
+def _read_body(raw: str) -> str:
+    try:
+        with open(raw, encoding="utf-8", errors="replace") as f:
+            return f.read(MAX_BODY)
+    except OSError as e:
+        raise CantCheck(
+            f"the PR body file {raw} can't be read ({type(e).__name__})",
+            "pass a file that exists",
+        ) from None
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    root: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> int:
+    args = PARSER.parse_args(argv)
+    environ = os.environ if environ is None else environ
+    try:
+        top = paths.repo_top((root or Path.cwd()).resolve())
+        if top is None:
+            raise CantCheck("this isn't inside a git repo", "run it from the repo's folder")
+        pr = _event(environ)
+        base = args.base if args.base is not None else (pr.get("base") or {}).get("sha")
+        if not isinstance(base, str):
+            raise CantCheck(
+                "there's no base to compare with: no --base and no pull_request event",
+                FIX_BASE,
+            )
+        if args.pr_body is not None:
+            body = _read_body(args.pr_body)
+        else:
+            body = pr.get("body") if isinstance(pr.get("body"), str) else ""
+        findings, count = run(top, base, body or "", pr)
+    except CantCheck as e:
+        print(f"ci.py can't check this change: {e.what}.\nFix: {e.fix}.", file=sys.stderr)
+        return 2
+    if findings:
+        print("\n\n".join(findings))
+        print(
+            f"\nci.py: {len(findings)} finding(s) in {count} changed file(s).",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"ci.py: nothing found in {count} changed file(s).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
