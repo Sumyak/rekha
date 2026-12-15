@@ -270,8 +270,15 @@ def worktree_of(folder: Path, root: Path) -> bool:
 
 
 def _under(folder: Path, root: Path) -> bool:
-    """Whether `folder` is inside `root` (not `root` itself), as given or with links followed."""
-    return any(_relative(form, base) not in (None, ".") for form in _forms(folder) for base in _base_forms(root))
+    """Whether `folder` is inside `root` (not `root` itself). Folders are compared as they are on disk,
+    so a link, or a path typed in another letter case on a disk that ignores case, changes nothing."""
+    for parent in folder.parents:
+        try:
+            if os.path.samefile(parent, root):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def top_of(path: Path, root: Path) -> Path | None:

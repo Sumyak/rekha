@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from guard import decisions, hook
+from guard import decisions, hook, paths
 from guard.tests.helpers import config_data, git, init_repo, payload, write_config
 
 PROD = "backend/config/settings/production.py"
@@ -213,6 +213,16 @@ def test_a_folder_named_git_doesnt_move_the_rules(tmp_path, capsys):
     assert run(root, capsys, "Bash", command="cp /tmp/x.json .claude/settings.local.json")[0] == "ask"
     init_repo(root / "tools")  # a real repo, but not this one's worktree
     assert run(root, capsys, **edit("tools/guard/config.toml"))[0] == "ask"
+
+
+def test_a_folder_named_git_doesnt_move_the_rules_in_another_letter_case(tmp_path, capsys):
+    root = repo(tmp_path)
+    if not paths.ignores_case(root):
+        pytest.skip("this disk tells letter cases apart")
+    (root / "backend/config/.git").mkdir()
+    shouted = Path(str(root.parent).upper()) / root.name / PROD  # the same file, typed in capitals
+    assert shouted.exists()
+    assert run(root, capsys, **edit(str(shouted)))[0] == "block"
 
 
 def test_a_worktree_inside_the_repo_keeps_its_own_top(tmp_path, capsys):
