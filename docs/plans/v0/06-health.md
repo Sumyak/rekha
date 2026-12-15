@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.13 standard library, pytest, `gh` for server-side reads and issue filing, GitHub Actions.
 
-**Spec:** `docs/spec/10-health-and-cleanup.md` (levels, areas, nightly), `02-commands.md` (`/rekha:health` areas), `05-enforcement.md` (moment 7, budgets), `11-testing-rekha.md` (layer 2 step 5); overview (health JSON, logs, SQ10, SQ16, SQ20).
+**Spec:** `docs/spec/10-health-and-cleanup.md` (levels, areas, nightly), `02-commands.md` (`/rekha:health` areas), `05-enforcement.md` (moment 7, budgets), `11-testing-rekha.md` (layer 2 step 5); overview (health JSON, logs, SQ10, SQ16, SQ20; the stages); `review-notes.md` (the third pass, F4; R047, R055, R056); plans 08 and 09 for the formats health reads (`rules.json`, the profile's `activated`, `verify.jsonl`'s `dirty`, the reader's `hello` and `stats`).
 
 ## Global Constraints
 
@@ -21,6 +21,12 @@
 - `make health`: no AI. Prose-only rules and pending rules are listed every time.
 - Nightly: on failure it files one issue; "a failure that's already open is updated, not duplicated". Alerts go to a GitHub issue (R022; E8 is defaulted in v0).
 - A CI scratch repo marks GitHub-side checks "not applicable" and must still reach level 3 (section 11).
+- **Health proves coverage, it doesn't count it** (third review, F4). A rule is covered when each of its capabilities has the kind of proof that capability needs, found by rule id. Two numbers being equal proves nothing: at High the sample has 35 active rules and 30 planted files, because some rules are proven in the guard's own tests and some have two proofs.
+- **A remembered verify result counts only for the same content, at a level that covers the request.** `full` covers `verify`, which covers `fast`. Same commit, a tree that was clean when it ran and is clean now.
+- **A negative test never edits the working tree.** A test that needs an owned file changed, a profile out of step or a document citing a missing rule runs against an isolated copy of the rendered tree (the `copy` fixture of T1; the same rule as plan 08's `harness.in_copy()`), so two health tests can't spoil each other and a planted file can't be left behind.
+- **Health says what is true about admins and CI, without failing on it where the owner chose it** (R047, R055): "protected for everyone but repository admins", "admins can update main" with more than one admin, and "the required check has never run".
+- Health reuses the checks' own code for anything a check already decides (`tools/checks/`, `tools/rules.py`, `tools/plan.py`, `tools/guard/roles.py`): one home per rule.
+- Stages (overview): T1 in stage 2; T2–T5 in stage 3; T6 in stage 4. The `health` Make target and its file entries are registered by the integration owner in plan 08 T0; this plan's lanes don't edit shared files.
 - R010, R006, no cost figures. Branch `v0-06-health`.
 
 ## Review Focus
@@ -30,6 +36,9 @@
 3. **One check crashes.** That check is reported as failed ("check crashed", with the exception's last line), every other check still runs, and the exit code is 2. → T1 `test_crashing_check_does_not_stop_the_run`.
 4. **Run from somewhere else.** From a subfolder or a git worktree, health finds the repo root and that worktree's files. → T1 `test_finds_root_from_subfolder_and_worktree`.
 5. **A manifest entry whose file is gone.** A deleted hook or settings file is a level-1 finding with the fix (`rekha render`, or restore from git), not a traceback. → T3 `test_missing_owned_file`.
+6. **The right number of proofs for the wrong rules.** One rule has two planted tests and another has none: the counts match and a rule is unproven. → T2 `test_two_proofs_for_one_rule_do_not_cover_another`.
+7. **A green result from another level or another tree.** The last log line is a passing `fast` run, or a passing `verify` on a dirty tree that has since been committed. Neither proves `make verify` passes now. → T4 `test_reuse_needs_a_covering_level_and_the_same_clean_content`.
+8. **The root file checked by the nested rule.** The root `CLAUDE.md` imports two files, a nested one imports one; checking both against one pattern either fails the root or lets a nested file import anything. → T3 `test_root_and_nested_claude_files_have_their_own_contracts`.
 
 ---
 
@@ -52,16 +61,17 @@ tests/health/test_rendered_health.py
 **Build:** Opus · **Review:** Opus (second pass)
 
 **Files:**
-- Create: `core/health/{run.py,model.py,registry.py,repo.py,output.py}`, `core/health/tests/test_runner.py`
-- Modify: `core/files.toml` (`[[tree]] src = "health"`, `dest = "tools/health"`, owned), `packs/django-react/templates/Makefile.j2` (`health` → `uv run python tools/health/run.py $(if $(ONLY),--only $(ONLY)) $(if $(MIN_LEVEL),--min-level $(MIN_LEVEL))`)
+- Create: `core/health/{run.py,model.py,registry.py,repo.py,output.py}`, `core/health/tests/{conftest.py,test_runner.py}`
+- Shared files, through the integration owner (registered in plan 08 T0): `core/files.toml` (`[[tree]] src = "health"`, `dest = "tools/health"`, owned), `packs/django-react/templates/Makefile.j2` (`health` → `uv run python tools/health/run.py $(if $(ONLY),--only $(ONLY)) $(if $(MIN_LEVEL),--min-level $(MIN_LEVEL)) $(if $(SEEN),--seen)`)
 
 **Interfaces:**
 - `Finding(id: str, area: str, level: int | None, status: Literal["fail","na","pending","info"], what: str, where: str, fix: str)`.
-- `@check(id: str, area: str, level: int | None)` registers `fn(repo: Repo) -> list[Finding]`; returning `[]` means passed. Areas: `guards`, `verify`, `rules`, `rulebook`, `freshness`, `dev-env`, `security`, `containment`, `speed`, `knowledge`.
+- `@check(id: str, area: str, level: int | None)` registers `fn(repo: Repo) -> list[Finding]`; returning `[]` means passed. Areas: `guards`, `verify`, `rules`, `rulebook`, `freshness`, `dev-env`, `security`, `containment`, `speed`, `knowledge`, `jobs`.
+- Test fixtures (`core/health/tests/conftest.py`): `repo`, a rendered tree that tests only read; `copy`, a fresh copy of it in a temporary folder for any test that changes, adds or removes a file. No health test writes into `repo`.
 - `Repo(root)`: `profile`, `manifest`, `rules` (parsed registry), `guard_config`, `exceptions`, `run(argv, timeout) -> Completed`, `today`; `find_root(start: Path) -> Path` (walks up to `.rekha/profile.json`; in a worktree, that worktree's root).
 - `run_checks(repo, only: str | None = None) -> Report(findings, passed_ids, crashed_ids)`; `level_of(report) -> int`: the highest N such that no check of level ≤ N has a `fail` finding or crashed; `na`, `pending` and `info` never lower it.
 - `area_scores(report) -> dict[str, tuple[int, int]]` (passed, applicable; `na` checks aren't applicable).
-- CLI: `run.py [--json] [--only ID] [--min-level N] [--reuse-verify]`; exit 0, or 1 if the level is below `--min-level`, or 2 if a check crashed. Text output: the level and its name, "Level 4: not checked in v0", one line per area (`Guards 7/8`), then findings worst first (lowest level first, `fail` before `pending` before `info`), each as `what — where. Fix: …`. JSON: overview's shape.
+- CLI: `run.py [--json] [--only ID] [--min-level N] [--reuse-verify] [--seen]` (`--seen` is T5's mark for merged decisions); exit 0, or 1 if the level is below `--min-level`, or 2 if a check crashed. Text output: the level and its name, "Level 4: not checked in v0", one line per area (`Guards 7/8`), then findings worst first (lowest level first, `fail` before `pending` before `info`), each as `what — where. Fix: …`. JSON: overview's shape.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -78,6 +88,7 @@ def test_exit_codes(): ...                                   # 0; 1 below --min-
 def test_json_matches_the_overview_shape(): ...
 def test_text_output_says_level_4_is_not_checked_in_v0(): ...
 def test_health_imports_only_the_standard_library_and_repo_tools(): ...
+def test_no_health_test_writes_into_the_shared_rendered_tree(): ...   # the `repo` fixture's files are read-only; a write raises
 ```
 
 - [ ] **Step 2: Run, expect FAIL.** `uv run pytest core/health/tests/test_runner.py -q` · [ ] **Step 3: Implement.** · [ ] **Step 4: Run, expect PASS.**
@@ -85,7 +96,7 @@ def test_health_imports_only_the_standard_library_and_repo_tools(): ...
 
 ---
 
-### Task 2: Rules area (registry cross-check, prose-only and pending lists)
+### Task 2: Rules area (coverage by rule id, capability and proof type; the pending and prose-only lists)
 
 **Build:** Opus · **Review:** Opus (second pass)
 
@@ -93,21 +104,36 @@ def test_health_imports_only_the_standard_library_and_repo_tools(): ...
 - Create: `core/health/checks/rules.py`, `core/health/tests/test_rules_area.py`
 
 **Interfaces:**
-- Consumes: `tools/checks/registry.parse` (plan 03 T4), `tools/checks/rules.json`, `tools/checks/run.py empty`, the planted suite.
-- Checks: `rules.registry-readable` (L2), `rules.every-rule-has-a-check` (L2: every non-prose rule has an instance and a planted file), `rules.planted-still-caught` (L2: runs `pytest backend/tests/rules/planted` and the guard planted cases; the number of passing planted tests must equal the number of active rules; a skipped planted test is a failure), `rules.none-empty` (L2), `rules.prose-only` (`info`, listed every time with its reason), `rules.pending` (`pending`, listed every time with what's missing).
+- Consumes: `tools/checks/registry.parse` (plan 03 T4), `tools/checks/rules.json` (with `state`, `capabilities`, `waiting`, plan 08 T0), the capability data files, `tools/checks/run.py empty`, the planted suites, `tools/rules.py check` (plan 08 T3).
+- **What proves a rule.** For every active rule and each of its capabilities, health needs the proof that capability calls for:
+
+  | Proof type | Where it is | For |
+  |---|---|---|
+  | `planted` | a test in `backend/tests/rules/planted/` named for the rule's slug | every capability with a `planted` template in `pack.toml` |
+  | `guard-planted` | a case in the guard's planted run (`tools/guard/planted.py`), by rule id | the guard's rules and the `immutable-path`, `generated-path` and `ask-gate` nevers |
+  | `table` | the rule's table test | `rule-test` |
+  | `wiring` | the cases for each way in: blocked, allowed, boundary | `rule-test` at High (R046, R050) |
+
+  `required(rules_json, level) -> set[(rule_id, capability, proof_type)]` is the one function that says what is needed; `found(repo) -> dict[(rule_id, capability, proof_type), "passed" | "failed" | "skipped"]` reads the planted runs' results by test id. A triple that is required and not `passed` is a finding that names it: "R-NEVER-2 (banned-api): its planted test was skipped".
+- Checks: `rules.registry-readable` (L2); `rules.every-rule-has-a-check` (L2: every required triple has an instance in its capability's data file, or in the guard's config, and a proof file); `rules.planted-still-caught` (L2: runs `pytest backend/tests/rules/planted` and the guard's planted cases, then compares `required` with `found`; a skipped proof is a failure; no count is compared); `rules.in-step` (L2: `tools/rules.py check` passes: `rules.json` and the facts file's Never block match the profile); `rules.none-empty` (L2); `rules.lifecycle` (L2: a pending rule whose `waiting` target now exists, by the checks' own test from plan 08 T9); `rules.prose-only` (`info`, listed every time with its reason); `rules.pending` (`pending`, listed every time with what it waits for); `rules.wiring-gap` (`info`, Medium only: active behaviour rules without wiring tests, R046).
 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
 def test_malformed_registry_is_a_finding(repo): ...        # names docs/rules.md:<line>; other checks still run
 def test_rule_without_planted_file_fails_level_2(repo): ...
-def test_skipped_or_missing_planted_test_fails(repo): ...
-def test_count_mismatch_names_the_rule(repo): ...
+def test_skipped_or_missing_proof_fails_and_names_rule_capability_and_type(repo): ...
+def test_two_proofs_for_one_rule_do_not_cover_another(repo): ...   # counts equal, one rule unproven -> fail, the rule named
+def test_a_guard_rule_is_proven_by_the_guards_planted_case(repo): ...
+def test_wiring_proof_is_required_at_high_only(repo): ...          # High: a missing boundary case fails; Medium: an info finding; Low: nothing
+def test_required_is_exact_for_the_three_fixture_profiles(): ...   # min-low, mid-medium, full-high: the expected triples, listed in the test
+def test_rules_json_out_of_step_with_the_profile_fails(copy): ...  # on an isolated copy
+def test_pending_rule_whose_target_exists_fails(copy): ...
 def test_prose_only_and_pending_are_listed_but_do_not_fail(repo): ...
 def test_empty_rule_finding_carries_the_checks_own_fix(repo): ...
 ```
 
-- [ ] **Step 2: Run, expect FAIL.** · [ ] **Step 3: Implement.** · [ ] **Step 4: Run, expect PASS.** · [ ] **Step 5: Review, commit.** `git commit -m "Health: rules area"`
+- [ ] **Step 2: Run, expect FAIL.** · [ ] **Step 3: Implement.** · [ ] **Step 4: Run, expect PASS.** · [ ] **Step 5: Review, commit.** `git commit -m "Health: rules area, coverage by rule id, capability and proof type"`
 
 ---
 
@@ -120,7 +146,9 @@ def test_empty_rule_finding_carries_the_checks_own_fix(repo): ...
 
 **Interfaces:**
 - Consumes: `.rekha/manifest.json`, `tools/guard/wrappers/protect.py --check --json`, `.claude/settings.json`, `.rekha/roles.toml`.
-- Checks (all L1): `guards.owned-unchanged` (every owned file exists with the manifest's hash and mode; an entry carrying `decision` whose hash matches is fine; fix names `accept_edit.py` or `rekha render`), `guards.hooks-installed` (settings names the three shims; shims executable; git hooks installed by pre-commit for both stages), `guards.deny-rules` (settings' deny list contains everything `roles.toml` and R-SECRETS call for), `guards.claude-stubs` (every `AGENTS.md` has `CLAUDE.md` = `@AGENTS.md`), `guards.server-side` (one finding per item `protect.py` reports as `off` → `fail`; `not-available-on-plan` → `na`, with "pre-push and the nightly run are the floor"; `unknown` → `fail` with the `gh` fix; no GitHub remote → `na`), `guards.codeowners` (M and up).
+- Checks (all L1): `guards.owned-unchanged` (every owned file exists with the manifest's hash and mode; an entry carrying `decision` whose hash matches is fine; fix names `accept_edit.py` or `rekha render`), `guards.hooks-installed` (settings names the three shims; shims executable; git hooks installed by pre-commit for both stages), `guards.deny-rules` (settings' deny list contains everything `roles.toml` and R-SECRETS call for), `guards.claude-root` (the root `CLAUDE.md` is exactly the two import lines, `@AGENTS.md` and `@docs/facts.md`, and both files exist: plan 08 T2), `guards.claude-nested` (every other `AGENTS.md` has a `CLAUDE.md` beside it that is exactly `@AGENTS.md`), `guards.server-side` (one finding per item `protect.py` reports as `off` → `fail`; `not-available-on-plan` → `na`, with "pre-push and the nightly run are the floor"; `unknown` → `fail` with the `gh` fix; no GitHub remote → `na`), `guards.codeowners` (M and up; when the owner chose "an agent merges", `docs/decisions/` is expected to be absent from it and the guard's own files present: R056).
+- **What admins can do, said plainly** (R055; from `protect.py --check --json`, the overview's G2): `guards.admin-bypass` (`info`, every time: "protected for everyone but repository admins: an admin can merge a pull request past reviews and checks, and can't push to main directly"), `guards.admins` (`info`: "admins can update main: 2 accounts have admin rights" when there is more than one), `guards.agent-not-admin` (`fail` when the agent's account has admin rights).
+- **CI that never runs** (R047): `guards.ci-runs` (M and up, `info`, printed first among the `info` lines): the required check has reported on no pull request or commit of the default branch in the last 30 days, while protection requires it and branches must be up to date. "The required check `verify` has never run, so nothing can merge except by an admin; pre-push and the nightly run are the floor. Fix: check that Actions is enabled and the workflow file is on `main`." The owner's pick was that health says this plainly; it doesn't lower the level, because a repo whose plan can't run Actions would otherwise never reach level 1. No GitHub remote → `na`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -133,6 +161,12 @@ def test_removed_deny_rule_fails_naming_the_rule(repo): ...
 @pytest.mark.parametrize("gh_state,status", [("on", None), ("off", "fail"), ("not-available-on-plan", "na"), ("unknown", "fail"), ("no-remote", "na")])
 def test_server_side_states(gh_state, status, repo): ...
 def test_missing_claude_stub_fails_with_the_path(repo): ...
+def test_root_and_nested_claude_files_have_their_own_contracts(copy): ...   # root with one line fails; nested with two lines fails
+def test_admin_bypass_is_always_said_and_never_lowers_the_level(repo): ...
+def test_more_than_one_admin_says_admins_can_update_main(repo): ...
+def test_an_agent_account_with_admin_rights_fails_level_1(repo): ...
+def test_required_ci_that_never_ran_is_said_plainly_with_the_fix(repo): ...   # info; the level is unchanged
+def test_decisions_out_of_codeowners_is_right_only_when_an_agent_merges(repo): ...
 ```
 
 - [ ] **Step 2: Run, expect FAIL.** · [ ] **Step 3: Implement.** · [ ] **Step 4: Run, expect PASS.**
@@ -148,14 +182,15 @@ def test_missing_claude_stub_fails_with_the_path(repo): ...
 - Create: `core/health/checks/verify.py`, `core/health/tests/test_verify_area.py`
 
 **Interfaces:**
-- `verify.passes` (L2): runs `make verify`; with `--reuse-verify`, accepts the last `.rekha/logs/verify.jsonl` line if its `head` equals `git rev-parse HEAD`, the tree is clean and `ok` is true. `verify.within-budget` (L2): the run took under 600 s. `speed.verify-trend` (`info`): median of the last 10 runs per level against the 10 before; flagged when 25% slower. `speed.hooks` (`info`): from `.rekha/logs/hooks.jsonl`, hooks whose median exceeds their budget (1 s, 2 s, 10 s) or that blocked more than 20% of calls.
+- `verify.passes` (L2): runs `make verify`. With `--reuse-verify` it accepts the newest `.rekha/logs/verify.jsonl` line that meets **all** of: `ok` is true; its `level` covers the request (`verify` or `full`; a `fast` line never counts); its `head` equals `git rev-parse HEAD`; its `dirty` is false (the tree was clean when it ran, plan 08 T0); and the tree is clean now. Anything else, or a line without `dirty`, and it runs `make verify`. The finding says which it did: "reused the verify run of 14:02 at this commit" or "ran make verify". `verify.within-budget` (L2): the run took under 600 s. `speed.verify-trend` (`info`): median of the last 10 runs per level against the 10 before; flagged when 25% slower. `speed.hooks` (`info`): from `.rekha/logs/hooks.jsonl`, hooks whose median exceeds their budget (1 s, 2 s, 10 s) or that blocked more than 20% of calls.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
 def test_failing_verify_fails_level_2_with_the_failing_step(repo, fake_make): ...
 def test_over_budget_fails_with_the_slowest_steps_listed(repo): ...
-def test_reuse_needs_same_head_and_clean_tree(repo): ...
+@pytest.mark.parametrize("line,reused", [("verify, same head, clean then and now", True), ("full, same head, clean", True), ("fast, same head, clean", False), ("verify, another head", False), ("verify, dirty when it ran", False), ("verify, dirty now", False), ("verify, no dirty field", False), ("verify, failed", False)])
+def test_reuse_needs_a_covering_level_and_the_same_clean_content(line, reused, repo): ...
 def test_slow_or_often_blocking_hooks_are_info_findings(repo): ...
 def test_missing_logs_are_not_an_error(repo): ...
 ```
@@ -174,6 +209,13 @@ def test_missing_logs_are_not_an_error(repo): ...
 **Interfaces:**
 - Consumes: `tools/checks/doc_fresh.py`, `tools/checks/dep_audit.py`, `tools/checks/exceptions.py`, `tools/api.py --check`, `tools/worktree_env.py`.
 - Checks (L3 unless marked): `rulebook.agents-md` (under 100 lines; every path and command exists; no rule line repeated), `freshness.docs` (docs past `limits.doc_fresh_days`), `freshness.api-client`, `freshness.tool-versions` (installed Python, Node and pinned packages match the profile's `versions`), `security.dep-audit` (id `dep-audit` for `ONLY=`: runs the audit when the network answers; otherwise accepts an audit log at most 7 days old; neither → `fail` "couldn't audit"), `security.exceptions` (expired ones fail; open ones listed as `info` with expiry), `security.cooldown-lock` (the settings of R-COOLDOWN and R-LOCK in place), `security.vendored` (vendored files match the manifest hash), `containment.role-split`, `containment.no-key-files` (no tracked `.env*` file; gitleaks over the tree), `dev-env.worktree` (this worktree's database name and ports don't collide with another listed by `git worktree list`), `knowledge.learned` and `knowledge.parked` (`info`: counts of entries in `docs/handoffs/learned.md` and rows in `docs/parked.md`).
+- **From plan 08** (the four findings the owner kept, PQ7), each reusing that plan's own script:
+  - `rulebook.facts` (L3): `docs/facts.md` exists, is at most 40 lines and 4,000 characters, and has its ten headings;
+  - `freshness.render` (L3): the profile's hash equals the manifest's `profile_sha256` ("the profile changed and the repo wasn't rendered again"), by the `render-fresh` kind of `doc-fresh`;
+  - `knowledge.plans` (`info`): plans in `docs/plans/active/` that `tools/plan.py` calls stale, and items it lists as "Needs recheck";
+  - `jobs.later-actions` (`info`; `na` when jobs are off or the database isn't reachable): from `manage.py later_actions --json`, actions that need a person (with `outcome_unknown` first) and actions waiting for more than a day.
+- **Merged decisions** (R056; OQ12 in plan 08): `knowledge.decisions-merged` (`info`, never lowers the level): every decision file that reached `origin/main` since the owner's mark, one line each: id, title, modules, and the commit that merged it. `make health SEEN=1` writes the newest merged id to `~/.rekha/<repo>/decisions-seen`, outside the repo; agent roles are denied that form of the command (the adapter's settings), so only the owner moves the mark. With no mark, the last 14 days are listed.
+- **The production reader** (plan 09): `containment.prod-reader`: `na` when the choice is `none`; otherwise it asks the reader over its socket. No answer → `info`: "production reader: not set up or not running. Fix: the owner runs `make prod-reader-check`." With an answer: the reader's `stats` as `info` (reads and refusals per day, last 14 days), and a second `info` line when today's reads are more than three times the median of the last seven days with any, and more than 20. Health never reads the reader's log or the owner's folder itself. `containment.role-split` runs `tools/guard/roles.py`, which now also fails on an unsafe answer flow and on a production address in the session's environment (plan 09 T10).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -188,6 +230,17 @@ def test_tracked_env_file_fails(repo): ...
 def test_agents_md_repeated_rule_line_fails(repo): ...
 def test_worktree_port_clash_is_reported_with_both_folders(repo): ...
 def test_only_dep_audit_runs_just_the_audit(repo): ...
+def test_facts_file_too_long_or_missing_a_heading_fails(copy): ...
+def test_profile_changed_without_a_render_fails(copy): ...
+def test_stale_plans_and_recheck_items_are_info(repo): ...
+def test_later_actions_needing_a_person_are_listed_unknown_outcomes_first(repo): ...
+def test_later_actions_are_not_applicable_without_jobs_or_a_database(repo): ...
+def test_merged_decisions_are_listed_since_the_mark_and_seen_moves_it(repo, tmp_path): ...
+def test_without_a_mark_the_last_14_days_are_listed(repo): ...
+def test_prod_reader_not_running_is_info_with_the_fix(repo): ...
+def test_prod_reader_stats_and_a_jump_are_info(repo, fake_reader): ...
+def test_prod_reader_is_not_applicable_when_the_choice_is_none(repo): ...
+def test_a_production_address_in_the_session_fails_role_split(repo, monkeypatch): ...
 ```
 
 - [ ] **Step 2: Run, expect FAIL.** · [ ] **Step 3: Implement.** · [ ] **Step 4: Run, expect PASS.** · [ ] **Step 5: Review, commit.** `git commit -m "Health: level 3, current"`
@@ -229,4 +282,5 @@ def test_make_health_reaches_level_3_in_a_fresh_sample(): ...
 ## Self-review notes
 
 - Section 02's health areas map to: Guards → T3; Verify → T4; Rules → T2; Rulebook, Freshness, Dev environment → T5. "Rekha isn't behind" is in the `/rekha:health` skill (plan 05 T8), since the repo's copy can't know the plugin's version.
+- Third review F4, where each part is fixed: coverage by rule id, capability and proof type → T2; the cached verify result → T4; the root and nested `CLAUDE.md` contracts → T3; negatives on isolated copies → the `copy` fixture used by T2, T3 and T5. R055 → T3; R056 → T3 (CODEOWNERS) and T5 (merged decisions); plan 08's four findings and plan 09's reader → T5.
 - Section 10 items that are v0.1 and not built: the watchdog, re-checks with a watermark, the cleanup sweep and ledger checks, the weekly cleanup agent, level 4. "Wrapper scripts used rather than the raw commands" belongs to level 4's containment and waits with it.

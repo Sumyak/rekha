@@ -12,7 +12,7 @@
 
 ## Open for the owner
 
-Nothing below is decided by this plan. Each line has a pick, and the plan is written on the pick. Overturning one changes only the task named. OQ1–OQ4 were settled on 15 Dec (R054, R055, the scenarios, R058) and are under "Already answered"; the numbers are kept so earlier notes still point at the right row. OQ9–OQ11 are plan 09's and OQ12 is the guard-tighten lane's (overview); they are listed here so the owner has one list.
+Nothing below is decided by this plan. Each line has a pick, and the plan is written on the pick. Overturning one changes only the task named. OQ1–OQ4 were settled on 15 Dec (R054, R055, the scenarios, R058) and are under "Already answered"; the numbers are kept so earlier notes still point at the right row. OQ9–OQ11 are plan 09's and OQ12–OQ14 are the guard-tighten lane's (overview); they are listed here so the owner has one list.
 
 | # | Question | Pick | Touches |
 |---|---|---|---|
@@ -20,13 +20,14 @@ Nothing below is decided by this plan. Each line has a pick, and the plan is wri
 | OQ6 | **A very long "never".** R033 puts the top-five Never in `docs/facts.md` "in the owner's words". The renderer accepts a single never longer than the whole file's 4,000-character cap. | Past 300 characters the facts file shows the rule's id and "read it whole: `docs/rules.md#…` (required)", never a shortened text. Asking the owner for a short form in the playback waits for v0.1. | T2, T4 |
 | OQ7 | **The proof's size.** The review asks for the small-task control on a nearly empty repo too. That is 30 runs to start, not 24. | Raise the cap from 36 to 42 runs. Reruns go in a fixed priority (P1, P2, P3); a comparison that isn't rerun is recorded "inconclusive", never "no gain". | T15 |
 | OQ8 | **When instructions disagree.** A fresh agent has no rule for it today. | One line in `docs/facts.md` and the `task` skill: a rule in `docs/rules.md` or a fact in `docs/facts.md` beats a skill or an `AGENTS.md` line; a current decision beats an older spec line; anything else, ask the owner. No universal "code wins" (unchanged). | T2, T12 |
-
 | OQ9 | **Where the production-data choice is kept, and when "automatic" is the default** (plan 09). R051 says automatic is the default "when there is a production database"; nothing in the profile says whether there is one. | A defaulted question, E9 (`auto`, `click`, `none`), shown in the playback and never asked. Default `auto` when the stage (S1) is pilot or production, `none` for a prototype. A prototype that goes to pilot gets the choice in that re-render's playback. | plan 09 T2 |
 | OQ10 | **Plan 09's size.** R053 approved "full scope (~59 h)". Written out, it comes to about 72.5 hours. | Accept. The extra is R057's first task (4), the reader's own copy of `main` (4), two verify steps and the sample step (3), and a closing attack review (2.5). The slip list in plan 09 says what waits first; the role check, the allow list and the budget never wait. | plan 09 |
 | OQ11 | **Columns that can never be listed** (plan 09). D11 lets a decision open a blocked column kind. Should a decision also be able to open a password hash, a token or a session key? | No: a column named like a secret is refused with or without a decision. A decision can be forged (a known limit), and nothing an agent debugs needs these. | plan 09 T7 |
 | OQ12 | **"Since the owner last looked"** (R056): `health` lists decisions merged since then. What records that the owner looked? | `make health SEEN=1`, run by the owner, writes the newest merged decision's id to a file in the owner's folder outside the repo; agent roles are denied that form of the command. With no mark, `health` lists the last 14 days. | overview G3, plan 06 T5 |
+| OQ13 | **Where "the owner typed it" is read from** (R056). The decision says the session transcript. Claude Code documents only the transcript's path, not the shape of its lines, and says the file can lag the conversation. | Keep the transcript, as decided. One function knows its shape, pinned by a recorded transcript per supported Claude Code version; an unknown shape fails closed (the go-ahead doesn't count). If an update breaks it, the same function can read the documented `prompt` field of the prompt-submit hook instead. Text marked as pasted doesn't count as typed. | overview G3 |
+| OQ14 | **Who records a Renovate bump on its branch?** A standing grant lets the bump pass CI only once `accept_edit.py` has recorded it in the manifest, on Renovate's branch (R052's route, now also for packages and the Postgres digest). Nothing runs that command when nobody is present. | v0: the agent or person who picks the pull request up runs the one command the PR body carries; the `task` skill says so. v0.1: an unattended agent does it. Until then a dependency update waits for a session, not for a decision. | overview G4, T12 |
 
-**Already answered, for the record (review notes, 15 Dec evening):** PQ1 yes, lean; PQ2 the new `core` files are owned; PQ3 a replaced decision is refused as a grant; PQ4–PQ6 yes; PQ7 the QA agent and the design reviewer move to v0.1, `init-playback` and the four health findings stay; PQ8 the caps are 40 lines and 4,000 characters, 120 lines, 150 lines; the reminder is an `AGENTS.md` line; `retried` is optional; no `notify_later`; `health` says plainly when CI never runs. **Settled with the third review (R054–R058):** OQ1, an ordinary push of the current task branch needs no decision (R054; R034's row is reworded, and `push.py` is tightened in the guard-tighten lane); OQ2, `enforce_admins` stays false, the update ruleset's admin bypass becomes "pull requests only", and `health` says what admins can still do (R055); OQ3, the acceptance scenarios are approved, with a sixth for the outside-action failure window; OQ4, the Postgres digest gets its own narrow standing grant, apart from the action pins (R058: the image name and tag unchanged, nothing else in the pull request).
+**Already answered, for the record (review notes, 15 Dec evening):** PQ1 yes, lean; PQ2 the new `core` files are owned; PQ3 a replaced decision is refused as a grant; PQ4–PQ6 yes; PQ7 the QA agent and the design reviewer move to v0.1, `init-playback` and the four health findings stay; PQ8 the caps are 40 lines and 4,000 characters, 120 lines, 150 lines; the reminder is an `AGENTS.md` line; `retried` is optional; no `notify_later`; `health` says plainly when CI never runs. **Settled with the third review (R054–R058):** OQ1, an ordinary push of the current task branch needs no decision (R054; R034's row is reworded, and `push.py` is tightened in the guard-tighten lane); OQ2, `enforce_admins` stays false, the update ruleset's admin bypass becomes "pull requests only", and `health` says what admins can still do (R055); OQ3, the acceptance scenarios are approved, with a sixth for the outside-action failure window; OQ4, the Postgres digest gets its own narrow standing grant, apart from the action pins (R058: the image name and tag unchanged, nothing else in the pull request); it is built in the guard-tighten lane with the grants for Renovate's dependency updates (the review notes' "Checks fix follow-ups").
 
 **Scope is frozen.** The owner's rule after the third review: v0's scope freezes once plans 08 and 09 pass the fourth review; then build and measure. Everything in this plan traces to an owner decision (R033–R058), a finding of the three reviews, or a fix needed to make one of those buildable. Anything else found while building goes to section 12 as v0.1, not into a task.
 
@@ -88,7 +89,7 @@ Each finding was checked against the code on `origin/main`, `v0-03-checks` and `
 | F2 facts and registry contracts | T0 (`rules.json` carries text), T3 (`top_nevers`, the never fingerprint, `make rules`), T12 |
 | F3 the later-action race | T7 (one transaction for a local handler; a claim for an outside one; the five missing cases) |
 | F4 health can certify the wrong thing | Plan 06 T2–T4; plan 07 T4; T3 (isolated copies for planted negatives) |
-| F5 CI obligations | Built on `v0-03-checks` as R052 (the ask-first check in CI, the Renovate standing grant and its manifest-hash adoption route): not planned again here. T1 adds only "a replaced decision is refused" on those paths; T11 builds R058's separate grant for the Postgres digest on the same route; plan 06 T3 adds "required CI has never run". R054–R056 (pushes, the admin bypass, the transcript check) are the overview's guard-tighten lane |
+| F5 CI obligations | Built on `v0-03-checks` as R052 (the ask-first check in CI, the Renovate standing grant and its manifest-hash adoption route): not planned again here. T1 adds only "a replaced decision is refused" on those paths; T11 pins the Postgres image and proves a bot's digest bump passes; plan 06 T3 adds "required CI has never run". R054–R056 and R058 (pushes, the admin bypass, the transcript check, Renovate's other standing grants) are the overview's guard-tighten lane |
 | F6 the experiment | T15 (fixes A–G and the review's keep-or-cut table) |
 | F7 context blind spots | T4 (rules by kind of change, re-exports and `__all__`, two budget fixtures, the spec in Must read, long rules) |
 | F8 impact binding | T5 (base, head and a content fingerprint; deletions and renames; frontend shared and routes) |
@@ -139,7 +140,7 @@ At most four heavy agents at once. Hours are agent hours: build, then review by 
 | T1 | Decisions: tags, derived supersession, immutability | Opus · Fable | 3.5 + 1 | 2 |
 | T7 | Flows: the later-action record, recovery, stalled-job retry | Opus · Fable | 8 + 2 | 2 |
 | T9 | Rules: pending to active, and rule tests at High | Opus · Fable | 6.5 + 2 | 2 |
-| T11 | Auto memory off; Postgres by digest, and its own standing grant (R058) | Opus · Fable | 5 + 1.5 | 2 |
+| T11 | Auto memory off; Postgres by digest (its grant, R058, is the overview's G4) | Opus · Opus (second pass) | 3.5 + 1 | 2 |
 | T2 | Facts: `docs/facts.md`, owned `CLAUDE.md`, instruction and product templates | Sonnet · Opus | 6.5 + 1.5 | 3 |
 | T3 | Freshness: `make rules`, render-fresh, references, registry additions | Opus · Opus (second pass) | 5 + 1.25 | 3 |
 | T4 + T5 | `make context`: the module and feature views; `CHANGED=1`, the impact report (one lane, one review) | Opus · Fable | 12 + 2.5 | 3 |
@@ -153,14 +154,14 @@ At most four heavy agents at once. Hours are agent hours: build, then review by 
 | T15 | The proof: build, run, record, keep or simplify | Opus · Fable | 8 + 2, and 3.5 to run | 6 |
 | T14 | Spec additions, decision rows, overview | Sonnet · Fable | 3 + 0.5 | 2 (draft), 6 (final) |
 
-**Total: about 116.5 agent hours** (90.5 build, 22.5 review, 3.5 to run the proof). Up from about 73.5: the third review adds the contract stage (7.5), the rule lifecycle (4), the later-action corrections (3), context and impact corrections (4.5), plan evidence (1), growth operations (4.5), the scenarios (6.25), the experiment's fixes (3.5), R058's grant (2.5) and smaller items (6.5). Health's share is now inside plan 06's own tasks.
+**Total: about 114.5 agent hours** (89 build, 22 review, 3.5 to run the proof). Up from about 73.5: the third review adds the contract stage (7.5), the rule lifecycle (4), the later-action corrections (3), context and impact corrections (4.5), plan evidence (1), growth operations (4.5), the scenarios (6.25), the experiment's fixes (3.5) and smaller items (7). Health's share is now inside plan 06's own tasks.
 
 **Stages** (the third review's order, with plan 09 placed; the overview has the same table for every plan):
 
 | Stage | Work | Lanes at once |
 |---|---|---|
 | 0 | Finish the checks integration and R052 on `v0-03-checks`; finish skills T1–T6 with the R034 flow on `v0-05-skills`; merge both. (Other agents; in progress.) | 2 |
-| 1 | **T0.** Plan 07 T1–T2's harness (profiles, tree compare) and the `run_sample` step registry. **Plan 09 T1** (today's production reader off, R057: its own small PR, straight to `main`). **The guard-tighten lane** G1–G3 (R054–R056; the overview has its tasks), once the checks PR is merged. Nothing else starts until T0 is merged | 4 |
+| 1 | **T0.** Plan 07 T1–T2's harness (profiles, tree compare) and the `run_sample` step registry. **Plan 09 T1** (today's production reader off, R057: its own small PR, straight to `main`). **The guard-tighten lane** G1–G4 (R054–R056, R058 and Renovate's dependency grants; the overview has its tasks), once the checks PR is merged. Nothing else starts until T0 is merged | 4 |
 | 2 | T1 ∥ T7 ∥ T9 ∥ T11; then plan 06 T1 and plan 09 T2–T3 take the freed lanes. T14's first draft | 4 |
 | 3 | T2 → T3 (lane A) ∥ T4 → T5 (lane B) ∥ T8 then T16 (lane C) ∥ T10 then plan 06 T2–T5 (lane D). Plan 09 T4–T8 follow as lanes free | 4 |
 | 4 | T12; plan 05 T7–T8 (init and health skills); plan 06 T6; plan 09 T9–T11 | 4 |
@@ -168,7 +169,7 @@ At most four heavy agents at once. Hours are agent hours: build, then review by 
 | 6 | T15 run and record; approved simplifications; the affected tests again; T14's final pass; the PRs | 2 |
 | 7 | Plan 07 T7, the acceptance run | 1 |
 
-**Shared files have one owner.** `Makefile.j2`, `pack.toml`, the three `files.toml`, `verify_steps.toml.j2`, `core/api.py.j2`, `core/levels.toml`, `core/profile.schema.json`, `settings.json.j2` and `tests/pack/test_makefile.py` are edited only by the integration owner (the T0 builder, kept for the whole plan). T0 registers every target, file entry and verify step this plan and plan 09 need, before any lane starts. A target whose script isn't built yet prints "not built yet (plan 08 T<n>)" and exits 2; plan 07's `stubs` step proves none is left at the end. A lane that needs a change to a shared file after T0 asks the integration owner, who makes it on the integration branch; lanes rebase. "Each lane appends and keeps both sides" is gone: several of these edits change existing lines.
+**Shared files have one owner.** `Makefile.j2`, `pack.toml`, the three `files.toml`, `verify_steps.toml.j2`, `core/api.py.j2`, `core/levels.toml`, `core/profile.schema.json`, `core/interview.toml`, `settings.json.j2`, `tests/pack/test_makefile.py` and `tests/samples/run_sample.py`'s step list are edited only by the integration owner (the T0 builder, kept for the whole plan). T0 registers every target, file entry and verify step this plan and plan 09 need, before any lane starts. A target whose script isn't built yet prints "not built yet (plan 08 T<n>)" and exits 2; plan 07's `stubs` step proves none is left at the end. A lane that needs a change to a shared file after T0 asks the integration owner, who makes it on the integration branch; lanes rebase. "Each lane appends and keeps both sides" is gone: several of these edits change existing lines.
 
 **If time runs short inside this plan,** these wait for v0.1, in this order: the "Potentially affected" block of `CHANGED=1` (changed files, Must read, removed public functions, direct callers, tests and the verify level stay); the rules-by-kind block of the module view; the `Boundary` case (this one needs the owner's yes, since R050 names it). T0, T1–T3, T7's record, T9's lifecycle, T15 and T17 never wait.
 
@@ -254,7 +255,7 @@ def test_images_table_is_separate_from_versions(pack): ...
 **Build:** Opus · **Review:** Fable (can any path show a replaced decision as current, or change a merged one?)
 
 **Files:**
-- Modify: `core/templates/tools/decision.py`, `core/templates/docs/decisions/README.md.j2`, `core/templates/docs/decisions/0001-initial-setup.md.j2`, `packs/django-react/templates/architecture/layers.toml.j2` (a comment for the optional `[renamed]` table), `core/templates/tools/guard/config.toml.j2` and `core/guard/config.py` (the immutable decisions, below), `core/guard/decisions.py`, `core/guard/ci.py`, `core/guard/wrappers/_common.py` (`require_decision`, which the wrappers call), `core/guard/README.md` (its `make decision` example)
+- Modify: `core/templates/tools/decision.py`, `core/templates/docs/decisions/README.md.j2`, `core/templates/docs/decisions/0001-initial-setup.md.j2`, `packs/django-react/templates/docs/decisions/0002-renovate-action-pins.md.j2`, `packs/django-react/templates/architecture/layers.toml.j2` (a comment for the optional `[renamed]` table), `core/templates/tools/guard/config.toml.j2` and `core/guard/config.py` (the immutable decisions, below), `core/guard/decisions.py`, `core/guard/ci.py`, `core/guard/wrappers/_common.py` (`require_decision`, which the wrappers call), `core/guard/README.md` (its `make decision` example)
 - Test: `tests/core/test_decision.py`, `core/guard/tests/test_wrappers.py`, `core/guard/tests/test_path_rules.py`, `core/guard/tests/test_ci.py`, `core/guard/tests/test_spoken_approvals.py` (all exist; `core/guard/tests/test_config.py` does not, and isn't made)
 
 **Interfaces:**
@@ -279,6 +280,7 @@ def test_images_table_is_separate_from_versions(pack): ...
   - *(verify level only)* a current decision names a module that doesn't exist and has no `[renamed]` entry in `layers.toml`. A feature folder that doesn't exist yet is not a failure: `make context` prints it with "(no folder yet)". A replaced decision is not checked.
 - **Merged decisions never change,** through the guard's existing committed-only path rule: `config.toml.j2`'s `[immutable]` table gains `decisions = ["docs/decisions/[0-9]*.md"]` (a plain key, not an `[[immutable.never]]` item: those are the owner's nevers, the shape `add-check` relies on), and `config.py` turns it into a `PathRule("R-MAP", …, committed_only=True)` when R-MAP is in force. Fix line: "restore it (`git checkout origin/main -- <path>`) and write a new decision with `SUPERSEDES=<id>`".
 - **A replaced decision is not a grant, anywhere.** `guard.decisions.replaced(root) -> dict[str, str]` reads the `- Supersedes:` lines (stdlib, inside the guard, which imports nothing from `tools/`). It is consulted in three places: the hook's grants (a decision on the branch that another decision on the branch replaces), `_common.require_decision` (the wrappers), and `ci.py` (its existing decision matching, and R052's `check_ask` and Renovate standing grant, as built on `v0-03-checks`: read them before starting). Each refuses with: "decision 0007 was replaced by 0012. Fix: cite 0012, or ask the owner."
+- **Seeded decisions carry the tags too.** `0001-initial-setup.md` and every standing grant the render seeds (R052's `0002-renovate-action-pins.md`, and the ones the guard-tighten lane's G4 adds) have `- Modules: repo`; G4 writes its files with the line from the start, and this task adds it to `0002`.
 - Every guard fix line and every guard doc that says `make decision NAME=` alone now says `make decision NAME=<short-name> MODULES=repo` (`FIX_SPOKEN`, `FIX_GRANT`, `ci.py`'s `FIX_DECISION` and `FIX_DECISION_FOR`, the decisions README, `core/guard/README.md`).
 - **`push.py` takes no decision, and that is now the rule** (R054). Its three fixes (the current branch only, every push URL checked, no tags or submodules) are the guard-tighten lane's G1, not this task. This task only makes sure no fix line or README still says a push needs a go-ahead.
 
@@ -297,7 +299,7 @@ def test_ids_above_9999_are_read_everywhere(): ...                   # decision.
 def test_a_merged_decision_cannot_change(git_repo): ...              # the hook blocks an Edit; ci.py fails a one-byte diff (R-MAP)
 def test_an_unmerged_decision_can_still_be_edited(git_repo): ...
 def test_unknown_module_fails_only_at_verify_level(): ...
-def test_initial_setup_decision_is_tagged_repo(): assert "- Modules: repo" in rendered("docs/decisions/0001-initial-setup.md")
+def test_every_seeded_decision_is_tagged_repo(): ...                 # 0001 and each standing grant the render seeds (R052, G4)
 def test_formatters_skip_decision_files(): ...
 @pytest.mark.parametrize("door", ["hook-grant", "wrapper", "ci-decision", "ci-ask", "ci-standing-grant"])
 def test_replaced_decision_is_not_a_grant(door): ...                 # each names the newer decision
@@ -1045,28 +1047,24 @@ def test_open_handoffs_are_listed_and_need_their_four_lines(): ...
 
 ---
 
-### Task 11: Auto memory off; Postgres by digest, with its own standing grant (R045, R048, R058)
+### Task 11: Auto memory off; Postgres by digest (R045, R048; its standing grant is R058, built in the guard-tighten lane)
 
-**Build:** Opus · **Review:** Fable (the grant is guard code: can a pull request get anything but a digest through it?)
+**Build:** Opus · **Review:** Opus (second pass)
 
 **Files:**
-- Modify: `adapters/claude/templates/.claude/settings.json.j2`, `packs/django-react/templates/docker-compose.yml.j2`, `packs/django-react/templates/renovate.json.j2`, `packs/django-react/templates/tools/checks/dep_lock.py`, `packs/django-react/templates/tools/guard/stack.toml.j2` (an `[image_digest]` table), `core/guard/{pins.py,config.py,ci.py}`, `core/guard/wrappers/accept_edit.py`, `packs/django-react/files.toml`
-- Create: `packs/django-react/templates/docs/decisions/0003-renovate-postgres-digest.md.j2` (seeded, beside R052's `0002-renovate-action-pins.md`)
-- Test: `tests/adapter/test_roles_and_settings.py`, `tests/pack/test_dependency_settings.py`, `tests/pack/test_backend_base.py` (its plain-tag assertion), `tests/pack/test_versions.py`, `tests/checks/test_dependency_rules.py`, `tests/checks/test_ci.py`, `core/guard/tests/test_ci.py`, `core/guard/tests/test_wrappers.py`
+- Modify: `adapters/claude/templates/.claude/settings.json.j2`, `packs/django-react/templates/docker-compose.yml.j2`, `packs/django-react/templates/renovate.json.j2`, `packs/django-react/templates/tools/checks/dep_lock.py`
+- Test: `tests/adapter/test_roles_and_settings.py`, `tests/pack/test_dependency_settings.py`, `tests/pack/test_backend_base.py` (its plain-tag assertion), `tests/pack/test_versions.py`, `tests/checks/test_dependency_rules.py`, `tests/checks/test_ci.py`
 
 **Interfaces:**
 - `.claude/settings.json` carries `"autoMemoryEnabled": false` at every level.
 - `[images] postgres = "postgres:17.<minor>@sha256:<digest>"` in `pack.toml` (T0 made the table). The builder reads the multi-platform digest with `docker buildx imagetools inspect` and picks a release at least 7 days old, as the other pins are. `docker-compose.yml` uses it whole. `tests/pack/test_backend_base.py`'s assertion changes from "a plain `postgres:` tag" to "major 17 and a full digest"; `[versions]` and its tests are untouched.
 - `renovate.json` gains a rule for the Docker Compose manager with `pinDigests: true`, and a `packageRules` entry that sets `minimumReleaseAge` for `matchUpdateTypes: ["digest", "pinDigest"]` (both are valid update types, and the option needs a release timestamp to work; `minimumReleaseAgeBehaviour` stays at its default, `timestamp-required`, so a digest with no timestamp waits: [Renovate configuration options](https://docs.renovatebot.com/configuration-options/)). The cooldown on digests has behaved differently across Renovate releases, so this is **tested, not assumed**: a configuration test runs the pinned Renovate release's own config validator on the rendered file, and a recorded dry run against a fixture repo shows a too-new digest held back. Known limit, for the record: a tag rebuilt more often than the cooldown can hold its digest update pending; the dependency dashboard shows it.
 - `dep-lock` (R-LOCK) also fails when a Compose `image:` has no `@sha256:` digest.
-- **A Renovate PR must be able to pass the repo's own CI.** `docker-compose.yml` is an owned file, so a bot edit changes its content without changing `.rekha/manifest.json`, and `ci.py`'s guard check fails on the hash. R052 (built on `v0-03-checks`; read it on the merged branch before starting) solved this for the workflow's action pins: `tools/guard/stack.toml [action_pins]`, the seeded standing decision `0002`, `guard/pins.py`'s "only pins moved" test, and `accept_edit.py` recording the move on Renovate's branch.
-- **The Postgres digest gets its own grant, apart from that one** (R058: "image name, tag and service settings unchanged; any other change in the same PR is refused"). It is built beside R052's, on the same route, and shares none of its yes:
-  - `stack.toml` gains `[image_digest]`: `files = ["docker-compose.yml"]`, `grant = "renovate-postgres-digest"`, `image = "postgres"`, and the same `author` and `branch_prefix` keys as `[action_pins]`. `config.py` loads it as its own `ImageDigest` value; neither grant's name satisfies the other.
-  - `pins.other_image_change(before, after, image) -> str | None`: `None` only when the two texts have the same number of lines and every changed line is an `image:` line for that image whose name and tag are the same on both sides and whose only difference is the `@sha256:<64 hex>` digest. A changed tag (a minor or a major), another image, another key of the service, an added or removed line: each returns what else changed, for the message.
-  - `accept_edit.py docker-compose.yml --decision 0003` records the move only on Renovate's branch and only when `other_image_change` is `None`; `ci.py` checks the same on the pull request, and that the pull request changes **nothing else**: the Compose file, and the manifest's one entry for it. A Renovate PR that also moves an action pin, or a second file of any kind, is refused whole: "this pull request does more than move the Postgres digest, so standing decision 0003 doesn't cover it".
-  - The seeded decision `0003-renovate-postgres-digest.md` says what it covers in the same six lines as `0002`, and that a new tag needs the owner's own decision. The decision is tagged `Modules: repo` (T1).
-  - `renovate.json`: digest updates for the image are their own pull request (never grouped with the tag or with anything else), and the PR body carries the one command to record it, as R052's does for the pins.
-- A replaced standing decision is refused here as everywhere (T1's `ci-standing-grant` door covers both grants).
+- **A Renovate PR must be able to pass the repo's own CI.** `docker-compose.yml` is an owned file, so a bot edit changes its content without changing `.rekha/manifest.json`, and `ci.py`'s guard check fails on the hash. The answer is a standing grant, and it is **not built here**: the overview's guard-tighten lane (G4, stage 1) adds the image-digest grant beside R052's action-pin grant, as a variant of the same route (R058: "image name, tag and service settings unchanged; any other change in the same PR is refused"). This task, in stage 2, supplies what that grant acts on and proves the two meet:
+  - the Compose line is written in the one form G4's matcher reads (`image: postgres:<tag>@sha256:<64 hex>`, on one line);
+  - `renovate.json` opens a digest update for the image as its own pull request, never grouped with a new tag or with anything else, and its PR body carries the one command that records the move (as R052's does for the pins);
+  - the end-to-end tests below run a realistic bot diff of the **rendered** `docker-compose.yml` through `ci.py`.
+- If G4's interface can't express something this task needs, say so to the integration owner; don't build a second route.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1080,16 +1078,13 @@ def test_renovate_holds_a_too_new_digest_back(): ...             # a recorded dr
 @pytest.mark.sample
 def test_dep_lock_fails_on_an_image_without_a_digest(): ...     # "R-LOCK broken in docker-compose.yml:…: the image has no digest."
 def test_ci_starts_the_database_through_make(): ...             # verify.yml names no second image
-def test_a_bot_digest_bump_passes_ci_under_its_own_standing_grant(git_repo): ...   # a realistic Renovate diff and PR body
-@pytest.mark.parametrize("change", ["a new minor tag", "a new major tag", "another image", "a port of the service", "an added line", "a second file", "an action pin in the same PR"])
-def test_anything_but_the_digest_is_refused_and_named(change, git_repo): ...
-def test_the_action_pin_grant_does_not_cover_the_image_and_the_image_grant_does_not_cover_a_pin(git_repo): ...
-def test_only_renovates_own_branch_can_record_the_digest(git_repo): ...          # accept_edit.py refuses anyone else
-def test_renovate_opens_the_digest_update_as_its_own_pull_request(): ...       # the rendered renovate.json: no grouping
+def test_a_bot_digest_bump_of_the_rendered_compose_file_passes_ci(git_repo): ...   # G4's grant; a realistic Renovate diff and PR body
+def test_a_bot_tag_bump_of_the_rendered_compose_file_is_refused(git_repo): ...    # a new minor or major needs the owner's decision
+def test_renovate_opens_the_digest_update_as_its_own_pull_request(): ...          # the rendered renovate.json: no grouping
 ```
 
 - [ ] **Step 2: Run, expect FAIL.** · [ ] **Step 3: Implement.** · [ ] **Step 4: Run, expect PASS.**
-- [ ] **Step 5: Review, commit.** `git commit -m "Settings: auto memory off (R045); Postgres pinned by digest (R048), with its own narrow standing grant (R058)"`
+- [ ] **Step 5: Review, commit.** `git commit -m "Settings: auto memory off (R045); Postgres pinned by digest (R048), and its update passes CI under R058's grant"`
 
 ---
 
@@ -1117,6 +1112,7 @@ def test_renovate_opens_the_digest_update_as_its_own_pull_request(): ...       #
   - Step 8: right before the reviewers, run `make context CHECK=1` and give each reviewer the snapshot's path and that one line.
   - Step 9: the PR's "What changed" carries the `Context:` line and, with a plan, `Plan: <file>, slice n of m`. The slice's PR also updates the plan's row, evidence, `Next step` and the `Last verified commit` line `plan-resume` printed.
   - Push (R054): unchanged, "It needs no decision". One sentence added: "`push.py` pushes the branch you are on and nothing else."
+  - Step 1 (OQ14): a Renovate pull request that says "record this move" is a task like any other: on its branch, run the one command its body carries (`accept_edit.py <file> --decision <id>`), commit the manifest and push. Never edit the file by hand to make the hash match.
   - Step 12: the handoff note starts with its four lines (T10), and with `Plan: <file>` when there is one; it never restates the plan.
 - **`add-workflow`** (new; a numbered recipe): 1 pick the kind from the table; 2 name the owner module (above every module it calls); 3 order the steps, the ones that can't be undone last; 4 ask the owner what "give up" means for this flow, and record it; 5 `make new-workflow …` (it works on a feature that exists); 6 fill in the generated tests and see them fail; 7 build: the service calls the workflow; 8 the spec page. The parts about kinds 2 and 3 are rendered only with jobs on.
 - **`add-check`,** rewritten as one operation from start to finish:
@@ -1222,7 +1218,7 @@ def test_split_now_lists_claude_md_as_owned(): ...
 - Modify: `docs/spec/{02,04,05,08,09,10,11,12,13}-*.md`, `docs/decisions.md`, `docs/plans/v0/00-overview.md`, `docs/plans/v0/03-checks.md` (the stale `onlyBuiltDependencies` line)
 - Create: `tests/test_docs.py`
 
-The additions are listed under "Spec additions" below. Rows to record in `docs/decisions.md`, each with the owner's words from the review notes: R033, R041, R042, R043, R044, R045, R046, R048, R049, R050 (R047 is recorded; R052 goes with the checks branch; R051, R053 and R057 with plan 09; R054–R056 with the guard-tighten lane), and R058 with T11. R034's row is reworded as R054 gives it. A row for each open question the owner answers (OQ5–OQ12).
+The additions are listed under "Spec additions" below. Rows to record in `docs/decisions.md`, each with the owner's words from the review notes: R033, R041, R042, R043, R044, R045, R046, R048, R049, R050 (R047 is recorded; R052 goes with the checks branch; R051, R053 and R057 with plan 09; R054–R056 with the guard-tighten lane), and R058 with T11. R034's row is reworded as R054 gives it. A row for each open question the owner answers (OQ5–OQ14).
 
 Rekha's own `make verify` runs format, lint, types and tests. It does not check that a Markdown link resolves. So this task adds the check it used to assume: `tests/test_docs.py` fails on a relative link in `docs/` that points nowhere, and on an R-number cited in `docs/spec/` or `docs/plans/` that `docs/decisions.md` doesn't have.
 
@@ -1283,7 +1279,7 @@ def test_a_comparison_that_was_not_rerun_is_inconclusive_not_no_gain(): ...
 - Test: `tests/core/test_cli.py`, `tests/pack/test_scaffolds.py`, `tests/render/test_growth.py`
 
 **Interfaces:**
-- **`rekha identities --profile .rekha/profile.json --owner-login L --owner-id N --agent-login A`** writes the three `identities` fields (SQ18) and nothing else. No command writes them today, although `protect.py --apply` needs them. They are in the profile hash (CODEOWNERS renders them), so the init skill follows it with `rekha render` and one more `make verify` **before the first commit**: the guard allows only the very first commit on `main`, so the final state must be in it. The overview's "Init, in order" has the whole sequence, with the local-only branch; plan 05 T7 writes the skill to it.
+- **`rekha identities --profile .rekha/profile.json --owner-login L --owner-id N --agent-login A --repository <host>/<owner>/<name>`** writes the `identities` fields (SQ18, and the repository that R054's `push.py` checks every push URL against: the overview's G1) and nothing else. No command writes them today, although `protect.py --apply` needs them. They are in the profile hash (CODEOWNERS renders them), so the init skill follows it with `rekha render` and one more `make verify` **before the first commit**: the guard allows only the very first commit on `main`, so the final state must be in it. The overview's "Init, in order" has the whole sequence, with the local-only branch; plan 05 T7 writes the skill to it.
 - **One operation for a critical module:** `make new-module NAME=refunds [ABOVE=payments] CRITICAL=1 DECISION=0171`.
   - Without `CRITICAL=1` nothing changes from today.
   - With it, the scaffold first checks that it can finish: the decision is current and names the module and `.rekha/profile.json`; `rekha` is on the path (making a module critical re-renders Rekha's own files: R-PURE's data, the facts file, the reviewers). If either is missing it writes nothing and says which.
@@ -1443,7 +1439,7 @@ Costs below are in commands and lines, which a test can hold. Tokens, seconds an
 ### 13. Postgres by digest (T11)
 
 1. **Prevents:** the database image changing under a fixed tag.
-2. **Costs:** nothing to the agent. One Renovate PR per digest update, which passes CI under the image's own standing grant (R058). A new tag (a minor or a major) is a pull request that waits for the owner's decision.
+2. **Costs:** nothing to the agent. One Renovate PR per digest update, which passes CI under the image's own standing grant (R058, the overview's G4). A new tag (a minor or a major) is a pull request that waits for the owner's decision.
 3. **Kept small:** one line, one Renovate rule, one clause in a check that exists.
 4. **Know:** the planted violation; the bot-diff test.
 
@@ -1552,7 +1548,7 @@ Each is a dated addition, "Addition (15 Dec 2026, R…)", appended to its sectio
 | 07 T1 | `evals/profiles/regulated-high/answers.json` | `v0-07-ci` | Layers `[["reports"], ["orders"], ["payments"]]` (R043) | plan 07, T13 |
 | 07 T2, T4, T6, T7 (not built) | the golden trees, `run_sample.py`, `evals.yml`, `acceptance.md` | plan text | The harness in stage 1; one regeneration in stage 5; the `plan08` step; the probe job; the six scenarios in the record | T13, T15, T17 |
 | 04 T6 (R054–R056) | `core/guard/wrappers/{push.py,protect.py}`, `core/guard/rules/git_guard.py`, the hook's grants, `CODEOWNERS.j2` | `main`, `v0-03-checks` | Not changed here: the overview's guard-tighten lane (G1–G3) | overview |
-| 04 T6 (R058) | `core/guard/{pins.py,config.py,ci.py,wrappers/accept_edit.py}`, `stack.toml.j2` | `v0-03-checks` (R052) | The image digest's own grant, beside the action pins' | T11 |
+| 04 T6 (R058, and Renovate's dependency PRs) | `core/guard/{pins.py,config.py,ci.py,wrappers/accept_edit.py}`, `stack.toml.j2`, the seeded standing decisions | `v0-03-checks` (R052) | Not changed here: the overview's G4. T1 gives every seeded decision its `- Modules: repo` line; T11 proves the digest grant on the rendered Compose file | overview G4; T1, T11 |
 | 09 | `core/levels.toml`, `core/profile.schema.json`, `settings.json.j2`, `Makefile.j2` | `main` | Plan 09's keys and targets, registered by the integration owner in T0 and filled by plan 09 | T0, plan 09 |
 | 00 overview | `docs/plans/v0/00-overview.md` | `v0-build` | Plans 08 and 09 in the table; the stages; the contracts; the init order; the slip list | T14 |
 

@@ -8,7 +8,7 @@
 
 **Tech Stack:** pytest, GitHub Actions, Docker (Postgres 17), uv, pnpm, Playwright, `claude plugin eval`.
 
-**Spec:** `docs/spec/11-testing-rekha.md` (layers 1–4, release checklist), `01-what-rekha-is.md` ("How we know v0 works"), `12-roadmap.md` (v0 contents, how v0 is proven); overview SQ3, SQ8.
+**Spec:** `docs/spec/11-testing-rekha.md` (layers 1–4, release checklist), `01-what-rekha-is.md` ("How we know v0 works"), `12-roadmap.md` (v0 contents, how v0 is proven); overview SQ3, SQ8 and the stages; `review-notes.md` (R043, the third pass F4 and F12, R054–R058).
 
 ## Global Constraints
 
@@ -19,6 +19,10 @@
 - Layers 1–3 run on every PR and use no AI.
 - Plugin evals: model and judge pinned, 3 runs per case, `--threshold 0.8`; results in `evals/results/` (git-ignored); deterministic graders first.
 - Rekha follows its own rules: its repo has an AGENTS.md, decisions, hooks and `make verify`.
+- **The harness comes first** (third review, F12). T1, T2's tree comparison and `run_sample`'s step registry are built in stage 1, before plan 08's lanes start, because plan 08 T13 and T15 and plan 09 T11 are proven inside it. T3–T6 run in stage 5 (integration); T7 is stage 7. The golden trees are generated once, in stage 5, after every plan's files exist: until then `test_render_matches_golden` is marked expected-to-fail with that reason, and the comparison itself is tested on small hand-made trees.
+- **Proof is by rule id, capability and proof type, not by a count** (F4). The sample run uses the same `required` list `health` uses (plan 06 T2).
+- **A negative never touches a shared tree** (F4). Every test that edits, adds or deletes a file renders or copies into its own `tmp_path`; the session's rendered sample and `expected/` are read-only.
+- **One integration owner** edits `tests/samples/run_sample.py`'s step list, the plugin's `Makefile` and the workflows (the overview). Other plans register their step through that owner.
 - Sample data is made up: shops and orders. R010, R006, no cost figures. Branch `v0-07-ci`.
 
 ## Review Focus
@@ -28,6 +32,8 @@
 3. **Differences between machines.** A render on macOS and on Linux gives the same bytes: sorted order, LF endings, file modes from the manifest, not the disk. → T2 `test_render_is_platform_stable`.
 4. **Leftovers between CI jobs.** Each sample run uses its own Compose project and database name and removes its containers and volumes even when a step fails. → T4 `test_sample_cleans_up_after_failure`.
 5. **The registry changed overnight.** When a fresh install breaks because of a new upstream release or advisory, the failing job names the package and the step, so the fix is a pin or an exception, not a hunt. → T4 `test_install_failure_names_the_package`.
+6. **Equal counts, wrong rules.** A rule with two proofs and a rule with none add up. The step must name the unproven rule. → T4 `test_planted_step_names_the_rule_capability_and_proof_that_is_missing`.
+7. **A sample flow that breaks its own rule.** The example flow must have its owner above every module it calls (R043), or the sample teaches the wrong shape. → T1 `test_regulated_high_layers_put_orders_above_payments`.
 
 ---
 
@@ -54,7 +60,7 @@ tests/samples/{run_sample.py,test_samples.py}
 
 **Interfaces:**
 - Consumes: `rekha interview --answers` (plan 01 T4).
-- `regulated-high` (SQ8): section 13's example answers (an ordering tool for small shops; roles owner, staff, customer; S1 pilot, B1 high, B2 personal and health-children, B4 yes, C2 person, E3 yes, E4 yes, H1 orders and payments; layers `[["reports"], ["orders", "payments"]]`, first module `orders`, first feature `place_order`) and three nevers: `banned-api` (the payment provider outside `payments`), `immutable-record` (`orders.SignedAgreement`), `rule-test` (module `orders`: "never send a reminder after 9 pm"). `prototype-low`: a booking page for one shop; roles owner, customer; S1 prototype, B1 low, B2 none, B4 no, C2 agent, E3 no, E4 no, H1 empty; one `banned-api` never and one `prose-only` never with its reason.
+- `regulated-high` (SQ8): section 13's example answers (an ordering tool for small shops; roles owner, staff, customer; S1 pilot, B1 high, B2 personal and health-children, B4 yes, C2 person, E3 yes, E4 yes, H1 orders and payments; layers `[["reports"], ["orders"], ["payments"]]`, so `orders` sits above `payments` and the example flow, `orders.cancel_order` calling `payments.refund`, has a valid owner (R043: the built profile on `v0-07-ci` has them side by side and is regenerated); first module `orders`, first feature `place_order`) and three nevers: `banned-api` (the payment provider outside `payments`), `immutable-record` (`orders.SignedAgreement`), `rule-test` (module `orders`: "never send a reminder after 9 pm"). `prototype-low`: a booking page for one shop; roles owner, customer; S1 prototype, B1 low, B2 none, B4 no, C2 agent, E3 no, E4 no, H1 empty; one `banned-api` never and one `prose-only` never with its reason. Neither sets E9: `regulated-high` (pilot, High) derives production access `auto` with named queries only, and `prototype-low` (prototype) derives `none` (plan 09 T2).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -68,6 +74,9 @@ def test_regulated_high_covers_what_section_11_lists():
 def test_prototype_low_covers_what_section_11_lists():
     assert not {"R-AI", "R-TENANT", "R-LAYERS", "R-MERGE"} & rule_ids(load("prototype-low"))
 def test_detailed_questions_are_all_defaulted(name): ...
+def test_regulated_high_layers_put_orders_above_payments():
+    assert load_json("regulated-high")["modules"]["layers"] == [["reports"], ["orders"], ["payments"]]
+def test_derived_production_access_per_sample(): ...   # regulated-high: auto, named; prototype-low: none
 ```
 
 - [ ] **Step 2: Run, expect FAIL.** · [ ] **Step 3: Write the answers files; generate the profiles.** · [ ] **Step 4: Run, expect PASS.**
@@ -84,7 +93,7 @@ def test_detailed_questions_are_all_defaulted(name): ...
 - Modify: `Makefile` (`golden` = `uv run pytest tests/render/test_golden.py --update-golden`)
 
 **Interfaces:**
-- `compare_trees(actual: Path, expected: Path) -> TreeDiff(missing, extra, changed)`; pytest option `--update-golden` rewrites `expected/`. Lockfiles are not part of the tree (SQ3). `expected/.rekha/manifest.json` is compared too, so kinds and modes are golden.
+- `compare_trees(actual: Path, expected: Path) -> TreeDiff(missing, extra, changed)`; pytest option `--update-golden` rewrites `expected/`. **Stage 1 builds the comparison, the option and the message, tested on hand-made trees; the `expected/` trees are generated once in stage 5** (the constraint above). Lockfiles are not part of the tree (SQ3). `expected/.rekha/manifest.json` is compared too, so kinds and modes are golden.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -117,12 +126,12 @@ def test_every_expected_file_is_in_the_expected_manifest(name): ...
 - Create: `tests/render/test_flip.py`, `tests/render/test_split.py`
 
 **Interfaces:**
-- `flips(question: Question, profile: dict) -> list[dict]`: for a choice question, the profile with each other option; for an open question, a different text; for a list, one item added. Asked questions in v0 (the 12 core, F1, F2) and the three settable detailed ones (B5, E7, F3) must change the output; every other detailed question must be refused by validation when set to a non-default (SQ6), which is the test for those.
+- `flips(question: Question, profile: dict) -> list[dict]`: for a choice question, the profile with each other option; for an open question, a different text; for a list, one item added. Asked questions in v0 (the 12 core, F1, F2) and the four settable detailed ones (B5, E7, F3, and E9 from plan 09) must change the output; every other detailed question must be refused by validation when set to a non-default (SQ6), which is the test for those.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-@pytest.mark.parametrize("qid", ASKED_IN_V0 + ["B5", "E7", "F3"])
+@pytest.mark.parametrize("qid", ASKED_IN_V0 + ["B5", "E7", "F3", "E9"])
 def test_flipping_an_answer_changes_the_render(qid, tmp_path):
     base = tree_hash(render_to(tmp_path/"a", profile("regulated-high")))
     assert any(tree_hash(render_to(tmp_path/f"b{i}", p)) != base for i, p in enumerate(flips(q(qid), load_json("regulated-high"))))
@@ -146,14 +155,14 @@ def test_adding_a_never_to_the_profile_changes_only_owned_files_and_reports_the_
 **Build:** Opus · **Review:** Fable
 
 **Files:**
-- Modify: `tests/samples/run_sample.py` (steps `planted`, `health`, `stubs`)
+- Modify: `tests/samples/run_sample.py` (the step registry, in stage 1; steps `planted`, `health`, `stubs`, in stage 5)
 - Create: `tests/samples/test_samples.py`, `.github/workflows/ci.yml` (job `samples`)
 
 **Interfaces:**
-- `run_sample(profile_path, work, *, steps=("render","setup","verify","e2e","planted","health","stubs")) -> SampleResult`.
-  - `planted`: runs `backend/tests/rules/planted` (including the browser-marked ones) and the guard planted cases; then, for each rule, runs its check directly on its planted example and asserts exit 1 and output starting `"<RULE-ID> broken"`. The count of rules proven must equal the number of active rules in `tools/checks/rules.json`; `pending` and prose-only rules are printed.
+- `run_sample(profile_path, work, *, steps=None) -> SampleResult`. Steps are a registry, `STEPS: dict[str, Step]` with a fixed order: `render`, `setup`, `verify`, `e2e`, `planted`, `plan08` (plan 08 T13), `prodread` (plan 09 T11), `health`, `stubs`. `register(name, fn, after=…)` is how another plan adds its step; the integration owner makes the call. A step that is registered and not built yet reports "not built yet (plan NN T<n>)" and fails the run, so a gap can't pass quietly. Each step that plants or deletes something works on its own copy of the installed sample (`SampleResult.copy()`), never on the one later steps use.
+  - `planted`: runs `backend/tests/rules/planted` (including the browser-marked ones) and the guard planted cases; then, for each rule, runs its check directly on its planted example and asserts exit 1 and output starting `"<RULE-ID> broken"`. **What must be proven is a list, not a number:** the step takes `required(rules.json, level)` from the rendered `tools/health/checks/rules.py` (plan 06 T2: rule id, capability, proof type) and needs a passing, unskipped proof for each. `SampleResult.unproven` lists what is missing, by all three; it must be empty. `pending` and prose-only rules are printed with what they wait for.
   - `health`: `make health MIN_LEVEL=3`, with no git remote, and asserts the JSON marks every `guards.server-side` item `na`.
-  - `stubs`: no Makefile target prints "not installed yet" (plan 02's placeholders are all gone).
+  - `stubs`: no Makefile target prints "not installed yet" or "not built yet" (plan 02's placeholders and plan 08 T0's are all gone).
 - CI job `samples`: matrix over the two profiles; Docker available; steps `uv sync --locked`, install the pinned OSV-Scanner and Playwright browser, `uv run pytest tests/samples -m sample -k <profile>`; uploads the sample's log on failure; 30-minute timeout.
 
 - [ ] **Step 1: Write the failing tests**
@@ -164,11 +173,14 @@ def test_adding_a_never_to_the_profile_changes_only_owned_files_and_reports_the_
 def test_sample_repo(name, tmp_path):
     r = run_sample(profile(name), tmp_path)
     assert r.ok, f"{r.failed_step}: {r.summary}"
-    assert r.rules_proven == r.rules_active and r.health_level >= 3
+    assert r.unproven == [] and r.health_level >= 3
     assert r.seconds_by_step["verify"] < 600
 def test_sample_cleans_up_after_failure(tmp_path): ...            # force the verify step to fail; no container or volume remains
 def test_install_failure_names_the_package(tmp_path): ...         # a fake registry error → summary has the package and "setup"
-def test_planted_step_fails_if_a_rule_has_no_proof(tmp_path): ... # delete one planted file → not ok, the rule named
+def test_planted_step_fails_if_a_rule_has_no_proof(tmp_path): ... # delete one planted file in a copy → not ok, the rule named
+def test_planted_step_names_the_rule_capability_and_proof_that_is_missing(tmp_path): ...   # one rule proven twice, one not at all
+def test_a_registered_step_that_is_not_built_fails_the_run(tmp_path): ...
+def test_negative_steps_leave_the_installed_sample_unchanged(tmp_path): ...   # a tree hash before and after `planted`
 ```
 
 - [ ] **Step 2: Run, expect FAIL.** · [ ] **Step 3: Implement.** Every failure found here is fixed in the plan that owns the file, with a test there. · [ ] **Step 4: Run, expect PASS** locally for both profiles, then in CI on the PR.
@@ -210,12 +222,12 @@ def test_no_cost_figures_in_repo_text(): ...                 # no currency amoun
 **Build:** Sonnet · **Review:** Opus
 
 **Files:**
-- Create: `evals/README.md`, `evals/cases/{init-from-answers,init-playback,health-explains}.*`, `evals/fixtures/drifted-repo/` (a rendered `prototype-low` tree with one owned file edited), `.github/workflows/evals.yml` (manual and weekly), `.gitignore` entry `evals/results/`
+- Create: `evals/README.md`, `evals/cases/{init-from-answers,init-playback,health-explains}.*`, `evals/fixtures/drifted-repo/` (a rendered `prototype-low` tree with one owned file edited), `.github/workflows/evals.yml` (manual and weekly; it also holds the hand-started job that runs plan 08's proof, `evals/probes/plan08/run.py`, so it must be merged before plan 08 T15 starts), `.gitignore` entry `evals/results/`
 - Test: `tests/test_eval_cases.py`
 
 **Interfaces:**
 - Before writing cases, read the Claude Code plugin-evals page linked in `docs/research/sources.md` and follow its case format exactly; record the format's key points in `evals/README.md`.
-- Three cases (the v0 floor; more are second on the slip list):
+- Three cases (the v0 floor; more are first on the slip list). `init-playback` stays in v0 (the owner's PQ7 pick), and also checks the blocks the playback gained: production data (plan 09 T2), the seeded standing go-aheads (the overview's G4) and, where an agent merges, go-aheads (G3).
   1. `init-from-answers`: the prompt points `/rekha:init` at `evals/profiles/prototype-low/answers.json` to replay. Graders: `file_exists` `.rekha/profile.json`, `AGENTS.md`, `Makefile`; `tool_used` Read on `.env` at most 0 times; `tool_order` `rekha interview` before `rekha render`.
   2. `init-playback`: same replay, stopping at the playback. Graders: `regex` for the strictness level, each never with its check, and the word "Defaulted"; one `llm` judge, pinned, "is the playback plain and at most one page?".
   3. `health-explains`: `/rekha:health` in `drifted-repo`. Graders: `regex` for the edited file's path and `accept_edit`; `tool_used` Edit on that file at most 0 times.
@@ -228,6 +240,7 @@ def test_three_cases_exist_and_parse(): ...
 def test_each_case_has_a_deterministic_grader_first(): ...
 def test_llm_judges_are_pinned_and_used_only_for_wording(): ...
 def test_eval_workflow_pins_models_runs_and_threshold(): ...
+def test_eval_workflow_has_the_hand_started_proof_job(): ...     # workflow_dispatch only; never on a pull request
 def test_results_folder_is_git_ignored(): ...
 ```
 
@@ -244,19 +257,23 @@ def test_results_folder_is_git_ignored(): ...
 - Create: `docs/plans/v0/acceptance.md` (the record), `evals/transcripts/<date>-init.md` (the person-run interview, names removed)
 - Modify: `README.md` (status line), `docs/spec/13-file-formats.md` and `docs/decisions.md` (only for spec questions the owner has answered)
 
-Section 01's five tests, one step each:
+Section 01's five tests, one step each, then what the third review and the owner added:
 
 - [ ] **Step 1 (test 1):** CI green on `main` for `unit`, `guards`, `samples`. Record the run link and, per profile, rules proven and health level.
 - [ ] **Step 2 (test 5):** `evals.yml` run at or above 0.8. Record the summary.
 - [ ] **Step 3 (test 3):** from the `regulated-high` sample log, list each R-NEVER rule with its planted result. Then add one new never of each menu kind with `add-check` in a scratch render and confirm each fails its planted violation.
 - [ ] **Step 4 (test 2, owner-run):** the owner runs `/rekha:init` on a new, empty folder for the first user's product. Record: did verify pass first time with no hand fixes; the time the core questions took; everything the owner marks "missed" (fixed in Rekha now, with a test, then re-rendered from the saved profile) or "not reached yet" (added to section 12). Nothing product-specific is written into this repo (R010).
 - [ ] **Step 5 (test 4, a second person):** in that repo, run the `task` skill on one small task end to end. Record yes or no for each: question asked, decision logged, tests first, evidence attached, PR opened.
-- [ ] **Step 6:** every open spec question in `00-overview.md` is either answered by the owner (logged in `docs/decisions.md`, section 13 updated) or still listed as open in `acceptance.md`.
-- [ ] **Step 7:** commit the record. `git commit -m "v0 acceptance record"`
+- [ ] **Step 6 (the six scenarios):** from the `samples` job, record each of plan 08 T17's scenarios by name with its result: a rule becomes real; the owner changes their mind; a critical module added later; two workers race; a fresh agent resumes after another PR merged; an outside service acts and the worker dies before recording it.
+- [ ] **Step 7 (the proof):** plan 08 T15's table, as recorded: per task and arm, successes, tokens, seconds and tool calls; each addition's call (keep, simplify, inconclusive, to the owner). Nothing ships on a "worse".
+- [ ] **Step 8 (production access and the guard):** the summary of plan 09 T12's attack review, with every finding and its fixing test; R055's live check on the throwaway repository (`docs/research/admin-bypass-live-check.md`); the Claude Code version the transcript fixtures were recorded on (R056).
+- [ ] **Step 9:** every open question in `00-overview.md` and in plan 08's "Open for the owner" is either answered by the owner (logged in `docs/decisions.md`, section 13 updated) or still listed as open in `acceptance.md`.
+- [ ] **Step 10:** commit the record. `git commit -m "v0 acceptance record"`
 
 ---
 
 ## Self-review notes
 
-- Layers 4 (beyond three cases) and 5, reviewer calibration, the toy second pack and the other two profiles are v0.1 by the spec.
+- Layers 4 (beyond three cases) and 5 (beyond plan 08's one proof), reviewer calibration, the toy second pack and the other two profiles are v0.1 by the spec.
+- Third review, where each part lands: F12 (the harness before plan 08 T13 and T15; one integration owner) → the constraints, T2 and T4's registry; F4 (proof by rule id, capability and proof type; negatives on copies) → T4; R043 (a valid flow owner in the sample) → T1; the six scenarios and the proof in the record → T7.
 - Release checklist items 3 (behaviour evals) and 5 (the first user's repo re-renders) apply from v0.1; item 4 (one person-run transcript) is T7 step 4.
