@@ -62,11 +62,17 @@ reader is in, production reads are off at every level, and nothing stands in for
   argument (one could quote data or name an address). Its fix: ask the owner for the count or the id you
   need.
 - **`.claude/settings.json` denies it at every level,** and no role in `.rekha/roles.toml` lists it.
-- **The launcher (`make agent`) leaves every production database address out of the agent's session,**
-  and out of its own `gh` calls: the variable the old reader read, and any variable named like one
-  (`prod`, `production`, `live`, `replica` or `readonly`, then `database`, `db`, `pg` or `postgres`, then
-  `url`, `uri` or `dsn`, in any case). It prints the names it left out, never a value. The local
-  database's `DATABASE_URL` stays.
+- **The launcher (`make agent`) leaves a production database address out of the agent's session,** and
+  out of its own `gh` calls, when its name gives it away: the variable the old reader read, and any
+  variable whose name holds a word from each of three groups, in any order and any case (`prod`, `live`,
+  `replica`, `readonly` or `read_only`; `database`, `db`, `pg` or `postgres`; `url`, `uri` or `dsn`). So
+  `DATABASE_URL_PROD` and `PROD_DATABASE_URL` are both left out. It prints the names it left out, never a
+  value. The local database's `DATABASE_URL` stays.
+- **The hook blocks a command that names such a variable** (R-SECRETS), so a session started without the
+  launcher can't print one or pass it on.
+- **Not caught yet:** an address under a plain name (`DATABASE_URL` pointed at production, `PGHOST` with
+  `PGPASSWORD`), `~/.pgpass`, and a hosting CLI that is signed in. Keep these out of the shell that
+  starts the agent. The new reader's work reads the value too.
 - **The old query gate and cell filter wait, unchanged, in `prodread/`** (`sql.py`, `cells.py`) for the
   new reader. Nothing calls them yet.
 

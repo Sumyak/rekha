@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 
 from rekha.derive import DepPolicy, derive, load_levels
@@ -49,6 +52,23 @@ def test_qa_agent_and_prod_access():  # off/opt-in/on; production access none ev
     assert {lv: row["prod_access_text"] for lv, row in load_levels()["level"].items()} == dict.fromkeys(
         ("low", "medium", "high"), "Not available yet"
     )
+
+
+def test_each_spec_section_that_promised_production_reads_says_they_are_off():
+    """09-T1-review: sections 03 and 05 still tell of read-only production access at Low and Medium (the derived
+    row; prod_query.py in the builder's list). Each carries the R057 addition, so nobody reads a section alone
+    and builds or expects the old reader; section 03's gives the text core/levels.toml holds."""
+    spec = Path(__file__).resolve().parents[2] / "docs" / "spec"
+    additions = {}
+    for name in ("03-interview.md", "05-enforcement.md", "07-roles-and-containment.md"):
+        text = (spec / name).read_text(encoding="utf-8")
+        found = re.search(r"^## Addition \(2026-12-15, R057\)[^\n]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+        assert found, f"{name} has no R057 addition"
+        additions[name] = found.group(1)
+    texts = {row["prod_access_text"] for row in load_levels()["level"].values()}
+    assert texts == {"Not available yet"}
+    assert '"Not available yet" at every level' in additions["03-interview.md"]
+    assert "prod_query.py" in additions["05-enforcement.md"] and "every level" in additions["05-enforcement.md"]
 
 
 def test_unattended_agents_only_in_a_box_at_every_level():

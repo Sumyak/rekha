@@ -11,9 +11,10 @@ and starts `claude` with an environment where that token is the only git and gh 
 - git's credential helpers are reset and pointed at gh (`!gh auth git-credential`), and SSH is off
   (GIT_SSH_COMMAND=false), so neither the owner's stored login nor an SSH key reaches git;
 - gh gets its own empty config folder for the session, so the owner's gh logins aren't in reach;
-- no production database address reaches the session (R057): PROD_READONLY_DATABASE_URL, which the old
-  production reader read, and any variable named like such an address (`roles.production_address`) are
-  left out, of gh's calls too, and the launcher prints their names, never a value.
+- a production database address known by its name doesn't reach the session (R057):
+  PROD_READONLY_DATABASE_URL, which the old production reader read, and any variable named like such an
+  address (`roles.production_address`) are left out, of gh's calls too, and the launcher prints their
+  names, never a value. An address under a plain name isn't known yet (plan 09 reads the value).
 
 It refuses, with the fix, when the login is missing, gh has no token for it, the token isn't that
 account's, the account has admin or maintain rights on the repo (or can't push), or origin isn't an
