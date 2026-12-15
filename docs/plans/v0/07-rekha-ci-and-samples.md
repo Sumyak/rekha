@@ -12,14 +12,14 @@
 
 ## Global Constraints
 
-- v0 sample profiles: `regulated-high` (High, AI in the product, personal and sensitive data, append-only records, two critical modules) and `prototype-low` (Low, no AI, one organisation, no jobs). `saas-medium`, `pilot-medium` and the toy second pack are v0.1.
+- v0 sample profiles: `regulated-high` (High, AI in the product, personal and sensitive data, append-only records, two critical modules) and `prototype-low` (Low, no AI, one organisation, no jobs, one behaviour rule so the rule lifecycle is proven at Low too). `saas-medium`, `pilot-medium` and the toy second pack are v0.1. One **variant**, not a third sample: `regulated-high` with "an agent merges" (T1), for the tests that need an agent's merge at High.
 - Layer 1: golden files compared file by file; "every answer changes something"; "re-rendering never touches a seeded file; changing an owned file without a decision is reported; a vendored skill stays at its pinned commit".
 - Layer 2, per profile: render → install from scratch → `make verify` passes first time, no hand fixes → every rule's planted violation fails with that rule's message → `make health` reaches level 3 with GitHub-side checks "not applicable".
 - Layer 3: each guard input has an expected block or allow; hooks are tested fail-closed.
 - Layers 1–3 run on every PR and use no AI.
 - Plugin evals: model and judge pinned, 3 runs per case, `--threshold 0.8`; results in `evals/results/` (git-ignored); deterministic graders first.
 - Rekha follows its own rules: its repo has an AGENTS.md, decisions, hooks and `make verify`.
-- **The harness comes first** (third review, F12). T1, T2's tree comparison and `run_sample`'s step registry are built in stage 1, before plan 08's lanes start, because plan 08 T13 and T15 and plan 09 T11 are proven inside it. T3–T6 run in stage 5 (integration); T7 is stage 7. The golden trees are generated once, in stage 5, after every plan's files exist: until then `test_render_matches_golden` is marked expected-to-fail with that reason, and the comparison itself is tested on small hand-made trees.
+- **The harness comes first** (third review, F12). T1, T2's tree comparison, `run_sample`'s step registry and the `evals.yml` workflow file (T4) are built in stage 1, before plan 08's lanes start, because plan 08 T13 and T15 and plan 09 T11 are proven inside them: plan 08 T15 adds its proof job to a workflow that already exists (the fourth review: `evals.yml` lands before T15). T3–T6 run in stage 5 (integration); T7 is stage 7. The golden trees are generated once, in stage 5, after every plan's files exist: until then `test_render_matches_golden` is marked expected-to-fail with that reason, and the comparison itself is tested on small hand-made trees.
 - **Proof is by rule id, capability and proof type, not by a count** (F4). The sample run uses the same `required` list `health` uses (plan 06 T2).
 - **A negative never touches a shared tree** (F4). Every test that edits, adds or deletes a file renders or copies into its own `tmp_path`; the session's rendered sample and `expected/` are read-only.
 - **One integration owner** edits `tests/samples/run_sample.py`'s step list, the plugin's `Makefile` and the workflows (the overview). Other plans register their step through that owner.
@@ -55,12 +55,14 @@ tests/samples/{run_sample.py,test_samples.py}
 **Build:** Sonnet · **Review:** Opus
 
 **Files:**
-- Create: `evals/profiles/regulated-high/answers.json`, `evals/profiles/prototype-low/answers.json`, both `profile.json` (written by `rekha interview --answers … --date 2026-12-20`, never by hand)
+- Create: `evals/profiles/regulated-high/answers.json`, `evals/profiles/prototype-low/answers.json`, both `profile.json` (written by `rekha interview --answers … --date 2026-12-20`, never by hand), `tests/render/profiles.py` (`variant`, below)
 - Test: `tests/render/test_profiles.py`
 
 **Interfaces:**
 - Consumes: `rekha interview --answers` (plan 01 T4).
-- `regulated-high` (SQ8): section 13's example answers (an ordering tool for small shops; roles owner, staff, customer; S1 pilot, B1 high, B2 personal and health-children, B4 yes, C2 person, E3 yes, E4 yes, H1 orders and payments; layers `[["reports"], ["orders"], ["payments"]]`, so `orders` sits above `payments` and the example flow, `orders.cancel_order` calling `payments.refund`, has a valid owner (R043: the built profile on `v0-07-ci` has them side by side and is regenerated); first module `orders`, first feature `place_order`) and three nevers: `banned-api` (the payment provider outside `payments`), `immutable-record` (`orders.SignedAgreement`), `rule-test` (module `orders`: "never send a reminder after 9 pm"). `prototype-low`: a booking page for one shop; roles owner, customer; S1 prototype, B1 low, B2 none, B4 no, C2 agent, E3 no, E4 no, H1 empty; one `banned-api` never and one `prose-only` never with its reason. Neither sets E9: `regulated-high` (pilot, High) derives production access `auto` with named queries only, and `prototype-low` (prototype) derives `none` (plan 09 T2).
+- `regulated-high` (SQ8): section 13's example answers (an ordering tool for small shops; roles owner, staff, customer; S1 pilot, B1 high, B2 personal and health-children, B4 yes, C2 person, E3 yes, E4 yes, H1 orders and payments; layers `[["reports"], ["orders"], ["payments"]]`, so `orders` sits above `payments` and the example flow, `orders.cancel_order` calling `payments.refund`, has a valid owner (R043: the built profile on `v0-07-ci` has them side by side and is regenerated); first module `orders`, first feature `place_order`) and three nevers: `banned-api` (the payment provider outside `payments`), `immutable-record` (`orders.SignedAgreement`), `rule-test` (module `orders`: "never send a reminder after 9 pm"). `prototype-low`: a booking page for one shop; roles owner, customer; S1 prototype, B1 low, B2 none, B4 no, C2 agent, E3 no, E4 no, H1 empty; one `banned-api` never, one `prose-only` never with its reason, and one **`rule-test` never** (module `bookings`: "never take a booking for a time that has passed"). The behaviour rule is what lets the sample run prove the lifecycle at Low: it renders pending, and plan 08 T13's step activates it with its table test alone. Without it that step had no rule to activate (the fourth review). Neither sets E9: `regulated-high` (pilot, High) derives production access `auto` with named queries only, and `prototype-low` (prototype) derives `none` (plan 09 T2).
+
+- **A High fixture where an agent merges.** `variant(name, **answers) -> Path` in `tests/render/profiles.py` replays an answers file with the named answers changed and returns the profile; nothing is stored, so there is no second golden tree and no third row in the CI matrix. `variant("regulated-high", C2="agent")` is the fixture for every test that needs an agent's merge at High: plan 08 T17's scenario 2 (a replaced decision refused by `merge.py`; with "a person merges" the wrapper refuses an agent for another reason, and the test would pass without proving anything), the guard-tighten lane's G2 (the update ruleset at every merge choice) and G3 (decisions out of CODEOWNERS). It works on plan 08's `full-high` fixture the same way.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -73,6 +75,9 @@ def test_regulated_high_covers_what_section_11_lists():
     assert p.strictness == "high" and {"R-AI", "R-PII", "R-APPEND", "R-PURE", "R-TENANT", "R-STAGE", "R-RULES"} <= ids and len(p.answers["H1"]) == 2
 def test_prototype_low_covers_what_section_11_lists():
     assert not {"R-AI", "R-TENANT", "R-LAYERS", "R-MERGE"} & rule_ids(load("prototype-low"))
+def test_prototype_low_has_one_pending_behaviour_rule(): ...      # a rule-test never on `bookings`; state pending in a fresh render
+def test_the_agent_merges_variant_differs_from_regulated_high_only_by_c2(tmp_path): ...   # no R-MERGE; an agent may merge; still High
+def test_a_variant_is_replayed_not_stored(tmp_path): ...          # no file is written under evals/profiles
 def test_detailed_questions_are_all_defaulted(name): ...
 def test_regulated_high_layers_put_orders_above_payments():
     assert load_json("regulated-high")["modules"]["layers"] == [["reports"], ["orders"], ["payments"]]
@@ -156,7 +161,7 @@ def test_adding_a_never_to_the_profile_changes_only_owned_files_and_reports_the_
 
 **Files:**
 - Modify: `tests/samples/run_sample.py` (the step registry, in stage 1; steps `planted`, `health`, `stubs`, in stage 5)
-- Create: `tests/samples/test_samples.py`, `.github/workflows/ci.yml` (job `samples`)
+- Create: `tests/samples/test_samples.py`, `.github/workflows/ci.yml` (job `samples`), and **in stage 1, with the registry,** `.github/workflows/evals.yml`: started by hand and weekly, never on a pull request; the pinned model, judge, runs and threshold as its settings; one job that lists the eval cases and passes while there are none. Plan 08 T15 adds its hand-started proof job to it, and T6 the plugin-eval job
 
 **Interfaces:**
 - `run_sample(profile_path, work, *, steps=None) -> SampleResult`. Steps are a registry, `STEPS: dict[str, Step]` with a fixed order: `render`, `setup`, `verify`, `e2e`, `planted`, `plan08` (plan 08 T13), `prodread` (plan 09 T11), `health`, `stubs`. `register(name, fn, after=…)` is how another plan adds its step; the integration owner makes the call. A step that is registered and not built yet reports "not built yet (plan NN T<n>)" and fails the run, so a gap can't pass quietly. Each step that plants or deletes something works on its own copy of the installed sample (`SampleResult.copy()`), never on the one later steps use.
@@ -180,6 +185,7 @@ def test_install_failure_names_the_package(tmp_path): ...         # a fake regis
 def test_planted_step_fails_if_a_rule_has_no_proof(tmp_path): ... # delete one planted file in a copy → not ok, the rule named
 def test_planted_step_names_the_rule_capability_and_proof_that_is_missing(tmp_path): ...   # one rule proven twice, one not at all
 def test_a_registered_step_that_is_not_built_fails_the_run(tmp_path): ...
+def test_evals_workflow_exists_from_stage_1_and_never_runs_on_a_pull_request(): ...
 def test_negative_steps_leave_the_installed_sample_unchanged(tmp_path): ...   # a tree hash before and after `planted`
 ```
 
@@ -222,7 +228,8 @@ def test_no_cost_figures_in_repo_text(): ...                 # no currency amoun
 **Build:** Sonnet · **Review:** Opus
 
 **Files:**
-- Create: `evals/README.md`, `evals/cases/{init-from-answers,init-playback,health-explains}.*`, `evals/fixtures/drifted-repo/` (a rendered `prototype-low` tree with one owned file edited), `.github/workflows/evals.yml` (manual and weekly; it also holds the hand-started job that runs plan 08's proof, `evals/probes/plan08/run.py`, so it must be merged before plan 08 T15 starts), `.gitignore` entry `evals/results/`
+- Create: `evals/README.md`, `evals/cases/{init-from-answers,init-playback,health-explains}.*`, `evals/fixtures/drifted-repo/` (a rendered `prototype-low` tree with one owned file edited), `.gitignore` entry `evals/results/`
+- Modify: `.github/workflows/evals.yml` (the plugin-eval job; the file has existed since stage 1, T4, and by now also holds plan 08 T15's hand-started proof job, which this task leaves as it is)
 - Test: `tests/test_eval_cases.py`
 
 **Interfaces:**
@@ -240,7 +247,7 @@ def test_three_cases_exist_and_parse(): ...
 def test_each_case_has_a_deterministic_grader_first(): ...
 def test_llm_judges_are_pinned_and_used_only_for_wording(): ...
 def test_eval_workflow_pins_models_runs_and_threshold(): ...
-def test_eval_workflow_has_the_hand_started_proof_job(): ...     # workflow_dispatch only; never on a pull request
+def test_eval_workflow_still_has_the_hand_started_proof_job(): ...   # plan 08 T15 added it; workflow_dispatch only, never on a pull request
 def test_results_folder_is_git_ignored(): ...
 ```
 
@@ -276,4 +283,5 @@ Section 01's five tests, one step each, then what the third review and the owner
 
 - Layers 4 (beyond three cases) and 5 (beyond plan 08's one proof), reviewer calibration, the toy second pack and the other two profiles are v0.1 by the spec.
 - Third review, where each part lands: F12 (the harness before plan 08 T13 and T15; one integration owner) → the constraints, T2 and T4's registry; F4 (proof by rule id, capability and proof type; negatives on copies) → T4; R043 (a valid flow owner in the sample) → T1; the six scenarios and the proof in the record → T7.
+- Fourth review (15 Dec), where each part lands: the Low sample gains a behaviour rule → T1; a High fixture where an agent merges, for the superseded-merge scenario → T1's `variant`; `evals.yml` lands before plan 08 T15 → T4's stage-1 half, with T6 adding its job later.
 - Release checklist items 3 (behaviour evals) and 5 (the first user's repo re-renders) apply from v0.1; item 4 (one person-run transcript) is T7 step 4.

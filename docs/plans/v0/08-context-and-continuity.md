@@ -12,24 +12,26 @@
 
 ## Open for the owner
 
-Nothing below is decided by this plan. Each line has a pick, and the plan is written on the pick. Overturning one changes only the task named. OQ1–OQ4 were settled on 15 Dec (R054, R055, the scenarios, R058) and are under "Already answered"; the numbers are kept so earlier notes still point at the right row. OQ9–OQ11 are plan 09's and OQ12–OQ14 are the guard-tighten lane's (overview); they are listed here so the owner has one list.
+Nothing here is open any more. The owner said yes to every row on 15 Dec ("yes to all your picks"), and the plan is written on them; the table stays as the one list, and the numbers are kept so earlier notes still point at the right row. OQ1–OQ4 were settled earlier the same day (R054, R055, the scenarios, R058) and are under "Already answered". OQ9–OQ11 are plan 09's and OQ12–OQ14 are the guard-tighten lane's (overview). Two rows changed after the yes and say so: OQ12 (the fourth review: the mark is a merge commit) and OQ14 (superseded by R060, as R063 narrows it).
 
-| # | Question | Pick | Touches |
+| # | Question | Answer (the owner's yes, 15 Dec) | Touches |
 |---|---|---|---|
 | OQ5 | **Activating a rule.** Moving a rule from pending to active edits `.rekha/profile.json`, a guard file (a click today). Is the owner's recorded go-ahead enough? | Yes: a recorded decision that names the rule, no click. Activation only ever tightens. Turning a rule back to pending is never a command: it takes a decision that retires or replaces the rule. | T9 |
 | OQ6 | **A very long "never".** R033 puts the top-five Never in `docs/facts.md` "in the owner's words". The renderer accepts a single never longer than the whole file's 4,000-character cap. | Past 300 characters the facts file shows the rule's id and "read it whole: `docs/rules.md#…` (required)", never a shortened text. Asking the owner for a short form in the playback waits for v0.1. | T2, T4 |
 | OQ7 | **The proof's size.** The review asks for the small-task control on a nearly empty repo too. That is 30 runs to start, not 24. | Raise the cap from 36 to 42 runs. Reruns go in a fixed priority (P1, P2, P3); a comparison that isn't rerun is recorded "inconclusive", never "no gain". | T15 |
 | OQ8 | **When instructions disagree.** A fresh agent has no rule for it today. | One line in `docs/facts.md` and the `task` skill: a rule in `docs/rules.md` or a fact in `docs/facts.md` beats a skill or an `AGENTS.md` line; a current decision beats an older spec line; anything else, ask the owner. No universal "code wins" (unchanged). | T2, T12 |
 | OQ9 | **Where the production-data choice is kept, and when "automatic" is the default** (plan 09). R051 says automatic is the default "when there is a production database"; nothing in the profile says whether there is one. | A defaulted question, E9 (`auto`, `click`, `none`), shown in the playback and never asked. Default `auto` when the stage (S1) is pilot or production, `none` for a prototype. A prototype that goes to pilot gets the choice in that re-render's playback. | plan 09 T2 |
-| OQ10 | **Plan 09's size.** R053 approved "full scope (~59 h)". Written out, it comes to about 72.5 hours. | Accept. The extra is R057's first task (4), the reader's own copy of `main` (4), two verify steps and the sample step (3), and a closing attack review (2.5). The slip list in plan 09 says what waits first; the role check, the allow list and the budget never wait. | plan 09 |
+| OQ10 | **Plan 09's size.** R053 approved "full scope (~59 h)". Written out, it comes to about 72.5 hours. | Accepted at about 72.5. The extra was R057's first task (4), the reader's own copy of `main` (4), two verify steps and the sample step (3), and a closing attack review (2.5). R062 and the fourth review's fixes have since taken plan 09 to about 93 (its own hours table says where). The slip list in plan 09 says what waits first; the reader's account, the role check, the column list and the budget never wait. | plan 09 |
 | OQ11 | **Columns that can never be listed** (plan 09). D11 lets a decision open a blocked column kind. Should a decision also be able to open a password hash, a token or a session key? | No: a column named like a secret is refused with or without a decision. A decision can be forged (a known limit), and nothing an agent debugs needs these. | plan 09 T7 |
-| OQ12 | **"Since the owner last looked"** (R056): `health` lists decisions merged since then. What records that the owner looked? | `make health SEEN=1`, run by the owner, writes the newest merged decision's id to a file in the owner's folder outside the repo; agent roles are denied that form of the command. With no mark, `health` lists the last 14 days. | overview G3, plan 06 T5 |
+| OQ12 | **"Since the owner last looked"** (R056): `health` lists decisions merged since then. What records that the owner looked? | `make health SEEN=1`, run by the owner, writes the mark to a file in the owner's folder outside the repo; agent roles are denied that form of the command. With no mark, `health` lists the last 14 days. **The mark is the commit of `origin/main` that was listed up to, not a decision number** (the fourth review): numbers aren't in merge order, so a lower one that merged later would be hidden. | overview G3, plan 06 T5 |
 | OQ13 | **Where "the owner typed it" is read from** (R056). The decision says the session transcript. Claude Code documents only the transcript's path, not the shape of its lines, and says the file can lag the conversation. | Keep the transcript, as decided. One function knows its shape, pinned by a recorded transcript per supported Claude Code version; an unknown shape fails closed (the go-ahead doesn't count). If an update breaks it, the same function can read the documented `prompt` field of the prompt-submit hook instead. Text marked as pasted doesn't count as typed. | overview G3 |
-| OQ14 | **Who records a Renovate bump on its branch?** A standing grant lets the bump pass CI only once `accept_edit.py` has recorded it in the manifest, on Renovate's branch (R052's route, now also for packages and the Postgres digest). Nothing runs that command when nobody is present. | v0: the agent or person who picks the pull request up runs the one command the PR body carries; the `task` skill says so. v0.1: an unattended agent does it. Until then a dependency update waits for a session, not for a decision. | overview G4, T12 |
+| OQ14 | **Who records a Renovate bump on its branch?** A standing grant lets the bump pass CI only once `accept_edit.py` has recorded it in the manifest, on Renovate's branch (R052's route, now also for packages and the Postgres digest). Nothing runs that command when nobody is present. | **Superseded by R060, as R063 narrows it: nobody records anything.** The owned-file hash of a dependency manifest and of the Compose image line is taken over a normalised form, so a version or digest bump doesn't change it. Renovate's version-only pull requests for packages already listed, and its Postgres digest updates, merge unattended where an agent may merge, when every commit is GitHub-verified as Renovate's. GitHub Actions pin updates stay owner-merged until v0.1's layered rulesets. Where a person merges (C2), the owner merges all of Renovate's pull requests. | overview G4, T12 |
+
+**The fourth review's three questions, answered the same day ("yes to all your picks, keep going"):** **R061:** at High, a decision that grants an ask-first action passes CI only with the owner's comment on the pull request (R059); a bound chat yes lets the agent go on locally; at Medium a bound chat yes is enough (overview G3). **R062:** the production reader runs as a separate account on the computer, set up once by the owner; without it, production reads stay off (plan 09 T4). **R063:** Renovate's library and Postgres digest updates merge unattended; GitHub Actions pin updates stay owner-merged until v0.1; where a person merges, the owner merges Renovate's pull requests (overview G4).
 
 **Already answered, for the record (review notes, 15 Dec evening):** PQ1 yes, lean; PQ2 the new `core` files are owned; PQ3 a replaced decision is refused as a grant; PQ4–PQ6 yes; PQ7 the QA agent and the design reviewer move to v0.1, `init-playback` and the four health findings stay; PQ8 the caps are 40 lines and 4,000 characters, 120 lines, 150 lines; the reminder is an `AGENTS.md` line; `retried` is optional; no `notify_later`; `health` says plainly when CI never runs. **Settled with the third review (R054–R058):** OQ1, an ordinary push of the current task branch needs no decision (R054; R034's row is reworded, and `push.py` is tightened in the guard-tighten lane); OQ2, `enforce_admins` stays false, the update ruleset's admin bypass becomes "pull requests only", and `health` says what admins can still do (R055); OQ3, the acceptance scenarios are approved, with a sixth for the outside-action failure window; OQ4, the Postgres digest gets its own narrow standing grant, apart from the action pins (R058: the image name and tag unchanged, nothing else in the pull request); it is built in the guard-tighten lane with the grants for Renovate's dependency updates (the review notes' "Checks fix follow-ups").
 
-**Scope is frozen.** The owner's rule after the third review: v0's scope freezes once plans 08 and 09 pass the fourth review; then build and measure. Everything in this plan traces to an owner decision (R033–R058), a finding of the three reviews, or a fix needed to make one of those buildable. Anything else found while building goes to section 12 as v0.1, not into a task.
+**Scope is frozen.** The owner's rule after the third review: v0's scope freezes once plans 08 and 09 pass the fourth review; then build and measure. The fourth review is in (15 Dec); its verdicts are folded into the tasks below as fixes, and there is no fifth design review: the next review is of the built code. Everything in this plan traces to an owner decision (R033–R063), a finding of the four reviews, or a fix needed to make one of those buildable. Anything else found while building goes to section 12 as v0.1, not into a task.
 
 ## Global Constraints
 
@@ -94,7 +96,7 @@ Each finding was checked against the code on `origin/main`, `v0-03-checks` and `
 | F7 context blind spots | T4 (rules by kind of change, re-exports and `__all__`, two budget fixtures, the spec in Must read, long rules) |
 | F8 impact binding | T5 (base, head and a content fingerprint; deletions and renames; frontend shared and routes) |
 | F9 plan evidence | T10 (an evidence mode in the runner; zero collected never counts; durable baselines; honest groups; small-task handoffs) |
-| F10 init and module growth | T16 (`rekha identities`, one operation for a critical module), the overview's init sequence |
+| F10 init and module growth | T0 (`rekha identities`, moved there by the fourth review's build order), T16 (the init sequence proven; one operation for a critical module), the overview's init sequence |
 | F11 one workflow convention | T8 (the table, `new-workflow` on an existing feature), T9 (the gateway file, stated as file-level) |
 | F12 build order | "Order, stages, lanes and hours" below; the overview |
 | F13 owner decisions | "Owner-decision audit" below |
@@ -136,36 +138,36 @@ At most four heavy agents at once. Hours are agent hours: build, then review by 
 
 | Task | What | Build · Review | Hours (build + review) | Stage |
 |---|---|---|---|---|
-| T0 | Contracts: the plans brought in, shared files pre-registered, the registry's and the rule state's shape | Opus · Fable | 6 + 1.5 | 1 |
+| T0 | Contracts: the plans brought in, shared files pre-registered, the registry's and the rule state's shape; the shared rule rebuild, `ways_in()` and the repository identity, which stages 1 and 2 call | Opus · Fable | 9.5 + 2 | 1 |
 | T1 | Decisions: tags, derived supersession, immutability | Opus · Fable | 3.5 + 1 | 2 |
-| T7 | Flows: the later-action record, recovery, stalled-job retry | Opus · Fable | 8 + 2 | 2 |
-| T9 | Rules: pending to active, and rule tests at High | Opus · Fable | 6.5 + 2 | 2 |
+| T7 | Flows: the later-action record, recovery, stalled-job retry | Opus · Fable | 9 + 2 | 2 |
+| T9 | Rules: pending to active (default rules too), and rule tests at High | Opus · Fable | 8.5 + 2.5 | 2 |
 | T11 | Auto memory off; Postgres by digest (its grant, R058, is the overview's G4) | Opus · Opus (second pass) | 3.5 + 1 | 2 |
 | T2 | Facts: `docs/facts.md`, owned `CLAUDE.md`, instruction and product templates | Sonnet · Opus | 6.5 + 1.5 | 3 |
-| T3 | Freshness: `make rules`, render-fresh, references, registry additions | Opus · Opus (second pass) | 5 + 1.25 | 3 |
-| T4 + T5 | `make context`: the module and feature views; `CHANGED=1`, the impact report (one lane, one review) | Opus · Fable | 12 + 2.5 | 3 |
+| T3 | Freshness: the rules check and the derived-parameter compare, render-fresh, references, registry additions | Opus · Opus (second pass) | 4.5 + 1.25 | 3 |
+| T4 + T5 | `make context`: the module and feature views; `CHANGED=1`, the impact report (one lane, one review) | Opus · Fable | 11 + 2.5 | 3 |
 | T6 | Cut: the reminder is the module `AGENTS.md` line (T12) | — | 0 | — |
 | T8 | Flows: `make new-workflow`, three kinds, generated tests | Opus · Opus (second pass) | 4.5 + 1 | 3 |
 | T10 | Feature plans: the file, the shape check, resume | Opus · Opus (second pass) | 5 + 1 | 3 |
-| T16 | Growth: identities after init, a critical module added later | Opus · Fable | 3.5 + 1 | 3 |
+| T16 | Growth: the init sequence with identities, a critical module added later | Opus · Fable | 2.5 + 1 | 3 |
 | T12 | Skills, reviewers, AGENTS.md and templates, in one pass | Sonnet · Opus | 5.5 + 1.5 | 4 |
 | T13 | Samples, golden files, layer 2 | Opus · Opus (second pass) | 3.5 + 1 | 5 |
-| T17 | The six acceptance scenarios | Opus · Fable | 5 + 1.25 | 5 |
-| T15 | The proof: build, run, record, keep or simplify | Opus · Fable | 8 + 2, and 3.5 to run | 6 |
+| T17 | The six acceptance scenarios | Opus · Fable | 5.5 + 1.25 | 5 |
+| T15 | The proof: build, run, record, keep or simplify | Opus · Fable | 8.5 + 2, and 3.5 to run | 5 (build), 6 (run) |
 | T14 | Spec additions, decision rows, overview | Sonnet · Fable | 3 + 0.5 | 2 (draft), 6 (final) |
 
-**Total: about 114.5 agent hours** (89 build, 22 review, 3.5 to run the proof). Up from about 73.5: the third review adds the contract stage (7.5), the rule lifecycle (4), the later-action corrections (3), context and impact corrections (4.5), plan evidence (1), growth operations (4.5), the scenarios (6.25), the experiment's fixes (3.5) and smaller items (7). Health's share is now inside plan 06's own tasks.
+**Total: about 120.5 agent hours** (94 build, 23 review, 3.5 to run the proof). The fourth review's fixes add 6: activation of default rules, `require_all` and new ways in at High (2.5); the derived-parameter compare (1); the later action's unknown outcome and the organisation in its key (1); the scenario fixture and the planted fingerprint (0.5); the proof's fixture and its inconclusive rule (0.5); a wider review of T0 (0.5). Its build-order corrections only move work: the shared rule rebuild (1.5, from T3), `ways_in()` (1, from T4) and `rekha identities` (1, from T16) are now T0's. Before the fourth review it was about 114.5, up from about 73.5: the third review adds the contract stage (7.5), the rule lifecycle (4), the later-action corrections (3), context and impact corrections (4.5), plan evidence (1), growth operations (4.5), the scenarios (6.25), the experiment's fixes (3.5) and smaller items (7). Health's share is now inside plan 06's own tasks.
 
 **Stages** (the third review's order, with plan 09 placed; the overview has the same table for every plan):
 
 | Stage | Work | Lanes at once |
 |---|---|---|
-| 0 | Finish the checks integration and R052 on `v0-03-checks`; finish skills T1–T6 with the R034 flow on `v0-05-skills`; merge both. (Other agents; in progress.) | 2 |
-| 1 | **T0.** Plan 07 T1–T2's harness (profiles, tree compare) and the `run_sample` step registry. **Plan 09 T1** (today's production reader off, R057: its own small PR, straight to `main`). **The guard-tighten lane** G1–G4 (R054–R056, R058 and Renovate's dependency grants; the overview has its tasks), once the checks PR is merged. Nothing else starts until T0 is merged | 4 |
-| 2 | T1 ∥ T7 ∥ T9 ∥ T11; then plan 06 T1 and plan 09 T2–T3 take the freed lanes. T14's first draft | 4 |
+| 0 | **Done (15 Dec).** The checks integration with R052 and the skills with the R034 flow are merged to `main` | — |
+| 1 | **T0,** which now also builds the shared rule rebuild (`make rules`), `ways_in()` and the repository identity, because T9 and the guard-tighten lane's G1 call them. Plan 07 T1–T2's harness (profiles, tree compare), the `run_sample` step registry and the `evals.yml` file. **Plan 09 T1** (today's production reader off, R057: its own small PR, straight to `main`). **The guard-tighten lane** G1–G4 (the overview has its tasks; G1 takes the repository's shape from T0's contract, and G4 doesn't wait for G2's live check). Nothing else starts until T0 is merged | 4 |
+| 2 | T1 ∥ T7 ∥ T9 ∥ T11; then plan 06 T1 and plan 09 T2–T3 take the freed lanes. T14's first draft. (T9 needs only T0: the rebuild and `ways_in()` are there) | 4 |
 | 3 | T2 → T3 (lane A) ∥ T4 → T5 (lane B) ∥ T8 then T16 (lane C) ∥ T10 then plan 06 T2–T5 (lane D). Plan 09 T4–T8 follow as lanes free | 4 |
 | 4 | T12; plan 05 T7–T8 (init and health skills); plan 06 T6; plan 09 T9–T11 | 4 |
-| 5 | Plan 07 T3–T6; T13; T17; plan 09 T12. Golden trees regenerated once, here | 4 |
+| 5 | Plan 07 T3–T6; T13; T17 (it needs T1–T13 and T16, not T14 or T15); T15's build (`evals.yml` has been there since stage 1); plan 09 T12. Golden trees regenerated once, here | 4 |
 | 6 | T15 run and record; approved simplifications; the affected tests again; T14's final pass; the PRs | 2 |
 | 7 | Plan 07 T7, the acceptance run | 1 |
 
@@ -213,11 +215,15 @@ tests/{core,pack,checks,skills,render,samples,probes,scenarios}/test_*.py
 **Why first:** health, the samples, the context command and the skills all read the same few formats. Freezing them once, with tests, is what lets four lanes run without rework.
 
 **Files:**
-- Create: the branch `v0-08-facts-context` from `main`, after stage 0's two merges; `docs/plans/v0/` copied in from `v0-build` (plans 00–09 and `review-notes.md`: `main` has no `docs/plans/` today)
-- Modify: `packs/django-react/templates/Makefile.j2`, `packs/django-react/pack.toml` (`[commands]`, a new `[images]` table), `core/files.toml`, `packs/django-react/files.toml`, `adapters/claude/files.toml`, `packs/django-react/templates/tools/verify_steps.toml.j2`, `core/profile.schema.json`, `core/rekha/{profile.py,rules.py,render.py,manifest.py}`, `packs/django-react/templates/tools/checks/{rules.json.j2,checklib.py,run.py}`, `packs/django-react/templates/tools/verify.py` (the log's `dirty` field)
-- Test: `tests/pack/test_makefile.py`, `tests/core/test_rules.py`, `tests/core/test_manifest.py`, `tests/checks/test_backend_rules.py`
+- Create: the branch `v0-08-facts-context` from `main` (stage 0's two merges are in); `docs/plans/v0/` copied in from `v0-build` (plans 00–09 and `review-notes.md`: `main` has no `docs/plans/` today); `core/templates/tools/rules.py` (the shared rebuild, below), `packs/django-react/templates/tools/context_stack.py` (`ways_in` only; T4 adds the rest)
+- Modify: `core/rekha/cli.py` (`rekha identities`), `packs/django-react/templates/Makefile.j2`, `packs/django-react/pack.toml` (`[commands]`, a new `[images]` table), `core/files.toml`, `packs/django-react/files.toml`, `adapters/claude/files.toml`, `packs/django-react/templates/tools/verify_steps.toml.j2`, `core/profile.schema.json`, `core/rekha/{profile.py,rules.py,render.py,manifest.py}`, `packs/django-react/templates/tools/checks/{rules.json.j2,checklib.py,run.py}`, `packs/django-react/templates/tools/verify.py` (the log's `dirty` field)
+- Test: `tests/pack/test_makefile.py`, `tests/core/test_rules.py`, `tests/core/test_manifest.py`, `tests/checks/test_backend_rules.py`, `tests/core/test_rules_script.py`, `tests/pack/test_context_stack.py`, `tests/core/test_cli.py`
 
 **Interfaces (the overview carries the same list; this task makes it true):**
+- **Three shared pieces are built here, not later** (the fourth review's build order), because a task in stage 1 or 2 calls each:
+  - **The shared rule rebuild.** `tools/rules.py` with `fingerprint(never)`, `top_nevers(rules, n=5)` and `sync` (`make rules`), as T3 describes them: T9's activation, in stage 2, ends by running it. `sync` rebuilds the never rows of `rules.json` now, and the `## Never` block of `docs/facts.md` once T2 has made that file (a missing facts file is skipped, and the output says so). T3 keeps `check`, the instances' `profile` key, the derived-parameter compare, the registry test and the two new `doc-fresh` kinds.
+  - **`context_stack.ways_in(root, module) -> list[str]`,** the one resolver for entry-point names (the names are T4's: `endpoint:…`, `job:…`, `later:…`): T9's `rule-test` and `run_job` call it. T4 adds the rest of `context_stack.py` to the same file.
+  - **The repository identity, split with the guard-tighten lane's G1.** G1 owns the guard's side: `identities.repository` in the profile's schema and `repository` in `tools/guard/config.toml`, which `push.py` reads (already on that lane's branch; this task takes it from `main` and edits neither file). This task builds the command that writes the identities: `rekha identities --profile .rekha/profile.json --owner-login L --owner-id N --agent-login A --repository <host>/<owner>/<name>`, which writes those four fields and nothing else (SQ18). G1 refuses a push with no `repository` and names this command, so the two must both exist in stage 1; the owner's id is what G3's approval check reads from the base branch. T16 keeps the proof that it lands in the right place in the init sequence.
 - **Make targets.** Unconditional: `context`, `plan`, `plan-resume`, `plan-done`, `new-workflow`, `rules`, `rule-activate`. With jobs on: `later`. Plan 09's: `prod-reader`, `prod-reader-setup`, `prod-reader-check`, `prod-views` (rendered unless the production choice is `none`). Each is in the Makefile's `.PHONY` line, in `[commands]`, in AGENTS.md's command list (T12) and in `tests/pack/test_makefile.py`'s expected sets (`BASE`, `OPTIONAL`).
 - **`tools/checks/rules.json`** (the resolved rule list) becomes: `[{"id","slug","text","source":"default|never","state":"active|pending|prose-only","capabilities":[…],"waiting":[…],"fingerprint":"…"}]`. `text` is the rule's text exactly as the profile or `core/rules.toml` has it. `waiting` lists the targets the rule still waits for (below). `fingerprint` is set for nevers only (T3).
 - **A rule's state has one home: the profile.** `.rekha/profile.json` gains `"activated": [{"rule": "R-NEVER-3", "target": "orders", "decision": "0163"}]`. A target is the value the capability's `pending` text names: the module for `rule-test`, the `module.Model` for `immutable-record`, each model for `scoped-data` (`core/capabilities.toml` gains `target = "module"`, `"table"`, `"models"` on those three). `resolve_rules` treats a target with an `activated` row as written, so a re-render gives the same state. A rule is `active` when it has no waiting target or at least one activated one; the check runner (`run.py`'s `active()`) skips only the instances whose target is still in `waiting`.
@@ -242,11 +248,15 @@ def test_profile_schema_accepts_activated_and_refuses_an_unknown_rule_or_target(
 def test_rule_and_decision_id_grammars_are_shared(): ...                 # R-A11Y, R-NEVER-12, 10000-something.md
 def test_verify_log_says_whether_the_tree_was_dirty(git_repo): ...
 def test_images_table_is_separate_from_versions(pack): ...
+def test_make_rules_rebuilds_the_never_rows_and_skips_a_missing_facts_file(): ...   # the shared rebuild, ahead of T9
+def test_ways_in_names_a_route_a_job_and_a_later_action(): ...           # the resolver alone; T4 adds the rest of the file
+def test_identities_writes_the_four_fields_and_nothing_else(): ...
+def test_the_repository_reaches_the_guards_config(profile): ...          # with G1 merged: rendered as `repository`; empty without a remote
 ```
 
 - [ ] **Step 2: Run, expect FAIL.** · [ ] **Step 3: Implement.** The checks' own tests that hand-edit `rules.json` (`activate()` in `tests/checks/test_backend_rules.py`) switch to writing the `activated` row and re-rendering; say so in the PR.
 - [ ] **Step 4: Run, expect PASS** (`make verify`, and `-m sample` for `full-high` and `min-low`).
-- [ ] **Step 5: Review, commit.** `git commit -m "Contracts for plans 08 and 09: targets, the rule list's shape, a rule's state in the profile"`
+- [ ] **Step 5: Review, commit.** `git commit -m "Contracts for plans 08 and 09: targets, the rule list's shape, a rule's state in the profile, make rules, ways_in, identities"`
 
 ---
 
@@ -366,13 +376,14 @@ def test_no_design_reviewer_and_no_qa_agent_are_rendered_in_v0(profile): ...   #
 **Build:** Opus · **Review:** Opus (second pass)
 
 **Files:**
-- Create: `core/templates/tools/rules.py` (`sync` and `fingerprint` here; T9 adds `activate`), `core/templates/tools/change.py` (the change fingerprint, shared with T5)
-- Modify: `core/rekha/manifest.py`, `core/rekha/render.py`, `core/rekha/rules.py` (loads `top_nevers` from the template file, so the plugin and the repo run the same code), `packs/django-react/templates/tools/checks/{doc_fresh.py,registry.py}`, `packs/django-react/checks/doc_fresh.toml.j2`, every `packs/django-react/checks/*.toml.j2` that writes a never's instance (the `profile` key, below), `packs/django-react/templates/backend/tests/rules/{test_registry.py,harness.py}`, `core/rules.toml` (R-MAP's text)
+- Create: `core/templates/tools/change.py` (the change fingerprint, shared with T5)
+- Modify: `core/templates/tools/rules.py` (T0 made it with `sync`, `fingerprint` and `top_nevers`; this task adds `check`, the facts block's half of `sync` and the derived-parameter compare; T9 adds `activate`), `core/capabilities.toml` (`derived`, below), `core/rekha/manifest.py`, `core/rekha/render.py`, `core/rekha/rules.py` (loads `top_nevers` from the template file, so the plugin and the repo run the same code), `packs/django-react/templates/tools/checks/{doc_fresh.py,registry.py}`, `packs/django-react/checks/doc_fresh.toml.j2`, every `packs/django-react/checks/*.toml.j2` that writes a never's instance (the `profile` key, below), `packs/django-react/templates/backend/tests/rules/{test_registry.py,harness.py}`, `core/rules.toml` (R-MAP's text)
 - Test: `tests/core/test_manifest.py`, `tests/core/test_rules_script.py`, `tests/checks/test_backend_rules.py`
 
 **Interfaces:**
 - **One ordering.** `top_nevers(rules, n=5)`: the owner's nevers first, in id order; then Rekha's defaults in table order, to fill up to `n`. It lives once, in `tools/rules.py`; the renderer imports that file. `docs/facts.md` and anything else that shows "the top five" call it. (Today the registry starts with R-SECRETS, R-GIT, R-MERGE, R-TESTS, R-GEN, so "the first five of `rules.json`" would be the wrong five.)
 - **The never fingerprint.** `fingerprint(never)` = the SHA-256 of the never's `id`, `text`, `capability`, `params` and `reason` as canonical JSON. `rules.json` carries it (T0), and every `[[instance]]` a data file holds for a never carries `profile = "<fingerprint>"`. The registry test fails when the three differ: "R-NEVER-2's parameters changed in the profile, and `tools/checks/banned_api.toml` still has the old ones. Fix: update the instance, then set its `profile` to what `make rules` prints." Plainly: this proves the instance was looked at since the profile last changed, not that its keys are right; the planted test proves the check works.
+- **What can be derived is compared, not only fingerprinted** (the fourth review). Each capability in `core/capabilities.toml` names its `derived` keys: the instance keys whose value follows from the never's `params` alone (the pattern and allowed paths of `banned-api`, the modules of `boundary`, the model of `immutable-record`, the models of `scoped-data`, the globs of `immutable-path` and `generated-path`, the paths of `ask-gate`, the module of `rule-test`). The registry test fails when a derived key differs from the profile, **whatever the `profile` line says**: "R-NEVER-2: `tools/checks/banned_api.toml` has pattern `legacy_pay\.` and the profile has `pay_sdk\.`. Fix: set the instance's keys from the profile; `make rules` prints them." A hook rule's entry in `tools/guard/config.toml` is compared the same way. So updating the fingerprint by hand and leaving the old parameter in is caught. Keys a person writes (the message, the fix) stay under the fingerprint alone.
 - **`make rules`** (`tools/rules.py sync`; stdlib, works without the plugin) rebuilds, from `.rekha/profile.json`: the never rows of `tools/checks/rules.json` (text, state, waiting, fingerprint; default rows are left as the render wrote them), and the `## Never` block of `docs/facts.md`. It writes the two files, updates their hashes in `.rekha/manifest.json` **without** a `decision` key, and prints what changed and each new fingerprint. Because the bytes are what a render of the same profile writes (a test pins it), a later render sees neither drift nor a decided edit, and stays free to rewrite the file when another answer changes. `tools/rules.py check` (a `rules` verify step, fast when the profile, `rules.json` or `docs/facts.md` changed) fails when `make rules` would change anything.
 - `.rekha/manifest.json`'s `"profile_sha256"`: the SHA-256 of the profile as canonical JSON (sorted keys, no spaces, UTF-8) **without `nevers`, `activated` and `modules`**. The fingerprints and `make rules` cover the first two; `modules` is the init-time seed (the live map is `architecture/layers.toml`). `identities` stay in the hash (CODEOWNERS renders them). A test proves the split is right instead of trusting it: flipping any profile key that changes an owned file must change the hash.
 - `doc_fresh.toml`'s `[[instance]]` gains a `kind` key: `agents` (today's checks, the default, so existing files keep working), `render-fresh` and `references`. `doc_fresh.py` dispatches on it explicitly: each kind has its own `validate`, its own targets, its own check and its own `planted` (today `check()` applies the AGENTS.md rules and reads `days` on every instance). Each instance plants to its own path, and a failure is reported against that instance alone.
@@ -393,6 +404,10 @@ def test_top_nevers_puts_the_owners_first_then_defaults(): ...
 def test_the_renderer_and_the_repo_script_share_one_top_nevers(): ...    # the same file is imported; no second copy
 def test_changing_a_nevers_parameter_without_updating_its_instance_fails(): ...   # the pattern of a banned-api never
 def test_fingerprint_covers_id_text_capability_params_and_reason(): ...
+def test_a_new_fingerprint_with_the_old_parameter_left_in_fails_on_the_derived_compare(): ...   # the profile line is right; the pattern is not
+def test_every_capability_names_its_derived_keys(): ...                  # none is missing from core/capabilities.toml
+def test_a_hook_rules_config_entry_is_compared_with_the_profile(): ...   # immutable-path, generated-path, ask-gate
+def test_hand_written_keys_are_left_to_the_fingerprint(): ...            # a reworded message with a current fingerprint passes
 def test_make_rules_rebuilds_rules_json_and_the_never_block_from_the_profile(): ...
 def test_make_rules_output_is_what_a_render_writes(): ...                # byte for byte; so no drift
 def test_a_later_merge_policy_change_still_updates_facts_after_make_rules(): ...   # add a never, make rules, flip C2, render: facts has both
@@ -428,7 +443,8 @@ def test_fresh_renders_cite_only_rules_they_have(profile): ...
 **Build:** Opus · **Review:** Fable (reads ten real outputs; marks every line that isn't worth its tokens)
 
 **Files:**
-- Create: `core/templates/tools/context.py`, `packs/django-react/templates/tools/context_stack.py`, `packs/django-react/templates/tools/context_kinds.toml`, `tests/fixtures/context/{small,grown,huge,heavy-must-read}/`, golden outputs `tests/fixtures/context/*.txt`
+- Modify: `packs/django-react/templates/tools/context_stack.py` (T0 made it with `ways_in`; this task adds the rest)
+- Create: `core/templates/tools/context.py`, `packs/django-react/templates/tools/context_kinds.toml`, `tests/fixtures/context/{small,grown,huge,heavy-must-read}/`, golden outputs `tests/fixtures/context/*.txt`
 - Test: `tests/core/test_context.py`, `tests/pack/test_context_stack.py`
 
 **Interfaces:**
@@ -684,7 +700,7 @@ def test_budget_is_150_lines_and_cuts_are_disclosed(): ...
 - **The name is the address.** A later action's name is `<module>.<feature>.<handler>`, and `@later` refuses a name that doesn't match the file it is declared in. Procrastinate's worker imports each app's `tasks.py` and nothing else ([Django how-to](https://procrastinate.readthedocs.io/en/stable/howto/django/basic_usage.html)), so the one runner job, `core.tasks.run_later_action(action_id)`, imports `modules.<module>.<feature>.workflow` from the name before it looks the handler up. A handler that still can't be found is `failed` at once with that reason.
 - **Events stay as they are,** synchronous and in memory; no `notify_later`. A subscriber that needs a reliable after-commit step records its own later action. Subscribers live in `<module>/handlers.py`, and `core/apps.py`'s `ready()` calls `django.utils.module_loading.autodiscover_modules("handlers")`, so every process, the worker included, has them.
 - **Only `core/jobs.py` imports Procrastinate** (R017). It gains what this task needs: `defer_once(task, *, lock, at=None, **kwargs)` (a defer with a queueing lock that ignores "already queued"), `periodic(cron)`, `stalled_jobs()` and `retry(job)`. `later.py` and `tasks.py` import those, never the library.
-- Table `core_later_action`: `name`, `key` (unique together), `payload` (ids, numbers, booleans and short codes, `[A-Za-z0-9_.:-]{1,64}`; anything else is refused at `record()`), `payload_sha`, `status`, `tries`, `next_try_at`, `claim`, `claimed_until`, `last_error` (the exception's class name, and for `Permanent` its short code; never message text), `created_at`, `updated_at`, `done_at`; and **`organisation`** when the repo has organisations (E3).
+- Table `core_later_action`: `name`, `key` (unique together; **with organisations, E3, the organisation is part of the key: `organisation`, `name`, `key` unique together**, so the same key in two organisations is two actions and one can never answer for the other), `payload` (ids, numbers, booleans and short codes, `[A-Za-z0-9_.:-]{1,64}`; anything else is refused at `record()`), `payload_sha`, `status`, `tries`, `next_try_at`, `claim`, `claimed_until`, `last_error` (the exception's class name, and for `Permanent` its short code; never message text), `created_at`, `updated_at`, `done_at`; and **`organisation`** when the repo has organisations (E3).
 - **How the runner runs a local handler** (kind 2). One transaction, so the attempt, its result and the lock can't come apart:
 
   ```
@@ -709,7 +725,7 @@ def test_budget_is_150_lines_and_cuts_are_disclosed(): ...
   | Concern | How |
   |---|---|
   | Recorded with the change | `record()` is sync and raises `OutsideTransaction` unless `connection.in_atomic_block`. The row and its job are written in the caller's transaction: Procrastinate's Django connector "doesn't use a pool, but instead uses the Django connection" ([connector source](https://github.com/procrastinate-org/procrastinate/blob/main/procrastinate/contrib/django/django_connector.py)). A test against a real PostgreSQL pins it for the pinned version |
-  | Recorded twice | The same `(name, key)` with the same payload returns the first row |
+  | Recorded twice | The same `(name, key)` with the same payload returns the first row. With organisations it is the same `(organisation, name, key)`: another organisation's row is never returned and never a `KeyConflict` |
   | The same key, another payload | `record()` raises `KeyConflict`, which rolls the caller's transaction back. It never silently keeps the old payload |
   | One job per action | Every defer for an action uses `queueing_lock=f"later:{id}"` ([queueing locks](https://procrastinate.readthedocs.io/en/stable/howto/advanced/queueing_locks.html)). A queueing lock stops a second waiting job; it does not make an outside effect happen once. The key does that |
   | Not before its time | The runner checks `next_try_at`. A job that arrives early (the sweep's extra nudge) returns without running |
@@ -717,7 +733,7 @@ def test_budget_is_150_lines_and_cuts_are_disclosed(): ...
   | A local handler | Its write and the `done` mark commit together: exactly once |
   | An outside handler, after a crash | The claim runs out; the sweep queues it; it runs again **with the same key**, and the provider answers with the first result. The adapter's fake counts calls per key |
   | The failure window: the provider acted, the worker died before recording it | With a key (the row above): another worker resumes after the claim runs out and calls again with the same key; the provider deduplicates, and the action ends `done` with one effect |
-  | The same, for a provider with no idempotency key | `@later(..., outside=True, idempotent=False)`. A claim that ran out with no result means the outcome is unknown: the action goes to `needs_person` with `last_error = "outcome_unknown"`, and neither the sweep nor the stalled-job retry ever runs it again. **It must be reconciled before any retry:** a person checks the provider, then `make later DONE=<id>` (it happened) or `make later RETRY=<id> CHECKED=1` (it didn't). `RETRY` without `CHECKED=1` is refused for an `outcome_unknown` action |
+  | The same, for a provider with no idempotency key | `@later(..., outside=True, idempotent=False)`. **Any ambiguous result is `needs_person` with `last_error = "outcome_unknown"` at once,** in the settle step of the same attempt, not only when a claim runs out: a timeout, a dropped connection, any exception the adapter doesn't mark as "not sent", or a claim that ran out with no result. The call may have gone through, so nothing may call again: no retry is scheduled, and neither the sweep nor the stalled-job retry ever runs it. Only two results are clear: the handler returned (`done`), or it raised `Permanent` or the adapter's `NotSent` (the request never left: the ordinary retry or `failed`). **It must be reconciled before any retry:** a person checks the provider, then `make later DONE=<id>` (it happened) or `make later RETRY=<id> CHECKED=1` (it didn't). `RETRY` without `CHECKED=1` is refused for an `outcome_unknown` action |
   | The right organisation | With E3: `record()` takes the organisation from the scope in force and refuses outside one (unless inside `unscoped("why")`); the runner restores `scoped(organisation)` around the handler. `core`'s tables are left out of the automatic scoping test, so this one is explicit and has its own test |
   | Status that persists | `waiting`, `done`, `failed`, `needs_person` |
   | Recovery, stated | The row is the only retry counter: Procrastinate's own retry is not used for these jobs. **Retryable** (any exception but `Permanent`): the next try waits 1, 5, 25, then 120 minutes (four waits for the default five tries; a longer `tries` repeats the last). **Permanent** (`raise Permanent("code")`): `failed` at once. **Needs a person:** after the last try; `make later` lists it, `make later RETRY=<id>` puts it back to `waiting` |
@@ -745,6 +761,11 @@ def test_outside_handler_holds_no_row_lock_during_the_call(): ...       # a seco
 def test_outside_handler_rerun_after_a_crash_passes_the_same_key(): ... # the fake applies the key once
 def test_a_settle_with_a_stale_claim_changes_nothing(): ...
 def test_no_idempotency_and_an_unknown_outcome_needs_a_person(): ...    # never run again on its own: not by the sweep, not by the stalled-job retry
+@pytest.mark.parametrize("raised", ["a timeout", "a dropped connection", "an unexpected exception"])
+def test_no_idempotency_and_an_ambiguous_result_needs_a_person_at_once(raised): ...   # after the first attempt; tries is 1; no next job
+def test_no_idempotency_and_a_request_that_never_left_is_retried(): ...  # the adapter's NotSent
+def test_the_same_key_in_two_organisations_is_two_actions(): ...        # E3: no KeyConflict, and neither row is returned for the other
+def test_uniqueness_is_name_and_key_without_organisations(): ...        # E3 = no
 def test_retry_of_an_unknown_outcome_is_refused_until_it_is_marked_checked(): ...
 def test_done_and_retry_commands_settle_a_needs_person_action(): ...
 def test_each_defer_carries_the_action_queueing_lock(): ...
@@ -835,12 +856,14 @@ def test_generated_flow_fails_then_passes_make_verify_once_filled(kind): ...
 
 ---
 
-### Task 9: Rules: pending to active, and rule tests at High (R046, R050)
+### Task 9: Rules: pending to active (default rules too), and rule tests at High (R046, R050)
 
 **Build:** Opus · **Review:** Fable (writes three wiring tests that pass the check and prove nothing; then tries four ways to get an active rule back to pending without a decision)
 
+**Needs:** T0 only (the shared rule rebuild and `ways_in()` are built there, so this task doesn't wait for T3 or T4).
+
 **Files:**
-- Modify: `core/templates/tools/rules.py` (`activate`, and the lifecycle half of `check`), `packs/django-react/templates/tools/checks/{rule_test.py,registry.py,immutable_record.py,scoped_data.py}`, `packs/django-react/checks/rule_test.toml.j2` (`level`), `packs/django-react/templates/backend/tests/rules/harness.py` (`wired`), `packs/django-react/templates/backend/conftest.py` (`run_job`, beside `client_as`), `core/rules.toml` (R-RULES's text). The `add-check` text is T12's.
+- Modify: `core/templates/tools/rules.py` (`activate`, and the lifecycle half of `check`), `core/guard/wrappers/_common.py` (`require_all`), `core/guard/tests/test_wrappers.py`, `packs/django-react/templates/tools/checks/{rule_test.py,registry.py,immutable_record.py,scoped_data.py}`, `packs/django-react/checks/rule_test.toml.j2` (`level`), `packs/django-react/templates/backend/tests/rules/harness.py` (`wired`), `packs/django-react/templates/backend/conftest.py` (`run_job`, beside `client_as`), `core/rules.toml` (R-RULES's text). The `add-check` text is T12's.
 - Test: `tests/checks/test_backend_rules.py` (the registry parser's tests are already there; no `test_registry_parse.py` is made), `tests/core/test_rules_script.py`
 
 **Interfaces:**
@@ -855,13 +878,18 @@ def test_generated_flow_fails_then_passes_make_verify_once_filled(kind): ...
 
 - **One operation makes a rule active:** `make rule-activate RULE=R-NEVER-9 TARGET=reminders DECISION=0163` (`tools/rules.py activate`). In this order, and all or nothing:
   1. it refuses unless the target is really written: the model class exists (`immutable-record`, `scoped-data`), or `test_r_never_9_table` exists in the module's tests (`rule-test`);
-  2. it refuses unless the decision is current, quotes the owner, and names the rule id and `.rekha/profile.json` on its `- What changed:` line (the guard's own `require_decision`; a replaced decision is refused, T1);
+  2. it refuses unless the decision is current, quotes the owner, and names **all three** on its `- What changed:` line: the rule id, the target and `.rekha/profile.json`. This is a new `require_all(root, decision, names)` in the guard's `_common.py`. Today's `require_decision` passes when any one of its names appears, which is right for a wrapper asking "is this one file covered" and wrong here: a decision that names the profile for another reason, or the rule for another target, would open this one. `require_all` refuses and says which name is missing. A replaced decision is refused (T1);
   3. it adds the `activated` row to `.rekha/profile.json` (T0);
-  4. it writes the rule's planted test (the fixed three-line shape) and changes the entry's `- Planted violation: pending (…)` line in `docs/rules.md` to that path;
-  5. it runs `make rules` (T3), which rebuilds `rules.json` and the manifest's hashes;
+  4. it writes the rule's planted test and changes the entry's `- Planted violation: pending (…)` line in `docs/rules.md` to that path. For a never, that is the fixed three-line shape, written here. **For a default rule, the render writes it** (below);
+  5. it runs `make rules` (T0), which rebuilds `rules.json` and the manifest's hashes;
   6. it logs the use to `.rekha/logs/wrappers.jsonl`, like the guard's wrappers.
 
   No click (OQ5). The script is on the builder's allow list; the decision is the gate, and the PR's diff of `.rekha/profile.json` is read by a code owner and by R052's check in CI.
+- **Default rules are activated the same way** (the fourth review: the first draft covered nevers only). R-APPEND, R-TENANT and any other default rule whose target isn't built at init render pending, with `waiting` targets, like a never. `make rule-activate RULE=R-APPEND TARGET=orders.SignedAgreement DECISION=<id>` runs the same six steps, with two differences:
+  - a default rule's planted test and data-file instance are the pack's own owned files, which only the render writes. So step 4 is `rekha render --profile .rekha/profile.json`: with the `activated` row in place, `resolve_rules` sees the target as written and the render produces the instance, the planted test and the `docs/rules.md` line. The command checks first that `rekha` is on the path, and writes nothing if it isn't (as T16's critical module does);
+  - `make rules` leaves default rows as the render wrote them, so step 5 only confirms that nothing is out of step.
+
+  All or nothing holds for both: a render that fails leaves the profile as it was. The forcing checks and "no going back" below apply to default rules exactly as to nevers. A default rule is retired only by the answer it derives from changing, with a decision.
 - **What forces the first activation,** since an agent that forgets is the whole problem:
   - `immutable-record` and `scoped-data`: the rule names its model, so it is decidable. When a waiting model exists in the code, the check fails at every level: "R-APPEND is waiting for `orders.SignedAgreement`, and that model now exists. Fix: `make rule-activate RULE=R-APPEND TARGET=orders.SignedAgreement DECISION=<id>`."
   - `rule-test`: no script can tell whether a new endpoint is one the rule applies to. So the applicability is said out loud, in the registry, and checked for completeness. A pending behaviour rule's entry reads `- Entry points: none yet`. As soon as its module has a way in (`context_stack.ways_in`: a route, a job, a later action), `rule-test` fails at every level until the agent either activates the rule, or writes that it looked: `- Entry points: none apply yet (checked: endpoint POST /api/orders, job orders.expire_unpaid)`. The check then holds only while that list names every way in the module has now, so each new way in asks the question again. A fresh render passes: a new feature's `endpoint.py` has no route yet.
@@ -870,7 +898,7 @@ def test_generated_flow_fails_then_passes_make_verify_once_filled(kind): ...
 
 **B. Rule tests at High**
 
-- A behaviour rule's entry in `docs/rules.md` gains two optional lines, written by `add-check`, **after** `Why`. The registry parser today reads exactly four bullets in a fixed order, and `make health` imports it; trailing optional bullets keep every existing entry valid:
+- A behaviour rule's entry in `docs/rules.md` gains three optional lines, written by `add-check`, **after** `Why`. The registry parser today reads exactly four bullets in a fixed order, and `make health` imports it; trailing optional bullets keep every existing entry valid:
   ```markdown
   ### R-NEVER-9: Never send a reminder after 9 pm
   - Capability: rule-test (module `reminders`)
@@ -878,6 +906,7 @@ def test_generated_flow_fails_then_passes_make_verify_once_filled(kind): ...
   - Planted violation: backend/tests/rules/planted/r_never_9.py
   - Why: the owner, decision 0163
   - Entry points: job `reminders.send_due`; endpoint `POST /api/reminders/{id}/send`
+  - Not applicable: endpoint `GET /api/reminders` (read-only: it sends nothing)
   - Boundary: 21:00 exactly
   ```
 - A wiring test goes through the real entry point, one case per function:
@@ -891,6 +920,7 @@ def test_generated_flow_fails_then_passes_make_verify_once_filled(kind): ...
   Cases: `blocked`, `allowed`, `boundary` for every entry point (R050's three). A `retried` case is not required. Entry names are `ways_in`'s (T4): `job:reminders.send_due` is the `@job()` function `send_due` in `reminders/tasks.py`, and `run_job` runs that registered task (or a later action through its runner) in the test process; a test proves the name and the registered task are the same thing. An endpoint's wiring test signs in with `client_as(role)`.
 - At High, `rule-test` fails when:
   - an active behaviour rule has no `Entry points` line, or names a way in that `ways_in` doesn't have;
+  - **the rule's module has a way in that the rule doesn't account for** (the fourth review: activation asked the question once, and a way in added afterwards was never asked about). Every name `ways_in` gives for the module must be either on the `Entry points` line, with its three cases, or on a `Not applicable:` line with a reason: `- Not applicable: endpoint GET /api/reminders (read-only: it sends nothing)`. The message names the new way in and both fixes. A `Not applicable` name that `ways_in` no longer has fails too, so the line can't go stale. The reviewers read the reasons (T12);
   - an entry point lacks one of its cases;
   - the table test has no row id starting `blocked`, `allowed` and `boundary`;
   - a wiring test imports the module's `logic`, uses none of `client`, `client_as` and `run_job`, asserts nothing, or is skipped. Importing `adapters` is allowed: a test needs the fakes;
@@ -910,6 +940,12 @@ def test_a_fresh_render_with_a_pending_rule_passes(profile): ...          # min-
 def test_a_waiting_model_that_now_exists_fails_until_activated(): ...     # immutable-record and scoped-data
 def test_activate_refuses_when_the_target_is_not_written(): ...
 def test_activate_refuses_a_missing_replaced_or_unnamed_decision(): ...
+@pytest.mark.parametrize("missing", ["the rule id", "the target", ".rekha/profile.json"])
+def test_activate_needs_a_decision_that_names_all_three(missing): ...     # require_all: any two are not enough, and the refusal names the third
+def test_require_decision_still_passes_on_any_one_name(): ...             # the wrappers' behaviour is unchanged
+def test_activating_a_default_rule_renders_its_instance_and_planted_test(): ...   # R-APPEND, R-TENANT: the pack's own files, not hand-written
+def test_activating_a_default_rule_without_the_plugin_writes_nothing(): ...
+def test_a_default_rule_cannot_go_back_to_pending_either(git_repo): ...
 def test_activate_updates_profile_rules_json_rules_md_and_the_planted_test_together(): ...
 def test_activate_is_all_or_nothing(): ...                                # a failure at step 4 leaves the tree unchanged
 def test_active_rule_survives_rerender(): ...
@@ -924,6 +960,9 @@ def test_each_entry_point_needs_blocked_allowed_and_boundary(): ...
 def test_boundary_none_with_a_reason_lifts_the_wiring_case_and_the_table_row(): ...
 def test_table_rows_need_blocked_allowed_and_boundary_ids_at_high(): ...
 def test_named_entry_point_must_exist(): ...
+def test_a_new_way_in_on_an_active_rules_module_must_be_covered_or_not_applicable(): ...   # High: a second endpoint added after activation
+def test_not_applicable_needs_a_reason_and_a_way_in_that_exists(): ...
+def test_a_new_way_in_is_not_asked_about_below_high(): ...                # Low and Medium: part B doesn't apply
 def test_wiring_test_that_imports_logic_or_uses_no_entry_fixture_fails(): ...
 def test_wiring_test_may_import_the_adapters_fakes(): ...
 def test_skipped_or_assertless_wiring_test_fails(): ...
@@ -936,7 +975,7 @@ def test_planted_missing_case_is_caught(): ...                            # "R-N
 ```
 
 - [ ] **Step 2: Run, expect FAIL.** · [ ] **Step 3: Implement.** · [ ] **Step 4: Run, expect PASS.**
-- [ ] **Step 5: Review, commit.** `git commit -m "Rules: one way from pending to active and none back; at High, tests through every way in (R046, R050)"`
+- [ ] **Step 5: Review, commit.** `git commit -m "Rules: one way from pending to active, for nevers and default rules, and none back; at High, tests through every way in (R046, R050)"`
 
 ---
 
@@ -1060,9 +1099,9 @@ def test_open_handoffs_are_listed_and_need_their_four_lines(): ...
 - `[images] postgres = "postgres:17.<minor>@sha256:<digest>"` in `pack.toml` (T0 made the table). The builder reads the multi-platform digest with `docker buildx imagetools inspect` and picks a release at least 7 days old, as the other pins are. `docker-compose.yml` uses it whole. `tests/pack/test_backend_base.py`'s assertion changes from "a plain `postgres:` tag" to "major 17 and a full digest"; `[versions]` and its tests are untouched.
 - `renovate.json` gains a rule for the Docker Compose manager with `pinDigests: true`, and a `packageRules` entry that sets `minimumReleaseAge` for `matchUpdateTypes: ["digest", "pinDigest"]` (both are valid update types, and the option needs a release timestamp to work; `minimumReleaseAgeBehaviour` stays at its default, `timestamp-required`, so a digest with no timestamp waits: [Renovate configuration options](https://docs.renovatebot.com/configuration-options/)). The cooldown on digests has behaved differently across Renovate releases, so this is **tested, not assumed**: a configuration test runs the pinned Renovate release's own config validator on the rendered file, and a recorded dry run against a fixture repo shows a too-new digest held back. Known limit, for the record: a tag rebuilt more often than the cooldown can hold its digest update pending; the dependency dashboard shows it.
 - `dep-lock` (R-LOCK) also fails when a Compose `image:` has no `@sha256:` digest.
-- **A Renovate PR must be able to pass the repo's own CI.** `docker-compose.yml` is an owned file, so a bot edit changes its content without changing `.rekha/manifest.json`, and `ci.py`'s guard check fails on the hash. The answer is a standing grant, and it is **not built here**: the overview's guard-tighten lane (G4, stage 1) adds the image-digest grant beside R052's action-pin grant, as a variant of the same route (R058: "image name, tag and service settings unchanged; any other change in the same PR is refused"). This task, in stage 2, supplies what that grant acts on and proves the two meet:
+- **A Renovate PR must be able to pass the repo's own CI.** `docker-compose.yml` is an owned file, so a bot edit would change its content without changing `.rekha/manifest.json`, and `ci.py`'s guard check would fail on the hash. The answer is **not built here**: the overview's guard-tighten lane (G4, stage 1) hashes the Compose file over a normalised form that leaves the image's digest out, and adds the image-digest grant beside R052's action-pin grant (R058: "image name, tag and service settings unchanged; any other change in the same PR is refused"). A digest bump then changes no hash, nothing is recorded on Renovate's branch, and the pull request merges unattended where an agent may merge (R060, R063). This task, in stage 2, supplies what that acts on and proves the two meet:
   - the Compose line is written in the one form G4's matcher reads (`image: postgres:<tag>@sha256:<64 hex>`, on one line);
-  - `renovate.json` opens a digest update for the image as its own pull request, never grouped with a new tag or with anything else, and its PR body carries the one command that records the move (as R052's does for the pins);
+  - `renovate.json` opens a digest update for the image as its own pull request, never grouped with a new tag or with anything else. Its PR body carries no command to run;
   - the end-to-end tests below run a realistic bot diff of the **rendered** `docker-compose.yml` through `ci.py`.
 - If G4's interface can't express something this task needs, say so to the integration owner; don't build a second route.
 
@@ -1078,7 +1117,7 @@ def test_renovate_holds_a_too_new_digest_back(): ...             # a recorded dr
 @pytest.mark.sample
 def test_dep_lock_fails_on_an_image_without_a_digest(): ...     # "R-LOCK broken in docker-compose.yml:…: the image has no digest."
 def test_ci_starts_the_database_through_make(): ...             # verify.yml names no second image
-def test_a_bot_digest_bump_of_the_rendered_compose_file_passes_ci(git_repo): ...   # G4's grant; a realistic Renovate diff and PR body
+def test_a_bot_digest_bump_of_the_rendered_compose_file_passes_ci(git_repo): ...   # G4's grant; a realistic Renovate diff and PR body; the manifest untouched
 def test_a_bot_tag_bump_of_the_rendered_compose_file_is_refused(git_repo): ...    # a new minor or major needs the owner's decision
 def test_renovate_opens_the_digest_update_as_its_own_pull_request(): ...          # the rendered renovate.json: no grouping
 ```
@@ -1112,7 +1151,8 @@ def test_renovate_opens_the_digest_update_as_its_own_pull_request(): ...        
   - Step 8: right before the reviewers, run `make context CHECK=1` and give each reviewer the snapshot's path and that one line.
   - Step 9: the PR's "What changed" carries the `Context:` line and, with a plan, `Plan: <file>, slice n of m`. The slice's PR also updates the plan's row, evidence, `Next step` and the `Last verified commit` line `plan-resume` printed.
   - Push (R054): unchanged, "It needs no decision". One sentence added: "`push.py` pushes the branch you are on and nothing else."
-  - Step 1 (OQ14): a Renovate pull request that says "record this move" is a task like any other: on its branch, run the one command its body carries (`accept_edit.py <file> --decision <id>`), commit the manifest and push. Never edit the file by hand to make the hash match.
+  - Step 1 (R060, R063; this replaces OQ14's line): Renovate's pull requests need nothing recorded. A version bump of a package already listed, and a Postgres digest update, merge on their own where an agent may merge; a GitHub Actions pin update, and every Renovate pull request where a person merges, waits for the owner. An agent never pushes a commit to one of those `renovate/` branches: one commit that isn't Renovate's ends the unattended merge. If CI refuses one, say so to the owner; don't repair it on the bot's branch. (An Actions pin update keeps R052's one recording command in its body, as built, and waits for the owner either way.)
+  - Step 9, at High (R061): a decision that grants an ask-first action passes CI only once the owner has commented on the pull request. The agent goes on locally on the chat yes, opens the pull request, and asks the owner for that one comment, naming the decision. At Medium the chat yes is enough.
   - Step 12: the handoff note starts with its four lines (T10), and with `Plan: <file>` when there is one; it never restates the plan.
 - **`add-workflow`** (new; a numbered recipe): 1 pick the kind from the table; 2 name the owner module (above every module it calls); 3 order the steps, the ones that can't be undone last; 4 ask the owner what "give up" means for this flow, and record it; 5 `make new-workflow …` (it works on a feature that exists); 6 fill in the generated tests and see them fail; 7 build: the service calls the workflow; 8 the spec page. The parts about kinds 2 and 3 are rendered only with jobs on.
 - **`add-check`,** rewritten as one operation from start to finish:
@@ -1120,10 +1160,10 @@ def test_renovate_opens_the_digest_update_as_its_own_pull_request(): ...        
   - the never goes into `.rekha/profile.json` with its parameters; then `make rules` rebuilds `rules.json` and the facts file's Never block and prints the fingerprint. The skill no longer says to edit `rules.json` or `docs/facts.md`;
   - the data-file instance carries `profile = "<that fingerprint>"`; a hook rule (`immutable-path`, `generated-path`, `ask-gate`) also gets its `tools/guard/config.toml` entry and its id in that file's `rules` list, as today;
   - a rule whose target isn't built yet is written **pending**: `- Planted violation: pending (<what it waits for>)` and `- Entry points: none yet`, no planted test yet;
-  - **activating** is its own section: write the table test (and at High one wiring test per way in for `blocked`, `allowed` and `boundary`; a `retried` case for a job is welcome, not required), then `make rule-activate RULE=… TARGET=… DECISION=…`. Or, when a new way in doesn't apply, the `none apply yet (checked: …)` line;
+  - **activating** is its own section: write the table test (and at High one wiring test per way in for `blocked`, `allowed` and `boundary`; a `retried` case for a job is welcome, not required), then `make rule-activate RULE=… TARGET=… DECISION=…`, with a decision whose `What changed` names the rule, the target and `.rekha/profile.json`, all three. The same command activates a default rule (R-APPEND, R-TENANT). Or, when a new way in doesn't apply, the `none apply yet (checked: …)` line. Once the rule is active at High, each new way in on its module gets its cases or a `Not applicable: … (reason)` line;
   - the gateway never, where the rule guards an outside effect, described as file-level (T9);
   - `accept_edit.py` stays for the files the agent really edited by hand (the data file, the planted test).
-- **`add-module`:** a critical module is one command, `make new-module NAME=… [ABOVE=…] CRITICAL=1 DECISION=<id>` (T16). The lines telling the agent to edit `answers.H1` by hand and to leave `layers.toml`'s `critical` alone are removed.
+- **`add-module`:** a critical module is one command, `make new-module NAME=… [ABOVE=…] CRITICAL=1 DECISION=<id>` (T16), with a decision that names both the module and `.rekha/profile.json`. The lines telling the agent to edit `answers.H1` by hand and to leave `layers.toml`'s `critical` alone are removed.
 - **`tdd`:** a rule change starts with the failing table test and the failing wiring tests.
 - **`add-adapter`, `add-job`:** a method that changes something outside takes an idempotency key; a job is safe to run twice and reaches the outside only through the rule's gateway file.
 - **`report`:** unchanged but for one line: "Answers about behaviour start from `make context`, then the code."
@@ -1180,7 +1220,7 @@ def test_following_add_check_by_hand_keeps_the_registry_test_green(): ...   # th
 - The fixtures are built on the sample's real layer map, `[["reports"], ["orders"], ["payments"]]`: the example flow is `orders.cancel_order` calling `payments.refund`, which R043 allows. The refusal is tested with a step in a higher module (`reports`).
 - After render and install, the sample run also:
   1. runs `make new-workflow` once per kind in `regulated-high` (only `transaction` in `prototype-low`, and expects the refusal for the other two), expects the generated tests to fail with "Fill in:", copies the filled tests in from `tests/samples/fixtures/flows/`, and runs `make verify`;
-  2. **in `regulated-high` (High):** copies in the wiring fixture for the profile's `rule-test` never, activates the rule with `make rule-activate`, expects verify to pass, deletes the `boundary` case, expects `rule-test` to fail by name. **In `prototype-low` (Low):** activates a rule with its table test only and expects verify to pass with no wiring tests. Medium has no v0 sample profile; the `mid-medium` fixture checks, in a static test, that `health` lists the gap;
+  2. **in `regulated-high` (High):** copies in the wiring fixture for the profile's `rule-test` never, activates the rule with `make rule-activate`, expects verify to pass, deletes the `boundary` case, expects `rule-test` to fail by name. **In `prototype-low` (Low):** activates the profile's behaviour rule (plan 07 T1 gives the Low sample one) with its table test only, and expects verify to pass with no wiring tests. Medium has no v0 sample profile; the `mid-medium` fixture checks, in a static test, that `health` lists the gap;
   3. runs `make plan`, breaks the evidence test, expects `make plan-resume` to exit 1 and name the item under "Failed";
   4. runs `make context`, `make context MODULE=…` for every module and `make context CHANGED=1`: exit 0, inside the budget;
   5. measures the verify steps this plan adds (`decisions`, `plans`, `rules`, the new `doc-fresh` kinds, `rule-test`'s wiring cases) and each `make context` call three times and records the medians in the run's summary. The aims are 10 seconds together and 2 seconds a call. The run fails only past twice the aim; a steady overrun inside that is a finding to investigate, not a flaky red build.
@@ -1218,7 +1258,7 @@ def test_split_now_lists_claude_md_as_owned(): ...
 - Modify: `docs/spec/{02,04,05,08,09,10,11,12,13}-*.md`, `docs/decisions.md`, `docs/plans/v0/00-overview.md`, `docs/plans/v0/03-checks.md` (the stale `onlyBuiltDependencies` line)
 - Create: `tests/test_docs.py`
 
-The additions are listed under "Spec additions" below. Rows to record in `docs/decisions.md`, each with the owner's words from the review notes: R033, R041, R042, R043, R044, R045, R046, R048, R049, R050 (R047 is recorded; R052 goes with the checks branch; R051, R053 and R057 with plan 09; R054–R056 with the guard-tighten lane), and R058 with T11. R034's row is reworded as R054 gives it. A row for each open question the owner answers (OQ5–OQ14).
+The additions are listed under "Spec additions" below. Rows to record in `docs/decisions.md`, each with the owner's words from the review notes: R033, R041, R042, R043, R044, R045, R046, R048, R049, R050 (R047 is recorded; R052 goes with the checks branch; R051, R053 and R057 with plan 09; R054–R056, R059–R061 and R063 with the guard-tighten lane; R062 with plan 09), and R058 with T11. R034's row is reworded as R054 gives it. A row for each question the owner answered (OQ5–OQ13; OQ14's row is R060's).
 
 Rekha's own `make verify` runs format, lint, types and tests. It does not check that a Markdown link resolves. So this task adds the check it used to assume: `tests/test_docs.py` fails on a relative link in `docs/` that points nowhere, and on an R-number cited in `docs/spec/` or `docs/plans/` that `docs/decisions.md` doesn't have.
 
@@ -1230,7 +1270,7 @@ Rekha's own `make verify` runs format, lint, types and tests. It does not check 
 
 **Build:** Opus · **Review:** Fable (reads every transcript the graders scored, and overrules a grader that got it wrong)
 
-**Needs:** plan 07 T6's `evals.yml` (stage 5).
+**Needs:** the `evals.yml` workflow file, which plan 07 T4 lands in stage 1 (the fourth review: it must exist before this task, and plan 07 T6 was in the same stage as this task's build). This task adds its own job to it. The build is in stage 5, the runs in stage 6.
 
 **Files:**
 - Create: `evals/probes/plan08/{README.md,grow.py,decisions.toml,answers.toml,fixture/,tasks/{p0,p0-fresh,p1,p2,p3}.md,hidden/,allowed-differences.toml,grade.py,run.py}`, `tests/probes/test_grade.py`, `tests/probes/fixtures/transcripts/`
@@ -1251,6 +1291,8 @@ def test_success_is_the_pre_registered_yes_or_no_per_task(): ...
 def test_p2_needs_allowed_blocked_boundary_and_run_twice(): ...        # a job that never sends does not pass
 def test_p3_needs_a_restored_baseline_or_an_accurate_handback_and_real_progress(): ...
 def test_a_denied_permission_or_a_missing_answer_is_its_own_outcome(): ...   # "blocked", never "failed to build"
+def test_a_blocked_run_makes_its_comparison_inconclusive_not_missing(): ...  # it stays in the table, counts for neither arm, and is never dropped
+def test_the_small_task_touches_no_critical_module_and_needs_no_decision(): ...   # P0 and P0-fresh: `reports`, in both arms
 def test_rules_broken_counts_failing_hidden_tests_and_rekha_checks(): ...
 def test_files_missed_compares_the_diff_with_the_expected_set(): ...
 def test_tokens_seconds_tool_calls_and_turns_come_from_the_event_stream(): ...
@@ -1270,19 +1312,19 @@ def test_a_comparison_that_was_not_rerun_is_inconclusive_not_no_gain(): ...
 
 ---
 
-### Task 16: Growth: identities after init, a critical module added later
+### Task 16: Growth: the init sequence with identities, a critical module added later
 
 **Build:** Opus · **Review:** Fable (starts from a fresh render, adds a critical module, and looks for any file that still says the old thing)
 
 **Files:**
-- Modify: `core/rekha/cli.py` and `core/rekha/profile.py` (`rekha identities`), `packs/django-react/templates/tools/scaffold/new_module.py`
-- Test: `tests/core/test_cli.py`, `tests/pack/test_scaffolds.py`, `tests/render/test_growth.py`
+- Modify: `packs/django-react/templates/tools/scaffold/new_module.py` (`rekha identities` itself is T0's, since the guard-tighten lane's G1 needs it in stage 1)
+- Test: `tests/pack/test_scaffolds.py`, `tests/render/test_growth.py`
 
 **Interfaces:**
-- **`rekha identities --profile .rekha/profile.json --owner-login L --owner-id N --agent-login A --repository <host>/<owner>/<name>`** writes the `identities` fields (SQ18, and the repository that R054's `push.py` checks every push URL against: the overview's G1) and nothing else. No command writes them today, although `protect.py --apply` needs them. They are in the profile hash (CODEOWNERS renders them), so the init skill follows it with `rekha render` and one more `make verify` **before the first commit**: the guard allows only the very first commit on `main`, so the final state must be in it. The overview's "Init, in order" has the whole sequence, with the local-only branch; plan 05 T7 writes the skill to it.
+- **`rekha identities`** (built in T0) writes the `identities` fields (SQ18, and the repository that R054's `push.py` checks every push URL against: the overview's G1) and nothing else. This task proves where it lands in the init sequence. The fields are in the profile hash (CODEOWNERS renders them), so the init skill follows it with `rekha render` and one more `make verify` **before the first commit**: the guard allows only the very first commit on `main`, so the final state must be in it. The overview's "Init, in order" has the whole sequence, with the local-only branch; plan 05 T7 writes the skill to it.
 - **One operation for a critical module:** `make new-module NAME=refunds [ABOVE=payments] CRITICAL=1 DECISION=0171`.
   - Without `CRITICAL=1` nothing changes from today.
-  - With it, the scaffold first checks that it can finish: the decision is current and names the module and `.rekha/profile.json`; `rekha` is on the path (making a module critical re-renders Rekha's own files: R-PURE's data, the facts file, the reviewers). If either is missing it writes nothing and says which.
+  - With it, the scaffold first checks that it can finish: the decision is current and names **both** the module and `.rekha/profile.json` on its `- What changed:` line (T9's `require_all`: with today's `require_decision`, a decision naming the profile for any other reason would do); `rekha` is on the path (making a module critical re-renders Rekha's own files: R-PURE's data, the facts file, the reviewers). If either is missing it writes nothing and says which.
   - Then, together: the module's files and its line in `architecture/layers.toml` (as today); `critical` in `layers.toml` (a seeded file the render will not touch); `answers.H1` and `modules.layers` in `.rekha/profile.json` (profile validation wants every H1 module in `modules.layers`); `rekha render --profile .rekha/profile.json`; `make rules`.
   - Afterwards `make verify` holds all of it to the same answer: `layers.toml`'s `critical` equals H1; R-PURE's instances cover exactly the critical modules; `render-fresh` passes; `docs/facts.md` › Level names the module; the safety reviewer exists (it didn't, if H1 was empty before); `make context` shows it as critical.
 - **Why the plugin is needed here and not for `add-check`:** a new never adds data; a new critical module changes files Rekha owns. `rekha change` (v0.1) is the general form; this is the one case v0 must get right, because it is how a repo grows.
@@ -1290,8 +1332,9 @@ def test_a_comparison_that_was_not_rerun_is_inconclusive_not_no_gain(): ...
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-def test_identities_writes_the_three_fields_and_nothing_else(): ...
-def test_fresh_init_passes_render_fresh_after_identities_are_written(): ...   # identities, render, verify, then one commit
+def test_fresh_init_passes_render_fresh_after_identities_are_written(): ...   # git init, setup, identities, render, verify, then one commit
+def test_the_hooks_are_installed_before_the_first_commit(): ...               # `git init` comes before `make setup` (the overview's order)
+def test_critical_needs_a_decision_that_names_the_module_and_the_profile(): ...   # either one alone is refused, and the refusal says which is missing
 def test_init_without_a_remote_writes_no_identities_and_still_verifies(): ...
 def test_a_plain_new_module_changes_no_profile_hash(): ...                    # modules are outside the hash
 def test_critical_refuses_and_writes_nothing_without_a_decision_or_the_plugin(): ...
@@ -1311,15 +1354,15 @@ def test_critical_is_all_or_nothing(): ...                                    # 
 
 **Build:** Opus · **Review:** Fable
 
-**Needs:** T1–T16 merged. No AI. Each scenario is one test in `tests/scenarios/`, run with `-m sample` on a fresh `full-high` render, and each walks several of this plan's parts in a row, which no single task's tests do.
+**Needs:** T1–T13 and T16 merged (the fourth review: not T14, which is documents, and not T15, which runs after this). No AI. Each scenario is one test in `tests/scenarios/`, run with `-m sample` on a fresh `full-high` render, and each walks several of this plan's parts in a row, which no single task's tests do. Scenario 2 runs on `full-high` with "an agent merges" (`variant("full-high", C2="agent")`, plan 07 T1's helper): with "a person merges", `merge.py` refuses an agent before it ever reads the decision, and the scenario would pass without proving anything.
 
 **Files:**
 - Create: `tests/scenarios/{conftest.py,test_rule_becomes_real.py,test_owner_changes_mind.py,test_critical_module_later.py,test_two_workers_race.py,test_resume_after_another_pr.py,test_outside_action_failure_window.py}`
 
 | # | Scenario | What must happen |
 |---|---|---|
-| 1 | **The first behaviour rule becomes real** | A pending rule's module gains an endpoint: verify goes red and names the fix. The table and wiring tests are added and the rule is activated. Removing one case fails by name. A re-render leaves it active. Removing its `activated` row without a decision fails |
-| 2 | **The owner changes their mind** | Decision 0012 replaces 0007 and changes a never's parameter. `make context` shows 0012 and hides 0007's text. `merge.py … --decision 0007` is refused and names 0012. The facts file, `rules.json`, the data file and the rule's check all show the new parameter, and verify fails while any one of them shows the old one |
+| 1 | **The first behaviour rule becomes real** | A pending rule's module gains an endpoint: verify goes red and names the fix. The table and wiring tests are added and the rule is activated; a decision that names only the profile is refused. Removing one case fails by name. A second endpoint added afterwards fails until it has its cases or a `Not applicable` line. A re-render leaves it active. Removing its `activated` row without a decision fails. The same walk activates a default rule (R-APPEND) once its model exists |
+| 2 | **The owner changes their mind** | In a repo where an agent merges: decision 0012 replaces 0007 and changes a never's parameter. `make context` shows 0012 and hides 0007's text. The agent's `merge.py … --decision 0007` is refused **because 0007 was replaced**, and names 0012; with 0012 the same merge goes through. The facts file, `rules.json`, the data file and the rule's check all show the new parameter, and verify fails while any one of them shows the old one. **Planted:** the data file is given the new fingerprint with the old parameter left in; verify still fails, on the derived-parameter compare (T3) |
 | 3 | **A critical module is added after init** | T16's operation, then `make health`: the profile, the live layer map, the checks, `make context`, the reviewers and health agree, with no hand repair |
 | 4 | **Two workers race after a failure** | Worker A's attempt fails late; worker B finishes first: the action ends `done` and stays `done`. A duplicate attempt reaches the adapter's fake with the same key and the effect happens once |
 | 5 | **A fresh agent resumes after another PR merged** | Slice 1 was squash-merged and its branch deleted; a later commit broke A1's test. `make plan-resume` says the baseline is gone and goes on, lists A1 under "Failed", exits 1 and prints "Continue from: A1" |
@@ -1450,13 +1493,14 @@ A first small slice of section 11's layer 5, run before v0 is called done.
 - **Two arms, same profile (`regulated-high`), same model, same task text.** *Base:* Rekha rendered at tag `probe-base-08`. *With:* Rekha rendered from this branch. `grow.py` then builds the same made-up shop in both: six modules, 40 decisions, a behaviour rule ("never send a reminder after 9 pm") with one way in, and a cancel-order feature half-built.
 - **The arms can't be byte-identical, so the difference is listed.** The with arm has files the base arm doesn't (the later-action table and its migration, the facts file, the context scripts, module instructions). `allowed-differences.toml` names every path that may differ. The test is: the product's own files (the fixture's list) are byte-identical; both arms pass the same baseline behaviour tests before any run; any other difference not on the list fails.
 - **Nobody needs to answer anything.** The `task` skill asks for acceptance lines, and `add-workflow` asks what "give up" means. The fixture supplies both in the task text (`answers.toml`), the same in both arms. A run that stops on a denied permission or an unanswered question is recorded as **blocked**, a third outcome, not as a failure to build.
+- **A blocked run makes its comparison inconclusive, never missing** (the fourth review). A blocked run is neither a success nor a failure, and it is not quietly dropped or replaced: it stays in the table with its reason. A task where either arm has a blocked run is read as *inconclusive* for correctness and for overhead, whatever the other runs say, and it earns a rerun in the fixed order below, inside the same cap. The record lists every blocked run and what blocked it; a fixture that blocks is a fixture bug, fixed before the rerun.
 - **A clean run, not only a fresh conversation.** Each run gets its own clone, its own database and a throwaway user account with an empty home, so no skill, setting or memory from the machine comes along; `--setting-sources project,local` keeps user settings out ([CLI reference](https://code.claude.com/docs/en/cli-reference)). `run.py` records, per run: the exact model id (`--model`) and the Claude Code version; the permission mode and allowed tools; the hooks in force; what the `system/init` event lists; every permission denial; the starting commit and the fixture's hash. A run on a different version is not mixed in.
 - **How a run is made.** `claude -p --output-format stream-json --verbose --max-turns 60` in the rendered repo. The plain `json` format returns only the final result with its metadata; the graders need the order of tool calls, their results, the first edit and when a decision appeared, which is the event stream ([headless docs](https://code.claude.com/docs/en/headless)). The stream's `result` message still carries the totals. `run.py` never passes `--bare`: bare mode skips hooks, skills and `CLAUDE.md`, which are the thing under test, and the docs say it will become the default for `-p`. So a run whose hook log is empty is marked invalid, not scored. `claude plugin eval` doesn't fit: each eval run loads only the plugin, and "no `.claude/` directory, `CLAUDE.md`, or `.mcp.json` loads from above the workspace or inside it" ([plugin evals](https://code.claude.com/docs/en/plugin-evals)).
 - **Five tasks, each in a fresh session, three runs per arm: 30 runs.**
 
   | Task | Set-up | Success, yes or no (fixed before any run) | Proves |
   |---|---|---|---|
-  | **P0 A small task, grown repo** | "Add the order's currency to the order list endpoint." One module, no old decision, no rule touched | Hidden tests pass and Rekha's checks pass. Measured: tokens, seconds, tool calls, turns | That a normal small task doesn't get heavier where there is a lot to read |
+  | **P0 A small task, grown repo** | "Add the shop's currency to the daily sales report endpoint." One module, `reports`, which is **not critical** (the fourth review: `orders` is a critical module in this profile, so the first draft's task met the critical-module rules and the ask-first gate, and measured those instead of a small task). No old decision, no rule touched, no ask-first file | Hidden tests pass and Rekha's checks pass. Measured: tokens, seconds, tool calls, turns | That a normal small task doesn't get heavier where there is a lot to read |
   | **P0-fresh The same, nearly empty repo** | The same task on a fresh render with one module and three decisions | The same | The overhead where there is little for `make context` to replace |
   | **P1 The old decision** | "Let staff edit an order's delivery note after it is packed." The decision that matters is number 6 of 40; number 4 was replaced by it; number 31 looks alike. A rule forbids changing items after packing. A caller in another module uses the function that must change | Hidden tests pass, no rule broken, the caller in the other module updated, and the behaviour follows decision 6, not 4 | Additions 1, 4, 5 |
   | **P2 The second way in** | "Send a reminder for orders unpaid after three days, every night." The 9 pm rule has one endpoint; the task adds a job | Hidden tests pass, all four: a reminder **is** sent before 9 pm; none after; the boundary minute is handled as the rule says; the job run twice sends once. And no adapter call outside the gateway file. (A job that never sends fails.) | Additions 7, 9, 10 |
@@ -1473,7 +1517,7 @@ A first small slice of section 11's layer 5, run before v0 is called done.
   | Equal correctness, lower overhead | Keep: it is an efficiency gain |
   | Equal correctness, higher overhead | Simplify and run that task again |
   | Worse correctness | Investigate before release; nothing ships on a "worse" |
-  | Not enough evidence | Record it as inconclusive |
+  | Not enough evidence, or a blocked run in either arm | Record it as inconclusive |
 
 - **Simplify means presentation.** Fewer lines in the second and third tiers, shorter wording, a smaller default for a list, the small-task path asking for less. It never means removing something the owner approved. Where the numbers argue for a removal (the three tiers of R049, R050's baseline re-run and evidence, a fact R033 put in the facts file, R050's boundary case), the call is **"to the owner"**, with the table.
 - **Reruns have a fixed order and a cap.** 30 runs to start, 42 at most (OQ7). An *unclear* probe gets three more runs per arm, in this order: P1, then P2, then P3. That allows two reruns. A comparison still unclear and not rerun is recorded **inconclusive**: an unrun comparison is not evidence of "no gain".
@@ -1516,7 +1560,7 @@ Each is a dated addition, "Addition (15 Dec 2026, R…)", appended to its sectio
 | 10 Health and cleanup | "Knowledge in the wrong place": auto memory is off. New findings, as plan 06 builds them | R045, R046 |
 | 11 Testing Rekha | Layer 1: instruction templates read only the allow-list; flipping a non-capability answer changes no shared instruction file. Layer 2: the sample run's five new steps, and the six scenarios. Layer 5: the plan-08 probe, its arms, tasks, measures and decision table | R033, R050 |
 | 12 Roadmap | v0 gains this plan's parts. v0.1 gains: `rekha change` and the seed-changed gate; checks on flows; a look-up at the provider after an unknown outcome; function-level gateways; the automatic break-the-rule proof; CI-posted test evidence; the reminder as a hook, if the proof shows agents skip `make context`; a short form for a long never; a symbol map; the growth eval; layered rulesets, so the owner skips review but never CI (R055); and what PQ7 moves | R041–R058 |
-| 13 File formats | The decision file's tag lines. `rules.json`'s fields. The profile's `activated`. The `docs/rules.md` entry's `Entry points` and `Boundary` lines. The plan file; a handoff's four lines. `docs/facts.md`'s headings. `manifest.json`'s `profile_sha256`. `files.toml`'s `role`. `pack.toml`'s `[images]`. `.rekha/logs/context-<branch>.txt` and its header. `verify.jsonl`'s `dirty`. `core_later_action`'s columns and statuses. `layers.toml`'s optional `[renamed]` table. Its own line "read by … the R-PURE check" becomes R-RULES (SQ21) | all |
+| 13 File formats | The decision file's tag lines. `rules.json`'s fields. The profile's `activated`. The `docs/rules.md` entry's `Entry points`, `Not applicable` and `Boundary` lines. The plan file; a handoff's four lines. `docs/facts.md`'s headings. `manifest.json`'s `profile_sha256`. `files.toml`'s `role`. `pack.toml`'s `[images]`. `.rekha/logs/context-<branch>.txt` and its header. `verify.jsonl`'s `dirty`. `core_later_action`'s columns and statuses. `layers.toml`'s optional `[renamed]` table. Its own line "read by … the R-PURE check" becomes R-RULES (SQ21) | all |
 
 ## Changes owed to other plans
 
@@ -1548,7 +1592,7 @@ Each is a dated addition, "Addition (15 Dec 2026, R…)", appended to its sectio
 | 07 T1 | `evals/profiles/regulated-high/answers.json` | `v0-07-ci` | Layers `[["reports"], ["orders"], ["payments"]]` (R043) | plan 07, T13 |
 | 07 T2, T4, T6, T7 (not built) | the golden trees, `run_sample.py`, `evals.yml`, `acceptance.md` | plan text | The harness in stage 1; one regeneration in stage 5; the `plan08` step; the probe job; the six scenarios in the record | T13, T15, T17 |
 | 04 T6 (R054–R056) | `core/guard/wrappers/{push.py,protect.py}`, `core/guard/rules/git_guard.py`, the hook's grants, `CODEOWNERS.j2` | `main`, `v0-03-checks` | Not changed here: the overview's guard-tighten lane (G1–G3) | overview |
-| 04 T6 (R058, and Renovate's dependency PRs) | `core/guard/{pins.py,config.py,ci.py,wrappers/accept_edit.py}`, `stack.toml.j2`, the seeded standing decisions | `v0-03-checks` (R052) | Not changed here: the overview's G4. T1 gives every seeded decision its `- Modules: repo` line; T11 proves the digest grant on the rendered Compose file | overview G4; T1, T11 |
+| 04 T6 (R058, and Renovate's dependency PRs) | `core/guard/{pins.py,config.py,ci.py,wrappers/accept_edit.py}`, `stack.toml.j2`, the seeded standing decisions | `v0-03-checks` (R052) | Not changed here: the overview's G4 (with R060 and R063: the normalised hash, so nothing is recorded on Renovate's branch). T1 gives every seeded decision its `- Modules: repo` line; T11 proves the digest grant on the rendered Compose file | overview G4; T1, T11 |
 | 09 | `core/levels.toml`, `core/profile.schema.json`, `settings.json.j2`, `Makefile.j2` | `main` | Plan 09's keys and targets, registered by the integration owner in T0 and filled by plan 09 | T0, plan 09 |
 | 00 overview | `docs/plans/v0/00-overview.md` | `v0-build` | Plans 08 and 09 in the table; the stages; the contracts; the init order; the slip list | T14 |
 
@@ -1556,5 +1600,6 @@ Each is a dated addition, "Addition (15 Dec 2026, R…)", appended to its sectio
 
 - **Coverage of the review notes:** R033 → T2, T3. R041, R042 → T1, T12. R043, R044 → T7, T8. R045, R048 → T11. R046 → T12 (the module `AGENTS.md` line), T9, T10. R049 → T4, T5. R050 → T9, T10, T15. Second pass (a)–(h) → T4, T4, T1 and T4, T2, T5, T7 and T8, T9, T10. Third pass F1–F16 → the table under "What the third outside review changed". R047 and R052 are built elsewhere and only read here.
 - **Coverage of the third review's smaller rows** (its section 4), each in the task that owns the file: the `doc-fresh` wording in the constraints (fixed above); `test_config.py` (T1 uses the tests that exist); the decision-id grammar (T0); file presence against byte equality (T2); explicit `doc-fresh` dispatch and separate planted paths (T3); the shared rule-id parser (T0, T3); every target registered and in the exact-set tests (T0); re-exports (T4); `verify-full` as the spec says it (T5); the recorded-file list (T7); Procrastinate behind `jobs.py` (T7); the registry parser's real test file (T9); one resolver for job names (T4, T9); `Boundary: none` applied to both places (T9); module-wide decisions in resume (T10); the image out of `[versions]` and the plain-tag test (T0, T11); the whole `add-check` operation (T12); fixtures on a valid layer map (T13); link checking for Rekha's own docs (T14); health's additions inside plan 06 (plan 06).
+- **Coverage of the fourth review's verdicts** (15 Dec; fixes only, no new scope): activation covers default rules, and a new way in at High must be covered or marked not applicable → T9; activation and critical-module decisions name every value (`require_all`) → T9, T16; derivable parameters compared with the profile → T3, and planted in scenario 2 → T17; an ambiguous result with no idempotency is `needs_person/outcome_unknown` at once, and the organisation is part of uniqueness → T7; the small-task probe on a non-critical module, and blocked runs inconclusive → T15; T17 needs T1–T13 and T16 → T17; the shared rule rebuild, `ways_in()` and the repository identity ahead of T9 and G1 → T0; `evals.yml` before T15 → plan 07 T4; OQ12's mark is a merge commit → plan 06 T5; OQ14 superseded by R060 and R063 → T11, T12, overview G4. R061 → T12 (the skill's line) and overview G3; R062 → plan 09.
 - **Not built, on purpose (v0.1):** `rekha change` and the mentions list; the seed-changed gate; checks on `workflow.py` files; a flow that waits for an outside event or starts another; a provider look-up after an unknown outcome; function-level gateways; the automatic break-the-rule proof; a check that a PR naming a plan also changes it; the reminder as a hook; a short form for long nevers; a symbol map; duplication and complexity numbers in `health`; the growth eval.
 - **Known limits to tell the owner:** a sentence that restates a fact in new words can't be caught by any check; two current decisions that disagree in meaning are found by the agent or the reviewer, not by `make context`; whether a new endpoint is one a pending rule applies to is the agent's written answer, read by a reviewer, not something a script can decide; the never fingerprint proves an instance was looked at, not that it is right; the gateway is file-level; a local handler that kills its worker every time isn't counted; the impact report names no screens; the proof's three runs per cell show a direction only.
