@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "rekha_version": "0.1.0",
+  "pack": "django-react",
+  "adapters": [
+    "claude"
+  ],
+  "answers": {
+    "A0": "Shelf Counter",
+    "A1": "A stock list for one small shop: staff count what's on the shelves.",
+    "A2": [
+      "staff"
+    ],
+    "A3": "Staff open the shelf list → count an item → save the new count",
+    "S1": "prototype",
+    "B1": "low",
+    "B2": [],
+    "B4": false,
+    "C2": "person",
+    "E3": false,
+    "E4": false,
+    "H1": [
+      "stock"
+    ],
+    "F1": "A plain list that works on a phone in the stock room",
+    "F2": "phone"
+  },
+  "sources": {
+    "A0": "owner",
+    "A1": "owner",
+    "A2": "owner",
+    "A3": "owner",
+    "B1": "owner",
+    "F1": "owner",
+    "H1": "owner"
+  },
+  "strictness": "low",
+  "nevers": [
+    {
+      "id": "R-NEVER-1",
+      "text": "Never edit the shop's imported price lists by hand",
+      "capability": "generated-path",
+      "params": {
+        "glob": "data/prices/**"
+      }
+    }
+  ],
+  "modules": {
+    "layers": [
+      [
+        "stock"
+      ]
+    ],
+    "first": "stock",
+    "first_feature": "count_item"
+  },
+  "versions": {
+    "python": "3.13",
+    "django": "5.2",
+    "node": "24",
+    "typescript": "6"
+  },
+  "created": "2026-12-14"
+}

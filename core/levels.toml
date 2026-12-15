@@ -61,7 +61,8 @@ runs = { medium = "A migration", high = "A migration" }
 name = "security-reviewer"
 when = "strictness != 'low'"
 checks_against = "Section 05's security rules and section 07's roles"
-runs = { medium = "Dependencies, sign-in, permissions, secrets, outside input", high = "The same, plus every critical-module change" }
+# Section 09 writes High's cell as "The same, plus ..." beside Medium's; a repo shows one level, so say it in full.
+runs = { medium = "Dependencies, sign-in, permissions, secrets, outside input", high = "Dependencies, sign-in, permissions, secrets, outside input; also every critical-module change" }
 
 [[reviewer]]
 name = "design-reviewer"

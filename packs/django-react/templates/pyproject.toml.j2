@@ -48,7 +48,7 @@ markers = ["slow: slow tests, run by `make verify-full` and the nightly run only
 [tool.ruff]
 line-length = 120
 target-version = "py313"
-extend-exclude = ["frontend", "node_modules"]
+extend-exclude = ["frontend", "node_modules", ".claude"]  # skills and agents: prose, and vendored bytes at a pinned commit
 force-exclude = true  # exclusions hold for files named on the command line too (a fast run names them)
 
 [tool.ruff.format]
