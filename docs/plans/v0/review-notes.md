@@ -327,3 +327,11 @@ No fifth design review; the next review is of the built code.
 - R061 (Q1): at High, a decision that grants an ask-first action passes CI only with the owner's PR comment (R059). A bound chat yes lets the agent go on locally. At Medium, a bound chat yes is enough.
 - R062 (Q2): the production reader runs as a separate OS account, set up once by the owner. Without it, production reads stay off.
 - R063 (Q3): Renovate's library and Postgres digest updates merge unattended (normalised hashing, GitHub-verified Renovate commits). GitHub Actions pin updates stay owner-merged until v0.1's layered rulesets. Under C2 = person, the owner merges Renovate's PRs. This narrows R060.
+
+## Plan fixes folded (15 Dec): our picks on what the planner couldn't settle
+
+- R061 with no GitHub remote: at High, a risky decision is approved by the owner running `make approve ID=<n>` in their own terminal. It needs a real terminal (TTY) and the typed `y`, like the reader's click; an agent's shell has no TTY.
+- The `rekha/approvals` result is a check run from GitHub Actions on the base branch's workflow, pinned to the Actions app (as protect.py already pins checks). The live check tries forging it from another branch and from a commit status.
+- Stated limits, said in the playback rather than built: R062's first setup trusts the computer that day; root or password-less sudo still reaches the reader (health flags password-less sudo); Windows isn't covered in v0; organisation scope at Low and Medium is a guard rail, not a wall, and at High cross-organisation data goes only through reviewed named queries.
+- Hours now: plan 08 about 120.5; plan 09 about 93 (R062 adds about 8); the guard-tighten lane about 35.
+- Stage 1 starts: 08 T0 (the integration owner) and 07's harness (T1–T2, the step registry, evals.yml), beside the guard-tighten lane.
