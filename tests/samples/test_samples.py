@@ -6,8 +6,19 @@ The steps themselves (`planted`, `health`, `stubs`, plan 08's and plan 09's) com
 
 from __future__ import annotations
 
-import pytest
+import json
+import os
+import re
+import subprocess
+import urllib.request
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
 
+import pytest
+import yaml
+
+import rekha
 from tests.render.profiles import profile
 from tests.samples import run_sample as runner
 from tests.samples.run_sample import EXTRA_STEPS, STEPS, NotBuilt, register, run_sample
@@ -99,3 +110,110 @@ def test_a_run_on_a_machine_without_docker_reports_its_own_failure(tmp_path, mon
     monkeypatch.setenv("PATH", str(empty))
     r = run_sample(profile("prototype-low"), tmp_path / "work", steps=("plan08",))
     assert not r.ok and r.failed_step == "plan08" and "not built yet (plan 08 T13)" in r.detail
+
+
+# --- .github/workflows/evals.yml (plan 07 T4's file, landed in stage 1) -------------------------------
+# Plan 08 T15 adds its hand-started proof job to this file, and plan 07 T6 the plugin-eval job.
+
+EVALS = rekha.ROOT / ".github" / "workflows" / "evals.yml"
+PIN = re.compile(r"^\s*(?:- )?uses: (\S+)(.*)$", re.M)
+LONGEST_COOLDOWN = timedelta(days=7)
+
+
+def evals_workflow() -> dict[str, Any]:
+    data = yaml.safe_load(EVALS.read_text())
+    data["on"] = data.pop(True, data.get("on"))  # YAML 1.1 reads the key `on` as true
+    return data
+
+
+def test_evals_workflow_exists_from_stage_1_and_never_runs_on_a_pull_request():
+    triggers = evals_workflow()["on"]
+    assert set(triggers) == {"workflow_dispatch", "schedule"}, "started by hand and weekly, nothing else"
+    (cron,) = [entry["cron"] for entry in triggers["schedule"]]
+    minute, hour, day, month, weekday = cron.split()
+    assert (day, month) == ("*", "*") and re.fullmatch(r"[0-6]", weekday) and minute.isdigit() and hour.isdigit()
+    assert not re.search(r"pull_request|push:", EVALS.read_text())
+
+
+def test_evals_workflow_pins_the_model_judge_runs_and_threshold():
+    """Spec 11: the model and the judge pinned, 3 runs per case, --threshold 0.8; every eval job reads
+    them from here."""
+    env = evals_workflow()["env"]
+    for key in ("EVAL_MODEL", "EVAL_JUDGE_MODEL"):
+        assert re.fullmatch(r"claude-[a-z]+-\d+(-\d+)?", env[key]), (key, env[key])  # an exact model, no alias
+    assert (str(env["EVAL_RUNS"]), str(env["EVAL_THRESHOLD"])) == ("3", "0.8")
+
+
+def test_evals_workflow_is_read_only_pinned_and_holds_no_secrets():
+    data, text = evals_workflow(), EVALS.read_text()
+    assert data["permissions"] == {}
+    for name, job in data["jobs"].items():
+        assert job["permissions"] == {"contents": "read"}, name
+        assert 0 < job["timeout-minutes"] <= 60, name
+        for step in job["steps"]:
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] is False, name
+    uses = PIN.findall(text)
+    assert uses
+    for action, comment in uses:
+        assert re.fullmatch(r"[a-z0-9-]+/[a-z0-9-]+@[0-9a-f]{40}", action), action
+        assert re.fullmatch(r" # v\d+\.\d+\.\d+ \(\d{4}-\d{2}-\d{2}\)", comment), (action, comment)
+    assert "secrets." not in text and "pull_request_target" not in text
+
+
+def run_listing(repo: Path) -> subprocess.CompletedProcess[str]:
+    (step,) = [s for s in evals_workflow()["jobs"]["cases"]["steps"] if "run" in s]
+    assert step["shell"] == "bash"
+    env = {**os.environ, **{k: str(v) for k, v in evals_workflow()["env"].items()}}
+    return subprocess.run(["bash", "-e", "-c", step["run"]], cwd=repo, env=env, capture_output=True, text=True)
+
+
+def test_the_cases_job_passes_while_there_are_no_cases(tmp_path):
+    done = run_listing(tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert "No eval cases yet" in done.stdout
+    (tmp_path / "evals" / "cases").mkdir(parents=True)
+    (tmp_path / "evals" / "cases" / ".gitkeep").write_text("")
+    done = run_listing(tmp_path)
+    assert done.returncode == 0 and "No eval cases yet" in done.stdout
+
+
+def test_the_cases_job_lists_the_cases_with_the_pinned_settings(tmp_path):
+    cases = tmp_path / "evals" / "cases"
+    cases.mkdir(parents=True)
+    for name in ("init-playback.yaml", "health-explains.yaml"):
+        (cases / name).write_text("{}\n")
+    done = run_listing(tmp_path)
+    assert done.returncode == 0, done.stderr
+    lines = done.stdout.splitlines()
+    assert lines[0].startswith("2 eval cases") and "claude-" in lines[0] and "3 runs" in lines[0]
+    assert lines[1:] == ["evals/cases/health-explains.yaml", "evals/cases/init-playback.yaml"]
+
+
+def checked_on() -> date:
+    found = re.search(r"Action pins checked against GitHub on (\d{4}-\d{2}-\d{2})", EVALS.read_text())
+    assert found, "evals.yml must say the day its action pins were checked"
+    return date.fromisoformat(found.group(1))
+
+
+def github(path: str) -> Any:
+    with urllib.request.urlopen(f"https://api.github.com/{path}", timeout=30) as r:
+        return json.load(r)
+
+
+@pytest.mark.network
+def test_every_action_pin_is_its_release_and_at_least_7_days_old():
+    day = datetime.combine(checked_on(), datetime.min.time(), tzinfo=UTC)
+    for action, comment in PIN.findall(EVALS.read_text()):
+        repo, sha = action.split("@")
+        tag = comment.split()[1]
+        ref = github(f"repos/{repo}/git/ref/tags/{tag}")["object"]
+        if ref["type"] == "tag":  # an annotated tag points at a tag object first
+            ref = github(f"repos/{repo}/git/tags/{ref['sha']}")["object"]
+        assert ref["sha"] == sha, f"{repo} {tag} is {ref['sha']}, not {sha}"
+        released = datetime.fromisoformat(
+            github(f"repos/{repo}/releases/tags/{tag}")["published_at"].replace("Z", "+00:00")
+        )
+        assert released <= day - LONGEST_COOLDOWN, (
+            f"{repo} {tag} was released {released.date()}, under 7 days before {day.date()}"
+        )
