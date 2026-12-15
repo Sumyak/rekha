@@ -1,0 +1,111 @@
+# v0 contracts: what plan 08 T0 registered
+
+The integration owner (the builder of 08 T0, until stage 6) is the only editor of the shared files the overview lists. This page is the register of what T0 put in them, so each lane builds to it without touching them. A lane that needs one of these changed hands the owner the diff. Plan 09 moved to v0.1 (R064): nothing of it is registered here, and `derived.prod_access` stays `none`.
+
+## Make targets
+
+Each is in the Makefile's `.PHONY` line, in `pack.toml [commands]` and in `tests/pack/test_makefile.py`'s `BASE` or `OPTIONAL`. AGENTS.md's command list gains them in 08 T12. A target whose script isn't there yet runs the `built` macro: it prints `make <target>: not built yet (plan NN T<n>).` and exits 2. Plan 07's `stubs` step proves none is left at the end.
+
+| Target | Arguments | Runs | Built by |
+|---|---|---|---|
+| `context` | `MODULE`, `FEATURE`, `CHANGED`, `CHECK`, `ALL`, `TODAY` | `tools/context.py` | plan 08 T4 |
+| `plan` | `NAME`, `MODULES` (both required), `FEATURES`, `TASK` | `tools/plan.py new` | plan 08 T10 |
+| `plan-resume` | `NAME` | `tools/plan.py resume` | plan 08 T10 |
+| `plan-done` | `NAME` (required) | `tools/plan.py done` | plan 08 T10 |
+| `new-workflow` | `MODULE`, `NAME`, `KIND` (required), `STEPS` | `tools/scaffold/new_workflow.py` | plan 08 T8 |
+| `rules` | none | `tools/rules.py sync` | **built in T0** |
+| `rule-activate` | `RULE`, `TARGET`, `DECISION` (required) | `tools/rules.py activate` (says "not built yet (plan 08 T9)" and exits 2 until T9) | plan 08 T9 |
+| `later` (jobs on) | `RETRY`, `DONE`, `CHECKED` | `tools/setup.py --db-only`, then `manage.py later_actions` | plan 08 T7 |
+| `health` | `ONLY`, `MIN_LEVEL`, `SEEN` | `tools/health/run.py` | plan 06 T1 |
+
+Arguments added to targets that already ran something:
+- `make decision` forwards `MODULES`, `FEATURE`, `RULES`, `SUPERSEDES` and `TITLE` as `--modules`, `--feature`, `--rules`, `--supersedes` and `--title`. Today's `tools/decision.py` refuses the four new flags until plan 08 T1 adds them.
+- `make new-module` forwards `CRITICAL=1` as `--critical` and `DECISION` as `--decision`. Today's `new_module.py` refuses them until plan 08 T16.
+
+## Files registered ahead of their task
+
+A `files.toml` entry may carry `built_by = "plan 0N T<n>"`. Until that task writes the source, the render skips the entry, so no lane edits a `files.toml`. `role` (`instruction` or `product`, for T2) is accepted on any entry.
+
+| Layer | Destination | Kind | When | Built by |
+|---|---|---|---|---|
+| core | `tools/rules.py` | owned, 755 | always | **T0** |
+| core | `tools/context.py` | owned, 755 | always | plan 08 T4 |
+| core | `tools/change.py` | owned | always | plan 08 T3 |
+| core | `tools/plan.py` | owned, 755 | always | plan 08 T10 |
+| core | `docs/facts.md` | owned | always | plan 08 T2 |
+| core | `docs/plans/README.md` | seeded | always | plan 08 T10 |
+| core | `tools/health/` (tree) | owned | always | plan 06 T1 |
+| core | `.github/workflows/nightly.yml` | owned | always | plan 06 T6 |
+| pack | `tools/context_stack.py` | owned | always | **T0** (`ways_in`; T4 adds the rest) |
+| pack | `tools/context_kinds.toml` | owned | always | plan 08 T4 |
+| pack | `tools/scaffold/new_workflow.py` | owned, 755 | always | plan 08 T8 |
+| pack | `backend/modules/core/apps.py` | owned | always | plan 08 T7 |
+| pack | `backend/modules/core/{later.py, models.py, tasks.py}` | owned | jobs on | plan 08 T7 |
+| pack | `backend/modules/core/migrations/{__init__.py, 0001_initial.py}` | owned | jobs on | plan 08 T7 |
+| pack | `backend/modules/core/management/{__init__.py, commands/__init__.py, commands/later_actions.py}` | owned | jobs on | plan 08 T7 |
+| pack | `backend/modules/core/tests/test_later.py` | owned | jobs on | plan 08 T7 |
+| adapter | `.claude/skills/add-workflow/SKILL.md` | seeded | always | plan 08 T12 |
+
+The workflow shapes (`tools/scaffold/shapes/workflow/*`, T8) need no entry: `tools/scaffold/shapes` is already a tree.
+
+## Verify steps (`verify_steps.toml.j2`)
+
+| Step | Levels | Paths | Needs |
+|---|---|---|---|
+| `decisions` | fast, verify, full (was verify and full) | `docs/decisions/**` | |
+| `plans` | fast, verify, full | `docs/plans/**` | `tools/plan.py` (T10) |
+| `rules` | fast, verify, full | `.rekha/profile.json`, `tools/checks/rules.json`, `docs/facts.md` | |
+
+A step's `needs` path must be rendered, or be the destination of a `built_by` entry above (the tests that keep a step from skipping itself for good allow only those).
+
+`rules` runs `tools/rules.py check`. In T0 it fails, under the rule id `R-MAP`, when `make rules` would change something or `rules.json` was edited by hand. T3 adds the rest of the check.
+
+## Sample steps (plan 07's registry; its owner wires them)
+
+Plan 07 owns `tests/samples/run_sample.py`'s step registry, `evals.yml` and the plugin Makefile's `golden` target, all built on its own branch. T0 registers its steps by name only, and plan 07 wires them:
+- `plan08`: plan 08 T13, after `planted` in the fixed order. Plan 07 already lists it as "not built yet (plan 08 T13)".
+- No `prodread` (R064).
+
+A step change T0 needs goes to plan 07's owner.
+
+## Formats frozen here
+
+- **`tools/checks/rules.json`**: one row per rule, keys in this order: `id`, `slug`, `text`, `source` (`default` or `never`), `state` (`active`, `pending` or `prose-only`), `capabilities`, `waiting`, `fingerprint`. `text` is the profile's or `core/rules.toml`'s, word for word. The fingerprint is set for nevers only; defaults carry `null`. The render and `tools/rules.py` write the file with the same function, byte for byte.
+- **A never's fingerprint**: the SHA-256 of `{id, text, capability, params, reason}` as canonical JSON (sorted keys, no spaces, UTF-8).
+- **`top_nevers(rules, n=5)`**: the owner's nevers by number, then the defaults in `rules.toml`'s order. It is in the render context.
+- **A rule's state**: `.rekha/profile.json` `activated: [{"rule", "target", "decision"}]`, between `nevers` and `modules`, and left out when empty. `core/capabilities.toml` gives each target kind: `module` (`rule-test`), `table` (`immutable-record`), `models` (`scoped-data`). A rule with targets is `pending` until one is activated. After that it is `active`, and `waiting` lists the targets still not activated. The check runner (`checklib.active_instances`) skips an instance whose target is still waiting, and for `models` keeps only the activated models. An unknown rule or target is refused: nevers by the profile check, defaults when the rules resolve.
+- **`.rekha/manifest.json`**: `profile_sha256` at the top. It is the SHA-256 of the profile as canonical JSON, without `nevers`, `activated` and `modules`. Loading refuses an unknown top-level key or a malformed hash.
+- **`.rekha/logs/verify.jsonl`**: each line ends with `dirty`. It is true when the tree had uncommitted changes (tracked or new; ignored files aside) when the run started or ended.
+- **Ids**: a rule id is `registry.RULE_ID` (`R-[A-Z0-9]+(?:-[A-Z0-9]+)*`). A decision id is `checklib.DECISION_ID` (`[0-9]{4,}`, the guard's). `exceptions.py` and `decision.py` use them.
+- **`pack.toml [images]`**: `postgres = "postgres:17.<minor>@sha256:<digest>"`. `[versions]` keeps exact numeric pins. The table is in the render context as `images`.
+
+## Shared pieces built in T0
+
+- **`tools/rules.py`**: `fingerprint`, `top_nevers`, `sync` (`make rules`) and `check`.
+  - `sync` rebuilds the never rows of `rules.json` and updates the manifest's hash for it.
+  - When `docs/facts.md` is missing, `sync` says the `## Never` block was skipped. When the file exists, it says that half is T3's.
+  - `sync` refuses a hand-edited `rules.json` rather than record it.
+  - `activate` is T9's.
+- **`context_stack.ways_in(root, module)`**: the sorted entry points of one module.
+  - `endpoint:<METHOD> /api<prefix><route>`, from `config/api.py`'s `add_router` and the feature's router.
+  - `job:<module>.<function>`, from `@job` in `tasks.py`.
+  - `later:<name>`, from `@later("<name>")` in a `workflow.py`.
+  - It only reads files, and a file that doesn't parse gives nothing.
+- **`rekha identities --profile P --owner-login L --owner-id N --agent-login A --repository <host>/<owner>/<name>`**: all four are required.
+  - It writes `identities` and nothing else: every other key keeps its value and place.
+  - It writes only if the whole profile stays valid. Otherwise it writes nothing, exits 1 (2 for a usage mistake) and names the field.
+
+## Open at merge
+
+- **The guard-tighten lane (G1).** G1 owns `identities.repository` in `core/profile.schema.json` and `repository` in `tools/guard/config.toml`. Until it merges:
+  - `rekha identities` checks the repository with the same pattern, and checks the rest of the profile without that field. A profile that carries `repository` then fails `rekha render` until the schema knows the field.
+  - `test_the_repository_reaches_the_guards_config` is a strict expected failure. Remove its mark when G1 is in.
+  - G1's branch also has its own `core/rekha/identities.py` and `rekha identities`, with other flags (`--owner`, `--agent`, `--from-origin`) and partial updates. The two meet in `core/rekha/cli.py` and `core/rekha/identities.py`.
+  - Keep one command. This plan's flags are the overview's contract; G1's `--from-origin` reading of the remote can stay as an extra.
+- **`backend/tests/rules/harness.py`** now plants only the active instances of a rule. It isn't in T0's file list, but a partly activated rule needs it.
+
+## Stage 6 cleanup
+
+When every registered task has merged:
+- drop the `built_by` keys and the `built` macro (`stubs` proves no target still uses it);
+- the integration owner's role ends.
