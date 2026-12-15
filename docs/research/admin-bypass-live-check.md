@@ -1,0 +1,69 @@
+# Live check: admins reach main only through a pull request (R055)
+
+**Status: NOT YET RUN.** It needs the owner's GitHub account and the agent's, so the owner runs it, or someone runs it with the owner present. G2 doesn't merge until this record matches spec 05's R055 addition, or the spec is corrected to this record.
+
+What it settles: whether the settings `protect.py --apply` makes behave on GitHub as the plan says. The unit tests use a fake `gh`, so they can't show it. They are: branch protection with `enforce_admins` false, and the update ruleset whose bypass is `pull_request` only. The check also confirms two unverified facts (facts G3 and G7):
+- that role id 5 is the admin role and 4 the write role;
+- what a `pull_request` bypass does on an `update` rule.
+
+## What you need
+
+- Two GitHub accounts:
+  - the owner's (`<owner-login>`);
+  - the agent's (`<agent-login>`), a collaborator with **write** rights, not admin.
+- For the "second admin" step, a third account (`<second-login>`) you can add and remove.
+- A throwaway repository under the owner's account, `<owner-login>/<throwaway-repo>`. It must be public, or on a plan with rulesets: on a free plan a private repository answers `not-available-on-plan`.
+- `gh` logged in as each account in turn (`gh auth switch`).
+- A copy of the Rekha repo, and a rendered sample repo pushed to the throwaway repository.
+
+Use made-up file contents only. Delete the repository at the end.
+
+## Setup, once
+
+1. Render a sample: `rekha render --profile tests/fixtures/profiles/full-high.json --out <folder>`. For C2 = agent, use a copy of the profile with `C2` set to `agent`.
+2. In `<folder>`:
+   - `git init`;
+   - add the throwaway repository as `origin`;
+   - `rekha identities --profile .rekha/profile.json --from-origin --owner <owner-login> --owner-id <owner-numeric-id> --agent <agent-login>`;
+   - `rekha render` again;
+   - commit and push `main` as the owner.
+3. Add `<agent-login>` as a collaborator with write rights, and accept the invitation as the agent.
+4. As the owner, outside `make agent`: `python tools/guard/wrappers/protect.py --apply`. Save the calls it prints.
+5. Run `python tools/guard/wrappers/protect.py --check --json` and save the output.
+
+Run every step below twice: once with the C2 = person profile (R-MERGE on: only the owner merges) and once with C2 = agent (an agent merges). Re-render and re-apply between the two runs, and save the `--apply` output of both.
+
+## What to try, and what to record
+
+For each try, record:
+- who ran it (owner, agent or second admin);
+- the exact command or button;
+- GitHub's answer, word for word (error text, or the merge commit);
+- whether `main` moved.
+
+| # | Try | Expected at C2 = person | Expected at C2 = agent |
+|---|---|---|---|
+| 1 | The owner (admin) pushes a commit straight to `main` (`git push origin HEAD:main`) | Refused by the update ruleset | Refused by the update ruleset |
+| 2 | The owner opens a pull request and merges it with no approval while `verify` is failing ("Merge without waiting for requirements to be met", the admin's bypass) | Allowed: branch protection doesn't hold admins, and the ruleset lets admins through on pull requests | Allowed, as at C2 = person |
+| 3 | The owner merges their own pull request with no approval while `verify` passes | Allowed | Allowed |
+| 4 | The agent pushes a commit straight to `main` | Refused | Refused |
+| 5 | The agent opens a pull request; `verify` passes; the agent merges it (`gh pr merge`) | Refused: no approval (R-MERGE), and the write role isn't in the ruleset's bypass | Allowed: the write role's bypass works on pull requests |
+| 6 | The agent merges its pull request while `verify` is failing | Refused | Refused: the required check holds non-admins |
+| 7 | Add `<second-login>` as an admin, then run `protect.py --check --json` | `admins.count` 2, and `admins.says` contains "admins can update main" | The same |
+| 8 | As `<second-login>`, push straight to `main`, then merge a pull request | The push is refused; the merge is allowed, as for any admin | The same |
+| 9 | Give `<agent-login>` admin rights, then `--check --json` | `items.agent-not-admin` is `off` | The same |
+| 10 | Edit the ruleset's admin bypass to "Always allow" in the GitHub settings, then `--check --json`; then `protect.py --apply` again and `--check --json` | `no-direct-push` is `off` and `admin-bypass` says "an admin can push to main directly"; then `on`, and the same ruleset id is kept | The same |
+
+Also record:
+- the `bypass_actors` that `gh api repos/<owner-login>/<throwaway-repo>/rulesets/<id>` returns, as the owner and as the agent (facts G7 says a caller without write access to the ruleset gets no list);
+- that the role ids 5 and 4 show in GitHub's ruleset settings page as "Repository admin" and "Write" (facts G3);
+- the `admin-bypass` sentences `--check` printed at each step, and whether each one was true.
+
+## Afterwards
+
+- Delete the throwaway repository and remove `<second-login>`.
+- Write the results below, dated, with any difference from the "Expected" columns. If GitHub disagrees with the plan, correct spec 05's R055 addition (and `protect.py`) to what GitHub does, with a new decision row.
+
+## Results
+
+Not yet run.

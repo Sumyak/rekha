@@ -208,6 +208,32 @@ their own and break `main` together.
 - **Later (v0.1, not built):** GitHub's merge queue, which tests each pull request on top of the ones
   ahead of it, so nobody updates branches by hand.
 
+## Nobody pushes straight to main, admins included (R055)
+
+`protect.py --apply` leaves `enforce_admins` off at every level: a solo owner can't approve their own
+pull request, and needs a way out when CI is broken. So branch protection doesn't hold admins. What stops
+their direct pushes is the update ruleset (`rekha: main changes only through pull requests`), made at
+every C2:
+
+- **Its bypass works on pull requests only** (`"bypass_mode": "pull_request"`). The admin role (the
+  owner) can merge, and so can the write role (the agent's account) when an agent merges (no R-MERGE).
+  Nobody, an admin included, pushes to `main` without a pull request.
+- **The agent's account holds no admin rights.** `--check` reports `agent-not-admin` as `off` when it
+  does: a failure, since every admin's way past the protections would then be the agent's too.
+- **What admins can still do** is printed by `--check` (`admin-bypass` in `--json`): one sentence per
+  protection (the update ruleset, required approvals, required checks), from what GitHub reports, never
+  from what `--apply` meant to set. With branch protection not holding admins, an admin can merge a pull
+  request without its checks or an approval; an `always` bypass or no ruleset reads "an admin can push to
+  main directly".
+- **More than one admin** is said plainly (`admins` in `--json`): "admins can update main", not only
+  the owner, since the ruleset lets the admin role through, not one person.
+- **A ruleset made before R055** (bypass `always`, named "rekha: only the owner updates main") reads
+  `no-direct-push: off` until `protect.py --apply` runs again; it changes that same ruleset.
+- **Not yet tried on a live repository.** `docs/research/admin-bypass-live-check.md` lists what the
+  owner runs on a throwaway repository, at both C2 answers, and what to record. Role ids 5 (admin) and 4
+  (write) are widely used but not in GitHub's docs.
+- **Later (v0.1, not built):** layered rulesets, so the owner skips review but never CI.
+
 ## Known limits (R035)
 
 The hook reads the command or the edit in front of it. These are accepted, not fixed:

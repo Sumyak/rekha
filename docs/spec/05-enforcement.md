@@ -249,6 +249,26 @@ An agent may push its current task branch to the project's configured repository
 - **One protected-branch matcher.** `guard/branches.py` `is_protected(name, patterns)`: `push.py` and the hook's git rules both call it, so a pattern such as `release/*` means the same to both. Names match in any letter case.
 - **The log line** in `.rekha/logs/wrappers.jsonl` carries the branch and the commit.
 
+## Addition (2026-12-15, R055): admins reach main only through a pull request
+
+`enforce_admins` stays false at every level: a solo owner can't approve their own pull request and needs a way out when CI is broken. Instead:
+
+- **The update ruleset is made at every C2**, not only with R-MERGE; otherwise "nobody pushes straight to main" is false when an agent merges. It is named `rekha: main changes only through pull requests` (the ruleset named "rekha: only the owner updates main" before R055 is changed in place). Its bypass list is the admin role, plus the write role when an agent merges, each with `"bypass_mode": "pull_request"`: an actor "can only bypass rules on pull requests", so nobody, an admin included, pushes straight to `main`.
+- **The agent works under its own GitHub account without admin rights.**
+- **`protect.py --check`** gains, at every C2:
+  - the item `no-direct-push`: an active update ruleset on `main` whose every bypass is `pull_request`. A bypass `always` or `exempt` reads `off`, and a ruleset GitHub shows without its bypass list reads `unknown`.
+  - the item `agent-not-admin`: `off`, a failure, when the agent's account holds admin rights; `unknown` when the profile names no agent or GitHub won't list the admins.
+  - `--json` gains `admin-bypass`: what a repository admin can and can't do, one sentence per protection (the update ruleset and its bypass mode, required approvals, required checks). The sentences are built from what GitHub reports, never from what `--apply` meant to set. A protection gh couldn't read is reported as unread. An `always` bypass or a missing ruleset reads "an admin can push to main directly".
+  - `--json` gains `admins`: `{"count", "says"}`. With more than one account holding admin rights, `says` reads "admins can update main", since the ruleset lets the admin role through, not only the owner.
+- **The live check before it ships.** On a throwaway repository with the owner's and the agent's accounts, at both C2 answers, record:
+  - an admin's direct push to `main`;
+  - an admin merging their own pull request with no approval and with a failing check;
+  - the agent pushing to `main` and merging;
+  - a second admin.
+
+  The record is `docs/research/admin-bypass-live-check.md`. G2 doesn't merge until the record matches this section, or this section is corrected to the record.
+- **Later (v0.1):** layered rulesets, so the owner skips review but never CI.
+
 ## Addition (2026-12-15, R058, R060, R063): Renovate's library and Postgres updates merge unattended
 
 Besides R052's action pins, the pack seeds three standing decisions for Renovate's own pull requests: `0003`
