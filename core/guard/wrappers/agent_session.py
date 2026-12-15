@@ -10,7 +10,11 @@ and starts `claude` with an environment where that token is the only git and gh 
   inherited git config variables are removed;
 - git's credential helpers are reset and pointed at gh (`!gh auth git-credential`), and SSH is off
   (GIT_SSH_COMMAND=false), so neither the owner's stored login nor an SSH key reaches git;
-- gh gets its own empty config folder for the session, so the owner's gh logins aren't in reach.
+- gh gets its own empty config folder for the session, so the owner's gh logins aren't in reach;
+- a production database address known by its name doesn't reach the session (R057):
+  PROD_READONLY_DATABASE_URL, which the old production reader read, and any variable named like such an
+  address (`roles.production_address`) are left out, of gh's calls too, and the launcher prints their
+  names, never a value. An address under a plain name isn't known yet (plan 09 reads the value).
 
 It refuses, with the fix, when the login is missing, gh has no token for it, the token isn't that
 account's, the account has admin or maintain rights on the repo (or can't push), or origin isn't an
@@ -34,6 +38,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
 
+from guard.roles import production_address  # noqa: E402
 from guard.wrappers._common import (  # noqa: E402
     AGENT_ENV,
     Parser,
@@ -44,6 +49,7 @@ from guard.wrappers._common import (  # noqa: E402
     identities,
     json_out,
     refuse,
+    shorten,
 )
 
 TIMEOUT_S = 30
@@ -77,8 +83,21 @@ PARSER = Parser("agent_session.py", "Start claude with the agent's GitHub token 
 
 def without_credentials(env: Mapping[str, str]) -> dict[str, str]:
     return {
-        k: v for k, v in env.items() if k not in REMOVED and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+        k: v
+        for k, v in env.items()
+        if k not in REMOVED
+        and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+        and not production_address(k, v)
     }
+
+
+def left_out(env: Mapping[str, str]) -> str | None:
+    """The line that says which production addresses were left out of the session, by name only (R057)."""
+    names = sorted(shorten(k) for k, v in env.items() if production_address(k, v))
+    if not names:
+        return None
+    what = "a production address" if len(names) == 1 else "production addresses"
+    return f"left out of the agent's session: {', '.join(names)} ({what})"
 
 
 def session_env(env: Mapping[str, str], host: str, login: str, token: str, gh_config: str) -> dict[str, str]:
@@ -174,6 +193,9 @@ def main(
             if rights.get("push") is not True:
                 refuse(f"{login} can't push to this repo", f"give {login} write access, then run make agent again")
 
+            note = left_out(env)
+            if note:
+                print(note, flush=True)
             print(f"Starting claude as {login}: its token is this session's only git and gh credential.", flush=True)
             code = call(run, ["claude", *rest], cwd=use.root, timeout=None, env=agent_env, interactive=True).returncode
         finally:

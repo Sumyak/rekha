@@ -346,3 +346,6 @@ wrapper takes a standing decision as its `--decision`.
 - **Left open:** the Postgres digest pin itself (plan 08 T11); a repo rendered before 0003-0005 that wrote its
   own decisions with those numbers gets the refusal above and renumbers.
 
+## Addition (2026-12-15, R057): production reads are off
+
+This replaces two lines of the R034 addition above. `prod_query.py` is no longer in the builder's allow list, and settings deny it at every level, not only at High. The script itself refuses whatever it is given, with or without a decision. R-SECRETS also treats a variable named like a production database address as a secret: a command can't print it or pass it on. Section 07's R057 addition has the whole of it.

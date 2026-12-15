@@ -36,7 +36,7 @@ def test_roles_written_follow_the_profile(tmp_path):
     high = ctx_for("full-high.json", tmp_path)["role_tools"]
     assert list(high) == ["builder", "reviewer", "qa_agent", "releaser"]  # no production reader at High, no chat bot
     low = ctx_for("min-low.json", tmp_path)["role_tools"]
-    assert list(low) == ["builder", "reviewer", "releaser", "production_reader"]  # QA off at Low
+    assert list(low) == ["builder", "reviewer", "releaser"]  # QA off at Low; no production reader anywhere (R057)
     assert "chat_bot" in ctx_for("min-low.json", tmp_path, E7=True)["role_tools"]
     assert "qa_agent" in ctx_for("min-low.json", tmp_path, B1="medium")["role_tools"]  # opt-in at Medium
 
@@ -99,9 +99,9 @@ def test_the_builder_has_no_merge_force_or_raw_install_in_its_allow_list(tmp_pat
         assert word not in joined
     assert "Bash(git push" not in joined  # pushes go through the push wrapper
     # R034: the wrappers that need the owner's decision are allowed (each refuses without one); push.py
-    # needs none (pushing a branch is in the builder's `can`)
+    # needs none (pushing a branch is in the builder's `can`). prod_query.py is off (R057).
     wrappers = {re.sub(r".*wrappers/(\w+)\.py.*", r"\1", t) for t in tools if "wrappers/" in t}
-    assert wrappers == {"push", "accept_edit", "merge", "prompt_live", "prod_query"}
+    assert wrappers == {"push", "accept_edit", "merge", "prompt_live"}
     assert "Edit(/**)" in tools and "Read" not in tools and "Edit" not in tools  # edits stay in the project
 
 

@@ -130,3 +130,16 @@ When the owner asks how something behaves, the agent checks the code path, the d
 ## Addition (2026-12-15, R036): the sandbox is the project's choice
 
 Rekha doesn't render `sandbox.failIfUnavailable` or any other Claude Code sandbox key, at any level. The sandbox is off by default and each project turns it on (`tools/guard/README.md` says how). R025 stays: an unattended agent runs only in a container or VM, at health level 4.
+
+## Addition (2026-12-15, R057): today's production reader is off
+
+Today's reader (`prod_query.py`) leaked: phone numbers, dates and upper-case names passed its output filter, any text passed once encoded, and `PROD_READONLY_DATABASE_URL` sat in the builder's session. It is off from the day the new production reader's work starts (plan 09) until that reader is in. A half-built reader is unavailable, never the old one.
+
+- **`prod_query.py` refuses at once, at every level,** before it reads any argument: "production reads are switched off while the production reader is rebuilt (R057). Fix: ask the owner for the count or the id you need." It starts no program, holds no address and takes no decision, so no grant turns it back on. Each use is still logged, with no argument: one could quote data or name an address.
+- **Settings deny it at every level** (until now, High only), and no role lists it: the builder's allow list drops it, and `.rekha/roles.toml` has no production reader role until plan 09 writes the new one. This replaces "`prod_query.py` at High" in the R034 addition above (and in section 05's), and leaves that addition's open point about it moot while it is off.
+- **Production access for agents reads "Not available yet" at every level** (section 03's derived row), until plan 09 brings the owner's three-way choice.
+- **The launcher leaves production addresses out, by name.** `make agent` drops `PROD_READONLY_DATABASE_URL` and any variable named like a production database address from the agent's session and from its own `gh` calls. It prints one line naming them, never a value. The local database's `DATABASE_URL` stays.
+  - A name is like one when it holds a word from each of three groups, in any order and any case: `prod`, `live`, `replica`, `readonly` or `read_only`; `database`, `db`, `pg` or `postgres`; `url`, `uri` or `dsn`. So `DATABASE_URL_PROD` is left out as `PROD_DATABASE_URL` is. A name that only looks like these words (`PRODUCT_DB_URL`) is left out too: that errs on the safe side.
+  - The hook reads the same names. In a session started without the launcher, R-SECRETS blocks a command that prints such a variable or passes it on.
+  - **What this doesn't catch yet:** an address under a plain name (`DATABASE_URL` pointed at production, `PGHOST` with `PGPASSWORD`), and one the owner's own tools hold (`~/.pgpass`, a hosting CLI that is signed in). Plan 09 reads the value too, and R-ROLESPLIT then fails a session that holds one. Until then the owner keeps such an address out of the shell that starts the agent.
+- **The query gate and the cell filter move, unchanged,** to `tools/guard/prodread/` (`sql.py`, `cells.py`), with their tests, for the new reader. Nothing calls them yet.
