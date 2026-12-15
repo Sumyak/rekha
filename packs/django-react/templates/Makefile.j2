@@ -42,7 +42,7 @@ worker:
 {% endif %}
 
 agent:
-	$(call run_tool,tools/guard/wrappers/agent_session.py)
+	@$(TOOL) tools/guard/wrappers/agent_session.py
 
 fix:
 	$(UV) ruff format backend tools
@@ -87,7 +87,7 @@ decision:
 add-dep:
 	$(call need,ECO,make add-dep ECO=pypi NAME=package)
 	$(call need,NAME,make add-dep ECO=pypi NAME=package)
-	$(call run_tool,tools/guard/wrappers/add_dep.py,$(ECO) "$(NAME)" $(if $(DECISION),--decision $(DECISION)))
+	@$(TOOL) tools/guard/wrappers/add_dep.py "$(ECO)" "$(NAME)" $(if $(DECISION),--decision "$(DECISION)")
 
 new-module:
 	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts])

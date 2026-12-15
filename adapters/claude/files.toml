@@ -1,5 +1,37 @@
 schema_version = 1
-# The Claude Code adapter (plan 04 fills this): settings, hook shims, skills, review agents.
+# The Claude Code adapter: settings and hook shims (plan 04), skills and review agents (plan 05).
+
+# ---- plan 04: settings and hook shims (section 05 moments 1-3, section 07's settings table) -------
+# The shims only find uv and hand the call to tools/guard/hook.py, which decides; they are the files
+# .claude/settings.json names, so both are owned.
+
+[[file]]
+src = "templates/.claude/settings.json.j2"
+dest = ".claude/settings.json"
+kind = "owned"
+
+[[file]]
+src = "templates/.claude/hooks/pre-tool-use.sh.j2"
+dest = ".claude/hooks/pre-tool-use.sh"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/.claude/hooks/post-tool-use.sh.j2"
+dest = ".claude/hooks/post-tool-use.sh"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/.claude/hooks/stop.sh.j2"
+dest = ".claude/hooks/stop.sh"
+kind = "owned"
+mode = "755"
+
+# ---- end of plan 04 -------------------------------------------------------------------------------
+
+
+# ---- plan 05: skills and review agents ----
 
 # Outside skills, copied at a pinned commit (see vendor/vendor.lock.toml).
 # Only for repos with a UI. Impeccable is its written guidance only (R026): see vendor/REVIEW.md.

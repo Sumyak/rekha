@@ -38,3 +38,20 @@ src = "templates/docs/design.md.j2"
 dest = "docs/design.md"
 kind = "seeded"
 when = "flags.has_ui"
+
+# The guards (plan 04): agent-neutral hook logic, wrapper scripts and their tests, copied as is.
+[[tree]]
+src = "guard"
+dest = "tools/guard"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/guard/config.toml.j2"
+dest = "tools/guard/config.toml"
+kind = "owned"
+
+# Plan 04 T7: what each agent role gets (section 07, 13). The Claude adapter turns it into settings.
+[[file]]
+src = "templates/.rekha/roles.toml.j2"
+dest = ".rekha/roles.toml"
+kind = "owned"
