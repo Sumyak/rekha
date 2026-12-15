@@ -232,6 +232,51 @@ def test_add_check_prose_only_skips_the_check_steps_and_the_yes_is_never_default
     assert "one of your" not in step3  # a check is the owner's decision, not a question the budget can default
 
 
+def menu_row(text, capability):
+    return next(line for line in text.splitlines() if line.startswith(f"| `{capability}` |"))
+
+
+HOOK_RULES = {
+    "generated-path": "[[generated.never]]",
+    "immutable-path": "[[immutable.never]]",
+    "ask-gate": "[[ask.never]]",
+}
+
+
+def test_add_check_puts_a_hook_rule_in_the_guards_config_not_a_data_file():
+    # The checks (branch v0-03-checks: tools/checks/checklib.py GUARDED_BY_HOOK; generated_path.py,
+    # immutable_path.py and ask_gate.py read tools/guard/config.toml) write no tools/checks/<capability>.toml
+    # for the three rules the hook enforces, and the guard's key is `globs`, a list.
+    t = check_text()
+    for capability, table in HOOK_RULES.items():
+        row = menu_row(t, capability)
+        assert "no data file" in row and f"`{table}`" in row and "`tools/guard/config.toml`" in row, capability
+        assert "`glob`" not in row, capability
+        assert ("`rule` and `globs`" if capability != "ask-gate" else "`rule`, `paths` and `commands`") in row
+    step5 = re.split(r"^### \d+\. ", t, flags=re.M)[5]
+    assert "there is no data file" in step5 and "read `tools/guard/config.toml` too" not in step5
+
+
+def test_add_check_names_the_keys_pii_guard_refuses_to_run_without():
+    # tools/checks/pii_guard.py (v0-03-checks) validate(): `places` is some of logs, fixtures, prompts;
+    # one of kinds, fields, texts; and each place names the files it reads (`code` for logs and prompts,
+    # `fixtures`, `prompts`), or the check stops with a DataError.
+    row = menu_row(check_text(), "pii-guard")
+    for key in ("`places`", "`logs`", "`fixtures`", "`prompts`", "`code`", "`kinds`", "`fields`", "`texts`"):
+        assert key in row, key
+    for kind in ("`email`", "`phone`", "`id-number`", "`card`"):
+        assert kind in row, kind
+    assert "required" in row
+
+
+def test_add_check_says_how_to_start_a_data_file_a_low_repo_lacks():
+    # At Low the checks write no boundary.toml, pii_guard.toml, immutable_record.toml or scoped_data.toml.
+    t = check_text("min-low")
+    assert "no `tools/checks/boundary.toml`" in t
+    assert "create it" in t and "other data files" in t
+    assert "`tools/checks/<capability>.py`" in t  # each runner's docstring says what its keys mean
+
+
 def test_add_module_never_hand_edits_the_critical_list():
     # Critical modules come from H1 in the profile; the render writes them into layers.toml, the
     # R-PURE checks and the safety reviewer. A hand edit to layers.toml alone is reverted by the next

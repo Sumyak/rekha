@@ -102,6 +102,7 @@ MADE_LATER = [
 CHECKS_PATHS = [
     "tools/checks/*.toml",
     "tools/checks/rules.json",
+    "tools/checks/*.py",  # each capability's runner, as tools/checks/<capability>.py
     "tools/checks/run.py",
     "tools/health/run.py",
     "backend/tests/rules/*.py",
