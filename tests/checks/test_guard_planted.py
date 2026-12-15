@@ -347,7 +347,7 @@ def test_ask_gate_calls_go_where_no_decision_grants_them(tmp_path, rendered, fak
     yes recorded on this branch (here, for the production settings) can't let a planted call through."""
     repo = guarded(tmp_path, rendered)
     (repo / "docs/decisions/0009-production-settings.md").write_text(
-        "# 0009 · Production settings\n- The owner's words: \"yes\"\n"
+        '# 0009 · Production settings\n- The owner\'s words: "yes"\n'
         "- What changed: backend/config/settings/production.py\n"
     )
     log = fake("block:R-ASK")

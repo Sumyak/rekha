@@ -13,7 +13,9 @@ from typing import Any
 import checklib
 import guardlib
 
-HOOK_ONLY = "the guard's hook (tools/guard/hook.py) blocks a change to what is on the ask-first list until a decision names it"
+HOOK_ONLY = (
+    "the guard's hook (tools/guard/hook.py) blocks a change to what is on the ask-first list until a decision names it"
+)
 
 
 def instances(rule_id: str, root: Path = checklib.ROOT) -> list[dict[str, Any]]:

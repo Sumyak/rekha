@@ -611,7 +611,8 @@ def test_the_guard_list_covers_what_the_guards_ci_check_calls_a_guard_file(rende
     stack = tomllib.loads((repo / "tools/guard/stack.toml").read_text())
     config = tomllib.loads((repo / "tools/guard/config.toml").read_text())
     ci_guard_files = [*stack["guard"]["files"], *config["ask"]["paths"]]
-    assert {"Makefile", "GNUmakefile", "makefile", ".pre-commit-config.yaml", "docs/decisions/**"} <= set(ci_guard_files)
+    must = {"Makefile", "GNUmakefile", "makefile", ".pre-commit-config.yaml", "docs/decisions/**"}
+    assert must <= set(ci_guard_files)
     for glob in ci_guard_files:
         path = glob.replace("**", "a/x.py").replace("*", "x")
         assert any(lib.matches(g, path) for g in GUARDED), glob
