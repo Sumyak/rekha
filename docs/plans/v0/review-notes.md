@@ -268,3 +268,9 @@ The outside reviewer's answer to our response agreed with every F-finding and se
 - Renovate's npm and PyPI PRs edit owned files (pyproject.toml, package.json, frontend/package.json) and fail R-GUARDS's owned-file hash check at Medium and up, so dependency updates would wait for a person. That breaks "main is automated". Fix in the guard-tighten lane: a standing grant per lockfile/manifest kind, using the same pins-only route as action pins. A version-only change to a dependency already listed counts; any new package still goes through add-dep.
 - The Postgres digest in docker-compose.yml uses the same route (R058) as an image-pin variant.
 - The init playback names the standing grants it seeds (0002 action pins and the ones above).
+
+## PR #6 merged (15 Dec); review leftovers for the guard-tighten lane
+
+- Any wrapper accepted the standing decision 0002. Fixed before merge: a decision that names the pins grant is refused everywhere else.
+- Open: a push by someone else onto Renovate's branch is not caught, because CI checks who opened the PR, not who pushed each commit. This goes with the owner question on unattended Renovate PRs.
+- A re-render onto a repo that already has its own 0002: the render refuses, with a fix line, rather than seeding a second 0002.
