@@ -163,6 +163,15 @@ def test_only_pins_moved():
         ),
         (BUMPED.replace("\n", "\r\n"), "line 1"),
         (BUMPED.replace(f"@{NEW} # v7.1.0 (2026-07-20)", f"@{NEW} # v7.1.0\n        if: false"), "added"),
+        # the pin moved, and the line moved under another key (or out of its step)
+        (
+            BUMPED.replace(f"      - uses: example-org/checkout@{NEW}", f"        uses: example-org/checkout@{NEW}"),
+            "line 10",
+        ),
+        (BUMPED.replace("      - uses: example-org/setup-tool", "        uses: example-org/setup-tool"), "line 13"),
+        # a line break only Python sees (NEL): YAML reads the next step as part of the comment, so it is gone
+        (BUMPED.replace("# v10.4.2\n      - run: make verify", "# v10.4.2\x85      - run: make verify"), "line 13"),
+        (BUMPED.replace("# v10.4.2\n", "# v10.4.2 "), "line 13"),
     ],
 )
 def test_anything_else_is_named(after, why):
@@ -219,6 +228,17 @@ def test_accept_edit_refuses_the_standing_decision_off_renovates_branches(repo):
     with pytest.raises(Refused) as refused:
         accept_edit.main([WORKFLOW, "--decision", "0002"], root=repo)
     assert "renovate/" in refused.value.message
+
+
+def test_accept_edit_refuses_a_mode_change_under_the_standing_decision(repo):
+    """The pins moved, and the workflow became executable: that is more than the pins."""
+    (repo / WORKFLOW).write_text(BUMPED)
+    (repo / WORKFLOW).chmod(0o755)
+    commit(repo, "bump, and +x")
+    with pytest.raises(Refused) as refused:
+        accept_edit.main([WORKFLOW, "--decision", "0002"], root=repo)
+    assert "not its mode" in refused.value.message
+    assert manifest(repo)["files"][WORKFLOW]["sha256"] == sha(FLOW.encode())
 
 
 def test_the_standing_decision_covers_only_the_listed_files(repo):
@@ -339,6 +359,48 @@ def test_a_standing_decision_added_in_the_same_pull_request_grants_nothing(tmp_p
     code, out = run_ci(root, capsys)
     # R-GUARDS takes a decision the PR adds as the yes for its guard files, but not this one: a standing
     # pins grant is never a general yes
+    assert code == 1 and f"R-GUARDS broken in {WORKFLOW}" in out, out
+
+
+def test_renovates_pull_request_that_changes_the_workflows_mode_fails(repo, capsys):
+    """Only pins moved, recorded under the standing decision, but the file is now executable."""
+    (repo / WORKFLOW).write_text(BUMPED)
+    (repo / WORKFLOW).chmod(0o755)
+    data = manifest(repo)  # recorded by hand (accept_edit refuses the mode): the hash and decision only
+    data["files"][WORKFLOW].update(sha256=sha(BUMPED.encode()), decision="0002")
+    write(repo, ".rekha/manifest.json", json.dumps(data, indent=2) + "\n")
+    commit(repo, "bump, +x, record")
+    assert git(repo, "ls-files", "-s", WORKFLOW).startswith("100755")
+    code, out = run_ci(repo, capsys)
+    assert code == 1 and f"R-GUARDS broken in {WORKFLOW}" in out, out
+
+
+def test_the_grant_is_the_base_branchs_not_the_pull_requests(repo, capsys):
+    """A pull request that widens [action_pins] in its own stack.toml (here: the agent's own pull requests),
+    even with a decision for that edit, gets no grant from it until it is merged."""
+    git(repo, "switch", "-q", "-c", "task/bump-checkout")
+    stack = stack_data(
+        guard={"files": ["tools/guard/**", ".github/**", ".rekha/**", "docs/decisions/**"]},
+        action_pins={**PINS, "author": "an-agent", "branch_prefix": "task/"},
+    )
+    config = config_data(rules=[*HIGH_RULES, "R-GUARDS"])
+    config["ask"] = {**config["ask"], "paths": ["tools/guard/**", ".github/**", ".rekha/**"]}
+    write_config(repo, config, stack)
+    write(
+        repo,
+        "docs/decisions/0003-agent-pins.md",
+        "# 0003 · Agent pins\n"
+        '- The owner\'s words: "yes"\n'
+        "- What changed: tools/guard/stack.toml: [action_pins] for the agent's pull requests too\n",
+    )
+    renovate_bumps(repo)
+    data = manifest(repo)
+    data["files"][WORKFLOW].update(sha256=sha(BUMPED.encode()), decision="0002")
+    write(repo, ".rekha/manifest.json", json.dumps(data, indent=2) + "\n")
+    commit(repo, "record")
+    body = BODY.replace("decision 0002.", "decision 0002; the stack's edit, 0003.")
+    code, out = run_ci(repo, capsys, author="an-agent", branch="task/bump-checkout", body=body)
+    assert "tools/guard/stack.toml" not in out  # its own decision covers the stack's edit
     assert code == 1 and f"R-GUARDS broken in {WORKFLOW}" in out, out
 
 
