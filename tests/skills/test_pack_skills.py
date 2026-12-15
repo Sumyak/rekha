@@ -380,7 +380,7 @@ def test_no_skill_names_a_target_the_repo_lacks_even_at_its_smallest():
 
 @pytest.mark.sample
 def test_following_add_check_by_hand_keeps_the_registry_test_green():
-    # Needs plan 02 (the pack) and plan 03 T1 (test_registry.py), neither on this branch. It runs in
-    # plan 07's sample CI: render a profile, apply the listed edits for a banned-api never with a
-    # script, and run `backend/tests/rules/test_registry.py`.
-    pytest.skip("needs the pack (plan 02) and the registry test (plan 03 T1): runs in plan 07's sample CI")
+    # Needs plan 03 T1 (test_registry.py, on branch v0-03-checks) and plan 07's sample CI: render a
+    # profile, apply the listed edits for a banned-api never with a script, and run
+    # `backend/tests/rules/test_registry.py`.
+    pytest.skip("needs the registry test (plan 03 T1) and plan 07's sample CI")
