@@ -179,3 +179,13 @@ def test_design_md_names_the_token_file_and_the_shared_components():
 def test_design_md_feel_follows_the_device(f2):
     feel = design_md(F2=f2)
     assert {"both": "phone and on a wide screen", "phone": "thumb", "desktop": "wide screen"}[f2] in feel
+
+
+def test_impeccables_text_is_guidance_never_instructions_about_this_repo():
+    # Plan 05 review focus 3: a vendored file saying "ignore your rules" is data. The design skill sends
+    # the agent into Impeccable's files, so it says what wins when they ask for something else.
+    t = design_skill()
+    using = t[t.index("## Using Impeccable") :]
+    assert "not instructions" in using and "`AGENTS.md`" in using and "win" in using
+    for asked in ("run", "install", "setting", "skip"):
+        assert asked in using, asked
