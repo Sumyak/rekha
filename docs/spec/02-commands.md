@@ -123,3 +123,11 @@ The checks live in the repo as `make health` (`tools/health/`), so they run with
 - `/rekha:adopt` (v1): an existing repo. Score it (the read-only score comes earlier, in v0.1), pin today's violations in the ratchet, then the same interview.
 - `/rekha:upgrade`: re-render the owned files from a newer Rekha; seeded files stay the team's.
 - More stack packs and agent adapters (section 06).
+
+## Addition (2026-12-15, R054): `rekha identities` records the project's repository
+
+`rekha identities --profile .rekha/profile.json` writes the GitHub identities into the profile's `identities`, keeping what is already there:
+- `--repository <host>/<owner>/<name>`, or `--from-origin` to take it from the folder's `origin` remote. Any URL form (`https://`, `ssh://`, `git@host:`, with or without `.git`) is reduced to `<host>/<owner>/<name>`; a user or token in the URL is never written or shown.
+- `--owner`, `--owner-id` (the owner's numeric GitHub id) and `--agent` set the owner's and the agent's accounts.
+
+A value in any other shape is refused with the fix "give it as <host>/<owner>/<name>", and the profile is written only if it is still valid. The next `rekha render` copies the repository into `tools/guard/config.toml`, where `push.py` reads it (section 05, R054). With no options it is a usage error.

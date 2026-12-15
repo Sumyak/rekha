@@ -36,7 +36,7 @@ def _shared(p: argparse.ArgumentParser, *, suppress: bool) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rekha", description="Rekha: set up an agent-native repo.")
     parser.add_argument("--version", action="version", version=f"rekha {__version__}")
-    sub = parser.add_subparsers(dest="command", metavar="{interview,render,check}")
+    sub = parser.add_subparsers(dest="command", metavar="{interview,render,check,identities}")
 
     iv = sub.add_parser("interview", help="the interview, as data (reads and writes .rekha/profile.draft.json)")
     iv.add_argument("--answers", type=Path, help="replay an answers file without the question tool")
@@ -59,6 +59,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--overwrite-owned", action="store_true", help="replace owned files that were edited, decided edits included"
     )
 
+    ids = sub.add_parser("identities", help="write the project's repository and GitHub identities into the profile")
+    ids.add_argument("--profile", type=Path, default=Path(".rekha/profile.json"), help="the profile to change")
+    where = ids.add_mutually_exclusive_group()
+    where.add_argument("--repository", help="the project's repository, as <host>/<owner>/<name>")
+    where.add_argument("--from-origin", action="store_true", help="take the repository from the origin remote")
+    ids.add_argument("--owner", help="the owner's GitHub login")
+    ids.add_argument("--owner-id", type=int, help="the owner's numeric GitHub id")
+    ids.add_argument("--agent", help="the agent account's GitHub login")
+
     ck = sub.add_parser("check", help="preflight and profile checks")
     checks = ck.add_subparsers(dest="check", metavar="{preflight,profile}", required=True)
     pf = checks.add_parser("preflight", help="init step 1: the folder's state and the tools")
@@ -80,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_usage(sys.stderr)
         return USAGE
+    from rekha.identities import IdentitiesError
     from rekha.interview import InterviewError
     from rekha.manifest import ManifestError
     from rekha.pack import PackError
@@ -92,6 +102,8 @@ def main(argv: list[str] | None = None) -> int:
             return _interview(args)
         if args.command == "render":
             return _render(args)
+        if args.command == "identities":
+            return _identities(args)
         return _check(args)
     except UsageError as e:
         print(f"rekha: {e}", file=sys.stderr)
@@ -103,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     except OwnedDrift as e:
         print(f"rekha: {e}", file=sys.stderr)
         return DRIFT
-    except (InterviewError, PackError, RenderError, ManifestError, RulesDataError, OSError) as e:
+    except (InterviewError, PackError, RenderError, ManifestError, RulesDataError, IdentitiesError, OSError) as e:
         print(f"rekha: {e}", file=sys.stderr)  # each says what to do; never a traceback
         return PROBLEMS
 
@@ -176,6 +188,31 @@ def _render(args: argparse.Namespace) -> int:
         print("docs/rules.md is the team's file, so it was kept as it is. Add these entries to it:")
         for note in result.notes:
             print(f"\n{note.entry}")
+    return OK
+
+
+def _identities(args: argparse.Namespace) -> int:
+    from rekha import identities
+
+    profile: Path = args.profile
+    changes: dict[str, Any] = {}
+    if args.from_origin:
+        folder = profile.parent.parent if profile.parent.name == ".rekha" else Path(".")
+        changes["repository"] = identities.from_origin(folder)
+    elif args.repository is not None:
+        changes["repository"] = args.repository
+    for key, value in (
+        ("owner_github_login", args.owner),
+        ("owner_github_id", args.owner_id),
+        ("agent_github_login", args.agent),
+    ):
+        if value is not None:
+            changes[key] = value
+    if not changes:
+        raise UsageError("say what to set: --repository or --from-origin, --owner, --owner-id, --agent")
+    found = identities.write(profile, changes)
+    print(f"Wrote the identities in {profile}: {', '.join(f'{k} {found[k]}' for k in sorted(changes))}.")
+    print(f"Run rekha render --profile {profile} so the guard's settings take them (tools/guard/config.toml).")
     return OK
 
 
