@@ -274,3 +274,11 @@ The outside reviewer's answer to our response agreed with every F-finding and se
 - Any wrapper accepted the standing decision 0002. Fixed before merge: a decision that names the pins grant is refused everywhere else.
 - Open: a push by someone else onto Renovate's branch is not caught, because CI checks who opened the PR, not who pushed each commit. This goes with the owner question on unattended Renovate PRs.
 - A re-render onto a repo that already has its own 0002: the render refuses, with a fix line, rather than seeding a second 0002.
+
+## Owner yes on the open picks (15 Dec: "yes to all your picks, merge PR 7")
+
+- PR #7 (plan 05 T1–T6 skills) merged.
+- R059 a go-ahead also counts when the owner writes it as a comment on the pull request from their own GitHub account. CI reads the comment through the API and checks that its author is the profile's owner account. An agent's own account never counts. This works from the phone. Tracker comments (ClickUp and the like) come in v0.1, with the same author check. Built in the guard-tighten lane (G3) beside the transcript check, behind the same "approval source" function.
+- R060 Renovate's pins-only and version-only PRs merge unattended. CI checks the diff is pins-only or version-only, under the standing grant, opened by Renovate from a `renovate/` branch with no commit by anyone else (every commit's author and committer is Renovate; otherwise the owner's decision is needed). The manifest's hash catches up after merge: the next guard or verify run records it under the grant, with a log line. Built in G4.
+- Plan 09 at about 72.5 h is accepted (OQ10).
+- Plan 08's owner questions OQ5–OQ14 go as their picks: activation is a recorded decision; a "never" over 300 characters shows as its id plus a link; the proof's cap is 42 runs; the order of precedence (rules and facts, then a current decision, then an older spec line, otherwise ask); the production choice is E9 (auto from the pilot stage, none for a prototype); password, token and session columns are never listable; `make health SEEN=1`; the transcript sits behind one function and fails closed. OQ14 is superseded by R060.
