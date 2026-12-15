@@ -39,11 +39,14 @@ PLANTED = {
     "R-SAST": ("sast", "r_sast.py"),
     "R-SECRETS": ("secret-scan", "r_secrets_scan.py"),
 }
-DECISION = "0001"  # docs/decisions/0001-initial-setup.md, which every render has
 TODAY = datetime.date.today()
 LATER = TODAY + datetime.timedelta(days=30)  # still unexpired if a run crosses midnight
 WRITTEN = TODAY - datetime.timedelta(days=10)  # an exception is written on a day that has come (R037)
-CAP = 90  # R037: an exception expires at most 90 days after it is written
+CAP = 90  # R037: an exception expires at most 90 days after it is written, and after its decision
+# The decision the tests' exceptions cite: write_exceptions adds it, made the day they are written. (0001, the
+# initial setup, is dated when the fixture profile was made, which the 90 days would soon leave behind.)
+DECISION = "0002"
+DECISION_FILE = f"docs/decisions/{DECISION}-exceptions-in-tests.md"
 
 
 def instances(repo: Path, capability: str) -> list[dict]:
@@ -83,7 +86,20 @@ def exception(rule: str, target: str, expires: datetime.date | None, override: d
     return "[[exception]]\n" + "".join(f"{k} = {v}\n" for k, v in fields.items() if v is not None) + "\n"
 
 
+def decided(repo: Path, number: str, day: datetime.date | None, name: str = "exceptions-in-tests") -> Path:
+    """A decision file as `make decision` writes it, made on `day` (None: one with no date line)."""
+    path = repo / "docs/decisions" / f"{number}-{name}.md"
+    when = f"- Date: {day.isoformat()}\n" if day else ""
+    path.write_text(
+        f'# {number} · Exceptions\n{when}- The owner\'s words: "yes, for now"\n- What changed: an exception\n'
+    )
+    return path
+
+
 def write_exceptions(repo: Path, *entries: str) -> None:
+    """Add the entries to .rekha/exceptions.toml, and the decision they cite (DECISION) if it isn't there."""
+    if not (repo / DECISION_FILE).exists():
+        decided(repo, DECISION, WRITTEN)
     path = repo / ".rekha/exceptions.toml"
     path.write_text(path.read_text() + "\n" + "".join(entries))
 
@@ -329,6 +345,46 @@ def test_the_90_day_cap_holds_for_every_rule_that_takes_exceptions(tmp_path, ren
         assert "set expires to" in problem.fix
         assert lib.excused(rule, repo) == set() and not lib.active(rule, f"target-of-{rule}", TODAY, repo)
     assert lib.load(repo) == []  # nothing past the cap is a usable exception
+
+
+def test_renewing_an_exception_needs_a_fresh_decision(tmp_path, rendered):
+    """R037: an exception that runs out is renewed on purpose, with a fresh reason and decision. Moving its
+    dates on under the decision that first allowed it isn't that: the 90 days count from the decision too."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "audit").mkdir()
+    (repo / "audit/osv-scanner.json").write_text(osv_report())
+    first = TODAY - datetime.timedelta(days=100)
+    decided(repo, "0003", first, "accept-advisory")
+    renewed = {"written": TODAY.isoformat(), "decision": '"0003"'}  # only the dates moved on
+    done = triaged(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", LATER, renewed))
+    assert done.returncode == 1, done.stdout + done.stderr
+    line = exception_line(repo)
+    assert (
+        f"R-CVE broken in .rekha/exceptions.toml:{line}: an exception expires on {LATER.isoformat()}, "
+        f"{(LATER - first).days} days after decision 0003 was made on {first.isoformat()}; an exception lasts at "
+        f"most {CAP} days, so it excuses nothing."
+    ) in done.stdout, done.stdout
+    assert "Fix: renew it on purpose: a fresh decision (`make decision`" in done.stdout, done.stdout
+    assert "audit/osv-scanner.json" in broken(done, "R-CVE")  # the advisory is reported again
+    decided(repo, "0004", TODAY, "renew-advisory")  # the owner decides again
+    done = triaged(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", LATER, {**renewed, "decision": '"0004"'}))
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_an_exception_whose_decision_has_no_date_excuses_nothing(tmp_path, rendered):
+    """The 90 days count from the decision too, so a decision without its date line can't allow one."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "audit").mkdir()
+    (repo / "audit/osv-scanner.json").write_text(osv_report())
+    decided(repo, "0003", None, "accept-advisory")
+    done = triaged(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", LATER, {"decision": "3"}))
+    assert done.returncode == 1, done.stdout + done.stderr
+    line = exception_line(repo)
+    assert (
+        f"R-CVE broken in .rekha/exceptions.toml:{line}: an exception names decision 0003, whose file has no date"
+    ) in done.stdout, done.stdout
+    assert "Fix: name a decision made with `make decision`" in done.stdout, done.stdout
+    assert "audit/osv-scanner.json" in broken(done, "R-CVE")
 
 
 def test_the_exceptions_file_says_how_an_exception_is_written(rendered):
@@ -1030,6 +1086,7 @@ def test_sast_ignores_noqa_and_nosemgrep_but_honours_an_exception(installed):
             assert done.returncode == 0, done.stdout + done.stderr
     finally:
         exceptions.write_text(original)
+        (repo / DECISION_FILE).unlink(missing_ok=True)  # the installed repo is shared with other tests
 
 
 @pytest.mark.sample

@@ -11,11 +11,14 @@
 Each entry excuses one finding of one rule until it expires. `target` names the finding, as each
 rule's message says: a package name (R-COOLDOWN), an advisory id or any of its aliases (R-CVE),
 `<path>:<code>` (R-SAST) or `<path>:<scanner rule>` (R-SECRETS). An entry expires at most 90 days
-after the day it was `written` (the owner's decision): then the check is red again until the finding
-is fixed or the exception is renewed on purpose, with a fresh reason, written date and decision.
-An entry without a reason, a written date, an expiry or a decision that exists in docs/decisions/,
-one written on a day still to come, or one that reaches past the 90 days excuses nothing and is
-itself a violation of its rule; an expired one stops excusing on the day after `expires`.
+after the day it was `written`, and after the day its decision was made (the decision file's
+`- Date:` line, which `make decision` writes): the owner's decision, R037. Then the check is red
+again until the finding is fixed or the exception is renewed on purpose, with a fresh decision,
+reason and written date; moving the dates on under the old decision renews nothing.
+An entry without a reason, a written date, an expiry or a decision that exists in docs/decisions/
+with its date, one written on a day still to come, or one that reaches past the 90 days excuses
+nothing and is itself a violation of its rule; an expired one stops excusing on the day after
+`expires`.
 
     load(root, day) -> list[Exception_]                  every well-formed entry
     active(rule, target, today, root) -> bool            an unexpired entry excuses this finding
@@ -39,7 +42,9 @@ from report import Violation
 PATH = ".rekha/exceptions.toml"
 DECISIONS = "docs/decisions"
 RULE_ID = re.compile(r"R-[A-Z0-9]+(?:-[A-Z0-9]+)*")
-MAX_DAYS = 90  # an exception expires at most this many days after it is written
+DECISION_FILE = re.compile(r"(\d{4,})-[a-z0-9][a-z0-9-]*\.md$")
+DECIDED = re.compile(r"^[ \t]*[-*][ \t]+Date:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]*$", re.M)  # as `make decision` writes it
+MAX_DAYS = 90  # an exception expires at most this many days after it is written, and after its decision
 FIX = (
     "give it rule, target, reason, expires (a date such as 2027-03-01), written (the day it is written; "
     f"expires is at most {MAX_DAYS} days later) and decision (the id of its file in docs/decisions/, made "
@@ -47,6 +52,13 @@ FIX = (
 )
 RENEW = (
     "when it runs out, fix the finding, or renew the exception on purpose: a fresh reason, written date and decision"
+)
+RENEW_DECIDED = (
+    "renew it on purpose: a fresh decision (`make decision`, the owner's words quoted), reason and written date"
+)
+DATED = (
+    "name a decision made with `make decision` (it writes the day it was made); a merged decision is never edited, "
+    "so record a fresh one"
 )
 
 
@@ -81,18 +93,33 @@ def _entries(root: Path) -> list[tuple[int, Any]]:
     return [(lines[i] if i < len(lines) else 1, entry) for i, entry in enumerate(entries)]
 
 
-def _decision_exists(decision: str, root: Path) -> bool:
+def _decision_files(decision: str, root: Path) -> list[Path]:
+    """The files in docs/decisions/ with this decision's id (one, unless two branches took the same id)."""
     m = re.fullmatch(r"0*(\d+)(?:-[a-z0-9-]+)?", decision.strip())
-    if m is None:
-        return False
     folder = root / DECISIONS
-    if not folder.is_dir():
-        return False
-    for path in folder.iterdir():
-        found = re.match(r"(\d{4,})-[a-z0-9][a-z0-9-]*\.md$", path.name)
-        if found and int(found.group(1)) == int(m.group(1)):
-            return True
-    return False
+    if m is None or not folder.is_dir():
+        return []
+    return [
+        path
+        for path in sorted(folder.iterdir())
+        if (found := DECISION_FILE.match(path.name)) and int(found.group(1)) == int(m.group(1)) and path.is_file()
+    ]
+
+
+def _decided(files: list[Path]) -> datetime.date | None:
+    """The day the decision was made: the earliest `- Date:` line of its files; None when none has one."""
+    days = []
+    for path in files:
+        try:
+            text = path.read_bytes()[:8192].decode("utf-8", "replace")
+        except OSError:
+            continue
+        found = DECIDED.search(text)
+        try:
+            days += [datetime.date.fromisoformat(found.group(1))] if found else []
+        except ValueError:
+            continue
+    return min(days, default=None)
 
 
 def _date(value: Any) -> datetime.date | None:
@@ -144,18 +171,29 @@ def _parse(line: int, entry: Any, root: Path, day: datetime.date) -> _Parsed:
             rule,
             f"write the day the exception was written, {day.isoformat()} or earlier",
         )
-    latest = written + datetime.timedelta(days=MAX_DAYS)
-    if expires > latest:
-        return _Parsed(
-            None,
-            f"expires on {expires.isoformat()}, {(expires - written).days} days after it was written on "
-            f"{written.isoformat()}; an exception lasts at most {MAX_DAYS} days",
-            rule,
-            f"set expires to {latest.isoformat()} or earlier; {RENEW}",
-        )
     decision = entry["decision"] if isinstance(entry["decision"], str) else f"{entry['decision']:04d}"
-    if not _decision_exists(decision, root):
+    files = _decision_files(decision, root)
+    if not files:
         return _Parsed(None, f"names decision {decision}, which isn't in {DECISIONS}/", rule)
+    decided = _decided(files)
+    if decided is None:
+        what = f"names decision {decision}, whose file has no date (a line `- Date: {day.isoformat()}`)"
+        return _Parsed(None, what, rule, DATED)
+    # The 90 days run from whichever came first, the day it was written or the day its decision was made,
+    # so moving the dates on under the old decision (a renewal no one decided) gains nothing.
+    if written <= decided:
+        start, since = written, f"it was written on {written.isoformat()}"
+    else:
+        start, since = decided, f"decision {decision} was made on {decided.isoformat()}"
+    latest = start + datetime.timedelta(days=MAX_DAYS)
+    if expires > latest:
+        what = (
+            f"expires on {expires.isoformat()}, {(expires - start).days} days after {since}; an exception lasts at "
+            f"most {MAX_DAYS} days"
+        )
+        if start == written:
+            return _Parsed(None, what, rule, f"set expires to {latest.isoformat()} or earlier; {RENEW}")
+        return _Parsed(None, what, rule, f"{RENEW_DECIDED}; or set expires to {latest.isoformat()} or earlier")
     made = Exception_(rule, entry["target"].strip(), entry["reason"].strip(), written, expires, decision, line)
     return _Parsed(made, None, rule)
 
