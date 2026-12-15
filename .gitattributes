@@ -1,0 +1,2 @@
+# The golden trees are compared byte for byte: git must never change their line endings.
+evals/profiles/*/expected/** -text
