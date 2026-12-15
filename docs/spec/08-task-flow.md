@@ -15,7 +15,7 @@ How one task goes from "picked up" to "done". It is written into the repo as its
 | **Bug** | Step 2 starts by **reproducing**: a failing test that shows the bug, before any fix |
 | **Urgent fix** | `make verify-fast` only (section 05's ladder); the PR and the report say so |
 | **Question** | No code: answer from facts (section 07): check the code path, the data and the screen, and say what was checked |
-| **Dependency alert** | Triage per R-CVE: is the vulnerable code used? Fix, or record an exception with an expiry |
+| **Dependency alert** | Triage per R-CVE: is the vulnerable code used? Fix, or record an exception with an expiry (at most 90 days, section 05) |
 
 ## A task is ready when it has
 
@@ -84,7 +84,7 @@ Which reviewers run depends on what changed and the strictness level: the one ta
 
 **9. Open the PR**
 
-The PR template's sections are required: a check fails the PR if one is empty (`pr-shape` capability).
+The PR template's sections are required: a check fails the PR if one is empty (`pr-shape` capability). Bots get no exemption: Renovate's pull requests fill them too (see the addition below).
 
 - **Decision:** the id and the owner's words.
 - **What changed,** in plain words, and the impact list.
@@ -137,3 +137,17 @@ It hands back with what it tried, the last error, and its pick for what to do ne
 | `.github/pull_request_template.md` | The required sections |
 | `make decision` | The next decision id and a file from the template |
 | A `pr-shape` check | Fails a PR with an empty required section |
+
+## Addition (2026-12-15, R038): Renovate's pull requests fill the six sections
+
+`renovate.json` sets `prBodyTemplate`, so every pull request Renovate opens (security fixes too) has the six sections, and R-PR checks it like any other: no bot is exempt.
+
+- **Decision:** dependency updates under the cooldown (R-COOLDOWN), as decision 0001 set up.
+- **What changed:** the cooldown (the level's days; a security fix can come sooner, and a release still inside the cooldown passes only with a per-package exception), then Renovate's header, updates table, warnings and notes.
+- **Tests:** the verify workflow runs on the pull request (`make verify` and `make e2e`); merge only once both pass.
+- **Checked as a user:** not by hand; the browser tests walk the screens, and whoever merges tries the app when the release notes change what people see.
+- **Reviews:** no agent reviewed it; whoever merges reads the release notes first.
+- **Defaulted:** None.
+- **From Renovate**, after the six: the release notes, the configuration note, the rebase box and the footer. The release notes come last because a body over GitHub's limit is cut there, so the six sections are never what goes.
+
+A security fix skips Renovate's own wait (`vulnerabilityAlerts` waits for nothing by default), but uv and pnpm still refuse a release inside the cooldown, and so do the locked installs and `dep-cooldown`, until it has a per-package exception.

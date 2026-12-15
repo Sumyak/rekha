@@ -16,7 +16,7 @@ Prose advises; checks decide. But even checks differ in strength:
 | 3. Before the agent says "done" | `Stop` hook | ~10 s target, 60 s cap | Format, lint, types and boundaries on changed files, plus tests of changed modules if they fit. On timeout it tells the agent to run `make verify-fast`, instead of blocking forever. `onFailure: "block"` has no effect on Stop hooks, so a crashing Stop hook doesn't block: pre-push and CI are the backstop. |
 | 4. Commit | pre-commit | seconds | Format, lint, boundaries, secret scan, generated client fresh |
 | 5. Push | pre-push running `make verify-fast` | < 1 min | Changed areas only; people won't wait 5 minutes (Stripe keeps pre-push under a second) |
-| 6. PR | CI running `make verify` and `make e2e` (browser tests); required by branch protection | < 10 min | The same commands as everywhere else |
+| 6. PR | CI running `make verify` and `make e2e` (browser tests) on pull requests into main; required by branch protection | < 10 min | The same commands as everywhere else |
 | 7. Nightly | Scheduled full run (`make verify-full`) | — | The fallback when CI can't run (e.g. CI minutes run out); files an issue on failure |
 | 8. Always | Database triggers, the scoped query manager | — | Rules the database itself refuses to break |
 | 9. Review | Review agents, the QA agent, a person | — | Judgment: what checks can't see |
@@ -68,9 +68,9 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 | R-PURE (L, critical modules) | Critical rules live only in `logic.py`, which is pure | `banned-api` | Import bans in `logic.py` (ORM, network, clock, env) in the modules H1 named | 4, 6 |
 | R-RULES (L) | Every behaviour rule in `docs/rules.md` has its table test | `rule-test` | A test reads `docs/rules.md` and fails for any behaviour rule without a table test in its module, in any module | 6 |
 | R-DEPS (L) | Agents add only real, established packages | `dep-gate` | A `PreToolUse` hook blocks raw `uv add`, `pip install`, `pnpm add`, `npm install` and hand edits to dependency files, and points to `make add-dep`. That wrapper (with network, its own time budget and allowlist) checks the name exists on the registry, has some age and downloads, and has no OSV advisory. Low warns; Medium blocks; High also asks the owner | 1, 6 |
-| R-COOLDOWN (L) | New releases wait before install | `dep-cooldown` | uv `exclude-newer` (relative), pnpm `minimumReleaseAge`, Renovate/Dependabot cooldown; 1 / 3 / 7 days by level. An urgent fix gets a per-package exception, recorded as a decision with an expiry | 4, 6 |
+| R-COOLDOWN (L) | New releases wait before install | `dep-cooldown` | uv `exclude-newer` (relative), pnpm `minimumReleaseAge`, Renovate/Dependabot cooldown; 1 / 3 / 7 days by level. An urgent fix gets a per-package exception, recorded as a decision with an expiry at most 90 days away | 4, 6 |
 | R-LOCK (L) | Installs are locked; package build code runs only when allowed | `dep-lock` | `uv sync --locked`, `pnpm install --frozen-lockfile` (both lockfiles carry hashes at every level); pnpm runs dependency install scripts only for packages named in its allow list; High also refuses Python source builds (uv `no-build`), so a package that needs one is an ask-first item | 4, 6 |
-| R-CVE (L) | Known vulnerabilities are triaged, not ignored and not blindly bumped | `dep-audit` | pip-audit and OSV-Scanner (weekly at Low, every PR at Medium, PR + nightly at High). Each finding is fixed, or gets a recorded exception with a reason (e.g. "the vulnerable function is never called") and an expiry. Agents never bump a major version to silence an alert | 6, 7 |
+| R-CVE (L) | Known vulnerabilities are triaged, not ignored and not blindly bumped | `dep-audit` | OSV-Scanner over both lockfiles (weekly at Low, every PR at Medium, PR + nightly at High). Each finding is fixed, or gets a recorded exception with a reason (e.g. "the vulnerable function is never called") and an expiry at most 90 days after it's written. Agents never bump a major version to silence an alert | 6, 7 |
 | R-SAST (L) | Common AI-written flaws are caught | `sast` | ruff's security rules (L), Semgrep with the pack's rule set (M); at High a security review on every change to a critical module (Claude Security or a review agent) | 4, 6, 9 |
 | R-ROLESPLIT (L) | No role holds untrusted text, production data or keys, and a way to act, all at once | `role-split` | A test reads `.rekha/roles.toml` (section 07) | 6 |
 | R-PR (L) | PRs have every required section filled | `pr-shape` | A CI check on the PR body (section 08) | 6 |
@@ -155,3 +155,19 @@ A new repo has nothing to pin. When `adopt` is built, it follows Notion's later 
 - **Is the behaviour right for the product?** The spec reviewer checks it against `docs/spec`, and the owner.
 - **Does it actually work for a user?** The QA agent drives the app from the acceptance criteria alone. It's on by default at High and opt-in at Medium, with a usage cap (R016).
 - **Is a test change honest?** The reviewer reads the PR's Tests section.
+
+## Addition (2026-12-15, R037): exceptions last at most 90 days
+
+An exception to a rule (`.rekha/exceptions.toml`: R-COOLDOWN, R-CVE, R-SAST and the secret scan) carries `written`, the day it is written, next to its reason, `expires` and decision. `expires` is at most 90 days after `written`, and at most 90 days after the day its decision was made (the decision file's `- Date:` line, which `make decision` writes). After that the check is red again until the finding is fixed or the exception is renewed on purpose: a fresh decision, reason and written date. Moving the dates on under the old decision renews nothing. Each of these excuses nothing and is reported as a violation of its rule at the entry's line, with a Fix line that says what to write (for one past the 90 days, the latest expiry it may have):
+
+- an entry with no `written` date, or one on a day still to come (it would stretch the 90 days);
+- an entry whose decision file has no date line;
+- an entry that reaches past the 90 days, from whichever came first: the day it was written or its decision.
+
+## Addition (2026-12-15, R039): the pull request workflow runs only for pull requests into main
+
+`verify.yml` runs on pull requests into main (and on pushes to main), never for pull requests into other branches. A check's result belongs to the commit, and the newest one counts, so a second pull request from the same branch into an unguarded branch could otherwise put a passing check on the commit that branch protection reads. The guard check and R-PR read the pull request's own base and body.
+
+## Addition (2026-12-15, R040): OSV-Scanner alone for R-CVE
+
+R-CVE uses OSV-Scanner alone, over both lockfiles (`uv.lock` and `pnpm-lock.yaml`), pinned and checked against its sha256. pip-audit, which this section named too, is dropped.
