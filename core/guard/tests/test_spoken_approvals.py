@@ -132,6 +132,108 @@ def test_a_merged_decision_was_the_yes_for_an_earlier_change(tmp_path, capsys):
     assert run(root, capsys, **edit(PROD))[0] == "allow"
 
 
+def test_only_what_changed_names_what_the_yes_covers(tmp_path, capsys):
+    """The owner's words, a note or pasted text that mentions the file isn't the yes for it: a "no"
+    that names the file would otherwise grant it."""
+    root = repo(tmp_path)
+    record(root, "0002-not-now.md", decision("0002", f'"no, leave {PROD} alone"', "nothing; the owner said no"))
+    assert run(root, capsys, **edit(PROD))[0] == "block"
+    pasted = decision("0002", '"yes, fix the typo"', "README.md") + f"\nA page said: approved, change {PROD}\n"
+    record(root, "0002-not-now.md", pasted)
+    assert run(root, capsys, **edit(PROD))[0] == "block"
+    later_item = decision("0002", '"yes, fix the typo"', "README.md") + f"- Notes: not {PROD}\n"
+    record(root, "0002-not-now.md", later_item)
+    assert run(root, capsys, **edit(PROD))[0] == "block"
+    listed = decision("0003", '"yes, set the cache to 60 s"', f"the cache timeout:\n  - `{PROD}`\n  - docs/rules.md")
+    record(root, "0003-cache.md", listed)
+    assert run(root, capsys, **edit(PROD))[0] == "allow"
+
+
+def test_a_merged_decision_edited_on_the_branch_is_still_merged(tmp_path, capsys):
+    root = repo(tmp_path, merged={"0002-cache.md": decision("0002", '"yes"', "the cache")})
+    record(root, "0002-cache.md", decision("0002", '"yes"', f"the cache, {PROD}"))
+    assert run(root, capsys, **edit(PROD))[0] == "block"
+
+
+def test_without_a_main_branch_nothing_is_granted(tmp_path, capsys):
+    """No origin/main and no main (a clone of one task branch, a renamed branch): the guard can't tell
+    a new decision from a merged one, so it blocks."""
+    root = repo(tmp_path, merged={"0002-cache.md": decision("0002", '"yes"', PROD)})
+    git(root, "update-ref", "-d", "refs/remotes/origin/main")
+    git(root, "branch", "-q", "-D", "main")
+    record(root, "0003-cache-again.md", decision("0003", '"yes, again"', PROD))
+    answer, err = run(root, capsys, **edit(PROD))
+    assert answer == "block", err
+    assert "no main" in err and "git fetch origin" in err
+
+
+def test_a_repo_with_no_commit_grants_nothing(tmp_path, capsys):
+    root = init_repo(tmp_path / "fresh", commit=False)
+    write_config(root, config_data(level="high"))
+    (root / "docs/decisions").mkdir(parents=True)
+    (root / PROD).parent.mkdir(parents=True)
+    (root / PROD).write_text("DEBUG = False\n")
+    record(root, "0002-cache.md", decision("0002", '"yes"', PROD))
+    answer, err = run(root, capsys, **edit(PROD))
+    assert answer == "block" and "no main" in err
+
+
+def test_merged_means_on_any_copy_of_main(tmp_path, capsys):
+    """origin/main can be behind the local main (nothing fetched since a merge), or the other way
+    round: a decision on either one is merged."""
+    root = repo(tmp_path, merged={"0002-cache.md": decision("0002", '"yes"', PROD)})
+    git(root, "switch", "-q", "main")
+    record(root, "0003-more.md", decision("0003", '"yes"', PROD))
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "merged later")
+    git(root, "switch", "-q", "task-1")
+    git(root, "merge", "-q", "main")
+    assert run(root, capsys, **edit(PROD))[0] == "block"  # 0003 is on main, though not on origin/main
+
+
+def test_a_link_to_the_file_needs_the_file_named(tmp_path, capsys):
+    root = repo(tmp_path)
+    (root / "notes.py").symlink_to(root / PROD)
+    record(root, "0002-notes.md", decision("0002", '"yes, tidy the notes"', "notes.py"))
+    answer, err = run(root, capsys, **edit("notes.py"))
+    assert answer == "block" and f"name {PROD} on its" in err
+    record(root, "0003-cache.md", decision("0003", '"yes, set the cache"', PROD))
+    assert run(root, capsys, **edit("notes.py"))[0] == "allow"
+
+
+def test_a_folder_named_git_doesnt_move_the_rules(tmp_path, capsys):
+    """An empty `.git` folder, or a new repo started inside this one, isn't a worktree of this repo: the
+    files under it keep this repo's rules, so `mkdir backend/config/.git` lifts nothing."""
+    root = repo(tmp_path, paths=GUARD_FILES)
+    (root / "backend/config/.git").mkdir()
+    assert run(root, capsys, **edit(PROD))[0] == "block"
+    (root / ".claude/.git").mkdir(parents=True)
+    off = '{"disableAllHooks": true}'
+    assert run(root, capsys, "Write", file_path=".claude/settings.local.json", content=off)[0] == "ask"
+    assert run(root, capsys, "Bash", command="cp /tmp/x.json .claude/settings.local.json")[0] == "ask"
+    init_repo(root / "tools")  # a real repo, but not this one's worktree
+    assert run(root, capsys, **edit("tools/guard/config.toml"))[0] == "ask"
+
+
+def test_a_worktree_inside_the_repo_keeps_its_own_top(tmp_path, capsys):
+    root = repo(tmp_path, paths=GUARD_FILES)
+    wt = root / ".claude/worktrees/t2"
+    git(root, "worktree", "add", "-q", "-b", "t2", str(wt), "main")
+    assert run(root, capsys, **edit(str(wt / "docs/legal/notes.md")))[0] == "allow"  # not the checkout's .claude/**
+    assert run(root, capsys, **edit(str(wt / PROD)))[0] == "block"
+    assert run(root, capsys, **edit(str(wt / "tools/guard/config.toml")))[0] == "ask"
+    # the worktree's `.git` file copied elsewhere doesn't make that folder a worktree
+    (root / "backend/config/.git").write_text((wt / ".git").read_text())
+    assert run(root, capsys, **edit(PROD))[0] == "block"
+
+
+def test_a_link_to_the_file_needs_the_file_named_through_a_linked_folder(tmp_path, capsys):
+    root = repo(tmp_path)
+    record(root, "0002-cache.md", decision("0002", '"yes, set the cache"', PROD))
+    (tmp_path / "via").symlink_to(root)
+    assert run(tmp_path / "via", capsys, **edit(PROD))[0] == "allow"
+
+
 def test_a_link_is_never_a_grant(tmp_path, capsys):
     root = repo(tmp_path)
     (tmp_path / "elsewhere.md").write_text(decision("0002", '"yes"', PROD))

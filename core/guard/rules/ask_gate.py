@@ -13,8 +13,10 @@ settings ([ask] paths, the R-GUARDS item), which is also the only way to switch 
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
+from pathlib import Path
 
 from guard import paths
 from guard.config import AskItem, Config
@@ -50,7 +52,13 @@ def _spoken(item: AskItem, where: str, what: str, named: str) -> Decision:
 
 def _git_down(item: AskItem, where: str, e: paths.GitUnavailable) -> Decision:
     what = f"{e}, so the guard can't tell whether a decision for it is new on this branch"
-    return Decision("block", item.rule, broken(item.rule, where, None, what, FIX_GIT))
+    return Decision("block", item.rule, broken(item.rule, where, None, what, getattr(e, "fix", FIX_GIT)))
+
+
+def _real(file: paths.Touched) -> str:
+    """The file as a decision must name it: where it really is, so a decision that names a link
+    isn't the yes for the file the link points to."""
+    return paths.shown(Path(os.path.realpath(file.path)), file.top)
 
 
 def _runs(cmd: Command, words: list[str]) -> bool:
@@ -80,12 +88,15 @@ def _path_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> Dec
                 continue
             if item.click:
                 return _click(item, cfg, what)
+            named = _real(file)
+            if named != file.rel:
+                what += f" (a link to {named})"
             try:
-                granted = grants.find(file.top, file.rel)
+                granted = grants.find(file.top, named)
             except paths.GitUnavailable as e:
                 return _git_down(item, file.rel, e)
             if granted is None:
-                return _spoken(item, file.rel, what, file.rel)
+                return _spoken(item, file.rel, what, named)
     return None
 
 
@@ -106,7 +117,7 @@ def _command_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> 
     for command in dict.fromkeys(hits):
         if item.click:
             return _click(item, cfg, f"`{command}`")
-        top = paths.repo_top(call.cwd) or cfg.root
+        top = paths.top_of(call.cwd, cfg.root) or cfg.root
         try:
             granted = grants.find(top, command)
         except paths.GitUnavailable as e:

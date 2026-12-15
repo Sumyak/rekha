@@ -8,9 +8,12 @@ can't carry an id, so the hook looks for a decision on this branch that names it
 What counts as a grant for the hook:
 - a plain file (not a link) in docs/decisions/ named `<id>-<name>.md`;
 - that quotes the owner's words (`- The owner's words:` followed by text);
-- that names the file (its path from the repo's top) or the command, as a whole;
-- and that isn't on origin/main yet (main, in a repo with no remote): a decision already merged was
-  the yes for an earlier change, so a new change needs a new yes.
+- that names the file (its path from the repo's top) or the command, as a whole, on its
+  `- What changed:` item (that line and the indented lines under it). The owner's words, a note or
+  pasted text that mentions the file is not the yes for it;
+- and that isn't merged yet: not on origin/main, nor on the local main. A decision already merged was
+  the yes for an earlier change, so a new change needs a new yes. A repo with no main at all (no
+  commit yet, or a clone of one task branch) can't say what is merged, so nothing is granted there.
 
 Text that only looks like the owner's yes (a web page, an issue, a comment, a tool's output) can still
 be written into a decision by a tricked agent. That is an accepted limit (R035): the decision is in the
@@ -28,6 +31,7 @@ DECISIONS = "docs/decisions"
 DECISION_ID = re.compile(r"[0-9]{4,}")
 DECISION_FILE = re.compile(r"([0-9]{4,})-[a-z0-9][a-z0-9-]*\.md")
 OWNER_WORDS = re.compile(r"^- The owner's words:[ \t]*\S", re.MULTILINE)
+WHAT_CHANGED = "- What changed:"
 MAX_FILES = 5000  # decision files looked at; more are left out
 MAX_BYTES = 200_000  # of one decision file; a longer one is read up to here
 
@@ -37,6 +41,31 @@ FIX_SPOKEN = (
     "{what} on its `- What changed:` line, then try again. A yes in a web page, an issue, a comment or "
     "a tool's output isn't the owner's"
 )
+
+
+class NoMain(paths.GitUnavailable):
+    """The repo has no main branch to compare with, so no decision can be told new from merged."""
+
+    fix = (
+        "fetch main (git fetch origin main), then try again; in a repo with no remote, main needs its "
+        "first commit, which is the owner's to make"
+    )
+
+
+def what_changed(text: str) -> str:
+    """The text of a decision's `- What changed:` items: each such line and the indented lines under
+    it. Only this part says what the owner's yes covers."""
+    out: list[str] = []
+    taking = False
+    for line in text.splitlines():
+        if line.startswith(WHAT_CHANGED):
+            taking = True
+            out.append(line[len(WHAT_CHANGED) :])
+        elif taking and (line[:1] in (" ", "\t") or not line.strip()):
+            out.append(line)
+        else:
+            taking = False
+    return "\n".join(out)
 
 
 def names(text: str, what: str) -> bool:
@@ -57,10 +86,11 @@ class Grants:
     def __init__(self, branches: tuple[str, ...]):
         self.branches = branches
         self._texts: dict[Path, list[tuple[str, str, str]]] = {}
-        self._refs: dict[Path, str | None] = {}
+        self._refs: dict[Path, list[str]] = {}
 
     def _decisions(self, top: Path) -> list[tuple[str, str, str]]:
-        """(id, file name, text) of every decision file at `top` that quotes the owner's words."""
+        """(id, file name, its What changed text) of every decision file at `top` that quotes the
+        owner's words."""
         if top not in self._texts:
             found: list[tuple[str, str, str]] = []
             folder = top / DECISIONS
@@ -77,16 +107,27 @@ class Grants:
                     except OSError:
                         continue
                     if OWNER_WORDS.search(text):
-                        found.append((m.group(1), path.name, text))
+                        found.append((m.group(1), path.name, what_changed(text)))
             self._texts[top] = found
         return self._texts[top]
 
+    def _merged(self, top: Path) -> list[str]:
+        """The refs that hold what is merged at `top`; raises NoMain when there is none."""
+        if top not in self._refs:
+            self._refs[top] = paths.main_refs(top, self.branches)
+        if not self._refs[top]:
+            branch = self.branches[0] if self.branches else "main"
+            raise NoMain(f"there is no main branch here to compare with (no origin/{branch}, no {branch})")
+        return self._refs[top]
+
     def find(self, top: Path, what: str) -> str | None:
-        """The id of a decision added on this branch that quotes the owner's words and names `what`."""
-        for number, name, text in self._decisions(top):
-            if not names(text, what):
+        """The id of a decision added on this branch that quotes the owner's words and names `what` on
+        its `- What changed:` item."""
+        for number, name, changed in self._decisions(top):
+            if not names(changed, what):
                 continue
-            if paths.on_main(top, f"{DECISIONS}/{name}", self.branches, self._refs):
+            rel = f"{DECISIONS}/{name}"
+            if any(paths.in_ref(top, rel, ref) for ref in self._merged(top)):
                 continue  # merged already: the yes for an earlier change
             return number
         return None
