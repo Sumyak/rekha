@@ -766,6 +766,10 @@ def test_each_ask_first_file_needs_its_own_name(repo, capsys):
         "- What changed: backend/modules/accounts/migrations/0003_other.py\n",  # another file
         "- What changed: backend/modules/accounts/migrations/0002_more.py.bak\n",  # not the file as a whole
         "- What changed: the accounts table\n\nSee backend/modules/accounts/migrations/0002_more.py.\n",  # a note
+        "- What changed: backend/modules/accounts/migrations/\n",  # its folder
+        "- What changed: backend/modules/accounts/migrations/**\n",  # a glob
+        "- What changed: backend/modules/accounts/migrations/0002_MORE.py\n",  # another file, in another case
+        "- What changed: ./backend/modules/accounts/migrations/0002_more.py\n",  # not the path from the top
     ],
 )
 def test_a_decision_that_doesnt_name_the_file_on_what_changed_fails(repo, capsys, decision):
@@ -817,6 +821,25 @@ def test_a_decision_on_the_base_branch_after_the_branch_started_was_for_an_earli
     _commit(repo, "change")
     code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
     assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out, out
+
+
+def test_a_merged_decision_edited_in_the_pr_to_name_the_file_is_still_merged(repo, capsys):
+    """Editing a decision already on the base (or docs/decisions.md) is no new yes: the PR adds one instead."""
+    rel = "docs/decisions/0002-receipts.md"
+    _on_main(repo, rel, "# 0002\n" + OWNER_WORDS + "- What changed: docs/receipts.md\n")
+    _write(repo, rel, "# 0002\n" + OWNER_WORDS + f"- What changed: docs/receipts.md; {PRODUCTION}\n")
+    _write(repo, "docs/decisions.md", f"| 0002 | {PRODUCTION} |\n")
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out, out
+
+
+def test_a_change_to_a_migration_on_the_base_is_r_migr_not_a_new_ask_first_file(repo, capsys):
+    _add_line(MIGRATION, "# tidy")(repo)
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and f"R-MIGR broken in {MIGRATION}" in out and "R-ASK" not in out, out
 
 
 def test_deleting_a_listed_file_needs_the_decision_too(repo, capsys):
