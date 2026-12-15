@@ -135,7 +135,7 @@ def test_an_accepted_edit_with_its_decision_passes(branch):
     repo = branch("full-high")
     append(repo, "Makefile", "\nextra:\n\t@true\n")
     (repo / "docs/decisions/0002-extra-make-target.md").write_text(
-        '# 0002 · Extra make target\n- The owner\'s words: "add the extra target"\n'
+        '# 0002 · Extra make target\n- The owner\'s words: "add the extra target"\n- What changed: Makefile\n'
     )
     accepted = subprocess.run(
         [sys.executable, "tools/guard/wrappers/accept_edit.py", "Makefile", "--decision", "0002"],

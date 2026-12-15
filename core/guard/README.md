@@ -89,7 +89,8 @@ unwatched.
   "sandbox": { "enabled": true, "failIfUnavailable": true }
   ```
 
-  That file is one of the guard's own, so the edit waits for your click; record a decision and run
+  That file is one of the guard's own, so the edit waits for your click; record a decision that names
+  `.claude/settings.json` and run
   `python3 tools/guard/wrappers/accept_edit.py .claude/settings.json --decision NNNN`.
 
 The keys (Claude Code's settings reference, checked 2026-12-15; each works from any settings file unless

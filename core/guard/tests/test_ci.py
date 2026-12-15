@@ -441,17 +441,17 @@ def test_the_base_is_the_merge_base(repo, capsys):
 # --- R-GUARDS: guard files change only with a decision (Medium and up) -------------------------------
 
 
-def _decide(root: Path, number: str, words: bool = True) -> None:
+def _decide(root: Path, number: str, words: bool = True, changed: str = "") -> None:
     _write(
         root,
         f"docs/decisions/{number}-change-make.md",
-        f"# {number} · Change make\n" + (OWNER_WORDS if words else ""),
+        f"# {number} · Change make\n" + (OWNER_WORDS if words else "") + f"- What changed: {changed}\n" * bool(changed),
     )
 
 
 def test_owned_edit_with_accept_edit_and_decision_in_body_passes(repo, capsys):
     _add_line("Makefile", "extra:\n\t@true")(repo)
-    _decide(repo, "0002")
+    _decide(repo, "0002", changed="Makefile: an extra target")  # accept_edit.py takes a yes that names the file
     assert accept_edit.main(["Makefile", "--decision", "0002"], root=repo) == 0
     _commit(repo, "accepted edit")
     capsys.readouterr()
