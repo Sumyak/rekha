@@ -115,3 +115,14 @@ def test_debugging_has_the_three_steps_in_order():
     heads = [x.lower() for x in raw("debugging").splitlines() if x.startswith("## ")]
     pos = [next(i for i, h in enumerate(heads) if w in h) for w in ("reproduce", "root cause", "test")]
     assert pos == sorted(pos)
+
+
+def test_tdd_says_what_verify_fast_really_runs():
+    # verify_steps.toml: unit-py has scope = "modules" (the changed backend modules' test folders,
+    # all of backend if shared code changed) and unit-ts runs every frontend test on any frontend
+    # change; neither runs only "the tests of the files that changed".
+    steps = (ROOT / "packs/django-react/templates/tools/verify_steps.toml.j2").read_text()
+    assert 'scope = "modules"' in steps
+    line = next(x for x in raw("tdd").splitlines() if "`make verify-fast`" in x)
+    assert "files that changed" not in line
+    assert "module" in line and "frontend" in line
