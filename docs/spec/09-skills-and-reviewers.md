@@ -114,3 +114,14 @@ Every skill that reaches a risky step (`task`, `add-check`, `add-module`, `add-a
 - edits to the guard's own files and the agent's permission settings still wait for the owner's click.
 
 Other notes applied: skills run commands with `python3` (3.11 or newer); commits use `git commit -F <file>` and PRs `gh pr create --body-file <file>`; the API is closed by default (`require_role`, `require_screen`, `PUBLIC`); frontend imports are relative only (R029); labels are read with `screenById(id)?.label`; a change to a check needs `accept_edit.py --decision` (R030); exceptions expire within 90 days (R037); the review agents' tools come from `role_tools`. Skills state no decision facts of their own (R033): they point to rule ids and documents. Production access is described only as going through the production reader where the repo has one (R051 is still being researched).
+
+## Addition (2026-12-15, R056, R059, R061): the shared approval section names how the yes is checked
+
+The section "Asking the owner for a yes" gains what the guard now checks:
+
+- the question in chat names the call and everything the decision will name on `- What changed:`, because the guard reads this session's transcript and counts the owner's words only as their next message after that question;
+- naming more on `- What changed:` than was asked about loses the yes: ask again for the whole list;
+- only words the owner typed in this chat, in this session, count;
+- where the pull request has a required approvals check, it also waits for the owner's own comment from their GitHub account, `yes <id>` for each decision it adds; the agent asks for it and never writes it, since its own account's comment never counts.
+
+The section still states no decision facts (R033): which levels require the comment is in `tools/guard/README.md`.
