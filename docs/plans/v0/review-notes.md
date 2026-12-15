@@ -335,3 +335,7 @@ No fifth design review; the next review is of the built code.
 - Stated limits, said in the playback rather than built: R062's first setup trusts the computer that day; root or password-less sudo still reaches the reader (health flags password-less sudo); Windows isn't covered in v0; organisation scope at Low and Medium is a guard rail, not a wall, and at High cross-organisation data goes only through reviewed named queries.
 - Hours now: plan 08 about 120.5; plan 09 about 93 (R062 adds about 8); the guard-tighten lane about 35.
 - Stage 1 starts: 08 T0 (the integration owner) and 07's harness (T1–T2, the step registry, evals.yml), beside the guard-tighten lane.
+
+## R064 plan 09 to v0.1 (owner, 15 Dec: "yes move plan 09 to v0.1")
+
+Production reads stay off in v0 (R057, merged as PR #8). About 93 hours leave v0, and the owner is needed in person twice instead of four times. Plan 09 T2–T12 are v0.1 as written. In v0: no plan 09 targets, profile fields or sample steps are registered, and `derived.prod_access` stays "none". The T1 review's secrets-list items (`PG*` variables, `~/.pgpass`, `~/.pg_service.conf`, hosting CLI tokens and config files, `gh variable list`) stay in v0 as a small guard fix.

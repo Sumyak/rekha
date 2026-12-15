@@ -2,6 +2,16 @@
 
 Nine plans build v0. This page gives their order, what can run in parallel, the contracts between them, when v0 is done, and what slips first. Spec: `docs/spec/` (sections 01–13), `docs/decisions.md` (R001–R025) and `docs/plans/v0/review-notes.md` (R026–R063, which win over any plan where they differ). Plans 01–05 are built and on `main`; plans 06–09 are what the stages below order.
 
+**Plan 09 moved to v0.1 (R064, owner, 15 Dec: "yes move plan 09 to v0.1").** Only 09 T1 is in v0, and it is merged (PR #8): production reads stay off in v0 (R057). Read this as winning over every 09 mention below:
+- the stages drop their 09 lanes;
+- 08 T0 registers no plan 09 target, file, profile field (`E9`, `derived.prod_query`) or sample step;
+- `derived.prod_access` stays "none";
+- plan 06 drops the reader's findings;
+- acceptance scenario 8 and the R-ROLESPLIT row wait for v0.1;
+- the owner is needed in person twice, not four times.
+
+The secrets-list items the T1 review found (`PG*` variables, `~/.pgpass`, hosting CLIs) stay in v0 as a small guard fix, because they protect the builder's session whether or not a reader exists.
+
 **v0's scope is frozen.** The owner's rule after the third outside review (15 Dec): once plans 08 and 09 pass the fourth review, nothing more is added to v0. Build it, then measure it with the with-and-without proof (plan 08 T15). A high bar for adding more process. Anything found while building that isn't a fix goes to section 12 as v0.1. **The fourth review is in** (15 Dec; our verdicts are the last sections of the review notes, with the owner's R059–R063). Its fixes are folded into plans 06–09 and the guard-tighten lane below. There is no fifth design review: the next review is of the built code.
 
 ## Spec questions (for the owner; each with a recommendation)

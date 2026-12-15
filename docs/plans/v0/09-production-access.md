@@ -1,5 +1,7 @@
 # Production access Implementation Plan
 
+> **Moved to v0.1 (R064, 15 Dec).** Only T1 is in v0, and it is merged (PR #8). The rest of this plan is v0.1, as written.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** An agent in a rendered repo can ask production a question (how many, which ids, what status) without ever holding a production key, and without a person present. What comes back is small and dull: ids, counts and codes. The owner picks one of three ways in the playback: automatic through a production reader, a typed `y` in the reader's own window each time, or none. Today's reader, which leaks, is switched off first and never comes back.
