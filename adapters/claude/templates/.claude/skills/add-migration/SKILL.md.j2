@@ -1,0 +1,32 @@
+---
+name: add-migration
+description: "Use when a database table or column changes (a Django migration)."
+---
+{% import "templates/.claude/skills/_common.j2" as common %}
+
+# Add a migration
+
+Where `tools/guard/config.toml` has `new_migrations = true` (Medium and High), a new migration is on the ask-first list. Ask the owner before you run the scaffold (see "Asking the owner for a yes" below). The hook blocks a migration file written by hand until a decision names it, but it can't see the files a script writes, so `make new-migration MODULE=<module>` doesn't wait for the yes: you do. After the scaffold runs, put the new file's path on the decision's `- What changed:` line.
+
+### 1. Scaffold
+Run `make new-migration MODULE=<module>`. It creates the migration for the module's models.
+
+### 2. The parts that are yours
+- **Never edit a committed migration.** Add a new one.
+- **Safe operations only:** add nullable or defaulted columns, add tables and indexes. Split anything that changes existing data or locks a big table into steps.
+- **Reversible:** write the reverse, or say in the migration why it cannot be reversed.
+- **Records that must never change:** named in `docs/rules.md` (R-APPEND). Protect them with a database trigger, and test that a change fails.
+{% if "migrations that change existing data" in derived.ask_first %}
+- **Ask first:** migrations that change existing data need the owner's yes.
+{% endif %}
+{% if "migration-reviewer" in derived.reviewers %}
+- **Review:** the `migration-reviewer` runs on every migration. Fix every must-fix and should-fix with a test.
+{% endif %}
+- **Test it:** a test that applies it on data that already exists, and one that reverses it.
+
+### 3. Check
+- Run `make verify`.
+
+{{ common.ask('the migration file by its real path, such as `backend/modules/<module>/migrations/0002_<name>.py`') }}
+
+When it passes, hand back to the `task` skill.

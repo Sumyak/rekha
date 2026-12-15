@@ -22,6 +22,23 @@ src = "templates/docs/decisions/0001-initial-setup.md.j2"
 dest = "docs/decisions/0001-initial-setup.md"
 kind = "seeded"
 
+# --- plan 05: the task form and the PR template (the headings are plan 03's pr-shape check) ---
+[[file]]
+src = "templates/.github/ISSUE_TEMPLATE/task.yml"
+dest = ".github/ISSUE_TEMPLATE/task.yml"
+kind = "seeded"
+
+[[file]]
+src = "templates/.github/pull_request_template.md"
+dest = ".github/pull_request_template.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/design.md.j2"
+dest = "docs/design.md"
+kind = "seeded"
+when = "flags.has_ui"
+
 # The guards (plan 04): agent-neutral hook logic, wrapper scripts and their tests, copied as is.
 [[tree]]
 src = "guard"
