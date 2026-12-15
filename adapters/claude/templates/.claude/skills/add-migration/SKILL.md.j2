@@ -6,6 +6,8 @@ description: "Use when a database table or column changes (a Django migration)."
 
 # Add a migration
 
+Where `tools/guard/config.toml` has `new_migrations = true` (Medium and High), a new migration is on the ask-first list. Ask the owner before you run the scaffold (see "Asking the owner for a yes" below). The hook blocks a migration file written by hand until a decision names it, but it can't see the files a script writes, so `make new-migration MODULE=<module>` doesn't wait for the yes: you do. After the scaffold runs, put the new file's path on the decision's `- What changed:` line.
+
 ### 1. Scaffold
 Run `make new-migration MODULE=<module>`. It creates the migration for the module's models.
 
@@ -26,7 +28,5 @@ Run `make new-migration MODULE=<module>`. It creates the migration for the modul
 - Run `make verify`.
 
 {{ common.ask('the migration file by its real path, such as `backend/modules/<module>/migrations/0002_<name>.py`') }}
-
-A new migration is ask-first from Medium up: the hook blocks it until a decision on this branch quotes the owner and names that file.
 
 When it passes, hand back to the `task` skill.

@@ -127,6 +127,17 @@ def test_migration_skill_carries_the_never_edit_rule_and_the_ask_first_wording()
     assert "migrations that change existing data" in skill_text("add-migration", VARIANTS["mid-medium"])
 
 
+def test_add_migration_asks_before_the_scaffold_where_a_new_migration_is_ask_first():
+    # The hook (guard/rules/ask_gate.py) blocks a new migration file written with an edit tool, but
+    # `make new-migration` writes it from a script the hook can't see (an accepted limit, R035), and
+    # the file's name is known only after it runs. So the skill says to ask first and name the file after.
+    for variant in ("mid-medium", "full-high"):
+        t = skill_text("add-migration", VARIANTS[variant])
+        ask = t.index("`new_migrations = true`")
+        assert ask < t.index("`make new-migration MODULE="), variant
+        assert "can't see" in t and "after the scaffold" in t.lower(), variant
+
+
 def test_ai_job_skill_sends_going_live_through_the_wrapper_and_never_calls_a_provider():
     t = skill_text("add-ai-job", VARIANTS["full-high"])
     # Plan 04's wrappers live in tools/guard/wrappers/ (its file structure, plan 06, plan 02's Makefile).
