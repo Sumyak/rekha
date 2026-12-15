@@ -6,6 +6,11 @@ Also the guard's own log folder (.rekha/logs): it holds the Stop hook's try coun
 is in force only the guard writes there (an agent that could set the counter could stop with failing
 checks).
 
+And the session's transcript (R056), at every level, whatever a decision says: the folder of the hook's
+`transcript_path`, and Claude Code's `projects` folder above it (`~/.claude/projects`, or under
+CLAUDE_CONFIG_DIR), where the owner's typed yes is read. An agent that could write there could put words
+in the owner's mouth.
+
 Accepted limits (the hook reads one call's text; CI's tools/guard/ci.py, which diffs the whole PR, is
 the backstop for each): `git reset --hard`, `git stash pop` or `apply`, `git clean`, a
 `git checkout <branch>` switch, `git merge`, `git rebase`, `git cherry-pick`, `git revert`,
@@ -23,6 +28,7 @@ are what stop that (plan 03)."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from guard import log, paths
@@ -33,6 +39,52 @@ from guard.rules import stop_check
 
 FIX_LOGS = "leave .rekha/logs alone; to finish, make the fast check pass or report the failure to the owner"
 FIX_GIT = "put git on the PATH the agent's shell uses, or tell the owner (run make health)"
+TRANSCRIPTS = "R-ASK"  # the rule whose yes the transcript holds (R056)
+FIX_TRANSCRIPT = (
+    "leave Claude Code's transcripts alone: they are where the owner's typed yes is read, so nothing but "
+    "Claude Code writes there"
+)
+
+
+def transcript_folders(call: ToolCall) -> list[Path]:
+    """The folders the session's transcripts live in: the transcript's own, and the `projects` folder
+    above it, plus Claude Code's usual `projects` folders, followed through links."""
+    found: list[Path] = [Path.home() / ".claude" / "projects"]
+    config = os.environ.get("CLAUDE_CONFIG_DIR")
+    if config:
+        found.append(Path(config) / "projects")
+    if call.transcript:
+        own = Path(call.transcript).parent
+        found.append(own)
+        if own.parent.name == "projects":
+            found.append(own.parent)
+    out: list[Path] = []
+    for folder in found:
+        for form in (Path(os.path.normpath(folder)), Path(os.path.realpath(folder))):
+            if form not in out:
+                out.append(form)
+    return out
+
+
+def _inside(path: Path, folders: list[Path]) -> bool:
+    forms = {Path(os.path.normpath(path)), Path(os.path.realpath(path))}
+    return any(form == folder or folder in form.parents for form in forms for folder in folders)
+
+
+def _transcripts(call: ToolCall) -> Decision | None:
+    folders = transcript_folders(call)
+    for target in paths.write_targets(call):
+        if target.unknown:
+            continue
+        if _inside(target.path, folders):
+            what = "Claude Code's session transcripts are never written by the agent"
+            if target.guess:
+                what += " (the command may write there; the guard can't read all of it)"
+            return Decision("block", TRANSCRIPTS, broken(TRANSCRIPTS, target.raw, None, what, FIX_TRANSCRIPT))
+        if target.delete and any(target.path == f or target.path in f.parents for f in folders):
+            what = "deleting this would delete Claude Code's session transcripts"
+            return Decision("block", TRANSCRIPTS, broken(TRANSCRIPTS, target.raw, None, what, FIX_TRANSCRIPT))
+    return None
 
 
 def _block(rule: PathRule, shown: str, what: str, fix: str | None = None, *, guess: bool = False) -> Decision:
@@ -48,6 +100,9 @@ def _own_logs(rel: str) -> bool:
 
 
 def check(call: ToolCall, cfg: Config) -> Decision | None:
+    transcripts = _transcripts(call)
+    if transcripts is not None:
+        return transcripts
     if not (cfg.generated or cfg.immutable or cfg.stop.enabled):
         return None
     refs: dict[Path, str | None] = {}

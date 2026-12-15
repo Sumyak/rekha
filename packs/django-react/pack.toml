@@ -171,7 +171,7 @@ check = "tools/checks/run.py secret-scan: gitleaks (pinned, installed by make se
 # plan 03 T8: R-GUARDS' CODEOWNERS half (Medium and up); plan 04's tools/guard/ci.py is the hash half
 template = "checks/guard_owners.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py guard-owners: .github/CODEOWNERS (and any other CODEOWNERS GitHub would read) makes the owner, and only the owner, code owner of every guard path (the agent's settings, Rekha's files, the guard and the checks, the workflows, git hooks, every name `make` reads, the pre-commit config, pnpm-workspace.yaml, renovate.json, the decisions), judged as GitHub does, the last matching line winning and lines split as GitHub splits them; the placeholder owner left until init step 10 fails once the repo is on GitHub. The pull request workflow also runs tools/guard/ci.py from the base branch, which fails an owned file changed without a decision"
+check = "tools/checks/run.py guard-owners: .github/CODEOWNERS (and any other CODEOWNERS GitHub would read) makes the owner, and only the owner, code owner of every guard path (the agent's settings, Rekha's files, the guard and the checks, the workflows, git hooks, every name `make` reads, the pre-commit config, pnpm-workspace.yaml, renovate.json, and the decisions unless an agent merges at Medium or High, R056), judged as GitHub does, the last matching line winning and lines split as GitHub splits them; the placeholder owner left until init step 10 fails once the repo is on GitHub. The pull request workflow also runs tools/guard/ci.py from the base branch, which fails an owned file changed without a decision"
 
 [capabilities.pii-guard]
 template = "checks/pii_guard.toml.j2"

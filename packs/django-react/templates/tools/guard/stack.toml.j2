@@ -67,7 +67,7 @@ paths = ["backend/config/settings/production.py"]
 # R052 (decision 0002): the commits the GitHub Actions in these files are pinned to. On Renovate's branch,
 # python3 tools/guard/wrappers/accept_edit.py <file> --decision 0002 records the move in .rekha/manifest.json;
 # CI checks only pins moved. The owner merges each one (CODEOWNERS, R063).
-files = [".github/workflows/verify.yml"]
+files = [".github/workflows/verify.yml"{% if strictness != "low" %}, ".github/workflows/approvals.yml"{% endif %}]
 grant = "renovate-action-pins"
 author = "renovate[bot]"
 branch_prefix = "renovate/"

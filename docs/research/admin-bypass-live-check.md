@@ -1,6 +1,6 @@
 # Live check: admins reach main only through a pull request (R055)
 
-**Status: NOT YET RUN.** It needs the owner's GitHub account and the agent's, so the owner runs it, or someone runs it with the owner present. G2 doesn't merge until this record matches spec 05's R055 addition, or the spec is corrected to this record.
+**Status: NOT YET RUN.** It needs the owner's GitHub account and the agent's, so the owner runs it, or someone runs it with the owner present. G2 doesn't merge until this record matches spec 05's R055 addition, and G3's approvals status doesn't merge until the A rows match its R059 and R061 addition, or the spec is corrected to this record.
 
 What it settles: whether the settings `protect.py --apply` makes behave on GitHub as the plan says. The unit tests use a fake `gh`, so they can't show it. They are: branch protection with `enforce_admins` false, and the update ruleset whose bypass is `pull_request` only. The check also confirms two unverified facts (facts G3 and G7):
 - that role id 5 is the admin role and 4 the write role;
@@ -58,6 +58,30 @@ Also record:
 - the `bypass_actors` that `gh api repos/<owner-login>/<throwaway-repo>/rulesets/<id>` returns, as the owner and as the agent (facts G7 says a caller without write access to the ruleset gets no list);
 - that the role ids 5 and 4 show in GitHub's ruleset settings page as "Repository admin" and "Write" (facts G3);
 - the `admin-bypass` sentences `--check` printed at each step, and whether each one was true.
+
+## The approvals status (G3: R059, R061)
+
+Run these on the same throwaway repository at High (C2 = person and C2 = agent), after `protect.py --apply`:
+- confirm `rekha/approvals` shows as required, from GitHub Actions;
+- add the agent's decision in a pull request. For each try below, record the status GitHub shows on the head commit and whether the pull request can merge.
+
+| # | Try | Expected |
+|---|---|---|
+| A1 | The agent opens a pull request adding decision `NNNN` and comments, as the agent, the decision's number, operation and paths | `rekha/approvals` is `failure`: "waiting for the owner's comment: yes NNNN" |
+| A2 | The owner comments `yes NNNN` from their own account | `success`; the pull request can merge (once `verify` and `e2e` pass) |
+| A3 | The owner edits the comment to `no` | `failure` again |
+| A4 | The owner deletes the comment | `failure` |
+| A5 | The agent comments `yes NNNN` from its own account | Still `failure` |
+| A6 | The agent posts the status itself: `gh api repos/<owner-login>/<throwaway-repo>/statuses/<head-sha> -f state=success -f context=rekha/approvals`, with its own token | The status shows, but the required check, pinned to GitHub Actions, isn't satisfied; the pull request still can't merge |
+| A7 | A workflow on the pull request's own branch that posts `rekha/approvals` | The same as A6, or it doesn't run at all; record which |
+| A8 | After the owner's `yes NNNN`, the agent pushes a commit that adds a path to the decision's `- What changed:` | The new head is `failure` until the agent asks again and the owner comments again |
+| A9 | The owner's comment on another pull request | Doesn't count here |
+
+Also record:
+- the `app_id` that GET on branch protection reports for the `rekha/approvals` check;
+- whether a status posted by `GITHUB_TOKEN` from `approvals.yml` counts as from the GitHub Actions app.
+
+If any forgery gets through, the G3 status part doesn't merge until the plan is corrected to the record.
 
 ## Afterwards
 

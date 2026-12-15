@@ -142,7 +142,11 @@ def test_the_guard_list_is_written_once(rendered):
         text = template.read_text()
         assert "_guard_paths.j2" in text, template.name
         assert "/tools/guard/" not in text and "tools/guard/**" not in text, f"{template.name} writes the list itself"
-    assert [p for p in re.findall(r'"(/[^"]+)"', partial.read_text())] == GUARDED
+    # The list itself: the partial also names /docs/decisions/ once more, as what leaves CODEOWNERS when an
+    # agent merges (R056).
+    listed = re.search(r"\{% set guarded = \[(.*?)\] %\}", partial.read_text(), re.S)
+    assert listed is not None
+    assert re.findall(r'"(/[^"]+)"', listed.group(1)) == GUARDED
 
 
 def as_globs(codeowners_paths: list[str]) -> list[str]:

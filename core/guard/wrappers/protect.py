@@ -9,6 +9,10 @@ The items:
 - `<check>-required`, one per check in tools/guard/config.toml [merge] required_checks (`verify` and
   `e2e`, spec 05 moment 6): the check must pass, and it counts only from the GitHub Actions app, so a
   commit status or another app's check with the same name can't stand in for it;
+- High, `approvals-required` (R061): the `rekha/approvals` status the approvals workflow posts, from the
+  GitHub Actions app only, so a decision that grants an ask-first action waits for the owner's comment
+  on the pull request (guard/approvals.py). The agent's account can post a status by hand; it can't post
+  one as that app;
 - `no-force-push`: nobody force-pushes main;
 - Medium and up, `up-to-date-branch` (R047): a pull request merges only when its branch holds main's
   latest commit, so its checks ran on what main will be. Without it two changes can each pass CI and
@@ -84,6 +88,8 @@ WRITE_ROLE = 4  # the repository write role's id: the agent's account, when an a
 ACTIONS_APP = 15368  # the GitHub Actions app's id (facts G4): required checks are pinned to it
 CODE_OWNER_LEVELS = ("medium", "high")
 UP_TO_DATE_LEVELS = ("medium", "high")  # R047: branches up to date before merging
+APPROVALS = "rekha/approvals"  # the approvals workflow's status (R059), required at High (R061)
+APPROVALS_LEVELS = ("high",)
 MAX_ERRORS = 50
 RULESET_NAME = "rekha: main changes only through pull requests"
 OLD_RULESET_NAMES = ("rekha: only the owner updates main",)  # before R055: --apply changes it in place
@@ -434,8 +440,16 @@ def is_github(run: Runner, root: Path) -> bool:
     return remote.returncode == 0 and bool(GITHUB.match(remote.stdout.strip()))
 
 
+def required_checks(cfg: Config) -> tuple[str, ...]:
+    """The checks main requires: the config's, and at High the approvals status (R061)."""
+    return (*cfg.merge.required_checks, *((APPROVALS,) if cfg.level in APPROVALS_LEVELS else ()))
+
+
 def items(cfg: Config) -> list[str]:
-    names = ["pr-required", *(f"{check}-required" for check in cfg.merge.required_checks), "no-force-push"]
+    names = ["pr-required", *(f"{check}-required" for check in cfg.merge.required_checks)]
+    if cfg.level in APPROVALS_LEVELS:
+        names.append("approvals-required")
+    names.append("no-force-push")
     if cfg.level in UP_TO_DATE_LEVELS:
         names.append("up-to-date-branch")
     if cfg.level in CODE_OWNER_LEVELS:
@@ -487,6 +501,10 @@ def check(run: Runner, root: Path, cfg: Config, branch: str, github: bool) -> Se
             )
             for name in cfg.merge.required_checks
         },
+        "approvals-required": _state(
+            _each(classic, lambda c: _classic_checks(c, APPROVALS)),
+            _each(rules, lambda r: _rule_checks(r, APPROVALS)),
+        ),
         "no-force-push": _state(
             _each(classic, _no_force),
             _each(rules, lambda r: bool(_rules(r, "non_fast_forward"))),
@@ -535,7 +553,7 @@ def planned_calls(run: Runner, root: Path, cfg: Config, branch: str) -> list[tup
                 # `checks`, not the closing-down `contexts`: each check from the GitHub Actions app (G6)
                 "required_status_checks": {
                     "strict": cfg.level in UP_TO_DATE_LEVELS,  # R047
-                    "checks": [{"context": name, "app_id": ACTIONS_APP} for name in cfg.merge.required_checks],
+                    "checks": [{"context": name, "app_id": ACTIONS_APP} for name in required_checks(cfg)],
                 },
                 "enforce_admins": False,
                 "required_pull_request_reviews": {

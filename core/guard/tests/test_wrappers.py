@@ -950,7 +950,8 @@ CLASSIC_ON = {
     "required_status_checks": {
         "strict": True,
         "contexts": ["verify"],
-        "checks": [{"context": "verify", "app_id": ACTIONS}],
+        # High: the approvals status too (R061)
+        "checks": [{"context": "verify", "app_id": ACTIONS}, {"context": "rekha/approvals", "app_id": ACTIONS}],
     },
     "required_pull_request_reviews": {"required_approving_review_count": 1, "require_code_owner_reviews": True},
     "allow_force_pushes": {"enabled": False},
@@ -1015,6 +1016,7 @@ def test_protect_check_maps_403_upgrade_to_not_available_on_plan(tmp_path: Path,
     items = [
         "pr-required",
         "verify-required",
+        "approvals-required",  # High (R061)
         "no-force-push",
         "up-to-date-branch",
         "code-owner-review",
@@ -1108,7 +1110,7 @@ def test_protect_apply_refuses_as_the_agent_identity(tmp_path: Path, capsys: Any
     # the same name can't stand in for it (facts G6)
     assert bodies[0]["required_status_checks"] == {
         "strict": True,  # High: branches up to date before merging (R047)
-        "checks": [{"context": "verify", "app_id": ACTIONS}],
+        "checks": [{"context": "verify", "app_id": ACTIONS}, {"context": "rekha/approvals", "app_id": ACTIONS}],
     }
     assert bodies[0]["required_pull_request_reviews"]["require_code_owner_reviews"] is True  # Medium and up
     assert bodies[0]["allow_force_pushes"] is False
@@ -1136,7 +1138,7 @@ def test_protect_requires_every_check_pinned_to_github_actions(tmp_path: Path, c
     both = classic({"context": "verify", "app_id": ACTIONS}, {"context": "e2e", "app_id": ACTIONS})
     items = check_json(root, protect_fake(both, http(200, []), codeowners=codeowners), capsys)["items"]
     assert items["verify-required"] == "on" and items["e2e-required"] == "on"
-    assert list(items)[:4] == ["pr-required", "verify-required", "e2e-required", "no-force-push"]
+    assert list(items)[:5] == ["pr-required", "verify-required", "e2e-required", "approvals-required", "no-force-push"]
 
     any_source = classic({"context": "verify", "app_id": ACTIONS}, {"context": "e2e", "app_id": None})
     items = check_json(root, protect_fake(any_source, http(200, []), codeowners=codeowners), capsys)["items"]
@@ -1162,7 +1164,11 @@ def test_protect_requires_every_check_pinned_to_github_actions(tmp_path: Path, c
     body = json.loads(next(kwargs["input"] for cmd, kwargs in owner.calls if cmd[:3] == ["gh", "api", "--method"]))
     assert body["required_status_checks"] == {
         "strict": True,  # High (R047)
-        "checks": [{"context": "verify", "app_id": ACTIONS}, {"context": "e2e", "app_id": ACTIONS}],
+        "checks": [
+            {"context": "verify", "app_id": ACTIONS},
+            {"context": "e2e", "app_id": ACTIONS},
+            {"context": "rekha/approvals", "app_id": ACTIONS},  # High (R061)
+        ],
     }
 
 
@@ -1243,7 +1249,15 @@ def test_protect_wants_up_to_date_branches_from_medium_up(level: str, tmp_path: 
 
     found = items(classic(False), http(200, []))
     assert found["up-to-date-branch"] == "off" and found["verify-required"] == "on"
-    assert list(found)[:5] == ["pr-required", "verify-required", "e2e-required", "no-force-push", "up-to-date-branch"]
+    high = ["approvals-required"] if level == "high" else []  # R061
+    assert list(found)[: 5 + len(high)] == [
+        "pr-required",
+        "verify-required",
+        "e2e-required",
+        *high,
+        "no-force-push",
+        "up-to-date-branch",
+    ]
     assert items(classic(True), http(200, []))["up-to-date-branch"] == "on"
     assert items(classic("true"), http(200, []))["up-to-date-branch"] == "off"  # only a real true counts
 
@@ -1548,6 +1562,39 @@ def test_an_existing_always_bypass_is_reported_off_until_applied_again(c2: str, 
     assert report["items"]["no-direct-push"] == "unknown"
 
 
+# --- R061: at High the owner's comment is required, through the rekha/approvals status -------------------
+
+
+@pytest.mark.parametrize("level", ["low", "medium", "high"])
+def test_the_required_status_is_pinned_to_github_actions(level: str, tmp_path: Path, capsys: Any):
+    """At High, `rekha/approvals` is a required check, and only from the GitHub Actions app: a status the
+    agent's token posts by hand (push access can post any status) doesn't count. Medium and Low don't
+    require it."""
+    root = checks_repo(tmp_path, level=level)
+    clean = http(200, NO_CODEOWNERS_ERRORS)
+    calls = applied(root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=clean))
+    required = calls[0][2]["required_status_checks"]["checks"]
+    approvals_check = {"context": "rekha/approvals", "app_id": ACTIONS}
+    assert (approvals_check in required) is (level == "high")
+    assert {"context": "verify", "app_id": ACTIONS} in required
+    capsys.readouterr()
+    verify_only = {**CLASSIC_ON, "required_status_checks": {"strict": True, "checks": [required[0]]}}
+    items = check_json(root, protect_fake(http(200, verify_only), http(200, []), codeowners=clean), capsys)["items"]
+    assert ("approvals-required" in items) is (level == "high")
+    if level != "high":
+        return
+    assert items["approvals-required"] == "off"
+    pinned = {**CLASSIC_ON, "required_status_checks": {"strict": True, "checks": required}}
+    items = check_json(root, protect_fake(http(200, pinned), http(200, []), codeowners=clean), capsys)["items"]
+    assert items["approvals-required"] == "on"
+    anyone = [
+        c if c["context"] != "rekha/approvals" else {"context": "rekha/approvals", "app_id": None} for c in required
+    ]
+    loose = {**CLASSIC_ON, "required_status_checks": {"strict": True, "checks": anyone}}
+    items = check_json(root, protect_fake(http(200, loose), http(200, []), codeowners=clean), capsys)["items"]
+    assert items["approvals-required"] == "off"
+
+
 def test_merge_config_reads_one_check_or_a_list(tmp_path: Path):
     from guard.config import ConfigError, load_config
 
@@ -1790,3 +1837,22 @@ def test_a_wrapper_runs_as_a_file_from_the_repo(tmp_path: Path):
     assert result.returncode == 1
     assert "main" in result.stderr and "Fix:" in result.stderr
     assert wrapper_log(root)[-1]["script"] == "push"
+
+
+# --- require_all (the fourth review): a decision that must name every value ----------------------------------
+
+
+def test_require_all_needs_every_value_named(tmp_path: Path):
+    """Activation and critical-module decisions name both values (plan 08): with require_all, a decision
+    naming only one of them isn't the yes. The default stays "any one of them" for the wrappers."""
+    from guard.wrappers._common import require_decision
+
+    root = make_repo(tmp_path)
+    one = '# 0010 · Activate\n- The owner\'s words: "turn it on"\n- What changed: R-CLOCK activated\n'
+    (root / "docs/decisions/0010-activate.md").write_text(one)
+    assert require_decision(root, "0010", ["R-CLOCK", "orders"]).name == "0010-activate.md"
+    with pytest.raises(Refused, match="orders"):
+        require_decision(root, "0010", ["R-CLOCK", "orders"], require_all=True)
+    both = one.replace("R-CLOCK activated", "R-CLOCK activated for the orders module")
+    (root / "docs/decisions/0010-activate.md").write_text(both)
+    assert require_decision(root, "0010", ["R-CLOCK", "orders"], require_all=True).name == "0010-activate.md"

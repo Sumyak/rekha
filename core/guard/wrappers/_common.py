@@ -143,12 +143,13 @@ def standing_named(changed: str, grants: Sequence[StandingGrant]) -> list[Standi
     return [g for g in grants if names(changed, g.grant)]
 
 
-def require_decision(root: Path, decision_id: str | None, covers: Sequence[str]) -> Path:
+def require_decision(root: Path, decision_id: str | None, covers: Sequence[str], *, require_all: bool = False) -> Path:
     """The decision file `docs/decisions/<id>-<name>.md`: a plain file that quotes the owner's words
     and names one of `covers` (the wrapper, the file or the package the yes is for) on its
-    `- What changed:` item. So a yes for something else, the setup decision every repo starts with,
-    and a standing grant for a bot (R052, R058), whatever its words name, run nothing.
-    Refuses without one."""
+    `- What changed:` item; with `require_all`, every one of them (a rule's activation, or a critical
+    module's decision, names both values: the fourth review). So a yes for something else, the setup
+    decision every repo starts with, and a standing grant for a bot (R052, R058), whatever its words
+    name, run nothing. Refuses without one."""
     path, changed = read_decision(root, decision_id)
     for grant in standing_named(changed, standing_grants(root)):
         refuse(
@@ -156,7 +157,16 @@ def require_decision(root: Path, decision_id: str | None, covers: Sequence[str])
             f"{pins.noun(grant.kind, grant.image)} (`{grant.grant}`), which is never the yes for anything else",
             FIX_GRANT,
         )
-    if not any(names(changed, what) for what in covers):
+    if require_all:
+        missing = [what for what in covers if not names(changed, what)]
+        if missing:
+            refuse(
+                f"decision {decision_id} doesn't name {', '.join(missing)}, and this needs every one of "
+                f"{', '.join(covers)} named",
+                "if the owner said yes to all of them, name each on its `- What changed:` line, then run this "
+                "again; otherwise ask them in chat first",
+            )
+    elif not any(names(changed, what) for what in covers):
         refuse(
             f"decision {decision_id} doesn't say it covers {covers[0]}, so it isn't the owner's yes for this",
             f"if this is what the owner said yes to, name {covers[0]} on its `- What changed:` line, then run "

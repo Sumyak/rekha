@@ -1046,6 +1046,13 @@ src = "templates/.github/workflows/verify.yml.j2"
 dest = ".github/workflows/verify.yml"
 kind = "owned"
 
+# R059, R061: the owner's comment on a pull request as the rekha/approvals status (required at High).
+[[file]]
+src = "templates/.github/workflows/approvals.yml.j2"
+dest = ".github/workflows/approvals.yml"
+kind = "owned"
+when = "strictness != 'low'"
+
 [[file]]
 src = "templates/.github/CODEOWNERS.j2"
 dest = ".github/CODEOWNERS"

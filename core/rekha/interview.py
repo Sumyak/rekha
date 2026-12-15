@@ -585,7 +585,31 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         "derived": dataclasses.asdict(derive(profile, flags=flags)),
         "defaulted": defaulted,
         "standing": _standing(pack, answers.get("C2")),
+        "go_aheads": _go_aheads(answers.get("B1"), answers.get("C2")),
     }
+
+
+def _go_aheads(level: Any, merges: Any) -> dict[str, Any] | None:
+    """What the owner's yes takes (R056, R061): said when an agent merges at Medium or High, and at High."""
+    agent_merges = merges == "agent" and level in ("medium", "high")
+    if not agent_merges and level != "high":
+        return None
+    parts = [
+        "When you say yes in chat, the agent writes your words down as a decision, and the guard checks that you "
+        "really typed them, in that conversation, in answer to that question."
+    ]
+    if agent_merges:
+        parts.append(
+            "Because you chose that an agent merges, a pull request that records a decision no longer waits for "
+            "your review. `make health` lists every decision merged since you last looked, so you can read them "
+            "later. Changes to the agent's own rules (the guard, the checks, the workflows) still wait for you."
+        )
+    if level == "high":
+        parts.append(
+            "For anything on your ask-first list, the pull request also waits for one comment from you on GitHub, "
+            "`yes` and the decision's number. Your chat yes lets the agent keep working meanwhile."
+        )
+    return {"title": "Your go-aheads", "text": " ".join(parts)}
 
 
 def _standing(pack: Pack, merges: Any) -> dict[str, Any] | None:

@@ -25,6 +25,10 @@ the guard checks the decision. No permission popup.
    - a file or command on the ask-first list (a new migration from Medium up, the production settings at
      High, the owner's own "ask first" rules): the hook lets it through when a decision added on this
      branch quotes the owner and names that file or command on its own.
+
+   Either way the hook also checks, in the session's transcript, that the owner typed those words in
+   answer to the question that named it (R056, below). So ask in chat naming the file or command and
+   everything the decision will list on `- What changed:`, and record their reply word for word.
 5. The decision is committed with the work, so the pull request shows the owner's words next to the
    change.
 
@@ -234,6 +238,58 @@ every C2:
   (write) are widely used but not in GitHub's docs.
 - **Later (v0.1, not built):** layered rulesets, so the owner skips review but never CI.
 
+## The owner's yes, checked where it was said (R056, R059, R061)
+
+A decision records the owner's words; `guard/approvals.py` checks that the owner really said them. One
+function, `approvals.source(decision, where)`, answers for both places a yes counts (tracker comments are a
+third place in v0.1, behind the same function):
+
+- **In chat (R056).** Where the hook lets a call through on a decision (an ask-first file or command, and a
+  Bash command that passes a new decision to a wrapper: `--decision NNNN`, `DECISION=NNNN`), it reads the
+  session's transcript (`transcript_path`, through `guard/transcript.py`, the one place that knows its
+  shape) and needs all of:
+  - the decision's `- The owner's words:` text, whole, in a message the owner typed **in this session**.
+    Not a tool's output, a file, a web page, a subagent's report, a scheduled or cross-session message, nor
+    another session's words. Compared after collapsing spaces and straightening quotes;
+  - that message is the owner's **next message after your turn that names what is asked**: the call (the
+    file or command) and every name on the decision's `- What changed:` (paths, files, packages, anything in
+    backticks). A yes to an earlier or a different question doesn't count;
+  - **a decision that grows loses its yes.** If `- What changed:` names something your question didn't,
+    ask again for the whole list. Nothing is stored: the texts are compared each time.
+
+  A transcript that lags is read again for up to 2 seconds; one that can't be read, or a line in a shape the
+  guard doesn't know, fails closed. A merged decision was checked when it was new. A bot's standing grant
+  isn't asked again.
+- **On the pull request (R059).** The owner comments from their own GitHub account: `yes` and each
+  decision's number (`yes 0163 0171`), or their words quoted whole. The approvals workflow
+  (`.github/workflows/approvals.yml`, Medium and up) runs `approvals.py` from the base branch on every
+  comment (created, edited, deleted) and every new head commit, reads the comments afresh through the API,
+  and posts `rekha/approvals` on the head commit. A comment counts only when its author's numeric id is
+  `identities.owner_github_id` in the **base branch's** profile; the agent's account never counts. The names
+  on `- What changed:` must be in the owner's comment or in an earlier comment that names the decision,
+  last edited before the owner's. An edited comment counts as its current text; a deleted one withdraws the
+  yes; a failing API, or no owner id, is not approved.
+- **How much is needed (R061).** High: `rekha/approvals` is a required check, from the GitHub Actions app
+  only (`protect.py --apply`), so a pull request that adds a decision waits for the owner's comment; the
+  chat yes lets you keep working meanwhile. Medium: a bound chat yes is enough, and a comment still counts.
+  Low: unchanged. In v0 every decision a pull request adds counts as granting an ask-first action.
+- **The transcript folder is the guard's to protect.** A write or delete under the folder of
+  `transcript_path`, or Claude Code's `projects` folder above it (`~/.claude/projects`, or under
+  `CLAUDE_CONFIG_DIR`), is blocked at every level, by an edit tool or a shell command; no decision lifts it.
+- **Decisions leave CODEOWNERS when an agent merges** (`C2 = agent`) at Medium and High, so a pull request
+  that records a decision doesn't wait for the owner's review. The guard's own files stay code-owned, and
+  CI's R052 check still needs every ask-first file to cite a decision that names it.
+- **`require_decision(..., require_all=True)`**: a decision must name every value (a rule's activation, a
+  critical module's decision); the wrappers keep "any one of them".
+- **Known limits.** A short "yes" is bound to the question right before it, and that question is your own
+  text: `make health` is where the owner sees what each yes was used for. Text the owner pastes counts as
+  theirs (the transcript doesn't mark pasted blocks). At Medium, CI can't see a transcript, so its check is
+  of the decision's shape. Unattended sessions (v0.1) must mark their prompt so it is never read as the
+  owner's. The transcript's shape isn't documented by Claude Code: each supported version has a recorded
+  fixture (`tests/fixtures/transcripts/`), and a shape the guard doesn't know fails closed. The approvals
+  status, and that nobody but the workflow can post it as the GitHub Actions app, are in the live check
+  (`docs/research/admin-bypass-live-check.md`), NOT YET RUN.
+
 ## Known limits (R035)
 
 The hook reads the command or the edit in front of it. These are accepted, not fixed:
@@ -254,5 +310,6 @@ changed without a decision that names them), the code owners' review (Medium and
 
 ## Later (v0.1, not built)
 
-The guard reads the session's transcript, where only the owner writes, to confirm that the go-ahead
-came from the owner. If that proves reliable, the last click goes too (R034).
+The guard reads the session's transcript to confirm the go-ahead (built in v0: R056, above). If that
+proves reliable, the last click, on the guard's own files, goes too (R034). Tracker comments (ClickUp
+and the like) become a third place a yes counts, behind `approvals.source()`, with the same author check.

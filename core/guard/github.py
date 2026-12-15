@@ -1,4 +1,5 @@
-"""What CI reads from GitHub's API about a pull request: its commits (R060) and its comments (R059).
+"""What CI reads from GitHub's API about a pull request: its commits (R060) and its comments (R059); and the
+one thing it writes, the approvals workflow's commit status (R059).
 
 One reader, `gh api`, which a GitHub runner has; the workflow gives it the job's own token (GH_TOKEN) with
 read rights to pull requests. Every list endpoint is read whole (--paginate) and one item a line (--jq
@@ -14,7 +15,9 @@ import subprocess
 from collections.abc import Callable, Mapping
 from typing import Any
 
-Api = Callable[[str], list[Any] | None]
+Api = Callable[[str], list[Any] | None]  # a list endpoint, read whole
+Get = Callable[[str], dict[str, Any] | None]  # one object
+Post = Callable[[str, dict[str, str]], bool]  # write one object (the approvals workflow's status)
 TIMEOUT = 60
 # What gh needs from the environment, and nothing else of the job's.
 ENV_KEYS = ("PATH", "HOME", "GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "LANG")
@@ -22,9 +25,7 @@ ENV_KEYS = ("PATH", "HOME", "GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DI
 
 def gh_api(environ: Mapping[str, str]) -> Api:
     """An `Api` that runs `gh api` with the token in `environ`."""
-    env = {k: v for k, v in environ.items() if k in ENV_KEYS}
-    env["GH_PROMPT_DISABLED"] = "1"
-    env["NO_COLOR"] = "1"
+    env = _env(environ)
 
     def call(path: str) -> list[Any] | None:
         try:
@@ -49,6 +50,48 @@ def gh_api(environ: Mapping[str, str]) -> Api:
             except ValueError:
                 return None
         return items
+
+    return call
+
+
+def _env(environ: Mapping[str, str]) -> dict[str, str]:
+    env = {k: v for k, v in environ.items() if k in ENV_KEYS}
+    env["GH_PROMPT_DISABLED"] = "1"
+    env["NO_COLOR"] = "1"
+    return env
+
+
+def _run(args: list[str], env: dict[str, str], stdin: str | None = None) -> str | None:
+    try:
+        done = subprocess.run(
+            ["gh", "api", *args], capture_output=True, text=True, timeout=TIMEOUT, env=env, check=False, input=stdin
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def gh_get(environ: Mapping[str, str]) -> Get:
+    """A `Get` that runs `gh api <path>` for one JSON object."""
+    env = _env(environ)
+
+    def call(path: str) -> dict[str, Any] | None:
+        out = _run([path], env)
+        try:
+            data = json.loads(out) if out is not None else None
+        except ValueError:
+            return None
+        return data if isinstance(data, dict) else None
+
+    return call
+
+
+def gh_post(environ: Mapping[str, str]) -> Post:
+    """A `Post` that runs `gh api --method POST <path> --input -` with the fields as JSON."""
+    env = _env(environ)
+
+    def call(path: str, body: dict[str, str]) -> bool:
+        return _run(["--method", "POST", path, "--input", "-"], env, json.dumps(body)) is not None
 
     return call
 

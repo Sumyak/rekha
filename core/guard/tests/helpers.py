@@ -4,6 +4,7 @@ Standard library only (these tests also run inside every rendered repo)."""
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import subprocess
@@ -165,7 +166,14 @@ def init_repo(root: Path, branch: str = "main", commit: bool = True) -> Path:
     return root
 
 
-def payload(tool: str = "Bash", *, cwd: Path | str | None = None, session: str = "s1", **tool_input: Any) -> str:
+def payload(
+    tool: str = "Bash",
+    *,
+    cwd: Path | str | None = None,
+    session: str = "s1",
+    transcript: Path | str | None = None,
+    **tool_input: Any,
+) -> str:
     data: dict[str, Any] = {
         "session_id": session,
         "hook_event_name": "PreToolUse",
@@ -174,7 +182,77 @@ def payload(tool: str = "Bash", *, cwd: Path | str | None = None, session: str =
     }
     if cwd is not None:
         data["cwd"] = str(cwd)
+    if transcript is not None:
+        data["transcript_path"] = str(transcript)
     return json.dumps(data)
+
+
+# --- the session's transcript (R056), in the shape Claude Code 2.1.3xx writes it, with made-up words ---
+
+CLAUDE_CODE = "2.1.329"
+
+
+def _line(kind: str, session: str, message: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return {
+        "parentUuid": None,
+        "isSidechain": False,
+        "type": kind,
+        "message": message,
+        "uuid": "u-" + hashlib.sha256(json.dumps([kind, message, extra], sort_keys=True).encode()).hexdigest()[:16],
+        "timestamp": "2026-12-15T10:00:00.000Z",
+        "userType": "external",
+        "entrypoint": "cli",
+        "cwd": "/work/shop",
+        "sessionId": session,
+        "version": CLAUDE_CODE,
+        "gitBranch": "task-1",
+        **extra,
+    }
+
+
+def owner_line(text: str, session: str = "s1", *, blocks: bool = False) -> dict[str, Any]:
+    """A prompt the owner typed (or pasted): origin.kind "human"."""
+    content: Any = [{"type": "text", "text": text}] if blocks else text
+    return _line(
+        "user",
+        session,
+        {"role": "user", "content": content},
+        origin={"kind": "human"},
+        promptSource="sdk",
+        permissionMode="default",
+    )
+
+
+def agent_line(text: str, session: str = "s1") -> dict[str, Any]:
+    return _line(
+        "assistant",
+        session,
+        {"id": "msg-1", "type": "message", "role": "assistant", "content": [{"type": "text", "text": text}]},
+    )
+
+
+def tool_result_line(text: str, session: str = "s1") -> dict[str, Any]:
+    """A tool's output (a file read, a web page, a command): a user line with a tool_result block."""
+    block = {"type": "tool_result", "tool_use_id": "toolu-1", "content": text}
+    return _line("user", session, {"role": "user", "content": [block]})
+
+
+def system_line(text: str, kind: str, session: str = "s1", **extra: Any) -> dict[str, Any]:
+    """A prompt Claude Code started on its own: a background task's report ("task-notification"), a
+    scheduled task, another session's message ("peer")."""
+    return _line(
+        "user", session, {"role": "user", "content": text}, origin={"kind": kind}, promptSource="system", **extra
+    )
+
+
+def subagent_line(text: str, session: str = "s1") -> dict[str, Any]:
+    return {**owner_line(text, session), "isSidechain": True}
+
+
+def write_transcript(path: Path, *lines: dict[str, Any]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines))
+    return path
 
 
 def log_lines(root: Path, name: str = "hooks.jsonl") -> list[dict[str, Any]]:

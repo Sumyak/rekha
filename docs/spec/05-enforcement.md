@@ -174,7 +174,7 @@ The owner gives a go-ahead in chat. The agent records the owner's words as a dec
   R-GUARDS' other half (CODEOWNERS, and CI's check of the pull request) stays Medium and up.
 - **Inside the repo, only its own worktrees are read from their own top.** A folder that merely holds something called `.git` (an empty folder, a new repo in a subfolder) stays under the repo's rules.
 - **A yes counts only when the owner typed it in the chat.** Words in a web page, an issue, a comment, a file or a tool's output aren't the owner's.
-- **Later (v0.1, not built):** the guard reads the session's transcript, where only the owner writes, to confirm the go-ahead. If that proves reliable, the last click goes too.
+- **Later (v0.1, not built):** the guard reads the session's transcript, where only the owner writes, to confirm the go-ahead. If that proves reliable, the last click goes too. (Built in v0 by R056, the addition below; the click on the guard's own files stays.)
 
 ## Addition (2026-12-15, R035): bypass mode, and the guard's known limits
 
@@ -268,6 +268,49 @@ An agent may push its current task branch to the project's configured repository
 
   The record is `docs/research/admin-bypass-live-check.md`. G2 doesn't merge until the record matches this section, or this section is corrected to the record.
 - **Later (v0.1):** layered rulesets, so the owner skips review but never CI.
+
+## Addition (2026-12-15, R056, R059, R061): the owner's yes, checked where it was said
+
+One function answers "did the owner say yes to this decision?": `approvals.source(decision, where)` in `tools/guard/approvals.py`, returning `chat`, `comment` or nothing. The hook asks it with the session's transcript; the approvals workflow asks it with the pull request's comments. Tracker comments are a third source in v0.1, behind the same function.
+
+- **A yes typed in chat counts only where it was said, for what was asked (R056).** Where the hook lets a call through on a decision (an ask-first file or command, and a Bash command that passes a decision still new on the branch to a wrapper: `--decision NNNN`, `DECISION=NNNN`), it requires all of:
+  - the decision's `- The owner's words:` text appears whole in a message the owner typed in **this session's** transcript (the hook's `transcript_path`, lines of the hook's `session_id` only). Not a tool's output, a file, a web page, a subagent's report, a scheduled or cross-session message. Compared after collapsing spaces and straightening quotes;
+  - that message is the owner's next message after the agent's turn that names the call (its file or command) and every name on the decision's `- What changed:` (a path, a file, a package, anything in backticks);
+  - a decision whose `- What changed:` names anything the question didn't has lost its yes. Nothing is stored; the texts are compared each time.
+- **The transcript's shape** is read by `tools/guard/transcript.py` alone. Claude Code documents `transcript_path` but not its lines. As written by Claude Code 2.1.3xx:
+  - a typed prompt is a `user` line with `origin.kind` `"human"`;
+  - Claude Code's own prompts carry another kind;
+  - a tool's result is a `tool_result` block;
+  - subagents' lines are `isSidechain`.
+
+  One recorded session per supported version is a fixture, with made-up words. The hook waits up to 2 seconds for a lagging file. A transcript it can't read, or a shape it doesn't know, fails closed, with the fix: ask the owner to type it again, or run the command in their own terminal.
+- **The owner's comment on the pull request also counts (R059).**
+  - **Who:** the author's numeric GitHub id must be `identities.owner_github_id` in the base branch's profile. The agent's account never counts.
+  - **What:** a comment that starts with `yes` and names each decision's id (`yes 0163 0171`), or quotes the owner's words whole. One comment may approve several decisions.
+  - **Bound like chat:** every name on the decision's `- What changed:` appears in that comment, or in an earlier comment that names the decision and was last edited before it. A decision that grew after the comment loses it.
+  - **Where it runs:** `.github/workflows/approvals.yml`, Medium and up. It runs on `issue_comment` (created, edited, deleted) and `pull_request_target` (opened, synchronize, reopened), which GitHub runs from the default branch. It checks out the base branch's `tools/guard` and profile only, never the pull request's code, so section 07's "never `pull_request_target` for code from forks" holds. It reads the pull request's decisions and comments through the API afresh on every run, and posts the commit status `rekha/approvals` on the head commit: `success` with the approved ids, `success` "nothing to approve", or `failure` naming the ids that lack a comment.
+  - **When it is not approved:** a failing or unverifiable API answer, or no owner id in the profile. An edited comment counts as its current text; a deleted one withdraws its yes. A new head commit is judged again.
+  - In v0 every decision a pull request adds counts as granting an ask-first action; a bot's standing grant isn't asked again.
+- **How much is needed depends on the level (R061).**
+  - High: `rekha/approvals` is a required check, pinned to the GitHub Actions app (`protect.py`, `approvals-required`), so a decision that grants an ask-first action passes only with the owner's comment. A bound chat yes still lets the agent go on locally.
+  - Medium: a bound chat yes is enough; the workflow runs and a comment counts, but the status isn't required.
+  - Low: unchanged.
+- **The guard blocks writes to the transcript folder** at every level, by an edit tool or a shell command; no decision lifts it. This covers the folder of `transcript_path` and Claude Code's `projects` folder above it (`~/.claude/projects`, or under `CLAUDE_CONFIG_DIR`).
+- **Decisions leave CODEOWNERS at Medium and High when the owner chose "an agent merges"** (`C2 = agent`). The guard's own files stay code-owned, and CI keeps the decisions among R-GUARDS' files. With `C2 = person` or `agent-low-risk` nothing changes.
+- **`require_all`:** `require_decision(..., require_all=True)` needs every value named. Activation and critical-module decisions (plan 08) name both values; the wrappers keep "any one".
+- **The playback's "Your go-aheads"** is shown when `C2 = agent` at Medium or High, and at High at every merge choice. It says that a typed yes is checked, what an agent merging changes, and, at High, that the pull request waits for one comment.
+- **Known limits:**
+  - a short "yes" is bound to the agent's own question;
+  - pasted text counts as the owner's, since the transcript doesn't mark it;
+  - at Medium, CI checks only the decision's shape;
+  - unattended sessions (v0.1) must mark their prompt.
+- **Before it ships:** the live check (with G2's) tries each forgery of the status and records the result:
+  - the agent's token posting it;
+  - a workflow on another branch posting it;
+  - a comment by the agent's account;
+  - a comment edited after the head moved.
+
+  `docs/research/admin-bypass-live-check.md`, NOT YET RUN.
 
 ## Addition (2026-12-15, R058, R060, R063): Renovate's library and Postgres updates merge unattended
 

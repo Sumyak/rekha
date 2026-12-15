@@ -1177,8 +1177,10 @@ def test_the_standing_decision_for_renovates_action_pins_is_rendered(rendered, p
 
     repo = rendered(profile)
     pins = tomllib.loads((repo / "tools/guard/stack.toml").read_text())["action_pins"]
+    # The approvals workflow (Medium and up, R059) pins actions/checkout too, so Renovate's moves cover it.
+    approvals = [] if profile == "min-low" else [".github/workflows/approvals.yml"]
     assert pins == {
-        "files": [WORKFLOW],
+        "files": [WORKFLOW, *approvals],
         "grant": "renovate-action-pins",
         "author": "renovate[bot]",
         "branch_prefix": "renovate/",

@@ -7,6 +7,13 @@ that names the file or command (make decision), and tries again. A decision on t
 so lets the call through (guard/decisions.py); without one the call is blocked with that fix. Wrappers
 (make add-dep, merge.py, prompt_live.py and the rest) take the decision's id themselves.
 
+And the owner really said it (R056): the decision's words are in a message the owner typed in this
+session, as their next message after the agent's question naming the call and every name on the
+decision's `- What changed:` (guard/approvals.py, with the hook's `transcript_path`). The same holds for a
+Bash command that passes a decision to a wrapper (`--decision NNNN`, `DECISION=NNNN`) while that decision
+is new on this branch; a merged one was checked when it was new. A bot's standing grant (stack.toml) is
+the owner's standing yes and isn't asked again.
+
 Two things stay a click in Claude Code (the answer is "ask"), because an agent can't tell the owner's
 real yes from text that only looks like one: edits to the guard's own files and the agent's permission
 settings ([ask] paths, the R-GUARDS item), which is also the only way to switch the guard off."""
@@ -18,15 +25,16 @@ import re
 import shlex
 from pathlib import Path
 
-from guard import paths
+from guard import approvals, paths, transcript
 from guard.config import AskItem, Config
-from guard.decisions import FIX_SPOKEN, Grants
+from guard.decisions import FIX_SPOKEN, Grants, names
 from guard.message import broken
 from guard.model import Decision, ToolCall
 from guard.rules.common import WHERE
 from guard.shell import Command, Unparseable, program, split_commands
 
 FIX_GIT = "put git on the PATH the agent's shell uses, or tell the owner (run make health)"
+DECISION_ARG = re.compile(r"(?:^|\s)(?:--decision(?:=|\s+)|DECISION=)[\"']?([0-9]{4,})")
 
 
 def _click(item: AskItem, cfg: Config, what: str) -> Decision:
@@ -48,6 +56,31 @@ def _spoken(item: AskItem, where: str, what: str, named: str) -> Decision:
         FIX_SPOKEN.format(what=named),
     )
     return Decision("block", item.rule, message)
+
+
+def _unsaid(rule: str, where: str, what: str, numbers: list[str], why: str) -> Decision:
+    said = "decision " + ", ".join(numbers) if len(numbers) == 1 else "decisions " + ", ".join(numbers)
+    message = broken(
+        rule,
+        where,
+        None,
+        f"{what}: {said} names it, but the guard can't see the owner say it in this session ({why})",
+        transcript.FIX,
+    )
+    return Decision("block", rule, message)
+
+
+def _said(call: ToolCall, found: list[tuple[str, str]], operation: str) -> tuple[bool, str]:
+    """Whether the owner said yes, in this session, to one of the decisions `found` (R056)."""
+    why = "no decision to ask about"
+    for number, text in found:
+        asked = approvals.read(number, text)
+        if asked is None:
+            continue
+        ok, why = approvals.chat_yes(asked, approvals.Chat(call.transcript or None, call.session, operation))
+        if ok:
+            return True, ""
+    return False, why
 
 
 def _git_down(item: AskItem, where: str, e: paths.GitUnavailable) -> Decision:
@@ -92,11 +125,14 @@ def _path_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> Dec
             if named != file.rel:
                 what += f" (a link to {named})"
             try:
-                granted = grants.find(file.top, named)
+                found = grants.candidates(file.top, named)
             except paths.GitUnavailable as e:
                 return _git_down(item, file.rel, e)
-            if granted is None:
+            if not found:
                 return _spoken(item, file.rel, what, named)
+            ok, why = _said(call, found, named)
+            if not ok:
+                return _unsaid(item.rule, file.rel, what, [n for n, _ in found], why)
     return None
 
 
@@ -119,17 +155,52 @@ def _command_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> 
             return _click(item, cfg, f"`{command}`")
         top = paths.top_of(call.cwd, cfg.root) or cfg.root
         try:
-            granted = grants.find(top, command)
+            found = grants.candidates(top, command)
         except paths.GitUnavailable as e:
             return _git_down(item, WHERE, e)
-        if granted is None:
+        if not found:
             return _spoken(item, WHERE, f"`{command}`", command)
+        ok, why = _said(call, found, command)
+        if not ok:
+            return _unsaid(item.rule, WHERE, f"`{command}`", [n for n, _ in found], why)
+    return None
+
+
+def _wrapper_decisions(call: ToolCall, cfg: Config, grants: Grants) -> Decision | None:
+    """A Bash command that passes a decision to a wrapper: while the decision is new on this branch, the
+    owner said it in this session (R056). A decision that isn't there is the wrapper's to refuse."""
+    text = call.input.get("command")
+    if call.tool != "Bash" or not isinstance(text, str):
+        return None
+    numbers = list(dict.fromkeys(DECISION_ARG.findall(text)))
+    if not numbers:
+        return None
+    rule = "R-ASK"
+    top = paths.top_of(call.cwd, cfg.root) or cfg.root
+    for number in numbers:
+        try:
+            found = grants.by_id(top, number)
+        except paths.GitUnavailable as e:
+            what = f"{e}, so the guard can't tell whether decision {number} is new on this branch"
+            return Decision("block", rule, broken(rule, WHERE, None, what, getattr(e, "fix", FIX_GIT)))
+        if found is None:
+            continue
+        body, merged = found
+        asked = approvals.read(number, body)
+        if merged or asked is None or any(names(asked.changed, g.grant) for g in cfg.standing):
+            continue
+        ok, why = approvals.chat_yes(asked, approvals.Chat(call.transcript or None, call.session))
+        if not ok:
+            return _unsaid(rule, WHERE, f"a command run under decision {number}", [number], why)
     return None
 
 
 def check(call: ToolCall, cfg: Config) -> Decision | None:
     """The first block (an ask-first item with no recorded yes), else the first click."""
     grants = Grants(cfg.protected_branches)
+    wrapped = _wrapper_decisions(call, cfg, grants)
+    if wrapped is not None:
+        return wrapped
     first_click: Decision | None = None
     for item in cfg.ask:
         decision = _path_ask(call, cfg, item, grants) or _command_ask(call, cfg, item, grants)

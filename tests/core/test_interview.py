@@ -350,6 +350,7 @@ def test_playback_has_every_part(tmp_path, pack):
         "derived",
         "defaulted",
         "standing",
+        "go_aheads",
     }
     assert shown["product"]["what"].startswith("An ordering tool")
     assert shown["stage"] == {"value": "pilot", "label": "Pilot with real users"}
@@ -691,3 +692,43 @@ def test_a_pack_with_no_standing_go_aheads_shows_none(tmp_path, pack):
     draft = draft_of(tmp_path)
     answer_all(draft)
     assert playback(read_draft(draft), pack)["standing"] is None
+
+
+# --- G3 (R056, R061): what the playback says about the owner's go-aheads -------------------------------------
+
+
+@pytest.mark.parametrize("level", ["medium", "high"])
+def test_playback_explains_go_aheads_when_an_agent_merges(tmp_path, pack, level):
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    record_answer(draft, "B1", level)
+    record_answer(draft, "C2", "agent")
+    shown = playback(read_draft(draft), pack)["go_aheads"]
+    assert shown["title"] == "Your go-aheads"
+    text = shown["text"]
+    assert "the guard checks that you really typed them, in that conversation, in answer to that question" in text
+    assert "a pull request that records a decision no longer waits for your review" in text
+    assert "make health" in text and "still wait for you" in text
+
+
+@pytest.mark.parametrize("merges", ["person", "agent", "agent-low-risk"])
+def test_playback_at_high_says_the_pull_request_waits_for_one_comment(tmp_path, pack, merges):
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    record_answer(draft, "B1", "high")
+    record_answer(draft, "C2", merges)
+    text = playback(read_draft(draft), pack)["go_aheads"]["text"]
+    assert "the pull request also waits for one comment from you on GitHub, `yes` and the decision's number" in text
+    assert "Your chat yes lets the agent keep working meanwhile" in text
+    assert ("no longer waits for your review" in text) is (merges == "agent")
+
+
+@pytest.mark.parametrize(
+    ("level", "merges"), [("low", "agent"), ("low", "person"), ("medium", "person"), ("medium", "agent-low-risk")]
+)
+def test_playback_says_nothing_new_about_go_aheads_elsewhere(tmp_path, pack, level, merges):
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    record_answer(draft, "B1", level)
+    record_answer(draft, "C2", merges)
+    assert playback(read_draft(draft), pack)["go_aheads"] is None
