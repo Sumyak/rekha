@@ -19,7 +19,7 @@ import pytest
 from guard import ci, pins
 from guard.config import load_config
 from guard.tests.helpers import HIGH_RULES, config_data, git, init_repo, stack_data, write_config
-from guard.wrappers import accept_edit
+from guard.wrappers import accept_edit, add_dep, merge
 from guard.wrappers._common import Refused
 
 WORKFLOW = ".github/workflows/verify.yml"
@@ -240,6 +240,45 @@ def test_a_standing_decision_that_also_names_the_file_is_still_only_a_pins_grant
     renovate_bumps(repo, BUMPED.replace("persist-credentials: false", "persist-credentials: true"))
     with pytest.raises(Refused):
         accept_edit.main([WORKFLOW, "--decision", "0002"], root=repo)
+
+
+# The `- What changed:` line every render seeds: plain words, some of them a package's name (`requests`,
+# `pins`) or a wrapper's when the owner adds one.
+SEEDED = STANDING.replace(
+    "a standing grant for Renovate's moves of the pinned actions, nothing else",
+    "a standing grant: Renovate's own pull requests may move the GitHub Actions the pull request workflow "
+    "pins to newer releases, each pinned to a full commit, and nothing else",
+)
+
+
+class NoCall(Exception):
+    """A wrapper went past its decision check."""
+
+
+def no_call(*args, **kwargs):
+    raise NoCall(args)
+
+
+@pytest.mark.parametrize(
+    "script,argv,extra",
+    [
+        ("add_dep", ["pypi", "requests"], ""),  # "pull requests" in its prose
+        ("add_dep", ["npm", "pins"], ""),
+        ("merge", ["12"], " merge.py too"),  # even one that names the wrapper
+    ],
+)
+def test_the_standing_decision_is_no_yes_for_any_wrapper(repo, script, argv, extra):
+    """R052: the standing grant is the yes for Renovate's pin moves (accept_edit) and nothing else, even
+    when its words happen to name a package or a wrapper."""
+    text = SEEDED.replace("nothing else\n", f"nothing else;{extra}\n")
+    write(repo, "docs/decisions/0002-renovate-action-pins.md", text)
+    mains = {
+        "add_dep": lambda a: add_dep.main(a, root=repo, run=no_call, opener=no_call),
+        "merge": lambda a: merge.main(a, root=repo, run=no_call),
+    }
+    with pytest.raises(Refused) as refused:
+        mains[script]([*argv, "--decision", "0002"])
+    assert "standing grant" in refused.value.message and GRANT in refused.value.message, refused.value.message
 
 
 # --- CI: Renovate's pull request -------------------------------------------------------------------------

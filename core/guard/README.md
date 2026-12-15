@@ -81,7 +81,8 @@ starts with `docs/decisions/0002-renovate-action-pins.md`, the owner's standing 
 
 `stack.toml` `[action_pins]` lists the files, the grant 0002 names (`renovate-action-pins`), Renovate's
 login and its branch prefix. The standing decision is never a yes for anything else: any other edit of the
-workflow, and the same pin moved by anyone but Renovate, needs the owner's own decision.
+workflow, and the same pin moved in anyone else's pull request, needs the owner's own decision, and no other
+wrapper (`make add-dep`, `merge.py` and the rest) takes it as `--decision`, whatever its words name.
 
 ## What still waits for a click
 

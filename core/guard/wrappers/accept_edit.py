@@ -35,7 +35,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
     sys.path.append(str(_HERE.parents[1]))
 
 from guard import pins  # noqa: E402
-from guard.config import ActionPins, ConfigError, load_config  # noqa: E402
+from guard.config import ActionPins  # noqa: E402
 from guard.decisions import names  # noqa: E402
 from guard.wrappers._common import (  # noqa: E402
     MANIFEST,
@@ -43,9 +43,11 @@ from guard.wrappers._common import (  # noqa: E402
     Use,
     clean_env,
     git,
+    is_standing,
     read_decision,
     read_json,
     refuse,
+    standing_pins,
     write_atomic,
 )
 
@@ -70,14 +72,6 @@ def relative(root: Path, raw: str) -> str:
     if rel in ("", ".") or rel.startswith("../") or rel == ".." or "\\" in raw:
         refuse(f"{raw} is outside the repo", "pass a path inside the repo, like tools/guard/config.toml")
     return rel
-
-
-def standing_pins(root: Path) -> ActionPins | None:
-    """The stack's standing grant for Renovate's action pins, if it has one."""
-    try:
-        return load_config(root).action_pins
-    except ConfigError:
-        return None  # no standing grant; the guard's own wrappers report a broken config
 
 
 def run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -140,7 +134,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None) -> int:
         rel = relative(use.root, args.path)
         _, changed = read_decision(use.root, args.decision)
         grant = standing_pins(use.root)
-        standing = grant is not None and names(changed, grant.grant)
+        standing = is_standing(changed, grant)
         if not standing and not names(changed, rel):
             refuse(
                 f"decision {args.decision} doesn't say it covers {rel}, so it isn't the owner's yes for this",

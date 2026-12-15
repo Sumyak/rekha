@@ -236,5 +236,5 @@ R-CVE uses OSV-Scanner alone, over both lockfiles (`uv.lock` and `pnpm-lock.yaml
   - only pins moved;
   - the manifest records the move under the decision and changes in nothing else.
 
-  The owner still merges each one. The standing decision is never a yes for anything else: not for any other edit of the file, not as a recorded decision on a pull request that isn't Renovate's, even if it names the file. Later (plan 08): the Postgres image digest in `docker-compose.yml` needs the same route.
+  The owner still merges each one. The standing decision is never a yes for anything else: not for any other edit of the file, not as a recorded decision on a pull request that isn't Renovate's, even if it names the file, and not as any other wrapper's `--decision` (`make add-dep`, `merge.py` and the rest), whatever its words name. Later (plan 08): the Postgres image digest in `docker-compose.yml` needs the same route.
 - **One guard list.** R-GUARDS' files in CI come from `tools/guard/stack.toml` `[guard] files`, which the pack writes from the same list as `.github/CODEOWNERS` and `tools/checks/guard_owners.toml`. `ci.py` keeps no list of its own, and from Medium up a stack that lists none is a finding.
