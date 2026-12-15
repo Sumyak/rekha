@@ -55,7 +55,7 @@ jobs:
           sparse-checkout: tools/guard
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      # R-TESTS, R-GEN, R-MIGR and R-GUARDS on the whole diff. ci.py reads the base and the body from the
+      # R-TESTS, R-GEN, R-MIGR, R-ASK and R-GUARDS on the whole diff. ci.py reads the base and the body from the
       # event file; isolated (-I) and standard library only, it needs none of the pull request's packages.
       - name: Guard check (the base branch's copy)
         if: github.event_name == 'pull_request' && hashFiles('.rekha/base/tools/guard/ci.py') != ''

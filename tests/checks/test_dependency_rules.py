@@ -44,8 +44,9 @@ LATER = TODAY + datetime.timedelta(days=30)  # still unexpired if a run crosses 
 WRITTEN = TODAY - datetime.timedelta(days=10)  # an exception is written on a day that has come (R037)
 CAP = 90  # R037: an exception expires at most 90 days after it is written, and after its decision
 # The decision the tests' exceptions cite: write_exceptions adds it, made the day they are written. (0001, the
-# initial setup, is dated when the fixture profile was made, which the 90 days would soon leave behind.)
-DECISION = "0002"
+# initial setup, is dated when the fixture profile was made, which the 90 days would soon leave behind; 0002 is
+# the standing decision for Renovate's action pins, R052.)
+DECISION = "0009"  # 0003 and 0004 are the tests' own below
 DECISION_FILE = f"docs/decisions/{DECISION}-exceptions-in-tests.md"
 
 

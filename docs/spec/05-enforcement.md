@@ -214,3 +214,27 @@ R-CVE uses OSV-Scanner alone, over both lockfiles (`uv.lock` and `pnpm-lock.yaml
 - **`protect.py --check`** reports it as `up-to-date-branch`: `on`, or `off` when the setting is missing.
 - **What it costs:** when `main` moves, an open pull request takes `main` in again and its checks run once more.
 - **Later (v0.1):** GitHub's merge queue, which does the same without updating branches by hand.
+
+## Addition (2026-12-15, R052): CI backs up R-ASK; Renovate's action pins; one guard list
+
+- **R-ASK in CI.** The hook sees one call at a time and trusts the decisions on the branch, so CI (`tools/guard/ci.py`) checks the whole pull request too, at the levels where the hook holds them (a new migration from Medium up, the production settings at High, an owner's `ask-gate` "never" at any level). For each such file the pull request adds, changes, deletes or renames, a decision the pull request adds must:
+  - quote the owner (`- The owner's words:`);
+  - name that file, as a whole, on its `- What changed:` item. Each file needs its own name: a decision for one file isn't the yes for another;
+  - not be merged: on neither the merge base nor the base branch.
+
+  CI reads decisions with the hook's own code (`guard/decisions.py`). So a decision written, used and deleted on the branch fails, as does one already merged or one for another file. Commands on the list leave nothing in a diff to check. The base's ask-first list applies too, so a pull request can't take an item off the list to pass. Later (plan 08): a decision a newer one supersedes grants nothing.
+- **Renovate's action pins: one standing decision.** Every render seeds `docs/decisions/0002-renovate-action-pins.md`. Its `- What changed:` names the grant `renovate-action-pins` from `tools/guard/stack.toml` `[action_pins]`, not the workflow file, and it covers:
+  - **which file:** `.github/workflows/verify.yml`;
+  - **whose change:** Renovate's own pull requests: `renovate[bot]`, from a `renovate/` branch of this repo;
+  - **what change:** on `uses:` lines, the pinned commit (still a full commit) and the version comment. Nothing else.
+
+  The workflow is an owned file, so its hash in `.rekha/manifest.json` has to follow. On Renovate's branch, `accept_edit.py .github/workflows/verify.yml --decision 0002` records the move. It does so only when the file differs from the version the manifest records by moved pins alone, and only on a `renovate/` branch.
+
+  CI lets the pull request through only when:
+  - it is Renovate's;
+  - the decision is on the base branch, unchanged, and named in the pull request's Decision section (Renovate's body template names it);
+  - only pins moved;
+  - the manifest records the move under the decision and changes in nothing else.
+
+  The owner still merges each one. The standing decision is never a yes for anything else: not for any other edit of the file, not as a recorded decision on a pull request that isn't Renovate's, even if it names the file. Later (plan 08): the Postgres image digest in `docker-compose.yml` needs the same route.
+- **One guard list.** R-GUARDS' files in CI come from `tools/guard/stack.toml` `[guard] files`, which the pack writes from the same list as `.github/CODEOWNERS` and `tools/checks/guard_owners.toml`. `ci.py` keeps no list of its own, and from Medium up a stack that lists none is a finding.

@@ -666,6 +666,13 @@ src = "templates/renovate.json.j2"
 dest = "renovate.json"
 kind = "owned"
 
+# R052: the owner's standing decision for Renovate's moves of the workflow's action pins (seeded: the
+# team's after the first render, like 0001).
+[[file]]
+src = "templates/docs/decisions/0002-renovate-action-pins.md.j2"
+dest = "docs/decisions/0002-renovate-action-pins.md"
+kind = "seeded"
+
 [[file]]
 src = "templates/docs/product.md.j2"
 dest = "docs/product.md"

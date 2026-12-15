@@ -14,6 +14,7 @@ tests run the planted tests and the hooks in installed repos."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -1142,3 +1143,148 @@ def test_the_hooks_refuse_a_commit_with_a_secret_and_take_a_clean_one(installed)
         if made_public:
             shutil.rmtree(picture.parent, ignore_errors=True)
         shutil.rmtree(repo / ".git", ignore_errors=True)
+
+
+# --- R052: Renovate's action pins, under the owner's standing decision -------------------------------------------
+
+STANDING = "docs/decisions/0002-renovate-action-pins.md"
+CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)"
+CHECKOUT_BUMPED = "actions/checkout@4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e # v7.1.0 (2026-07-20)"  # made up
+RENOVATE_BRANCH = "renovate/actions-checkout-7.x"
+# Renovate's fields for an action's update (made-up links)
+RENOVATE_ACTIONS = {
+    **RENOVATE_SAMPLE,
+    "table": (
+        "This PR contains the following updates:\n\n| Package | Type | Update | Change |\n|---|---|---|---|\n"
+        "| [actions/checkout](https://example.test/checkout) | action | minor | `v7.0.1` -> `v7.1.0` |\n\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
+def test_the_standing_decision_for_renovates_action_pins_is_rendered(rendered, profile):
+    """The owner's standing yes for Renovate's moves of the pinned actions: quoted, its `- What changed:` names
+    the stack's grant and not the workflow file, so it is no yes for any other edit of it (R052)."""
+    from guard.decisions import names, read_grant  # core's, which every render copies as it is
+
+    repo = rendered(profile)
+    pins = tomllib.loads((repo / "tools/guard/stack.toml").read_text())["action_pins"]
+    assert pins == {
+        "files": [WORKFLOW],
+        "grant": "renovate-action-pins",
+        "author": "renovate[bot]",
+        "branch_prefix": "renovate/",
+    }
+    grant = read_grant(Path(STANDING).name, (repo / STANDING).read_bytes())
+    assert grant is not None and grant[0] == "0002"
+    assert names(grant[1], pins["grant"]) and not names(grant[1], WORKFLOW)
+    assert json.loads((repo / ".rekha/manifest.json").read_text())["files"][STANDING]["kind"] == "seeded"
+    decision = section_text(renovate_template(repo), "Decision")
+    assert "0002" in decision and f"accept_edit.py {WORKFLOW} --decision 0002" in decision
+
+
+def section_text(body: str, name: str) -> str:
+    return body.split(f"## {name}\n", 1)[1].split("\n## ", 1)[0]
+
+
+def renovate_pr(tmp_path: Path, rendered, *, also: tuple[str, str] | None = None) -> Path:
+    """A copy of a High render as a git repo: main, then Renovate's branch moving actions/checkout's pin in
+    the workflow, every place it is used, as Renovate does (`also`: one more change in the same file)."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "base"]):
+        assert git(repo, *args).returncode == 0
+    assert git(repo, "switch", "-q", "-c", RENOVATE_BRANCH).returncode == 0
+    text = (repo / WORKFLOW).read_text()
+    assert text.count(CHECKOUT) == 3
+    text = text.replace(CHECKOUT, CHECKOUT_BUMPED)
+    if also:
+        assert also[0] in text
+        text = text.replace(also[0], also[1], 1)
+    (repo / WORKFLOW).write_text(text)
+    assert git(repo, "commit", "-qam", "chore(deps): update actions/checkout action to v7.1.0").returncode == 0
+    return repo
+
+
+def accept_pins(repo: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "tools/guard/wrappers/accept_edit.py", WORKFLOW, "--decision", "0002"],
+        cwd=repo,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+        text=True,
+        capture_output=True,
+        timeout=60,
+    )
+
+
+def pull_request_checks(repo: Path, tmp_path: Path, author: str = "renovate[bot]") -> dict[str, Any]:
+    """The pull request workflow's checks of the pull request itself, as GitHub runs them: the guard's CI check
+    and R-PR, both reading the event file (Renovate's body from renovate.json's template)."""
+    body = renovate_body(renovate_template(repo), RENOVATE_ACTIONS)
+    pr = {
+        "user": {"login": author, "type": "Bot"},
+        "head": {"ref": RENOVATE_BRANCH, "repo": {"full_name": "example/shop"}},
+        "base": {"sha": git(repo, "rev-parse", "main").stdout.strip(), "repo": {"full_name": "example/shop"}},
+        "body": body,
+    }
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": pr}))
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "GITHUB_"))}
+    env["GITHUB_EVENT_PATH"] = str(event)
+
+    def run(*cmd: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(list(cmd), cwd=repo, env=env, text=True, capture_output=True, timeout=300)
+
+    return {
+        "guard": run("python3", "-I", "tools/guard/ci.py"),
+        "shape": run(sys.executable, "tools/checks/pr_shape.py"),
+    }
+
+
+def test_renovates_action_pin_pull_request_passes_once_recorded(tmp_path, rendered):
+    """R052 end to end: Renovate moves a pinned action; the guard's CI check fails until accept_edit.py records
+    the move under the standing decision on Renovate's branch, then the pull request's checks pass."""
+    repo = renovate_pr(tmp_path, rendered)
+    first = pull_request_checks(repo, tmp_path)
+    assert first["guard"].returncode == 1 and f"R-GUARDS broken in {WORKFLOW}" in first["guard"].stdout
+    assert f"accept_edit.py {WORKFLOW} --decision 0002" in first["guard"].stdout
+    done = accept_pins(repo)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert git(repo, "add", ".rekha/manifest.json").returncode == 0
+    assert git(repo, "commit", "-qm", "record the action pins (decision 0002)").returncode == 0
+    checks = pull_request_checks(repo, tmp_path)
+    for name, ran in checks.items():
+        assert ran.returncode == 0, (name, ran.stdout + ran.stderr)
+    manifest = json.loads((repo / ".rekha/manifest.json").read_text())["files"][WORKFLOW]
+    assert manifest["decision"] == "0002"
+
+
+@pytest.mark.parametrize(
+    "also",
+    [
+        ("persist-credentials: false", "persist-credentials: true"),
+        ("timeout-minutes: 30", "timeout-minutes: 300"),
+        ("permissions:\n  contents: read", "permissions:\n  contents: write"),
+    ],
+)
+def test_renovates_pull_request_that_changes_more_than_pins_fails(tmp_path, rendered, also):
+    repo = renovate_pr(tmp_path, rendered, also=also)
+    refused = accept_pins(repo)
+    assert refused.returncode == 1 and "covers only the action pins" in refused.stderr, refused.stderr
+    # recorded by hand anyway: CI still sees more than pins
+    manifest = json.loads((repo / ".rekha/manifest.json").read_text())
+    data = (repo / WORKFLOW).read_bytes()
+    manifest["files"][WORKFLOW].update(sha256=hashlib.sha256(data).hexdigest(), decision="0002")
+    (repo / ".rekha/manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    assert git(repo, "commit", "-qam", "record it anyway").returncode == 0
+    guard = pull_request_checks(repo, tmp_path)["guard"]
+    assert guard.returncode == 1 and f"R-GUARDS broken in {WORKFLOW}" in guard.stdout, guard.stdout + guard.stderr
+    assert "does more than move action pins" in guard.stdout
+
+
+def test_the_same_pin_move_from_anyone_else_needs_the_owners_own_decision(tmp_path, rendered):
+    repo = renovate_pr(tmp_path, rendered)
+    assert accept_pins(repo).returncode == 0
+    assert git(repo, "add", ".rekha/manifest.json").returncode == 0
+    assert git(repo, "commit", "-qm", "record").returncode == 0
+    guard = pull_request_checks(repo, tmp_path, author="an-agent")["guard"]
+    assert guard.returncode == 1 and f"R-GUARDS broken in {WORKFLOW}" in guard.stdout, guard.stdout + guard.stderr

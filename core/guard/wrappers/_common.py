@@ -133,6 +133,19 @@ def require_decision(root: Path, decision_id: str | None, covers: Sequence[str])
     and names one of `covers` (the wrapper, the file or the package the yes is for) on its
     `- What changed:` item. So a yes for something else, and the setup decision every repo starts
     with, run nothing. Refuses without one."""
+    path, changed = read_decision(root, decision_id)
+    if not any(names(changed, what) for what in covers):
+        refuse(
+            f"decision {decision_id} doesn't say it covers {covers[0]}, so it isn't the owner's yes for this",
+            f"if this is what the owner said yes to, name {covers[0]} on its `- What changed:` line, then run "
+            "this again; if their yes was for something else, ask them in chat first",
+        )
+    return path
+
+
+def read_decision(root: Path, decision_id: str | None) -> tuple[Path, str]:
+    """The decision file `docs/decisions/<id>-<name>.md` and its `- What changed:` text, when it is a
+    plain file that quotes the owner's words. Refuses otherwise."""
     if not decision_id:
         refuse("this needs the owner's grant: a decision id (--decision NNNN)", FIX_GRANT)
     if not DECISION_ID.fullmatch(decision_id):
@@ -161,14 +174,7 @@ def require_decision(root: Path, decision_id: str | None, covers: Sequence[str])
             f"decision {decision_id} doesn't quote the owner's words, so it isn't a grant yet",
             "quote the owner's yes on its `- The owner's words:` line, then run this again",
         )
-    changed = what_changed(text)
-    if not any(names(changed, what) for what in covers):
-        refuse(
-            f"decision {decision_id} doesn't say it covers {covers[0]}, so it isn't the owner's yes for this",
-            f"if this is what the owner said yes to, name {covers[0]} on its `- What changed:` line, then run "
-            "this again; if their yes was for something else, ask them in chat first",
-        )
-    return path
+    return path, what_changed(text)
 
 
 # --- running commands --------------------------------------------------------------------------------

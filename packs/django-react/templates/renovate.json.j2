@@ -19,6 +19,8 @@
 
 Dependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision 0001 (the initial setup) set up. Renovate opened this pull request on its own: no task asked for it.
 
+A move of the GitHub Actions pinned in .github/workflows/verify.yml is under the owner's standing decision 0002, and covers the pins only. Record it on this branch with `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, then commit .rekha/manifest.json and push; CI checks that nothing else moved.
+
 ## What changed
 
 Renovate moves the packages below to newer releases. Each release waited out the cooldown ({{ wait }}), except a security fix ([SECURITY] in the title), which can come sooner: a release still inside the cooldown passes only with a per-package exception in .rekha/exceptions.toml.

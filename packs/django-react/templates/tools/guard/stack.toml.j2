@@ -59,6 +59,18 @@ config = ["**/conftest.py", "**/pytest.toml", "**/.pytest.toml", "**/pytest.ini"
 # R-ASK at High: the production settings wait for the owner's yes.
 paths = ["backend/config/settings/production.py"]
 
+[action_pins]
+# R052: Renovate's moves of the GitHub Actions pinned in these files, and nothing else, pass R-GUARDS under
+# the owner's standing decision (docs/decisions/0002-renovate-action-pins.md, whose `- What changed:` names
+# `grant`). On Renovate's branch, python3 tools/guard/wrappers/accept_edit.py <file> --decision 0002 records
+# the move in .rekha/manifest.json; CI (tools/guard/ci.py) checks the pull request is Renovate's (`author`,
+# a branch starting `branch_prefix`, from this repo) and that only pins moved. Anything else in these
+# files needs the owner's own decision. The owner still merges each one.
+files = [".github/workflows/verify.yml"]
+grant = "renovate-action-pins"
+author = "renovate[bot]"
+branch_prefix = "renovate/"
+
 [guard]
 # R-GUARDS: the guard's files. From Medium up, CI (tools/guard/ci.py) fails a pull request that changes one
 # without a decision for it. The same list as .github/CODEOWNERS and tools/checks/guard_owners.toml (one
