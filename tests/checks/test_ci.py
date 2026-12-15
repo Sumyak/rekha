@@ -601,14 +601,19 @@ def test_codeowners_missing_any_guard_path_fails(tmp_path_factory, guard):
     assert f"`{guard.lstrip('/')}` has no code owner" in done.stdout
 
 
-def test_the_guard_list_covers_what_the_guards_ci_check_calls_a_guard_file(tmp_path):
-    """The two halves of R-GUARDS agree: every guard file tools/guard/ci.py (plan 04) names is a path
+@pytest.mark.parametrize("profile", ["mid-medium", "full-high"])
+def test_the_guard_list_covers_what_the_guards_ci_check_calls_a_guard_file(rendered, profile):
+    """The two halves of R-GUARDS agree: every guard file tools/guard/ci.py (plan 04) checks, the stack's list
+    (tools/guard/stack.toml [guard] files) and the hook's click list (config.toml [ask] paths), is a path
     CODEOWNERS gives the owner. `make` reads GNUmakefile and makefile before Makefile."""
+    repo = rendered(profile)
     lib = load_tool("tools/checks/guard_owners.py")
-    ci_guard_files = (".claude/**", ".rekha/**", "tools/guard/**", ".github/**", ".githooks/**")
-    ci_guard_files += ("Makefile", "GNUmakefile", "makefile", ".pre-commit-config.yaml")
+    stack = tomllib.loads((repo / "tools/guard/stack.toml").read_text())
+    config = tomllib.loads((repo / "tools/guard/config.toml").read_text())
+    ci_guard_files = [*stack["guard"]["files"], *config["ask"]["paths"]]
+    assert {"Makefile", "GNUmakefile", "makefile", ".pre-commit-config.yaml", "docs/decisions/**"} <= set(ci_guard_files)
     for glob in ci_guard_files:
-        path = glob.replace("**", "a/x.py")
+        path = glob.replace("**", "a/x.py").replace("*", "x")
         assert any(lib.matches(g, path) for g in GUARDED), glob
 
 

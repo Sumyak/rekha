@@ -106,6 +106,9 @@ class Config:
     stop: StopConfig
     merge: MergeConfig
     format: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # R-GUARDS' files for CI (ci.py), from the stack (stack.toml [guard] files): the one list the stack's
+    # CODEOWNERS takes too. Wider than the hook's click list ([ask] paths).
+    guard_files: tuple[str, ...] = ()
 
     def on(self, rule_id: str) -> bool:
         return rule_id in self.rules
@@ -320,6 +323,7 @@ def load_config(root: Path) -> Config:
 
     fmt_table = s.table("format")
     fmt = {ext: s.strs(ext, fmt_table, name=f"format.{ext}") for ext in fmt_table}
+    guard_files = s.strs("files", s.table("guard"), name="guard.files")
 
     return Config(
         root=root,
@@ -335,4 +339,5 @@ def load_config(root: Path) -> Config:
         stop=stop_config,
         merge=merge_config,
         format=fmt,
+        guard_files=guard_files,
     )

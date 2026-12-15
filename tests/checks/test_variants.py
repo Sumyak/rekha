@@ -128,16 +128,36 @@ def test_low_has_no_codeowners_or_guard_owners_check(rendered):
 
 
 def test_the_guard_list_is_written_once(rendered):
-    """CODEOWNERS and the guard-owners data take the list from one partial; a literal list in either would
-    let the two drift (the checks' own tests keep a third copy, GUARDED, which the renders must equal)."""
+    """CODEOWNERS, the guard-owners data and the guard's stack settings (which CI's tools/guard/ci.py reads)
+    take the list from one partial; a literal list in any of them would let them drift (the checks' own tests
+    keep a copy, GUARDED, which the renders must equal)."""
     pack = Path(__file__).resolve().parents[2] / "packs/django-react"
     partial = pack / "checks/_guard_paths.j2"
     assert partial.is_file()
-    for template in (pack / "templates/.github/CODEOWNERS.j2", pack / "checks/guard_owners.toml.j2"):
+    for template in (
+        pack / "templates/.github/CODEOWNERS.j2",
+        pack / "checks/guard_owners.toml.j2",
+        pack / "templates/tools/guard/stack.toml.j2",
+    ):
         text = template.read_text()
         assert "_guard_paths.j2" in text, template.name
-        assert "/tools/guard/" not in text, f"{template.name} writes the list itself"
+        assert "/tools/guard/" not in text and "tools/guard/**" not in text, f"{template.name} writes the list itself"
     assert [p for p in re.findall(r'"(/[^"]+)"', partial.read_text())] == GUARDED
+
+
+def as_globs(codeowners_paths: list[str]) -> list[str]:
+    """CODEOWNERS' `/folder/` and `/file` as the guard's globs: `folder/**` and `file`."""
+    return [p[1:] + "**" if p.endswith("/") else p[1:] for p in codeowners_paths]
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
+def test_the_guards_ci_check_reads_the_same_guard_list(rendered, profile):
+    """tools/guard/ci.py (core, stack-neutral) takes R-GUARDS' files from tools/guard/stack.toml, which the pack
+    writes from the partial, so CI, CODEOWNERS and guard_owners.toml can't drift apart (R052)."""
+    repo = rendered(profile)
+    stack = tomllib.loads((repo / "tools/guard/stack.toml").read_text())
+    assert stack["guard"]["files"] == as_globs(GUARDED)
+    assert "GUARD_FILES = (" not in (repo / "tools/guard/ci.py").read_text()  # no list of its own
 
 
 # --- the nevers on the menu ---------------------------------------------------------------------------------------

@@ -33,6 +33,24 @@ MIGRATION = "backend/modules/accounts/migrations/0001_initial.py"
 SERVICE = "backend/modules/orders/place_order/service.py"
 SOURCES = ["backend/**", "frontend/src/app/routes/**", "tools/api.py"]
 GUARD_GLOBS = ["tools/guard/**", ".claude/**", ".rekha/**", ".githooks/**"]
+# R-GUARDS' files as the stack lists them (stack.toml [guard] files; the pack writes them from the checks'
+# one list, the one CODEOWNERS takes too). ci.py keeps no list of its own (R052).
+GUARD_LIST = [
+    ".claude/**",
+    ".rekha/**",
+    "tools/guard/**",
+    "tools/checks/**",
+    ".github/**",
+    ".github/workflows/**",
+    ".githooks/**",
+    "Makefile",
+    "GNUmakefile",
+    "makefile",
+    ".pre-commit-config.yaml",
+    "pnpm-workspace.yaml",
+    "renovate.json",
+    "docs/decisions/**",
+]
 OWNER_WORDS = '- The owner\'s words: "yes, change it"\n'
 
 TESTS_BODY = "## Decision\nNone\n\n## Tests\n{tests}\n\n## Reviews\nDone\n"
@@ -53,6 +71,7 @@ def _config(level: str = "high", rules: list[str] | None = None, **changes) -> d
 
 
 def _stack(**changes) -> dict:
+    changes.setdefault("guard", {"files": GUARD_LIST})
     data = stack_data(**changes)
     data["generated"] = {
         **data["generated"],
@@ -685,6 +704,61 @@ def test_rules_dropped_in_the_pr_still_apply(repo, capsys):
     code, out, _ = run_ci(repo, TESTS_BODY.format(tests=TEST_PY), capsys=capsys)
     assert code == 1
     assert f"R-TESTS broken in {TEST_PY}" in out and "R-GUARDS broken in tools/guard/config.toml" in out
+
+
+# --- one guard list: the stack's (R052) --------------------------------------------------------------
+
+
+def test_ci_keeps_no_guard_list_of_its_own():
+    """R-GUARDS' files come from the rendered stack settings, which the pack writes from the same list as
+    CODEOWNERS, so the two can't drift apart. Core stays stack-neutral: it names no stack's files."""
+    assert not hasattr(ci, "GUARD_FILES")
+    text = (GUARD / "ci.py").read_text()
+    assert "pnpm-workspace.yaml" not in text and "renovate.json" not in text
+
+
+def test_the_guard_files_are_the_stacks(make_repo, capsys):
+    root = make_repo(stack=_stack(guard={"files": ["docs/policies/**"]}))
+    _new("docs/policies/retention.md", "keep for a year\n")(root)
+    _new("pnpm-workspace.yaml", "packages: []\n")(root)  # not on this stack's list
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in docs/policies/retention.md" in out
+    assert "pnpm-workspace.yaml" not in out
+
+
+def test_a_stack_with_no_guard_list_is_a_finding(make_repo, capsys):
+    """From Medium up, a stack.toml that lists no guard files can't say what R-GUARDS covers: it fails closed."""
+    stack = _stack()
+    del stack["guard"]
+    root = make_repo(stack=stack)
+    _add_line(SERVICE, "# more")(root)
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in tools/guard/stack.toml" in out and "[guard] files" in out
+
+
+def test_no_guard_list_is_fine_at_low(tmp_path, capsys):
+    stack = _stack()
+    del stack["guard"]
+    root = init_repo(tmp_path / "low")
+    write_config(root, _config(level="low", rules=list(HIGH_RULES)), stack)
+    _write(root, SERVICE, "def place():\n    return 1\n")
+    _commit(root, "base")
+    git(root, "switch", "-q", "-c", "work")
+    _add_line(SERVICE, "# more")(root)
+    _commit(root, "change")
+    code, out, _ = run_ci(root, "", capsys=capsys)
+    assert code == 0, out
+
+
+def test_a_guard_file_dropped_from_the_list_in_the_pr_is_still_guarded(repo, capsys):
+    narrower = _stack(guard={"files": [g for g in GUARD_LIST if g != "renovate.json"]})
+    write_config(repo, _config(), narrower)
+    _new("renovate.json", "{}\n")(repo)
+    _commit(repo, "narrow the list")
+    code, out, _ = run_ci(repo, "", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in renovate.json" in out
 
 
 # --- when it can't check, it says so and why ---------------------------------------------------------

@@ -36,8 +36,10 @@ The diff runs from the merge base of REF and HEAD to HEAD, with renames found. P
   or renamed.
 - R-GUARDS (Medium and up): an owned file whose hash or mode in .rekha/manifest.json wasn't updated
   (accept_edit.py), or whose recorded decision the PR doesn't name; an owned file the manifest no longer
-  lists as owned; any other guard file (a vendored entry, or a file under the guard's folders, a
-  makefile or the pre-commit config, in any letter case) changed without a decision for it. Decisions
+  lists as owned; any other guard file (a vendored entry, or a file the stack lists as the guard's,
+  stack.toml [guard] files, or the hook's click list, config.toml [ask] paths, in any letter case)
+  changed without a decision for it. A stack that lists no guard files is a finding: R-GUARDS can't
+  say what it covers. Decisions
   are read from the PR's Decision section only; one counts when docs/decisions/<id>-*.md at HEAD quotes
   the owner's words and is for the file: this PR adds or changes the decision, or the decision names the
   file (so the first decision, in every repo, unlocks nothing). What a file is (owned, seeded) comes
@@ -95,28 +97,10 @@ from guard.message import broken  # noqa: E402
 from guard.rules import test_integrity  # noqa: E402
 from guard.wrappers._common import MANIFEST  # noqa: E402
 
-# Section 05's guard files (R-GUARDS), at the repo's top: the same list as the checks plan's CODEOWNERS
-# (`make` also reads GNUmakefile and makefile before Makefile, so a new one would quietly replace every
-# target; pnpm-workspace.yaml holds which packages may run install scripts; the checks and their data
-# are tools/checks; decisions are the owner's grants). TODO once the checks plan is merged: read this
-# list from its checks/_guard_paths.j2 so CODEOWNERS and CI can't drift apart. It is wider than the
-# hook's click list (tools/guard/config.toml [ask] paths): decisions and checks change in a PR with a
-# decision; CI and the code owners see them.
-GUARD_FILES = (
-    ".claude/**",
-    ".rekha/**",
-    "tools/guard/**",
-    "tools/checks/**",
-    ".github/**",
-    ".githooks/**",
-    "Makefile",
-    "GNUmakefile",
-    "makefile",
-    ".pre-commit-config.yaml",
-    "pnpm-workspace.yaml",
-    "renovate.json",
-    "docs/decisions/**",
-)
+# R-GUARDS' files come from the stack's settings (stack.toml [guard] files): the pack writes them from the
+# same list as its CODEOWNERS (the checks' _guard_paths.j2), so CODEOWNERS and CI can't drift apart, and
+# this file names no stack's files (R052). The list is wider than the hook's click list (config.toml
+# [ask] paths): decisions and checks change in a PR with a decision; CI and the code owners see them.
 MAX_BODY = 1_000_000
 TIMEOUT_S = 60
 FIX_FETCH = (
@@ -293,7 +277,8 @@ class Rules:
     test_config_keys: tuple[tuple[str, tuple[str, ...]], ...]  # (file, dotted keys) inside shared files
     generated: tuple[PathRule, ...]
     immutable: tuple[PathRule, ...]
-    guard_paths: tuple[str, ...]
+    guard_paths: tuple[str, ...]  # the hook's click list (config.toml [ask] paths, R-GUARDS)
+    guard_files: tuple[str, ...]  # the stack's guard files (stack.toml [guard] files)
 
 
 def _config_at(git: Git, rev: str, *, required: bool) -> Config | None:
@@ -330,6 +315,7 @@ def joined(configs: Sequence[Config]) -> Rules:
         generated=_unique([r for c in configs for r in c.generated]),
         immutable=_unique([r for c in configs for r in c.immutable]),
         guard_paths=_unique([p for c in configs for item in c.ask if item.rule == "R-GUARDS" for p in item.paths]),
+        guard_files=_unique([g for c in configs for g in c.guard_files]),
     )
 
 
@@ -581,10 +567,14 @@ def check_guards(d: Diff) -> list[str]:
         ]
     base = _manifest(d, d.base)[0] or {}
     out: list[str] = []
+    if not d.rules.guard_files:
+        what = "the stack lists no guard files ([guard] files), so R-GUARDS can't tell which files are the guard's"
+        fix = f"restore it from the base branch (git checkout <base> -- {STACK}) or re-render the repo"
+        out.append(broken(rule, STACK, None, what, fix))
     for rel in d.paths:
         now, was = head.get(rel), base.get(rel)
         kind_was, kind_now = (was or {}).get("kind"), (now or {}).get("kind")
-        guarded = _at_top(rel, GUARD_FILES) or _match(rel, d.rules.guard_paths)
+        guarded = _at_top(rel, d.rules.guard_files) or _match(rel, d.rules.guard_paths)
         if kind_was == "owned" and kind_now != "owned":  # the base's manifest says what a file is
             if not d.decided(rel):
                 what = f"{MANIFEST} no longer lists this owned file as owned"
