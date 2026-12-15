@@ -118,6 +118,30 @@ def install(env: dict[str, str]) -> None:
         )
 
 
+SEMGREP = "tools/checks/scanners/semgrep"  # its own project, so none of its packages is in the app's
+
+
+def scanners(env: dict[str, str]) -> None:
+    """The secret scan's gitleaks (a pinned, sha256-checked download, kept outside the repo) and, from
+    Medium, Semgrep in its own locked environment, .rekha/venvs/semgrep (R-SAST)."""
+    if (ROOT / "tools" / "checks" / "secret_scan.toml").exists():
+        step(
+            env,
+            "installing gitleaks for the secret scan (pinned; quick if it is already there)",
+            "uv",
+            "run",
+            "python",
+            "tools/checks/scanners.py",
+            "install",
+            "gitleaks",
+        )
+    if (ROOT / SEMGREP / "pyproject.toml").exists():
+        own = {**env, "UV_PROJECT_ENVIRONMENT": str(ROOT / ".rekha" / "venvs" / "semgrep")}
+        if not (ROOT / SEMGREP / "uv.lock").exists():
+            step(own, "no uv.lock for Semgrep yet: resolving it once", "uv", "lock", "--project", SEMGREP)
+        step(own, "installing Semgrep in its own environment (locked)", "uv", "sync", "--locked", "--project", SEMGREP)
+
+
 def ensure_client(env: dict[str, str]) -> None:
     """The generated API client is committed once it exists; a fresh render has none, so make it now."""
     client = ROOT / "frontend" / "src" / "shared" / "api"
@@ -126,19 +150,42 @@ def ensure_client(env: dict[str, str]) -> None:
 
 
 def hooks(env: dict[str, str]) -> None:
-    if (ROOT / ".pre-commit-config.yaml").exists():
-        step(
-            env,
-            "installing git hooks",
-            "uv",
-            "run",
-            "pre-commit",
-            "install",
-            "--hook-type",
-            "pre-commit",
-            "--hook-type",
-            "pre-push",
+    """The pre-commit and pre-push hooks (.pre-commit-config.yaml). They live in the git repo, so a
+    folder that isn't one yet gets them from the first `make setup` after `git init`. A folder inside
+    another repo gets none: `pre-commit install` would put them in that repo, for all of its commits."""
+    if not (ROOT / ".pre-commit-config.yaml").exists():
+        return
+    top = run(env, "git", "rev-parse", "--show-toplevel", capture=True) if shutil.which("git") else None
+    if top is None or top.returncode != 0 or not top.stdout.strip():
+        print(
+            "setup: not a git repo yet, so the git hooks aren't installed. Run `make setup` again after `git init`.",
+            flush=True,
         )
+        return
+    try:
+        own_repo = os.path.samefile(top.stdout.strip(), ROOT)
+    except OSError:
+        own_repo = False
+    if not own_repo:
+        print(
+            f"setup: this folder is inside another git repo ({top.stdout.strip()}), so the git hooks aren't "
+            "installed: they would run for that whole repo. If this folder is meant to be its own repo, run "
+            "`git init` here, then `make setup` again.",
+            flush=True,
+        )
+        return
+    step(
+        env,
+        "installing git hooks (pre-commit, pre-push)",
+        "uv",
+        "run",
+        "pre-commit",
+        "install",
+        "--hook-type",
+        "pre-commit",
+        "--hook-type",
+        "pre-push",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -160,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
                 ensure_dev_ports_free(env)
             return 0
         install(env)
+        scanners(env)
         if not args.no_db:
             ensure_database(env)
             if (ROOT / "backend" / "manage.py").exists():

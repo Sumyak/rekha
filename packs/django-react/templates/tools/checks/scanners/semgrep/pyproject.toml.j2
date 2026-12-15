@@ -1,0 +1,19 @@
+# Semgrep, for R-SAST (Medium and up), in an environment of its own: none of its packages is in the
+# app's (pyproject.toml at the root), and the app never imports it. `make setup` locks it once
+# (uv.lock beside this file, committed) and installs it into .rekha/venvs/semgrep; tools/checks/sast.py
+# runs it from there, offline. The same rules hold as for the app's packages: R-COOLDOWN and R-LOCK.
+# Written by Rekha.
+[project]
+name = "rekha-semgrep"
+version = "0"
+requires-python = ">=3.13,<3.14"
+dependencies = ["semgrep=={{ versions.semgrep }}"]
+
+[tool.uv]
+package = false
+# R-COOLDOWN: a release must be {{ derived.dep.cooldown_days }} day{{ "s" if derived.dep.cooldown_days != 1 }} old before uv will install it.
+exclude-newer = "{{ derived.dep.cooldown_days }} days"
+{% if not derived.dep.source_builds %}
+# R-LOCK at High: never build a Python package from source.
+no-build = true
+{% endif %}

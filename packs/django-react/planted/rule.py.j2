@@ -1,0 +1,3 @@
+from tests.rules import harness
+def test_{{ rule.slug }}_is_caught():
+    harness.expect_broken({{ capability | tojson }}, {{ rule.id | tojson }}, harness.planted_{{ capability | replace("-", "_") }}({{ rule.id | tojson }}))

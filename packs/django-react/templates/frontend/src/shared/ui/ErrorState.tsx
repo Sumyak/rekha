@@ -15,7 +15,11 @@ export function ErrorState({
   onRetry,
 }: ErrorStateProps) {
   return (
-    <div role="alert" className="rounded-md border-2 border-danger bg-danger-soft p-6">
+    <div
+      role="alert"
+      data-state="error"
+      className="rounded-md border-2 border-danger bg-danger-soft p-6"
+    >
       <h2 className="flex items-center gap-2 text-lg font-medium text-danger">
         <TriangleAlert aria-hidden="true" className="size-5" />
         {title}

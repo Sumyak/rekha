@@ -1,0 +1,20 @@
+{#- tools/checks/rule_test.toml: every behaviour rule has its table test (section 05). Owned: the
+    add-check skill adds a behaviour rule's instance with the owner's decision, and a later render
+    writes the same. tools/checks/rule_test.py says what each key means. -#}
+# The rule-test rules: every behaviour rule in docs/rules.md has its table test, in its module
+# (section 05). Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the
+# owner's decision first); tools/checks/rule_test.py says what each key means. Run: tools/checks/run.py rule-test
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+{% if item.rule.id == "R-RULES" %}
+kind = "registry"
+message = "a behaviour rule and its table test don't match"
+fix = "write the rule's table test: a test_<rule slug>_table function in its module's tests, parametrized over the rule's cases (the add-check skill says how)"
+{% else %}
+module = {{ item.params.module | toml_str }}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line)) | toml_str }}
+fix = {{ ("write test_" ~ item.rule.slug ~ "_table in backend/modules/" ~ item.params.module ~ "/tests/, parametrized over the rule's cases") | toml_str }}
+{% endif %}
+{% endfor %}

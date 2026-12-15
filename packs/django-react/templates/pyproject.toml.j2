@@ -24,12 +24,13 @@ dev = [
     "pyright=={{ versions.pyright }}",
     "django-stubs=={{ versions.django_stubs }}",
     "pre-commit=={{ versions.pre_commit }}",
+    "import-linter=={{ versions.import_linter }}",
 ]
 
 [tool.uv]
 package = false
 # R-COOLDOWN: a release must be {{ derived.dep.cooldown_days }} day{{ "s" if derived.dep.cooldown_days != 1 }} old before uv will install it.
-exclude-newer = "{{ derived.dep.cooldown_days }} days"
+exclude-newer = "{{ derived.dep.cooldown_days }} day{{ "s" if derived.dep.cooldown_days != 1 }}"
 {% if not derived.dep.source_builds %}
 # R-LOCK at High: never build a Python package from source; one that has no wheel is an ask-first item.
 no-build = true
@@ -39,7 +40,8 @@ no-build = true
 DJANGO_SETTINGS_MODULE = "config.settings.test"
 pythonpath = ["backend"]
 testpaths = ["backend"]
-python_files = ["test_*.py"]
+# The planted tests (backend/tests/rules/planted/r_<rule slug>.py) prove each rule check works.
+python_files = ["test_*.py", "tests/rules/planted/r_*.py"]
 addopts = "-p no:cacheprovider --strict-markers"
 markers = ["slow: slow tests, run by `make verify-full` and the nightly run only"]
 
@@ -47,6 +49,11 @@ markers = ["slow: slow tests, run by `make verify-full` and the nightly run only
 line-length = 120
 target-version = "py313"
 extend-exclude = ["frontend", "node_modules"]
+force-exclude = true  # exclusions hold for files named on the command line too (a fast run names them)
+
+[tool.ruff.format]
+# A planted test is three lines, written the same way by the render and by the add-check skill.
+exclude = ["backend/tests/rules/planted/r_*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]
@@ -55,6 +62,8 @@ select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]
 "**/migrations/*.py" = ["E501", "UP", "B", "I"]
 "**/tests/**" = ["B011"]
 "tools/**" = ["DTZ"]  # the tools are plain scripts, not app code: the clock rule is for backend/
+# A planted test keeps the exact three lines the add-check skill writes (see [tool.ruff.format]).
+"backend/tests/rules/planted/r_*.py" = ["I001", "E501"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["config", "modules", "seed"]

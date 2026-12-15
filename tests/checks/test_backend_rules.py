@@ -1,0 +1,812 @@
+"""Plan 03 T4: the backend test rules. R-LOGS (log-shape), R-PII (pii-guard and the log filter), R-RULES
+(rule-test, with the docs/rules.md parser) and R-MAP (doc-fresh). The checks are stdlib-only, so most
+tests run the rendered repo's runner with Rekha's Python; the sample tests run the planted tests and
+the log filter's tests inside installed repos."""
+
+from __future__ import annotations
+
+import datetime
+import json
+import re
+import shutil
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from tests.checks.helpers import copy_of, edit_json, in_repo, planted_test, planting, pytest_in, run_checks
+from tests.pack.conftest import load_tool, render_variant
+
+CAPABILITY = {"R-LOGS": "log-shape", "R-PII": "pii-guard", "R-RULES": "rule-test", "R-MAP": "doc-fresh"}
+RULES = {"full-high": ["R-LOGS", "R-PII", "R-RULES", "R-MAP"], "min-low": ["R-RULES", "R-MAP"]}
+
+
+def instances(repo: Path, capability: str) -> list[dict]:
+    path = repo / f"tools/checks/{capability.replace('-', '_')}.toml"
+    return tomllib.loads(path.read_text())["instance"] if path.is_file() else []
+
+
+def broken(done, rule: str) -> list[str]:
+    """The `<rule> broken in <path[:line]>` places a run printed for one rule."""
+    prefix = f"{rule} broken in "
+    return [line[len(prefix) :].split(": ", 1)[0] for line in done.stdout.splitlines() if line.startswith(prefix)]
+
+
+def slug(rule: str) -> str:
+    return rule.lower().replace("-", "_")
+
+
+# --- the data files and the planted tests -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("profile", ["full-high", "min-low"])
+def test_each_rule_has_its_instance_and_its_planted_test(rendered, profile):
+    repo = rendered(profile)
+    for rule, capability in CAPABILITY.items():
+        mine = [i for i in instances(repo, capability) if i["rule"] == rule]
+        planted = repo / f"backend/tests/rules/planted/{slug(rule)}.py"
+        if rule in RULES[profile]:
+            assert mine and all(i["fix"] and i["message"] for i in mine), rule
+            assert planted.read_text() == planted_test(capability, rule), rule
+        else:
+            assert not mine and not planted.exists(), rule
+
+
+def test_full_high_data(rendered):
+    repo = rendered("full-high")
+    [logs] = instances(repo, "log-shape")
+    assert (logs["only_in"], logs["min_level"]) == (["backend/**/*.py"], 30)
+    [pii] = instances(repo, "pii-guard")
+    assert pii["places"] == ["logs", "fixtures", "prompts"] and pii["kinds"] == ["email", "phone", "id-number"]
+    assert {"email", "phone_number", "date_of_birth", "address"} <= set(pii["fields"])
+    assert "backend/modules/ai/prompts/**" in pii["prompts"] and "frontend/e2e/**" in pii["fixtures"]
+    assert [(i["rule"], i.get("kind"), i.get("module")) for i in instances(repo, "rule-test")] == [
+        ("R-RULES", "registry", None),
+        ("R-NEVER-3", None, "orders"),  # pending until its table test is written, so not checked on its own
+    ]
+    [docs] = instances(repo, "doc-fresh")
+    assert (docs["max_lines"], docs["days"]) == (100, 90)
+
+
+def test_r_pii_absent_when_b2_is_none(tmp_path):
+    repo = render_variant(tmp_path, "no-b2", lambda d: d["answers"].update(B2=[]), profile="full-high")
+    assert not (repo / "tools/checks/pii_guard.toml").exists()
+    assert not (repo / "backend/tests/rules/planted/r_pii.py").exists()
+    assert "### R-PII:" not in (repo / "docs/rules.md").read_text()
+    assert (repo / "backend/modules/core/logging.py").is_file()  # the log filter is there whatever B2 says
+
+
+def test_r_pii_looks_for_what_b2_names(tmp_path):
+    repo = render_variant(tmp_path, "pay", lambda d: d["answers"].update(B2=["payments"]), profile="min-low")
+    [pii] = instances(repo, "pii-guard")
+    assert pii["kinds"] == ["card"] and "card_number" in pii["fields"]
+    assert pii["places"] == ["logs", "fixtures"]  # no AI module, so no prompts
+
+
+def test_a_pii_guard_never_gets_its_own_instance(tmp_path):
+    never = {
+        "id": "R-NEVER-5",
+        "text": "Never put phone numbers in logs",
+        "capability": "pii-guard",
+        "params": {"patterns": ["phone numbers", "loyalty_code", "Secret Shopper"], "places": ["logs"]},
+    }
+    repo = render_variant(tmp_path, "never", lambda d: d["nevers"].append(never), profile="full-high")
+    mine = [i for i in instances(repo, "pii-guard") if i["rule"] == "R-NEVER-5"]
+    assert [(i["places"], i["kinds"], i["texts"], i["code"]) for i in mine] == [
+        (["logs"], ["phone"], ["Secret Shopper"], ["backend/**/*.py"])
+    ]
+    assert "loyalty_code" in mine[0]["fields"] and "phone_number" in mine[0]["fields"]
+    assert (repo / "backend/tests/rules/planted/r_never_5.py").read_text() == planted_test("pii-guard", "R-NEVER-5")
+    done = pytest_in(repo, "backend/tests/rules/planted/r_never_5.py")
+    assert done.returncode == 0, done.stdout[-3000:]
+
+
+# --- clean trees ----------------------------------------------------------------------------------------------
+
+
+def test_fresh_renders_break_none_of_these_rules(repo):
+    for capability in CAPABILITY.values():
+        done = run_checks(repo, capability)
+        assert done.returncode == 0, done.stdout + done.stderr
+    done = run_checks(repo, "empty")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_planted_tests_prove_their_rules(repo):
+    """The planted tests themselves, run with Rekha's Python (the sample tests run them in the repo)."""
+    tests = sorted(p.relative_to(repo).as_posix() for p in (repo / "backend/tests/rules/planted").glob("r_*.py"))
+    mine = [t for t in tests if Path(t).stem in {slug(r) for r in CAPABILITY}]
+    assert len(mine) == len([r for r in CAPABILITY if (repo / f"backend/tests/rules/planted/{slug(r)}.py").exists()])
+    done = pytest_in(repo, *mine)
+    assert done.returncode == 0, done.stdout[-3000:]
+    assert not [p for p in repo.rglob("_planted_*") if ".venv" not in p.parts]  # nothing left behind
+
+
+@pytest.mark.parametrize(("profile", "screen_roles"), [("full-high", "owner,staff"), ("min-low", "staff")])
+def test_the_scaffolds_write_what_the_rules_accept(tmp_path, rendered, profile, screen_roles):
+    import subprocess
+    import sys
+
+    repo = copy_of(rendered(profile), tmp_path)
+    for cmd in (
+        ["tools/scaffold/new_module.py", "billing"],
+        ["tools/scaffold/new_feature.py", "billing", "send_invoice"],
+        ["tools/scaffold/new_screen.py", "invoices", "--roles", screen_roles],
+    ):
+        done = subprocess.run([sys.executable, *cmd], cwd=repo, text=True, capture_output=True)
+        # Without the frontend installed, new_screen writes its files and says to rebuild the route tree.
+        assert done.returncode == 0 or "route tree wasn't rewritten" in done.stderr, done.stdout + done.stderr
+    for capability in CAPABILITY.values():
+        done = run_checks(repo, capability)
+        assert done.returncode == 0, done.stdout + done.stderr
+
+
+# --- R-LOGS -----------------------------------------------------------------------------------------------------
+
+LOGGER = "import logging\n\nlogger = logging.getLogger(__name__)\n\n\n"
+
+
+def in_except(body: str, head: str = LOGGER) -> str:
+    return f"{head}def run():\n    try:\n        return 1 / 0\n    except ZeroDivisionError as e:\n        {body}\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        in_except('logger.error("failed %s", e)'),
+        in_except('logger.error(f"failed {e}")'),
+        in_except('logger.warning("failed", extra={"why": str(e)})'),
+        in_except('logger.critical("failed: " + str(e))'),
+        in_except('logger.exception("failed", exc_info=False)'),
+        in_except('logger.error("failed", exc_info=None)'),
+        in_except('logging.error("failed")', "import logging\n\n\n"),
+        in_except('logging.getLogger(__name__).error("failed")', "import logging\n\n\n"),
+        in_except('log.error("failed")', "import logging as lg\n\nlog = lg.getLogger(__name__)\n\n\n"),
+        in_except('report("failed")', "from logging import error as report\n\n\n"),
+        in_except('logger.log(logging.ERROR, "failed")'),
+        in_except('logger.log(40, "failed")'),
+        in_except(
+            'logger.log(level=ERROR, msg="failed")',
+            "import logging\nfrom logging import ERROR\n\nlogger = logging.getLogger(__name__)\n\n\n",
+        ),
+        in_except('self_log.warn("failed")', "import logging\n\nself_log = logging.getLogger(__name__)\n\n\n"),
+        in_except('logger.fatal("failed")'),
+        in_except('report("failed")', LOGGER + "report = logger.error\n\n\n"),  # a logger's method under another name
+        # deeper in the except block: inside an if, a with, a loop
+        in_except('if e:\n            logger.error("failed")'),
+        in_except('for _ in range(1):\n            logger.error("failed")'),
+        # a nested try's except, and the finally of a try in an except
+        in_except('try:\n            pass\n        finally:\n            logger.error("failed")'),
+        # a class's logger, written self.logger
+        "import logging\n\n\nclass Job:\n    logger = logging.getLogger(__name__)\n\n    def run(self):\n"
+        "        try:\n            return 1 / 0\n        except ZeroDivisionError:\n"
+        '            self.logger.error("failed")\n',
+        # an async function, and except*
+        LOGGER + "async def run():\n    try:\n        return 1 / 0\n"
+        '    except* ZeroDivisionError:\n        logger.error("failed")\n',
+    ],
+)
+def test_r_logs_catches_an_error_logged_without_its_traceback(tmp_path, rendered, text):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    with planting(repo, {"backend/modules/orders/zz_logs.py": text}) as files:
+        done = run_checks(repo, "log-shape", *files)
+    assert done.returncode == 1 and broken(done, "R-LOGS"), done.stdout + done.stderr
+    assert all(p.startswith("backend/modules/orders/zz_logs.py:") for p in broken(done, "R-LOGS"))
+    assert "Fix: pass exc_info=True (or call logger.exception)" in done.stdout
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        in_except('logger.error("failed", exc_info=True)'),
+        in_except('logger.error("failed", exc_info=e)'),
+        in_except('logger.exception("failed")'),
+        in_except('logger.info("retrying: %s", e)'),  # below warning: a note, not an error
+        in_except('logger.debug("retrying")'),
+        in_except('logger.log(logging.INFO, "retrying")'),
+        in_except('logger.log(level, "failed")', LOGGER + "level = 40\n\n\n"),  # a level held in a variable
+        in_except('logger.error("failed", **options)', LOGGER + "options = {'exc_info': True}\n\n\n"),
+        in_except("raise"),
+        LOGGER + 'def run():\n    logger.error("no exception here")\n',
+        # a function defined in the except block runs later, outside it
+        in_except('def later():\n            logger.error("later")\n\n        return later'),
+        # not loggers: Django's messages, warnings, a catalog
+        in_except('messages.error(None, "failed")', "from django.contrib import messages\n\n\n"),
+        in_except('warnings.warn("failed")', "import warnings\n\n\n"),
+        in_except('catalog.error("failed")', "catalog = object()\n\n\n"),
+        # in a comment and a string
+        in_except('pass  # logger.error("failed")'),
+        in_except("text = 'logger.error(\"failed\")'"),
+    ],
+)
+def test_r_logs_allows_tracebacks_notes_and_other_calls(tmp_path, rendered, text):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    with planting(repo, {"backend/modules/orders/zz_logs.py": text}) as files:
+        done = run_checks(repo, "log-shape", *files)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_r_logs_skips_migrations_and_the_frontend(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    files = {
+        "backend/modules/orders/migrations/0099_zz.py": in_except('logger.error("failed")'),
+        "frontend/src/shared/zz.ts": 'try { f(); } catch (e) { console.error("failed"); }\n',
+    }
+    with planting(repo, files):
+        done = run_checks(repo, "log-shape")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+# --- R-PII -------------------------------------------------------------------------------------------------------
+
+FIXTURE = "backend/modules/orders/tests/test_zz.py"
+
+
+def pii(repo: Path, files: dict[str, str]):
+    with planting(repo, files) as paths:
+        return run_checks(repo, "pii-guard", *paths)
+
+
+def test_reserved_demo_values_are_allowed(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    seed = (repo / "backend/seed.py").read_text()
+    assert "example.test" in seed or "DEMO_DOMAIN" in seed
+    done = run_checks(repo, "pii-guard")
+    assert done.returncode == 0, done.stdout + done.stderr  # seed.py's logins and every test's values pass
+    done = pii(repo, {FIXTURE: 'BUYER = "real.buyer@gmail.com"\n'})
+    assert done.returncode == 1 and broken(done, "R-PII") == [f"{FIXTURE}:1"], done.stdout
+    assert "real.buyer" not in done.stdout and "gmail.com" in done.stdout  # the value itself is never printed
+    assert "Fix: use made-up values" in done.stdout
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "real.buyer@gmail.com",
+        "Shop.Owner@Company.co.uk",
+        "+44 7700 900123",
+        "+919876543210",
+        "(415) 867-5309",
+        "415-867-5309",
+        "98765 43210",
+        "020 7946 0958",
+        'phone: "9876543210"',
+        "mobile_no='07700900123'",
+        "123-45-6789",
+        "2345 6789 0123",
+        'passport_number = "K1234567"',
+    ],
+)
+def test_r_pii_catches_real_looking_values_in_test_data(tmp_path, rendered, value):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    for path in (
+        FIXTURE,
+        "backend/modules/orders/fixtures/zz.json",
+        "frontend/e2e/zz.spec.ts",
+        "backend/modules/ai/prompts/zz/v1.md",
+    ):
+        done = pii(
+            repo,
+            {
+                path: f"first line\nVALUE = {value!r}\n"
+                if not value.startswith(("phone", "mobile", "passport"))
+                else f"first line\n{value}\n"
+            },
+        )
+        assert done.returncode == 1 and broken(done, "R-PII") == [f"{path}:2"], (path, value, done.stdout)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "someone@example.test",
+        "Someone@Example.COM",
+        "a@shop.example.org",
+        "db://user:pw@db.example.invalid/name",
+        "logo@2x.png",
+        "+1 415 555 0134",
+        "(415) 555-0134",
+        "2026-12-14",
+        "2026-12-14 10:30:00",
+        "192.168.100.200",
+        "550e8400-e29b-41d4-a716-446655440000",
+        "1734172800123",
+        "order 12345678",
+        "v1.22.333",
+        "000-12-3456",
+        "4242 4242 4242 4242",
+    ],
+)
+def test_r_pii_allows_made_up_and_ordinary_values(tmp_path, rendered, value):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    done = pii(repo, {FIXTURE: f"VALUE = {value!r}\n"})
+    assert done.returncode == 0, (value, done.stdout)
+
+
+def test_r_pii_cards_only_where_payments_are_held(tmp_path):
+    repo = render_variant(
+        tmp_path, "pay", lambda d: d["answers"].update(B2=["personal", "payments"]), profile="min-low"
+    )
+    made_up = load_tool("tools/checks/pii_guard.py")._made_up("card")
+    done = pii(repo, {FIXTURE: f"CARD = {made_up!r}\nTEST_CARD = '4242 4242 4242 4242'\n"})
+    assert done.returncode == 1 and broken(done, "R-PII") == [f"{FIXTURE}:1"], done.stdout
+
+
+CODE = "backend/modules/orders/zz_pii.py"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        LOGGER + 'def run(user):\n    logger.info("signed in: %s", user.email)\n',
+        LOGGER + 'def run(user):\n    logger.info(f"signed in: {user.email}")\n',
+        LOGGER + 'def run(user):\n    logger.info("signed in: %s" % user.phone_number)\n',
+        LOGGER + 'def run(user):\n    logger.info("signed in", extra={"email": user.pk})\n',
+        LOGGER + 'def run(data):\n    logger.info("signed in: %s", data["address"])\n',
+        LOGGER + 'def run(customer_email):\n    logger.warning("bounced: %s", customer_email)\n',
+        LOGGER + 'def run(user):\n    logger.info("signed in: {}".format(user.email.lower()))\n',
+        LOGGER + 'def run(user):\n    logger.info("signed in: {who}".format(who=user.date_of_birth))\n',
+        LOGGER + 'def run():\n    logger.info("write to real.buyer@gmail.com")\n',
+        'def run(user):\n    print("signed in", user.email)\n',
+        'def run(user):\n    raise ValueError(f"no account for {user.email}")\n',
+        'from modules.ai import api\n\n\ndef run(user):\n    return api.run("greet", user.first_name)\n',
+        "from modules.ai.api import run as ask\n\n\n"
+        'def run(order):\n    return ask("greet", f"Hi {order.buyer_full_name}")\n',
+        'import modules.ai.api\n\n\ndef run(user):\n    return modules.ai.api.run("greet", user.phone)\n',
+        LOGGER + 'def run(user):\n    logger.info("for %s", user.get_full_name())\n',
+        LOGGER + 'def run(user):\n    logger.info("for %s", getattr(user, "email"))\n',
+        LOGGER + 'def run(order):\n    logger.info("for %s", order.customer_name)\n',
+        # the value kept under another name first
+        LOGGER + 'def run(user):\n    who = user.email\n    logger.info("signed in: %s", who)\n',
+        LOGGER + 'def run(user):\n    line = f"signed in: {user.first_name}"\n    logger.info(line)\n',
+        LOGGER + 'def run(user):\n    who, n = user.email, user.pk\n    logger.info("in: %s", who)\n',
+        LOGGER + 'def run(user):\n    if who := user.phone:\n        logger.info("in: %s", who)\n',
+        LOGGER + 'def run(users):\n    for who in [u.email for u in users]:\n        logger.info("in: %s", who)\n',
+        LOGGER + "def run(user):\n    who = user.email\n    again = who.lower()\n    logger.info(again)\n",
+        'def run(user):\n    problem = ValueError(f"no account for {user.email}")\n    raise problem\n',
+        'from modules.ai import api\n\n\ndef run(user):\n    text = f"Hi {user.first_name}"\n'
+        '    return api.run("greet", text)\n',
+        # read from the database by the column's name
+        LOGGER + 'def run(rows):\n    logger.info("%s", list(rows.values_list("email", flat=True)))\n',
+        LOGGER + 'def run(rows):\n    logger.info("%s", rows.values("pk", "phone_number"))\n',
+        # a whole record, whatever it holds
+        LOGGER + 'def run(user):\n    logger.info("signed in", extra=vars(user))\n',
+        LOGGER + 'def run(user):\n    logger.info("signed in: %s", user.__dict__)\n',
+        LOGGER + 'def run(request):\n    logger.info("sent: %s", request.POST)\n',
+        LOGGER + 'def run(self):\n    logger.info("sent: %s", self.request.body)\n',
+        LOGGER + 'def run(payload):\n    logger.info("sent: %s", payload.model_dump())\n',
+        LOGGER + 'def run(payload):\n    logger.info("sent: %s", payload.dict())\n',
+        LOGGER + 'def run(form):\n    logger.info("sent: %s", form.cleaned_data)\n',
+        # the other ways a line leaves the program
+        "import sys\n\n\ndef run(user):\n    sys.stderr.write(user.email)\n",
+        'import warnings\n\n\ndef run(user):\n    warnings.warn(f"odd address {user.email}", stacklevel=2)\n',
+        'def run(user):\n    assert user.is_active, f"{user.email} is switched off"\n',
+        "import structlog\n\nlog = structlog.get_logger()\n\n\n"
+        'def run(user):\n    log.bind(who=user.email).info("in")\n',
+        # what a row prints as ends up in every line that names the row
+        "class Buyer:\n    def __str__(self):\n        return self.email\n",
+        'class Buyer:\n    def __repr__(self) -> str:\n        return f"<Buyer {self.full_name}>"\n',
+    ],
+)
+def test_r_pii_catches_personal_fields_reaching_logs_errors_and_prompts(tmp_path, rendered, text):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    done = pii(repo, {CODE: text})
+    assert done.returncode == 1 and [p.split(":")[0] for p in broken(done, "R-PII")] == [CODE], done.stdout
+    assert "Fix: log or send an id" in done.stdout
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        LOGGER + 'def run(user):\n    logger.info("signed in: %s", user.pk)\n',
+        LOGGER + 'def run(user):\n    logger.info("signed in: %s", mask_email(user.email))\n',
+        LOGGER + 'def run(user):\n    logger.info("emails sent: %s", len(user.emails))\n',
+        LOGGER + 'def run(user):\n    logger.info("email sent")\n',
+        LOGGER + 'def run(user):\n    send_email(user.email)\n    logger.info("sent to user %s", user.pk)\n',
+        'def run(user):\n    raise ValueError("A user needs an email address. Fix: pass one.")\n',
+        'def run(job):\n    raise ValueError(f"{job.name} failed")\n',
+        'from modules.ai import api\n\n\ndef run(order):\n    return api.run("summarise", order.notes)\n',
+        # a row found by its email is not the email; neither is a yes or no about it
+        LOGGER + 'def run(email):\n    user = find(email=email)\n    logger.info("signed in: %s", user.pk)\n',
+        LOGGER + 'def run(user):\n    known = user.email is not None\n    logger.info("has one: %s", known)\n',
+        LOGGER + 'def run(user):\n    logger.info("has one: %s", user.email is not None)\n',
+        LOGGER + 'def run(user):\n    logger.info("has one: %s", not user.phone)\n',
+        LOGGER + 'def run(user):\n    n = len(user.emails)\n    logger.info("emails: %s", n)\n',
+        LOGGER + 'def run(user):\n    who = mask(user.email)\n    logger.info("signed in: %s", who)\n',
+        LOGGER + 'def run(user):\n    who = user.email\n    send(who)\n    logger.info("sent to %s", user.pk)\n',
+        LOGGER + 'def run(response):\n    logger.info("limit: %s", response.headers)\n',
+        LOGGER + 'def run(rows):\n    logger.info("ids: %s", list(rows.values_list("pk", flat=True)))\n',
+        LOGGER + 'def run(request):\n    logger.info("asked for %s", request.path)\n',
+        'class Buyer:\n    def __str__(self):\n        return f"buyer {self.pk}"\n',
+        "class Shop:\n    def __str__(self):\n        return self.name\n",
+        'def run(user):\n    assert user.email, "A user needs an email address."\n',
+    ],
+)
+def test_r_pii_allows_ids_masked_values_and_plain_words(tmp_path, rendered, text):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    done = pii(repo, {CODE: text})
+    assert done.returncode == 0, done.stdout
+
+
+def test_r_pii_reads_tests_as_data_not_as_code(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    done = pii(repo, {FIXTURE: LOGGER + 'def test_x(user):\n    logger.info("in: %s", user.email)\n'})
+    assert done.returncode == 0, done.stdout
+
+
+def test_redacting_filter_masks_email_and_phone_in_message_and_args():
+    import logging
+
+    tool = load_tool("backend/modules/core/logging.py")
+    made = logging.LogRecord(
+        "x", logging.ERROR, __file__, 1, "to %s and %s", ("a.b@gmail.com", "+44 20 7946 0958"), None
+    )
+    made.buyer = "(415) 867-5309"
+    assert tool.RedactingFilter().filter(made) is True
+    assert logging.Formatter("%(message)s / %(buyer)s").format(made) == "to [email] and [phone] / [phone]"
+    for text in ("2026-12-14 10:30:00", "order 1234567", "192.168.100.200", "4242 4242 4242 4242"):
+        assert tool.mask(text) == text
+
+
+def test_the_settings_put_the_filter_on_every_handler(repo):
+    text = (repo / "backend/config/settings/base.py").read_text()
+    assert '"filters": {"redact": {"()": "modules.core.logging.RedactingFilter"}}' in text
+    assert '"filters": ["redact"]' in text and '"disable_existing_loggers": False' in text
+    assert (repo / "backend/modules/core/tests/test_logging.py").is_file()
+
+
+# --- R-RULES ------------------------------------------------------------------------------------------------------
+
+TABLE = (
+    "import pytest\n\nCASES = [(20, True), (22, False)]\n\n\n"
+    '@pytest.mark.parametrize(("hour", "allowed"), CASES)\n'
+    "def test_r_never_3_table(hour, allowed):\n    assert (hour < 21) is allowed\n"
+)
+
+
+def activate(repo: Path, rule: str = "R-NEVER-3") -> None:
+    """What the add-check skill does once a behaviour rule's table test is written: the rule is active,
+    its entry names its planted test, and the planted test is written."""
+    edit_json(
+        repo / "tools/checks/rules.json", lambda rules: [r.update(state="active") for r in rules if r["id"] == rule]
+    )
+    rules_md = repo / "docs/rules.md"
+    planted = f"backend/tests/rules/planted/{slug(rule)}.py"
+    text = re.sub(
+        rf"(### {rule}: .*\n(?:- .*\n)*?)- Planted violation: pending \(.*\)\n",
+        rf"\1- Planted violation: {planted}\n",
+        rules_md.read_text(),
+    )
+    rules_md.write_text(text)
+    (repo / planted).write_text(planted_test("rule-test", rule))
+
+
+def entry_line(repo: Path, rule: str) -> int:
+    lines = (repo / "docs/rules.md").read_text().splitlines()
+    return next(n for n, line in enumerate(lines, 1) if line.startswith(f"### {rule}: "))
+
+
+def test_rule_without_a_test_is_reported_until_written(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    assert run_checks(repo, "rule-test").returncode == 0  # pending: waiting for its test is not broken
+    activate(repo)
+    done = run_checks(repo, "rule-test")
+    where = f"docs/rules.md:{entry_line(repo, 'R-NEVER-3')}"
+    assert done.returncode == 1 and broken(done, "R-NEVER-3") == [where], done.stdout
+    assert "R-NEVER-3 is a rule without a test: no `test_r_never_3_table` in backend/modules/orders" in done.stdout
+    (repo / "backend/modules/orders/tests/test_reminders.py").write_text(TABLE)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "problem"),
+    [
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace("[(20, True), (22, False)]", "[]"),
+            "its table has no rows",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace("@pytest.mark.parametrize", "@pytest.mark.skip\n@pytest.mark.parametrize"),
+            "skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            "import pytest\n\npytestmark = pytest.mark.skip\n\n\n"
+            + TABLE.split("\n\n\n", 1)[1].replace("CASES", "[(20, True)]"),
+            "skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            "def test_r_never_3_table():\n    assert True\n",
+            "isn't a table",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace("    assert (hour < 21) is allowed\n", "    pass\n"),
+            "asserts nothing",
+        ),
+        ("backend/modules/orders/tests/reminders.py", TABLE, "pytest never collects it"),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            "def helper():\n" + "\n".join("    " + line if line else line for line in TABLE.splitlines()) + "\n",
+            "pytest never collects it",
+        ),
+        ("backend/modules/payments/tests/test_reminders.py", TABLE, "outside its module"),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace("    assert (hour", '    pytest.skip("later")\n    assert (hour'),
+            "skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace("    assert (hour", '    pytest.xfail("later")\n    assert (hour'),
+            "skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            "import pytest\n\n\n@pytest.mark.skip\nclass TestReminders:\n"
+            '    @pytest.mark.parametrize("hour", [20, 22])\n'
+            "    def test_r_never_3_table(self, hour):\n        assert hour\n",
+            "skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            "import unittest\n\n"
+            + TABLE.replace("@pytest.mark.parametrize", '@unittest.skip("later")\n@pytest.mark.parametrize'),
+            "skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace(
+                "[(20, True), (22, False)]",
+                "[pytest.param(20, True, marks=pytest.mark.skip), pytest.param(22, False, marks=[pytest.mark.xfail])]",
+            ),
+            "every row of its table is skipped",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace("CASES = ", "__test__ = False\nCASES = "),
+            "pytest never collects it",
+        ),
+        (
+            "backend/modules/orders/tests/test_reminders.py",
+            TABLE.replace("    assert (hour < 21) is allowed\n", "    assert True\n"),
+            "asserts nothing",
+        ),
+    ],
+)
+def test_a_table_test_pytest_wont_run_as_a_table_is_reported(tmp_path, rendered, path, text, problem):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text(text)
+    done = run_checks(repo, "rule-test")  # pending, but a table test that isn't one is still reported
+    assert done.returncode == 1 and problem in done.stdout, done.stdout
+    assert [p.split(":")[0] for p in broken(done, "R-RULES")] == [path], done.stdout
+
+
+def test_a_table_with_one_row_set_aside_is_still_a_table(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    activate(repo)
+    text = TABLE.replace("(22, False)]", '(22, False), pytest.param(23, False, marks=pytest.mark.skip(reason="x"))]')
+    (repo / "backend/modules/orders/tests/test_reminders.py").write_text(text)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+    inline = text.replace("CASES)", text.split("CASES = ", 1)[1].split("\n", 1)[0] + ")")  # the rows in the mark
+    assert 'marks=pytest.mark.skip(reason="x"))])' in inline
+    (repo / "backend/modules/orders/tests/test_reminders.py").write_text(inline)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+def test_a_table_test_for_no_behaviour_rule_is_reported(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "backend/modules/stock/tests/test_zz.py").write_text(TABLE.replace("r_never_3", "r_clock"))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and broken(done, "R-RULES") == ["backend/modules/stock/tests/test_zz.py:7"]
+    assert "a rule docs/rules.md has no behaviour rule for" in done.stdout
+
+
+def test_malformed_rules_md_entry_fails_naming_the_line(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    rules_md = repo / "docs/rules.md"
+    lines = rules_md.read_text().splitlines(keepends=True)
+    n = next(i for i, line in enumerate(lines) if line.startswith("- Check: "))
+    lines[n] = "- Checked by: something\n"
+    rules_md.write_text("".join(lines))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and broken(done, "R-RULES") == [f"docs/rules.md:{n + 1}"], done.stdout
+    assert "needs `- Check: ...` here" in done.stdout and "Fix: " in done.stdout
+
+
+def test_a_behaviour_rule_of_a_module_that_isnt_there_is_reported(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    shutil.rmtree(repo / "backend/modules/orders")
+    done = run_checks(repo, "rule-test")
+    assert "R-NEVER-3 is a behaviour rule of the module `orders`, which isn't in backend/modules" in done.stdout
+
+
+def test_the_parser_reads_every_rendered_entry(repo):
+    registry = load_tool("tools/checks/registry.py")
+    entries = registry.parse((repo / "docs/rules.md").read_text())
+    ids = [r["id"] for r in json.loads((repo / "tools/checks/rules.json").read_text())]
+    assert sorted(e.id for e in entries) == sorted(ids)
+    by_id = {e.id: e for e in entries}
+    assert by_id["R-RULES"].capability == "rule-test" and by_id["R-RULES"].planted == [
+        "backend/tests/rules/planted/r_rules.py"
+    ]
+    if "R-NEVER-3" in by_id:
+        assert by_id["R-NEVER-3"].params == {"module": "orders"} and by_id["R-NEVER-3"].pending
+        assert by_id["R-NEVER-4"].capability == "prose-only" and by_id["R-NEVER-4"].reason
+
+
+ENTRY = "### R-X: a rule\n- Capability: {}\n- Check: none\n- Planted violation: none\n- Why: x\n"
+
+
+@pytest.mark.parametrize(
+    ("text", "line", "words"),
+    [
+        (ENTRY.format("rule-test (module orders)"), 2, "aren't code spans"),
+        ("intro\n\n### R-X: a rule\n- Capability: none\n- Check: none\n- Why: x\n", 6, "Planted violation"),
+        ("### R-X a rule\n", 1, "written `### R-ID: the rule`"),
+        (
+            "### R-X: one\n- Capability: none\n- Check: none\n- Planted violation: none\n- Why: x\n### R-X: two\n",
+            6,
+            "second entry",
+        ),
+        (ENTRY.format("prose only"), 2, "says why"),
+        (
+            "### R-X: a rule\n- Capability: none\n- Check: none\n- Planted violation: pending\n- Why: x\n",
+            4,
+            "waits for",
+        ),
+        (ENTRY.format("rule-test (module `orders)"), 2, "isn't closed"),
+        (ENTRY.format("Rule Test"), 2, "isn't a capability"),
+    ],
+)
+def test_the_parser_names_the_line_and_the_fix(text, line, words):
+    registry = load_tool("tools/checks/registry.py")
+    with pytest.raises(registry.RegistryError) as raised:
+        registry.parse(text)
+    assert raised.value.line == line and words in str(raised.value) and "Fix: " in str(raised.value)
+
+
+def test_a_rule_test_never_is_proven_once_its_test_is_written(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    activate(repo)
+    (repo / "backend/modules/orders/tests/test_reminders.py").write_text(TABLE)
+    done = pytest_in(repo, "backend/tests/rules/planted/r_never_3.py")
+    assert done.returncode == 0 and "1 passed" in done.stdout, done.stdout[-3000:]
+
+
+# --- R-MAP -----------------------------------------------------------------------------------------------------------
+
+
+def doc_fresh(repo: Path):
+    return run_checks(repo, "doc-fresh")
+
+
+def test_agents_md_naming_a_missing_path_fails_with_that_path(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    agents = repo / "AGENTS.md"
+    agents.write_text(agents.read_text() + "- The pricing notes are in `docs/pricing.md`.\n")
+    done = doc_fresh(repo)
+    n = len(agents.read_text().splitlines())
+    assert done.returncode == 1 and broken(done, "R-MAP") == [f"AGENTS.md:{n}"], done.stdout
+    assert "`docs/pricing.md` names a path that doesn't exist" in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("Run `make deploy-now` first.", "`make deploy-now` isn't a target in the Makefile"),
+        ("Import from `modules.billing.api`.", "`modules.billing.api` isn't a module in backend/"),
+        ("See `backend/modules/stock/gone.py`.", "names a path that doesn't exist"),
+    ],
+)
+def test_agents_md_naming_a_missing_make_target_or_module_fails(tmp_path, rendered, line, words):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    agents = repo / "backend/modules/stock/AGENTS.md"
+    agents.write_text(agents.read_text() + f"- {line}\n")
+    done = doc_fresh(repo)
+    assert done.returncode == 1 and words in done.stdout, done.stdout
+    assert broken(done, "R-MAP") == [f"backend/modules/stock/AGENTS.md:{len(agents.read_text().splitlines())}"]
+
+
+def test_agents_md_naming_what_exists_or_an_example_passes(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    agents = repo / "backend/modules/stock/AGENTS.md"
+    agents.write_text(
+        agents.read_text()
+        + "- Run `make verify` and `make new-feature MODULE=stock NAME=<name>`; read `docs/rules.md`,"
+        " `../core/AGENTS.md`, `manage.py`, `modules.core.api`, `modules.stock.api.something`,"
+        " `backend/modules/<name>/`, `*.py` and `uv run pytest`.\n"
+    )
+    done = doc_fresh(repo)
+    assert done.returncode == 0, done.stdout
+
+
+def test_agents_md_at_100_lines_fails_and_99_passes(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    agents = repo / "AGENTS.md"
+    lines = agents.read_text().splitlines()
+    agents.write_text("\n".join(lines + [f"- note {i}" for i in range(99 - len(lines))]) + "\n")
+    assert len(agents.read_text().splitlines()) == 99 and doc_fresh(repo).returncode == 0
+    agents.write_text(agents.read_text() + "- one more\n")
+    done = doc_fresh(repo)
+    assert done.returncode == 1 and broken(done, "R-MAP") == ["AGENTS.md"], done.stdout
+    assert "it is 100 lines long; an AGENTS.md stays under 100" in done.stdout
+
+
+def test_agents_md_without_its_claude_md_fails(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "backend/modules/stock/CLAUDE.md").write_text("Read the AGENTS file.\n")
+    done = doc_fresh(repo)
+    assert done.returncode == 1 and broken(done, "R-MAP") == ["backend/modules/stock/AGENTS.md"], done.stdout
+    assert "no backend/modules/stock/CLAUDE.md reading `@AGENTS.md`" in done.stdout
+
+
+def test_paths_a_later_plan_writes_are_still_missing(repo):
+    """The exemptions in doc_fresh.toml are for files another part of Rekha's setup writes. Once a
+    render has one, its exemption goes: delete it from checks/doc_fresh.toml.j2 and from this test."""
+    [instance] = instances(repo, "doc-fresh")
+    assert instance["allow_missing"] == ["docs/design.md"]  # tools/guard/wrappers/ came with plan 04
+    for path in instance["allow_missing"]:
+        assert not (repo / path).exists(), f"{path} is rendered now: remove its allow_missing exemption"
+        assert f"`{path}`" in "".join(p.read_text() for p in repo.rglob("AGENTS.md") if ".venv" not in p.parts)
+
+
+def test_stale_docs_are_listed_and_printed_not_failed(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    product = repo / "docs/product.md"
+    text = product.read_text()
+    assert re.search(r"^last_verified: \d{4}-\d{2}-\d{2}$", text, re.M)
+    product.write_text(re.sub(r"^last_verified: .*$", "last_verified: 2020-01-01", text, count=1, flags=re.M))
+    tool = load_tool("tools/checks/doc_fresh.py")
+    assert tool.stale(repo, datetime.date(2026, 12, 14), 90) == [product]
+    assert tool.stale(repo, datetime.date(2020, 3, 1), 90) == []
+    done = doc_fresh(repo)
+    assert done.returncode == 0 and "docs/product.md" in done.stderr and "not verified in 90 days" in done.stderr
+
+
+# --- in installed repos (the sample tests) ---------------------------------------------------------------------------
+
+
+@pytest.mark.sample
+@pytest.mark.parametrize(("profile", "rule"), [(p, r) for p, rules in RULES.items() for r in rules])
+def test_planted_violation_is_caught(installed, profile, rule):
+    repo = installed(profile)
+    test = f"backend/tests/rules/planted/{slug(rule)}.py"
+    done = in_repo(repo, "uv", "run", "pytest", test, "-q", "-p", "no:cacheprovider")
+    assert done.returncode == 0 and "1 passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
+
+
+@pytest.mark.sample
+def test_planted_violation_is_caught_for_a_rule_test_never(installed):
+    """R-NEVER-3 is pending at render; once its table test is written (the add-check skill flips it to
+    active), its planted test proves the check. Done in the installed repo, then put back."""
+    repo = installed("full-high")
+    keep = {rel: (repo / rel).read_text() for rel in ("tools/checks/rules.json", "docs/rules.md")}
+    added = ["backend/tests/rules/planted/r_never_3.py", "backend/modules/orders/tests/test_reminders.py"]
+    try:
+        activate(repo)
+        (repo / added[1]).write_text(TABLE)
+        done = in_repo(repo, "uv", "run", "pytest", *added, "-q", "-p", "no:cacheprovider")
+        assert done.returncode == 0 and "3 passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
+    finally:
+        for rel, text in keep.items():
+            (repo / rel).write_text(text)
+        for rel in added:
+            (repo / rel).unlink(missing_ok=True)
+
+
+@pytest.mark.sample
+@pytest.mark.parametrize("profile", ["full-high", "min-low"])
+def test_the_log_filter_tests_pass_in_the_repo(installed, profile):
+    repo = installed(profile)
+    done = in_repo(
+        repo, "uv", "run", "pytest", "backend/modules/core/tests/test_logging.py", "-q", "-p", "no:cacheprovider"
+    )
+    assert done.returncode == 0 and " passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]

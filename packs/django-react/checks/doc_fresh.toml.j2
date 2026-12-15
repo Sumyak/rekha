@@ -1,0 +1,19 @@
+{#- tools/checks/doc_fresh.toml: AGENTS.md stays short and true; docs stay fresh (section 05). Owned:
+    the add-check skill changes it with the owner's decision, and a later render writes the same.
+    tools/checks/doc_fresh.py says what each key means. -#}
+# The doc-fresh rule: every AGENTS.md stays under the line limit, names only paths, modules and make
+# targets that exist, and has its CLAUDE.md; docs past their last_verified limit are reported (section 05).
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first); tools/checks/doc_fresh.py says what each key means. Run: tools/checks/run.py doc-fresh
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+max_lines = 100
+days = {{ limits.doc_fresh_days | default(90) }}
+# Paths AGENTS.md names that a later part of Rekha's setup writes (the design guide); each comes out
+# of this list when its file lands.
+allow_missing = ["docs/design.md"]
+message = "AGENTS.md has drifted from the repo"
+fix = "correct AGENTS.md"
+{% endfor %}

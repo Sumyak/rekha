@@ -1,5 +1,7 @@
 {#- tools/guard/stack.toml (plan 04 T7): this stack's paths and commands for the guard. The rules in
-    force are in tools/guard/config.toml, which Rekha's core writes from the profile. -#}
+    force are in tools/guard/config.toml, which Rekha's core writes from the profile. [guard] files is
+    checks/_guard_paths.j2's list, which CODEOWNERS and guard_owners.toml take too (R052). -#}
+{% from "checks/_guard_paths.j2" import guarded %}
 # The django-react stack's paths and commands, read by tools/guard with tools/guard/config.toml.
 # Written by Rekha (owned): change it only with a decision
 # (python tools/guard/wrappers/accept_edit.py <path> --decision NNNN).
@@ -56,6 +58,24 @@ config = ["**/conftest.py", "**/pytest.toml", "**/.pytest.toml", "**/pytest.ini"
 [production]
 # R-ASK at High: the production settings wait for the owner's yes.
 paths = ["backend/config/settings/production.py"]
+
+[action_pins]
+# R052: Renovate's moves of the GitHub Actions pinned in these files, and nothing else, pass R-GUARDS under
+# the owner's standing decision (docs/decisions/0002-renovate-action-pins.md, whose `- What changed:` names
+# `grant`). On Renovate's branch, python3 tools/guard/wrappers/accept_edit.py <file> --decision 0002 records
+# the move in .rekha/manifest.json; CI (tools/guard/ci.py) checks the pull request is Renovate's (`author`,
+# a branch starting `branch_prefix`, from this repo) and that only pins moved. Anything else in these
+# files needs the owner's own decision. The owner still merges each one.
+files = [".github/workflows/verify.yml"]
+grant = "renovate-action-pins"
+author = "renovate[bot]"
+branch_prefix = "renovate/"
+
+[guard]
+# R-GUARDS: the guard's files. From Medium up, CI (tools/guard/ci.py) fails a pull request that changes one
+# without a decision for it. The same list as .github/CODEOWNERS and tools/checks/guard_owners.toml (one
+# list, so the three can't drift); a folder is every file under it.
+files = [{% for path in guarded %}{{ (path[1:] ~ "**" if path.endswith("/") else path[1:]) | tojson }}{{ ", " if not loop.last }}{% endfor %}]
 
 [dep]
 # R-DEPS: dependency files are never edited by hand; make add-dep checks the package, then runs the

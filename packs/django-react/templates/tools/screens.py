@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAV = Path("frontend/src/app/nav.ts")
 ROLES = Path("frontend/src/shared/roles.ts")
 ROLE_SCREENS = Path("backend/modules/accounts/role_screens.json")
+SNAPSHOTS = Path("frontend/e2e/rules/__snapshots__")  # each role's menu, for e2e/rules/roles.spec.ts
 SOURCES = Path("frontend/src")
 SCREENS_BEGIN, SCREENS_END = "// screens:begin", "// screens:end"
 SPREAD_ROLES = "...roles"  # `roles: [...roles]` means every role
@@ -158,14 +159,35 @@ def role_screens_text(mapping: dict[str, list[str]]) -> str:
     return "{\n" + ",\n".join(lines) + "\n}\n"
 
 
+def menu_snapshots(root: Path = ROOT) -> dict[Path, str]:
+    """Each role's menu as Playwright writes an aria snapshot: the committed menu roles.spec.ts compares."""
+    roles, screens = read_map(root)
+    out: dict[Path, str] = {}
+    for role in roles:
+        lines = ["- list:"]
+        for s in screens:
+            if role in s["roles"]:
+                lines += [
+                    "    - listitem:",
+                    f"        - link {json.dumps(s['label'], ensure_ascii=False)}:",
+                    f"            - /url: {s['to']}",
+                ]
+        out[SNAPSHOTS / f"menu.{role}.aria.yml"] = "\n".join(lines) + "\n"
+    return out
+
+
 def write_role_screens(root: Path = ROOT) -> bool:
-    """Write the server's copy; True when it changed."""
-    text = role_screens_text(role_screens(root))
-    path = root / ROLE_SCREENS
-    if path.is_file() and path.read_text(encoding="utf-8") == text:
-        return False
-    path.write_text(text, encoding="utf-8")
-    return True
+    """Write the server's copy and each role's menu snapshot; True when any changed."""
+    changed = False
+    files = {ROLE_SCREENS: role_screens_text(role_screens(root)), **menu_snapshots(root)}
+    for rel, text in files.items():
+        path = root / rel
+        if path.is_file() and path.read_text(encoding="utf-8") == text:
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        changed = True
+    return changed
 
 
 def check_role_screens(root: Path = ROOT) -> str | None:
@@ -175,6 +197,9 @@ def check_role_screens(root: Path = ROOT) -> str | None:
         return f"{ROLE_SCREENS} is missing. Fix: run `make api`, which writes it from {NAV}."
     if path.read_text(encoding="utf-8") != role_screens_text(role_screens(root)):
         return f"{ROLE_SCREENS} doesn't match {NAV} (it is written from it, never by hand). Fix: run `make api`."
+    for rel, text in menu_snapshots(root).items():
+        if not (root / rel).is_file() or (root / rel).read_text(encoding="utf-8") != text:
+            return f"{rel} doesn't match {NAV} (a role's menu is written from it, never by hand). Fix: run `make api`."
     return None
 
 

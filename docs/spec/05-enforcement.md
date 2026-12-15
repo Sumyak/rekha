@@ -16,7 +16,7 @@ Prose advises; checks decide. But even checks differ in strength:
 | 3. Before the agent says "done" | `Stop` hook | ~10 s target, 60 s cap | Format, lint, types and boundaries on changed files, plus tests of changed modules if they fit. On timeout it tells the agent to run `make verify-fast`, instead of blocking forever. `onFailure: "block"` has no effect on Stop hooks, so a crashing Stop hook doesn't block: pre-push and CI are the backstop. |
 | 4. Commit | pre-commit | seconds | Format, lint, boundaries, secret scan, generated client fresh |
 | 5. Push | pre-push running `make verify-fast` | < 1 min | Changed areas only; people won't wait 5 minutes (Stripe keeps pre-push under a second) |
-| 6. PR | CI running `make verify` and `make e2e` (browser tests); required by branch protection | < 10 min | The same commands as everywhere else |
+| 6. PR | CI running `make verify` and `make e2e` (browser tests) on pull requests into main; required by branch protection | < 10 min | The same commands as everywhere else |
 | 7. Nightly | Scheduled full run (`make verify-full`) | — | The fallback when CI can't run (e.g. CI minutes run out); files an issue on failure |
 | 8. Always | Database triggers, the scoped query manager | — | Rules the database itself refuses to break |
 | 9. Review | Review agents, the QA agent, a person | — | Judgment: what checks can't see |
@@ -68,9 +68,9 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 | R-PURE (L, critical modules) | Critical rules live only in `logic.py`, which is pure | `banned-api` | Import bans in `logic.py` (ORM, network, clock, env) in the modules H1 named | 4, 6 |
 | R-RULES (L) | Every behaviour rule in `docs/rules.md` has its table test | `rule-test` | A test reads `docs/rules.md` and fails for any behaviour rule without a table test in its module, in any module | 6 |
 | R-DEPS (L) | Agents add only real, established packages | `dep-gate` | A `PreToolUse` hook blocks raw `uv add`, `pip install`, `pnpm add`, `npm install` and hand edits to dependency files, and points to `make add-dep`. That wrapper (with network, its own time budget and allowlist) checks the name exists on the registry, has some age and downloads, and has no OSV advisory. Low warns; Medium blocks; High also asks the owner | 1, 6 |
-| R-COOLDOWN (L) | New releases wait before install | `dep-cooldown` | uv `exclude-newer` (relative), pnpm `minimumReleaseAge`, Renovate/Dependabot cooldown; 1 / 3 / 7 days by level. An urgent fix gets a per-package exception, recorded as a decision with an expiry | 4, 6 |
+| R-COOLDOWN (L) | New releases wait before install | `dep-cooldown` | uv `exclude-newer` (relative), pnpm `minimumReleaseAge`, Renovate/Dependabot cooldown; 1 / 3 / 7 days by level. An urgent fix gets a per-package exception, recorded as a decision with an expiry at most 90 days away | 4, 6 |
 | R-LOCK (L) | Installs are locked; package build code runs only when allowed | `dep-lock` | `uv sync --locked`, `pnpm install --frozen-lockfile` (both lockfiles carry hashes at every level); pnpm runs dependency install scripts only for packages named in its allow list; High also refuses Python source builds (uv `no-build`), so a package that needs one is an ask-first item | 4, 6 |
-| R-CVE (L) | Known vulnerabilities are triaged, not ignored and not blindly bumped | `dep-audit` | pip-audit and OSV-Scanner (weekly at Low, every PR at Medium, PR + nightly at High). Each finding is fixed, or gets a recorded exception with a reason (e.g. "the vulnerable function is never called") and an expiry. Agents never bump a major version to silence an alert | 6, 7 |
+| R-CVE (L) | Known vulnerabilities are triaged, not ignored and not blindly bumped | `dep-audit` | OSV-Scanner over both lockfiles (weekly at Low, every PR at Medium, PR + nightly at High). Each finding is fixed, or gets a recorded exception with a reason (e.g. "the vulnerable function is never called") and an expiry at most 90 days after it's written. Agents never bump a major version to silence an alert | 6, 7 |
 | R-SAST (L) | Common AI-written flaws are caught | `sast` | ruff's security rules (L), Semgrep with the pack's rule set (M); at High a security review on every change to a critical module (Claude Security or a review agent) | 4, 6, 9 |
 | R-ROLESPLIT (L) | No role holds untrusted text, production data or keys, and a way to act, all at once | `role-split` | A test reads `.rekha/roles.toml` (section 07) | 6 |
 | R-PR (L) | PRs have every required section filled | `pr-shape` | A CI check on the PR body (section 08) | 6 |
@@ -191,6 +191,22 @@ The owner gives a go-ahead in chat. The agent records the owner's words as a dec
 
 Rekha sets no Claude Code sandbox key at any level. The sandbox is off by default, and a project turns it on itself (a regulated product, or an agent running unwatched); `tools/guard/README.md` says how. Unattended agents still run only in a container or VM (R025).
 
+## Addition (2026-12-15, R037): exceptions last at most 90 days
+
+An exception to a rule (`.rekha/exceptions.toml`: R-COOLDOWN, R-CVE, R-SAST and the secret scan) carries `written`, the day it is written, next to its reason, `expires` and decision. `expires` is at most 90 days after `written`, and at most 90 days after the day its decision was made (the decision file's `- Date:` line, which `make decision` writes). After that the check is red again until the finding is fixed or the exception is renewed on purpose: a fresh decision, reason and written date. Moving the dates on under the old decision renews nothing. Each of these excuses nothing and is reported as a violation of its rule at the entry's line, with a Fix line that says what to write (for one past the 90 days, the latest expiry it may have):
+
+- an entry with no `written` date, or one on a day still to come (it would stretch the 90 days);
+- an entry whose decision file has no date line;
+- an entry that reaches past the 90 days, from whichever came first: the day it was written or its decision.
+
+## Addition (2026-12-15, R039): the pull request workflow runs only for pull requests into main
+
+`verify.yml` runs on pull requests into main (and on pushes to main), never for pull requests into other branches. A check's result belongs to the commit, and the newest one counts, so a second pull request from the same branch into an unguarded branch could otherwise put a passing check on the commit that branch protection reads. The guard check and R-PR read the pull request's own base and body.
+
+## Addition (2026-12-15, R040): OSV-Scanner alone for R-CVE
+
+R-CVE uses OSV-Scanner alone, over both lockfiles (`uv.lock` and `pnpm-lock.yaml`), pinned and checked against its sha256. pip-audit, which this section named too, is dropped.
+
 ## Addition (2026-12-15, R047): up-to-date branches before merge at Medium and High
 
 - **Medium and High:** branch protection also requires a pull request's branch to hold `main`'s latest commit before it merges (GitHub's "require branches to be up to date", `strict`). So the checks ran on what `main` will be, and two changes that each pass CI can't break `main` together.
@@ -198,3 +214,27 @@ Rekha sets no Claude Code sandbox key at any level. The sandbox is off by defaul
 - **`protect.py --check`** reports it as `up-to-date-branch`: `on`, or `off` when the setting is missing.
 - **What it costs:** when `main` moves, an open pull request takes `main` in again and its checks run once more.
 - **Later (v0.1):** GitHub's merge queue, which does the same without updating branches by hand.
+
+## Addition (2026-12-15, R052): CI backs up R-ASK; Renovate's action pins; one guard list
+
+- **R-ASK in CI.** The hook sees one call at a time and trusts the decisions on the branch, so CI (`tools/guard/ci.py`) checks the whole pull request too, at the levels where the hook holds them (a new migration from Medium up, the production settings at High, an owner's `ask-gate` "never" at any level). For each such file the pull request adds, changes, deletes or renames, a decision the pull request adds must:
+  - quote the owner (`- The owner's words:`);
+  - name that file, as a whole, on its `- What changed:` item. Each file needs its own name: a decision for one file isn't the yes for another;
+  - not be merged: on neither the merge base nor the base branch.
+
+  CI reads decisions with the hook's own code (`guard/decisions.py`). So a decision written, used and deleted on the branch fails, as does one already merged or one for another file. Commands on the list leave nothing in a diff to check. The base's ask-first list applies too, so a pull request can't take an item off the list to pass. Later (plan 08): a decision a newer one supersedes grants nothing.
+- **Renovate's action pins: one standing decision.** Every render seeds `docs/decisions/0002-renovate-action-pins.md`. Its `- What changed:` names the grant `renovate-action-pins` from `tools/guard/stack.toml` `[action_pins]`, not the workflow file, and it covers:
+  - **which file:** `.github/workflows/verify.yml`;
+  - **whose change:** Renovate's own pull requests: `renovate[bot]`, from a `renovate/` branch of this repo;
+  - **what change:** on `uses:` lines, the pinned commit (still a full commit) and the version comment. Nothing else.
+
+  The workflow is an owned file, so its hash in `.rekha/manifest.json` has to follow. On Renovate's branch, `accept_edit.py .github/workflows/verify.yml --decision 0002` records the move. It does so only when the file differs from the version the manifest records by moved pins alone, and only on a `renovate/` branch.
+
+  CI lets the pull request through only when:
+  - it is Renovate's;
+  - the decision is on the base branch, unchanged, and named in the pull request's Decision section (Renovate's body template names it);
+  - only pins moved;
+  - the manifest records the move under the decision and changes in nothing else.
+
+  The owner still merges each one. The standing decision is never a yes for anything else: not for any other edit of the file, not as a recorded decision on a pull request that isn't Renovate's, even if it names the file, and not as any other wrapper's `--decision` (`make add-dep`, `merge.py` and the rest), whatever its words name. Later (plan 08): the Postgres image digest in `docker-compose.yml` needs the same route.
+- **One guard list.** R-GUARDS' files in CI come from `tools/guard/stack.toml` `[guard] files`, which the pack writes from the same list as `.github/CODEOWNERS` and `tools/checks/guard_owners.toml`. `ci.py` keeps no list of its own, and from Medium up a stack that lists none is a finding.

@@ -86,11 +86,11 @@ def odd(tmp_path_factory) -> Path:
     return out
 
 
-def render_variant(base: Path, name: str, edit) -> Path:
+def render_variant(base: Path, name: str, edit, profile: str = "min-low") -> Path:
     """Render a fixture profile changed by `edit(data)` into `base / name`."""
     from tests.helpers import load
 
-    data = load("min-low.json")
+    data = load(f"{profile}.json")
     edit(data)
     data["versions"] = pack_versions()
     out = base / name

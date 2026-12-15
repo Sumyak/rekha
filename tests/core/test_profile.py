@@ -2,7 +2,15 @@ import json
 
 import pytest
 
-from rekha.profile import Never, Problem, Profile, ProfileError, load_profile, validate_profile
+from rekha.profile import (
+    Never,
+    Problem,
+    Profile,
+    ProfileError,
+    format_problem,
+    load_profile,
+    validate_profile,
+)
 from tests.helpers import fixture, load, with_answer, with_layers, with_nevers, with_role, write_json
 
 # Section 13's example, word for word except the neutral names (R010), plus modules and created.
@@ -159,6 +167,29 @@ def test_every_never_menu_capability_is_accepted():
     ]
     data = with_nevers([n | {"id": f"R-NEVER-{i}", "text": f"Never {i}"} for i, n in enumerate(nevers, 1)])
     assert validate_profile(data) == []
+
+
+def test_a_scoped_data_never_needs_organisations():
+    """A rule that keeps one organisation's rows from another has nothing to scope by when the product
+    has no organisations (E3 is no): the profile is refused, with what to do."""
+    never = {
+        "id": "R-NEVER-1",
+        "text": "Never show one shop's receipts to another",
+        "capability": "scoped-data",
+        "params": {"models": ["orders.Order"]},
+    }
+    data = with_nevers([never])
+    assert data["answers"]["E3"] is True and validate_profile(data) == []
+    for answer in (False, None):
+        data = with_nevers([never])
+        if answer is None:
+            del data["answers"]["E3"]
+        else:
+            data["answers"]["E3"] = answer
+        [p] = [p for p in validate_profile(data) if p.path.startswith("nevers")]
+        assert p.path == "nevers[0].capability"
+        assert "has no organisations" in p.message and "E3" in p.fix and "rule-test" in p.fix
+        assert "Fix: " in format_problem(p)
 
 
 def test_critical_modules_are_in_the_layer_map():

@@ -1,0 +1,19 @@
+{#- tools/checks/immutable_record.toml: named records are never changed or deleted (section 05). Owned:
+    the add-check skill changes it with the owner's decision, and a later render writes the same.
+    tools/checks/immutable_record.py says what each key means. -#}
+# The immutable-record rules: these records are never changed or deleted (section 05). The guard is a
+# Postgres trigger (AppendOnly in the model's migration); backend/tests/rules/test_append_only.py
+# tests it. Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the
+# owner's decision first). Run: tools/checks/run.py immutable-record
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+table = {{ item.params.table | toml_str }}
+{% if item.rule.source == "never" %}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line)) | toml_str }}
+{% else %}
+message = "named records are never changed or deleted"
+{% endif %}
+fix = "record the change as a new row that points to the one it corrects"
+{% endfor %}
