@@ -248,3 +248,38 @@ An agent may push its current task branch to the project's configured repository
 - **The commit it checked, nothing else.** The push sends `<sha>:refs/heads/<branch>` with `--no-follow-tags` and `--recurse-submodules=no`.
 - **One protected-branch matcher.** `guard/branches.py` `is_protected(name, patterns)`: `push.py` and the hook's git rules both call it, so a pattern such as `release/*` means the same to both. Names match in any letter case.
 - **The log line** in `.rekha/logs/wrappers.jsonl` carries the branch and the commit.
+
+## Addition (2026-12-15, R058, R060, R063): Renovate's library and Postgres updates merge unattended
+
+Besides R052's action pins, the pack seeds three standing decisions for Renovate's own pull requests: `0003`
+(versions of the Python packages `pyproject.toml` already lists), `0004` (versions of the npm packages
+`package.json` and `frontend/package.json` already list) and `0005` (the Postgres image's digest in
+`docker-compose.yml`, its name, tag and settings unchanged). `tools/guard/stack.toml` gives each its table
+(`[dependency_pins.python]`, `[dependency_pins.node]`, `[image_digest]`) with R052's keys, plus `lockfiles`
+or `image`. Each decision's `- What changed:` names its own grant and nothing else (`- Modules: repo`), and no
+wrapper takes a standing decision as its `--decision`.
+
+- **The normalised hash (R063).** The manifest's entries for those four files name a hash form
+  (`python-versions`, `npm-versions`, `image-digests`) and their `sha256` is taken over the file without the
+  versions of packages already listed, or without the images' digests. Names, extras, markers, the image's
+  name and tag stay in. So a version or digest bump changes nothing Rekha records, for anyone, and nothing is
+  written after a merge; a new, renamed or removed package changes the hash and goes through `make add-dep`.
+  CI hashes with the base's form. R-COOLDOWN, R-LOCK and R-CVE judge the version.
+- **Unattended, and only so (R060, R063).** CI fails Renovate's own pull request unless the diff is that one
+  kind (the same package or image on each changed line, only the version or digest different), nothing else
+  changes but the kind's lockfile (nothing at all for the digest), it names the base's standing decision for
+  the kind, and every commit from the merge base to its head is Renovate's: GitHub's API lists exactly those
+  commits, each with Renovate as author, Renovate or GitHub's `web-flow` as committer, and a signature GitHub
+  verified. An unreadable API counts as not Renovate's. The diff check and the author check are independent.
+  A bot pull request that mixes two kinds is refused whole.
+- **Who merges.** When an agent merges (C2 = agent or agent-low-risk), `renovate.json` lets Renovate merge
+  these itself once CI passes; under C2 = person the owner merges them. GitHub Actions pin updates keep R052's
+  route and stay owner-merged (CODEOWNERS on the workflows) until v0.1's layered rulesets. This narrows R060.
+- **The playback** names what is seeded: "Standing go-aheads Rekha starts you with", each decision by number,
+  and who merges them.
+- **A re-render never seeds a second decision with a number the team used.** When the team already has a
+  `docs/decisions/NNNN-*.md` other than the one Rekha would seed with that number, the render refuses before
+  writing anything and says how to renumber theirs.
+- **Left open:** the Postgres digest pin itself (plan 08 T11); a repo rendered before 0003-0005 that wrote its
+  own decisions with those numbers gets the refusal above and renumbers.
+

@@ -23,8 +23,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, NoReturn
 
-from guard import log, paths
-from guard.config import ActionPins, Config, ConfigError, load_config
+from guard import log, paths, pins
+from guard.config import Config, ConfigError, StandingGrant, load_config
 from guard.decisions import DECISION_FILE, DECISION_ID, DECISIONS, OWNER_WORDS, names, what_changed
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]
@@ -128,33 +128,32 @@ def script_names(script: str) -> tuple[str, str]:
     return f"{script}.py", f"tools/guard/wrappers/{script}.py"
 
 
-def standing_pins(root: Path) -> ActionPins | None:
-    """The stack's standing grant for a bot's action pins (stack.toml [action_pins], R052), if it has one.
-    Settings that can't be read give none here; the wrappers that need them refuse on their own."""
+def standing_grants(root: Path) -> tuple[StandingGrant, ...]:
+    """The stack's standing grants for a bot (stack.toml [action_pins], [dependency_pins.*], [image_digest]:
+    R052, R058). Settings that can't be read give none here; the wrappers that need them refuse on their own."""
     try:
-        return load_config(root).action_pins
+        return load_config(root).standing
     except ConfigError:
-        return None
+        return ()
 
 
-def is_standing(changed: str, grant: ActionPins | None) -> bool:
-    """Whether a decision's `- What changed:` text names the standing pins grant: then it is the yes for
-    the bot's pin moves (accept_edit.py) and never for anything else (R052)."""
-    return grant is not None and names(changed, grant.grant)
+def standing_named(changed: str, grants: Sequence[StandingGrant]) -> list[StandingGrant]:
+    """The standing grants a decision's `- What changed:` text names: such a decision is the yes for that bot's
+    one kind of change (accept_edit.py) and never for anything else (R052, R058)."""
+    return [g for g in grants if names(changed, g.grant)]
 
 
 def require_decision(root: Path, decision_id: str | None, covers: Sequence[str]) -> Path:
     """The decision file `docs/decisions/<id>-<name>.md`: a plain file that quotes the owner's words
     and names one of `covers` (the wrapper, the file or the package the yes is for) on its
     `- What changed:` item. So a yes for something else, the setup decision every repo starts with,
-    and the standing grant for a bot's action pins (R052), whatever its words name, run nothing.
+    and a standing grant for a bot (R052, R058), whatever its words name, run nothing.
     Refuses without one."""
     path, changed = read_decision(root, decision_id)
-    grant = standing_pins(root)
-    if grant is not None and is_standing(changed, grant):
+    for grant in standing_named(changed, standing_grants(root)):
         refuse(
-            f"decision {decision_id} is the owner's standing grant for {grant.author}'s action pins "
-            f"(`{grant.grant}`), which is never the yes for anything else",
+            f"decision {decision_id} is the owner's standing grant for {grant.author}'s "
+            f"{pins.noun(grant.kind, grant.image)} (`{grant.grant}`), which is never the yes for anything else",
             FIX_GRANT,
         )
     if not any(names(changed, what) for what in covers):

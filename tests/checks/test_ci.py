@@ -154,11 +154,16 @@ def test_workflow_uses_pull_request_and_a_read_only_token(repo):
     assert set(on) == {"pull_request", "push"}
     assert on["push"] == {"branches": ["main"]}
     assert "edited" in on["pull_request"]["types"]  # a body filled in later is checked again (R-PR)
-    assert wf["permissions"] == {"contents": "read"}
+    # R059, R060: the guard's check reads pull requests (a bot's commits) too.
+    assert wf["permissions"] == {"contents": "read", "pull-requests": "read"}
     assert all("permissions" not in job for job in wf["jobs"].values())  # no job asks for more
     text = (repo / WORKFLOW).read_text()
-    for never in ("pull_request_target", "workflow_run", "secrets.", "GITHUB_TOKEN", "github.token"):
+    for never in ("pull_request_target", "workflow_run", "secrets.", "GITHUB_TOKEN"):
         assert never not in text, never
+    # The job's own token reaches the guard's steps only, as GH_TOKEN for `gh api`.
+    with_token = [s["name"] for job in wf["jobs"].values() for s in job["steps"] if "github.token" in json.dumps(s)]
+    assert with_token and all(name.startswith("Guard check") for name in with_token), with_token
+    assert text.count("github.token") == len(with_token)
     for job in wf["jobs"].values():
         for s in job["steps"]:
             if s.get("uses", "").startswith("actions/checkout@"):
@@ -245,7 +250,8 @@ def test_the_guard_runs_the_base_branchs_copy_before_any_of_the_prs_code(repo):
         "github.event_name == 'pull_request' && hashFiles('.rekha/base/tools/guard/ci.py') == '' "
         "&& hashFiles('tools/guard/ci.py') != ''"
     )
-    assert "env" not in s[2] and "env" not in s[3]
+    # only the read-only workflow token, so the guard can read the PR's commits through the API (R063)
+    assert s[2]["env"] == s[3]["env"] == {"GH_TOKEN": "${{ github.token }}"}
     assert all("run" not in x for x in s[4:6])  # then the tools are installed (actions, no code of the PR's)
     assert [x for x in s[:4] if "run" in x] == [s[2], s[3]]  # nothing of the PR's runs before the guard
     assert "make setup" == [x["run"] for x in s if "run" in x][2]
@@ -290,7 +296,9 @@ def test_workflow_and_hooks_never_loosen_the_dependency_rules(repo):
             assert never not in text, (rel, never)
     wf = workflow(repo)
     assert "env" not in wf and all("env" not in j for j in wf["jobs"].values())
-    assert all("env" not in s for j in wf["jobs"].values() for s in j["steps"])
+    token = {"GH_TOKEN": "${{ github.token }}"}  # the guard steps' only env: the read-only token (R063)
+    assert all(s.get("env", token) == token for j in wf["jobs"].values() for s in j["steps"])
+    assert all(s["name"].startswith("Guard check") for j in wf["jobs"].values() for s in j["steps"] if "env" in s)
 
 
 # --- pre-commit --------------------------------------------------------------------------------------------

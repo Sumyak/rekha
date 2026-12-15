@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -187,3 +188,64 @@ def last_log(root: Path, name: str = "hooks.jsonl") -> dict[str, Any]:
     lines = log_lines(root, name)
     assert lines, f"nothing logged in {name}"
     return lines[-1]
+
+
+# --- R060: Renovate's commits, and GitHub's API as CI reads it (guard/github.py) -------------------------------
+
+BOT = "renovate[bot]"
+BOT_EMAIL = "29139614+renovate[bot]@users.noreply.github.com"
+PR_NUMBER = 7
+REPO_NAME = "example/shop"
+
+
+def bot_commit(root: Path, message: str) -> str:
+    """Commit everything as Renovate does through GitHub's API: Renovate the author, GitHub the committer.
+    Anyone can write these names; what GitHub's API adds is the signature it verified (`github_api`)."""
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": BOT,
+        "GIT_AUTHOR_EMAIL": BOT_EMAIL,
+        "GIT_COMMITTER_NAME": "GitHub",
+        "GIT_COMMITTER_EMAIL": "noreply@github.com",
+    }
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(root), "commit", "-q", "--allow-empty", "-m", message],
+        check=True,
+        capture_output=True,
+        env=env,
+    )
+    return git(root, "rev-parse", "HEAD")
+
+
+def github_api(root: Path, base: str = "main", *, unsigned: frozenset[str] = frozenset(), down: bool = False):
+    """A fake of GitHub's API for pull request PR_NUMBER of REPO_NAME: its commits are the branch's since
+    `base`, with the logins GitHub would give them. A commit is signed as GitHub verifies it when Renovate
+    made it through the API (Renovate the author, GitHub the committer) and its sha isn't in `unsigned` (one
+    made with borrowed names). `down`: every call fails. Comments come from `.comments` on the function."""
+
+    def api(path: str) -> list | None:
+        if down:
+            return None
+        if path.startswith(f"repos/{REPO_NAME}/issues/{PR_NUMBER}/comments"):
+            return list(api.comments)  # type: ignore[attr-defined]
+        if not path.startswith(f"repos/{REPO_NAME}/pulls/{PR_NUMBER}/commits"):
+            return []
+        log = git(root, "log", "--reverse", "--format=%H%x1f%an%x1f%cn", f"{base}..HEAD")
+        out = []
+        for line in filter(None, log.splitlines()):
+            sha, author, committer = line.split("\x1f")
+            out.append(
+                {
+                    "sha": sha,
+                    "author": {"login": BOT if author == BOT else author.lower()},
+                    "committer": {"login": "web-flow" if committer == "GitHub" else committer.lower()},
+                    "commit": {
+                        "verification": {"verified": author == BOT and committer == "GitHub" and sha not in unsigned}
+                    },
+                }
+            )
+        return out
+
+    api.comments = []  # type: ignore[attr-defined]
+    return api

@@ -59,15 +59,44 @@ config = ["**/conftest.py", "**/pytest.toml", "**/.pytest.toml", "**/pytest.ini"
 # R-ASK at High: the production settings wait for the owner's yes.
 paths = ["backend/config/settings/production.py"]
 
+# The standing grants (R052, R058, R063): one kind of Renovate's changes each, under the owner's standing
+# decision whose `- What changed:` names `grant`, for Renovate's own pull requests (`author`, a branch
+# starting `branch_prefix`, from this repo). Never a yes for anything else; a bot pull request that mixes two
+# kinds is refused whole (tools/guard/ci.py).
 [action_pins]
-# R052: Renovate's moves of the GitHub Actions pinned in these files, and nothing else, pass R-GUARDS under
-# the owner's standing decision (docs/decisions/0002-renovate-action-pins.md, whose `- What changed:` names
-# `grant`). On Renovate's branch, python3 tools/guard/wrappers/accept_edit.py <file> --decision 0002 records
-# the move in .rekha/manifest.json; CI (tools/guard/ci.py) checks the pull request is Renovate's (`author`,
-# a branch starting `branch_prefix`, from this repo) and that only pins moved. Anything else in these
-# files needs the owner's own decision. The owner still merges each one.
+# R052 (decision 0002): the commits the GitHub Actions in these files are pinned to. On Renovate's branch,
+# python3 tools/guard/wrappers/accept_edit.py <file> --decision 0002 records the move in .rekha/manifest.json;
+# CI checks only pins moved. The owner merges each one (CODEOWNERS, R063).
 files = [".github/workflows/verify.yml"]
 grant = "renovate-action-pins"
+author = "renovate[bot]"
+branch_prefix = "renovate/"
+
+[dependency_pins.python]
+# R058's follow-up, R063 (decision 0003): the version of a Python package these files already list. The
+# manifest's hash of them leaves versions out, so nothing is recorded; Renovate's pull request merges with
+# nobody there when CI finds only that kind changed and every commit is Renovate's. A new, renamed or removed
+# package is make add-dep's, with its decision. `lockfiles`: what else may change.
+files = ["pyproject.toml"]
+lockfiles = ["uv.lock"]
+grant = "renovate-python-versions"
+author = "renovate[bot]"
+branch_prefix = "renovate/"
+
+[dependency_pins.node]
+# R058's follow-up (decision 0004): the version of an npm package these files already list.
+files = ["package.json", "frontend/package.json"]
+lockfiles = ["pnpm-lock.yaml"]
+grant = "renovate-npm-versions"
+author = "renovate[bot]"
+branch_prefix = "renovate/"
+
+[image_digest]
+# R058 (decision 0005): the digest of the `image` in these files, its name, tag and settings unchanged, and
+# nothing else in the pull request. A new Postgres version, minor or major, is the owner's own decision.
+files = ["docker-compose.yml"]
+image = "postgres"
+grant = "renovate-postgres-digest"
 author = "renovate[bot]"
 branch_prefix = "renovate/"
 

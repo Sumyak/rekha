@@ -103,6 +103,37 @@ move a pin to another full commit of the same action (an older release, say), an
 review of the workflow's diff (CODEOWNERS, Medium and up) is the check there: each pin is the release
 Renovate's table names. The workflow file itself is CODEOWNERS' to guard in any case (`ci.py`'s own notes).
 
+## Renovate's library and Postgres updates: three more standing decisions (R058, R063)
+
+Renovate's PyPI and npm pull requests edit owned files (`pyproject.toml`, `package.json`,
+`frontend/package.json`), and a digest bump edits `docker-compose.yml`. Every repo also starts with
+`docs/decisions/0003-renovate-python-versions.md`, `0004-renovate-npm-versions.md` and
+`0005-renovate-postgres-digest.md`, one standing yes per kind (`stack.toml` `[dependency_pins.python]`,
+`[dependency_pins.node]`, `[image_digest]`), each naming its own grant and nothing else.
+
+- **Nothing to record.** The manifest's hash of these four files is taken over a normalised form
+  (`pins.digest`, the entry's `"hash"`): the versions of the packages already listed, and the images'
+  digests, are left out; names, extras, markers, the image name and its tag stay in. A version or digest
+  bump leaves the hash as it is, for anyone's pull request; a new, renamed or removed package, a new
+  Postgres version or any other edit changes it, and goes through `make add-dep` or the owner's decision.
+  The cooldown (R-COOLDOWN), the lock check (R-LOCK) and the audit (R-CVE) judge the version itself. CI
+  hashes with the base manifest's form, so a pull request can't loosen its own.
+- **What CI checks on Renovate's own pull request** (its login, a `renovate/` branch of this repo), two
+  checks that don't depend on each other: the diff is that one kind only (`pins.py`: the same package or
+  image on each changed line, only its version or digest different, the same number of lines), with
+  nothing else in the pull request but the kind's lockfile (`uv.lock`, `pnpm-lock.yaml`; for the digest,
+  nothing at all); and every commit from the merge base to the head is Renovate's (GitHub's API, read with
+  the job's token: Renovate the author, Renovate or GitHub's `web-flow` the committer, a signature GitHub
+  verified, and exactly the commits git has in that range). A commit by anyone else, or an API that can't
+  be read, and the pull request isn't unattended: CI fails with the fix (let Renovate rebase its branch, or
+  ask the owner). It must also name the base's standing decision for the kind. A bot pull request that
+  touches two kinds is refused whole (`split it`); Renovate's settings keep them apart.
+- **Who merges.** When an agent merges (C2), Renovate merges these itself once CI passes (`automerge`). Under
+  C2 = person, the owner merges them as any other. The action pins keep R052's route above, owner-merged,
+  until v0.1's layered rulesets.
+- **Still open:** the digest pin itself (plan 08 T11 adds `@sha256:` to the Compose file's image; until then
+  there is no digest to move, and adding one is the owner's decision).
+
 ## What still waits for a click
 
 Two things stay a real click in Claude Code, even after a yes in chat, because an agent can't tell the

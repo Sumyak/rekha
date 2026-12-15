@@ -13,12 +13,13 @@ different (R052): the standing decision for Renovate's action pins (tools/guard/
 [action_pins], whose `- What changed:` names its `grant`). Under it, this records a file the stack lists
 only on Renovate's branches, and only when the file differs from the version the manifest records by
 moved action pins (guard/pins.py), nothing else; CI checks the same on the pull request. It is never a
-yes for any other edit, even if it names the file.
+yes for any other edit, even if it names the file. The other standing grants (R058, R063: versions of the
+packages already listed, the Postgres image's digest) need nothing recorded: the manifest's hash of those
+files leaves the versions and digests out (guard/pins.py `digest`), so a decision naming one is refused here.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -35,7 +36,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
     sys.path.append(str(_HERE.parents[1]))
 
 from guard import pins  # noqa: E402
-from guard.config import ActionPins  # noqa: E402
+from guard.config import StandingGrant  # noqa: E402
 from guard.decisions import names  # noqa: E402
 from guard.wrappers._common import (  # noqa: E402
     MANIFEST,
@@ -43,11 +44,11 @@ from guard.wrappers._common import (  # noqa: E402
     Use,
     clean_env,
     git,
-    is_standing,
     read_decision,
     read_json,
     refuse,
-    standing_pins,
+    standing_grants,
+    standing_named,
     write_atomic,
 )
 
@@ -78,7 +79,7 @@ def run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return git(subprocess.run, root, *args)
 
 
-def recorded_version(root: Path, rel: str, digest: str) -> str | None:
+def recorded_version(root: Path, rel: str, digest: str, form: str | None = None) -> str | None:
     """The text of `rel` the manifest's hash records, found in this branch's history, if it is there."""
     done = run_git(root, "rev-list", f"--max-count={HISTORY}", "HEAD", "--", rel)
     for rev in done.stdout.split() if done.returncode == 0 else []:
@@ -89,12 +90,12 @@ def recorded_version(root: Path, rel: str, digest: str) -> str | None:
             check=False,
             env={**clean_env(), "LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0"},
         )
-        if shown.returncode == 0 and hashlib.sha256(shown.stdout).hexdigest() == digest:
+        if shown.returncode == 0 and pins.digest(shown.stdout, form) == digest:
             return shown.stdout.decode("utf-8", errors="surrogateescape")
     return None
 
 
-def only_pins(root: Path, rel: str, grant: ActionPins, decision: str, entry: dict) -> None:
+def only_pins(root: Path, rel: str, grant: StandingGrant, decision: str, entry: dict) -> None:
     """Refuses unless the standing grant covers this edit: a listed file, on Renovate's branch, that
     differs from the recorded version only by moved action pins."""
     own = f"ask the owner in chat; if they say yes, record a decision that names {rel} and pass its id"
@@ -108,7 +109,7 @@ def only_pins(root: Path, rel: str, grant: ActionPins, decision: str, entry: dic
             f"and this is `{branch}`",
             own,
         )
-    before = recorded_version(root, rel, entry["sha256"])
+    before = recorded_version(root, rel, entry["sha256"], entry.get("hash"))
     if before is None:
         refuse(
             f"the version of {rel} the manifest records isn't in this branch's history, so the change can't "
@@ -133,8 +134,17 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None) -> int:
         use.decision_id = args.decision
         rel = relative(use.root, args.path)
         _, changed = read_decision(use.root, args.decision)
-        grant = standing_pins(use.root)
-        standing = is_standing(changed, grant)
+        named = standing_named(changed, standing_grants(use.root))
+        for other in (g for g in named if g.kind != "action_pins"):
+            refuse(
+                f"decision {args.decision} is the standing grant for Renovate's "
+                f"{pins.noun(other.kind, other.image)} (`{other.grant}`): nothing is recorded under it, since "
+                f"the manifest's hash of {', '.join(other.files)} leaves those out (R063)",
+                f"nothing to run for Renovate's change; for any other edit of {rel}, ask the owner in chat and "
+                "record a decision that names it",
+            )
+        grant = named[0] if named else None
+        standing = grant is not None
         if not standing and not names(changed, rel):
             refuse(
                 f"decision {args.decision} doesn't say it covers {rel}, so it isn't the owner's yes for this",
@@ -163,7 +173,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None) -> int:
                 f"{rel} isn't a plain file (missing, a folder or a link)",
                 "restore it, edit it in place, then run this again",
             )
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest = pins.digest(path.read_bytes(), entry.get("hash"))
         mode = "755" if path.stat().st_mode & stat.S_IXUSR else "644"
         if digest == entry["sha256"] and mode == entry.get("mode"):
             refuse(f"{rel} is unchanged since Rekha wrote it, so there's no edit to accept", "edit the file first")

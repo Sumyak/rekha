@@ -584,7 +584,31 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         "stack": {"pack": pack.name, "versions": dict(pack.versions)},
         "derived": dataclasses.asdict(derive(profile, flags=flags)),
         "defaulted": defaulted,
+        "standing": _standing(pack, answers.get("C2")),
     }
+
+
+def _standing(pack: Pack, merges: Any) -> dict[str, Any] | None:
+    """The standing go-aheads the pack seeds (R058), and who merges the pull requests under them (R063)."""
+    if not pack.standing:
+        return None
+    unattended = pack.standing.get("unattended", [])
+    if merges == "person" or not unattended:
+        who = "You merge each of these pull requests yourself."
+    else:
+        who = (
+            f"The ones under {_joined(unattended)} merge on their own once the checks pass; you merge the GitHub "
+            "Actions updates yourself."
+        )
+    return {
+        "title": "Standing go-aheads Rekha starts you with",
+        "decisions": list(pack.standing["decisions"]),
+        "text": f"{pack.standing['says']} {who} Delete a decision's file, with a decision of its own, to take it back.",
+    }
+
+
+def _joined(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
 def replay(answers_path: Path, out_dir: Path, pack: Pack, *, created: str | date | None = None) -> Profile:

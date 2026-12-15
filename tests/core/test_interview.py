@@ -349,6 +349,7 @@ def test_playback_has_every_part(tmp_path, pack):
         "stack",
         "derived",
         "defaulted",
+        "standing",
     }
     assert shown["product"]["what"].startswith("An ordering tool")
     assert shown["stage"] == {"value": "pilot", "label": "Pilot with real users"}
@@ -654,3 +655,39 @@ def test_an_invisible_or_reordered_name_is_refused(tmp_path, name):
     with pytest.raises(InterviewError, match="Fix:"):
         record_answer(draft, "A0", name)
     assert not draft.exists()
+
+
+# --- G4 (R058, R063): the standing go-aheads the pack seeds ---------------------------------------------------
+
+
+@pytest.mark.parametrize("merges", ["person", "agent", "agent-low-risk"])
+def test_playback_names_each_seeded_standing_grant(tmp_path, merges):
+    import tomllib
+
+    real = load_pack(rekha.ROOT, "django-react")
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    record_answer(draft, "C2", merges)
+    shown = playback(read_draft(draft), real)["standing"]
+    files = tomllib.loads((real.root / "files.toml").read_text())["file"]
+    seeded = sorted(
+        Path(f["dest"]).name.split("-")[0]
+        for f in files
+        if f["dest"].startswith("docs/decisions/") and f.get("kind") == "seeded"
+    )
+    assert shown["title"] == "Standing go-aheads Rekha starts you with"
+    assert shown["decisions"] == seeded == ["0002", "0003", "0004", "0005"]  # 0001 is core's: the setup
+    for number in seeded:
+        assert number in shown["text"]
+    assert "A new package, a new Postgres version or any other edit still needs you" in shown["text"]
+    if merges == "person":  # R063: under C2 = person the owner merges Renovate's pull requests too
+        assert "You merge each of these pull requests yourself" in shown["text"]
+    else:
+        assert "merge on their own once the checks pass" in shown["text"]
+        assert "you merge the GitHub Actions updates yourself" in shown["text"]
+
+
+def test_a_pack_with_no_standing_go_aheads_shows_none(tmp_path, pack):
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    assert playback(read_draft(draft), pack)["standing"] is None

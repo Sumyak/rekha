@@ -96,17 +96,33 @@ class MergeConfig:
     required_checks: tuple[str, ...]  # every one must pass before merge.py merges (spec 05 moment 6)
 
 
+# The kinds of standing grant a stack may give a bot (R052, R058): one table each in stack.toml.
+GRANT_KINDS = ("action_pins", "python", "node", "image_digest")
+
+
 @dataclass(frozen=True)
-class ActionPins:
-    """R052: the owner's standing decision for a bot's moves of pinned GitHub Actions (stack.toml
-    [action_pins]): in `files`, a pull request by `author` from a branch starting `branch_prefix` that only
-    moves pins (guard/pins.py) passes R-GUARDS once accept_edit.py records it under a decision whose
-    `- What changed:` names `grant`. Such a decision is never a yes for anything else."""
+class StandingGrant:
+    """A standing decision for one kind of a bot's change to owned files (stack.toml): in `files`, a pull
+    request by `author` from a branch starting `branch_prefix` that changes nothing but that kind (guard/pins.py)
+    passes R-GUARDS once accept_edit.py records it under a decision whose `- What changed:` names `grant`. Such a
+    decision is never a yes for anything else, nor for another kind.
+
+    `kind`: `action_pins` (R052, [action_pins]: the commits the GitHub Actions are pinned to), `python` and
+    `node` (R058's follow-ups, [dependency_pins.python] and [dependency_pins.node]: versions of packages already
+    listed), `image_digest` (R058, [image_digest]: the digest of `image`, its name and tag unchanged).
+    `lockfiles`: what else such a pull request may change (the kind's lockfile, which Rekha doesn't own). For the
+    dependency and image kinds nothing else may change at all; the action pins keep R052's rules."""
 
     files: tuple[str, ...]
     grant: str
     author: str
     branch_prefix: str
+    kind: str = "action_pins"
+    lockfiles: tuple[str, ...] = ()
+    image: str = ""
+
+
+ActionPins = StandingGrant  # R052's name for the first kind
 
 
 @dataclass(frozen=True)
@@ -127,7 +143,9 @@ class Config:
     # R-GUARDS' files for CI (ci.py), from the stack (stack.toml [guard] files): the one list the stack's
     # CODEOWNERS takes too. Wider than the hook's click list ([ask] paths).
     guard_files: tuple[str, ...] = ()
-    action_pins: ActionPins | None = None  # R052: the stack's standing grant for a bot's pin moves
+    action_pins: StandingGrant | None = None  # R052: the stack's standing grant for a bot's pin moves
+    # Every standing grant the stack gives a bot (R052, R058), the action pins first: one per kind.
+    standing: tuple[StandingGrant, ...] = ()
     # R054: the project's repository, `<host>/<owner>/<name>` (the profile's identities.repository); push.py
     # pushes only where every push URL of origin is this one. "" until `rekha identities` records it.
     repository: str = ""
@@ -229,6 +247,49 @@ def _by_source(
     out += [PathRule(rule, (glob,), own_fix(glob)) for glob in globs if glob in fixes and glob not in table]
     rest = tuple(glob for glob in globs if glob not in table and glob not in fixes)
     return [*out, PathRule(rule, rest, fix)] if rest else out
+
+
+def _grant(s: _Reader, table: dict[str, Any], name: str, kind: str) -> StandingGrant | None:
+    """One standing grant from its stack.toml table; None when it lists no files."""
+    files = s.strs("files", table, name=f"{name}.files")
+    if not files:
+        return None
+    keys = {"files", "grant", "author", "branch_prefix"} | {"python": {"lockfiles"}, "node": {"lockfiles"}}.get(
+        kind, set()
+    )
+    if kind == "image_digest":
+        keys.add("image")
+    stray = sorted(set(table) - keys)
+    if stray:
+        raise s._bad(f"{name}.{stray[0]}", f"left out: [{name}] takes only {', '.join(sorted(keys))}")
+    fields = {key: s.text(key, table, name=f"{name}.{key}") for key in ("grant", "author", "branch_prefix")}
+    if kind == "image_digest":
+        fields["image"] = s.text("image", table, name=f"{name}.image")
+    for key, value in fields.items():
+        if not value.strip() or any(c.isspace() for c in value):
+            raise s._bad(f"{name}.{key}", "text with no spaces")
+    lockfiles = s.strs("lockfiles", table, name=f"{name}.lockfiles") if "lockfiles" in keys else ()
+    return StandingGrant(files, kind=kind, lockfiles=lockfiles, **fields)
+
+
+def _standing(s: _Reader) -> tuple[StandingGrant, ...]:
+    """The stack's standing grants: [action_pins], [dependency_pins.python], [dependency_pins.node] and
+    [image_digest], each optional. A grant name used twice, or a dependency kind the guard doesn't know, is
+    an error, so no grant can answer for another."""
+    found = [_grant(s, s.table("action_pins"), "action_pins", "action_pins")]
+    deps = s.table("dependency_pins")
+    for eco in deps:
+        if eco not in ("python", "node"):
+            raise s._bad(f"dependency_pins.{eco}", "left out: the kinds are python and node")
+        found.append(_grant(s, s.table(eco, deps), f"dependency_pins.{eco}", eco))
+    found.append(_grant(s, s.table("image_digest"), "image_digest", "image_digest"))
+    grants = tuple(g for g in found if g is not None)
+    seen: set[str] = set()
+    for g in grants:
+        if g.grant.casefold() in seen:
+            raise s._bad(f"{g.kind}.grant", "a name no other standing grant uses")
+        seen.add(g.grant.casefold())
+    return grants
 
 
 def load_config(root: Path) -> Config:
@@ -349,16 +410,8 @@ def load_config(root: Path) -> Config:
     fmt_table = s.table("format")
     fmt = {ext: s.strs(ext, fmt_table, name=f"format.{ext}") for ext in fmt_table}
     guard_files = s.strs("files", s.table("guard"), name="guard.files")
-    pins_table = s.table("action_pins")
-    action_pins = None
-    if s.strs("files", pins_table, name="action_pins.files"):
-        fields = {
-            key: s.text(key, pins_table, name=f"action_pins.{key}") for key in ("grant", "author", "branch_prefix")
-        }
-        for key, value in fields.items():
-            if not value.strip() or any(c.isspace() for c in value):
-                raise s._bad(f"action_pins.{key}", "text with no spaces")
-        action_pins = ActionPins(s.strs("files", pins_table, name="action_pins.files"), **fields)
+    standing = _standing(s)
+    action_pins = next((g for g in standing if g.kind == "action_pins"), None)
 
     return Config(
         root=root,
@@ -376,5 +429,6 @@ def load_config(root: Path) -> Config:
         format=fmt,
         guard_files=guard_files,
         action_pins=action_pins,
+        standing=standing,
         repository=repository,
     )
