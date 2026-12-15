@@ -10,6 +10,10 @@ The items:
   `e2e`, spec 05 moment 6): the check must pass, and it counts only from the GitHub Actions app, so a
   commit status or another app's check with the same name can't stand in for it;
 - `no-force-push`: nobody force-pushes main;
+- Medium and up, `up-to-date-branch` (R047): a pull request merges only when its branch holds main's
+  latest commit, so its checks ran on what main will be. Without it two changes can each pass CI and
+  break main together. Low leaves it off. (GitHub's merge queue does this without the re-run by hand;
+  it is the v0.1 follow-up.)
 - Medium and up, `code-owner-review`: the code owners (CODEOWNERS: the guard's own files, the workflow
   and the decisions) approve changes to their files; and `codeowners-valid`: GitHub reads CODEOWNERS
   without errors (a line it can't read protects nothing; no CODEOWNERS file is `off`);
@@ -64,6 +68,7 @@ PLAN = "not-available-on-plan"
 ADMIN_ROLE = 5  # the repository admin role's id in a ruleset's bypass list
 ACTIONS_APP = 15368  # the GitHub Actions app's id (facts G4): required checks are pinned to it
 CODE_OWNER_LEVELS = ("medium", "high")
+UP_TO_DATE_LEVELS = ("medium", "high")  # R047: branches up to date before merging
 MAX_ERRORS = 50
 RULESET_NAME = "rekha: only the owner updates main"
 GITHUB = re.compile(r"^(?:https://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)", re.IGNORECASE)
@@ -173,6 +178,18 @@ def _rule_checks(rules: list[Any], check: str) -> bool:
     return False
 
 
+def _classic_strict(classic: dict[str, Any]) -> bool:
+    required = classic.get("required_status_checks")
+    return isinstance(required, dict) and required.get("strict") is True
+
+
+def _rule_strict(rules: list[Any]) -> bool:
+    return any(
+        _params(rule).get("strict_required_status_checks_policy") is True
+        for rule in _rules(rules, "required_status_checks")
+    )
+
+
 def _clean(value: object, limit: int = 200) -> str:
     return re.sub(r"[\x00-\x1f\x7f]", " ", str(value))[:limit]
 
@@ -263,6 +280,8 @@ def is_github(run: Runner, root: Path) -> bool:
 
 def items(cfg: Config) -> list[str]:
     names = ["pr-required", *(f"{check}-required" for check in cfg.merge.required_checks), "no-force-push"]
+    if cfg.level in UP_TO_DATE_LEVELS:
+        names.append("up-to-date-branch")
     if cfg.level in CODE_OWNER_LEVELS:
         names += ["code-owner-review", "codeowners-valid"]
     return names + (["review-by-other", "owner-only-updates"] if cfg.merge.enabled else [])
@@ -299,6 +318,7 @@ def check(
             _each(classic, _no_force),
             _each(rules, lambda r: bool(_rules(r, "non_fast_forward"))),
         ),
+        "up-to-date-branch": _state(_each(classic, _classic_strict), _each(rules, _rule_strict)),
         "review-by-other": _state(
             _each(classic, lambda c: _count(_reviews(c).get("required_approving_review_count")) >= 1),
             _each(
@@ -336,7 +356,7 @@ def planned_calls(run: Runner, root: Path, cfg: Config, branch: str) -> list[tup
             {
                 # `checks`, not the closing-down `contexts`: each check from the GitHub Actions app (G6)
                 "required_status_checks": {
-                    "strict": False,
+                    "strict": cfg.level in UP_TO_DATE_LEVELS,  # R047
                     "checks": [{"context": name, "app_id": ACTIONS_APP} for name in cfg.merge.required_checks],
                 },
                 "enforce_admins": False,

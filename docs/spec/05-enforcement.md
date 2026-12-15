@@ -190,3 +190,11 @@ The owner gives a go-ahead in chat. The agent records the owner's words as a dec
 ## Addition (2026-12-15, R036): the sandbox is the project's choice
 
 Rekha sets no Claude Code sandbox key at any level. The sandbox is off by default, and a project turns it on itself (a regulated product, or an agent running unwatched); `tools/guard/README.md` says how. Unattended agents still run only in a container or VM (R025).
+
+## Addition (2026-12-15, R047): up-to-date branches before merge at Medium and High
+
+- **Medium and High:** branch protection also requires a pull request's branch to hold `main`'s latest commit before it merges (GitHub's "require branches to be up to date", `strict`). So the checks ran on what `main` will be, and two changes that each pass CI can't break `main` together.
+- **Low** leaves it off.
+- **`protect.py --check`** reports it as `up-to-date-branch`: `on`, or `off` when the setting is missing.
+- **What it costs:** when `main` moves, an open pull request takes `main` in again and its checks run once more.
+- **Later (v0.1):** GitHub's merge queue, which does the same without updating branches by hand.

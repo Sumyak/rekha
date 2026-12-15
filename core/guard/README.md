@@ -109,6 +109,19 @@ noted):
 macOS needs nothing installed; Linux and WSL2 need `bubblewrap` and `socat`. With or without the
 sandbox, an agent that runs unattended runs only in a container or a VM (R025).
 
+## Branches up to date before merging (R047)
+
+At Medium and High, `protect.py --apply` tells GitHub to merge a pull request only when its branch holds
+`main`'s latest commit (`required_status_checks.strict`). Without that, two changes can each pass CI on
+their own and break `main` together.
+
+- **What it costs:** when `main` moves, an open pull request takes `main` in again ("Update branch" on
+  GitHub, or `git merge origin/main` and a push) and its checks run once more.
+- **Seeing it:** `protect.py --check` lists `up-to-date-branch` as `on` or `off`.
+- **Low** leaves it off.
+- **Later (v0.1, not built):** GitHub's merge queue, which tests each pull request on top of the ones
+  ahead of it, so nobody updates branches by hand.
+
 ## Known limits (R035)
 
 The hook reads the command or the edit in front of it. These are accepted, not fixed:

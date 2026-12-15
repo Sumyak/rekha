@@ -795,7 +795,7 @@ UPGRADE = json.dumps(
 ACTIONS = 15368  # the GitHub Actions app (facts G4)
 CLASSIC_ON = {
     "required_status_checks": {
-        "strict": False,
+        "strict": True,
         "contexts": ["verify"],
         "checks": [{"context": "verify", "app_id": ACTIONS}],
     },
@@ -853,6 +853,7 @@ def test_protect_check_maps_403_upgrade_to_not_available_on_plan(tmp_path: Path,
         "pr-required",
         "verify-required",
         "no-force-push",
+        "up-to-date-branch",
         "code-owner-review",
         "codeowners-valid",
         "review-by-other",
@@ -933,7 +934,7 @@ def test_protect_apply_refuses_as_the_agent_identity(tmp_path: Path, capsys: Any
     # each required check pinned to the GitHub Actions app, so a commit status or another app's check of
     # the same name can't stand in for it (facts G6)
     assert bodies[0]["required_status_checks"] == {
-        "strict": False,
+        "strict": True,  # High: branches up to date before merging (R047)
         "checks": [{"context": "verify", "app_id": ACTIONS}],
     }
     assert bodies[0]["required_pull_request_reviews"]["require_code_owner_reviews"] is True  # Medium and up
@@ -984,7 +985,7 @@ def test_protect_requires_every_check_pinned_to_github_actions(tmp_path: Path, c
     assert protect.main(["--apply"], root=root, run=owner) == 0
     body = json.loads(next(kwargs["input"] for cmd, kwargs in owner.calls if cmd[:3] == ["gh", "api", "--method"]))
     assert body["required_status_checks"] == {
-        "strict": False,
+        "strict": True,  # High (R047)
         "checks": [{"context": "verify", "app_id": ACTIONS}, {"context": "e2e", "app_id": ACTIONS}],
     }
 
@@ -1038,6 +1039,49 @@ def test_protect_code_owners_from_medium_up(tmp_path: Path, capsys: Any):
     forbidden = http(403, {"message": "Resource not accessible"})
     report = check_json(root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=forbidden), capsys)
     assert report["items"]["codeowners-valid"] == "unknown"
+
+
+@pytest.mark.parametrize("level", ["low", "medium", "high"])
+def test_protect_wants_up_to_date_branches_from_medium_up(level: str, tmp_path: Path, capsys: Any):
+    """R047: at Medium and High a pull request merges only when its branch has main's latest commit
+    (`strict`), so two changes that each pass CI can't break main together. Low keeps it off."""
+    root = checks_repo(tmp_path, level=level)
+    clean = http(200, NO_CODEOWNERS_ERRORS)
+    checks = [{"context": "verify", "app_id": ACTIONS}, {"context": "e2e", "app_id": ACTIONS}]
+
+    def classic(strict: object) -> tuple[int, str, str]:
+        return http(200, {**CLASSIC_ON, "required_status_checks": {"strict": strict, "checks": checks}})
+
+    def items(protection: Any, rules: Any) -> dict[str, str]:
+        return check_json(root, protect_fake(protection, rules, codeowners=clean), capsys)["items"]
+
+    owner = protect_fake(classic(False), http(200, []), codeowners=clean)
+    assert protect.main(["--apply"], root=root, run=owner) == 0
+    body = json.loads(next(kwargs["input"] for cmd, kwargs in owner.calls if cmd[:3] == ["gh", "api", "--method"]))
+    capsys.readouterr()
+    if level == "low":
+        assert body["required_status_checks"]["strict"] is False
+        assert "up-to-date-branch" not in items(classic(False), http(200, []))
+        return
+    assert body["required_status_checks"]["strict"] is True
+
+    found = items(classic(False), http(200, []))
+    assert found["up-to-date-branch"] == "off" and found["verify-required"] == "on"
+    assert list(found)[:5] == ["pr-required", "verify-required", "e2e-required", "no-force-push", "up-to-date-branch"]
+    assert items(classic(True), http(200, []))["up-to-date-branch"] == "on"
+    assert items(classic("true"), http(200, []))["up-to-date-branch"] == "off"  # only a real true counts
+
+    def ruleset(strict: bool) -> tuple[int, str, str]:
+        params = {"required_status_checks": [], "strict_required_status_checks_policy": strict}
+        return http(200, [{"type": "required_status_checks", "parameters": params}])
+
+    assert items(http(404, {}), ruleset(True))["up-to-date-branch"] == "on"
+    assert items(http(404, {}), ruleset(False))["up-to-date-branch"] == "off"
+    assert items(http(403, UPGRADE), http(403, UPGRADE))["up-to-date-branch"] == "not-available-on-plan"
+
+    off = protect_fake(classic(False), http(200, []), codeowners=clean)
+    assert protect.main(["--check"], root=root, run=off) == 0
+    assert "up-to-date-branch: off" in capsys.readouterr().out
 
 
 def test_merge_config_reads_one_check_or_a_list(tmp_path: Path):
