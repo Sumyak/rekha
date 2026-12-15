@@ -1,0 +1,27 @@
+---
+name: add-adapter
+description: "Use when connecting an outside service (an API, a payment provider, email, storage) or any network call."
+---
+{% import "templates/.claude/skills/_common.j2" as common %}
+
+# Add an adapter
+
+Outside services are reached only through an adapter: a real one and a fake.
+
+### 1. Scaffold
+Run `make new-adapter MODULE=<module> NAME=<service>`. It writes the adapter in `backend/modules/<module>/adapters.py`, the only place network calls may be.
+
+### 2. The parts that are yours
+- **The fake first:** write the fake and the tests that use it. Tests and local runs never call the real service.
+- **The real one:** set a timeout on every call. Retry only what is safe to repeat. Turn the service's errors into the module's own errors, so callers never see the service's shapes.
+- **Keys:** read them only through the config file `backend/config/env.py`, never in the adapter. List the variable names (not values) in `docs/deploy.md`.
+- **Never ask for a secret.** If a key is missing, ask the owner to set it in the host's settings.
+- **Fault tests:** a timeout, an error response and a repeated call each have a test against the fake.
+- Ask the owner before adding a service they have not named: it may be an ask-first item and may need a new dependency. Add a package only with `make add-dep ECO=<pypi|npm> NAME=<package>`, never by hand; where the repo's level asks for a decision, pass `DECISION=<id>` too (see below).
+
+### 3. Check
+- Run `make verify`.
+
+{{ common.ask('the package (`make add-dep ECO=<eco> NAME=<package>`; the decision names the package)') }}
+
+When it passes, hand back to the `task` skill.

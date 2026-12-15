@@ -29,7 +29,7 @@ markers = [
 [tool.ruff]
 line-length = 120
 target-version = "py313"
-extend-exclude = ["tests/fixtures", "core/templates"]
+extend-exclude = ["tests/fixtures", "core/templates", "adapters/claude/vendor", "docs"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]

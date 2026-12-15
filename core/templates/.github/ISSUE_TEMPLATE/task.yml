@@ -1,0 +1,33 @@
+name: Task
+description: Something for an agent or a person to build, fix or answer.
+title: "[Task] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One or two sentences, in your own words.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checkable lines. A tester should be able to say yes or no to each one.
+      placeholder: "- A shopper can ..."
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+      description: What this task must not touch.
+    validations:
+      required: false
+  - type: input
+    id: who_decides
+    attributes:
+      label: Who decides
+      description: Only if it is not the owner.
+    validations:
+      required: false
