@@ -1,8 +1,10 @@
 """Render a repo skill or agent template the way the render would, for static tests (plan 05).
 
-The pack (plan 02) is not on this branch, so the context is built from the test pack in
-`tests/fixtures/packs/pack-mini` with the flags the test asks for, and "the rendered repo" is the
-set of paths the spec's tree (section 04) and the layers' files.toml entries write.
+The context is built from the test pack in `tests/fixtures/packs/pack-mini` with the flags the test
+asks for, so a repo without a UI or a database can be rendered too. "The rendered repo" is the set of
+paths the layers' files.toml entries write (core, the Claude adapter and the real django-react pack),
+what a command makes later, and what the checks (branch v0-03-checks) will write; make targets and
+their variables come from the pack's own Makefile.
 """
 
 from __future__ import annotations

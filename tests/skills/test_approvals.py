@@ -6,7 +6,6 @@ guard's real wrappers and the pack's real Makefile.
 """
 
 import re
-import tomllib
 
 import pytest
 
@@ -212,22 +211,54 @@ def test_the_planted_shape_is_the_one_the_checks_render():
         assert line.startswith("def test_r_never_5_is_caught():")
 
 
-def test_seeded_skills_hold_no_new_decision_facts():
-    # R033: instruction templates don't read the interview's answers, the limits, the strictness or the
-    # rules, so flipping an answer changes no skill. The three the first build already reads (merge
-    # wording, report style, the numbers in task) are plan 08's to move; nothing new joins them.
-    allowed = {
-        "task": {"answers.C2", "answers.S1", "answers.F2", "limits.", "strictness", "derived.", "modules.critical"},
-        "report": {"answers.C4"},
-        "design": {"answers.E6", "answers.F3", "answers.F2"},
-    }
-    skills = ROOT / "adapters/claude/templates/.claude/skills"
-    for path in sorted(skills.glob("*/SKILL.md.j2")) + [skills / "_common.j2"]:
-        name = path.parent.name
-        code = " ".join(re.findall(r"\{[{%].*?[}%]\}", path.read_text(), re.S))
-        for ref in re.findall(r"\b(?:answers|limits|strictness|rules)\b[.\w]*", code):
-            assert any(ref.startswith(a) for a in allowed.get(name, ())), (name, ref)
-        _ = tomllib  # (kept: the files.toml shape is checked in test_pack_skills)
+# R033: instruction templates (skills and review agents) hold no decision facts: they don't read the
+# interview's answers, `derived`, the limits, the strictness, the rules or the critical modules, so
+# flipping an answer changes none of them. These are the reads the first build already makes, for plan
+# 08 (v0-08-facts) to move to docs/facts.md; nothing new may join them.
+ALREADY_READ = {
+    "skills/task": {
+        "answers.C2", "answers.S1", "answers.F2", "limits.question_budget", "limits.ci_rounds", "strictness",
+        "derived.reviewers", "derived.reviewer_runs", "derived.ask_first", "modules.critical",
+    },
+    "skills/report": {"answers.C4"},
+    "skills/design": {"answers.E6", "answers.F3", "answers.F2"},
+    "skills/add-migration": {"derived.ask_first", "derived.reviewers"},
+    "agents/spec-reviewer": {"derived.reviewer_runs"},
+    "agents/migration-reviewer": {"derived.reviewer_runs"},
+    "agents/design-reviewer": {"derived.reviewer_runs"},
+    "agents/safety-reviewer": {"derived.reviewer_runs", "modules.critical", "strictness"},
+    "agents/security-reviewer": {"derived.reviewer_runs", "modules.critical", "strictness"},
+}  # fmt: skip
+FACTS = re.compile(r"\b(?:answers|derived|limits|strictness|rules|modules)\b(?:\.\w+)?")
+
+
+def template_reads(text):
+    """The decision-fact names a template's Jinja code reads, with its quoted strings left out (a
+    path like 'backend/modules/<module>' in a macro's argument isn't a read)."""
+    code = " ".join(re.findall(r"\{[{%].*?[}%]\}", text, re.S))
+    code = re.sub(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"", "''", code)
+    return set(FACTS.findall(code))
+
+
+def test_seeded_skills_and_agents_hold_no_new_decision_facts():
+    templates = ROOT / "adapters/claude/templates/.claude"
+    paths = sorted(templates.glob("skills/*/SKILL.md.j2")) + sorted(templates.glob("agents/*.md.j2"))
+    paths += [templates / "skills/_common.j2", templates / "agents/_common.j2"]
+    seen = set()
+    for path in paths:
+        rel = path.relative_to(templates).as_posix()
+        name = rel.removesuffix("/SKILL.md.j2").removesuffix(".md.j2").removesuffix(".j2")
+        reads = template_reads(path.read_text())
+        assert reads <= ALREADY_READ.get(name, set()), (name, sorted(reads - ALREADY_READ.get(name, set())))
+        if reads:
+            seen.add(name)
+    assert seen == set(ALREADY_READ), "the allow-list names a template that no longer reads: shrink it"
+
+
+def test_the_fact_reader_sees_reads_and_skips_quoted_paths():
+    assert template_reads("{{ derived.dep.gate }} {% if answers.C2 %}") == {"derived.dep", "answers.C2"}
+    assert template_reads("{{ common.ask('backend/modules/<module>/x.py') }}") == set()
+    assert template_reads("{{ modules.critical | join(', ') }}") == {"modules.critical"}
 
 
 def test_agents_index_points_to_every_pack_skill():
