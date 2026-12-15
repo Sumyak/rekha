@@ -114,7 +114,7 @@ def test_every_hook_rule_is_caught_in_an_installed_repo(name, tmp_path):
 
 
 def test_planted_cases_are_a_verify_step_and_a_sample_step(rendered):
-    from tests.samples.run_sample import STEPS
+    from tests.samples.run_sample import EXTRA_STEPS
 
     for name in PROFILES:
         steps = tomllib.loads((rendered(name) / "tools/verify_steps.toml").read_text())["step"]
@@ -123,7 +123,7 @@ def test_planted_cases_are_a_verify_step_and_a_sample_step(rendered):
         assert set(step["levels"]) == {"verify", "full"}  # not fast: it runs the Stop hook's own check
         stack = tomllib.loads((rendered(name) / "tools/guard/stack.toml").read_text())
         assert stack["planted"]["failing_file"].startswith("backend/")
-    assert "guard-planted" in STEPS
+    assert "guard-planted" in EXTRA_STEPS  # a step a test names; the sample run's `planted` runs these cases too
 
 
 def test_a_render_not_yet_in_git_is_planted_too(rendered, tmp_path):

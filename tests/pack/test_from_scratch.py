@@ -18,6 +18,7 @@ from tests.samples import run_sample as runner
 from tests.samples.run_sample import PROJECT_PREFIX, STEPS, Sample, SampleResult, leftovers, run_sample, tear_down
 
 VERIFY_BUDGET_SECONDS = 600  # section 05
+INSTALL = ("render", "setup", "verify", "e2e")
 
 _results: list[SampleResult] = []
 
@@ -25,7 +26,8 @@ _results: list[SampleResult] = []
 @pytest.mark.sample
 @pytest.mark.parametrize("profile", ["min-low", "full-high"])
 def test_render_install_verify_first_time(profile, tmp_path):
-    r = run_sample(fixture(f"{profile}.json"), tmp_path)
+    # The install half of the sample run: the whole run (plan 07 T4) also has steps built in stage 5.
+    r = run_sample(fixture(f"{profile}.json"), tmp_path, steps=INSTALL)
     _results.append(r)
     assert r.ok, f"{r.failed_step}: see {r.log_path}\n{r.detail}"
     assert r.seconds_by_step["verify"] < VERIFY_BUDGET_SECONDS

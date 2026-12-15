@@ -1,13 +1,17 @@
 """Run one sample repo from scratch: render a profile into a fresh folder, commit it, then run the repo's
-own commands (`make setup`, `make verify`, `make e2e`), and always remove what it started.
+own commands (`make setup`, `make verify`, `make e2e`, ...), and always remove what it started.
 
-    run_sample(profile_path, work, steps=("render", "setup", "verify", "e2e")) -> SampleResult
+    run_sample(profile_path, work, *, steps=None) -> SampleResult     # steps=None: the whole run
 
+- The run is a registry with a fixed order, `STEPS` (plan 07 T4): render, setup, verify, e2e, planted,
+  plan08 (plan 08 T13), prodread (plan 09 T11), health, stubs. Each step is `fn(sample) -> exit code`.
+- `register(name, fn, after=...)` is how another plan adds its step; the integration owner makes the call
+  here. A step that is registered and not built yet is `NotBuilt("plan NN T<n>")`: it prints "not built
+  yet (plan NN T<n>)" and fails the run, so a gap can't pass quietly.
+- `EXTRA_STEPS` are steps a test can name that the run never takes: plan 04's `guard-planted` (the
+  `planted` step runs the guard's planted cases too) and two that break a sample on purpose.
 - Each sample has its own Compose project name and database name, so samples (and a developer's own
   `make dev`) never touch each other. Containers and volumes are removed at the end, pass or fail.
-- Steps are a registry: `STEPS[name] = fn(sample) -> exit code`. Plan 04 registers `guard-planted` (the
-  hook rules' planted cases, through the Claude adapter's hook scripts); plan 07 registers `planted`
-  and `health`.
 - Nothing is reused from other runs: a new folder, a new git history, no `node_modules` or `.venv`.
 - Everything the steps print goes to one log file, with a header line per step.
 """
@@ -37,7 +41,6 @@ PROJECT_PREFIX = "rekha-sample-"
 # ever takes such a name, and matches it exactly, so it can't reach another run's sample (another
 # branch may be running its own at the same time) or anything else on the machine.
 ONE_SAMPLE = re.compile(re.escape(PROJECT_PREFIX) + r".+-[0-9a-f]{8}")
-DEFAULT_STEPS = ("render", "setup", "verify", "e2e")
 TIMEOUTS = {"setup": 1800, "verify": 1200, "e2e": 1800}
 TAIL_LINES = 25
 COMMIT_ENV = {
@@ -207,22 +210,70 @@ def step_guard_planted(sample: Sample) -> int:
     return sample.run("uv", "run", "python", "tools/guard/planted.py", "--via", ".claude/hooks", timeout=600)
 
 
-STEPS: dict[str, Callable[[Sample], int]] = {
-    "render": step_render,
-    "setup": step_setup,
-    "verify": step_verify,
-    "e2e": step_e2e,
+Step = Callable[[Sample], int]
+
+
+@dataclass(frozen=True)
+class NotBuilt:
+    """A step that is registered but not built yet. It fails the run and names the task that builds it."""
+
+    where: str  # "plan 08 T13"
+
+    def __call__(self, sample: Sample) -> int:
+        sample.log.write(f"not built yet ({self.where})\n")
+        return 2
+
+
+# --- the registry ----------------------------------------------------------------------------
+# Only the integration owner edits this list (overview: one owner for shared files). A plan that builds
+# its step hands the owner its function; the owner swaps the step's NotBuilt for it, in place.
+
+STEPS: dict[str, Step] = {}  # the sample run, in order
+EXTRA_STEPS: dict[str, Step] = {  # steps a test can name; the run never takes them
+    "guard-planted": step_guard_planted,  # plan 04 T9; `planted` runs the guard's planted cases too
     "db-then-fail": step_db_then_fail,
     "break-a-pin": step_break_a_pin,
-    "guard-planted": step_guard_planted,
 }
+
+
+def register(name: str, fn: Step, *, after: str | None = None) -> None:
+    """Add a step to the sample run: right after the step `after`, or at the end."""
+    if name in STEPS or name in EXTRA_STEPS:
+        raise ValueError(
+            f"A sample step called {name} is already registered. "
+            "Fix: change its own entry in tests/samples/run_sample.py instead of registering it again."
+        )
+    if after is None:
+        STEPS[name] = fn
+        return
+    if after not in STEPS:
+        raise ValueError(f"No sample step called {after} to put {name} after. Known steps: {', '.join(STEPS)}.")
+    items = list(STEPS.items())
+    items.insert([n for n, _ in items].index(after) + 1, (name, fn))
+    STEPS.clear()
+    STEPS.update(items)
+
+
+register("render", step_render)
+register("setup", step_setup)
+register("verify", step_verify)
+register("e2e", step_e2e)
+register("planted", NotBuilt("plan 07 T4"))  # the rules' and the guard's planted violations, by rule id
+register("plan08", NotBuilt("plan 08 T13"))  # flows, the rule lifecycle, plans, `make context`
+register("prodread", NotBuilt("plan 09 T11"))  # the production reader's files, checks and planted cases
+register("health", NotBuilt("plan 07 T4"))  # `make health MIN_LEVEL=3`
+register("stubs", NotBuilt("plan 07 T4"))  # no Make target still says "not built yet"
 
 
 # --- clean-up --------------------------------------------------------------------------------
 
 
 def _docker(*argv: str) -> list[str]:
-    done = subprocess.run(["docker", *argv], text=True, capture_output=True, check=False)
+    """Docker's answer, one word per item. With no Docker installed there is nothing to list."""
+    try:
+        done = subprocess.run(["docker", *argv], text=True, capture_output=True, check=False)
+    except FileNotFoundError:
+        return []
     return done.stdout.split()
 
 
@@ -259,24 +310,39 @@ def tear_down(project: str) -> None:
         kind, _, name = line.partition(" ")
         if kind == "volume":
             subprocess.run(["docker", "volume", "rm", "-f", name], capture_output=True, check=False)
-    subprocess.run(["docker", "network", "rm", f"{project}_default"], capture_output=True, check=False)
+    try:
+        subprocess.run(["docker", "network", "rm", f"{project}_default"], capture_output=True, check=False)
+    except FileNotFoundError:  # no Docker: nothing was started, so nothing is left
+        pass
 
 
 # --- the run ---------------------------------------------------------------------------------
+
+
+def sample_name(profile_path: Path) -> str:
+    """A short name for the run's project and log: the file's name, or for a sample's `profile.json`
+    (evals/profiles/<name>/profile.json) the sample's folder. Only lowercase letters, digits and `-`."""
+    name = profile_path.stem
+    if name == "profile" and not profile_path.parent.name.startswith("."):
+        name = profile_path.parent.name
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "sample"
 
 
 def run_sample(
     profile_path: Path,
     work: Path,
     *,
-    steps: Sequence[str] = DEFAULT_STEPS,
-    registry: Mapping[str, Callable[[Sample], int]] | None = None,
+    steps: Sequence[str] | None = None,
+    registry: Mapping[str, Step] | None = None,
 ) -> SampleResult:
-    table = {**STEPS, **(registry or {})}
+    """Run `steps` in order (default: every step of the sample run), stopping at the first that fails.
+    `registry` stands in for named steps, for the harness's own tests."""
+    table = {**EXTRA_STEPS, **STEPS, **(registry or {})}
+    steps = tuple(STEPS) if steps is None else tuple(steps)
     unknown = [s for s in steps if s not in table]
     if unknown:
         raise ValueError(f"No sample step called {', '.join(unknown)}. Known steps: {', '.join(sorted(table))}.")
-    project = f"{PROJECT_PREFIX}{Path(profile_path).stem}-{uuid.uuid4().hex[:8]}"
+    project = f"{PROJECT_PREFIX}{sample_name(Path(profile_path))}-{uuid.uuid4().hex[:8]}"
     work = Path(work)
     work.mkdir(parents=True, exist_ok=True)
     log_path = work / f"{project}.log"
@@ -322,6 +388,6 @@ def run_sample(
 
 
 if __name__ == "__main__":  # python -m tests.samples.run_sample <profile.json> <work folder> [step ...]
-    result = run_sample(Path(sys.argv[1]), Path(sys.argv[2]), steps=tuple(sys.argv[3:]) or DEFAULT_STEPS)
+    result = run_sample(Path(sys.argv[1]), Path(sys.argv[2]), steps=tuple(sys.argv[3:]) or None)
     print(result.detail or f"ok in {result.seconds:.0f} s: {result.seconds_by_step}")
     raise SystemExit(0 if result.ok else 1)
