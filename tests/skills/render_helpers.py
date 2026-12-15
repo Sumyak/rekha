@@ -84,93 +84,73 @@ def front_matter(text: str) -> dict[str, str]:
 
 # --- what a rendered repo holds (for "names only things that exist") ------------------------------
 
-# Section 04's tree and make targets: what the pack (plan 02) writes. TODO(plan 02): read the
-# pack's own files.toml and Makefile once they are merged, and drop this list.
-PACK_PATHS = [
-    "AGENTS.md",
-    "CLAUDE.md",
-    "NOTICE.md",
-    "Makefile",
-    ".rekha/profile.json",
+# What the pack and the layers write is read from their own files.toml (PACK below). Only what a
+# command makes later, and what plan 03 (checks, branch v0-03-checks, not merged yet) will write, is
+# listed here. TODO(plan 03): drop CHECKS_PATHS once the checks merge and read their files.toml too.
+MADE_LATER = [
+    ".rekha/profile.json",  # written by the render itself, not by a files.toml entry
     ".rekha/manifest.json",
-    ".rekha/roles.toml",
-    "architecture/layers.toml",
-    # Plan 04's wrapper scripts live in tools/guard/wrappers/ (its file structure; plan 02's Makefile
-    # calls tools/guard/wrappers/add_dep.py and agent_session.py). merge.py is added below if C2 != person.
-    "tools/guard/wrappers/accept_edit.py",
-    "tools/guard/wrappers/protect.py",
-    "tools/guard/wrappers/push.py",
-    "tools/guard/wrappers/add_dep.py",
-    "tools/guard/wrappers/agent_session.py",
-    "tools/guard/config.toml",
-    "tools/checks/*.toml",
-    "tools/checks/rules.json",
-    "tools/checks/run.py",
-    "tools/decision.py",
-    "tools/screens.py",
-    "tools/scaffold/*.py",
-    "tools/health/run.py",
-    "docs/product.md",
-    "docs/glossary.md",
-    "docs/rules.md",
-    "docs/deploy.md",
-    "docs/cleanup.md",
-    "docs/parked.md",
-    "docs/decisions/*.md",
-    "docs/spec/*.md",
-    "docs/plans/active/*",
-    "docs/plans/done/*",
-    "docs/handoffs/*.md",
-    "backend/modules/*/api.py",
-    "backend/modules/*/models.py",
-    "backend/modules/*/adapters.py",
-    "backend/modules/*/tasks.py",
-    "backend/modules/*/AGENTS.md",
     "backend/modules/*/*/endpoint.py",
     "backend/modules/*/*/service.py",
     "backend/modules/*/*/logic.py",
     "backend/modules/*/*/schemas.py",
     "backend/modules/*/*/tests/*.py",
     "backend/modules/*/migrations/*.py",
+    "docs/decisions/*.md",
+    "docs/spec/*.md",
+]
+CHECKS_PATHS = [
+    "tools/checks/*.toml",
+    "tools/checks/rules.json",
+    "tools/checks/run.py",
+    "tools/health/run.py",
     "backend/tests/rules/*.py",
     "backend/tests/rules/planted/*.py",
-    "backend/seed.py",
-    "backend/config/env.py",
-    "frontend/src/app/nav.ts",
-    "frontend/src/shared/links.ts",
-    "frontend/src/shared/ui/*",
-    "frontend/src/styles/theme.css",
-    "frontend/src/features/*/*",
-    "frontend/e2e/**",
+    "backend/tests/rules/test_registry.py",
+    "backend/config/tests/test_api_auth.py",
+    "docs/rules.md",
+    ".rekha/exceptions.toml",
     ".github/workflows/verify.yml",
-    ".github/ISSUE_TEMPLATE/task.yml",
-    ".github/pull_request_template.md",
     ".github/CODEOWNERS",
+    "frontend/e2e/**",
 ]
-_UI_ONLY = ("frontend/", "docs/design.md")
+PACK = ROOT / "packs/django-react"
+_UI_ONLY = (
+    "frontend/",
+    "docs/design.md",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "tools/screens.py",
+    "tools/api.py",
+    "tools/routes.py",
+    "tools/scaffold/new_screen.py",
+)
 _DB_ONLY = ("backend/modules/*/migrations",)
-MAKE_BASE = {
-    "setup", "dev", "agent", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "e2e",
-    "verify-full", "api", "health", "screens", "decision", "add-dep", "new-module", "new-feature",
-    "new-screen", "new-adapter", "new-migration",
-}  # fmt: skip
+_MAKEFILE = (PACK / "templates/Makefile.j2").read_text()
 
 
-# The variables each target refuses to run without (plan 02's Makefile: `$(call need,NAME,...)`).
-# `make screens orders` would ask make for a target named `orders`, so skills write `NAME=<name>`.
-# TODO(plan 02): read these from the pack's Makefile once it is merged.
-MAKE_ARGS = {
-    "screens": {"NAME"},
-    "decision": {"NAME"},
-    "add-dep": {"ECO", "NAME"},
-    "new-module": {"NAME"},
-    "new-feature": {"MODULE", "NAME"},
-    "new-screen": {"NAME", "ROLES"},
-    "new-adapter": {"MODULE", "NAME"},
-    "new-migration": {"MODULE"},
-    "new-job": {"MODULE", "NAME"},
-    "new-ai-job": {"NAME"},
-}
+def _make_args() -> dict[str, set[str]]:
+    """target -> the variables it refuses to run without, from the pack's Makefile
+    (`$(call need,NAME,...)`). `make screens orders` would ask make for a target named `orders`, so
+    skills write `NAME=<name>`."""
+    out: dict[str, set[str]] = {}
+    for m in re.finditer(r"^([a-z][a-z-]*):\n((?:\t.*\n|\n|\{%.*\n)*)", _MAKEFILE, re.M):
+        needs = set(re.findall(r"\$\(call need,([A-Z_]+),", m.group(2)))
+        if needs:
+            out[m.group(1)] = needs
+    return out
+
+
+def _make_base() -> set[str]:
+    """Every target the pack's Makefile writes at every level (the ones behind a flag are added by
+    make_targets)."""
+    phony = re.search(r"^\.PHONY:(.*)$", _MAKEFILE, re.M).group(1)  # type: ignore[union-attr]
+    phony = re.sub(r"\{%.*?%\}", " ", phony)
+    return set(phony.split()) - {"worker", "new-job", "new-ai-job"}
+
+
+MAKE_BASE = _make_base()
+MAKE_ARGS = _make_args()
 
 
 def make_targets(ctx: dict[str, Any]) -> set[str]:
@@ -182,15 +162,21 @@ def make_targets(ctx: dict[str, Any]) -> set[str]:
     return out
 
 
+def _template_path(dest: str) -> str:
+    """A pack dest such as `backend/modules/{{ module }}/api.py` is `backend/modules/*/api.py`."""
+    return re.sub(r"\{\{.*?\}\}", "*", dest)
+
+
 def repo_paths(ctx: dict[str, Any]) -> list[str]:
-    """Patterns for every file this repo has: the layers' own files plus the pack's tree. `*` is one
-    path segment; a trailing `/**` is everything below a folder."""
-    paths = list(PACK_PATHS)
-    for layer in (ROOT / "core/files.toml", ADAPTER / "files.toml"):
+    """Patterns for every file this repo has: the layers' own files (core, the Claude adapter, the
+    pack), what a command makes later, and what the checks write. `*` is one path segment; a trailing
+    `/**` is everything below a folder."""
+    paths = list(MADE_LATER) + list(CHECKS_PATHS)
+    for layer in (ROOT / "core/files.toml", ADAPTER / "files.toml", PACK / "files.toml"):
         data = tomllib.loads(layer.read_text())
         for entry in data.get("file", []):
             if truth(entry.get("when", "true"), ctx):
-                paths.append(entry["dest"])
+                paths.append(_template_path(entry["dest"]))
         for entry in data.get("tree", []):
             if truth(entry.get("when", "true"), ctx):
                 paths.append(entry["dest"] + "/**")
@@ -199,9 +185,9 @@ def repo_paths(ctx: dict[str, Any]) -> list[str]:
     if not ctx["flags"]["has_db"]:
         paths = [p for p in paths if not p.startswith(_DB_ONLY)]
     if ctx["flags"]["has_ai"]:
-        paths += ["docs/research/*", "backend/modules/ai/*", "tools/guard/wrappers/prompt_live.py"]
+        paths += ["docs/research/*", "backend/modules/ai/*"]
     if ctx["answers"].get("C2") != "person":
-        paths.append("tools/guard/wrappers/merge.py")  # plan 04 T6: only when an agent may merge
+        paths.append("tools/guard/wrappers/merge.py")  # the wrapper is in the guard tree already; kept explicit
     return paths
 
 
