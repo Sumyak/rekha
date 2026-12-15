@@ -34,7 +34,7 @@
     }
   ],
   "modules": {
-    "layers": [["reports"], ["orders", "payments"]],
+    "layers": [["reports"], ["orders"], ["payments"]],
     "first": "orders",
     "first_feature": "place_order"
   }

@@ -75,12 +75,12 @@
   "nevers": [
     {
       "id": "R-NEVER-1",
-      "text": "Never call the slot-calendar service outside the booking module",
+      "text": "Never call the slot-calendar service outside the bookings module",
       "capability": "banned-api",
       "params": {
         "pattern": "slot_calendar",
         "allowed": [
-          "backend/modules/booking/**"
+          "backend/modules/bookings/**"
         ]
       }
     },
@@ -89,15 +89,23 @@
       "text": "Never promise a collection time the shop hasn't confirmed",
       "capability": "prose-only",
       "reason": "Promises are written by people in free text; no pattern catches them"
+    },
+    {
+      "id": "R-NEVER-3",
+      "text": "Never take a booking for a time that has passed",
+      "capability": "rule-test",
+      "params": {
+        "module": "bookings"
+      }
     }
   ],
   "modules": {
     "layers": [
       [
-        "booking"
+        "bookings"
       ]
     ],
-    "first": "booking",
+    "first": "bookings",
     "first_feature": "book_slot"
   },
   "versions": {
@@ -118,6 +126,8 @@
     "pyright": "1.1.414",
     "django_stubs": "5.2.9",
     "pre_commit": "4.7.0",
+    "import_linter": "2.17",
+    "semgrep": "1.188.0",
     "pnpm": "12.27.0",
     "typescript": "6.0.3",
     "react": "19.3.1",
@@ -150,7 +160,8 @@
     "class_variance_authority": "0.7.1",
     "clsx": "2.1.1",
     "tailwind_merge": "3.7.3",
-    "lucide_react": "1.88.0"
+    "lucide_react": "1.88.0",
+    "uv": "0.13.12"
   },
   "limits": {
     "question_budget": 3,
