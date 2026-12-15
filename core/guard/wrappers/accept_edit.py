@@ -63,7 +63,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None) -> int:
         args = PARSER.parse_args(use.argv)
         use.decision_id = args.decision
         rel = relative(use.root, args.path)
-        require_decision(use.root, args.decision)
+        require_decision(use.root, args.decision, (rel,))
 
         data = read_json(use.root, MANIFEST, "manifest")
         files = data.get("files")

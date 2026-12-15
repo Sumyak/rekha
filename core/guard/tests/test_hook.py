@@ -221,7 +221,8 @@ def test_config_loads_with_rules_and_stack_paths(repo):
     assert cfg.merge.enabled and cfg.format["py"] == ("ruff", "format", "{path}")
     ask = cfg.ask[0]
     assert ask.rule == "R-ASK" and ask.new_paths == ("backend/modules/*/migrations/[0-9]*.py",)
-    assert ask.paths == ("backend/config/settings/production.py",) and ask.commands == ("make add-dep",)
+    assert ask.paths == ("backend/config/settings/production.py",) and ask.commands == ()
+    assert not ask.click  # R034: a spoken yes, recorded as a decision
 
 
 def test_config_leaves_out_rules_not_in_force(tmp_path):
@@ -264,6 +265,29 @@ def test_config_reads_what_generated_files_are_made_from(tmp_path):
         ("R-NEVER-5", ("docs/api/*.md",), ("docs/src/**",)),
     ]
     assert {r.fix for r in cfg.generated[:3]} == {"regenerate"}
+
+
+def test_a_generated_glob_can_say_its_own_fix(tmp_path, capsys):
+    """backend/modules/ai/live.toml is written only by the go-live wrapper, not by a generator."""
+    generated = {
+        "globs": ["a/**", "b.ts", "live.toml"],
+        "fix": "regenerate",
+        "sources": {"a/**": ["src/**"]},
+        "fixes": {"live.toml": "only prompt_live.py writes it"},
+    }
+    root = write_config(tmp_path, config_data(), stack_data(generated=generated))
+    assert [(r.globs, r.fix, r.sources) for r in load_config(root).generated] == [
+        (("a/**",), "regenerate", ("src/**",)),
+        (("live.toml",), "only prompt_live.py writes it", ()),
+        (("b.ts",), "regenerate", ()),
+    ]
+    assert hook.main("pre-tool-use", payload("Write", cwd=root, file_path="live.toml", content="x"), root) == 2
+    err = capsys.readouterr().err
+    assert "R-GEN broken in live.toml" in err and "Fix: only prompt_live.py writes it" in err
+    stray = {**generated, "fixes": {"c.json": "nothing"}}
+    write_config(tmp_path, config_data(), stack_data(generated=stray))
+    with pytest.raises(ConfigError, match="fixes"):
+        load_config(root)
 
 
 @pytest.mark.parametrize("sources", [{"x/**": ["src/**"]}, {"a/**": "src/**"}, {"a/**": [""]}, ["src/**"]])
@@ -418,14 +442,18 @@ def test_a_log_folder_that_cant_be_written_changes_nothing(tmp_path, monkeypatch
     assert hook.main("post-tool-use", "{}", repo) == 0
 
 
-def test_an_ask_in_a_skills_command_blocks_and_says_why(repo, capsys):
-    """PreSkillShellCommand has no prompt (facts F46): an ask stops the command anyway, so the guard says
-    so itself instead of sending an ask the event can't show."""
-    data = json.loads(payload(command="make add-dep ECO=pypi NAME=attrs", cwd=repo))
+def test_an_ask_in_a_skills_command_blocks_and_says_why(tmp_path, capsys):
+    """PreSkillShellCommand has no prompt (facts F46): an ask (a click, R034) stops the command anyway,
+    so the guard says so itself instead of sending an ask the event can't show."""
+    data_config = config_data()
+    data_config["ask"] = {**data_config["ask"], "paths": ["tools/guard/**"]}
+    repo = write_config(tmp_path / "repo", data_config)
+    data = json.loads(payload(command="echo x >> tools/guard/config.toml", cwd=repo))
     assert hook.main("pre-tool-use", json.dumps(data), repo) == 0
     out, _ = capsys.readouterr()
     assert json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "ask"
     data["hook_event_name"] = "PreSkillShellCommand"
     assert hook.main("pre-tool-use", json.dumps(data), repo) == 2
     out, err = capsys.readouterr()
-    assert out == "" and "R-ASK" in err and "can't wait for the owner's yes" in err
+    assert out == "" and "R-GUARDS" in err and "can't wait for the owner's click" in err
+    assert "run the command yourself" in err

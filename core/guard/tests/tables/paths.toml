@@ -3,7 +3,8 @@
 #   tool    Read | Write | Edit | Grep | Glob | Bash (default Bash, with `command`)
 #   input   the tool's input; paths are relative to the repo root, where the call runs
 #   level   low | medium | high (default high)
-#   expect  allow | block | ask;  rule: the rule that answers
+#   expect  allow | block | ask;  rule: the rule that answers. An R-ASK item with no recorded yes is a
+#           block (R034: the yes is spoken, recorded as a decision that names the file)
 # The repo: .env, .env.example, link-to-env -> .env, docs/environment.md, backend/config/env.py,
 # backend/config/settings/production.py, a committed migration 0001_initial.py and an uncommitted
 # 0002_draft.py under backend/modules/orders/migrations/, the generated frontend/src/shared/api/client.ts,
@@ -230,19 +231,19 @@ level = "low"
 expect = "block"
 rule = "R-MIGR"
 
-# --- R-ASK: ask-first items wait for the owner --------------------------------------------------------
+# --- R-ASK: ask-first items wait for the owner's recorded yes --------------------------------------------------------
 
 [[case]]
 tool = "Write"
 input = { file_path = "backend/modules/orders/migrations/0003_new.py", content = "x" }
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]
 tool = "Write"
 input = { file_path = "backend/modules/orders/migrations/0003_new.py", content = "x" }
 level = "medium"
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]
@@ -254,7 +255,7 @@ expect = "allow"
 [[case]]
 tool = "Edit"
 input = { file_path = "backend/config/settings/production.py", old_string = "a", new_string = "b" }
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]
@@ -264,9 +265,9 @@ level = "medium"
 expect = "allow"
 
 [[case]]
+# make add-dep asks for the owner's decision itself (R034), so the hook lets it run
 command = "make add-dep NAME=httpx"
-expect = "ask"
-rule = "R-ASK"
+expect = "allow"
 
 # make in another folder runs another makefile, which the guard can't read: blocked (04 review)
 [[case]]
@@ -573,10 +574,10 @@ command = "cat > backend/modules/orders/migrations/0002_draft.py <<EOF\nb = 3\nE
 expect = "allow"
 
 [[case]]
-# R-ASK: a new migration written by a here-document still asks
+# R-ASK: a new migration written by a here-document still waits for the yes
 level = "medium"
 command = "cat > backend/modules/orders/migrations/0003_new.py <<EOF\nc = 3\nEOF"
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]
@@ -647,10 +648,10 @@ command = "awk '{ print $1 }' frontend/src/shared/api/client.ts"
 expect = "allow"
 
 [[case]]
-# an empty new migration, to fill in with an edit later, still asks
+# an empty new migration, to fill in with an edit later, still waits for the yes
 level = "medium"
 command = "touch backend/modules/orders/migrations/0003_new.py"
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]
@@ -925,37 +926,37 @@ rule = "R-MIGR"
 # A restore, delete or move of a folder reaches the ask-first files inside it, and the dependency files.
 [[case]]
 command = "git restore --source=HEAD~1 backend/config"
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]
 command = "git checkout HEAD~1 -- backend/config"
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]
 command = "git restore --source=HEAD~1 'backend/conf*production.py'"
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]
 command = "rm -rf backend/config"
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]
 command = "find backend/config -name '*.py' -delete"
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]
 command = "find backend/config -type f -exec sed -i s/False/True/ {} +"
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]
 command = "mv backend/config backend/config2"
-expect = "ask"
+expect = "block"
 rule = "R-ASK"
 
 [[case]]

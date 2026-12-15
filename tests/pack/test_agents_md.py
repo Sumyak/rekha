@@ -91,6 +91,14 @@ def test_ask_first_part_lists_the_levels_ask_first_items(rendered):
     assert any("Agents never merge" in line or "never merge" in line for line in low)
 
 
+def test_ask_first_part_says_how_a_yes_is_given(repo):
+    """R034: the owner's yes is spoken in chat and recorded as a decision; the guard's files still click."""
+    text = " ".join(parts(agents_md(repo))["Who decides, and ask first"])
+    assert "ask in chat" in text and "make decision NAME=" in text and "The owner's words:" in text
+    assert "--decision <id>" in text and "DECISION=<id>" in text and "What changed:" in text
+    assert "isn't the owner's" in text and "click" in text and "tools/guard/README.md" in text
+
+
 def test_when_you_do_x_read_y_points_the_agent_to_its_tools(repo):
     text = " ".join(parts(agents_md(repo))["When you do X, read Y"])
     assert "`task` skill" in text

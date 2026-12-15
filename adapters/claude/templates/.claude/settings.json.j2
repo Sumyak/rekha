@@ -4,8 +4,12 @@
     - permissions.deny: Read and Edit rules for the secrets list (a Read deny doesn't cover NotebookEdit,
       F36), and the raw forms of the risky commands. Deny rules aren't a boundary (F30): the hook parses
       every spelling, and branch protection and CI are the real stop.
-    - permissions.ask: the wrappers beyond the builder's `can`; Medium and up, the guard's own files;
-      High, make add-dep.
+    - permissions.ask: only edits to the guard's own files and the agent's permission settings, a click at
+      every level (R034: Low, the guard, .claude/settings*.json, .claude/hooks and .rekha; Medium and up,
+      section 05's list). Every other risky step is a wrapper the builder may run: the wrapper checks the
+      owner's recorded decision, so the owner's yes is spoken in chat, not clicked.
+    - permissions.disableBypassPermissionsMode, High only (R035, F50). No sandbox key at any level: the
+      sandbox is the project's to turn on (R036, tools/guard/README.md).
     - hooks: exec form (`args`, no shell) with ${CLAUDE_PROJECT_DIR}, so a space in the folder is fine
       (F9, F10); PreToolUse and PreSkillShellCommand (a skill's injected commands, F46) fail closed
       (onFailure, F5), and their timeout outlasts the guard's own 10 s deadline. Built as data and
@@ -13,6 +17,7 @@
 {% set ids = rules | rejectattr("state", "equalto", "prose-only") | map(attribute="id") | list %}
 {% set secrets = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json"] %}
 {% set guard_files = ["tools/guard/**", ".claude/**", ".rekha/**", ".githooks/**", ".github/**", "Makefile", "GNUmakefile", "makefile", ".pre-commit-config.yaml"] %}
+{% set click_low = ["tools/guard/**", ".claude/settings*.json", ".claude/hooks/**", ".rekha/**"] %}
 {#- A slashless pattern like `.env*` matches at any depth, but only under the folder the session is in
     (`**/.env*` is the same rule); `//**/.env*` matches anywhere on the disk, as R-SECRETS does (F41). -#}
 {% set deep = [] %}
@@ -45,8 +50,13 @@
 {% for rule in git %}{% set _ = deny.append(rule) %}{% endfor %}
 {% endif %}
 {% if "R-MERGE" in ids %}
+{#- a person merges: the builder's merge.py allow rule loses to this deny -#}
 {% set _ = deny.append("Bash(gh pr merge*)") %}
 {% set _ = deny.append("Bash(*" ~ wrappers ~ "merge.py*)") %}
+{% endif %}
+{% if strictness == "high" %}
+{#- SQ17: no production reads at High, whatever a decision says (prod_query.py refuses there too) -#}
+{% set _ = deny.append("Bash(*" ~ wrappers ~ "prod_query.py*)") %}
 {% endif %}
 {% if "R-DEPS" in ids %}
 {% set raw = [
@@ -62,18 +72,16 @@
 {% for rule in ["Bash(npx impeccable*)", "Bash(pnpm dlx impeccable*)", "Bash(bunx impeccable*)"] %}{% set _ = deny.append(rule) %}{% endfor %}
 {% endif %}
 {% set ask = [] %}
-{#- The wrappers that act beyond the builder's `can` (push_branch, open_pr) wait for the person at every
-    level; each also needs the owner's decision id. -#}
-{% for name in ["accept_edit", "prompt_live", "prod_query"] + ([] if "R-MERGE" in ids else ["merge"]) %}
-{% set _ = ask.append("Bash(*" ~ wrappers ~ name ~ ".py*)") %}
+{#- R034: a click, even after a yes in chat, because an agent can't tell the owner's real yes from text
+    that only looks like one. The wrappers that need the owner's grant are in the builder's allow list
+    (role_tools): each checks the decision itself. -#}
+{% for glob in (guard_files if strictness in ("medium", "high") else click_low) %}
+{% set _ = ask.append("Edit(/" ~ glob ~ ")") %}
 {% endfor %}
-{% if strictness in ("medium", "high") %}
-{% for glob in guard_files %}{% set _ = ask.append("Edit(/" ~ glob ~ ")") %}{% endfor %}
-{% endif %}
-{% if strictness == "high" %}
-{% set _ = ask.append("Bash(make add-dep*)") %}
-{% endif %}
 {% set permissions = {"allow": role_tools["builder"], "ask": ask, "deny": deny} %}
+{% if strictness == "high" %}
+{% set _ = permissions.update({"disableBypassPermissionsMode": "disable"}) %}
+{% endif %}
 {% set shim = "${CLAUDE_PROJECT_DIR}/.claude/hooks/" %}
 {% set settings = {
   "permissions": permissions,

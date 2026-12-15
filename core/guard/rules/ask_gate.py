@@ -1,24 +1,64 @@
 """R-ASK (section 05) and the owner's `ask-gate` nevers: ask-first items wait for the owner's yes.
-Medium and up: a new migration file. High: also the production settings and `make add-dep`. A never
-adds its own paths and commands. The answer is "ask": Claude Code shows the owner the reason."""
+Medium and up: a new migration file. High: also the production settings. A never adds its own paths
+and commands.
+
+The yes is spoken, not clicked (R034): the agent asks in chat, records the owner's words as a decision
+that names the file or command (make decision), and tries again. A decision on this branch that does
+so lets the call through (guard/decisions.py); without one the call is blocked with that fix. Wrappers
+(make add-dep, merge.py, prompt_live.py and the rest) take the decision's id themselves.
+
+Two things stay a click in Claude Code (the answer is "ask"), because an agent can't tell the owner's
+real yes from text that only looks like one: edits to the guard's own files and the agent's permission
+settings ([ask] paths, the R-GUARDS item), which is also the only way to switch the guard off."""
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
+from pathlib import Path
 
 from guard import paths
 from guard.config import AskItem, Config
+from guard.decisions import FIX_SPOKEN, Grants
+from guard.message import broken
 from guard.model import Decision, ToolCall
+from guard.rules.common import WHERE
 from guard.shell import Command, Unparseable, program, split_commands
 
+FIX_GIT = "put git on the PATH the agent's shell uses, or tell the owner (run make health)"
 
-def _ask(item: AskItem, what: str) -> Decision:
+
+def _click(item: AskItem, cfg: Config, what: str) -> Decision:
+    why = f"docs/rules.md#{item.rule.lower()}" if cfg.on(item.rule) else "tools/guard/README.md"
     reason = (
-        f"{item.rule}: {what} is on the ask-first list, so it waits for your yes. Approve only what you "
-        f"agreed to. Why: docs/rules.md#{item.rule.lower()}"
+        f"{item.rule}: {what} changes the guard itself, so it waits for your click, even after a yes in "
+        "chat: an agent can't tell your real yes from text that only looks like one (R034). Approve only "
+        f"what you agreed to. Why: {why}"
     )
     return Decision("ask", item.rule, reason)
+
+
+def _spoken(item: AskItem, where: str, what: str, named: str) -> Decision:
+    message = broken(
+        item.rule,
+        where,
+        None,
+        f"{what} is on the ask-first list, and no decision on this branch grants it",
+        FIX_SPOKEN.format(what=named),
+    )
+    return Decision("block", item.rule, message)
+
+
+def _git_down(item: AskItem, where: str, e: paths.GitUnavailable) -> Decision:
+    what = f"{e}, so the guard can't tell whether a decision for it is new on this branch"
+    return Decision("block", item.rule, broken(item.rule, where, None, what, getattr(e, "fix", FIX_GIT)))
+
+
+def _real(file: paths.Touched) -> str:
+    """The file as a decision must name it: where it really is, so a decision that names a link
+    isn't the yes for the file the link points to."""
+    return paths.shown(Path(os.path.realpath(file.path)), file.top)
 
 
 def _runs(cmd: Command, words: list[str]) -> bool:
@@ -30,44 +70,70 @@ def _runs(cmd: Command, words: list[str]) -> bool:
     return all(any(arg == word for arg in rest) for word in words[1:])
 
 
-def _path_ask(call: ToolCall, cfg: Config, item: AskItem) -> Decision | None:
+def _path_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> Decision | None:
     """A change to a listed path, or to a file inside a folder the call deletes, moves or restores
     from history (`rm -rf backend/config`, `git restore --source=… backend/config`)."""
     for target in paths.write_targets(call):
         for file in paths.touched(target, cfg.root):
             if item.paths and paths.hit_inside(target, file, item.paths):
-                return _ask(item, f"a change to {file.rel}")
-            if (
+                what = f"a change to {file.rel}"
+            elif (
                 item.new_paths
                 and not target.delete
                 and paths.hit_inside(target, file, item.new_paths)
                 and not file.path.exists()
             ):
-                return _ask(item, f"a new file at {file.rel}")
+                what = f"a new file at {file.rel}"
+            else:
+                continue
+            if item.click:
+                return _click(item, cfg, what)
+            named = _real(file)
+            if named != file.rel:
+                what += f" (a link to {named})"
+            try:
+                granted = grants.find(file.top, named)
+            except paths.GitUnavailable as e:
+                return _git_down(item, file.rel, e)
+            if granted is None:
+                return _spoken(item, file.rel, what, named)
     return None
 
 
-def _command_ask(call: ToolCall, item: AskItem) -> Decision | None:
+def _command_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> Decision | None:
     text = call.input.get("command")
     if call.tool != "Bash" or not isinstance(text, str) or not item.commands:
         return None
     try:
         commands = split_commands(text)
     except Unparseable:
-        for command in item.commands:
-            if all(re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", text) for w in shlex.split(command)):
-                return _ask(item, f"`{command}`")
-        return None
-    for cmd in commands:
-        for command in item.commands:
-            if _runs(cmd, shlex.split(command)):
-                return _ask(item, f"`{command}`")
+        hits = [
+            command
+            for command in item.commands
+            if all(re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", text) for w in shlex.split(command))
+        ]
+    else:
+        hits = [command for command in item.commands for cmd in commands if _runs(cmd, shlex.split(command))]
+    for command in dict.fromkeys(hits):
+        if item.click:
+            return _click(item, cfg, f"`{command}`")
+        top = paths.top_of(call.cwd, cfg.root) or cfg.root
+        try:
+            granted = grants.find(top, command)
+        except paths.GitUnavailable as e:
+            return _git_down(item, WHERE, e)
+        if granted is None:
+            return _spoken(item, WHERE, f"`{command}`", command)
     return None
 
 
 def check(call: ToolCall, cfg: Config) -> Decision | None:
+    """The first block (an ask-first item with no recorded yes), else the first click."""
+    grants = Grants(cfg.protected_branches)
+    first_click: Decision | None = None
     for item in cfg.ask:
-        decision = _path_ask(call, cfg, item) or _command_ask(call, item)
-        if decision:
+        decision = _path_ask(call, cfg, item, grants) or _command_ask(call, cfg, item, grants)
+        if decision is not None and decision.action == "block":
             return decision
-    return None
+        first_click = first_click or decision
+    return first_click

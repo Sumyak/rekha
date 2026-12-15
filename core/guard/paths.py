@@ -227,10 +227,74 @@ def shown(path: Path, top: Path) -> str:
     return str(path)
 
 
+def _pointer(file: Path) -> Path | None:
+    """The folder a small git pointer file names (`.git` in a linked worktree: `gitdir: <folder>`; a
+    worktree's `gitdir` and `commondir` files: the path alone), or None."""
+    try:
+        if file.is_symlink() or not file.is_file():
+            return None
+        with file.open("rb") as f:
+            text = f.read(4096).decode("utf-8", errors="strict").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    text = text.removeprefix("gitdir:").strip()
+    if not text or "\n" in text or "\0" in text:
+        return None
+    return Path(os.path.realpath(file.parent / text))
+
+
+@functools.lru_cache(maxsize=64)
+def _common_dir(root: Path) -> Path | None:
+    """The `.git` folder the repo at `root` and all its worktrees share."""
+    dot = root / ".git"
+    if dot.is_dir():
+        return Path(os.path.realpath(dot))
+    own = _pointer(dot)  # `root` is itself a linked worktree: <common>/worktrees/<name>
+    if own is None:
+        return None
+    return _pointer(own / "commondir") or own.parent.parent
+
+
+@functools.lru_cache(maxsize=256)
+def worktree_of(folder: Path, root: Path) -> bool:
+    """Whether `folder` is a linked worktree of the repo at `root`: its `.git` is a file naming a
+    folder in that repo's own `worktrees/`, and that folder names the file back (as git checks). A
+    folder that merely holds something called `.git` (an empty folder, a new repo, a copied pointer)
+    is not: its files stay under `root`'s rules."""
+    common = _common_dir(root)
+    named = _pointer(folder / ".git")
+    if common is None or named is None or named.parent != common / "worktrees":
+        return False
+    back = _pointer(named / "gitdir")
+    return back is not None and back == Path(os.path.realpath(folder / ".git"))
+
+
+def _under(folder: Path, root: Path) -> bool:
+    """Whether `folder` is inside `root` (not `root` itself). Folders are compared as they are on disk,
+    so a link, or a path typed in another letter case on a disk that ignores case, changes nothing."""
+    for parent in folder.parents:
+        try:
+            if os.path.samefile(parent, root):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def top_of(path: Path, root: Path) -> Path | None:
+    """The top folder whose rules cover `path`: the nearest folder holding `.git`, as repo_top() says,
+    except that inside `root` only `root`'s own linked worktrees count. So `mkdir x/.git` or `git init x`
+    in the repo doesn't take `x`'s files out from under the repo's rules."""
+    for folder in [path, *path.parents]:
+        if (folder / ".git").exists() and (not _under(folder, root) or worktree_of(folder, root)):
+            return folder
+    return None
+
+
 def where(path: Path, root: Path) -> tuple[Path, str]:
     """The repo top relative globs are read from for `path` (its own worktree, else `root`), and the
     path as shown in messages (relative to that top when inside it)."""
-    top = repo_top(path) or root
+    top = top_of(path, root) or root
     return top, shown(path, top)
 
 
@@ -257,13 +321,33 @@ def run_git(top: Path, *args: str) -> subprocess.CompletedProcess[str]:
         raise GitUnavailable(f"git couldn't run ({type(e).__name__})") from None
 
 
+def main_refs(top: Path, branches: tuple[str, ...]) -> list[str]:
+    """Every ref holding what's merged: origin/<branch>, then the local <branch>, for each protected
+    branch that has one. Empty in a repo with neither (nothing is committed yet, or only a task branch
+    was cloned)."""
+    return [
+        ref
+        for ref in [f"refs/remotes/origin/{b}" for b in branches] + [f"refs/heads/{b}" for b in branches]
+        if run_git(top, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}").returncode == 0
+    ]
+
+
 def main_ref(top: Path, branches: tuple[str, ...]) -> str | None:
     """The ref holding what's merged: origin/<branch> for the first protected branch that has one,
     else the local branch; None in a repo with neither (nothing is committed yet)."""
-    for ref in [f"refs/remotes/origin/{b}" for b in branches] + [f"refs/heads/{b}" for b in branches]:
-        if run_git(top, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}").returncode == 0:
-            return ref
-    return None
+    return next(iter(main_refs(top, branches)), None)
+
+
+def in_ref(top: Path, rel: str, ref: str) -> bool:
+    """Whether the file at `rel` (relative to `top`) is in the commit `ref` names."""
+    if run_git(top, "cat-file", "-e", f"{ref}:{rel}").returncode == 0:
+        return True
+    if not ignores_case(top):
+        return False
+    # on a disk that ignores case, `Migrations/0001.py` is the committed `migrations/0001.py`
+    listed = run_git(top, "ls-tree", "-r", "--name-only", "-z", ref)
+    want = _fold(rel)
+    return any(_fold(name) == want for name in listed.stdout.split("\0") if name)
 
 
 def on_main(top: Path, rel: str, branches: tuple[str, ...], refs: dict[Path, str | None] | None = None) -> bool:
@@ -275,16 +359,7 @@ def on_main(top: Path, rel: str, branches: tuple[str, ...], refs: dict[Path, str
     if top not in refs:
         refs[top] = main_ref(top, branches)
     ref = refs[top]
-    if ref is None:
-        return False
-    if run_git(top, "cat-file", "-e", f"{ref}:{rel}").returncode == 0:
-        return True
-    if not ignores_case(top):
-        return False
-    # on a disk that ignores case, `Migrations/0001.py` is the committed `migrations/0001.py`
-    listed = run_git(top, "ls-tree", "-r", "--name-only", "-z", ref)
-    want = _fold(rel)
-    return any(_fold(name) == want for name in listed.stdout.split("\0") if name)
+    return ref is not None and in_ref(top, rel, ref)
 
 
 def _fold(name: str) -> str:

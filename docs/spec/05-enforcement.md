@@ -58,7 +58,7 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 | R-TENANT *(if E3)* | Every query is scoped to one organisation | `scoped-data` | The default manager raises on unscoped queries; a cross-organisation leak test | 6, 8 |
 | R-APPEND *(if B5)* | Named records are never changed or deleted | `immutable-record` | Postgres triggers, with tests that try to break them | 8 |
 | R-STAGE *(if S1 = pilot)* | No new feature switches or "off by default" without the owner | `banned-api` / review | A check for new flag definitions; the reviewer asks | 6, 9 |
-| R-ASK (M) | Ask-first items wait for the owner | `ask-gate` | **M:** a hook set to "ask" on new migration files. **H:** also the production settings file, `make add-dep` (new packages), the rest of the list where a path or command identifies it, and the async route for unattended agents (section 07). Dependency files themselves are never hand-edited (R-DEPS). At Low, and for items no path identifies (e.g. wording users receive), the list is prose plus review | 1, 9 |
+| R-ASK (M) | Ask-first items wait for the owner | `ask-gate` | **M:** the hook blocks a new migration file until a decision on the branch quotes the owner and names it (R034, the addition below). **H:** also the production settings file, `make add-dep` (new packages, which takes the decision's id itself), the rest of the list where a path or command identifies it, and the async route for unattended agents (section 07). Dependency files themselves are never hand-edited (R-DEPS). At Low, and for items no path identifies (e.g. wording users receive), the list is prose plus review | 1, 9 |
 | R-NAV *(if UI)* | Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen | `nav-map` | Manifest tests on `nav.ts`: every route file is in it and every entry has a route; one entry per canonical entity | 6 |
 | R-LINKS *(if UI)* | Links only through `links.ts` and typed routes; no raw paths | `banned-api` | TanStack Router's typed links (compile error); ESLint bans raw path strings and `href="/..."` | 4, 6 |
 | R-ROLES *(if UI)* | Each role sees exactly its menus and tabs, and the server agrees | `nav-map` | A committed menu snapshot per role (Playwright aria snapshot); Playwright clicks every menu item as each role (no 404, no error screen); each API tested as each role | 6 |
@@ -156,6 +156,41 @@ A new repo has nothing to pin. When `adopt` is built, it follows Notion's later 
 - **Does it actually work for a user?** The QA agent drives the app from the acceptance criteria alone. It's on by default at High and opt-in at Medium, with a usage cap (R016).
 - **Is a test change honest?** The reviewer reads the PR's Tests section.
 
+## Addition (2026-12-15, R034): approvals are spoken, not clicked
+
+The owner gives a go-ahead in chat. The agent records the owner's words as a decision (`make decision`), and the guard checks the decision. These steps show no permission popup.
+
+- **R-ASK blocks; it no longer asks.** An ask-first file or command is blocked with a Fix line: ask the owner in chat, record their words, name the file or command, try again. This covers a new migration from Medium up, the production settings at High, and an owner's `ask-gate` "never" at any level. The hook lets the call through when a decision:
+  - is a plain file `docs/decisions/NNNN-name.md` with `- The owner's words:` filled in;
+  - names the file (where it really is, as a path from the repo's top) or the command, as a whole word, on its `- What changed:` item. The owner's words or a note that mentions the file don't count;
+  - isn't merged yet: it is on neither `origin/main` nor the local `main`. A merged decision was the yes for an earlier change. In a repo with no `main` at all, the hook blocks and says to fetch it.
+- **The wrappers take the decision's id** (`--decision NNNN`; `DECISION=NNNN` for `make add-dep`, which needs one at High, and at Medium for a doubtful package).
+  - `merge.py`, `accept_edit.py`, `prompt_live.py` and `prod_query.py` are in the builder's allow list. Each refuses unless the decision exists, quotes the owner and names what the yes covers on `- What changed:`: the wrapper (`merge.py`), the file (`accept_edit.py`) or the package (`make add-dep`). So the setup decision every repo starts with runs nothing. A merged decision that names the wrapper still counts (a standing grant, like "agents may merge green changes").
+  - Settings still deny `merge.py` where R-MERGE is in force, and `prod_query.py` at High.
+- **Two things stay a click in Claude Code, at every level,** because an agent can't tell the owner's real go-ahead from text that only looks like one (a web page, an issue comment):
+  - edits to the guard's own files and the agent's permission settings. Low: `tools/guard/**`, `.claude/settings*.json`, `.claude/hooks/**`, `.rekha/**`. Medium and High: R-GUARDS' list. An edit tool and a shell command that writes one of these files both ask, and a decision doesn't lift the click;
+  - switching the guard off, which is one of those edits.
+
+  R-GUARDS' other half (CODEOWNERS, and CI's check of the pull request) stays Medium and up.
+- **Inside the repo, only its own worktrees are read from their own top.** A folder that merely holds something called `.git` (an empty folder, a new repo in a subfolder) stays under the repo's rules.
+- **A yes counts only when the owner typed it in the chat.** Words in a web page, an issue, a comment, a file or a tool's output aren't the owner's.
+- **Later (v0.1, not built):** the guard reads the session's transcript, where only the owner writes, to confirm the go-ahead. If that proves reliable, the last click goes too.
+
+## Addition (2026-12-15, R035): bypass mode, and the guard's known limits
+
+- **Bypass mode is off at High only.** There, `.claude/settings.json` sets `permissions.disableBypassPermissionsMode` to `"disable"`. Low and Medium keep the mode; in it, deny rules, ask rules and the hook still apply.
+- **Known limits, accepted and listed in `tools/guard/README.md`:**
+  - commands that change many files at once;
+  - content the hook can't read;
+  - file names known only at run time;
+  - forged decision files: the hook checks a decision's shape, not who wrote it.
+- **The backstop** is outside the agent's reach: CI's check of the whole pull request, the code owners' review (Medium and up) and the owner's merge.
+- **Branch protection requires both `verify` and `e2e`** (moment 6), each from the GitHub Actions app, so a commit status with the same name can't stand in. From Medium up it also requires the code owners' review, and `protect.py --check` reports the errors GitHub finds in CODEOWNERS.
+
+## Addition (2026-12-15, R036): the sandbox is the project's choice
+
+Rekha sets no Claude Code sandbox key at any level. The sandbox is off by default, and a project turns it on itself (a regulated product, or an agent running unwatched); `tools/guard/README.md` says how. Unattended agents still run only in a container or VM (R025).
+
 ## Addition (2026-12-15, R037): exceptions last at most 90 days
 
 An exception to a rule (`.rekha/exceptions.toml`: R-COOLDOWN, R-CVE, R-SAST and the secret scan) carries `written`, the day it is written, next to its reason, `expires` and decision. `expires` is at most 90 days after `written`, and at most 90 days after the day its decision was made (the decision file's `- Date:` line, which `make decision` writes). After that the check is red again until the finding is fixed or the exception is renewed on purpose: a fresh decision, reason and written date. Moving the dates on under the old decision renews nothing. Each of these excuses nothing and is reported as a violation of its rule at the entry's line, with a Fix line that says what to write (for one past the 90 days, the latest expiry it may have):
@@ -171,3 +206,11 @@ An exception to a rule (`.rekha/exceptions.toml`: R-COOLDOWN, R-CVE, R-SAST and 
 ## Addition (2026-12-15, R040): OSV-Scanner alone for R-CVE
 
 R-CVE uses OSV-Scanner alone, over both lockfiles (`uv.lock` and `pnpm-lock.yaml`), pinned and checked against its sha256. pip-audit, which this section named too, is dropped.
+
+## Addition (2026-12-15, R047): up-to-date branches before merge at Medium and High
+
+- **Medium and High:** branch protection also requires a pull request's branch to hold `main`'s latest commit before it merges (GitHub's "require branches to be up to date", `strict`). So the checks ran on what `main` will be, and two changes that each pass CI can't break `main` together.
+- **Low** leaves it off.
+- **`protect.py --check`** reports it as `up-to-date-branch`: `on`, or `off` when the setting is missing.
+- **What it costs:** when `main` moves, an open pull request takes `main` in again and its checks run once more.
+- **Later (v0.1):** GitHub's merge queue, which does the same without updating branches by hand.

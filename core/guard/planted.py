@@ -373,18 +373,21 @@ def immutable_cases(cfg: Config, root: Path, files: Sequence[str]) -> tuple[list
 def ask_cases(cfg: Config, root: Path, files: Sequence[str]) -> list[Case]:
     cases: list[Case] = []
     for item in cfg.ask:
+        # R034: the guard's own files wait for the owner's click; any other ask-first item is blocked
+        # until a decision on the branch names it, and a planted case has none.
+        expect = "ask" if item.click else "block"
         for glob in item.paths:  # every listed path, and a shell write to the first
             cases.append(
                 _edit(
                     item.rule,
                     root,
                     first_match(files, (glob,)) or concrete(glob),
-                    "ask",
+                    expect,
                 )
             )
         if item.paths:
             target = first_match(files, item.paths) or concrete(item.paths[0])
-            cases.append(_bash(item.rule, f"echo planted >> {target}", target, "ask"))
+            cases.append(_bash(item.rule, f"echo planted >> {target}", target, expect))
         if item.new_paths:
             existing = first_match(files, item.new_paths)
             target = concrete(item.new_paths[0])
@@ -399,14 +402,14 @@ def ask_cases(cfg: Config, root: Path, files: Sequence[str]) -> list[Case]:
                     item.rule,
                     f"Write a new {target}",
                     "pre-tool-use",
-                    "ask",
+                    expect,
                     "Write",
                     write,
                     target,
                 )
             )
         for command in item.commands:
-            cases.append(_bash(item.rule, f"{command} planted", command, "ask"))
+            cases.append(_bash(item.rule, f"{command} planted", command, expect))
     return cases
 
 
