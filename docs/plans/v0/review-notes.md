@@ -228,3 +228,10 @@ The owner's words: "yes add all of them, go ahead" and "be sure what you are mak
 - R049 `make context CHANGED=1` (impact of the current change) and context output in three tiers (must read / likely affected / further reading), always saying what was left out.
 - R050 at High a rule's tests cover the blocked case, the allowed case and the boundary; feature plans record the last verified commit and evidence per acceptance item, and a fresh agent re-runs that baseline first. v0.1: automatic break-the-rule proof, CI-posted test evidence, transitive action pinning, duplication in health, a 3-task growth probe.
 - Fix the R033 design: instruction templates hold no decision facts; product documents seeded from answers (rules.md, product.md) get consistency tests.
+
+## Guards follow-up review (v0-04b-guard, PR opened 15 Dec)
+
+- Plan 05 skills: a decision used as a grant must name the wrapper (merge.py), the file (accept_edit.py) or the package (make add-dep) on its `- What changed:` line; ask-first files must be named by their real path.
+- Open for the owner: prod_query a click in builder sessions (reviewer's pick) vs R034's no-popup; a CI R-ASK check that an ask-first file in the diff cites a decision naming it.
+- Don't run protect.py --apply until the checks workflow (jobs verify and e2e) is merged.
+- After the checks PR: unify ci.py GUARD_FILES with checks/_guard_paths.j2; guard backend/modules/ai/evals/** once the eval runner exists.
