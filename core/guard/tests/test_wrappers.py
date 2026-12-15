@@ -33,6 +33,8 @@ GRANT_TEXT = (
     "  - tools/decision.py, docs/rules.md, tools/vendored.py, README.md, .rekha/manifest.json\n"
 )
 EMPTY_GRANT = "# 0008 · Draft\n- Date: 2026-12-14\n- The owner's words: \n- What changed: \n"
+REPOSITORY = "github.com/example/shop"  # the project's repository (R054), as `rekha identities` writes it
+GITHUB_URL = "https://github.com/example/shop.git"
 
 
 @pytest.fixture(autouse=True)
@@ -42,8 +44,12 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def make_repo(tmp_path: Path, level: str = "high", **config: Any) -> Path:
+    """A repo with the guard's settings at `level`. `repository` is the project's (R054); None leaves it out."""
     root = init_repo(tmp_path / "repo")
     dep = {**config_data()["dep"], "gate": GATES[level], **config.pop("dep", {})}
+    config.setdefault("repository", REPOSITORY)
+    if config["repository"] is None:
+        del config["repository"]
     write_config(root, config_data(level=level, dep=dep, **config))
     decisions = root / "docs" / "decisions"
     decisions.mkdir(parents=True)
@@ -251,8 +257,8 @@ def test_a_grant_counts_only_from_a_plain_file_in_the_decisions_folder(tmp_path:
 # --- push ------------------------------------------------------------------------------------------
 
 
-def pushed_repo(tmp_path: Path) -> tuple[Path, Path]:
-    root = make_repo(tmp_path)
+def pushed_repo(tmp_path: Path, **config: Any) -> tuple[Path, Path]:
+    root = make_repo(tmp_path, **config)
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
     git(root, "remote", "add", "origin", str(origin))
@@ -260,16 +266,35 @@ def pushed_repo(tmp_path: Path) -> tuple[Path, Path]:
     return root, origin
 
 
+def on_github(root: Path, inner: Callable[..., Any] = subprocess.run, urls: str = GITHUB_URL) -> FakeRun:
+    """subprocess.run where git says origin's push URLs are `urls` (the project's GitHub repository); every
+    other command goes to `inner` (real git, so the push lands in the local bare origin)."""
+
+    def other(cmd: list[str], kwargs: dict[str, Any]) -> Any:
+        done = inner(cmd, **kwargs)
+        return done.returncode, done.stdout or "", done.stderr or ""
+
+    fake = FakeRun({("git", "-C", str(root), "remote", "get-url"): (0, urls + "\n")})
+    fake.answers[("git",)] = other
+    return fake
+
+
+def task_commit(root: Path, branch: str = "task-1") -> str:
+    git(root, "switch", "-q", "-c", branch)
+    (root / "orders.py").write_text(f"TOTAL = {len(branch)}\n")
+    git(root, "add", "orders.py")
+    git(root, "commit", "-q", "-m", "orders")
+    return git(root, "rev-parse", "HEAD")
+
+
 def test_push_refuses_main_and_force(tmp_path: Path):
     root, origin = pushed_repo(tmp_path)
+    run = on_github(root)
     main_before = git(origin, "rev-parse", "refs/heads/main")
     for argv in ([], ["--branch", "main"], ["--branch", "MAIN"]):
         with pytest.raises(Refused, match="main"):
-            push.main(argv, root=root)
-    git(root, "switch", "-q", "-c", "task-1")
-    (root / "orders.py").write_text("TOTAL = 1\n")
-    git(root, "add", "orders.py")
-    git(root, "commit", "-q", "-m", "orders")
+            push.main(argv, root=root, run=run)
+    task_commit(root)
     for argv in (
         ["--force"],
         ["-f"],
@@ -282,10 +307,10 @@ def test_push_refuses_main_and_force(tmp_path: Path):
         ["--branch", "task-1", "--delete"],
     ):
         with pytest.raises(Refused):
-            push.main(argv, root=root)
+            push.main(argv, root=root, run=run)
     assert git(origin, "branch", "--list", "task-1") == ""
 
-    assert push.main([], root=root) == 0
+    assert push.main([], root=root, run=run) == 0
     assert git(origin, "rev-parse", "refs/heads/task-1") == git(root, "rev-parse", "HEAD")
     assert git(origin, "rev-parse", "refs/heads/main") == main_before
     assert wrapper_log(root)[-1]["result"] == "pushed"
@@ -293,7 +318,7 @@ def test_push_refuses_main_and_force(tmp_path: Path):
     pushed = git(root, "rev-parse", "HEAD")
     git(root, "commit", "-q", "--amend", "-m", "orders, rewritten")  # history rewritten: needs a force
     with pytest.raises(Refused, match="git push failed"):
-        push.main(["--branch", "task-1"], root=root)
+        push.main(["--branch", "task-1"], root=root, run=run)
     assert git(origin, "rev-parse", "refs/heads/task-1") == pushed
     assert git(origin, "rev-parse", "refs/heads/main") == main_before
 
@@ -312,17 +337,145 @@ def test_push_refuses_an_environment_that_skips_the_checks(extra: dict[str, str]
     root, origin = pushed_repo(tmp_path)
     git(root, "switch", "-q", "-c", "task-1")
     with pytest.raises(Refused, match="checks"):
-        push.main([], root=root, env={**os.environ, **extra})
+        push.main([], root=root, env={**os.environ, **extra}, run=on_github(root))
     assert git(origin, "branch", "--list", "task-1") == ""
 
 
 def test_push_refuses_a_detached_head_and_a_missing_branch(tmp_path: Path):
     root, _ = pushed_repo(tmp_path)
+    git(root, "switch", "-q", "-c", "task-1")
     with pytest.raises(Refused, match="no-such-branch"):
-        push.main(["--branch", "no-such-branch"], root=root)
+        push.main(["--branch", "no-such-branch"], root=root, run=on_github(root))
     git(root, "switch", "-q", "--detach")
     with pytest.raises(Refused, match="branch"):
-        push.main([], root=root)
+        push.main([], root=root, run=on_github(root))
+
+
+def test_push_refuses_a_branch_that_is_not_the_current_one(tmp_path: Path):
+    """R054: push.py pushes the branch HEAD is on. `--branch` stays, but another branch is refused, even one
+    that exists and isn't protected."""
+    root, origin = pushed_repo(tmp_path)
+    task_commit(root, "task-2")
+    git(root, "switch", "-q", "main")
+    task_commit(root, "task-1")
+    run = on_github(root)
+    for other in ("task-2", "Task-1"):
+        with pytest.raises(Refused) as refused:
+            push.main(["--branch", other], root=root, run=run)
+        assert other in refused.value.message and "task-1" in refused.value.message, refused.value.message
+        assert "git switch" in refused.value.fix
+    assert git(origin, "branch", "--list", "task-2") == "" and git(origin, "branch", "--list", "task-1") == ""
+    assert push.main(["--branch", "task-1"], root=root, run=run) == 0
+    assert git(origin, "rev-parse", "refs/heads/task-1") == git(root, "rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("repository", [None, ""])
+def test_push_refuses_without_a_configured_repository(repository: str | None, tmp_path: Path):
+    """R054: with no `repository` in tools/guard/config.toml there's nothing to check the push URLs against."""
+    root, origin = pushed_repo(tmp_path, repository=repository)
+    task_commit(root)
+    with pytest.raises(Refused) as refused:
+        push.main([], root=root, run=on_github(root))
+    assert "repository" in refused.value.message
+    assert "rekha identities" in refused.value.fix
+    assert git(origin, "branch", "--list", "task-1") == ""
+
+
+SAME_REPOSITORY = [
+    "https://github.com/example/shop.git",
+    "https://github.com/example/shop",
+    "https://github.com/example/shop/",
+    "https://github.com/example/shop.git/",
+    "https://GitHub.com/Example/Shop.GIT",
+    "https://x-access-token:not-a-real-token@github.com/example/shop.git",
+    "https://github.com:443/example/shop.git",
+    "ssh://git@github.com/example/shop.git",
+    "ssh://git@GITHUB.COM/example/shop",
+    "ssh://git@github.com:22/example/shop.git",
+    "git@github.com:example/shop.git",
+    "git@github.com:Example/shop",
+    "git@github.com:/example/shop.git",
+    "  git@github.com:example/shop.git\n",
+]
+OTHER_REPOSITORY = [
+    "https://github.com/example/shop-old.git",
+    "https://github.com/someone/shop.git",
+    "https://github.com/example/shop/extra",
+    "https://github.com/example/shop.git.git",
+    "https://gitlab.example.org/example/shop.git",
+    "https://github.com.evil.example/example/shop.git",
+    "https://github.com@evil.example/example/shop.git",
+    "https://evil.example/github.com/example/shop.git",
+    "https://github.com:8443/example/shop.git",
+    "http://github.com/example/shop.git",
+    "git://github.com/example/shop.git",
+    "ftp://github.com/example/shop.git",
+    "file:///srv/github.com/example/shop.git",
+    "/srv/github.com/example/shop.git",
+    "../origin.git",
+    "ext::ssh -i key git@github.com %S example/shop.git",
+    "git@github.com:example/shop.git extra",
+    "git@evil.example:github.com/example/shop.git",
+    "",
+]
+
+
+@pytest.mark.parametrize("url", SAME_REPOSITORY)
+def test_push_url_forms_are_compared_as_one(url: str):
+    """R054: the https, ssh:// and git@host: forms and a .git ending are one repository; host and names
+    in any letter case."""
+    assert push.same_repository(url, REPOSITORY), url
+    assert push.same_repository(url, "GitHub.com/Example/Shop"), url
+    assert push.same_repository(url, "github.com/example/shop.git"), url
+
+
+@pytest.mark.parametrize("url", OTHER_REPOSITORY)
+def test_push_url_of_another_repository_is_not_the_same(url: str):
+    assert not push.same_repository(url, REPOSITORY), url
+
+
+def test_push_sends_the_resolved_commit_with_no_tags_and_no_submodules(tmp_path: Path):
+    """R054: the push names the commit it checked (`<sha>:refs/heads/<branch>`), never follows tags and
+    never pushes submodules, whatever git's settings say."""
+    root, origin = pushed_repo(tmp_path)
+    sha = task_commit(root)
+    git(root, "tag", "-a", "-m", "a release", "v9.9.9")
+    git(root, "config", "push.followTags", "true")
+    git(root, "config", "push.recurseSubmodules", "on-demand")
+    run = on_github(root)
+    assert push.main([], root=root, run=run) == 0
+    pushes = run.ran("git", "-C", str(root), "push")
+    assert pushes == [
+        [
+            "git",
+            "-C",
+            str(root),
+            "push",
+            "--no-follow-tags",
+            "--recurse-submodules=no",
+            "origin",
+            f"{sha}:refs/heads/task-1",
+        ]
+    ]
+    assert git(origin, "rev-parse", "refs/heads/task-1") == sha
+    assert git(origin, "tag", "--list") == ""  # the tag stayed home
+    assert git(root, "rev-parse", "--abbrev-ref", "task-1@{upstream}") == "origin/task-1"  # still tracks origin
+
+
+def test_push_log_has_the_branch_and_the_commit(tmp_path: Path):
+    """R054: the log line says which branch and which commit went out (and which a failed push tried)."""
+    root, _ = pushed_repo(tmp_path)
+    sha = task_commit(root)
+    run = on_github(root)
+    assert push.main([], root=root, run=run) == 0
+    line = wrapper_log(root)[-1]
+    assert line["result"] == "pushed" and line["branch"] == "task-1" and line["commit"] == sha
+    git(root, "commit", "-q", "--amend", "-m", "orders, rewritten")
+    rewritten = git(root, "rev-parse", "HEAD")
+    with pytest.raises(Refused, match="git push failed"):
+        push.main([], root=root, run=run)
+    line = wrapper_log(root)[-1]
+    assert line["result"] == "refused" and line["branch"] == "task-1" and line["commit"] == rewritten
 
 
 # --- merge -----------------------------------------------------------------------------------------

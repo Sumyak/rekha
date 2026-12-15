@@ -6,6 +6,7 @@ call until it's fixed, because a guard with no settings would let everything thr
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,6 +17,10 @@ STACK = "tools/guard/stack.toml"
 LEVELS = ("low", "medium", "high")
 GATES = ("warn", "block", "ask")
 RESTORE = "Fix: restore it from git (git checkout -- {path}) or re-render the repo, then run make health"
+# R054: `<host>/<owner>/<name>`, as the profile's identities.repository holds it (no scheme, no `.git` needed).
+REPOSITORY = re.compile(
+    r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})(?::[0-9]{1,5})?/[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}"
+)
 
 
 class ConfigError(Exception):
@@ -123,6 +128,9 @@ class Config:
     # CODEOWNERS takes too. Wider than the hook's click list ([ask] paths).
     guard_files: tuple[str, ...] = ()
     action_pins: ActionPins | None = None  # R052: the stack's standing grant for a bot's pin moves
+    # R054: the project's repository, `<host>/<owner>/<name>` (the profile's identities.repository); push.py
+    # pushes only where every push URL of origin is this one. "" until `rekha identities` records it.
+    repository: str = ""
 
     def on(self, rule_id: str) -> bool:
         return rule_id in self.rules
@@ -235,6 +243,9 @@ def load_config(root: Path) -> Config:
     protected = c.strs("protected_branches")
     if not protected:
         raise c._bad("protected_branches", "a list naming at least one branch")
+    repository = c.text("repository")
+    if repository and not REPOSITORY.fullmatch(repository):
+        raise c._bad("repository", "the project's repository as <host>/<owner>/<name>, like github.com/example/shop")
 
     deny_read = c.strs("globs", c.table("deny_read"), name="deny_read.globs") if "R-SECRETS" in rules else ()
 
@@ -365,4 +376,5 @@ def load_config(root: Path) -> Config:
         format=fmt,
         guard_files=guard_files,
         action_pins=action_pins,
+        repository=repository,
     )

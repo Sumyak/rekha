@@ -12,6 +12,10 @@ level = {{ strictness | toml_str }}
 # The rules in force here (the hook checks only these).
 rules = {{ toml_list(rules | rejectattr("state", "equalto", "prose-only") | map(attribute="id") | list) }}
 protected_branches = ["main"]
+# R054: the project's repository (identities.repository in .rekha/profile.json, which `rekha identities`
+# writes). tools/guard/wrappers/push.py pushes the current task branch only when every push URL of origin
+# is this repository; empty until it is recorded, and then push.py refuses.
+repository = {{ (profile.get("identities") or {}).get("repository", "") | toml_str }}
 
 [deny_read]
 # R-SECRETS: files no agent reads, edits or names in a command.

@@ -315,9 +315,10 @@ def log_use(
     result: str,
     *,
     env: Mapping[str, str] | None = None,
+    extra: Mapping[str, str] | None = None,
 ) -> None:
     """Append one line to .rekha/logs/wrappers.jsonl. A log that can't be written is reported, never
-    silently skipped."""
+    silently skipped. `extra`: what a wrapper adds once it knows it (push.py: the branch and the commit)."""
     line = {
         "ts": log.now(),
         "script": log.safe_name(script),
@@ -325,6 +326,7 @@ def log_use(
         "args": [shorten(a) for a in args],
         "decision_id": shorten(decision_id) if decision_id else None,
         "result": log.safe_name(result),
+        **{log.safe_name(k): shorten(v) for k, v in (extra or {}).items()},
     }
     try:
         log.append(root, LOG_NAME, line)
@@ -351,6 +353,7 @@ class Use:
         self.logged_args: list[str] = self.argv  # a wrapper may log less (prod_query hides its query)
         self.decision_id: str | None = None
         self.result = "done"
+        self.extra: dict[str, str] = {}  # logged too, once set (push.py: the branch and the commit, R054)
 
     def __enter__(self) -> Use:
         return self
@@ -369,4 +372,4 @@ class Use:
         return False
 
     def _log(self, result: str) -> None:
-        log_use(self.root, self.script, self.logged_args, self.decision_id, result, env=self.env)
+        log_use(self.root, self.script, self.logged_args, self.decision_id, result, env=self.env, extra=self.extra)

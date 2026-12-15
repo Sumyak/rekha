@@ -238,3 +238,13 @@ R-CVE uses OSV-Scanner alone, over both lockfiles (`uv.lock` and `pnpm-lock.yaml
 
   The owner still merges each one. The standing decision is never a yes for anything else: not for any other edit of the file, not as a recorded decision on a pull request that isn't Renovate's, even if it names the file, and not as any other wrapper's `--decision` (`make add-dep`, `merge.py` and the rest), whatever its words name. Later (plan 08): the Postgres image digest in `docker-compose.yml` needs the same route.
 - **One guard list.** R-GUARDS' files in CI come from `tools/guard/stack.toml` `[guard] files`, which the pack writes from the same list as `.github/CODEOWNERS` and `tools/checks/guard_owners.toml`. `ci.py` keeps no list of its own, and from Medium up a stack that lists none is a finding.
+
+## Addition (2026-12-15, R054): ordinary pushes need no decision
+
+An agent may push its current task branch to the project's configured repository without a separate decision. The push is logged. Force-pushes, deletions, protected branches and skipped checks remain prohibited. Merge permissions are governed separately. `tools/guard/wrappers/push.py` holds it to that:
+
+- **The current branch only.** `--branch` stays, but a value other than the branch `HEAD` is on is refused.
+- **The project's repository only.** It is `identities.repository` in the profile (`<host>/<owner>/<name>`, written by `rekha identities`), rendered to `tools/guard/config.toml` as `repository`. `push.py` reads every push URL of `origin` (`git remote get-url --push --all origin`, which applies `insteadOf` and `pushInsteadOf` rewrites) and refuses unless each one is that repository. The `https://`, `ssh://` and `git@host:` forms and a `.git` ending compare as one; host and names compare in any letter case. With no `repository` set it refuses, with the fix "run `rekha identities`". A URL is never shown with a user or token in it.
+- **The commit it checked, nothing else.** The push sends `<sha>:refs/heads/<branch>` with `--no-follow-tags` and `--recurse-submodules=no`.
+- **One protected-branch matcher.** `guard/branches.py` `is_protected(name, patterns)`: `push.py` and the hook's git rules both call it, so a pattern such as `release/*` means the same to both. Names match in any letter case.
+- **The log line** in `.rekha/logs/wrappers.jsonl` carries the branch and the commit.

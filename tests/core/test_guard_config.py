@@ -127,3 +127,19 @@ def test_path_and_ask_nevers_reach_the_config(tmp_path):
         ("make deploy",),
     )
     json.dumps(config_toml(out))  # plain data
+
+
+def test_the_projects_repository_reaches_the_config(tmp_path):
+    """R054: identities.repository, written by `rekha identities`, is what push.py checks every push URL
+    against; until then it is empty and push.py refuses."""
+    out = rendered(tmp_path)
+    assert config_toml(out)["repository"] == "" and load_config(out).repository == ""
+    data = load("full-high.json")
+    data["pack"] = "pack-mini"
+    data["identities"] = {"repository": "github.com/example/shop"}
+    profile = write_json(tmp_path / "with-identities" / "profile.json", data)
+    out = tmp_path / "with-identities" / "out"
+    render(profile, out, rekha_root=FIXTURES)
+    (out / "tools/guard/stack.toml").write_text(to_toml(stack_data()))
+    assert config_toml(out)["repository"] == "github.com/example/shop"
+    assert load_config(out).repository == "github.com/example/shop"

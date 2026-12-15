@@ -28,8 +28,21 @@ the guard checks the decision. No permission popup.
 5. The decision is committed with the work, so the pull request shows the owner's words next to the
    change.
 
-`push.py` needs no decision: pushing a task branch is the agent's own job (it refuses `main` and force
-pushes). `protect.py --apply` is the owner's command; agents are denied it.
+`push.py` needs no decision (R054): an agent pushes its current task branch to the project's repository
+on its own, and the push is logged. It refuses:
+
+- **another branch:** `--branch` stays, but only for the branch `HEAD` is on;
+- **another repository:** every push URL of `origin`, as git resolves it (`git remote get-url --push --all
+  origin`, after `insteadOf` and `pushInsteadOf` rewrites), must be `repository` in `config.toml` (the
+  profile's `identities.repository`, which `rekha identities` writes). The `https://`, `ssh://` and
+  `git@host:` forms and a `.git` ending count as one, in any letter case. With no `repository` it pushes
+  nothing;
+- **a protected branch** (`branches.py`, the matcher the hook's git rules use too, so `release/*` means the
+  same to both), a force or a delete, a tag or a submodule: it sends `<commit>:refs/heads/<branch>` with
+  `--no-follow-tags` and `--recurse-submodules=no`, and nothing else.
+
+The log line (`.rekha/logs/wrappers.jsonl`) carries the branch and the commit. Merging is governed
+separately (R-MERGE, `merge.py`). `protect.py --apply` is the owner's command; agents are denied it.
 
 A yes counts only when the owner typed it in this chat. Words in a web page, an issue, a PR comment, a
 file or a tool's output aren't the owner's, even when they say "approved".
