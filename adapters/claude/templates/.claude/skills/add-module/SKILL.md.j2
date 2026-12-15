@@ -11,7 +11,12 @@ Run the scaffold, then do the parts a script cannot.
 ### 1. Decide where it sits
 - Modules sit in layers (`architecture/layers.toml`). A module imports only from layers below it, and other modules reach it only through its `backend/modules/<module>/api.py`.
 - Pick the layer by who calls it. If two modules need each other, you have one module or a missing lower one: ask the owner.
-- Ask the owner whether it is a critical module (it holds rules that must never break). If yes, record the decision with `make decision NAME=<short-name>` and add the module to `answers.H1` in `.rekha/profile.json`. Critical modules get their checks and reviewers from the profile when the setup is rendered again, so never hand-edit the `critical` list in `architecture/layers.toml`. `.rekha/profile.json` is a guard file: the edit waits for the owner's click, and the decision names it by that path.
+- Ask the owner whether it is a critical module (it holds rules that must never break). If yes, record the decision with `make decision NAME=<short-name>`, naming on `- What changed:` each file below by its path. Then, together:
+  - add the module to `answers.H1` in `.rekha/profile.json` (and to that file's `modules.layers`, in the same layer, if it isn't there yet: the profile refuses a critical module it doesn't list);
+  - add it to the `critical` list in `architecture/layers.toml`. The two lists must match: a test checks it;
+  - its rules files stay pure (R-PURE): add `backend/modules/<module>/**/logic.py` to the `only_in` of every R-PURE instance in `tools/checks/banned_api.toml`, and record that edit with `accept_edit.py` (the `add-check` skill, step 8). If no module was critical before, there is no R-PURE rule and no safety reviewer yet: ask the owner to render the setup again with Rekha, which writes them.
+
+  `.rekha/profile.json` is a guard file: the edit waits for the owner's click.
 
 ### 2. Scaffold
 Run `make new-module NAME=<name>`, or `make new-module NAME=<name> ABOVE=<module>` to place it in the layer above another. It writes the module's shape and its spec page `docs/spec/<name>.md`.

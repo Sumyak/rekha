@@ -313,13 +313,17 @@ def test_an_exception_edit_also_waits_for_the_click():
     assert "click" in section.split("## Asking")[0]
 
 
-def test_add_module_never_hand_edits_the_critical_list():
-    # Critical modules come from H1 in the profile; the render writes them into layers.toml, the
-    # R-PURE checks and the safety reviewer. A hand edit to layers.toml alone is reverted by the next
-    # render and leaves the checks and reviewers as they were.
+def test_add_module_makes_a_module_critical_in_the_profile_and_the_layer_map_together():
+    # 05-review changed this test's expectation (it was "never hand-edit the critical list"):
+    # architecture/layers.toml is seeded, so no later render rewrites it, and the checks branch's
+    # backend/tests/architecture/test_layers_match.py requires its `critical` to equal the profile's H1
+    # and every R-PURE instance's `only_in` in tools/checks/banned_api.toml to cover exactly those
+    # modules. The profile refuses an H1 module that isn't in its own `modules.layers`.
     t = skill_text("add-module", VARIANTS["full-high"])
-    assert "mark it in `architecture/layers.toml`" not in t
-    assert "`answers.H1`" in t and "`.rekha/profile.json`" in t
+    assert "never hand-edit" not in t
+    assert "`answers.H1`" in t and "`.rekha/profile.json`" in t and "`modules.layers`" in t
+    assert "`critical` list in `architecture/layers.toml`" in t and "must match" in t
+    assert "R-PURE" in t and "`only_in`" in t and "`tools/checks/banned_api.toml`" in t
 
 
 def test_planted_test_is_three_lines_calling_the_shared_harness():
