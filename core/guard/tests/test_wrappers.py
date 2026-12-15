@@ -4,6 +4,7 @@ where it needs one. gh, the package registries, uv, psql and claude are fakes: n
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -1374,6 +1375,49 @@ def test_no_code_path_reads_a_database_address():
     ]
     assert found == []
     assert sorted(p.name for p in allowed if named.search(p.read_bytes())) == ["agent_session.py", "roles.py"]
+
+
+DB_CLIENTS = {"psql", "pg_dump", "pg_dumpall", "pg_restore", "pgcli", "createdb", "dropdb", "mysql", "sqlite3"}
+DB_DRIVERS = {"sqlite3", "dbm", "psycopg", "psycopg2", "asyncpg", "pg8000", "pymysql", "MySQLdb", "sqlalchemy"}
+DB_SETTING = re.compile(r"PG[A-Z]{3,}|\w*DATABASE_URL|\w*DB_URL")  # psql's own variables, and an address by name
+
+
+def database_reach(source: str) -> list[str]:
+    """What in a Python source could reach a database: a client's name as a word on its own (an argv item),
+    a driver import, or the name of a variable that aims a client or holds an address."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if node.value in DB_CLIENTS or DB_SETTING.fullmatch(node.value):
+                found.append(node.value)
+        elif isinstance(node, ast.Import):
+            found += [a.name for a in node.names if a.name.split(".")[0] in DB_DRIVERS]
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] in DB_DRIVERS:
+            found.append(node.module or "")
+    return found
+
+
+def test_no_guard_code_can_start_a_database_client():
+    """09-T1-review: the test above knows the old reader by the two names it used. This one reads the code, so
+    a reader that comes back under other names is caught too: outside the tests, no guard file names a database
+    client as a program, imports a database driver, or names psql's own variables or a database address. The
+    one exception is roles.py, which names the old variable so the launcher can leave it out. Plan 09's
+    production reader will be the one file allowed to run psql; until it is in, nothing here can."""
+    guard = Path(roles.__file__).resolve().parent
+    found = {
+        path.relative_to(guard).as_posix(): reach
+        for path in sorted(guard.rglob("*.py"))
+        if not {"tests", "__pycache__"} & set(path.relative_to(guard).parts)
+        and (reach := database_reach(path.read_text(encoding="utf-8")))
+    }
+    assert found == {"roles.py": [PROD_URL_NAME]}
+
+    # the check itself sees each way in
+    assert database_reach('run(["psql", "--csv"])') == ["psql"]
+    assert database_reach("import os\nurl = os.environ['ORDERS_DATABASE_URL']") == ["ORDERS_DATABASE_URL"]
+    assert database_reach("env['PGPASSWORD'] = pw") == ["PGPASSWORD"]
+    assert database_reach("import psycopg\nfrom sqlite3 import connect") == ["psycopg", "sqlite3"]
+    assert database_reach('"psql: could not connect"; x = "PGP"') == []
 
 
 def test_wrapper_files_are_executable_scripts():
