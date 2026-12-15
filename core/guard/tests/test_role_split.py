@@ -27,7 +27,7 @@ task_source = "owner"
 reads_untrusted = false
 holds = ["prod_readonly_db"]
 can = ["run_query"]
-tools = ["Bash(tools/guard/wrappers/prod_query.py*)"]
+tools = []
 deny_read = []
 network = "none"
 task_source = "owner"
@@ -153,3 +153,27 @@ def test_this_repos_roles_pass_the_split():
     if here.parents[2].name != "tools":
         pytest.skip("Rekha's own copy of the guard: no rendered repo around it")
     assert roles.split_violations(roles.load(here.parents[3])) == []
+
+
+# --- R057: the launcher leaves a production address out of the agent's session ---------------------------
+
+
+@pytest.mark.parametrize(
+    "name,value,flag",
+    [
+        ("PROD_READONLY_DATABASE_URL", "x", True),  # the old reader's variable, by name
+        ("PROD_READONLY_DATABASE_URL", "", True),
+        ("PRODUCTION_DATABASE_URL", "x", True),
+        ("prod_db_url", "x", True),
+        ("LIVE_POSTGRES_URI", "x", True),
+        ("REPLICA_PG_DSN", "x", True),
+        ("READONLY_DB_URL", "x", True),
+        ("DATABASE_URL", "postgres://u@localhost:5433/app", False),  # the local dev database stays
+        ("TEST_DATABASE_URL", "postgres://u@127.0.0.1:5433/test_app", False),
+        ("DATABASE_URL", "postgres://u@db:5432/app", False),  # a Compose service name
+        ("PGPORT", "5433", False),
+        ("PROD_REGION", "x", False),
+    ],
+)
+def test_a_production_address_is_known_by_its_name(name, value, flag):
+    assert roles.production_address(name, value) is flag

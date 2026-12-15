@@ -7,10 +7,15 @@ pushing a branch (a `can` item other than push_branch, open_pr, comment, file_ta
 
 Both lists are closed: a new kind of key or action counts until it is named here. The file is read as
 data and checked closed: a missing file, bad TOML, a wrong type, a missing field or no roles at all is an
-error, never a pass. Standard library only."""
+error, never a pass.
+
+`production_address(name, value)` says whether an environment variable holds, or may hold, a production
+database address; the session launcher (make agent) leaves every such variable out of the agent's session
+(R057). Standard library only."""
 
 from __future__ import annotations
 
+import re
 import sys
 import tomllib
 from dataclasses import dataclass
@@ -28,10 +33,21 @@ PATH = ".rekha/roles.toml"
 MAY = frozenset({"push_branch", "open_pr", "comment", "file_task"})  # actions that stop at a branch or a note
 SAFE_HOLDS = frozenset({"dev_db", "ai_key_capped", "git_agent_identity", "seed_logins"})  # reach nothing private
 FIX_FILE = "restore .rekha/roles.toml from git, or re-render the repo with Rekha"
+# R057: a production database address never reaches an agent's session. Known by its name for now; plan 09
+# Task 10 also reads the value (a postgres:// address whose host isn't local).
+PROD_ADDRESS = "PROD_READONLY_DATABASE_URL"  # the variable the old production reader read
+PROD_NAME = re.compile(r"(?i)(prod|production|live|replica|readonly).*(database|db|pg|postgres).*(url|uri|dsn)")
 
 
 class RolesError(Exception):
     pass
+
+
+def production_address(name: str, value: str) -> bool:
+    """True when the environment variable `name` holds, or may hold, a production database address: the old
+    production reader's variable, or a name like one. `value` isn't read yet (plan 09 Task 10); it is never
+    printed or logged."""
+    return name == PROD_ADDRESS or PROD_NAME.search(name) is not None
 
 
 @dataclass(frozen=True)

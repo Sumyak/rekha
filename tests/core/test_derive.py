@@ -1,6 +1,6 @@
 import pytest
 
-from rekha.derive import DepPolicy, derive
+from rekha.derive import DepPolicy, derive, load_levels
 from rekha.profile import Profile
 from tests.helpers import load
 
@@ -43,9 +43,12 @@ def test_ask_first_list_grows_by_level():  # section 03's row, word for word
     assert derive(profile("high")).ask_first == HIGH
 
 
-def test_qa_agent_and_prod_access():  # off/opt-in/on; read-only/read-only/none
+def test_qa_agent_and_prod_access():  # off/opt-in/on; production access none everywhere until plan 09 T2 (R057)
     got = [(derive(profile(lv)).qa_agent, derive(profile(lv)).prod_access) for lv in ("low", "medium", "high")]
-    assert got == [("off", "read-only"), ("opt-in", "read-only"), ("on", "none")]
+    assert got == [("off", "none"), ("opt-in", "none"), ("on", "none")]
+    assert {lv: row["prod_access_text"] for lv, row in load_levels()["level"].items()} == dict.fromkeys(
+        ("low", "medium", "high"), "Not available yet"
+    )
 
 
 def test_unattended_agents_only_in_a_box_at_every_level():

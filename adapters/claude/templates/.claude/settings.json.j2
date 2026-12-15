@@ -54,10 +54,9 @@
 {% set _ = deny.append("Bash(gh pr merge*)") %}
 {% set _ = deny.append("Bash(*" ~ wrappers ~ "merge.py*)") %}
 {% endif %}
-{% if strictness == "high" %}
-{#- SQ17: no production reads at High, whatever a decision says (prod_query.py refuses there too) -#}
+{#- R057: no production reads at any level until plan 09's production reader is in, whatever a decision
+    says (prod_query.py refuses too) -#}
 {% set _ = deny.append("Bash(*" ~ wrappers ~ "prod_query.py*)") %}
-{% endif %}
 {% if "R-DEPS" in ids %}
 {% set raw = [
   "Bash(uv add*)", "Bash(uv remove*)", "Bash(uv pip install*)", "Bash(pip install*)", "Bash(pip3 install*)",
