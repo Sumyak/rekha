@@ -8,6 +8,7 @@ One file per decision the owner made: the date, their words quoted exactly, and 
 - **A new decision:** `make decision NAME=short-name` writes `NNNN-short-name.md` with the next free id and prints its path. Never type an id by hand. The id also counts the files already on `origin/main`.
 - **Fill it in:** the owner's words in quotes, word for word; then what changed (a rule in `docs/rules.md`, a dated "Addition (NNNN)" on the spec page, the code).
 - **Two branches took the same id:** `python tools/decision.py check` fails. The branch merged later takes a new id with `make decision`, moves its text there and deletes the old file.
+- **A go-ahead for a risky step** (a merge, a new migration, a package at High) is a decision too: the agent asks in chat, and records only words the owner typed there. Name the file or command it covers on `- What changed:`; the guard looks for it there (`tools/guard/README.md`).
 - **A decision is never edited** once merged. A later decision replaces it and says which one it replaces.
 
 The shape:

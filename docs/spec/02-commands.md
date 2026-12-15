@@ -76,7 +76,7 @@ rekha/
 8. **First commit.** One local commit.
 9. **The remote.** The owner creates the GitHub repo and pushes, or confirms that Rekha does it with `gh`.
 10. **Server-side protection,** after the push and the owner's yes:
-    - branch protection: PR required, the verify check required, no force-push;
+    - branch protection: PR required, the `verify` and `e2e` checks required, no force-push;
     - CODEOWNERS on the guard files;
     - the agents' own GitHub identity: a GitHub App or machine account with write access and no admin rights, so agents can't switch protection off, and the owner can approve their PRs (section 07).
 

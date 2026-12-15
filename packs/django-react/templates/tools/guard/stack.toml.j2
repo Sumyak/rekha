@@ -7,9 +7,20 @@ schema_version = 1
 
 [generated]
 # R-GEN: files written by a tool, never by hand. tools/api.py --check and tools/routes.py --check are
-# CI's drift half.
-globs = ["frontend/src/shared/api/**", "frontend/src/app/routeTree.gen.ts", "backend/modules/accounts/role_screens.json"]
+# CI's drift half. Each role's menu snapshot is written from the screen map by tools/screens.py (the
+# checks plan adds the files; the glob holds before they exist).
+{% if flags.has_ai %}
+# backend/modules/ai/live.toml is written only by tools/guard/wrappers/prompt_live.py, after a passing
+# eval record and with the owner's decision.
+{% endif %}
+globs = ["frontend/src/shared/api/**", "frontend/src/app/routeTree.gen.ts", "backend/modules/accounts/role_screens.json", "frontend/e2e/rules/__snapshots__/**"{% if flags.has_ai %}, "backend/modules/ai/live.toml"{% endif %}]
 fix = "change what it is made from (the backend's endpoints, the route files or frontend/src/app/nav.ts), then run make api; the route tree is rebuilt by pnpm --dir frontend build"
+{% if flags.has_ai %}
+
+[generated.fixes]
+# A glob whose fix isn't the one above.
+"backend/modules/ai/live.toml" = "set a version live only with python3 tools/guard/wrappers/prompt_live.py <job> <version> --decision NNNN, after a passing eval record"
+{% endif %}
 
 [generated.sources]
 # What each is made from. CI (tools/guard/ci.py) fails a PR that changes a generated file while none
@@ -17,6 +28,7 @@ fix = "change what it is made from (the backend's endpoints, the route files or 
 "frontend/src/shared/api/**" = ["backend/**", "tools/api.py", "pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
 "frontend/src/app/routeTree.gen.ts" = ["frontend/src/app/routes/**", "frontend/vite.config.ts", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
 "backend/modules/accounts/role_screens.json" = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "tools/screens.py", "tools/api.py"]
+"frontend/e2e/rules/__snapshots__/**" = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "tools/screens.py", "tools/api.py"]
 
 [planted]
 # R-DONE's planted case (tools/guard/planted.py): this file, written for a moment, fails the Stop

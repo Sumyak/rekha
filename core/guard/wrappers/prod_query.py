@@ -35,7 +35,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
 
-from guard.wrappers._common import Parser, Runner, Use, call, config, refuse, require_decision  # noqa: E402
+from guard.wrappers._common import Parser, Runner, Use, call, config, refuse, require_decision, script_names  # noqa: E402
 
 URL_ENV = "PROD_READONLY_DATABASE_URL"
 ROWS = 100
@@ -217,7 +217,7 @@ def main(
                 "this repo is at High, where agents get no production access",
                 "ask the owner to run the query, or to record a decision that lowers the level",
             )
-        require_decision(use.root, args.decision)
+        require_decision(use.root, args.decision, script_names("prod_query"))
         query = read_query(use.root, args.file)
         use.logged_args = [*use.argv, "query-sha256:" + hashlib.sha256(query.encode()).hexdigest()[:16]]
         url = env.get(URL_ENV)

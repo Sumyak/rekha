@@ -7,10 +7,12 @@ It refuses without the owner's grant, without the prompt file backend/modules/ai
 or without a passing eval record backend/modules/ai/evals/<job>/v<N>.json (overview's format):
 
     {job, version, settings: {model, temperature, tools}, runs_per_case (>= 3), cases, passed,
-     safety_failed, kind: "auto" | "manual", evidence}
+     safety_failed, kind: "auto" | "manual", evidence, prompt_sha256}
 
 Passing means every case passed (`passed` = `cases`, at least one), no safety case failed, at least 3
-runs per case, and for a manual eval (image and audio jobs) an existing evidence folder. Then it writes
+runs per case, `prompt_sha256` is the SHA-256 of the prompt file as it is now (so a prompt changed
+after its eval can't go live on the old record), and for a manual eval (image and audio jobs) an
+evidence folder under docs/research/ that holds the evidence files. Then it writes
 backend/modules/ai/live.toml: `[jobs] <job> = <version>`, plus `[settings.<job>]` with the settings
 the record was run at, so the live settings are the evaluated ones (the ai-gate test compares them).
 Every use is logged (section 07).
@@ -18,6 +20,7 @@ Every use is logged (section 07).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -33,7 +36,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
 
-from guard.wrappers._common import Parser, Use, refuse, require_decision, write_atomic  # noqa: E402
+from guard.wrappers._common import Parser, Use, refuse, require_decision, script_names, write_atomic  # noqa: E402
 
 AI = "backend/modules/ai"
 LIVE = f"{AI}/live.toml"
@@ -41,8 +44,11 @@ JOB = re.compile(r"[a-z][a-z0-9_]{0,63}")
 VERSION = re.compile(r"[1-9][0-9]{0,5}")
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}")
 TOOL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}")
-EVIDENCE = re.compile(r"[A-Za-z0-9._/-]{1,200}")
+EVIDENCE = re.compile(r"docs/research/[A-Za-z0-9._-][A-Za-z0-9._/-]{0,186}")
+SHA256 = re.compile(r"[0-9a-f]{64}")
 MIN_RUNS = 3
+# The hook blocks hand changes to live.toml (R-GEN), restoring it included, so a person restores it.
+FIX_LIVE = f"tell the owner: only this wrapper writes {LIVE}, so they restore it from git (git checkout -- {LIVE})"
 FIX_EVAL = "run the job's evals at its live settings (make the record with the eval runner), then run this again"
 
 PARSER = Parser("prompt_live.py", "Set an AI job's prompt version live after a passing eval record.")
@@ -58,8 +64,8 @@ def _count(record: dict[str, Any], key: str, at_least: int) -> int:
     return value
 
 
-def check_record(root: Path, job: str, version: int, rel: str) -> dict[str, Any]:
-    """The record's settings, after checking it passed. Refuses otherwise."""
+def check_record(root: Path, job: str, version: int, rel: str, prompt: Path) -> dict[str, Any]:
+    """The record's settings, after checking it passed on this prompt. Refuses otherwise."""
     path = root / rel
     if path.is_symlink() or not path.is_file():
         refuse(f"there's no eval record {rel}, so {job} v{version} can't go live", FIX_EVAL)
@@ -88,6 +94,15 @@ def check_record(root: Path, job: str, version: int, rel: str) -> dict[str, Any]
     if not isinstance(tools, list) or not all(isinstance(t, str) and TOOL.fullmatch(t) for t in tools):
         refuse(f"the eval record {rel} has no usable `settings.tools` (a list of tool names)", FIX_EVAL)
 
+    want = record.get("prompt_sha256")
+    if not isinstance(want, str) or not SHA256.fullmatch(want):
+        refuse(f"the eval record {rel} doesn't say which prompt it ran on (`prompt_sha256`)", FIX_EVAL)
+    if hashlib.sha256(prompt.read_bytes()).hexdigest() != want:
+        refuse(
+            f"the eval record {rel} ran on a different prompt: v{version}.md changed after its eval",
+            "run the evals again on the prompt as it is now, then run this again",
+        )
+
     runs = _count(record, "runs_per_case", 1)
     if runs < MIN_RUNS:
         refuse(f"the eval ran each case {runs} time(s); going live needs at least {MIN_RUNS}", FIX_EVAL)
@@ -103,13 +118,13 @@ def check_record(root: Path, job: str, version: int, rel: str) -> dict[str, Any]
         refuse(f"the eval record's `kind` must be auto or manual, not {kind!s}", FIX_EVAL)
     if kind == "manual":
         evidence = record.get("evidence")
-        ok = isinstance(evidence, str) and EVIDENCE.fullmatch(evidence) and ".." not in evidence.split("/")
+        fix = "put the evidence (inputs, outputs, who checked) in a folder under docs/research/, then run this again"
+        ok = isinstance(evidence, str) and EVIDENCE.fullmatch(evidence.rstrip("/")) and ".." not in evidence.split("/")
         folder = root / evidence if ok and isinstance(evidence, str) else None
         if folder is None or folder.is_symlink() or not folder.is_dir():
-            refuse(
-                f"a manual eval needs its evidence folder, and {evidence!s} isn't one in this repo",
-                "put the evidence (inputs, outputs, who checked) in a folder under docs/research/, then run this again",
-            )
+            refuse(f"a manual eval needs its evidence folder under docs/research/, and {evidence!s} isn't one", fix)
+        if not any(f.is_file() and not f.is_symlink() for f in folder.rglob("*")):
+            refuse(f"the evidence folder {evidence} is empty", fix)
     return {"model": model, "temperature": temperature, "tools": list(tools)}
 
 
@@ -131,13 +146,13 @@ def write_live(root: Path, job: str, version: int, settings: dict[str, Any]) -> 
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
-        refuse(f"{LIVE} isn't valid TOML ({e})", f"restore it from git (git checkout -- {LIVE})")
+        refuse(f"{LIVE} isn't valid TOML ({e})", FIX_LIVE)
     jobs, saved = data.get("jobs", {}), data.get("settings", {})
     unknown = sorted(set(data) - {"jobs", "settings"})
     good_jobs = isinstance(jobs, dict) and all(JOB.fullmatch(k) and type(v) is int for k, v in jobs.items())
     good_saved = isinstance(saved, dict) and all(JOB.fullmatch(k) and isinstance(v, dict) for k, v in saved.items())
     if unknown or not good_jobs or not good_saved:
-        refuse(f"{LIVE} holds entries this wrapper doesn't know", f"restore it from git (git checkout -- {LIVE})")
+        refuse(f"{LIVE} holds entries this wrapper doesn't know", FIX_LIVE)
     jobs = {**jobs, job: version}
     saved = {**saved, job: settings}
 
@@ -161,11 +176,11 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None) -> int:
         if not VERSION.fullmatch(args.version):
             refuse(f"`{args.version}` isn't a prompt version", "pass the version number only, like 2")
         version = int(args.version)
-        require_decision(use.root, args.decision)
+        require_decision(use.root, args.decision, script_names("prompt_live"))
         prompt = use.root / AI / "prompts" / args.job / f"v{version}.md"
         if prompt.is_symlink() or not prompt.is_file():
             refuse(f"there's no prompt {AI}/prompts/{args.job}/v{version}.md", "write the prompt version first")
-        settings = check_record(use.root, args.job, version, f"{AI}/evals/{args.job}/v{version}.json")
+        settings = check_record(use.root, args.job, version, f"{AI}/evals/{args.job}/v{version}.json", prompt)
         write_live(use.root, args.job, version, settings)
         use.result = "live"
         print(f"{args.job} v{version} is live (model {settings['model']}), under decision {args.decision}.")

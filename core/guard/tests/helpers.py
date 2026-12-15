@@ -39,7 +39,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     "generated": {"never": []},
     "immutable": {"never": []},
-    "ask": {"new_migrations": True, "production_settings": True, "commands": ["make add-dep"], "never": []},
+    "ask": {"new_migrations": True, "production_settings": True, "commands": [], "never": []},
     "dep": {
         "gate": "ask",
         "min_age_days": 90,

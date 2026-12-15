@@ -38,12 +38,18 @@ class PathRule:
 @dataclass(frozen=True)
 class AskItem:
     """Something that waits for the owner's yes: edits to `paths`, new files at `new_paths`, and
-    commands starting with one of `commands`."""
+    commands starting with one of `commands`.
+
+    The yes is spoken (R034): a decision on this branch that quotes the owner's words and names the
+    file or command lets the call through, and without one the hook blocks with the fix. `click` items
+    (the guard's own files and the agent's permission settings) wait for the owner's click in Claude
+    Code instead, whatever a decision says."""
 
     rule: str
     paths: tuple[str, ...] = ()
     new_paths: tuple[str, ...] = ()
     commands: tuple[str, ...] = ()
+    click: bool = False
 
 
 @dataclass(frozen=True)
@@ -68,6 +74,7 @@ class DepConfig:
     min_downloads: int
     # The stack's locked add per registry (stack.toml [dep.add]), with {name} and {version}.
     add: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    cooldown_days: int = 0  # R-COOLDOWN: make add-dep adds the newest release at least this old
 
 
 @dataclass(frozen=True)
@@ -81,7 +88,7 @@ class StopConfig:
 @dataclass(frozen=True)
 class MergeConfig:
     enabled: bool  # R-MERGE: agents never merge
-    required_check: str
+    required_checks: tuple[str, ...]  # every one must pass before merge.py merges (spec 05 moment 6)
 
 
 @dataclass(frozen=True)
@@ -175,18 +182,27 @@ class _Reader:
         return value
 
 
-def _by_source(r: _Reader, rule: str, globs: tuple[str, ...], fix: str, table: dict[str, Any]) -> list[PathRule]:
-    """One PathRule per generated glob that lists its sources ([generated.sources], keyed by the glob),
-    then one for the rest. A key that isn't one of the globs is an error, so a typo can't hide one."""
-    stray = [key for key in table if key not in globs]
-    if stray:
-        raise r._bad(f"generated.sources.{stray[0]}", "keyed by one of generated.globs")
+def _by_source(
+    r: _Reader, rule: str, globs: tuple[str, ...], fix: str, table: dict[str, Any], fixes: dict[str, Any]
+) -> list[PathRule]:
+    """One PathRule per generated glob that lists its sources ([generated.sources], keyed by the glob)
+    or its own fix ([generated.fixes]), then one for the rest. A key that isn't one of the globs is an
+    error, so a typo can't hide one."""
+    for name, keyed in (("sources", table), ("fixes", fixes)):
+        stray = [key for key in keyed if key not in globs]
+        if stray:
+            raise r._bad(f"generated.{name}.{stray[0]}", "keyed by one of generated.globs")
+
+    def own_fix(glob: str) -> str:
+        return r.text(glob, fixes, default=fix, name=f"generated.fixes.{glob}") or fix
+
     out = [
-        PathRule(rule, (glob,), fix, sources=r.strs(glob, table, name=f"generated.sources.{glob}"))
+        PathRule(rule, (glob,), own_fix(glob), sources=r.strs(glob, table, name=f"generated.sources.{glob}"))
         for glob in globs
         if glob in table
     ]
-    rest = tuple(glob for glob in globs if glob not in table)
+    out += [PathRule(rule, (glob,), own_fix(glob)) for glob in globs if glob in fixes and glob not in table]
+    rest = tuple(glob for glob in globs if glob not in table and glob not in fixes)
     return [*out, PathRule(rule, rest, fix)] if rest else out
 
 
@@ -211,7 +227,7 @@ def load_config(root: Path) -> Config:
         globs = s.strs("globs", gen_stack, name="generated.globs")
         if globs:
             fix = s.text("fix", gen_stack, default="change the source the file is generated from, then regenerate it")
-            generated += _by_source(s, "R-GEN", globs, fix, s.table("sources", gen_stack))
+            generated += _by_source(s, "R-GEN", globs, fix, s.table("sources", gen_stack), s.table("fixes", gen_stack))
     for item in c.items("never", c.table("generated"), name="generated.never"):
         rule = c.text("rule", item, name="generated.never.rule")
         globs = c.strs("globs", item, name="generated.never.globs")
@@ -254,11 +270,11 @@ def load_config(root: Path) -> Config:
         )
         if item.paths or item.new_paths or item.commands:
             ask.append(item)
-    # The guard's own files (Medium and up). Listed paths ask whatever `rules` says: taking R-GUARDS out
-    # of the list must not be the way to lift them.
+    # The guard's own files and the agent's permission settings: a click at every level (R034). Listed
+    # paths ask whatever `rules` says: taking R-GUARDS out of the list must not be the way to lift them.
     guard_files = c.strs("paths", ask_table, name="ask.paths")
     if guard_files:
-        ask.append(AskItem("R-GUARDS", paths=guard_files))
+        ask.append(AskItem("R-GUARDS", paths=guard_files, click=True))
     for item in c.items("never", ask_table, name="ask.never"):
         ask.append(
             AskItem(
@@ -282,6 +298,7 @@ def load_config(root: Path) -> Config:
         min_age_days=c.int_("min_age_days", dep, 90, name="dep.min_age_days"),
         min_downloads=c.int_("min_downloads", dep, 1000, name="dep.min_downloads"),
         add={eco: s.strs(eco, add_table, name=f"dep.add.{eco}") for eco in add_table},
+        cooldown_days=c.int_("cooldown_days", dep, 0, name="dep.cooldown_days"),
     )
 
     stop = c.table("stop")
@@ -293,7 +310,13 @@ def load_config(root: Path) -> Config:
     )
 
     merge = c.table("merge")
-    merge_config = MergeConfig("R-MERGE" in rules, c.text("required_check", merge, default="verify"))
+    if "required_checks" in merge:
+        required = c.strs("required_checks", merge, name="merge.required_checks")
+        if not required:
+            raise c._bad("merge.required_checks", "a list naming at least one check")
+    else:  # an older config.toml: one check
+        required = (c.text("required_check", merge, default="verify", name="merge.required_check"),)
+    merge_config = MergeConfig("R-MERGE" in rules, required)
 
     fmt_table = s.table("format")
     fmt = {ext: s.strs(ext, fmt_table, name=f"format.{ext}") for ext in fmt_table}

@@ -2,6 +2,7 @@
 Plan 05's review and QA agents read it; the Claude adapter turns the builder's into permissions.allow."""
 
 import json
+import re
 import tomllib
 
 import pytest
@@ -93,10 +94,14 @@ def test_the_builder_has_no_merge_force_or_raw_install_in_its_allow_list(tmp_pat
         "pnpm add",
         "npm install",
         "rm ",
-        "accept_edit",
+        "protect.py",
     ):
         assert word not in joined
     assert "Bash(git push" not in joined  # pushes go through the push wrapper
+    # R034: the wrappers that need the owner's decision are allowed (each refuses without one); push.py
+    # needs none (pushing a branch is in the builder's `can`)
+    wrappers = {re.sub(r".*wrappers/(\w+)\.py.*", r"\1", t) for t in tools if "wrappers/" in t}
+    assert wrappers == {"push", "accept_edit", "merge", "prompt_live", "prod_query"}
     assert "Edit(/**)" in tools and "Read" not in tools and "Edit" not in tools  # edits stay in the project
 
 
