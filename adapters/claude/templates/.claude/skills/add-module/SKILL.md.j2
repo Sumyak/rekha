@@ -2,6 +2,7 @@
 name: add-module
 description: "Use when creating a new module (a Django app with its own tables and one public api.py)."
 ---
+{% import "templates/.claude/skills/_common.j2" as common %}
 
 # Add a module
 
@@ -10,7 +11,7 @@ Run the scaffold, then do the parts a script cannot.
 ### 1. Decide where it sits
 - Modules sit in layers (`architecture/layers.toml`). A module imports only from layers below it, and other modules reach it only through its `backend/modules/<module>/api.py`.
 - Pick the layer by who calls it. If two modules need each other, you have one module or a missing lower one: ask the owner.
-- Ask the owner whether it is a critical module (it holds rules that must never break). If yes, record the decision with `make decision NAME=<short-name>` and add the module to `answers.H1` in `.rekha/profile.json`. Critical modules get their checks and reviewers from the profile when the setup is rendered again, so never hand-edit the `critical` list in `architecture/layers.toml`.
+- Ask the owner whether it is a critical module (it holds rules that must never break). If yes, record the decision with `make decision NAME=<short-name>` and add the module to `answers.H1` in `.rekha/profile.json`. Critical modules get their checks and reviewers from the profile when the setup is rendered again, so never hand-edit the `critical` list in `architecture/layers.toml`. `.rekha/profile.json` is a guard file: the edit waits for the owner's click, and the decision names it by that path.
 
 ### 2. Scaffold
 Run `make new-module NAME=<name>`, or `make new-module NAME=<name> ABOVE=<module>` to place it in the layer above another. It writes the module's shape and its spec page `docs/spec/<name>.md`.
@@ -18,10 +19,15 @@ Run `make new-module NAME=<name>`, or `make new-module NAME=<name> ABOVE=<module
 ### 3. The parts that are yours
 - Fill the spec page: what the module is for, its rules in plain words, what it exposes. Behaviour is decided by the owner: write only what they decided.
 - Keep `backend/modules/<module>/api.py` small. It is the only thing other modules may import.
+- **Routes:** the API is closed by default (`NinjaAPI(auth=require_role(*Role))`). Narrow each route with `require_screen(id)` or `require_role(...)` from `modules.accounts.api`. A route is open only if it is on `PUBLIC` in `backend/config/tests/test_api_auth.py`, and adding one needs a decision. Test that a role the route isn't for gets 403.
+- **Models:**
+  {{ common.scoped_traps() | replace("\n", "\n  ") }}
 - Write the module's `AGENTS.md` with only what the code cannot tell: traps and odd rules. Leave it short.
 - Add the first feature with `make new-feature MODULE=<name> NAME=<feature>`. Rules go in `backend/modules/<module>/<feature>/logic.py` as pure functions, tested as input-to-output tables.
 
 ### 4. Check
 - Run `make verify`. Boundaries, the spec page and the rules registry are all checked.
+
+{{ common.ask('the file by its real path from the repo\'s top, such as `.rekha/profile.json`') }}
 
 When it passes, hand back to the `task` skill.

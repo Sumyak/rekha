@@ -121,7 +121,7 @@ def test_migration_skill_carries_the_never_edit_rule_and_the_ask_first_wording()
 def test_ai_job_skill_sends_going_live_through_the_wrapper_and_never_calls_a_provider():
     t = skill_text("add-ai-job", VARIANTS["full-high"])
     # Plan 04's wrappers live in tools/guard/wrappers/ (its file structure, plan 06, plan 02's Makefile).
-    assert "`python tools/guard/wrappers/prompt_live.py <job> <version> --decision <id>`" in t
+    assert "`python3 tools/guard/wrappers/prompt_live.py <job> <version> --decision <id>`" in t
     assert "backend/modules/ai/" in t
     assert "made-up" in t and "docs/research/" in t
 
@@ -212,7 +212,7 @@ def test_add_check_keeps_every_file_the_render_writes_from_the_profile_in_step()
     step5 = steps[4]
     for part in ("`[[immutable.never]]`", "`[[generated.never]]`", "`[[ask.never]]`", "`rules`"):
         assert part in step5, part
-    assert "`python tools/guard/wrappers/accept_edit.py <path> --decision <id>`" in steps[7]
+    assert "`python3 tools/guard/wrappers/accept_edit.py <path> --decision <id>`" in steps[7]
     assert '"capability": "prose-only"' in steps[6]  # profile.json is JSON
 
 

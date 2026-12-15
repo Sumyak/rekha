@@ -194,7 +194,7 @@ def test_merge_wording_follows_c2():
         t = task_with(C2=c2)
         assert "after checks and reviews" in t, c2
         # Section 07: agents run the merge wrapper, which needs the owner's grant, never the raw command.
-        assert "`python tools/guard/wrappers/merge.py <pr> --decision <id>`" in t, c2
+        assert "`python3 tools/guard/wrappers/merge.py <pr> --decision <id>`" in t, c2
 
 
 def test_no_merge_or_push_to_main_and_no_raw_merge_command():
@@ -206,7 +206,7 @@ def test_no_merge_or_push_to_main_and_no_raw_merge_command():
                 assert "never" in low, line
             assert not re.search(r"\bpush\b[^.]*\bto `?main`?", low) or "never" in low, line
         step9 = t[t.index("### 9.") : t.index("### 10.")]
-        assert "`python tools/guard/wrappers/push.py`" in step9
+        assert "`python3 tools/guard/wrappers/push.py`" in step9
         assert "never `main`" in step9 and "never a force push" in step9
 
 

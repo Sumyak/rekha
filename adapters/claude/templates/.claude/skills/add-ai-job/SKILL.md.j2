@@ -2,6 +2,7 @@
 name: add-ai-job
 description: "Use when adding or changing an AI job: a prompt, a model, or anything that calls an AI provider."
 ---
+{% import "templates/.claude/skills/_common.j2" as common %}
 
 # Add an AI job
 
@@ -16,11 +17,13 @@ Run `make new-ai-job NAME=<job>`. It writes the job, its first prompt version an
 - **Tests:** run the job against the fake provider; the real provider is never called in tests.
 - **Eval cases:** write cases for the job, including the ones where a wrong answer is dangerous. Use made-up data only, never real user data.
 - **A live check, old against new,** at the live settings (model, temperature, tools), several runs per case. Keep the evidence in a folder under `docs/research/`.
-- **Going live** only through the wrapper: `python tools/guard/wrappers/prompt_live.py <job> <version> --decision <id>`. It refuses without a passing eval record or with a failed safety case.
+- **Going live** only through the wrapper: `python3 tools/guard/wrappers/prompt_live.py <job> <version> --decision <id>`. It refuses without a passing eval record or with a failed safety case.
 - Image and audio jobs cannot be evaluated automatically: record a manual evaluation with its evidence folder.
 - **Keys:** the live check reads a key from a file path in a variable, so a key never appears in a command or a log. Never ask for a secret.
 
 ### 3. Check
 - Run `make verify`.
+
+{{ common.ask('the wrapper (`prompt_live.py`), and the job and version going live') }}
 
 When it passes, hand back to the `task` skill.

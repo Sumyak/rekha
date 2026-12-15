@@ -2,10 +2,11 @@
 name: add-check
 description: "Use when the owner corrects the same thing a second time, or asks for a new rule (a \"never\"). It turns the correction into a check with a planted violation, as a decision."
 ---
+{% import "templates/.claude/skills/_common.j2" as common %}
 
 # Add a check
 
-A correction made twice becomes a check, not another line of prose. This works without Rekha installed: it only edits files in this repo.
+A correction made twice becomes a check, not another line of prose. This works without Rekha installed: it only edits files in this repo. Commands run with `python3` (3.11 or newer).
 
 Do not skip a step. Do not write a rule without its check, or a check without its planted test. The one exception is a prose-only rule (step 2): skip steps 5 and 6.
 
@@ -14,42 +15,65 @@ Do not skip a step. Do not write a rule without its check, or a check without it
 - If it is two rules, split it and do them one at a time.
 
 ### 2. Pick a capability
-Pick one row. Each rule has one capability from this fixed menu, with these parameters:
+Pick one row. Each rule has one capability from this fixed menu. The owner gives the parameters; the profile keeps them (step 7). The instance keys are what you write in the capability's data file `tools/checks/<capability>.toml` (the capability id with `-` written as `_`; step 5), and some are required there:
 
-| Capability | Kind of rule | Parameters |
-|---|---|---|
-| `boundary` | Never import across a line | from; to |
-| `banned-api` | Never call or use X outside Y | pattern; allowed |
-| `generated-path` | Never edit certain files (generated) | glob |
-| `immutable-path` | Never edit certain files | glob |
-| `immutable-record` | Never change or delete a record | table |
-| `scoped-data` | Never show one organisation's data to another | models |
-| `pii-guard` | Never log or send personal data | patterns; places |
-| `ask-gate` | Never do X without the owner | commands; paths |
-| `rule-test` | A behaviour rule | module |
+| Capability | Kind of rule | Parameters | In the data file |
+|---|---|---|---|
+| `boundary` | Never import across a line | from; to | `kind = "never"` (required), `from`, `to` |
+| `banned-api` | Never call or use X outside Y | pattern; allowed | `side` (required: `backend` or `frontend`), `pattern`, `allowed` |
+| `generated-path` | Never edit certain files (generated) | glob | `glob`; also `tools/guard/config.toml` |
+| `immutable-path` | Never edit certain files | glob | `glob`; also `tools/guard/config.toml` |
+| `immutable-record` | Never change or delete a record | table | `table` (`module.Model`) |
+| `scoped-data` | Never show one organisation's data to another | models | `models` |
+| `pii-guard` | Never log or send personal data | patterns; places | `places`, `kinds`, `fields`, `texts` |
+| `ask-gate` | Never do X without the owner | commands; paths | `commands`, `paths`; also `tools/guard/config.toml` |
+| `rule-test` | A behaviour rule | module | `module` |
+
+- **`banned-api` kinds.** A pattern that is a dotted name (`stripe`, `datetime.datetime.now`) is read as `name`: banned as an import and as a use. A method on an object, such as `objects.raw`, isn't caught as a `name`. For that, or for any text, write `kind = "text"` (the literal text, comments left out) or `kind = "regex"` (a regular expression, which also needs an `example` that breaks it, for the planted test).
+- **`boundary`.** A "never import" rule is `kind = "never"`, with `from` and `to` as module names. At Low there is no `tools/checks/boundary.toml` to copy from: create it, and give it the `[[instance]]` below.
+- **`scoped-data`.** {{ common.scoped_traps() | replace("\n", "\n  ") }}
 
 If no row fits, the rule is **prose only**: it goes in `docs/rules.md` with a reason, and the reviewers read it. Say plainly that nothing will fail if it is broken. Prose only is the last choice, not the easy one.
 
 ### 3. Propose it and wait for the owner's yes
 - Show: the rule, the capability, the parameters, and one example that would break it.
-- Wait for the owner's yes. Do not build before it, and never take it as defaulted: a new check is the owner's decision, even when the task's question budget is spent.
+- Wait for the owner's yes, in chat. Do not build before it, and never take it as defaulted: a new check is the owner's decision, even when the task's question budget is spent.
 
 ### 4. Record the decision
 - Run `make decision NAME=<short-name>`. It gives the next decision id and a file in `docs/decisions/`.
-- Fill it in: the date, the owner's words quoted, and the rule as built.
+- Fill it in: the date, the owner's words quoted, and the rule as built. On `- What changed:` name every file you will edit, each by its real path from the repo's top (the next steps list them). The id is what steps 5 to 8 pass on.
 
 ### 5. Add the instance
-- Open the capability's data file in `tools/checks/` (the capability id with `-` written as `_`, for example `tools/checks/banned_api.toml`). Copy the shape of an instance already there.
-- Add `[[instance]]` with `rule = "R-NEVER-<next number>"`, the parameters, a `message` and a `fix`. The `fix` says what to do instead.
-- For `immutable-path`, `generated-path` and `ask-gate`, the hooks read `tools/guard/config.toml` too. Add an `[[immutable.never]]` or `[[generated.never]]` entry (`rule`, `globs`), or an `[[ask.never]]` entry (`rule`, `paths`, `commands`), shaped like the entries there, and add the rule id to the `rules` list at its top: the hooks check only the rules listed there.
+- Open the capability's data file `tools/checks/<capability>.toml`. Copy the shape of an instance already there.
+- Add `[[instance]]` with `rule = "R-NEVER-<next number>"`, the parameters, a `message` and a `fix`. The `fix` says what to do instead. For example, at Low:
+
+```toml
+[[instance]]
+rule = "R-NEVER-5"
+kind = "never"
+from = "reporting"
+to = "billing"
+message = "`reporting` imports `billing`"
+fix = "the owner's rule: reporting never imports billing. Remove the import, or ask the owner to change the rule"
+```
+
+- For `immutable-path`, `generated-path` and `ask-gate`, the hooks read `tools/guard/config.toml` too. Its shape: a top-level `rules` list; `[[generated.never]]` and `[[immutable.never]]` entries with `rule` and `globs`; `[[ask.never]]` entries with `rule`, `paths` and `commands`. Add an entry shaped like the ones there, and add the rule id to the `rules` list at the top: the hooks check only the rules listed there.
 
 ### 6. Write the planted test
-The planted test writes a breaking example, runs the check, and expects it to fail with this rule's message. Three lines, calling the shared harness, in `backend/tests/rules/planted/<slug>.py`, where the slug is the rule id lower-cased with `_` (`R-NEVER-5` is `r_never_5`):
+The planted test writes a breaking example, runs the check, and expects it to fail with this rule's message. Three lines, calling the shared harness, in `backend/tests/rules/planted/<slug>.py`, where the slug is the rule id lower-cased with `_` (`R-NEVER-5` is `r_never_5`). A rule checked from files:
 
 ```python
 from tests.rules import harness
 def test_r_never_5_is_caught():
     harness.expect_broken("banned-api", "R-NEVER-5", harness.planted_banned_api("R-NEVER-5"))
+```
+
+A rule the hook enforces (`immutable-path`, `generated-path`, `ask-gate`) is planted as tool calls, and uses `expect_guarded`. The helper's name is `planted_` and the capability with `_`:
+
+```python
+from tests.rules import harness
+def test_r_never_5_is_caught():
+    harness.expect_guarded("ask-gate", "R-NEVER-5", harness.planted_ask_gate("R-NEVER-5"))
 ```
 
 If a rule with the same capability already has a planted file, copy it and change only the rule id and its slug: a later render writes the same bytes.
@@ -59,16 +83,25 @@ To see it fail first, take the new `[[instance]]` out of the data file for one r
 ### 7. Write the rule down
 - Add the entry to `docs/rules.md`: `### R-NEVER-<n>: <the rule>`, then the same four bullets as the entries around it.
 - Add the never to `.rekha/profile.json`, under `nevers`: `id`, `text`, `capability`, `params` (or `"capability": "prose-only"` and a `reason`). This is what keeps a later render from dropping it.
+- The profile has no field for a data-file `kind` (`text`, `regex`, `never`). A render writes the check's default kind, so a re-render does not reproduce a `kind` you set by hand. Say it in the decision, and after any re-render look at the instance again.
 - Add it to `tools/checks/rules.json` too, shaped like the entries there (`id`, `slug`, `state`, `capabilities`): the render writes that list from the profile, and the checks and `make health` read it.
 
 ### 8. Record each owned file you touched
-Files the render owns (`owned` in `.rekha/manifest.json`, such as those under `tools/checks/` and `tools/guard/`) change only with a recorded decision. For each one you edited, run:
+Files the render owns (`owned` in `.rekha/manifest.json`, such as those under `tools/checks/` and `backend/tests/rules/`) change only with a recorded decision (R030). Any edit to a check, its data file or a rule test fails the registry until you record it. For each file you edited, run:
 
-`python tools/guard/wrappers/accept_edit.py <path> --decision <id>`, with the id from step 4.
+`python3 tools/guard/wrappers/accept_edit.py <path> --decision <id>`
+
+with the id from step 4. The decision's `- What changed:` names that path; a decision that names something else doesn't cover it. Edits to `tools/guard/config.toml` and `.rekha/profile.json` are guard files: they also wait for the owner's click.
 
 ### 9. Verify
 - Run the planted test, then `make verify`.
 - `backend/tests/rules/test_registry.py` must pass. It fails if the profile, the data files, `docs/rules.md` and the planted tests disagree. That is what keeps a later render the same as what you wrote by hand.
 - If it fails, fix the file it names. Do not weaken the test.
+
+## An exception, not a rule
+
+Some findings are excused instead: a package inside its cooldown, an advisory, a scanner hit (R-COOLDOWN, R-CVE, R-SAST, R-SECRETS). An exception is an entry in `.rekha/exceptions.toml` with `rule`, `target`, `reason`, `written`, `expires` and `decision`. It expires at most 90 days after it is written (R037), and after its decision was made; then the check is red again until the finding is fixed or the exception is renewed on purpose, with a fresh decision. Adding one is the owner's yes, in chat, recorded like step 4 with `- What changed:` naming `.rekha/exceptions.toml`.
+
+{{ common.ask('the file by its real path from the repo\'s top (`accept_edit.py` records an edit to an owned file, and its decision names that path)') }}
 
 When it passes, hand back to the `task` skill.

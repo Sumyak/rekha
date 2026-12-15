@@ -2,6 +2,7 @@
 name: add-migration
 description: "Use when a database table or column changes (a Django migration)."
 ---
+{% import "templates/.claude/skills/_common.j2" as common %}
 
 # Add a migration
 
@@ -23,5 +24,9 @@ Run `make new-migration MODULE=<module>`. It creates the migration for the modul
 
 ### 3. Check
 - Run `make verify`.
+
+{{ common.ask('the migration file by its real path, such as `backend/modules/<module>/migrations/0002_<name>.py`') }}
+
+A new migration is ask-first from Medium up: the hook blocks it until a decision on this branch quotes the owner and names that file.
 
 When it passes, hand back to the `task` skill.

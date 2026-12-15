@@ -11,7 +11,8 @@ The screen map is the source of truth. Run the scaffold, then do the parts a scr
 Run `make new-screen NAME=<name> ROLES=<role>,<role>`; add `ENTITY=<entity>` if it is the one canonical page for an entity. It writes the route, the entry in `frontend/src/app/nav.ts`, the helper in `frontend/src/shared/links.ts` and the state stubs.
 
 ### 2. The parts that are yours
-- **The route:** the label and the link live in `frontend/src/app/nav.ts` only. Never write a label or a path anywhere else.
+- **The route:** the label and the link live in `frontend/src/app/nav.ts` only. Never write a label or a path anywhere else. Read a label with `screenById(id)?.label`; never type it.
+- **Imports:** relative imports only (R029). The boundary check refuses an import alias (`paths`, `baseUrl`, `alias`).
 - **The link helper:** reach the screen only through its helper in `frontend/src/shared/links.ts`. Raw paths are banned.
 - **The roles:** list only the roles that should see it. The server enforces the same map; hiding a menu item is not protection.
 - **The role snapshot:** update the per-role menu snapshots in `frontend/e2e/`, so a screen that appears for the wrong role fails a test.

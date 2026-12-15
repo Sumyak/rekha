@@ -207,6 +207,7 @@ def exists(path: str, patterns: list[str]) -> bool:
     return False
 
 
+WRAPPERS = {p.name for p in (ROOT / "core/guard/wrappers").glob("*.py") if not p.name.startswith("_")}
 _PATH_SUFFIX = (".md", ".toml", ".py", ".json", ".yml", ".ts", ".sh")
 
 
@@ -224,6 +225,8 @@ def named_paths(text: str) -> set[str]:
         for s in span.split():
             if s.startswith(("http", "-", "$", "{", "#", "<")) or "(" in s or "=" in s or "|" in s:
                 continue
+            if "/" not in s and s in WRAPPERS:
+                s = f"tools/guard/wrappers/{s}"  # a skill may name a wrapper by its file name
             if "/" in s or s.endswith(_PATH_SUFFIX):
                 out.add(s)
     return out

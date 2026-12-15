@@ -25,10 +25,10 @@ Short beats complete. Detail goes in the PR, not here.
 When the owner asks how something behaves, do not answer from memory. Check, then answer:
 - the code path;
 {% if flags.has_ui %}
-- the data, read-only;
+- the data, read-only (production access goes through the production reader where the repo has one);
 - the screen, as a user sees it.
 {% else %}
-- the data, read-only.
+- the data, read-only (production access goes through the production reader where the repo has one).
 {% endif %}
 
 Then say what you checked. A confident answer that turns out wrong costs more trust than "I am checking".

@@ -13,7 +13,7 @@ No production code without a failing test that came first. If you wrote code fir
 
 1. Write one test for one behaviour. Name it for the behaviour, not the function.
 2. Prefer real code over mocks. Before writing it, say which production change would make it fail.
-3. Run it with the repo's command: `make test`; for a quick loop while you work, `make verify-fast`.
+3. Run it with the repo's command. `make test` runs all the unit tests and takes no path; for a quick loop while you work, `make verify-fast` runs the tests of the files that changed.
 4. Check it **fails**, and for the right reason: the behaviour is missing, not a typo or an import error. If it passes, it tests nothing new: fix the test.
 5. Keep the failure output. It goes in the PR, next to the passing run.
 

@@ -18,6 +18,7 @@ Any visible change goes through these seven steps. Navigation is not decided her
 
 ### 3. Build from what exists
 - Use the shared components in `frontend/src/shared/ui/` and the tokens in `frontend/src/styles/theme.css`. No one-off styles: a check bans them.
+- Use relative imports only (R029): no import alias, because the boundary check judges a file by its path. A label comes from `screenById(id)?.label` in `frontend/src/app/nav.ts`, never typed.
 
 ### 4. Every screen handles its states
 - Loading, empty and error.
