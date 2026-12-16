@@ -288,7 +288,10 @@ def wired(rule: str, entry: str, case: str) -> Callable[[Callable[..., Any]], Ca
         @harness.wired("R-NEVER-9", entry="job:reminders.send_due", case="blocked")
         def test_r_never_9_wired_job_blocked(run_job, fake_sms, clock): ...
 
-    The test itself runs as it is; the mark is `rekha_wired` on the function."""
+    The test itself runs as it is; the mark is `rekha_wired` on the function. The mark alone proves nothing, so
+    rule_test.py reads the test too: it calls the way in it names, in its own body (`run_job("reminders.send_due")`,
+    or the route's method on `client` / `client_as(role)` with the path written out), it has one mark, it asserts
+    something, and nothing keeps pytest from running it."""
     if not _rule_id().fullmatch(rule):
         raise ValueError(f"`{rule}` isn't a rule id. Fix: name the rule as docs/rules.md does, like R-NEVER-9.")
     if not WAY_IN.fullmatch(entry):

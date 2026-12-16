@@ -936,15 +936,29 @@ def bullet_line(repo: Path, rule: str, name: str) -> int:
     return next(n for n in range(start, len(lines) + 1) if lines[n - 1].startswith(f"- {name}: "))
 
 
+def through(entry: str) -> str:
+    """What a wiring test asserts, going through `entry` itself: the job run by its name, the route called."""
+    kind, _, name = entry.partition(":")
+    if kind == "endpoint":
+        method, _, path = name.partition(" ")
+        return f'client_as("staff").{method.lower()}("{path}").status_code == 200'
+    return f'run_job("{name}") is None'
+
+
+RUNS_JOB = f"    assert {through('job:orders.send_reminders')}\n"  # the body of a wiring test of JOB
+
+
 def wiring(*cases: tuple[str, str], rule: str = "R-NEVER-3", head: str = "", fixture: str | None = None) -> str:
-    """A wiring test file: one test per (entry, case), through `run_job` for a job and `client_as` for an endpoint."""
+    """A wiring test file: one test per (entry, case), through `run_job` for a job and `client_as` for an endpoint
+    (`fixture` asks for another one, and then the test goes through nothing)."""
     out = f"from tests.rules import harness\n{head}"
     for entry, case in cases:
         name = re.sub(r"[^a-z0-9]+", "_", entry.split(":", 1)[1].lower()).strip("_")
-        through = fixture or ("client_as" if entry.startswith("endpoint:") else "run_job")
+        asked = fixture or ("client_as" if entry.startswith("endpoint:") else "run_job")
+        body = f"{fixture} is not None" if fixture else through(entry)
         out += (
             f'\n\n@harness.wired("{rule}", entry="{entry}", case="{case}")\n'
-            f"def test_{slug(rule)}_wired_{name}_{case}({through}):\n    assert {through} is not None\n"
+            f"def test_{slug(rule)}_wired_{name}_{case}({asked}):\n    assert {body}\n"
         )
     return out
 
@@ -1283,10 +1297,10 @@ def test_wiring_test_may_import_the_adapters_fakes(tmp_path, rendered):
             "skipped",
         ),
         (
-            lambda t: t.replace("    assert run_job is not None\n", '    run_job("orders.send_reminders")\n'),
+            lambda t: t.replace(RUNS_JOB, '    run_job("orders.send_reminders")\n'),
             "asserts nothing",
         ),
-        (lambda t: t.replace("    assert run_job is not None\n", "    assert True\n"), "asserts nothing"),
+        (lambda t: t.replace(RUNS_JOB, '    run_job("orders.send_reminders")\n    assert True\n'), "asserts nothing"),
     ],
 )
 def test_skipped_or_assertless_wiring_test_fails(tmp_path, rendered, change, problem):
@@ -1295,6 +1309,183 @@ def test_skipped_or_assertless_wiring_test_fails(tmp_path, rendered, change, pro
     done = run_checks(repo, "rule-test")
     assert done.returncode == 1 and problem in done.stdout, done.stdout
     assert {p.split(":")[0] for p in broken(done, "R-NEVER-3")} >= {WIRED}
+
+
+def wired_job(case: str, body: str, *, above: str = "", name: str | None = None, args: str = "run_job") -> str:
+    """One wiring test of JOB, written out: its body, what stands above its mark, its name and its arguments."""
+    name = name or f"test_r_never_3_wired_send_reminders_{case}"
+    return f'\n\n{above}@harness.wired("R-NEVER-3", entry="{JOB}", case="{case}")\ndef {name}({args}):\n{body}'
+
+
+HEAD = "import pytest\n\nfrom tests.rules import harness\n"
+
+
+@pytest.mark.parametrize(
+    ("body", "args"),
+    [
+        ("    sent = []\n    assert sent == []\n", "run_job"),  # the fixture asked for, and never called
+        ('    assert run_job("orders.expire_unpaid") is None\n', "run_job"),  # another job than the one it names
+        ('    assert client_as("staff").post("/api/orders/place_order/").status_code == 200\n', "client_as"),
+    ],
+)
+def test_a_wiring_test_runs_the_job_it_names(tmp_path, rendered, body, args):
+    """Reviewer's attack: three tests that carry the job's mark and never run the job. The mark alone proves
+    nothing, so the test itself calls `run_job` with the name its mark gives."""
+    repo = at_high(tmp_path, rendered)
+    (repo / "backend/modules/orders/tasks.py").write_text(SECOND_JOB)
+    optional_lines(repo, not_applicable="job `orders.expire_unpaid` (it sends nothing)")
+    assert run_checks(repo, "rule-test").returncode == 0
+    (repo / WIRED).write_text(HEAD + "".join(wired_job(case, body, args=args) for case in CASES))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and "it never runs job orders.send_reminders" in done.stdout, done.stdout
+    assert 'run_job("orders.send_reminders")' in done.stdout  # what to write
+    assert {p.split(":")[0] for p in broken(done, "R-NEVER-3")} >= {WIRED}
+    for case in CASES:  # and a test that proves nothing covers no case
+        assert f"no `{case}` case for {shown(JOB)}" in done.stdout
+
+
+ORDER_ROUTE = '\n\n@router.post("/{order_id}/pay")\ndef pay(request, order_id: int):\n    return {"paid": True}\n'
+PAY = "endpoint:POST /api/orders/place_order/{order_id}/pay"
+
+
+def endpoint_test(case: str, call: str, args: str = "client_as") -> str:
+    return (
+        f'\n\n@harness.wired("R-NEVER-3", entry="{PAY}", case="{case}")\n'
+        f"def test_r_never_3_wired_pay_{case}({args}):\n    order_id = 7\n    assert {call}.status_code == 200\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("call", "args", "good"),
+    [
+        ('client_as("staff").post(f"/api/orders/place_order/{order_id}/pay")', "client_as", True),
+        ('client_as("staff").post("/api/orders/place_order/%s/pay" % order_id, {"x": 1})', "client_as", True),
+        ('client.post("/api/orders/place_order/{}/pay".format(order_id))', "client", True),
+        ('client.post(path="/api/orders/place_order/7/pay?fast=1")', "client", True),
+        ('client_as("staff").post("/api/orders/place_order/")', "client_as", False),  # another route
+        ('client_as("staff").get(f"/api/orders/place_order/{order_id}/pay")', "client_as", False),  # another method
+        (
+            'client_as("staff").post(f"/api/{order_id}/place_order/7/pay")',
+            "client_as",
+            False,
+        ),  # a value where a name is
+        ("client_as", "client_as", False),  # the fixture, never called
+        ('run_job("orders.send_reminders")', "run_job", False),  # a job, for an endpoint's mark
+    ],
+)
+def test_a_wiring_test_calls_the_route_it_names(tmp_path, rendered, call, args, good):
+    repo = at_high(tmp_path, rendered)
+    (repo / ENDPOINT).write_text(ROUTER + POST_ROUTE + ORDER_ROUTE)
+    optional_lines(
+        repo, entry_points=f"{way(JOB)}; {way(PAY)}", not_applicable=f"{way(POST)} (it only places the order)"
+    )
+    text = wiring(*[(JOB, case) for case in CASES]) + "".join(endpoint_test(case, call, args) for case in CASES)
+    (repo / WIRED).write_text(text)
+    done = run_checks(repo, "rule-test")
+    if good:
+        assert done.returncode == 0, done.stdout
+        return
+    assert done.returncode == 1, done.stdout
+    assert "it never calls endpoint POST /api/orders/place_order/{order_id}/pay" in done.stdout, done.stdout
+    assert '.post("/api/orders/place_order/{order_id}/pay")' in done.stdout and "client_as(role)" in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        # one name three times: pytest runs the last `def` only
+        ("".join(wired_job(case, RUNS_JOB, name="test_r_never_3_wired") for case in CASES), "replaces it"),
+        # three marks on one test: one body can't be the blocked case, the allowed case and the boundary
+        (
+            "\n\n"
+            + "".join(f'@harness.wired("R-NEVER-3", entry="{JOB}", case="{c}")\n' for c in CASES)
+            + f"def test_r_never_3_wired_every_case(run_job):\n{RUNS_JOB}",
+            "more than one wired mark",
+        ),
+        # a table of no rows: collected, and never run
+        (
+            "".join(
+                wired_job(c, RUNS_JOB, above='@pytest.mark.parametrize("hour", [])\n', args="run_job, hour")
+                for c in CASES
+            ),
+            "parametrized over no rows",
+        ),
+        # skipped by a mark kept under another name
+        (
+            'later = pytest.mark.skip(reason="later")\n'
+            + "".join(wired_job(c, RUNS_JOB, above="@later\n") for c in CASES),
+            "skipped or marked to fail",
+        ),
+        ("pytestmark: list = [pytest.mark.skip]\n" + "".join(wired_job(c, RUNS_JOB) for c in CASES), "skipped"),
+        (
+            'missing = pytest.importorskip("a_package_nobody_installed")\n'
+            + "".join(wired_job(c, RUNS_JOB) for c in CASES),
+            "skipped",
+        ),
+        # it leaves before it asserts
+        ("".join(wired_job(c, "    return\n" + RUNS_JOB) for c in CASES), "returns before its end"),
+    ],
+)
+def test_a_wiring_test_pytest_never_runs_covers_no_case(tmp_path, rendered, text, problem):
+    repo = at_high(tmp_path, rendered)
+    (repo / WIRED).write_text(HEAD + text)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and problem in done.stdout, done.stdout
+    assert {p.split(":")[0] for p in broken(done, "R-NEVER-3")} >= {WIRED}
+    assert f"no `blocked` case for {shown(JOB)}" in done.stdout
+
+
+def test_a_skip_mark_kept_for_another_test_skips_only_that_test(tmp_path, rendered):
+    repo = at_high(tmp_path, rendered)
+    text = HEAD + 'later = pytest.mark.skip(reason="later")\n' + "".join(wired_job(c, RUNS_JOB) for c in CASES)
+    (repo / WIRED).write_text(text + "\n\n@later\ndef test_something_else():\n    assert 1 + 1 == 2\n")
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "    from modules.orders import place_order\n    assert place_order.logic.decide(22) is False\n",
+        '    import importlib\n    assert importlib.import_module("modules.orders.place_order.logic").decide(22)\n',
+    ],
+)
+def test_a_wiring_test_that_reaches_logic_without_importing_it_by_name_fails(tmp_path, rendered, body):
+    repo = at_high(tmp_path, rendered)
+    (repo / WIRED).write_text(HEAD + "".join(wired_job(c, RUNS_JOB + body) for c in CASES))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and "the module's logic" in done.stdout, done.stdout
+
+
+@pytest.mark.parametrize("profile", ["full-high", "mid-medium", "min-low"])
+@pytest.mark.parametrize("capability", ["rule-test (module `core`)", "none"])
+def test_a_pending_rules_entry_cannot_be_pointed_away_from_its_module(tmp_path, rendered, profile, capability):
+    """Reviewer's attack: docs/rules.md is the team's file. Pointing a behaviour rule's entry at a module with no
+    way in (or at no check at all) must not silence the question a new way in asks: the rule's module is the one
+    tools/checks/rule_test.toml has, which the profile wrote."""
+    repo, rule, module = behaviour_repo(tmp_path, rendered, profile)
+    (repo / f"backend/modules/{module}/tasks.py").write_text(JOBS.replace("orders", module))
+    assert run_checks(repo, "rule-test").returncode == 1  # the new job asks
+    path = repo / "docs/rules.md"
+    head, entry = path.read_text().split(f"### {rule}: ", 1)
+    entry = entry.replace(f"- Capability: rule-test (module `{module}`)", f"- Capability: {capability}", 1)
+    path.write_text(f"{head}### {rule}: {entry}")
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and broken(done, rule) == [f"docs/rules.md:{entry_line(repo, rule)}"], done.stdout
+    assert f"{rule}'s entry doesn't say `rule-test (module `{module}`)`" in done.stdout, done.stdout
+    assert "tools/checks/rule_test.toml" in done.stdout and "Fix: " in done.stdout
+
+
+def test_an_active_rules_entry_cannot_be_pointed_away_from_its_module(tmp_path, rendered):
+    repo = at_high(tmp_path, rendered)
+    path = repo / "docs/rules.md"
+    path.write_text(path.read_text().replace("rule-test (module `orders`)", "rule-test (module `core`)", 1))
+    optional_lines(repo, entry_points="none yet")
+    (repo / "backend/modules/core/tests/test_reminders.py").write_text(TABLE_HIGH)
+    (repo / REMINDERS).unlink()
+    (repo / WIRED).unlink()
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and "R-NEVER-3's entry doesn't say `rule-test (module `orders`)`" in done.stdout
 
 
 def test_a_wired_test_names_a_rule_and_an_entry_the_registry_has(tmp_path, rendered):
