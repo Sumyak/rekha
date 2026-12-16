@@ -55,7 +55,7 @@ plan-resume = "tools/plan.py resume (plan 08 T10)"
 plan-done = "tools/plan.py done (plan 08 T10)"
 new-workflow = "tools/scaffold/new_workflow.py (plan 08 T8)"
 rules = "tools/rules.py sync"
-rule-activate = "tools/rules.py activate (plan 08 T9)"
+rule-activate = "tools/rules.py activate"
 later = "manage.py later_actions (plan 08 T7)"
 
 # Container images by reference: a release tag and its multi-platform digest (plan 08 T0 made the table; T11

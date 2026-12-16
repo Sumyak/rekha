@@ -44,6 +44,13 @@ def test_pack_commands_cover_every_target(pack):
     assert not set(pack.commands) & set(V01)
 
 
+def test_a_command_says_which_plan_builds_it_only_while_it_isnt_built(pack):
+    """`pack.toml [commands]` marks a script that isn't there yet with its task, `(plan 08 T4)`. A built one
+    carries no such mark: the two lists (this file's UNBUILT and the pack's) say the same."""
+    marked = {name: m.group(1) for name, text in pack.commands.items() if (m := re.search(r"\((plan [^)]*)\)$", text))}
+    assert marked == UNBUILT
+
+
 def test_images_table_is_separate_from_versions(pack):
     assert set(pack.images) == {"postgres"}
     assert re.fullmatch(r"postgres:17\.\d+@sha256:[0-9a-f]{64}", pack.images["postgres"])
