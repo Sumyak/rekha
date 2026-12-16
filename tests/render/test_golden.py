@@ -202,6 +202,9 @@ def test_a_symlink_is_compared_by_its_target_and_never_followed(tmp_path):
     (render / "folder").symlink_to("elsewhere")
     (golden / "folder").symlink_to("elsewhere")
     assert not compare_trees(render, golden)  # `folder/x` is never listed: the link isn't followed
+    (render / "only-here").symlink_to("elsewhere")
+    assert compare_trees(render, golden).extra == ["only-here"]  # a link to a folder is still an entry
+    (render / "only-here").unlink()
     (render / "docs" / "link").unlink()
     (render / "docs" / "link").symlink_to("b.md")
     assert compare_trees(render, golden).changed == ["docs/link"]
