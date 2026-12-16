@@ -394,7 +394,13 @@ def main_profiles(root: Path) -> tuple[list[tuple[str, dict[str, Any]]], list[st
     behind origin/main (the usual state of a clone) is left out: origin/main says all it says, and later. A
     local main that is ahead of it, or apart from it, is compared too: a remote main that wasn't fetched since,
     or was pointed back, doesn't hide a rule the local one has active. No main at all, or none with a profile:
-    nothing was merged that could go back."""
+    nothing was merged that could go back.
+
+    The profile read is the one at the commit this branch left that main at (their merge base). A branch can
+    only take away what it started from: a rule switched on and merged since isn't one this branch turned back
+    (merging main brings its row), and a lane that is merely behind isn't told to "restore" a row it never had.
+    In CI the change is checked out merged with main, so that commit is main's tip. With no commit in common
+    (an orphan branch), it is main's tip too."""
     refs = []
     for ref in MAIN_REFS:
         there = _git(root, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}")
@@ -407,11 +413,13 @@ def main_profiles(root: Path) -> tuple[list[tuple[str, dict[str, Any]]], list[st
     found: list[tuple[str, dict[str, Any]]] = []
     unread: list[str] = []
     for ref in refs:
-        shown = _git(root, "show", f"{ref}:{PROFILE}")
+        base = _git(root, "merge-base", "HEAD", ref)
+        at = base.stdout.strip() if base is not None and base.returncode == 0 and base.stdout.strip() else ref
+        shown = _git(root, "show", f"{at}:{PROFILE}")
         if shown is None or shown.returncode != 0:
             # no profile on that main yet (before the first render was merged) is nothing to compare with; a
             # profile that is listed and can't be shown is a main this can't read, which is not the same
-            listed = _git(root, "ls-tree", "--name-only", ref, "--", PROFILE)
+            listed = _git(root, "ls-tree", "--name-only", at, "--", PROFILE)
             if listed is None or listed.returncode != 0 or listed.stdout.strip():
                 unread.append(ref)
             continue

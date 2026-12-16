@@ -725,6 +725,38 @@ def test_a_rule_retired_on_origin_main_passes_whatever_an_old_local_main_says(gi
     assert done.returncode == 0, done.stdout
 
 
+def test_a_branch_that_is_only_behind_main_did_not_go_back(git_repo):
+    """Lanes work side by side. A rule switched on and merged while another branch was open is not a rule that
+    branch turned back: the branch never had the row, and merging main brings it. What a branch can take away is
+    what it started from, so the compare is with the commit it left main at."""
+    repo = git_repo
+    git(repo, "branch", "other-lane")  # cut before the rule is switched on
+    on_main(repo, "R-NEVER-3")  # merged meanwhile
+    git(repo, "switch", "-q", "other-lane")
+    assert "activated" not in profile_of(repo) and rows(repo)["R-NEVER-3"]["state"] == "pending"
+    done = run_rules(repo, "check")
+    assert done.returncode == 0, done.stdout  # behind, not back
+    git(repo, "merge", "-q", "--no-edit", "main")
+    assert rows(repo)["R-NEVER-3"]["state"] == "active" and run_rules(repo, "check").returncode == 0
+    drop_row(repo, "R-NEVER-3")  # and from here on it has the row to lose
+    run_rules(repo, "sync")
+    done = run_rules(repo, "check")
+    assert done.returncode == 1 and "R-NEVER-3 was active for orders on main" in done.stdout, done.stdout
+
+
+def test_a_branch_with_no_history_in_common_is_compared_with_mains_tip(git_repo):
+    """No common commit (an orphan branch) is not a way round: the compare falls back to main as it is now."""
+    repo = git_repo
+    on_main(repo, "R-NEVER-3")
+    drop_row(repo, "R-NEVER-3")
+    run_rules(repo, "sync")
+    git(repo, "checkout", "-q", "--orphan", "apart")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "a tree with no history")
+    done = run_rules(repo, "check")
+    assert done.returncode == 1 and "R-NEVER-3 was active for orders on main" in done.stdout, done.stdout
+
+
 def test_a_main_whose_profile_cant_be_read_fails_closed(git_repo):
     """Reviewer's attack: make main's profile unreadable, so there is nothing to compare with. A main that has a
     profile git can't show is not "no main": the check says it can't compare, and fails."""
