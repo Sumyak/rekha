@@ -1,9 +1,9 @@
-MODULE    LAYER          PURPOSE                                          PUBLIC API                        RULES  DECISIONS
-reports   1 of 5         (no purpose line in docs/spec/reports.md)        daily                             0      1
-orders    2 of 5 · crit  An order from basket to delivery, for one shop.  cancel, get_order, ghost +1 more  3      6
-payments  3 of 5 · crit  Card payments and refunds.                       charge, refund                    1      1
-accounts  4 of 5         (no purpose line in docs/spec/accounts.md)       none yet                          0      0
-core      5 of 5         (no purpose line in docs/spec/core.md)           job, notify, now +1 more          0      0
+MODULE    LAYER          PURPOSE                                              PUBLIC API                        RULES  DECISIONS
+reports   1 of 5         unknown (no Purpose: line in docs/spec/reports.md)   daily                             0      1
+orders    2 of 5 · crit  An order from basket to delivery, for one shop.      cancel, get_order, ghost +1 more  3      6
+payments  3 of 5 · crit  Card payments and refunds.                           charge, refund                    1      1
+accounts  4 of 5         unknown (no Purpose: line in docs/spec/accounts.md)  none yet                          0      0
+core      5 of 5         unknown (no Purpose: line in docs/spec/core.md)      job, notify, now +1 more          0      0
 
 Open work: docs/plans/active/cancel-order.md (next: "PR 2: the refund") · docs/handoffs/2027-02-04-order-notes.md (open)
 Next: make context MODULE=<name>

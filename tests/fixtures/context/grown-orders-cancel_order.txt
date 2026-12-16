@@ -1,5 +1,6 @@
 orders · layer 2 of 5 · critical · may call: payments, accounts, core · called by: reports
 Setup facts: AGENTS.md (already loaded); decisions about the repo (Modules: repo) aren't listed here
+First flow: starts here
 
 MUST READ
 Spec: docs/spec/orders.md (what it does today; 2 additions)

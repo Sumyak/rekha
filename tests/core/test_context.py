@@ -63,10 +63,97 @@ def test_no_argument_view_lists_module_purpose_and_public_api(grown):
 
 def test_a_spec_without_a_purpose_line_says_so(grown):
     out = ok(context(grown))
-    row = next(line for line in out.splitlines() if line.startswith("reports "))
-    assert "(no purpose line in docs/spec/reports.md)" in row  # only the scaffold's placeholder is there
     row = next(line for line in out.splitlines() if line.startswith("accounts "))
-    assert "(no purpose line in docs/spec/accounts.md)" in row  # no spec page at all
+    assert "unknown (no Purpose: line in docs/spec/accounts.md)" in row  # no spec page at all
+
+
+def test_purpose_is_the_labelled_line_not_the_first_sentence(grown):
+    """R070 3c: the spec opens with the scaffold's sentence, and its `## What it does` is a placeholder; the
+    labelled line is the purpose's only home (the module's AGENTS.md only points to the spec)."""
+    spec = (grown / "docs/spec/orders.md").read_text()
+    assert spec.index("The source of truth for how") < spec.index("Purpose: ")
+    row = next(line for line in ok(context(grown)).splitlines() if line.startswith("orders "))
+    assert "An order from basket to delivery, for one shop." in row
+    assert "source of truth" not in row and "Write a few lines" not in row
+    write(
+        grown,
+        {
+            "docs/spec/accounts.md": "# Accounts\n\n## What it does\n\nWho signs in. And how.\n",
+            "backend/modules/accounts/AGENTS.md": "# accounts\n\nPurpose: who signs in.\n",
+        },
+    )
+    row = next(line for line in ok(context(grown)).splitlines() if line.startswith("accounts "))
+    assert "unknown (no Purpose: line in docs/spec/accounts.md)" in row  # never a guess, never from AGENTS.md
+    assert "signs in" not in row.lower()
+
+
+def test_purpose_unknown_is_shown_as_unknown(grown):
+    row = next(line for line in ok(context(grown)).splitlines() if line.startswith("reports "))
+    assert re.search(r"^reports\s+1 of 5\s+unknown \(no Purpose: line in docs/spec/reports\.md\)\s", row), row
+
+
+# --- the first flow (R070 3b, 3c) ------------------------------------------------------------------------------------
+
+
+def flow_line(out: str) -> str | None:
+    return next((line for line in out.splitlines()[:4] if line.startswith("First flow: ")), None)  # under setup
+
+
+def test_the_flow_start_and_a_word_match_are_labelled_apart(grown):
+    assert flow_line(ok(context(grown, "--module", "orders"))) == "First flow: starts here"
+    payments = flow_line(ok(context(grown, "--module", "payments")))
+    assert payments == 'First flow: possibly involved (unconfirmed): the first flow says "pays for it".'
+
+
+def test_a_hint_drops_once_code_shows_the_real_link(grown):
+    write(
+        grown,
+        {
+            "backend/modules/orders/place_order/service.py": (
+                "from modules.payments.api import charge\n\n\ndef run(order_id):\n    return charge(order_id, 1)\n"
+            )
+        },
+    )
+    out = ok(context(grown, "--module", "payments"))
+    assert flow_line(out) == (
+        "First flow: takes part (confirmed by code: orders calls payments.charge at "
+        "backend/modules/orders/place_order/service.py:1)"
+    )
+    assert "possibly involved" not in out.lower()
+
+
+def test_an_interview_answer_naming_the_module_confirms_it(grown):
+    spec = (grown / "docs/spec/payments.md").read_text()
+    spec = spec.replace(
+        'Possibly involved (unconfirmed): the first flow says "pays for it".',
+        "Takes part (confirmed): the card is charged.",
+    )
+    write(grown, {"docs/spec/payments.md": spec})
+    assert (
+        flow_line(ok(context(grown, "--module", "payments"))) == "First flow: takes part (confirmed in the interview)"
+    )
+
+
+def test_no_module_is_ever_said_to_be_outside_the_first_flow(grown):
+    outs = [ok(context(grown))] + [ok(context(grown, "--module", m)) for m in ("reports", "orders", "payments")]
+    for out in outs:
+        assert not re.search(r"(?i)(not part of|outside|not in) the first flow", out), out
+    assert flow_line(outs[1]) is None  # reports calls orders, but nothing puts it in the flow
+
+
+def test_a_critical_module_alone_does_not_take_part(grown):
+    spec = (grown / "docs/spec/payments.md").read_text()
+    write(
+        grown,
+        {
+            "docs/spec/payments.md": spec.replace(
+                'Possibly involved (unconfirmed): the first flow says "pays for it".\n', ""
+            )
+        },
+    )
+    out = ok(context(grown, "--module", "payments"))
+    assert "critical" in out.splitlines()[0]
+    assert flow_line(out) is None and "takes part" not in out
 
 
 def test_no_argument_view_lists_active_plans_and_open_handoffs(grown):
@@ -399,3 +486,23 @@ def test_a_decision_replaced_on_main_is_shown_replaced_on_an_older_branch(grown)
     assert "0160  2027-02-20  Staff edit an order only until it is paid   (replaces 0040)" in wide
     assert "[only on origin/main: git merge origin/main]" in wide
     assert "replaced decisions: 0098, 0040" in out or "replaced decisions: 0040, 0098" in out
+
+
+def test_an_event_the_flow_start_sends_and_the_module_hears_confirms_it(grown):
+    write(
+        grown,
+        {
+            "backend/modules/orders/place_order/service.py": (
+                'from modules.core.api import notify\n\n\ndef run():\n    notify("order.placed", order_id=1)\n'
+            ),
+            "backend/modules/payments/handlers.py": (
+                'from modules.core.api import subscribe\n\n\n@subscribe("order.placed")\ndef on_placed(order_id):\n'
+                "    return None\n"
+            ),
+        },
+    )
+    line = flow_line(ok(context(grown, "--module", "payments")))
+    assert line == (
+        "First flow: takes part (confirmed by code: orders sends order.placed at "
+        "backend/modules/orders/place_order/service.py:5, heard at backend/modules/payments/handlers.py:5)"
+    )

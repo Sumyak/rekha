@@ -48,7 +48,6 @@ DONE_PLANS = "docs/plans/done"
 HANDOFFS = "docs/handoffs"
 LOGS = ".rekha/logs"
 PR_LIMIT = 400  # changed lines, generated files left out: the task skill's number when docs/facts.md has none
-PLACEHOLDERS = ("Write a few lines", "The source of truth for how")
 SHARED = (
     "backend/modules/core/",
     "architecture/",
@@ -193,32 +192,44 @@ def _first_sentence(text: str) -> str:
     return text[: m.start()] if m else text
 
 
-def purpose(root: Path, module: str) -> str | None:
-    """The first sentence under `## What it does` (or under the title) of the module's spec page; None when there
-    is none, or only the scaffold's placeholder."""
+def _spec_lines(root: Path, module: str) -> list[str] | None:
+    """The module spec page's lines, a list marker and bold stripped; None when there is no page."""
     try:
         text = (root / SPEC.format(module=module)).read_text(encoding="utf-8")
     except OSError:
         return None
-    if text.startswith("---\n"):
-        text = text.split("\n---\n", 1)[-1]
-    sections: dict[str, list[str]] = {}
-    heading = ""
-    for line in text.splitlines():
-        if line.startswith("#"):
-            heading = line.lstrip("#").strip().lower()
-            sections.setdefault(heading, [])
-            continue
-        sections.setdefault(heading, []).append(line)
-    order = ["what it does"] + [h for h in sections if h != "what it does"][:2]
-    for name in order:
-        for paragraph in "\n".join(sections.get(name, [])).split("\n\n"):
-            paragraph = paragraph.strip()
-            if paragraph and not paragraph.startswith(("-", "|", ">", "<!--", "```")):
-                if paragraph.startswith(PLACEHOLDERS):
-                    continue
-                return _first_sentence(paragraph)
+    return [re.sub(r"^\s*(?:[-*]\s+)?", "", line).replace("**", "").strip() for line in text.splitlines()]
+
+
+def purpose(root: Path, module: str) -> str | None:
+    """The spec page's labelled `Purpose:` line (R070 3c), its first sentence: the purpose's only home. None when
+    the line is missing or says `unknown`; never a guess from the page's first sentence or the module's AGENTS.md."""
+    for line in _spec_lines(root, module) or []:
+        if line.startswith("Purpose:"):
+            said = line.removeprefix("Purpose:").strip()
+            if not said or said.rstrip(".").lower() == "unknown":
+                return None
+            return _first_sentence(said)
     return None
+
+
+# The spec page's first-flow labels (R070 3b), as the render and the new-module scaffold write them. A line that
+# says a module is outside the flow is never read: a word in the flow's text can't rule a module out.
+FLOW_LABELS = (
+    ("start", "Starts the first flow"),
+    ("confirmed", "Takes part (confirmed)"),
+    ("hint", "Possibly involved (unconfirmed)"),
+)
+
+
+def flow_label(root: Path, module: str) -> tuple[str, str] | None:
+    """(start | confirmed | hint, what follows the label) from the module's spec page, the strongest first."""
+    found: dict[str, str] = {}
+    for line in _spec_lines(root, module) or []:
+        for kind, label in FLOW_LABELS:
+            if line.lower().startswith(label.lower()) and kind not in found:
+                found[kind] = line[len(label) :].lstrip(":").strip()
+    return next(((kind, found[kind]) for kind, _ in FLOW_LABELS if kind in found), None)
 
 
 def additions(root: Path, module: str) -> int | None:
@@ -364,7 +375,7 @@ def module_list(repo: Repo) -> list[str]:
         layer = f"{index} of {len(layer_rows)}" if index else "not in the map"
         if module in critical:
             layer += " · crit"
-        said = purpose(repo.root, module) or f"(no purpose line in {SPEC.format(module=module)})"
+        said = purpose(repo.root, module) or f"unknown (no Purpose: line in {SPEC.format(module=module)})"
         names = [str(n["name"]) for n in repo.stack.public_api(repo.root, module)]
         api = ", ".join(names[:3]) + (f" +{len(names) - 3} more" if len(names) > 3 else "") if names else "none yet"
         rows.append((module, layer, said, api, str(len(repo.rules_for(module))), str(len(repo.current(module)))))
@@ -393,6 +404,37 @@ def header(repo: Repo, module: str) -> str:
     )
     parts.append("called by: " + (", ".join(callers) if callers else "none"))
     return " · ".join(parts)
+
+
+def flow_line(repo: Repo, module: str) -> str | None:
+    """Where the module stands in the first flow (R070 3b, 3c): where it starts; a part the interview confirmed or
+    the code shows (the starting module calls the module's public API, or sends an event it hears); else a word
+    match, unconfirmed. Nothing for a module with no evidence, critical or not: no module is said to be outside."""
+    label = flow_label(repo.root, module)
+    if label and label[0] == "start":
+        return "First flow: starts here"
+    if label and label[0] == "confirmed":
+        return "First flow: takes part (confirmed in the interview)"
+    starts = [m for m in repo.modules if m != module and (f := flow_label(repo.root, m)) and f[0] == "start"]
+    for start in starts:
+        calls = sorted(
+            (link for link in repo.links(module) if link.sure and repo.stack.module_of(repo.root, link.path) == start),
+            key=lambda link: (link.path, link.line),
+        )
+        if calls:
+            first = calls[0]
+            where = f"{first.path}:{first.line}"
+            return f"First flow: takes part (confirmed by code: {start} calls {module}.{first.name} at {where})"
+        heard = {w.name: w for w in repo.ways(module) if w.kind == "event"}
+        for event, path, line in _sent(repo, start):
+            if event in heard:
+                return (
+                    f"First flow: takes part (confirmed by code: {start} sends {event} at {path}:{line}, "
+                    f"heard at {heard[event].file}:{heard[event].line})"
+                )
+    if label and label[0] == "hint":
+        return "First flow: possibly involved (unconfirmed)" + (f": {label[1]}" if label[1] else "")
+    return None
 
 
 def setup_line(root: Path) -> str:
@@ -730,7 +772,8 @@ def module_view(repo: Repo, module: str, feature: str | None, everything: bool) 
     decided, others = decision_lines(repo, module, feature, everything)
     must += decided
     must += contract_lines(repo, module, feature)
-    head = [header(repo, module), setup_line(root)]
+    flow = flow_line(repo, module)
+    head = [header(repo, module), setup_line(root), *([flow] if flow else [])]
     tiers = [
         ("LIKELY AFFECTED", affected_blocks(repo, module, feature)),
         ("FURTHER READING", further_blocks(repo, module, others)),

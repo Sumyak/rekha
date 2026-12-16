@@ -1,5 +1,6 @@
 payments · layer 3 of 5 · critical · may call: accounts, core · called by: none
 Setup facts: AGENTS.md (already loaded); decisions about the repo (Modules: repo) aren't listed here
+First flow: possibly involved (unconfirmed): the first flow says "pays for it".
 
 MUST READ
 Spec: docs/spec/payments.md (what it does today; 0 additions)

@@ -158,9 +158,11 @@ last_verified: 2027-02-01
 
 The source of truth for how the {module} module behaves. Change this page first, then the tests, then the code.
 
+Purpose: {purpose}
+{flow}
 ## What it does
 
-{purpose}
+Write a few lines in plain words: what it does, for whom.
 
 ## Rules
 
@@ -193,13 +195,22 @@ GROWN: dict[str, str] = {
         title="Orders",
         module="orders",
         purpose="An order from basket to delivery, for one shop. A customer places it; staff pack it.",
+        flow="Starts the first flow: a shop places an order and pays for it.\n",
         additions="- 2027-01-09: staff edit until packed (0040)\n- 2027-02-03: refund in full on cancel (0147)\n",
     ),
     "docs/spec/payments.md": SPEC.format(
-        title="Payments", module="payments", purpose="Card payments and refunds.", additions=""
+        title="Payments",
+        module="payments",
+        purpose="Card payments and refunds.",
+        flow='Possibly involved (unconfirmed): the first flow says "pays for it".\n',
+        additions="",
     ),
     "docs/spec/reports.md": SPEC.format(
-        title="Reports", module="reports", purpose="Write a few lines in plain words.", additions=""
+        title="Reports",
+        module="reports",
+        purpose="unknown",
+        flow="Not part of the first flow, which starts in `orders`.\n",
+        additions="",
     ),
     **rules_files(RULES),
     "docs/decisions/0001-initial-setup.md": decision("0001", "Initial setup", "repo", day="2026-12-20"),
@@ -334,9 +345,7 @@ GROWN: dict[str, str] = {
 
 SMALL: dict[str, str] = {
     "architecture/layers.toml": 'schema_version = 1\nlayers = [["notes"], ["core"]]\ncritical = []\n',
-    "docs/spec/notes.md": SPEC.format(
-        title="Notes", module="notes", purpose="Write a few lines in plain words.", additions=""
-    ),
+    "docs/spec/notes.md": SPEC.format(title="Notes", module="notes", purpose="unknown", flow="", additions=""),
     **rules_files(RULES[4:6]),
     "docs/decisions/0001-initial-setup.md": decision("0001", "Initial setup", "repo", day="2026-12-20"),
     "backend/modules/notes/api.py": "__all__: list[str] = []\n",
