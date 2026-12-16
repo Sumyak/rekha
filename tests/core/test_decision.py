@@ -698,6 +698,14 @@ def test_every_seeded_decision_is_tagged_repo(decision, rendered, profile):
         assert d.words and d.changed and d.date, d.file
     assert decision.problems(repo, fast=False) == []
     assert all(v == "current" for v in decision.status(found).values())
+    for d in found:  # the tag lines in section 13's order; and a merged decision is superseded, never deleted
+        text = (repo / d.file).read_text()
+        tags = [line.split(":")[0] for line in text.splitlines()[1:5]]
+        assert tags == ["- Date", "- Modules", "- The owner's words", "- What changed"], (d.file, tags)
+        assert "delete this file" not in text, d.file
+        if d.id != "0001":
+            how = f"(`make decision NAME=<short-name> MODULES=repo SUPERSEDES={d.id}`)"
+            assert f"**Taking it back:** a decision of its own that supersedes this one {how}" in text, d.file
 
 
 def rendered_repo_with_history(tmp_path: Path, rendered, profile: str = "full-high") -> Path:

@@ -3,8 +3,8 @@
     else. -#}
 # 0005 · Renovate may move the Postgres image to a newer build of the same version
 - Date: {{ created }}
-- The owner's words: the yes to this setup, which decision 0001 records; this standing grant is one of Rekha's defaults (its R058 and R060)
 - Modules: repo
+- The owner's words: the yes to this setup, which decision 0001 records; this standing grant is one of Rekha's defaults (its R058 and R060)
 - What changed: `renovate-postgres-digest`, a standing grant: Renovate's own pull requests may move the digest the Postgres image is pinned to, its name, tag and settings unchanged, and nothing else.
 
 ## What it covers
@@ -17,4 +17,4 @@
 - **Nothing to record:** the hash `.rekha/manifest.json` holds for these files leaves the versions and digests out, so the change leaves it as it is. CI (`tools/guard/ci.py`) checks the pull request changes nothing but this kind, names this decision, and that every commit is Renovate's.
 - **Who merges:** {{ "the owner, each one, after the checks pass (an agent doesn't merge in this repo)" if answers.C2 == "person" else "nobody: Renovate merges it once the checks pass (automerge in renovate.json)" }}.
 - **One kind only:** a Renovate pull request that also changes what another standing decision covers is refused whole; Renovate's settings keep the kinds apart.
-- **Taking it back:** delete this file in a pull request with a decision of its own.
+- **Taking it back:** a decision of its own that supersedes this one (`make decision NAME=<short-name> MODULES=repo SUPERSEDES=0005`); this file never changes once merged. From then on the guard and CI refuse 0005 and name the decision that replaced it.
