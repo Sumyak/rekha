@@ -21,9 +21,12 @@ and names the rule, the target and the profile on its `- What changed:` line; th
 the profile; the rule's planted test is written and its `- Planted violation:` line in docs/rules.md names it
 (a never's fixed three lines are written here; a default rule's instance and planted test are the pack's own
 files, so `rekha render` writes them, and refuses to start without `rekha` on PATH); `make rules` runs; the use
-is logged to .rekha/logs/wrappers.jsonl as the guard's wrappers log theirs. Nothing turns a rule back: `check`
-compares the `activated` rows with main's, and a row that is gone fails unless the rule (or the target) is gone
-too and a current decision's `- Rules:` line names it.
+is logged to .rekha/logs/wrappers.jsonl as the guard's wrappers log theirs. A failure or a stop (Ctrl-C, the
+session ending) after the row is written puts every file back; after a hard kill, running the command again with
+the decision finishes it. Nothing turns a rule back: `check` compares the `activated` rows with main's (origin/main
+and the local main, as the guard counts what is merged), and a row that is gone fails unless the rule (or the
+target) is gone too and a current decision that isn't on that main yet names it on its `- Rules:` line: a decision
+already merged was the yes for an earlier change (the one that switched the rule on, for one).
 
 Rekha's render imports this file (the rows of rules.json, the never fingerprint, `top_nevers`), so the plugin
 and the repo run the same code, and what `sync` writes is byte for byte what a render of the same profile
@@ -40,6 +43,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -79,7 +83,8 @@ LOG_SCRIPT = "rule_activate"  # its name in .rekha/logs/wrappers.jsonl
 # A decision's optional lines (plan 08 T1 adds them to `make decision`): the rules it is about, and the decisions it
 # replaces. Read here until the guard reads `Supersedes` itself (plan 08 T1's `guard.decisions.replaced`).
 RULES_LINE = re.compile(r"^- Rules:[ \t]*(.*)$", re.MULTILINE)
-SUPERSEDES_LINE = re.compile(r"^- Supersedes:[ \t]*(.*)$", re.MULTILINE)
+SUPERSEDES = "- Supersedes:"  # every such line counts, in any decision file (as the guard reads it, plan 08 T1)
+DECISIONS = "docs/decisions"
 MAIN_REFS = ("refs/remotes/origin/main", "refs/heads/main")
 
 
@@ -382,55 +387,100 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
         return None
 
 
-def main_profile(root: Path) -> dict[str, Any] | None:
-    """The profile on origin/main (or the local main, with no remote). None when there is no main to compare with,
-    or its profile can't be read: nothing was merged that could go back."""
+def main_profiles(root: Path) -> tuple[list[tuple[str, dict[str, Any]]], list[str]]:
+    """((ref, its profile) for each main to compare with, the mains whose profile is there and can't be read).
+
+    The mains are origin/main and the local main, as the guard counts what is merged. A local main that is
+    behind origin/main (the usual state of a clone) is left out: origin/main says all it says, and later. A
+    local main that is ahead of it, or apart from it, is compared too: a remote main that wasn't fetched since,
+    or was pointed back, doesn't hide a rule the local one has active. No main at all, or none with a profile:
+    nothing was merged that could go back."""
+    refs = []
     for ref in MAIN_REFS:
-        found = _git(root, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}")
-        if found is None or found.returncode != 0:
-            continue
+        there = _git(root, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}")
+        if there is not None and there.returncode == 0:
+            refs.append(ref)
+    if len(refs) == 2:
+        behind = _git(root, "merge-base", "--is-ancestor", refs[1], refs[0])
+        if behind is not None and behind.returncode == 0:
+            refs = refs[:1]
+    found: list[tuple[str, dict[str, Any]]] = []
+    unread: list[str] = []
+    for ref in refs:
         shown = _git(root, "show", f"{ref}:{PROFILE}")
         if shown is None or shown.returncode != 0:
-            return None
+            # no profile on that main yet (before the first render was merged) is nothing to compare with; a
+            # profile that is listed and can't be shown is a main this can't read, which is not the same
+            listed = _git(root, "ls-tree", "--name-only", ref, "--", PROFILE)
+            if listed is None or listed.returncode != 0 or listed.stdout.strip():
+                unread.append(ref)
+            continue
         try:
             data = json.loads(shown.stdout)
         except json.JSONDecodeError:
-            return None
-        return data if isinstance(data, dict) else None
-    return None
+            continue
+        if isinstance(data, dict):
+            found.append((ref, data))
+    return found, unread
 
 
-def decisions(root: Path) -> list[tuple[str, str]]:
-    """(id, text) of every decision file in docs/decisions that quotes the owner's words."""
-    from guard.decisions import DECISION_FILE, DECISIONS, OWNER_WORDS
+def _decision_files(root: Path) -> list[tuple[str, str, str]]:
+    """(id, file name, text) of every decision file in docs/decisions: plain files named `<id>-<name>.md`."""
+    from guard.decisions import DECISION_FILE
 
-    found: list[tuple[str, str]] = []
+    found: list[tuple[str, str, str]] = []
     folder = root / DECISIONS
     for path in sorted(folder.iterdir()) if folder.is_dir() and not folder.is_symlink() else []:
         m = DECISION_FILE.fullmatch(path.name)
         if m is None or path.is_symlink() or not path.is_file():
             continue
         try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+            found.append((m.group(1), path.name, path.read_text(encoding="utf-8", errors="replace")))
+        except OSError:
             continue
-        if OWNER_WORDS.search(text):
-            found.append((m.group(1), text))
     return found
 
 
-def _ids(line: str) -> list[str]:
-    return re.findall(r"[0-9]{4,}", line)
-
-
 def replaced(root: Path) -> dict[str, str]:
-    """Each replaced decision -> the decisions that replace it ("0012", or "0012, 0015"), from `- Supersedes:`."""
-    by: dict[str, list[str]] = {}
-    for number, text in decisions(root):
-        for m in SUPERSEDES_LINE.finditer(text):
-            for old in _ids(m.group(1)):
-                by.setdefault(old, []).append(number)
-    return {old: ", ".join(sorted(new)) for old, new in by.items()}
+    """Each replaced decision -> the decisions that replace it ("0012", or "0012, 0015"). The guard's own reading
+    (`guard.decisions.replaced`, plan 08 T1) once it has one. Until then the same reading, here: every
+    `- Supersedes:` line of every decision file, whether or not that file quotes the owner yet, so a decision
+    is never counted current here and replaced there."""
+    import guard.decisions
+
+    theirs = getattr(guard.decisions, "replaced", None)
+    if theirs is not None:
+        return dict(theirs(root))
+    by: dict[str, set[str]] = {}
+    for number, _, text in _decision_files(root):
+        for line in text.splitlines():
+            if line.startswith(SUPERSEDES):
+                for old in re.findall(r"(?<![0-9])[0-9]{4,}(?![0-9])", line[len(SUPERSEDES) :]):
+                    by.setdefault(old, set()).add(number)
+    return {old: ", ".join(sorted(new, key=int)) for old, new in by.items()}
+
+
+def retiring(root: Path) -> dict[str, list[tuple[str, str]]]:
+    """rule -> (id, file name) of each current decision (it quotes the owner, and none replaces it) that names
+    the rule on its `- Rules:` line."""
+    from guard.decisions import OWNER_WORDS
+
+    gone = replaced(root)
+    out: dict[str, list[tuple[str, str]]] = {}
+    for number, name, text in _decision_files(root):
+        if number in gone or not OWNER_WORDS.search(text):
+            continue
+        for m in RULES_LINE.finditer(text):
+            for rule in {part.strip() for part in re.split(r"[,\s]+", m.group(1)) if part.strip()}:
+                out.setdefault(rule, []).append((number, name))
+    return out
+
+
+def _on(root: Path, ref: str, rel: str) -> bool:
+    """Whether `ref` has the file. When git can't say, it counts as there: a decision is new only when main is
+    seen not to have it."""
+    done = _git(root, "cat-file", "-e", f"{ref}:{rel}")
+    return done is None or done.returncode == 0
 
 
 def _targets_here(root: Path, rule: str, nevers: list[dict[str, Any]], was_never: bool) -> list[str] | None:
@@ -461,53 +511,63 @@ def _targets_here(root: Path, rule: str, nevers: list[dict[str, Any]], was_never
 
 def went_back(root: Path) -> list[tuple[str, str]]:
     """(what, fix) for each target that was active on main and isn't here. A rule never goes back to pending: it
-    may only leave, with the rule (or the target) gone from this tree and a current decision naming it."""
-    main = main_profile(root)
-    rows = main.get("activated") if main is not None else None
-    if not isinstance(rows, list) or not rows:
-        return []
-    before = [r for r in rows if isinstance(r, dict) and isinstance(r.get("rule"), str)]
-    main_nevers = main.get("nevers") if main is not None else None
-    was_never = {n.get("id") for n in main_nevers if isinstance(n, dict)} if isinstance(main_nevers, list) else set()
+    may only leave, with the rule (or the target) gone from this tree and a current decision naming it that the
+    main it was active on doesn't have yet (the yes arrives with the removal)."""
+    mains, unread = main_profiles(root)
+    found: list[tuple[str, str]] = [
+        (
+            f"main's {PROFILE} can't be read ({ref.removeprefix('refs/')}), so nothing says which rules were "
+            "active on it",
+            "fetch main again (git fetch origin main), or repair the repository (git fsck says what is missing); "
+            "a rule's state on main is what this compares with",
+        )
+        for ref in unread
+    ]
+    if not any(isinstance(main.get("activated"), list) and main["activated"] for _, main in mains):
+        return found
     nevers, activated = _profile(root)
     here = {(a["rule"], a["target"]) for a in activated}
-    leaving = retired_rules(root)
-    found: list[tuple[str, str]] = []
-    for row in before:
-        rule, target = row["rule"], str(row.get("target"))
-        if (rule, target) in here:
-            continue
-        targets = _targets_here(root, rule, nevers, rule in was_never)
-        if targets is not None and target in targets:
-            found.append(
-                (
+    named = retiring(root)
+    for ref, main in mains:
+        rows = main.get("activated")
+        before = (
+            [r for r in rows if isinstance(r, dict) and isinstance(r.get("rule"), str)]
+            if isinstance(rows, list)
+            else []
+        )
+        main_nevers = main.get("nevers")
+        was_never = (
+            {n.get("id") for n in main_nevers if isinstance(n, dict)} if isinstance(main_nevers, list) else set()
+        )
+        for row in before:
+            rule, target = row["rule"], str(row.get("target"))
+            if (rule, target) in here:
+                continue
+            targets = _targets_here(root, rule, nevers, rule in was_never)
+            if targets is not None and target in targets:
+                problem = (
                     f"{rule} was active for {target} on main and is pending for it here",
                     f'restore its row in {PROFILE} ({{"rule": "{rule}", "target": "{target}", ...}} under '
                     '"activated"). To retire the rule, remove it with a decision that names it on its `- Rules:` line',
                 )
-            )
-        elif rule not in leaving:
-            found.append(
-                (
-                    f"{rule} was active for {target} on main and is gone here, and no current decision names it on "
-                    "its `- Rules:` line",
+            elif any(not _on(root, ref, f"{DECISIONS}/{name}") for _, name in named.get(rule, [])):
+                continue  # gone, with a decision that arrives with the removal
+            else:
+                merged = ", ".join(number for number, _ in named.get(rule, []))
+                why = (
+                    f"the only decision that names it on its `- Rules:` line ({merged}) is already on main: it was "
+                    "the yes for an earlier change"
+                    if merged
+                    else "no current decision names it on its `- Rules:` line"
+                )
+                problem = (
+                    f"{rule} was active for {target} on main and is gone here, and {why}",
                     f"a rule leaves only with the owner's decision: record it (make decision, with RULES={rule}), "
                     f"or restore the rule and its row in {PROFILE}",
                 )
-            )
+            if problem not in found:
+                found.append(problem)
     return found
-
-
-def retired_rules(root: Path) -> set[str]:
-    """The rules a current decision (quoting the owner, replaced by none) names on its `- Rules:` line."""
-    gone = replaced(root)
-    out: set[str] = set()
-    for number, text in decisions(root):
-        if number in gone:
-            continue
-        for m in RULES_LINE.finditer(text):
-            out |= {part.strip() for part in re.split(r"[,\s]+", m.group(1)) if part.strip()}
-    return out
 
 
 # --- make rule-activate (plan 08 T9) -------------------------------------------------------------------------------
@@ -566,6 +626,59 @@ def _restore(root: Path, kept: tuple[dict[str, tuple[bytes, int]], set[str]]) ->
     for rel in sorted(now_folders - folders, key=len, reverse=True):
         with contextlib.suppress(OSError):
             (root / rel).rmdir()
+
+
+STOPS = tuple(getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name))
+
+
+@contextlib.contextmanager
+def _signals(handler: Any, also: tuple[int, ...] = ()) -> Any:
+    """SIGTERM and SIGHUP (and `also`) handled by `handler` for as long as this is open. Outside the main thread
+    Python doesn't allow it, and the handlers stay as they were."""
+    kept: dict[int, Any] = {}
+    try:
+        for number in (*STOPS, *also):
+            kept[number] = signal.signal(number, handler)
+    except ValueError:
+        pass
+    try:
+        yield
+    finally:
+        for number, old in kept.items():
+            signal.signal(number, old)
+
+
+def _stop(number: int, frame: Any) -> None:
+    """A stop while the tree is half written ends the run as Ctrl-C does: by raising, so the tree is put back."""
+    raise SystemExit(128 + number)
+
+
+def _planted_tests(root: Path, rule: str) -> list[str]:
+    """The planted tests that name `rule`, under backend/tests/rules/planted."""
+    folder = root / PLANTED
+    return sorted(
+        p.relative_to(root).as_posix()
+        for p in (folder.glob("*.py") if folder.is_dir() else [])
+        if p.is_file() and f'"{rule}"' in p.read_text(encoding="utf-8", errors="replace")
+    )
+
+
+def _carried_out(root: Path, rule: str, target: str) -> bool:
+    """Whether an `activated` row for (rule, target) has everything behind it: the rule list has the rule active
+    and no longer waiting for the target, its planted test is written, and its entry's line names it. False is
+    what a run cut short by a hard kill leaves (the row, written first, and nothing after it)."""
+    rows = _read_json(root / RULES_JSON, RULES_JSON)
+    row = (
+        next((r for r in rows if isinstance(r, dict) and r.get("id") == rule), None) if isinstance(rows, list) else None
+    )
+    if row is None or row.get("state") != "active" or target in (row.get("waiting") or []):
+        return False
+    if not _planted_tests(root, rule):
+        return False
+    rules_md = root / RULES_MD
+    lines = rules_md.read_text(encoding="utf-8").splitlines() if rules_md.is_file() else []
+    span = _entry_span([line + "\n" for line in lines], rule)
+    return span is not None and not any(lines[n].startswith("- Planted violation: pending") for n in range(*span))
 
 
 def _entry_span(lines: list[str], rule: str) -> tuple[int, int] | None:
@@ -638,12 +751,15 @@ def activate(root: Path, rule: str, target: str, decision: str | None) -> list[s
             f"{rule} waits for no code: it is active from the start, so there is nothing to switch on. "
             f"Fix: nothing to do; its check already runs."
         )
-    if target in done:
+    # The row is there already. With everything behind it, there is nothing to do. With something missing, an
+    # earlier run was cut short after writing the row (a hard kill): this run finishes it, decision first.
+    again = target in done
+    if again and _carried_out(root, rule, target):
         raise RulesError(f"{rule} is already active for {target}. Fix: nothing to do; its check already runs.")
     waiting = [t for t in targets if t not in done]
-    if target not in waiting:
+    if target not in targets:  # a never's are the profile's; a row can't name another
         raise RulesError(
-            f"{rule} waits for {', '.join(waiting) or 'nothing more'}, not {target}. "
+            f"{rule} waits for {', '.join(waiting or targets) or 'nothing more'}, not {target}. "
             "Fix: name what it waits for as docs/rules.md's entry does."
         )
 
@@ -688,67 +804,93 @@ def activate(root: Path, rule: str, target: str, decision: str | None) -> list[s
             "`rekha` on PATH), or ask the owner to."
         )
 
-    kept = _snapshot(root)
+    try:
+        kept = _snapshot(root)
+    except OSError as e:
+        raise RulesError(
+            f"a file of this repo can't be read ({type(e).__name__}: {e}), so nothing was changed. Fix: put that "
+            "right, then run this again."
+        ) from None
     said = [f"{rule} activated for {target}, with decision {decision}:"]
     try:
-        # 3. the profile's `activated` row
-        data = _read_json(root / PROFILE, PROFILE)
-        data["activated"] = [*data.get("activated", []), {"rule": rule, "target": target, "decision": decision}]
-        _write_profile(root, data)
-        said.append(f"- {PROFILE}: its `activated` row.")
-        # 4. the planted test and the entry's line
-        if is_never:
-            rel, text = checklib.planted_test(capability, rule)
-            path = root / rel
-            if not path.is_file() or path.read_text(encoding="utf-8") != text:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                _write(path, text)
-            manifest = _manifest(root)
-            manifest["files"][rel] = {
-                "kind": "owned",
-                "mode": "644",
-                "sha256": hashlib.sha256(text.encode()).hexdigest(),
-            }
-            _write(root / MANIFEST, json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
-            said.append(f"- {rel}: its planted test.")
-        else:
-            assert rekha is not None
-            try:
-                ran = subprocess.run(
-                    [rekha, "render", "--profile", PROFILE],
-                    cwd=root,
-                    capture_output=True,
-                    text=True,
-                    timeout=900,
-                    stdin=subprocess.DEVNULL,
-                    check=False,
-                )
-            except (OSError, subprocess.TimeoutExpired) as e:
-                raise RulesError(f"`rekha render --profile {PROFILE}` couldn't run ({type(e).__name__})") from None
-            if ran.returncode != 0:
-                why = (ran.stderr or ran.stdout).strip().splitlines()
-                raise RulesError(f"`rekha render --profile {PROFILE}` failed: {why[-1] if why else ran.returncode}")
-            said.append(f"- `rekha render --profile {PROFILE}`: {rule}'s check data and planted test.")
-        folder = root / PLANTED
-        planted = sorted(
-            p.relative_to(root).as_posix()
-            for p in (folder.glob("*.py") if folder.is_dir() else [])
-            if f'"{rule}"' in p.read_text(encoding="utf-8", errors="replace")
-        )
-        if not planted:
-            raise RulesError(f"no planted test for {rule} was written under {PLANTED}")
-        text = _planted_line(rules_md.read_text(encoding="utf-8"), rule, planted)
-        assert text is not None
-        _write(rules_md, text)
-        said.append(f"- {RULES_MD}: {rule}'s `- Planted violation:` line names {', '.join(planted)}.")
-        # 5. make rules
-        said += sync(root)
-    except (OSError, RulesError) as e:
-        _restore(root, kept)
+        with _signals(_stop):
+            said += _write_activation(root, rule, target, decision, capability, is_never, again, rekha, checklib)
+    except BaseException as e:  # a refusal, a failure, a bug or a stop: every file goes back
+        with _signals(signal.SIG_IGN, also=(signal.SIGINT,)):  # a second stop doesn't cut the putting back short
+            _restore(root, kept)
+        if not isinstance(e, OSError | RulesError):
+            raise
         what = e.args[0] if isinstance(e, RulesError) else f"{type(e).__name__}: {e}"
         raise RulesError(
             f"{rule} wasn't switched on, and nothing was changed: {what}. Fix: put that right, then run this again."
         ) from None
+    return said
+
+
+def _write_activation(
+    root: Path,
+    rule: str,
+    target: str,
+    decision: str | None,
+    capability: str,
+    is_never: bool,
+    again: bool,
+    rekha: str | None,
+    checklib: Any,
+) -> list[str]:
+    """Steps 3 to 5 of `activate`, which puts the tree back if any of this raises. Returns what it says."""
+    rules_md = root / RULES_MD
+    said: list[str] = []
+    # 3. the profile's `activated` row
+    if again:
+        said.append(f"- {PROFILE}: its `activated` row was there (an earlier run was cut short); the rest follows.")
+    else:
+        data = _read_json(root / PROFILE, PROFILE)
+        data["activated"] = [*data.get("activated", []), {"rule": rule, "target": target, "decision": decision}]
+        _write_profile(root, data)
+        said.append(f"- {PROFILE}: its `activated` row.")
+    # 4. the planted test and the entry's line
+    if is_never:
+        rel, text = checklib.planted_test(capability, rule)
+        path = root / rel
+        if not path.is_file() or path.read_text(encoding="utf-8") != text:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _write(path, text)
+        manifest = _manifest(root)
+        manifest["files"][rel] = {
+            "kind": "owned",
+            "mode": "644",
+            "sha256": hashlib.sha256(text.encode()).hexdigest(),
+        }
+        _write(root / MANIFEST, json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+        said.append(f"- {rel}: its planted test.")
+    else:
+        assert rekha is not None
+        try:
+            ran = subprocess.run(
+                [rekha, "render", "--profile", PROFILE],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=900,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise RulesError(f"`rekha render --profile {PROFILE}` couldn't run ({type(e).__name__})") from None
+        if ran.returncode != 0:
+            why = (ran.stderr or ran.stdout).strip().splitlines()
+            raise RulesError(f"`rekha render --profile {PROFILE}` failed: {why[-1] if why else ran.returncode}")
+        said.append(f"- `rekha render --profile {PROFILE}`: {rule}'s check data and planted test.")
+    planted = _planted_tests(root, rule)
+    if not planted:
+        raise RulesError(f"no planted test for {rule} was written under {PLANTED}")
+    text = _planted_line(rules_md.read_text(encoding="utf-8"), rule, planted)
+    assert text is not None
+    _write(rules_md, text)
+    said.append(f"- {RULES_MD}: {rule}'s `- Planted violation:` line names {', '.join(planted)}.")
+    # 5. make rules
+    said += sync(root)
     return said
 
 
@@ -781,6 +923,10 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             log_use(root, given, args.decision, "refused")
             print(f"tools/rules.py activate: {e}", file=sys.stderr)
             return 1
+        except KeyboardInterrupt:
+            log_use(root, given, args.decision, "stopped")
+            print("tools/rules.py activate: stopped, and nothing was changed. Fix: run it again.", file=sys.stderr)
+            return 130
         log_use(root, given, args.decision, "activated")
         print("\n".join(said))
         return 0

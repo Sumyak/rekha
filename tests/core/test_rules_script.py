@@ -654,3 +654,218 @@ def test_a_default_rule_cannot_go_back_to_pending_either(git_repo, plugin):
     decide(repo, "0009", "B5 emptied, so R-APPEND is retired, in .rekha/profile.json", extra="- Rules: R-APPEND\n")
     done = run_rules(repo, "check")
     assert done.returncode == 0, done.stdout
+
+
+# --- the reviewer's attacks on "no going back" and "all or nothing" (plan 08 T9, review) ------------------------------
+
+
+def retire(repo: Path, rule: str = "R-NEVER-3") -> None:
+    """The never taken out of the profile with its row, and the rule list rebuilt."""
+    data = profile_of(repo)
+    data["nevers"] = [n for n in data["nevers"] if n["id"] != rule]
+    write_profile(repo, data)
+    drop_row(repo, rule)
+    run_rules(repo, "sync")
+
+
+def test_a_decision_already_on_main_cannot_retire_a_rule(git_repo):
+    """The decision that switched the rule on names it on its `- Rules:` line (it is about that rule). It was the
+    yes for switching it on: it can't also be the yes for taking the rule out, and neither can any other decision
+    merged while the rule was active. A rule leaves with a decision that arrives with the removal."""
+    repo = git_repo
+    target = write_target(repo, "R-NEVER-3")
+    decide(repo, "0007", names_all("R-NEVER-3"), extra="- Rules: R-NEVER-3\n")
+    assert activate(repo, "R-NEVER-3", target, "0007").returncode == 0
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "the rule switched on")
+    git(repo, "switch", "-qc", "task")
+    retire(repo)
+    done = run_rules(repo, "check")
+    assert done.returncode == 1, "a merged decision retired the rule"
+    assert "R-NEVER-3 was active for orders on main and is gone here" in done.stdout, done.stdout
+    assert "0007" in done.stdout and "already on main" in done.stdout, done.stdout
+    assert run_rules(repo, "sync").returncode == 1
+    decide(repo, "0009", "R-NEVER-3 retired, in .rekha/profile.json", extra="- Rules: R-NEVER-3\n")
+    (repo / "docs/decisions/0009-switch-on.md").rename(repo / "docs/decisions/0009-retire-the-rule.md")
+    done = run_rules(repo, "check")
+    assert done.returncode == 0, done.stdout
+
+
+def test_a_rule_active_on_the_local_main_cannot_go_back_while_origin_main_is_behind(git_repo):
+    """The guard counts what is on origin/main or on the local main as merged. So does this: a remote main that
+    wasn't fetched since (or was pointed back) doesn't hide a rule the local main has active."""
+    repo = git_repo
+    first = git(repo, "rev-parse", "HEAD").strip()
+    on_main(repo, "R-NEVER-3")
+    git(repo, "update-ref", "refs/remotes/origin/main", first)  # origin/main: before the rule was switched on
+    drop_row(repo, "R-NEVER-3")
+    run_rules(repo, "sync")
+    done = run_rules(repo, "check")
+    assert done.returncode == 1 and "R-NEVER-3 was active for orders on main" in done.stdout, done.stdout
+    assert done.stdout.count("R-NEVER-3 was active") == 1  # said once, whichever main has it
+    # and the other way round: the local main behind, origin/main with the rule active
+    git(repo, "update-ref", "refs/remotes/origin/main", "refs/heads/main")
+    git(repo, "update-ref", "refs/heads/main", first)
+    done = run_rules(repo, "check")
+    assert done.returncode == 1 and done.stdout.count("R-NEVER-3 was active for orders on main") == 1, done.stdout
+
+
+def test_a_rule_retired_on_origin_main_passes_whatever_an_old_local_main_says(git_repo):
+    """The usual state of a clone: the local main is behind origin/main. A rule retired there, with its decision,
+    is still active on the old local main. That decision isn't on the old main, so it is the yes for the removal."""
+    repo = git_repo
+    on_main(repo, "R-NEVER-3")  # the local main: the rule active
+    retire(repo)
+    decide(repo, "0009", "R-NEVER-3 retired, in .rekha/profile.json", extra="- Rules: R-NEVER-3\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "the rule retired, with its decision")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")  # merged on the remote; the local main not pulled
+    git(repo, "switch", "-qc", "next-task")
+    done = run_rules(repo, "check")
+    assert done.returncode == 0, done.stdout
+
+
+def test_a_main_whose_profile_cant_be_read_fails_closed(git_repo):
+    """Reviewer's attack: make main's profile unreadable, so there is nothing to compare with. A main that has a
+    profile git can't show is not "no main": the check says it can't compare, and fails."""
+    repo = git_repo
+    on_main(repo, "R-NEVER-3")
+    drop_row(repo, "R-NEVER-3")
+    run_rules(repo, "sync")
+    blob = git(repo, "rev-parse", "main:.rekha/profile.json").strip()
+    (repo / ".git/objects" / blob[:2] / blob[2:]).unlink()
+    done = run_rules(repo, "check")
+    assert done.returncode == 1 and "Traceback" not in done.stderr, done.stdout + done.stderr
+    assert "main's .rekha/profile.json can't be read" in done.stdout and "Fix: " in done.stdout, done.stdout
+
+
+def test_a_main_with_no_profile_yet_has_nothing_to_go_back_from(repo):
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "before the render")
+    assert run_rules(repo, "check").returncode == 0
+
+
+@pytest.mark.parametrize("draft", ["no owner's words", "an unreadable line"])
+def test_a_decision_any_supersedes_line_names_is_replaced(repo, draft):
+    """`- Supersedes:` takes a yes back wherever it stands (as the guard reads it, plan 08 T1): in a decision that
+    doesn't quote the owner yet, too. The closed side: more decisions count as replaced, never fewer."""
+    target = write_target(repo, "R-NEVER-3")
+    decide(repo, "0007", names_all("R-NEVER-3"))
+    words = "" if draft == "no owner's words" else '"take it back"'
+    tail = "- Supersedes: 0007\n" if draft == "no owner's words" else "- Supersedes: 0007 (the reminder rule)\n"
+    decide(repo, "0009", "the yes of 0007 taken back", words=words, extra=tail)
+    before = tree(repo)
+    done = activate(repo, "R-NEVER-3", target, "0007")
+    assert done.returncode == 1 and "decision 0007 was replaced by 0009" in done.stderr, done.stderr
+    assert tree(repo) == before
+
+
+def test_the_guards_own_reading_of_supersedes_is_used_when_it_has_one(repo, monkeypatch):
+    """Plan 08 T1 gives the guard `decisions.replaced`; from then on there is one reading, the guard's."""
+    import guard.decisions
+
+    tool = rules_tool()
+    decide(repo, "0009", "x", extra="- Supersedes: 0007\n")
+    assert tool.replaced(repo) == {"0007": "0009"}
+    monkeypatch.setattr(guard.decisions, "replaced", lambda root: {"0007": "0042"}, raising=False)
+    assert tool.replaced(repo) == {"0007": "0042"}
+
+
+def slow_plugin(tmp_path: Path) -> tuple[dict[str, str], Path]:
+    """A `rekha` that says it started (a file beside the repo) and then hangs: the render, caught mid-way."""
+    import os
+
+    folder = tmp_path / "slow-bin"
+    folder.mkdir()
+    started = tmp_path / "render-started"
+    shim = folder / "rekha"
+    shim.write_text(f'#!/bin/sh\ntouch "{started}"\nexec sleep 60\n')
+    shim.chmod(0o755)
+    env = without_rekha()
+    return {**env, "PATH": f"{folder}{os.pathsep}{env['PATH']}"}, started
+
+
+@pytest.mark.parametrize("sent", ["SIGINT", "SIGTERM", "SIGHUP"])
+def test_an_activation_stopped_mid_way_leaves_nothing(repo, tmp_path, sent):
+    """All or nothing holds for a stop too: Ctrl-C, or the session ending, while the render runs. The row is
+    already in the profile by then; it goes back out."""
+    import signal
+    import time
+
+    target = write_target(repo, "R-APPEND")
+    decide(repo, "0008", names_all("R-APPEND"))
+    env, started = slow_plugin(tmp_path)
+    before = tree(repo)
+    args = ["tools/rules.py", "activate", "--rule", "R-APPEND", "--target", target, "--decision", "0008"]
+    run = subprocess.Popen([sys.executable, *args], cwd=repo, env=env, text=True, stderr=subprocess.PIPE)
+    try:
+        for _ in range(300):
+            if started.exists():
+                break
+            time.sleep(0.1)
+        assert started.exists(), "the render never started"
+        assert "activated" in profile_of(repo)  # mid-way: the row is written
+        run.send_signal(getattr(signal, sent))
+        run.wait(timeout=60)
+    finally:
+        run.kill()
+    assert run.returncode != 0
+    assert "activated" not in profile_of(repo), "the row was left behind"
+    assert tree(repo) == before
+
+
+def test_an_unexpected_failure_mid_way_leaves_nothing(repo, monkeypatch):
+    """Not only the failures the script expects: anything raised after the row is written puts the tree back."""
+    tool = rules_tool()
+    target = write_target(repo, "R-NEVER-3")
+    decide(repo, "0007", names_all("R-NEVER-3"))
+    before = tree(repo)
+
+    def fails(root):
+        raise ValueError("a bug")
+
+    monkeypatch.setattr(tool, "sync", fails)
+    monkeypatch.setattr(tool.shutil, "which", lambda name: None)
+    with pytest.raises(ValueError, match="a bug"):
+        tool.activate(repo, "R-NEVER-3", target, "0007")
+    assert tree(repo) == before
+
+
+def test_an_activation_killed_mid_way_is_finished_by_running_it_again(repo, plugin):
+    """A hard kill (or the machine going down) can't put anything back. What is left is the row with nothing
+    behind it, and the checks fail on that. Running the command again, with the decision, finishes the job
+    (before: "already active, nothing to do", with no way on but editing the profile by hand)."""
+    # a never: the row is there, the planted test and the entry's line are not
+    target = write_target(repo, "R-NEVER-3")
+    decide(repo, "0007", names_all("R-NEVER-3"))
+    data = profile_of(repo)
+    data["activated"] = [{"rule": "R-NEVER-3", "target": target, "decision": "0007"}]
+    write_profile(repo, data)
+    stray = {"rule": "R-NEVER-3", "target": "payments", "decision": "0007"}  # a row for what the rule doesn't wait for
+    write_profile(repo, data | {"activated": [*data["activated"], stray]})
+    done = activate(repo, "R-NEVER-3", "payments", "0007")
+    assert done.returncode == 1 and "R-NEVER-3 waits for orders, not payments" in done.stderr, done.stderr
+    write_profile(repo, data)
+    done = activate(repo, "R-NEVER-3", target, "0009")  # still the owner's decision first
+    assert done.returncode == 1 and "decision 0009 doesn't exist" in done.stderr, done.stderr
+    done = activate(repo, "R-NEVER-3", target, "0007")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (repo / f"{PLANTED}/r_never_3.py").is_file() and rows(repo)["R-NEVER-3"]["state"] == "active"
+    assert f"- Planted violation: {PLANTED}/r_never_3.py" in entry_of(repo, "R-NEVER-3")
+    assert profile_of(repo)["activated"] == data["activated"]  # the row once, not twice
+    assert run_rules(repo, "check").returncode == 0
+    done = activate(repo, "R-NEVER-3", target, "0007")  # finished: once is enough
+    assert done.returncode == 1 and "already active" in done.stderr, done.stderr
+
+    # a default rule: the row is there, and no render followed
+    target = write_target(repo, "R-APPEND")
+    decide(repo, "0008", names_all("R-APPEND"))
+    data = profile_of(repo)
+    data["activated"].append({"rule": "R-APPEND", "target": target, "decision": "0008"})
+    write_profile(repo, data)
+    assert run_rules(repo, "check").returncode == 1
+    done = activate(repo, "R-APPEND", target, "0008", env=plugin)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert rows(repo)["R-APPEND"]["state"] == "active" and (repo / f"{PLANTED}/r_append.py").is_file()
+    assert [a["rule"] for a in profile_of(repo)["activated"]] == ["R-NEVER-3", "R-APPEND"]
+    assert run_rules(repo, "check").returncode == 0

@@ -67,7 +67,7 @@ A step's `needs` path must be rendered, or be the destination of a `built_by` en
 - `make rules` would change something, or `rules.json` was edited by hand;
 - an `activated` row isn't carried out by the rule list: it names a rule the repo doesn't have, a target its never doesn't wait for, or a default rule's target that `rules.json` still has waiting (the row was added and no render followed).
 
-The last one matters because nothing else sees it: `make rules` leaves a default rule's row as the render wrote it, and `profile_sha256` leaves `activated` out. T9 added the lifecycle half: an `activated` row on `main` that is gone here fails, unless the rule (or the target) is gone too and a current decision's `- Rules:` line names it (`sync` says the same, after rebuilding). T3 adds the rest of the check.
+The last one matters because nothing else sees it: `make rules` leaves a default rule's row as the render wrote it, and `profile_sha256` leaves `activated` out. T9 added the lifecycle half: an `activated` row on `main` that is gone here fails, unless the rule (or the target) is gone too and a current decision that this `main` doesn't have yet names it on its `- Rules:` line (`sync` says the same, after rebuilding). A decision already merged was the yes for an earlier change, the one that switched the rule on for one, so it doesn't retire the rule. `main` is `origin/main`, and the local `main` too when it isn't behind it; a `main` whose profile is there and can't be read fails. T3 adds the rest of the check.
 
 ## Sample steps (plan 07's registry; its owner wires them)
 
@@ -96,7 +96,7 @@ A step change T0 needs goes to plan 07's owner.
   - `sync` refuses a hand-edited `rules.json` rather than record it.
   - `sync` exits 1, after rebuilding the never rows, when an `activated` row still isn't carried out (above), and names the fix. So T9's activation can end with `make rules` for a default rule too, and trust its exit code.
   - A profile the script can't read (a never with no text, `activated` that isn't a list) is named with its place and the fix. It never ends in a traceback.
-  - `activate` is T9's (built): the six steps of plan 08 T9, all or nothing. It asks the guard's `require_decision(..., require_all=True)` for the rule, the target and `.rekha/profile.json`, and reads `- Supersedes:` itself until T1's `guard.decisions.replaced` is there.
+  - `activate` is T9's (built): the six steps of plan 08 T9, all or nothing. It asks the guard's `require_decision(..., require_all=True)` for the rule, the target and `.rekha/profile.json`. It reads `- Supersedes:` as T1's `guard.decisions.replaced` does (every such line of every decision file), and calls that function once it is there. A failure or a stop (Ctrl-C, SIGTERM, SIGHUP) after the row is written puts every file back; after a hard kill, the same command with the decision finishes the run.
 - **`context_stack.ways_in(root, module)`**: the sorted entry points of one module.
   - `endpoint:<METHOD> /api<prefix><route>`, from `config/api.py`'s `add_router` and the feature's router. The router is read as the string the scaffold writes, as an object the file imports, and with arguments given by name (`prefix=`, `router=`, a route's `path=` and `methods=`): a way in can't be hidden by how it is written.
   - `job:<module>.<function>`, from `@job` in `tasks.py`.
