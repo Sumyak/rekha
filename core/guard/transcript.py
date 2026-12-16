@@ -8,11 +8,20 @@ object a line; a fixture per supported version is in tests/fixtures/transcripts/
 - `type`: "user" or "assistant" for messages; every other type (attachments, titles, records) is skipped;
 - `sessionId`: the session the line belongs to. Only lines of the session the hook runs in count, so
   words from another session never do, however recent;
-- `isSidechain`: a subagent's line (never the owner's);
+- `isSidechain`: false on the main conversation's lines. A line where it is anything else (a subagent's
+  line, or a line without the key) is never the owner's;
 - `isMeta`, `isCompactSummary`, `isVisibleInTranscriptOnly`: lines Claude Code wrote itself;
-- `origin.kind`: "human" on a prompt the owner typed or pasted. Prompts Claude Code starts on its own
-  carry another kind (a background task's report, a scheduled task, another session's message), and a
-  tool's result carries none: only "human" is the owner's;
+- `origin` and `promptSource`, which say where a prompt came from. Two shapes are the owner's (measured
+  on 2.1.329 and 2.1.337):
+  - typed (or pasted) in the terminal: no `origin`, and `promptSource` "typed";
+  - typed in an app that drives Claude Code (the editor's panel): `origin.kind` "human".
+  Everything else isn't: prompts Claude Code starts on its own carry another kind (a background task's
+  report, a scheduled task, another session's message), a prompt given to `claude -p` carries no origin
+  and promptSource "sdk", and a tool's result carries neither;
+- a line sent in through the SDK's input (`--input-format stream-json`) is written with the origin it
+  claims, so in a session that has a terminal-typed prompt only terminal-typed prompts count. (In the
+  editor's panel the two can't be told apart from the file: what stops a forged line there is the hook,
+  which blocks a command that joins a session, and the block on writes to the transcript folder);
 - `message.content`: text, or a list of blocks; only `text` blocks are read, and a line with a
   `tool_result` block is a tool's output, never the owner's.
 
@@ -30,6 +39,7 @@ from typing import Any, Literal
 
 MAX_BYTES = 50_000_000  # a longer transcript is read from its end, where this session's latest lines are
 MESSAGE_TYPES = ("user", "assistant")
+TERMINAL, APP = "terminal", "app"
 WRITTEN_BY_CLAUDE_CODE = ("isMeta", "isCompactSummary", "isVisibleInTranscriptOnly")
 FIX = (
     "ask the owner to type their yes again in this conversation, in answer to your question that names "
@@ -84,6 +94,29 @@ def _lines(path: Path) -> list[str]:
     return [line for line in lines if line.strip()]
 
 
+def _typed_how(d: dict[str, Any], message: dict[str, Any]) -> str | None:
+    """TERMINAL or APP when the user line `d` is a prompt the owner typed, else None."""
+    if message.get("role") != "user":
+        return None
+    origin = d.get("origin")
+    if origin is None and "origin" not in d:
+        return TERMINAL if d.get("promptSource") == "typed" else None
+    if isinstance(origin, dict) and origin.get("kind") == "human":
+        return APP
+    return None
+
+
+def _joined(said: list[Said]) -> list[Said]:
+    """`said` with neighbouring agent turns joined (after a line between them stopped counting)."""
+    out: list[Said] = []
+    for s in said:
+        if s.who == "agent" and out and out[-1].who == "agent":
+            out[-1] = Said("agent", f"{out[-1].text}\n{s.text}")
+        else:
+            out.append(s)
+    return out
+
+
 def owner_typed(path: Path | str | None, session: str) -> list[Said]:
     """The owner's typed messages and the agent's turns between them, in order, for `session` only."""
     if not path or not session or session == "unknown":
@@ -92,6 +125,7 @@ def owner_typed(path: Path | str | None, session: str) -> list[Said]:
     if not path.is_file():
         raise Unreadable("the transcript isn't there (yet)")
     out: list[Said] = []
+    hows: list[str | None] = []  # how each prompt line came in (None: not the owner's)
     seen = False
     for line in _lines(path):
         try:
@@ -108,8 +142,8 @@ def owner_typed(path: Path | str | None, session: str) -> list[Said]:
         message = d.get("message")
         if not isinstance(message, dict):
             raise Unreadable("a message line has no message object")
-        if d.get("isSidechain") is not False and d.get("isSidechain") is not None:
-            continue  # a subagent's line
+        if d.get("isSidechain") is not False:
+            continue  # a subagent's line, or a line that doesn't say
         if any(d.get(key) for key in WRITTEN_BY_CLAUDE_CODE):
             continue
         text = _text(message.get("content"))
@@ -123,9 +157,16 @@ def owner_typed(path: Path | str | None, session: str) -> list[Said]:
             else:
                 out.append(Said("agent", text))
             continue
-        origin = d.get("origin")
-        if isinstance(origin, dict) and origin.get("kind") == "human" and message.get("role") == "user":
+        how = _typed_how(d, message)
+        if how is not None:
             out.append(Said("owner", text))
+            hows.append(how)
+        else:
+            hows.append(None)
     if not seen:
         raise Unreadable("this session isn't in the transcript (yet)")
+    if TERMINAL in hows:  # a terminal session: a line sent in through the SDK's input isn't the owner's
+        owners = iter(h for h in hows if h is not None)
+        out = [said for said in out if said.who == "agent" or next(owners) == TERMINAL]
+        out = _joined(out)
     return out

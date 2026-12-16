@@ -210,8 +210,27 @@ def _line(kind: str, session: str, message: dict[str, Any], **extra: Any) -> dic
     }
 
 
+def typed_line(text: str, session: str = "s1") -> dict[str, Any]:
+    """A prompt the owner typed (or pasted) in the terminal: no origin, promptSource "typed"."""
+    return _line(
+        "user",
+        session,
+        {"role": "user", "content": text},
+        promptSource="typed",
+        turnOrigin="human",
+        permissionMode="default",
+    )
+
+
+def print_mode_line(text: str, session: str = "s1") -> dict[str, Any]:
+    """A prompt given to `claude -p` (a script's, nobody typed it): no origin, promptSource "sdk"."""
+    message = {"role": "user", "content": text}
+    return _line("user", session, message, promptSource="sdk", turnOrigin="sdk", permissionMode="default")
+
+
 def owner_line(text: str, session: str = "s1", *, blocks: bool = False) -> dict[str, Any]:
-    """A prompt the owner typed (or pasted): origin.kind "human"."""
+    """A prompt the owner typed (or pasted) in an app that drives Claude Code (the editor's panel):
+    origin.kind "human", promptSource "sdk"."""
     content: Any = [{"type": "text", "text": text}] if blocks else text
     return _line(
         "user",
