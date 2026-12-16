@@ -64,7 +64,9 @@ def build_parser() -> argparse.ArgumentParser:
     ids.add_argument("--owner-login", required=True, help="the owner's GitHub login")
     ids.add_argument("--owner-id", type=int, required=True, help="the owner's numeric GitHub id")
     ids.add_argument("--agent-login", required=True, help="the agent account's GitHub login")
-    ids.add_argument("--repository", required=True, help="the project's repository, as <host>/<owner>/<name>")
+    where = ids.add_mutually_exclusive_group(required=True)
+    where.add_argument("--repository", help="the project's repository, as <host>/<owner>/<name>")
+    where.add_argument("--from-origin", action="store_true", help="take the repository from the origin remote")
 
     ck = sub.add_parser("check", help="preflight and profile checks")
     checks = ck.add_subparsers(dest="check", metavar="{preflight,profile}", required=True)
@@ -87,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_usage(sys.stderr)
         return USAGE
+    from rekha.identities import IdentitiesError
     from rekha.interview import InterviewError
     from rekha.manifest import ManifestError
     from rekha.pack import PackError
@@ -112,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     except OwnedDrift as e:
         print(f"rekha: {e}", file=sys.stderr)
         return DRIFT
-    except (InterviewError, PackError, RenderError, ManifestError, RulesDataError, OSError) as e:
+    except (InterviewError, PackError, RenderError, ManifestError, RulesDataError, IdentitiesError, OSError) as e:
         print(f"rekha: {e}", file=sys.stderr)  # each says what to do; never a traceback
         return PROBLEMS
 
@@ -192,13 +195,16 @@ def _identities(args: argparse.Namespace) -> int:
     from rekha import identities
 
     profile: Path = args.profile
+    repository = args.repository
+    if args.from_origin:
+        repository = identities.from_origin(profile.parent.parent if profile.parent.name == ".rekha" else Path("."))
     found = identities.write(
         profile,
         {
             "owner_github_login": args.owner_login,
             "owner_github_id": args.owner_id,
             "agent_github_login": args.agent_login,
-            "repository": args.repository,
+            "repository": repository,
         },
     )
     print(f"Wrote the identities in {profile}: {', '.join(f'{k} {v}' for k, v in found.items())}.")

@@ -14,7 +14,7 @@ from guard.config import Config
 from guard.gitargs import parse_git
 from guard.message import broken
 from guard.model import Decision, ToolCall
-from guard.roles import production_address
+from guard.roles import HOSTING_LOGIN, PG_LOGIN, production_address
 from guard.shell import Command, Unparseable, inline_code, program, split_commands
 
 RULE = "R-SECRETS"
@@ -53,8 +53,11 @@ SKIPPED = frozenset({".git", "node_modules", ".venv", "__pycache__"})
 
 
 def secret_name(name: str) -> bool:
-    """A variable whose name says it holds a secret, or a production database address (R057: the names the
-    launcher leaves out of an agent's session; in a session started without it, no command names one)."""
+    """A variable whose name says it holds a secret, a production database address (R057), or a database
+    client's or hosting CLI's own login (R064): the names the launcher leaves out of an agent's session; in
+    a session started without it, no command names one."""
+    if name in PG_LOGIN or name in HOSTING_LOGIN:
+        return True
     if name.upper().endswith(PATH_SUFFIX):
         return False
     return bool(SECRET_NAME.search(name)) or production_address(name, "")
@@ -101,6 +104,29 @@ def _env_use(cmd: Command, text: str) -> str | None:
         for ident in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", code):
             if secret_name(ident) and CODE_ENV.search(code):
                 return f"reads {ident} from the environment in code"
+    return None
+
+
+GH_VARIABLES = re.compile(r"/variables(?:[/?]|$)")
+FIX_VARIABLES = (
+    "ask the owner for the one value you need; setting a variable (gh variable set) and listing secrets' names "
+    "(gh secret list) still work"
+)
+
+
+def _gh_variables(cmd: Command) -> str | None:
+    """`gh variable list` or `get`, or the same read through `gh api`: GitHub prints the repository's Actions
+    variables with their values, and a variable can hold a production host or address (R064)."""
+    if not cmd.argv or program(cmd.argv[0]) != "gh":
+        return None
+    plain = [a for a in cmd.argv[1:] if not a.startswith("-")]
+    head = plain[:2]  # the command, or a `-R owner/repo` value and then the command
+    if "variable" in head:
+        verb = plain[head.index("variable") + 1 : head.index("variable") + 2]
+        if verb and verb[0] in ("list", "ls", "get"):
+            return f"gh variable {verb[0]}"
+    if "api" in head and any(GH_VARIABLES.search(a) for a in plain):
+        return "gh api …/variables"
     return None
 
 
@@ -279,6 +305,10 @@ def check_commands(call: ToolCall, cfg: Config) -> Decision | None:
         use = _env_use(cmd, text)
         if use:
             return _blocked(" ".join(cmd.argv)[:80], f"this {use}, and the environment holds secrets", FIX_ENV)
+        listed = _gh_variables(cmd)
+        if listed:
+            what = f"`{listed}` prints the repository's Actions variables with their values, which can be production's"
+            return _blocked(" ".join(cmd.argv)[:80], what, FIX_VARIABLES)
         if cfg.deny_read:
             hit = _tree_read(cmd, call.cwd, cfg)
             if hit:

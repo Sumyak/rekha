@@ -179,7 +179,7 @@ class Grants:
 
     def __init__(self, branches: tuple[str, ...]):
         self.branches = branches
-        self._texts: dict[Path, list[tuple[str, str, str]]] = {}
+        self._texts: dict[Path, list[tuple[str, str, str, str]]] = {}
         self._refs: dict[Path, list[str]] = {}
         self._replaced: dict[Path, dict[str, str]] = {}
 
@@ -189,11 +189,11 @@ class Grants:
             self._replaced[top] = replaced(top)
         return self._replaced[top]
 
-    def _decisions(self, top: Path) -> list[tuple[str, str, str]]:
-        """(id, file name, its What changed text) of every decision file at `top` that quotes the
-        owner's words."""
+    def _decisions(self, top: Path) -> list[tuple[str, str, str, str]]:
+        """(id, file name, its What changed text, its whole text) of every decision file at `top` that
+        quotes the owner's words."""
         if top not in self._texts:
-            found: list[tuple[str, str, str]] = []
+            found: list[tuple[str, str, str, str]] = []
             folder = top / DECISIONS
             if folder.is_dir() and not folder.is_symlink():
                 for i, path in enumerate(sorted(folder.iterdir())):
@@ -203,11 +203,12 @@ class Grants:
                         continue
                     try:
                         with path.open("rb") as f:
-                            grant = read_grant(path.name, f.read(MAX_BYTES))
+                            data = f.read(MAX_BYTES)
                     except OSError:
                         continue
+                    grant = read_grant(path.name, data)
                     if grant is not None:
-                        found.append((grant[0], path.name, grant[1]))
+                        found.append((grant[0], path.name, grant[1], data.decode("utf-8", errors="replace")))
             self._texts[top] = found
         return self._texts[top]
 
@@ -220,23 +221,40 @@ class Grants:
             raise NoMain(f"there is no main branch here to compare with (no origin/{branch}, no {branch})")
         return self._refs[top]
 
-    def find(self, top: Path, what: str) -> str | None:
-        """The id of a decision added on this branch that quotes the owner's words, names `what` on its
-        `- What changed:` item, and that no decision here replaces."""
-        return self.search(top, what)[0]
-
-    def search(self, top: Path, what: str) -> tuple[str | None, str | None]:
-        """(find()'s answer, else the id of a decision that would have granted `what` but another one
-        replaces, for the refusal to name)."""
+    def search(self, top: Path, what: str) -> tuple[list[tuple[str, str]], str | None]:
+        """(candidates(), and when there are none, the id of a decision added on this branch that would
+        have been one but another decision replaces, for the refusal to name)."""
+        out: list[tuple[str, str]] = []
         took_back: str | None = None
-        for number, name, changed in self._decisions(top):
+        for number, name, changed, text in self._decisions(top):
             if not names(changed, what):
                 continue
             rel = f"{DECISIONS}/{name}"
             if any(paths.in_ref(top, rel, ref) for ref in self._merged(top)):
                 continue  # merged already: the yes for an earlier change
             if number in self.replaced(top):
-                took_back = took_back or number  # the owner took this yes back
+                took_back = took_back or number  # the owner took this yes back (R041)
                 continue
-            return number, None
-        return None, took_back
+            out.append((number, text))
+        return out, (None if out else took_back)
+
+    def candidates(self, top: Path, what: str) -> list[tuple[str, str]]:
+        """(id, whole text) of each decision added on this branch that quotes the owner's words, names
+        `what` on its `- What changed:` item, and that no decision here replaces. The hook then asks
+        approvals whether the owner said it (R056)."""
+        return self.search(top, what)[0]
+
+    def find(self, top: Path, what: str) -> str | None:
+        """The id of the first such decision."""
+        found = self.candidates(top, what)
+        return found[0][0] if found else None
+
+    def by_id(self, top: Path, number: str) -> tuple[str, bool] | None:
+        """(whole text, merged) of decision `number` at `top`, when there is exactly one such file that
+        quotes the owner's words."""
+        found = [(name, text) for n, name, _, text in self._decisions(top) if n == number]
+        if len(found) != 1:
+            return None
+        name, text = found[0]
+        rel = f"{DECISIONS}/{name}"
+        return text, any(paths.in_ref(top, rel, ref) for ref in self._merged(top))

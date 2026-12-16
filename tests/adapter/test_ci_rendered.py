@@ -134,13 +134,14 @@ def test_r_guards_follows_the_level(branch):
 def test_an_accepted_edit_with_its_decision_passes(branch):
     repo = branch("full-high")
     append(repo, "Makefile", "\nextra:\n\t@true\n")
-    # 0003: every render starts with 0001 (the setup) and 0002 (Renovate's action pins, R052)
-    (repo / "docs/decisions/0003-extra-make-target.md").write_text(
-        "# 0003 · Extra make target\n- Modules: repo\n"
+    # 0006: every render starts with 0001 (the setup), 0002 (Renovate's action pins, R052) and 0003-0005
+    # (Renovate's library versions and the Postgres digest, R058, R063)
+    (repo / "docs/decisions/0006-extra-make-target.md").write_text(
+        "# 0006 · Extra make target\n- Modules: repo\n"
         '- The owner\'s words: "add the extra target"\n- What changed: Makefile\n'
     )
     accepted = subprocess.run(
-        [sys.executable, "tools/guard/wrappers/accept_edit.py", "Makefile", "--decision", "0003"],
+        [sys.executable, "tools/guard/wrappers/accept_edit.py", "Makefile", "--decision", "0006"],
         cwd=repo,
         capture_output=True,
         text=True,
@@ -148,7 +149,7 @@ def test_an_accepted_edit_with_its_decision_passes(branch):
     )
     assert accepted.returncode == 0, accepted.stderr
     commit(repo)
-    done = ci(repo, "## Decision\n0003\n")
+    done = ci(repo, "## Decision\n0006\n")
     assert done.returncode == 0, done.stdout + done.stderr
 
 

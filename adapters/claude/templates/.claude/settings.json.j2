@@ -15,7 +15,7 @@
       (onFailure, F5), and their timeout outlasts the guard's own 10 s deadline. Built as data and
       written with tojson, so it is always valid JSON. -#}
 {% set ids = rules | rejectattr("state", "equalto", "prose-only") | map(attribute="id") | list %}
-{% set secrets = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json"] %}
+{% set secrets = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json", "~/.pgpass", "~/.pg_service.conf", "~/.netrc.gpg", "~/.railway/**", "~/.fly/**", "~/.render/**", "~/.supabase/**", "~/Library/Application Support/com.vercel.cli/**", "~/.local/share/com.vercel.cli/**", "~/.now/**"] %}
 {% set guard_files = ["tools/guard/**", ".claude/**", ".rekha/**", ".githooks/**", ".github/**", "Makefile", "GNUmakefile", "makefile", ".pre-commit-config.yaml"] %}
 {% set click_low = ["tools/guard/**", ".claude/settings*.json", ".claude/hooks/**", ".rekha/**"] %}
 {#- A slashless pattern like `.env*` matches at any depth, but only under the folder the session is in

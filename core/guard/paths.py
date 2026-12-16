@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -615,7 +616,8 @@ def _left_out(cmd: Command) -> set[int]:
     return out
 
 
-def bash_read_targets(call: ToolCall) -> list[Target]:
+def bash_read_targets(call: ToolCall, skip: Callable[[Command], bool] | None = None) -> list[Target]:
+    """Every word of a Bash command as a file it may name. `skip`: commands to leave out."""
     text = call.input.get("command")
     if not isinstance(text, str):
         return []
@@ -625,6 +627,8 @@ def bash_read_targets(call: ToolCall) -> list[Target]:
         return _text_targets(text, call.cwd)
     out: list[Target] = []
     for cmd in commands:
+        if skip is not None and skip(cmd):
+            continue
         known = folder_of(call.cwd, cmd)
         # after a `cd` the guard can't follow, a relative word is tried here and in the home folder
         folders = [known] if known is not None else [call.cwd, Path.home()]

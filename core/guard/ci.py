@@ -32,8 +32,8 @@ The diff runs from the merge base of REF and HEAD to HEAD, with renames found. P
 - R-GEN (and the owner's generated "never" rules): a generated file changed while nothing it is made
   from did (`sources`); one with no listed sources changes only with a decision for it (below). The
   regenerate-and-compare half is `make verify` (tools/api.py --check, tools/routes.py --check).
-- R-MIGR (and the owner's immutable "never" rules): a file that exists at the base changed, deleted
-  or renamed.
+- R-MIGR, R-MAP's decisions (config.toml [immutable] decisions) and the owner's immutable "never"
+  rules: a file that exists at the base changed, deleted or renamed.
 - R-ASK (and the owner's ask-gate "never" rules), the hook's backstop (R052): a file on the ask-first
   list changed (a listed path added, changed, deleted or renamed; a new file where new ones are listed,
   like a migration from Medium up) while no decision this PR adds quotes the owner and names that file
@@ -50,11 +50,25 @@ The diff runs from the merge base of REF and HEAD to HEAD, with renames found. P
   the owner's words and is for the file: this PR adds or changes the decision, or the decision names the
   file (so the first decision, in every repo, unlocks nothing). What a file is (owned, seeded) comes
   from the base's manifest, so a PR can't relabel one.
-  One standing grant (R052, stack.toml [action_pins]): in Renovate's own pull request (its login, a
-  branch with its prefix, from this repo), a listed workflow file that only moves action pins
-  (guard/pins.py) passes when a decision on the base branch, unchanged and cited, names the stack's
-  `grant` on its `- What changed:` and the manifest records the move under it (accept_edit.py); the
-  manifest may change for that and nothing else. Such a decision is never a yes for anything else.
+  Standing grants (stack.toml), one kind of a bot's change each, never a yes for anything else:
+  - the action pins (R052, [action_pins]), as before: in Renovate's own pull request (its login, a branch
+    with its prefix, from this repo), a listed workflow file that only moves action pins (guard/pins.py)
+    passes when a decision on the base branch, unchanged and cited, names the grant on its `- What
+    changed:` and the manifest records the move under it (accept_edit.py); the manifest may change for that
+    and nothing else. The owner merges each one (R063);
+  - versions of Python and npm packages already listed ([dependency_pins.python], [dependency_pins.node])
+    and the Postgres image's digest ([image_digest]) (R058, R060, R063): the manifest's hash of these files
+    leaves the versions and digests out (pins.digest), so nothing is recorded. Renovate's pull request
+    merges unattended when it changes nothing but that kind in the grant's files and lockfiles, cites the
+    base's standing decision for it, and every commit from the merge base is Renovate's, signed as GitHub
+    verifies (read from GitHub's API; unreadable means not unattended).
+  A bot pull request that touches the files of two grants is refused whole (split it). The grants are read
+  from the base, never from HEAD.
+
+A replaced decision grants nothing (R041, plan 08 T1): one that another decision's `- Supersedes:` line
+names, at the merge base, the base branch's tip or HEAD, is no cited decision, no decision the PR adds
+for R-ASK, no standing grant and no decision the manifest may record an edit under; the finding names the
+decision that replaced it.
 
 Rules and paths come from tools/guard/config.toml and stack.toml at both ends, joined, so a PR that
 drops a rule or narrows a glob is still checked by the old ones (and editing them is itself R-GUARDS).
@@ -69,7 +83,6 @@ check (no base, a shallow clone, an unreadable config), with the fix on stderr. 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -102,7 +115,16 @@ if __name__ == "__main__" and not __package__:
     _SPEC.loader.exec_module(_GUARD)
 
 from guard import paths, pins  # noqa: E402
-from guard.config import CONFIG, STACK, ActionPins, AskItem, Config, ConfigError, PathRule, load_config  # noqa: E402
+from guard.config import (  # noqa: E402
+    CONFIG,
+    STACK,
+    AskItem,
+    Config,
+    ConfigError,
+    PathRule,
+    StandingGrant,
+    load_config,
+)
 from guard.decisions import (  # noqa: E402
     DECISION_FILE,
     DECISIONS,
@@ -113,6 +135,9 @@ from guard.decisions import (  # noqa: E402
     was_replaced,
     what_changed,
 )
+from guard.github import Api, gh_api, pull_request  # noqa: E402
+from guard.github import field as api_field  # noqa: E402
+from guard.github import text as api_text  # noqa: E402
 from guard.message import broken  # noqa: E402
 from guard.rules import test_integrity  # noqa: E402
 from guard.wrappers._common import MANIFEST  # noqa: E402
@@ -306,7 +331,7 @@ class Rules:
     guard_paths: tuple[str, ...]  # the hook's click list (config.toml [ask] paths, R-GUARDS)
     guard_files: tuple[str, ...]  # the stack's guard files (stack.toml [guard] files)
     ask: tuple[AskItem, ...] = ()  # what waits for the owner's spoken yes (not the guard's click list)
-    pin_grants: tuple[str, ...] = ()  # the standing pins grants' names, at either end (never a general yes)
+    standing_grants: tuple[str, ...] = ()  # every standing grant's name, at either end (never a general yes)
 
 
 def _config_at(git: Git, rev: str, *, required: bool) -> Config | None:
@@ -345,7 +370,7 @@ def joined(configs: Sequence[Config]) -> Rules:
         guard_paths=_unique([p for c in configs for item in c.ask if item.rule == "R-GUARDS" for p in item.paths]),
         guard_files=_unique([g for c in configs for g in c.guard_files]),
         ask=_unique([item for c in configs for item in c.ask if not item.click]),
-        pin_grants=_unique([c.action_pins.grant for c in configs if c.action_pins]),
+        standing_grants=_unique([g.grant for c in configs for g in c.standing]),
     )
 
 
@@ -385,8 +410,9 @@ class Diff:
     rules: Rules
     body: str  # the PR's body as GitHub shows it (visible())
     tip: str = ""  # the base branch's commit (what is merged), when it isn't the merge base
-    pins: ActionPins | None = None  # the base's standing grant for a bot's action pins (R052), never HEAD's
+    grants: tuple[StandingGrant, ...] = ()  # the base's standing grants for a bot (R052, R058), never HEAD's
     pr: dict[str, Any] = field(default_factory=dict)  # the pull_request event, when there is one
+    api: Api | None = None  # GitHub's API (github.py), read only when a check needs it
     _blobs: dict[tuple[str, str], bytes | None] = field(default_factory=dict)
 
     def blob(self, rev: str, rel: str) -> bytes | None:
@@ -446,17 +472,17 @@ class Diff:
 
     @cached_property
     def standing(self) -> set[str]:
-        """Cited decisions that are a standing grant for a bot's action pins (R052): their `- What changed:`
-        names a grant from stack.toml [action_pins]. They are never a yes for anything else."""
+        """Cited decisions that are a standing grant for a bot (R052, R058): their `- What changed:` names a
+        grant from stack.toml, at either end. They are never a yes for anything else."""
         return {
             number
             for number, f in self.decision_files.items()
-            if any(names(what_changed(self.text("HEAD", f)), grant) for grant in self.rules.pin_grants)
+            if any(names(what_changed(self.text("HEAD", f)), grant) for grant in self.rules.standing_grants)
         }
 
     def decided(self, rel: str) -> bool:
         """A cited decision is for this file: this PR adds or changes it, or it names the file. A standing
-        pins grant isn't, nor a replaced decision."""
+        grant isn't, nor a replaced decision."""
         return any(
             f in self.paths or names(self.text("HEAD", f), rel)
             for number, f in self.decision_files.items()
@@ -477,7 +503,16 @@ class Diff:
             value = value.get(key) if isinstance(value, dict) else None
         return value if isinstance(value, str) else ""
 
-    def bots(self, grant: ActionPins) -> bool:
+    @cached_property
+    def pr_commits(self) -> list[Any] | None:
+        """The pull request's commits as GitHub's API lists them (R060), or None when they can't be read."""
+        where = pull_request(self.pr)
+        if where is None or self.api is None:
+            return None
+        repo, number = where
+        return self.api(f"repos/{repo}/pulls/{number}/commits?per_page=100")
+
+    def bots(self, grant: StandingGrant) -> bool:
         """The pull request is the bot's own: its login, a branch with its prefix, from this repo."""
         same = self._pr("head", "repo", "full_name")
         return (
@@ -510,8 +545,14 @@ class Diff:
         return [(number, changed) for number, changed in self.added_grants if number not in self.replaced]
 
     def granted(self, rel: str) -> bool:
-        """A decision this PR adds names `rel` on its `- What changed:` item, and no decision replaces it."""
-        return any(names(changed, rel) for _, changed in self.new_grants)
+        """A decision this PR adds, and no decision replaces, names `rel` on its `- What changed:` item. One
+        that names a bot's standing grant isn't such a decision: a standing grant is never a yes for anything
+        else (as in decided())."""
+        return any(
+            names(changed, rel)
+            for _, changed in self.new_grants
+            if not any(names(changed, grant) for grant in self.rules.standing_grants)
+        )
 
     def took_back(self, rel: str) -> str | None:
         """The id of a decision this PR adds that names `rel` but another decision replaces."""
@@ -698,9 +739,9 @@ def _git_mode(mode: str | None) -> str | None:
     return {"100755": "755", "100644": "644"}.get(mode or "")
 
 
-def _standing_grant(d: Diff, grant: ActionPins) -> str | None:
-    """The cited decision that is the base's standing grant for the action pins: it names the grant on its
-    `- What changed:`, and it is on the base and unchanged, so the pull request can't add or widen it."""
+def _standing_grant(d: Diff, grant: StandingGrant) -> str | None:
+    """The cited decision that is the base's standing grant: it names the grant on its `- What changed:`, and
+    it is on the base and unchanged, so the pull request can't add or widen it."""
     for number, f in sorted(d.decision_files.items()):
         before = d.blob(d.base, f)
         if before is not None and before == d.blob("HEAD", f) and names(what_changed(d.text("HEAD", f)), grant.grant):
@@ -708,11 +749,62 @@ def _standing_grant(d: Diff, grant: ActionPins) -> str | None:
     return None
 
 
-def check_action_pins(d: Diff) -> tuple[set[str], set[str], list[str]]:
-    """R052: (files the standing grant answers for, files it lets through once recorded, findings)."""
-    grant = d.pins
-    if grant is None or not d.bots(grant):
-        return set(), set(), []
+def _taken_back(d: Diff, grant: StandingGrant) -> str | None:
+    """The cited decision that would have been the standing grant (_standing_grant) but another decision
+    replaces, for the finding to name (R041)."""
+    for number, f in sorted(d.cited_files.items()):
+        before = d.blob(d.base, f)
+        if (
+            number in d.replaced
+            and before is not None
+            and before == d.blob("HEAD", f)
+            and names(what_changed(d.text("HEAD", f)), grant.grant)
+        ):
+            return number
+    return None
+
+
+def _touches(d: Diff, grant: StandingGrant) -> list[str]:
+    """The files of `grant` this pull request changes, at either end."""
+    return [rel for rel in d.paths if rel in grant.files]
+
+
+# GitHub commits on a bot's behalf as this account when the bot works through the API (and signs them).
+WEB_FLOW = "web-flow"
+
+
+def _not_the_bots(d: Diff, grant: StandingGrant) -> str | None:
+    """None when every commit of the pull request is the bot's (R060, R063): GitHub's API lists exactly the
+    commits from the merge base to the pull request's head, each with the bot's login as the author, the bot
+    or GitHub's web-flow as the committer, and a signature GitHub verified (so the names can't be borrowed).
+    Otherwise what isn't, for the message. Unreadable or unverifiable counts as not the bot's."""
+    commits = d.pr_commits
+    head = api_text(d.pr, "head", "sha")
+    if not commits or not head:
+        return "CI couldn't read the pull request's commits from GitHub, so it can't tell whose they are"
+    ours = set(d.git.text("rev-list", f"{d.base}..{head}").split())
+    listed = {api_text(c, "sha") for c in commits}
+    if not ours or listed != ours:
+        return (
+            f"GitHub lists {len(listed)} commit(s) and the branch has {len(ours)} since the merge base, so CI "
+            "can't tell they are all the bot's"
+        )
+    for c in commits:
+        author, committer = api_text(c, "author", "login"), api_text(c, "committer", "login")
+        verified = api_field(c, "commit", "verification", "verified") is True
+        if author != grant.author or committer not in (grant.author, WEB_FLOW) or not verified:
+            sha = api_text(c, "sha")[:12] or "?"
+            unsigned = "" if verified else ", not signed as GitHub verifies it"
+            return (
+                f"commit {sha} isn't {grant.author}'s alone (author {author or 'unknown'}, "
+                f"committer {committer or 'unknown'}{unsigned})"
+            )
+    return None
+
+
+def _check_pins(d: Diff, grant: StandingGrant) -> tuple[set[str], set[str], list[str]]:
+    """R052, unchanged: the action pins pass once the manifest records the move under the standing decision
+    (accept_edit.py on Renovate's branch); the owner merges each one (R063)."""
     number = _standing_grant(d, grant)
     if number is None:
         return set(), set(), []
@@ -735,7 +827,7 @@ def check_action_pins(d: Diff) -> tuple[set[str], set[str], list[str]]:
             continue
         entry = head.get(rel) or {}
         data = d.blob("HEAD", rel) or b""
-        if entry.get("sha256") != hashlib.sha256(data).hexdigest() or entry.get("decision") != number:
+        if entry.get("sha256") != pins.digest(data, entry.get("hash")) or entry.get("decision") != number:
             what = f"the action pins moved, and {MANIFEST} doesn't record it under the standing decision {number}"
             fix = (
                 f"on this branch run python3 tools/guard/wrappers/accept_edit.py {rel} --decision {number}, "
@@ -745,6 +837,86 @@ def check_action_pins(d: Diff) -> tuple[set[str], set[str], list[str]]:
             continue
         recorded.add(rel)
     return handled, recorded, out
+
+
+def _check_unattended(d: Diff, grant: StandingGrant) -> tuple[set[str], list[str]]:
+    """R058, R060, R063: a bot's version or digest bump, which merges with nobody there. The manifest's hash
+    of these files leaves the versions and digests out, so nothing is recorded; instead this pull request
+    must change nothing but that kind in the grant's files and its lockfiles (the diff check), cite the base's
+    standing decision for it, and every commit in it must be the bot's (the author check, independent)."""
+    rule = "R-GUARDS"
+    number = _standing_grant(d, grant)
+    noun = pins.noun(grant.kind, grant.image)
+    moved = pins.moved(grant.kind, grant.image)
+    own = f"ask the owner for a decision that names {{rel}}, or leave {{rel}} as it was but for the {noun}"
+    handled: set[str] = set()
+    out: list[str] = []
+    allowed = {*grant.files, *grant.lockfiles}
+    listed = ", ".join([*grant.files, *grant.lockfiles])
+    for rel in d.paths:
+        if rel not in allowed:
+            handled.add(rel)
+            what = f"a bot pull request with {moved} may change only {listed}, and this one changes {rel} too"
+            fix = f"leave {rel} out of this pull request; change it in one of its own, with its own decision"
+            out.append(broken(rule, rel, None, what, fix))
+    foreign: str | None = None
+    for c in d.changes:
+        rel = c.new
+        if rel is None or rel not in grant.files:
+            continue
+        handled.add(rel)
+        if c.status != "M" or rel != c.old or d.git.mode(d.base, rel) != d.git.mode("HEAD", rel):
+            what = f"the pull request adds, removes, renames or changes the mode of {rel}, which is more than {moved}"
+            out.append(broken(rule, rel, None, what, own.format(rel=rel)))
+            continue
+        why = pins.other_for(grant.kind, d.text(d.base, rel), d.text("HEAD", rel), grant.image)
+        if why is not None:
+            what = f"the change does more than move {moved} ({why}), so no standing decision covers it"
+            route = pins.fix_for(grant.kind)
+            out.append(
+                broken(rule, rel, None, what, f"{route}; or {own.format(rel=rel)}" if route else own.format(rel=rel))
+            )
+            continue
+        if number is None:
+            what = f"the {noun} moved, and the pull request names no standing decision for them on the base branch"
+            fix = f"name the standing decision whose `- What changed:` names `{grant.grant}` in the Decision section"
+            took_back = _taken_back(d, grant)
+            if took_back is not None:  # the owner took the standing grant back (R041)
+                replaced, fix = was_replaced(took_back, d.replaced)
+                what = f"the {noun} moved, and {replaced}, so it doesn't merge unattended"
+            out.append(broken(rule, rel, None, what, fix))
+            continue
+        if foreign is None:
+            foreign = _not_the_bots(d, grant) or ""
+        if foreign:
+            what = f"the {noun} moved, but {foreign}, so it can't merge unattended under standing decision {number}"
+            fix = (
+                "leave Renovate's branch to Renovate (its rebase box drops other commits), or ask the owner for a "
+                f"decision that names {rel}"
+            )
+            out.append(broken(rule, rel, None, what, fix))
+    return handled, out
+
+
+def check_standing(d: Diff) -> tuple[set[str], set[str], list[str]]:
+    """R052, R058, R060, R063: (files the standing grants answer for, files recorded under one, findings)."""
+    touched = [g for g in d.grants if d.bots(g) and _touches(d, g)]
+    if len(touched) > 1:  # one bot pull request, two kinds: refused whole
+        kinds = " and ".join(pins.covers(g.kind, g.image) for g in touched)
+        what = f"this bot pull request changes {kinds}; each standing grant covers a pull request of its own kind only"
+        fix = (
+            "split it: one pull request per kind (the bot's settings keep the kinds apart), each under its own "
+            "standing decision"
+        )
+        found = [(rel, broken("R-GUARDS", rel, None, what, fix)) for g in touched for rel in _touches(d, g)]
+        return {rel for rel, _ in found}, set(), [finding for _, finding in found]
+    if not touched:
+        return set(), set(), []
+    grant = touched[0]
+    if grant.kind == "action_pins":
+        return _check_pins(d, grant)
+    handled, out = _check_unattended(d, grant)
+    return handled, set(), out
 
 
 def _manifest_records_only(d: Diff, recorded: set[str]) -> bool:
@@ -790,7 +962,7 @@ def check_guards(d: Diff) -> list[str]:
             )
         ]
     base = _manifest(d, d.base)[0] or {}
-    handled, recorded, out = check_action_pins(d)
+    handled, recorded, out = check_standing(d)
     if recorded and _manifest_records_only(d, recorded):
         handled.add(MANIFEST)
     if not d.rules.guard_files:
@@ -821,7 +993,8 @@ def check_guards(d: Diff) -> list[str]:
                 out.append(broken(rule, rel, None, what, fix))
                 continue
             mode = _git_mode(d.git.mode("HEAD", rel))
-            if hashlib.sha256(data).hexdigest() != now.get("sha256") or ("mode" in now and mode != now.get("mode")):
+            form = (was or now).get("hash")  # R063: the base's form, so a pull request can't loosen its own hash
+            if pins.digest(data, form) != now.get("sha256") or ("mode" in now and mode != now.get("mode")):
                 what = f"an owned file changed, but its hash in {MANIFEST} didn't"
                 fix = (
                     f"record the owner's yes: python tools/guard/wrappers/accept_edit.py {rel} --decision NNNN, "
@@ -830,6 +1003,10 @@ def check_guards(d: Diff) -> list[str]:
                 out.append(broken(rule, rel, None, what, fix))
                 continue
             needed = now.get("decision")
+            if form and was is not None and now == was and not guarded:
+                # R063: only what the hash leaves out moved (versions, digests); R-COOLDOWN judges those. The
+                # entry is as the base has it, so a decision it names was for an earlier, merged edit.
+                continue
             if isinstance(needed, str):
                 if needed in d.replaced:  # the owner took that yes back (R041)
                     replaced, fix = was_replaced(needed, d.replaced)
@@ -838,8 +1015,8 @@ def check_guards(d: Diff) -> list[str]:
                     out.append(broken(rule, rel, None, what, fix))
                 elif needed in d.standing:
                     what = (
-                        f"{MANIFEST} records this edit under decision {needed}, the standing grant for a bot's "
-                        "action pins, which covers only that bot's pull requests that move nothing but pins"
+                        f"{MANIFEST} records this edit under decision {needed}, a standing grant for a bot, "
+                        "which covers only that bot's own pull requests that change nothing but its one kind"
                     )
                     out.append(broken(rule, rel, None, what, FIX_DECISION_FOR.format(path=rel)))
                 elif needed not in d.decisions:
@@ -885,7 +1062,9 @@ CHECKS: tuple[Callable[[Diff], list[str]], ...] = (
 )
 
 
-def run(top: Path, base: str, body: str, pr: Mapping[str, Any] | None = None) -> tuple[list[str], int]:
+def run(
+    top: Path, base: str, body: str, pr: Mapping[str, Any] | None = None, api: Api | None = None
+) -> tuple[list[str], int]:
     git = Git(top)
     start = merge_base(git, base)
     head = _config_at(git, "HEAD", required=True)
@@ -904,8 +1083,9 @@ def run(top: Path, base: str, body: str, pr: Mapping[str, Any] | None = None) ->
         joined(configs),
         visible(body),
         tip=tip,
-        pins=at_base.action_pins if at_base else None,  # a grant only as the base has it
+        grants=at_base.standing if at_base else (),  # a grant only as the base has it
         pr=dict(pr or {}),
+        api=api,
     )
     return [finding for check in CHECKS for finding in check(d)], len(d.changes)
 
@@ -955,9 +1135,11 @@ def main(
     *,
     root: Path | None = None,
     environ: Mapping[str, str] | None = None,
+    api: Api | None = None,
 ) -> int:
     args = PARSER.parse_args(argv)
     environ = os.environ if environ is None else environ
+    api = gh_api(environ) if api is None else api
     try:
         top = paths.repo_top((root or Path.cwd()).resolve())
         if top is None:
@@ -973,7 +1155,7 @@ def main(
             body = _read_body(args.pr_body)
         else:
             body = pr.get("body") if isinstance(pr.get("body"), str) else ""
-        findings, count = run(top, base, body or "", pr)
+        findings, count = run(top, base, body or "", pr, api)
     except CantCheck as e:
         print(f"ci.py can't check this change: {e.what}.\nFix: {e.fix}.", file=sys.stderr)
         return 2

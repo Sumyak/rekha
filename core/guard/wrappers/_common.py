@@ -23,8 +23,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, NoReturn
 
-from guard import log, paths
-from guard.config import ActionPins, Config, ConfigError, load_config
+from guard import log, paths, pins
+from guard.config import Config, ConfigError, StandingGrant, load_config
 from guard.decisions import (
     DECISION_FILE,
     DECISION_ID,
@@ -137,36 +137,45 @@ def script_names(script: str) -> tuple[str, str]:
     return f"{script}.py", f"tools/guard/wrappers/{script}.py"
 
 
-def standing_pins(root: Path) -> ActionPins | None:
-    """The stack's standing grant for a bot's action pins (stack.toml [action_pins], R052), if it has one.
-    Settings that can't be read give none here; the wrappers that need them refuse on their own."""
+def standing_grants(root: Path) -> tuple[StandingGrant, ...]:
+    """The stack's standing grants for a bot (stack.toml [action_pins], [dependency_pins.*], [image_digest]:
+    R052, R058). Settings that can't be read give none here; the wrappers that need them refuse on their own."""
     try:
-        return load_config(root).action_pins
+        return load_config(root).standing
     except ConfigError:
-        return None
+        return ()
 
 
-def is_standing(changed: str, grant: ActionPins | None) -> bool:
-    """Whether a decision's `- What changed:` text names the standing pins grant: then it is the yes for
-    the bot's pin moves (accept_edit.py) and never for anything else (R052)."""
-    return grant is not None and names(changed, grant.grant)
+def standing_named(changed: str, grants: Sequence[StandingGrant]) -> list[StandingGrant]:
+    """The standing grants a decision's `- What changed:` text names: such a decision is the yes for that bot's
+    one kind of change (accept_edit.py) and never for anything else (R052, R058)."""
+    return [g for g in grants if names(changed, g.grant)]
 
 
-def require_decision(root: Path, decision_id: str | None, covers: Sequence[str]) -> Path:
+def require_decision(root: Path, decision_id: str | None, covers: Sequence[str], *, require_all: bool = False) -> Path:
     """The decision file `docs/decisions/<id>-<name>.md`: a plain file that quotes the owner's words
     and names one of `covers` (the wrapper, the file or the package the yes is for) on its
-    `- What changed:` item. So a yes for something else, the setup decision every repo starts with,
-    and the standing grant for a bot's action pins (R052), whatever its words name, run nothing.
-    Refuses without one."""
+    `- What changed:` item; with `require_all`, every one of them (a rule's activation, or a critical
+    module's decision, names both values: the fourth review). So a yes for something else, the setup
+    decision every repo starts with, and a standing grant for a bot (R052, R058), whatever its words
+    name, run nothing. Refuses without one."""
     path, changed = read_decision(root, decision_id)
-    grant = standing_pins(root)
-    if grant is not None and is_standing(changed, grant):
+    for grant in standing_named(changed, standing_grants(root)):
         refuse(
-            f"decision {decision_id} is the owner's standing grant for {grant.author}'s action pins "
-            f"(`{grant.grant}`), which is never the yes for anything else",
+            f"decision {decision_id} is the owner's standing grant for {grant.author}'s "
+            f"{pins.noun(grant.kind, grant.image)} (`{grant.grant}`), which is never the yes for anything else",
             FIX_GRANT,
         )
-    if not any(names(changed, what) for what in covers):
+    if require_all:
+        missing = [what for what in covers if not names(changed, what)]
+        if missing:
+            refuse(
+                f"decision {decision_id} doesn't name {', '.join(missing)}, and this needs every one of "
+                f"{', '.join(covers)} named",
+                "if the owner said yes to all of them, name each on its `- What changed:` line, then run this "
+                "again; otherwise ask them in chat first",
+            )
+    elif not any(names(changed, what) for what in covers):
         refuse(
             f"decision {decision_id} doesn't say it covers {covers[0]}, so it isn't the owner's yes for this",
             f"if this is what the owner said yes to, name {covers[0]} on its `- What changed:` line, then run "
@@ -328,9 +337,10 @@ def log_use(
     result: str,
     *,
     env: Mapping[str, str] | None = None,
+    extra: Mapping[str, str] | None = None,
 ) -> None:
     """Append one line to .rekha/logs/wrappers.jsonl. A log that can't be written is reported, never
-    silently skipped."""
+    silently skipped. `extra`: what a wrapper adds once it knows it (push.py: the branch and the commit)."""
     line = {
         "ts": log.now(),
         "script": log.safe_name(script),
@@ -338,6 +348,7 @@ def log_use(
         "args": [shorten(a) for a in args],
         "decision_id": shorten(decision_id) if decision_id else None,
         "result": log.safe_name(result),
+        **{log.safe_name(k): shorten(v) for k, v in (extra or {}).items()},
     }
     try:
         log.append(root, LOG_NAME, line)
@@ -364,6 +375,7 @@ class Use:
         self.logged_args: list[str] = self.argv  # a wrapper may log less
         self.decision_id: str | None = None
         self.result = "done"
+        self.extra: dict[str, str] = {}  # logged too, once set (push.py: the branch and the commit, R054)
 
     def __enter__(self) -> Use:
         return self
@@ -382,4 +394,4 @@ class Use:
         return False
 
     def _log(self, result: str) -> None:
-        log_use(self.root, self.script, self.logged_args, self.decision_id, result, env=self.env)
+        log_use(self.root, self.script, self.logged_args, self.decision_id, result, env=self.env, extra=self.extra)

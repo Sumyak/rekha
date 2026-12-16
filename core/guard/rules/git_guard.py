@@ -22,10 +22,9 @@ import shutil
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from fnmatch import fnmatchcase
 from pathlib import Path
 
-from guard import paths
+from guard import branches, paths
 from guard.config import Config
 from guard.ghargs import parse_api, parse_gh
 from guard.gitargs import GitCall, parse_git
@@ -727,11 +726,9 @@ class _Checker:
         return head
 
     def is_protected(self, name: str) -> bool:
-        if not name:
-            return False
         if name == "?":
             return True
-        return any(fnmatchcase(name, p) or fnmatchcase(p, name) for p in self.protected)
+        return branches.is_protected(name, self.protected)  # the one matcher, push.py's too (R054)
 
     def names(self, g: _Git) -> frozenset[str]:
         """The branches the command's HEAD may be on; blocks when the guard can't tell."""
@@ -858,7 +855,7 @@ class _Checker:
             if (
                 any(ch in name for ch in "*?[")
                 and not self.is_protected(name)
-                and any(fnmatchcase(f"refs/heads/{p}", name) or fnmatchcase(f"heads/{p}", name) for p in self.protected)
+                and branches.takes_in(name, self.protected)
             ):
                 raise _Block(f"pushing to {name}, which takes in a protected branch", FIX_PUSH)
             if self.is_protected(name):

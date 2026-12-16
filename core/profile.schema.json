@@ -212,6 +212,11 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$",
           "x-fix": "Use the agent account's GitHub login."
+        },
+        "repository": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}/[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "x-fix": "Use the project's repository as <host>/<owner>/<name>, like github.com/example/shop."
         }
       }
     }

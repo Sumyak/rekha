@@ -349,6 +349,8 @@ def test_playback_has_every_part(tmp_path, pack):
         "stack",
         "derived",
         "defaulted",
+        "standing",
+        "go_aheads",
     }
     assert shown["product"]["what"].startswith("An ordering tool")
     assert shown["stage"] == {"value": "pilot", "label": "Pilot with real users"}
@@ -654,3 +656,79 @@ def test_an_invisible_or_reordered_name_is_refused(tmp_path, name):
     with pytest.raises(InterviewError, match="Fix:"):
         record_answer(draft, "A0", name)
     assert not draft.exists()
+
+
+# --- G4 (R058, R063): the standing go-aheads the pack seeds ---------------------------------------------------
+
+
+@pytest.mark.parametrize("merges", ["person", "agent", "agent-low-risk"])
+def test_playback_names_each_seeded_standing_grant(tmp_path, merges):
+    import tomllib
+
+    real = load_pack(rekha.ROOT, "django-react")
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    record_answer(draft, "C2", merges)
+    shown = playback(read_draft(draft), real)["standing"]
+    files = tomllib.loads((real.root / "files.toml").read_text())["file"]
+    seeded = sorted(
+        Path(f["dest"]).name.split("-")[0]
+        for f in files
+        if f["dest"].startswith("docs/decisions/") and f.get("kind") == "seeded"
+    )
+    assert shown["title"] == "Standing go-aheads Rekha starts you with"
+    assert shown["decisions"] == seeded == ["0002", "0003", "0004", "0005"]  # 0001 is core's: the setup
+    for number in seeded:
+        assert number in shown["text"]
+    assert "A new package, a new Postgres version or any other edit still needs you" in shown["text"]
+    if merges == "person":  # R063: under C2 = person the owner merges Renovate's pull requests too
+        assert "You merge each of these pull requests yourself" in shown["text"]
+    else:
+        assert "merge on their own once the checks pass" in shown["text"]
+        assert "you merge the GitHub Actions updates yourself" in shown["text"]
+
+
+def test_a_pack_with_no_standing_go_aheads_shows_none(tmp_path, pack):
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    assert playback(read_draft(draft), pack)["standing"] is None
+
+
+# --- G3 (R056, R061): what the playback says about the owner's go-aheads -------------------------------------
+
+
+@pytest.mark.parametrize("level", ["medium", "high"])
+def test_playback_explains_go_aheads_when_an_agent_merges(tmp_path, pack, level):
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    record_answer(draft, "B1", level)
+    record_answer(draft, "C2", "agent")
+    shown = playback(read_draft(draft), pack)["go_aheads"]
+    assert shown["title"] == "Your go-aheads"
+    text = shown["text"]
+    assert "the guard checks that you really typed them, in that conversation, in answer to that question" in text
+    assert "a pull request that records a decision no longer waits for your review" in text
+    assert "make health" in text and "still wait for you" in text
+
+
+@pytest.mark.parametrize("merges", ["person", "agent", "agent-low-risk"])
+def test_playback_at_high_says_the_pull_request_waits_for_one_comment(tmp_path, pack, merges):
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    record_answer(draft, "B1", "high")
+    record_answer(draft, "C2", merges)
+    text = playback(read_draft(draft), pack)["go_aheads"]["text"]
+    assert "the pull request also waits for one comment from you on GitHub, `yes` and the decision's number" in text
+    assert "Your chat yes lets the agent keep working meanwhile" in text
+    assert ("no longer waits for your review" in text) is (merges == "agent")
+
+
+@pytest.mark.parametrize(
+    ("level", "merges"), [("low", "agent"), ("low", "person"), ("medium", "person"), ("medium", "agent-low-risk")]
+)
+def test_playback_says_nothing_new_about_go_aheads_elsewhere(tmp_path, pack, level, merges):
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    record_answer(draft, "B1", level)
+    record_answer(draft, "C2", merges)
+    assert playback(read_draft(draft), pack)["go_aheads"] is None

@@ -145,11 +145,13 @@ def to_call(data: dict[str, Any], root: Path) -> ToolCall:
         tool = "Bash"
     cwd = data.get("cwd")
     session = data.get("session_id")
+    transcript = data.get("transcript_path")
     return ToolCall(
         tool=tool,
         input=tool_input,
         cwd=Path(cwd) if isinstance(cwd, str) and cwd else root,
         session=session if isinstance(session, str) and session else "unknown",
+        transcript=transcript if isinstance(transcript, str) else "",
     )
 
 

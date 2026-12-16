@@ -2,7 +2,7 @@
     and up). Owned: the add-check skill changes it with the owner's decision, and a later render writes the
     same. tools/checks/guard_owners.py says what each key means. `guarded` is the list in checks/_guard_paths.j2, which
     .github/CODEOWNERS.j2 writes too. -#}
-{% from "checks/_guard_paths.j2" import guarded %}
+{% from "checks/_guard_paths.j2" import code_owned with context %}
 {% set owner = (profile.get("identities") or {}).get("owner_github_login", "") %}
 # The guard-owners rule: CODEOWNERS makes the owner, and only the owner, the code owner of every guard
 # file (section 05). Written by Rekha from .rekha/profile.json: init step 10 records the owner's GitHub
@@ -13,7 +13,7 @@
 [[instance]]
 rule = {{ item.rule.id | toml_str }}
 codeowners = ".github/CODEOWNERS"
-guarded = {{ guarded | tojson(indent=4) }}
+guarded = {{ code_owned | tojson(indent=4) }}
 owner = {{ owner | toml_str }}
 placeholder = "@REKHA_OWNER_TODO"
 message = "a guard file isn't the owner's alone to approve"

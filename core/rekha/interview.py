@@ -584,7 +584,55 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         "stack": {"pack": pack.name, "versions": dict(pack.versions)},
         "derived": dataclasses.asdict(derive(profile, flags=flags)),
         "defaulted": defaulted,
+        "standing": _standing(pack, answers.get("C2")),
+        "go_aheads": _go_aheads(answers.get("B1"), answers.get("C2")),
     }
+
+
+def _go_aheads(level: Any, merges: Any) -> dict[str, Any] | None:
+    """What the owner's yes takes (R056, R061): said when an agent merges at Medium or High, and at High."""
+    agent_merges = merges == "agent" and level in ("medium", "high")
+    if not agent_merges and level != "high":
+        return None
+    parts = [
+        "When you say yes in chat, the agent writes your words down as a decision, and the guard checks that you "
+        "really typed them, in that conversation, in answer to that question."
+    ]
+    if agent_merges:
+        parts.append(
+            "Because you chose that an agent merges, a pull request that records a decision no longer waits for "
+            "your review. `make health` lists every decision merged since you last looked, so you can read them "
+            "later. Changes to the agent's own rules (the guard, the checks, the workflows) still wait for you."
+        )
+    if level == "high":
+        parts.append(
+            "For anything on your ask-first list, the pull request also waits for one comment from you on GitHub, "
+            "`yes` and the decision's number. Your chat yes lets the agent keep working meanwhile."
+        )
+    return {"title": "Your go-aheads", "text": " ".join(parts)}
+
+
+def _standing(pack: Pack, merges: Any) -> dict[str, Any] | None:
+    """The standing go-aheads the pack seeds (R058), and who merges the pull requests under them (R063)."""
+    if not pack.standing:
+        return None
+    unattended = pack.standing.get("unattended", [])
+    if merges == "person" or not unattended:
+        who = "You merge each of these pull requests yourself."
+    else:
+        who = (
+            f"The ones under {_joined(unattended)} merge on their own once the checks pass; you merge the GitHub "
+            "Actions updates yourself."
+        )
+    return {
+        "title": "Standing go-aheads Rekha starts you with",
+        "decisions": list(pack.standing["decisions"]),
+        "text": f"{pack.standing['says']} {who} Delete a decision's file, with a decision of its own, to take it back.",
+    }
+
+
+def _joined(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
 def replay(answers_path: Path, out_dir: Path, pack: Pack, *, created: str | date | None = None) -> Profile:

@@ -103,46 +103,12 @@ A step change T0 needs goes to plan 07's owner.
   - `later:<name>`, from `@later("<name>")` in a `workflow.py`.
   - It only reads files, and a file that doesn't parse gives nothing.
   - Still not read: a router or a path built at run time (a variable, a loop, a router added to another router). T4's test against the registered routes of an installed sample is what would show one.
-- **`rekha identities --profile P --owner-login L --owner-id N --agent-login A --repository <host>/<owner>/<name>`**: all four are required.
+- **`rekha identities --profile P --owner-login L --owner-id N --agent-login A (--repository <host>/<owner>/<name> | --from-origin)`**: all four are required, and the block is replaced whole (no partial updates).
+  - `--from-origin` stands in for `--repository` (exactly one of the two): it reads `git remote get-url origin` in the profile's repo and reduces any URL form to `<host>/<owner>/<name>`. A user or token in the URL is never written or shown.
   - It writes `identities` and nothing else: every other key keeps its value and place.
   - It writes only if the whole profile stays valid. Otherwise it writes nothing, exits 1 (2 for a usage mistake) and names the field.
 
 ## Open at merge
-
-### The guard-tighten lane (G1): one `rekha identities`
-
-G1 owns `identities.repository` in `core/profile.schema.json` and `repository` in `tools/guard/config.toml`. Its branch (`v0-04c-guard-tighten`) also built its own `rekha identities`, because this one wasn't there yet. Until the two meet:
-- `rekha identities` here checks the repository with G1's pattern, and checks the rest of the profile without that field. A profile that carries `repository` then fails `rekha render` until the schema knows the field.
-- `test_the_repository_reaches_the_guards_config` is a strict expected failure.
-
-**Keep one command, with this plan's flags** (the overview's contract), **and G1's `--from-origin` as an extra:**
-
-```
-rekha identities --profile P --owner-login L --owner-id N --agent-login A (--repository <host>/<owner>/<name> | --from-origin)
-```
-
-- All four values are given every time, and the block is replaced whole. G1's partial updates (`--owner` alone, `--repository` alone, "keeping what is already there") are dropped: init step 9 has all four in hand, every guard that reads the block needs its own field (`push.py` the repository, `protect.py` both logins, the approvals check the owner's id), and a block that is always complete needs no "half set" case in health.
-- `--from-origin` stands in for `--repository`: exactly one of the two. It reads `git remote get-url origin` in the profile's repo and reduces any URL form to `<host>/<owner>/<name>`; a user or token in the URL is never written or shown (G1's tests hold this).
-
-**The files, when `main` with G1 is merged into this branch** (the integration owner resolves; a trial merge on 16 Dec gave exactly these):
-
-| File | How it merges | What to do |
-|---|---|---|
-| `core/rekha/identities.py` | conflict (both added it) | Keep this branch's file: `FIELDS`, `_with_identities` (the block keeps its place), `write(profile, identities)` taking all four, refusals as `ProfileError` naming the field. Add G1's `URL_FORMS`, `repository_of()`, `from_origin()` and `IdentitiesError`. Delete `_schema_knows_repository()` and the "check the rest without it" branch: the schema has the field now. The `REPOSITORY` pattern is the same on both sides. |
-| `core/rekha/cli.py` | conflict (2 places) | The parser: this branch's four flags, with `--repository` and `--from-origin` in one required, mutually exclusive group. `_identities`: this branch's body, the repository taken from `identities.from_origin(<the profile's repo>)` when `--from-origin` is given. `main`: `IdentitiesError` joins the caught errors, as G1 has it. |
-| `core/rekha/render.py` | conflict (3 places) | Keep both sides each time: `FILE_KEYS` gains `role`, `built_by` and `hash` (`TREE_KEYS`: `role`, `built_by`); both checks in `_check_entry`; both `profile_sha256()` and `_refuse_taken_decision_numbers()`. Then write G1's `SEEDED_DECISION` with `[0-9]{4,}`, not `\d{4,}`: one decision-id grammar. |
-| `core/profile.schema.json` | merges by itself | Nothing: `activated` and `identities.repository` sit side by side. |
-| `core/rekha/manifest.py` | merges by itself | Nothing: `TOP_KEYS` here, G4's `hash` on an entry there. A top-level key G4 ever adds would need `TOP_KEYS` and a new `schema_version`. |
-| `core/rekha/pack.py`, `packs/django-react/pack.toml` | merge by themselves | Nothing: `[images]` here, `[standing]` there. |
-| `packs/django-react/files.toml`, `tests/checks/test_variants.py` | merge by themselves | Nothing. |
-| `tests/core/test_cli.py` | no conflict | Remove the expected-failure mark from `test_the_repository_reaches_the_guards_config`: it must pass, with and without a remote. |
-| `tests/core/test_identities.py` (G1's, arrives new) | no conflict, fails as it is | Rewrite to the four flags. Keep the `--from-origin` tests (the four URL forms, the token that is never written or shown, the refusals). Drop `test_the_other_identities_are_kept_and_can_be_set` and `test_nothing_to_set_is_a_usage_error`: partial updates are gone, and `test_identities_needs_all_four` covers a missing flag. |
-| `docs/spec/02-commands.md` (G1's R054 addition), `docs/research/admin-bypass-live-check.md` (its step with `--owner`, `--agent`) | no conflict, out of date | Say the four flags and `--from-origin`; take out "keeping what is already there". |
-| this page; `00-overview.md`'s CLI line | | Delete this section; the CLI line gains `--from-origin`. |
-
-Then run `tests/core`, `core/guard/tests`, `tests/pack/test_makefile.py` and `uv run pytest -m sample tests/checks/`.
-
-Cheaper still: G1's lane takes this branch's flag names on its own branch before its pull request, and keeps only `from_origin()` and `repository_of()` as its addition to the command. Then `main` never has `--owner` and `--agent`, and only the add/add in `identities.py` is left.
 
 ### Other points open after T0
 
