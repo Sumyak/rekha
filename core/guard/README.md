@@ -364,6 +364,19 @@ The hook reads the command or the edit in front of it. These are accepted, not f
   or names read from a file.
 - **Forged decision files:** the hook checks a decision's shape, not who wrote it. An agent, or text that
   tricked one, can write a decision that claims the owner said yes.
+- **The chat yes is as strong as the hook.** The hook blocks the commands it can read: a write to the
+  transcript folder, a `claude --resume`, a wrapper run with a decision nobody said yes to. A script file
+  that does the same (written in one call and run in the next), or a program that drives Claude Code
+  through its SDK, is out of its reach, like any script. So is a second Claude Code session started with
+  its own settings. At Medium that leaves the decision in the pull request for the owner to read later
+  (`make health`); at High the owner's comment on the pull request is what counts, and nothing in the
+  session can write it.
+- **One yes covers a decision's names for the whole session.** The yes is bound to the question before it
+  and to the names on `- What changed:`, not to a time or a count: a decision reworded without a new name
+  keeps its yes, in chat and in a pull request comment.
+- **Claude Code's own memory files live under the transcript folder** (`projects/<project>/memory/`), so
+  the block on that folder stops an agent saving a memory too. Whether to let that one folder through is
+  the owner's call.
 
 The backstop is outside the agent's reach: CI's check of the whole pull request (`ci.py`, run from the
 base branch's copy: tests, generated and migration files, ask-first files changed without a decision the

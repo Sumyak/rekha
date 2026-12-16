@@ -466,6 +466,28 @@ def test_subagent_scheduled_and_cross_session_messages_do_not_count(line, tmp_pa
     assert run(root, capsys, said=[agent_line(ASK), line], **edit(PROD))[0] == "block"
 
 
+@pytest.mark.parametrize("typed", [owner_line, typed_line])
+@pytest.mark.parametrize("mark", ["isMeta", "isCompactSummary", "isVisibleInTranscriptOnly"])
+def test_a_line_claude_code_wrote_itself_does_not_count_whatever_else_it_says(typed, mark, tmp_path, capsys):
+    """A summary after compaction is the model's own text in a user line; a skill's or a command's text is
+    Claude Code's. Neither is the owner's, even where the line otherwise reads as typed."""
+    root = cache_repo(tmp_path)
+    assert run(root, capsys, said=[agent_line(ASK), typed(WORDS)], **edit(PROD))[0] == "allow"
+    line = {**typed(WORDS), mark: True}
+    assert run(root, capsys, said=[agent_line(ASK), line], **edit(PROD))[0] == "block"
+
+
+@pytest.mark.parametrize("typed", [owner_line, typed_line])
+def test_a_tools_result_in_a_line_that_otherwise_reads_as_typed_does_not_count(typed, tmp_path, capsys):
+    root = cache_repo(tmp_path)
+    line = typed(WORDS)
+    result = {"type": "tool_result", "tool_use_id": "toolu-1", "content": WORDS}
+    line["message"] = {"role": "user", "content": [{"type": "text", "text": WORDS}, result]}
+    assert run(root, capsys, said=[agent_line(ASK), line], **edit(PROD))[0] == "block"
+    line["message"] = {"role": "assistant", "content": WORDS}  # nor a line whose message isn't the user's
+    assert run(root, capsys, said=[agent_line(ASK), line], **edit(PROD))[0] == "block"
+
+
 def test_words_from_an_earlier_session_of_this_project_do_not_count(tmp_path, capsys):
     root = cache_repo(tmp_path)
     earlier = [agent_line(ASK, session="s0"), owner_line(WORDS, session="s0")]

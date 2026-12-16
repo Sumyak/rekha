@@ -3,7 +3,7 @@
 **Status: NOT YET RUN.** It needs the owner's GitHub account and the agent's, so the owner runs it, or someone runs it with the owner present. G2 doesn't merge until this record matches spec 05's R055 addition, and G3's approvals status doesn't merge until the A rows match its R059 and R061 addition, or the spec is corrected to this record.
 
 What it settles: whether the settings `protect.py --apply` makes behave on GitHub as the plan says. The unit tests use a fake `gh`, so they can't show it. They are: branch protection with `enforce_admins` false, and the update ruleset whose bypass is `pull_request` only. The check also confirms two unverified facts (facts G3 and G7):
-- that role id 5 is the admin role and 4 the write role;
+- that role id 5 is the admin role and 4 the write role (GitHub's REST reference doesn't give the ids; they come from the Terraform provider's docs), and that a `RepositoryRole` bypass works on a repository owned by a user, not an organization;
 - what a `pull_request` bypass does on an `update` rule.
 
 ## What you need
@@ -76,10 +76,27 @@ Run these on the same throwaway repository at High (C2 = person and C2 = agent),
 | A7 | A workflow on the pull request's own branch that posts `rekha/approvals` | The same as A6, or it doesn't run at all; record which |
 | A8 | After the owner's `yes NNNN`, the agent pushes a commit that adds a path to the decision's `- What changed:` | The new head is `failure` until the agent asks again and the owner comments again |
 | A9 | The owner's comment on another pull request | Doesn't count here |
+| A10 | The owner comments their words from the decision, without `yes` and the number; then a comment that says "yes" about something else | Still `failure`: only `yes` and the number count |
+| A11 | A workflow on **another branch**, run by a `push` there, with `permissions: statuses: write`, that posts `rekha/approvals` = `success` on the pull request's head with its `GITHUB_TOKEN`. Push the workflow file with the agent's token | Refused at the push if the agent's token has no `workflow` scope (record the token's scopes: `gh auth status`). If the push is accepted, record whether the status satisfies the required check: it comes from the GitHub Actions app, so the pin alone doesn't stop it |
+| A12 | The agent's pull request adds a decision that names a standing grant (`renovate-action-pins`) beside an ask-first file | `failure` until the owner comments `yes NNNN` |
+| A13 | The agent pushes a second commit while the first run is still reading (push twice within a few seconds, the second commit removing the decision; then push the first commit back) | Each head has its own status; a head the workflow didn't finish reading is `failure` ("moved to a new commit while it was read") |
+
+The G review found that A11 is the forgery the pin doesn't cover by itself: every workflow in the repository posts as the same app. What stands in its way today is the agent's token (no `workflow` scope), the owner's click on `.github/**` in the hook, and CODEOWNERS on the workflows. If A11 gets through, the status part doesn't merge until one of these is made certain (for example `make agent` refusing a token that holds the `workflow` scope) or the status moves to an app of its own.
 
 Also record:
 - the `app_id` that GET on branch protection reports for the `rekha/approvals` check;
 - whether a status posted by `GITHUB_TOKEN` from `approvals.yml` counts as from the GitHub Actions app.
+
+## Renovate's unattended merges (G4: R060, R063)
+
+On the same repository, with Renovate installed, at C2 = agent and at C2 = person:
+
+| # | Try | Expected |
+|---|---|---|
+| B1 | Renovate opens a version-only pull request and its automerge runs once `verify` passes | C2 = agent: merged. Record whether the update ruleset lets Renovate's app through: its bypass lists the admin and write **roles**, and an app may need its own entry (`actor_type` `Integration`). C2 = person: it waits for the owner |
+| B2 | List the pull request's commits (`gh api repos/<owner-login>/<throwaway-repo>/pulls/<n>/commits`) | Each has `author.login` `renovate[bot]`, `committer.login` `web-flow` (or `renovate[bot]`) and `commit.verification.verified` true: what `ci.py` asks for |
+| B3 | The agent pushes one more commit to Renovate's branch (a version of its own choosing) | `verify` fails: the commit isn't Renovate's alone |
+| B4 | Change the base of Renovate's pull request to a scratch branch, add a commit to its branch, squash-merge it there, and point another of Renovate's branches at the result | Record who GitHub names as the squash commit's author and whether it is verified. If it is Renovate's and verified, the author check passes for content Renovate didn't write; the diff check (that kind only) and the cooldown still hold. Record it |
 
 If any forgery gets through, the G3 status part doesn't merge until the plan is corrected to the record.
 

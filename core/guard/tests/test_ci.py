@@ -1375,6 +1375,41 @@ RENAMED = {
 }
 
 
+@pytest.mark.parametrize(
+    ("kind", "was", "now", "why"),
+    [
+        ("python", '"django==5.2.20"', '"django>=5.2.21"', "more than django's version"),  # the pin loosened
+        ("python", '"django==5.2.20"', '"django~=5.2.21"', "more than django's version"),
+        ("python", '"django==5.2.20"', '"Django==5.2.21"', "which package"),  # another spelling is another name
+        ("python", '"django==5.2.20"', '"django[argon2]==5.2.21"', "more than django's version"),
+        ("python", '"psycopg[binary]==3.3.9"', '"psycopg[c]==3.3.10"', "more than psycopg's version"),
+        ("python", '"django==5.2.20"', "\"django==5.2.21; python_version < '3'\"", "more than django's version"),
+        ("python", '"django==5.2.20"', '"django @ https://example.org/django-5.2.21.whl"', "isn't a package's version"),
+        ("python", '"django==5.2.20"', '"django @ git+https://example.org/django@5.2.21"', "isn't a package's version"),
+        ("python", '"django==5.2.20"', '"django==5.2.21", "evilpkg==1.0.0"', "isn't a package's version"),
+        ("python", '"django==5.2.20"', '"django"', "isn't a package's version"),
+        ("python", "package = false", "package = true", "isn't a package's version"),
+        ("node", '"react": "19.3.1"', '"react": "^19.3.2"', "more than react's version"),
+        ("node", '"react": "19.3.1"', '"react": "~19.3.2"', "more than react's version"),
+        ("node", '"react": "19.3.1"', '"react": "npm:evil-react@19.3.2"', "isn't a package's version"),
+        ("node", '"react": "19.3.1"', '"react": "github:someone/react#19.3.2"', "isn't a package's version"),
+        ("node", '"react": "19.3.1"', '"react": "https://example.org/react-19.3.2.tgz"', "isn't a package's version"),
+        ("node", '"react": "19.3.1"', '"React": "19.3.2"', "isn't a package's version"),
+        ("node", '"react": "19.3.1"', '"@evil/react": "19.3.2"', "which package"),
+        ("node", '"dev": "vite"', '"dev": "vite --host"', "isn't a package's version"),
+    ],
+)
+def test_a_bump_that_changes_anything_but_the_version_is_not_one(kind, was, now, why):
+    """Each part of a dependency line that isn't its version, one at a time: the operator, the extras, the
+    marker, the name (in any spelling), where it comes from, and a line outside the dependency lists."""
+    before = PYPROJECT_TEXT if kind == "python" else PACKAGE_TEXT
+    assert was in before
+    found = pins.other_for(kind, before, before.replace(was, now))
+    assert found is not None and why in found, found
+    bumped = {"python": ('"ruff==0.17.6"', '"ruff==0.17.7"'), "node": ('"vite": "8.4.1"', '"vite": "8.4.2"')}[kind]
+    assert pins.other_for(kind, before, before.replace(*bumped)) is None
+
+
 @pytest.mark.parametrize("kind", ["python", "node"])
 def test_a_renamed_package_is_refused(grants_repo, capsys, kind):
     rel, number = GRANT_FILE[kind], GRANTS[kind][2]
@@ -1581,6 +1616,43 @@ def test_a_commit_by_anyone_else_is_not_unattended(grants_repo, capsys, kind, fo
     api = github_api(grants_repo, git(grants_repo, "merge-base", "main", "HEAD"), unsigned=unsigned)
     code, out = run_bot_ci(grants_repo, capsys, number, api=api)
     assert code == 1 and f"R-GUARDS broken in {rel}" in out and "unattended" in out, out
+
+
+@pytest.mark.parametrize(
+    ("who", "author", "committer"),
+    [
+        ("the agent, editing in GitHub's web page (GitHub signs it)", "orders-agent", "web-flow"),
+        ("a person, through the web page", "orders-owner", "web-flow"),
+        ("another bot", "dependabot[bot]", "web-flow"),
+        ("another bot, as its own committer", "dependabot[bot]", "dependabot[bot]"),
+        ("Renovate's commit rebased and signed by a person", RENOVATE, "orders-agent"),
+        ("no account at all", "", "web-flow"),
+    ],
+)
+def test_a_verified_commit_that_is_not_renovates_is_not_unattended(grants_repo, capsys, who, author, committer):
+    """A signature GitHub verified says who signed, not that Renovate wrote it: GitHub signs what anyone
+    commits through its web page, and a person's own key verifies too. Each of the three (author, committer,
+    verified) is asked for on its own."""
+    rel = GRANT_FILE["python"]
+    renovate_changes(grants_repo, "python")
+    _write(grants_repo, rel, (grants_repo / rel).read_text().replace("5.2.21", "5.2.22"))
+    theirs = bot_commit(grants_repo, "chore(deps): update again")
+    full = github_api(grants_repo)
+
+    def api(path: str) -> list | None:
+        commits = full(path)
+        for c in commits or []:
+            if c.get("sha") == theirs:
+                c["author"] = {"login": author} if author else None
+                c["committer"] = {"login": committer}
+                c["commit"] = {"verification": {"verified": True}}
+        return commits
+
+    code, out = run_bot_ci(grants_repo, capsys, "0003", api=api)
+    assert code == 1 and f"R-GUARDS broken in {rel}" in out and "unattended" in out, (who, out)
+    # the same commit as Renovate's own (author Renovate, GitHub the committer, verified) passes
+    code, out = run_bot_ci(grants_repo, capsys, "0003", api=full)
+    assert code == 0, out
 
 
 def test_commits_ci_cant_read_are_not_unattended(grants_repo, capsys):
