@@ -239,8 +239,16 @@ def head() -> str:
 
 
 def uncommitted() -> bool:
-    """Whether the tree has changes git hasn't committed: changed, staged or new files (ignored ones aside)."""
-    return bool(_git("status", "--porcelain", "--untracked-files=normal").strip())
+    """Whether the tree has changes git hasn't committed: changed, staged or new files (ignored ones aside).
+    True too when git can't say (no repository, or `git status` fails): only a tree git calls clean is clean."""
+    done = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=normal"],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return done.returncode != 0 or bool(done.stdout.strip())
 
 
 def log_run(level: str, seconds: float, ok: bool, dirty: bool) -> None:
