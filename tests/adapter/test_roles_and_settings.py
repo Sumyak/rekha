@@ -425,6 +425,13 @@ def test_bypass_mode_is_off_at_high_only(rendered, tmp_path):
         assert "disableBypassPermissionsMode" not in settings_of(repo)["permissions"]
 
 
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
+def test_auto_memory_is_off_at_every_level(rendered, profile):
+    """R045: Claude Code's auto memory is machine-local, a second truth no teammate, agent or check sees, so the
+    project settings switch it off (F52); what an agent learns goes into the repo instead."""
+    assert settings_of(rendered(profile))["autoMemoryEnabled"] is False
+
+
 def test_the_sandbox_is_left_to_the_project(rendered, odd, tmp_path):
     """R036: no sandbox key either way, so Claude Code's default (off) holds until the project turns it on."""
     for repo in (rendered("min-low"), variant(tmp_path, "medium", B1="medium"), rendered("full-high"), odd):
@@ -445,7 +452,8 @@ def test_settings_use_only_names_listed_in_the_facts_file(rendered, odd):
     names = facts_names()
     for repo in (rendered("min-low"), rendered("full-high"), odd):
         settings = settings_of(repo)
-        assert set(settings) == {"permissions", "hooks"}
+        assert set(settings) == {"autoMemoryEnabled", "permissions", "hooks"}  # auto memory: R045, plan 08 T11
+        assert set(settings) <= names
         assert set(settings["permissions"]) <= {"allow", "ask", "deny", "disableBypassPermissionsMode"} <= names
         assert set(settings["hooks"]) == set(SHIMS)
         for event, entries in settings["hooks"].items():
