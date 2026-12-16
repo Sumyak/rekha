@@ -1,6 +1,7 @@
 {#- .github/CODEOWNERS (Medium and up, R-GUARDS): the owner is the code owner of every guard path, and the
-    only one. The list is checks/_guard_paths.j2, which checks/guard_owners.toml.j2 takes too. -#}
-{% from "checks/_guard_paths.j2" import guarded %}
+    only one. The list is checks/_guard_paths.j2's `code_owned`, which checks/guard_owners.toml.j2 takes too:
+    every guard path, less the decisions when an agent merges (C2 = agent, R056). -#}
+{% from "checks/_guard_paths.j2" import code_owned with context %}
 {% set login = (profile.get("identities") or {}).get("owner_github_login", "") %}
 {% set owner = "@" ~ login if login else "@REKHA_OWNER_TODO" %}
 # Written by Rekha (owned): the code owners of the guard files (R-GUARDS). With code-owner review on in
@@ -15,6 +16,6 @@
 # check fails while it is here and the repo is on GitHub.
 {% endif %}
 
-{% for path in guarded %}
+{% for path in code_owned %}
 {{ path }} {{ owner }}
 {% endfor %}

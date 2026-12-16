@@ -9,8 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from guard import hook
+from guard import branches, hook
 from guard.tests.helpers import HIGH_RULES, config_data, git, init_repo, payload, write_config
+from guard.wrappers import push
+from guard.wrappers._common import Refused
 
 TABLE = tomllib.loads((Path(__file__).parent / "tables" / "git.toml").read_text())
 CASES = TABLE["case"]
@@ -250,3 +252,65 @@ def test_a_link_into_gits_folder_is_gits_folder(tmp_path, capsys):
     (root / "hooks-link").symlink_to(".git/hooks")
     code = hook.main("pre-tool-use", payload("Write", cwd=root, file_path="hooks-link/pre-push", content="x"), root)
     assert code == 2 and "R-GIT" in capsys.readouterr().err
+
+
+# --- R054: one protected-branch matcher, for push.py and git_guard.py --------------------------------
+
+# (protected_branches, a branch name, protected?) The repo's own first branch is `base`, so each name can be
+# made in it, `Main` too (on a Mac, `Main` and `main` are one file under .git/refs).
+PROTECTED = [
+    (["main"], "main", True),
+    (["main"], "Main", True),
+    (["main"], "main2", False),
+    (["main"], "task/main", False),
+    (["main", "release/*"], "release/1", True),
+    (["main", "release/*"], "Release/2", True),
+    (["main", "release/*"], "release", False),
+    (["main", "release/*"], "releases/1", False),
+    (["main", "release/*"], "task-1", False),
+    (["main", "hotfix-?"], "hotfix-a", True),
+    (["main", "hotfix-?"], "hotfix-ab", False),
+]
+
+
+@pytest.mark.parametrize(("patterns", "name", "protected"), PROTECTED, ids=[f"{p}:{n}" for p, n, _ in PROTECTED])
+def test_push_and_git_guard_agree_on_protected_branches(patterns, name, protected, tmp_path, capsys):
+    """R054: branches.is_protected is the one matcher, so a pattern such as `release/*` means the same to
+    push.py (the agent's push) and to git_guard.py (the hook on a raw `git push`)."""
+    assert branches.is_protected(name, patterns) is protected
+    config = config_data(protected_branches=patterns, repository="github.com/example/shop")
+    root = write_config(init_repo(tmp_path / "repo", branch="base"), config)
+
+    git(root, "switch", "-q", "-c", "task-0")
+    code, err = run_hook(root, f"git push origin {name}", root, capsys)
+    assert (code == 2) is protected, err
+    if protected:
+        assert "protected branch" in err
+
+    git(root, "switch", "-q", "-c", name)
+    from guard.tests.test_wrappers import FakeRun
+
+    fake = FakeRun(
+        {
+            ("git", "-C", str(root), "remote", "get-url"): (0, "https://github.com/example/shop.git\n"),
+            ("git", "-C", str(root), "push"): (0, ""),
+        }
+    )
+    if protected:
+        with pytest.raises(Refused) as refused:
+            push.main([], root=root, run=fake)
+        assert "protected branch" in refused.value.message
+        assert fake.ran("git", "-C", str(root), "push") == []
+    else:
+        assert push.main([], root=root, run=fake) == 0
+        assert len(fake.ran("git", "-C", str(root), "push")) == 1
+
+
+def test_one_matcher_is_used_by_both():
+    """Neither caller keeps a matcher of its own."""
+    from guard.rules import git_guard
+
+    for module in (push, git_guard):
+        text = Path(str(module.__file__)).read_text()
+        assert "branches.is_protected" in text, module.__name__
+        assert "casefold() in protected" not in text and "fnmatchcase(name, p)" not in text, module.__name__

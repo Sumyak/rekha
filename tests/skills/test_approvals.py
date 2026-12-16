@@ -83,6 +83,26 @@ def test_what_changed_may_run_on_indented_lines():
         assert "indented under it" in approval(text(skill, "full-high")), skill
 
 
+@pytest.mark.parametrize(("skill", "variant"), CASES)
+def test_the_yes_is_bound_to_the_question_and_the_session(skill, variant):
+    # R056: the hook reads this session's transcript and needs the owner's words as their next message
+    # after a question naming the call and everything on `- What changed:`; a decision that grows loses it.
+    t = approval(text(skill, variant))
+    assert "this session" in t and "next message" in t, skill
+    assert "everything the decision will name on `- What changed:`" in t, skill
+    assert "ask again" in t, skill
+
+
+@pytest.mark.parametrize(("skill", "variant"), CASES)
+def test_the_owners_pr_comment_is_taught_where_the_status_is_required(skill, variant):
+    # R059, R061: where the approvals status is a required check, the pull request waits for the owner's own
+    # comment, `yes <id>`; the skill says how to ask for it and never posts it itself. (It names no status by
+    # its full name: skills name only what the repo holds.)
+    t = approval(text(skill, variant))
+    assert "required approvals check" in t and "`yes <id>`" in t, skill
+    assert "their own GitHub account" in t and "never write it yourself" in t, skill
+
+
 def test_edits_to_the_guards_own_files_still_wait_for_a_click():
     for skill in ("task", "add-check", "add-module"):
         t = text(skill, "full-high")

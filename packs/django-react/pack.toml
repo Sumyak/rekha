@@ -187,7 +187,7 @@ check = "tools/checks/run.py secret-scan: gitleaks (pinned, installed by make se
 # plan 03 T8: R-GUARDS' CODEOWNERS half (Medium and up); plan 04's tools/guard/ci.py is the hash half
 template = "checks/guard_owners.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py guard-owners: .github/CODEOWNERS (and any other CODEOWNERS GitHub would read) makes the owner, and only the owner, code owner of every guard path (the agent's settings, Rekha's files, the guard and the checks, the workflows, git hooks, every name `make` reads, the pre-commit config, pnpm-workspace.yaml, renovate.json, the decisions), judged as GitHub does, the last matching line winning and lines split as GitHub splits them; the placeholder owner left until init step 10 fails once the repo is on GitHub. The pull request workflow also runs tools/guard/ci.py from the base branch, which fails an owned file changed without a decision"
+check = "tools/checks/run.py guard-owners: .github/CODEOWNERS (and any other CODEOWNERS GitHub would read) makes the owner, and only the owner, code owner of every guard path (the agent's settings, Rekha's files, the guard and the checks, the workflows, git hooks, every name `make` reads, the pre-commit config, pnpm-workspace.yaml, renovate.json, and the decisions unless an agent merges at Medium or High, R056), judged as GitHub does, the last matching line winning and lines split as GitHub splits them; the placeholder owner left until init step 10 fails once the repo is on GitHub. The pull request workflow also runs tools/guard/ci.py from the base branch, which fails an owned file changed without a decision"
 
 [capabilities.pii-guard]
 template = "checks/pii_guard.toml.j2"
@@ -275,3 +275,10 @@ check = "tools/checks/run.py ui-states: each route's imports are followed, and a
 template = "checks/a11y.toml.j2"
 planted = "planted/rule.py.j2"
 check = "tools/checks/run.py a11y: labels, alt text, button names, keyboard reach, focus rings (classes and CSS), reduced motion and 44px targets read from the code; frontend/e2e/rules/a11y.spec.ts runs axe on every screen as each role that has it (serious and critical findings fail), and keyboard.spec.ts walks the first flow by keyboard"
+
+# R058, R063: the standing go-aheads this pack seeds (docs/decisions/0002-0005), as the playback says them.
+# `unattended`: the ones whose pull requests merge with nobody there when an agent merges (C2).
+[standing]
+says = "Renovate's own pull requests may: move the pinned GitHub Actions to newer releases (decision 0002); raise the version of a package you already use, Python (0003) or npm (0004); move the Postgres image to a newer build of the same version (0005). Each covers only that bot, only that kind of change, and nothing else in the pull request. A new package, a new Postgres version or any other edit still needs you."
+decisions = ["0002", "0003", "0004", "0005"]
+unattended = ["0003", "0004", "0005"]

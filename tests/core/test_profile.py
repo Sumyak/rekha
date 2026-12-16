@@ -371,6 +371,14 @@ def test_identities_shape():  # SQ18: the owner's login and pinned account id, a
     assert paths(validate_profile(bad)) == ["identities.owner_github_id"]
 
 
+def test_identities_hold_the_projects_repository():  # R054: push.py checks every push URL against it
+    ok = load("min-low.json") | {"identities": {"repository": "github.com/example/shop"}}
+    assert validate_profile(ok) == []
+    for value in ("https://github.com/example/shop", "github.com/example", "example/shop", "github.com/a/b/c", ""):
+        bad = load("min-low.json") | {"identities": {"repository": value}}
+        assert paths(validate_profile(bad)) == ["identities.repository"], value
+
+
 def test_to_dict_round_trips(tmp_path):
     p = load_profile(fixture("full-high.json"))
     again = load_profile(write_json(tmp_path / "p.json", p.to_dict()))

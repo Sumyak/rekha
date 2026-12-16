@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import importlib.util
 import json
 import re
 import stat
@@ -19,9 +20,18 @@ from typing import Any
 
 from rekha.fsutil import atomic_write_text
 
+# The guard's pins.py (standard library only) holds the normalised hash forms (R063): Rekha's render and the
+# rendered repo's guard hash a dependency file the same way. Loaded by path: it isn't part of this package.
+_PINS_PATH = Path(__file__).resolve().parents[1] / "guard" / "pins.py"
+_spec = importlib.util.spec_from_file_location("rekha_guard_pins", _PINS_PATH)
+assert _spec is not None and _spec.loader is not None
+pins = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(pins)
+HASH_FORMS: tuple[str, ...] = pins.HASH_FORMS
+
 KINDS = ("owned", "seeded", "vendored")
 MODES = ("644", "755")
-META = ("source", "commit", "license", "decision")
+META = ("source", "commit", "license", "decision", "hash")
 PATH = Path(".rekha/manifest.json")
 SCHEMA_VERSION = 1
 # Rekha's own input and bookkeeping. The render never writes or removes these, and neither does
@@ -47,6 +57,7 @@ class Entry:
     commit: str | None = None
     license: str | None = None
     decision: str | None = None
+    hash: str | None = None  # R063: the form the sha256 is taken over (pins.HASH_FORMS); None: the bytes
 
     def to_dict(self) -> dict[str, str]:
         return {k: v for k, v in dataclasses.asdict(self).items() if v is not None}
@@ -59,8 +70,9 @@ class Drift:
     state: str  # changed | missing
 
 
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+def sha256_bytes(data: bytes, form: str | None = None) -> str:
+    """A file's hash as the manifest holds it: of its bytes, or of its normalised form (R063)."""
+    return pins.digest(data, form) if form else hashlib.sha256(data).hexdigest()
 
 
 def never_written(rel: str) -> bool:
@@ -100,6 +112,8 @@ def _check_entry(rel: str, kind: str, mode: str, meta: dict[str, Any]) -> None:
     for key, value in meta.items():
         if value is not None and not isinstance(value, str):
             raise ValueError(f"{rel}: {key} must be text")
+    if meta.get("hash") is not None and (kind != "owned" or meta["hash"] not in HASH_FORMS):
+        raise ValueError(f"{rel}: hash must be one of {', '.join(HASH_FORMS)}, on an owned file")
 
 
 def _executable(mode: int) -> bool:
@@ -182,7 +196,7 @@ class Manifest:
     def record(self, rel_path: str, kind: str, data: bytes, mode: str, **meta: Any) -> Entry:
         check_rel_path(rel_path)
         _check_entry(rel_path, kind, mode, meta)
-        entry = Entry(kind=kind, sha256=sha256_bytes(data), mode=mode, **meta)
+        entry = Entry(kind=kind, sha256=sha256_bytes(data, meta.get("hash")), mode=mode, **meta)
         self.files[rel_path] = entry
         return entry
 
@@ -210,7 +224,7 @@ def file_drift(path: Path, entry: Entry) -> str | None:
     """`missing`, `changed` or None for one file against its entry."""
     if path.is_symlink() or not path.is_file():
         return "missing"
-    if sha256_bytes(path.read_bytes()) != entry.sha256:
+    if sha256_bytes(path.read_bytes(), entry.hash) != entry.sha256:
         return "changed"
     if _executable(path.stat().st_mode) != _executable(int(entry.mode, 8)):
         return "changed"

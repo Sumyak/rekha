@@ -37,6 +37,8 @@ GRANT_TEXT = (
     "  - tools/decision.py, docs/rules.md, tools/vendored.py, README.md, .rekha/manifest.json\n"
 )
 EMPTY_GRANT = "# 0008 · Draft\n- Date: 2026-12-14\n- The owner's words: \n- What changed: \n"
+REPOSITORY = "github.com/example/shop"  # the project's repository (R054), as `rekha identities` writes it
+GITHUB_URL = "https://github.com/example/shop.git"
 # The address variable today's reader used (R057: nothing in the guard reads it now; the launcher leaves it out).
 PROD_URL_NAME = "PROD_READONLY_DATABASE_URL"
 PROD_URL = "postgres://reader:s3cr%40t@db.example.org:6543/orders?sslmode=require"
@@ -49,8 +51,12 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def make_repo(tmp_path: Path, level: str = "high", **config: Any) -> Path:
+    """A repo with the guard's settings at `level`. `repository` is the project's (R054); None leaves it out."""
     root = init_repo(tmp_path / "repo")
     dep = {**config_data()["dep"], "gate": GATES[level], **config.pop("dep", {})}
+    config.setdefault("repository", REPOSITORY)
+    if config["repository"] is None:
+        del config["repository"]
     write_config(root, config_data(level=level, dep=dep, **config))
     decisions = root / "docs" / "decisions"
     decisions.mkdir(parents=True)
@@ -252,8 +258,8 @@ def test_a_grant_counts_only_from_a_plain_file_in_the_decisions_folder(tmp_path:
 # --- push ------------------------------------------------------------------------------------------
 
 
-def pushed_repo(tmp_path: Path) -> tuple[Path, Path]:
-    root = make_repo(tmp_path)
+def pushed_repo(tmp_path: Path, **config: Any) -> tuple[Path, Path]:
+    root = make_repo(tmp_path, **config)
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
     git(root, "remote", "add", "origin", str(origin))
@@ -261,16 +267,35 @@ def pushed_repo(tmp_path: Path) -> tuple[Path, Path]:
     return root, origin
 
 
+def on_github(root: Path, inner: Callable[..., Any] = subprocess.run, urls: str = GITHUB_URL) -> FakeRun:
+    """subprocess.run where git says origin's push URLs are `urls` (the project's GitHub repository); every
+    other command goes to `inner` (real git, so the push lands in the local bare origin)."""
+
+    def other(cmd: list[str], kwargs: dict[str, Any]) -> Any:
+        done = inner(cmd, **kwargs)
+        return done.returncode, done.stdout or "", done.stderr or ""
+
+    fake = FakeRun({("git", "-C", str(root), "remote", "get-url"): (0, urls + "\n")})
+    fake.answers[("git",)] = other
+    return fake
+
+
+def task_commit(root: Path, branch: str = "task-1") -> str:
+    git(root, "switch", "-q", "-c", branch)
+    (root / "orders.py").write_text(f"TOTAL = {len(branch)}\n")
+    git(root, "add", "orders.py")
+    git(root, "commit", "-q", "-m", "orders")
+    return git(root, "rev-parse", "HEAD")
+
+
 def test_push_refuses_main_and_force(tmp_path: Path):
     root, origin = pushed_repo(tmp_path)
+    run = on_github(root)
     main_before = git(origin, "rev-parse", "refs/heads/main")
     for argv in ([], ["--branch", "main"], ["--branch", "MAIN"]):
         with pytest.raises(Refused, match="main"):
-            push.main(argv, root=root)
-    git(root, "switch", "-q", "-c", "task-1")
-    (root / "orders.py").write_text("TOTAL = 1\n")
-    git(root, "add", "orders.py")
-    git(root, "commit", "-q", "-m", "orders")
+            push.main(argv, root=root, run=run)
+    task_commit(root)
     for argv in (
         ["--force"],
         ["-f"],
@@ -283,10 +308,10 @@ def test_push_refuses_main_and_force(tmp_path: Path):
         ["--branch", "task-1", "--delete"],
     ):
         with pytest.raises(Refused):
-            push.main(argv, root=root)
+            push.main(argv, root=root, run=run)
     assert git(origin, "branch", "--list", "task-1") == ""
 
-    assert push.main([], root=root) == 0
+    assert push.main([], root=root, run=run) == 0
     assert git(origin, "rev-parse", "refs/heads/task-1") == git(root, "rev-parse", "HEAD")
     assert git(origin, "rev-parse", "refs/heads/main") == main_before
     assert wrapper_log(root)[-1]["result"] == "pushed"
@@ -294,7 +319,7 @@ def test_push_refuses_main_and_force(tmp_path: Path):
     pushed = git(root, "rev-parse", "HEAD")
     git(root, "commit", "-q", "--amend", "-m", "orders, rewritten")  # history rewritten: needs a force
     with pytest.raises(Refused, match="git push failed"):
-        push.main(["--branch", "task-1"], root=root)
+        push.main(["--branch", "task-1"], root=root, run=run)
     assert git(origin, "rev-parse", "refs/heads/task-1") == pushed
     assert git(origin, "rev-parse", "refs/heads/main") == main_before
 
@@ -313,17 +338,145 @@ def test_push_refuses_an_environment_that_skips_the_checks(extra: dict[str, str]
     root, origin = pushed_repo(tmp_path)
     git(root, "switch", "-q", "-c", "task-1")
     with pytest.raises(Refused, match="checks"):
-        push.main([], root=root, env={**os.environ, **extra})
+        push.main([], root=root, env={**os.environ, **extra}, run=on_github(root))
     assert git(origin, "branch", "--list", "task-1") == ""
 
 
 def test_push_refuses_a_detached_head_and_a_missing_branch(tmp_path: Path):
     root, _ = pushed_repo(tmp_path)
+    git(root, "switch", "-q", "-c", "task-1")
     with pytest.raises(Refused, match="no-such-branch"):
-        push.main(["--branch", "no-such-branch"], root=root)
+        push.main(["--branch", "no-such-branch"], root=root, run=on_github(root))
     git(root, "switch", "-q", "--detach")
     with pytest.raises(Refused, match="branch"):
-        push.main([], root=root)
+        push.main([], root=root, run=on_github(root))
+
+
+def test_push_refuses_a_branch_that_is_not_the_current_one(tmp_path: Path):
+    """R054: push.py pushes the branch HEAD is on. `--branch` stays, but another branch is refused, even one
+    that exists and isn't protected."""
+    root, origin = pushed_repo(tmp_path)
+    task_commit(root, "task-2")
+    git(root, "switch", "-q", "main")
+    task_commit(root, "task-1")
+    run = on_github(root)
+    for other in ("task-2", "Task-1"):
+        with pytest.raises(Refused) as refused:
+            push.main(["--branch", other], root=root, run=run)
+        assert other in refused.value.message and "task-1" in refused.value.message, refused.value.message
+        assert "git switch" in refused.value.fix
+    assert git(origin, "branch", "--list", "task-2") == "" and git(origin, "branch", "--list", "task-1") == ""
+    assert push.main(["--branch", "task-1"], root=root, run=run) == 0
+    assert git(origin, "rev-parse", "refs/heads/task-1") == git(root, "rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("repository", [None, ""])
+def test_push_refuses_without_a_configured_repository(repository: str | None, tmp_path: Path):
+    """R054: with no `repository` in tools/guard/config.toml there's nothing to check the push URLs against."""
+    root, origin = pushed_repo(tmp_path, repository=repository)
+    task_commit(root)
+    with pytest.raises(Refused) as refused:
+        push.main([], root=root, run=on_github(root))
+    assert "repository" in refused.value.message
+    assert "rekha identities" in refused.value.fix
+    assert git(origin, "branch", "--list", "task-1") == ""
+
+
+SAME_REPOSITORY = [
+    "https://github.com/example/shop.git",
+    "https://github.com/example/shop",
+    "https://github.com/example/shop/",
+    "https://github.com/example/shop.git/",
+    "https://GitHub.com/Example/Shop.GIT",
+    "https://x-access-token:not-a-real-token@github.com/example/shop.git",
+    "https://github.com:443/example/shop.git",
+    "ssh://git@github.com/example/shop.git",
+    "ssh://git@GITHUB.COM/example/shop",
+    "ssh://git@github.com:22/example/shop.git",
+    "git@github.com:example/shop.git",
+    "git@github.com:Example/shop",
+    "git@github.com:/example/shop.git",
+    "  git@github.com:example/shop.git\n",
+]
+OTHER_REPOSITORY = [
+    "https://github.com/example/shop-old.git",
+    "https://github.com/someone/shop.git",
+    "https://github.com/example/shop/extra",
+    "https://github.com/example/shop.git.git",
+    "https://gitlab.example.org/example/shop.git",
+    "https://github.com.evil.example/example/shop.git",
+    "https://github.com@evil.example/example/shop.git",
+    "https://evil.example/github.com/example/shop.git",
+    "https://github.com:8443/example/shop.git",
+    "http://github.com/example/shop.git",
+    "git://github.com/example/shop.git",
+    "ftp://github.com/example/shop.git",
+    "file:///srv/github.com/example/shop.git",
+    "/srv/github.com/example/shop.git",
+    "../origin.git",
+    "ext::ssh -i key git@github.com %S example/shop.git",
+    "git@github.com:example/shop.git extra",
+    "git@evil.example:github.com/example/shop.git",
+    "",
+]
+
+
+@pytest.mark.parametrize("url", SAME_REPOSITORY)
+def test_push_url_forms_are_compared_as_one(url: str):
+    """R054: the https, ssh:// and git@host: forms and a .git ending are one repository; host and names
+    in any letter case."""
+    assert push.same_repository(url, REPOSITORY), url
+    assert push.same_repository(url, "GitHub.com/Example/Shop"), url
+    assert push.same_repository(url, "github.com/example/shop.git"), url
+
+
+@pytest.mark.parametrize("url", OTHER_REPOSITORY)
+def test_push_url_of_another_repository_is_not_the_same(url: str):
+    assert not push.same_repository(url, REPOSITORY), url
+
+
+def test_push_sends_the_resolved_commit_with_no_tags_and_no_submodules(tmp_path: Path):
+    """R054: the push names the commit it checked (`<sha>:refs/heads/<branch>`), never follows tags and
+    never pushes submodules, whatever git's settings say."""
+    root, origin = pushed_repo(tmp_path)
+    sha = task_commit(root)
+    git(root, "tag", "-a", "-m", "a release", "v9.9.9")
+    git(root, "config", "push.followTags", "true")
+    git(root, "config", "push.recurseSubmodules", "on-demand")
+    run = on_github(root)
+    assert push.main([], root=root, run=run) == 0
+    pushes = run.ran("git", "-C", str(root), "push")
+    assert pushes == [
+        [
+            "git",
+            "-C",
+            str(root),
+            "push",
+            "--no-follow-tags",
+            "--recurse-submodules=no",
+            "origin",
+            f"{sha}:refs/heads/task-1",
+        ]
+    ]
+    assert git(origin, "rev-parse", "refs/heads/task-1") == sha
+    assert git(origin, "tag", "--list") == ""  # the tag stayed home
+    assert git(root, "rev-parse", "--abbrev-ref", "task-1@{upstream}") == "origin/task-1"  # still tracks origin
+
+
+def test_push_log_has_the_branch_and_the_commit(tmp_path: Path):
+    """R054: the log line says which branch and which commit went out (and which a failed push tried)."""
+    root, _ = pushed_repo(tmp_path)
+    sha = task_commit(root)
+    run = on_github(root)
+    assert push.main([], root=root, run=run) == 0
+    line = wrapper_log(root)[-1]
+    assert line["result"] == "pushed" and line["branch"] == "task-1" and line["commit"] == sha
+    git(root, "commit", "-q", "--amend", "-m", "orders, rewritten")
+    rewritten = git(root, "rev-parse", "HEAD")
+    with pytest.raises(Refused, match="git push failed"):
+        push.main([], root=root, run=run)
+    line = wrapper_log(root)[-1]
+    assert line["result"] == "refused" and line["branch"] == "task-1" and line["commit"] == rewritten
 
 
 # --- merge -----------------------------------------------------------------------------------------
@@ -798,7 +951,8 @@ CLASSIC_ON = {
     "required_status_checks": {
         "strict": True,
         "contexts": ["verify"],
-        "checks": [{"context": "verify", "app_id": ACTIONS}],
+        # High: the approvals status too (R061)
+        "checks": [{"context": "verify", "app_id": ACTIONS}, {"context": "rekha/approvals", "app_id": ACTIONS}],
     },
     "required_pull_request_reviews": {"required_approving_review_count": 1, "require_code_owner_reviews": True},
     "allow_force_pushes": {"enabled": False},
@@ -809,7 +963,7 @@ RULESET_7 = {
     "id": 7,
     "enforcement": "active",
     "rules": [{"type": "update"}],
-    "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole"}],
+    "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}],
 }
 
 
@@ -819,11 +973,21 @@ def http(status: int, body: Any, reason: str = "") -> tuple[int, str, str]:
     return (0 if status < 400 else 1, out, "" if status < 400 else f"gh: request failed (HTTP {status})")
 
 
+ADMINS = "repos/{owner}/{repo}/collaborators?permission=admin&per_page=100"
+
+
 def protect_fake(
-    protection: Any, rules: Any, ruleset: Any = None, user: str = OWNER, codeowners: Any = None
+    protection: Any,
+    rules: Any,
+    ruleset: Any = None,
+    user: str = OWNER,
+    codeowners: Any = None,
+    admins: Any = None,
+    rulesets: Any = None,
 ) -> FakeRun:
     return FakeRun(
         {
+            ("gh", "api", "--include", ADMINS): admins or http(200, [{"login": OWNER}]),
             ("gh", "api", "--include", "repos/{owner}/{repo}/branches/main/protection"): protection,
             ("gh", "api", "--include", "repos/{owner}/{repo}/rules/branches/main"): rules,
             ("gh", "api", "--include", "repos/{owner}/{repo}/codeowners/errors"): (
@@ -831,7 +995,7 @@ def protect_fake(
             ),
             ("gh", "api", "--include", "repos/{owner}/{repo}/rulesets/7"): ruleset or http(200, RULESET_7),
             ("gh", "api", "user"): (0, user + "\n"),
-            ("gh", "api", "--include", "repos/{owner}/{repo}/rulesets"): http(200, []),
+            ("gh", "api", "--include", "repos/{owner}/{repo}/rulesets"): rulesets or http(200, []),
             ("gh", "api", "--method"): (0, "{}"),
         }
     )
@@ -853,25 +1017,29 @@ def test_protect_check_maps_403_upgrade_to_not_available_on_plan(tmp_path: Path,
     items = [
         "pr-required",
         "verify-required",
+        "approvals-required",  # High (R061)
         "no-force-push",
         "up-to-date-branch",
         "code-owner-review",
         "codeowners-valid",
+        "no-direct-push",
         "review-by-other",
         "owner-only-updates",
     ]
 
     report = check_json(root, protect_fake(http(403, UPGRADE), http(403, UPGRADE)), capsys)
     assert report["github"] is True and report["branch"] == "main"
-    assert report["items"] == dict.fromkeys(items, "not-available-on-plan")
+    # who holds admin rights isn't a paid feature: `agent-not-admin` reads it on every plan (R055)
+    assert report["items"] == {**dict.fromkeys(items, "not-available-on-plan"), "agent-not-admin": "on"}
 
     stderr_only = (1, "", "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)")
     report = check_json(root, protect_fake(stderr_only, stderr_only), capsys)
-    assert set(report["items"].values()) == {"not-available-on-plan"}
+    assert set(report["items"].values()) == {"not-available-on-plan", "on"}  # agent-not-admin: on
 
     unprotected = protect_fake(http(404, {"message": "Branch not protected"}), http(200, []), codeowners=http(404, {}))
     report = check_json(root, unprotected, capsys)
-    assert set(report["items"].values()) == {"off"}
+    assert set(report["items"].values()) == {"off", "on"} and report["items"]["agent-not-admin"] == "on"
+    assert {name for name, state in report["items"].items() if state == "on"} == {"agent-not-admin"}
 
     on = protect_fake(http(200, CLASSIC_ON), http(200, RULES_UPDATE), codeowners=http(200, NO_CODEOWNERS_ERRORS))
     report = check_json(root, on, capsys)
@@ -882,7 +1050,7 @@ def test_protect_check_maps_403_upgrade_to_not_available_on_plan(tmp_path: Path,
     assert report["items"]["owner-only-updates"] == "off"
 
     forbidden = http(403, {"message": "Must have admin rights to Repository."})
-    report = check_json(root, protect_fake(forbidden, forbidden), capsys)
+    report = check_json(root, protect_fake(forbidden, forbidden, admins=forbidden), capsys)
     assert set(report["items"].values()) == {"unknown"}
 
     missing_gh = FakeRun({("gh",): FileNotFoundError("gh")})
@@ -893,7 +1061,14 @@ def test_protect_check_maps_403_upgrade_to_not_available_on_plan(tmp_path: Path,
         tmp_path / "solo", level="low", rules=[r for r in config_data()["rules"] if r != "R-MERGE"]
     )
     report = check_json(no_merge_rule, protect_fake(http(200, CLASSIC_ON), http(200, [])), capsys)
-    assert set(report["items"]) == {"pr-required", "verify-required", "no-force-push"}
+    # no-direct-push and agent-not-admin at every C2 (R055)
+    assert set(report["items"]) == {
+        "pr-required",
+        "verify-required",
+        "no-force-push",
+        "no-direct-push",
+        "agent-not-admin",
+    }
 
     plain = make_repo(tmp_path / "plain")
     report = check_json(plain, FakeRun(), capsys)
@@ -936,14 +1111,17 @@ def test_protect_apply_refuses_as_the_agent_identity(tmp_path: Path, capsys: Any
     # the same name can't stand in for it (facts G6)
     assert bodies[0]["required_status_checks"] == {
         "strict": True,  # High: branches up to date before merging (R047)
-        "checks": [{"context": "verify", "app_id": ACTIONS}],
+        "checks": [{"context": "verify", "app_id": ACTIONS}, {"context": "rekha/approvals", "app_id": ACTIONS}],
     }
     assert bodies[0]["required_pull_request_reviews"]["require_code_owner_reviews"] is True  # Medium and up
     assert bodies[0]["allow_force_pushes"] is False
     assert bodies[0]["required_pull_request_reviews"]["required_approving_review_count"] == 1
     assert bodies[1]["rules"] == [{"type": "update", "parameters": {"update_allows_fetch_and_merge": False}}]
     assert bodies[1]["conditions"] == {"ref_name": {"include": ["refs/heads/main"], "exclude": []}}
-    assert bodies[1]["bypass_actors"] == [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]
+    # R055: the admin's bypass works on pull requests only, so nobody pushes straight to main
+    assert bodies[1]["bypass_actors"] == [
+        {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}
+    ]
 
 
 def checks_repo(tmp_path: Path, level: str = "high") -> Path:
@@ -961,7 +1139,7 @@ def test_protect_requires_every_check_pinned_to_github_actions(tmp_path: Path, c
     both = classic({"context": "verify", "app_id": ACTIONS}, {"context": "e2e", "app_id": ACTIONS})
     items = check_json(root, protect_fake(both, http(200, []), codeowners=codeowners), capsys)["items"]
     assert items["verify-required"] == "on" and items["e2e-required"] == "on"
-    assert list(items)[:4] == ["pr-required", "verify-required", "e2e-required", "no-force-push"]
+    assert list(items)[:5] == ["pr-required", "verify-required", "e2e-required", "approvals-required", "no-force-push"]
 
     any_source = classic({"context": "verify", "app_id": ACTIONS}, {"context": "e2e", "app_id": None})
     items = check_json(root, protect_fake(any_source, http(200, []), codeowners=codeowners), capsys)["items"]
@@ -987,7 +1165,11 @@ def test_protect_requires_every_check_pinned_to_github_actions(tmp_path: Path, c
     body = json.loads(next(kwargs["input"] for cmd, kwargs in owner.calls if cmd[:3] == ["gh", "api", "--method"]))
     assert body["required_status_checks"] == {
         "strict": True,  # High (R047)
-        "checks": [{"context": "verify", "app_id": ACTIONS}, {"context": "e2e", "app_id": ACTIONS}],
+        "checks": [
+            {"context": "verify", "app_id": ACTIONS},
+            {"context": "e2e", "app_id": ACTIONS},
+            {"context": "rekha/approvals", "app_id": ACTIONS},  # High (R061)
+        ],
     }
 
 
@@ -1068,7 +1250,15 @@ def test_protect_wants_up_to_date_branches_from_medium_up(level: str, tmp_path: 
 
     found = items(classic(False), http(200, []))
     assert found["up-to-date-branch"] == "off" and found["verify-required"] == "on"
-    assert list(found)[:5] == ["pr-required", "verify-required", "e2e-required", "no-force-push", "up-to-date-branch"]
+    high = ["approvals-required"] if level == "high" else []  # R061
+    assert list(found)[: 5 + len(high)] == [
+        "pr-required",
+        "verify-required",
+        "e2e-required",
+        *high,
+        "no-force-push",
+        "up-to-date-branch",
+    ]
     assert items(classic(True), http(200, []))["up-to-date-branch"] == "on"
     assert items(classic("true"), http(200, []))["up-to-date-branch"] == "off"  # only a real true counts
 
@@ -1083,6 +1273,327 @@ def test_protect_wants_up_to_date_branches_from_medium_up(level: str, tmp_path: 
     off = protect_fake(classic(False), http(200, []), codeowners=clean)
     assert protect.main(["--check"], root=root, run=off) == 0
     assert "up-to-date-branch: off" in capsys.readouterr().out
+
+
+# --- G2 (R055): admins reach main only through a pull request ---------------------------------------
+
+C2_RULES = {
+    "person": config_data()["rules"],  # R-MERGE: agents never merge, the owner does
+    "agent": [r for r in config_data()["rules"] if r != "R-MERGE"],  # an agent merges green changes
+}
+PULL_REQUEST_ONLY = {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}
+ALWAYS = {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}
+OLD_RULESET_NAME = "rekha: only the owner updates main"  # the name PR #5 gave it, before R055
+
+
+def c2_repo(tmp_path: Path, c2: str, level: str = "high") -> Path:
+    return github_repo(tmp_path, level=level, rules=C2_RULES[c2])
+
+
+def update_ruleset(*actors: dict[str, Any], name: str = OLD_RULESET_NAME) -> dict[str, Any]:
+    return {
+        "id": 7,
+        "name": name,
+        "enforcement": "active",
+        "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
+        "rules": [{"type": "update"}],
+        "bypass_actors": list(actors),
+    }
+
+
+def applied(root: Path, fake: FakeRun) -> list[tuple[str, str, dict[str, Any]]]:
+    assert protect.main(["--apply"], root=root, run=fake) == 0
+    return [
+        (cmd[3], cmd[4], json.loads(kwargs["input"]))
+        for cmd, kwargs in fake.calls
+        if cmd[:3] == ["gh", "api", "--method"]
+    ]
+
+
+@pytest.mark.parametrize("c2", ["person", "agent"])
+@pytest.mark.parametrize("level", ["low", "medium", "high"])
+def test_update_ruleset_bypass_is_pull_request_only(c2: str, level: str, tmp_path: Path, capsys: Any):
+    """R055: nobody, an admin included, pushes straight to main; the update ruleset is there at every C2,
+    or "nobody pushes straight to main" is false when an agent merges. Its bypass works on pull requests
+    only: the owner's (admin role) always, and the agent's (write role) when an agent merges."""
+    root = c2_repo(tmp_path, c2, level)
+    calls = applied(
+        root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=http(200, NO_CODEOWNERS_ERRORS))
+    )
+    rulesets = [body for method, endpoint, body in calls if "rulesets" in endpoint]
+    assert len(rulesets) == 1, calls
+    ruleset = rulesets[0]
+    assert ruleset["rules"] == [{"type": "update", "parameters": {"update_allows_fetch_and_merge": False}}]
+    assert ruleset["conditions"] == {"ref_name": {"include": ["refs/heads/main"], "exclude": []}}
+    assert ruleset["enforcement"] == "active"
+    assert {a["bypass_mode"] for a in ruleset["bypass_actors"]} == {"pull_request"}
+    roles = [a["actor_id"] for a in ruleset["bypass_actors"] if a["actor_type"] == "RepositoryRole"]
+    assert roles == ([5] if c2 == "person" else [5, 4])  # admin; and write, the agent's role, when it merges
+    assert len(roles) == len(ruleset["bypass_actors"])
+    out = capsys.readouterr().out
+    assert '"bypass_mode": "pull_request"' in out  # printed before it's made
+
+
+@pytest.mark.parametrize("c2", ["person", "agent"])
+def test_enforce_admins_stays_false_and_check_says_what_admins_can_do(c2: str, tmp_path: Path, capsys: Any):
+    """A solo owner can't approve their own pull request and needs a way out when CI is broken, so branch
+    protection doesn't hold admins; `admin-bypass` says what an admin can still do, one sentence per
+    protection: the update ruleset, required approvals, required checks."""
+    for level in ("low", "medium", "high"):
+        root = c2_repo(tmp_path / level, c2, level)
+        fake = protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=http(200, NO_CODEOWNERS_ERRORS))
+        calls = applied(root, fake)
+        assert calls[0][1].endswith("/protection") and calls[0][2]["enforce_admins"] is False, level
+    capsys.readouterr()
+    root = c2_repo(tmp_path / "check", c2)
+    clean = http(200, NO_CODEOWNERS_ERRORS)
+    admins_off = {**CLASSIC_ON, "enforce_admins": {"enabled": False}}
+    rules = http(200, RULES_UPDATE)
+
+    def bypass(classic: Any, ruleset: Any, rule_list: Any = rules) -> list[str]:
+        report = check_json(root, protect_fake(classic, rule_list, ruleset, codeowners=clean), capsys)
+        assert isinstance(report["admin-bypass"], list) and all(isinstance(s, str) for s in report["admin-bypass"])
+        return report["admin-bypass"]
+
+    pushed, approval, checks = bypass(http(200, admins_off), http(200, update_ruleset(PULL_REQUEST_ONLY)))
+    assert "can't push to main directly" in pushed and "pull requests only" in pushed
+    assert "can merge a pull request without an approval" in approval
+    assert "can merge a pull request without the required checks" in checks
+
+    # an `always` bypass, or no ruleset at all, reads "an admin can push to main directly"
+    assert (
+        "an admin can push to main directly"
+        in bypass(http(200, admins_off), http(200, update_ruleset(ALWAYS)))[0].lower()
+    )
+    assert "an admin can push to main directly" in bypass(http(200, admins_off), None, http(200, []))[0].lower()
+
+    held = {**CLASSIC_ON, "enforce_admins": {"enabled": True}}
+    pushed, approval, checks = bypass(http(200, held), None, http(200, []))
+    assert "needs a pull request too" in pushed
+    assert "holds admins too" in approval and "holds admins too" in checks
+
+    none = {"allow_force_pushes": {"enabled": False}}  # protected, but no review and no check required
+    _, approval, checks = bypass(http(200, none), None, http(200, []))
+    assert approval.startswith("Nothing requires an approval") and checks.startswith(
+        "Nothing requires the required checks"
+    )
+
+    pushed, approval, _ = bypass(http(404, {"message": "Branch not protected"}), None, http(200, []))
+    assert "can push to main directly" in pushed and approval.startswith("Nothing requires an approval")
+
+    forbidden = http(403, {"message": "Must have admin rights to Repository."})
+    assert all("unread" in s for s in bypass(forbidden, None, forbidden))
+    assert all("plan" in s for s in bypass(http(403, UPGRADE), None, http(403, UPGRADE)))
+
+    fake = protect_fake(http(200, admins_off), rules, http(200, update_ruleset(ALWAYS)), codeowners=clean)
+    assert protect.main(["--check"], root=root, run=fake) == 0
+    out = capsys.readouterr().out
+    assert "admin-bypass:" in out and "can push to main directly" in out
+
+
+@pytest.mark.parametrize("c2", ["person", "agent-low-risk", "agent"])
+def test_the_update_ruleset_is_created_at_every_merge_choice(c2: str, tmp_path: Path, capsys: Any):
+    """Only "a person merges" adds R-MERGE; the ruleset is there at all three answers, or nothing keeps an
+    admin's direct push off main when an agent merges."""
+    rules = C2_RULES["person" if c2 == "person" else "agent"]  # R-MERGE when answers.C2 == 'person' (rules.toml)
+    root = github_repo(tmp_path, rules=rules)
+    calls = applied(
+        root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=http(200, NO_CODEOWNERS_ERRORS))
+    )
+    assert [(m, e) for m, e, _ in calls] == [
+        ("PUT", "repos/{owner}/{repo}/branches/main/protection"),
+        ("POST", "repos/{owner}/{repo}/rulesets"),
+    ]
+    assert calls[1][2]["name"] == "rekha: main changes only through pull requests"
+    capsys.readouterr()
+    report = check_json(
+        root,
+        protect_fake(http(200, CLASSIC_ON), http(200, RULES_UPDATE), codeowners=http(200, NO_CODEOWNERS_ERRORS)),
+        capsys,
+    )
+    assert report["items"]["no-direct-push"] == "on"
+    assert ("owner-only-updates" in report["items"]) is (c2 == "person")
+
+
+def test_only_who_may_merge_differs_by_merge_choice(tmp_path: Path, capsys: Any):
+    """What differs by C2 is who may merge: with "a person merges", R-MERGE's limit to the owner (an
+    approval, the admin role alone in the bypass); with "an agent merges", the agent's write role too."""
+    bodies = {}
+    for c2 in ("person", "agent"):
+        root = c2_repo(tmp_path / c2, c2)
+        calls = applied(
+            root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=http(200, NO_CODEOWNERS_ERRORS))
+        )
+        bodies[c2] = calls
+    capsys.readouterr()
+    person, agent = bodies["person"], bodies["agent"]
+    assert [c[:2] for c in person] == [c[:2] for c in agent]
+    reviews = {c2: calls[0][2]["required_pull_request_reviews"] for c2, calls in bodies.items()}
+    assert (
+        reviews["person"]["required_approving_review_count"] == 1
+        and reviews["agent"]["required_approving_review_count"] == 0
+    )
+    assert (
+        reviews["person"]["require_last_push_approval"] is True
+        and reviews["agent"]["require_last_push_approval"] is False
+    )
+    same = ("required_status_checks", "enforce_admins", "restrictions", "allow_force_pushes", "allow_deletions")
+    assert all(person[0][2][k] == agent[0][2][k] for k in same)
+    assert {k: v for k, v in person[1][2].items() if k != "bypass_actors"} == {
+        k: v for k, v in agent[1][2].items() if k != "bypass_actors"
+    }
+    assert [a["actor_id"] for a in person[1][2]["bypass_actors"]] == [5]
+    assert [a["actor_id"] for a in agent[1][2]["bypass_actors"]] == [5, 4]
+
+
+def test_check_sentences_come_from_the_observed_protections(tmp_path: Path, capsys: Any):
+    """--check says what GitHub reports, never what --apply meant to set: a ruleset changed by hand after
+    --apply reads as changed."""
+    root = c2_repo(tmp_path, "person")
+    clean = http(200, NO_CODEOWNERS_ERRORS)
+    calls = applied(root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=clean))
+    capsys.readouterr()
+    as_applied = {**calls[0][2], "enforce_admins": {"enabled": False}}
+    as_applied["required_pull_request_reviews"] = calls[0][2]["required_pull_request_reviews"]
+    ruleset = update_ruleset(*calls[1][2]["bypass_actors"], name=calls[1][2]["name"])
+    report = check_json(
+        root, protect_fake(http(200, as_applied), http(200, RULES_UPDATE), http(200, ruleset), codeowners=clean), capsys
+    )
+    assert "can't push to main directly" in report["admin-bypass"][0]
+    assert report["items"]["no-direct-push"] == "on"
+
+    by_hand = update_ruleset(*[{**a, "bypass_mode": "always"} for a in ruleset["bypass_actors"]], name=ruleset["name"])
+    report = check_json(
+        root, protect_fake(http(200, as_applied), http(200, RULES_UPDATE), http(200, by_hand), codeowners=clean), capsys
+    )
+    assert "can push to main directly" in report["admin-bypass"][0]
+    assert report["items"]["no-direct-push"] == "off"
+
+    no_reviews = {**as_applied, "required_pull_request_reviews": {"required_approving_review_count": 0}}
+    report = check_json(
+        root, protect_fake(http(200, no_reviews), http(200, RULES_UPDATE), http(200, ruleset), codeowners=clean), capsys
+    )
+    assert report["admin-bypass"][1].startswith("Nothing requires an approval")
+
+
+def test_more_than_one_admin_is_said_plainly(tmp_path: Path, capsys: Any):
+    """The admin role stands for the owner only while the owner is its one member: with more, health
+    says "admins can update main"."""
+    root = c2_repo(tmp_path, "person")
+    clean = http(200, NO_CODEOWNERS_ERRORS)
+
+    def admins(answer: Any) -> dict[str, Any]:
+        fake = protect_fake(http(200, CLASSIC_ON), http(200, RULES_UPDATE), codeowners=clean, admins=answer)
+        return check_json(root, fake, capsys)["admins"]
+
+    one = admins(http(200, [{"login": OWNER}]))
+    assert one["count"] == 1 and "admins can update main" not in one["says"] and "owner" in one["says"]
+    two = admins(http(200, [{"login": OWNER}, {"login": "orders-partner"}]))
+    assert two["count"] == 2 and "admins can update main" in two["says"]
+    assert "orders-partner" not in two["says"]  # a count, not who
+    not_owner = admins(http(200, [{"login": "orders-partner"}]))
+    assert not_owner["count"] == 1 and "not the owner" in not_owner["says"]
+    unread = admins(http(403, {"message": "Must have push access to view repository collaborators."}))
+    assert unread["count"] is None and "couldn't" in unread["says"]
+
+    fake = protect_fake(
+        http(200, CLASSIC_ON),
+        http(200, RULES_UPDATE),
+        codeowners=clean,
+        admins=http(200, [{"login": OWNER}, {"login": "orders-partner"}]),
+    )
+    assert protect.main(["--check"], root=root, run=fake) == 0
+    assert "admins can update main" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("c2", ["person", "agent"])
+def test_an_agent_account_with_admin_rights_fails(c2: str, tmp_path: Path, capsys: Any):
+    """The agent works under its own account without admin rights; with them, every admin's way past
+    the protections is the agent's too."""
+    root = c2_repo(tmp_path, c2)
+    clean = http(200, NO_CODEOWNERS_ERRORS)
+
+    def state(answer: Any, at: Path = root) -> str:
+        fake = protect_fake(http(200, CLASSIC_ON), http(200, RULES_UPDATE), codeowners=clean, admins=answer)
+        return check_json(at, fake, capsys)["items"]["agent-not-admin"]
+
+    assert state(http(200, [{"login": OWNER}])) == "on"
+    assert state(http(200, [{"login": OWNER}, {"login": AGENT.upper()}])) == "off"
+    assert state(http(403, {"message": "Must have push access to view repository collaborators."})) == "unknown"
+    assert state(http(200, {"message": "not a list"})) == "unknown"
+    profile = root / ".rekha" / "profile.json"
+    profile.write_text(json.dumps({"schema_version": 1, "identities": {"owner_github_login": OWNER}}))
+    assert state(http(200, [{"login": OWNER}])) == "unknown"  # no agent named: can't say it isn't an admin
+
+
+@pytest.mark.parametrize("c2", ["person", "agent"])
+def test_an_existing_always_bypass_is_reported_off_until_applied_again(c2: str, tmp_path: Path, capsys: Any):
+    """A ruleset protect.py made before R055 lets admins past it always: `no-direct-push` reads off, and
+    --apply changes that same ruleset (found by its old name) rather than adding a second."""
+    root = c2_repo(tmp_path, c2)
+    clean = http(200, NO_CODEOWNERS_ERRORS)
+    old = http(200, update_ruleset(ALWAYS))
+    report = check_json(
+        root, protect_fake(http(200, CLASSIC_ON), http(200, RULES_UPDATE), old, codeowners=clean), capsys
+    )
+    assert report["items"]["no-direct-push"] == "off"
+    if c2 == "person":
+        assert report["items"]["owner-only-updates"] == "on"  # who may update main is still only the owner
+
+    listed = http(200, [{"id": 7, "name": OLD_RULESET_NAME}])
+    calls = applied(root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=clean, rulesets=listed))
+    assert [(m, e) for m, e, _ in calls][1:] == [("PUT", "repos/{owner}/{repo}/rulesets/7")]
+    assert {a["bypass_mode"] for a in calls[1][2]["bypass_actors"]} == {"pull_request"}
+    capsys.readouterr()
+
+    now = http(200, update_ruleset(*calls[1][2]["bypass_actors"], name=calls[1][2]["name"]))
+    report = check_json(
+        root, protect_fake(http(200, CLASSIC_ON), http(200, RULES_UPDATE), now, codeowners=clean), capsys
+    )
+    assert report["items"]["no-direct-push"] == "on"
+    no_rules = check_json(root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=clean), capsys)
+    assert no_rules["items"]["no-direct-push"] == "off"
+    unlisted = update_ruleset(PULL_REQUEST_ONLY)
+    del unlisted["bypass_actors"]  # GitHub leaves the list out for a reader without admin rights
+    report = check_json(
+        root,
+        protect_fake(http(200, CLASSIC_ON), http(200, RULES_UPDATE), http(200, unlisted), codeowners=clean),
+        capsys,
+    )
+    assert report["items"]["no-direct-push"] == "unknown"
+
+
+# --- R061: at High the owner's comment is required, through the rekha/approvals status -------------------
+
+
+@pytest.mark.parametrize("level", ["low", "medium", "high"])
+def test_the_required_status_is_pinned_to_github_actions(level: str, tmp_path: Path, capsys: Any):
+    """At High, `rekha/approvals` is a required check, and only from the GitHub Actions app: a status the
+    agent's token posts by hand (push access can post any status) doesn't count. Medium and Low don't
+    require it."""
+    root = checks_repo(tmp_path, level=level)
+    clean = http(200, NO_CODEOWNERS_ERRORS)
+    calls = applied(root, protect_fake(http(200, CLASSIC_ON), http(200, []), codeowners=clean))
+    required = calls[0][2]["required_status_checks"]["checks"]
+    approvals_check = {"context": "rekha/approvals", "app_id": ACTIONS}
+    assert (approvals_check in required) is (level == "high")
+    assert {"context": "verify", "app_id": ACTIONS} in required
+    capsys.readouterr()
+    verify_only = {**CLASSIC_ON, "required_status_checks": {"strict": True, "checks": [required[0]]}}
+    items = check_json(root, protect_fake(http(200, verify_only), http(200, []), codeowners=clean), capsys)["items"]
+    assert ("approvals-required" in items) is (level == "high")
+    if level != "high":
+        return
+    assert items["approvals-required"] == "off"
+    pinned = {**CLASSIC_ON, "required_status_checks": {"strict": True, "checks": required}}
+    items = check_json(root, protect_fake(http(200, pinned), http(200, []), codeowners=clean), capsys)["items"]
+    assert items["approvals-required"] == "on"
+    anyone = [
+        c if c["context"] != "rekha/approvals" else {"context": "rekha/approvals", "app_id": None} for c in required
+    ]
+    loose = {**CLASSIC_ON, "required_status_checks": {"strict": True, "checks": anyone}}
+    items = check_json(root, protect_fake(http(200, loose), http(200, []), codeowners=clean), capsys)["items"]
+    assert items["approvals-required"] == "off"
 
 
 def test_merge_config_reads_one_check_or_a_list(tmp_path: Path):
@@ -1121,12 +1632,29 @@ OWNER_ENV = {
 }
 
 
-def session_fake(permissions: dict[str, bool] | None = None, user: str = AGENT, token: str = AGENT_TOKEN) -> FakeRun:
+GH_SCOPES = "gist, read:org, repo"  # a classic token's scopes, as GitHub sends them; no `workflow`
+
+
+def gh_included(body: str, scopes: str | None = GH_SCOPES) -> str:
+    """`gh api --include`'s output: the status line, the headers, a blank line, then the body. A
+    fine-grained token's response has no scopes header (scopes=None)."""
+    head = ["HTTP/2.0 200 OK", "Content-Type: application/json; charset=utf-8"]
+    if scopes is not None:
+        head.append(f"X-Oauth-Scopes: {scopes}")
+    return "\r\n".join(head) + "\r\n\r\n" + body
+
+
+def session_fake(
+    permissions: dict[str, bool] | None = None,
+    user: str = AGENT,
+    token: str = AGENT_TOKEN,
+    scopes: str | None = GH_SCOPES,
+) -> FakeRun:
     perms = permissions or {"admin": False, "maintain": False, "push": True, "pull": True}
     return FakeRun(
         {
             ("gh", "auth", "token"): (0, token + "\n") if token else (1, "", "no oauth token found"),
-            ("gh", "api", "user"): (0, json.dumps({"login": user})),
+            ("gh", "api", "user"): (0, gh_included(json.dumps({"login": user}), scopes)),
             ("gh", "api", "repos/{owner}/{repo}"): (0, json.dumps({"permissions": perms})),
             ("claude",): (0, ""),
         }
@@ -1189,6 +1717,39 @@ def test_agent_session_refuses_an_admin_identity(tmp_path: Path):
         assert AGENT_TOKEN not in str(refused.value.code)
 
 
+@pytest.mark.parametrize("scopes", ["gist, read:org, repo, workflow", "repo,workflow", "Workflow"])
+def test_agent_session_refuses_a_token_with_the_workflow_scope(tmp_path: Path, scopes: str):
+    """The owner's pick on the G review (16 Dec): with `workflow` the agent's token could push a workflow on
+    another branch that posts `rekha/approvals` itself (the live check's A11), so make agent refuses it and
+    says how to take the scope off."""
+    root = https_repo(tmp_path)
+    fake = session_fake(scopes=scopes)
+    with pytest.raises(Refused) as refused:
+        agent_session.main([], root=root, run=fake, env=OWNER_ENV)
+    assert "`workflow` scope" in refused.value.message and AGENT in refused.value.message
+    assert "--remove-scopes workflow" in refused.value.fix and f"--user {AGENT}" in refused.value.fix
+    assert fake.ran("claude") == []
+    assert AGENT_TOKEN not in str(refused.value.code) + json.dumps(wrapper_log(root))
+    assert wrapper_log(root)[-1]["result"] == "refused"
+
+
+def test_agent_session_reads_the_scopes_where_github_sends_them(tmp_path: Path, capsys: Any):
+    """The scopes come in the identity check's response headers (`gh api user --include`). A token without
+    `workflow` starts; a fine-grained token sends no scopes (or an empty list), so its Workflows permission
+    can't be read: it starts, and the launcher says what to check."""
+    root = https_repo(tmp_path)
+    fake = session_fake(scopes=GH_SCOPES)
+    assert agent_session.main([], root=root, run=fake, env=OWNER_ENV) == 0
+    [user_call] = fake.ran("gh", "api", "user")
+    assert "--include" in user_call
+    assert "Workflows" not in capsys.readouterr().out
+    for scopes in (None, ""):
+        fake = session_fake(scopes=scopes)
+        assert agent_session.main([], root=root, run=fake, env=OWNER_ENV) == 0, scopes
+        out = capsys.readouterr().out
+        assert "Workflows permission" in out and AGENT in out and AGENT_TOKEN not in out
+
+
 def test_agent_session_refuses_without_a_login_or_an_https_remote(tmp_path: Path):
     for url in (
         "git@github.com:orders-org/orders.git",
@@ -1248,6 +1809,48 @@ def test_launcher_leaves_an_address_out_whatever_the_order_of_its_name(tmp_path:
     left = "DATABASE_URL_PROD, DATABASE_URL_READ_ONLY, DB_URL_PRODUCTION"
     assert f"left out of the agent's session: {left} (production addresses)\n" in printed.out
     assert "db.example.org" not in printed.out + printed.err + json.dumps(wrapper_log(root))
+
+
+def test_launcher_leaves_database_and_hosting_logins_out_and_says_so(tmp_path: Path, capsys: Any):
+    """R064: libpq's own variables aim any Postgres client at a database and hand it a password, and a
+    hosting CLI's token is a way into production; neither reaches the session, whatever it holds."""
+    root = https_repo(tmp_path)
+    hosting_names = (
+        "RAILWAY_TOKEN",
+        "RAILWAY_API_TOKEN",
+        "HEROKU_API_KEY",
+        "FLY_ACCESS_TOKEN",
+        "FLY_API_TOKEN",
+        "RENDER_API_KEY",
+        "VERCEL_TOKEN",
+        "SUPABASE_ACCESS_TOKEN",
+        "SUPABASE_DB_PASSWORD",
+    )
+    # Made-up values, built here so no line of this file reads like a key to a secret scanner.
+    logins = {
+        "PGHOST": "db.example.org",
+        "PGPASSWORD": "made-up-pg",
+        "PGSERVICE": "orders-live",
+        "PGPASSFILE": "/home/owner/.pgpass",
+        **{name: f"made-up-{number}" for number, name in enumerate(hosting_names)},
+    }
+    kept = {"PGPORT": "5433", "PGUSER": "orders", "RAILWAY_ENVIRONMENT": "dev"}
+    fake = session_fake()
+    assert agent_session.main([], root=root, run=fake, env={**OWNER_ENV, **logins, **kept}) == 0
+    for cmd, kw in fake.calls:
+        if cmd[0] != "git":  # gh's own token lookup, the identity checks and claude itself
+            assert not set(logins) & set(kw["env"]), cmd
+            assert not set(logins.values()) & set(kw["env"].values()), cmd
+    [(cmd, kw)] = [(c, k) for c, k in fake.calls if c[0] == "claude"]
+    assert {name: kw["env"].get(name) for name in kept} == kept
+    printed = capsys.readouterr()
+    assert (
+        "left out of the agent's session: PGHOST, PGPASSFILE, PGPASSWORD, PGSERVICE (database logins)\n" in printed.out
+    )
+    hosting = ", ".join(sorted(hosting_names))
+    assert f"left out of the agent's session: {hosting} (hosting logins)\n" in printed.out
+    shown = printed.out + printed.err + json.dumps(wrapper_log(root))
+    assert "made-up" not in shown and "db.example.org" not in shown and "orders-live" not in shown
 
 
 def test_launcher_keeps_the_local_database_address(tmp_path: Path, capsys: Any):
@@ -1401,8 +2004,9 @@ def test_no_guard_code_can_start_a_database_client():
     """09-T1-review: the test above knows the old reader by the two names it used. This one reads the code, so
     a reader that comes back under other names is caught too: outside the tests, no guard file names a database
     client as a program, imports a database driver, or names psql's own variables or a database address. The
-    one exception is roles.py, which names the old variable so the launcher can leave it out. Plan 09's
-    production reader will be the one file allowed to run psql; until it is in, nothing here can."""
+    one exception is roles.py, which names the old variable, and since R064 libpq's own connection and
+    password variables, so the launcher can leave them out. Plan 09's production reader will be the one file
+    allowed to run psql; until it is in, nothing here can."""
     guard = Path(roles.__file__).resolve().parent
     found = {
         path.relative_to(guard).as_posix(): reach
@@ -1410,7 +2014,8 @@ def test_no_guard_code_can_start_a_database_client():
         if not {"tests", "__pycache__"} & set(path.relative_to(guard).parts)
         and (reach := database_reach(path.read_text(encoding="utf-8")))
     }
-    assert found == {"roles.py": [PROD_URL_NAME]}
+    assert set(found) == {"roles.py"}
+    assert sorted(found["roles.py"]) == sorted([PROD_URL_NAME, *roles.PG_LOGIN])
 
     # the check itself sees each way in
     assert database_reach('run(["psql", "--csv"])') == ["psql"]
@@ -1437,3 +2042,22 @@ def test_a_wrapper_runs_as_a_file_from_the_repo(tmp_path: Path):
     assert result.returncode == 1
     assert "main" in result.stderr and "Fix:" in result.stderr
     assert wrapper_log(root)[-1]["script"] == "push"
+
+
+# --- require_all (the fourth review): a decision that must name every value ----------------------------------
+
+
+def test_require_all_needs_every_value_named(tmp_path: Path):
+    """Activation and critical-module decisions name both values (plan 08): with require_all, a decision
+    naming only one of them isn't the yes. The default stays "any one of them" for the wrappers."""
+    from guard.wrappers._common import require_decision
+
+    root = make_repo(tmp_path)
+    one = '# 0010 · Activate\n- The owner\'s words: "turn it on"\n- What changed: R-CLOCK activated\n'
+    (root / "docs/decisions/0010-activate.md").write_text(one)
+    assert require_decision(root, "0010", ["R-CLOCK", "orders"]).name == "0010-activate.md"
+    with pytest.raises(Refused, match="orders"):
+        require_decision(root, "0010", ["R-CLOCK", "orders"], require_all=True)
+    both = one.replace("R-CLOCK activated", "R-CLOCK activated for the orders module")
+    (root / "docs/decisions/0010-activate.md").write_text(both)
+    assert require_decision(root, "0010", ["R-CLOCK", "orders"], require_all=True).name == "0010-activate.md"

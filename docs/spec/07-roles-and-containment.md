@@ -37,7 +37,7 @@ The chat bot is the riskiest: it reads everything. It holds no keys and changes 
 ## Keys
 
 - **One key per role, scoped to what it does,** and short-lived where the service allows it. A "read-only" tool gets a read-only key. (A common failure: a "read-only" tool that loads full keys at run time.)
-- **Keys live in the environment or a secret manager,** never in a file an agent can read. Deny rules cover `.env*`, `~/.ssh`, `~/.aws`, `~/.config` and the agent's own credentials (R-SECRETS).
+- **Keys live in the environment or a secret manager,** never in a file an agent can read. Deny rules cover `.env*`, `~/.ssh`, `~/.aws`, `~/.config`, the agent's own credentials, and a database client's and hosting CLIs' login files (R-SECRETS; the R064 addition below).
 - **Live checks** read a key from a file path given in a variable, so the key never appears in a command or a log.
 - **Agents push as their own GitHub identity:** a GitHub App or a machine account with write access and **no admin rights**. Two reasons:
   - with the owner's admin token, an agent could switch branch protection off;
@@ -143,3 +143,22 @@ Today's reader (`prod_query.py`) leaked: phone numbers, dates and upper-case nam
   - The hook reads the same names. In a session started without the launcher, R-SECRETS blocks a command that prints such a variable or passes it on.
   - **What this doesn't catch yet:** an address under a plain name (`DATABASE_URL` pointed at production, `PGHOST` with `PGPASSWORD`), and one the owner's own tools hold (`~/.pgpass`, a hosting CLI that is signed in). Plan 09 reads the value too, and R-ROLESPLIT then fails a session that holds one. Until then the owner keeps such an address out of the shell that starts the agent.
 - **The query gate and the cell filter move, unchanged,** to `tools/guard/prodread/` (`sql.py`, `cells.py`), with their tests, for the new reader. Nothing calls them yet.
+
+## Addition (2026-12-15, R064): a database client's and a hosting CLI's logins stay out of the session
+
+Plan 09 moved to v0.1, and production reads stay off (R057). The items its first review found on the secrets list are built in v0, because they protect the builder's session whether or not a reader exists. This narrows "what this doesn't catch yet" in the R057 addition above.
+
+- **The launcher leaves these variables out,** of the agent's session and of its own `gh` calls, and prints their names, never a value:
+  - libpq's own, which aim any Postgres client at a database or hand it a password: `PGHOST`, `PGHOSTADDR`, `PGPASSWORD`, `PGPASSFILE`, `PGSERVICE`, `PGSERVICEFILE`, `PGSYSCONFDIR`. `PGPORT`, `PGUSER` and `PGDATABASE` stay.
+  - each hosting CLI's token, by the name its docs give: `RAILWAY_TOKEN`, `RAILWAY_API_TOKEN`, `HEROKU_API_KEY`, `FLY_ACCESS_TOKEN`, `FLY_API_TOKEN`, `RENDER_API_KEY`, `VERCEL_TOKEN`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`.
+- **R-SECRETS blocks a command that names one of them,** in a session started without the launcher too.
+- **The secrets list gains** `~/.pgpass`, `~/.pg_service.conf`, `~/.netrc.gpg`, `~/.railway/**`, `~/.fly/**`, `~/.render/**`, `~/.supabase/**`, `~/Library/Application Support/com.vercel.cli/**`, `~/.local/share/com.vercel.cli/**` and `~/.now/**`: the hook's list, every role's `deny_read` and the settings' deny rules.
+- **`gh variable list` and `gh variable get` are blocked** (R-SECRETS), and so is the same read through `gh api …/variables`: GitHub prints the values. `gh variable set` and `gh secret list` (names only) still work.
+- **Still not caught:** an address under a plain name (`DATABASE_URL` pointed at production), and a hosting CLI signed in through the system keychain (heroku and supabase by default). The agent can't read that login, but the CLI works. The owner signs it out, or keeps it off the PATH of the shell that starts the agent.
+
+## Addition (2026-12-16, a note on the guard-tighten lane): the agent's token can't change workflows
+
+The owner's pick on the G review. Every workflow in the repository posts as the same GitHub Actions app, so an agent that could push a workflow on another branch could post `rekha/approvals` itself (the live check's A11, R061).
+
+- **`make agent` refuses to start when the agent's token holds the `workflow` scope.** It reads the scopes GitHub sends with the identity check (`gh api user --include`, the `X-OAuth-Scopes` header). The fix: `gh auth switch --user <agent-login>`, `gh auth refresh --hostname <host> --remove-scopes workflow`, then switch back.
+- **A fine-grained token sends no scopes,** so its Workflows permission can't be read. The launcher says so and starts; the owner gives that token no Workflows permission.

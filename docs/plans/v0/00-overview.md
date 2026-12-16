@@ -210,7 +210,7 @@ render(profile_path: Path, out_dir: Path, *, overwrite_owned: bool = False) -> R
 
 - `RuleInstance(id, slug, text, level, source, checks, moments, state)`: `slug` is the id lower-cased with `_` (`R-NEVER-1` → `r_never_1`); `source` is `default` or `never`; `checks` is a tuple of `CheckSpec(capability, params)`; `state` is `active`, `pending` or `prose-only`.
 - **Render context keys** (every template may use these and no others): `profile`, `answers`, `strictness` (`low`/`medium`/`high`), `flags` (`has_ui`, `has_db`, `has_api_contract`, `has_jobs`, `has_ai`), `roles` (A2), `modules` (`layers`, `critical`, `first`, `first_feature`), `rules`, `checks_by_capability`, `derived`, `versions`, `limits`, `created`.
-- **CLI:** `rekha interview next|answer|playback|confirm`, `rekha interview --answers FILE --out DIR`, `rekha render --profile FILE [--out DIR] [--overwrite-owned]`, `rekha check preflight|profile`, and `rekha identities` (plan 08 T0). Exit codes: 0 ok, 1 problems found, 2 usage, 3 owned-file drift.
+- **CLI:** `rekha interview next|answer|playback|confirm`, `rekha interview --answers FILE --out DIR`, `rekha render --profile FILE [--out DIR] [--overwrite-owned]`, `rekha check preflight|profile`, and `rekha identities --profile FILE --owner-login L --owner-id N --agent-login A (--repository <host>/<owner>/<name> | --from-origin)` (plan 08 T0). Exit codes: 0 ok, 1 problems found, 2 usage, 3 owned-file drift.
 
 ### `files.toml` (one per layer: core, pack, adapter)
 

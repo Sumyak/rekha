@@ -123,3 +123,11 @@ The checks live in the repo as `make health` (`tools/health/`), so they run with
 - `/rekha:adopt` (v1): an existing repo. Score it (the read-only score comes earlier, in v0.1), pin today's violations in the ratchet, then the same interview.
 - `/rekha:upgrade`: re-render the owned files from a newer Rekha; seeded files stay the team's.
 - More stack packs and agent adapters (section 06).
+
+## Addition (2026-12-15, R054): `rekha identities` records the project's repository
+
+`rekha identities --profile .rekha/profile.json --owner-login L --owner-id N --agent-login A (--repository <host>/<owner>/<name> | --from-origin)` writes the profile's four identity fields and nothing else. All four are given every time, and the `identities` block is replaced whole (it keeps its place; every other key keeps its value and place):
+- `--owner-login` and `--owner-id` (the owner's numeric GitHub id) name the owner's account; `--agent-login` the agent's.
+- `--repository <host>/<owner>/<name>`, or `--from-origin` to take it from the folder's `origin` remote: exactly one of the two. Any URL form (`https://`, `ssh://`, `git@host:`, with or without `.git`) is reduced to `<host>/<owner>/<name>`; a user or token in the URL is never written or shown.
+
+A value in any other shape is refused, naming the field (for the repository, with the fix "<host>/<owner>/<name>"), and the profile is written only if the whole of it is still valid. The next `rekha render` copies the repository into `tools/guard/config.toml`, where `push.py` reads it (section 05, R054). A missing flag, or both `--repository` and `--from-origin`, is a usage error.
