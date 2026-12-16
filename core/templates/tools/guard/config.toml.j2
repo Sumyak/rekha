@@ -44,8 +44,9 @@ globs = {{ toml_list([check.params.glob]) }}
 
 [ask]
 # R-ASK: what waits for the owner's yes. Medium and up: a new migration. High: also the production
-# settings. The yes is spoken (R034): ask the owner in chat, record their words with make decision and
-# name the file on its `- What changed:` line; without that decision on the branch the hook blocks.
+# settings. The yes is spoken (R034): ask the owner in chat, record their words with
+# make decision NAME=<short-name> MODULES=repo and name the file on its `- What changed:` line; without
+# that decision on the branch the hook blocks.
 # (make add-dep asks for its decision itself, through --decision.)
 new_migrations = {{ "true" if strictness in ("medium", "high") and flags.has_db else "false" }}
 # R-GUARDS: the guard's own files and the agent's permission settings wait for the owner's click in

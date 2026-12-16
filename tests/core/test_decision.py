@@ -516,6 +516,17 @@ def test_the_guard_reads_supersedes_as_decision_py_does(decision, tmp_path):
     assert "`- Supersedes:`" in str(found[1]) and "`- Supercedes:`" in str(found[1])
 
 
+def test_a_decision_file_that_is_a_link_fails(decision, tmp_path):
+    """The guard and CI read no link, so a link in docs/decisions/ would be a decision to decision.py alone
+    (its `- Supersedes:` taking a yes back that the guard still grants): `check` fails on it."""
+    root = tree(tmp_path, {"0001-a.md": filled("0001")})
+    (tmp_path / "elsewhere.md").write_text(filled("0002", supersedes="0001"))
+    (root / "docs/decisions/0002-linked.md").symlink_to(tmp_path / "elsewhere.md")
+    found = decision.problems(root, fast=True)
+    assert [str(p).split(":")[0] for p in found] == ["R-MAP broken in docs/decisions/0002-linked.md"], found
+    assert guard_decisions.replaced(root) == {}
+
+
 @pytest.mark.parametrize(
     "files,fast,problem",
     [

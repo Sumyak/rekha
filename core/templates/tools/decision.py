@@ -97,6 +97,13 @@ def local_names(decisions_dir: Path) -> list[str]:
     return sorted(p.name for p in decisions_dir.iterdir() if p.is_file() and decision_id(p.name) is not None)
 
 
+def links(decisions_dir: Path) -> list[str]:
+    """Decision file names that are links: the guard and CI read no link (it could stand in for any file)."""
+    if not decisions_dir.is_dir():
+        return []
+    return sorted(p.name for p in decisions_dir.iterdir() if p.is_symlink() and decision_id(p.name) is not None)
+
+
 def origin_main_names(root: Path) -> list[str]:
     """Decision files on origin/main, or [] without git, outside a repo, or before the first push."""
     try:
@@ -405,7 +412,10 @@ def problems(root: Path, *, fast: bool) -> list[Problem]:
             "<modules>`, move the text there, delete the old file, and update the places that cite the old id"
         )
         out.append(Problem(f"{FOLDER}/{files[-1]}", None, what, fix))
-    decisions = load_all(root)
+    for name in links(root / FOLDER):  # the guard reads no link, so here a link is no decision either
+        what = "a decision file is a link, which the guard and CI don't read"
+        out.append(Problem(f"{FOLDER}/{name}", None, what, "make it a plain file with the decision's text"))
+    decisions = [d for d in load_all(root) if d.file.rsplit("/", 1)[-1] not in links(root / FOLDER)]
     ids = {int(d.id) for d in decisions}
     current = {d.id for d in decisions} - set(replaced_by(decisions))
     layers: tuple[list[str], dict[str, str]] | None = None
