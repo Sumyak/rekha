@@ -35,6 +35,7 @@ import ast
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 BACKEND = "backend"
 MODULES = "backend/modules"
@@ -721,13 +722,16 @@ RULES_JSON = "tools/checks/rules.json"
 LONG_RULE = 300  # past this many characters, a rule is shown by its id and a link (OQ6)
 
 
-def _checks() -> None:
-    """tools/checks/ on the import path: the registry parser and the rule checks live there."""
+def _checks(name: str) -> Any:
+    """A module of tools/checks/ (the registry parser and the rule checks), with that folder on the import path,
+    as the checks import each other. By name, so a type checker needn't resolve the folder."""
+    import importlib
     import sys
 
     folder = str(TOOLS / "checks")
     if folder not in sys.path:
         sys.path.insert(0, folder)
+    return importlib.import_module(name)
 
 
 def _named(value: object, module: str, feats: list[str]) -> bool:
@@ -756,9 +760,8 @@ def rules(root: Path) -> dict[str, object]:
         listed = []
     problem = None
     entries: dict[str, object] = {}
-    _checks()
     try:
-        import registry
+        registry = _checks("registry")
 
         for entry in registry.parse((root / RULES_MD).read_text(encoding="utf-8")):
             entries[entry.id] = entry
@@ -814,10 +817,9 @@ def rules_for(root: Path, module: str, every: list[dict[str, object]]) -> list[d
 def rule_tests(root: Path) -> dict[str, object]:
     """What the rule check sees of the behaviour rules' tests: {"tables": {slug: [(path, problems)]}, "wired":
     [(rule, entry, case, path, problems)]}; empty when the check can't be loaded."""
-    _checks()
     try:
-        import checklib
-        import rule_test
+        checklib = _checks("checklib")
+        rule_test = _checks("rule_test")
 
         files = checklib.checked(checklib.all_files(Path(root)))
         tables = {
@@ -833,9 +835,8 @@ def rule_tests(root: Path) -> dict[str, object]:
 def exceptions(root: Path, today: object) -> list[dict[str, object]]:
     """The recorded exceptions (`.rekha/exceptions.toml`, as the checks read them), each with `expired` by
     `today` and `path` (the file its target names, for R-SAST and R-SECRETS)."""
-    _checks()
     try:
-        import exceptions as recorded
+        recorded = _checks("exceptions")
 
         entries = recorded.load(Path(root), today)
     except Exception:  # noqa: BLE001  (no exceptions file, or none that reads)
