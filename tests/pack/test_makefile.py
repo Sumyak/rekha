@@ -49,6 +49,8 @@ def test_images_table_is_separate_from_versions(pack):
     assert set(pack.images) == {"postgres"}
     assert re.fullmatch(r"postgres:17\.\d+@sha256:[0-9a-f]{64}", pack.images["postgres"])
     assert "postgres" in pack.versions and "@" not in pack.versions["postgres"]  # [versions] stays exact pins
+    tag = pack.images["postgres"].split("@")[0].split(":")[1]
+    assert tag.split(".")[0] == pack.versions["postgres"].split(".")[0]  # the image is the pinned major's
     assert not set(pack.images) & {k for k, v in pack.versions.items() if "@" in v}
 
 
@@ -73,10 +75,13 @@ def test_an_unbuilt_target_says_so_and_exits_2(rendered):
         done = run(repo, "make", "--no-print-directory", target)
         assert done.returncode == 2, (target, done.stdout, done.stderr)
         assert f"make {target}: not built yet ({UNBUILT[target]})." in done.stderr, done.stderr
+        # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
+        assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
     done = run(
         repo, "make", "--no-print-directory", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0002"
     )
     assert done.returncode == 2 and "make rule-activate: not built yet (plan 08 T9)." in done.stderr, done.stderr
+    assert re.search(r"\*\*\* \[(?:[^\]]*: )?rule-activate\] Error 2\b", done.stderr), done.stderr
     text = (repo / "Makefile").read_text()
     assert "not installed yet" not in text  # plan 08 T0 replaced the old stub with `built`
     for target, task in UNBUILT.items():

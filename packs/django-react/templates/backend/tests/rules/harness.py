@@ -48,6 +48,12 @@ def _checklib() -> Any:
     return importlib.import_module("checklib")
 
 
+def _rule_id() -> re.Pattern[str]:
+    """A rule id: the one grammar, tools/checks/registry.py's `RULE_ID`."""
+    _checklib()
+    return importlib.import_module("registry").RULE_ID
+
+
 def _guardlib() -> Any:
     """tools/checks/guardlib.py, which builds the hook rules' examples (and the environment to run git in)."""
     _checklib()
@@ -144,7 +150,6 @@ def planted(capability: str, rule_id: str) -> dict[str, Any]:
 
 HOOK_TIMEOUT_S = 60
 SESSION = "rekha-planted"  # `make health` leaves sessions with this name out of its counts
-RULE_AT_START = re.compile(r"R-[A-Z0-9]+(?:-[A-Z0-9]+)*")
 
 
 def _guard_is_here(root: Path) -> None:
@@ -197,7 +202,7 @@ def run_guard(tool_call: dict[str, Any], root: Path = ROOT) -> Decision:
     shown = f"exit {done.returncode}\n--- stdout\n{done.stdout}\n--- stderr\n{done.stderr}"
 
     def decision(action: str, message: str) -> Decision:
-        found = RULE_AT_START.match(message.strip())
+        found = _rule_id().match(message.strip())
         return Decision(action, found.group(0) if found else None, message.strip())
 
     if done.returncode == 2:

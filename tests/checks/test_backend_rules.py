@@ -838,6 +838,23 @@ def test_rule_and_decision_id_grammars_are_shared():
     assert "checklib.DECISION_ID.pattern" in exceptions and r"\d{4,}" not in exceptions
 
 
+def test_no_rendered_script_keeps_its_own_copy_of_the_rule_id_grammar():
+    """ "Every parser imports one of the two": the grammar is written once, in tools/checks/registry.py. A second
+    copy (the planted-test harness had one) can drift without any test seeing it."""
+    import rekha
+    from tests.pack.conftest import TEMPLATES
+
+    owner = TEMPLATES / "tools/checks/registry.py"
+    copies = []
+    for folder in (TEMPLATES, rekha.CORE / "templates", rekha.CORE / "guard", rekha.ROOT / "adapters"):
+        for path in sorted(folder.rglob("*.py")) + sorted(folder.rglob("*.py.j2")) + sorted(folder.rglob("*.tmpl")):
+            rel = path.relative_to(rekha.ROOT).as_posix()
+            if path != owner and not rel.startswith("core/guard/tests/"):  # the guard's own tests aren't rendered
+                if "R-[A-Z" in path.read_text(encoding="utf-8"):
+                    copies.append(rel)
+    assert copies == [], f"import registry.RULE_ID instead of writing the grammar again: {copies}"
+
+
 def load_tool_from(path: Path):
     import importlib.util
 

@@ -143,7 +143,10 @@ class Manifest:
             )
         unknown = sorted(set(data) - set(TOP_KEYS))
         if unknown:
-            raise ManifestError(f"{path} has unknown key {', '.join(unknown)}. {fix}")
+            raise ManifestError(
+                f"{path} has unknown key {', '.join(unknown)}. Fix: update the Rekha plugin, if a newer one wrote "
+                f"this file. Otherwise: {fix.removeprefix('Fix: ')}"
+            )
         profile_hash = data.get("profile_sha256")
         if "profile_sha256" in data and not (
             isinstance(profile_hash, str) and re.fullmatch(r"[0-9a-f]{64}", profile_hash)

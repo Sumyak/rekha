@@ -252,8 +252,10 @@ def test_a_bad_profile_sha256_is_refused(tmp_path, value):
 def test_an_unknown_top_level_key_is_refused(tmp_path):
     (tmp_path / ".rekha").mkdir()
     (tmp_path / ".rekha/manifest.json").write_text(json.dumps({"schema_version": 1, "files": {}, "colour": "red"}))
-    with pytest.raises(ManifestError, match="colour"):
+    with pytest.raises(ManifestError, match="colour") as refused:
         Manifest.load(tmp_path)
+    # a newer Rekha may have written the key: "delete it and re-render" alone would be the wrong advice
+    assert "update the Rekha plugin" in str(refused.value)
 
 
 def test_the_render_records_the_profile_hash_without_nevers_activated_and_modules(tmp_path):

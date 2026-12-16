@@ -80,6 +80,33 @@ def test_identities_writes_the_four_fields_and_nothing_else(tmp_path, capsys):
     assert json.loads(path.read_text())["identities"]["agent_github_login"] == "shop-bot"
 
 
+def test_identities_stay_where_they_are_or_take_their_place_in_the_key_order(tmp_path):
+    """ "Every other key keeps its value and its place" needs the block's own place held too: replaced where it
+    is, or added where the profile's key order puts it, never moved."""
+    import json
+
+    from rekha.profile import KEY_ORDER
+    from tests.helpers import load, write_json
+
+    data = load("full-high.json")
+    data.pop("identities", None)
+    middle = {}
+    for key, value in data.items():
+        middle[key] = value
+        if key == "strictness":  # a profile someone reordered by hand
+            middle["identities"] = {"owner_github_login": "old-owner"}
+    path = write_json(tmp_path / "a" / ".rekha" / "profile.json", middle)
+    assert main(["identities", "--profile", str(path), *IDENTITY_ARGS]) == 0
+    after = json.loads(path.read_text())
+    assert list(after) == list(middle) and after["identities"]["owner_github_login"] == "shop-owner"
+
+    path = write_json(tmp_path / "b" / ".rekha" / "profile.json", data)  # no identities yet
+    assert main(["identities", "--profile", str(path), *IDENTITY_ARGS]) == 0
+    placed = list(json.loads(path.read_text()))
+    assert [k for k in placed if k != "identities"] == list(data)
+    assert [k for k in placed if k in KEY_ORDER] == [k for k in KEY_ORDER if k in placed], placed
+
+
 @pytest.mark.parametrize(
     "change,problem",
     [
