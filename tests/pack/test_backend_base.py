@@ -183,6 +183,19 @@ def test_the_compose_line_is_in_the_form_the_guard_reads(repo):
     assert found and found["name"] == "postgres" and found["tag"].startswith("17")
 
 
+def test_the_compose_file_says_its_database_is_local_and_its_digest_update_waits(repo):
+    """R048, as the owner settled it: the Compose database is for local development and CI only, so a newer
+    build Renovate holds back is acceptable, and the file says so plainly. Docker Hub gives Renovate no push
+    time for the tag without signing in, and under the cooldown (timestamp-required) a digest it can't date
+    waits on the dependency dashboard: nothing in the file claims the update comes on its own."""
+    compose = (repo / "docker-compose.yml").read_text()
+    head = " ".join(line.lstrip("# ") for line in compose.splitlines() if line.startswith("#"))
+    assert "local development and CI only" in head
+    assert "dependency dashboard" in head and "until someone ticks it" in head
+    assert "Docker Hub" in head and "0005" in head
+    assert head.count("on its own") == head.count("doesn't arrive on its own") == 1
+
+
 def test_the_image_comes_from_the_packs_images_not_the_profiles_versions(tmp_path, pack):
     """The image is a reference, not a version: `[versions]` keeps the major (17) for the rest of the repo, and
     a profile's own `postgres` there doesn't move the image off its digest (plan 08 T0, T11)."""

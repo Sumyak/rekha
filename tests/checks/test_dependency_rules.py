@@ -832,7 +832,7 @@ LOCK_BYPASSES = {
     # R048 (plan 08 T11): the database image by its digest, so the same tag can't bring a different build
     "the image by its tag only": (
         lambda r: unpin_image(r / "docker-compose.yml"),
-        "docker-compose.yml:7",
+        "docker-compose.yml:11",
         "the image has no digest",
     ),
     "an image in another Compose file": (

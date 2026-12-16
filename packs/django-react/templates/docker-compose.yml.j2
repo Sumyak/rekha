@@ -1,7 +1,11 @@
-# Postgres only. The database name and ports come from tools/worktree_env.py (the Makefile passes
-# them as plain variables), so every worktree has its own. Local use only: it listens on
-# 127.0.0.1 and has no password. The image is pinned by its digest (R048), so a tag can't bring a
-# different build; Renovate proposes a newer build of the same tag on its own (standing decision 0005).
+# Postgres, for local development and CI only: the live site uses the host's own database
+# (docs/deploy.md). The database name and ports come from tools/worktree_env.py (the Makefile passes
+# them as plain variables), so every worktree has its own. It listens on 127.0.0.1 and has no password.
+# The image is pinned by its digest (R048), so a tag can't bring a different build. A newer build of the
+# same tag doesn't arrive on its own: Renovate waits out the cooldown first, and Docker Hub doesn't tell it
+# when a build was pushed unless it signs in, so the update waits on Renovate's dependency dashboard until
+# someone ticks it there. Its pull request then passes CI under standing decision 0005. For a database
+# used only here and in CI, an older build is acceptable.
 services:
   db:
     image: {{ images.postgres }}
