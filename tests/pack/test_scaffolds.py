@@ -145,7 +145,9 @@ def test_every_agents_md_has_its_claude_stub(repo):
     agents = [p for p in repo.rglob("AGENTS.md") if ".venv" not in p.parts]
     assert agents
     for p in agents:
-        assert (p.parent / "CLAUDE.md").read_text().strip() == "@AGENTS.md", p
+        # Plan 08 T2: the root one also imports docs/facts.md; every module's is exactly the AGENTS.md import.
+        want = "@AGENTS.md\n@docs/facts.md\n" if p.parent == repo else "@AGENTS.md\n"
+        assert (p.parent / "CLAUDE.md").read_text() == want, p
 
 
 @pytest.mark.parametrize("name", PROFILES)

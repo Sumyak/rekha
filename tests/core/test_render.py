@@ -739,7 +739,7 @@ def test_the_files_later_tasks_build_are_registered():
 # The registered destinations whose source is written by now. A lane that writes a source adds its destination
 # here in the same change; until it does, the test below fails and names it. At stage 6 every destination is here,
 # the `built_by` keys go, and REGISTERED and BUILT empty together.
-BUILT: set[str] = set()
+BUILT: set[str] = {"docs/facts.md"}
 
 
 def test_what_is_not_built_yet_is_exactly_what_is_listed():

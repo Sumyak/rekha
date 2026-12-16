@@ -1,0 +1,323 @@
+"""docs/facts.md, the owned root CLAUDE.md and the product documents (plan 08 T2, R033).
+
+Every setup fact has one home: `docs/facts.md`, rebuilt from the profile by every render. Root `CLAUDE.md` imports
+it beside AGENTS.md; the skills, the review agents and AGENTS.md point to it and hold none of its facts."""
+
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from rekha.render import render
+from rekha.templating import md_escape, one_line
+from tests.helpers import load
+from tests.render.planned import planned, profile_data, text
+
+FACTS = "docs/facts.md"
+HEADINGS = [
+    "Product",
+    "Decides",
+    "Merge",
+    "Stage",
+    "Level",
+    "Ask first",
+    "Reviewers",
+    "Limits",
+    "Production data",
+    "Never",
+]
+PROFILES = ["min-low", "mid-medium", "full-high", "worst-case"]
+FIRST_LINE = "Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-render."
+
+
+def facts(name: str = "full-high", **answers) -> str:
+    return text(planned(profile_data(name, **answers)), FACTS)
+
+
+def sections(md: str) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    current = None
+    for line in md.splitlines():
+        if line.startswith("## "):
+            current = line[3:]
+            out[current] = []
+        elif current is not None and line.strip():
+            out[current].append(line)
+    return out
+
+
+def shown(rule_text: str) -> str:
+    return md_escape(one_line(rule_text))
+
+
+def bullet_id(line: str) -> str:
+    found = re.match(r"- `([^`]+)`", line)
+    assert found, line
+    return found.group(1)
+
+
+@pytest.fixture(scope="module")
+def files():
+    return {name: planned(profile_data(name)) for name in PROFILES}
+
+
+# --- the file's shape ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_facts_md_has_the_ten_headings_in_order_and_fits_40_lines_and_4000_characters(files, profile):
+    md = text(files[profile], FACTS)
+    assert md.splitlines()[0] == FIRST_LINE
+    assert re.findall(r"^## (.+)$", md, re.M) == HEADINGS
+    assert len(md.splitlines()) <= 40, len(md.splitlines())
+    assert len(md) <= 4000, len(md)
+    assert all(sections(md)[h] for h in HEADINGS), "every heading holds its fact"
+    assert files[profile][FACTS].kind == "owned"
+
+
+def test_the_never_block_is_the_top_five_word_for_word_and_ends_the_file(files):
+    md = text(files["full-high"], FACTS)
+    never = sections(md)["Never"]
+    bullets = [line for line in never if line.startswith("- ")]
+    nevers = load("full-high.json")["nevers"]
+    assert bullets[:4] == [f"- `{n['id']}`: {shown(n['text'])}" for n in nevers]
+    assert bullets[4].startswith("- `R-") and "NEVER" not in bullets[4]  # the first of Rekha's defaults
+    assert len(bullets) == 5
+    assert never[-1] == "All of them, with their checks: `docs/rules.md`."
+    assert md.rstrip("\n").splitlines()[-1] == never[-1], "the Never block is the file's last section (make rules, T3)"
+
+
+def test_the_never_block_follows_top_nevers(files):
+    from rekha.shared import rules_tool
+
+    for name in PROFILES:
+        rows = json.loads(text(files[name], "tools/checks/rules.json"))
+        top = rules_tool().top_nevers(rows)
+        bullets = [line for line in sections(text(files[name], FACTS))["Never"] if line.startswith("- ")]
+        assert [bullet_id(b) for b in bullets] == [r["id"] for r in top], name
+
+
+def test_a_rule_over_300_characters_is_a_required_reference_never_a_shortened_text(files):
+    # OQ6: past 300 characters (as the file shows it, escapes counted) the line names the rule and where to read
+    # it whole; no part of its text is printed, so nothing reads as the whole rule when it isn't.
+    nevers = {n["id"]: n["text"] for n in load("worst-case.json")["nevers"]}
+    bullets = [line for line in sections(text(files["worst-case"], FACTS))["Never"] if line.startswith("- ")]
+    by_id = {bullet_id(b): b for b in bullets}
+    for rule_id in ("R-NEVER-1", "R-NEVER-2", "R-NEVER-4"):  # 302, 293 (302 once escaped) and 4,500 characters
+        assert len(shown(nevers[rule_id])) > 300
+        anchor = rule_id.lower()
+        assert by_id[rule_id] == (f"- `{rule_id}`: a long rule. Read it whole: `docs/rules.md#{anchor}` (required)"), (
+            by_id[rule_id]
+        )
+        assert nevers[rule_id][:40] not in text(files["worst-case"], FACTS)
+    for rule_id in ("R-NEVER-3", "R-NEVER-5"):
+        assert len(shown(nevers[rule_id])) <= 300
+        assert by_id[rule_id] == f"- `{rule_id}`: {shown(nevers[rule_id])}"
+
+
+# --- each fact ----------------------------------------------------------------------------------------------------
+
+
+def test_product_names_the_product_and_points_to_its_page():
+    product = sections(facts())["Product"]
+    assert product == ["Corner Shop Orders. What it is, and for whom: `docs/product.md`."]
+
+
+def test_decides_says_who_decides_where_work_comes_from_and_what_wins():
+    decides = " ".join(sections(facts())["Decides"])
+    assert "The owner decides what the product does" in decides and "in the session" in decides
+    assert "GitHub issues" in decides and "plain words" in decides
+    # OQ8, word for word in its parts: no universal "code wins".
+    assert "a rule in `docs/rules.md` or a fact here beats a skill or an `AGENTS.md` line" in decides
+    assert "a current decision beats an older spec line" in decides
+    assert "anything else, ask the owner" in decides
+
+
+@pytest.mark.parametrize(
+    "c2,has,lacks",
+    [
+        ("person", ["A person merges every PR. Agents never merge"], ["merge.py"]),
+        (
+            "agent",
+            ["`python3 tools/guard/wrappers/merge.py <pr> --decision <id>`", "names `merge.py`"],
+            ["person merges"],
+        ),
+        (
+            "agent-low-risk",
+            ["`python3 tools/guard/wrappers/merge.py <pr> --decision <id>`", "a person merges the rest"],
+            [],
+        ),
+    ],
+)
+def test_merge_gives_the_wrapper_command_only_when_an_agent_may(c2, has, lacks):
+    merge = " ".join(sections(facts(C2=c2))["Merge"])
+    for words in has:
+        assert words in merge, (c2, words)
+    for words in lacks:
+        assert words not in merge, (c2, words)
+    assert "never the raw merge command" in merge.lower() or c2 == "person"
+
+
+@pytest.mark.parametrize(
+    "s1,words",
+    [("prototype", "on when it ships"), ("pilot", "on when it ships"), ("production", "flag rollout")],
+)
+def test_stage_says_what_switched_on_means(s1, words):
+    stage = " ".join(sections(facts(S1=s1))["Stage"])
+    assert stage.startswith(s1.capitalize()) and words in stage, stage
+    assert "recorded eval" in stage  # full-high calls AI models (B4)
+    assert "recorded eval" not in " ".join(sections(facts("min-low"))["Stage"])
+
+
+def test_level_names_the_strictness_and_the_critical_modules():
+    assert sections(facts())["Level"] == ["High. Critical modules (extra review): `orders`, `payments`."]
+    assert sections(facts("min-low"))["Level"] == ["Low. No critical modules."]
+
+
+def test_a_long_list_of_critical_modules_is_a_pointer():
+    data = profile_data("full-high")
+    many = [f"shop_module_with_a_long_name_{i}" for i in range(12)]
+    data["modules"]["layers"] = [["reports"], ["orders", "payments", *many]]
+    data["answers"]["H1"] = ["orders", "payments", *many]
+    level = sections(text(planned(data), FACTS))["Level"]
+    assert level == ["High. Critical modules (extra review): the `critical` list in `architecture/layers.toml`."]
+
+
+def test_ask_first_lists_the_levels_items():
+    low, high = " ".join(sections(facts("min-low"))["Ask first"]), " ".join(sections(facts())["Ask first"])
+    assert "Deleting anything" in low and "payments" not in low
+    for item in ("Deleting anything", "migrations that change existing data", "new dependencies", "payments"):
+        assert item in high, item
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_reviewers_lists_who_runs_when_at_this_level(files, profile):
+    from tests.render.planned import context_of
+
+    derived = context_of(profile_data(profile))["derived"]
+    rows = sections(text(files[profile], FACTS))["Reviewers"]
+    assert rows == [f"- `{name}`: {derived['reviewer_runs'][name]}." for name in derived["reviewers"]]
+    # Section 09 writes High's security cell as "The same, plus ..." beside Medium's; a repo shows one level, so each
+    # row says it in full (moved here from the task skill's table, test_reviewer_table_rows_are_the_levels_own_words).
+    assert not [r for r in rows if r.split(": ", 1)[1].lower().startswith(("the same", "same"))], rows
+    assert all(f".claude/agents/{name}.md" in files[profile] for name in derived["reviewers"])
+
+
+def test_limits_give_the_budget_the_rounds_the_size_and_the_screenshot_order():
+    limits = " ".join(sections(facts())["Limits"])
+    assert "at most 3 questions" in limits and "2 rounds" in limits and "about 400 changed lines" in limits
+    phone_first = "Screenshots: 390 px (phone), then 1280 px (desktop), always both."
+    desktop_first = "Screenshots: 1280 px (desktop), then 390 px (phone), always both."
+    for f2, order in (("both", phone_first), ("phone", phone_first), ("desktop", desktop_first)):
+        assert order in " ".join(sections(facts(F2=f2))["Limits"]), f2
+    data = profile_data("full-high")
+    data["limits"] = {"question_budget": 5, "owner_wait_days": 7, "ci_rounds": 4}
+    limits = " ".join(sections(text(planned(data), FACTS))["Limits"])
+    assert "at most 5 questions" in limits and "4 rounds" in limits
+
+
+def test_production_data_says_no_agent_reads_it():
+    assert sections(facts())["Production data"] == [
+        "Not available yet: no agent reads production data in this repo. Ask the owner for anything that needs it."
+    ]
+
+
+# --- CLAUDE.md and the always-loaded text -------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def written(tmp_path_factory):
+    out = tmp_path_factory.mktemp("facts") / "repo"
+    profile = out / ".rekha/profile.json"
+    profile.parent.mkdir(parents=True)
+    profile.write_text(json.dumps(profile_data("full-high")))
+    render(profile, out)
+    return out
+
+
+def test_root_claude_md_is_owned_and_imports_both(written):
+    manifest = json.loads((written / ".rekha/manifest.json").read_text())
+    assert (written / "CLAUDE.md").read_text() == "@AGENTS.md\n@docs/facts.md\n"
+    assert manifest["files"]["CLAUDE.md"]["kind"] == "owned"
+    assert manifest["files"][FACTS]["kind"] == "owned"
+
+
+def test_every_other_claude_md_is_exactly_the_agents_import(written):
+    others = [p for p in written.rglob("CLAUDE.md") if p != written / "CLAUDE.md" and ".claude" not in p.parts]
+    assert len(others) >= 3  # core, accounts and each module of the layer map
+    for path in others:
+        assert path.read_text() == "@AGENTS.md\n", path
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_always_loaded_files_fit_140_lines(files, profile):
+    agents = len(text(files[profile], "AGENTS.md").splitlines())
+    assert agents < 100
+    assert agents + len(text(files[profile], FACTS).splitlines()) <= 140
+
+
+# --- what flipping an answer changes ------------------------------------------------------------------------------
+
+
+def test_flipping_c2_changes_facts_and_owned_files_only(tmp_path):
+    # In a fresh render the seeded product documents that follow C2 differ too (R-MERGE in docs/rules.md, the
+    # Renovate grants), and no instruction file does. Re-rendering a repo after the flip writes owned files only:
+    # the facts file among them, every seeded file kept as the team has it.
+    before, after = planned(profile_data("full-high")), planned(profile_data("full-high", C2="agent"))
+    assert set(before) == set(after)
+    changed = sorted(d for d in before if before[d].data != after[d].data)
+    assert FACTS in changed
+    seeded = [d for d in changed if before[d].kind == "seeded"]
+    assert seeded and all(before[d].role == "product" for d in seeded), seeded
+
+    out = tmp_path / "repo"
+    profile = out / ".rekha/profile.json"
+    profile.parent.mkdir(parents=True)
+    profile.write_text(json.dumps(profile_data("full-high")))
+    render(profile, out)
+    was = {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    profile.write_text(json.dumps(profile_data("full-high", C2="agent")))
+    result = render(profile, out)
+    now = {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    rewritten = sorted(d for d in now if d in after and was.get(d) != now[d])
+    assert FACTS in rewritten and not result.removed
+    assert all(after[d].kind == "owned" for d in rewritten), rewritten
+
+
+# --- product documents agree with the profile ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_product_documents_agree_with_the_profile_on_a_fresh_render(files, profile):
+    data = load(f"{profile}.json")
+    rows = json.loads(text(files[profile], "tools/checks/rules.json"))
+    rules_md = text(files[profile], "docs/rules.md")
+    entries = dict(re.findall(r"^### (\S+): (.*)$", rules_md, re.M))
+    assert list(entries) == [r["id"] for r in rows if r["source"] == "never"] + [
+        r["id"] for r in rows if r["source"] == "default"
+    ]
+    for row in rows:
+        want = shown(row["text"]) if row["source"] == "never" else row["text"]
+        assert entries[row["id"]] == want, row["id"]
+    product = text(files[profile], "docs/product.md")
+    assert md_escape(data["answers"]["A1"]) in product
+    assert data["answers"]["A1"] in product  # the fixtures' words hold nothing to escape: word for word
+    first = text(files[profile], "docs/decisions/0001-initial-setup.md")
+    for never in data["nevers"]:
+        assert f'- {never["id"]}: "{shown(never["text"])}"' in first, never["id"]
+
+
+# --- PQ7: the design reviewer and the QA agent are v0.1 -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
+def test_no_design_reviewer_and_no_qa_agent_are_rendered_in_v0(files, profile):
+    got = files[profile]
+    assert ".claude/agents/design-reviewer.md" not in got
+    assert not any("qa" in d.split("/")[-1].lower() for d in got if d.startswith(".claude/"))
+    assert "design-reviewer" not in text(got, FACTS) and "QA agent" not in text(got, FACTS)
+    assert "design-reviewer" not in text(got, ".claude/skills/task/SKILL.md")
+    assert "qa_agent" not in text(got, ".rekha/roles.toml")
+    assert "docs/design.md" in got and ".claude/skills/design/SKILL.md" in got  # the design skill stays

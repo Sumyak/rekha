@@ -107,6 +107,7 @@ class Planned:
     mode: str
     meta: dict[str, str]
     origin: str
+    role: str | None = None  # the entry's `role` (plan 08 T2): instruction or product; owned files have none
 
 
 # --- reading files.toml ----------------------------------------------------------------------
@@ -280,7 +281,8 @@ def _plan_files(layer: Layer, data: dict[str, Any], ctx: dict[str, Any]) -> list
                     raise RenderError(f"{where}: {entry['src']} doesn't exist. Fix: add it or correct src.")
                 body = path.read_bytes()
             meta = {k: entry[k] for k in (*VENDOR_META, "hash") if k in entry}
-            out.append(Planned(dest, kind, body, mode or "644", meta, f"{layer.name}: {entry['src']}"))
+            origin = f"{layer.name}: {entry['src']}"
+            out.append(Planned(dest, kind, body, mode or "644", meta, origin, entry.get("role")))
     for entry in data.get("tree", []):
         out += _plan_tree(layer, entry, ctx)
     return out
@@ -318,7 +320,7 @@ def _plan_tree(layer: Layer, entry: Any, ctx: dict[str, Any]) -> list[Planned]:
             dest = _check_dest(f"{_render_string(entry['dest'], ctx, where).rstrip('/')}/{dest_rel}", where)
             body = _render_template(layer, src, ctx) if render_it else path.read_bytes()
             file_mode = mode or ("755" if os.stat(path).st_mode & 0o100 else "644")
-            out.append(Planned(dest, kind, body, file_mode, dict(meta), f"{layer.name}: {src}"))
+            out.append(Planned(dest, kind, body, file_mode, dict(meta), f"{layer.name}: {src}", entry.get("role")))
     return out
 
 

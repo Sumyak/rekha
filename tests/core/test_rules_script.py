@@ -63,7 +63,11 @@ def test_make_rules_rebuilds_the_never_rows_and_skips_a_missing_facts_file(repo,
     rules = repo / RULES_JSON
     before = json.loads(rules.read_text(encoding="utf-8"))
     write_profile(repo, changed_profile(repo))
-    assert not (repo / "docs/facts.md").exists()
+    # A repo rendered before plan 08 T2 wrote the facts file: neither the file nor its manifest entry.
+    (repo / "docs/facts.md").unlink()
+    manifest = json.loads((repo / ".rekha/manifest.json").read_text(encoding="utf-8"))
+    del manifest["files"]["docs/facts.md"]
+    (repo / ".rekha/manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     done = run_rules(repo, "sync")
     assert done.returncode == 0, done.stdout + done.stderr
@@ -78,6 +82,7 @@ def test_make_rules_rebuilds_the_never_rows_and_skips_a_missing_facts_file(repo,
     assert "R-NEVER-1" in done.stdout and "R-NEVER-2" in done.stdout and "R-NEVER-3" in done.stdout
     assert by["R-NEVER-1"]["fingerprint"] in done.stdout and by["R-NEVER-2"]["fingerprint"] in done.stdout
     assert "docs/facts.md isn't there yet" in done.stdout  # skipped, and said
+
     # the manifest's hash follows, with no decision key: the render wrote it, in effect
     entry = manifest_entry(repo, RULES_JSON)
     assert entry["sha256"] == hashlib.sha256(rules.read_bytes()).hexdigest() and "decision" not in entry
@@ -89,6 +94,14 @@ def test_make_rules_rebuilds_the_never_rows_and_skips_a_missing_facts_file(repo,
     render(fresh / ".rekha/profile.json", fresh)
     assert (fresh / RULES_JSON).read_bytes() == rules.read_bytes()
     render(repo / ".rekha/profile.json", repo)  # no OwnedDrift: the synced file is what the render writes
+
+
+def test_make_rules_says_the_facts_never_block_is_t3s_half(repo):
+    # Plan 08 T2 renders docs/facts.md; rebuilding its `## Never` block from the profile is T3's (contracts.md).
+    assert (repo / "docs/facts.md").is_file()
+    done = run_rules(repo, "sync")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "docs/facts.md: its `## Never` block isn't rebuilt yet (plan 08 T3 adds that half)." in done.stdout
 
 
 def test_make_rules_with_nothing_to_do_says_so(repo):
