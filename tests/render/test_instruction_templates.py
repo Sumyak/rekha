@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from jinja2 import FileSystemLoader, nodes
+from jinja2 import FileSystemLoader, TemplateNotFound, nodes
 
 import rekha
 from rekha.context import CONTEXT_KEYS
@@ -107,12 +107,30 @@ def _declared(ast: nodes.Template) -> set[str]:
     return names
 
 
-def reads(env, src: str, local: frozenset[str] = frozenset()) -> list[Read]:
+COMPUTED = "a template named at render time"
+
+
+def _named(node: nodes.Node) -> list[str] | None:
+    """The templates an import, include or extends names, or None when the name is worked out at render time."""
+    target = node.template  # type: ignore[attr-defined]
+    if isinstance(target, nodes.Const) and isinstance(target.value, str):
+        return [target.value]
+    if isinstance(target, nodes.List | nodes.Tuple):
+        items = target.items
+        if all(isinstance(i, nodes.Const) and isinstance(i.value, str) for i in items):
+            return [i.value for i in items]  # type: ignore[attr-defined]
+    return None
+
+
+def reads(env, src: str, local: frozenset[str] = frozenset(), seen: set[str] | None = None) -> list[Read]:
     """Every read of the render context a template makes that the allow-list doesn't permit, with the templates it
-    imports or includes (followed by their path under the layer's folder)."""
+    imports, includes or extends (followed by their path under the layer's folder). A name the template declares
+    itself is its own only when no context key has it: a macro argument called `answers` hides nothing. A template
+    named at render time can't be opened, so it is a finding too."""
+    seen = {src} if seen is None else seen
     source = env.loader.get_source(env, src)[0]
     ast = env.parse(source)
-    own = _declared(ast) | set(local)
+    own = (_declared(ast) | set(local)) - set(CONTEXT_KEYS)
     found: list[Read] = []
     pairs: list[tuple[nodes.Node, nodes.Node | None]] = []
     _walk(ast, None, pairs)
@@ -129,9 +147,22 @@ def reads(env, src: str, local: frozenset[str] = frozenset()) -> list[Read]:
         if node.name in ALLOWED_PARTS and part in ALLOWED_PARTS[node.name]:
             continue
         found.append(Read(src, node.lineno, f"{node.name}.{part}" if part is not None else node.name))
-    for node in ast.find_all((nodes.Import, nodes.FromImport, nodes.Include)):
-        if isinstance(node.template, nodes.Const):
-            found += reads(env, node.template.value, local)
+    for node in ast.find_all((nodes.Import, nodes.FromImport, nodes.Include, nodes.Extends)):
+        names = _named(node)
+        if names is None:
+            found.append(Read(src, node.lineno, COMPUTED))
+            continue
+        for name in names:
+            if name in seen:
+                continue
+            try:
+                env.loader.get_source(env, name)
+            except TemplateNotFound:
+                if getattr(node, "ignore_missing", False) or len(names) > 1:
+                    continue  # the render skips it too
+                raise
+            seen.add(name)
+            found += reads(env, name, local, seen)
     return found
 
 
@@ -176,6 +207,46 @@ def test_the_lint_names_the_template_the_line_and_the_name(tmp_path):
         "whole.md.j2:2 reads `modules.critical`",
         "whole.md.j2:3 reads `strictness`",
     ]
+
+
+def test_the_lint_is_not_fooled_by_a_borrowed_name_a_base_template_or_a_computed_include(tmp_path):
+    # Three ways a template could read a setup fact unseen: a macro argument (or loop name) called like a context
+    # key, which hid every read of that name in the file; a base template (`extends`), which nobody opened; and an
+    # include whose name is worked out at render time, which nobody can open.
+    (tmp_path / "base.j2").write_text("Level: {{ strictness }}\n{% block body %}{% endblock %}\n")
+    (tmp_path / "part.j2").write_text("Merge: {{ answers.C2 }}\n")
+    env = make_env(FileSystemLoader(str(tmp_path)))
+
+    def found(name: str, source: str) -> list[str]:
+        (tmp_path / name).write_text(source)
+        return [str(r) for r in reads(env, name)]
+
+    assert found("borrowed.j2", "{% macro row(answers) %}{{ answers }}{% endmacro %}\n{{ answers.C2 }}\n") == [
+        "borrowed.j2:1 reads `answers`",
+        "borrowed.j2:2 reads `answers.C2`",
+    ]
+    assert found("loop.j2", "{% for limits, rules in [] %}{% endfor %}\n{{ limits.ci_rounds }}\n") == [
+        "loop.j2:2 reads `limits.ci_rounds`"
+    ]
+    assert found("child.j2", "{% extends 'base.j2' %}\n{% block body %}{{ flags.has_ui }}{% endblock %}\n") == [
+        "base.j2:1 reads `strictness`"
+    ]
+    assert found("either.j2", "{% include ['part.j2', 'base.j2'] %}\n") == [
+        "part.j2:1 reads `answers.C2`",
+        "base.j2:1 reads `strictness`",
+    ]
+    assert found("missing.j2", "{% include 'not-there.j2' ignore missing %}\n{% include 'part.j2' %}\n") == [
+        "part.j2:1 reads `answers.C2`"
+    ]
+    for source in (
+        "{% set name = 'part.j2' %}\n{% include name %}\n",
+        "{% include 'part' ~ '.j2' %}\n",
+        "{% import flags.has_ui and 'part.j2' or 'base.j2' as part %}\n",
+    ):
+        (got,) = found("computed.j2", source)
+        assert got.startswith("computed.j2:") and "a template named at render time" in got, got
+    (tmp_path / "round.j2").write_text("{% include 'round.j2' %}\n{{ derived.reviewers }}\n")
+    assert [str(r) for r in reads(env, "round.j2")] == ["round.j2:2 reads `derived.reviewers`"]  # and it ends
 
 
 def test_the_lint_reads_every_instruction_template():
