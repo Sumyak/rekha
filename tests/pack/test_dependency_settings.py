@@ -192,6 +192,33 @@ def test_renovate_holds_a_too_new_digest_back(rendered, pack):
     assert dt.date.fromisoformat(recorded["recorded_on"]) - pushed < dt.timedelta(days=cooldown)
 
 
+def test_the_pinned_release_installs_from_the_bytes_it_checked(tmp_path, monkeypatch):
+    """The network tests' Renovate is the pinned release byte for byte: its tarball is checked against the pinned
+    integrity before npm sees it, and refused otherwise (an exception, which `python -O` can't drop). npm installs
+    that file, runs no install scripts, and resolves the release's own dependencies as they stood the day after it
+    was published, so nothing published since runs on this machine (plan 08 T11 review)."""
+    import base64
+    import datetime as dt
+    import hashlib
+
+    from tests.pack import renovate_release as rr
+
+    monkeypatch.setattr(rr, "fetch", lambda url: b"not the release")
+    with pytest.raises(rr.Mismatch):
+        rr.verified_tarball(tmp_path)
+    assert list(tmp_path.iterdir()) == []  # nothing written for npm to find
+    fake = b"the release"
+    monkeypatch.setattr(rr, "fetch", lambda url: fake if url == rr.TARBALL else b"")
+    monkeypatch.setattr(rr, "INTEGRITY", "sha512-" + base64.b64encode(hashlib.sha512(fake).digest()).decode())
+    tarball = rr.verified_tarball(tmp_path)
+    assert tarball.read_bytes() == fake and rr.RELEASE in rr.TARBALL
+    command = rr.install_command("npm", tmp_path / "prefix", tarball)
+    assert command[:2] == ["npm", "install"] and command[-1] == str(tarball)
+    assert "--ignore-scripts" in command and "--no-save" in command
+    (before,) = [a.split("=", 1)[1] for a in command if a.startswith("--before=")]
+    assert dt.date.fromisoformat(before) == dt.date.fromisoformat(rr.PUBLISHED) + dt.timedelta(days=1)
+
+
 # --- with the network: the pinned Renovate release itself ------------------------------------------------------
 
 

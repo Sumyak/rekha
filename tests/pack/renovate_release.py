@@ -1,10 +1,12 @@
 """The Renovate release Rekha's tests check renovate.json with (plan 08 T11, R048, R058).
 
 Renovate is the bot's, not the rendered repo's: nothing installs it there. Rekha's network tests install this
-release with npm into a temporary folder, then run its own config validator on the rendered file, and a dry run
-on its local platform (no GitHub, nothing written) against a small repo of the rendered renovate.json and
-docker-compose.yml. The dry run is recorded (tests/fixtures/renovate/dry-run.json), so the offline tests read
-what this release does with a digest it can't yet trust, without the network:
+release with npm into a temporary folder, from its tarball once the bytes match the pinned integrity, with no
+install scripts and its dependencies as they stood the day after it was published. Then they run its own config
+validator on the rendered file, and a dry run on its local platform (no GitHub, nothing written) against a small
+repo of the rendered renovate.json and docker-compose.yml. The dry run is recorded
+(tests/fixtures/renovate/dry-run.json), so the offline tests read what this release does with a digest it can't
+yet trust, without the network:
 
     uv run python -m tests.pack.renovate_release --record
 
@@ -17,7 +19,9 @@ user setting or token comes along.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -32,7 +36,12 @@ import rekha
 
 # Published to npm on 2026-12-08, at least 7 days before it was pinned (2026-12-16), as the pack's own pins are.
 RELEASE = "45.23.2"
+PUBLISHED = "2026-12-08"
 INTEGRITY = "sha512-965UYZJ7ZjxoH1jdKXmiU3kmxwiH3s8EFzNTCvmYhVkrytab2auu8KKLZlwXbQQ5WDmNJUo80UlhzQ2UVgVBxw=="
+TARBALL = f"https://registry.npmjs.org/renovate/-/renovate-{RELEASE}.tgz"
+# npm resolves the release's own dependencies as they stood the day after it was published (`--before`), so
+# nothing published since runs here; it checks each against the registry's integrity as it installs them.
+BEFORE = (datetime.date.fromisoformat(PUBLISHED) + datetime.timedelta(days=1)).isoformat()
 NODE_MAJOR = 24  # the release's `engines`: node ^24.22.3 (or 26)
 RECORDING = rekha.ROOT / "tests" / "fixtures" / "renovate" / "dry-run.json"
 PROFILE = "full-high"  # the longest cooldown (7 days)
@@ -43,6 +52,10 @@ TIMEOUT_S = 600
 
 class Missing(Exception):
     """Node or npm isn't there, so the release can't run."""
+
+
+class Mismatch(Exception):
+    """What npm's registry served isn't the release pinned here."""
 
 
 # How the network is reached, and nothing else of the caller's: a proxy, or a TLS-inspecting gateway's CA.
@@ -75,6 +88,46 @@ def _need(name: str) -> str:
     return found
 
 
+def fetch(url: str) -> bytes:
+    with urllib.request.urlopen(url, timeout=120) as r:
+        return r.read()
+
+
+def integrity_of(data: bytes) -> str:
+    """npm's Subresource Integrity form of `data`: `sha512-<base64>`."""
+    return "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
+
+
+def verified_tarball(dest: Path) -> Path:
+    """The release's tarball from npm, written under `dest` only once its bytes are the pinned integrity."""
+    data = fetch(TARBALL)
+    got = integrity_of(data)
+    if got != INTEGRITY:
+        raise Mismatch(f"npm's renovate {RELEASE} tarball isn't the release pinned here ({got}, not {INTEGRITY})")
+    dest.mkdir(parents=True, exist_ok=True)
+    path = dest / f"renovate-{RELEASE}.tgz"
+    path.write_bytes(data)
+    return path
+
+
+def install_command(npm: str, prefix: Path, tarball: Path) -> list[str]:
+    """npm installing the checked tarball under `prefix`: no install scripts, nothing saved, and the release's
+    dependencies as they stood on BEFORE."""
+    return [
+        npm,
+        "install",
+        "--prefix",
+        str(prefix),
+        "--no-save",
+        "--no-package-lock",
+        "--no-audit",
+        "--no-fund",
+        "--ignore-scripts",
+        f"--before={BEFORE}",
+        str(tarball),
+    ]
+
+
 def install(dest: Path) -> Path:
     """Install the pinned release under `dest`; the folder holding `renovate` and `renovate-config-validator`."""
     node = _need("node")
@@ -82,23 +135,20 @@ def install(dest: Path) -> Path:
     version = subprocess.run([node, "--version"], capture_output=True, text=True, check=True).stdout.strip()
     if int(version.lstrip("v").split(".")[0]) < NODE_MAJOR:
         raise Missing(f"Renovate {RELEASE} needs Node {NODE_MAJOR}, and `node` is {version}. Fix: install Node 24")
-    url = f"https://registry.npmjs.org/renovate/{RELEASE}"
-    with urllib.request.urlopen(url, timeout=60) as r:
-        published = json.load(r)["dist"]["integrity"]
-    assert published == INTEGRITY, f"npm's renovate {RELEASE} isn't the release pinned here ({published})"
-    dest.mkdir(parents=True, exist_ok=True)
+    tarball = verified_tarball(dest / "tarball")
     done = subprocess.run(
-        [npm, "install", "--prefix", str(dest), "--no-save", "--no-package-lock", "--no-audit", "--no-fund"]
-        + ["--ignore-scripts", f"renovate@{RELEASE}"],
+        install_command(npm, dest, tarball),
         env=clean_env(dest / "home"),
         capture_output=True,
         text=True,
         timeout=TIMEOUT_S,
         check=False,
     )
-    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    if done.returncode != 0:
+        raise RuntimeError(f"npm couldn't install renovate {RELEASE}: {done.stdout[-3000:]}{done.stderr[-3000:]}")
     installed = json.loads((dest / "node_modules/renovate/package.json").read_text())["version"]
-    assert installed == RELEASE, installed
+    if installed != RELEASE:
+        raise Mismatch(f"npm installed renovate {installed}, not {RELEASE}")
     return dest / "node_modules" / ".bin"
 
 
