@@ -1,4 +1,5 @@
 import ast
+import json
 import tomllib
 
 import pytest
@@ -48,6 +49,8 @@ def test_core_public_api(repo):
     if (repo / "backend/modules/core/jobs.py").exists():
         expected.add("job")
         assert "from modules.core.jobs import job" in (repo / "backend/modules/core/api.py").read_text()
+    if (repo / "backend/modules/core/later.py").exists():  # plan 08 T7: the later-action record
+        expected |= {"later", "Permanent", "NotSent", "KeyConflict"}
     if (repo / "backend/modules/core/append_only.py").exists():
         expected.add("AppendOnly")
     if (repo / "backend/modules/core/scoping.py").exists():
@@ -160,3 +163,97 @@ def test_compose_runs_the_postgres_the_profile_pins(tmp_path):
     compose = (tmp_path / "docker-compose.yml").read_text()
     assert "image: postgres:17.7\n" in compose
     assert "${APP_DB_NAME:?" in compose and "127.0.0.1:${APP_DB_PORT:?" in compose  # still Compose's own variables
+
+
+# --- plan 08 T7: the later-action record (R044) -----------------------------------------------------------------
+
+LATER = [  # rendered with background jobs on (E4), all owned
+    "backend/modules/core/later.py",
+    "backend/modules/core/models.py",
+    "backend/modules/core/tasks.py",
+    "backend/modules/core/migrations/__init__.py",
+    "backend/modules/core/migrations/0001_initial.py",
+    "backend/modules/core/management/__init__.py",
+    "backend/modules/core/management/commands/__init__.py",
+    "backend/modules/core/management/commands/later_actions.py",
+    "backend/modules/core/tests/test_later.py",
+]
+APPS = "backend/modules/core/apps.py"  # always: it loads every module's handlers.py
+
+
+@pytest.fixture(scope="session")
+def jobs_without_organisations(tmp_path_factory):
+    """min-low with background jobs on: later actions, and no organisations (E3 = no)."""
+    from tests.pack.conftest import render_variant, sample_folder_name
+
+    return render_variant(
+        tmp_path_factory.mktemp("variants"),
+        sample_folder_name("jobs-no-orgs"),
+        lambda data: data["answers"].update(E4=True),
+    )
+
+
+def test_later_is_absent_when_jobs_are_off(rendered):
+    low, high = rendered("min-low"), rendered("full-high")
+    assert [p for p in LATER if (low / p).exists()] == []
+    assert not (low / "backend/modules/core/migrations").exists()
+    assert (low / APPS).is_file() and (high / APPS).is_file()
+    api = (low / "backend/modules/core/api.py").read_text()
+    assert "later" not in api and "Permanent" not in api
+    assert [p for p in LATER if not (high / p).is_file()] == []
+
+
+def test_the_new_core_files_are_recorded_owned_files(rendered):
+    """PQ2: the new core files are Rekha's. The registry test (its RECORDED list) fails on an edit nobody
+    recorded with a decision, as it does for the scoping and append-only guards."""
+    repo = rendered("full-high")
+    manifest = json.loads((repo / ".rekha/manifest.json").read_text())["files"]
+    registry = ast.parse((repo / "backend/tests/rules/test_registry.py").read_text())
+    recorded = next(
+        ast.literal_eval(n.value)
+        for n in registry.body
+        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "RECORDED"
+    )
+    for path in [*LATER, APPS]:
+        assert manifest[path]["kind"] == "owned", path
+        assert path.startswith(tuple(recorded)), path
+    low = rendered("min-low")
+    assert json.loads((low / ".rekha/manifest.json").read_text())["files"][APPS]["kind"] == "owned"
+
+
+def test_the_organisation_is_part_of_the_key_only_with_organisations(rendered, jobs_without_organisations):
+    """With organisations (E3) the same key in two organisations is two actions; the migration and the model
+    agree, which `make verify`'s migrations step checks in an installed sample."""
+    with_orgs = (rendered("full-high") / LATER[4]).read_text()
+    without = (jobs_without_organisations / LATER[4]).read_text()
+    assert '"organisation"' in with_orgs and 'fields=("organisation", "name", "key")' in with_orgs
+    assert "nulls_distinct=False" in with_orgs and '("accounts", "0001_initial")' in with_orgs
+    assert "organisation" not in without and 'fields=("name", "key")' in without
+    assert "dependencies = []" in without
+    for repo in (rendered("full-high"), jobs_without_organisations):
+        compile((repo / LATER[4]).read_text(), LATER[4], "exec")
+
+
+def test_the_later_target_runs_the_command(rendered):
+    text = (rendered("full-high") / "Makefile").read_text()
+    recipe = text.split("\nlater:", 1)[1].split("\n\n", 1)[0]
+    assert "manage.py later_actions" in recipe and '--retry "$(RETRY)"' in recipe and "--checked" in recipe
+
+
+def test_deploy_md_says_how_later_actions_recover(rendered):
+    high = (rendered("full-high") / "docs/deploy.md").read_text()
+    assert "make later" in high and "every 10 minutes" in high and "outcome_unknown" in high
+    assert "make later" not in (rendered("min-low") / "docs/deploy.md").read_text()
+
+
+@pytest.mark.sample
+def test_later_tests_pass_without_organisations(jobs_without_organisations):
+    """No fixture profile has jobs without organisations, so this one is installed here, and its `make verify`
+    runs: the later actions' tests, the model against its migration, types, lint and the checks, with E3 = no."""
+    repo = jobs_without_organisations
+    try:
+        make_setup(repo)
+        done = run(repo, "make", "verify", timeout=1800)
+        assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
+    finally:
+        compose_down(repo)

@@ -39,12 +39,20 @@ RULES_MD = ROOT / "docs" / "rules.md"
 PROFILE = ROOT / ".rekha" / "profile.json"
 MANIFEST = ROOT / ".rekha" / "manifest.json"
 # Rekha's files that decide what is checked: the runners and their data, and the tests that prove them;
-# and the code that enforces organisation scoping and add-only records (R032).
+# the code that enforces organisation scoping and add-only records (R032); and the later-action record,
+# which runs each later action once and recovers it after a killed worker (R044).
 RECORDED = (
     "tools/checks/",
     "backend/tests/rules/",
     "backend/modules/core/scoping.py",
     "backend/modules/core/append_only.py",
+    "backend/modules/core/apps.py",
+    "backend/modules/core/later.py",
+    "backend/modules/core/models.py",
+    "backend/modules/core/tasks.py",
+    "backend/modules/core/migrations/",
+    "backend/modules/core/management/",
+    "backend/modules/core/tests/test_later.py",
 )
 ENTRY = re.compile(r"^### (\S+): ", re.M)
 

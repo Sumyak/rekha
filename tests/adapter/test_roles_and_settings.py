@@ -807,7 +807,10 @@ def test_stack_toml_loads_and_names_real_files(rendered):
         cfg = load_config(repo)  # the guard reads both files without an error
         files = [p.relative_to(repo).as_posix() for p in repo.rglob("*") if p.is_file()]
         hits = functools.partial(matching_files, files)
-        assert hits(stack["migrations"]["globs"]) == ["backend/modules/accounts/migrations/0001_initial.py"]
+        migrations = ["backend/modules/accounts/migrations/0001_initial.py"]
+        if (repo / "backend/modules/core/later.py").exists():  # plan 08 T7: core's later-action table (jobs on)
+            migrations.append("backend/modules/core/migrations/0001_initial.py")
+        assert sorted(hits(stack["migrations"]["globs"])) == sorted(migrations)
         assert "frontend/src/app/routeTree.gen.ts" in hits(stack["generated"]["globs"])
         assert "backend/modules/accounts/role_screens.json" in hits(stack["generated"]["globs"])
         assert len(hits(stack["tests"]["globs"])) > 5

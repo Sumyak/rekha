@@ -4,6 +4,10 @@ last_verified: {{ created }}
 # Deploying
 
 No host is chosen yet, so no pipeline is written. The live site is one service on one domain that serves the API and the built React app (`backend/config/settings/production.py`), on Postgres {{ versions.postgres }}.{% if flags.has_jobs %} Background jobs run as a second service from the same image: `python backend/manage.py procrastinate worker`.{% endif %}
+{% if flags.has_jobs %}
+
+**When a worker dies.** Later actions recover on their own: every 10 minutes the worker retries the jobs a dead worker left running, and queues a job again for any waiting action that lost its own. An action that failed its last try, or whose provider takes no idempotency key and may have acted (`outcome_unknown`), waits for a person: `make later` lists them, and says how to settle each one. Check the provider first, then mark the action done (it happened) or retry it (it didn't; an `outcome_unknown` one needs the "checked" flag too). In production, run the same command in the worker's service: `python backend/manage.py later_actions`, with `--done <id>`, or `--retry <id>` and `--checked`.
+{% endif %}
 
 The owner sets every value in the host's settings. Never put a value in this repo, in a doc, or in a PR. Names only:
 
