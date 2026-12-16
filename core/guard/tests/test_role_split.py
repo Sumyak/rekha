@@ -192,3 +192,41 @@ def test_this_repos_roles_pass_the_split():
 )
 def test_a_production_address_is_known_by_its_name(name, value, flag):
     assert roles.production_address(name, value) is flag
+
+
+# --- R064: a database client's and a hosting CLI's own variables --------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name,kind",
+    [
+        ("PGHOST", "a database login"),
+        ("PGHOSTADDR", "a database login"),
+        ("PGPASSWORD", "a database login"),
+        ("PGPASSFILE", "a database login"),
+        ("PGSERVICE", "a database login"),
+        ("PGSERVICEFILE", "a database login"),
+        ("PGSYSCONFDIR", "a database login"),
+        ("RAILWAY_TOKEN", "a hosting login"),
+        ("RAILWAY_API_TOKEN", "a hosting login"),
+        ("HEROKU_API_KEY", "a hosting login"),
+        ("FLY_ACCESS_TOKEN", "a hosting login"),
+        ("FLY_API_TOKEN", "a hosting login"),
+        ("RENDER_API_KEY", "a hosting login"),
+        ("VERCEL_TOKEN", "a hosting login"),
+        ("SUPABASE_ACCESS_TOKEN", "a hosting login"),
+        ("SUPABASE_DB_PASSWORD", "a hosting login"),
+        ("PROD_DATABASE_URL", "a production address"),
+        ("PGPORT", None),  # says nothing about where, and holds no login
+        ("PGUSER", None),
+        ("PGDATABASE", None),
+        ("PGAPPNAME", None),
+        ("DATABASE_URL", None),  # the local dev database's (its value isn't read yet: plan 09, v0.1)
+        ("ANTHROPIC_API_KEY", None),  # the session's own key
+        ("RAILWAY_ENVIRONMENT", None),
+        ("VERCEL_ENV", None),
+        ("FLY_REGION", None),
+    ],
+)
+def test_what_is_kept_from_an_agents_session_is_known_by_its_name(name, kind):
+    assert roles.kept_from_agents(name, "x") == kind

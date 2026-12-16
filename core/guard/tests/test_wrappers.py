@@ -1761,6 +1761,44 @@ def test_launcher_leaves_an_address_out_whatever_the_order_of_its_name(tmp_path:
     assert "db.example.org" not in printed.out + printed.err + json.dumps(wrapper_log(root))
 
 
+def test_launcher_leaves_database_and_hosting_logins_out_and_says_so(tmp_path: Path, capsys: Any):
+    """R064: libpq's own variables aim any Postgres client at a database and hand it a password, and a
+    hosting CLI's token is a way into production; neither reaches the session, whatever it holds."""
+    root = https_repo(tmp_path)
+    logins = {
+        "PGHOST": "db.example.org",
+        "PGPASSWORD": "s3cr3t-pg",
+        "PGSERVICE": "orders-live",
+        "PGPASSFILE": "/home/owner/.pgpass",
+        "RAILWAY_TOKEN": "s3cr3t-railway",
+        "RAILWAY_API_TOKEN": "s3cr3t-railway-api",
+        "HEROKU_API_KEY": "s3cr3t-heroku",
+        "FLY_ACCESS_TOKEN": "s3cr3t-fly",
+        "FLY_API_TOKEN": "s3cr3t-fly-api",
+        "RENDER_API_KEY": "s3cr3t-render",
+        "VERCEL_TOKEN": "s3cr3t-vercel",
+        "SUPABASE_ACCESS_TOKEN": "s3cr3t-supabase",
+        "SUPABASE_DB_PASSWORD": "s3cr3t-supabase-db",
+    }
+    kept = {"PGPORT": "5433", "PGUSER": "orders", "RAILWAY_ENVIRONMENT": "dev"}
+    fake = session_fake()
+    assert agent_session.main([], root=root, run=fake, env={**OWNER_ENV, **logins, **kept}) == 0
+    for cmd, kw in fake.calls:
+        if cmd[0] != "git":  # gh's own token lookup, the identity checks and claude itself
+            assert not set(logins) & set(kw["env"]), cmd
+            assert not set(logins.values()) & set(kw["env"].values()), cmd
+    [(cmd, kw)] = [(c, k) for c, k in fake.calls if c[0] == "claude"]
+    assert {name: kw["env"].get(name) for name in kept} == kept
+    printed = capsys.readouterr()
+    assert (
+        "left out of the agent's session: PGHOST, PGPASSFILE, PGPASSWORD, PGSERVICE (database logins)\n" in printed.out
+    )
+    hosting = ", ".join(sorted(name for name in logins if not name.startswith("PG")))
+    assert f"left out of the agent's session: {hosting} (hosting logins)\n" in printed.out
+    shown = printed.out + printed.err + json.dumps(wrapper_log(root))
+    assert "s3cr3t" not in shown and "db.example.org" not in shown and "orders-live" not in shown
+
+
 def test_launcher_keeps_the_local_database_address(tmp_path: Path, capsys: Any):
     root = https_repo(tmp_path)
     local = {
@@ -1912,8 +1950,9 @@ def test_no_guard_code_can_start_a_database_client():
     """09-T1-review: the test above knows the old reader by the two names it used. This one reads the code, so
     a reader that comes back under other names is caught too: outside the tests, no guard file names a database
     client as a program, imports a database driver, or names psql's own variables or a database address. The
-    one exception is roles.py, which names the old variable so the launcher can leave it out. Plan 09's
-    production reader will be the one file allowed to run psql; until it is in, nothing here can."""
+    one exception is roles.py, which names the old variable, and since R064 libpq's own connection and
+    password variables, so the launcher can leave them out. Plan 09's production reader will be the one file
+    allowed to run psql; until it is in, nothing here can."""
     guard = Path(roles.__file__).resolve().parent
     found = {
         path.relative_to(guard).as_posix(): reach
@@ -1921,7 +1960,8 @@ def test_no_guard_code_can_start_a_database_client():
         if not {"tests", "__pycache__"} & set(path.relative_to(guard).parts)
         and (reach := database_reach(path.read_text(encoding="utf-8")))
     }
-    assert found == {"roles.py": [PROD_URL_NAME]}
+    assert set(found) == {"roles.py"}
+    assert sorted(found["roles.py"]) == sorted([PROD_URL_NAME, *roles.PG_LOGIN])
 
     # the check itself sees each way in
     assert database_reach('run(["psql", "--csv"])') == ["psql"]

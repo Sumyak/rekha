@@ -6,6 +6,7 @@ import stat
 import tomllib
 from pathlib import Path
 
+from guard import hook
 from guard.config import load_config
 from guard.tests.helpers import stack_data, to_toml
 from rekha.manifest import Manifest
@@ -143,3 +144,40 @@ def test_the_projects_repository_reaches_the_config(tmp_path):
     (out / "tools/guard/stack.toml").write_text(to_toml(stack_data()))
     assert config_toml(out)["repository"] == "github.com/example/shop"
     assert load_config(out).repository == "github.com/example/shop"
+
+
+# R064: the files a database client or a hosting CLI keeps its login in (each tool's documented path)
+LOGIN_FILES = [
+    "~/.pgpass",  # libpq's password file
+    "~/.pg_service.conf",  # libpq's connection service file
+    "~/.netrc.gpg",  # heroku, beside ~/.netrc
+    "~/.railway/config.json",
+    "~/.fly/config.yml",
+    "~/.render/cli.yaml",
+    "~/.supabase/access-token",
+    "~/Library/Application Support/com.vercel.cli/auth.json",  # vercel on macOS
+    "~/.local/share/com.vercel.cli/auth.json",  # vercel on Linux
+    "~/.now/auth.json",  # vercel's older folder
+]
+
+
+def test_the_secrets_list_holds_database_and_hosting_logins(tmp_path, capsys):
+    out = rendered(tmp_path)
+    for rel in LOGIN_FILES:
+        for tool, tool_input in (
+            ("Read", {"file_path": rel}),
+            ("Bash", {"command": f"cat {rel.replace(' ', chr(92) + ' ')}"}),
+        ):
+            data = {"session_id": "s1", "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input}
+            data["cwd"] = str(out)
+            assert hook.main("pre-tool-use", json.dumps(data), out) == 2, (tool, rel)
+            assert "R-SECRETS broken in" in capsys.readouterr().err
+    other = {"file_path": "~/notes/pgpass-howto.md"}
+    data = {
+        "session_id": "s1",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Read",
+        "cwd": str(out),
+        "tool_input": other,
+    }
+    assert hook.main("pre-tool-use", json.dumps(data), out) == 0

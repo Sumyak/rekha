@@ -14,7 +14,10 @@ and starts `claude` with an environment where that token is the only git and gh 
 - a production database address known by its name doesn't reach the session (R057):
   PROD_READONLY_DATABASE_URL, which the old production reader read, and any variable named like such an
   address (`roles.production_address`) are left out, of gh's calls too, and the launcher prints their
-  names, never a value. An address under a plain name isn't known yet (plan 09 reads the value).
+  names, never a value. An address under a plain name (DATABASE_URL) isn't known yet (v0.1 reads the value);
+- a database client's and a hosting CLI's own logins don't reach it either (R064, `roles.kept_from_agents`):
+  libpq's PGHOST, PGHOSTADDR, PGPASSWORD, PGPASSFILE, PGSERVICE, PGSERVICEFILE and PGSYSCONFDIR, and the
+  token variables of railway, heroku, fly, render, vercel and supabase. Their names are printed too.
 
 It refuses, with the fix, when the login is missing, gh has no token for it, the token isn't that
 account's, the account has admin or maintain rights on the repo (or can't push), or origin isn't an
@@ -38,7 +41,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
 
-from guard.roles import production_address  # noqa: E402
+from guard.roles import ADDRESS, DATABASE, HOSTING, kept_from_agents  # noqa: E402
 from guard.wrappers._common import (  # noqa: E402
     AGENT_ENV,
     Parser,
@@ -87,17 +90,20 @@ def without_credentials(env: Mapping[str, str]) -> dict[str, str]:
         for k, v in env.items()
         if k not in REMOVED
         and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
-        and not production_address(k, v)
+        and kept_from_agents(k, v) is None
     }
 
 
 def left_out(env: Mapping[str, str]) -> str | None:
-    """The line that says which production addresses were left out of the session, by name only (R057)."""
-    names = sorted(shorten(k) for k, v in env.items() if production_address(k, v))
-    if not names:
-        return None
-    what = "a production address" if len(names) == 1 else "production addresses"
-    return f"left out of the agent's session: {', '.join(names)} ({what})"
+    """The lines that say what was left out of the session, by name only: production addresses (R057), then
+    a database client's and a hosting CLI's logins (R064). One line per kind."""
+    lines: list[str] = []
+    for kind, many in ((ADDRESS, "production addresses"), (DATABASE, "database logins"), (HOSTING, "hosting logins")):
+        names = sorted(shorten(k) for k, v in env.items() if kept_from_agents(k, v) == kind)
+        if names:
+            what = kind if len(names) == 1 else many
+            lines.append(f"left out of the agent's session: {', '.join(names)} ({what})")
+    return "\n".join(lines) or None
 
 
 def session_env(env: Mapping[str, str], host: str, login: str, token: str, gh_config: str) -> dict[str, str]:

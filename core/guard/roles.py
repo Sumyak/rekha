@@ -11,7 +11,8 @@ error, never a pass.
 
 `production_address(name, value)` says whether an environment variable holds, or may hold, a production
 database address; the session launcher (make agent) leaves every such variable out of the agent's session
-(R057). Standard library only."""
+(R057). `kept_from_agents(name, value)` adds a database client's and a hosting CLI's own login variables
+(R064), and says which kind a name is. Standard library only."""
 
 from __future__ import annotations
 
@@ -43,6 +44,29 @@ PROD_NAME = re.compile(
 )
 
 
+# R064: variables that give any Postgres client, or a hosting CLI, a way in without naming an address.
+# libpq reads these itself ("Environment Variables" in its manual): where to connect (PGHOST, PGHOSTADDR),
+# the password or the file it is in (PGPASSWORD, PGPASSFILE), and a saved connection by name or the file
+# that holds it (PGSERVICE, PGSERVICEFILE, PGSYSCONFDIR). PGPORT, PGUSER and PGDATABASE reach nothing alone.
+PG_LOGIN = frozenset({"PGHOST", "PGHOSTADDR", "PGPASSWORD", "PGPASSFILE", "PGSERVICE", "PGSERVICEFILE", "PGSYSCONFDIR"})
+# Each hosting CLI's token variable, from its own docs: railway, heroku, fly, render, vercel, supabase
+# (SUPABASE_DB_PASSWORD is the linked project's database password).
+HOSTING_LOGIN = frozenset(
+    {
+        "RAILWAY_TOKEN",
+        "RAILWAY_API_TOKEN",
+        "HEROKU_API_KEY",
+        "FLY_ACCESS_TOKEN",
+        "FLY_API_TOKEN",
+        "RENDER_API_KEY",
+        "VERCEL_TOKEN",
+        "SUPABASE_ACCESS_TOKEN",
+        "SUPABASE_DB_PASSWORD",
+    }
+)
+ADDRESS, DATABASE, HOSTING = "a production address", "a database login", "a hosting login"
+
+
 class RolesError(Exception):
     pass
 
@@ -53,6 +77,19 @@ def production_address(name: str, value: str) -> bool:
     under a plain name (DATABASE_URL pointed at production, PGHOST) isn't known here; it is never printed or
     logged."""
     return name == PROD_ADDRESS or PROD_NAME.match(name) is not None
+
+
+def kept_from_agents(name: str, value: str) -> str | None:
+    """What the environment variable `name` is, when it never reaches an agent's session: ADDRESS (R057),
+    DATABASE (libpq's own connection and password variables) or HOSTING (a hosting CLI's token), by its name
+    (R064). None for any other variable. The value is never printed or logged."""
+    if production_address(name, value):
+        return ADDRESS
+    if name in PG_LOGIN:
+        return DATABASE
+    if name in HOSTING_LOGIN:
+        return HOSTING
+    return None
 
 
 @dataclass(frozen=True)

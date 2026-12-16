@@ -19,7 +19,7 @@ repository = {{ (profile.get("identities") or {}).get("repository", "") | toml_s
 
 [deny_read]
 # R-SECRETS: files no agent reads, edits or names in a command.
-globs = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json"]
+globs = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json", "~/.pgpass", "~/.pg_service.conf", "~/.netrc.gpg", "~/.railway/**", "~/.fly/**", "~/.render/**", "~/.supabase/**", "~/Library/Application Support/com.vercel.cli/**", "~/.local/share/com.vercel.cli/**", "~/.now/**"]
 
 [generated]
 # R-GEN covers the stack's generated files (stack.toml); these are the owner's own "never" rules.

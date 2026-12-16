@@ -87,9 +87,23 @@ reader is in, production reads are off at every level, and nothing stands in for
   value. The local database's `DATABASE_URL` stays.
 - **The hook blocks a command that names such a variable** (R-SECRETS), so a session started without the
   launcher can't print one or pass it on.
-- **Not caught yet:** an address under a plain name (`DATABASE_URL` pointed at production, `PGHOST` with
-  `PGPASSWORD`), `~/.pgpass`, and a hosting CLI that is signed in. Keep these out of the shell that
-  starts the agent. The new reader's work reads the value too.
+- **A database client's and a hosting CLI's own logins are kept out too (R064).**
+  - The launcher leaves out libpq's connection and password variables (`PGHOST`, `PGHOSTADDR`,
+    `PGPASSWORD`, `PGPASSFILE`, `PGSERVICE`, `PGSERVICEFILE`, `PGSYSCONFDIR`) and the token variables of
+    railway, heroku, fly, render, vercel and supabase (`RAILWAY_TOKEN`, `RAILWAY_API_TOKEN`,
+    `HEROKU_API_KEY`, `FLY_ACCESS_TOKEN`, `FLY_API_TOKEN`, `RENDER_API_KEY`, `VERCEL_TOKEN`,
+    `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`), and prints their names. `PGPORT`, `PGUSER` and
+    `PGDATABASE` stay: they reach nothing alone.
+  - R-SECRETS blocks a command that names one of them, and the secrets list holds `~/.pgpass`,
+    `~/.pg_service.conf`, `~/.netrc.gpg`, `~/.railway`, `~/.fly`, `~/.render`, `~/.supabase` and vercel's
+    login folders (`~/Library/Application Support/com.vercel.cli`, `~/.local/share/com.vercel.cli`,
+    `~/.now`). `~/.netrc` and `~/.config` were there already.
+  - `gh variable list` and `gh variable get` (and `gh api …/variables`) are blocked: GitHub prints the
+    values, and a variable can hold a production host.
+- **Not caught yet:** an address under a plain name (`DATABASE_URL` pointed at production), and a hosting
+  CLI signed in through the system keychain (heroku and supabase keep their login there by default):
+  the agent can't read the login, but the CLI still works. Sign such a CLI out, or keep it off the PATH of
+  the shell that starts the agent. The new reader's work (v0.1) reads the value too.
 - **The old query gate and cell filter wait, unchanged, in `prodread/`** (`sql.py`, `cells.py`) for the
   new reader. Nothing calls them yet.
 

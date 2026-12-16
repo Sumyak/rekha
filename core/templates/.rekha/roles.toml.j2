@@ -3,7 +3,7 @@
 {% macro toml_list(items) -%}
 [{% for item in items %}{{ item | toml_str }}{{ ", " if not loop.last }}{% endfor %}]
 {%- endmacro %}
-{% set secrets = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json"] %}
+{% set secrets = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json", "~/.pgpass", "~/.pg_service.conf", "~/.netrc.gpg", "~/.railway/**", "~/.fly/**", "~/.render/**", "~/.supabase/**", "~/Library/Application Support/com.vercel.cli/**", "~/.local/share/com.vercel.cli/**", "~/.now/**"] %}
 # What each agent role may read, hold and do (section 07). Written by Rekha (owned): change it only
 # with a decision. R-ROLESPLIT (tools/guard/roles.py, run by tools/guard/tests/test_role_split.py) fails
 # if any role reads untrusted text, holds production data or a key (anything but dev_db, ai_key_capped,
