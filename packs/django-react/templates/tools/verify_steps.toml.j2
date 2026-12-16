@@ -90,13 +90,23 @@ run = ["uv", "run", "python", "tools/routes.py", "--check"]
 levels = ["verify", "full"]
 paths = ["frontend/src/app/**", "frontend/vite.config.ts", "frontend/package.json"]
 
-# Plan 08 T0: the decisions' shape runs in a fast run too, when a decision changed.
+# Plan 08 T0: the decisions' shape runs in a fast run too, when a decision changed. Plan 08 T1: a fast run
+# leaves the module names out (`--fast`): a decision may name a module the same change adds later.
 [[step]]
 id = "decisions"
 group = "decisions"
-run = ["uv", "run", "python", "tools/decision.py", "check"]
+run = ["uv", "run", "python", "tools/decision.py", "check", "--fast"]
 levels = ["fast", "verify", "full"]
 paths = ["docs/decisions/**"]
+
+# Plan 08 T1: the whole check, at `make verify` and above: also that each current decision's modules are in
+# architecture/layers.toml (or under its `[renamed]` table).
+[[step]]
+id = "decision-modules"
+group = "decisions"
+run = ["uv", "run", "python", "tools/decision.py", "check"]
+levels = ["verify", "full"]
+paths = ["docs/decisions/**", "architecture/layers.toml"]
 
 # Plan 08 T10: the feature plans' shape (skipped until tools/plan.py is built).
 [[step]]

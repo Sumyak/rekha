@@ -26,10 +26,12 @@ from guard import paths as guard_paths
 from guard.config import load_config
 from guard.tests.helpers import git as guard_git
 from guard.tests.helpers import payload
+from tests.checks.helpers import copy_of
 from tests.pack.conftest import TEMPLATES, load_tool
 
 SCRIPT = rekha.CORE / "templates" / "tools" / "decision.py"
 LAYERS = [["reports"], ["orders", "payments"], ["accounts"], ["core"]]
+DECISION_TOOL = "tools/decision.py"
 
 
 def load_script() -> ModuleType:
@@ -706,6 +708,33 @@ def test_every_seeded_decision_is_tagged_repo(decision, rendered, profile):
         if d.id != "0001":
             how = f"(`make decision NAME=<short-name> MODULES=repo SUPERSEDES={d.id}`)"
             assert f"**Taking it back:** a decision of its own that supersedes this one {how}" in text, d.file
+
+
+@pytest.mark.parametrize("profile", ["min-low", "full-high"])
+def test_a_fast_run_leaves_the_module_names_to_make_verify(rendered, tmp_path, profile):
+    """Plan 08 T1: the module names are checked at verify level only (a decision may name a module the same
+    change adds later). So the verify ladder's fast step for the decisions runs `check --fast`, and a step of
+    `make verify` and the full run runs `check`; nothing a fast run checks is left out of `make verify`."""
+    repo = copy_of(rendered(profile), tmp_path)
+    steps = [
+        s for s in tomllib.loads((repo / "tools/verify_steps.toml").read_text())["step"] if DECISION_TOOL in s["run"]
+    ]
+    fast = [s for s in steps if "fast" in s["levels"]]
+    whole = [s for s in steps if "--fast" not in s["run"]]
+    assert fast and all("--fast" in s["run"] and {"verify", "full"} <= set(s["levels"]) for s in fast), steps
+    assert whole and all(set(s["levels"]) == {"verify", "full"} for s in whole), steps
+    for s in steps:
+        assert s["run"][:5] == ["uv", "run", "python", DECISION_TOOL, "check"] and s["group"] == "decisions", s
+        assert "docs/decisions/**" in s["paths"], s
+    assert all("architecture/layers.toml" in s["paths"] for s in whole), whole  # a module removed there
+    (repo / "docs/decisions/0099-refunds.md").write_text(filled("0099", modules="refunds_not_built_yet"))
+    for s in steps:
+        done = subprocess.run([sys.executable, *s["run"][3:]], cwd=repo, capture_output=True, text=True)
+        if s in whole:
+            assert done.returncode == 1 and "`refunds_not_built_yet`" in done.stderr, (s["id"], done.stderr)
+            assert "R-MAP broken in docs/decisions/0099-refunds.md:3: " in done.stderr
+        else:
+            assert done.returncode == 0, (s["id"], done.stderr)
 
 
 def rendered_repo_with_history(tmp_path: Path, rendered, profile: str = "full-high") -> Path:
