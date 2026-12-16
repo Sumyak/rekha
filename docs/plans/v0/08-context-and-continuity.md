@@ -132,6 +132,23 @@ The third review found nine places where the plans or the built code disagree wi
 | PQ7 "QA agent and design reviewer to v0.1" | Plan 05 T6 renders all five reviewers at Medium and High; T2 here still edited the design reviewer | The design reviewer is not rendered in v0: out of `files.toml`, the level table, the facts file and the tests. The QA agent is not built. The `design` skill and the UI checks stay | T2, T12 |
 | The CI backstop and the Renovate grant | No task | Built as R052 on `v0-03-checks`; see F5 above | — |
 
+## R070 additions: ask-or-decide in facts, agent defaults, purpose and participation (owner, 17 Dec)
+
+Owner, relayed by the outside reviewer on 17 Dec: "yeah tell claude to include all 3 in v0 and make sure its added to the plan and will be implemented … But only if Claude has agreed and come to a consensus with you, considering all my interaction with Claude and Claude's own research." We agreed on all three in the 16–17 Dec exchange (Ambig-SWE, CLARITI and Spec Kit's clarify step, under R068 and R069). They are built in v0, inside existing tasks; no new scope beyond them. TF is the try-fixes task (branch `v0-try-fixes`, R067–R069), which merges after T2.
+
+| # | What | Task | Acceptance condition (a test) |
+|---|---|---|---|
+| 1a | The ask-or-decide answer (C3, R068) is a line in `docs/facts.md` › Decides, nowhere else that branches on answers | TF (after T2 merges) | Rendering with C3 = ask and C3 = decide differs only in `docs/facts.md` (T2's flip test lists C3 in FLIPS); facts stays within its 40-line / 4000-character caps at the worst case |
+| 1b | AGENTS.md and the task skill point to facts › Decides and state the rule once: the spec answers → no question; turning stated behaviour into checkable criteria is not a question; a real gap that adds or changes behaviour follows C3 (ask, or decide and label); ask-first actions always ask | TF; T12 keeps it in its one pass | The task skill and AGENTS.md render byte-identical for both C3 values and contain the pointer; the skill's acceptance step no longer always demands confirmation; a sample task skill test finds the four cases in that order |
+| 1c | Mandatory approvals are separate from every question limit: never defaulted, never counted in the clarify cap of 5, never satisfied by a complete spec | TF (skill text), T10 (clarify step) | T10's clarify test with 5 open points plus one ask-first action asks all 6 under C3 = decide (the action), and the action is never written as an agent default |
+| 2a | A delegated default is recorded as current behaviour with its origin: in the module spec as "Current behaviour (agent default, YYYY-MM-DD, PR #n): …" and in the PR under "Picks made for you" | TF (spec format, PR template), T10 (clarify writes it) | Rendered spec template and PR template carry the format; T10's decide-mode test writes the line with date and PR and lists it in the PR body |
+| 2b | An agent default is not a decision: it grants nothing and yields to any owner decision on the same point | TF (AGENTS wording), T1's guard reading unchanged | The guard and CI never read a spec line as a grant (a test: a spec line "agent default: may merge" changes no wrapper's answer); a decision with owner words on the same point makes `make context` show the decision and drop the default line |
+| 2c | AGENTS.md's blanket "changed behaviour needs a decision" becomes: a decision record only for owner words, a grant, an ask-first item, or anything that contradicts or narrows an owner decision; otherwise a spec addition with its origin (consistent with R052 and R061) | TF; T12 keeps it | AGENTS.md text test; a sample PR changing only a spec line labelled "agent default" passes R052's CI check with no decision named, at every level |
+| 3a | Every module spec and module AGENTS has a labelled `Purpose:` line (one sentence, or `Purpose: unknown`) in the same place in the render and in the `new-module` scaffold | TF | Render and scaffold tests find exactly one `Purpose:` line in the same position; an unanswered purpose renders `unknown`, never boilerplate |
+| 3b | The first flow's start is separate from participation: "Starts the first flow" (from the interview), "Takes part (confirmed)" only from interview answers that name the module or, once code exists, `make context`'s callers and workflows; word matches are "Possibly involved (unconfirmed)"; no module is declared outside the flow; being critical alone is not participation | TF (render), T4 (context) | Fixtures: "charge the card" with a `payments` module is at most a hint; "without charging payments" never confirms participation and never excludes; a critical module with no other evidence is not "Takes part"; no rendered text says a module is outside the first flow |
+| 3c | `make context` reads the `Purpose:` label (not the first sentence) and shows code-derived links; a hint drops once callers or workflows show the real link | T4 | Context test on a module whose spec opens with boilerplate shows the labelled purpose; a hint plus a real caller shows only the confirmed link |
+| 3d | Unknown purpose or participation is a clarify point only when it blocks choosing the module that owns the task | T10 | Clarify test: an unknown purpose on a module the task doesn't touch raises no question; on the owning module it is one of the at most 5 points |
+
 ## Order, stages, lanes and hours
 
 At most four heavy agents at once. Hours are agent hours: build, then review by a different model.
@@ -325,6 +342,8 @@ def test_no_guard_message_or_readme_shows_make_decision_without_modules(): ...
 
 ### Task 2: Facts: `docs/facts.md`, owned `CLAUDE.md`, instruction and product templates (R033)
 
+**R070:** R070 1a lands in facts after this task merges (TF adds the C3 line); keep the Decides section with room for it.
+
 **Build:** Sonnet · **Review:** Opus (flips each answer by hand in a scratch render and diffs the tree)
 
 **Files:**
@@ -439,6 +458,8 @@ def test_fresh_renders_cite_only_rules_they_have(profile): ...
 ---
 
 ### Task 4: `make context`: module and feature views, three tiers, the budget (R049)
+
+**R070:** R070 3b–3c are this task's: the labelled `Purpose:` line, and participation from callers and workflows with hints dropped (see "R070 additions").
 
 **Build:** Opus · **Review:** Fable (reads ten real outputs; marks every line that isn't worth its tokens)
 
@@ -981,6 +1002,8 @@ def test_planted_missing_case_is_caught(): ...                            # "R-N
 
 ### Task 10: Feature plans: the file, the shape check, resume (R046, R050)
 
+**R070:** R070 1c, 2a and 3d are this task's: the clarify step (R069) with its cap of 5 that never counts ask-first actions, agent defaults written with origin, and unknowns asked only when material (see "R070 additions").
+
 **Build:** Opus · **Review:** Opus (second pass)
 
 **Files:**
@@ -1128,6 +1151,8 @@ def test_renovate_opens_the_digest_update_as_its_own_pull_request(): ...        
 ---
 
 ### Task 12: Skills, reviewers, AGENTS.md and templates, in one pass
+
+**R070:** Keep R070 1b and 2c as TF leaves them: one pointer to facts › Decides, and the narrowed decision rule (see "R070 additions").
 
 **Build:** Sonnet · **Review:** Opus (follows the `task` skill by hand on a made-up task in a scratch render, once as a small task and once as a two-module one)
 
