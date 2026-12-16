@@ -294,7 +294,7 @@ def test_deploy_md_says_how_later_actions_recover(rendered):
     high = (rendered("full-high") / "docs/deploy.md").read_text()
     assert "make later" in high and "every 10 minutes" in high and "outcome_unknown" in high
     # What a release must know: a worker without an action's handler leaves the action to a person.
-    assert "`no_handler`" in high and "worker first" in high and "make later RETRY=<id>" in high
+    assert "`no_handler`" in high and "worker first" in high and "its retry (`--retry <id>`) runs it" in high
     assert "fails the action" not in high and "never run again" not in high
     assert "make later" not in (rendered("min-low") / "docs/deploy.md").read_text()
 
