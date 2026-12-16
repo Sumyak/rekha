@@ -9,7 +9,11 @@ checks).
 And the session's transcript (R056), at every level, whatever a decision says: the folder of the hook's
 `transcript_path`, and Claude Code's `projects` folder above it (`~/.claude/projects`, or under
 CLAUDE_CONFIG_DIR), where the owner's typed yes is read. An agent that could write there could put words
-in the owner's mouth.
+in the owner's mouth. Three things are blocked: a write or delete there; a Bash command that names a file
+there, unless its program only reads and prints (the hook can't tell what any other program does with a
+file it is given: `ln -s` and a write through the link, code in `-c`); and a `claude` run that joins a
+session (`--resume`, `--continue` and the like), since the prompt it is given lands in that session's
+transcript as a prompt, and with `--input-format stream-json` as a human's.
 
 Accepted limits (the hook reads one call's text; CI's tools/guard/ci.py, which diffs the whole PR, is
 the backstop for each): `git reset --hard`, `git stash pop` or `apply`, `git clean`, a
@@ -36,6 +40,7 @@ from guard.config import Config, PathRule
 from guard.message import broken
 from guard.model import Decision, ToolCall
 from guard.rules import stop_check
+from guard.shell import Command, Unparseable, inline_code, may_run, mentions, program, split_commands
 
 FIX_LOGS = "leave .rekha/logs alone; to finish, make the fast check pass or report the failure to the owner"
 FIX_GIT = "put git on the PATH the agent's shell uses, or tell the owner (run make health)"
@@ -44,6 +49,27 @@ FIX_TRANSCRIPT = (
     "leave Claude Code's transcripts alone: they are where the owner's typed yes is read, so nothing but "
     "Claude Code writes there"
 )
+
+
+FIX_NAMED = (
+    "leave Claude Code's transcripts alone: read one with the Read tool, or with cat, head, tail, grep, "
+    "wc or jq; nothing but Claude Code writes there"
+)
+FIX_SESSION = (
+    "start a new session instead (claude -p '<the prompt, written out>'), without --resume, --continue, "
+    "--session-id, --from-pr or --teleport; the owner's yes is typed by the owner, in this conversation"
+)
+# programs that read the files they are given and print: they write nowhere but where a redirect says
+READERS = frozenset(
+    {"cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "ls", "stat", "file", "less", "more", "jq", "cut"}
+)
+CLAUDE = frozenset({"claude"})
+CLAUDE_PACKAGE = "@anthropic-ai/claude-code"
+PACKAGE_RUNNERS = frozenset({"npx", "bunx", "pnpm", "yarn", "bun", "npm"})
+# the flags that continue a session that exists (its transcript gets the new prompt)
+JOINS = ("--resume", "--continue", "--session-id", "--fork-session", "--from-pr", "--teleport")
+JOINS_SHORT = "rc"  # -r, -c, and inside a cluster (-pc)
+JOINS_IN_CODE = ("resume", "continue", "session-id", "session_id", "from-pr", "teleport", "stream-json")
 
 
 def transcript_folders(call: ToolCall) -> list[Path]:
@@ -71,7 +97,98 @@ def _inside(path: Path, folders: list[Path]) -> bool:
     return any(form == folder or folder in form.parents for form in forms for folder in folders)
 
 
+def _claude_args(cmd: Command) -> tuple[list[str], set[int]] | None:
+    """The arguments of a `claude` run, and which of them are known only at run time; None when `cmd`
+    isn't one. Also `npx @anthropic-ai/claude-code …` (and bunx, pnpm dlx, yarn dlx)."""
+    if not cmd.argv:
+        return None
+    start = None
+    if program(cmd.argv[0]) in CLAUDE:
+        start = 1
+    elif program(cmd.argv[0]) in PACKAGE_RUNNERS:
+        for i, word in enumerate(cmd.argv[1:], 1):
+            if word.startswith(CLAUDE_PACKAGE) or program(word) in CLAUDE:
+                start = i + 1
+                break
+            if not word.startswith("-") and word not in ("dlx", "exec", "x"):
+                break
+    if start is None:
+        return None
+    return cmd.argv[start:], {i - start for i in cmd.unknown if i >= start}
+
+
+def _joins(cmd: Command) -> str | None:
+    """What makes `cmd` a `claude` run that may continue a session that exists, if anything."""
+    found = _claude_args(cmd)
+    if found is None:
+        code = inline_code(cmd)
+        if code is not None and _code_joins(code):
+            return "code that runs claude on a session that exists"
+        return None
+    args, unknown = found
+    if cmd.open_args:
+        return "claude with arguments that arrive at run time"
+    for i, arg in enumerate(args):
+        if i in unknown:
+            return "claude with an argument known only at run time"
+        if arg == "--":
+            break
+        name = arg.partition("=")[0]
+        if name in JOINS:
+            return f"claude {name}"
+        if arg.startswith("-") and not arg.startswith("--") and any(ch in arg[1:] for ch in JOINS_SHORT):
+            return f"claude {arg}"
+    return None
+
+
+def _code_joins(text: str) -> bool:
+    lowered = text.lower()
+    return (mentions(text, CLAUDE) or CLAUDE_PACKAGE in lowered) and any(word in lowered for word in JOINS_IN_CODE)
+
+
+def _session(call: ToolCall) -> Decision | None:
+    """A Bash command that runs `claude` on a session that exists: the prompt it passes is written into
+    that session's transcript, where the owner's typed yes is read."""
+    text = call.input.get("command")
+    if call.tool != "Bash" or not isinstance(text, str):
+        return None
+    try:
+        commands = paths.bind(split_commands(text))
+    except Unparseable as e:
+        if may_run(text, e, CLAUDE) and _code_joins(text):
+            what = "this may run claude on a session that exists (the guard can't read all of the command)"
+            return Decision("block", TRANSCRIPTS, broken(TRANSCRIPTS, text[:80], None, what, FIX_SESSION))
+        return None
+    for cmd in commands:
+        how = _joins(cmd)
+        if how:
+            what = f"{how} continues a session that exists, and its prompt would be read as typed in that session"
+            return Decision("block", TRANSCRIPTS, broken(TRANSCRIPTS, " ".join(cmd.argv)[:80], None, what, FIX_SESSION))
+    return None
+
+
+def _only_reads(cmd: Command) -> bool:
+    return bool(cmd.argv) and program(cmd.argv[0]) in READERS and not cmd.open_args
+
+
+def _named(call: ToolCall, folders: list[Path]) -> Decision | None:
+    """A Bash command that names a file in the transcript folders and isn't a plain read."""
+    if call.tool != "Bash":
+        return None
+    for target in paths.bash_read_targets(call, skip=_only_reads):
+        if _inside(target.path, folders):
+            what = (
+                "this command names one of Claude Code's session transcripts, and the guard can't tell what "
+                "it does with it"
+            )
+            return Decision("block", TRANSCRIPTS, broken(TRANSCRIPTS, target.raw, None, what, FIX_NAMED))
+    return None
+
+
 def _transcripts(call: ToolCall) -> Decision | None:
+    session = _session(call)
+    if session is not None:
+        return session
     folders = transcript_folders(call)
     for target in paths.write_targets(call):
         if target.unknown:
@@ -84,7 +201,7 @@ def _transcripts(call: ToolCall) -> Decision | None:
         if target.delete and any(target.path == f or target.path in f.parents for f in folders):
             what = "deleting this would delete Claude Code's session transcripts"
             return Decision("block", TRANSCRIPTS, broken(TRANSCRIPTS, target.raw, None, what, FIX_TRANSCRIPT))
-    return None
+    return _named(call, folders)
 
 
 def _block(rule: PathRule, shown: str, what: str, fix: str | None = None, *, guess: bool = False) -> Decision:

@@ -303,6 +303,15 @@ third place in v0.1, behind the same function):
 - **The transcript folder is the guard's to protect.** A write or delete under the folder of
   `transcript_path`, or Claude Code's `projects` folder above it (`~/.claude/projects`, or under
   `CLAUDE_CONFIG_DIR`), is blocked at every level, by an edit tool or a shell command; no decision lifts it.
+  Two more blocks keep words out of the owner's mouth:
+  - a shell command that names a file there is let through only for programs that read and print (`cat`,
+    `head`, `tail`, `grep`, `rg`, `wc`, `ls`, `stat`, `file`, `less`, `more`, `jq`, `cut`); the Read tool
+    reads one too. The hook can't tell what any other program does with it (`ln -s` and a write through
+    the link, code in `-c`);
+  - a `claude` run that continues a session that exists (`--resume`, `--continue`, `--session-id`,
+    `--fork-session`, `--from-pr`, `--teleport`, or an argument known only at run time) is blocked: the
+    prompt it is given is written into that session's transcript, and with `--input-format stream-json`
+    as a human's. A new session (`claude -p '<prompt>'`) is let through.
 - **Decisions leave CODEOWNERS when an agent merges** (`C2 = agent`) at Medium and High, so a pull request
   that records a decision doesn't wait for the owner's review. The guard's own files stay code-owned, and
   CI's R052 check still needs every ask-first file to cite a decision that names it.
@@ -313,7 +322,10 @@ third place in v0.1, behind the same function):
   theirs (the transcript doesn't mark pasted blocks). At Medium, CI can't see a transcript, so its check is
   of the decision's shape. Unattended sessions (v0.1) must mark their prompt so it is never read as the
   owner's. The transcript's shape isn't documented by Claude Code: each supported version has a recorded
-  fixture (`tests/fixtures/transcripts/`), and a shape the guard doesn't know fails closed. The approvals
+  fixture (`tests/fixtures/transcripts/`: a prompt typed in the terminal, and one typed in the editor's
+  panel), and a shape the guard doesn't know fails closed. In a session with a terminal-typed prompt only
+  terminal-typed prompts count, so a session begun in the terminal and resumed in the editor's panel gets
+  no chat yes there: type it in the terminal, or run the command yourself. The approvals
   status, and that nobody but the workflow can post it as the GitHub Actions app, are in the live check
   (`docs/research/admin-bypass-live-check.md`), NOT YET RUN.
 

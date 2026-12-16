@@ -278,10 +278,12 @@ One function answers "did the owner say yes to this decision?": `approvals.sourc
   - that message is the owner's next message after the agent's turn that names the call (its file or command) and every name on the decision's `- What changed:` (a path, a file, a package, anything in backticks);
   - a decision whose `- What changed:` names anything the question didn't has lost its yes. Nothing is stored; the texts are compared each time.
 - **The transcript's shape** is read by `tools/guard/transcript.py` alone. Claude Code documents `transcript_path` but not its lines. As written by Claude Code 2.1.3xx:
-  - a typed prompt is a `user` line with `origin.kind` `"human"`;
-  - Claude Code's own prompts carry another kind;
+  - a prompt typed in the terminal is a `user` line with no `origin` and `promptSource` `"typed"`;
+  - a prompt typed in an app that drives Claude Code (the editor's panel) is a `user` line with `origin.kind` `"human"`;
+  - Claude Code's own prompts carry another kind, and a prompt given to `claude -p` has no origin and `promptSource` `"sdk"`: neither is the owner's;
+  - a line sent in through the SDK's input is written with the origin it claims, so in a session with a terminal-typed prompt only terminal-typed prompts count;
   - a tool's result is a `tool_result` block;
-  - subagents' lines are `isSidechain`.
+  - the main conversation's lines have `isSidechain` false; any other line (a subagent's) is never the owner's.
 
   One recorded session per supported version is a fixture, with made-up words. The hook waits up to 2 seconds for a lagging file. A transcript it can't read, or a shape it doesn't know, fails closed, with the fix: ask the owner to type it again, or run the command in their own terminal.
 - **The owner's comment on the pull request also counts (R059).**
@@ -296,6 +298,8 @@ One function answers "did the owner say yes to this decision?": `approvals.sourc
   - Medium: a bound chat yes is enough; the workflow runs and a comment counts, but the status isn't required.
   - Low: unchanged.
 - **The guard blocks writes to the transcript folder** at every level, by an edit tool or a shell command; no decision lifts it. This covers the folder of `transcript_path` and Claude Code's `projects` folder above it (`~/.claude/projects`, or under `CLAUDE_CONFIG_DIR`).
+  - A shell command that names a file there is let through only for programs that read and print (`cat`, `head`, `tail`, `grep`, `rg`, `wc`, `ls`, `stat`, `file`, `less`, `more`, `jq`, `cut`). The hook can't tell what another program does with the file (`ln -s`, code in `-c`).
+  - A `claude` run that continues a session that exists (`--resume`, `--continue`, `--session-id`, `--fork-session`, `--from-pr`, `--teleport`, or an argument known only at run time) is blocked. Its prompt is written into that session's transcript, and with `--input-format stream-json` as a human's (found in the G review, on Claude Code 2.1.337).
 - **Decisions leave CODEOWNERS at Medium and High when the owner chose "an agent merges"** (`C2 = agent`). The guard's own files stay code-owned, and CI keeps the decisions among R-GUARDS' files. With `C2 = person` or `agent-low-risk` nothing changes.
 - **`require_all`:** `require_decision(..., require_all=True)` needs every value named. Activation and critical-module decisions (plan 08) name both values; the wrappers keep "any one".
 - **The playback's "Your go-aheads"** is shown when `C2 = agent` at Medium or High, and at High at every merge choice. It says that a typed yes is checked, what an agent merging changes, and, at High, that the pull request waits for one comment.
