@@ -23,25 +23,19 @@ Any visible change goes through these seven steps. Navigation is not decided her
 ### 4. Every screen handles its states
 - Loading, empty and error.
 - Long text and many items.
-{% if answers.E6 | default(["en"]) != ["en"] %}
-- The second language: check every label fits.
-{% endif %}
+- Every language the UI shows: check every label fits in each.
 
 ### 5. Accessibility, always
-{% if answers.F3 | default("aa") == "aa" %}
-The level is WCAG AA.
-{% else %}
-The level is Basic. The points below still apply.
-{% endif %}
+The level is in `docs/design.md` › Access. The points below apply at every level.
 
 - Never colour alone: pair it with text, an icon or a shape.
 - A keyboard path: every action works with the keyboard, with a visible focus.
 - Reduced motion respected.
-- Contrast that passes{% if answers.F3 | default("aa") == "aa" %} AA{% endif %}.
+- Contrast that passes the level.
 - Touch targets of 44 px or more.
 
 ### 6. Screenshot and look
-- Take screenshots with the `webapp-testing` skill, using `frontend/e2e/screenshot.ts`. Always both widths: {% if answers.F2 == "desktop" %}1280 px (desktop first), then 390 px (phone){% else %}390 px (phone){% if answers.F2 == "phone" %} first{% endif %}, then 1280 px (desktop){% endif %}.
+- Take screenshots with the `webapp-testing` skill, using `frontend/e2e/screenshot.ts`. Always both widths, 390 px (phone) and 1280 px (desktop), in the order `docs/facts.md` › Limits gives.
 - Open every screenshot and look at it. Fix overlaps, cut-off text and missing buttons before you show anyone.
 - Put the before and after screenshots in the PR.
 
