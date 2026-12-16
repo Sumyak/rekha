@@ -46,7 +46,7 @@ Note: spec 07 dates "Comment and Control" to August 2026. The sources I found sa
 
 ### 1.3 Database controls: which hold against a tricked agent
 
-I tested these on a throwaway Postgres 17 (script: `/private/tmp/claude-503/s/821215818567/scratchpad/research-prod/pgtest.sql`).
+I tested these on a throwaway Postgres 17 (a one-off SQL script, not kept in the repo).
 
 | Control | Holds? | Why |
 |---|---|---|
@@ -66,7 +66,7 @@ Also from the test: every role may run `pg_sleep` and create temporary tables by
 
 ### 1.4 Output controls: can data leak through "ids, counts and codes"?
 
-Yes, if the builder writes the SQL. I ran the filter that is on `origin/main` (script: `/private/tmp/claude-503/s/821215818567/scratchpad/research-prod/check_filter.py`; to rerun it, unpack `git archive origin/main core/guard` into a folder and pass that folder's `core` path to the script, with Python 3.11 or newer):
+Yes, if the builder writes the SQL. I ran the filter that is on `origin/main` (a one-off script, `check_filter.py`, not kept in the repo; to rerun such a check, unpack `git archive origin/main core/guard` into a folder and pass that folder's `core` path to the script, with Python 3.11 or newer):
 
 | What | Result today |
 |---|---|

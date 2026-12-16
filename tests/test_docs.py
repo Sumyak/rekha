@@ -19,6 +19,16 @@ def test_plans_and_review_notes_are_on_the_integration_branch():
         assert "/Users/" not in text, f"{name} holds a local path"
 
 
+def test_no_document_holds_a_path_on_someones_computer():
+    """A public repo: a home folder or a session's scratch folder says nothing to a reader and names a machine."""
+    import re
+
+    local = re.compile(r"/Users/|/home/[a-z]|/private/tmp/|/private/var/|/var/folders/|[A-Z]:\\Users")
+    for path in sorted((ROOT / "docs").rglob("*.md")):
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            assert not local.search(line), f"{path.relative_to(ROOT)}:{n} holds a local path: {line.strip()[:120]}"
+
+
 def test_the_research_the_plans_cite_is_here():
     research = ROOT / "docs" / "research"
     for name in ("context-and-workflows.md", "no-two-truths.md", "prod-access.md", "claude-code-facts.md"):
