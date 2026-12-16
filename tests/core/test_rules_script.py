@@ -166,3 +166,79 @@ def test_the_render_context_has_top_nevers():
 
     ctx = build_context(Profile.from_dict(load("full-high.json")), load_pack(FIXTURES, "pack-mini"))
     assert [r["id"] for r in ctx["top_nevers"]] == ["R-NEVER-1", "R-NEVER-2", "R-NEVER-3", "R-NEVER-4", "R-SECRETS"]
+
+
+# --- the T0 review ---------------------------------------------------------------------------------------------------
+
+
+def test_make_rules_drops_a_decision_recorded_on_the_old_file(repo):
+    """An edit of rules.json recorded with a decision (accept_edit) would be kept by every later render. What
+    `make rules` writes is the render's own bytes, so the entry it leaves has no decision."""
+    manifest = repo / ".rekha/manifest.json"
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["files"][RULES_JSON]["decision"] = "0002"
+    manifest.write_text(json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    write_profile(repo, changed_profile(repo))
+    assert run_rules(repo, "sync").returncode == 0
+    entry = manifest_entry(repo, RULES_JSON)
+    assert "decision" not in entry
+    assert entry["sha256"] == hashlib.sha256((repo / RULES_JSON).read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize(
+    "spoil,named",
+    [
+        (lambda d: d["nevers"][0].pop("text"), "nevers[0]"),
+        (lambda d: d["nevers"].__setitem__(1, "R-NEVER-2"), "nevers[1]"),
+        (lambda d: d["nevers"][2].update(params=["orders"]), "nevers[2]"),
+        (lambda d: d.update(nevers={"R-NEVER-1": "x"}), "nevers"),
+        (lambda d: d.update(activated="R-NEVER-3"), "activated"),
+        (lambda d: d.update(activated=[["R-NEVER-3", "orders"]]), "activated[0]"),
+    ],
+)
+@pytest.mark.parametrize("command", ["sync", "check"])
+def test_a_profile_the_script_cant_read_is_said_in_words(repo, spoil, named, command):
+    """The `rules` verify step runs this whenever the profile changed, so a slip there must name the place and the
+    fix, never end in a traceback."""
+    data = profile_of(repo)
+    spoil(data)
+    write_profile(repo, data)
+    before = (repo / RULES_JSON).read_bytes()
+    done = run_rules(repo, command)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "Traceback" not in done.stderr and named in done.stderr and "rekha check profile" in done.stderr, done.stderr
+    assert (repo / RULES_JSON).read_bytes() == before
+
+
+def test_an_activated_default_target_the_rule_list_still_waits_for_fails(repo):
+    """`make rules` leaves a default rule's row as the render wrote it, and the profile's hash leaves `activated`
+    out. So an `activated` row for a default rule with no render after it would be seen by nothing: the profile
+    says active, the rule list says pending, and the check doesn't run. `check` and `sync` say so."""
+    data = profile_of(repo)
+    data["activated"] = [{"rule": "R-APPEND", "target": "orders.Receipt", "decision": "0002"}]
+    write_profile(repo, data)
+    done = run_rules(repo, "check")
+    assert done.returncode == 1, done.stdout
+    assert done.stdout.startswith("R-MAP broken in .rekha/profile.json: ") and "R-APPEND" in done.stdout
+    assert "orders.Receipt" in done.stdout and "rekha render --profile .rekha/profile.json" in done.stdout
+    synced = run_rules(repo, "sync")
+    assert synced.returncode == 1 and "R-APPEND" in synced.stderr and "rekha render" in synced.stderr
+    render(repo / ".rekha/profile.json", repo)  # the render makes the row active: nothing is out of step
+    assert run_rules(repo, "check").returncode == 0 and run_rules(repo, "sync").returncode == 0
+
+
+@pytest.mark.parametrize(
+    "row,named",
+    [
+        ({"rule": "R-NOPE", "target": "orders", "decision": "0002"}, "R-NOPE"),
+        ({"rule": "R-NEVER-3", "target": "payments", "decision": "0002"}, "payments"),
+        ({"rule": "R-NEVER-1", "target": "orders", "decision": "0002"}, "R-NEVER-1"),  # it waits for nothing
+    ],
+)
+def test_an_activated_row_that_names_no_rule_or_target_of_this_repo_fails(repo, row, named):
+    data = profile_of(repo)
+    data["activated"] = [row]
+    write_profile(repo, data)
+    done = run_rules(repo, "check")
+    assert done.returncode == 1 and done.stdout.startswith("R-MAP broken in .rekha/profile.json: "), done.stdout
+    assert named in done.stdout and "Fix: " in done.stdout

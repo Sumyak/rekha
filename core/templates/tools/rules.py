@@ -4,7 +4,8 @@
     tools/rules.py sync      rebuild the never rows of tools/checks/rules.json (and the `## Never` block of
                              docs/facts.md, once that file is there) from .rekha/profile.json, and update their
                              hashes in .rekha/manifest.json
-    tools/rules.py check     fail when `sync` would change anything (the `rules` verify step)
+    tools/rules.py check     fail when `sync` would change anything, or when an `activated` row isn't carried out
+                             by the rule list (the `rules` verify step)
     tools/rules.py activate  make a pending rule active (plan 08 T9 builds it)
 
 A rule's state has one home: the profile. A rule that waits for code (a module's table test, a model) lists
@@ -40,7 +41,12 @@ KEYS = ("id", "slug", "text", "source", "state", "capabilities", "waiting", "fin
 
 
 class RulesError(Exception):
-    """Something this script can't work with. The message says what and how to fix it."""
+    """Something this script can't work with. The message says what and how to fix it. `said` is what was
+    done before it was found (`sync` rebuilds the never rows, then reports what it couldn't put right)."""
+
+    def __init__(self, message: str, said: list[str] | None = None):
+        super().__init__(message)
+        self.said = said or []
 
 
 # --- the shapes, shared with Rekha's render ------------------------------------------------------------------------
@@ -143,16 +149,74 @@ def _is_never(entry: dict[str, Any]) -> bool:
     return entry.get("source") == "never" or str(entry.get("id", "")).startswith("R-NEVER-")
 
 
+def _profile(root: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(the nevers, the activated rows) of the profile, each checked for the shape this script reads. The full
+    check is Rekha's (`rekha check profile`); this one only keeps a slip from ending in a traceback."""
+    profile = _read_json(root / PROFILE, PROFILE)
+    fix = f"Fix: correct it; `rekha check profile {PROFILE}` says what is wrong."
+    if not isinstance(profile, dict):
+        raise RulesError(f"{PROFILE} isn't shaped as Rekha writes it. {fix}")
+    nevers, activated = profile.get("nevers", []), profile.get("activated", [])
+    for key, value in (("nevers", nevers), ("activated", activated)):
+        if not isinstance(value, list):
+            raise RulesError(f"{PROFILE}: {key} must be a list. {fix}")
+    for n, never in enumerate(nevers):
+        ok = (
+            isinstance(never, dict)
+            and all(isinstance(never.get(key), str) and never[key] for key in ("id", "text", "capability"))
+            and isinstance(never.get("params") or {}, dict)
+        )
+        if not ok:
+            raise RulesError(
+                f"{PROFILE}: nevers[{n}] needs an id, a text and a capability, and params as a table. {fix}"
+            )
+    for n, row in enumerate(activated):
+        if not (isinstance(row, dict) and all(isinstance(row.get(key), str) for key in ("rule", "target"))):
+            raise RulesError(f"{PROFILE}: activated[{n}] needs a rule and a target. {fix}")
+    return nevers, activated
+
+
 def rebuilt(root: Path) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
     """(rules.json's new text, its rows now, its rows after). Default rows stay as the render wrote them."""
-    profile = _read_json(root / PROFILE, PROFILE)
+    nevers, activated = _profile(root)
     now = _read_json(root / RULES_JSON, RULES_JSON)
-    if not isinstance(profile, dict) or not isinstance(now, list) or not all(isinstance(r, dict) for r in now):
-        raise RulesError(f"{PROFILE} or {RULES_JSON} isn't shaped as Rekha writes it. Fix: restore it from git.")
-    nevers = profile.get("nevers") or []
-    activated = profile.get("activated") or []
+    if not isinstance(now, list) or not all(isinstance(r, dict) for r in now):
+        raise RulesError(f"{RULES_JSON} isn't shaped as Rekha writes it. Fix: restore it from git.")
     after = [r for r in now if not _is_never(r)] + [never_row(n, activated) for n in nevers]
     return dumps(after), now, after
+
+
+def out_of_step(root: Path, rows: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """(what, fix) for each `activated` row the rule list `rows` doesn't carry out. `sync` rebuilds a never's row,
+    so a never's activation always shows. A default rule's row is the render's, and the profile's hash leaves
+    `activated` out: without this, a default rule activated in the profile and not rendered since would stay
+    pending, its check not running, with nothing to say so."""
+    nevers, activated = _profile(root)
+    never_by_id = {n["id"]: n for n in nevers}
+    row_by_id = {r.get("id"): r for r in rows}
+    found: list[tuple[str, str]] = []
+    for a in activated:
+        rule, target = a["rule"], a["target"]
+        row = row_by_id.get(rule)
+        if row is None:
+            found.append(
+                (f"{rule} is activated, and this repo has no such rule", "remove the row, or correct its rule")
+            )
+        elif rule in never_by_id:
+            never = never_by_id[rule]
+            targets = targets_of(never["capability"], never.get("params") or {})
+            if target not in targets:
+                waits = ", ".join(targets) or "nothing (it waits for no code)"
+                found.append((f"{rule} waits for {waits}, not {target}", "correct the row's target, or remove it"))
+        elif target in (row.get("waiting") or []):
+            found.append(
+                (
+                    f"{rule}'s target {target} is activated, and {RULES_JSON} still has it waiting, so its check "
+                    "doesn't run",
+                    f"run `rekha render --profile {PROFILE}`: a default rule's row and planted test are the render's",
+                )
+            )
+    return found
 
 
 def _manifest(root: Path) -> dict[str, Any]:
@@ -226,6 +290,10 @@ def sync(root: Path = ROOT) -> list[str]:
         said.append(f"{FACTS}: its `## Never` block isn't rebuilt yet (plan 08 T3 adds that half).")
     else:
         said.append(f"{FACTS} isn't there yet, so its `## Never` block was skipped.")
+    left = out_of_step(root, after)
+    if left:
+        lines = "\n".join(f"- {what}. Fix: {fix}." for what, fix in left)
+        raise RulesError(f"{PROFILE} and {RULES_JSON} are still out of step:\n{lines}", said)
     return said
 
 
@@ -239,10 +307,13 @@ def check(root: Path = ROOT) -> list[str]:
             f"Fix: restore it (git checkout -- {RULES_JSON}), then run `make rules`. Why: docs/rules.md#r-map"
         ]
     text, before, after = rebuilt(root)
-    if (root / RULES_JSON).read_text(encoding="utf-8") == text:
-        return []
-    named = ", ".join(line.split(":", 1)[0] for line in _changes(before, after)) or "its never rows"
-    return [f"{where}it doesn't match {PROFILE} ({named}).\n{fix}"]
+    problems: list[str] = []
+    if (root / RULES_JSON).read_text(encoding="utf-8") != text:
+        named = ", ".join(line.split(":", 1)[0] for line in _changes(before, after)) or "its never rows"
+        problems.append(f"{where}it doesn't match {PROFILE} ({named}).\n{fix}")
+    for what, how in out_of_step(root, after):
+        problems.append(f"R-MAP broken in {PROFILE}: {what}.\nFix: {how}. Why: docs/rules.md#r-map")
+    return problems
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
@@ -264,6 +335,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             return 0
         problems = check(root)
     except RulesError as e:
+        if e.said:
+            print("\n".join(e.said))
         print(f"tools/rules.py: {e}", file=sys.stderr)
         return 1
     for problem in problems:

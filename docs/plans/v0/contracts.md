@@ -63,7 +63,11 @@ The workflow shapes (`tools/scaffold/shapes/workflow/*`, T8) need no entry: `too
 
 A step's `needs` path must be rendered, or be the destination of a `built_by` entry above (the tests that keep a step from skipping itself for good allow only those).
 
-`rules` runs `tools/rules.py check`. In T0 it fails, under the rule id `R-MAP`, when `make rules` would change something or `rules.json` was edited by hand. T3 adds the rest of the check.
+`rules` runs `tools/rules.py check`. In T0 it fails, under the rule id `R-MAP`, when:
+- `make rules` would change something, or `rules.json` was edited by hand;
+- an `activated` row isn't carried out by the rule list: it names a rule the repo doesn't have, a target its never doesn't wait for, or a default rule's target that `rules.json` still has waiting (the row was added and no render followed).
+
+The last one matters because nothing else sees it: `make rules` leaves a default rule's row as the render wrote it, and `profile_sha256` leaves `activated` out. T3 and T9 add the rest of the check.
 
 ## Sample steps (plan 07's registry; its owner wires them)
 
@@ -90,6 +94,8 @@ A step change T0 needs goes to plan 07's owner.
   - `sync` rebuilds the never rows of `rules.json` and updates the manifest's hash for it.
   - When `docs/facts.md` is missing, `sync` says the `## Never` block was skipped. When the file exists, it says that half is T3's.
   - `sync` refuses a hand-edited `rules.json` rather than record it.
+  - `sync` exits 1, after rebuilding the never rows, when an `activated` row still isn't carried out (above), and names the fix. So T9's activation can end with `make rules` for a default rule too, and trust its exit code.
+  - A profile the script can't read (a never with no text, `activated` that isn't a list) is named with its place and the fix. It never ends in a traceback.
   - `activate` is T9's.
 - **`context_stack.ways_in(root, module)`**: the sorted entry points of one module.
   - `endpoint:<METHOD> /api<prefix><route>`, from `config/api.py`'s `add_router` and the feature's router. The router is read as the string the scaffold writes, as an object the file imports, and with arguments given by name (`prefix=`, `router=`, a route's `path=` and `methods=`): a way in can't be hidden by how it is written.
