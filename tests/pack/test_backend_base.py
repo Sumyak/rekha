@@ -243,6 +243,8 @@ def test_the_later_target_runs_the_command(rendered):
 def test_deploy_md_says_how_later_actions_recover(rendered):
     high = (rendered("full-high") / "docs/deploy.md").read_text()
     assert "make later" in high and "every 10 minutes" in high and "outcome_unknown" in high
+    # What a release must know: a worker without an action's handler fails the action for good.
+    assert "`no_handler`" in high and "worker first" in high
     assert "make later" not in (rendered("min-low") / "docs/deploy.md").read_text()
 
 
