@@ -21,11 +21,11 @@ A behaviour rule (`rule-test (module ...)`) may have three more lines after `Why
     - Not applicable: endpoint `GET /api/reminders` (read-only: it sends nothing)
     - Boundary: 21:00 exactly
 
-`Entry points` names the module's ways in the rule applies to (each `endpoint`, `job` or `later` with its
-name, as `tools/context_stack.py`'s `ways_in` gives it, the name in a code span or not, separated by `; `
-or `, `), or says `none yet`, or `none apply yet (checked: <the ways in looked at>)`. `Not applicable`
-names ways in the rule doesn't apply to, each with why in brackets. `Boundary` says where the rule's edge
-is, or `none (<why the rule has none>)`.
+`Entry points` names the module's ways in the rule applies to (each `endpoint`, `job`, `later`, `event` or
+`command` with its name, as `tools/context_stack.py`'s `ways_in` gives it, the name in a code span or not,
+separated by `; ` or `, `), or says `none yet`, or `none apply yet (checked: <the ways in looked at>)`.
+`Not applicable` names ways in the rule doesn't apply to, each with why in brackets. `Boundary` says where the
+rule's edge is, or `none (<why the rule has none>)`.
 
     parse(text) -> list[Entry]        raises RegistryError(line, message) at the first malformed line
 
@@ -45,7 +45,7 @@ BULLETS = ("Capability", "Check", "Planted violation", "Why")
 # The optional lines a behaviour rule may have after `Why` (plan 08 T9).
 OPTIONAL = ("Entry points", "Not applicable", "Boundary")
 # The kinds of way in, as tools/context_stack.py's ways_in() names them: `job:orders.expire_unpaid`.
-WAYS_IN = ("endpoint", "job", "later")
+WAYS_IN = ("endpoint", "job", "later", "event", "command")
 NONE_APPLY = re.compile(r"none apply yet \(checked: (.*\S.*)\)")
 CAPABILITY = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 PARAM_KEY = re.compile(r"[a-z_][a-z0-9_]*")
@@ -188,8 +188,9 @@ def parse_capability(text: str, line: int) -> tuple[list[tuple[str, dict[str, An
 
 
 FIX_WAY = (
-    "write each way in as its kind and its name: job `orders.send_due`, endpoint `POST /api/orders/{id}/send` "
-    "or later `orders.cancel_order.refund` (make context MODULE=<module> lists them)"
+    "write each way in as its kind and its name: job `orders.send_due`, endpoint `POST /api/orders/{id}/send`, "
+    "later `orders.cancel_order.refund`, event `payment.failed` or command `send_due_reminders` (make context "
+    "MODULE=<module> lists them)"
 )
 
 

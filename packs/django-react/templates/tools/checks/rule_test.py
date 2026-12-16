@@ -20,8 +20,9 @@ and its `message`, `fix` and `level` (the repo's strictness). A pending rule who
 yet isn't broken: `make health` lists it until the test lands (SQ7).
 
 What forces a rule's first activation (plan 08 T9, at every level): once a pending rule's module has a
-way in (`tools/context_stack.py`'s ways_in: a route, a job, a later action), the rule fails until it is
-switched on (`make rule-activate`) or its entry says it was looked at and applies to none of them:
+way in (`tools/context_stack.py`'s ways_in: a route, a job, a later action, an event handler, a management
+command), the rule fails until it is switched on (`make rule-activate`) or its entry says it was looked at
+and applies to none of them:
 `- Entry points: none apply yet (checked: job orders.expire_unpaid, ...)`, naming every way in there is.
 
 At High, an active behaviour rule is also tested through each real way in (R050). Its entry has an
@@ -36,10 +37,11 @@ which runs: pytest collects it, nothing skips it (a mark, a mark kept under anot
 rows, a later test of the same name, a `return` before its end), and it asserts something. It goes through
 the way in it names, in the test itself: `run_job("reminders.send_due")` for a job or a later action, and
 for an endpoint the route's method on `client` or `client_as(role)` with the route's path written out
-(`.post(f"/api/reminders/{reminder.id}/send")`). The mark alone proves nothing: a test that carries a way
-in's name and never calls it covers no case. It has one mark (one case per test), and it doesn't reach the
-module's `logic` (its `adapters`, for the fakes, are fine). The table test has a row whose id starts with
-each case. `- Boundary: none (<reason>)` lifts the boundary case in both places.
+(`.post(f"/api/reminders/{reminder.id}/send")`), for an event handler `notify("payment.failed", ...)` and for a
+management command `call_command("send_due_reminders")`, the name written out. The mark alone proves nothing:
+a test that carries a way in's name and never calls it covers no case. It has one mark (one case per test),
+and it doesn't reach the module's `logic` (its `adapters`, for the fakes, are fine). The table test has a row
+whose id starts with each case. `- Boundary: none (<reason>)` lifts the boundary case in both places.
 
 A behaviour rule's module is the one its instance in tools/checks/rule_test.toml names (the profile wrote
 it). docs/rules.md is the team's file, so an entry that names another module, or no `rule-test` at all,
@@ -74,6 +76,9 @@ ORPHAN = "docs/rules.md has no behaviour rule for"
 CASES = ("blocked", "allowed", "boundary")  # R050's three, for every entry point
 EXTRA_CASES = ("retried",)
 ENTRY_FIXTURES = ("client", "client_as", "run_job")
+# The ways in a test goes through by calling them by name, with no fixture (plan 08 T4): an event handler runs
+# when the test calls `notify("<event>", ...)`, a management command when it calls `call_command("<name>")`.
+CALLED_WAYS = {"event": "notify", "command": "call_command"}
 LEVELS = ("low", "medium", "high")
 
 Report = Callable[..., None]
@@ -447,6 +452,23 @@ def _not_through(fn: ast.FunctionDef | ast.AsyncFunctionDef, entry: str, given: 
             f'it never runs {shown(entry)}: it takes the `run_job` fixture and calls run_job("{said}") in the '
             "test itself, with the name written out"
         )
+    if kind in CALLED_WAYS:
+        helper = CALLED_WAYS[kind]
+        for call in calls:
+            func = call.func
+            named = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
+            first = call.args[0] if call.args else None
+            if named == helper and any(text == name for text in _written(first, fn)):
+                return None
+        if kind == "event":
+            return (
+                f'it never notifies {name}: it calls notify("{name}", ...) in the test itself, with the name written '
+                "out"
+            )
+        return (
+            f'it never runs the command {name}: it calls call_command("{name}") in the test itself, with the name '
+            "written out"
+        )
     if kind != "endpoint":
         return None  # not a way in's name: said where the entry is looked up
     method, _, path = name.partition(" ")
@@ -564,7 +586,8 @@ def wiring_tests(root: Path, files: list[str]) -> list[Wired]:
                 if not _asserts(node):
                     problems.append("it asserts nothing")
                 given = {a.arg for a in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]}
-                if not given & set(ENTRY_FIXTURES):
+                called = entry.partition(":")[0] in CALLED_WAYS  # an event or a command: the call itself is read
+                if not called and not given & set(ENTRY_FIXTURES):
                     problems.append(
                         "it uses none of client, client_as and run_job, so it doesn't go through the way in"
                     )

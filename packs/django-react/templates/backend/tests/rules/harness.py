@@ -276,7 +276,7 @@ def expect_guarded(capability: str, rule_id: str, calls: dict[str, Any]) -> None
 # --- wiring tests at High (plan 08 T9) -------------------------------------------------------------------------------
 
 WIRED_CASES = ("blocked", "allowed", "boundary", "retried")
-WAY_IN = re.compile(r"(endpoint|job|later):\S.*")
+WAY_IN = re.compile(r"(endpoint|job|later|event|command):\S.*")
 
 
 def wired(rule: str, entry: str, case: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
