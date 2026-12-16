@@ -4,7 +4,9 @@ library only, and it writes nothing: the same input gives the same output, in a 
 `ways_in(root, module)` is the one resolver for a module's entry points, by name:
 - `endpoint:<METHOD> <path>`: a route of a feature router that `backend/config/api.py` adds with
   `api.add_router("<prefix>", "modules.<module>.<feature>.endpoint.router")`, under the API's own path in
-  `backend/config/urls.py`;
+  `backend/config/urls.py`. The router may also be given as an object the file imports, and the arguments
+  (of `add_router` and of a route's decorator) by name: every form Django Ninja takes is read, so a way in
+  can't be hidden by how it is written;
 - `job:<module>.<function>`: a `@job()` function in `backend/modules/<module>/tasks.py`;
 - `later:<name>`: a `@later("<module>.<feature>.<handler>", …)` handler in the module's `workflow.py` files.
 
@@ -50,18 +52,58 @@ def _api_prefix(root: Path) -> str:
     return "/api"
 
 
+def _argument(call: ast.Call, position: int, name: str) -> ast.expr | None:
+    """The argument given at `position`, or by `name`."""
+    if len(call.args) > position:
+        return call.args[position]
+    return next((k.value for k in call.keywords if k.arg == name), None)
+
+
+def _imported(tree: ast.Module) -> dict[str, str]:
+    """The dotted path each top-level import binds: `from a.b import c as d` gives `d: a.b.c`."""
+    names: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for alias in node.names:
+                names[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    names[alias.asname] = alias.name
+                else:  # `import a.b.c` binds `a`
+                    names[alias.name.split(".")[0]] = alias.name.split(".")[0]
+    return names
+
+
+def _dotted(node: ast.expr | None, names: dict[str, str]) -> str | None:
+    """The router's dotted path: the string itself, or an imported name with its attributes."""
+    if node is None:
+        return None
+    if (text := _text(node)) is not None:
+        return text
+    if isinstance(node, ast.Name):
+        return names.get(node.id)
+    if isinstance(node, ast.Attribute):
+        base = _dotted(node.value, names)
+        return f"{base}.{node.attr}" if base else None
+    return None
+
+
 def _routers(root: Path, module: str) -> list[tuple[str, Path, str]]:
     """(prefix, endpoint file, router name) for each `api.add_router` line naming one of the module's routers."""
     tree = _parse(root / API)
     found: list[tuple[str, Path, str]] = []
     if tree is None:
         return found
+    names = _imported(tree)
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
             continue
-        if node.func.attr != "add_router" or len(node.args) < 2:
+        if node.func.attr != "add_router":
             continue
-        prefix, dotted = _text(node.args[0]), _text(node.args[1])
+        prefix_node = _argument(node, 0, "prefix")
+        prefix = _text(prefix_node) if prefix_node is not None else None
+        dotted = _dotted(_argument(node, 1, "router"), names)
         if prefix is None or dotted is None:
             continue
         parts = dotted.split(".")
@@ -86,10 +128,13 @@ def _routes(path: Path, router: str) -> list[tuple[str, str]]:
             owner = deco.func.value
             if not (isinstance(owner, ast.Name) and owner.id == router):
                 continue
-            if deco.func.attr in METHODS and deco.args and (route := _text(deco.args[0])) is not None:
-                found.append((deco.func.attr.upper(), route))
-            elif deco.func.attr == "api_operation" and len(deco.args) >= 2:
-                methods, route = deco.args[0], _text(deco.args[1])
+            if deco.func.attr in METHODS:
+                route_node = _argument(deco, 0, "path")
+                if route_node is not None and (route := _text(route_node)) is not None:
+                    found.append((deco.func.attr.upper(), route))
+            elif deco.func.attr == "api_operation":
+                methods, route_node = _argument(deco, 0, "methods"), _argument(deco, 1, "path")
+                route = _text(route_node) if route_node is not None else None
                 if route is not None and isinstance(methods, ast.List | ast.Tuple):
                     found += [(m.upper(), route) for e in methods.elts if (m := _text(e)) is not None]
     return found

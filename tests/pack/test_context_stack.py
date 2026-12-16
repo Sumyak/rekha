@@ -141,3 +141,61 @@ def test_a_fresh_render_has_its_one_route_and_no_jobs(rendered):
     assert stack.ways_in(repo, "accounts") == ["endpoint:GET /api/accounts/me"]
     assert stack.ways_in(repo, "orders") == []  # place_order's endpoint.py has no route yet
     assert (repo / "tools/context_stack.py").is_file()
+
+
+# --- the other ways Django Ninja lets a router and a route be written (the T0 review) --------------------------------
+# T9's check at High asks about every way in `ways_in` names, so a way in it can't see is one nobody is asked about.
+
+OTHER_API = """from ninja import NinjaAPI
+
+import modules.payments.refund.endpoint as refund_endpoint
+from modules.orders import place_order
+from modules.orders.cancel_order.endpoint import router as cancel_router
+from modules.reports.daily import endpoint as daily
+
+api = NinjaAPI()
+
+api.add_router("/orders/cancel_order", cancel_router)
+api.add_router("/orders/place_order", place_order.endpoint.router)
+api.add_router(prefix="/payments/refund", router=refund_endpoint.router)
+api.add_router(router="modules.reports.daily.endpoint.daily_router", prefix="/reports/daily")
+"""
+KEYWORDS = """from ninja import Router
+
+router = Router()
+daily_router = Router()
+
+
+@router.post(path="/{id}/place")
+def place(request, id: int):
+    return None
+
+
+@router.api_operation(methods=["PUT", "PATCH"], path="/{id}")
+def change(request, id: int):
+    return None
+
+
+@daily_router.get(path="/")
+def daily(request):
+    return []
+"""
+
+
+def test_ways_in_sees_a_router_added_as_an_object_and_arguments_given_by_name(tmp_path):
+    stack = load_tool("tools/context_stack.py")
+    root = tree(tmp_path)
+    (root / "backend/config/api.py").write_text(OTHER_API)
+    (root / "backend/modules/orders/place_order/endpoint.py").write_text(KEYWORDS)
+    (root / "backend/modules/reports/daily").mkdir(parents=True)
+    (root / "backend/modules/reports/daily/endpoint.py").write_text(KEYWORDS)
+    assert [w for w in stack.ways_in(root, "orders") if w.startswith("endpoint:")] == [
+        "endpoint:PATCH /api/orders/cancel_order/{id}",
+        "endpoint:PATCH /api/orders/place_order/{id}",
+        "endpoint:POST /api/orders/cancel_order/{id}/cancel",
+        "endpoint:POST /api/orders/place_order/{id}/place",
+        "endpoint:PUT /api/orders/cancel_order/{id}",
+        "endpoint:PUT /api/orders/place_order/{id}",
+    ]
+    assert stack.ways_in(root, "payments") == ["endpoint:GET /api/payments/refund/"]
+    assert stack.ways_in(root, "reports") == ["endpoint:GET /api/reports/daily/"]  # the router named in the line

@@ -92,10 +92,11 @@ A step change T0 needs goes to plan 07's owner.
   - `sync` refuses a hand-edited `rules.json` rather than record it.
   - `activate` is T9's.
 - **`context_stack.ways_in(root, module)`**: the sorted entry points of one module.
-  - `endpoint:<METHOD> /api<prefix><route>`, from `config/api.py`'s `add_router` and the feature's router.
+  - `endpoint:<METHOD> /api<prefix><route>`, from `config/api.py`'s `add_router` and the feature's router. The router is read as the string the scaffold writes, as an object the file imports, and with arguments given by name (`prefix=`, `router=`, a route's `path=` and `methods=`): a way in can't be hidden by how it is written.
   - `job:<module>.<function>`, from `@job` in `tasks.py`.
   - `later:<name>`, from `@later("<name>")` in a `workflow.py`.
   - It only reads files, and a file that doesn't parse gives nothing.
+  - Still not read: a router or a path built at run time (a variable, a loop, a router added to another router). T4's test against the registered routes of an installed sample is what would show one.
 - **`rekha identities --profile P --owner-login L --owner-id N --agent-login A --repository <host>/<owner>/<name>`**: all four are required.
   - It writes `identities` and nothing else: every other key keeps its value and place.
   - It writes only if the whole profile stays valid. Otherwise it writes nothing, exits 1 (2 for a usage mistake) and names the field.
