@@ -1,0 +1,122 @@
+{
+  "config": {
+    "extends": [
+      "config:recommended"
+    ],
+    "internalChecksFilter": "strict",
+    "labels": [
+      "dependencies"
+    ],
+    "minimumReleaseAge": "7 days",
+    "packageRules": [
+      {
+        "matchManagers": [
+          "docker-compose"
+        ],
+        "pinDigests": true
+      },
+      {
+        "matchUpdateTypes": [
+          "digest",
+          "pinDigest"
+        ],
+        "minimumReleaseAge": "7 days"
+      },
+      {
+        "additionalBranchPrefix": "postgres-",
+        "automerge": false,
+        "matchManagers": [
+          "docker-compose"
+        ],
+        "matchPackageNames": [
+          "postgres"
+        ],
+        "matchUpdateTypes": [
+          "digest"
+        ]
+      }
+    ],
+    "prConcurrentLimit": 5,
+    "rangeStrategy": "pin"
+  },
+  "image": "postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
+  "profile": "full-high",
+  "recorded_on": "2026-12-16",
+  "renovate": "45.23.2",
+  "runs": {
+    "as-rendered": {
+      "checks": [
+        {
+          "depName": "postgres",
+          "msg": "Marking 8 release(s) as pending, as they do not have a releaseTimestamp and we're running with minimumReleaseAgeBehaviour=timestamp-required"
+        },
+        {
+          "depName": "postgres",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "msg": "digest update of postgres has no releaseTimestamp to age against",
+          "updateType": "digest"
+        }
+      ],
+      "deps": [
+        {
+          "currentDigest": "sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
+          "currentValue": "17.12",
+          "depName": "postgres",
+          "packageFile": "docker-compose.yml",
+          "updates": [
+            {
+              "branchName": "renovate/postgres-19.x",
+              "newDigest": "sha256:ffa9a6909478743bc0d0ad74a0540bba05b2986730665aa4ad8b092ec0422553",
+              "newValue": "19.0",
+              "pendingChecks": true,
+              "updateType": "major"
+            },
+            {
+              "branchName": "renovate/postgres-postgres-17.12",
+              "newDigest": "sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49",
+              "newValue": "17.12",
+              "pendingChecks": true,
+              "updateType": "digest"
+            }
+          ]
+        }
+      ],
+      "registry": [
+        "Docker: error fetching data from DockerHub: Request failed with status code 403 (Forbidden): GET https://hub.docker.com/v2/repositories/library/postgres/tags?ordering=last_updated&page=11&page_size=100"
+      ],
+      "renovate": "45.23.2"
+    },
+    "cooldown-off": {
+      "checks": [],
+      "deps": [
+        {
+          "currentDigest": "sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
+          "currentValue": "17.12",
+          "depName": "postgres",
+          "packageFile": "docker-compose.yml",
+          "updates": [
+            {
+              "branchName": "renovate/postgres-19.x",
+              "newDigest": "sha256:ffa9a6909478743bc0d0ad74a0540bba05b2986730665aa4ad8b092ec0422553",
+              "newValue": "19.0",
+              "pendingChecks": false,
+              "updateType": "major"
+            },
+            {
+              "branchName": "renovate/postgres-postgres-17.12",
+              "newDigest": "sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49",
+              "newValue": "17.12",
+              "pendingChecks": false,
+              "updateType": "digest"
+            }
+          ]
+        }
+      ],
+      "registry": [
+        "Docker: error fetching data from DockerHub: Request failed with status code 403 (Forbidden): GET https://hub.docker.com/v2/repositories/library/postgres/tags?ordering=last_updated&page=11&page_size=100"
+      ],
+      "renovate": "45.23.2"
+    }
+  },
+  "tag_last_pushed": "2026-12-16T04:12:35.869275Z"
+}
