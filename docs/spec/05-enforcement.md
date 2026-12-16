@@ -334,8 +334,10 @@ wrapper takes a standing decision as its `--decision`.
 
 - **The normalised hash (R063).** The manifest's entries for those four files name a hash form
   (`python-versions`, `npm-versions`, `image-digests`) and their `sha256` is taken over the file without the
-  versions of packages already listed, or without the images' digests. Names, extras, markers, the image's
-  name and tag stay in. So a version or digest bump changes nothing Rekha records, for anyone, and nothing is
+  versions of packages already listed, or without the images' digests. Names, extras, markers, how a version
+  is held (`==`, `>=`, `^`, `~`), the image's name and tag stay in, and a fixed word stands where the version
+  or digest was, so a pin loosened or taken off changes the hash (G review: both hashed like a bump before).
+  So a version or digest bump changes nothing Rekha records, for anyone, and nothing is
   written after a merge; a new, renamed or removed package changes the hash and goes through `make add-dep`.
   CI hashes with the base's form. R-COOLDOWN, R-LOCK and R-CVE judge the version.
 - **Unattended, and only so (R060, R063).** CI fails Renovate's own pull request unless the diff is that one

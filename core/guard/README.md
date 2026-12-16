@@ -158,9 +158,10 @@ Renovate's PyPI and npm pull requests edit owned files (`pyproject.toml`, `packa
 
 - **Nothing to record.** The manifest's hash of these four files is taken over a normalised form
   (`pins.digest`, the entry's `"hash"`): the versions of the packages already listed, and the images'
-  digests, are left out; names, extras, markers, the image name and its tag stay in. A version or digest
-  bump leaves the hash as it is, for anyone's pull request; a new, renamed or removed package, a new
-  Postgres version or any other edit changes it, and goes through `make add-dep` or the owner's decision.
+  digests, are left out; names, extras, markers, how a version is held (`==`, `>=`, `^`, `~`), the image
+  name and its tag stay in. A version or digest bump leaves the hash as it is, for anyone's pull request;
+  a new, renamed or removed package, a pin loosened or taken off, a new Postgres version or any other edit
+  changes it, and goes through `make add-dep` or the owner's decision.
   The cooldown (R-COOLDOWN), the lock check (R-LOCK) and the audit (R-CVE) judge the version itself. CI
   hashes with the base manifest's form, so a pull request can't loosen its own.
 - **What CI checks on Renovate's own pull request** (its login, a `renovate/` branch of this repo), two

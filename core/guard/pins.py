@@ -254,6 +254,9 @@ def fix_for(kind: str) -> str:
 # (core/rekha) and the guard (ci.py, accept_edit.py) both hash through `digest`, so they agree.
 
 HASH_FORMS = ("python-versions", "npm-versions", "image-digests")
+# What stands where a version or a digest was. Neither is a version or a digest any tool takes, so a line
+# with its pin taken off (`"django"`, `image: postgres:17.6`) never hashes like a pinned one.
+VERSION, DIGEST = "<version>", "<digest>"
 
 
 def _python_normalised(lines: list[str]) -> list[str]:
@@ -261,7 +264,9 @@ def _python_normalised(lines: list[str]) -> list[str]:
     out = []
     for i, line in enumerate(lines):
         m = REQUIREMENT.fullmatch(line) if i in listed else None
-        out.append(f"{m['lead']}{m['name']}{m['extras'] or ''}{m['marker'] or ''}{m['end']}" if m else line)
+        if m:  # how the version is held (the operator) stays: `==` loosened to `>=` is not a bump
+            line = f"{m['lead']}{m['name']}{m['extras'] or ''}{m['op']}{VERSION}{m['marker'] or ''}{m['end']}"
+        out.append(line)
     return out
 
 
@@ -270,7 +275,7 @@ def _node_normalised(lines: list[str]) -> list[str]:
     out = []
     for i, line in enumerate(lines):
         m = PAIR.fullmatch(line) if i in listed else None
-        out.append(f"{m['lead']}{m['name']}{m['colon']}{m['end']}" if m else line)
+        out.append(f"{m['lead']}{m['name']}{m['colon']}{m['range']}{VERSION}{m['end']}" if m else line)
     return out
 
 
@@ -278,7 +283,7 @@ def _image_normalised(lines: list[str]) -> list[str]:
     out = []
     for line in lines:
         m = IMAGE.fullmatch(line)
-        out.append(f"{m['lead']}{m['name']}:{m['tag']}{m['end']}" if m else line)
+        out.append(f"{m['lead']}{m['name']}:{m['tag']}@sha256:{DIGEST}{m['end']}" if m else line)
     return out
 
 

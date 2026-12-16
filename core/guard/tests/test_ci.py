@@ -1636,7 +1636,67 @@ def test_without_the_standing_decision_named_it_is_not_unattended(grants_repo, c
             ('"vite": "8.4.1"', '"vite": "8.4.2"'),
             ('"dev": "vite"', '"dev": "vite --host"'),
         ),
+        # how a version is held is not the version: a pin loosened to a range is a change to record
+        (
+            "python-versions",
+            PYPROJECT_TEXT,
+            ('"ruff==0.17.6"', '"ruff==0.18.0"'),
+            ('"django==5.2.20"', '"django>=5.2.20"'),
+        ),
+        (
+            "python-versions",
+            PYPROJECT_TEXT,
+            ('"ruff==0.17.6"', '"ruff==0.18.0"'),
+            ('"django==5.2.20"', '"django!=5.2.20"'),
+        ),
+        ("python-versions", PYPROJECT_TEXT, ('"ruff==0.17.6"', '"ruff==0.18.0"'), ("psycopg[binary]", "psycopg[c]")),
+        (
+            "python-versions",
+            PYPROJECT_TEXT,
+            ('"ruff==0.17.6"', '"ruff==0.18.0"'),
+            ('"django==5.2.20"', "\"django==5.2.20; python_version < '3'\""),
+        ),
+        (
+            "python-versions",
+            PYPROJECT_TEXT,
+            ('"ruff==0.17.6"', '"ruff==0.18.0"'),
+            ('"django==5.2.20"', '"django @ https://example.org/django.whl"'),
+        ),
+        (
+            "npm-versions",
+            PACKAGE_TEXT,
+            ('"react": "19.3.1"', '"react": "20.0.0"'),
+            ('"vite": "8.4.1"', '"vite": "^8.4.1"'),
+        ),
+        (
+            "npm-versions",
+            PACKAGE_TEXT,
+            ('"react": "19.3.1"', '"react": "20.0.0"'),
+            ('"vite": "8.4.1"', '"vite": "~8.4.1"'),
+        ),
+        (
+            "npm-versions",
+            PACKAGE_TEXT,
+            ('"react": "19.3.1"', '"react": "20.0.0"'),
+            ('"vite": "8.4.1"', '"vite": "npm:evil-vite@8.4.1"'),
+        ),
+        (
+            "npm-versions",
+            PACKAGE_TEXT,
+            ('"react": "19.3.1"', '"react": "20.0.0"'),
+            ('"vite": "8.4.1"', '"vite": "github:someone/vite"'),
+        ),
+        # a pin taken off is not a bump either
+        ("python-versions", PYPROJECT_TEXT, ('"ruff==0.17.6"', '"ruff==0.18.0"'), ('"django==5.2.20"', '"django"')),
+        ("npm-versions", PACKAGE_TEXT, ('"react": "19.3.1"', '"react": "20.0.0"'), ('"vite": "8.4.1"', '"vite": ""')),
         ("image-digests", COMPOSE_TEXT, (DIGEST_A, DIGEST_B), ("postgres:17.6", "postgres:17.7")),
+        (
+            "image-digests",
+            COMPOSE_TEXT,
+            (DIGEST_A, DIGEST_B),
+            ("image: postgres:17.6", "image: example.org/postgres:17.6"),
+        ),
+        ("image-digests", COMPOSE_TEXT, (DIGEST_A, DIGEST_B), (f"@sha256:{DIGEST_A}", "")),
         ("image-digests", COMPOSE_TEXT, (DIGEST_A, DIGEST_B), ("POSTGRES_USER: app", "POSTGRES_USER: root")),
     ],
 )
