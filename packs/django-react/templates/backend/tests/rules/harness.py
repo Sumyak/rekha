@@ -17,7 +17,10 @@ files: `planted_<capability>(rule_id)` returns {label: tool call}, `run_guard(to
 `tools/guard/hook.py pre-tool-use` and returns its Decision, and `expect_guarded` expects the rule's block for
 every call and reports each one the hook let through. An `ask-gate` item is blocked too (R034): the owner's yes
 is spoken and recorded as a decision that names it, so the planted calls go through the hook in a scratch repo
-with no decisions, where nothing grants them. Written by Rekha.
+with no decisions, where nothing grants them.
+
+`wired(rule, entry, case)` marks a behaviour rule's wiring test (plan 08 T9): at High, each way in the rule
+applies to has one for the blocked case, the allowed case and the boundary. Written by Rekha.
 """
 
 from __future__ import annotations
@@ -268,6 +271,39 @@ def expect_guarded(capability: str, rule_id: str, calls: dict[str, Any]) -> None
     assert not missed, f"{rule_id}: the guard's hook didn't answer the planted call(s) as the rule says:\n" + "\n".join(
         missed
     )
+
+
+# --- wiring tests at High (plan 08 T9) -------------------------------------------------------------------------------
+
+WIRED_CASES = ("blocked", "allowed", "boundary", "retried")
+WAY_IN = re.compile(r"(endpoint|job|later):\S.*")
+
+
+def wired(rule: str, entry: str, case: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Marks a test as one of a behaviour rule's wiring tests: it goes through the real way in `entry` (a name
+    tools/context_stack.py's ways_in gives: `job:reminders.send_due`, `endpoint:POST /api/reminders/{id}/send`)
+    for one case of the rule, `blocked`, `allowed`, `boundary` (or `retried`). tools/checks/rule_test.py reads
+    the mark, so at High every entry point has its three cases:
+
+        @harness.wired("R-NEVER-9", entry="job:reminders.send_due", case="blocked")
+        def test_r_never_9_wired_job_blocked(run_job, fake_sms, clock): ...
+
+    The test itself runs as it is; the mark is `rekha_wired` on the function."""
+    if not _rule_id().fullmatch(rule):
+        raise ValueError(f"`{rule}` isn't a rule id. Fix: name the rule as docs/rules.md does, like R-NEVER-9.")
+    if not WAY_IN.fullmatch(entry):
+        raise ValueError(
+            f"`{entry}` isn't a way in. Fix: name it as `make context` lists it, like job:reminders.send_due or "
+            "endpoint:POST /api/reminders/{id}/send."
+        )
+    if case not in WIRED_CASES:
+        raise ValueError(f"`{case}` isn't a case. Fix: use one of {', '.join(WIRED_CASES)}.")
+
+    def mark(test: Callable[..., Any]) -> Callable[..., Any]:
+        test.rekha_wired = (rule, entry, case)  # type: ignore[attr-defined]
+        return test
+
+    return mark
 
 
 def __getattr__(name: str) -> Callable[[str], dict[str, str]]:

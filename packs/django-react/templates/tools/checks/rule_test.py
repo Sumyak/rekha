@@ -16,8 +16,26 @@ Each [[instance]] in tools/checks/rule_test.toml is one of:
                        a real one; and every `test_r_..._table` belongs to a behaviour rule. A rule
                        whose own instance runs in the same check is left to that instance.
     module = "<m>"     one behaviour rule (the owner's): its table test in backend/modules/<m>/.
-and its `message` and `fix`. A pending rule whose test isn't written yet isn't broken: `make health`
-lists it until the test lands (SQ7).
+and its `message`, `fix` and `level` (the repo's strictness). A pending rule whose test isn't written
+yet isn't broken: `make health` lists it until the test lands (SQ7).
+
+What forces a rule's first activation (plan 08 T9, at every level): once a pending rule's module has a
+way in (`tools/context_stack.py`'s ways_in: a route, a job, a later action), the rule fails until it is
+switched on (`make rule-activate`) or its entry says it was looked at and applies to none of them:
+`- Entry points: none apply yet (checked: job orders.expire_unpaid, ...)`, naming every way in there is.
+
+At High, an active behaviour rule is also tested through each real way in (R050). Its entry has an
+`- Entry points:` line, and every way in of its module is on it or on `- Not applicable:` with a reason
+(a name either line gives must be a way in that exists). Each entry point has a wiring test for each
+case, `blocked`, `allowed` and `boundary` (`retried` may be added):
+
+    @harness.wired("R-NEVER-9", entry="job:reminders.send_due", case="blocked")
+    def test_r_never_9_wired_job_blocked(run_job, fake_sms, clock): ...
+
+which runs: pytest collects it, nothing skips it, it asserts something, it goes through `client`,
+`client_as` or `run_job`, and it doesn't import the module's `logic` (its `adapters`, for the fakes, are
+fine). The table test has a row whose id starts with each case. `- Boundary: none (<reason>)` lifts the
+boundary case in both places.
 
 The registry and the tests are read whole on every run (they are small), so a deleted test shows
 even when only docs/rules.md changed. Written by Rekha; standard library only.
@@ -27,7 +45,9 @@ from __future__ import annotations
 
 import ast
 import re
+import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +63,10 @@ COLLECTED = re.compile(r"test_[^/]*\.py")  # the repo's pytest `python_files` (p
 SKIPS = {"skip", "skipif", "xfail"}
 UNITTEST_SKIPS = {"skip", "skipIf", "skipUnless", "expectedFailure"}
 ORPHAN = "docs/rules.md has no behaviour rule for"
+CASES = ("blocked", "allowed", "boundary")  # R050's three, for every entry point
+EXTRA_CASES = ("retried",)
+ENTRY_FIXTURES = ("client", "client_as", "run_job")
+LEVELS = ("low", "medium", "high")
 
 Report = Callable[..., None]
 
@@ -52,6 +76,12 @@ def slug(rule_id: str) -> str:
 
 
 def validate(instance: dict[str, Any]) -> None:
+    level = instance.get("level", "low")
+    if level not in LEVELS:
+        raise checklib.DataError(
+            f"{checklib.data_path(CAPABILITY)}: {instance['rule']}: `level` is one of {', '.join(LEVELS)}, "
+            f"not {level!r}. Fix: write the repo's strictness, as .rekha/profile.json has it."
+        )
     if instance.get("kind") == "registry":
         return
     module = instance.get("module")
@@ -234,6 +264,188 @@ def table_tests(root: Path, files: list[str]) -> dict[str, list[tuple[str, int, 
     return found
 
 
+def _ids(deco: ast.Call, tree: ast.Module) -> list[str]:
+    """The row ids of a parametrize: `pytest.param(..., id="blocked-at-10pm")`, and `ids=[...]` written out."""
+    out: list[str] = []
+    for keyword in deco.keywords:
+        if keyword.arg == "ids" and isinstance(keyword.value, ast.List | ast.Tuple):
+            out += [e.value for e in keyword.value.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+    values = (
+        deco.args[1] if len(deco.args) > 1 else next((k.value for k in deco.keywords if k.arg == "argvalues"), None)
+    )
+    if isinstance(values, ast.Name):
+        wanted = values.id
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == wanted for t in node.targets):
+                values = node.value
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == wanted:
+                values = node.value
+    if isinstance(values, ast.List | ast.Tuple | ast.Set):
+        for row in values.elts:
+            if isinstance(row, ast.Call) and not _row_skipped(row):
+                for keyword in row.keywords:
+                    if keyword.arg == "id" and isinstance(keyword.value, ast.Constant):
+                        out.append(str(keyword.value.value))
+    return out
+
+
+def row_ids(root: Path, path: str, line: int) -> list[str]:
+    """The row ids of the table test whose `def` is at `path:line`."""
+    tree = checklib.parse((root / path).read_text(encoding="utf-8", errors="replace"))
+    if tree is None:
+        return []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.lineno == line:
+            return [
+                i
+                for name, deco in _marks(node.decorator_list)
+                if name == "parametrize" and isinstance(deco, ast.Call)
+                for i in _ids(deco, tree)
+            ]
+    return []
+
+
+@dataclass(frozen=True)
+class Wired:
+    """A wiring test: `@harness.wired(rule, entry=..., case=...)` on a test function, and what keeps it from
+    being one that runs the real way in ([] when nothing does)."""
+
+    rule: str
+    entry: str
+    case: str
+    path: str
+    line: int
+    problems: tuple[str, ...]
+
+
+def _wired_args(deco: ast.expr) -> tuple[str, str, str] | None | bool:
+    """(rule, entry, case) of a `@wired(...)` / `@harness.wired(...)` decorator; None when it isn't one, False
+    when one of the three isn't written out as text."""
+    if not isinstance(deco, ast.Call):
+        return None
+    func = deco.func
+    name = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else None
+    if name != "wired":
+        return None
+    given: dict[str, ast.expr] = dict(zip(("rule", "entry", "case"), deco.args, strict=False))
+    given |= {k.arg: k.value for k in deco.keywords if k.arg in ("rule", "entry", "case")}
+    texts = [
+        v.value
+        for v in (given.get(k) for k in ("rule", "entry", "case"))
+        if isinstance(v, ast.Constant) and isinstance(v.value, str)
+    ]
+    if len(texts) != 3:
+        return False
+    return texts[0], texts[1], texts[2]
+
+
+def _imports_logic(nodes: list[ast.stmt]) -> str | None:
+    """The first import of a module's `logic` (absolute or relative) in these statements, as written."""
+    for statement in nodes:
+        for node in ast.walk(statement):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if "logic" in alias.name.split("."):
+                        return f"import {alias.name}"
+            elif isinstance(node, ast.ImportFrom):
+                parts = (node.module or "").split(".")
+                names = [a.name for a in node.names]
+                if "logic" in parts or "logic" in names:
+                    return f"from {'.' * node.level}{node.module or ''} import {', '.join(names)}"
+    return None
+
+
+def wiring_tests(root: Path, files: list[str]) -> list[Wired]:
+    """Every function marked `@harness.wired(...)` in backend's Python."""
+    found: list[Wired] = []
+    for rel in files:
+        if not rel.startswith("backend/") or not rel.endswith(".py"):
+            continue
+        text = (root / rel).read_text(encoding="utf-8", errors="replace")
+        if "wired(" not in text:
+            continue
+        tree = checklib.parse(text)
+        if tree is None:
+            continue
+        good_file = bool(COLLECTED.fullmatch(rel.rsplit("/", 1)[-1])) and not _switched_off(tree.body)
+        top = set(map(id, tree.body))
+        in_class = {
+            id(item): cls
+            for cls in tree.body
+            if isinstance(cls, ast.ClassDef) and cls.name.startswith("Test") and not _switched_off(cls.body)
+            for item in cls.body
+        }
+        file_logic = _imports_logic([n for n in tree.body if isinstance(n, ast.Import | ast.ImportFrom)])
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            for deco in node.decorator_list:
+                args = _wired_args(deco)
+                if args is None:
+                    continue
+                problems = []
+                if args is False:
+                    problems.append("its rule, entry and case aren't written out as text")
+                    args = ("", "", "")
+                rule, entry, case = args  # type: ignore[misc]
+                if case and case not in CASES + EXTRA_CASES:
+                    problems.append(f"`{case}` isn't a case (they are {', '.join(CASES + EXTRA_CASES)})")
+                collected = good_file and (id(node) in top or id(node) in in_class) and node.name.startswith("test")
+                if not collected:
+                    problems.append("pytest never collects it (a test_ function in a test_*.py file, or a Test* class)")
+                cls = in_class.get(id(node))
+                around = _marks(cls.decorator_list) if cls is not None else []
+                if any(n in SKIPS for n, _ in [*_marks(node.decorator_list), *around]) or _file_skips(tree):
+                    problems.append("it is skipped or marked to fail")
+                elif _skips_itself(node):
+                    problems.append("it is skipped or marked to fail")
+                if not _asserts(node):
+                    problems.append("it asserts nothing")
+                given = {a.arg for a in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]}
+                if not given & set(ENTRY_FIXTURES):
+                    problems.append(
+                        "it uses none of client, client_as and run_job, so it doesn't go through the way in"
+                    )
+                logic = file_logic or _imports_logic(node.body)
+                if logic:
+                    problems.append(f"it imports the module's logic (`{logic}`): it must go through the way in")
+                found.append(Wired(rule, entry, case, rel, node.lineno, tuple(problems)))
+    return found
+
+
+def ways_in(root: Path, module: str) -> list[str]:
+    """The module's entry points, as tools/context_stack.py names them (the one resolver, plan 08 T0)."""
+    tools = str(Path(__file__).resolve().parents[1])
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import context_stack  # tools/context_stack.py
+
+    return context_stack.ways_in(root, module)
+
+
+def shown(way: str) -> str:
+    """`job:orders.send_due` as a message names it: `job orders.send_due`."""
+    return way.replace(":", " ", 1)
+
+
+def unwritten(rule_id: str, target: str, root: Path = checklib.ROOT) -> str | None:
+    """Why `make rule-activate` can't switch the behaviour rule on for the module `target` yet: its table test
+    isn't written, or isn't a table test pytest runs. None when it is (plan 08 T9, step 1)."""
+    rule_slug = slug(rule_id)
+    name = f"test_{rule_slug}_table"
+    places = [
+        (path, problems)
+        for path, _, problems in table_tests(root, checklib.checked(checklib.all_files(root))).get(rule_slug, [])
+        if path.startswith(f"{MODULES}/{target}/")
+    ]
+    if not places:
+        return f"there's no `{name}` in {MODULES}/{target} yet"
+    if any(not problems for _, problems in places):
+        return None
+    path, problems = places[0]
+    return f"`{name}` in {path} isn't a table test pytest runs: {'; '.join(problems)}"
+
+
 # --- checking --------------------------------------------------------------------------------------------------------
 
 
@@ -251,7 +463,10 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     states = {r["id"]: r["state"] for r in checklib.load_rules(root)}
     behaviour = {e.id: e for e in entries if any(cap == CAPABILITY and "module" in p for cap, p in e.checks)}
     own_running = {i["rule"] for i in instances if i.get("kind") != "registry"}
-    tests = table_tests(root, checklib.checked(checklib.all_files(root)))
+    universe = checklib.checked(checklib.all_files(root))
+    tests = table_tests(root, universe)
+    high = any(i.get("level") == "high" for i in instances)
+    wired = wiring_tests(root, universe) if high else []
     found: list[Violation] = []
     for instance in instances:
 
@@ -265,12 +480,22 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         ) -> None:
             found.append(Violation(rule, path, line, what, fix or default))
 
-        if instance.get("kind") == "registry":
-            if error is not None:
+        if error is not None:  # nothing else can be judged until the registry reads: say that alone
+            if instance.get("kind") == "registry" or not any(i.get("kind") == "registry" for i in instances):
                 broken(RULES_MD, error.line, error.message.split(" Fix: ")[0], error.message.split(" Fix: ")[-1])
+            continue
+        if instance.get("kind") == "registry":
             for rid, entry in sorted(behaviour.items()):
                 if rid not in own_running:
-                    _one(entry, states.get(rid), tests, root, broken)
+                    _one(entry, states.get(rid), tests, root, broken, instance.get("level") == "high", wired)
+            for test in wired:
+                if test.rule not in behaviour:
+                    broken(
+                        test.path,
+                        test.line,
+                        f"this wiring test names {test.rule or 'no rule'}, which {ORPHAN}",
+                        "name the rule the test is for, as docs/rules.md has it (the add-check skill says how)",
+                    )
             known = {slug(rid) for rid in behaviour}
             for rule_slug, places in sorted(tests.items()):
                 if rule_slug in known:
@@ -290,13 +515,22 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                 "write the rule's entry in docs/rules.md, like the entries around it",
             )
         else:
-            _one(entry, states.get(instance["rule"]), tests, root, broken)
+            _one(entry, states.get(instance["rule"]), tests, root, broken, instance.get("level") == "high", wired)
     return found
 
 
-def _one(entry: registry.Entry, state: str | None, tests: dict[str, Any], root: Path, broken: Report) -> None:
+def _one(
+    entry: registry.Entry,
+    state: str | None,
+    tests: dict[str, Any],
+    root: Path,
+    broken: Report,
+    high: bool = False,
+    wired: list[Wired] | None = None,
+) -> None:
     """One behaviour rule: its module exists; every table test of it is a real one, in its module;
-    and an active rule has one."""
+    an active rule has one; a pending one whose module has a way in says why it is still pending; and
+    at High, an active one is tested through each way in."""
     params = next(p for cap, p in entry.checks if cap == CAPABILITY and "module" in p)
     module = params["module"] if isinstance(params["module"], str) else params["module"][0]
     rule_slug = slug(entry.id)
@@ -318,6 +552,131 @@ def _one(entry: registry.Entry, state: str | None, tests: dict[str, Any], root: 
         good = good or not problems
     if state == "active" and not good:
         broken(RULES_MD, entry.line, f"{entry.id} is a rule without a test: no {name} in {MODULES}/{module}")
+    if state == "pending":
+        _pending(entry, module, root, broken)
+    elif state == "active" and high:
+        _at_high(
+            entry,
+            module,
+            root,
+            broken,
+            wired or [],
+            [(p, n) for p, n, problems in tests.get(rule_slug, []) if not problems],
+        )
+
+
+def _pending(entry: registry.Entry, module: str, root: Path, broken: Report) -> None:
+    """A pending rule whose module has a way in it wasn't checked against (plan 08 T9, at every level)."""
+    ways = ways_in(root, module)
+    new = [w for w in ways if w not in (entry.checked or [])]
+    if not new:
+        return
+    line = entry.lines.get("Entry points", entry.line)
+    every = ", ".join(shown(w) for w in sorted(set(ways) | set(entry.checked or [])))
+    broken(
+        RULES_MD,
+        line,
+        f"{entry.id} is pending, and its module `{module}` has a way in it wasn't checked against: "
+        f"{', '.join(shown(w) for w in new)}",
+        f"if the rule applies to it, write its table test and switch the rule on: `make rule-activate "
+        f"RULE={entry.id} TARGET={module} DECISION=<id>` (the owner's decision first). If it applies to none of "
+        f"them, say that you looked: `- Entry points: none apply yet (checked: {every})` in its entry",
+        rule=entry.id,
+    )
+
+
+def _at_high(
+    entry: registry.Entry, module: str, root: Path, broken: Report, wired: list[Wired], tables: list[tuple[str, int]]
+) -> None:
+    """An active behaviour rule at High: every way in accounted for, three wiring tests per entry point, and a
+    table with blocked, allowed and boundary rows (R050)."""
+    cases = CASES[:2] if entry.no_boundary else CASES
+    named = entry.entry_points
+    if named is None:
+        broken(
+            RULES_MD,
+            entry.line,
+            f"{entry.id} has no `- Entry points:` line, so nothing says which ways in it is tested through",
+            "write it after `- Why:`: the module's ways in the rule applies to (job `orders.send_due`; endpoint "
+            "`POST /api/orders`), or `none yet` while the module has none (make context MODULE=<module> lists them)",
+        )
+    ways = ways_in(root, module)
+    at = entry.lines.get("Entry points", entry.line)
+    has = ", ".join(shown(w) for w in ways) or "none yet"
+    for way in named or []:
+        if way not in ways:
+            broken(
+                RULES_MD,
+                at,
+                f"{entry.id}'s `- Entry points:` line names {shown(way)}, which isn't a way in of `{module}` "
+                f"(it has: {has})",
+                "name it as it is now (a job or a route may have been renamed), or take it off the line",
+            )
+    na_at = entry.lines.get("Not applicable", at)
+    for way in entry.not_applicable:
+        if way not in ways:
+            broken(
+                RULES_MD,
+                na_at,
+                f"{entry.id}'s `- Not applicable:` names {shown(way)}, which isn't a way in of `{module}` "
+                f"(it has: {has})",
+                "take it off the line (the way in is gone), or name it as it is now",
+            )
+    for way in ways:
+        if named is not None and way not in named and way not in entry.not_applicable:
+            broken(
+                RULES_MD,
+                at,
+                f"the module `{module}` has a way in {entry.id} doesn't account for: {shown(way)}",
+                f"if the rule applies to it, add it to `- Entry points:` with its {', '.join(cases)} wiring tests; "
+                f"if not, add it to `- Not applicable:` with why: {shown(way)} (<why it can't break the rule>)",
+            )
+    mine = [t for t in wired if t.rule == entry.id]
+    for test in mine:
+        if test.entry not in (named or []):
+            broken(
+                test.path,
+                test.line,
+                f"this wiring test names the entry {shown(test.entry) or 'nothing'}, which {entry.id}'s "
+                "`- Entry points:` line doesn't have",
+                "name an entry point the line has, or add the way in to the line",
+            )
+        elif test.problems:
+            broken(
+                test.path,
+                test.line,
+                f"this wiring test of {entry.id} isn't one that runs the real way in: {'; '.join(test.problems)}",
+                'go through client_as(role) for an endpoint or run_job("<job>") for a job, assert what the rule '
+                "says, and don't skip it",
+            )
+    for way in named or []:
+        if way not in ways:
+            continue
+        have = {t.case for t in mine if t.entry == way and not t.problems}
+        for case in cases:
+            if case not in have:
+                broken(
+                    RULES_MD,
+                    at,
+                    f"no `{case}` case for {shown(way)}",
+                    f'write it: @harness.wired("{entry.id}", entry="{way}", case="{case}") on a test that goes '
+                    "through the way in"
+                    + (", or, for a rule with no edge, `- Boundary: none (<why>)`" if case == "boundary" else ""),
+                )
+    for path, line in tables:
+        ids = row_ids(root, path, line)
+        missing = [case for case in cases if not any(i.startswith(case) for i in ids)]
+        if missing:
+            listed = (
+                ", ".join(f"`{c}`" for c in missing[:-1]) + (" or " if len(missing) > 1 else "") + f"`{missing[-1]}`"
+            )
+            broken(
+                path,
+                line,
+                f"`test_{slug(entry.id)}_table` ({entry.id}) has no row whose id starts with {listed}",
+                'give its rows ids: pytest.param(..., id="blocked-at-10pm"), or ids=[...] on the parametrize'
+                + ("; a rule with no edge says `- Boundary: none (<why>)`" if "boundary" in missing else ""),
+            )
 
 
 # --- the planted example -------------------------------------------------------------------------------------------
@@ -336,7 +695,14 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
             )
         }
     module, rule_slug = instance["module"], slug(instance["rule"])
-    return {
+    wired = {}
+    if instance.get("level") == "high":  # a wiring test that proves nothing: a way in that isn't there, no fixture
+        wired[f"{MODULES}/{module}/tests/{tag}_wired.py"] = (
+            "from tests.rules import harness\n\n\n"
+            f'@harness.wired("{instance["rule"]}", entry="job:{module}.planted_{n}", case="blocked")\n'
+            f"def test_{rule_slug}_wired_planted_{n}():\n    pass\n"
+        )
+    return wired | {
         # no rows, no assert, and in a file pytest skips
         f"{MODULES}/{module}/tests/{tag}.py": f"def test_{rule_slug}_table():\n    pass\n",
         # skipped, with an empty table

@@ -120,11 +120,6 @@ def test_a_hand_edited_rules_json_is_refused_not_recorded(repo):
     assert run_rules(repo, "check").returncode == 1
 
 
-def test_activate_is_not_built_yet(repo):
-    done = run_rules(repo, "activate", "--rule", "R-NEVER-3", "--target", "orders", "--decision", "0002")
-    assert done.returncode == 2 and "make rule-activate: not built yet (plan 08 T9)." in done.stderr
-
-
 def test_fingerprint_covers_id_text_capability_params_and_reason():
     tool = rules_tool()
     never = {"id": "R-NEVER-1", "text": "Never x", "capability": "banned-api", "params": {"pattern": "a"}}
@@ -242,3 +237,420 @@ def test_an_activated_row_that_names_no_rule_or_target_of_this_repo_fails(repo, 
     done = run_rules(repo, "check")
     assert done.returncode == 1 and done.stdout.startswith("R-MAP broken in .rekha/profile.json: "), done.stdout
     assert named in done.stdout and "Fix: " in done.stdout
+
+
+# --- plan 08 T9: one way from pending to active, for nevers and default rules, and none back -------------------------
+
+TABLE = (
+    "import pytest\n\nCASES = [(20, True), (22, False)]\n\n\n"
+    '@pytest.mark.parametrize(("hour", "allowed"), CASES)\n'
+    "def test_r_never_3_table(hour, allowed):\n    assert (hour < 21) is allowed\n"
+)
+MODELS = '''"""The orders module's tables."""
+
+from django.db import models
+
+from modules.core.api import ScopedModel
+
+
+class Receipt(ScopedModel):
+    cents = models.IntegerField()
+
+
+class PackedOrder(ScopedModel):
+    receipt = models.ForeignKey(Receipt, on_delete=models.PROTECT, related_name="packings")
+'''
+# What each rule waits for in full-high, and how to write it.
+WRITE = {
+    "R-NEVER-3": ("orders", "backend/modules/orders/tests/test_reminders.py", TABLE),
+    "R-NEVER-2": ("orders.PackedOrder", "backend/modules/orders/models.py", MODELS),
+    "R-APPEND": ("orders.Receipt", "backend/modules/orders/models.py", MODELS),
+}
+PLANTED = "backend/tests/rules/planted"
+
+
+def write_target(repo: Path, rule: str) -> str:
+    target, rel, text = WRITE[rule]
+    (repo / rel).write_text(text)
+    return target
+
+
+def decide(repo: Path, number: str, changed: str, *, words: str = '"yes, switch it on"', extra: str = "") -> str:
+    """A decision file as `make decision` writes it, quoting the owner (or not, with words="")."""
+    (repo / "docs/decisions" / f"{number}-switch-on.md").write_text(
+        f"# {number} · Switch a rule on\n- Date: 2026-12-16\n{extra}- The owner's words: {words}\n"
+        f"- What changed: {changed}\n",
+        encoding="utf-8",
+    )
+    return number
+
+
+def names_all(rule: str) -> str:
+    return f"{rule} switched on for {WRITE[rule][0]}, in .rekha/profile.json"
+
+
+def activate(repo: Path, rule: str, target: str, decision: str, env: dict[str, str] | None = None):
+    return subprocess.run(
+        [sys.executable, "tools/rules.py", "activate", "--rule", rule, "--target", target, "--decision", decision],
+        cwd=repo,
+        text=True,
+        capture_output=True,
+        timeout=600,
+        env=env if env is not None else without_rekha(),
+    )
+
+
+def without_rekha() -> dict[str, str]:
+    """This environment with no `rekha` on PATH (the plugin isn't loaded)."""
+    import os
+    import shutil
+
+    keep = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d and not shutil.which("rekha", path=d)]
+    return {**os.environ, "PATH": os.pathsep.join(keep)}
+
+
+@pytest.fixture
+def plugin(tmp_path) -> dict[str, str]:
+    """An environment with `rekha` on PATH, as Claude Code puts the plugin's bin folder there."""
+    import os
+
+    folder = tmp_path / "plugin-bin"
+    folder.mkdir()
+    shim = folder / "rekha"
+    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" -m rekha "$@"\n')
+    shim.chmod(0o755)
+    env = without_rekha()
+    return {**env, "PATH": f"{folder}{os.pathsep}{env['PATH']}"}
+
+
+def rows(repo: Path) -> dict[str, dict]:
+    return {r["id"]: r for r in json.loads((repo / RULES_JSON).read_text(encoding="utf-8"))}
+
+
+def entry_of(repo: Path, rule: str) -> list[str]:
+    lines = (repo / "docs/rules.md").read_text(encoding="utf-8").splitlines()
+    start = next(n for n, line in enumerate(lines) if line.startswith(f"### {rule}: "))
+    end = start + 1
+    while end < len(lines) and lines[end].startswith("- "):
+        end += 1
+    return lines[start:end]
+
+
+def tree(repo: Path) -> dict[str, bytes]:
+    """Every file of the repo but its logs and caches, to see that a refusal wrote nothing."""
+    return {
+        p.relative_to(repo).as_posix(): p.read_bytes()
+        for p in sorted(repo.rglob("*"))
+        if p.is_file()
+        and "__pycache__" not in p.parts
+        and not p.relative_to(repo).as_posix().startswith(".rekha/logs/")
+    }
+
+
+def logged(repo: Path) -> list[dict]:
+    path = repo / ".rekha/logs/wrappers.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+
+
+@pytest.mark.parametrize(("rule", "capability"), [("R-NEVER-3", "rule-test"), ("R-NEVER-2", "immutable-record")])
+def test_activate_updates_profile_rules_json_rules_md_and_the_planted_test_together(repo, rule, capability):
+    from tests.checks.helpers import planted_test
+
+    assert rows(repo)[rule]["state"] == "pending"
+    target = write_target(repo, rule)
+    decide(repo, "0007", names_all(rule))
+    done = activate(repo, rule, target, "0007")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    data = profile_of(repo)
+    assert data["activated"] == [{"rule": rule, "target": target, "decision": "0007"}]
+    keys = list(data)
+    assert keys.index("activated") == keys.index("nevers") + 1  # its place in the profile, between nevers and modules
+    assert (rows(repo)[rule]["state"], rows(repo)[rule]["waiting"]) == ("active", [])
+    planted = f"{PLANTED}/{rule.lower().replace('-', '_')}.py"
+    assert (repo / planted).read_text() == planted_test(capability, rule)  # the fixed three-line shape
+    assert f"- Planted violation: {planted}" in entry_of(repo, rule)
+    for rel in (planted, RULES_JSON):  # recorded as the render records them, with no decision key
+        entry = manifest_entry(repo, rel)
+        assert entry["sha256"] == hashlib.sha256((repo / rel).read_bytes()).hexdigest() and "decision" not in entry
+    assert run_rules(repo, "check").returncode == 0
+    # the use is logged as a wrapper's is
+    [line] = logged(repo)
+    assert (line["decision_id"], line["result"]) == ("0007", "activated") and rule in line["args"]
+    assert "activated" in done.stdout and rule in done.stdout
+
+    # it is what a render of the same profile writes: no drift, and the state stays
+    render(repo / ".rekha/profile.json", repo)
+    assert (repo / planted).read_text() == planted_test(capability, rule)
+    assert rows(repo)[rule]["state"] == "active"
+
+
+def test_activate_refuses_when_the_target_is_not_written(repo):
+    decide(repo, "0007", "R-NEVER-3 for orders, R-NEVER-2 for orders.PackedOrder, in .rekha/profile.json")
+    before = tree(repo)
+    done = activate(repo, "R-NEVER-3", "orders", "0007")
+    assert done.returncode == 1 and "test_r_never_3_table" in done.stderr and "Fix: " in done.stderr, done.stderr
+    done = activate(repo, "R-NEVER-2", "orders.PackedOrder", "0007")
+    assert done.returncode == 1 and "orders.PackedOrder isn't a model" in done.stderr, done.stderr
+    assert tree(repo) == before
+    # a table test pytest wouldn't run as a table isn't written either
+    test = repo / "backend/modules/orders/tests/test_reminders.py"
+    test.write_text("def test_r_never_3_table():\n    pass\n")
+    done = activate(repo, "R-NEVER-3", "orders", "0007")
+    assert done.returncode == 1 and "isn't a table" in done.stderr, done.stderr
+    assert "activated" not in profile_of(repo) and [r["result"] for r in logged(repo)] == ["refused"] * 3
+
+
+@pytest.mark.parametrize("case", ["no id", "not there", "replaced", "no owner's words", "names nothing", "standing"])
+def test_activate_refuses_a_missing_replaced_or_unnamed_decision(repo, case):
+    write_target(repo, "R-NEVER-3")
+    number = {"no id": "", "not there": "0099", "standing": "0002"}.get(case, "0007")
+    if case == "replaced":
+        decide(repo, "0007", names_all("R-NEVER-3"))
+        decide(repo, "0008", "R-NEVER-3 stays pending", extra="- Supersedes: 0007\n")
+    elif case == "no owner's words":
+        decide(repo, "0007", names_all("R-NEVER-3"), words="")
+    elif case == "names nothing":
+        decide(repo, "0007", "the order page's button is green now")
+    before = tree(repo)
+    done = activate(repo, "R-NEVER-3", "orders", number)
+    assert done.returncode == 1 and "Traceback" not in done.stderr and "Fix: " in done.stderr, done.stderr
+    assert tree(repo) == before
+    if case == "replaced":
+        assert "decision 0007 was replaced by 0008" in done.stderr and "cite 0008" in done.stderr
+    if case == "standing":
+        assert "0002" in done.stderr
+
+
+@pytest.mark.parametrize("missing", ["the rule id", "the target", ".rekha/profile.json"])
+def test_activate_needs_a_decision_that_names_all_three(repo, missing):
+    """require_all: a decision that names the profile for another reason, or the rule for another target, isn't the
+    yes for this activation. Any two of the three are not enough, and the refusal names the third."""
+    write_target(repo, "R-NEVER-3")
+    changed = {
+        "the rule id": "the 9 pm reminder rule switched on for orders, in .rekha/profile.json",
+        "the target": "R-NEVER-3 switched on for payments, in .rekha/profile.json",
+        ".rekha/profile.json": "R-NEVER-3 switched on for orders",
+    }[missing]
+    decide(repo, "0007", changed)
+    before = tree(repo)
+    done = activate(repo, "R-NEVER-3", "orders", "0007")
+    assert done.returncode == 1, done.stdout + done.stderr
+    named = {"the rule id": "R-NEVER-3", "the target": "orders", ".rekha/profile.json": ".rekha/profile.json"}[missing]
+    assert f"doesn't name {named}" in done.stderr, done.stderr
+    assert tree(repo) == before
+
+
+def test_require_decision_still_passes_on_any_one_name(repo):
+    """The wrappers keep "any one of them" (require_decision); activation asks for every name (the guard's
+    `require_all=True`, which activate uses)."""
+    from guard.wrappers._common import Refused, require_decision
+
+    decide(repo, "0007", "R-NEVER-3 switched on")
+    covers = ["R-NEVER-3", "orders", ".rekha/profile.json"]
+    assert require_decision(repo, "0007", covers).name == "0007-switch-on.md"
+    with pytest.raises(Refused, match="doesn't name orders, .rekha/profile.json"):
+        require_decision(repo, "0007", covers, require_all=True)
+    decide(repo, "0007", names_all("R-NEVER-3"))
+    assert require_decision(repo, "0007", covers, require_all=True).name == "0007-switch-on.md"
+
+
+def test_the_script_writes_the_profile_in_rekhas_key_order():
+    from rekha.profile import KEY_ORDER
+
+    assert rules_tool().PROFILE_KEYS == KEY_ORDER
+
+
+def test_activating_a_default_rule_renders_its_instance_and_planted_test(repo, plugin):
+    """A default rule's planted test and data-file instance are the pack's own files, which only the render writes:
+    the activation renders. R-TENANT waits for nothing (it checks every model), so there is nothing to activate."""
+    from tests.checks.helpers import planted_test
+
+    assert (rows(repo)["R-APPEND"]["state"], rows(repo)["R-APPEND"]["waiting"]) == ("pending", ["orders.Receipt"])
+    target = write_target(repo, "R-APPEND")
+    decide(repo, "0007", names_all("R-APPEND"))
+    done = activate(repo, "R-APPEND", target, "0007", env=plugin)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert profile_of(repo)["activated"] == [{"rule": "R-APPEND", "target": "orders.Receipt", "decision": "0007"}]
+    assert (rows(repo)["R-APPEND"]["state"], rows(repo)["R-APPEND"]["waiting"]) == ("active", [])
+    assert (repo / f"{PLANTED}/r_append.py").read_text() == planted_test("immutable-record", "R-APPEND")
+    assert manifest_entry(repo, f"{PLANTED}/r_append.py")["kind"] == "owned"  # the render's own file
+    assert 'rule = "R-APPEND"\ntable = "orders.Receipt"' in (repo / "tools/checks/immutable_record.toml").read_text()
+    assert f"- Planted violation: {PLANTED}/r_append.py" in entry_of(repo, "R-APPEND")
+    assert run_rules(repo, "check").returncode == 0 and run_rules(repo, "sync").returncode == 0
+
+    decide(repo, "0008", "R-TENANT switched on for orders.Receipt, in .rekha/profile.json")
+    done = activate(repo, "R-TENANT", "orders.Receipt", "0008", env=plugin)
+    assert done.returncode == 1 and "R-TENANT waits for no code" in done.stderr, done.stderr
+
+
+def test_activating_a_default_rule_without_the_plugin_writes_nothing(repo):
+    target = write_target(repo, "R-APPEND")
+    decide(repo, "0007", names_all("R-APPEND"))
+    before = tree(repo)
+    done = activate(repo, "R-APPEND", target, "0007", env=without_rekha())
+    assert done.returncode == 1 and "`rekha` isn't on PATH" in done.stderr and "Fix: " in done.stderr, done.stderr
+    assert tree(repo) == before
+
+
+def test_activate_is_all_or_nothing(repo, plugin):
+    """A failure after the profile is written puts every file back: a never's planted test that can't be written,
+    and a default rule's render that refuses (an owned file was changed by hand)."""
+    write_target(repo, "R-NEVER-3")
+    decide(repo, "0007", names_all("R-NEVER-3"))
+    blocker = repo / f"{PLANTED}/r_never_3.py"
+    blocker.mkdir()  # step 4 can't write the planted test
+    before = tree(repo)
+    done = activate(repo, "R-NEVER-3", "orders", "0007")
+    assert done.returncode == 1 and "Traceback" not in done.stderr and "nothing was changed" in done.stderr, done.stderr
+    assert tree(repo) == before
+    blocker.rmdir()
+
+    # a never whose entry docs/rules.md doesn't have: refused before anything is written
+    rules_md = repo / "docs/rules.md"
+    kept = rules_md.read_text()
+    rules_md.write_text(kept.replace("### R-NEVER-3: ", "### R-NEVER-33: "))
+    before = tree(repo)
+    done = activate(repo, "R-NEVER-3", "orders", "0007")
+    assert done.returncode == 1 and "docs/rules.md" in done.stderr and tree(repo) == before, done.stderr
+    rules_md.write_text(kept)
+
+    write_target(repo, "R-APPEND")
+    decide(repo, "0008", names_all("R-APPEND"))
+    report = repo / "tools/checks/report.py"
+    report.write_text(report.read_text() + "# changed by hand\n")
+    before = tree(repo)
+    done = activate(repo, "R-APPEND", "orders.Receipt", "0008", env=plugin)
+    assert done.returncode == 1 and "rekha render" in done.stderr and "nothing was changed" in done.stderr, done.stderr
+    assert tree(repo) == before
+
+
+def test_active_rule_survives_rerender(repo, plugin):
+    for number, rule in (("0007", "R-NEVER-3"), ("0008", "R-APPEND")):
+        target = write_target(repo, rule)
+        decide(repo, number, names_all(rule))
+        done = activate(repo, rule, target, number, env=plugin)
+        assert done.returncode == 0, done.stdout + done.stderr
+    for _ in range(2):
+        render(repo / ".rekha/profile.json", repo)
+        assert rows(repo)["R-NEVER-3"]["state"] == "active" and rows(repo)["R-APPEND"]["state"] == "active"
+        assert (repo / f"{PLANTED}/r_never_3.py").is_file() and (repo / f"{PLANTED}/r_append.py").is_file()
+        assert run_rules(repo, "check").returncode == 0
+    done = activate(repo, "R-NEVER-3", "orders", "0007")  # once is enough: nothing to do
+    assert done.returncode == 1 and "already active" in done.stderr, done.stderr
+
+
+def test_one_of_two_tables_activated_checks_that_table_only(tmp_path, plugin):
+    repo = render_variant(
+        tmp_path, "two", lambda d: d["answers"].update(B5=["orders.Receipt", "orders.Refund"]), profile="full-high"
+    )
+    write_target(repo, "R-APPEND")
+    decide(repo, "0007", names_all("R-APPEND"))
+    done = activate(repo, "R-APPEND", "orders.Receipt", "0007", env=plugin)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (rows(repo)["R-APPEND"]["state"], rows(repo)["R-APPEND"]["waiting"]) == ("active", ["orders.Refund"])
+    decide(repo, "0008", "R-APPEND switched on for orders.Refund, in .rekha/profile.json")
+    done = activate(repo, "R-APPEND", "orders.Refund", "0008", env=plugin)
+    assert done.returncode == 1 and "orders.Refund isn't a model" in done.stderr, done.stderr
+    done = activate(repo, "R-APPEND", "orders.Invoice", "0008", env=plugin)
+    assert done.returncode == 1 and "R-APPEND waits for orders.Refund" in done.stderr, done.stderr
+
+
+# --- what stops it going back: the activated rows on main ------------------------------------------------------------
+
+
+def git(repo: Path, *args: str) -> str:
+    env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.test", "GIT_COMMITTER_NAME": "t"}
+    env |= {"GIT_COMMITTER_EMAIL": "t@example.test", "PATH": without_rekha()["PATH"], "HOME": str(repo.parent)}
+    done = subprocess.run(["git", "-C", str(repo), *args], text=True, capture_output=True, env=env, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+@pytest.fixture
+def git_repo(repo) -> Path:
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "rendered")
+    return repo
+
+
+def on_main(repo: Path, *rules: str, env: dict[str, str] | None = None) -> None:
+    """Activate each rule, commit it to main, then start a task branch."""
+    for n, rule in enumerate(rules, 7):
+        number = f"{n:04d}"
+        target = write_target(repo, rule)
+        decide(repo, number, names_all(rule))
+        done = activate(repo, rule, target, number, env=env)
+        assert done.returncode == 0, done.stdout + done.stderr
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "rules switched on")
+    git(repo, "switch", "-qc", "task")
+
+
+def drop_row(repo: Path, rule: str) -> None:
+    data = profile_of(repo)
+    data["activated"] = [a for a in data["activated"] if a["rule"] != rule]
+    if not data["activated"]:
+        del data["activated"]
+    write_profile(repo, data)
+
+
+def test_active_rule_cannot_return_to_pending_silently(git_repo):
+    repo = git_repo
+    on_main(repo, "R-NEVER-3")
+    drop_row(repo, "R-NEVER-3")
+    synced = run_rules(repo, "sync")  # the rule list follows the profile, and says what is wrong
+    assert synced.returncode == 1 and "R-NEVER-3 was active" in synced.stderr, synced.stdout + synced.stderr
+    done = run_rules(repo, "check")
+    assert done.returncode == 1, done.stdout
+    assert "R-NEVER-3 was active for orders on main and is pending for it here" in done.stdout
+    assert "restore its row in .rekha/profile.json" in done.stdout and "decision that names it" in done.stdout
+    # a decision naming the rule doesn't open it while the rule still waits for that target here
+    decide(repo, "0009", "R-NEVER-3 back to pending", extra="- Rules: R-NEVER-3\n")
+    assert run_rules(repo, "check").returncode == 1
+    # the row put back: nothing to say
+    git(repo, "checkout", "main", "--", ".rekha/profile.json")
+    assert run_rules(repo, "sync").returncode == 0 and run_rules(repo, "check").returncode == 0
+
+
+def test_a_rule_retired_by_a_decision_may_leave(git_repo):
+    repo = git_repo
+    on_main(repo, "R-NEVER-3")
+    data = profile_of(repo)
+    data["nevers"] = [n for n in data["nevers"] if n["id"] != "R-NEVER-3"]
+    write_profile(repo, data)
+    drop_row(repo, "R-NEVER-3")
+    run_rules(repo, "sync")
+    done = run_rules(repo, "check")
+    assert done.returncode == 1 and "R-NEVER-3 was active" in done.stdout, done.stdout  # no decision yet
+    decide(repo, "0009", "R-NEVER-3 retired, in .rekha/profile.json", extra="- Rules: R-NEVER-3\n")
+    assert run_rules(repo, "sync").returncode == 0
+    done = run_rules(repo, "check")
+    assert done.returncode == 0, done.stdout
+    # a retiring decision that a newer one replaced isn't current
+    decide(repo, "0010", "R-NEVER-3 kept after all", extra="- Supersedes: 0009\n")
+    done = run_rules(repo, "check")
+    assert done.returncode == 1 and "R-NEVER-3 was active" in done.stdout, done.stdout
+
+
+def test_a_default_rule_cannot_go_back_to_pending_either(git_repo, plugin):
+    repo = git_repo
+    on_main(repo, "R-APPEND", env=plugin)
+    drop_row(repo, "R-APPEND")
+    done = run_rules(repo, "check")  # removed by hand with no render after it
+    assert done.returncode == 1 and "R-APPEND was active for orders.Receipt on main" in done.stdout, done.stdout
+    render(repo / ".rekha/profile.json", repo)  # rendered again: pending in the rule list, and still refused
+    assert rows(repo)["R-APPEND"]["state"] == "pending"
+    done = run_rules(repo, "check")
+    assert done.returncode == 1 and "R-APPEND was active for orders.Receipt on main" in done.stdout, done.stdout
+    # retired the only way a default rule is: the answer it follows changes, with a decision that names it
+    data = profile_of(repo)
+    data["answers"]["B5"] = []
+    write_profile(repo, data)
+    render(repo / ".rekha/profile.json", repo)
+    assert "R-APPEND" not in rows(repo)
+    assert run_rules(repo, "check").returncode == 1
+    decide(repo, "0009", "B5 emptied, so R-APPEND is retired, in .rekha/profile.json", extra="- Rules: R-APPEND\n")
+    done = run_rules(repo, "check")
+    assert done.returncode == 0, done.stdout

@@ -485,7 +485,8 @@ def test_rule_without_a_test_is_reported_until_written(tmp_path, rendered):
     where = f"docs/rules.md:{entry_line(repo, 'R-NEVER-3')}"
     assert done.returncode == 1 and broken(done, "R-NEVER-3") == [where], done.stdout
     assert "R-NEVER-3 is a rule without a test: no `test_r_never_3_table` in backend/modules/orders" in done.stdout
-    (repo / "backend/modules/orders/tests/test_reminders.py").write_text(TABLE)
+    # at High its rows have ids for the blocked, allowed and boundary cases (plan 08 T9)
+    (repo / "backend/modules/orders/tests/test_reminders.py").write_text(TABLE_HIGH)
     done = run_checks(repo, "rule-test")
     assert done.returncode == 0, done.stdout
 
@@ -581,7 +582,11 @@ def test_a_table_test_pytest_wont_run_as_a_table_is_reported(tmp_path, rendered,
 def test_a_table_with_one_row_set_aside_is_still_a_table(tmp_path, rendered):
     repo = copy_of(rendered("full-high"), tmp_path)
     activate(repo)
-    text = TABLE.replace("(22, False)]", '(22, False), pytest.param(23, False, marks=pytest.mark.skip(reason="x"))]')
+    rows = (  # at High its rows have ids for the blocked, allowed and boundary cases (plan 08 T9)
+        '[pytest.param(20, True, id="allowed"), pytest.param(22, False, id="blocked"), '
+        'pytest.param(21, False, id="boundary"), pytest.param(23, False, marks=pytest.mark.skip(reason="x"))]'
+    )
+    text = TABLE.replace("[(20, True), (22, False)]", rows)
     (repo / "backend/modules/orders/tests/test_reminders.py").write_text(text)
     done = run_checks(repo, "rule-test")
     assert done.returncode == 0, done.stdout
@@ -861,5 +866,612 @@ def load_tool_from(path: Path):
     spec = importlib.util.spec_from_file_location(f"tool_{path.stem}", path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# --- plan 08 T9: what forces a rule's first activation, and rule tests at High ---------------------------------------
+
+JOBS = (
+    '"""Background jobs for the orders module."""\n\nfrom modules.core.api import job\n\n\n'
+    '@job()\ndef send_reminders() -> None:\n    """Send the order reminders that are due."""\n'
+)
+SECOND_JOB = JOBS + '\n\n@job()\ndef expire_unpaid() -> None:\n    """Expire the orders left unpaid."""\n'
+ENDPOINT = "backend/modules/orders/place_order/endpoint.py"
+ROUTER = 'from ninja import Router\n\nrouter = Router(tags=["orders"])\n'
+POST_ROUTE = '\n\n@router.post("/")\ndef place(request):\n    return {"placed": True}\n'
+GET_ROUTE = '\n\n@router.get("/mine")\ndef mine(request):\n    return []\n'
+JOB = "job:orders.send_reminders"
+POST = "endpoint:POST /api/orders/place_order/"
+GET = "endpoint:GET /api/orders/place_order/mine"
+REMINDERS = "backend/modules/orders/tests/test_reminders.py"
+WIRED = "backend/modules/orders/tests/test_reminders_wired.py"
+CASES = ("blocked", "allowed", "boundary")
+TABLE_HIGH = (
+    "import pytest\n\nCASES = [\n"
+    '    pytest.param(20, True, id="allowed-at-8pm"),\n'
+    '    pytest.param(22, False, id="blocked-at-10pm"),\n'
+    '    pytest.param(21, False, id="boundary-at-9pm"),\n]\n\n\n'
+    '@pytest.mark.parametrize(("hour", "allowed"), CASES)\n'
+    "def test_r_never_3_table(hour, allowed):\n    assert (hour < 21) is allowed\n"
+)
+OPTIONAL = {"entry_points": "Entry points", "not_applicable": "Not applicable", "boundary": "Boundary"}
+# A pending behaviour rule in each fixture profile: (the rule, its module). full-high has its own.
+BEHAVIOUR = {
+    "full-high": ("R-NEVER-3", "orders"),
+    "mid-medium": ("R-NEVER-3", "orders"),
+    "min-low": ("R-NEVER-2", "stock"),
+}
+
+
+def shown(name: str) -> str:
+    """`job:orders.send_reminders` as the checks print it: `job orders.send_reminders`."""
+    return name.replace(":", " ", 1)
+
+
+def way(name: str) -> str:
+    """`job:orders.send_reminders` as an entry in docs/rules.md writes it: job `orders.send_reminders`."""
+    kind, _, rest = name.partition(":")
+    return f"{kind} `{rest}`"
+
+
+def optional_lines(repo: Path, rule: str = "R-NEVER-3", **lines: str | None) -> None:
+    """Set the entry's optional lines after `Why` (entry_points, not_applicable, boundary); None takes one out."""
+    path = repo / "docs/rules.md"
+    text = path.read_text().splitlines(keepends=True)
+    start = next(n for n, line in enumerate(text) if line.startswith(f"### {rule}: "))
+    why = next(n for n in range(start, len(text)) if text[n].startswith("- Why: "))
+    end, kept = why + 1, {}
+    while end < len(text) and (key := next((k for k, v in OPTIONAL.items() if text[end].startswith(f"- {v}: ")), None)):
+        kept[key] = text[end].split(": ", 1)[1].rstrip("\n")
+        end += 1
+    kept.update(lines)
+    new = [f"- {OPTIONAL[k]}: {kept[k]}\n" for k in OPTIONAL if kept.get(k) is not None]
+    path.write_text("".join(text[: why + 1] + new + text[end:]))
+
+
+def bullet_line(repo: Path, rule: str, name: str) -> int:
+    lines = (repo / "docs/rules.md").read_text().splitlines()
+    start = entry_line(repo, rule)
+    return next(n for n in range(start, len(lines) + 1) if lines[n - 1].startswith(f"- {name}: "))
+
+
+def wiring(*cases: tuple[str, str], rule: str = "R-NEVER-3", head: str = "", fixture: str | None = None) -> str:
+    """A wiring test file: one test per (entry, case), through `run_job` for a job and `client_as` for an endpoint."""
+    out = f"from tests.rules import harness\n{head}"
+    for entry, case in cases:
+        name = re.sub(r"[^a-z0-9]+", "_", entry.split(":", 1)[1].lower()).strip("_")
+        through = fixture or ("client_as" if entry.startswith("endpoint:") else "run_job")
+        out += (
+            f'\n\n@harness.wired("{rule}", entry="{entry}", case="{case}")\n'
+            f"def test_{slug(rule)}_wired_{name}_{case}({through}):\n    assert {through} is not None\n"
+        )
+    return out
+
+
+def at_high(tmp_path: Path, rendered) -> Path:
+    """full-high with R-NEVER-3 active: its table (blocked, allowed and boundary rows), one job, and the job's three
+    wiring tests. Everything part B asks for."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / REMINDERS).write_text(TABLE_HIGH)
+    activate(repo)
+    (repo / "backend/modules/orders/tasks.py").write_text(JOBS)
+    optional_lines(repo, entry_points=way(JOB), boundary="21:00 exactly is too late")
+    (repo / WIRED).write_text(wiring(*[(JOB, case) for case in CASES]))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+    return repo
+
+
+def behaviour_repo(tmp_path: Path, rendered, profile: str) -> tuple[Path, str, str]:
+    """A repo of `profile` with a pending behaviour rule: (repo, the rule, its module)."""
+    rule, module = BEHAVIOUR[profile]
+    if profile == "full-high":
+        return copy_of(rendered(profile), tmp_path), rule, module
+    never = {
+        "id": rule,
+        "text": "Never send a reminder after 9 pm",
+        "capability": "rule-test",
+        "params": {"module": module},
+    }
+    return render_variant(tmp_path, profile, lambda d: d["nevers"].append(never), profile=profile), rule, module
+
+
+def table_for(rule: str) -> str:
+    return TABLE.replace("r_never_3", slug(rule))
+
+
+# A. what forces the first activation, at every level
+
+
+@pytest.mark.parametrize("profile", ["full-high", "mid-medium", "min-low"])
+def test_first_entry_point_requires_rule_activation(tmp_path, rendered, profile):
+    repo, rule, module = behaviour_repo(tmp_path, rendered, profile)
+    assert run_checks(repo, "rule-test").returncode == 0
+    (repo / f"backend/modules/{module}/tasks.py").write_text(JOBS.replace("orders", module))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and broken(done, rule) == [f"docs/rules.md:{bullet_line(repo, rule, 'Entry points')}"]
+    assert f"{rule} is pending, and its module `{module}` has a way in it wasn't checked against: job {module}." in (
+        done.stdout
+    )
+    # both fixes: switch the rule on, or say that it was looked at and doesn't apply
+    assert f"make rule-activate RULE={rule} TARGET={module} DECISION=<id>" in done.stdout
+    assert f"- Entry points: none apply yet (checked: job {module}.send_reminders)" in done.stdout
+    optional_lines(repo, rule, entry_points=f"none apply yet (checked: job {module}.send_reminders)")
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+def test_none_apply_yet_must_name_every_way_in_the_module_has(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / "backend/modules/orders/tasks.py").write_text(JOBS)
+    optional_lines(repo, entry_points="none apply yet (checked: job `orders.send_reminders`)")
+    assert run_checks(repo, "rule-test").returncode == 0
+    (repo / "backend/modules/orders/tasks.py").write_text(SECOND_JOB)  # a second job, added later, asks again
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and "it wasn't checked against: job orders.expire_unpaid.\nFix" in done.stdout
+    assert "(checked: job orders.expire_unpaid, job orders.send_reminders)" in done.stdout  # the line to write
+    optional_lines(repo, entry_points="none apply yet (checked: job orders.send_reminders, job orders.expire_unpaid)")
+    assert run_checks(repo, "rule-test").returncode == 0
+    (repo / ENDPOINT).write_text(ROUTER + POST_ROUTE)  # and so does a route
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and f"it wasn't checked against: {shown(POST)}.\nFix" in done.stdout, done.stdout
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
+def test_a_fresh_render_with_a_pending_rule_passes(tmp_path, rendered, profile):
+    """A pending behaviour rule says `none yet`, and a new feature's endpoint.py has no route yet."""
+    import subprocess
+    import sys
+
+    repo, rule, module = behaviour_repo(tmp_path, rendered, profile)
+    [row] = [r for r in json.loads((repo / "tools/checks/rules.json").read_text()) if r["id"] == rule]
+    assert (row["state"], row["waiting"]) == ("pending", [module])
+    entry = (repo / "docs/rules.md").read_text().split(f"### {rule}: ", 1)[1].split("\n\n", 1)[0]
+    assert entry.endswith("\n- Entry points: none yet"), entry
+    assert run_checks(repo, "rule-test").returncode == 0
+    done = subprocess.run(
+        [sys.executable, "tools/scaffold/new_feature.py", module, "send_reminder"],
+        cwd=repo,
+        text=True,
+        capture_output=True,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+MODEL = "from django.db import models\n\n{head}\n\n\nclass {name}({base}):\n    pass\n"
+
+
+@pytest.mark.parametrize(
+    ("profile", "capability", "rule", "target", "never"),
+    [
+        ("full-high", "immutable-record", "R-NEVER-2", "orders.PackedOrder", None),
+        ("full-high", "immutable-record", "R-APPEND", "orders.Receipt", None),
+        ("min-low", "immutable-record", "R-NEVER-2", "stock.Count", {"table": "stock.Count"}),
+        ("full-high", "scoped-data", "R-NEVER-5", "orders.Receipt", {"models": ["orders.Receipt"]}),
+    ],
+)
+def test_a_waiting_model_that_now_exists_fails_until_activated(
+    tmp_path, rendered, profile, capability, rule, target, never
+):
+    if never is None:
+        repo = copy_of(rendered(profile), tmp_path)
+    else:
+        row = {"id": rule, "text": "Never change a counted record", "capability": capability, "params": never}
+        repo = render_variant(tmp_path, "waits", lambda d: d["nevers"].append(row), profile=profile)
+    assert run_checks(repo, capability).returncode == 0  # the model isn't written: nothing to say
+    app, name = target.split(".")
+    models = repo / f"backend/modules/{app}/models.py"
+    # a ScopedModel where R-TENANT asks for one; the model's line is the class's
+    if profile == "full-high":
+        models.write_text(MODEL.format(head="from modules.core.api import ScopedModel", name=name, base="ScopedModel"))
+    else:
+        models.write_text(MODEL.format(head="# one shop: no organisations", name=name, base="models.Model"))
+    done = run_checks(repo, capability)
+    assert done.returncode == 1 and broken(done, rule) == [f"backend/modules/{app}/models.py:6"], done.stdout
+    assert f"{rule} is waiting for `{target}`, and that model now exists" in done.stdout
+    assert f"Fix: `make rule-activate RULE={rule} TARGET={target} DECISION=<id>`" in done.stdout
+    helpers.activate(repo, rule, target)
+    done = run_checks(repo, capability)
+    assert "is waiting for" not in done.stdout, done.stdout
+
+
+def test_removed_wiring_test_cannot_make_rule_pending(tmp_path, rendered):
+    """Deleting the tests an active rule needs doesn't change its state: its check fails instead."""
+    import subprocess
+    import sys
+
+    repo = at_high(tmp_path, rendered)
+    (repo / WIRED).unlink()
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and f"no `blocked` case for {shown(JOB)}" in done.stdout, done.stdout
+    (repo / REMINDERS).unlink()
+    done = run_checks(repo, "rule-test")
+    assert "R-NEVER-3 is a rule without a test" in done.stdout, done.stdout
+    rows = {r["id"]: r for r in json.loads((repo / "tools/checks/rules.json").read_text())}
+    assert rows["R-NEVER-3"]["state"] == "active"
+    rules = subprocess.run([sys.executable, "tools/rules.py", "check"], cwd=repo, text=True, capture_output=True)
+    assert rules.returncode == 0, rules.stdout + rules.stderr
+
+
+# B. rule tests at High
+
+
+def test_entry_lines_are_optional_and_come_after_why():
+    registry = load_tool("tools/checks/registry.py")
+    base = ENTRY.format("rule-test (module `orders`)")
+    [plain] = registry.parse(base)
+    assert (plain.entry_points, plain.checked, plain.not_applicable, plain.boundary) == (None, None, {}, None)
+    [entry] = registry.parse(
+        base + "- Entry points: job `reminders.send_due`; endpoint `POST /api/reminders/{id}/send`\n"
+        "- Not applicable: endpoint `GET /api/reminders` (read-only: it sends nothing)\n"
+        "- Boundary: 21:00 exactly\n"
+    )
+    assert entry.entry_points == ["job:reminders.send_due", "endpoint:POST /api/reminders/{id}/send"]
+    assert entry.not_applicable == {"endpoint:GET /api/reminders": "read-only: it sends nothing"}
+    assert (entry.boundary, entry.no_boundary) == ("21:00 exactly", False)
+    assert entry.lines == {"Entry points": 6, "Not applicable": 7, "Boundary": 8}
+    [entry] = registry.parse(
+        base + "- Entry points: none apply yet (checked: endpoint POST /api/orders, job orders.expire_unpaid)\n"
+        "- Boundary: none (a yes/no rule)\n"
+    )
+    assert (entry.entry_points, entry.checked) == ([], ["endpoint:POST /api/orders", "job:orders.expire_unpaid"])
+    assert entry.no_boundary
+    [entry] = registry.parse(base + "- Entry points: none yet\n")
+    assert (entry.entry_points, entry.checked) == ([], None)
+    # the four bullets come first, in their order: an optional line before Why is a malformed entry
+    text = "### R-X: a rule\n- Capability: none\n- Check: none\n- Planted violation: none\n- Entry points: none yet\n"
+    with pytest.raises(registry.RegistryError) as raised:
+        registry.parse(text + "- Why: x\n")
+    assert raised.value.line == 5 and "`- Why: ...`" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("- Entry points: task `orders.send_due`", "isn't a way in"),
+        ("- Entry points: none apply yet", "says which ways in were checked"),
+        ("- Not applicable: endpoint `GET /api/reminders`", "says why"),
+        ("- Not applicable: endpoint `GET /api/reminders` ()", "says why"),
+        ("- Boundary: none", "says why"),
+        ("- Entry points: none yet\n- Entry points: none yet", "given twice"),
+    ],
+)
+def test_a_malformed_optional_line_names_its_line_and_the_fix(line, words):
+    registry = load_tool("tools/checks/registry.py")
+    with pytest.raises(registry.RegistryError) as raised:
+        registry.parse(ENTRY.format("rule-test (module `orders`)") + line + "\n")
+    assert raised.value.line == 6 + line.count("\n") and words in str(raised.value), str(raised.value)
+    assert "Fix: " in str(raised.value)
+
+
+def test_high_needs_entry_points_on_an_active_behaviour_rule(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / REMINDERS).write_text(TABLE_HIGH)
+    activate(repo)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout  # `none yet`, and the module has no way in
+    optional_lines(repo, entry_points=None)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and broken(done, "R-NEVER-3") == [f"docs/rules.md:{entry_line(repo, 'R-NEVER-3')}"]
+    assert "R-NEVER-3 has no `- Entry points:` line" in done.stdout, done.stdout
+
+
+@pytest.mark.parametrize("missing", CASES)
+def test_each_entry_point_needs_blocked_allowed_and_boundary(tmp_path, rendered, missing):
+    repo = at_high(tmp_path, rendered)
+    (repo / WIRED).write_text(wiring(*[(JOB, c) for c in CASES if c != missing], (JOB, "retried")))
+    done = run_checks(repo, "rule-test")
+    where = f"docs/rules.md:{bullet_line(repo, 'R-NEVER-3', 'Entry points')}"
+    assert done.returncode == 1 and broken(done, "R-NEVER-3") == [where], done.stdout
+    assert f"no `{missing}` case for {shown(JOB)}" in done.stdout
+
+
+def test_boundary_none_with_a_reason_lifts_the_wiring_case_and_the_table_row(tmp_path, rendered):
+    repo = at_high(tmp_path, rendered)
+    (repo / WIRED).write_text(wiring((JOB, "blocked"), (JOB, "allowed")))
+    (repo / REMINDERS).write_text(TABLE_HIGH.replace('    pytest.param(21, False, id="boundary-at-9pm"),\n', ""))
+    done = run_checks(repo, "rule-test")
+    assert f"no `boundary` case for {shown(JOB)}" in done.stdout, done.stdout
+    assert "has no row whose id starts with `boundary`" in done.stdout
+    optional_lines(repo, boundary="none (a reminder either goes or it doesn't)")
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+def test_table_rows_need_blocked_allowed_and_boundary_ids_at_high(tmp_path, rendered):
+    repo = at_high(tmp_path, rendered)
+    (repo / REMINDERS).write_text(TABLE)  # rows with no ids
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and broken(done, "R-NEVER-3") == [f"{REMINDERS}:7"], done.stdout
+    assert "has no row whose id starts with `blocked`, `allowed` or `boundary`" in done.stdout
+    ids = 'CASES, ids=["allowed-8pm", "blocked-10pm", "boundary-9pm"])'
+    (repo / REMINDERS).write_text(TABLE.replace("(22, False)]", "(22, False), (21, False)]").replace("CASES)", ids))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+def test_named_entry_point_must_exist(tmp_path, rendered):
+    repo = at_high(tmp_path, rendered)
+    (repo / "backend/modules/orders/tasks.py").write_text(JOBS.replace("send_reminders", "send_due"))  # renamed
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1, done.stdout
+    assert f"names {shown(JOB)}, which isn't a way in of `orders` (it has: job orders.send_due)" in done.stdout
+
+
+def test_a_new_way_in_on_an_active_rules_module_must_be_covered_or_not_applicable(tmp_path, rendered):
+    repo = at_high(tmp_path, rendered)
+    (repo / ENDPOINT).write_text(ROUTER + POST_ROUTE + GET_ROUTE)  # two endpoints, added after activation
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1, done.stdout
+    for name in (POST, GET):
+        assert f"the module `orders` has a way in R-NEVER-3 doesn't account for: {shown(name)}" in done.stdout
+    assert "`- Entry points:`" in done.stdout and "`- Not applicable:`" in done.stdout  # both fixes
+    optional_lines(
+        repo,
+        entry_points=f"{way(JOB)}; {way(POST)}",
+        not_applicable=f"{way(GET)} (read-only: it sends nothing)",
+    )
+    (repo / WIRED).write_text(wiring(*[(entry, case) for entry in (JOB, POST) for case in CASES]))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+def test_not_applicable_needs_a_reason_and_a_way_in_that_exists(tmp_path, rendered):
+    repo = at_high(tmp_path, rendered)
+    optional_lines(repo, not_applicable=way(GET))  # no reason
+    done = run_checks(repo, "rule-test")
+    where = f"docs/rules.md:{bullet_line(repo, 'R-NEVER-3', 'Not applicable')}"
+    assert done.returncode == 1 and broken(done, "R-RULES") == [where] and "says why" in done.stdout, done.stdout
+    optional_lines(repo, not_applicable=f"{way(GET)} (read-only: it sends nothing)")
+    done = run_checks(repo, "rule-test")  # no such route: the line can't go stale
+    assert done.returncode == 1 and broken(done, "R-NEVER-3") == [where], done.stdout
+    assert f"`- Not applicable:` names {shown(GET)}, which isn't a way in of `orders`" in done.stdout
+    (repo / ENDPOINT).write_text(ROUTER + GET_ROUTE)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium"])
+def test_a_new_way_in_is_not_asked_about_below_high(tmp_path, rendered, profile):
+    repo, rule, module = behaviour_repo(tmp_path, rendered, profile)
+    (repo / f"backend/modules/{module}/tests").mkdir(exist_ok=True)
+    (repo / f"backend/modules/{module}/tests/test_reminders.py").write_text(table_for(rule))
+    helpers.activate(repo, rule, module)
+    (repo / f"backend/modules/{module}/tasks.py").write_text(SECOND_JOB.replace("orders", module))
+    assert run_checks(repo, "rule-test").returncode == 0
+    optional_lines(repo, rule, entry_points=None)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+@pytest.mark.parametrize(
+    ("head", "fixture", "problem"),
+    [
+        ("from modules.orders.place_order import logic\n", None, "imports the module's logic"),
+        ("from modules.orders.place_order.logic import decide\n", None, "imports the module's logic"),
+        ("import modules.orders.place_order.logic\n", None, "imports the module's logic"),
+        ("", "db", "uses none of client, client_as and run_job"),
+    ],
+)
+def test_wiring_test_that_imports_logic_or_uses_no_entry_fixture_fails(tmp_path, rendered, head, fixture, problem):
+    repo = at_high(tmp_path, rendered)
+    (repo / WIRED).write_text(wiring(*[(JOB, case) for case in CASES], head=head, fixture=fixture))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and problem in done.stdout, done.stdout
+    assert {p.split(":")[0] for p in broken(done, "R-NEVER-3")} >= {WIRED}
+
+
+def test_wiring_test_may_import_the_adapters_fakes(tmp_path, rendered):
+    repo = at_high(tmp_path, rendered)
+    head = "from modules.orders.adapters import FakeSms\n"
+    (repo / WIRED).write_text(wiring(*[(JOB, case) for case in CASES], head=head))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        (lambda t: "import pytest\n" + t.replace("@harness.wired", "@pytest.mark.skip\n@harness.wired"), "skipped"),
+        (
+            lambda t: (
+                "import pytest\n" + t.replace("    assert run_job", '    pytest.skip("later")\n    assert run_job')
+            ),
+            "skipped",
+        ),
+        (
+            lambda t: t.replace("    assert run_job is not None\n", '    run_job("orders.send_reminders")\n'),
+            "asserts nothing",
+        ),
+        (lambda t: t.replace("    assert run_job is not None\n", "    assert True\n"), "asserts nothing"),
+    ],
+)
+def test_skipped_or_assertless_wiring_test_fails(tmp_path, rendered, change, problem):
+    repo = at_high(tmp_path, rendered)
+    (repo / WIRED).write_text(change(wiring(*[(JOB, case) for case in CASES])))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and problem in done.stdout, done.stdout
+    assert {p.split(":")[0] for p in broken(done, "R-NEVER-3")} >= {WIRED}
+
+
+def test_a_wired_test_names_a_rule_and_an_entry_the_registry_has(tmp_path, rendered):
+    repo = at_high(tmp_path, rendered)
+    stray = "backend/modules/orders/tests/test_zz_wired.py"
+    (repo / stray).write_text(wiring((JOB, "blocked"), rule="R-NEVER-33"))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and [p.split(":")[0] for p in broken(done, "R-RULES")] == [stray], done.stdout
+    assert "names R-NEVER-33, which docs/rules.md has no behaviour rule for" in done.stdout
+    (repo / stray).write_text(wiring(("job:orders.expire_unpaid", "blocked")))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and [p.split(":")[0] for p in broken(done, "R-NEVER-3")] == [stray], done.stdout
+    assert "names the entry job orders.expire_unpaid, which R-NEVER-3's `- Entry points:` line doesn't have" in (
+        done.stdout
+    )
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium"])
+def test_lower_levels_need_only_the_table_test_for_an_active_rule(tmp_path, rendered, profile):
+    repo, rule, module = behaviour_repo(tmp_path, rendered, profile)
+    helpers.activate(repo, rule, module)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and f"{rule} is a rule without a test" in done.stdout, done.stdout
+    (repo / f"backend/modules/{module}/tests").mkdir(exist_ok=True)
+    (repo / f"backend/modules/{module}/tests/test_reminders.py").write_text(table_for(rule))  # rows without ids
+    (repo / f"backend/modules/{module}/tasks.py").write_text(JOBS.replace("orders", module))  # and no wiring test
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
+def test_the_rule_tests_know_the_level_and_the_harness_marks_wiring_tests(rendered, profile):
+    repo = rendered(profile)
+    strictness = json.loads((repo / ".rekha/profile.json").read_text())["strictness"]
+    assert {i["level"] for i in instances(repo, "rule-test")} == {strictness}
+    [row] = [r for r in json.loads((repo / "tools/checks/rules.json").read_text()) if r["id"] == "R-RULES"]
+    assert row["text"] == (
+        "Every behaviour rule in `docs/rules.md` has its table test once what it applies to is built; at High, also "
+        "a test through each real way in, for the blocked case, the allowed case and the boundary"
+    )
+    harness = load_registered(repo / "backend/tests/rules/harness.py", f"harness_{profile.replace('-', '_')}")
+
+    def test_x(run_job):
+        assert run_job
+
+    assert harness.wired("R-NEVER-3", entry=JOB, case="blocked")(test_x) is test_x
+    assert test_x.__dict__["rekha_wired"] == ("R-NEVER-3", JOB, "blocked")
+    for bad in ({"case": "edge"}, {"entry": "orders.send_reminders"}, {"rule": "never-3"}):
+        given = {"rule": "R-NEVER-3", "entry": JOB, "case": "allowed"} | bad
+        with pytest.raises(ValueError, match="Fix: "):
+            harness.wired(given.pop("rule"), **given)
+    conftest = (repo / "backend/conftest.py").read_text()
+    assert "def client_as(" in conftest and "def run_job(" in conftest
+    # at High a behaviour rule's planted example has a wiring test that proves nothing, as well as its tables
+    rule_test = load_tool("tools/checks/rule_test.py")
+    instance = {"rule": "R-NEVER-3", "module": "orders", "message": "m", "fix": "f", "level": strictness}
+    wired = [p for p in rule_test.planted(instance, 1) if p.endswith("_wired.py")]
+    assert wired == (["backend/modules/orders/tests/_planted_r_never_3_1_wired.py"] if strictness == "high" else [])
+
+
+# --- plan 08 T9, in installed repos ----------------------------------------------------------------------------------
+
+
+@pytest.mark.sample
+def test_planted_missing_case_is_caught(installed):
+    """An active rule at High with a job and its wiring tests, one case short: the check names the case and the
+    way in. Done in the installed repo, then put back."""
+    repo = installed("full-high")
+    keep = {
+        rel: (repo / rel).read_text()
+        for rel in (".rekha/profile.json", "docs/rules.md", "backend/modules/orders/tasks.py")
+    }
+    added = [REMINDERS, WIRED, "backend/tests/rules/planted/r_never_3.py"]
+    try:
+        (repo / REMINDERS).write_text(TABLE_HIGH)
+        activate(repo)
+        (repo / "backend/modules/orders/tasks.py").write_text(JOBS)
+        optional_lines(repo, entry_points=way(JOB), boundary="21:00 exactly is too late")
+        (repo / WIRED).write_text(wiring((JOB, "blocked"), (JOB, "allowed")))
+        done = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "rule-test")
+        line = bullet_line(repo, "R-NEVER-3", "Entry points")
+        expected = f"R-NEVER-3 broken in docs/rules.md:{line}: no `boundary` case for {shown(JOB)}."
+        assert done.returncode == 1 and expected in done.stdout, done.stdout + done.stderr
+        (repo / WIRED).write_text(wiring(*[(JOB, case) for case in CASES]))
+        done = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "rule-test")
+        assert done.returncode == 0, done.stdout + done.stderr
+        # the rule's planted test proves the check at High too: it plants a wiring test that proves nothing
+        done = in_repo(repo, "uv", "run", "pytest", added[2], "-q", "-p", "no:cacheprovider")
+        assert done.returncode == 0 and "1 passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
+    finally:
+        for rel, text in keep.items():
+            (repo / rel).write_text(text)
+        for rel in added[:2]:
+            (repo / rel).unlink(missing_ok=True)
+        render(repo / ".rekha/profile.json", repo)  # pending again: the planted test goes, rules.json follows
+
+
+RUN_JOB_TASKS = '''"""Background jobs for the orders module."""
+
+from modules.core.api import job
+
+SENT: list[int] = []
+
+
+@job()
+def send_reminders(hour: int) -> None:
+    """Send the order reminders that are due: none from 9 pm."""
+    if hour < 21:
+        SENT.append(hour)
+
+
+def plain() -> None:
+    """Not a job."""
+
+
+@job()
+def resend() -> None:
+    """A job the module then hides behind a plain function."""
+
+
+resend = plain  # noqa: F811
+'''
+RUN_JOB_TESTS = """import pytest
+
+from modules.orders import tasks
+
+
+def test_run_job_runs_the_registered_job(run_job):
+    tasks.SENT.clear()
+    run_job("job:orders.send_reminders", hour=20)
+    run_job("orders.send_reminders", hour=22)
+    assert tasks.SENT == [20]
+
+
+def test_a_name_that_isnt_a_way_in_is_refused(run_job):
+    with pytest.raises(LookupError, match="job:orders.plain isn't a way in of the module orders"):
+        run_job("orders.plain")
+
+
+def test_the_name_and_the_registered_task_are_the_same(run_job):
+    with pytest.raises(LookupError, match="isn't the task the worker registered"):
+        run_job("job:orders.resend")
+
+
+def test_a_later_action_runs_through_its_runner(run_job):
+    with pytest.raises(NotImplementedError, match="plan 08 T7"):
+        run_job("later:orders.place_order.refund")
+"""
+
+
+@pytest.mark.sample
+def test_run_job_runs_the_registered_job_and_a_later_action(tmp_path, rendered):
+    """`run_job` resolves a way in's name to the real Procrastinate task and runs it in the test process. A later
+    action runs through its runner, which plan 08 T7 builds; until then `run_job` says so."""
+    from tests.pack.conftest import compose_down, make_setup
+
+    repo = copy_of(rendered("full-high"), tmp_path, "run-job")
+    try:
+        make_setup(repo)
+        (repo / "backend/modules/orders/tasks.py").write_text(RUN_JOB_TASKS)
+        (repo / "backend/modules/orders/tests/test_run_job.py").write_text(RUN_JOB_TESTS)
+        done = in_repo(
+            repo, "uv", "run", "pytest", "backend/modules/orders/tests/test_run_job.py", "-q", "-p", "no:cacheprovider"
+        )
+        assert done.returncode == 0 and "4 passed" in done.stdout, done.stdout[-4000:] + done.stderr[-2000:]
+    finally:
+        compose_down(repo)
+
+
+def load_registered(path: Path, name: str):
+    """A rendered module imported under `name`, registered while it runs (its dataclasses look themselves up)."""
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module

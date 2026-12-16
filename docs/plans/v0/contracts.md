@@ -14,7 +14,7 @@ Each is in the Makefile's `.PHONY` line, in `pack.toml [commands]` and in `tests
 | `plan-done` | `NAME` (required) | `tools/plan.py done` | plan 08 T10 |
 | `new-workflow` | `MODULE`, `NAME`, `KIND` (required), `STEPS` | `tools/scaffold/new_workflow.py` | plan 08 T8 |
 | `rules` | none | `tools/rules.py sync` | **built in T0** |
-| `rule-activate` | `RULE`, `TARGET`, `DECISION` (required) | `tools/rules.py activate` (says "not built yet (plan 08 T9)" and exits 2 until T9) | plan 08 T9 |
+| `rule-activate` | `RULE`, `TARGET`, `DECISION` (required) | `tools/rules.py activate` | **built in T9** |
 | `later` (jobs on) | `RETRY`, `DONE`, `CHECKED` | `tools/setup.py --db-only`, then `manage.py later_actions` | plan 08 T7 |
 | `health` | `ONLY`, `MIN_LEVEL`, `SEEN` | `tools/health/run.py` | plan 06 T1 |
 
@@ -67,7 +67,7 @@ A step's `needs` path must be rendered, or be the destination of a `built_by` en
 - `make rules` would change something, or `rules.json` was edited by hand;
 - an `activated` row isn't carried out by the rule list: it names a rule the repo doesn't have, a target its never doesn't wait for, or a default rule's target that `rules.json` still has waiting (the row was added and no render followed).
 
-The last one matters because nothing else sees it: `make rules` leaves a default rule's row as the render wrote it, and `profile_sha256` leaves `activated` out. T3 and T9 add the rest of the check.
+The last one matters because nothing else sees it: `make rules` leaves a default rule's row as the render wrote it, and `profile_sha256` leaves `activated` out. T9 added the lifecycle half: an `activated` row on `main` that is gone here fails, unless the rule (or the target) is gone too and a current decision's `- Rules:` line names it (`sync` says the same, after rebuilding). T3 adds the rest of the check.
 
 ## Sample steps (plan 07's registry; its owner wires them)
 
@@ -96,7 +96,7 @@ A step change T0 needs goes to plan 07's owner.
   - `sync` refuses a hand-edited `rules.json` rather than record it.
   - `sync` exits 1, after rebuilding the never rows, when an `activated` row still isn't carried out (above), and names the fix. So T9's activation can end with `make rules` for a default rule too, and trust its exit code.
   - A profile the script can't read (a never with no text, `activated` that isn't a list) is named with its place and the fix. It never ends in a traceback.
-  - `activate` is T9's.
+  - `activate` is T9's (built): the six steps of plan 08 T9, all or nothing. It asks the guard's `require_decision(..., require_all=True)` for the rule, the target and `.rekha/profile.json`, and reads `- Supersedes:` itself until T1's `guard.decisions.replaced` is there.
 - **`context_stack.ways_in(root, module)`**: the sorted entry points of one module.
   - `endpoint:<METHOD> /api<prefix><route>`, from `config/api.py`'s `add_router` and the feature's router. The router is read as the string the scaffold writes, as an object the file imports, and with arguments given by name (`prefix=`, `router=`, a route's `path=` and `methods=`): a way in can't be hidden by how it is written.
   - `job:<module>.<function>`, from `@job` in `tasks.py`.

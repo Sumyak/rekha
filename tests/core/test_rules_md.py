@@ -63,9 +63,14 @@ def test_every_resolved_rule_has_one_entry(tmp_path):
     rules = resolve_rules(Profile.from_dict(data), load_pack(FIXTURES, "pack-mini"))
     assert Counter(ids) == Counter(r.id for r in rules)
     assert ids[:4] == ["R-NEVER-1", "R-NEVER-2", "R-NEVER-3", "R-NEVER-4"]  # the owner's first
+    behaviour = {r.id for r in rules if any(c.capability == "rule-test" and "module" in c.params for c in r.checks)}
+    assert behaviour == {"R-NEVER-3"}
     for rule_id in ids:
         bullets = [line.split(":")[0] for line in entry(text, rule_id)[1:]]
-        assert bullets == ["- Capability", "- Check", "- Planted violation", "- Why"], rule_id
+        # a behaviour rule also says which ways in it applies to: none yet, at render (plan 08 T9)
+        extra = ["- Entry points"] if rule_id in behaviour else []
+        assert bullets == ["- Capability", "- Check", "- Planted violation", "- Why", *extra], rule_id
+    assert entry(text, "R-NEVER-3")[-1] == "- Entry points: none yet"
 
 
 def test_prose_only_and_pending_entries(tmp_path):
