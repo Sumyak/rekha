@@ -498,8 +498,13 @@ class Diff:
         return found
 
     def granted(self, rel: str) -> bool:
-        """A decision this PR adds names `rel` on its `- What changed:` item."""
-        return any(names(changed, rel) for _, changed in self.new_grants)
+        """A decision this PR adds names `rel` on its `- What changed:` item. One that names a bot's standing
+        grant isn't such a decision: a standing grant is never a yes for anything else (as in decided())."""
+        return any(
+            names(changed, rel)
+            for _, changed in self.new_grants
+            if not any(names(changed, grant) for grant in self.rules.standing_grants)
+        )
 
 
 def _match(rel: str, globs: Sequence[str], *, exact: bool = False) -> bool:
@@ -921,8 +926,10 @@ def check_guards(d: Diff) -> list[str]:
                 out.append(broken(rule, rel, None, what, fix))
                 continue
             needed = now.get("decision")
-            if form and needed is None and was is not None and now.get("sha256") == was.get("sha256") and not guarded:
-                continue  # R063: only what the hash leaves out moved (versions, digests); R-COOLDOWN judges those
+            if form and was is not None and now == was and not guarded:
+                # R063: only what the hash leaves out moved (versions, digests); R-COOLDOWN judges those. The
+                # entry is as the base has it, so a decision it names was for an earlier, merged edit.
+                continue
             if isinstance(needed, str):
                 if needed in d.standing:
                     what = (

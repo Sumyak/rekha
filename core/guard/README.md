@@ -285,10 +285,16 @@ third place in v0.1, behind the same function):
     ask again for the whole list. Nothing is stored: the texts are compared each time.
 
   A transcript that lags is read again for up to 2 seconds; one that can't be read, or a line in a shape the
-  guard doesn't know, fails closed. A merged decision was checked when it was new. A bot's standing grant
-  isn't asked again.
+  guard doesn't know, fails closed. A merged decision was checked when it was new (a bot's standing grant
+  is merged; a new decision that names one is checked like any other).
+
+  For a wrapper command the hook reads the decision the wrapper will read: the number from the command as
+  the shell splits it (so write it out: `--decision 0007`, `DECISION=0007`; a variable or `$(…)` is
+  refused), in the repo of the folder the command runs in. What the command gives the wrapper that the
+  decision names (the package, the file) must be in your question too. A decision whose owner's words are
+  empty quotes is no yes.
 - **On the pull request (R059).** The owner comments from their own GitHub account: `yes` and each
-  decision's number (`yes 0163 0171`), or their words quoted whole. The approvals workflow
+  decision's number (`yes 0163 0171`); their words without the number approve nothing. The approvals workflow
   (`.github/workflows/approvals.yml`, Medium and up) runs `approvals.py` from the base branch on every
   comment (created, edited, deleted) and every new head commit, reads the comments afresh through the API,
   and posts `rekha/approvals` on the head commit. A comment counts only when its author's numeric id is
@@ -299,7 +305,9 @@ third place in v0.1, behind the same function):
 - **How much is needed (R061).** High: `rekha/approvals` is a required check, from the GitHub Actions app
   only (`protect.py --apply`), so a pull request that adds a decision waits for the owner's comment; the
   chat yes lets you keep working meanwhile. Medium: a bound chat yes is enough, and a comment still counts.
-  Low: unchanged. In v0 every decision a pull request adds counts as granting an ask-first action.
+  Low: unchanged. In v0 every decision a pull request adds or changes counts as granting an ask-first
+  action, one that names a bot's standing grant included. A pull request whose files GitHub didn't list in
+  full, or whose head moved while it was read, is not approved.
 - **The transcript folder is the guard's to protect.** A write or delete under the folder of
   `transcript_path`, or Claude Code's `projects` folder above it (`~/.claude/projects`, or under
   `CLAUDE_CONFIG_DIR`), is blocked at every level, by an edit tool or a shell command; no decision lifts it.

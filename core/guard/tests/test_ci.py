@@ -765,6 +765,25 @@ def test_each_ask_first_file_needs_its_own_name(repo, capsys):
     assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out and f"R-ASK broken in {NEW_MIGRATION}" not in out
 
 
+def test_a_decision_that_names_a_bots_standing_grant_is_no_yes_for_an_ask_first_file(make_repo, capsys):
+    """A standing grant is never a yes for anything else (R052): not when cited (decided()), and not as a
+    decision the pull request adds either."""
+    pins = {
+        "files": [".github/workflows/verify.yml"],
+        "grant": "renovate-action-pins",
+        "author": "renovate[bot]",
+        "branch_prefix": "renovate/",
+    }
+    repo = make_repo(stack=_stack(action_pins=pins))
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _grant(repo, "0002", f"renovate-action-pins: Renovate's pin moves, and {PRODUCTION}")
+    _grant(repo, "0003", "README.md", name="readme")  # an ordinary decision, so R-GUARDS has one to take
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002 0003\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out, out
+    assert "R-GUARDS broken" not in out
+
+
 @pytest.mark.parametrize(
     "decision",
     [
@@ -1461,6 +1480,29 @@ def test_an_agents_version_bump_passes_by_the_hash_and_merges_as_its_own(grants_
     renovate_changes(grants_repo, kind, branch="task/bump")
     code, out = run_bot_ci(grants_repo, capsys, author="an-agent")
     assert code == 0, out
+
+
+@pytest.mark.parametrize("kind", ["python", "node", "image"])
+@pytest.mark.parametrize("author", [RENOVATE, "an-agent"])
+def test_a_version_bump_passes_after_an_earlier_edit_was_recorded_under_a_decision(grants_repo, capsys, kind, author):
+    """R063 holds for a file whose manifest entry already names a decision (a package added last month under
+    0007, merged): a bump changes nothing the hash covers, so that old decision isn't asked for again."""
+    rel = GRANT_FILE[kind]
+    _write(grants_repo, "docs/decisions/0007-earlier.md", f"# 0007 · Earlier\n{OWNER_WORDS}- What changed: {rel}\n")
+    path = grants_repo / ".rekha/manifest.json"
+    data = json.loads(path.read_text())
+    data["files"][rel]["decision"] = "0007"
+    path.write_text(json.dumps(data, indent=2) + "\n")
+    _commit(grants_repo, "an earlier accepted edit, merged")
+    renovate_changes(grants_repo, kind, branch=None if author == RENOVATE else "task/bump")
+    numbers = (GRANTS[kind][2],) if author == RENOVATE else ()
+    code, out = run_bot_ci(grants_repo, capsys, *numbers, author=author)
+    assert code == 0, out
+    # the entry itself changing (a new hash or decision recorded) is still judged
+    record_by_hand(grants_repo, [rel], "0099")
+    code, out = run_bot_ci(grants_repo, capsys, *numbers, author=author)
+    assert code == 1, out
+    assert ("0099" in out) if author != RENOVATE else (".rekha/manifest.json too" in out), out
 
 
 def test_action_pins_behave_exactly_as_before(grants_repo, capsys):

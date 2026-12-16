@@ -54,6 +54,9 @@ class GitHub:
         self.head = head
         self.down: set[str] = set()
         self.posted: list[tuple[str, dict[str, str]]] = []
+        self.changed_files: int | None = None  # what the pull request says; None: as many as the API lists
+        self.moves_to = ""  # the head a push moves the pull request to while the workflow reads it
+        self.reads = 0
 
     def api(self, path: str) -> list[Any] | None:
         if any(part in path for part in self.down):
@@ -69,7 +72,10 @@ class GitHub:
         if any(part in path for part in self.down):
             return None
         if path == f"repos/{REPO}/pulls/{PR}":
-            return {"number": PR, "head": {"sha": self.head}}
+            self.reads += 1
+            head = self.moves_to if self.moves_to and self.reads > 1 else self.head
+            count = len(self.decisions) if self.changed_files is None else self.changed_files
+            return {"number": PR, "head": {"sha": head}, "changed_files": count}
         for name, body in self.decisions.items():
             if path == f"repos/{REPO}/contents/docs/decisions/{name}?ref={self.head}":
                 return {"encoding": "base64", "content": base64.b64encode(body.encode()).decode()}
@@ -155,9 +161,14 @@ def test_one_comment_may_approve_several_named_decisions(tmp_path):
     assert status(root, gh)["state"] == "failure"
     gh = GitHub(TWO, [asked, comment(OWNER_ID, "yes 01630", "2026-12-15T10:00:00Z")])
     assert status(root, gh)["state"] == "failure"
-    # the owner may quote their words instead of the numbers
+    # the contract is `yes` and each number (plan 00): the owner's words in passing approve nothing
     quoted = comment(OWNER_ID, "yes, set the cache to 60 s; and add the totals column", "2026-12-15T10:00:00Z")
-    assert status(root, GitHub(TWO, [asked, quoted]))["state"] == "success"
+    assert status(root, GitHub(TWO, [asked, quoted]))["state"] == "failure"
+    short = {"0163-cache.md": decision("0163", '"yes"', f"`{PROD}`: cache 60 s")}
+    chatty = comment(OWNER_ID, "oh yes, I will look at this tonight", "2026-12-15T10:00:00Z")
+    assert status(root, GitHub(short, [asked, chatty]))["state"] == "failure"
+    late = comment(OWNER_ID, "I think yes 0163", "2026-12-15T10:00:00Z")  # must start with yes
+    assert status(root, GitHub(short, [asked, late]))["state"] == "failure"
 
 
 def test_an_edited_comment_counts_as_its_current_text(tmp_path):
@@ -235,10 +246,52 @@ def test_a_failing_or_unverifiable_api_answer_is_not_approved(down, tmp_path):
     assert body["state"] == "failure" and "not approved" in body["description"]
 
 
-def test_nothing_to_approve_and_a_bots_standing_grant_is_not_asked_again(tmp_path):
+def test_nothing_to_approve_when_no_decision_quotes_the_owner(tmp_path):
     root = base(tmp_path)
     assert status(root, GitHub({}, []))["description"] == "nothing to approve"
-    standing = decision("0002", '"keep the action pins current"', "renovate-action-pins: Renovate's pin moves")
-    no_words = "# 0190 · Draft\n- The owner's words: \n- What changed: README.md\n"
-    body = status(root, GitHub({"0002-renovate-action-pins.md": standing, "0190-draft.md": no_words}, []))
+    no_words = "# 0190 · Draft\n- The owner's words: \n- What changed: README.md\n"  # a grant nowhere
+    body = status(root, GitHub({"0190-draft.md": no_words}, []))
     assert body == {"state": "success", "context": "rekha/approvals", "description": "nothing to approve"}
+
+
+def test_a_new_decision_that_names_a_standing_grant_is_asked_for_like_any_other(tmp_path):
+    """Changed in the G review (was: "a bot's standing grant is not asked again"). A bot's pull request
+    cites the standing decision already on main and adds none. A pull request that adds a decision naming a
+    standing grant is giving a new standing yes, or hiding an ask-first file behind one: the owner's."""
+    root = base(tmp_path)
+    standing = decision("0002", '"keep the action pins current"', "renovate-action-pins: Renovate's pin moves")
+    gh = GitHub({"0002-renovate-action-pins.md": standing}, [])
+    assert status(root, gh)["description"] == "waiting for the owner's comment: yes 0002"
+    hidden = decision("0191", '"yes"', f"renovate-action-pins, and `{PROD}`")
+    gh = GitHub({"0191-pins.md": hidden}, [comment(AGENT_ID, f"0191 changes `{PROD}` and renovate-action-pins")])
+    assert status(root, gh)["state"] == "failure"
+    gh.comments[PR].append(comment(OWNER_ID, "yes 0191", "2026-12-15T11:00:00Z"))
+    assert status(root, gh)["state"] == "success"
+
+
+def test_a_decision_with_empty_quoted_words_is_asked_for(tmp_path):
+    """`- The owner's words: ""` is a grant for the wrappers and for CI's R052 check (it has text), so it is
+    one here too."""
+    root = base(tmp_path)
+    for words in ('""', "''", '" "', "“”"):
+        empty = {"0192-empty.md": decision("0192", words, f"`{PROD}`")}
+        body = status(root, GitHub(empty, [comment(AGENT_ID, f"0192: `{PROD}`")]))
+        assert body["description"] == "waiting for the owner's comment: yes 0192", words
+    assert approvals.read("0192", decision("0192", '""', "x.py")) == approvals.Asked("0192", "", " x.py")
+    assert approvals.read("0192", "# 0192\n- What changed: x.py\n") is None
+
+
+def test_files_the_api_did_not_list_or_a_head_that_moved_are_not_approved(tmp_path):
+    """GitHub lists at most 3,000 of a pull request's files, and always the newest head's: a decision the
+    list leaves out, or one read at another commit, would go unasked."""
+    root = base(tmp_path)
+    gh = GitHub({}, [])
+    gh.changed_files = 3200
+    body = status(root, gh)
+    assert body["state"] == "failure" and "not approved" in body["description"]
+    asked = comment(AGENT_ID, ASKING, "2026-12-15T09:00:00Z")
+    gh = GitHub(TWO, [asked, comment(OWNER_ID, "yes 0163 0171", "2026-12-15T10:00:00Z")])
+    gh.moves_to = NEW_HEAD
+    body = status(root, gh)
+    assert body["state"] == "failure" and "moved" in body["description"]
+    assert gh.posted[-1][0] == f"repos/{REPO}/statuses/{HEAD}"  # never a success on a commit it didn't read

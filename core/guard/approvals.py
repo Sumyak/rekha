@@ -20,23 +20,26 @@ Two places count, and v0.1's tracker comments will be a third behind the same fu
   text; a deleted one is gone, and its yes with it). It counts when its author's numeric id is the
   owner's (`identities.owner_github_id` in the base branch's profile, never the pull request's copy),
   and it starts with `yes` and names the decision's id (`yes 0163 0171`: one comment may approve
-  several), or quotes the owner's words whole. Like chat, it is bound to what was asked: every name on
-  the decision's `- What changed:` is in that comment or in an earlier one that names the decision,
-  last edited before it. A failing API, or an owner id that isn't there, is not approved.
+  several). The owner's words in passing approve nothing: the number is what ties a comment to a
+  decision. Like chat, it is bound to what was asked: every name on the decision's `- What changed:` is
+  in that comment or in an earlier one that names the decision, last edited before it. A failing API,
+  or an owner id that isn't there, is not approved.
 
 The approvals workflow (approvals.yml, on `issue_comment` and `pull_request_target`, so GitHub runs it
 from the default branch) runs main(): it reads the decisions the pull request adds through the API, as
 data, and posts the commit status `rekha/approvals` on the pull request's head. At High that status is
 required (R061; protect.py), so a decision that grants an ask-first action needs the owner's comment.
-In v0 every decision a pull request adds counts as one: a decision is how an ask-first action gets its
-yes. A standing grant for a bot (stack.toml) isn't asked again. Standard library only.
+In v0 every decision a pull request adds or changes counts as one: a decision is how an ask-first action
+gets its yes. That includes a decision that names a bot's standing grant (stack.toml): a bot's pull
+request cites the standing decision already on main and adds none, so a pull request that adds one is
+giving a new standing yes. A pull request whose files GitHub didn't list in full, or whose head moved
+while it was read, is not approved. Standard library only.
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
-import contextlib
 import json
 import os
 import re
@@ -64,7 +67,6 @@ if __name__ == "__main__" and not __package__:
     _SPEC.loader.exec_module(_GUARD)
 
 from guard import transcript  # noqa: E402
-from guard.config import ConfigError, load_config  # noqa: E402
 from guard.decisions import DECISION_FILE, DECISIONS, names, what_changed  # noqa: E402
 from guard.github import Api, Get, Post, field, gh_api, gh_get, gh_post, text  # noqa: E402
 
@@ -98,11 +100,13 @@ class Asked:
 @dataclass(frozen=True)
 class Chat:
     """The session the hook runs in: its transcript, and the operation it is letting through (a path,
-    or a command's words; empty for a wrapper, whose decision names it)."""
+    or a command's words). For a wrapper, whose decision names what it may do, `also` holds what the
+    command gives the wrapper that the decision names (a package, a file): the question must name each."""
 
     path: str | None
     session: str
     operation: str = ""
+    also: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -135,12 +139,13 @@ def _unquoted(value: str) -> str:
 
 
 def read(number: str, body: str) -> Asked | None:
-    """The decision `number` from its file's text; None when it quotes no owner's words."""
+    """The decision `number` from its file's text; None when its `- The owner's words:` line has no text
+    (decisions.OWNER_WORDS: it is a grant nowhere). Empty quotes are text, so the wrappers and CI take the
+    file for a grant: here it is a decision with no words, which no chat message answers."""
     m = WORDS.search(body)
-    words = _unquoted(m.group(1)) if m else ""
-    if not words:
+    if m is None:
         return None
-    return Asked(number, words, what_changed(body))
+    return Asked(number, _unquoted(m.group(1)), what_changed(body))
 
 
 def named(changed: str) -> list[str]:
@@ -153,8 +158,9 @@ def named(changed: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def needed(asked: Asked, operation: str = "") -> list[str]:
-    return list(dict.fromkeys([*([operation] if operation.strip() else []), *named(asked.changed)]))
+def needed(asked: Asked, operation: str = "", also: Sequence[str] = ()) -> list[str]:
+    first = [*([operation] if operation.strip() else []), *(a for a in also if a.strip())]
+    return list(dict.fromkeys([*first, *named(asked.changed)]))
 
 
 def _words_in(words: str, said: str) -> bool:
@@ -176,7 +182,7 @@ def chat_yes(
 ) -> tuple[bool, str]:
     """(said, why not). Read again for up to `wait_s` seconds while the yes isn't there yet."""
     deadline = clock() + (WAIT_S if wait_s is None else wait_s)
-    wanted = needed(asked, chat.operation)
+    wanted = needed(asked, chat.operation, chat.also)
     while True:
         try:
             said = transcript.owner_typed(chat.path, chat.session)
@@ -184,6 +190,8 @@ def chat_yes(
             why = f"the session's transcript can't be read ({e})"
         else:
             why = "the owner's words aren't in a message they typed in this session"
+            if not normal(asked.words):
+                return False, f"decision {asked.id} quotes no words of the owner's"
             for i, item in enumerate(said):
                 if item.who != "owner" or not _words_in(asked.words, item.text):
                     continue
@@ -200,8 +208,8 @@ def chat_yes(
 
 
 def _says_yes(body: str, asked: Asked) -> bool:
-    if _words_in(asked.words, body):
-        return True
+    """`yes` first, and the decision's number: the contract (plan 00). The owner's words alone tie a
+    comment to no decision ("yes" is in many comments)."""
     return YES.match(body) is not None and re.search(rf"(?<!\d){re.escape(asked.id)}(?!\d)", body) is not None
 
 
@@ -284,15 +292,28 @@ class Verdict:
     description: str
 
 
-def judge(repo: str, number: int, *, root: Path, api: Api, get: Get, standing: Sequence[str] = ()) -> Verdict:
-    """The status for pull request `number`: every decision it adds has the owner's comment."""
+def judge(repo: str, number: int, *, root: Path, api: Api, get: Get) -> Verdict:
+    """The status for pull request `number`: every decision it adds or changes has the owner's comment."""
     pr = get(f"repos/{repo}/pulls/{number}")
     sha = text(pr, "head", "sha")
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         return Verdict("", "failure", "the pull request couldn't be read: not approved")
+    verdict = _judge(repo, number, sha, pr, root=root, api=api, get=get)
+    if verdict.state == "success" and text(get(f"repos/{repo}/pulls/{number}"), "head", "sha") != sha:
+        # the file list is always the newest head's: what was read may be another commit's
+        return Verdict(sha, "failure", "the pull request moved to a new commit while it was read: not approved")
+    return verdict
+
+
+def _judge(repo: str, number: int, sha: str, pr: Any, *, root: Path, api: Api, get: Get) -> Verdict:
     files = api(f"repos/{repo}/pulls/{number}/files?per_page=100")
     if files is None:
         return Verdict(sha, "failure", "the pull request's files couldn't be read: not approved")
+    count = field(pr, "changed_files")
+    if not isinstance(count, int) or isinstance(count, bool) or count != len(files):
+        # GitHub lists 3,000 files at most; a decision among the rest would go unasked
+        what = f"GitHub listed {len(files)} of the pull request's {count} files: not approved"
+        return Verdict(sha, "failure", what)
     asked: list[Asked] = []
     for item in files:
         rel = text(item, "filename")
@@ -304,8 +325,8 @@ def judge(repo: str, number: int, *, root: Path, api: Api, get: Get, standing: S
         if body is None:
             return Verdict(sha, "failure", f"{rel} couldn't be read: not approved")
         decision = read(m.group(1), body)
-        if decision is None or any(names(decision.changed, grant) for grant in standing):
-            continue  # quotes no owner's words, so it grants nothing; or a bot's standing grant
+        if decision is None:
+            continue  # no text on its owner's words line, so it grants nothing anywhere
         asked.append(decision)
     if not asked:
         return Verdict(sha, "success", "nothing to approve")
@@ -342,18 +363,7 @@ def main(
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         print("approvals.py: GITHUB_REPOSITORY isn't owner/name", file=sys.stderr)
         return 1
-    standing: list[str] = []
-    # no standing grants known: every decision is asked for, which is the safe side
-    with contextlib.suppress(ConfigError, OSError):
-        standing = [g.grant for g in load_config(root).standing]
-    verdict = judge(
-        repo,
-        args.pr,
-        root=root,
-        api=api or gh_api(env),
-        get=get or gh_get(env),
-        standing=standing,
-    )
+    verdict = judge(repo, args.pr, root=root, api=api or gh_api(env), get=get or gh_get(env))
     print(f"{STATUS}: {verdict.state}: {verdict.description}")
     if not verdict.sha:
         return 1

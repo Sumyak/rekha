@@ -277,6 +277,11 @@ One function answers "did the owner say yes to this decision?": `approvals.sourc
   - the decision's `- The owner's words:` text appears whole in a message the owner typed in **this session's** transcript (the hook's `transcript_path`, lines of the hook's `session_id` only). Not a tool's output, a file, a web page, a subagent's report, a scheduled or cross-session message. Compared after collapsing spaces and straightening quotes;
   - that message is the owner's next message after the agent's turn that names the call (its file or command) and every name on the decision's `- What changed:` (a path, a file, a package, anything in backticks);
   - a decision whose `- What changed:` names anything the question didn't has lost its yes. Nothing is stored; the texts are compared each time.
+- **A wrapper command's decision is read as the wrapper will read it** (G review):
+  - the number is taken from the command as the shell splits it (`"--decision" 0007`, `DECISION:=0007`, a variable set in the same call); a number or a folder known only at run time is refused;
+  - the decision is looked up in the repo of the folder the command runs in (`cd ../other && …`), as well as the session's;
+  - what the command gives the wrapper that the decision names (a package, a file) must be in the agent's question, so a decision that grew a plain name after the yes doesn't carry the yes to it;
+  - a decision with empty quotes for the owner's words is no yes, and a new decision that names a bot's standing grant is checked like any other.
 - **The transcript's shape** is read by `tools/guard/transcript.py` alone. Claude Code documents `transcript_path` but not its lines. As written by Claude Code 2.1.3xx:
   - a prompt typed in the terminal is a `user` line with no `origin` and `promptSource` `"typed"`;
   - a prompt typed in an app that drives Claude Code (the editor's panel) is a `user` line with `origin.kind` `"human"`;
@@ -288,11 +293,12 @@ One function answers "did the owner say yes to this decision?": `approvals.sourc
   One recorded session per supported version is a fixture, with made-up words. The hook waits up to 2 seconds for a lagging file. A transcript it can't read, or a shape it doesn't know, fails closed, with the fix: ask the owner to type it again, or run the command in their own terminal.
 - **The owner's comment on the pull request also counts (R059).**
   - **Who:** the author's numeric GitHub id must be `identities.owner_github_id` in the base branch's profile. The agent's account never counts.
-  - **What:** a comment that starts with `yes` and names each decision's id (`yes 0163 0171`), or quotes the owner's words whole. One comment may approve several decisions.
+  - **What:** a comment that starts with `yes` and names each decision's id (`yes 0163 0171`). One comment may approve several decisions. The owner's words without the number approve nothing ("yes" is in many comments).
   - **Bound like chat:** every name on the decision's `- What changed:` appears in that comment, or in an earlier comment that names the decision and was last edited before it. A decision that grew after the comment loses it.
   - **Where it runs:** `.github/workflows/approvals.yml`, Medium and up. It runs on `issue_comment` (created, edited, deleted) and `pull_request_target` (opened, synchronize, reopened), which GitHub runs from the default branch. It checks out the base branch's `tools/guard` and profile only, never the pull request's code, so section 07's "never `pull_request_target` for code from forks" holds. It reads the pull request's decisions and comments through the API afresh on every run, and posts the commit status `rekha/approvals` on the head commit: `success` with the approved ids, `success` "nothing to approve", or `failure` naming the ids that lack a comment.
   - **When it is not approved:** a failing or unverifiable API answer, or no owner id in the profile. An edited comment counts as its current text; a deleted one withdraws its yes. A new head commit is judged again.
-  - In v0 every decision a pull request adds counts as granting an ask-first action; a bot's standing grant isn't asked again.
+  - In v0 every decision a pull request adds or changes counts as granting an ask-first action. That includes one that names a bot's standing grant: a bot's pull request cites the standing decision already on `main` and adds none, so a pull request that adds one is giving a new standing yes. CI's R052 check doesn't take such a decision as the yes for an ask-first file.
+  - **Not approved either:** a pull request whose files GitHub didn't list in full (it lists 3,000 at most), or whose head moved while it was read. A decision with empty quotes for the owner's words is asked for like any other.
 - **How much is needed depends on the level (R061).**
   - High: `rekha/approvals` is a required check, pinned to the GitHub Actions app (`protect.py`, `approvals-required`), so a decision that grants an ask-first action passes only with the owner's comment. A bound chat yes still lets the agent go on locally.
   - Medium: a bound chat yes is enough; the workflow runs and a comment counts, but the status isn't required.

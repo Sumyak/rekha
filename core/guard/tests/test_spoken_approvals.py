@@ -20,6 +20,7 @@ from guard.tests.helpers import (
     owner_line,
     payload,
     print_mode_line,
+    stack_data,
     subagent_line,
     system_line,
     tool_result_line,
@@ -600,6 +601,136 @@ def test_wrapper_commands_with_a_decision_are_checked_in_the_hook(tmp_path, caps
         run(root, capsys, "Bash", said=[], command="python tools/guard/wrappers/merge.py 12 --decision 0099")[0]
         == "allow"
     )
+
+
+MERGE = "python tools/guard/wrappers/merge.py 12"
+ASKED_MERGE = agent_line("May I merge PR 12 with merge.py, under a decision?")
+SAID_MERGE = [ASKED_MERGE, owner_line("merge the orders change yourself")]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"{MERGE} --decision 0004",
+        f'{MERGE} "--decision" 0004',
+        f"{MERGE} '--decision=0004'",
+        f"{MERGE} --decision\t0004",
+        f"{MERGE} --decision 00''04",
+        f"{MERGE} --decision '0004'",
+        f"D=0004; {MERGE} --decision $D",
+        f"for d in 0004; do {MERGE} --decision $d; done",
+        "make add-dep ECO=pypi NAME=attrs DECISION:=0004",
+        "make add-dep ECO=pypi NAME=attrs 'DECISION=0004'",
+        "make add-dep ECO=pypi NAME=attrs DECISION::=0004",
+        "env DECISION=0004 make add-dep ECO=pypi NAME=attrs",
+        "DECISION=0004 make add-dep ECO=pypi NAME=attrs",
+        "export DECISION=0004; make add-dep ECO=pypi NAME=attrs",
+    ],
+)
+def test_every_spelling_of_a_decision_passed_to_a_wrapper_is_checked(command, tmp_path, capsys):
+    root = repo(tmp_path)
+    record(root, "0004-merge.md", WRAPPER_GRANT)
+    answer, err = run(root, capsys, "Bash", said=[ASKED_MERGE], command=command)
+    assert answer == "block", command
+    assert "decision 0004" in err and "type their yes again" in err
+    assert run(root, capsys, "Bash", said=SAID_MERGE, command=command)[0] == "allow", command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"{MERGE} --decision $(printf 0004)",
+        f"{MERGE} --decision $NUMBER",
+        f"{MERGE} --decision=`cat number.txt`",
+        f"{MERGE} --decision",
+        "make add-dep ECO=pypi NAME=attrs DECISION=$N",
+        "make add-dep ECO=pypi NAME=attrs DECISION=four",
+        "MAKEFLAGS='DECISION=0004' make add-dep ECO=pypi NAME=attrs",
+        "echo 0004 | xargs python tools/guard/wrappers/merge.py 12 --decision",
+        "cd $SOMEWHERE && python tools/guard/wrappers/merge.py 12 --decision 0004",
+    ],
+)
+def test_a_decision_number_the_hook_cannot_read_is_refused_even_after_a_yes(command, tmp_path, capsys):
+    """The hook checks the decision the wrapper will read: a number, or a folder, known only at run time
+    could be any decision."""
+    root = repo(tmp_path)
+    record(root, "0004-merge.md", WRAPPER_GRANT)
+    answer, err = run(root, capsys, "Bash", said=SAID_MERGE, command=command)
+    assert answer == "block", command
+    # R-GIT already refuses make with an argument known only at run time, or with MAKEFLAGS set
+    assert ("R-ASK broken in" in err and "number out" in err) or ("R-GIT broken in" in err and "make" in command)
+
+
+def test_a_wrapper_run_in_another_checkout_is_checked_against_that_checkouts_decision(tmp_path, capsys):
+    """A wrapper reads the decision in the repo it runs in (the top of its own folder), which a `cd` or
+    `make -C` moves; the hook reads the same one."""
+    root = repo(tmp_path)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "work")
+    other = tmp_path / "other"
+    git(root, "worktree", "add", "-q", "-b", "task-2", str(other), "task-1")
+    (other / "docs/decisions/0004-merge.md").write_text(WRAPPER_GRANT)  # only in the other checkout
+    for command in (
+        f"cd {other} && {MERGE} --decision 0004",
+        f"cd ../other && {MERGE} --decision 0004",
+        f"(cd {other}; DECISION=0004 make add-dep ECO=pypi NAME=attrs)",
+        f"git -C {other} status && env -C {other} {MERGE} --decision=0004",
+        f"uv run --directory {other} python tools/guard/wrappers/merge.py 12 --decision 0004",
+        f"uv run --directory={other} python tools/guard/wrappers/merge.py 12 --decision 0004",
+    ):
+        answer, err = run(root, capsys, "Bash", said=[ASKED_MERGE], command=command)
+        assert answer == "block", command
+        assert "decision 0004" in err
+        assert run(root, capsys, "Bash", said=SAID_MERGE, command=command)[0] == "allow", command
+    # `make -C` is R-GIT's to refuse, whatever was said
+    for command in (f"make -C {other} add-dep DECISION=0004", f"make --directory={other} add-dep DECISION=0004"):
+        assert run(root, capsys, "Bash", said=SAID_MERGE, command=command)[0] == "block", command
+
+
+def test_what_a_wrapper_is_given_must_be_in_the_question_the_owner_answered(tmp_path, capsys):
+    """The wrapper takes the decision as the yes for the value it is given (a package, a file) when the
+    `- What changed:` names it; so the agent's question must have named that value. A decision that grew a
+    plain name after the yes doesn't carry the yes to it."""
+    root = repo(tmp_path)
+    words = "yes, add orders-lib"
+    asked = [agent_line("May I add orders-lib with make add-dep?"), owner_line(words)]
+    record(root, "0006-deps.md", decision("0006", f'"{words}"', "orders-lib"))
+    add = "make add-dep ECO=pypi NAME={} VERSION=1.2.0 DECISION=0006"
+    assert run(root, capsys, "Bash", said=asked, command=add.format("orders-lib"))[0] == "allow"
+    record(root, "0006-deps.md", decision("0006", f'"{words}"', "orders-lib, requests and evilpkg"))
+    assert run(root, capsys, "Bash", said=asked, command=add.format("orders-lib"))[0] == "allow"
+    for name in ("evilpkg", "requests"):
+        answer, err = run(root, capsys, "Bash", said=asked, command=add.format(name))
+        assert answer == "block" and name in err, name
+    by_flag = "python tools/guard/wrappers/add_dep.py --eco pypi --name=evilpkg --decision 0006"
+    assert run(root, capsys, "Bash", said=asked, command=by_flag)[0] == "block"
+    record(root, "0007-file.md", decision("0007", f'"{words}"', "accept_edit.py for Makefile and .github/CODEOWNERS"))
+    accept = "python tools/guard/wrappers/accept_edit.py {} --decision 0007"
+    asked = [agent_line("May I record my edit to Makefile with accept_edit.py?"), owner_line(words)]
+    assert run(root, capsys, "Bash", said=asked, command=accept.format("Makefile"))[0] == "allow"
+    assert run(root, capsys, "Bash", said=asked, command=accept.format(".github/CODEOWNERS"))[0] == "block"
+    assert run(root, capsys, "Bash", said=asked, command=accept.format("./.github/CODEOWNERS"))[0] == "block"
+
+
+def test_a_decision_with_empty_quoted_words_or_a_standing_grants_name_is_checked_too(tmp_path, capsys):
+    """Both were let through unasked: `- The owner's words: ""` is a grant for the wrapper (it has text),
+    and a new decision that names a bot's standing grant was taken for the standing yes."""
+    pins = {
+        "files": [".github/workflows/verify.yml"],
+        "grant": "renovate-action-pins",
+        "author": "renovate[bot]",
+        "branch_prefix": "renovate/",
+    }
+    root = repo(tmp_path)
+    write_config(root, config_data(level="high"), stack_data(action_pins=pins))
+    record(root, "0004-merge.md", decision("0004", '""', "merge.py for the orders change"))
+    answer, err = run(root, capsys, "Bash", said=SAID_MERGE, command=f"{MERGE} --decision 0004")
+    assert answer == "block" and "quotes no words" in err
+    said = [ASKED_MERGE, owner_line("")]
+    assert run(root, capsys, "Bash", said=said, command=f"{MERGE} --decision 0004")[0] == "block"
+    record(root, "0008-pins.md", decision("0008", '"keep them current"', "renovate-action-pins, and merge.py"))
+    accept = "python tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0008"
+    assert run(root, capsys, "Bash", said=[ASKED_MERGE], command=accept)[0] == "block"
 
 
 def test_chat_and_comment_go_through_one_approval_source_function(tmp_path):
