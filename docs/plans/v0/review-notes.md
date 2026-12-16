@@ -343,3 +343,18 @@ Production reads stay off in v0 (R057, merged as PR #8). About 93 hours leave v0
 ## R065 a frontend-only stack (owner, 16 Dec)
 
 The owner's words: "people would have different repo for frontend or backend, they would want only frontend repo to use this, because changes in frontend is easily identifiable and caught, so they might want complete agent native in frontend … later version, when we add onboard, or when we add more support for other tech stack". So the first extra stack after v0 is a React-only one, with the backend, database and API flags off. It reuses the pack's frontend half: the screens map, the browser tests, the accessibility checks and the design skill. It is scheduled with adopt and the other stacks (v0.1 or v1). Not in v0.
+
+## Hands-on try: owner yes, and the ask-or-decide setting (16 Dec)
+
+The try (Claude Code and Codex, 3 tasks each, on a fresh render) built nothing: every session stopped to ask, mostly questions the interview had already answered, because the module spec pages start blank. Findings are in the try's findings file (kept outside the repo); the fixes below go into a "try fixes" task after PR #14.
+
+- **R067 (owner, 16 Dec: "yes to both your picks, keep going"):**
+  1. Setup fills each module's spec page from the interview (users, first flow, the nevers that touch it), so an agent finds the answer before it asks.
+  2. An agent makes small, easily undone choices itself and writes each one in the pull request; it always asks for the ask-first items (migrations, safety rules, anything an end user receives, money, production).
+  3. The try continues with the agents' own suggested picks as answers, re-rendered from main once PR #14 merges; the migration in task 3 waits for the owner's yes.
+- **R068 (owner, 16 Dec: "there should be a setting if specs are not clear, they should ask, if specs are clear they should not ask, and there should be a setting of how much they will ask … where i want complete automation i would want agent to fill in the information and their recommendation … is this worth it?? search internet and figure out yourself"):** worth it in a light form, decided by us on the owner's request.
+  - Evidence: models are poor at telling clear from unclear tasks on their own (Ambig-SWE, arXiv 2502.13069), targeted questions are where the gain is, and more questions waste the owner's time without better results (CLARITI, arXiv 2604.14624; Ask or Assume?, Findings of EMNLP 2026). So the rule must be explicit, not left to the agent's sense of doubt.
+  - **One interview question, "When the spec doesn't say:"** (a) *ask me first*, or (b) *decide, write my pick into the spec page and the pull request, and carry on* (the default when merges are automated). No silent option.
+  - The rule the task skill follows: the spec answers it → no question. The spec is silent and the item is ask-first → always ask, at every setting. The spec is silent otherwise → (a) ask with a recommendation, or (b) decide with the recommendation, add it to the module's spec page as "Decided by the agent (date, PR)", and list it under "Picks made for you" in the PR.
+  - `make health` lists the agent's picks since the owner last looked, so they can be read later and never block. A pick the owner changes becomes a normal decision.
+  - About 3–4 agent hours: the interview question, the task skill, the PR template section, the spec-page line, a health line, tests. Goes into the try-fixes task.
