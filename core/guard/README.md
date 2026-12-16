@@ -179,6 +179,11 @@ Renovate's PyPI and npm pull requests edit owned files (`pyproject.toml`, `packa
   until v0.1's layered rulesets.
 - **Still open:** the digest pin itself (plan 08 T11 adds `@sha256:` to the Compose file's image; until then
   there is no digest to move, and adding one is the owner's decision).
+- **A team decision with a seeded number.** A re-render never seeds a second decision with a number the
+  team already used: when `docs/decisions/` has its own `0003-…` (say, written before Rekha seeded 0003-0005),
+  the render refuses before writing anything and says how to renumber yours (`git mv` to a free number, and
+  change the places that cite it). In v0 that refusal stays and the renumbering is yours; from v0.1 Rekha
+  renumbers the team's decision itself.
 
 ## What still waits for a click
 
@@ -323,6 +328,13 @@ third place in v0.1, behind the same function):
   Low: unchanged. In v0 every decision a pull request adds or changes counts as granting an ask-first
   action, one that names a bot's standing grant included. A pull request whose files GitHub didn't list in
   full, or whose head moved while it was read, is not approved.
+- **The agent's token can't change workflows** (the owner's pick on the G review). Every workflow in the
+  repository posts as the same GitHub Actions app, so an agent that could push a workflow on another branch
+  could post `rekha/approvals` itself (the live check's A11). `make agent` refuses to start when the agent's
+  token holds the `workflow` scope (`gh auth login` asks for it when it sets git up over HTTPS), and the fix says
+  how to take it off: `gh auth switch --user <agent-login>`, `gh auth refresh --hostname <host>
+  --remove-scopes workflow`, then switch back. A fine-grained token sends no scopes, so its Workflows
+  permission can't be read: the launcher says so and starts; give that token no Workflows permission.
 - **The transcript folder is the guard's to protect.** A write or delete under the folder of
   `transcript_path`, or Claude Code's `projects` folder above it (`~/.claude/projects`, or under
   `CLAUDE_CONFIG_DIR`), is blocked at every level, by an edit tool or a shell command; no decision lifts it.
@@ -375,8 +387,8 @@ The hook reads the command or the edit in front of it. These are accepted, not f
   and to the names on `- What changed:`, not to a time or a count: a decision reworded without a new name
   keeps its yes, in chat and in a pull request comment.
 - **Claude Code's own memory files live under the transcript folder** (`projects/<project>/memory/`), so
-  the block on that folder stops an agent saving a memory too. Whether to let that one folder through is
-  the owner's call.
+  the block on that folder stops an agent saving a memory too. That folder gets no exception (the owner's
+  pick): Rekha repos switch auto memory off (R045), so nothing should be saved there.
 
 The backstop is outside the agent's reach: CI's check of the whole pull request (`ci.py`, run from the
 base branch's copy: tests, generated and migration files, ask-first files changed without a decision the

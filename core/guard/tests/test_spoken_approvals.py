@@ -786,6 +786,25 @@ def test_writes_to_the_transcript_folder_are_blocked_by_edit_and_by_shell(tmp_pa
         assert run(root, capsys, "Write", file_path=str(root.parent / "elsewhere.txt"), content="x")[0] == "allow"
 
 
+def test_auto_memorys_folder_gets_no_exception(tmp_path, capsys):
+    """The owner's pick on the G review (16 Dec): Claude Code's auto memory lives under the transcript folder
+    (`projects/<project>/memory/`), and it stays blocked like the rest; Rekha repos switch auto memory off
+    (R045), so nothing needs to be saved there."""
+    for level in ("low", "high"):
+        root = repo(tmp_path / level, level)
+        memory = root.parent / "claude-home/projects/shop/memory"
+        record(root, "0002-notes.md", decision("0002", '"yes"', f"{memory}/MEMORY.md"))
+        calls: tuple[tuple[str, dict[str, Any]], ...] = (
+            ("Write", {"file_path": str(memory / "MEMORY.md"), "content": "- [Shop](shop.md)"}),
+            ("Edit", {"file_path": str(memory / "shop.md"), "old_string": "a", "new_string": "b"}),
+            ("Bash", {"command": f"mkdir -p {memory} && echo note >> {memory}/shop.md"}),
+        )
+        for tool, tool_input in calls:
+            answer, err = run(root, capsys, tool, **tool_input)
+            assert answer == "block", (level, tool, tool_input)
+            assert "transcript" in err
+
+
 @pytest.mark.parametrize(
     "command",
     [

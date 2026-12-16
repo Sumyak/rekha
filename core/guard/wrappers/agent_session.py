@@ -20,8 +20,12 @@ and starts `claude` with an environment where that token is the only git and gh 
   token variables of railway, heroku, fly, render, vercel and supabase. Their names are printed too.
 
 It refuses, with the fix, when the login is missing, gh has no token for it, the token isn't that
-account's, the account has admin or maintain rights on the repo (or can't push), or origin isn't an
-HTTPS remote. The token is never printed or logged. Every use is logged (section 07).
+account's, the token holds the `workflow` scope (a workflow it pushed could post `rekha/approvals` as the
+GitHub Actions app: the owner's pick on the G review), the account has admin or maintain rights on the
+repo (or can't push), or origin isn't an HTTPS remote. The scopes are the `X-OAuth-Scopes` header of the
+identity check's response (`gh api user --include`); a fine-grained token sends none, so the launcher says
+its Workflows permission can't be read, and starts. The token is never printed or logged. Every use is
+logged (section 07).
 """
 
 from __future__ import annotations
@@ -58,6 +62,7 @@ from guard.wrappers._common import (  # noqa: E402
 TIMEOUT_S = 30
 HTTPS = re.compile(r"https://([A-Za-z0-9.-]+)(?::443)?/[^\s@]+")
 TOKEN = re.compile(r"[\x21-\x7e]{8,255}")
+HEADERS_END = re.compile(r"\r?\n\r?\n")
 TOKENS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 REMOVED = (
     *TOKENS,
@@ -80,6 +85,15 @@ FIX_LOGIN = (
     ".rekha/profile.json under identities.agent_github_login (rekha init step 10)"
 )
 FIX_RIGHTS = "give the agent's account write access only (repo Settings > Collaborators), then run make agent again"
+FIX_WORKFLOW = (
+    "take the scope off the agent's login: gh auth switch --hostname {host} --user {login}, then "
+    "gh auth refresh --hostname {host} --remove-scopes workflow, then gh auth switch back to your own account; "
+    "or give it a fine-grained token with no Workflows permission"
+)
+NO_SCOPES = (
+    "{login}'s token sends no scopes (a fine-grained token?), so whether it may change workflows can't be read: "
+    "give it no Workflows permission"
+)
 
 PARSER = Parser("agent_session.py", "Start claude with the agent's GitHub token as its only credential.")
 
@@ -128,6 +142,26 @@ def session_env(env: Mapping[str, str], host: str, login: str, token: str, gh_co
         out[f"GIT_CONFIG_KEY_{i}"] = key
         out[f"GIT_CONFIG_VALUE_{i}"] = value
     return out
+
+
+def headers_and_body(text: str) -> tuple[dict[str, str] | None, str]:
+    """`gh api --include`'s output: its headers (names in lower case) and its body. No status line, no
+    headers (None)."""
+    if not text.startswith("HTTP/"):
+        return None, text
+    head, *rest = HEADERS_END.split(text, maxsplit=1)
+    headers: dict[str, str] = {}
+    for line in head.splitlines()[1:]:
+        name, colon, value = line.partition(":")
+        if colon:
+            headers[name.strip().casefold()] = value.strip()
+    return headers, rest[0] if rest else ""
+
+
+def scopes_of(headers: Mapping[str, str] | None) -> set[str] | None:
+    """A classic token's scopes, from `X-OAuth-Scopes`; None when GitHub sent none (a fine-grained token)."""
+    found = {s.strip().casefold() for s in (headers or {}).get("x-oauth-scopes", "").split(",") if s.strip()}
+    return found or None
 
 
 def remote_host(run: Runner, root: Path) -> str:
@@ -183,10 +217,19 @@ def main(
         gh_config = tempfile.mkdtemp(prefix="rekha-agent-gh-")
         try:
             agent_env = session_env(env, host, login, token, gh_config)
-            user = json_out(call(run, ["gh", "api", "user"], cwd=use.root, timeout=TIMEOUT_S, env=agent_env).stdout)
+            me = call(run, ["gh", "api", "user", "--include"], cwd=use.root, timeout=TIMEOUT_S, env=agent_env)
+            headers, body = headers_and_body(me.stdout)
+            user = json_out(body)
             actual = user.get("login") if isinstance(user, dict) else None
             if not isinstance(actual, str) or actual.casefold() != login.casefold():
                 refuse(f"the token gh holds for {login} belongs to another account ({actual!s})", FIX_LOGIN)
+            scopes = scopes_of(headers)
+            if scopes is not None and "workflow" in scopes:
+                refuse(
+                    f"the token gh holds for {login} has the `workflow` scope: the agent could push a workflow "
+                    "that posts rekha/approvals as the GitHub Actions app",
+                    FIX_WORKFLOW.format(host=host, login=login),
+                )
             repo = json_out(
                 call(run, ["gh", "api", "repos/{owner}/{repo}"], cwd=use.root, timeout=TIMEOUT_S, env=agent_env).stdout
             )
@@ -202,6 +245,8 @@ def main(
             note = left_out(env)
             if note:
                 print(note, flush=True)
+            if scopes is None:
+                print(NO_SCOPES.format(login=login), flush=True)
             print(f"Starting claude as {login}: its token is this session's only git and gh credential.", flush=True)
             code = call(run, ["claude", *rest], cwd=use.root, timeout=None, env=agent_env, interactive=True).returncode
         finally:

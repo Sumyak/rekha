@@ -1632,12 +1632,29 @@ OWNER_ENV = {
 }
 
 
-def session_fake(permissions: dict[str, bool] | None = None, user: str = AGENT, token: str = AGENT_TOKEN) -> FakeRun:
+GH_SCOPES = "gist, read:org, repo"  # a classic token's scopes, as GitHub sends them; no `workflow`
+
+
+def gh_included(body: str, scopes: str | None = GH_SCOPES) -> str:
+    """`gh api --include`'s output: the status line, the headers, a blank line, then the body. A
+    fine-grained token's response has no scopes header (scopes=None)."""
+    head = ["HTTP/2.0 200 OK", "Content-Type: application/json; charset=utf-8"]
+    if scopes is not None:
+        head.append(f"X-Oauth-Scopes: {scopes}")
+    return "\r\n".join(head) + "\r\n\r\n" + body
+
+
+def session_fake(
+    permissions: dict[str, bool] | None = None,
+    user: str = AGENT,
+    token: str = AGENT_TOKEN,
+    scopes: str | None = GH_SCOPES,
+) -> FakeRun:
     perms = permissions or {"admin": False, "maintain": False, "push": True, "pull": True}
     return FakeRun(
         {
             ("gh", "auth", "token"): (0, token + "\n") if token else (1, "", "no oauth token found"),
-            ("gh", "api", "user"): (0, json.dumps({"login": user})),
+            ("gh", "api", "user"): (0, gh_included(json.dumps({"login": user}), scopes)),
             ("gh", "api", "repos/{owner}/{repo}"): (0, json.dumps({"permissions": perms})),
             ("claude",): (0, ""),
         }
@@ -1698,6 +1715,39 @@ def test_agent_session_refuses_an_admin_identity(tmp_path: Path):
             agent_session.main([], root=root, run=fake, env=OWNER_ENV)
         assert fake.ran("claude") == []
         assert AGENT_TOKEN not in str(refused.value.code)
+
+
+@pytest.mark.parametrize("scopes", ["gist, read:org, repo, workflow", "repo,workflow", "Workflow"])
+def test_agent_session_refuses_a_token_with_the_workflow_scope(tmp_path: Path, scopes: str):
+    """The owner's pick on the G review (16 Dec): with `workflow` the agent's token could push a workflow on
+    another branch that posts `rekha/approvals` itself (the live check's A11), so make agent refuses it and
+    says how to take the scope off."""
+    root = https_repo(tmp_path)
+    fake = session_fake(scopes=scopes)
+    with pytest.raises(Refused) as refused:
+        agent_session.main([], root=root, run=fake, env=OWNER_ENV)
+    assert "`workflow` scope" in refused.value.message and AGENT in refused.value.message
+    assert "--remove-scopes workflow" in refused.value.fix and f"--user {AGENT}" in refused.value.fix
+    assert fake.ran("claude") == []
+    assert AGENT_TOKEN not in str(refused.value.code) + json.dumps(wrapper_log(root))
+    assert wrapper_log(root)[-1]["result"] == "refused"
+
+
+def test_agent_session_reads_the_scopes_where_github_sends_them(tmp_path: Path, capsys: Any):
+    """The scopes come in the identity check's response headers (`gh api user --include`). A token without
+    `workflow` starts; a fine-grained token sends no scopes (or an empty list), so its Workflows permission
+    can't be read: it starts, and the launcher says what to check."""
+    root = https_repo(tmp_path)
+    fake = session_fake(scopes=GH_SCOPES)
+    assert agent_session.main([], root=root, run=fake, env=OWNER_ENV) == 0
+    [user_call] = fake.ran("gh", "api", "user")
+    assert "--include" in user_call
+    assert "Workflows" not in capsys.readouterr().out
+    for scopes in (None, ""):
+        fake = session_fake(scopes=scopes)
+        assert agent_session.main([], root=root, run=fake, env=OWNER_ENV) == 0, scopes
+        out = capsys.readouterr().out
+        assert "Workflows permission" in out and AGENT in out and AGENT_TOKEN not in out
 
 
 def test_agent_session_refuses_without_a_login_or_an_https_remote(tmp_path: Path):

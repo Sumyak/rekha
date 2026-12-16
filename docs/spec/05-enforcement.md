@@ -356,8 +356,15 @@ wrapper takes a standing decision as its `--decision`.
   `docs/decisions/NNNN-*.md` other than the one Rekha would seed with that number, the render refuses before
   writing anything and says how to renumber theirs.
 - **Left open:** the Postgres digest pin itself (plan 08 T11); a repo rendered before 0003-0005 that wrote its
-  own decisions with those numbers gets the refusal above and renumbers.
+  own decisions with those numbers gets the refusal above and renumbers (in v0; from v0.1 Rekha renumbers
+  the team's decision itself, 2026-12-16 note below).
 
 ## Addition (2026-12-15, R057): production reads are off
 
 This replaces two lines of the R034 addition above. `prod_query.py` is no longer in the builder's allow list, and settings deny it at every level, not only at High. The script itself refuses whatever it is given, with or without a decision. R-SECRETS also treats a variable named like a production database address as a secret: a command can't print it or pass it on. Section 07's R057 addition has the whole of it.
+
+## Addition (2026-12-16, a note on the guard-tighten lane): the owner's picks on the G review
+
+- **Auto memory's folder gets no exception from the transcript-folder block** (R056 above). Claude Code keeps auto memory under `projects/<project>/memory/`, inside the blocked folder, so an agent can't save a memory there either. Rekha repos switch auto memory off (R045), so nothing needs to.
+- **A re-render that would seed a decision number the team already used keeps refusing in v0**, with the renumber fix (R058 above). Rekha renumbers the team's decision itself in v0.1.
+- **`make agent` refuses an agent token that holds the `workflow` scope:** section 07's addition of the same date.

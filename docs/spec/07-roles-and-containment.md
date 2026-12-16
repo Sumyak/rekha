@@ -155,3 +155,10 @@ Plan 09 moved to v0.1, and production reads stay off (R057). The items its first
 - **The secrets list gains** `~/.pgpass`, `~/.pg_service.conf`, `~/.netrc.gpg`, `~/.railway/**`, `~/.fly/**`, `~/.render/**`, `~/.supabase/**`, `~/Library/Application Support/com.vercel.cli/**`, `~/.local/share/com.vercel.cli/**` and `~/.now/**`: the hook's list, every role's `deny_read` and the settings' deny rules.
 - **`gh variable list` and `gh variable get` are blocked** (R-SECRETS), and so is the same read through `gh api …/variables`: GitHub prints the values. `gh variable set` and `gh secret list` (names only) still work.
 - **Still not caught:** an address under a plain name (`DATABASE_URL` pointed at production), and a hosting CLI signed in through the system keychain (heroku and supabase by default). The agent can't read that login, but the CLI works. The owner signs it out, or keeps it off the PATH of the shell that starts the agent.
+
+## Addition (2026-12-16, a note on the guard-tighten lane): the agent's token can't change workflows
+
+The owner's pick on the G review. Every workflow in the repository posts as the same GitHub Actions app, so an agent that could push a workflow on another branch could post `rekha/approvals` itself (the live check's A11, R061).
+
+- **`make agent` refuses to start when the agent's token holds the `workflow` scope.** It reads the scopes GitHub sends with the identity check (`gh api user --include`, the `X-OAuth-Scopes` header). The fix: `gh auth switch --user <agent-login>`, `gh auth refresh --hostname <host> --remove-scopes workflow`, then switch back.
+- **A fine-grained token sends no scopes,** so its Workflows permission can't be read. The launcher says so and starts; the owner gives that token no Workflows permission.
