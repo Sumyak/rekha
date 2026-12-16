@@ -13,10 +13,14 @@ fails and the branch merged later renumbers its file.
 
 A decision's status is never written in it: a newer decision's `- Supersedes:` line replaces it ("replaced
 by 0147"), and the older file stays as it was (a merged decision never changes: the guard blocks it, R-MAP).
-`check` (the `decisions` verify step) fails, in the rules' message shape under R-MAP, on an id used twice, a
+`check` (the `decisions` verify step, with `--fast`; `decision-modules` runs it whole at `make verify`) fails,
+in the rules' message shape under R-MAP, on an id used twice, a
 required line missing or empty, `repo` mixed with module names, or a `- Supersedes:` that doesn't name an
 older decision here; without `--fast` also on a current decision naming a module that isn't in
-architecture/layers.toml (nor under its `[renamed]` table). Written by Rekha; standard library only.
+architecture/layers.toml (nor under its `[renamed]` table). It also fails on what would be a decision, or a
+`- Supersedes:` line, to the eye alone: a link, a file named almost like a decision, a line that looks like
+`- Supersedes:` and isn't read as one. Nothing reads those (not this script, not the guard), so the decision
+they seem to replace would stay current, and a grant. Written by Rekha; standard library only.
 """
 
 from __future__ import annotations
@@ -43,6 +47,12 @@ MODULE = re.compile(r"[a-z][a-z0-9_]*")  # a module's name, as make new-module t
 FEATURE = re.compile(r"[a-z][a-z0-9_]*/[a-z][a-z0-9_]*")  # module/feature
 REPO = "repo"  # a setup, process or grant decision: about the repo, no module
 TAG = re.compile(r"^- ([A-Za-z][A-Za-z' ]*):(.*)$")
+SUPERSEDES = "- Supersedes:"  # the one spelling that is read, at the start of a line (the guard's too)
+# A line that isn't that and looks like it: another bullet, indent, letter case, spelling or markup, a colon
+# that is missing or set apart, or the word then an id. Prose ("it supersedes the old split") is left alone.
+NEAR_SUPERSEDES = re.compile(
+    r"^[ \t]*(?:[-*+][ \t]*)?[*_`]*super[sc]e+d[a-z]*(?:[ \t]+by)?[*_`]*[ \t]*(?:[:\uff1a]|[0-9]{4})", re.IGNORECASE
+)
 LISTS = ("Modules", "Features", "Rules", "Supersedes")
 REQUIRED = ("Date", "Modules", "The owner's words", "What changed")
 WHAT = {
@@ -68,6 +78,7 @@ class Decision(NamedTuple):  # a NamedTuple, not a dataclass: the file is loaded
     file: str  # docs/decisions/<id>-<name>.md
     lines: dict[str, int]  # the line each tag is first on
     items: dict[str, tuple[str, ...]]  # each list tag's items as written
+    unread: tuple[tuple[int, str], ...]  # (line number, line) that looks like `- Supersedes:` and isn't read as it
 
 
 class Problem(NamedTuple):
@@ -102,6 +113,18 @@ def links(decisions_dir: Path) -> list[str]:
     if not decisions_dir.is_dir():
         return []
     return sorted(p.name for p in decisions_dir.iterdir() if p.is_symlink() and decision_id(p.name) is not None)
+
+
+def misnamed(decisions_dir: Path) -> list[str]:
+    """Files in the folder whose name starts with a digit and isn't a decision's (`0002-Take-Back.md`,
+    `0002_take_back.md`, `002-x.md`): nothing reads them, here or in the guard."""
+    if not decisions_dir.is_dir():
+        return []
+    return sorted(
+        p.name
+        for p in decisions_dir.iterdir()
+        if p.name[:1].isdigit() and decision_id(p.name) is None and (p.is_file() or p.is_symlink())
+    )
 
 
 def origin_main_names(root: Path) -> list[str]:
@@ -277,10 +300,13 @@ def read(path: Path) -> Decision:
     first: dict[str, int] = {}
     values: dict[str, list[str]] = {}
     changed: list[str] = []
+    unread: list[tuple[int, str]] = []
     taking = False
     for n, line in enumerate(text.splitlines(), start=1):
         if not title and line.startswith("# "):
             title = line[2:].split("·", 1)[-1].strip()
+        if not line.startswith(SUPERSEDES) and NEAR_SUPERSEDES.match(line):
+            unread.append((n, line))
         tag = TAG.match(line)
         if tag:
             key, value = tag.group(1), tag.group(2).strip()
@@ -307,6 +333,7 @@ def read(path: Path) -> Decision:
         file=f"{FOLDER}/{path.name}",
         lines=first,
         items=items,
+        unread=tuple(unread),
     )
 
 
@@ -361,17 +388,26 @@ def _required(d: Decision) -> list[Problem]:
     return out
 
 
-def _supersedes(d: Decision, ids: set[int]) -> list[Problem]:
+def _supersedes(d: Decision, ids: dict[int, str]) -> list[Problem]:
+    """`ids`: each decision's number -> its id as its file name writes it."""
     out: list[Problem] = []
-    for tag, n in d.lines.items():  # a tag that reads like Supersedes but isn't: nothing would read it
-        if tag != "Supersedes" and tag.lower().startswith(("supers", "superc")):
-            what = f"`- {tag}:` isn't a tag anything reads, so the decisions it names stay current"
-            out.append(Problem(d.file, n, what, "write it `- Supersedes:`, with that spelling and capital"))
+    for n, text in d.unread:  # reads like `- Supersedes:` but isn't it: nothing would read it
+        shown = " ".join(text.split())
+        shown = shown if len(shown) <= 60 else shown[:57] + "..."
+        what = f"`{shown}` isn't read as a `- Supersedes:` line, so the decisions it names stay current"
+        fix = (
+            "write `- Supersedes: <ids>` at the very start of a line: a dash, one space, that spelling and "
+            "capital, then the colon"
+        )
+        out.append(Problem(d.file, n, what, fix))
     line = d.lines.get("Supersedes")
     for item in d.items.get("Supersedes", ()):
         if not DECISION_ID.fullmatch(item):
             what = f"`- Supersedes:` names `{item}`, which isn't a decision id"
             fix = "write the ids only, comma-separated, like `- Supersedes: 0098, 0120`"
+        elif int(item) in ids and ids[int(item)] != item:  # an id is matched as written, here and in the guard
+            what = f"`- Supersedes:` names {item}, and that decision is written {ids[int(item)]}, so it stays current"
+            fix = f"write the id as its file name has it: {ids[int(item)]}"
         elif int(item) not in ids:
             what = f"`- Supersedes:` names {item}, and no decision here has that id"
             fix = "name an existing, older decision; if it is on another branch, merge origin/main first"
@@ -412,11 +448,22 @@ def problems(root: Path, *, fast: bool) -> list[Problem]:
             "<modules>`, move the text there, delete the old file, and update the places that cite the old id"
         )
         out.append(Problem(f"{FOLDER}/{files[-1]}", None, what, fix))
-    for name in links(root / FOLDER):  # the guard reads no link, so here a link is no decision either
+    linked = set(links(root / FOLDER))
+    for name in sorted(linked):  # the guard reads no link, so here a link is no decision either
         what = "a decision file is a link, which the guard and CI don't read"
         out.append(Problem(f"{FOLDER}/{name}", None, what, "make it a plain file with the decision's text"))
-    decisions = [d for d in load_all(root) if d.file.rsplit("/", 1)[-1] not in links(root / FOLDER)]
-    ids = {int(d.id) for d in decisions}
+    for name in misnamed(root / FOLDER):
+        what = (
+            "this file isn't named like a decision (`<id>-<short-name>.md`: four or more digits, a dash, then "
+            "lower-case letters, digits and dashes), so nothing reads it"
+        )
+        fix = (
+            "give it a decision's name (make decision NAME=<short-name> MODULES=<modules> writes one), or move "
+            f"it out of {FOLDER}/ if it isn't a decision"
+        )
+        out.append(Problem(f"{FOLDER}/{name}", None, what, fix))
+    decisions = [d for d in load_all(root) if d.file.rsplit("/", 1)[-1] not in linked]
+    ids = {int(d.id): d.id for d in decisions}
     current = {d.id for d in decisions} - set(replaced_by(decisions))
     layers: tuple[list[str], dict[str, str]] | None = None
     if not fast:

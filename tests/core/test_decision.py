@@ -422,6 +422,8 @@ def test_a_chain_and_a_double_supersession(decision, tmp_path):
     "supersedes,said",
     [
         ("0042", "0042"),  # missing
+        ("0002", "no decision here has that id"),  # missing, and older
+        ("00001", "written 0001"),  # 0001 with another zero: nothing reads that as 0001
         ("0003", "itself"),
         ("0004", "0004"),  # newer
         ("0001 (the old refund)", "0001 (the old refund)"),  # not an id
@@ -514,7 +516,7 @@ def test_the_guard_reads_supersedes_as_decision_py_does(decision, tmp_path):
     assert guard_decisions.replaced(root) == shown == want
     found = decision.problems(root, fast=True)  # 0005's line names more than ids, and 0008's tags are misspelt
     assert [(p.file, p.line) for p in found] == [(f"docs/decisions/{n}", line) for n, line in WHERE_SUPERSEDES]
-    assert "`- Supersedes:`" in str(found[1]) and "`- Supercedes:`" in str(found[1])
+    assert "`- Supersedes:" in str(found[1]) and "`- Supercedes: 0007`" in str(found[1])
 
 
 def test_a_supersedes_line_past_the_guards_grant_limit_is_read_by_both(decision, tmp_path):
@@ -571,6 +573,70 @@ def test_the_guard_reads_what_main_took_back(decision, tmp_path):
     (root / ".git/objects" / blob[:2] / blob[2:]).unlink()
     with pytest.raises(guard_paths.GitUnavailable):
         guard_decisions.replaced(root, refs)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "-  Supersedes: 0001",  # two spaces
+        " - Supersedes: 0001",  # indented
+        "-\tSupersedes: 0001",
+        "* Supersedes: 0001",
+        "+ Supersedes: 0001",
+        "Supersedes: 0001",
+        "- Supersedes 0001",  # no colon
+        "- Supersedes : 0001",
+        "- Supersedes\uff1a0001",  # a full-width colon
+        "- **Supersedes:** 0001",
+        "- **Supersedes**: 0001",
+        "- `Supersedes`: 0001",
+        "- SUPERSEDES: 0001",
+        "- supersedes: 0001",
+        "- Supercedes: 0001",
+        "- Superseeds: 0001",
+        "- Supersede: 0001",
+        "- Superseded by: 0001",
+        "  - Supersedes: 0001",  # under the item before it
+    ],
+)
+def test_a_line_that_looks_like_supersedes_but_isnt_read_fails(decision, tmp_path, line):
+    """Neither decision.py nor the guard reads these as `- Supersedes:`, so 0001 would stay current (and a grant)
+    while the file seems to replace it: `check` fails on each, at its line."""
+    text = filled("0002").replace("- The owner's words:", f"{line}\n- The owner's words:")
+    root = tree(tmp_path, {"0001-a.md": filled("0001"), "0002-b.md": text})
+    assert decision.status(decision.load_all(root))["0001"] == "current"
+    assert guard_decisions.replaced(root) == {}
+    found = decision.problems(root, fast=True)
+    assert [(p.file, p.line) for p in found] == [("docs/decisions/0002-b.md", 4)], messages(found)
+    assert "isn't read as a `- Supersedes:` line" in str(found[0]) and "0001" in str(found[0])
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- Superset: orders and payments",  # another word
+        "- Supervisor: nobody",
+        "  it supersedes the way refunds were split",  # prose
+        "  Supersedes the refund split agreed in March",
+        "- supersedes nothing, it only narrows 0001",
+        "  the old rule is superseded: see docs/spec/orders.md",
+    ],
+)
+def test_prose_about_superseding_is_left_alone(decision, tmp_path, line):
+    root = tree(tmp_path, {"0001-a.md": filled("0001"), "0002-b.md": filled("0002") + line + "\n"})
+    assert decision.problems(root, fast=True) == []
+
+
+@pytest.mark.parametrize("name", ["0002-Take-Back.md", "0002_take_back.md", "002-take-back.md", "0002-take-back.MD"])
+def test_a_file_named_almost_like_a_decision_fails(decision, tmp_path, name):
+    """`<id>-<short-name>.md` is the only name decision.py and the guard read. A file whose name starts with a
+    digit and isn't that would be a decision to the eye alone: its `- Supersedes:` replaces nothing."""
+    root = tree(tmp_path, {"0001-a.md": filled("0001"), name: filled("0002", supersedes="0001"), "README.md": "# D\n"})
+    assert decision.status(decision.load_all(root)) == {"0001": "current"}
+    assert guard_decisions.replaced(root) == {}
+    found = decision.problems(root, fast=True)
+    assert [p.file for p in found] == [f"docs/decisions/{name}"], messages(found)
+    assert "nothing reads it" in str(found[0]) and "<id>-<short-name>.md" in str(found[0])
 
 
 def test_a_decision_file_that_is_a_link_fails(decision, tmp_path):

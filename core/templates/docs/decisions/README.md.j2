@@ -16,9 +16,9 @@ One file per decision the owner made: the date, the modules it is about, their w
 
 `- Supersedes: 0098` means the older decision no longer applies in any part. A decision that only narrows an earlier one doesn't supersede it; both stay current and `make context` prints both. A replaced decision never comes back: to return to it, write a new decision that quotes its words. Ids only point backwards, so a loop can't be written.
 
-Nothing is written in the older file: its status ("current", or "replaced by 0147") comes from the newer ones. A replaced decision is no go-ahead for anything: the guard, the wrappers and CI refuse it and name the decision that replaced it.
+Nothing is written in the older file: its status ("current", or "replaced by 0147") comes from the newer ones. A replaced decision is no go-ahead for anything: the guard, the wrappers and CI refuse it and name the decision that replaced it. That holds on a branch cut before the newer decision merged too: the guard reads the decisions on `main` as well as the ones in your checkout.
 
-`python tools/decision.py check` (part of `make verify`) fails when a required line is missing, `repo` is mixed with module names, `- Supersedes:` names a missing, newer or the same id, or (at `make verify`) a current decision names a module that isn't in `architecture/layers.toml`. A module renamed later keeps its decisions through the `[renamed]` table there.
+`python tools/decision.py check` (part of `make verify`) fails when a required line is missing, `repo` is mixed with module names, `- Supersedes:` names a missing, newer or the same id, or (at `make verify`) a current decision names a module that isn't in `architecture/layers.toml`. A module renamed later keeps its decisions through the `[renamed]` table there. It also fails on what nothing would read: a decision file that is a link, a file named almost like a decision (`0098-Refund.md`), an id written with another number of zeros, and a line that looks like `- Supersedes:` but isn't written exactly so, at the start of a line.
 
 The shape (`Date`, `Modules`, `The owner's words` and `What changed` are required; `Features`, `Rules` and `Supersedes` only when they apply):
 
