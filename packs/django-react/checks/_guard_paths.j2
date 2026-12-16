@@ -18,3 +18,9 @@
     "/renovate.json",
     "/docs/decisions/",
 ] %}
+{#- R056: at Medium and High, when the owner chose that an agent merges (C2 = agent), the decisions leave
+    CODEOWNERS, so a pull request that records one doesn't wait for the owner's review. The transcript check,
+    CI's R052 check and, at High, the owner's comment (R061) stand behind them. The guard's own files stay
+    code-owned, and CI keeps the decisions among the guard files ([guard] files takes `guarded`). -#}
+{% set agent_merges = answers is defined and answers.C2 == "agent" and strictness in ["medium", "high"] %}
+{% set code_owned = guarded | reject("equalto", "/docs/decisions/") | list if agent_merges else guarded %}

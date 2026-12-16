@@ -142,11 +142,6 @@ def test_identities_refuses_a_profile_with_other_problems(tmp_path, capsys):
     assert "strictness" in capsys.readouterr().err and path.read_bytes() == before
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="needs the guard-tighten lane's G1 (branch v0-04c-guard-tighten) merged: `identities.repository` in "
-    "core/profile.schema.json and `repository` in tools/guard/config.toml. Remove this mark when it is.",
-)
 @pytest.mark.parametrize("with_remote", [True, False])
 def test_the_repository_reaches_the_guards_config(tmp_path, with_remote):
     import tomllib

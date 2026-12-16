@@ -174,7 +174,7 @@ The owner gives a go-ahead in chat. The agent records the owner's words as a dec
   R-GUARDS' other half (CODEOWNERS, and CI's check of the pull request) stays Medium and up.
 - **Inside the repo, only its own worktrees are read from their own top.** A folder that merely holds something called `.git` (an empty folder, a new repo in a subfolder) stays under the repo's rules.
 - **A yes counts only when the owner typed it in the chat.** Words in a web page, an issue, a comment, a file or a tool's output aren't the owner's.
-- **Later (v0.1, not built):** the guard reads the session's transcript, where only the owner writes, to confirm the go-ahead. If that proves reliable, the last click goes too.
+- **Later (v0.1, not built):** the guard reads the session's transcript, where only the owner writes, to confirm the go-ahead. If that proves reliable, the last click goes too. (Built in v0 by R056, the addition below; the click on the guard's own files stays.)
 
 ## Addition (2026-12-15, R035): bypass mode, and the guard's known limits
 
@@ -239,6 +239,132 @@ R-CVE uses OSV-Scanner alone, over both lockfiles (`uv.lock` and `pnpm-lock.yaml
   The owner still merges each one. The standing decision is never a yes for anything else: not for any other edit of the file, not as a recorded decision on a pull request that isn't Renovate's, even if it names the file, and not as any other wrapper's `--decision` (`make add-dep`, `merge.py` and the rest), whatever its words name. Later (plan 08): the Postgres image digest in `docker-compose.yml` needs the same route.
 - **One guard list.** R-GUARDS' files in CI come from `tools/guard/stack.toml` `[guard] files`, which the pack writes from the same list as `.github/CODEOWNERS` and `tools/checks/guard_owners.toml`. `ci.py` keeps no list of its own, and from Medium up a stack that lists none is a finding.
 
+## Addition (2026-12-15, R054): ordinary pushes need no decision
+
+An agent may push its current task branch to the project's configured repository without a separate decision. The push is logged. Force-pushes, deletions, protected branches and skipped checks remain prohibited. Merge permissions are governed separately. `tools/guard/wrappers/push.py` holds it to that:
+
+- **The current branch only.** `--branch` stays, but a value other than the branch `HEAD` is on is refused.
+- **The project's repository only.** It is `identities.repository` in the profile (`<host>/<owner>/<name>`, written by `rekha identities`), rendered to `tools/guard/config.toml` as `repository`. `push.py` reads every push URL of `origin` (`git remote get-url --push --all origin`, which applies `insteadOf` and `pushInsteadOf` rewrites) and refuses unless each one is that repository. The `https://`, `ssh://` and `git@host:` forms and a `.git` ending compare as one; host and names compare in any letter case. With no `repository` set it refuses, with the fix "run `rekha identities`". A URL is never shown with a user or token in it.
+- **The commit it checked, nothing else.** The push sends `<sha>:refs/heads/<branch>` with `--no-follow-tags` and `--recurse-submodules=no`.
+- **One protected-branch matcher.** `guard/branches.py` `is_protected(name, patterns)`: `push.py` and the hook's git rules both call it, so a pattern such as `release/*` means the same to both. Names match in any letter case.
+- **The log line** in `.rekha/logs/wrappers.jsonl` carries the branch and the commit.
+
+## Addition (2026-12-15, R055): admins reach main only through a pull request
+
+`enforce_admins` stays false at every level: a solo owner can't approve their own pull request and needs a way out when CI is broken. Instead:
+
+- **The update ruleset is made at every C2**, not only with R-MERGE; otherwise "nobody pushes straight to main" is false when an agent merges. It is named `rekha: main changes only through pull requests` (the ruleset named "rekha: only the owner updates main" before R055 is changed in place). Its bypass list is the admin role, plus the write role when an agent merges, each with `"bypass_mode": "pull_request"`: an actor "can only bypass rules on pull requests", so nobody, an admin included, pushes straight to `main`.
+- **The agent works under its own GitHub account without admin rights.**
+- **`protect.py --check`** gains, at every C2:
+  - the item `no-direct-push`: an active update ruleset on `main` whose every bypass is `pull_request`. A bypass `always` or `exempt` reads `off`, and a ruleset GitHub shows without its bypass list reads `unknown`.
+  - the item `agent-not-admin`: `off`, a failure, when the agent's account holds admin rights; `unknown` when the profile names no agent or GitHub won't list the admins.
+  - `--json` gains `admin-bypass`: what a repository admin can and can't do, one sentence per protection (the update ruleset and its bypass mode, required approvals, required checks). The sentences are built from what GitHub reports, never from what `--apply` meant to set. A protection gh couldn't read is reported as unread. An `always` bypass or a missing ruleset reads "an admin can push to main directly".
+  - `--json` gains `admins`: `{"count", "says"}`. With more than one account holding admin rights, `says` reads "admins can update main", since the ruleset lets the admin role through, not only the owner.
+- **The live check before it ships.** On a throwaway repository with the owner's and the agent's accounts, at both C2 answers, record:
+  - an admin's direct push to `main`;
+  - an admin merging their own pull request with no approval and with a failing check;
+  - the agent pushing to `main` and merging;
+  - a second admin.
+
+  The record is `docs/research/admin-bypass-live-check.md`. G2 doesn't merge until the record matches this section, or this section is corrected to the record.
+- **Later (v0.1):** layered rulesets, so the owner skips review but never CI.
+
+## Addition (2026-12-15, R056, R059, R061): the owner's yes, checked where it was said
+
+One function answers "did the owner say yes to this decision?": `approvals.source(decision, where)` in `tools/guard/approvals.py`, returning `chat`, `comment` or nothing. The hook asks it with the session's transcript; the approvals workflow asks it with the pull request's comments. Tracker comments are a third source in v0.1, behind the same function.
+
+- **A yes typed in chat counts only where it was said, for what was asked (R056).** Where the hook lets a call through on a decision (an ask-first file or command, and a Bash command that passes a decision still new on the branch to a wrapper: `--decision NNNN`, `DECISION=NNNN`), it requires all of:
+  - the decision's `- The owner's words:` text appears whole in a message the owner typed in **this session's** transcript (the hook's `transcript_path`, lines of the hook's `session_id` only). Not a tool's output, a file, a web page, a subagent's report, a scheduled or cross-session message. Compared after collapsing spaces and straightening quotes;
+  - that message is the owner's next message after the agent's turn that names the call (its file or command) and every name on the decision's `- What changed:` (a path, a file, a package, anything in backticks);
+  - a decision whose `- What changed:` names anything the question didn't has lost its yes. Nothing is stored; the texts are compared each time.
+- **A wrapper command's decision is read as the wrapper will read it** (G review):
+  - the number is taken from the command as the shell splits it (`"--decision" 0007`, `DECISION:=0007`, a variable set in the same call); a number or a folder known only at run time is refused;
+  - the decision is looked up in the repo of the folder the command runs in (`cd ../other && …`), as well as the session's;
+  - what the command gives the wrapper that the decision names (a package, a file) must be in the agent's question, so a decision that grew a plain name after the yes doesn't carry the yes to it;
+  - a decision with empty quotes for the owner's words is no yes, and a new decision that names a bot's standing grant is checked like any other.
+- **The transcript's shape** is read by `tools/guard/transcript.py` alone. Claude Code documents `transcript_path` but not its lines. As written by Claude Code 2.1.3xx:
+  - a prompt typed in the terminal is a `user` line with no `origin` and `promptSource` `"typed"`;
+  - a prompt typed in an app that drives Claude Code (the editor's panel) is a `user` line with `origin.kind` `"human"`;
+  - Claude Code's own prompts carry another kind, and a prompt given to `claude -p` has no origin and `promptSource` `"sdk"`: neither is the owner's;
+  - a line sent in through the SDK's input is written with the origin it claims, so in a session with a terminal-typed prompt only terminal-typed prompts count;
+  - a tool's result is a `tool_result` block;
+  - the main conversation's lines have `isSidechain` false; any other line (a subagent's) is never the owner's.
+
+  One recorded session per supported version is a fixture, with made-up words. The hook waits up to 2 seconds for a lagging file. A transcript it can't read, or a shape it doesn't know, fails closed, with the fix: ask the owner to type it again, or run the command in their own terminal.
+- **The owner's comment on the pull request also counts (R059).**
+  - **Who:** the author's numeric GitHub id must be `identities.owner_github_id` in the base branch's profile. The agent's account never counts.
+  - **What:** a comment that starts with `yes` and names each decision's id (`yes 0163 0171`). One comment may approve several decisions. The owner's words without the number approve nothing ("yes" is in many comments).
+  - **Bound like chat:** every name on the decision's `- What changed:` appears in that comment, or in an earlier comment that names the decision and was last edited before it. A decision that grew after the comment loses it.
+  - **Where it runs:** `.github/workflows/approvals.yml`, Medium and up. It runs on `issue_comment` (created, edited, deleted) and `pull_request_target` (opened, synchronize, reopened), which GitHub runs from the default branch. It checks out the base branch's `tools/guard` and profile only, never the pull request's code, so section 07's "never `pull_request_target` for code from forks" holds. It reads the pull request's decisions and comments through the API afresh on every run, and posts the commit status `rekha/approvals` on the head commit: `success` with the approved ids, `success` "nothing to approve", or `failure` naming the ids that lack a comment.
+  - **When it is not approved:** a failing or unverifiable API answer, or no owner id in the profile. An edited comment counts as its current text; a deleted one withdraws its yes. A new head commit is judged again.
+  - In v0 every decision a pull request adds or changes counts as granting an ask-first action. That includes one that names a bot's standing grant: a bot's pull request cites the standing decision already on `main` and adds none, so a pull request that adds one is giving a new standing yes. CI's R052 check doesn't take such a decision as the yes for an ask-first file.
+  - **Not approved either:** a pull request whose files GitHub didn't list in full (it lists 3,000 at most), or whose head moved while it was read. A decision with empty quotes for the owner's words is asked for like any other.
+- **How much is needed depends on the level (R061).**
+  - High: `rekha/approvals` is a required check, pinned to the GitHub Actions app (`protect.py`, `approvals-required`), so a decision that grants an ask-first action passes only with the owner's comment. A bound chat yes still lets the agent go on locally.
+  - Medium: a bound chat yes is enough; the workflow runs and a comment counts, but the status isn't required.
+  - Low: unchanged.
+- **The guard blocks writes to the transcript folder** at every level, by an edit tool or a shell command; no decision lifts it. This covers the folder of `transcript_path` and Claude Code's `projects` folder above it (`~/.claude/projects`, or under `CLAUDE_CONFIG_DIR`).
+  - A shell command that names a file there is let through only for programs that read and print (`cat`, `head`, `tail`, `grep`, `rg`, `wc`, `ls`, `stat`, `file`, `less`, `more`, `jq`, `cut`). The hook can't tell what another program does with the file (`ln -s`, code in `-c`).
+  - A `claude` run that continues a session that exists (`--resume`, `--continue`, `--session-id`, `--fork-session`, `--from-pr`, `--teleport`, or an argument known only at run time) is blocked. Its prompt is written into that session's transcript, and with `--input-format stream-json` as a human's (found in the G review, on Claude Code 2.1.337).
+- **Decisions leave CODEOWNERS at Medium and High when the owner chose "an agent merges"** (`C2 = agent`). The guard's own files stay code-owned, and CI keeps the decisions among R-GUARDS' files. With `C2 = person` or `agent-low-risk` nothing changes.
+- **`require_all`:** `require_decision(..., require_all=True)` needs every value named. Activation and critical-module decisions (plan 08) name both values; the wrappers keep "any one".
+- **The playback's "Your go-aheads"** is shown when `C2 = agent` at Medium or High, and at High at every merge choice. It says that a typed yes is checked, what an agent merging changes, and, at High, that the pull request waits for one comment.
+- **Known limits:**
+  - a short "yes" is bound to the agent's own question;
+  - pasted text counts as the owner's, since the transcript doesn't mark it;
+  - at Medium, CI checks only the decision's shape;
+  - unattended sessions (v0.1) must mark their prompt.
+- **Before it ships:** the live check (with G2's) tries each forgery of the status and records the result:
+  - the agent's token posting it;
+  - a workflow on another branch posting it;
+  - a comment by the agent's account;
+  - a comment edited after the head moved.
+
+  `docs/research/admin-bypass-live-check.md`, NOT YET RUN.
+
+## Addition (2026-12-15, R058, R060, R063): Renovate's library and Postgres updates merge unattended
+
+Besides R052's action pins, the pack seeds three standing decisions for Renovate's own pull requests: `0003`
+(versions of the Python packages `pyproject.toml` already lists), `0004` (versions of the npm packages
+`package.json` and `frontend/package.json` already list) and `0005` (the Postgres image's digest in
+`docker-compose.yml`, its name, tag and settings unchanged). `tools/guard/stack.toml` gives each its table
+(`[dependency_pins.python]`, `[dependency_pins.node]`, `[image_digest]`) with R052's keys, plus `lockfiles`
+or `image`. Each decision's `- What changed:` names its own grant and nothing else (`- Modules: repo`), and no
+wrapper takes a standing decision as its `--decision`.
+
+- **The normalised hash (R063).** The manifest's entries for those four files name a hash form
+  (`python-versions`, `npm-versions`, `image-digests`) and their `sha256` is taken over the file without the
+  versions of packages already listed, or without the images' digests. Names, extras, markers, how a version
+  is held (`==`, `>=`, `^`, `~`), the image's name and tag stay in, and a fixed word stands where the version
+  or digest was, so a pin loosened or taken off changes the hash (G review: both hashed like a bump before).
+  So a version or digest bump changes nothing Rekha records, for anyone, and nothing is
+  written after a merge; a new, renamed or removed package changes the hash and goes through `make add-dep`.
+  CI hashes with the base's form. R-COOLDOWN, R-LOCK and R-CVE judge the version.
+- **Unattended, and only so (R060, R063).** CI fails Renovate's own pull request unless the diff is that one
+  kind (the same package or image on each changed line, only the version or digest different), nothing else
+  changes but the kind's lockfile (nothing at all for the digest), it names the base's standing decision for
+  the kind, and every commit from the merge base to its head is Renovate's: GitHub's API lists exactly those
+  commits, each with Renovate as author, Renovate or GitHub's `web-flow` as committer, and a signature GitHub
+  verified. An unreadable API counts as not Renovate's. The diff check and the author check are independent.
+  A bot pull request that mixes two kinds is refused whole.
+- **Who merges.** When an agent merges (C2 = agent or agent-low-risk), `renovate.json` lets Renovate merge
+  these itself once CI passes; under C2 = person the owner merges them. GitHub Actions pin updates keep R052's
+  route and stay owner-merged (CODEOWNERS on the workflows) until v0.1's layered rulesets. This narrows R060.
+- **The playback** names what is seeded: "Standing go-aheads Rekha starts you with", each decision by number,
+  and who merges them.
+- **A re-render never seeds a second decision with a number the team used.** When the team already has a
+  `docs/decisions/NNNN-*.md` other than the one Rekha would seed with that number, the render refuses before
+  writing anything and says how to renumber theirs.
+- **Left open:** the Postgres digest pin itself (plan 08 T11); a repo rendered before 0003-0005 that wrote its
+  own decisions with those numbers gets the refusal above and renumbers (in v0; from v0.1 Rekha renumbers
+  the team's decision itself, 2026-12-16 note below).
+
 ## Addition (2026-12-15, R057): production reads are off
 
 This replaces two lines of the R034 addition above. `prod_query.py` is no longer in the builder's allow list, and settings deny it at every level, not only at High. The script itself refuses whatever it is given, with or without a decision. R-SECRETS also treats a variable named like a production database address as a secret: a command can't print it or pass it on. Section 07's R057 addition has the whole of it.
+
+## Addition (2026-12-16, a note on the guard-tighten lane): the owner's picks on the G review
+
+- **Auto memory's folder gets no exception from the transcript-folder block** (R056 above). Claude Code keeps auto memory under `projects/<project>/memory/`, inside the blocked folder, so an agent can't save a memory there either. Rekha repos switch auto memory off (R045), so nothing needs to.
+- **A re-render that would seed a decision number the team already used keeps refusing in v0**, with the renumber fix (R058 above). Rekha renumbers the team's decision itself in v0.1.
+- **`make agent` refuses an agent token that holds the `workflow` scope:** section 07's addition of the same date.

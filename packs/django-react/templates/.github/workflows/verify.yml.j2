@@ -13,7 +13,9 @@
 # - `e2e` runs the browser tests: `make e2e`.
 #
 # Pull requests into main, forks' included, run on the `pull_request` event with a read-only token, and
-# no secrets anywhere here. Each action is pinned to a full commit, at least 7 days old when pinned.
+# no secrets anywhere here. Each action is pinned to a full commit, at least 7 days old when pinned. The
+# token can read pull requests too: the guard's check reads who made a bot's commits (R060) and the owner's
+# comments (R059) from GitHub's API, and only the guard's steps get it.
 name: verify
 
 on:
@@ -29,6 +31,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: verify-${{ '{{' }} github.event.pull_request.number || github.ref {{ '}}' }}
@@ -59,10 +62,14 @@ jobs:
       # event file; isolated (-I) and standard library only, it needs none of the pull request's packages.
       - name: Guard check (the base branch's copy)
         if: github.event_name == 'pull_request' && hashFiles('.rekha/base/tools/guard/ci.py') != ''
+        env:
+          GH_TOKEN: ${{ '{{' }} github.token {{ '}}' }}
         run: python3 -I .rekha/base/tools/guard/ci.py
       # Only until the base has a guard: the pull request that brings it in is checked by its own copy.
       - name: Guard check (this pull request's copy, while the base has none)
         if: github.event_name == 'pull_request' && hashFiles('.rekha/base/tools/guard/ci.py') == '' && hashFiles('tools/guard/ci.py') != ''
+        env:
+          GH_TOKEN: ${{ '{{' }} github.token {{ '}}' }}
         run: python3 -I tools/guard/ci.py
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (2026-12-03)

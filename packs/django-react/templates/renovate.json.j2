@@ -12,14 +12,24 @@
     A security fix ([SECURITY] in the title) skips Renovate's wait: vulnerabilityAlerts' own
     minimumReleaseAge is null by default. uv's exclude-newer and pnpm's minimumReleaseAge still refuse
     a release inside the cooldown when the lockfile is updated, and the locked installs and dep-cooldown
-    refuse a lockfile that holds one, so it lands only with a per-package exception (the body says so). -#}
+    refuse a lockfile that holds one, so it lands only with a per-package exception (the body says so).
+    R058, R063: one packageRule per kind a standing decision covers besides the action pins (0003 Python
+    versions, 0004 npm versions, 0005 the Postgres digest), each with its own body naming its decision and its
+    own branch prefix, so two kinds never share a pull request (the guard refuses one that mixes them). When
+    an agent merges (C2), those merge with nobody there (automerge) once CI passes them; under C2 = person the
+    owner merges them. The action pins keep R052's route and the owner merges them (CODEOWNERS). -#}
+{% set unattended = "false" if answers.C2 == "person" else "true" %}
 {% set wait = derived.dep.cooldown_days ~ " day" ~ ("s" if derived.dep.cooldown_days != 1 else "") %}
-{% set pr_body %}
+{% macro body(standing) %}
 ## Decision
 
 Dependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision 0001 (the initial setup) set up. Renovate opened this pull request on its own: no task asked for it.
 
+{% if standing %}
+{{ standing }} Nothing to record: the manifest's hash leaves versions and digests out. CI passes it when nothing else changed and every commit is Renovate's; a commit by anyone else on this branch needs the owner's own decision.
+{% else %}
 A move of the GitHub Actions pinned in .github/workflows/verify.yml is under the owner's standing decision 0002, and covers the pins only. Record it on this branch with `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, then commit .rekha/manifest.json and push; CI checks that nothing else moved.
+{% endif %}
 
 ## What changed
 
@@ -48,7 +58,8 @@ None
 
 {% raw %}{{{changelogs}}}{{{configDescription}}}{{{controls}}}{{{footer}}}{% endraw %}
 
-{% endset %}
+{% endmacro %}
+{% set pr_body = body("") %}
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
@@ -62,6 +73,26 @@ None
     {
       "matchManagers": ["github-actions"],
       "pinDigests": true
+    },
+    {
+      "matchManagers": ["pep621"],
+      "additionalBranchPrefix": "python-",
+      "automerge": {{ unattended }},
+      "prBodyTemplate": {{ body("A version bump of Python packages pyproject.toml already lists is under the owner's standing decision 0003, and covers those versions and uv.lock only; a new package goes through make add-dep.") | trim | tojson }}
+    },
+    {
+      "matchManagers": ["npm"],
+      "additionalBranchPrefix": "npm-",
+      "automerge": {{ unattended }},
+      "prBodyTemplate": {{ body("A version bump of npm packages package.json and frontend/package.json already list is under the owner's standing decision 0004, and covers those versions and pnpm-lock.yaml only; a new package goes through make add-dep.") | trim | tojson }}
+    },
+    {
+      "matchManagers": ["docker-compose"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["digest"],
+      "additionalBranchPrefix": "postgres-",
+      "automerge": {{ unattended }},
+      "prBodyTemplate": {{ body("A move of the Postgres image to a newer build of the same version (its digest in docker-compose.yml) is under the owner's standing decision 0005, and covers the digest only: nothing else may change.") | trim | tojson }}
     }
   ]
 }

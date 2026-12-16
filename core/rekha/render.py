@@ -21,13 +21,25 @@ import rekha
 from rekha.context import CONTEXT_KEYS, build_context, check_dest, planted_dest
 from rekha.expr import ExprError, evaluate, truth
 from rekha.fsutil import atomic_write_bytes
-from rekha.manifest import KINDS, MODES, Drift, Manifest, ManifestError, check_rel_path, file_drift, sha256_bytes
+from rekha.manifest import (
+    HASH_FORMS,
+    KINDS,
+    MODES,
+    Drift,
+    Manifest,
+    ManifestError,
+    check_rel_path,
+    file_drift,
+    sha256_bytes,
+)
 from rekha.manifest import PATH as MANIFEST_PATH
 from rekha.pack import Pack, load_pack
 from rekha.profile import ProfileError, load_profile, pack_name_problems
 from rekha.templating import make_env
 
-FILE_KEYS = {"src", "dest", "kind", "when", "mode", "for_each", "as", "source", "commit", "license", "role", "built_by"}
+FILE_KEYS = {
+    "src", "dest", "kind", "when", "mode", "for_each", "as", "source", "commit", "license", "role", "built_by", "hash",
+}  # fmt: skip
 TREE_KEYS = {"src", "dest", "kind", "when", "mode", "source", "commit", "license", "role", "built_by"}
 # `role` (plan 08 T2): what a template may read. An instruction file (CLAUDE.md, AGENTS.md, skills) or a product
 # document (seeded from the answers).
@@ -139,6 +151,8 @@ def _check_entry(layer: Layer, entry: Any, allowed: set[str], what: str) -> tupl
                 raise RenderError(f'{where}: a vendored entry needs its {key}. Fix: add {key} = "…".')
     elif any(key in entry for key in VENDOR_META):
         raise RenderError(f"{where}: source, commit and license are for vendored files. Fix: remove them.")
+    if "hash" in entry and (kind != "owned" or entry["hash"] not in HASH_FORMS):
+        raise RenderError(f"{where}: hash names a form for an owned file. Fix: use one of {', '.join(HASH_FORMS)}.")
     if "role" in entry and entry["role"] not in ROLES:
         raise RenderError(f"{where}: role {entry['role']!r} isn't one of {', '.join(ROLES)}. Fix: use one of them.")
     if "built_by" in entry and not (isinstance(entry["built_by"], str) and BUILT_BY.fullmatch(entry["built_by"])):
@@ -265,7 +279,7 @@ def _plan_files(layer: Layer, data: dict[str, Any], ctx: dict[str, Any]) -> list
                 if not path.is_file():
                     raise RenderError(f"{where}: {entry['src']} doesn't exist. Fix: add it or correct src.")
                 body = path.read_bytes()
-            meta = {k: entry[k] for k in VENDOR_META if k in entry}
+            meta = {k: entry[k] for k in (*VENDOR_META, "hash") if k in entry}
             out.append(Planned(dest, kind, body, mode or "644", meta, f"{layer.name}: {entry['src']}"))
     for entry in data.get("tree", []):
         out += _plan_tree(layer, entry, ctx)
@@ -423,6 +437,35 @@ def _prune_empty_parents(out: Path, rel: str) -> None:
         path = path.parent
 
 
+SEEDED_DECISION = re.compile(r"docs/decisions/([0-9]{4,})-[a-z0-9][a-z0-9-]*\.md")
+
+
+def _refuse_taken_decision_numbers(out: Path, writes: list[Planned]) -> None:
+    """A decision Rekha seeds (docs/decisions/NNNN-name.md) whose number a file of the team's already has
+    (a re-render onto a repo that wrote its own 0002) is refused before anything is written: two decisions
+    with one number would make every `--decision NNNN` ambiguous."""
+    folder = out / "docs" / "decisions"
+    if not folder.is_dir():
+        return
+    present = sorted(f.name for f in folder.iterdir())
+    for p in writes:
+        m = SEEDED_DECISION.fullmatch(p.dest)
+        if m is None:
+            continue
+        number = m.group(1)
+        taken = [n for n in present if n.split("-", 1)[0] == number and n != Path(p.dest).name]
+        if taken:
+            numbers = {int(n.split("-", 1)[0]) for n in present if n.split("-", 1)[0].isdigit()}
+            free = f"{max(numbers | {int(number)}) + 1:04d}"
+            raise RenderError(
+                f"docs/decisions/{taken[0]} already has the number {number}, so Rekha can't seed {p.dest} beside "
+                f"it: two decisions with one number make `--decision {number}` ambiguous. Nothing was written.\n"
+                f"Fix: renumber yours to a free number (git mv docs/decisions/{taken[0]} "
+                f"docs/decisions/{free}-{taken[0].split('-', 1)[1] if '-' in taken[0] else 'yours.md'}, and change "
+                f"the places that cite {number} to {free}), then render again."
+            )
+
+
 # Left out of the profile's hash (plan 08 T3): the never fingerprints and `make rules` cover the first two, and
 # `modules` is the init-time seed (the live map is architecture/layers.toml).
 UNHASHED = ("nevers", "activated", "modules")
@@ -486,7 +529,7 @@ def render(
         state = file_drift(target, entry)
         if state:
             drift.append(Drift(p.dest, entry.kind, state))
-        elif entry.decision and entry.sha256 != sha256_bytes(p.data):
+        elif entry.decision and entry.sha256 != sha256_bytes(p.data, p.meta.get("hash")):
             # An edit the team recorded with a decision (SQ10): not drift, and kept as it is.
             # --overwrite-owned replaces it like any other edit, and the result says so.
             if not overwrite_owned:
@@ -494,6 +537,7 @@ def render(
                 continue
             replaced_decided.append(Drift(p.dest, entry.kind, "changed"))
         writes.append(p)
+    _refuse_taken_decision_numbers(out, writes)
 
     notes: list[RuleNote] = []
     rules_md = out / RULES_MD

@@ -10,17 +10,22 @@ from typing import Any
 import pytest
 
 from guard.tests.test_wrappers import (  # noqa: F401
+    GITHUB_URL,
     GRANT,
     PROD_URL,
     PROD_URL_NAME,
+    REPOSITORY,
     FakeRun,
     clean_env,
     git,
     make_repo,
     merge_fake,
     no_programs,
+    on_github,
     protect_fake,
     pushed_repo,
+    task_commit,
+    wrapper_log,
 )
 from guard.wrappers import agent_session, merge, prod_query, protect, push
 from guard.wrappers._common import Refused
@@ -92,7 +97,7 @@ def test_push_refuses_git_settings_from_the_environment(extra: dict[str, str], t
     root, origin = pushed_repo(tmp_path)
     git(root, "switch", "-q", "-c", "task-1")
     with pytest.raises(Refused):
-        push.main([], root=root, env=extra)
+        push.main([], root=root, env=extra, run=on_github(root))
     assert git(origin, "branch", "--list", "task-1") == ""
 
 
@@ -100,8 +105,63 @@ def test_push_accepts_the_credential_helpers_make_agent_sets(tmp_path: Path):
     root, origin = pushed_repo(tmp_path)
     git(root, "switch", "-q", "-c", "task-1")
     session = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "credential.helper", "GIT_CONFIG_VALUE_0": ""}
-    assert push.main([], root=root, env=session) == 0
+    assert push.main([], root=root, env=session, run=on_github(root)) == 0
     assert git(origin, "branch", "--list", "task-1") != ""
+
+
+OTHER_FORK = "https://github.com/someone/shop.git"
+TOKEN = "not-a-real-token-5e3c"
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        # origin's own URL is a folder (the local bare repo), not the project's repository
+        [],
+        # a second push URL: git would push to both
+        [["remote.origin.pushurl", GITHUB_URL], ["remote.origin.pushurl", OTHER_FORK]],
+        [["remote.origin.pushurl", OTHER_FORK]],
+        # the URL is the project's, and a rewrite sends pushes elsewhere
+        [["remote.origin.url", GITHUB_URL], ["url.https://evil.example/.pushInsteadOf", "https://github.com/"]],
+        [["remote.origin.url", GITHUB_URL], ["url./srv/elsewhere.git.insteadOf", GITHUB_URL]],
+        [
+            ["remote.origin.url", "git@github.com:example/shop.git"],
+            ["url.git@evil.example:.insteadOf", "git@github.com:"],
+        ],
+        # another repository, with a token in the URL: refused, and the token is never shown
+        [["remote.origin.url", f"https://x-access-token:{TOKEN}@github.com/someone/shop.git"]],
+        # no origin at all
+        "no-origin",
+    ],
+)
+def test_push_refuses_when_any_push_url_is_another_repository(settings: Any, tmp_path: Path, capsys: Any):
+    """R054: every push URL of origin, after git's own rewrites (`git remote get-url --push --all origin`),
+    is the project's repository, or nothing is pushed."""
+    root, origin = pushed_repo(tmp_path)
+    if settings == "no-origin":
+        git(root, "remote", "remove", "origin")
+    else:
+        for key, value in settings:
+            git(root, "config", "--add", key, value)
+    task_commit(root)
+    # git's real answer to get-url; a push itself is never run here (it could reach the network)
+    fake = FakeRun({("git", "-C", str(root), "push"): (1, "", "no push from this test")})
+    with pytest.raises(Refused) as refused:
+        push.main([], root=root, run=fake)
+    assert fake.ran("git", "-C", str(root), "push") == []
+    shown = str(refused.value.code) + capsys.readouterr().err
+    assert REPOSITORY in shown and "origin" in shown, shown
+    assert TOKEN not in shown and TOKEN not in (root / ".rekha/logs/wrappers.jsonl").read_text()
+    assert git(origin, "branch", "--list", "task-1") == ""
+    assert wrapper_log(root)[-1]["result"] == "refused"
+
+
+def test_push_with_every_url_the_projects_repository_goes_ahead(tmp_path: Path):
+    root, origin = pushed_repo(tmp_path)
+    task_commit(root)
+    urls = "\n".join([GITHUB_URL, "git@github.com:Example/Shop", "ssh://git@github.com/example/shop"])
+    assert push.main([], root=root, run=on_github(root, urls=urls)) == 0
+    assert git(origin, "rev-parse", "refs/heads/task-1") == git(root, "rev-parse", "HEAD")
 
 
 def test_push_does_not_pass_on_variables_that_aim_git_elsewhere(tmp_path: Path):
@@ -119,7 +179,7 @@ def test_push_does_not_pass_on_variables_that_aim_git_elsewhere(tmp_path: Path):
             seen.update(kwargs["env"])
         return subprocess.run(cmd, **kwargs)
 
-    assert push.main([], root=root, run=spy, env={**os.environ, **aims}) == 0
+    assert push.main([], root=root, run=on_github(root, spy), env={**os.environ, **aims}) == 0
     assert seen and not (set(aims) & set(seen))
     assert git(origin, "rev-parse", "refs/heads/task-1") == git(root, "rev-parse", "HEAD")
 

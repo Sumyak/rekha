@@ -38,6 +38,17 @@ SECRETS = [
     "~/.npmrc",
     "~/.pypirc",
     "~/.docker/config.json",
+    # R064: where a database client or a hosting CLI keeps its login
+    "~/.pgpass",
+    "~/.pg_service.conf",
+    "~/.netrc.gpg",
+    "~/.railway/**",
+    "~/.fly/**",
+    "~/.render/**",
+    "~/.supabase/**",
+    "~/Library/Application Support/com.vercel.cli/**",
+    "~/.local/share/com.vercel.cli/**",
+    "~/.now/**",
 ]
 GUARD_FILES = [
     "tools/guard/**",

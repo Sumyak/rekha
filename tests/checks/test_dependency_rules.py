@@ -46,7 +46,7 @@ CAP = 90  # R037: an exception expires at most 90 days after it is written, and 
 # The decision the tests' exceptions cite: write_exceptions adds it, made the day they are written. (0001, the
 # initial setup, is dated when the fixture profile was made, which the 90 days would soon leave behind; 0002 is
 # the standing decision for Renovate's action pins, R052.)
-DECISION = "0009"  # 0003 and 0004 are the tests' own below
+DECISION = "0009"  # 0006 and 0007 are the tests' own below (the render seeds 0001-0005)
 DECISION_FILE = f"docs/decisions/{DECISION}-exceptions-in-tests.md"
 
 
@@ -355,20 +355,20 @@ def test_renewing_an_exception_needs_a_fresh_decision(tmp_path, rendered):
     (repo / "audit").mkdir()
     (repo / "audit/osv-scanner.json").write_text(osv_report())
     first = TODAY - datetime.timedelta(days=100)
-    decided(repo, "0003", first, "accept-advisory")
-    renewed = {"written": TODAY.isoformat(), "decision": '"0003"'}  # only the dates moved on
+    decided(repo, "0006", first, "accept-advisory")
+    renewed = {"written": TODAY.isoformat(), "decision": '"0006"'}  # only the dates moved on
     done = triaged(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", LATER, renewed))
     assert done.returncode == 1, done.stdout + done.stderr
     line = exception_line(repo)
     assert (
         f"R-CVE broken in .rekha/exceptions.toml:{line}: an exception expires on {LATER.isoformat()}, "
-        f"{(LATER - first).days} days after decision 0003 was made on {first.isoformat()}; an exception lasts at "
+        f"{(LATER - first).days} days after decision 0006 was made on {first.isoformat()}; an exception lasts at "
         f"most {CAP} days, so it excuses nothing."
     ) in done.stdout, done.stdout
     assert "Fix: renew it on purpose: a fresh decision (`make decision`" in done.stdout, done.stdout
     assert "audit/osv-scanner.json" in broken(done, "R-CVE")  # the advisory is reported again
-    decided(repo, "0004", TODAY, "renew-advisory")  # the owner decides again
-    done = triaged(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", LATER, {**renewed, "decision": '"0004"'}))
+    decided(repo, "0007", TODAY, "renew-advisory")  # the owner decides again
+    done = triaged(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", LATER, {**renewed, "decision": '"0007"'}))
     assert done.returncode == 0, done.stdout + done.stderr
 
 
@@ -377,12 +377,12 @@ def test_an_exception_whose_decision_has_no_date_excuses_nothing(tmp_path, rende
     repo = copy_of(rendered("min-low"), tmp_path)
     (repo / "audit").mkdir()
     (repo / "audit/osv-scanner.json").write_text(osv_report())
-    decided(repo, "0003", None, "accept-advisory")
-    done = triaged(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", LATER, {"decision": "3"}))
+    decided(repo, "0006", None, "accept-advisory")
+    done = triaged(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", LATER, {"decision": "6"}))
     assert done.returncode == 1, done.stdout + done.stderr
     line = exception_line(repo)
     assert (
-        f"R-CVE broken in .rekha/exceptions.toml:{line}: an exception names decision 0003, whose file has no date"
+        f"R-CVE broken in .rekha/exceptions.toml:{line}: an exception names decision 0006, whose file has no date"
     ) in done.stdout, done.stdout
     assert "Fix: name a decision made with `make decision`" in done.stdout, done.stdout
     assert "audit/osv-scanner.json" in broken(done, "R-CVE")

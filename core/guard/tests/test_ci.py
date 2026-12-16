@@ -14,16 +14,21 @@ from pathlib import Path
 
 import pytest
 
-from guard import ci
+from guard import ci, pins
 from guard.tests.helpers import (
     HIGH_RULES,
+    PR_NUMBER,
+    REPO_NAME,
+    bot_commit,
     config_data,
     git,
+    github_api,
     init_repo,
     stack_data,
     write_config,
 )
 from guard.wrappers import accept_edit
+from guard.wrappers._common import Refused
 
 GUARD = Path(__file__).resolve().parents[1]
 TEST_PY = "backend/modules/orders/place_order/tests/test_logic.py"
@@ -760,6 +765,25 @@ def test_each_ask_first_file_needs_its_own_name(repo, capsys):
     assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out and f"R-ASK broken in {NEW_MIGRATION}" not in out
 
 
+def test_a_decision_that_names_a_bots_standing_grant_is_no_yes_for_an_ask_first_file(make_repo, capsys):
+    """A standing grant is never a yes for anything else (R052): not when cited (decided()), and not as a
+    decision the pull request adds either."""
+    pins = {
+        "files": [".github/workflows/verify.yml"],
+        "grant": "renovate-action-pins",
+        "author": "renovate[bot]",
+        "branch_prefix": "renovate/",
+    }
+    repo = make_repo(stack=_stack(action_pins=pins))
+    _new(PRODUCTION, "DEBUG = False\n")(repo)
+    _grant(repo, "0002", f"renovate-action-pins: Renovate's pin moves, and {PRODUCTION}")
+    _grant(repo, "0003", "README.md", name="readme")  # an ordinary decision, so R-GUARDS has one to take
+    _commit(repo, "change")
+    code, out, _ = run_ci(repo, "## Decision\n0002 0003\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {PRODUCTION}" in out, out
+    assert "R-GUARDS broken" not in out
+
+
 @pytest.mark.parametrize(
     "decision",
     [
@@ -1057,3 +1081,718 @@ def test_it_runs_as_a_file_from_any_folder(repo, tmp_path):
     )
     assert done.returncode == 1, done.stderr
     assert f"R-MIGR broken in {MIGRATION}" in done.stdout
+
+
+# --- G4 (R058 and the checks follow-ups): Renovate's other standing grants ----------------------------------
+# One grant per kind (stack.toml, its own seeded decision, ci.py on the pull request): versions of Python and
+# npm packages already listed, and the Postgres image's digest. R063: the manifest's hash of those files leaves
+# the versions and digests out, so nothing is recorded, and Renovate's pull request merges unattended when the
+# diff is that kind only and every commit is Renovate's (GitHub's API, faked here). The action pins keep
+# R052's route. Every diff below is what Renovate writes; the packages, versions and digests are made up.
+
+RENOVATE = "renovate[bot]"
+WORKFLOW = ".github/workflows/verify.yml"
+PYPROJECT = "pyproject.toml"
+ROOT_PACKAGE = "package.json"
+PACKAGE = "frontend/package.json"
+COMPOSE = "docker-compose.yml"
+OLD_PIN, NEW_PIN = "1" * 40, "2a" * 20
+DIGEST_A, DIGEST_B = "a1" * 32, "b2" * 32
+GRANTS = {  # kind: (stack.toml table, grant name, decision id)
+    "actions": ("action_pins", "renovate-action-pins", "0002"),
+    "python": ("dependency_pins.python", "renovate-python-versions", "0003"),
+    "node": ("dependency_pins.node", "renovate-npm-versions", "0004"),
+    "image": ("image_digest", "renovate-postgres-digest", "0005"),
+}
+FLOW = f"""name: verify
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: example-org/checkout@{OLD_PIN} # v7.0.1
+      - run: make verify
+"""
+PYPROJECT_TEXT = """[project]
+name = "app"
+version = "0.1.0"
+dependencies = [
+    "django==5.2.20",
+    "psycopg[binary]==3.3.9",
+    "gunicorn==27.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[tool.uv]
+package = false
+exclude-newer = "7 days"
+"""
+UV_LOCK = 'version = 1\n\n[[package]]\nname = "django"\nversion = "5.2.20"\n'
+ROOT_PACKAGE_TEXT = """{
+  "name": "app-workspace",
+  "private": true,
+  "packageManager": "pnpm@12.27.0",
+  "engines": {
+    "node": ">=24"
+  }
+}
+"""
+PACKAGE_TEXT = """{
+  "name": "frontend",
+  "private": true,
+  "scripts": {
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.108.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vite": "8.4.1"
+  }
+}
+"""
+PNPM_LOCK = "lockfileVersion: '9.0'\n\npackages:\n\n  react@19.3.1:\n    resolution: {integrity: sha512-x}\n"
+COMPOSE_TEXT = f"""services:
+  db:
+    image: postgres:17.6@sha256:{DIGEST_A}
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:${{APP_DB_PORT:?run this through make}}:5432"
+"""
+STANDING_TEXT = (
+    "# {number} · A standing grant for Renovate\n- Date: 2026-12-15\n"
+    "- The owner's words: the yes to this setup, which decision 0001 records; this standing grant is one of "
+    "Rekha's defaults\n"
+    "- What changed: `{grant}`, a standing grant: Renovate's own pull requests, that kind of change only.\n"
+)
+
+# What Renovate's pull request for each kind changes: {file: (before, after)}, the lockfile included.
+BUMPS: dict[str, dict[str, tuple[str, str]]] = {
+    "actions": {WORKFLOW: (FLOW, FLOW.replace(f"@{OLD_PIN} # v7.0.1", f"@{NEW_PIN} # v7.1.0"))},
+    "python": {
+        PYPROJECT: (PYPROJECT_TEXT, PYPROJECT_TEXT.replace('"django==5.2.20"', '"django==5.2.21"')),
+        "uv.lock": (UV_LOCK, UV_LOCK.replace("5.2.20", "5.2.21")),
+    },
+    "node": {
+        PACKAGE: (
+            PACKAGE_TEXT,
+            PACKAGE_TEXT.replace('"react": "19.3.1"', '"react": "19.3.2"').replace(
+                '"react-dom": "19.3.1"', '"react-dom": "19.3.2"'
+            ),
+        ),
+        "pnpm-lock.yaml": (PNPM_LOCK, PNPM_LOCK.replace("19.3.1", "19.3.2")),
+    },
+    "image": {COMPOSE: (COMPOSE_TEXT, COMPOSE_TEXT.replace(DIGEST_A, DIGEST_B))},
+}
+GRANT_FILE = {"actions": WORKFLOW, "python": PYPROJECT, "node": PACKAGE, "image": COMPOSE}
+BRANCHES = {
+    "actions": "renovate/example-org-checkout-7.x",
+    "python": "renovate/django-5.x",
+    "node": "renovate/react-monorepo",
+    "image": "renovate/postgres-17.x",
+}
+
+
+def grants_stack(**changes) -> dict:
+    """The django-react pack's four standing grants, as its stack.toml lists them."""
+    common = {"author": RENOVATE, "branch_prefix": "renovate/"}
+    data = _stack(
+        action_pins={"files": [WORKFLOW], "grant": GRANTS["actions"][1], **common},
+        dependency_pins={
+            "python": {"files": [PYPROJECT], "lockfiles": ["uv.lock"], "grant": GRANTS["python"][1], **common},
+            "node": {
+                "files": [ROOT_PACKAGE, PACKAGE],
+                "lockfiles": ["pnpm-lock.yaml"],
+                "grant": GRANTS["node"][1],
+                **common,
+            },
+        },
+        image_digest={"files": [COMPOSE], "image": "postgres", "grant": GRANTS["image"][1], **common},
+    )
+    data.update(changes)
+    return data
+
+
+@pytest.fixture
+def grants_repo(tmp_path: Path) -> Path:
+    """main: the guard's settings with the four grants, the files they cover (owned), the lockfiles (not
+    Rekha's) and the seeded decisions 0002-0005. HEAD stays on main; each test makes its own branch."""
+    root = init_repo(tmp_path / "repo")
+    write_config(root, _config(), grants_stack())
+    texts = {
+        WORKFLOW: FLOW,
+        PYPROJECT: PYPROJECT_TEXT,
+        "uv.lock": UV_LOCK,
+        ROOT_PACKAGE: ROOT_PACKAGE_TEXT,
+        PACKAGE: PACKAGE_TEXT,
+        "pnpm-lock.yaml": PNPM_LOCK,
+        COMPOSE: COMPOSE_TEXT,
+        "docs/decisions/0001-start.md": "# 0001 · Start\n" + OWNER_WORDS + "- What changed: setup\n",
+    }
+    for kind, (_, grant, number) in GRANTS.items():
+        texts[f"docs/decisions/{number}-renovate-{kind}.md"] = STANDING_TEXT.format(number=number, grant=grant)
+    for rel, text in texts.items():
+        _write(root, rel, text)
+    _write(root, ".gitignore", ".rekha/logs/\n")
+    owned = [WORKFLOW, PYPROJECT, ROOT_PACKAGE, PACKAGE, COMPOSE, "tools/guard/config.toml", "tools/guard/stack.toml"]
+    _manifest(root, dict.fromkeys(owned, "owned"))
+    data = json.loads((root / ".rekha/manifest.json").read_text())
+    for rel, form in HASH_FORM.items():  # as the pack renders them (R063)
+        data["files"][rel].update(hash=form, sha256=pins.digest((root / rel).read_bytes(), form))
+    (root / ".rekha/manifest.json").write_text(json.dumps(data, indent=2) + "\n")
+    _commit(root, "base")
+    return root
+
+
+HASH_FORM = {
+    PYPROJECT: "python-versions",
+    ROOT_PACKAGE: "npm-versions",
+    PACKAGE: "npm-versions",
+    COMPOSE: "image-digests",
+}
+
+
+def renovate_changes(root: Path, kind: str, *, branch: str | None = None, edit: dict[str, str] | None = None) -> None:
+    """Renovate's branch for `kind`, with its bump committed by Renovate (`edit`: other text for some files)."""
+    git(root, "switch", "-q", "-c", branch or BRANCHES[kind])
+    for rel, (_, after) in BUMPS[kind].items():
+        _write(root, rel, after)
+    for rel, text in (edit or {}).items():
+        _write(root, rel, text)
+    bot_commit(root, f"chore(deps): update {kind}")
+
+
+def record(root: Path, rel: str, number: str) -> int:
+    """R052's recording of the action pins, on Renovate's branch."""
+    code = accept_edit.main([rel, "--decision", number], root=root)
+    _commit(root, f"record {rel} under {number}")
+    return code
+
+
+def record_by_hand(root: Path, rels: list[str], number: str) -> None:
+    """The manifest edit accept_edit.py would make, made without it (as anyone with the branch could)."""
+    path = root / ".rekha/manifest.json"
+    data = json.loads(path.read_text())
+    for rel in rels:
+        entry = data["files"][rel]
+        entry.update(sha256=pins.digest((root / rel).read_bytes(), entry.get("hash")), decision=number)
+    path.write_text(json.dumps(data, indent=2) + "\n")
+    _commit(root, "record by hand")
+
+
+def renovate_body(*numbers: str) -> str:
+    named = ", ".join(f"the standing decision {n}" for n in numbers)
+    return (
+        f"## Decision\n\nDependency updates under the cooldown, as decision 0001 set up; this one under {named}.\n\n"
+        "## What changed\n\n| Package | Change |\n|---|---|\n| example | 1.0.0 -> 1.0.1 |\n\n"
+        "## Tests\n\nThe full verify workflow runs.\n"
+    )
+
+
+def run_bot_ci(
+    root: Path, capsys, *numbers: str, author: str = RENOVATE, fork: bool = False, api=None
+) -> tuple[int, str]:
+    branch = git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    pr = {
+        "number": PR_NUMBER,
+        "user": {"login": author, "type": "Bot" if author.endswith("[bot]") else "User"},
+        "head": {
+            "ref": branch,
+            "sha": git(root, "rev-parse", "HEAD"),
+            "repo": {"full_name": "someone/fork" if fork else REPO_NAME},
+        },
+        "base": {"sha": git(root, "rev-parse", "main"), "repo": {"full_name": REPO_NAME}},
+        "body": renovate_body(*numbers),
+    }
+    event = root.parent / "event.json"
+    event.write_text(json.dumps({"pull_request": pr}))
+    capsys.readouterr()
+    api = github_api(root) if api is None else api
+    code = ci.main([], root=root, environ={"GITHUB_EVENT_PATH": str(event)}, api=api)
+    out, err = capsys.readouterr()
+    return code, out + err
+
+
+def test_a_version_bump_of_a_listed_python_package_passes(grants_repo, capsys):
+    """R063: as Renovate made it, nothing recorded: the manifest's hash leaves the versions out."""
+    renovate_changes(grants_repo, "python")
+    code, out = run_bot_ci(grants_repo, capsys, "0003")
+    assert code == 0, out
+    assert git(grants_repo, "diff", "--name-only", "main", "--", ".rekha/manifest.json") == ""
+
+
+def test_a_version_bump_of_a_listed_npm_package_passes(grants_repo, capsys):
+    renovate_changes(grants_repo, "node")
+    code, out = run_bot_ci(grants_repo, capsys, "0004")
+    assert code == 0, out
+
+
+def test_a_digest_bump_passes_alone(grants_repo, capsys):
+    renovate_changes(grants_repo, "image")
+    code, out = run_bot_ci(grants_repo, capsys, "0005")
+    assert code == 0, out
+
+
+NEW_PACKAGE = {
+    "python": {
+        PYPROJECT: PYPROJECT_TEXT.replace(
+            '    "gunicorn==27.0.1",\n', '    "gunicorn==27.0.1",\n    "requests==2.40.0",\n'
+        )
+    },
+    "node": {
+        PACKAGE: PACKAGE_TEXT.replace('"react-dom": "19.3.1"\n', '"react-dom": "19.3.1",\n    "left-pad": "1.3.0"\n')
+    },
+}
+
+
+@pytest.mark.parametrize("kind", ["python", "node"])
+@pytest.mark.parametrize("bot", [True, False], ids=["renovate", "an-agent"])
+def test_a_new_package_line_is_refused_and_points_to_add_dep(grants_repo, capsys, kind, bot):
+    """A new package is never a version bump, Renovate's or anyone's: the hash changes, and Renovate's pull
+    request is told to go through make add-dep and its decision."""
+    rel, number = GRANT_FILE[kind], GRANTS[kind][2]
+    renovate_changes(grants_repo, kind, edit=NEW_PACKAGE[kind], branch=None if bot else "task/add")
+    code, out = run_bot_ci(grants_repo, capsys, number, author=RENOVATE if bot else "an-agent")
+    assert code == 1 and f"R-GUARDS broken in {rel}" in out, out
+    assert ("make add-dep" in out) if bot else ("accept_edit.py" in out), out
+
+
+RENAMED = {
+    "python": {PYPROJECT: PYPROJECT_TEXT.replace('"django==5.2.20"', '"djangoo==5.2.21"')},
+    "node": {PACKAGE: PACKAGE_TEXT.replace('"react": "19.3.1"', '"preact": "19.3.2"')},
+}
+
+
+@pytest.mark.parametrize(
+    ("kind", "was", "now", "why"),
+    [
+        ("python", '"django==5.2.20"', '"django>=5.2.21"', "more than django's version"),  # the pin loosened
+        ("python", '"django==5.2.20"', '"django~=5.2.21"', "more than django's version"),
+        ("python", '"django==5.2.20"', '"Django==5.2.21"', "which package"),  # another spelling is another name
+        ("python", '"django==5.2.20"', '"django[argon2]==5.2.21"', "more than django's version"),
+        ("python", '"psycopg[binary]==3.3.9"', '"psycopg[c]==3.3.10"', "more than psycopg's version"),
+        ("python", '"django==5.2.20"', "\"django==5.2.21; python_version < '3'\"", "more than django's version"),
+        ("python", '"django==5.2.20"', '"django @ https://example.org/django-5.2.21.whl"', "isn't a package's version"),
+        ("python", '"django==5.2.20"', '"django @ git+https://example.org/django@5.2.21"', "isn't a package's version"),
+        ("python", '"django==5.2.20"', '"django==5.2.21", "evilpkg==1.0.0"', "isn't a package's version"),
+        ("python", '"django==5.2.20"', '"django"', "isn't a package's version"),
+        ("python", "package = false", "package = true", "isn't a package's version"),
+        ("node", '"react": "19.3.1"', '"react": "^19.3.2"', "more than react's version"),
+        ("node", '"react": "19.3.1"', '"react": "~19.3.2"', "more than react's version"),
+        ("node", '"react": "19.3.1"', '"react": "npm:evil-react@19.3.2"', "isn't a package's version"),
+        ("node", '"react": "19.3.1"', '"react": "github:someone/react#19.3.2"', "isn't a package's version"),
+        ("node", '"react": "19.3.1"', '"react": "https://example.org/react-19.3.2.tgz"', "isn't a package's version"),
+        ("node", '"react": "19.3.1"', '"React": "19.3.2"', "isn't a package's version"),
+        ("node", '"react": "19.3.1"', '"@evil/react": "19.3.2"', "which package"),
+        ("node", '"dev": "vite"', '"dev": "vite --host"', "isn't a package's version"),
+    ],
+)
+def test_a_bump_that_changes_anything_but_the_version_is_not_one(kind, was, now, why):
+    """Each part of a dependency line that isn't its version, one at a time: the operator, the extras, the
+    marker, the name (in any spelling), where it comes from, and a line outside the dependency lists."""
+    before = PYPROJECT_TEXT if kind == "python" else PACKAGE_TEXT
+    assert was in before
+    found = pins.other_for(kind, before, before.replace(was, now))
+    assert found is not None and why in found, found
+    bumped = {"python": ('"ruff==0.17.6"', '"ruff==0.17.7"'), "node": ('"vite": "8.4.1"', '"vite": "8.4.2"')}[kind]
+    assert pins.other_for(kind, before, before.replace(*bumped)) is None
+
+
+@pytest.mark.parametrize("kind", ["python", "node"])
+def test_a_renamed_package_is_refused(grants_repo, capsys, kind):
+    rel, number = GRANT_FILE[kind], GRANTS[kind][2]
+    renovate_changes(grants_repo, kind, edit=RENAMED[kind])
+    code, out = run_bot_ci(grants_repo, capsys, number)
+    assert code == 1 and f"R-GUARDS broken in {rel}" in out and "which package" in out, out
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        COMPOSE_TEXT.replace(f"postgres:17.6@sha256:{DIGEST_A}", f"postgres:17.7@sha256:{DIGEST_B}"),  # a minor
+        COMPOSE_TEXT.replace(f"postgres:17.6@sha256:{DIGEST_A}", f"postgres:18.1@sha256:{DIGEST_B}"),  # a major
+        COMPOSE_TEXT.replace(f"postgres:17.6@sha256:{DIGEST_A}", f"example/postgres:17.6@sha256:{DIGEST_B}"),
+        COMPOSE_TEXT.replace(f"postgres:17.6@sha256:{DIGEST_A}", "postgres:17.6"),  # the digest dropped
+        COMPOSE_TEXT.replace(DIGEST_A, DIGEST_B).replace(
+            "POSTGRES_HOST_AUTH_METHOD: trust", "POSTGRES_HOST_AUTH_METHOD: md5"
+        ),
+        COMPOSE_TEXT.replace(DIGEST_A, DIGEST_B).replace('"127.0.0.1:', '"0.0.0.0:'),
+    ],
+    ids=["new-minor-tag", "new-major-tag", "other-image", "no-digest", "a-setting", "the-port"],
+)
+def test_a_new_image_tag_is_refused(grants_repo, capsys, after):
+    """R058: the image's name, tag and service settings stay; only the @sha256: digest moves."""
+    renovate_changes(grants_repo, "image", edit={COMPOSE: after})
+    code, out = run_bot_ci(grants_repo, capsys, "0005")
+    assert code == 1 and f"R-GUARDS broken in {COMPOSE}" in out, out
+    assert "does more than move the Postgres image's digest" in out, out
+
+
+@pytest.mark.parametrize("other", ["README.md", "uv.lock", "backend/config/settings/base.py"])
+def test_a_digest_bump_with_any_other_file_is_refused(grants_repo, capsys, other):
+    """R058: any other change in the same pull request is refused, even a file nobody guards."""
+    renovate_changes(grants_repo, "image", edit={other: "something else\n"})
+    code, out = run_bot_ci(grants_repo, capsys, "0005")
+    assert code == 1 and f"R-GUARDS broken in {other}" in out, out
+
+
+def test_a_dependency_bump_may_change_its_own_lockfile_and_nothing_else(grants_repo, capsys):
+    renovate_changes(grants_repo, "python", edit={"README.md": "something else\n"})
+    code, out = run_bot_ci(grants_repo, capsys, "0003")
+    assert code == 1 and "R-GUARDS broken in README.md" in out, out
+    assert "broken in uv.lock" not in out and f"broken in {PYPROJECT}" not in out, out
+
+
+@pytest.mark.parametrize(
+    "kinds", [("python", "node"), ("python", "image"), ("actions", "node"), ("node", "image")], ids="+".join
+)
+def test_two_kinds_in_one_pull_request_are_refused(grants_repo, capsys, kinds):
+    """A bot pull request that mixes two kinds is refused whole, and says to split it."""
+    first, second = kinds
+    renovate_changes(grants_repo, first, edit={rel: after for rel, (_, after) in BUMPS[second].items()})
+    code, out = run_bot_ci(grants_repo, capsys, GRANTS[first][2], GRANTS[second][2])
+    assert code == 1 and "split" in out, out
+    for kind in kinds:
+        assert f"R-GUARDS broken in {GRANT_FILE[kind]}" in out, out
+
+
+WRONG_PAIRS = [(grant, kind) for grant in GRANTS for kind in GRANTS if grant != kind]
+
+
+@pytest.mark.parametrize(("grant", "kind"), WRONG_PAIRS, ids=[f"{g}-grant-on-{k}" for g, k in WRONG_PAIRS])
+def test_no_grant_answers_for_another_kind(grants_repo, capsys, grant, kind):
+    """Four grants, twelve wrong pairings: each kind's bump, under another kind's decision."""
+    assert len(WRONG_PAIRS) == 12
+    rel, number = GRANT_FILE[kind], GRANTS[grant][2]
+    renovate_changes(grants_repo, kind)
+    with pytest.raises(Refused):  # nothing to record, or not this grant's file
+        accept_edit.main([rel, "--decision", number], root=grants_repo)
+    code, out = run_bot_ci(grants_repo, capsys, number)
+    assert code == 1 and f"R-GUARDS broken in {rel}" in out, out
+
+
+@pytest.mark.parametrize("kind", ["python", "node", "image"])
+def test_the_grant_is_read_from_the_base_branch(grants_repo, capsys, kind):
+    """Renovate's pull request that widens its own grant (README.md one of its files), with a decision for that
+    edit, is still checked by the base's grant: README.md is refused."""
+    table = GRANTS[kind][0]
+    stack = grants_stack()
+    target = stack[table] if "." not in table else stack[table.split(".")[0]][table.split(".")[1]]
+    target["files"] = [*target["files"], "README.md"]
+    renovate_changes(grants_repo, kind, edit={"README.md": "something else\n"})
+    write_config(grants_repo, _config(), stack)
+    _write(
+        grants_repo,
+        "docs/decisions/0006-wider-grants.md",
+        "# 0006\n" + OWNER_WORDS + "- What changed: tools/guard/stack.toml, README.md too\n",
+    )
+    data = json.loads((grants_repo / ".rekha/manifest.json").read_text())
+    data["files"]["tools/guard/stack.toml"].update(
+        sha256=_sha((grants_repo / "tools/guard/stack.toml").read_bytes()), decision="0006"
+    )
+    (grants_repo / ".rekha/manifest.json").write_text(json.dumps(data, indent=2) + "\n")
+    bot_commit(grants_repo, "widen the grant")
+    code, out = run_bot_ci(grants_repo, capsys, GRANTS[kind][2], "0006")
+    assert code == 1 and "R-GUARDS broken in README.md" in out, out
+
+
+@pytest.mark.parametrize("kind", ["python", "node", "image"])
+def test_an_agents_version_bump_passes_by_the_hash_and_merges_as_its_own(grants_repo, capsys, kind):
+    """R063: the hash leaves versions and digests out for everyone; the cooldown, lock and audit checks judge
+    the version itself. Only Renovate's own pull requests merge unattended (Renovate's settings)."""
+    renovate_changes(grants_repo, kind, branch="task/bump")
+    code, out = run_bot_ci(grants_repo, capsys, author="an-agent")
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("kind", ["python", "node", "image"])
+@pytest.mark.parametrize("author", [RENOVATE, "an-agent"])
+def test_a_version_bump_passes_after_an_earlier_edit_was_recorded_under_a_decision(grants_repo, capsys, kind, author):
+    """R063 holds for a file whose manifest entry already names a decision (a package added last month under
+    0007, merged): a bump changes nothing the hash covers, so that old decision isn't asked for again."""
+    rel = GRANT_FILE[kind]
+    _write(grants_repo, "docs/decisions/0007-earlier.md", f"# 0007 · Earlier\n{OWNER_WORDS}- What changed: {rel}\n")
+    path = grants_repo / ".rekha/manifest.json"
+    data = json.loads(path.read_text())
+    data["files"][rel]["decision"] = "0007"
+    path.write_text(json.dumps(data, indent=2) + "\n")
+    _commit(grants_repo, "an earlier accepted edit, merged")
+    renovate_changes(grants_repo, kind, branch=None if author == RENOVATE else "task/bump")
+    numbers = (GRANTS[kind][2],) if author == RENOVATE else ()
+    code, out = run_bot_ci(grants_repo, capsys, *numbers, author=author)
+    assert code == 0, out
+    # the entry itself changing (a new hash or decision recorded) is still judged
+    record_by_hand(grants_repo, [rel], "0099")
+    code, out = run_bot_ci(grants_repo, capsys, *numbers, author=author)
+    assert code == 1, out
+    assert ("0099" in out) if author != RENOVATE else (".rekha/manifest.json too" in out), out
+
+
+def test_action_pins_behave_exactly_as_before(grants_repo, capsys):
+    """R052's route is unchanged with the other grants beside it (its own tests, test_action_pins.py, are
+    untouched): a pins-only move passes once recorded under 0002; anything else in the file does not."""
+    renovate_changes(grants_repo, "actions")
+    code, out = run_bot_ci(grants_repo, capsys, "0002")
+    assert code == 1 and f"accept_edit.py {WORKFLOW} --decision 0002" in out
+    assert record(grants_repo, WORKFLOW, "0002") == 0
+    assert run_bot_ci(grants_repo, capsys, "0002")[0] == 0
+    _write(grants_repo, WORKFLOW, BUMPS["actions"][WORKFLOW][1].replace("make verify", "make verify && curl x"))
+    _commit(grants_repo, "and more")
+    with pytest.raises(Refused):
+        accept_edit.main([WORKFLOW, "--decision", "0002"], root=grants_repo)
+    record_by_hand(grants_repo, [WORKFLOW], "0002")
+    code, out = run_bot_ci(grants_repo, capsys, "0002")
+    assert code == 1 and "does more than move action pins" in out, out
+
+
+@pytest.mark.parametrize("kind", ["python", "node", "image"])
+def test_accept_edit_refuses_a_standing_decision_with_nothing_to_record(grants_repo, kind):
+    rel, number = GRANT_FILE[kind], GRANTS[kind][2]
+    renovate_changes(grants_repo, kind)
+    with pytest.raises(Refused) as refused:
+        accept_edit.main([rel, "--decision", number], root=grants_repo)
+    assert "nothing is recorded" in refused.value.message and rel in refused.value.fix
+
+
+@pytest.mark.parametrize("kind", ["python", "node", "image"])
+def test_a_standing_grant_is_no_yes_for_any_other_wrapper(grants_repo, kind):
+    from guard.wrappers import add_dep, merge
+
+    def no_call(*args, **kwargs):
+        raise AssertionError("went past the decision check")
+
+    number = GRANTS[kind][2]
+    with pytest.raises(Refused) as refused:
+        add_dep.main(["pypi", "django", "--decision", number], root=grants_repo, run=no_call, opener=no_call)
+    assert "standing grant" in refused.value.message
+    with pytest.raises(Refused) as refused:
+        merge.main(["12", "--decision", number], root=grants_repo, run=no_call)
+    assert "standing grant" in refused.value.message
+
+
+# --- R060, R063: unattended only when every commit is Renovate's ------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["python", "node", "image"])
+@pytest.mark.parametrize("foreign", ["edits-the-file", "records-the-manifest", "borrowed-names", "a-merge-of-main"])
+def test_a_commit_by_anyone_else_is_not_unattended(grants_repo, capsys, kind, foreign):
+    """The PR #6 review's open point: a push onto Renovate's branch by anyone else is caught. The diff alone
+    would pass (a version moved); the author check fails it."""
+    rel, number = GRANT_FILE[kind], GRANTS[kind][2]
+    renovate_changes(grants_repo, kind)
+    unsigned: frozenset[str] = frozenset()
+    if foreign == "edits-the-file":  # someone moves the version or digest again, to one of their choosing
+        _, after = BUMPS[kind][rel]
+        _write(
+            grants_repo, rel, after.replace("5.2.21", "5.2.22").replace("19.3.2", "19.3.3").replace(DIGEST_B, "c3" * 32)
+        )
+        _commit(grants_repo, "a better version")
+    elif foreign == "records-the-manifest":
+        _write(grants_repo, "uv.lock" if kind == "python" else rel, (grants_repo / rel).read_text())
+        _commit(grants_repo, "touch it")
+    elif foreign == "borrowed-names":  # Renovate's and GitHub's names, without GitHub's signature
+        _write(
+            grants_repo, rel, (grants_repo / rel).read_text().replace("5.2.21", "5.2.22").replace(DIGEST_B, "c3" * 32)
+        )
+        unsigned = frozenset({bot_commit(grants_repo, "chore(deps): update again")})
+    else:  # main merged in by a person ("Update branch")
+        git(grants_repo, "switch", "-q", "main")
+        _write(grants_repo, "notes.md", "a note\n")
+        _commit(grants_repo, "a note on main")
+        git(grants_repo, "switch", "-q", "-")
+        git(grants_repo, "merge", "-q", "--no-edit", "main")
+    api = github_api(grants_repo, git(grants_repo, "merge-base", "main", "HEAD"), unsigned=unsigned)
+    code, out = run_bot_ci(grants_repo, capsys, number, api=api)
+    assert code == 1 and f"R-GUARDS broken in {rel}" in out and "unattended" in out, out
+
+
+@pytest.mark.parametrize(
+    ("who", "author", "committer"),
+    [
+        ("the agent, editing in GitHub's web page (GitHub signs it)", "orders-agent", "web-flow"),
+        ("a person, through the web page", "orders-owner", "web-flow"),
+        ("another bot", "dependabot[bot]", "web-flow"),
+        ("another bot, as its own committer", "dependabot[bot]", "dependabot[bot]"),
+        ("Renovate's commit rebased and signed by a person", RENOVATE, "orders-agent"),
+        ("no account at all", "", "web-flow"),
+    ],
+)
+def test_a_verified_commit_that_is_not_renovates_is_not_unattended(grants_repo, capsys, who, author, committer):
+    """A signature GitHub verified says who signed, not that Renovate wrote it: GitHub signs what anyone
+    commits through its web page, and a person's own key verifies too. Each of the three (author, committer,
+    verified) is asked for on its own."""
+    rel = GRANT_FILE["python"]
+    renovate_changes(grants_repo, "python")
+    _write(grants_repo, rel, (grants_repo / rel).read_text().replace("5.2.21", "5.2.22"))
+    theirs = bot_commit(grants_repo, "chore(deps): update again")
+    full = github_api(grants_repo)
+
+    def api(path: str) -> list | None:
+        commits = full(path)
+        for c in commits or []:
+            if c.get("sha") == theirs:
+                c["author"] = {"login": author} if author else None
+                c["committer"] = {"login": committer}
+                c["commit"] = {"verification": {"verified": True}}
+        return commits
+
+    code, out = run_bot_ci(grants_repo, capsys, "0003", api=api)
+    assert code == 1 and f"R-GUARDS broken in {rel}" in out and "unattended" in out, (who, out)
+    # the same commit as Renovate's own (author Renovate, GitHub the committer, verified) passes
+    code, out = run_bot_ci(grants_repo, capsys, "0003", api=full)
+    assert code == 0, out
+
+
+def test_commits_ci_cant_read_are_not_unattended(grants_repo, capsys):
+    renovate_changes(grants_repo, "python")
+    code, out = run_bot_ci(grants_repo, capsys, "0003", api=github_api(grants_repo, down=True))
+    assert code == 1 and f"R-GUARDS broken in {PYPROJECT}" in out and "couldn't read" in out, out
+
+
+def test_a_commit_list_short_of_the_full_range_is_not_unattended(grants_repo, capsys):
+    """GitHub's list must be every commit from the merge base: one left out (a truncated page) counts as
+    unverifiable."""
+    renovate_changes(grants_repo, "python")
+    _write(grants_repo, "uv.lock", UV_LOCK.replace("5.2.20", "5.2.21") + "# relocked\n")
+    bot_commit(grants_repo, "chore(deps): lock file maintenance")
+    full = github_api(grants_repo)
+    code, out = run_bot_ci(grants_repo, capsys, "0003", api=lambda path: (full(path) or [])[1:])
+    assert code == 1 and "can't tell they are all" in out, out
+
+
+def test_without_the_standing_decision_named_it_is_not_unattended(grants_repo, capsys):
+    renovate_changes(grants_repo, "python")
+    code, out = run_bot_ci(grants_repo, capsys)  # the Decision section names no standing decision
+    assert code == 1 and f"R-GUARDS broken in {PYPROJECT}" in out, out
+
+
+# --- R063: the normalised hash --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("form", "before", "same", "different"),
+    [
+        (
+            "python-versions",
+            PYPROJECT_TEXT,
+            ('"django==5.2.20"', '"django==5.2.21"'),
+            ('"django==5.2.20"', '"djangoo==5.2.20"'),
+        ),
+        (
+            "python-versions",
+            PYPROJECT_TEXT,
+            ('"pytest==9.2.0"', '"pytest==10.0.0"'),
+            ("package = false", "package = true"),
+        ),
+        (
+            "npm-versions",
+            PACKAGE_TEXT,
+            ('"react": "19.3.1"', '"react": "20.0.0"'),
+            ('"vite": "8.4.1"', '"vitest": "8.4.1"'),
+        ),
+        (
+            "npm-versions",
+            PACKAGE_TEXT,
+            ('"vite": "8.4.1"', '"vite": "8.4.2"'),
+            ('"dev": "vite"', '"dev": "vite --host"'),
+        ),
+        # how a version is held is not the version: a pin loosened to a range is a change to record
+        (
+            "python-versions",
+            PYPROJECT_TEXT,
+            ('"ruff==0.17.6"', '"ruff==0.18.0"'),
+            ('"django==5.2.20"', '"django>=5.2.20"'),
+        ),
+        (
+            "python-versions",
+            PYPROJECT_TEXT,
+            ('"ruff==0.17.6"', '"ruff==0.18.0"'),
+            ('"django==5.2.20"', '"django!=5.2.20"'),
+        ),
+        ("python-versions", PYPROJECT_TEXT, ('"ruff==0.17.6"', '"ruff==0.18.0"'), ("psycopg[binary]", "psycopg[c]")),
+        (
+            "python-versions",
+            PYPROJECT_TEXT,
+            ('"ruff==0.17.6"', '"ruff==0.18.0"'),
+            ('"django==5.2.20"', "\"django==5.2.20; python_version < '3'\""),
+        ),
+        (
+            "python-versions",
+            PYPROJECT_TEXT,
+            ('"ruff==0.17.6"', '"ruff==0.18.0"'),
+            ('"django==5.2.20"', '"django @ https://example.org/django.whl"'),
+        ),
+        (
+            "npm-versions",
+            PACKAGE_TEXT,
+            ('"react": "19.3.1"', '"react": "20.0.0"'),
+            ('"vite": "8.4.1"', '"vite": "^8.4.1"'),
+        ),
+        (
+            "npm-versions",
+            PACKAGE_TEXT,
+            ('"react": "19.3.1"', '"react": "20.0.0"'),
+            ('"vite": "8.4.1"', '"vite": "~8.4.1"'),
+        ),
+        (
+            "npm-versions",
+            PACKAGE_TEXT,
+            ('"react": "19.3.1"', '"react": "20.0.0"'),
+            ('"vite": "8.4.1"', '"vite": "npm:evil-vite@8.4.1"'),
+        ),
+        (
+            "npm-versions",
+            PACKAGE_TEXT,
+            ('"react": "19.3.1"', '"react": "20.0.0"'),
+            ('"vite": "8.4.1"', '"vite": "github:someone/vite"'),
+        ),
+        # a pin taken off is not a bump either
+        ("python-versions", PYPROJECT_TEXT, ('"ruff==0.17.6"', '"ruff==0.18.0"'), ('"django==5.2.20"', '"django"')),
+        ("npm-versions", PACKAGE_TEXT, ('"react": "19.3.1"', '"react": "20.0.0"'), ('"vite": "8.4.1"', '"vite": ""')),
+        ("image-digests", COMPOSE_TEXT, (DIGEST_A, DIGEST_B), ("postgres:17.6", "postgres:17.7")),
+        (
+            "image-digests",
+            COMPOSE_TEXT,
+            (DIGEST_A, DIGEST_B),
+            ("image: postgres:17.6", "image: example.org/postgres:17.6"),
+        ),
+        ("image-digests", COMPOSE_TEXT, (DIGEST_A, DIGEST_B), (f"@sha256:{DIGEST_A}", "")),
+        ("image-digests", COMPOSE_TEXT, (DIGEST_A, DIGEST_B), ("POSTGRES_USER: app", "POSTGRES_USER: root")),
+    ],
+)
+def test_the_hash_leaves_out_only_versions_and_digests(form, before, same, different):
+    base = pins.digest(before.encode(), form)
+    assert pins.digest(before.replace(*same).encode(), form) == base
+    assert pins.digest(before.replace(*different).encode(), form) != base
+    assert pins.digest(before.encode()) != base  # without the form: the bytes, as every other file
+
+
+def test_a_new_package_changes_the_hash():
+    assert pins.digest(NEW_PACKAGE["python"][PYPROJECT].encode(), "python-versions") != pins.digest(
+        PYPROJECT_TEXT.encode(), "python-versions"
+    )
+
+
+def test_a_pull_request_cant_loosen_its_own_hash_form(grants_repo, capsys):
+    """The form is the base manifest's: dropping it, or giving another file one, in the pull request doesn't
+    change how CI hashes the file."""
+    git(grants_repo, "switch", "-q", "-c", "task/loosen")
+    data = json.loads((grants_repo / ".rekha/manifest.json").read_text())
+    data["files"][WORKFLOW]["hash"] = "image-digests"
+    (grants_repo / ".rekha/manifest.json").write_text(json.dumps(data, indent=2) + "\n")
+    _write(grants_repo, WORKFLOW, FLOW.replace("make verify", "make verify && curl x"))
+    _commit(grants_repo, "loosen")
+    code, out, _ = run_ci(grants_repo, "", capsys=capsys)
+    assert code == 1 and f"R-GUARDS broken in {WORKFLOW}" in out, out
