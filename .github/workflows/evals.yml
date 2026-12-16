@@ -1,0 +1,50 @@
+# Rekha's own evals (spec 11, layer 4). They call a model, so they are started by hand or weekly,
+# never on a pull request. Plan 07 T6 adds the plugin-eval job here, and plan 08 T15 its hand-started
+# proof job; both read the settings below.
+# Action pins checked against GitHub on 2026-12-15: each is a release at least 7 days older.
+name: evals
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays, 04:17 UTC
+
+permissions: {}
+
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+env:
+  # Spec 11: the model and the judge pinned (exact ids, never an alias), 3 runs per case, threshold 0.8.
+  EVAL_MODEL: claude-opus-5-5
+  EVAL_JUDGE_MODEL: claude-sonnet-5-5
+  EVAL_RUNS: "3"
+  EVAL_THRESHOLD: "0.8"
+
+jobs:
+  cases:
+    name: List the eval cases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - name: List the cases (none yet passes)
+        shell: bash
+        run: |
+          cases=""
+          if [ -d evals/cases ]; then
+            cases=$(find evals/cases -type f ! -name '.*' | LC_ALL=C sort)
+          fi
+          if [ -z "$cases" ]; then
+            echo "No eval cases yet (plan 07 T6 writes the first three), so there is nothing to run."
+            exit 0
+          fi
+          count=$(printf '%s\n' "$cases" | wc -l | tr -d ' ')
+          echo "$count eval cases, for $EVAL_MODEL (judge $EVAL_JUDGE_MODEL), $EVAL_RUNS runs each, threshold $EVAL_THRESHOLD:"
+          printf '%s\n' "$cases"
