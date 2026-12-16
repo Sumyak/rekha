@@ -8,7 +8,10 @@
 - Bytes are compared as they are: a CRLF line is a difference, never normalised away.
 - File modes on disk are not compared (a render under umask 077 is the same render). Modes and kinds
   are golden through `.rekha/manifest.json`, which is compared like any other file.
-- Operating-system leftovers (`.DS_Store`, `__pycache__/`) are not part of a tree.
+- Operating-system leftovers (`.DS_Store`, `__pycache__/`) are not part of a tree. A render that wrote one
+  would still differ: everything the render writes is in its manifest.
+- A symlink is compared by its target, never followed, and never equals a file. A folder that can't be
+  read is an error, never an empty folder. Empty folders aren't part of a tree: git can't hold one.
 - A failure message stays readable when hundreds of files differ: the count, the first ten paths, one
   unified diff, and the command that updates the trees."""
 
@@ -28,12 +31,16 @@ SHOWN_PATHS = 10
 DIFF_LINES = 60
 
 
+def _unreadable(error: OSError) -> None:
+    raise error  # os.walk would skip the folder, and the comparison would pass without seeing it
+
+
 def _files(root: Path) -> dict[str, Path]:
     """Every file under `root` by POSIX path relative to it. A symlink is listed, never followed."""
     found: dict[str, Path] = {}
     if not root.is_dir():
         return found
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(root, onerror=_unreadable):
         links = [d for d in dirnames if (Path(dirpath) / d).is_symlink()]
         dirnames[:] = [d for d in dirnames if d not in IGNORED and d not in links]
         for name in [*filenames, *links]:
@@ -48,6 +55,11 @@ def _content(path: Path) -> bytes:
     if path.is_symlink():
         return b"symlink -> " + os.fsencode(os.readlink(path))
     return path.read_bytes()
+
+
+def _same(a: Path, b: Path) -> bool:
+    """Same kind (a symlink or a file) and the same bytes (or the same target)."""
+    return a.is_symlink() == b.is_symlink() and _content(a) == _content(b)
 
 
 @dataclass(frozen=True)
@@ -114,7 +126,7 @@ def compare_trees(actual: Path, expected: Path) -> TreeDiff:
     """What differs between a render and its golden tree. A golden tree that doesn't exist yet is empty."""
     actual, expected = Path(actual), Path(expected)
     have, want = _files(actual), _files(expected)
-    changed = [p for p in sorted(have.keys() & want.keys()) if _content(have[p]) != _content(want[p])]
+    changed = [p for p in sorted(have.keys() & want.keys()) if not _same(have[p], want[p])]
     return TreeDiff(
         missing=sorted(want.keys() - have.keys()),
         extra=sorted(have.keys() - want.keys()),
@@ -126,7 +138,9 @@ def compare_trees(actual: Path, expected: Path) -> TreeDiff:
 
 def update_tree(actual: Path, expected: Path) -> None:
     """Make `expected` an exact copy of the render. Only a folder named `expected` is rewritten, and never
-    one that holds the render or sits inside it."""
+    one that holds the render or sits inside it, and never through a symlink."""
+    if Path(expected).is_symlink():
+        raise ValueError(f"{expected} is a symlink: a golden tree is a real folder, so nothing was rewritten.")
     actual, expected = Path(actual).resolve(), Path(expected).resolve()
     if expected.name != "expected":
         raise ValueError(f"{expected} isn't a golden tree: only a folder named expected/ is rewritten.")
