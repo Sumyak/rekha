@@ -736,6 +736,55 @@ def test_the_files_later_tasks_build_are_registered():
         assert not any(word in text for word in plan_09), layer
 
 
+# The registered destinations whose source is written by now. A lane that writes a source adds its destination
+# here in the same change; until it does, the test below fails and names it. At stage 6 every destination is here,
+# the `built_by` keys go, and REGISTERED and BUILT empty together.
+BUILT: set[str] = set()
+
+
+def test_what_is_not_built_yet_is_exactly_what_is_listed():
+    """A registered file whose source never arrives is skipped by every render, and nothing else says so. So the
+    ones still to build are an exact list: writing a source without saying so here fails, and so does saying a
+    source is written when the render can't find it (a wrong path or name)."""
+    from tests.pack.conftest import still_to_build
+
+    expected = {dest for layer in REGISTERED.values() for dest in layer} - BUILT
+    assert BUILT <= {dest for layer in REGISTERED.values() for dest in layer}, "BUILT names a file nobody registered"
+    assert set(still_to_build()) == expected, (
+        "a source was written or is missing: add its destination to BUILT when you write it, and check the path in "
+        "files.toml when the render still can't find it"
+    )
+
+
+def test_nothing_is_left_to_build_once_the_stubs_step_is_built():
+    """The end of v0 (stage 6): plan 07's `stubs` step proves no Make target still says "not built yet". From the
+    moment that step is built, no file may be left for a later task either, and the `built_by` keys are gone."""
+    from tests.pack.conftest import built_later, still_to_build
+    from tests.samples.run_sample import STEPS, NotBuilt
+
+    if isinstance(STEPS["stubs"], NotBuilt):
+        pytest.skip("plan 07 T4 builds the `stubs` step in stage 5; from then on this test holds the files too")
+    assert still_to_build() == {}, "these registered files were never built, so no render writes them"
+    assert built_later() == set(), "drop the `built_by` keys: every registered file is built (contracts.md, stage 6)"
+
+
+def test_a_registered_source_under_the_other_spelling_is_an_error_not_a_skip(tmp_path):
+    """`x.py` registered and `x.py.j2` written (or the reverse) would be skipped for good, with nothing said."""
+    root = copy_root(tmp_path)
+    append(
+        root / "packs/pack-mini/files.toml",
+        '\n[[file]]\nsrc = "templates/later.py"\ndest = "later.py"\nbuilt_by = "plan 08 T4"\n'
+        '\n[[file]]\nsrc = "templates/soon.md.j2"\ndest = "soon.md"\nbuilt_by = "plan 08 T2"\n',
+    )
+    (root / "packs/pack-mini/templates/later.py.j2").write_text("x = 1\n")
+    with pytest.raises(RenderError, match=r"later\.py\.j2"):
+        render(profile_file(tmp_path), tmp_path / "out", rekha_root=root)
+    (root / "packs/pack-mini/templates/later.py.j2").unlink()
+    (root / "packs/pack-mini/templates/soon.md").write_text("soon\n")
+    with pytest.raises(RenderError, match=r"soon\.md"):
+        render(profile_file(tmp_path), tmp_path / "out", rekha_root=root)
+
+
 def test_the_shared_scripts_are_rendered(tmp_path):
     import rekha
 

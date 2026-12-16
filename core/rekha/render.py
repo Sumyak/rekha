@@ -147,8 +147,22 @@ def _check_entry(layer: Layer, entry: Any, allowed: set[str], what: str) -> tupl
 
 
 def _not_built_yet(layer: Layer, entry: dict[str, Any], where: str) -> bool:
-    """An entry a later task builds (`built_by`) whose source isn't there yet: skipped, not an error."""
-    return "built_by" in entry and not _source_path(layer, entry["src"], where).exists()
+    """An entry a later task builds (`built_by`) whose source isn't there yet: skipped, not an error. A source
+    written under the other spelling (`x.j2` for `x`, or the reverse) is an error: the entry would be skipped
+    for good, and no render would say so."""
+    if "built_by" not in entry:
+        return False
+    path = _source_path(layer, entry["src"], where)
+    if path.exists():
+        return False
+    name = path.name
+    other = path.with_name(name.removesuffix(".j2") if name.endswith(".j2") else f"{name}.j2")
+    if other.exists():
+        raise RenderError(
+            f"{where}: {entry['src']} isn't there, and {other.name} is, so the entry would never be rendered. "
+            f"Fix: name the file {name}, or change src to the name it has."
+        )
+    return True
 
 
 def _source_path(layer: Layer, src: str, where: str) -> Path:

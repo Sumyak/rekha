@@ -26,6 +26,11 @@ Arguments added to targets that already ran something:
 
 A `files.toml` entry may carry `built_by = "plan 0N T<n>"`. Until that task writes the source, the render skips the entry, so no lane edits a `files.toml`. `role` (`instruction` or `product`, for T2) is accepted on any entry.
 
+A skipped entry is silent in a render, so three tests keep one from being skipped for good:
+- **Say it when you build it.** `tests/core/test_render.py` has `BUILT`, the destinations whose source is written. The lane that writes a source adds its destination there in the same change. Until it does, `test_what_is_not_built_yet_is_exactly_what_is_listed` fails and names the file. It fails the other way too: a destination in `BUILT` whose source the render can't find (a wrong folder or name).
+- **The other spelling is an error.** `x.py.j2` written where `x.py` is registered (or the reverse) stops the render and names both.
+- **The end.** From the moment plan 07 builds the `stubs` sample step (stage 5), `test_nothing_is_left_to_build_once_the_stubs_step_is_built` fails while any registered file is unbuilt or any `built_by` key is left. Until then it is skipped, and says why.
+
 | Layer | Destination | Kind | When | Built by |
 |---|---|---|---|---|
 | core | `tools/rules.py` | owned, 755 | always | **T0** |
@@ -75,7 +80,7 @@ A step change T0 needs goes to plan 07's owner.
 - **`top_nevers(rules, n=5)`**: the owner's nevers by number, then the defaults in `rules.toml`'s order. It is in the render context.
 - **A rule's state**: `.rekha/profile.json` `activated: [{"rule", "target", "decision"}]`, between `nevers` and `modules`, and left out when empty. `core/capabilities.toml` gives each target kind: `module` (`rule-test`), `table` (`immutable-record`), `models` (`scoped-data`). A rule with targets is `pending` until one is activated. After that it is `active`, and `waiting` lists the targets still not activated. The check runner (`checklib.active_instances`) skips an instance whose target is still waiting, and for `models` keeps only the activated models. An unknown rule or target is refused: nevers by the profile check, defaults when the rules resolve.
 - **`.rekha/manifest.json`**: `profile_sha256` at the top. It is the SHA-256 of the profile as canonical JSON, without `nevers`, `activated` and `modules`. Loading refuses an unknown top-level key or a malformed hash.
-- **`.rekha/logs/verify.jsonl`**: each line ends with `dirty`. It is true when the tree had uncommitted changes (tracked or new; ignored files aside) when the run started or ended.
+- **`.rekha/logs/verify.jsonl`**: each line ends with `dirty`. It is true when the tree had uncommitted changes (tracked or new; ignored files aside) when the run started or ended. It is also true when git can't say (no repository, or `git status` fails): only a tree git calls clean is logged clean.
 - **Ids**: a rule id is `registry.RULE_ID` (`R-[A-Z0-9]+(?:-[A-Z0-9]+)*`). A decision id is `checklib.DECISION_ID` (`[0-9]{4,}`, the guard's). `exceptions.py` and `decision.py` use them.
 - **`pack.toml [images]`**: `postgres = "postgres:17.<minor>@sha256:<digest>"`. `[versions]` keeps exact numeric pins. The table is in the render context as `images`.
 
@@ -107,5 +112,5 @@ A step change T0 needs goes to plan 07's owner.
 ## Stage 6 cleanup
 
 When every registered task has merged:
-- drop the `built_by` keys and the `built` macro (`stubs` proves no target still uses it);
+- drop the `built_by` keys and the `built` macro (`stubs` proves no target still uses it), and empty `REGISTERED` and `BUILT` in `tests/core/test_render.py` (the end test above holds this);
 - the integration owner's role ends.
