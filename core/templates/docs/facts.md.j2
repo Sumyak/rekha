@@ -3,9 +3,12 @@
 
     At most 40 lines and 4,000 characters for any profile. Owner text that could run long is a pointer, never a
     shortened text: a never past 300 characters (as shown here, escapes counted) names its entry in docs/rules.md
-    (OQ6), and a long list of critical modules names architecture/layers.toml. Ten headings, each a stable anchor
-    (`docs/facts.md#merge`). `## Never` stays the last section: `make rules` (plan 08 T3) rebuilds it, from its
-    heading to the end of the file, from the same `top_nevers`. -#}
+    (OQ6), and a list of critical modules past 120 characters names architecture/layers.toml. The 120 is what
+    is left of the 4,000 once the name, five nevers of 300 characters and the longest wording of every answer
+    are in (tests/core/test_facts.py builds that file); a longer line here needs a shorter one somewhere.
+
+    Ten headings, each a stable anchor (`docs/facts.md#merge`). `## Never` stays the last section: `make rules`
+    (plan 08 T3) rebuilds it, from its heading to the end of the file, from the same `top_nevers`. -#}
 {% set deciders = {
   "session": "The owner decides what the product does: ask them in the session, with your pick, before you build.",
   "issue": "The owner decides what the product does: ask on the GitHub issue, with your pick, before you build.",
@@ -48,7 +51,7 @@ Production. Done means switched on: its flag rollout plan has started.{{ ai }}
 ## Level
 {% if not modules.critical %}
 {{ level_names[strictness] }}. No critical modules.
-{% elif critical | length > 300 %}
+{% elif critical | length > 120 %}
 {{ level_names[strictness] }}. Critical modules (extra review): the `critical` list in `architecture/layers.toml`.
 {% else %}
 {{ level_names[strictness] }}. Critical modules (extra review): {{ critical }}.

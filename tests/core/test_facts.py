@@ -5,15 +5,19 @@ it beside AGENTS.md; the skills, the review agents and AGENTS.md point to it and
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 
 import pytest
+from jinja2 import FileSystemLoader, nodes
 
+import rekha
+from rekha.profile import NAME_MAX
 from rekha.render import render
-from rekha.templating import md_escape, one_line
+from rekha.templating import make_env, md_escape, one_line
 from tests.helpers import load
-from tests.render.planned import planned, profile_data, text
+from tests.render.planned import context_of, planned, profile_data, text
 
 FACTS = "docs/facts.md"
 HEADINGS = [
@@ -117,6 +121,63 @@ def test_a_rule_over_300_characters_is_a_required_reference_never_a_shortened_te
         assert by_id[rule_id] == f"- `{rule_id}`: {shown(nevers[rule_id])}"
 
 
+# --- the caps hold for any profile --------------------------------------------------------------------------------
+
+FACTS_TEMPLATE = "templates/docs/facts.md.j2"
+
+
+def facts_answers() -> dict[str, list[str]]:
+    """Every answer the facts template reads, with the values the profile's schema allows for it. An answer with
+    no fixed list of values (free text, a number) fails here until this test says how long it can get."""
+    ast = make_env().parse((rekha.CORE / FACTS_TEMPLATE).read_text(encoding="utf-8"))
+    read = {n.attr for n in ast.find_all(nodes.Getattr) if isinstance(n.node, nodes.Name) and n.node.name == "answers"}
+    schema = json.loads((rekha.CORE / "profile.schema.json").read_text(encoding="utf-8"))
+    allowed = schema["$defs"]["answers"]["properties"]
+    assert all("enum" in allowed[q] for q in read), "say how long this answer's text can get: " + ", ".join(
+        sorted(q for q in read if "enum" not in allowed[q])
+    )
+    return {q: list(allowed[q]["enum"]) for q in sorted(read)}
+
+
+def test_the_caps_hold_for_the_longest_file_a_valid_profile_can_ask_for():
+    # Every part at its longest at once (R033, PQ8: 40 lines and 4,000 characters "for any profile"): the longest
+    # name the profile takes with every character escaped, five nevers of exactly 300 characters (one more and the
+    # line is a pointer), every reviewer, AI on, the longest list of critical modules that is still printed, and
+    # every value of every answer the template reads.
+    env = make_env(FileSystemLoader(str(rekha.CORE)))
+    template = env.get_template(FACTS_TEMPLATE)
+    data = profile_data("worst-case")
+    data["answers"]["A0"] = "`" * NAME_MAX
+    for never in data["nevers"]:
+        never["text"] = "Never " + "x" * 294
+    data["limits"] = {"question_budget": 999, "owner_wait_days": 999, "ci_rounds": 999}
+    assert text(planned(data), FACTS) == template.render(context_of(data))  # the same file, rendered alone
+
+    by_level_line: dict[int, dict] = {}
+    for count in range(1, 16):  # past some count the list is a pointer; keep the longest line of either kind
+        names = [f"shop_stock_{i:02d}" for i in range(count)]
+        data["modules"]["layers"] = [["reports"], ["orders", "payments", *names]]
+        data["answers"]["H1"] = names
+        ctx = context_of(data)
+        level = sections(template.render(ctx))["Level"]
+        by_level_line[len(level[0])] = ctx
+    ctx = by_level_line[max(by_level_line)]
+    assert "shop_stock_00" in " ".join(sections(template.render(ctx))["Level"]), "the longest Level line is a list"
+
+    asked = facts_answers()
+    assert {"C1", "C2", "C4", "D1", "S1", "F2"} <= set(asked)
+    longest, most_lines = "", 0
+    for values in itertools.product(*asked.values()):
+        md = template.render(ctx | {"answers": ctx["answers"] | dict(zip(asked, values, strict=True))})
+        longest = max(longest, md, key=len)
+        most_lines = max(most_lines, len(md.splitlines()))
+    never = [line for line in sections(longest)["Never"] if line.startswith("- ")]
+    assert len(never) == 5 and not [line for line in never if "a long rule" in line], "five nevers, each in full"
+    assert len(sections(longest)["Reviewers"]) == 4
+    assert most_lines <= 40, most_lines
+    assert len(longest) <= 4000, f"{len(longest)} characters:\n{longest}"
+
+
 # --- each fact ----------------------------------------------------------------------------------------------------
 
 
@@ -194,8 +255,6 @@ def test_ask_first_lists_the_levels_items():
 
 @pytest.mark.parametrize("profile", PROFILES)
 def test_reviewers_lists_who_runs_when_at_this_level(files, profile):
-    from tests.render.planned import context_of
-
     derived = context_of(profile_data(profile))["derived"]
     rows = sections(text(files[profile], FACTS))["Reviewers"]
     assert rows == [f"- `{name}`: {derived['reviewer_runs'][name]}." for name in derived["reviewers"]]
