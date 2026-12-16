@@ -246,6 +246,18 @@ def test_deploy_md_says_how_later_actions_recover(rendered):
     assert "make later" not in (rendered("min-low") / "docs/deploy.md").read_text()
 
 
+def test_core_agents_md_says_what_a_handler_and_an_adapter_must_know(rendered, jobs_without_organisations):
+    """What the code does and an agent can't guess: an adapter marks a request that never left with `NotSent`
+    (or a provider with no idempotency key is never retried), and with organisations the handler's `key`
+    carries the organisation, so it is passed on as it is."""
+    high = (rendered("full-high") / "backend/modules/core/AGENTS.md").read_text()
+    without = (jobs_without_organisations / "backend/modules/core/AGENTS.md").read_text()
+    for text in (high, without):
+        assert "`NotSent`" in text
+    assert "`org7:order:12`" in high and "org7" not in without
+    assert "NotSent" not in (rendered("min-low") / "backend/modules/core/AGENTS.md").read_text()
+
+
 @pytest.mark.sample
 def test_later_tests_pass_without_organisations(jobs_without_organisations):
     """No fixture profile has jobs without organisations, so this one is installed here, and its `make verify`

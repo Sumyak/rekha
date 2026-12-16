@@ -22,6 +22,9 @@ again for a waiting action that has none.
   may have gone through, so the action waits for a person (`outcome_unknown`) and nothing calls again.
 - A failure waits 1, 5, 25, then 120 minutes before the next try; after the last one a person decides
   (`make later`). `raise Permanent("code")` fails it at once.
+- With organisations (E3) the `key` a handler is given starts with the organisation it was recorded in
+  (`org7:order:12`, or `all:order:12` for one recorded inside `unscoped()`), so two organisations' actions
+  never reach a provider under one idempotency key.
 Written by Rekha.
 """
 
@@ -200,9 +203,7 @@ def run(action_id: int) -> None:
         return
     action = _find(name)
     if action is None:
-        found = LaterAction.objects.filter(pk=action_id, status=WAITING)
-        if found.update(status=FAILED, last_error="no_handler", updated_at=now()):
-            logger.error("Later action %s failed: no handler is declared for %s", action_id, name)
+        _no_handler(action_id, name)
     elif action.outside:
         _run_outside(action_id, action)
     else:
@@ -223,6 +224,23 @@ def _find(name: str) -> Later | None:
     return _registry.get(name)
 
 
+def _no_handler(action_id: int, name: str) -> None:
+    """This worker has no handler for the action (an older release, or the handler is gone). An action
+    nobody has started on is failed. One another worker is running now (its row locked, or claimed) is that
+    worker's to settle. One whose claim ran out was called for and never settled, and without the handler
+    nobody here knows whether calling again is safe: a person checks."""
+    with transaction.atomic():
+        row = LaterAction.objects.select_for_update(skip_locked=True).filter(pk=action_id).first()
+        moment = now()
+        if row is None or row.status != WAITING or (row.claimed_until and row.claimed_until > moment):
+            return
+        status, reason = (NEEDS_PERSON, OUTCOME_UNKNOWN) if row.claim else (FAILED, "no_handler")
+        LaterAction.objects.filter(pk=row.pk).update(
+            status=status, last_error=reason, claim="", claimed_until=None, updated_at=moment
+        )
+    logger.error("Later action %s is %s: no handler is declared for %s", action_id, status, name)
+
+
 def _run_local(action_id: int, action: Later) -> None:
     with transaction.atomic():
         row = LaterAction.objects.select_for_update(skip_locked=True).filter(pk=action_id).first()
@@ -234,7 +252,7 @@ def _run_local(action_id: int, action: Later) -> None:
         row.tries += 1
         try:
             with transaction.atomic(), _scope(row):
-                action.fn(key=row.key, **row.payload)
+                action.fn(key=_given_key(row), **row.payload)
         except Exception as error:  # the savepoint is rolled back; the failure is written under the same lock
             _attempt_failed(row, action, error)
         else:
@@ -247,7 +265,7 @@ def _run_outside(action_id: int, action: Later) -> None:
         return
     try:
         with _scope(row):
-            action.fn(key=row.key, **row.payload)
+            action.fn(key=_given_key(row), **row.payload)
     except Exception as error:
         _attempt_failed(row, action, error)
     else:
@@ -306,6 +324,15 @@ def _settle(row: LaterAction, action: Later, **changes: Any) -> None:
             LaterAction.objects.filter(pk=row.pk).update(tries=row.tries, **changes)
         if changes["status"] == WAITING:
             _queue(row.pk, at=changes["next_try_at"])
+
+
+def _given_key(row: LaterAction) -> str:
+    """The `key` the handler is given, which it passes on as the provider's idempotency key. With
+    organisations the recorded key is unique only inside its organisation, so the organisation goes in front:
+    a provider must never answer one organisation's call with another's result."""
+    if not ORGANISATIONS:
+        return row.key
+    return f"all:{row.key}" if row.organisation_id is None else f"org{row.organisation_id}:{row.key}"
 
 
 @contextmanager

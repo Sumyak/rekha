@@ -11,6 +11,7 @@ import importlib
 import subprocess
 import sys
 import threading
+import time
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
@@ -25,6 +26,7 @@ from django.apps import apps
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, Error, IntegrityError, connection, connections, transaction
+from django.db.models import ProtectedError
 
 from modules.core import jobs as core_jobs
 from modules.core import later as core_later
@@ -38,6 +40,7 @@ REAL = pytest.mark.django_db(transaction=True)
 START = datetime(2026, 12, 20, 9, 0, tzinfo=UTC)
 BACKEND = Path(__file__).resolve().parents[3]
 RUNNER = tasks.run_later_action.name
+CLAIM_LEFT = timedelta(seconds=1)  # how long ago a claim ran out, where a test lets one run out
 scoping: Any = core_later.scoping  # the organisation scope, when the repo has organisations (E3)
 
 
@@ -220,6 +223,12 @@ def outside_every_scope() -> Iterator[None]:
         scoping._current.reset(token)
 
 
+def given(key: str) -> str:
+    """The `key` a handler is given for an action recorded with `key` in the scope in force. With organisations
+    (E3) it starts with the organisation, so the provider never sees one key for two organisations' actions."""
+    return f"org{scoping.organisation_in_scope()}:{key}" if ORGANISATIONS else key
+
+
 def failing(*, key: str, order_id: int) -> None:
     raise ConnectionError("the provider is down")
 
@@ -395,7 +404,7 @@ def test_a_late_failure_cannot_overwrite_done(clock, outside):
     assert "error" not in result_a
     if outside:
         assert (fresh(action).status, action.tries) == ("done", 2)  # A's late failure changed nothing
-        assert provider.calls_by_key["order:1"] == 2 and provider.effects == [1]  # the same key: one refund
+        assert provider.calls_by_key[given("order:1")] == 2 and provider.effects == [1]  # the same key: one refund
     else:
         assert len(calls) == 1  # B skipped the row A held, so it couldn't finish in between
         assert (fresh(action).status, action.tries) == ("waiting", 1)
@@ -439,20 +448,22 @@ def test_two_workers_at_once_run_the_handler_once(outside):
     assert calls == [1] and (fresh(action).status, action.tries) == ("done", 1)
 
 
-def test_a_job_that_arrives_before_next_try_at_does_nothing(clock):
+@pytest.mark.parametrize("outside", [False, True], ids=["local", "outside"])
+def test_a_job_that_arrives_before_next_try_at_does_nothing(clock, outside):
     calls: list[int] = []
 
     def put_back(*, key: str, order_id: int) -> None:
         calls.append(order_id)
         raise ConnectionError("down")
 
-    action = record(declare("stock.put_back.put_back", put_back), key="order:1", order_id=1)
+    action = record(declare("stock.put_back.put_back", put_back, outside=outside), key="order:1", order_id=1)
     core_later.run(action.pk)
     due = fresh(action).next_try_at
     forget_the_jobs(action)
     clock.shift(timedelta(seconds=30))
     core_later.run(action.pk)  # early: a nudge from the sweep, say
     assert calls == [1] and (fresh(action).tries, action.status, action.next_try_at) == (1, "waiting", due)
+    assert (action.claim, action.claimed_until) == ("", None)  # an early job claims nothing
     assert waiting_jobs(action) == [due]  # it leaves a job for when the action is due, and nothing else
 
 
@@ -523,6 +534,66 @@ def test_a_handler_that_cannot_be_found_fails_at_once():
     assert (fresh(action).status, action.tries, action.last_error) == ("failed", 0, "no_handler")
 
 
+def test_a_worker_without_the_handler_leaves_a_claimed_action_alone(clock):
+    """While a release goes out, an older worker has no such handler. The action another worker is calling
+    the provider for is that worker's: the older one may not write `failed` over its result."""
+    seen: list[tuple[str, str]] = []
+
+    def refund(*, key: str, order_id: int) -> None:
+        with core_later.isolated():  # the older worker takes a job for the action meanwhile
+            core_later.run(action.pk)
+        seen.append((fresh(action).status, action.last_error))
+
+    action = record(declare("orders.cancel_order.refund", refund, outside=True), key="order:1", order_id=1)
+    core_later.run(action.pk)
+    assert seen == [("waiting", "")] and (fresh(action).status, action.last_error) == ("done", "")
+
+
+def test_a_claim_that_ran_out_and_no_handler_needs_a_person(clock):
+    """A worker called the provider and died; the worker that comes next has no such handler, so it can't
+    know whether calling again is safe. A person checks: never `failed`, which nobody would look at."""
+
+    def refund(*, key: str, order_id: int) -> None:
+        raise WorkerDied
+
+    action = record(declare("orders.cancel_order.refund", refund, outside=True), key="order:1", order_id=1)
+    with pytest.raises(WorkerDied):
+        core_later.run(action.pk)
+    clock.shift(timedelta(minutes=3))
+    with core_later.isolated():
+        core_later.run(action.pk)
+    assert (fresh(action).status, action.last_error, action.claim) == ("needs_person", "outcome_unknown", "")
+    with pytest.raises(CommandError, match="CHECKED=1"):
+        call_command("later_actions", retry=action.pk)
+
+
+@REAL
+def test_a_worker_without_the_handler_does_not_wait_for_a_running_local_action():
+    inside, release = threading.Event(), threading.Event()
+
+    def put_back(*, key: str, order_id: int) -> None:
+        inside.set()
+        release.wait(10)
+        raise ConnectionError("down")
+
+    action = record(declare("stock.put_back.put_back", put_back), key="order:1", order_id=1)
+    worker_a, result_a = in_thread(lambda: core_later.run(action.pk))
+    assert inside.wait(10)
+    registry = dict(core_later._registry)
+    core_later._registry.clear()  # the older worker has no such handler (worker A is past looking it up)
+    try:
+        older, result_older = in_thread(lambda: core_later.run(action.pk))
+        older.join(5)
+        finished = not older.is_alive()  # it skipped the locked row: it didn't wait to fail it
+    finally:
+        core_later._registry.update(registry)
+        release.set()
+        worker_a.join(10)
+        older.join(10)
+    assert finished and "error" not in result_a and "error" not in result_older
+    assert (fresh(action).status, action.tries, action.last_error) == ("waiting", 1, "ConnectionError")
+
+
 @REAL
 def test_a_killed_worker_leaves_a_local_action_as_it_was(clock):
     """The known limit: a local handler that kills its worker isn't counted as a try (the stalled-job retry
@@ -587,17 +658,17 @@ def test_outside_handler_rerun_after_a_crash_passes_the_same_key(clock):
         core_later.run(action.pk)
     assert (fresh(action).status, action.tries, bool(action.claim)) == ("waiting", 1, True)
     core_later.run(action.pk)  # the claim hasn't run out: nobody calls again yet
-    assert provider.calls_by_key["order:1"] == 1
+    assert provider.calls_by_key[given("order:1")] == 1
     clock.shift(timedelta(minutes=2, seconds=1))
     core_later.run(action.pk)
     assert (fresh(action).status, action.tries, action.claim) == ("done", 2, "")
-    assert provider.calls_by_key["order:1"] == 2 and provider.effects == [1]  # called twice, refunded once
+    assert provider.calls_by_key[given("order:1")] == 2 and provider.effects == [1]  # called twice, refunded once
 
 
 def test_a_settle_with_a_stale_claim_changes_nothing():
     def refund(*, key: str, order_id: int) -> None:
         # Meanwhile this worker's claim ran out and another worker claimed the action.
-        LaterAction.objects.filter(key=key).update(claim="another-worker")
+        LaterAction.objects.filter(key="order:1").update(claim="another-worker")
 
     action = record(declare("orders.cancel_order.refund", refund, outside=True), key="order:1", order_id=1)
     core_later.run(action.pk)
@@ -704,7 +775,7 @@ def test_the_provider_acts_and_the_worker_dies_before_recording(clock, keyed):
     core_later.run(action.pk)  # another worker (the sweep's job, or the stalled-job retry's)
     if keyed:
         assert (fresh(action).status, action.tries) == ("done", 2)
-        assert provider.calls_by_key["order:1"] == 2 and provider.effects == [1]
+        assert provider.calls_by_key[given("order:1")] == 2 and provider.effects == [1]
         return
     assert (fresh(action).status, action.last_error) == ("needs_person", "outcome_unknown")
     assert provider.effects == [1]  # nothing called the provider again
@@ -732,6 +803,35 @@ if ORGANISATIONS:
             (shop.pk, {"order_id": 1}),
             (other.pk, {"order_id": 2}),
         ]
+
+    def test_the_same_key_in_two_organisations_reaches_the_provider_as_two_keys(shop):
+        """The handler passes its `key` on as the provider's idempotency key. Were it the recorded key alone,
+        the provider would answer Shop B's refund with Shop A's, and Shop B's would never happen."""
+        provider = Provider()
+        keys: list[str] = []
+
+        def refund(*, key: str, order_id: int) -> None:
+            keys.append(key)
+            provider.refund(order_id, idempotency_key=key)
+
+        handler = declare("orders.cancel_order.refund", refund, outside=True)
+        other = apps.get_model(scoping.ORGANISATION_MODEL).objects.create(name="Shop B")
+        mine = record(handler, key="month:2026-12", order_id=1)
+        with scoping.scoped(other):
+            theirs = record(handler, key="month:2026-12", order_id=2)
+        with scoping.unscoped("a refund run across every shop"):
+            every = record(handler, key="month:2026-12", order_id=3)
+        with outside_every_scope():
+            for action in (mine, theirs, every):
+                core_later.run(action.pk)
+        assert keys == [f"org{shop.pk}:month:2026-12", f"org{other.pk}:month:2026-12", "all:month:2026-12"]
+        assert provider.effects == [1, 2, 3]  # each organisation's refund happened
+        assert [a.key for a in LaterAction.objects.order_by("pk")] == ["month:2026-12"] * 3  # as recorded
+
+    def test_an_organisation_with_later_actions_cannot_be_deleted(shop):
+        record(declare("orders.cancel_order.refund", nothing), key="order:1", order_id=1)
+        with pytest.raises(ProtectedError):
+            shop.delete()
 
     def test_an_action_runs_in_the_organisation_it_was_recorded_in(shop):
         seen: list[Any] = []
@@ -830,6 +930,21 @@ def test_done_and_retry_commands_settle_a_needs_person_action(capsys):
     assert fresh(retried).status == "done"
 
 
+@pytest.mark.parametrize("status", ["waiting", "done", "failed"])
+@pytest.mark.parametrize("last_error", ["", "ConnectionError", "outcome_unknown", "no_handler"])
+def test_retry_and_done_are_only_for_an_action_waiting_for_a_person(status, last_error):
+    """Whatever its last error says: an action a worker may still run, a finished one and a failed one are
+    left as they are, and no job is queued."""
+    action = record(declare("orders.cancel_order.refund", nothing), key="order:1", order_id=1)
+    LaterAction.objects.filter(pk=action.pk).update(status=status, last_error=last_error, tries=3)
+    forget_the_jobs(action)
+    before = LaterAction.objects.filter(pk=action.pk).values().get()
+    for answer in ({"retry": action.pk}, {"retry": action.pk, "checked": True}, {"done": action.pk}):
+        with pytest.raises(CommandError, match="isn't waiting for a person"):
+            call_command("later_actions", **answer)
+    assert LaterAction.objects.filter(pk=action.pk).values().get() == before and jobs(action) == []
+
+
 # --- One job per action; the sweep and the stalled-job retry ---------------------------------------------------
 
 
@@ -926,21 +1041,27 @@ def test_a_name_that_does_not_match_its_file_is_refused():
         declare("orders.cancel_order.put_back", nothing, tries=0)
 
 
-@REAL
-def test_the_worker_finds_a_handler_by_its_name(tmp_path, monkeypatch):
-    """Procrastinate's worker imports each app's tasks.py and nothing else. So the runner imports the
-    handler's workflow.py from the action's name: here in a real worker process, on the test database. The
-    probe is a feature of core's that only this test sees (a folder added to the package's path)."""
+def forget_probe_flow() -> None:
+    """The next test's probe feature is another folder: this process forgets the one it imported."""
+    for name in ("modules.core.probe_flow.workflow", "modules.core.probe_flow"):
+        sys.modules.pop(name, None)
+    importlib.invalidate_caches()
+
+
+def probe_flow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str, options: str = "") -> tuple[Any, list[str]]:
+    """A feature of core's that only one test sees (a folder added to the package's path): its workflow.py
+    declares `core.probe_flow.ping`, whose handler is `body`. Returns the handler, declared in this process
+    to record with, and the command of a real worker process that sees the feature, on the test database."""
     import modules.core
 
     extra = tmp_path / "extra"
     (extra / "probe_flow").mkdir(parents=True)
     (extra / "probe_flow" / "__init__.py").write_text("")
     (extra / "probe_flow" / "workflow.py").write_text(
-        "from modules.core.api import later\n\n\n"
-        '@later("core.probe_flow.ping")\n'
-        "def ping(*, key: str, number: int) -> None:\n"
-        "    assert number == 7\n"
+        "import time\nfrom pathlib import Path\n\nfrom modules.core.api import later\n\n"
+        f"HERE = Path({str(tmp_path)!r})\n\n\n"
+        f'@later("core.probe_flow.ping"{options})\n'
+        "def ping(*, key: str, number: int) -> None:\n" + body
     )
     (tmp_path / "probe_settings.py").write_text(
         "import modules.core\n\n"
@@ -951,20 +1072,80 @@ def test_the_worker_finds_a_handler_by_its_name(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(modules.core, "__path__", [*modules.core.__path__, str(extra)])
     try:
-        ping = importlib.import_module("modules.core.probe_flow.workflow").ping  # declared here too, to record it
-        action = record(ping, key="ping:1", number=7)
+        ping = importlib.import_module("modules.core.probe_flow.workflow").ping
     finally:
-        for name in ("modules.core.probe_flow.workflow", "modules.core.probe_flow"):
-            sys.modules.pop(name, None)
+        forget_probe_flow()
+    worker = [sys.executable, "manage.py", "procrastinate", "--settings=probe_settings", f"--pythonpath={tmp_path}"]
+    return ping, [*worker, "worker"]
+
+
+@REAL
+def test_the_worker_finds_a_handler_by_its_name(tmp_path, monkeypatch):
+    """Procrastinate's worker imports each app's tasks.py and nothing else. So the runner imports the
+    handler's workflow.py from the action's name: here in a real worker process, on the test database."""
+    ping, worker = probe_flow(tmp_path, monkeypatch, "    assert number == 7\n")
+    action = record(ping, key="ping:1", number=7)
     done = subprocess.run(
-        [sys.executable, "manage.py", "procrastinate", "--settings=probe_settings", f"--pythonpath={tmp_path}"]
-        + ["worker", "--one-shot", "--name=probe"],
-        cwd=BACKEND,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
+        [*worker, "--one-shot", "--name=probe"], cwd=BACKEND, capture_output=True, text=True, timeout=120, check=False
     )
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
     assert fresh(action).status == "done", done.stderr[-3000:]
     assert [status for status, _, _ in jobs(action)] == ["succeeded"]
+
+
+def test_a_workflow_that_fails_to_import_leaves_the_action_waiting(tmp_path, monkeypatch, clock):
+    """A workflow.py that is there and can't be imported (a library missing in this release, a mistake) is
+    not "no handler": the job fails loudly, the action waits untried, and the sweep nudges it again."""
+    ping, _ = probe_flow(tmp_path, monkeypatch, "    pass\n")
+    action = record(ping, key="ping:1", number=7)
+    forget_the_jobs(action)
+    (tmp_path / "extra/probe_flow/workflow.py").write_text("import a_library_this_release_lacks\n")
+    importlib.invalidate_caches()
+    try:
+        with core_later.isolated(), pytest.raises(ModuleNotFoundError, match="a_library_this_release_lacks"):
+            core_later.run(action.pk)
+    finally:
+        forget_probe_flow()
+    assert (fresh(action).status, action.tries, action.last_error) == ("waiting", 0, "")
+    clock.shift(timedelta(minutes=11))
+    assert core_later.sweep() == 1
+
+
+@REAL
+@pytest.mark.parametrize("outside", [False, True], ids=["local", "outside"])
+def test_a_worker_process_killed_in_the_handler_is_picked_up_by_another(tmp_path, monkeypatch, outside):
+    """The whole recovery, with real processes: a worker is killed (SIGKILL) while the handler runs, so nothing
+    of its own tidies up. Its job stays `doing`; once its heartbeat is old, the stalled-job retry (run by a
+    second worker, on Procrastinate's own connection) queues the job again, and that worker runs the action:
+    a local one from the start (its try was rolled back with the transaction, and isn't counted), an outside
+    one again with the same key once the claim has run out."""
+    body = (
+        "    with (HERE / 'calls').open('a') as calls:\n"
+        "        calls.write(key + '\\n')\n"
+        "    while not (HERE / 'go').exists():  # the first worker never gets past here\n"
+        "        time.sleep(0.05)\n"
+    )
+    ping, worker = probe_flow(tmp_path, monkeypatch, body, ", outside=True" if outside else "")
+    action = record(ping, key="ping:1", number=7)
+    first = subprocess.Popen([*worker, "--name=first"], cwd=BACKEND, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 60
+        while not (tmp_path / "calls").exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert (tmp_path / "calls").exists(), "the first worker never reached the handler"
+    finally:
+        first.kill()
+        first.wait(30)
+    assert (fresh(action).status, action.tries, bool(action.claim)) == ("waiting", int(outside), outside)
+    assert [status for status, _, _ in jobs(action)] == ["doing"]
+    (tmp_path / "go").write_text("")
+    with connection.cursor() as cursor:  # time passes: the dead worker's heartbeat is old, its claim has run out
+        cursor.execute("UPDATE procrastinate_workers SET last_heartbeat = NOW() - interval '1 hour'")
+    LaterAction.objects.filter(pk=action.pk, claimed_until__isnull=False).update(claimed_until=now() - CLAIM_LEFT)
+    core_jobs.defer_once(tasks.retry_stalled_jobs, lock="retry_stalled_jobs", timestamp=0)  # its 10 minutes are up
+    second = subprocess.run(
+        [*worker, "--one-shot", "--name=second"], cwd=BACKEND, capture_output=True, text=True, timeout=120, check=False
+    )
+    assert second.returncode == 0, second.stdout[-3000:] + second.stderr[-3000:]
+    assert (fresh(action).status, action.tries, action.claim) == ("done", 1 + int(outside), ""), second.stderr[-3000:]
+    assert (tmp_path / "calls").read_text().split() == [given("ping:1")] * 2  # the same key both times
