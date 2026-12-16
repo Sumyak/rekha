@@ -829,7 +829,26 @@ LOCK_BYPASSES = {
         "in no pnpm workspace",
     ),
     "no lockfile": (lambda r: None, "pyproject.toml", "there is no uv.lock beside it"),
+    # R048 (plan 08 T11): the database image by its digest, so the same tag can't bring a different build
+    "the image by its tag only": (
+        lambda r: unpin_image(r / "docker-compose.yml"),
+        "docker-compose.yml:7",
+        "the image has no digest",
+    ),
+    "an image in another Compose file": (
+        lambda r: (r / "compose.override.yaml").write_text("services:\n  cache:\n    image: 'redis:8.2'\n"),
+        "compose.override.yaml:3",
+        "the image has no digest",
+    ),
 }
+
+
+def unpin_image(path: Path) -> None:
+    """The image line as it was before R048: the tag alone."""
+    text = path.read_text()
+    found = re.search(r"(image: postgres:[0-9.]+)@sha256:[0-9a-f]{64}", text)
+    assert found, text
+    path.write_text(text.replace(found.group(0), found.group(1), 1))
 
 
 @pytest.mark.parametrize("name", LOCK_BYPASSES)
@@ -843,11 +862,25 @@ def test_lock_catches_each_way_round_it(tmp_path, rendered, name):
     assert words in done.stdout and "\nFix: " in done.stdout, done.stdout
 
 
+def test_an_image_built_here_needs_no_digest(tmp_path, rendered):
+    """A service with `build:` makes its own image, and `image:` beside it only names the result (Renovate's
+    Compose manager leaves it alone too); an image the same file pulls still needs its digest."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / "compose.override.yaml").write_text(
+        "services:\n  web:\n    image: shop-web:dev\n    build:\n      context: .\n"
+        "  worker:\n    build: .\n    # the image the build makes\n    image: shop-worker:dev\n"
+        "  cache:\n    image: redis:8.2\n    environment:\n      build: none\n"
+    )
+    done = run_checks(repo, "dep-lock", "compose.override.yaml")
+    assert [p for p in broken(done, "R-LOCK") if p.startswith("compose.override")] == ["compose.override.yaml:11"]
+
+
 def test_dep_lock_looks_only_when_a_dependency_file_changed(tmp_path, rendered):
     repo = copy_of(rendered("full-high"), tmp_path)
     done = run_checks(repo, "dep-lock", "backend/manage.py")
     assert done.returncode == 0 and done.stdout == "No rule broken.\n", done.stdout + done.stderr
     assert run_checks(repo, "dep-lock", "frontend/package.json").returncode == 1  # no lockfile yet
+    assert run_checks(repo, "dep-lock", "docker-compose.yml").returncode == 1  # a Compose file is one too
 
 
 # --- missing tools ----------------------------------------------------------------------------------------
@@ -1115,6 +1148,26 @@ def test_secret_scan_ignores_the_ways_to_hide_a_secret(installed, tmp_path, rend
     write_exceptions(repo, exception("R-SECRETS", "docs/notes.md:generic-api-key", LATER))
     done = run_checks(repo, "secret-scan")
     assert broken(done, "R-SECRETS") == ["backend/modules/hidden.py:1"], done.stdout + done.stderr
+
+
+@pytest.mark.sample
+def test_dep_lock_fails_on_an_image_without_a_digest(installed, tmp_path):
+    """R048: in an installed repo, where the lockfiles are in step, the one thing broken is the image line: a
+    Compose image by its tag alone (or by a variable, or a short digest) is no pinned image."""
+    repo = copy_of(installed("full-high"), tmp_path)
+    done = run_checks(repo, "dep-lock")
+    assert done.returncode == 0, done.stdout + done.stderr
+    compose = repo / "docker-compose.yml"
+    pinned = compose.read_text()
+    image = re.search(r"image: (postgres:[0-9.]+)@(sha256:[0-9a-f]{64})", pinned)
+    assert image, pinned
+    line = pinned.count("\n", 0, image.start()) + 1
+    for unpinned in (image.group(1), "${DB_IMAGE:-postgres:17}", f"{image.group(1)}@sha256:{'0' * 12}"):
+        compose.write_text(pinned.replace(image.group(0), f"image: {unpinned}"))
+        done = run_checks(repo, "dep-lock")
+        assert done.returncode == 1 and broken(done, "R-LOCK") == [f"docker-compose.yml:{line}"], done.stdout
+        assert f"R-LOCK broken in docker-compose.yml:{line}: " in done.stdout
+        assert "the image has no digest" in done.stdout and "\nFix: " in done.stdout
 
 
 @pytest.mark.sample

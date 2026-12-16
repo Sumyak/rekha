@@ -226,7 +226,7 @@ moments = [4, 6]
 
 [[rule]]
 id = "R-LOCK"
-text = "Installs are locked; package build code runs only when allowed"
+text = "Installs are locked and container images pinned by digest; package build code runs only when allowed"
 level = "L"
 checks = [{ capability = "dep-lock", params_expr = { source_builds = "derived.dep.source_builds" } }]
 moments = [4, 6]

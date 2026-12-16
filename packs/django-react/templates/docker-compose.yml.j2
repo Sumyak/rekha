@@ -1,9 +1,10 @@
 # Postgres only. The database name and ports come from tools/worktree_env.py (the Makefile passes
 # them as plain variables), so every worktree has its own. Local use only: it listens on
-# 127.0.0.1 and has no password.
+# 127.0.0.1 and has no password. The image is pinned by its digest (R048), so a tag can't bring a
+# different build; Renovate proposes a newer build of the same tag on its own (standing decision 0005).
 services:
   db:
-    image: postgres:{{ versions.postgres }}
+    image: {{ images.postgres }}
     environment:
       POSTGRES_USER: app
       POSTGRES_DB: ${APP_DB_NAME:?run this through make, which sets the database name}

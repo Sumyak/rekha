@@ -19,6 +19,10 @@ Wherever they are in the repo:
   look like an allow list and not be one. Its settings are all in that file: no `include`, config
   packages or pnpmfile (.pnpmfile.cjs, whose hooks can set anything and choose what is installed).
 - Every package.json belongs to a pnpm workspace, so nothing installs outside a lockfile.
+- Every image a Compose file runs is pinned by its digest, `image: <name>:<tag>@sha256:<64 hex>` (R048),
+  so a tag can't bring a different build. A Compose file is any file Renovate's docker-compose manager
+  reads: `compose*.yml`, `docker-compose*.yaml` and the like, in any folder. A service that also has
+  `build:` builds its image here, and its `image:` only names the result: it has no digest to pin.
 Written by Rekha; standard library only, plus uv and pnpm.
 """
 
@@ -46,6 +50,11 @@ DEPENDENCY_FILES = (
     ".gitignore",  # it may start ignoring a lockfile
 )
 IGNORED_BY_PNPM_12 = ("onlyBuiltDependencies", "onlyBuiltDependenciesFile", "neverBuiltDependencies")
+# The files Renovate's docker-compose manager reads, by name (its default managerFilePatterns).
+COMPOSE_FILE = re.compile(r"(?:docker-)?compose[^/]*\.ya?ml")
+# An `image:` key and its value, quoted or not, and a value pinned by digest.
+IMAGE_LINE = re.compile(r"^[ \t]*(?:-[ \t]+)?image:[ \t]*(?P<value>[^#\r\n]*?)[ \t]*(?:#.*)?$", re.M)
+PINNED = re.compile(r"[^\s@'\"]+@sha256:[0-9a-f]{64}")
 TIMEOUT_S = 300
 
 
@@ -234,6 +243,23 @@ class _Found:
                     "depend on a registry release instead, or lock it again so pnpm records its integrity",
                 )
 
+    # --- Compose images (R048) --------------------------------------------------------------------------------
+
+    def compose(self, rel: str) -> None:
+        text = (self.root / rel).read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        for m in IMAGE_LINE.finditer(text):
+            value = m["value"].strip().strip("'\"")
+            if PINNED.fullmatch(value) or _built_here(lines, text.count("\n", 0, m.start())):
+                continue
+            self.add(
+                rel,
+                text.count("\n", 0, m.start()) + 1,
+                f"the image has no digest (`{value or 'empty'}`), so the same tag can bring a different build",
+                "pin it as `<name>:<tag>@sha256:<digest>` with the tag's multi-platform digest "
+                "(`docker buildx imagetools inspect <name>:<tag>` prints it); Renovate keeps the digest current",
+            )
+
     def package_json(self, rel: str, workspaces: dict[str, list[str]]) -> None:
         here = deplib.folder(rel)
         for top, members in workspaces.items():
@@ -251,11 +277,34 @@ class _Found:
         )
 
 
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" -\t"))
+
+
+def _built_here(lines: list[str], index: int) -> bool:
+    """The `image:` on line `index` sits beside a `build:` key of the same service (the same indentation, with
+    nothing less indented between them)."""
+    depth = _indent(lines[index])
+    for step in (-1, 1):
+        i = index + step
+        while 0 <= i < len(lines):
+            line = lines[i]
+            if line.strip() and not line.lstrip().startswith("#"):
+                if _indent(line) < depth:
+                    break
+                if _indent(line) == depth and re.match(r"build[ \t]*:", line.lstrip(" -\t")):
+                    return True
+            i += step
+    return False
+
+
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
     every = checklib.all_files(root)
     # A changed dependency file is checked with every project: there are few, and a lockfile is
     # judged against the files beside it.
-    if files is not None and not any(f.rsplit("/", 1)[-1] in DEPENDENCY_FILES for f in files):
+    if files is not None and not any(
+        f.rsplit("/", 1)[-1] in DEPENDENCY_FILES or COMPOSE_FILE.fullmatch(f.rsplit("/", 1)[-1]) for f in files
+    ):
         return []
     workspaces: dict[str, list[str]] = {}
     for rel in deplib.named("pnpm-workspace.yaml", every):
@@ -274,13 +323,16 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                 f.pnpm_workspace(rel)
             elif name == "package.json":
                 f.package_json(rel, workspaces)
+            elif COMPOSE_FILE.fullmatch(name):
+                f.compose(rel)
         found += f.out
     return found
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
     """The repo's Python project with a locked package added to its dependencies but not locked
-    again, its uv.lock with one hash taken out, and a pnpm workspace that runs every install script."""
+    again, its uv.lock with one hash taken out, a pnpm workspace that runs every install script, and a
+    Compose file whose image has a tag and no digest."""
     validate(instance)
     base = f"_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     project, lock = root / "pyproject.toml", root / "uv.lock"
@@ -305,4 +357,5 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
         f"{base}/pyproject.toml": text,
         f"{base}/uv.lock": locked,
         f"{base}/pnpm-workspace.yaml": "packages: []\nallowBuilds: {}\ndangerouslyAllowAllBuilds: true\n",
+        f"{base}/docker-compose.yml": "services:\n  db:\n    image: postgres:17\n",
     }
