@@ -205,7 +205,7 @@ moments = [4, 6]
 
 [[rule]]
 id = "R-RULES"
-text = "Every behaviour rule in `docs/rules.md` has its table test"
+text = "Every behaviour rule in `docs/rules.md` has its table test once what it applies to is built; at High, also a test through each real way in, for the blocked case, the allowed case and the boundary"
 level = "L"
 checks = [{ capability = "rule-test" }]
 moments = [6]

@@ -22,7 +22,6 @@ UNBUILT = {
     "plan-resume": "plan 08 T10",
     "plan-done": "plan 08 T10",
     "new-workflow": "plan 08 T8",
-    "rule-activate": "plan 08 T9",
     "later": "plan 08 T7",
     "health": "plan 06 T1",
 }
@@ -43,6 +42,13 @@ def test_pack_commands_cover_every_target(pack):
     assert set(pack.commands) == set(BASE) | set(OPTIONAL)
     assert all(text.strip() for text in pack.commands.values())
     assert not set(pack.commands) & set(V01)
+
+
+def test_a_command_says_which_plan_builds_it_only_while_it_isnt_built(pack):
+    """`pack.toml [commands]` marks a script that isn't there yet with its task, `(plan 08 T4)`. A built one
+    carries no such mark: the two lists (this file's UNBUILT and the pack's) say the same."""
+    marked = {name: m.group(1) for name, text in pack.commands.items() if (m := re.search(r"\((plan [^)]*)\)$", text))}
+    assert marked == UNBUILT
 
 
 def test_images_table_is_separate_from_versions(pack):
@@ -77,15 +83,16 @@ def test_an_unbuilt_target_says_so_and_exits_2(rendered):
         assert f"make {target}: not built yet ({UNBUILT[target]})." in done.stderr, done.stderr
         # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
         assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
+    # built in plan 08 T9: it runs tools/rules.py activate, which refuses here (the rule's table test isn't written)
     done = run(
         repo, "make", "--no-print-directory", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0002"
     )
-    assert done.returncode == 2 and "make rule-activate: not built yet (plan 08 T9)." in done.stderr, done.stderr
-    assert re.search(r"\*\*\* \[(?:[^\]]*: )?rule-activate\] Error 2\b", done.stderr), done.stderr
+    assert "not built yet" not in done.stderr and "test_r_never_3_table" in done.stderr, done.stderr
+    assert re.search(r"\*\*\* \[(?:[^\]]*: )?rule-activate\] Error 1\b", done.stderr), done.stderr
     text = (repo / "Makefile").read_text()
     assert "not installed yet" not in text  # plan 08 T0 replaced the old stub with `built`
     for target, task in UNBUILT.items():
-        if target in make_targets(repo) and target != "rule-activate":  # tools/rules.py says it for activate
+        if target in make_targets(repo):
             recipe = text.split(f"\n{target}:", 1)[1].split("\n\n", 1)[0]
             assert "$(call built," in recipe and f",{task}," in recipe, target
 

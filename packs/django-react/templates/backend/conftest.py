@@ -1,6 +1,7 @@
 """Shared pytest fixtures. Module-specific ones live in that module's `tests/conftest.py`."""
 
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 from django.test import Client
@@ -24,3 +25,45 @@ def client_as(db) -> Callable[..., Client]:
         return client
 
     return sign_in
+
+
+@pytest.fixture
+def run_job(db) -> Callable[..., Any]:
+    """`run_job("job:orders.expire_unpaid", **args)` (or `run_job("orders.expire_unpaid")`) runs that job now, in
+    this process, as the worker would: the name is a way in tools/context_stack.py gives for the module, and
+    the function is the very task the worker registered, so a wiring test goes through the real job."""
+    import importlib
+    import sys
+    from pathlib import Path
+
+    tools = str(Path(__file__).resolve().parents[1] / "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import context_stack  # tools/context_stack.py, the one resolver for entry points
+
+    def run(name: str, **args: Any) -> Any:
+        if name.startswith("later:"):
+            raise NotImplementedError(
+                f"{name}: a later action runs through its runner, which plan 08 T7 builds. Fix: until then, run "
+                "the job that records it."
+            )
+        way = name if name.startswith("job:") else f"job:{name}"
+        module, _, function = way.removeprefix("job:").partition(".")
+        root = Path(__file__).resolve().parents[1]
+        if not function or way not in context_stack.ways_in(root, module):
+            jobs = [w for w in context_stack.ways_in(root, module) if w.startswith("job:")] if module else []
+            raise LookupError(
+                f"{way} isn't a way in of the module {module or '?'} (its jobs: {', '.join(jobs) or 'none'}). Fix: "
+                "name a @job() function of backend/modules/<module>/tasks.py, as `make context` lists it."
+            )
+        from modules.core import jobs as registry  # the one file that knows the job runner
+
+        task = getattr(importlib.import_module(f"modules.{module}.tasks"), function, None)
+        if task is None or registry.app.tasks.get(getattr(task, "name", "")) is not task:
+            raise LookupError(
+                f"{way} is a @job() in modules/{module}/tasks.py, but modules.{module}.tasks.{function} isn't the "
+                "task the worker registered. Fix: don't rebind the job's name in tasks.py."
+            )
+        return task(**args)
+
+    return run
