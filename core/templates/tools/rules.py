@@ -33,6 +33,7 @@ writes. Written by Rekha; standard library only.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib
 import json
@@ -563,10 +564,8 @@ def _restore(root: Path, kept: tuple[dict[str, tuple[bytes, int]], set[str]]) ->
             path.write_bytes(data)
             os.chmod(path, mode)
     for rel in sorted(now_folders - folders, key=len, reverse=True):
-        try:
+        with contextlib.suppress(OSError):
             (root / rel).rmdir()
-        except OSError:
-            pass
 
 
 def _entry_span(lines: list[str], rule: str) -> tuple[int, int] | None:

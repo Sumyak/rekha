@@ -276,10 +276,10 @@ def _ids(deco: ast.Call, tree: ast.Module) -> list[str]:
     if isinstance(values, ast.Name):
         wanted = values.id
         for node in tree.body:
-            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == wanted for t in node.targets):
-                values = node.value
-            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == wanted:
-                values = node.value
+            if isinstance(node, ast.Assign | ast.AnnAssign):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                if any(isinstance(t, ast.Name) and t.id == wanted for t in targets):
+                    values = node.value
     if isinstance(values, ast.List | ast.Tuple | ast.Set):
         for row in values.elts:
             if isinstance(row, ast.Call) and not _row_skipped(row):
@@ -395,9 +395,8 @@ def wiring_tests(root: Path, files: list[str]) -> list[Wired]:
                     problems.append("pytest never collects it (a test_ function in a test_*.py file, or a Test* class)")
                 cls = in_class.get(id(node))
                 around = _marks(cls.decorator_list) if cls is not None else []
-                if any(n in SKIPS for n, _ in [*_marks(node.decorator_list), *around]) or _file_skips(tree):
-                    problems.append("it is skipped or marked to fail")
-                elif _skips_itself(node):
+                marks = [*_marks(node.decorator_list), *around]
+                if any(n in SKIPS for n, _ in marks) or _file_skips(tree) or _skips_itself(node):
                     problems.append("it is skipped or marked to fail")
                 if not _asserts(node):
                     problems.append("it asserts nothing")
