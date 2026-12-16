@@ -339,3 +339,7 @@ No fifth design review; the next review is of the built code.
 ## R064 plan 09 to v0.1 (owner, 15 Dec: "yes move plan 09 to v0.1")
 
 Production reads stay off in v0 (R057, merged as PR #8). About 93 hours leave v0, and the owner is needed in person twice instead of four times. Plan 09 T2–T12 are v0.1 as written. In v0: no plan 09 targets, profile fields or sample steps are registered, and `derived.prod_access` stays "none". The T1 review's secrets-list items (`PG*` variables, `~/.pgpass`, `~/.pg_service.conf`, hosting CLI tokens and config files, `gh variable list`) stay in v0 as a small guard fix.
+
+## R065 a frontend-only stack (owner, 16 Dec)
+
+The owner's words: "people would have different repo for frontend or backend, they would want only frontend repo to use this, because changes in frontend is easily identifiable and caught, so they might want complete agent native in frontend … later version, when we add onboard, or when we add more support for other tech stack". So the first extra stack after v0 is a React-only one, with the backend, database and API flags off. It reuses the pack's frontend half: the screens map, the browser tests, the accessibility checks and the design skill. It is scheduled with adopt and the other stacks (v0.1 or v1). Not in v0.
