@@ -92,11 +92,14 @@ def test_rules_json_marks_pending_and_prose_only_rules(rendered):
 
 
 def test_check_tools_are_stdlib_only(repo):
-    for path in [*(repo / "tools/checks").glob("*.py"), repo / "backend/tests/rules/harness.py"]:
+    # rule_test.py asks tools/context_stack.py for a module's ways in (the one resolver, plan 08 T9), so that
+    # file is held to the same rule
+    checked = [*(repo / "tools/checks").glob("*.py"), repo / "tools/context_stack.py"]
+    for path in [*checked, repo / "backend/tests/rules/harness.py"]:
         tree = ast.parse(path.read_text())
         mods = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}
         mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-        local = {p.stem for p in (repo / "tools/checks").glob("*.py")}  # checklib, report, registry ...
+        local = {p.stem for p in checked}  # checklib, report, registry ..., context_stack
         # the harness is a pytest helper (it skips, with pytest's own skip); the checks themselves are stdlib only
         allowed = {"pytest"} if path.name == "harness.py" else set()
         assert mods <= set(sys.stdlib_module_names) | local | allowed, (path, mods)
@@ -327,6 +330,7 @@ def test_the_real_accept_edit_wrapper_records_a_decided_edit(tmp_path, rendered)
     (repo / "docs/decisions/0009-time-time-allowed.md").write_text(
         "# 0009 · time.time is allowed in the backend\n"
         "- Date: 2026-12-15\n"
+        "- Modules: repo\n"
         '- The owner\'s words: "yes, drop the time.time ban"\n'
         "- What changed: tools/checks/banned_api.toml: R-CLOCK no longer bans time.time in the backend\n"
     )

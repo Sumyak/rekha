@@ -92,7 +92,8 @@ def decided(repo: Path, number: str, day: datetime.date | None, name: str = "exc
     path = repo / "docs/decisions" / f"{number}-{name}.md"
     when = f"- Date: {day.isoformat()}\n" if day else ""
     path.write_text(
-        f'# {number} · Exceptions\n{when}- The owner\'s words: "yes, for now"\n- What changed: an exception\n'
+        f'# {number} · Exceptions\n{when}- Modules: repo\n- The owner\'s words: "yes, for now"\n'
+        "- What changed: an exception\n"
     )
     return path
 
@@ -386,6 +387,40 @@ def test_an_exception_whose_decision_has_no_date_excuses_nothing(tmp_path, rende
     ) in done.stdout, done.stdout
     assert "Fix: name a decision made with `make decision`" in done.stdout, done.stdout
     assert "audit/osv-scanner.json" in broken(done, "R-CVE")
+
+
+def test_an_exception_under_a_replaced_decision_excuses_nothing(tmp_path, rendered):
+    """R041 (plan 08 T1): a decision that a newer one supersedes is no grant anywhere, and an exception is a
+    grant: once the owner takes the decision back, the exception stops excusing, and the finding names the
+    decision that replaced it. The `- Supersedes:` line is read as the guard reads it."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "audit").mkdir()
+    (repo / "audit/osv-scanner.json").write_text(osv_report())
+    decided(repo, "0006", WRITTEN, "accept-advisory")
+    line = exception_line(repo)
+    write_exceptions(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", LATER, {"decision": '"0006"'}))
+    files = ["audit/osv-scanner.json", ".rekha/exceptions.toml"]
+    done = run_checks(repo, "dep-audit", *files)
+    assert done.returncode == 0, done.stdout + done.stderr
+    newer = decided(repo, "0007", TODAY, "fix-the-advisory-instead")
+    newer.write_text(newer.read_text().replace("- Modules: repo\n", "- Modules: repo\n- Supersedes: 0006\n"))
+    done = run_checks(repo, "dep-audit", *files)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert (
+        f"R-CVE broken in .rekha/exceptions.toml:{line}: an exception names decision 0006, which was replaced by "
+        "0007, so it excuses nothing."
+    ) in done.stdout, done.stdout
+    assert "Fix: fix the finding, or ask the owner and record a fresh decision" in done.stdout, done.stdout
+    assert "audit/osv-scanner.json" in broken(done, "R-CVE")  # the advisory is reported again
+    lib = load_from(repo, "tools/checks/exceptions.py")
+    assert lib.load(repo) == [] and not lib.active("R-CVE", "GHSA-aaaa-bbbb-cccc", TODAY, repo)
+    # a link, a file that isn't named like a decision, and a line that isn't the tag take nothing back
+    newer.write_text(newer.read_text().replace("- Supersedes: 0006", "- supersedes: 0006"))
+    (repo / "docs/decisions/notes.md").write_text("- Supersedes: 0006\n")
+    (tmp_path / "elsewhere.md").write_text("- Supersedes: 0006\n")
+    (repo / "docs/decisions/0008-linked.md").symlink_to(tmp_path / "elsewhere.md")
+    done = run_checks(repo, "dep-audit", *files)
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_the_exceptions_file_says_how_an_exception_is_written(rendered):
@@ -829,7 +864,61 @@ LOCK_BYPASSES = {
         "in no pnpm workspace",
     ),
     "no lockfile": (lambda r: None, "pyproject.toml", "there is no uv.lock beside it"),
+    # R048 (plan 08 T11): the database image by its digest, so the same tag can't bring a different build
+    "the image by its tag only": (
+        lambda r: unpin_image(r / "docker-compose.yml"),
+        "docker-compose.yml:11",
+        "the image has no digest",
+    ),
+    "an image in another Compose file": (
+        lambda r: (r / "compose.override.yaml").write_text("services:\n  cache:\n    image: 'redis:8.2'\n"),
+        "compose.override.yaml:3",
+        "the image has no digest",
+    ),
+    # Compose reads the same key however YAML lets it be written (plan 08 T11 review)
+    "a quoted image key": (
+        lambda r: (r / "compose.override.yaml").write_text('services:\n  cache:\n    "image": redis:8.2\n'),
+        "compose.override.yaml:3",
+        "the image has no digest",
+    ),
+    "a space before the colon": (
+        lambda r: (r / "compose.override.yaml").write_text("services:\n  cache:\n    image : redis:8.2\n"),
+        "compose.override.yaml:3",
+        "the image has no digest",
+    ),
+    "a flow mapping": (
+        lambda r: (r / "compose.override.yaml").write_text("services:\n  cache: {restart: always, image: redis:8.2}\n"),
+        "compose.override.yaml:2",
+        "the image has no digest",
+    ),
+    "a line separator in a comment above": (  # Python's splitlines() would count it as a line, YAML doesn't
+        lambda r: (r / "compose.override.yaml").write_text(
+            "# a note\u2028more of it\nservices:\n  cache:\n    # pinned below\n    image: redis:8.2\n"
+        ),
+        "compose.override.yaml:5",
+        "the image has no digest",
+    ),
+    "a Compose file written as JSON": (
+        lambda r: (r / "compose.override.yaml").write_text('{"services": {"cache": {"image": "redis:8.2"}}}\n'),
+        "compose.override.yaml:1",
+        "the image has no digest",
+    ),
+    # With `build:` and no `pull_policy: build`, Compose pulls the image by that name first and builds only
+    # when the registry has none (the Compose build specification), so the pull has no digest
+    "a build beside an image Compose pulls first": (
+        lambda r: (r / "compose.override.yaml").write_text("services:\n  cache:\n    image: redis:8.2\n    build: .\n"),
+        "compose.override.yaml:3",
+        "Compose pulls `redis:8.2` first",
+    ),
 }
+
+
+def unpin_image(path: Path) -> None:
+    """The image line as it was before R048: the tag alone."""
+    text = path.read_text()
+    found = re.search(r"(image: postgres:[0-9.]+)@sha256:[0-9a-f]{64}", text)
+    assert found, text
+    path.write_text(text.replace(found.group(0), found.group(1), 1))
 
 
 @pytest.mark.parametrize("name", LOCK_BYPASSES)
@@ -843,11 +932,32 @@ def test_lock_catches_each_way_round_it(tmp_path, rendered, name):
     assert words in done.stdout and "\nFix: " in done.stdout, done.stdout
 
 
+def test_an_image_built_here_needs_no_digest(tmp_path, rendered):
+    """A service with `build:` and `pull_policy: build` makes its own image every time, and `image:` beside it
+    only names the result (Renovate's Compose manager leaves it alone too). Without that pull_policy, Compose
+    pulls the name first and builds only when the registry has none, so the image needs its digest; and an
+    image the same file pulls still does."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / "compose.override.yaml").write_text(
+        "services:\n  web:\n    image: shop-web:dev\n    build:\n      context: .\n    pull_policy: build\n"
+        "  worker:\n    \"pull_policy\": 'build'\n    build: .\n    # the image the build makes\n"
+        "    image: shop-worker:dev\n"
+        "  cache:\n    image: redis:8.2\n    environment:\n      build: none\n      pull_policy: build\n"
+        "  pulled:\n    build: .\n    image: shop-pulled:dev\n    pull_policy: missing\n"
+    )
+    done = run_checks(repo, "dep-lock", "compose.override.yaml")
+    found = [p for p in broken(done, "R-LOCK") if p.startswith("compose.override")]
+    assert found == ["compose.override.yaml:13", "compose.override.yaml:19"], done.stdout
+    assert "add `pull_policy: build`" in done.stdout
+    assert "Renovate keeps" not in done.stdout  # a newer build waits on its dashboard (plan 08 T11 review)
+
+
 def test_dep_lock_looks_only_when_a_dependency_file_changed(tmp_path, rendered):
     repo = copy_of(rendered("full-high"), tmp_path)
     done = run_checks(repo, "dep-lock", "backend/manage.py")
     assert done.returncode == 0 and done.stdout == "No rule broken.\n", done.stdout + done.stderr
     assert run_checks(repo, "dep-lock", "frontend/package.json").returncode == 1  # no lockfile yet
+    assert run_checks(repo, "dep-lock", "docker-compose.yml").returncode == 1  # a Compose file is one too
 
 
 # --- missing tools ----------------------------------------------------------------------------------------
@@ -1115,6 +1225,26 @@ def test_secret_scan_ignores_the_ways_to_hide_a_secret(installed, tmp_path, rend
     write_exceptions(repo, exception("R-SECRETS", "docs/notes.md:generic-api-key", LATER))
     done = run_checks(repo, "secret-scan")
     assert broken(done, "R-SECRETS") == ["backend/modules/hidden.py:1"], done.stdout + done.stderr
+
+
+@pytest.mark.sample
+def test_dep_lock_fails_on_an_image_without_a_digest(installed, tmp_path):
+    """R048: in an installed repo, where the lockfiles are in step, the one thing broken is the image line: a
+    Compose image by its tag alone (or by a variable, or a short digest) is no pinned image."""
+    repo = copy_of(installed("full-high"), tmp_path)
+    done = run_checks(repo, "dep-lock")
+    assert done.returncode == 0, done.stdout + done.stderr
+    compose = repo / "docker-compose.yml"
+    pinned = compose.read_text()
+    image = re.search(r"image: (postgres:[0-9.]+)@(sha256:[0-9a-f]{64})", pinned)
+    assert image, pinned
+    line = pinned.count("\n", 0, image.start()) + 1
+    for unpinned in (image.group(1), "${DB_IMAGE:-postgres:17}", f"{image.group(1)}@sha256:{'0' * 12}"):
+        compose.write_text(pinned.replace(image.group(0), f"image: {unpinned}"))
+        done = run_checks(repo, "dep-lock")
+        assert done.returncode == 1 and broken(done, "R-LOCK") == [f"docker-compose.yml:{line}"], done.stdout
+        assert f"R-LOCK broken in docker-compose.yml:{line}: " in done.stdout
+        assert "the image has no digest" in done.stdout and "\nFix: " in done.stdout
 
 
 @pytest.mark.sample

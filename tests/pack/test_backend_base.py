@@ -149,7 +149,59 @@ def test_event_tests_give_other_modules_handlers_back():
     assert not hasattr(events, "reset")  # nothing that forgets every handler for good
 
 
-def test_compose_runs_the_postgres_the_profile_pins(tmp_path):
+def compose_images(repo) -> list[str]:
+    import re
+
+    return re.findall(r"^[ \t]*image:[ \t]*(\S+)", (repo / "docker-compose.yml").read_text(), re.M)
+
+
+def test_compose_image_is_pinned_by_digest(repo, pack):
+    """R048 (plan 08 T11): the database image by its multi-platform digest, the one `pack.toml [images]` pins,
+    so the same tag can't bring a different build. Major 17, as `[versions]` says; the tag stays beside the
+    digest, so Renovate can tell a newer build of it (a digest update) from a new version."""
+    import json
+    import re
+
+    (image,) = compose_images(repo)
+    assert re.fullmatch(r"postgres:17(\.\d+)?@sha256:[0-9a-f]{64}", image)
+    assert image == pack.images["postgres"]
+    profile = json.loads((repo / ".rekha/profile.json").read_text())
+    assert image.split("@")[0].split(":")[1].split(".")[0] == profile["versions"]["postgres"]
+    compose = (repo / "docker-compose.yml").read_text()
+    assert "${APP_DB_NAME:?" in compose and "127.0.0.1:${APP_DB_PORT:?" in compose  # still Compose's own variables
+
+
+def test_the_compose_line_is_in_the_form_the_guard_reads(repo):
+    """G4's grant (R058) reads one form only: `image: <name>:<tag>@sha256:<64 hex>`, on one line. The rendered
+    guard's own matcher reads the rendered line, so a Renovate digest bump of it is one the grant can pass."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("rendered_pins", repo / "tools/guard/pins.py")
+    assert spec and spec.loader
+    pins = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pins)
+    lines = [line for line in (repo / "docker-compose.yml").read_text().splitlines(keepends=True) if "image:" in line]
+    assert len(lines) == 1
+    found = pins.IMAGE.fullmatch(lines[0])
+    assert found and found["name"] == "postgres" and found["tag"].startswith("17")
+
+
+def test_the_compose_file_says_its_database_is_local_and_its_digest_update_waits(repo):
+    """R048, as the owner settled it: the Compose database is for local development and CI only, so a newer
+    build Renovate holds back is acceptable, and the file says so plainly. Docker Hub gives Renovate no push
+    time for the tag without signing in, and under the cooldown (timestamp-required) a digest it can't date
+    waits on the dependency dashboard: nothing in the file claims the update comes on its own."""
+    compose = (repo / "docker-compose.yml").read_text()
+    head = " ".join(line.lstrip("# ") for line in compose.splitlines() if line.startswith("#"))
+    assert "local development and CI only" in head
+    assert "dependency dashboard" in head and "until someone ticks it" in head
+    assert "Docker Hub" in head and "0005" in head
+    assert head.count("on its own") == head.count("doesn't arrive on its own") == 1
+
+
+def test_the_image_comes_from_the_packs_images_not_the_profiles_versions(tmp_path, pack):
+    """The image is a reference, not a version: `[versions]` keeps the major (17) for the rest of the repo, and
+    a profile's own `postgres` there doesn't move the image off its digest (plan 08 T0, T11)."""
     import json
 
     from rekha.render import render
@@ -160,9 +212,7 @@ def test_compose_runs_the_postgres_the_profile_pins(tmp_path):
     (tmp_path / ".rekha").mkdir()
     (tmp_path / ".rekha/profile.json").write_text(json.dumps(data))
     render(tmp_path / ".rekha/profile.json", tmp_path)
-    compose = (tmp_path / "docker-compose.yml").read_text()
-    assert "image: postgres:17.7\n" in compose
-    assert "${APP_DB_NAME:?" in compose and "127.0.0.1:${APP_DB_PORT:?" in compose  # still Compose's own variables
+    assert compose_images(tmp_path) == [pack.images["postgres"]]
 
 
 # --- plan 08 T7: the later-action record (R044) -----------------------------------------------------------------

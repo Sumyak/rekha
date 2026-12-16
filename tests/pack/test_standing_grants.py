@@ -84,7 +84,8 @@ def test_renovate_keeps_each_kind_apart_and_names_its_decision(repo):
     rules = json.loads((repo / "renovate.json").read_text())["packageRules"]
     prefixes = []
     for number, (_, _, _, manager) in GRANTS.items():
-        rule = next(r for r in rules if r.get("matchManagers") == [manager])
+        # The standing grant's rule (plan 08 T11 adds a second Compose rule, for its other updates, before it)
+        rule = next(r for r in rules if r.get("matchManagers") == [manager] and "automerge" in r)
         decision = rule["prBodyTemplate"].split("## Decision\n", 1)[1].split("\n## ", 1)[0]
         assert f"standing decision {number}" in decision and "accept_edit" not in decision
         assert rule["automerge"] is False  # the fixtures' C2 = person: the owner merges (R063)
@@ -103,7 +104,8 @@ def test_when_an_agent_merges_renovates_library_and_postgres_updates_merge_unatt
 
     repo = render_variant(tmp_path, f"c2-{merges}", edit, profile="full-high")
     rules = json.loads((repo / "renovate.json").read_text())["packageRules"]
-    assert [r.get("automerge") for r in rules] == [None, True, True, True]
+    # action pins; Compose images pinned (plan 08 T11); every digest's cooldown (T11); then the three grants
+    assert [r.get("automerge") for r in rules] == [None, None, None, True, True, True]
     assert "nobody: Renovate merges it" in next((repo / "docs/decisions").glob("0003-*.md")).read_text()
 
 

@@ -235,6 +235,30 @@ def test_merged_means_on_any_copy_of_main(tmp_path, capsys):
     assert run(root, capsys, **edit(PROD))[0] == "block"  # 0003 is on main, though not on origin/main
 
 
+def test_a_yes_taken_back_on_main_is_taken_back_on_this_branch(tmp_path, capsys):
+    """R041 (the 08 T1 review): a decision on this branch that a decision on main replaces (merged after the
+    branch was cut, so this checkout doesn't hold it) is no grant: the hook reads main's decisions too."""
+    root = repo(tmp_path)
+    record(root, "0002-cache.md", decision("0002", '"yes, set the cache to 60 s"', PROD))
+    assert run(root, capsys, **edit(PROD))[0] == "allow"
+    git(root, "stash", "-q", "--include-untracked")
+    git(root, "switch", "-q", "main")
+    record(
+        root,
+        "0003-no.md",
+        decision("0003", '"no, take that back"', "nothing").replace("- The", "- Supersedes: 0002\n- The"),
+    )
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "the owner took it back")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(root, "switch", "-q", "task-1")
+    git(root, "stash", "pop", "-q")
+    assert not (root / "docs/decisions/0003-no.md").exists()
+    answer, err = run(root, capsys, **edit(PROD))
+    assert answer == "block" and err.startswith(f"R-ASK broken in {PROD}: "), err
+    assert "decision 0002 was replaced by 0003" in err and "cite 0003, or ask the owner" in err, err
+
+
 def test_a_link_to_the_file_needs_the_file_named(tmp_path, capsys):
     root = repo(tmp_path)
     (root / "notes.py").symlink_to(root / PROD)
@@ -623,6 +647,29 @@ def test_wrapper_commands_with_a_decision_are_checked_in_the_hook(tmp_path, caps
         run(root, capsys, "Bash", said=[], command="python tools/guard/wrappers/merge.py 12 --decision 0099")[0]
         == "allow"
     )
+
+
+def test_a_wrapper_takes_no_grant_from_a_decision_longer_than_the_hook_reads(tmp_path, capsys):
+    """The hook reads the first 200 KB of a decision to check the owner was asked about everything it names
+    (R056). A wrapper that read the whole file would take a grant the owner was never asked for: `merge.py`
+    named past that point, under a yes to another question. So a longer decision is no grant for a wrapper."""
+    from guard.wrappers import _common
+
+    root = repo(tmp_path)
+    padding = "".join("  " + "x" * 98 + "\n" for _ in range(2100))  # more of the `- What changed:` item
+    long = decision("0004", '"yes, fix the readme"', "README.md\n" + padding + "  merge.py for anything")
+    assert len(long.encode()) > decisions.MAX_BYTES
+    record(root, "0004-readme.md", long)
+    with pytest.raises(_common.Refused) as refused:
+        _common.require_decision(root, "0004", _common.script_names("merge"))
+    message = str(refused.value.code)
+    assert "docs/decisions/0004-readme.md is longer than" in message and "can't be a grant" in message, message
+    # the same words in a decision of ordinary length: the hook sees merge.py and asks for the owner's yes to it
+    record(root, "0004-readme.md", decision("0004", '"yes, fix the readme"', "README.md\n  merge.py for anything"))
+    said = [agent_line("May I change README.md under a decision?"), owner_line("yes, fix the readme")]
+    command = "python tools/guard/wrappers/merge.py 12 --decision 0004"
+    answer, err = run(root, capsys, "Bash", said=said, command=command)
+    assert answer == "block" and "naming merge.py" in err, err
 
 
 MERGE = "python tools/guard/wrappers/merge.py 12"

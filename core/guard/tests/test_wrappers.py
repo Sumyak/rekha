@@ -255,6 +255,54 @@ def test_a_grant_counts_only_from_a_plain_file_in_the_decisions_folder(tmp_path:
             prompt_live.main(["summarise_order", "2", "--decision", grant], root=root)
 
 
+def take_back_on_main(root: Path, old: str, new: str = "0012") -> None:
+    """main (and origin/main) holds the decisions here; then the owner takes `old` back there with decision
+    `new`, while this checkout stays on a branch cut before that."""
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "the decisions")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(root, "switch", "-q", "-c", "task-1")
+    git(root, "switch", "-q", "main")
+    (root / "docs/decisions" / f"{new}-no-more.md").write_text(
+        f"# {new} · No more\n- Date: 2026-12-16\n- Modules: repo\n- Supersedes: {old}\n"
+        '- The owner\'s words: "no, take that back"\n- What changed: nothing is granted\n'
+    )
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "the owner took it back")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(root, "switch", "-q", "task-1")
+
+
+def test_a_yes_taken_back_on_main_is_no_grant_on_an_older_branch(tmp_path: Path):
+    """R041 (the 08 T1 review): the owner took 0007 back with a decision that is merged, and this branch was
+    cut before that, so its own docs/decisions/ doesn't hold the newer one. The wrappers read main's decisions
+    too (origin/main and the local main), or every older branch would keep the yes."""
+    root = make_repo(tmp_path)
+    fake = FakeRun()
+    take_back_on_main(root, GRANT)
+    assert not (root / "docs/decisions/0012-no-more.md").exists()
+    for run in (
+        lambda: merge.main(["12", "--decision", GRANT], root=root, run=fake),
+        lambda: prompt_live.main(["summarise_order", "2", "--decision", GRANT], root=root),
+        lambda: accept_edit.main(["tools/decision.py", "--decision", GRANT], root=root),
+    ):
+        with pytest.raises(Refused) as refused:
+            run()
+        message = str(refused.value.code)
+        assert "decision 0007 was replaced by 0012" in message and "cite 0012, or ask the owner" in message, message
+    assert fake.others() == []
+
+
+def test_a_wrapper_refuses_when_git_cant_say_what_main_holds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Without git the wrapper can't read main's decisions, so it can't tell a yes from one taken back."""
+    root = make_repo(tmp_path)
+    monkeypatch.setenv("PATH", str(tmp_path / "nowhere"))
+    with pytest.raises(Refused) as refused:
+        prompt_live.main(["summarise_order", "2", "--decision", GRANT], root=root)
+    message = str(refused.value.code)
+    assert "git isn't on PATH" in message and f"decision {GRANT} was replaced" in message, message
+
+
 # --- push ------------------------------------------------------------------------------------------
 
 

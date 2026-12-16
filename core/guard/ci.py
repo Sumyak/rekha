@@ -32,8 +32,8 @@ The diff runs from the merge base of REF and HEAD to HEAD, with renames found. P
 - R-GEN (and the owner's generated "never" rules): a generated file changed while nothing it is made
   from did (`sources`); one with no listed sources changes only with a decision for it (below). The
   regenerate-and-compare half is `make verify` (tools/api.py --check, tools/routes.py --check).
-- R-MIGR (and the owner's immutable "never" rules): a file that exists at the base changed, deleted
-  or renamed.
+- R-MIGR, R-MAP's decisions (config.toml [immutable] decisions) and the owner's immutable "never"
+  rules: a file that exists at the base changed, deleted or renamed.
 - R-ASK (and the owner's ask-gate "never" rules), the hook's backstop (R052): a file on the ask-first
   list changed (a listed path added, changed, deleted or renamed; a new file where new ones are listed,
   like a migration from Medium up) while no decision this PR adds quotes the owner and names that file
@@ -64,6 +64,11 @@ The diff runs from the merge base of REF and HEAD to HEAD, with renames found. P
     verifies (read from GitHub's API; unreadable means not unattended).
   A bot pull request that touches the files of two grants is refused whole (split it). The grants are read
   from the base, never from HEAD.
+
+A replaced decision grants nothing (R041, plan 08 T1): one that another decision's `- Supersedes:` line
+names, at the merge base, the base branch's tip or HEAD, is no cited decision, no decision the PR adds
+for R-ASK, no standing grant and no decision the manifest may record an edit under; the finding names the
+decision that replaced it.
 
 Rules and paths come from tools/guard/config.toml and stack.toml at both ends, joined, so a PR that
 drops a rule or narrows a glob is still checked by the old ones (and editing them is itself R-GUARDS).
@@ -120,7 +125,16 @@ from guard.config import (  # noqa: E402
     StandingGrant,
     load_config,
 )
-from guard.decisions import DECISION_FILE, DECISIONS, OWNER_WORDS, names, read_grant, what_changed  # noqa: E402
+from guard.decisions import (  # noqa: E402
+    DECISION_FILE,
+    DECISIONS,
+    OWNER_WORDS,
+    names,
+    read_grant,
+    replaced_in,
+    was_replaced,
+    what_changed,
+)
 from guard.github import Api, gh_api, pull_request  # noqa: E402
 from guard.github import field as api_field  # noqa: E402
 from guard.github import text as api_text  # noqa: E402
@@ -140,18 +154,19 @@ FIX_FETCH = (
 )
 FIX_BASE = "pass --base with the branch the PR goes into (like origin/main), or run it on a pull_request event"
 FIX_DECISION = (
-    "record the owner's yes (make decision NAME=<short-name>, quoting their words), then name its id "
-    "in the PR's Decision section"
+    "record the owner's yes (make decision NAME=<short-name> MODULES=repo, quoting their words), then name "
+    "its id in the PR's Decision section"
 )
 FIX_DECISION_FOR = (
-    "record the owner's yes for it (make decision NAME=<short-name>, quoting their words and naming {path}), "
-    "then name its id in the PR's Decision section"
+    "record the owner's yes for it (make decision NAME=<short-name> MODULES=repo, quoting their words and "
+    "naming {path}), then name its id in the PR's Decision section"
 )
 FIX_TESTS_SECTION = "say why under the PR's Tests section, naming {path}"
 FIX_ASK = (
     "ask the owner in chat (what and why, with your recommendation); if they say yes, record it with make "
-    "decision NAME=<short-name>, quoting their words and naming {path} on its `- What changed:` line, and "
-    "commit the decision in this PR. A decision already on the base branch was the yes for an earlier change"
+    "decision NAME=<short-name> MODULES=repo, quoting their words and naming {path} on its `- What changed:` "
+    "line, and commit the decision in this PR. A decision already on the base branch was the yes for an "
+    "earlier change"
 )
 FIX_SOURCES = (
     "regenerate it with its tool and name the decision that allowed it in the PR's Decision section, or "
@@ -420,7 +435,20 @@ class Diff:
         return list(dict.fromkeys(DECISION_REF.findall(section(self.body, "Decision"))))
 
     @cached_property
-    def decision_files(self) -> dict[str, str]:
+    def replaced(self) -> dict[str, str]:
+        """{id: the ids that replace it} from every decision file's `- Supersedes:` lines at the merge base,
+        the base branch's tip and HEAD (guard/decisions.py reads them): a yes taken back on the base branch
+        after this branch started is taken back here too (R041)."""
+        files: list[tuple[str, bytes]] = []
+        for rev in dict.fromkeys(r for r in (self.base, self.tip, "HEAD") if r):
+            for name, mode in sorted(self.git.names(rev, DECISIONS).items()):
+                data = self.blob(rev, f"{DECISIONS}/{name}") if mode.startswith("100") else None
+                if data is not None and DECISION_FILE.fullmatch(name):
+                    files.append((name, data))
+        return replaced_in(files)
+
+    @cached_property
+    def cited_files(self) -> dict[str, str]:
         """{id: its file} for the cited decisions that exist at HEAD and quote the owner's words."""
         files = self.git.names("HEAD", DECISIONS)
         good: dict[str, str] = {}
@@ -432,6 +460,11 @@ class Diff:
             if OWNER_WORDS.search(self.text("HEAD", rel)):
                 good[number] = rel
         return good
+
+    @property
+    def decision_files(self) -> dict[str, str]:
+        """cited_files() but those another decision replaces: those grant nothing."""
+        return {n: f for n, f in self.cited_files.items() if n not in self.replaced}
 
     @property
     def decisions(self) -> set[str]:
@@ -449,12 +482,20 @@ class Diff:
 
     def decided(self, rel: str) -> bool:
         """A cited decision is for this file: this PR adds or changes it, or it names the file. A standing
-        grant isn't."""
+        grant isn't, nor a replaced decision."""
         return any(
             f in self.paths or names(self.text("HEAD", f), rel)
             for number, f in self.decision_files.items()
             if number not in self.standing
         )
+
+    def replaced_for(self, rel: str) -> str | None:
+        """The id of a cited decision that would have been for this file (as decided() reads it) but that
+        another decision replaces, for the refusal to name."""
+        for number, f in self.cited_files.items():
+            if number in self.replaced and (f in self.paths or names(self.text("HEAD", f), rel)):
+                return number
+        return None
 
     def _pr(self, *keys: str) -> str:
         value: Any = self.pr
@@ -482,10 +523,11 @@ class Diff:
         )
 
     @cached_property
-    def new_grants(self) -> list[tuple[str, str]]:
+    def added_grants(self) -> list[tuple[str, str]]:
         """(id, `- What changed:` text) of each decision at HEAD that can grant an ask-first file, as the
         hook reads them (decisions.read_grant): a plain file in docs/decisions/ that quotes the owner's
-        words and isn't merged, at neither the merge base nor the base branch's tip. Cited or not."""
+        words and isn't merged, at neither the merge base nor the base branch's tip. Cited or not; replaced
+        or not (new_grants leaves the replaced ones out)."""
         found: list[tuple[str, str]] = []
         for name, mode in sorted(self.git.names("HEAD", DECISIONS).items()):
             rel = f"{DECISIONS}/{name}"
@@ -497,14 +539,24 @@ class Diff:
                 found.append(grant)
         return found
 
+    @property
+    def new_grants(self) -> list[tuple[str, str]]:
+        """added_grants that no decision replaces."""
+        return [(number, changed) for number, changed in self.added_grants if number not in self.replaced]
+
     def granted(self, rel: str) -> bool:
-        """A decision this PR adds names `rel` on its `- What changed:` item. One that names a bot's standing
-        grant isn't such a decision: a standing grant is never a yes for anything else (as in decided())."""
+        """A decision this PR adds, and no decision replaces, names `rel` on its `- What changed:` item. One
+        that names a bot's standing grant isn't such a decision: a standing grant is never a yes for anything
+        else (as in decided())."""
         return any(
             names(changed, rel)
             for _, changed in self.new_grants
             if not any(names(changed, grant) for grant in self.rules.standing_grants)
         )
+
+    def took_back(self, rel: str) -> str | None:
+        """The id of a decision this PR adds that names `rel` but another decision replaces."""
+        return next((n for n, changed in self.added_grants if n in self.replaced and names(changed, rel)), None)
 
 
 def _match(rel: str, globs: Sequence[str], *, exact: bool = False) -> bool:
@@ -606,7 +658,7 @@ def check_generated(d: Diff) -> list[str]:
             if not r.sources:
                 if not d.decided(rel):
                     what = "a generated file changed, and the guard doesn't know what it is made from"
-                    out.append(broken(r.rule, rel, None, what, FIX_SOURCES))
+                    out.append(_undecided(d, r.rule, rel, what, FIX_SOURCES))
             elif not any(_match(p, r.sources, exact=True) and not _match(p, generated) for p in d.paths):
                 what = "a generated file changed, but nothing it is made from did"
                 out.append(
@@ -629,7 +681,7 @@ def check_immutable(d: Diff) -> list[str]:
         for r in d.rules.immutable:
             if not _match(c.old, r.globs):
                 continue
-            thing = "a migration" if r.rule == "R-MIGR" else "a file this rule keeps as it is"
+            thing = {"R-MIGR": "a migration", "R-MAP": "a decision"}.get(r.rule, "a file this rule keeps as it is")
             if c.new is None:
                 what = f"{thing} already on the base branch is deleted"
             elif c.new != c.old:
@@ -657,9 +709,15 @@ def check_ask(d: Diff) -> list[str]:
             ):
                 hits.setdefault(c.new, f"a new file at {c.new}")
             for rel, what in hits.items():
-                if not d.granted(rel):
-                    what += " is on the ask-first list, and no decision this PR adds quotes the owner and names it"
-                    out.append(broken(item.rule, rel, None, what, FIX_ASK.format(path=rel)))
+                if d.granted(rel):
+                    continue
+                took_back = d.took_back(rel)
+                if took_back is not None:  # the owner took that yes back (R041)
+                    replaced, fix = was_replaced(took_back, d.replaced)
+                    out.append(broken(item.rule, rel, None, f"{what} is on the ask-first list, and {replaced}", fix))
+                    continue
+                what += " is on the ask-first list, and no decision this PR adds quotes the owner and names it"
+                out.append(broken(item.rule, rel, None, what, FIX_ASK.format(path=rel)))
     return list(dict.fromkeys(out))
 
 
@@ -687,6 +745,21 @@ def _standing_grant(d: Diff, grant: StandingGrant) -> str | None:
     for number, f in sorted(d.decision_files.items()):
         before = d.blob(d.base, f)
         if before is not None and before == d.blob("HEAD", f) and names(what_changed(d.text("HEAD", f)), grant.grant):
+            return number
+    return None
+
+
+def _taken_back(d: Diff, grant: StandingGrant) -> str | None:
+    """The cited decision that would have been the standing grant (_standing_grant) but another decision
+    replaces, for the finding to name (R041)."""
+    for number, f in sorted(d.cited_files.items()):
+        before = d.blob(d.base, f)
+        if (
+            number in d.replaced
+            and before is not None
+            and before == d.blob("HEAD", f)
+            and names(what_changed(d.text("HEAD", f)), grant.grant)
+        ):
             return number
     return None
 
@@ -807,6 +880,10 @@ def _check_unattended(d: Diff, grant: StandingGrant) -> tuple[set[str], list[str
         if number is None:
             what = f"the {noun} moved, and the pull request names no standing decision for them on the base branch"
             fix = f"name the standing decision whose `- What changed:` names `{grant.grant}` in the Decision section"
+            took_back = _taken_back(d, grant)
+            if took_back is not None:  # the owner took the standing grant back (R041)
+                replaced, fix = was_replaced(took_back, d.replaced)
+                what = f"the {noun} moved, and {replaced}, so it doesn't merge unattended"
             out.append(broken(rule, rel, None, what, fix))
             continue
         if foreign is None:
@@ -902,7 +979,7 @@ def check_guards(d: Diff) -> list[str]:
             if not d.decided(rel):
                 what = f"{MANIFEST} no longer lists this owned file as owned"
                 fix = f"restore its entry in {MANIFEST}; to give the file up, ask the owner and name their decision"
-                out.append(broken(rule, rel, None, what, fix))
+                out.append(_undecided(d, rule, rel, what, fix))
             continue
         if kind_was == "seeded" and kind_now == "seeded":
             continue  # the team's file since init
@@ -931,7 +1008,12 @@ def check_guards(d: Diff) -> list[str]:
                 # entry is as the base has it, so a decision it names was for an earlier, merged edit.
                 continue
             if isinstance(needed, str):
-                if needed in d.standing:
+                if needed in d.replaced:  # the owner took that yes back (R041)
+                    replaced, fix = was_replaced(needed, d.replaced)
+                    what = f"{replaced}, and {MANIFEST} records this edit under {needed}"
+                    fix += f"; record the edit under the one you cite (accept_edit.py {rel} --decision NNNN)"
+                    out.append(broken(rule, rel, None, what, fix))
+                elif needed in d.standing:
                     what = (
                         f"{MANIFEST} records this edit under decision {needed}, a standing grant for a bot, "
                         "which covers only that bot's own pull requests that change nothing but its one kind"
@@ -956,8 +1038,18 @@ def check_guards(d: Diff) -> list[str]:
                 continue
         if not d.decided(rel):
             what = "a guard file changed and the PR's Decision section names no decision for it"
-            out.append(broken(rule, rel, None, what, FIX_DECISION_FOR.format(path=rel)))
+            out.append(_undecided(d, rule, rel, what, FIX_DECISION_FOR.format(path=rel)))
     return out
+
+
+def _undecided(d: Diff, rule: str, rel: str, what: str, fix: str) -> str:
+    """The finding for a file no cited decision is for: when a cited one would have been but another
+    decision replaces it, say so and name that one (R041)."""
+    took_back = d.replaced_for(rel)
+    if took_back is None:
+        return broken(rule, rel, None, what, fix)
+    replaced, cite = was_replaced(took_back, d.replaced)
+    return broken(rule, rel, None, f"{what}: {replaced}", cite)
 
 
 # The diff checks, in order. Each takes the Diff and returns broken(...) blocks.

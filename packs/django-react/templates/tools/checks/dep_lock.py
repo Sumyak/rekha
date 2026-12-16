@@ -19,6 +19,13 @@ Wherever they are in the repo:
   look like an allow list and not be one. Its settings are all in that file: no `include`, config
   packages or pnpmfile (.pnpmfile.cjs, whose hooks can set anything and choose what is installed).
 - Every package.json belongs to a pnpm workspace, so nothing installs outside a lockfile.
+- Every image a Compose file runs is pinned by its digest, `image: <name>:<tag>@sha256:<64 hex>` (R048),
+  so a tag can't bring a different build. A Compose file is any file Renovate's docker-compose manager
+  reads: `compose*.yml`, `docker-compose*.yaml` and the like, in any folder. The `image` key is found
+  however YAML lets it be written: quoted or not, with a space before its colon, in a flow mapping
+  (`{image: …}`) or as JSON. A service with `build:` and `pull_policy: build` builds its image every time,
+  and its `image:` only names the result: it has no digest to pin. Without that pull_policy, Compose pulls
+  the name first and builds only when the registry has none, so the image needs its digest like any other.
 Written by Rekha; standard library only, plus uv and pnpm.
 """
 
@@ -46,6 +53,18 @@ DEPENDENCY_FILES = (
     ".gitignore",  # it may start ignoring a lockfile
 )
 IGNORED_BY_PNPM_12 = ("onlyBuiltDependencies", "onlyBuiltDependenciesFile", "neverBuiltDependencies")
+# The files Renovate's docker-compose manager reads, by name (its default managerFilePatterns).
+COMPOSE_FILE = re.compile(r"(?:docker-)?compose[^/]*\.ya?ml")
+# An `image` key, plain or quoted, with or without a space before its colon: at the start of a line (block
+# style, maybe a list item's) or after a flow mapping's `{` or `,` (`{image: …}`, JSON).
+IMAGE_KEY = re.compile(
+    r"""(?:^[ \t]*(?:-[ \t]+)?|(?P<flow>[{,])[ \t]*)(?P<q>["']?)image(?P=q)[ \t]*:(?=[\s"']|$)""", re.M
+)
+# A key and its value on one line of block style, for the keys beside an `image:`.
+KEY_LINE = re.compile(
+    r"""(?P<q>["']?)(?P<key>[A-Za-z_][A-Za-z0-9_-]*)(?P=q)[ \t]*:(?:[ \t]+(?P<value>[^#\r\n]*?))?[ \t]*(?:#.*)?$"""
+)
+PINNED = re.compile(r"[^\s@'\"]+@sha256:[0-9a-f]{64}")
 TIMEOUT_S = 300
 
 
@@ -234,6 +253,39 @@ class _Found:
                     "depend on a registry release instead, or lock it again so pnpm records its integrity",
                 )
 
+    # --- Compose images (R048) --------------------------------------------------------------------------------
+
+    def compose(self, rel: str) -> None:
+        text = (self.root / rel).read_text(encoding="utf-8", errors="replace")
+        lines = [line.removesuffix("\r") for line in text.split("\n")]  # YAML's lines, not splitlines()'s
+        for m in IMAGE_KEY.finditer(text):
+            index = text.count("\n", 0, m.start())
+            if lines[index].lstrip().startswith("#"):
+                continue
+            value = _value(text, m.end(), bool(m["flow"]))
+            if PINNED.fullmatch(value):
+                continue
+            beside = {} if m["flow"] else _beside(lines, index)
+            if "build" in beside and _unquoted(beside.get("pull_policy", "")) == "build":
+                continue  # built here every time: the name is the build's own
+            if "build" in beside:
+                what = (
+                    f"the service builds its image here, but Compose pulls `{value or 'empty'}` first and builds only "
+                    "when the registry has none (no `pull_policy: build`), and that pull has no digest"
+                )
+                fix = (
+                    "add `pull_policy: build` to the service, so Compose always builds it and never pulls that "
+                    "name; or pin the image as `<name>:<tag>@sha256:<digest>`"
+                )
+            else:
+                what = f"the image has no digest (`{value or 'empty'}`), so the same tag can bring a different build"
+                fix = (
+                    "pin it as `<name>:<tag>@sha256:<digest>` with the tag's multi-platform digest "
+                    "(`docker buildx imagetools inspect <name>:<tag>` prints it); Renovate's dependency dashboard "
+                    "lists newer builds"
+                )
+            self.add(rel, index + 1, what, fix)
+
     def package_json(self, rel: str, workspaces: dict[str, list[str]]) -> None:
         here = deplib.folder(rel)
         for top, members in workspaces.items():
@@ -251,11 +303,51 @@ class _Found:
         )
 
 
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" -\t"))
+
+
+def _unquoted(value: str) -> str:
+    return value.strip().strip("'\"")
+
+
+def _value(text: str, start: int, flow: bool) -> str:
+    """The value after an `image` key's colon at `start`: inside its quotes, or plain up to a comment, the
+    line's end or, in a flow mapping, its next `,` or `}`. Empty when it starts on a later line, and a block
+    scalar's `|` or `>` is no image either."""
+    rest = text[start:].split("\n", 1)[0].lstrip(" \t")
+    if rest[:1] in ("'", '"'):
+        end = rest.find(rest[0], 1)
+        return rest[1:end] if end > 0 else rest[1:]
+    return re.split(r"[ \t]#|[,}\]]" if flow else r"[ \t]#", rest, maxsplit=1)[0].strip()
+
+
+def _beside(lines: list[str], index: int) -> dict[str, str]:
+    """The keys of the same mapping as the `image:` on line `index`, block style: the same indentation, with
+    nothing less indented between them. Each with its value on that line."""
+    depth = _indent(lines[index])
+    found: dict[str, str] = {}
+    for step in (-1, 1):
+        i = index + step
+        while 0 <= i < len(lines):
+            line = lines[i]
+            if line.strip() and not line.lstrip().startswith("#"):
+                if _indent(line) < depth:
+                    break
+                m = KEY_LINE.match(line.lstrip(" -\t")) if _indent(line) == depth else None
+                if m:
+                    found.setdefault(m["key"], m["value"] or "")
+            i += step
+    return found
+
+
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
     every = checklib.all_files(root)
     # A changed dependency file is checked with every project: there are few, and a lockfile is
     # judged against the files beside it.
-    if files is not None and not any(f.rsplit("/", 1)[-1] in DEPENDENCY_FILES for f in files):
+    if files is not None and not any(
+        f.rsplit("/", 1)[-1] in DEPENDENCY_FILES or COMPOSE_FILE.fullmatch(f.rsplit("/", 1)[-1]) for f in files
+    ):
         return []
     workspaces: dict[str, list[str]] = {}
     for rel in deplib.named("pnpm-workspace.yaml", every):
@@ -274,13 +366,16 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                 f.pnpm_workspace(rel)
             elif name == "package.json":
                 f.package_json(rel, workspaces)
+            elif COMPOSE_FILE.fullmatch(name):
+                f.compose(rel)
         found += f.out
     return found
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
     """The repo's Python project with a locked package added to its dependencies but not locked
-    again, its uv.lock with one hash taken out, and a pnpm workspace that runs every install script."""
+    again, its uv.lock with one hash taken out, a pnpm workspace that runs every install script, and a
+    Compose file whose image has a tag and no digest."""
     validate(instance)
     base = f"_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     project, lock = root / "pyproject.toml", root / "uv.lock"
@@ -305,4 +400,5 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
         f"{base}/pyproject.toml": text,
         f"{base}/uv.lock": locked,
         f"{base}/pnpm-workspace.yaml": "packages: []\nallowBuilds: {}\ndangerouslyAllowAllBuilds: true\n",
+        f"{base}/docker-compose.yml": "services:\n  db:\n    image: postgres:17\n",
     }

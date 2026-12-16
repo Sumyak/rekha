@@ -495,6 +495,68 @@ def load_rules(root: Path = ROOT) -> list[dict[str, Any]]:
     return data
 
 
+# --- what a rule waits for (plan 08 T9) ------------------------------------------------------------------------
+# A rule that names a model (immutable-record, scoped-data) waits for it until `make rule-activate` switches it
+# on; once the model exists, the check says so at every level. A behaviour rule (rule-test) waits for its module's
+# table test; rule_test.py asks about its module's ways in instead (no script can tell whether a route is one
+# the rule applies to).
+MODEL_TARGETS = ("immutable-record", "scoped-data")
+MODULES = "backend/modules"
+
+
+def model_at(label: str, root: Path = ROOT) -> tuple[str, int] | None:
+    """Where `module.Model` is defined, (path, line): the first class of that name at the top of a file of its
+    module, tests and migrations aside. None when it isn't written yet."""
+    app, _, name = label.partition(".")
+    folder = root / MODULES / app
+    if not name or not folder.is_dir():
+        return None
+    for path in sorted(folder.rglob("*.py")):
+        rel = path.relative_to(root).as_posix()
+        if matches(rel, ("**/migrations/**", "**/tests/**", "**/test_*.py", "**/conftest.py")):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if f"class {name}" not in text:
+            continue
+        tree = parse(text)
+        for node in tree.body if tree else []:
+            if isinstance(node, ast.ClassDef) and node.name == name:
+                return rel, node.lineno
+    return None
+
+
+def waiting_models(
+    capabilities: list[str], root: Path = ROOT, rule: str | None = None
+) -> list[tuple[str, str, str, int]]:
+    """(rule, model, path, line) for each model a rule of these capabilities still waits for, and that now exists."""
+    found = []
+    for entry in load_rules(root):
+        if rule is not None and entry["id"] != rule:
+            continue
+        if entry["state"] == "prose-only" or not set(entry["capabilities"]) & set(capabilities) & set(MODEL_TARGETS):
+            continue
+        for target in entry["waiting"]:
+            if (where := model_at(target, root)) is not None:
+                found.append((entry["id"], target, *where))
+    return found
+
+
+def planted_test(capability: str, rule_id: str) -> tuple[str, str]:
+    """A never's planted test, (path, text): the fixed three lines the render writes (planted/rule.py.j2) and
+    `make rule-activate` writes when it switches the never on."""
+    slug = rule_id.lower().replace("-", "_")
+    text = (
+        "from tests.rules import harness\n"
+        f"def test_{slug}_is_caught():\n"
+        f'    harness.expect_broken("{capability}", "{rule_id}", '
+        f'harness.planted_{module_name(capability)}("{rule_id}"))\n'
+    )
+    return f"{PLANTED_DIR}/{slug}.py", text
+
+
 def inactive_rules(root: Path = ROOT) -> set[str]:
     """Rules whose checks don't run: pending (waiting for code) or prose only."""
     return {r["id"] for r in load_rules(root) if r["state"] in INACTIVE}

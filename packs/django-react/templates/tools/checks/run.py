@@ -6,7 +6,8 @@
     tools/checks/run.py empty                                    every rule's paths still name files
 
 FILEs limit what is looked at (a fast run passes the changed files); a changed data file, rule list
-or layer map means everything is looked at. A rule that is pending or prose only isn't checked.
+or layer map means everything is looked at. A rule that is pending or prose only isn't checked, except that a
+model a rule waits for, once it is written, fails until `make rule-activate` switches the rule on.
 
 Each capability `x-y` has its instances in tools/checks/x_y.toml and its runner in tools/checks/x_y.py:
     check(instances, files, root) -> list[Violation]   files: repo-relative paths, or None for all
@@ -66,6 +67,17 @@ def scope(files: list[str] | None) -> list[str] | None:
 
 def run_checks(names: list[str], files: list[str] | None, root: Path, rule: str | None = None) -> list[Violation]:
     found: list[Violation] = []
+    # A model a rule waits for, now written: the rule is switched on with a decision, never silently (plan 08 T9).
+    for rule_id, model, path, line in checklib.waiting_models(names, root, rule):
+        found.append(
+            Violation(
+                rule_id,
+                path,
+                line,
+                f"{rule_id} is waiting for `{model}`, and that model now exists",
+                f"`make rule-activate RULE={rule_id} TARGET={model} DECISION=<id>` (the owner's decision first)",
+            )
+        )
     for capability in names:
         instances = active(capability, root, rule)
         if rule is not None and not instances:

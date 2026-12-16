@@ -372,6 +372,14 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     return found
 
 
+def unwritten(rule_id: str, target: str, root: Path = checklib.ROOT) -> str | None:
+    """Why `make rule-activate` can't switch `rule_id` on for the model `target` yet: the model isn't written.
+    None when it is (plan 08 T9, step 1)."""
+    if checklib.model_at(target, root) is None:
+        return f"{target} isn't a model in {MODULES}/{target.split('.')[0]} yet"
+    return None
+
+
 # --- the planted example ---------------------------------------------------------------------------------------------
 
 

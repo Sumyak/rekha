@@ -18,7 +18,9 @@ reason and written date; moving the dates on under the old decision renews nothi
 An entry without a reason, a written date, an expiry or a decision that exists in docs/decisions/
 with its date, one written on a day still to come, or one that reaches past the 90 days excuses
 nothing and is itself a violation of its rule; an expired one stops excusing on the day after
-`expires`.
+`expires`. So does one whose decision a newer decision replaced (its `- Supersedes:` line, R041): the
+owner took that yes back, and a replaced decision grants nothing anywhere (tools/guard/decisions.py
+reads the line the same way).
 
     load(root, day) -> list[Exception_]                  every well-formed entry
     active(rule, target, today, root) -> bool            an unexpired entry excuses this finding
@@ -44,6 +46,8 @@ PATH = ".rekha/exceptions.toml"
 DECISIONS = "docs/decisions"
 DECISION_FILE = re.compile(rf"({checklib.DECISION_ID.pattern})-[a-z0-9][a-z0-9-]*\.md$")
 DECIDED = re.compile(r"^[ \t]*[-*][ \t]+Date:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]*$", re.M)  # as `make decision` writes it
+SUPERSEDES = "- Supersedes:"  # at the start of a line, as the guard and tools/decision.py read it
+ID_IN_TEXT = re.compile(rf"(?<![0-9])({checklib.DECISION_ID.pattern})(?![0-9])")
 MAX_DAYS = 90  # an exception expires at most this many days after it is written, and after its decision
 FIX = (
     "give it rule, target, reason, expires (a date such as 2027-03-01), written (the day it is written; "
@@ -59,6 +63,10 @@ RENEW_DECIDED = (
 DATED = (
     "name a decision made with `make decision` (it writes the day it was made); a merged decision is never edited, "
     "so record a fresh one"
+)
+REPLACED = (
+    "fix the finding, or ask the owner and record a fresh decision for the exception (`make decision`, the owner's "
+    "words quoted), with a fresh reason and written date"
 )
 
 
@@ -106,6 +114,29 @@ def _decision_files(decision: str, root: Path) -> list[Path]:
     ]
 
 
+def replaced(root: Path) -> dict[str, list[str]]:
+    """{a decision's id: the ids of the decisions that replace it}, as the guard reads it (tools/guard/
+    decisions.py): every line that starts `- Supersedes:` in every decision file in docs/decisions/ (a plain
+    file with a decision's name, not a link), and each run of four or more digits on it, as written."""
+    folder = root / DECISIONS
+    if not folder.is_dir() or folder.is_symlink():
+        return {}
+    found: dict[str, set[str]] = {}
+    for path in sorted(folder.iterdir()):
+        m = DECISION_FILE.fullmatch(path.name)
+        if m is None or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            text = path.read_bytes().decode("utf-8", "replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            if line.startswith(SUPERSEDES):
+                for old in ID_IN_TEXT.findall(line[len(SUPERSEDES) :]):
+                    found.setdefault(old, set()).add(m.group(1))
+    return {old: sorted(new, key=int) for old, new in found.items()}
+
+
 def _decided(files: list[Path]) -> datetime.date | None:
     """The day the decision was made: the earliest `- Date:` line of its files; None when none has one."""
     days = []
@@ -145,7 +176,8 @@ class _Parsed:
     fix: str | None = None
 
 
-def _parse(line: int, entry: Any, root: Path, day: datetime.date) -> _Parsed:
+def _parse(line: int, entry: Any, root: Path, day: datetime.date, taken_back: dict[str, list[str]]) -> _Parsed:
+    """`taken_back`: replaced(root), read once for all the entries."""
     if not isinstance(entry, dict):
         return _Parsed(None, "isn't a table", None)
     rule = entry.get("rule")
@@ -175,6 +207,12 @@ def _parse(line: int, entry: Any, root: Path, day: datetime.date) -> _Parsed:
     files = _decision_files(decision, root)
     if not files:
         return _Parsed(None, f"names decision {decision}, which isn't in {DECISIONS}/", rule)
+    for path in files:  # a replaced decision grants nothing: the owner took that yes back (R041)
+        found = DECISION_FILE.match(path.name)
+        newer = taken_back.get(found.group(1)) if found else None
+        if newer:
+            what = f"names decision {decision}, which was replaced by {', '.join(newer)}"
+            return _Parsed(None, what, rule, REPLACED)
     decided = _decided(files)
     if decided is None:
         what = f"names decision {decision}, whose file has no date (a line `- Date: {day.isoformat()}`)"
@@ -198,10 +236,17 @@ def _parse(line: int, entry: Any, root: Path, day: datetime.date) -> _Parsed:
     return _Parsed(made, None, rule)
 
 
+def _parsed(root: Path, day: datetime.date) -> list[tuple[int, _Parsed]]:
+    """(line, the entry as read) for every entry; the decisions' `- Supersedes:` lines are read once."""
+    entries = _entries(root)
+    taken_back = replaced(root) if entries else {}
+    return [(line, _parse(line, entry, root, day, taken_back)) for line, entry in entries]
+
+
 def load(root: Path = checklib.ROOT, day: datetime.date | None = None) -> list[Exception_]:
     """Every well-formed entry (one that can excuse a finding until it expires)."""
     day = day or datetime.date.today()
-    return [p.entry for line, entry in _entries(root) if (p := _parse(line, entry, root, day)).entry is not None]
+    return [p.entry for _, p in _parsed(root, day) if p.entry is not None]
 
 
 def active(rule: str, target: str, today: datetime.date | None = None, root: Path = checklib.ROOT) -> bool:
@@ -228,8 +273,7 @@ def problems(
     """`rule`'s entries that can't excuse anything, each a violation of the rule at its line."""
     day = day or datetime.date.today()
     found = []
-    for line, entry in _entries(root):
-        parsed = _parse(line, entry, root, day)
+    for line, parsed in _parsed(root, day):
         if parsed.what is not None and parsed.rule == rule:
             what = f"an exception {parsed.what}, so it excuses nothing"
             found.append(Violation(rule, PATH, line, what, parsed.fix or fix))
@@ -240,8 +284,7 @@ def orphans(rules: set[str], root: Path = checklib.ROOT) -> list[tuple[int, str]
     """(line, what) for entries whose rule is missing or is none of `rules`: nothing reads them."""
     day = datetime.date.today()
     found = []
-    for line, entry in _entries(root):
-        parsed = _parse(line, entry, root, day)
+    for line, parsed in _parsed(root, day):
         if parsed.rule is None:
             found.append((line, f"an exception {parsed.what or 'has no rule'}"))
         elif parsed.rule not in rules:

@@ -409,6 +409,14 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
 # --- the planted example ---------------------------------------------------------------------------------------------
 
 
+def unwritten(rule_id: str, target: str, root: Path = checklib.ROOT) -> str | None:
+    """Why `make rule-activate` can't switch `rule_id` on for the model `target` yet: the model isn't written.
+    None when it is (plan 08 T9, step 1)."""
+    if checklib.model_at(target, root) is None:
+        return f"{target} isn't a model in {MODULES}/{target.split('.')[0]} yet"
+    return None
+
+
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
     """An ORM update, a row saved again, raw SQL, and the trigger switched off, in the model's module."""
     validate(instance)
