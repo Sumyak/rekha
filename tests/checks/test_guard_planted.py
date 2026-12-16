@@ -347,7 +347,7 @@ def test_ask_gate_calls_go_where_no_decision_grants_them(tmp_path, rendered, fak
     yes recorded on this branch (here, for the production settings) can't let a planted call through."""
     repo = guarded(tmp_path, rendered)
     (repo / "docs/decisions/0009-production-settings.md").write_text(
-        '# 0009 · Production settings\n- The owner\'s words: "yes"\n'
+        '# 0009 · Production settings\n- Modules: repo\n- The owner\'s words: "yes"\n'
         "- What changed: backend/config/settings/production.py\n"
     )
     log = fake("block:R-ASK")
@@ -447,7 +447,8 @@ def guard_config(repo: Path) -> Any:
 
 def what_the_guard_holds(repo: Path) -> dict[str, dict[str, set[str]]]:
     """{rule: {key: values}} for the hook rules as the hook will judge them. R-GUARDS' asks (the guard's own
-    files, Medium and up) are proved by tools/guard/planted.py, not by a planted test here."""
+    files, Medium and up) are proved by tools/guard/planted.py, and R-MAP's merged decisions (config.toml's
+    `[immutable] decisions`, plan 08 T1) by tests/core/test_decision.py, not by a planted test here."""
     cfg = guard_config(repo)
     out: dict[str, dict[str, set[str]]] = {}
     for kind, items, keys in (
@@ -456,7 +457,7 @@ def what_the_guard_holds(repo: Path) -> dict[str, dict[str, set[str]]]:
         ("ask-gate", cfg.ask, ("paths", "new_paths", "commands")),
     ):
         for item in items:
-            if item.rule == "R-GUARDS":
+            if item.rule in ("R-GUARDS", "R-MAP"):
                 continue
             for key in keys:
                 out.setdefault(f"{kind} {item.rule}", {}).setdefault(key, set()).update(getattr(item, key))

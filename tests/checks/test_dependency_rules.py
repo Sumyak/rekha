@@ -92,7 +92,8 @@ def decided(repo: Path, number: str, day: datetime.date | None, name: str = "exc
     path = repo / "docs/decisions" / f"{number}-{name}.md"
     when = f"- Date: {day.isoformat()}\n" if day else ""
     path.write_text(
-        f'# {number} · Exceptions\n{when}- The owner\'s words: "yes, for now"\n- What changed: an exception\n'
+        f'# {number} · Exceptions\n{when}- Modules: repo\n- The owner\'s words: "yes, for now"\n'
+        "- What changed: an exception\n"
     )
     return path
 

@@ -136,7 +136,8 @@ def test_an_accepted_edit_with_its_decision_passes(branch):
     append(repo, "Makefile", "\nextra:\n\t@true\n")
     # 0003: every render starts with 0001 (the setup) and 0002 (Renovate's action pins, R052)
     (repo / "docs/decisions/0003-extra-make-target.md").write_text(
-        '# 0003 · Extra make target\n- The owner\'s words: "add the extra target"\n- What changed: Makefile\n'
+        "# 0003 · Extra make target\n- Modules: repo\n"
+        '- The owner\'s words: "add the extra target"\n- What changed: Makefile\n'
     )
     accepted = subprocess.run(
         [sys.executable, "tools/guard/wrappers/accept_edit.py", "Makefile", "--decision", "0003"],

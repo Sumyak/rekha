@@ -4,7 +4,8 @@ and commands.
 
 The yes is spoken, not clicked (R034): the agent asks in chat, records the owner's words as a decision
 that names the file or command (make decision), and tries again. A decision on this branch that does
-so lets the call through (guard/decisions.py); without one the call is blocked with that fix. Wrappers
+so, and that no newer decision replaces, lets the call through (guard/decisions.py); without one the
+call is blocked with that fix, or with the decision that replaced it. Wrappers
 (make add-dep, merge.py, prompt_live.py and the rest) take the decision's id themselves.
 
 Two things stay a click in Claude Code (the answer is "ask"), because an agent can't tell the owner's
@@ -20,7 +21,7 @@ from pathlib import Path
 
 from guard import paths
 from guard.config import AskItem, Config
-from guard.decisions import FIX_SPOKEN, Grants
+from guard.decisions import FIX_SPOKEN, Grants, was_replaced
 from guard.message import broken
 from guard.model import Decision, ToolCall
 from guard.rules.common import WHERE
@@ -39,7 +40,13 @@ def _click(item: AskItem, cfg: Config, what: str) -> Decision:
     return Decision("ask", item.rule, reason)
 
 
-def _spoken(item: AskItem, where: str, what: str, named: str) -> Decision:
+def _spoken(
+    item: AskItem, where: str, what: str, named: str, took_back: str | None, top: Path, grants: Grants
+) -> Decision:
+    if took_back is not None:  # a decision named it, and a newer one replaced that decision (R041)
+        replaced, fix = was_replaced(took_back, grants.replaced(top))
+        message = broken(item.rule, where, None, f"{what} is on the ask-first list, and {replaced}", fix)
+        return Decision("block", item.rule, message)
     message = broken(
         item.rule,
         where,
@@ -92,11 +99,11 @@ def _path_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> Dec
             if named != file.rel:
                 what += f" (a link to {named})"
             try:
-                granted = grants.find(file.top, named)
+                granted, took_back = grants.search(file.top, named)
             except paths.GitUnavailable as e:
                 return _git_down(item, file.rel, e)
             if granted is None:
-                return _spoken(item, file.rel, what, named)
+                return _spoken(item, file.rel, what, named, took_back, file.top, grants)
     return None
 
 
@@ -119,11 +126,11 @@ def _command_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> 
             return _click(item, cfg, f"`{command}`")
         top = paths.top_of(call.cwd, cfg.root) or cfg.root
         try:
-            granted = grants.find(top, command)
+            granted, took_back = grants.search(top, command)
         except paths.GitUnavailable as e:
             return _git_down(item, WHERE, e)
         if granted is None:
-            return _spoken(item, WHERE, f"`{command}`", command)
+            return _spoken(item, WHERE, f"`{command}`", command, took_back, top, grants)
     return None
 
 

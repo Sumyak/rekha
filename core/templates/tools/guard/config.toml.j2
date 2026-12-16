@@ -27,8 +27,10 @@ globs = {{ toml_list([check.params.glob]) }}
 {% endfor %}
 
 [immutable]
-# R-MIGR covers the stack's migrations (stack.toml); these are the owner's own "never" rules. Files
-# here may change until they are on origin/main.
+# R-MIGR covers the stack's migrations (stack.toml). R-MAP covers the decisions: a decision on
+# origin/main never changes; a new one with SUPERSEDES=<id> replaces it. The [[immutable.never]] items
+# are the owner's own "never" rules. Files here may change until they are on origin/main.
+decisions = ["docs/decisions/[0-9]*.md"]
 {% for check in checks_by_capability.get("immutable-path", []) if check.rule.source == "never" %}
 
 [[immutable.never]]
