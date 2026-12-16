@@ -29,7 +29,8 @@ markers = [
 [tool.ruff]
 line-length = 120
 target-version = "py313"
-extend-exclude = ["tests/fixtures", "core/templates", "adapters/claude/vendor", "docs"]
+# A golden tree (evals/profiles/*/expected) is a rendered repo, compared byte for byte: never Rekha's to format.
+extend-exclude = ["tests/fixtures", "core/templates", "adapters/claude/vendor", "docs", "evals/profiles/*/expected"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]

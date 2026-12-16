@@ -1,0 +1,41 @@
+{
+  "answers": {
+    "A0": "Corner Shop Orders",
+    "A1": "An ordering tool for small shops: owners take orders, staff pack them.",
+    "A2": ["owner", "staff", "customer"],
+    "A3": "Customer places an order → staff see it → staff mark it packed",
+    "S1": "pilot",
+    "B1": "high",
+    "B2": ["personal", "health-children"],
+    "B4": true,
+    "C2": "person",
+    "E3": true,
+    "E4": true,
+    "H1": ["orders", "payments"],
+    "F1": "A dense work tool for the staff screens; a calm dashboard for the order tables",
+    "F2": "both",
+    "B5": ["orders.SignedAgreement"]
+  },
+  "nevers": [
+    {
+      "text": "Never call the payment provider outside payments",
+      "capability": "banned-api",
+      "params": { "pattern": "payment_provider", "allowed": ["backend/modules/payments/**"] }
+    },
+    {
+      "text": "Never change a signed agreement",
+      "capability": "immutable-record",
+      "params": { "table": "orders.SignedAgreement" }
+    },
+    {
+      "text": "Never send an order reminder after 9 pm",
+      "capability": "rule-test",
+      "params": { "module": "orders" }
+    }
+  ],
+  "modules": {
+    "layers": [["reports"], ["orders"], ["payments"]],
+    "first": "orders",
+    "first_feature": "place_order"
+  }
+}
