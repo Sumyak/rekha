@@ -12,9 +12,10 @@ the guard checks the decision. No permission popup.
 
 1. The agent tries a step on the ask-first list. The guard refuses and its `Fix:` line says what to do.
 2. The agent asks the owner in chat: what, why, and its recommendation.
-3. If the owner says yes, the agent runs `make decision NAME=<short-name>` and fills in the new
-   `docs/decisions/NNNN-<short-name>.md`: the owner's words, quoted, on `- The owner's words:`, and on
-   `- What changed:` the file or command the yes covers.
+3. If the owner says yes, the agent runs `make decision NAME=<short-name> MODULES=repo` (a go-ahead is
+   about the repo, not a module) and fills in the new `docs/decisions/NNNN-<short-name>.md`: the
+   owner's words, quoted, on `- The owner's words:`, and on `- What changed:` the file or command the
+   yes covers.
 4. The agent tries again:
    - a wrapper with `--decision NNNN`: `merge.py <pr>`, `accept_edit.py <path>`, `prompt_live.py`,
      and `make add-dep ECO=… NAME=… DECISION=NNNN` when the level asks for one. The wrapper checks that
@@ -64,6 +65,19 @@ under it), and that isn't merged yet:
 - **No `main` at all, nothing granted.** A repo with no commit yet, or a clone of one task branch, can't
   say what is merged, so the hook blocks and says to fetch `main`.
 - **A link doesn't stand in for the file.** The decision names the file where it really is.
+- **A replaced decision grants nothing.** When a newer decision's `- Supersedes:` line names it, the
+  owner took that yes back: the hook, the wrappers and `ci.py` all refuse it ("decision 0007 was
+  replaced by 0012") and say to cite the newer one or ask the owner. The newer decision counts wherever
+  it is merged: the hook and the wrappers read the decisions on `origin/main` and the local `main` as
+  well as the checkout's (a branch cut before it merged doesn't keep the yes; as fresh as the last
+  fetch), and `ci.py` reads the merge base, the base branch's tip and HEAD. The line is read from the
+  whole file, however long. A wrapper that can't run git refuses.
+- **Only the first 200 KB of a decision can grant.** The hook reads that much to check the owner was
+  asked about everything the decision names, so a wrapper refuses a longer decision outright: a name
+  past that point would be a yes nobody was asked for.
+- **A merged decision never changes** (R-MAP, `config.toml` `[immutable] decisions`): the hook blocks an
+  edit, a move or a delete of a decision on `origin/main`, and `ci.py` fails a pull request that changes
+  one. To change what it says, write a new decision with `SUPERSEDES=<id>`.
 - **A folder called `.git` doesn't move the rules.** Inside the repo, only its own worktrees
   (`git worktree add`) are read from their own top; an empty `.git` folder or a new repo started in a
   subfolder leaves the files under it on this repo's rules.

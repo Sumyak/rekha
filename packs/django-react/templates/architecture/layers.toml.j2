@@ -5,3 +5,7 @@ schema_version = 1
 layers = {{ (modules.layers + [["accounts"]] + ([["ai"]] if flags.has_ai else []) + [["core"]]) | tojson }}
 critical = {{ modules.critical | tojson }}
 public_api = "api.py"
+# A module renamed later keeps its decisions (their `- Modules:` lines never change) through an optional
+# table that maps each old name to the new one; tools/decision.py check reads it:
+#   [renamed]
+#   billing = "payments"

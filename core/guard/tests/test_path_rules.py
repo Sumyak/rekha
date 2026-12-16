@@ -401,6 +401,47 @@ def test_never_params_reach_the_guard(tmp_path, capsys):
     assert answer(code, out) == "block" and err.startswith("R-NEVER-3 broken in the Bash call: ")
 
 
+DECISION_GLOBS = ["docs/decisions/[0-9]*.md"]
+DECISION_FIX = "restore it (`git checkout origin/main -- <path>`) and write a new decision with `SUPERSEDES=<id>`"
+
+
+def test_merged_decisions_are_r_maps_committed_only_rule(tmp_path):
+    """R041 (plan 08 T1): config.toml's `[immutable] decisions` is a plain key, not an owner's never; the guard
+    makes it R-MAP's committed-only path rule when R-MAP is in force, after R-MIGR and before the nevers."""
+    nevers = {"never": [{"rule": "R-NEVER-2", "globs": ["contracts/**"]}]}
+    on = build_repo(
+        tmp_path / "on",
+        config_data(rules=[*HIGH_RULES, "R-MAP"], immutable={"decisions": DECISION_GLOBS, **nevers}),
+    )
+    rules = [(r.rule, r.globs, r.fix, r.committed_only) for r in load_config(on).immutable]
+    assert [r[0] for r in rules] == ["R-MIGR", "R-MAP", "R-NEVER-2"]
+    assert rules[1] == ("R-MAP", tuple(DECISION_GLOBS), DECISION_FIX, True)
+    off = build_repo(tmp_path / "off", config_data(immutable={"decisions": DECISION_GLOBS, **nevers}))
+    assert [r.rule for r in load_config(off).immutable] == ["R-MIGR", "R-NEVER-2"]
+    bare = build_repo(tmp_path / "bare", config_data(rules=[*HIGH_RULES, "R-MAP"]))
+    assert [r.rule for r in load_config(bare).immutable] == ["R-MIGR"]  # no `decisions` key: nothing to keep
+
+
+def test_a_merged_decision_is_blocked_and_a_new_one_is_not(tmp_path, capsys):
+    root = tmp_path / "repo"
+    (root / "docs/decisions").mkdir(parents=True)
+    (root / "docs/decisions/0001-start.md").write_text("# 0001 · Start\n")
+    (root / "docs/decisions/README.md").write_text("# Decisions\n")
+    build_repo(root, config_data(rules=[*HIGH_RULES, "R-MAP"], immutable={"decisions": DECISION_GLOBS, "never": []}))
+    rel = "docs/decisions/0001-start.md"
+    for tool, tool_input in (
+        ("Edit", {"file_path": rel, "old_string": "Start", "new_string": "Begin"}),
+        ("Bash", {"command": f"git mv {rel} docs/decisions/0001-begin.md"}),
+        ("Bash", {"command": f"git checkout HEAD~0 -- {rel}"}),
+    ):
+        code, _, err = call(root, tool, capsys, **tool_input)
+        assert code == 2 and err.startswith(f"R-MAP broken in {rel}: "), (tool_input, err)
+        assert f"Fix: {DECISION_FIX}. Why: docs/rules.md#r-map" in err
+    for rel in ("docs/decisions/0002-next.md", "docs/decisions/README.md"):  # new, or not a decision
+        code, out, _ = call(root, "Write", capsys, file_path=rel, content="x")
+        assert answer(code, out) == "allow", rel
+
+
 # --- paths.py ------------------------------------------------------------------------------------
 
 

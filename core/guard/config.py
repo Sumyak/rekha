@@ -23,13 +23,16 @@ REPOSITORY = re.compile(
 )
 
 
+FIX_DECISION = "restore it (`git checkout origin/main -- <path>`) and write a new decision with `SUPERSEDES=<id>`"
+
+
 class ConfigError(Exception):
     pass
 
 
 @dataclass(frozen=True)
 class PathRule:
-    """Files a rule protects. `committed_only`: only files already on origin/main (R-MIGR).
+    """Files a rule protects. `committed_only`: only files already on origin/main (R-MIGR, R-MAP's decisions).
     `sources`: for generated files, what they are made from; CI (ci.py) wants one of these changed in
     the same PR. Empty means unknown, and then the PR needs a decision."""
 
@@ -330,7 +333,11 @@ def load_config(root: Path) -> Config:
     if "R-MIGR" in rules and migration_globs:
         fix = s.text("fix", migrations, default="add a new migration instead", name="migrations.fix")
         immutable.append(PathRule("R-MIGR", migration_globs, fix, committed_only=True))
-    for item in c.items("never", c.table("immutable"), name="immutable.never"):
+    immutable_table = c.table("immutable")
+    decision_globs = c.strs("decisions", immutable_table, name="immutable.decisions")
+    if "R-MAP" in rules and decision_globs:  # R041: a merged decision never changes; a newer one supersedes it
+        immutable.append(PathRule("R-MAP", decision_globs, FIX_DECISION, committed_only=True))
+    for item in c.items("never", immutable_table, name="immutable.never"):
         rule = c.text("rule", item, name="immutable.never.rule")
         globs = c.strs("globs", item, name="immutable.never.globs")
         fix = c.text(

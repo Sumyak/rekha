@@ -92,7 +92,8 @@ def decided(repo: Path, number: str, day: datetime.date | None, name: str = "exc
     path = repo / "docs/decisions" / f"{number}-{name}.md"
     when = f"- Date: {day.isoformat()}\n" if day else ""
     path.write_text(
-        f'# {number} · Exceptions\n{when}- The owner\'s words: "yes, for now"\n- What changed: an exception\n'
+        f'# {number} · Exceptions\n{when}- Modules: repo\n- The owner\'s words: "yes, for now"\n'
+        "- What changed: an exception\n"
     )
     return path
 
@@ -386,6 +387,40 @@ def test_an_exception_whose_decision_has_no_date_excuses_nothing(tmp_path, rende
     ) in done.stdout, done.stdout
     assert "Fix: name a decision made with `make decision`" in done.stdout, done.stdout
     assert "audit/osv-scanner.json" in broken(done, "R-CVE")
+
+
+def test_an_exception_under_a_replaced_decision_excuses_nothing(tmp_path, rendered):
+    """R041 (plan 08 T1): a decision that a newer one supersedes is no grant anywhere, and an exception is a
+    grant: once the owner takes the decision back, the exception stops excusing, and the finding names the
+    decision that replaced it. The `- Supersedes:` line is read as the guard reads it."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    (repo / "audit").mkdir()
+    (repo / "audit/osv-scanner.json").write_text(osv_report())
+    decided(repo, "0006", WRITTEN, "accept-advisory")
+    line = exception_line(repo)
+    write_exceptions(repo, exception("R-CVE", "GHSA-aaaa-bbbb-cccc", LATER, {"decision": '"0006"'}))
+    files = ["audit/osv-scanner.json", ".rekha/exceptions.toml"]
+    done = run_checks(repo, "dep-audit", *files)
+    assert done.returncode == 0, done.stdout + done.stderr
+    newer = decided(repo, "0007", TODAY, "fix-the-advisory-instead")
+    newer.write_text(newer.read_text().replace("- Modules: repo\n", "- Modules: repo\n- Supersedes: 0006\n"))
+    done = run_checks(repo, "dep-audit", *files)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert (
+        f"R-CVE broken in .rekha/exceptions.toml:{line}: an exception names decision 0006, which was replaced by "
+        "0007, so it excuses nothing."
+    ) in done.stdout, done.stdout
+    assert "Fix: fix the finding, or ask the owner and record a fresh decision" in done.stdout, done.stdout
+    assert "audit/osv-scanner.json" in broken(done, "R-CVE")  # the advisory is reported again
+    lib = load_from(repo, "tools/checks/exceptions.py")
+    assert lib.load(repo) == [] and not lib.active("R-CVE", "GHSA-aaaa-bbbb-cccc", TODAY, repo)
+    # a link, a file that isn't named like a decision, and a line that isn't the tag take nothing back
+    newer.write_text(newer.read_text().replace("- Supersedes: 0006", "- supersedes: 0006"))
+    (repo / "docs/decisions/notes.md").write_text("- Supersedes: 0006\n")
+    (tmp_path / "elsewhere.md").write_text("- Supersedes: 0006\n")
+    (repo / "docs/decisions/0008-linked.md").symlink_to(tmp_path / "elsewhere.md")
+    done = run_checks(repo, "dep-audit", *files)
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_the_exceptions_file_says_how_an_exception_is_written(rendered):

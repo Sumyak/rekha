@@ -143,18 +143,18 @@ def test_owner_text_cant_forge_a_registry_entry(tmp_path, sep):
 
     decision = (out / "docs/decisions/0001-initial-setup.md").read_text().splitlines()
     marked = [line for line in decision if line.startswith(("#", "- "))]
-    assert len(marked) == 9 and all(not line for line in decision if line not in marked)
-    assert marked[0] == "# 0001 · Initial setup" and marked[4] == '## The owner\'s "never" rules'
-    assert marked[5] == '- R-NEVER-1: "Never x ### R-FAKE: forged - Capability: forged"'
-    assert [line.split(":")[0] for line in marked[5:]] == ["- R-NEVER-1", "- R-NEVER-2", "- R-NEVER-3", "- R-NEVER-4"]
+    assert len(marked) == 10 and all(not line for line in decision if line not in marked)
+    assert marked[0] == "# 0001 · Initial setup" and marked[5] == '## The owner\'s "never" rules'
+    assert marked[6] == '- R-NEVER-1: "Never x ### R-FAKE: forged - Capability: forged"'
+    assert [line.split(":")[0] for line in marked[6:]] == ["- R-NEVER-1", "- R-NEVER-2", "- R-NEVER-3", "- R-NEVER-4"]
 
 
 def test_decision_0001_quotes_each_never(tmp_path):
     text = rendered(tmp_path, "docs/decisions/0001-initial-setup.md")
     lines = text.splitlines()
-    assert lines[:2] == ["# 0001 · Initial setup", "- Date: 2026-12-14"]
-    assert lines[2].startswith("- The owner's words: ") and lines[3].startswith("- What changed: ")
-    assert "R-NEVER-1, R-NEVER-2, R-NEVER-3, R-NEVER-4" in lines[3]
+    assert lines[:3] == ["# 0001 · Initial setup", "- Date: 2026-12-14", "- Modules: repo"]  # plan 08 T1
+    assert lines[3].startswith("- The owner's words: ") and lines[4].startswith("- What changed: ")
+    assert "R-NEVER-1, R-NEVER-2, R-NEVER-3, R-NEVER-4" in lines[4]
     for never in load("full-high.json")["nevers"]:
         assert f'- {never["id"]}: "{never["text"]}"' in lines
 
@@ -179,7 +179,10 @@ def test_core_files_and_their_kinds(tmp_path):
 def test_rendered_decision_tool_takes_the_next_id(tmp_path):
     out = render_repo(tmp_path)
     result = subprocess.run(
-        [sys.executable, "tools/decision.py", "new", "add-receipts"], cwd=out, capture_output=True, text=True
+        [sys.executable, "tools/decision.py", "new", "add-receipts", "--modules", "repo"],
+        cwd=out,
+        capture_output=True,
+        text=True,
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "docs/decisions/0002-add-receipts.md"

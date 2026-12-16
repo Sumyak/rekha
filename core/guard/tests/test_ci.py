@@ -1796,3 +1796,184 @@ def test_a_pull_request_cant_loosen_its_own_hash_form(grants_repo, capsys):
     _commit(grants_repo, "loosen")
     code, out, _ = run_ci(grants_repo, "", capsys=capsys)
     assert code == 1 and f"R-GUARDS broken in {WORKFLOW}" in out, out
+
+
+# --- a replaced decision is not a grant, anywhere (plan 08 T1, R041) ------------------------------------
+
+
+def _superseding(number: str, old: str, name: str = "replaced") -> tuple[str, str]:
+    """A decision that supersedes `old`: the owner took the earlier yes back."""
+    text = (
+        f"# {number} · The earlier yes no longer applies\n- Date: 2026-12-16\n- Modules: repo\n"
+        f'- Supersedes: {old}\n- The owner\'s words: "no, take that back"\n- What changed: nothing is granted\n'
+    )
+    return f"docs/decisions/{number}-{name}.md", text
+
+
+def _door_hook_grant(tmp_path: Path, capsys, make_repo) -> str:
+    """The hook's grants: a decision on the branch that names an ask-first file, then one that replaces it."""
+    from guard.tests import test_spoken_approvals as spoken
+
+    root = spoken.repo(tmp_path / "hook")
+    spoken.record(root, "0002-cache.md", spoken.decision("0002", '"yes, set the cache to 60 s"', spoken.PROD))
+    assert spoken.run(root, capsys, **spoken.edit(spoken.PROD))[0] == "allow"
+    rel, text = _superseding("0003", "0002")
+    _write(root, rel, text)
+    answer, err = spoken.run(root, capsys, **spoken.edit(spoken.PROD))
+    assert answer == "block" and err.startswith(f"R-ASK broken in {spoken.PROD}: "), err
+    return err
+
+
+def _door_wrapper(tmp_path: Path, capsys, make_repo) -> str:
+    """The wrappers: require_decision, and accept_edit, which reads the decision the same way."""
+    from guard.tests import test_wrappers as wrappers
+    from guard.wrappers import prompt_live
+    from guard.wrappers._common import Refused
+
+    root = wrappers.make_repo(tmp_path)
+    _write(root, "docs/decisions/0002-old-yes.md", wrappers.GRANT_TEXT.replace("0007", "0002"))
+    runs = (
+        lambda: prompt_live.main(["summarise_order", "2", "--decision", "0002"], root=root),
+        lambda: accept_edit.main(["tools/decision.py", "--decision", "0002"], root=root),
+    )
+    for run in runs:  # refused further on (no prompt file, no manifest): the decision itself was fine
+        with pytest.raises(Refused) as refused:
+            run()
+        assert "replaced" not in str(refused.value.code)
+    _write(root, *_superseding("0003", "0002"))
+    said: list[str] = []
+    for run in runs:
+        with pytest.raises(Refused) as refused:
+            run()
+        said.append(str(refused.value.code))
+    assert said[0] == said[1], said
+    return said[0]
+
+
+def _door_ci_decision(tmp_path: Path, capsys, make_repo) -> str:
+    """ci.py's decision matching: the decision an owned file's edit is recorded under, cited in the PR."""
+    root = make_repo()
+    _add_line("Makefile", "extra:\n\t@true")(root)
+    _decide(root, "0002", changed="Makefile: an extra target")
+    assert accept_edit.main(["Makefile", "--decision", "0002"], root=root) == 0
+    _commit(root, "accepted edit")
+    capsys.readouterr()
+    assert run_ci(root, "## Decision\n0002\n", capsys=capsys)[0] == 0
+    _write(root, *_superseding("0003", "0002"))
+    _commit(root, "the owner took it back")
+    code, out, _ = run_ci(root, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in Makefile: " in out, out
+    return out
+
+
+def _door_ci_ask(tmp_path: Path, capsys, make_repo) -> str:
+    """ci.py's R-ASK backstop: a decision the PR adds that names the ask-first file."""
+    root = make_repo()
+    _new(NEW_MIGRATION, "operations = []\n")(root)
+    _grant(root, "0002", NEW_MIGRATION)
+    _commit(root, "new migration")
+    assert run_ci(root, "## Decision\n0002\n", capsys=capsys)[0] == 0
+    _write(root, *_superseding("0003", "0002"))
+    _commit(root, "the owner took it back")
+    code, out, _ = run_ci(root, "## Decision\n0002, 0003\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}: " in out, out
+    return out
+
+
+def _door_ci_standing_grant(tmp_path: Path, capsys, make_repo) -> str:
+    """R052's standing grant for Renovate's action pins, replaced on the base branch after Renovate's branch
+    started."""
+    from guard.tests import test_action_pins as action_pins
+
+    root = action_pins.pins_repo(tmp_path / "pins")
+    action_pins.renovate_bumps(root)
+    assert action_pins.adopt(root) == 0
+    assert action_pins.run_ci(root, capsys)[0] == 0
+    git(root, "switch", "-q", "main")
+    _write(root, *_superseding("0003", "0002", "no-more-renovate"))
+    _commit(root, "the owner took the standing grant back")
+    git(root, "switch", "-q", action_pins.BRANCH)
+    code, out = action_pins.run_ci(root, capsys)
+    assert code == 1 and f"R-GUARDS broken in {action_pins.WORKFLOW}: " in out, out
+    return out
+
+
+DOORS: dict[str, Callable[..., str]] = {
+    "hook-grant": _door_hook_grant,
+    "wrapper": _door_wrapper,
+    "ci-decision": _door_ci_decision,
+    "ci-ask": _door_ci_ask,
+    "ci-standing-grant": _door_ci_standing_grant,
+}
+
+
+@pytest.mark.parametrize("door", list(DOORS))
+def test_replaced_decision_is_not_a_grant(door, tmp_path, capsys, make_repo):
+    """Each way a decision becomes a grant refuses one a newer decision supersedes, and names the newer one
+    ("decision 0007 was replaced by 0012. Fix: cite 0012, or ask the owner.")."""
+    said = DOORS[door](tmp_path, capsys, make_repo)
+    assert "decision 0002 was replaced by 0003" in said, said
+    assert "cite 0003, or ask the owner" in said, said
+
+
+def test_a_replaced_decision_names_the_current_end_of_its_chain(repo, capsys):
+    """0002 replaced by 0003, which 0004 and 0005 replace in turn: the fix cites what is current."""
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", NEW_MIGRATION)
+    _write(repo, *_superseding("0003", "0002", "first"))
+    _write(repo, *_superseding("0004", "0003", "second"))
+    _write(repo, *_superseding("0005", "0003", "third"))
+    _commit(repo, "a chain")
+    code, out, _ = run_ci(repo, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and "decision 0002 was replaced by 0003" in out, out
+    assert "cite 0004 or 0005, or ask the owner" in out, out
+
+
+def test_a_take_back_past_the_grant_read_limit_still_counts(repo, capsys):
+    """Only the first 200 KB of a decision file can grant, but a `- Supersedes:` line anywhere in it takes a
+    yes back (tools/decision.py reads the whole file, and shows the older decision as replaced): padding a
+    decision can't hide the line from CI."""
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", NEW_MIGRATION)
+    rel, text = _superseding("0003", "0002")
+    _write(repo, rel, text.replace("- Supersedes:", "x" * 250_000 + "\n- Supersedes:"))
+    _commit(repo, "a long decision takes it back")
+    code, out, _ = run_ci(repo, "## Decision\n0002, 0003\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}: " in out, out
+    assert "decision 0002 was replaced by 0003" in out, out
+
+
+def test_deleting_the_decision_that_took_a_yes_back_doesnt_give_it_back(make_repo, capsys):
+    """The newer decision is read on the base branch too, not only at HEAD: a pull request that deletes it
+    (R-MAP fails that, where R-MAP is in force) still has no grant in the decision it replaced."""
+    root = make_repo()
+    git(root, "switch", "-q", "main")
+    _grant(root, "0002", "renovate.json")
+    _commit(root, "a yes for renovate.json")
+    git(root, "switch", "-q", "work")
+    git(root, "merge", "-q", "main")
+    _new("renovate.json", "{}\n")(root)
+    _commit(root, "under the yes")
+    assert "R-GUARDS broken in renovate.json" not in run_ci(root, "## Decision\n0002\n", capsys=capsys)[1]
+    git(root, "switch", "-q", "main")
+    _write(root, *_superseding("0003", "0002"))
+    _commit(root, "the owner took it back")
+    git(root, "switch", "-q", "work")
+    git(root, "merge", "-q", "main")
+    git(root, "rm", "-q", "docs/decisions/0003-replaced.md")
+    _commit(root, "the newer decision is gone")
+    code, out, _ = run_ci(root, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in renovate.json: " in out, out
+    assert "decision 0002 was replaced by 0003" in out, out
+
+
+def test_a_replaced_standing_grant_is_not_unattended(grants_repo, capsys):
+    """R058's standing grants, as R052's: once the owner takes one back (a decision that supersedes it, on the
+    base branch), Renovate's pull request under it doesn't merge unattended, and the finding names the newer
+    decision."""
+    _write(grants_repo, *_superseding("0006", "0003", "no-more-python-bumps"))
+    _commit(grants_repo, "the owner took the python grant back")
+    renovate_changes(grants_repo, "python")
+    code, out = run_bot_ci(grants_repo, capsys, "0003")
+    assert code == 1 and f"R-GUARDS broken in {PYPROJECT}: " in out, out
+    assert "decision 0003 was replaced by 0006" in out and "cite 0006, or ask the owner" in out, out

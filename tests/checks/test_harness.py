@@ -330,6 +330,7 @@ def test_the_real_accept_edit_wrapper_records_a_decided_edit(tmp_path, rendered)
     (repo / "docs/decisions/0009-time-time-allowed.md").write_text(
         "# 0009 · time.time is allowed in the backend\n"
         "- Date: 2026-12-15\n"
+        "- Modules: repo\n"
         '- The owner\'s words: "yes, drop the time.time ban"\n'
         "- What changed: tools/checks/banned_api.toml: R-CLOCK no longer bans time.time in the backend\n"
     )
