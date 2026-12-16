@@ -358,3 +358,16 @@ The try (Claude Code and Codex, 3 tasks each, on a fresh render) built nothing: 
   - The rule the task skill follows: the spec answers it → no question. The spec is silent and the item is ask-first → always ask, at every setting. The spec is silent otherwise → (a) ask with a recommendation, or (b) decide with the recommendation, add it to the module's spec page as "Decided by the agent (date, PR)", and list it under "Picks made for you" in the PR.
   - `make health` lists the agent's picks since the owner last looked, so they can be read later and never block. A pick the owner changes becomes a normal decision.
   - About 3–4 agent hours: the interview question, the task skill, the PR template section, the spec-page line, a health line, tests. Goes into the try-fixes task.
+
+## R069: a shorter interview and a clarify step per feature (16 Dec)
+
+Owner, 16 Dec: "maybe decrease interview question and let specs ask those questions instead, so less guesswork … but maybe vibecoders dont want spec, so interview might help … yeah search and do, your call."
+
+Our call, from Spec Kit's per-feature clarify step and the clarification studies cited under R068:
+- **The interview keeps the ~10 questions that shape the repo or its safety:** name, what it is, users, risk level, sensitive data, the nevers (B5's "never changes" folds into them), AI in the product, who merges, organisations, later work, and R068's ask-or-decide question. The rest keep their defaults.
+- **Optional at the end:** "Answer 6 more now (first flow, your field's words, the look, languages, phone or desktop first) so agents ask less later?" Default: skip.
+- **Clarify step per feature** (folded into 08 T10, feature plans): before building a feature, the agent lists at most 5 open points the spec doesn't answer, each with its recommendation, in plain words. Under R068 (a) it asks them in one batch; under (b) it answers them with its recommendations, writes them into the spec page as "Decided by the agent (date, PR)" and lists them in the pull request. Ask-first items are always asked.
+- A vibecoder answers ~10 questions, picks "decide", and is never asked again except for ask-first items.
+
+## Try fixes (one task, before the try reruns)
+From the try's findings: setup installs the pinned pnpm itself and checks the Node major; the hook's advice says the real fix; setup tells the owner to trust the folder in Claude Code; `git init` before setup; a leftover partial `pnpm-lock.yaml` no longer breaks setup; a fresh render with no lockfile resolves versions that pass the cooldown (seen live: pnpm's minimumReleaseAge refused a transitive version published within the window instead of picking the older one, failing 15 sample tests for a day); plain words instead of plan numbers in "not built yet" messages; `make verify` runs the guard's own tests only when the guard changed; check-in on the right roles' menus; spec pages filled from the interview (R067); R068's question, task-skill rule, PR section and spec line; R069's interview trim and optional extra round.
