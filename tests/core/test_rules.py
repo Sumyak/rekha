@@ -8,6 +8,7 @@ import pytest
 from rekha import CORE
 from rekha.pack import Pack, PackError, load_pack
 from rekha.profile import NEVER_MENU, Profile, load_profile
+from rekha.render import render
 from rekha.rules import (
     CheckSpec,
     RuleInstance,
@@ -236,3 +237,171 @@ def test_capabilities_and_rules_files_carry_schema_version():
 
 def test_profile_fixture_loads():
     assert load_profile(fixture("full-high.json")).strictness == "high"
+
+
+# --- plan 08 T0: a rule's state lives in the profile; rules.json carries text, source, waiting, fingerprint -----
+
+ROW_KEYS = ["id", "slug", "text", "source", "state", "capabilities", "waiting", "fingerprint"]
+
+
+def tool():
+    from rekha.shared import rules_tool
+
+    return rules_tool()
+
+
+def activated(*rows: tuple[str, str]) -> list[dict[str, str]]:
+    return [{"rule": rule, "target": target, "decision": "0002"} for rule, target in rows]
+
+
+def test_capability_targets_are_the_shared_scripts():
+    """`core/capabilities.toml` names the target of the three capabilities that wait for code, and the repo's
+    `tools/rules.py` (which runs without the plugin) has the same map."""
+    named = {c.id: c.target for c in caps.values() if c.target}
+    assert named == {"rule-test": "module", "immutable-record": "table", "scoped-data": "models"}
+    assert named == tool().TARGETS
+    for cap_id, key in named.items():  # the target is one of the capability's params, and its pending text names it
+        assert key in caps[cap_id].params and "{" + key + "}" in (caps[cap_id].pending or ""), cap_id
+
+
+def test_an_activated_target_is_written_so_the_rule_is_active():
+    data = load("full-high.json")
+    data["activated"] = activated(("R-NEVER-3", "orders"), ("R-APPEND", "orders.Receipt"))
+    rules = {r.id: r for r in resolve_rules(Profile.from_dict(data), load_pack(FIXTURES, "pack-mini"))}
+    assert (rules["R-NEVER-3"].state, rules["R-NEVER-3"].waiting) == ("active", ())
+    assert (rules["R-APPEND"].state, rules["R-APPEND"].waiting) == ("active", ())
+    assert (rules["R-NEVER-2"].state, rules["R-NEVER-2"].waiting) == ("pending", ("orders.PackedOrder",))
+    assert rules["R-NEVER-1"].waiting == () and rules["R-NEVER-4"].waiting == ()
+
+
+def test_one_of_two_targets_activated_leaves_the_other_waiting():
+    data = load("full-high.json")
+    data["answers"]["B5"] = ["orders.Receipt", "orders.Refund"]
+    pack = load_pack(FIXTURES, "pack-mini")
+    pending = {r.id: r for r in resolve_rules(Profile.from_dict(data), pack)}["R-APPEND"]
+    assert (pending.state, pending.waiting) == ("pending", ("orders.Receipt", "orders.Refund"))
+    data["activated"] = activated(("R-APPEND", "orders.Refund"))
+    rule = {r.id: r for r in resolve_rules(Profile.from_dict(data), pack)}["R-APPEND"]
+    assert (rule.state, rule.waiting) == ("active", ("orders.Receipt",))
+
+
+def test_fingerprints_are_the_nevers_only():
+    rules = by_id("full-high.json")
+    nevers = {n["id"]: n for n in load("full-high.json")["nevers"]}
+    for rule in rules.values():
+        if rule.source == "never":
+            assert rule.fingerprint == tool().fingerprint(nevers[rule.id])
+        else:
+            assert rule.fingerprint is None
+
+
+@pytest.mark.parametrize(
+    "rows,problem",
+    [
+        ([{"rule": "R-NEVER-9", "target": "orders", "decision": "0002"}], "R-NEVER-9"),
+        ([{"rule": "R-NOPE", "target": "orders", "decision": "0002"}], "R-NOPE"),
+        ([{"rule": "R-NEVER-3", "target": "payments", "decision": "0002"}], "payments"),
+        ([{"rule": "R-NEVER-2", "target": "orders.Receipt", "decision": "0002"}], "orders.Receipt"),
+        ([{"rule": "R-NEVER-1", "target": "orders", "decision": "0002"}], "R-NEVER-1"),  # banned-api waits for nothing
+        ([{"rule": "R-NEVER-4", "target": "orders", "decision": "0002"}], "R-NEVER-4"),  # prose only
+        ([{"rule": "R-NEVER-3", "target": "orders", "decision": "163"}], "decision"),
+        ([{"rule": "R-NEVER-3", "target": "orders"}], "decision"),
+        ([{"rule": "R-NEVER-3", "target": "orders", "decision": "0002", "by": "x"}], "by"),
+        ([{"rule": "r-never-3", "target": "orders", "decision": "0002"}], "rule"),
+        (activated(("R-NEVER-3", "orders"), ("R-NEVER-3", "orders")), "twice"),
+    ],
+)
+def test_profile_schema_refuses_an_unknown_rule_or_target(rows, problem):
+    from rekha.profile import validate_profile
+
+    data = load("full-high.json") | {"activated": rows}
+    found = validate_profile(data)
+    assert found and any(problem in f"{p.path} {p.message} {p.fix}" for p in found), found
+
+
+def test_profile_schema_accepts_activated():
+    from rekha.profile import dump_profile, validate_profile
+
+    data = load("full-high.json") | {
+        "activated": activated(("R-NEVER-3", "orders"), ("R-NEVER-2", "orders.PackedOrder"), ("R-APPEND", "x.Y"))
+    }
+    assert validate_profile(data) == []  # a default rule's targets are checked when the rules are resolved
+    assert Profile.from_dict(data).to_dict()["activated"] == data["activated"]
+    text = dump_profile(Profile.from_dict(data).to_dict())
+    assert text.index('"nevers"') < text.index('"activated"') < text.index('"modules"')
+    assert "activated" not in Profile.from_dict(load("full-high.json")).to_dict()  # no row, no key
+
+
+def test_a_default_rules_unknown_target_stops_the_resolve():
+    from rekha.rules import RulesDataError
+
+    data = load("full-high.json") | {"activated": activated(("R-APPEND", "orders.Nope"))}
+    with pytest.raises(RulesDataError, match=r"R-APPEND.*orders\.Nope"):
+        resolve_rules(Profile.from_dict(data), load_pack(FIXTURES, "pack-mini"))
+    data = load("full-high.json") | {"activated": activated(("R-TESTS", "orders"))}
+    with pytest.raises(RulesDataError, match="R-TESTS"):
+        resolve_rules(Profile.from_dict(data), load_pack(FIXTURES, "pack-mini"))
+
+
+# --- the rendered rules.json (the django-react pack) ---------------------------------------------------------------
+
+
+def rendered_rules(rendered, name: str) -> list[dict]:
+    return json.loads((rendered(name) / "tools/checks/rules.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name", ["min-low", "full-high"])
+def test_rules_json_carries_text_source_waiting_and_fingerprint(rendered, name):
+    rows = rendered_rules(rendered, name)
+    nevers = {n["id"]: n for n in load(f"{name}.json")["nevers"]}
+    texts = {r.id: r.text for r in default_rules}
+    for row in rows:
+        assert list(row) == ROW_KEYS, row["id"]
+        assert row["source"] in ("default", "never") and row["state"] in ("active", "pending", "prose-only")
+        assert isinstance(row["waiting"], list) and all(isinstance(t, str) for t in row["waiting"])
+        if row["source"] == "never":
+            assert row["text"] == nevers[row["id"]]["text"]
+            assert row["fingerprint"] == tool().fingerprint(nevers[row["id"]])
+        else:
+            assert row["text"] == texts[row["id"]] and row["fingerprint"] is None
+        assert (row["state"] == "pending") == (bool(row["waiting"]) and row["state"] != "active"), row
+    assert [r["id"] for r in rows if r["source"] == "never"] == list(nevers)
+    if name == "full-high":
+        by = {r["id"]: r for r in rows}
+        assert by["R-NEVER-2"]["waiting"] == ["orders.PackedOrder"] and by["R-NEVER-2"]["state"] == "pending"
+        assert by["R-NEVER-3"]["waiting"] == ["orders"] and by["R-APPEND"]["waiting"] == ["orders.Receipt"]
+        assert by["R-NEVER-4"]["capabilities"] == [] and by["R-NEVER-4"]["state"] == "prose-only"
+
+
+def test_rule_text_in_rules_json_is_the_profiles_word_for_word(tmp_path):
+    from tests.pack.conftest import render_variant
+
+    text = "Never show a buyer's <email> & \"phone\" to staff — not even 'once'\\n ✓"
+
+    def edit(data):
+        data["nevers"].append({"id": "R-NEVER-2", "text": text, "capability": "prose-only", "reason": "people decide"})
+
+    repo = render_variant(tmp_path, "words", edit)
+    rows = {r["id"]: r for r in json.loads((repo / "tools/checks/rules.json").read_text(encoding="utf-8"))}
+    assert rows["R-NEVER-2"]["text"] == text
+    raw = (repo / "tools/checks/rules.json").read_text(encoding="utf-8")
+    assert '<email> & \\"phone\\"' in raw and "✓" in raw  # not escaped for HTML, not \\u-escaped
+
+
+def test_an_activated_target_is_not_pending_after_a_render(tmp_path):
+    from tests.pack.conftest import render_variant
+
+    def edit(data):
+        data["activated"] = activated(("R-NEVER-3", "orders"), ("R-APPEND", "orders.Receipt"))
+
+    repo = render_variant(tmp_path, "active", edit, profile="full-high")
+    rows = {r["id"]: r for r in json.loads((repo / "tools/checks/rules.json").read_text(encoding="utf-8"))}
+    assert (rows["R-NEVER-3"]["state"], rows["R-NEVER-3"]["waiting"]) == ("active", [])
+    assert (rows["R-APPEND"]["state"], rows["R-APPEND"]["waiting"]) == ("active", [])
+    assert (rows["R-NEVER-2"]["state"], rows["R-NEVER-2"]["waiting"]) == ("pending", ["orders.PackedOrder"])
+    planted = repo / "backend/tests/rules/planted"
+    assert (planted / "r_never_3.py").is_file() and (planted / "r_append.py").is_file()
+    assert not (planted / "r_never_2.py").exists()
+    before = (repo / "tools/checks/rules.json").read_bytes()
+    render(repo / ".rekha/profile.json", repo)  # a re-render keeps the state: it is in the profile
+    assert (repo / "tools/checks/rules.json").read_bytes() == before

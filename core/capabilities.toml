@@ -5,6 +5,9 @@
 #   moments     when its check runs (section 05's timeline, 1-9), for a "never" that uses it
 #   pending     what a rule using it waits for, when its params name a target not written at
 #               init (SQ7); {placeholders} are its params, plus {rule}
+#   target      the param that names what the rule waits for (plan 08 T0): a module, a model, or each of
+#               several models. A target with an `activated` row in the profile is written; the repo's
+#               tools/rules.py has the same map (TARGETS)
 schema_version = 1
 
 [capability.boundary]
@@ -37,6 +40,7 @@ kind = "Never change or delete a record"
 params = ["table"]
 moments = [8]
 pending = "the model {table} isn't written yet"
+target = "table"
 
 [capability.scoped-data]
 never_menu = true
@@ -44,6 +48,7 @@ kind = "Never show one organisation's data to another"
 params = ["models"]
 moments = [6, 8]
 pending = "the models {models} aren't written yet"
+target = "models"
 
 [capability.secret-scan]
 never_menu = false
@@ -135,6 +140,7 @@ kind = "A behaviour rule"
 params = ["module"]
 moments = [6]
 pending = "the table test for {rule} in module {module} isn't written yet"
+target = "module"
 
 [capability.a11y]
 never_menu = false

@@ -176,3 +176,12 @@ dest = ".claude/agents/design-reviewer.md"
 kind = "seeded"
 when = "'design-reviewer' in derived.reviewers"
 mode = "644"
+
+# Plan 08 (registered in its T0): the flow skill, written by T12 to `make new-workflow`.
+[[file]]
+src = "templates/.claude/skills/add-workflow/SKILL.md.j2"
+dest = ".claude/skills/add-workflow/SKILL.md"
+kind = "seeded"
+when = "true"
+mode = "644"
+built_by = "plan 08 T12"

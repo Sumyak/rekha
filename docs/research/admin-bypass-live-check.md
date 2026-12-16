@@ -24,7 +24,7 @@ Use made-up file contents only. Delete the repository at the end.
 2. In `<folder>`:
    - `git init`;
    - add the throwaway repository as `origin`;
-   - `rekha identities --profile .rekha/profile.json --from-origin --owner <owner-login> --owner-id <owner-numeric-id> --agent <agent-login>`;
+   - `rekha identities --profile .rekha/profile.json --owner-login <owner-login> --owner-id <owner-numeric-id> --agent-login <agent-login> --from-origin`;
    - `rekha render` again;
    - commit and push `main` as the owner.
 3. Add `<agent-login>` as a collaborator with write rights, and accept the invitation as the agent.

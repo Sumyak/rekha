@@ -59,14 +59,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--overwrite-owned", action="store_true", help="replace owned files that were edited, decided edits included"
     )
 
-    ids = sub.add_parser("identities", help="write the project's repository and GitHub identities into the profile")
-    ids.add_argument("--profile", type=Path, default=Path(".rekha/profile.json"), help="the profile to change")
-    where = ids.add_mutually_exclusive_group()
+    ids = sub.add_parser("identities", help="write the profile's four identity fields and nothing else")
+    ids.add_argument("--profile", type=Path, required=True, help="the profile (.rekha/profile.json)")
+    ids.add_argument("--owner-login", required=True, help="the owner's GitHub login")
+    ids.add_argument("--owner-id", type=int, required=True, help="the owner's numeric GitHub id")
+    ids.add_argument("--agent-login", required=True, help="the agent account's GitHub login")
+    where = ids.add_mutually_exclusive_group(required=True)
     where.add_argument("--repository", help="the project's repository, as <host>/<owner>/<name>")
     where.add_argument("--from-origin", action="store_true", help="take the repository from the origin remote")
-    ids.add_argument("--owner", help="the owner's GitHub login")
-    ids.add_argument("--owner-id", type=int, help="the owner's numeric GitHub id")
-    ids.add_argument("--agent", help="the agent account's GitHub login")
 
     ck = sub.add_parser("check", help="preflight and profile checks")
     checks = ck.add_subparsers(dest="check", metavar="{preflight,profile}", required=True)
@@ -195,24 +195,20 @@ def _identities(args: argparse.Namespace) -> int:
     from rekha import identities
 
     profile: Path = args.profile
-    changes: dict[str, Any] = {}
+    repository = args.repository
     if args.from_origin:
-        folder = profile.parent.parent if profile.parent.name == ".rekha" else Path(".")
-        changes["repository"] = identities.from_origin(folder)
-    elif args.repository is not None:
-        changes["repository"] = args.repository
-    for key, value in (
-        ("owner_github_login", args.owner),
-        ("owner_github_id", args.owner_id),
-        ("agent_github_login", args.agent),
-    ):
-        if value is not None:
-            changes[key] = value
-    if not changes:
-        raise UsageError("say what to set: --repository or --from-origin, --owner, --owner-id, --agent")
-    found = identities.write(profile, changes)
-    print(f"Wrote the identities in {profile}: {', '.join(f'{k} {found[k]}' for k in sorted(changes))}.")
-    print(f"Run rekha render --profile {profile} so the guard's settings take them (tools/guard/config.toml).")
+        repository = identities.from_origin(profile.parent.parent if profile.parent.name == ".rekha" else Path("."))
+    found = identities.write(
+        profile,
+        {
+            "owner_github_login": args.owner_login,
+            "owner_github_id": args.owner_id,
+            "agent_github_login": args.agent_login,
+            "repository": repository,
+        },
+    )
+    print(f"Wrote the identities in {profile}: {', '.join(f'{k} {v}' for k, v in found.items())}.")
+    print(f"Run rekha render --profile {profile} next: CODEOWNERS and the guard's settings carry them.")
     return OK
 
 

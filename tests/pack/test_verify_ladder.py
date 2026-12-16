@@ -22,7 +22,8 @@ def test_ladder_levels(repo):
     steps = steps_of(repo)
     fast, verify, full = ids(steps, "fast"), ids(steps, "verify"), ids(steps, "full")
     assert fast <= verify <= full
-    assert {"migrations", "api-drift", "decisions"} <= verify - fast  # only in verify and above
+    assert {"migrations", "api-drift"} <= verify - fast  # only in verify and above
+    assert {"decisions", "plans", "rules"} <= fast  # plan 08 T0: fast when their files changed
     assert {"format-py", "lint-py", "types-py", "unit-py"} <= fast
     assert {"e2e", "slow"} <= full - verify  # only the full run has browser and slow tests
     assert all(set(s["levels"]) <= {"fast", "verify", "full"} for s in steps)
@@ -146,7 +147,7 @@ def test_verify_logs_one_line(tmp_path):
     lines = (repo / ".rekha/logs/verify.jsonl").read_text().splitlines()
     assert len(lines) == 2
     first = json.loads(lines[0])
-    assert list(first) == ["ts", "level", "seconds", "ok", "head"]
+    assert list(first) == ["ts", "level", "seconds", "ok", "head", "dirty"]
     assert first["level"] == "verify" and first["ok"] is True and len(first["head"]) == 40
     assert json.loads(lines[1])["level"] == "fast"
 
@@ -221,3 +222,88 @@ def test_shards_use_the_database_port_set_in_the_shell(monkeypatch):
     assert {tool.shard_env("shop", i)["APP_DB_PORT"] for i in range(3)} == {"5999"}
     monkeypatch.delenv("APP_DB_PORT")
     assert tool.shard_env("shop", 0)["APP_DB_PORT"] == str(load_tool("tools/worktree_env.py").derive("shop").db_port)
+
+
+def test_verify_log_says_whether_the_tree_was_dirty(tmp_path):
+    """Plan 08 T0: `dirty` is true when the tree had uncommitted changes when the run started or ended
+    (plan 06 reuses only a run on a clean tree)."""
+
+    def ignore_logs(repo: Path) -> Path:
+        (repo / ".gitignore").write_text(".rekha/logs/\n__pycache__/\n")  # as the rendered .gitignore
+        git = ["git", "-c", "user.email=a@example.test", "-c", "user.name=a"]
+        subprocess.run([*git, "add", "-A"], cwd=repo, check=True)
+        subprocess.run([*git, "commit", "-qm", "ignore logs"], cwd=repo, check=True)
+        return repo
+
+    repo = ignore_logs(write_repo(tmp_path, [step("a", say("pass"))]))
+
+    def last() -> dict:
+        return json.loads((repo / ".rekha/logs/verify.jsonl").read_text().splitlines()[-1])
+
+    verify(repo)
+    assert last()["dirty"] is False
+    (repo / "tools/verify_steps.toml").write_text((repo / "tools/verify_steps.toml").read_text() + "\n")
+    verify(repo)
+    assert last()["dirty"] is True  # a changed tracked file
+    subprocess.run(["git", "checkout", "--", "."], cwd=repo, check=True)
+    (repo / "new.txt").write_text("x")
+    verify(repo)
+    assert last()["dirty"] is True  # an untracked file is uncommitted too
+    (repo / "new.txt").unlink()
+    edits = ignore_logs(write_repo(tmp_path / "late", [step("a", say("open('made.txt', 'w').write('x')"))]))
+    verify(edits)
+    first = json.loads((edits / ".rekha/logs/verify.jsonl").read_text().splitlines()[-1])
+    assert first["dirty"] is True  # clean when it started, changed by the time it ended
+
+
+def test_a_run_that_started_dirty_is_dirty_even_if_it_ends_clean(tmp_path):
+    """The other half of "started or ended": a step that removes the stray file leaves a clean tree behind, and
+    the run was still made on a tree that wasn't the commit's."""
+    repo = write_repo(tmp_path, [step("a", say("import os; os.remove('stray.txt')"))])
+    (repo / ".gitignore").write_text(".rekha/logs/\n__pycache__/\n")
+    git = ["git", "-c", "user.email=a@example.test", "-c", "user.name=a"]
+    subprocess.run([*git, "add", "-A"], cwd=repo, check=True)
+    subprocess.run([*git, "commit", "-qm", "ignore logs"], cwd=repo, check=True)
+    (repo / "stray.txt").write_text("x")
+    assert verify(repo).returncode == 0
+    assert not (repo / "stray.txt").exists()
+    assert subprocess.run(["git", "status", "--porcelain"], cwd=repo, text=True, capture_output=True).stdout == ""
+    assert json.loads((repo / ".rekha/logs/verify.jsonl").read_text().splitlines()[-1])["dirty"] is True
+
+
+def test_a_tree_git_cant_vouch_for_is_logged_dirty(tmp_path):
+    """`dirty` is false only when git says the tree is clean. Where git can't answer (no repository, a broken
+    one, a folder git refuses to read), the run is logged dirty: plan 06 reuses a run only when it is false."""
+    repo = tmp_path / "plain"
+    (repo / "tools").mkdir(parents=True)
+    for name in ("verify.py", "worktree_env.py"):
+        (repo / "tools" / name).write_bytes((TEMPLATES / "tools" / name).read_bytes())
+    (repo / "tools" / "verify_steps.toml").write_text(step("a", say("pass")))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("APP_")} | {"GIT_CEILING_DIRECTORIES": str(tmp_path)}
+    done = subprocess.run([sys.executable, "tools/verify.py"], cwd=repo, env=env, text=True, capture_output=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+    line = json.loads((repo / ".rekha/logs/verify.jsonl").read_text().splitlines()[-1])
+    assert line["head"] == "" and line["dirty"] is True
+
+    broken = write_repo(tmp_path / "broken", [step("a", say("pass"))])
+    (broken / ".gitignore").write_text(".rekha/logs/\n__pycache__/\n")
+    git = ["git", "-c", "user.email=a@example.test", "-c", "user.name=a"]
+    subprocess.run([*git, "add", "-A"], cwd=broken, check=True)
+    subprocess.run([*git, "commit", "-qm", "ignore logs"], cwd=broken, check=True)
+    (broken / ".git" / "index").write_bytes(b"not an index")  # `git status` now fails
+    assert verify(broken).returncode == 0
+    assert json.loads((broken / ".rekha/logs/verify.jsonl").read_text().splitlines()[-1])["dirty"] is True
+
+
+def test_plan_08_steps_are_registered(rendered):
+    """Plan 08 T0 registers every verify step plans 06-08 need (plan 09 moved to v0.1, R064). A step whose
+    script a later task builds names it in `needs`, so the run says it is skipped."""
+    for name in ("min-low", "full-high"):
+        steps = {s["id"]: s for s in steps_of(rendered(name))}
+        assert steps["decisions"]["paths"] == ["docs/decisions/**"] and "fast" in steps["decisions"]["levels"]
+        assert steps["plans"]["run"] == ["uv", "run", "python", "tools/plan.py", "check"]
+        assert steps["plans"]["paths"] == ["docs/plans/**"] and steps["plans"]["needs"] == ["tools/plan.py"]
+        assert steps["rules"]["run"] == ["uv", "run", "python", "tools/rules.py", "check"]
+        assert steps["rules"]["paths"] == [".rekha/profile.json", "tools/checks/rules.json", "docs/facts.md"]
+        assert "needs" not in steps["rules"]  # built in T0
+        assert not {"prod-views", "prod-queries"} & set(steps)

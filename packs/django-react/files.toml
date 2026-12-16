@@ -575,6 +575,12 @@ dest = "tools/api.py"
 kind = "owned"
 mode = "755"
 
+# Plan 08 T0: what the stack knows about a module (ways_in now; T4 adds the rest), read by tools/context.py.
+[[file]]
+src = "templates/tools/context_stack.py"
+dest = "tools/context_stack.py"
+kind = "owned"
+
 [[file]]
 src = "templates/tools/routes.py"
 dest = "tools/routes.py"
@@ -1092,3 +1098,89 @@ kind = "owned"
 src = "templates/tools/checks/ask_gate.py"
 dest = "tools/checks/ask_gate.py"
 kind = "owned"
+
+# --- plan 08: registered once by the integration owner (its T0). `built_by` names the task that writes each
+# source; until it is there the render skips the entry.
+
+[[file]]
+src = "templates/tools/context_kinds.toml"
+dest = "tools/context_kinds.toml"
+kind = "owned"
+built_by = "plan 08 T4"
+
+[[file]]
+src = "templates/tools/scaffold/new_workflow.py"
+dest = "tools/scaffold/new_workflow.py"
+kind = "owned"
+mode = "755"
+built_by = "plan 08 T8"
+
+# T7: the later-action record (jobs on), and core's app config (always: it loads the subscribers).
+[[file]]
+src = "templates/backend/modules/core/apps.py"
+dest = "backend/modules/core/apps.py"
+kind = "owned"
+built_by = "plan 08 T7"
+
+[[file]]
+src = "templates/backend/modules/core/later.py"
+dest = "backend/modules/core/later.py"
+kind = "owned"
+when = "flags.has_jobs"
+built_by = "plan 08 T7"
+
+[[file]]
+src = "templates/backend/modules/core/models.py"
+dest = "backend/modules/core/models.py"
+kind = "owned"
+when = "flags.has_jobs"
+built_by = "plan 08 T7"
+
+[[file]]
+src = "templates/backend/modules/core/tasks.py"
+dest = "backend/modules/core/tasks.py"
+kind = "owned"
+when = "flags.has_jobs"
+built_by = "plan 08 T7"
+
+[[file]]
+src = "templates/backend/modules/core/migrations/__init__.py"
+dest = "backend/modules/core/migrations/__init__.py"
+kind = "owned"
+when = "flags.has_jobs"
+built_by = "plan 08 T7"
+
+[[file]]
+src = "templates/backend/modules/core/migrations/0001_initial.py.j2"
+dest = "backend/modules/core/migrations/0001_initial.py"
+kind = "owned"
+when = "flags.has_jobs"
+built_by = "plan 08 T7"
+
+[[file]]
+src = "templates/backend/modules/core/management/__init__.py"
+dest = "backend/modules/core/management/__init__.py"
+kind = "owned"
+when = "flags.has_jobs"
+built_by = "plan 08 T7"
+
+[[file]]
+src = "templates/backend/modules/core/management/commands/__init__.py"
+dest = "backend/modules/core/management/commands/__init__.py"
+kind = "owned"
+when = "flags.has_jobs"
+built_by = "plan 08 T7"
+
+[[file]]
+src = "templates/backend/modules/core/management/commands/later_actions.py"
+dest = "backend/modules/core/management/commands/later_actions.py"
+kind = "owned"
+when = "flags.has_jobs"
+built_by = "plan 08 T7"
+
+[[file]]
+src = "templates/backend/modules/core/tests/test_later.py"
+dest = "backend/modules/core/tests/test_later.py"
+kind = "owned"
+when = "flags.has_jobs"
+built_by = "plan 08 T7"

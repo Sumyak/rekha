@@ -37,7 +37,7 @@ verify = "tools/verify.py"
 e2e = "tools/verify.py --only e2e"
 verify-full = "tools/verify.py --full"
 api = "tools/api.py, which also writes role_screens.json from the screen map"
-health = "tools/health/run.py"
+health = "tools/health/run.py (plan 06 T1)"
 screens = "tools/screens.py"
 decision = "tools/decision.py new"
 add-dep = "tools/guard/wrappers/add_dep.py"
@@ -48,6 +48,22 @@ new-adapter = "tools/scaffold/new_adapter.py"
 new-migration = "tools/scaffold/new_migration.py"
 new-job = "tools/scaffold/new_job.py"
 new-ai-job = "tools/scaffold/new_ai_job.py"
+# Plan 08 (registered in its T0; a target whose script isn't built yet says so and exits 2).
+context = "tools/context.py (plan 08 T4)"
+plan = "tools/plan.py new (plan 08 T10)"
+plan-resume = "tools/plan.py resume (plan 08 T10)"
+plan-done = "tools/plan.py done (plan 08 T10)"
+new-workflow = "tools/scaffold/new_workflow.py (plan 08 T8)"
+rules = "tools/rules.py sync"
+rule-activate = "tools/rules.py activate (plan 08 T9)"
+later = "manage.py later_actions (plan 08 T7)"
+
+# Container images by reference: a release tag and its multi-platform digest (plan 08 T0 made the table; T11
+# moves docker-compose.yml to it). Kept apart from [versions], which holds exact numeric pins only. Read with
+# `docker buildx imagetools inspect postgres:17.12` on 2026-12-15: the index digest of a release built
+# 2026-11-24, at least 7 days old like the other pins.
+[images]
+postgres = "postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9"
 
 # Exact pins (SQ2). `interview confirm` copies this table into the profile and the render reads
 # only the profile. Checked against PyPI and npm on 2026-12-14; update per Rekha release.

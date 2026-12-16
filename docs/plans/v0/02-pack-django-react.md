@@ -305,13 +305,15 @@ def test_make_e2e_passes_and_seed_is_restored(): ...
 **Build:** Sonnet · **Review:** Opus
 
 **Files:**
-- Create: `templates/AGENTS.md.j2`, `templates/CLAUDE.md`, `templates/NOTICE.md.j2`, `templates/docs/{product.md.j2,glossary.md,deploy.md.j2,cleanup.md,parked.md,handoffs/learned.md,plans/active/.gitkeep,plans/done/.gitkeep}`, `templates/docs/research/README.md` *(if B4)*, `templates/renovate.json.j2`
+- Create: `templates/AGENTS.md.j2`, `templates/CLAUDE.md`, `templates/docs/{product.md.j2,glossary.md,deploy.md.j2,cleanup.md,parked.md,handoffs/learned.md,plans/active/.gitkeep,plans/done/.gitkeep}`, `templates/docs/research/README.md` *(if B4)*, `templates/renovate.json.j2`
 - Modify: `templates/pyproject.toml.j2` (uv `exclude-newer`, `no-build` at High), `templates/pnpm-workspace.yaml.j2` (`minimumReleaseAge`, `onlyBuiltDependencies`)
 - Test: `tests/pack/test_agents_md.py`, `tests/pack/test_dependency_settings.py`
 
+`NOTICE.md.j2` already exists from plan 05 T1 (vendored credits): add the pack's own credits to it, don't recreate it.
+
 **Interfaces:**
 - Consumes: `derived.ask_first`, `derived.dep`, `rules`, `answers.A1`.
-- Produces: `AGENTS.md` (seeded) with section 04's six parts in order: "What this is" (A1's first two lines), "Commands" (the targets; "run these, never the bare tools"), "Who decides, and ask first", "When you do X, read Y", "Traps" (empty), "Never" (the first five rules by: nevers first, then default rules in table order; then a pointer to `docs/rules.md`). Every doc has front matter `last_verified: <created>`. `docs/deploy.md` lists every variable name `config/env.py` declares, no values. Kinds: all docs `seeded`; `renovate.json`, `pyproject.toml`, `pnpm-workspace.yaml`, `package.json` `owned`.
+- Produces: `AGENTS.md` (seeded) with section 04's six parts in order: "What this is" (A1's first two lines), "Commands" (the targets; "run these, never the bare tools"), "Who decides, and ask first", "When you do X, read Y" (when `flags.has_ui`, one line: UI work → the `design` skill; Impeccable is written guidance only, never run its installer, launcher or scripts, R026), "Traps" (empty), "Never" (the first five rules by: nevers first, then default rules in table order; then a pointer to `docs/rules.md`). Every doc has front matter `last_verified: <created>`. `docs/deploy.md` lists every variable name `config/env.py` declares, no values. Kinds: all docs `seeded`; `renovate.json`, `pyproject.toml`, `pnpm-workspace.yaml`, `package.json` `owned`.
 
 - [ ] **Step 1: Write the failing tests**
 

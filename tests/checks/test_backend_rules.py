@@ -14,7 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.checks.helpers import copy_of, edit_json, in_repo, planted_test, planting, pytest_in, run_checks
+from rekha.render import render
+from tests.checks import helpers
+from tests.checks.helpers import copy_of, in_repo, planted_test, planting, pytest_in, run_checks
 from tests.pack.conftest import load_tool, render_variant
 
 CAPABILITY = {"R-LOGS": "log-shape", "R-PII": "pii-guard", "R-RULES": "rule-test", "R-MAP": "doc-fresh"}
@@ -465,20 +467,9 @@ TABLE = (
 
 
 def activate(repo: Path, rule: str = "R-NEVER-3") -> None:
-    """What the add-check skill does once a behaviour rule's table test is written: the rule is active,
-    its entry names its planted test, and the planted test is written."""
-    edit_json(
-        repo / "tools/checks/rules.json", lambda rules: [r.update(state="active") for r in rules if r["id"] == rule]
-    )
-    rules_md = repo / "docs/rules.md"
-    planted = f"backend/tests/rules/planted/{slug(rule)}.py"
-    text = re.sub(
-        rf"(### {rule}: .*\n(?:- .*\n)*?)- Planted violation: pending \(.*\)\n",
-        rf"\1- Planted violation: {planted}\n",
-        rules_md.read_text(),
-    )
-    rules_md.write_text(text)
-    (repo / planted).write_text(planted_test("rule-test", rule))
+    """A behaviour rule whose table test is written becomes active (plan 08 T0: the `activated` row in the
+    profile and a re-render, which writes its planted test; before T0 this edited rules.json by hand)."""
+    helpers.activate(repo, rule, "orders")
 
 
 def entry_line(repo: Path, rule: str) -> int:
@@ -789,7 +780,7 @@ def test_planted_violation_is_caught_for_a_rule_test_never(installed):
     """R-NEVER-3 is pending at render; once its table test is written (the add-check skill flips it to
     active), its planted test proves the check. Done in the installed repo, then put back."""
     repo = installed("full-high")
-    keep = {rel: (repo / rel).read_text() for rel in ("tools/checks/rules.json", "docs/rules.md")}
+    keep = {rel: (repo / rel).read_text() for rel in (".rekha/profile.json", "docs/rules.md")}
     added = ["backend/tests/rules/planted/r_never_3.py", "backend/modules/orders/tests/test_reminders.py"]
     try:
         activate(repo)
@@ -799,8 +790,8 @@ def test_planted_violation_is_caught_for_a_rule_test_never(installed):
     finally:
         for rel, text in keep.items():
             (repo / rel).write_text(text)
-        for rel in added:
-            (repo / rel).unlink(missing_ok=True)
+        (repo / added[1]).unlink(missing_ok=True)
+        render(repo / ".rekha/profile.json", repo)  # pending again: the planted test goes, rules.json follows
 
 
 @pytest.mark.sample
@@ -811,3 +802,64 @@ def test_the_log_filter_tests_pass_in_the_repo(installed, profile):
         repo, "uv", "run", "pytest", "backend/modules/core/tests/test_logging.py", "-q", "-p", "no:cacheprovider"
     )
     assert done.returncode == 0 and " passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
+
+
+# --- plan 08 T0: one grammar each for rule ids and decision ids ------------------------------------------------------
+
+
+def test_rule_and_decision_id_grammars_are_shared():
+    from guard.decisions import DECISION_FILE as GUARD_FILE
+    from guard.decisions import DECISION_ID
+    from rekha import CORE
+    from tests.pack.conftest import TEMPLATES
+
+    registry = load_tool("tools/checks/registry.py")
+    for good in ("R-A11Y", "R-NEVER-12", "R-SECRETS", "R-NEVER-1"):
+        assert registry.RULE_ID.fullmatch(good), good
+    for bad in ("R-", "r-a11y", "R-NEVER-", "R--X", "NEVER-1", "R-a11y", "R-NEVER-1 "):
+        assert not registry.RULE_ID.fullmatch(bad), bad
+    assert registry.HEADING.pattern == rf"### ({registry.RULE_ID.pattern}): (\S.*)"
+    assert registry.HEADING.match("### R-NEVER-12: Never x").group(1) == "R-NEVER-12"
+    exceptions = (TEMPLATES / "tools/checks/exceptions.py").read_text()
+    assert "from registry import RULE_ID" in exceptions and "RULE_ID = re.compile" not in exceptions
+    schema = json.loads((CORE / "profile.schema.json").read_text())
+    row = schema["properties"]["activated"]["items"]["properties"]
+    assert row["rule"]["pattern"] == f"^{registry.RULE_ID.pattern}$"
+
+    # a decision id is the guard's: four digits or more, ASCII only
+    assert DECISION_ID.pattern == "[0-9]{4,}" and row["decision"]["pattern"] == f"^{DECISION_ID.pattern}$"
+    checklib = load_tool("tools/checks/checklib.py")
+    assert checklib.DECISION_ID.pattern == DECISION_ID.pattern
+    decision = load_tool_from(CORE / "templates/tools/decision.py")
+    for name in ("10000-something.md", "0001-initial-setup.md"):
+        assert GUARD_FILE.fullmatch(name) and decision.FILE.fullmatch(name), name
+    for name in ("١٢٣٤-arabic-digits.md", "123-short.md"):
+        assert not GUARD_FILE.fullmatch(name) and not decision.FILE.fullmatch(name), name
+    assert "checklib.DECISION_ID.pattern" in exceptions and r"\d{4,}" not in exceptions
+
+
+def test_no_rendered_script_keeps_its_own_copy_of_the_rule_id_grammar():
+    """ "Every parser imports one of the two": the grammar is written once, in tools/checks/registry.py. A second
+    copy (the planted-test harness had one) can drift without any test seeing it."""
+    import rekha
+    from tests.pack.conftest import TEMPLATES
+
+    owner = TEMPLATES / "tools/checks/registry.py"
+    copies = []
+    for folder in (TEMPLATES, rekha.CORE / "templates", rekha.CORE / "guard", rekha.ROOT / "adapters"):
+        for path in sorted(folder.rglob("*.py")) + sorted(folder.rglob("*.py.j2")) + sorted(folder.rglob("*.tmpl")):
+            rel = path.relative_to(rekha.ROOT).as_posix()
+            if path != owner and not rel.startswith("core/guard/tests/"):  # the guard's own tests aren't rendered
+                if "R-[A-Z" in path.read_text(encoding="utf-8"):
+                    copies.append(rel)
+    assert copies == [], f"import registry.RULE_ID instead of writing the grammar again: {copies}"
+
+
+def load_tool_from(path: Path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(f"tool_{path.stem}", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
