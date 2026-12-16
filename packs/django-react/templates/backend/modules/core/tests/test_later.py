@@ -1170,13 +1170,25 @@ def test_a_worker_process_killed_in_the_handler_is_picked_up_by_another(tmp_path
     assert (fresh(action).status, action.tries, bool(action.claim)) == ("waiting", int(outside), outside)
     assert [status for status, _, _ in jobs(action)] == ["doing"]
     (tmp_path / "go").write_text("")
-    with connection.cursor() as cursor:  # time passes: the dead worker's heartbeat is old, its claim has run out
-        cursor.execute("UPDATE procrastinate_workers SET last_heartbeat = NOW() - interval '1 hour'")
-    LaterAction.objects.filter(pk=action.pk, claimed_until__isnull=False).update(claimed_until=now() - CLAIM_LEFT)
-    core_jobs.defer_once(tasks.retry_stalled_jobs, lock="retry_stalled_jobs", timestamp=0)  # its 10 minutes are up
-    second = subprocess.run(
-        [*worker, "--one-shot", "--name=second"], cwd=BACKEND, capture_output=True, text=True, timeout=120, check=False
-    )
-    assert second.returncode == 0, second.stdout[-3000:] + second.stderr[-3000:]
+    deadline = time.monotonic() + 60
+    while True:
+        with connection.cursor() as cursor:  # time passes: the dead worker's heartbeat is old, its claim ran out
+            cursor.execute("UPDATE procrastinate_workers SET last_heartbeat = NOW() - interval '1 hour'")
+        LaterAction.objects.filter(pk=action.pk, claimed_until__isnull=False).update(claimed_until=now() - CLAIM_LEFT)
+        core_jobs.defer_once(tasks.retry_stalled_jobs, lock="retry_stalled_jobs", timestamp=0)  # its 10 minutes are up
+        second = subprocess.run(
+            [*worker, "--one-shot", "--name=second"],
+            cwd=BACKEND,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        assert second.returncode == 0, second.stdout[-3000:] + second.stderr[-3000:]
+        # Once is enough, unless the database's clock is a moment behind this machine's: the job retried "now"
+        # isn't due yet there, and a worker that stops when it finds no job has stopped.
+        if fresh(action).status == "done" or time.monotonic() > deadline:
+            break
+        time.sleep(0.2)
     assert (fresh(action).status, action.tries, action.claim) == ("done", 1 + int(outside), ""), second.stderr[-3000:]
     assert (tmp_path / "calls").read_text().split() == [given("ping:1")] * 2  # the same key both times
