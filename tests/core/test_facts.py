@@ -317,6 +317,35 @@ def test_always_loaded_files_fit_140_lines(files, profile):
     assert agents + len(text(files[profile], FACTS).splitlines()) <= 140
 
 
+# --- pointers into the file ---------------------------------------------------------------------------------------
+
+POINTER = re.compile(r"docs/facts\.md`? › ([^\n]{0,24})")
+ANCHOR = re.compile(r"docs/facts\.md#([a-z0-9-]*)")
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_every_pointer_into_the_facts_file_names_one_of_its_headings(files, profile):
+    # The skills, the review agents and AGENTS.md say "`docs/facts.md` › Limits" where they used to say the fact.
+    # A heading renamed here, or a pointer mistyped there, would send an agent to a part that isn't in the file.
+    wrong, count = [], 0
+    for dest, planned_file in files[profile].items():
+        if planned_file.kind == "vendored" or dest == FACTS:
+            continue
+        body = planned_file.data.decode("utf-8", errors="replace")
+        for found in POINTER.finditer(body):
+            count += 1
+            rest = found.group(1)
+            heading = next((h for h in HEADINGS if rest.startswith(h)), None)
+            if heading is None or rest[len(heading) : len(heading) + 1].isalnum():
+                wrong.append(f"{dest}: `docs/facts.md` › {rest}")
+        for found in ANCHOR.finditer(body):
+            count += 1
+            if found.group(1) not in {h.lower().replace(" ", "-") for h in HEADINGS}:
+                wrong.append(f"{dest}: docs/facts.md#{found.group(1)}")
+    assert not wrong, wrong
+    assert count >= 15, "the task skill alone points to the facts file more often than this"
+
+
 # --- what flipping an answer changes ------------------------------------------------------------------------------
 
 
