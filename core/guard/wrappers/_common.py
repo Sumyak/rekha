@@ -29,6 +29,7 @@ from guard.decisions import (
     DECISION_FILE,
     DECISION_ID,
     DECISIONS,
+    MAX_BYTES,
     OWNER_WORDS,
     names,
     replaced,
@@ -186,8 +187,8 @@ def require_decision(root: Path, decision_id: str | None, covers: Sequence[str],
 
 def read_decision(root: Path, decision_id: str | None) -> tuple[Path, str]:
     """The decision file `docs/decisions/<id>-<name>.md` and its `- What changed:` text, when it is a
-    plain file that quotes the owner's words and no other decision replaces it (`- Supersedes:`, R041).
-    Refuses otherwise."""
+    plain file that quotes the owner's words and no other decision replaces it (`- Supersedes:`, R041), in
+    this checkout or on main. Refuses otherwise."""
     if not decision_id:
         refuse("this needs the owner's grant: a decision id (--decision NNNN)", FIX_GRANT)
     if not DECISION_ID.fullmatch(decision_id):
@@ -208,18 +209,44 @@ def read_decision(root: Path, decision_id: str | None) -> tuple[Path, str]:
     if path.is_symlink() or not path.is_file():
         refuse(f"{DECISIONS}/{path.name} isn't a plain file, so it can't be a grant", FIX_GRANT)
     try:
-        text = path.read_text(encoding="utf-8")
+        data = path.read_bytes()
+        text = data.decode("utf-8")
     except (OSError, UnicodeDecodeError) as e:
         refuse(f"{DECISIONS}/{path.name} can't be read ({type(e).__name__})", "restore it from git")
+    if len(data) > MAX_BYTES:
+        # The hook checks that the owner was asked about what a decision names in its first MAX_BYTES (R056);
+        # a grant read from past that point would be one the owner was never asked for.
+        refuse(
+            f"{DECISIONS}/{path.name} is longer than the {MAX_BYTES:,} bytes the guard reads of a decision, so it "
+            "can't be a grant",
+            "ask the owner, and record their yes in a decision of ordinary length, then pass its id: make "
+            "decision NAME=<short-name> MODULES=repo",
+        )
     if not OWNER_WORDS.search(text):
         refuse(
             f"decision {decision_id} doesn't quote the owner's words, so it isn't a grant yet",
             "quote the owner's yes on its `- The owner's words:` line, then run this again",
         )
-    replacements = replaced(root)
+    try:  # here and on what is merged: a yes taken back on main is taken back on a branch cut before that
+        replacements = replaced(root, paths.main_refs(root, _protected_branches(root)))
+    except paths.GitUnavailable as e:
+        refuse(
+            f"{e}, so the guard can't tell whether decision {decision_id} was replaced on main",
+            "put git on the PATH this runs with, then run this again; if it still fails, tell the owner (run "
+            "make health)",
+        )
     if decision_id in replacements:  # the owner took this yes back
         refuse(*was_replaced(decision_id, replacements))
     return path, what_changed(text)
+
+
+def _protected_branches(root: Path) -> tuple[str, ...]:
+    """The branches that hold what is merged (config.toml `protected_branches`); `main` when the settings
+    can't be read (the wrappers that need them refuse on their own)."""
+    try:
+        return load_config(root).protected_branches or ("main",)
+    except ConfigError:
+        return ("main",)
 
 
 # --- running commands --------------------------------------------------------------------------------

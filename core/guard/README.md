@@ -67,7 +67,14 @@ under it), and that isn't merged yet:
 - **A link doesn't stand in for the file.** The decision names the file where it really is.
 - **A replaced decision grants nothing.** When a newer decision's `- Supersedes:` line names it, the
   owner took that yes back: the hook, the wrappers and `ci.py` all refuse it ("decision 0007 was
-  replaced by 0012") and say to cite the newer one or ask the owner.
+  replaced by 0012") and say to cite the newer one or ask the owner. The newer decision counts wherever
+  it is merged: the hook and the wrappers read the decisions on `origin/main` and the local `main` as
+  well as the checkout's (a branch cut before it merged doesn't keep the yes; as fresh as the last
+  fetch), and `ci.py` reads the merge base, the base branch's tip and HEAD. The line is read from the
+  whole file, however long. A wrapper that can't run git refuses.
+- **Only the first 200 KB of a decision can grant.** The hook reads that much to check the owner was
+  asked about everything the decision names, so a wrapper refuses a longer decision outright: a name
+  past that point would be a yes nobody was asked for.
 - **A merged decision never changes** (R-MAP, `config.toml` `[immutable] decisions`): the hook blocks an
   edit, a move or a delete of a decision on `origin/main`, and `ci.py` fails a pull request that changes
   one. To change what it says, write a new decision with `SUPERSEDES=<id>`.

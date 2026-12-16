@@ -1929,6 +1929,44 @@ def test_a_replaced_decision_names_the_current_end_of_its_chain(repo, capsys):
     assert "cite 0004 or 0005, or ask the owner" in out, out
 
 
+def test_a_take_back_past_the_grant_read_limit_still_counts(repo, capsys):
+    """Only the first 200 KB of a decision file can grant, but a `- Supersedes:` line anywhere in it takes a
+    yes back (tools/decision.py reads the whole file, and shows the older decision as replaced): padding a
+    decision can't hide the line from CI."""
+    _new(NEW_MIGRATION, "operations = []\n")(repo)
+    _grant(repo, "0002", NEW_MIGRATION)
+    rel, text = _superseding("0003", "0002")
+    _write(repo, rel, text.replace("- Supersedes:", "x" * 250_000 + "\n- Supersedes:"))
+    _commit(repo, "a long decision takes it back")
+    code, out, _ = run_ci(repo, "## Decision\n0002, 0003\n", capsys=capsys)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}: " in out, out
+    assert "decision 0002 was replaced by 0003" in out, out
+
+
+def test_deleting_the_decision_that_took_a_yes_back_doesnt_give_it_back(make_repo, capsys):
+    """The newer decision is read on the base branch too, not only at HEAD: a pull request that deletes it
+    (R-MAP fails that, where R-MAP is in force) still has no grant in the decision it replaced."""
+    root = make_repo()
+    git(root, "switch", "-q", "main")
+    _grant(root, "0002", "renovate.json")
+    _commit(root, "a yes for renovate.json")
+    git(root, "switch", "-q", "work")
+    git(root, "merge", "-q", "main")
+    _new("renovate.json", "{}\n")(root)
+    _commit(root, "under the yes")
+    assert "R-GUARDS broken in renovate.json" not in run_ci(root, "## Decision\n0002\n", capsys=capsys)[1]
+    git(root, "switch", "-q", "main")
+    _write(root, *_superseding("0003", "0002"))
+    _commit(root, "the owner took it back")
+    git(root, "switch", "-q", "work")
+    git(root, "merge", "-q", "main")
+    git(root, "rm", "-q", "docs/decisions/0003-replaced.md")
+    _commit(root, "the newer decision is gone")
+    code, out, _ = run_ci(root, "## Decision\n0002\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in renovate.json: " in out, out
+    assert "decision 0002 was replaced by 0003" in out, out
+
+
 def test_a_replaced_standing_grant_is_not_unattended(grants_repo, capsys):
     """R058's standing grants, as R052's: once the owner takes one back (a decision that supersedes it, on the
     base branch), Renovate's pull request under it doesn't merge unattended, and the finding names the newer

@@ -22,6 +22,7 @@ import yaml
 import rekha
 from guard import ci, hook, post_tool
 from guard import decisions as guard_decisions
+from guard import paths as guard_paths
 from guard.config import load_config
 from guard.tests.helpers import git as guard_git
 from guard.tests.helpers import payload
@@ -514,6 +515,62 @@ def test_the_guard_reads_supersedes_as_decision_py_does(decision, tmp_path):
     found = decision.problems(root, fast=True)  # 0005's line names more than ids, and 0008's tags are misspelt
     assert [(p.file, p.line) for p in found] == [(f"docs/decisions/{n}", line) for n, line in WHERE_SUPERSEDES]
     assert "`- Supersedes:`" in str(found[1]) and "`- Supercedes:`" in str(found[1])
+
+
+def test_a_supersedes_line_past_the_guards_grant_limit_is_read_by_both(decision, tmp_path):
+    """The guard reads 200 KB of a decision for what it grants; decision.py reads the whole file. A
+    `- Supersedes:` line past that point is read by both, so a long decision can't show 0001 as replaced
+    here while the guard still takes it as a grant."""
+    long = filled("0002").replace("- The owner's words:", "x" * 250_000 + "\n- Supersedes: 0001\n- The owner's words:")
+    assert long.index("- Supersedes:") > guard_decisions.MAX_BYTES
+    root = tree(tmp_path, {"0001-a.md": filled("0001"), "0002-b.md": long})
+    assert decision.status(decision.load_all(root))["0001"] == "replaced by 0002"
+    assert guard_decisions.replaced(root) == {"0001": "0002"}
+    assert guard_decisions.replaced_in([("0002-b.md", long.encode())]) == {"0001": "0002"}
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_the_guard_reads_what_main_took_back(decision, tmp_path):
+    """guard.decisions.replaced(root, refs): the decision files in this checkout and at each ref that holds
+    what is merged, plain files only, so a branch cut before the newer decision merged doesn't keep the yes."""
+    root = tree(tmp_path, {"0001-a.md": filled("0001"), "0002-b.md": filled("0002"), "0003-c.md": filled("0003")})
+    for args in (
+        ("init", "-q", "-b", "main"),
+        ("config", "user.email", "agent@example.org"),
+        ("config", "user.name", "Agent"),
+        ("config", "commit.gpgsign", "false"),
+        ("add", "-A"),
+        ("commit", "-q", "-m", "three decisions"),
+        ("switch", "-q", "-c", "task-1"),
+        ("switch", "-q", "main"),
+    ):
+        git(root, *args)
+    folder = root / "docs/decisions"
+    (folder / "0004-d.md").write_text(filled("0004", supersedes="0001"))
+    (tmp_path / "elsewhere.md").write_text(filled("0005", supersedes="0002"))
+    (folder / "0005-linked.md").symlink_to(tmp_path / "elsewhere.md")  # a link is no decision at a ref either
+    (folder / "notes.md").write_text(filled("0006", supersedes="0003"))  # nor a file that isn't named like one
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "the owner took 0001 back")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(root, "switch", "-q", "task-1")
+    assert not (folder / "0004-d.md").exists()
+    assert guard_decisions.replaced(root) == {}
+    refs = ["refs/remotes/origin/main", "refs/heads/main"]
+    assert guard_decisions.replaced(root, refs) == {"0001": "0004"}
+    assert [name for name, _ in guard_decisions.merged_files(root, refs)] == [
+        "0004-d.md",
+        "0003-c.md",
+        "0002-b.md",
+        "0001-a.md",
+    ]
+    # what git can't read is never taken as "nothing was taken back"
+    with pytest.raises(guard_paths.GitUnavailable):
+        guard_decisions.replaced(root, ["refs/heads/nowhere"])
+    blob = guard_git(root, "rev-parse", "refs/heads/main:docs/decisions/0004-d.md")
+    (root / ".git/objects" / blob[:2] / blob[2:]).unlink()
+    with pytest.raises(guard_paths.GitUnavailable):
+        guard_decisions.replaced(root, refs)
 
 
 def test_a_decision_file_that_is_a_link_fails(decision, tmp_path):
