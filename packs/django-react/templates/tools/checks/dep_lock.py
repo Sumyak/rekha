@@ -21,8 +21,11 @@ Wherever they are in the repo:
 - Every package.json belongs to a pnpm workspace, so nothing installs outside a lockfile.
 - Every image a Compose file runs is pinned by its digest, `image: <name>:<tag>@sha256:<64 hex>` (R048),
   so a tag can't bring a different build. A Compose file is any file Renovate's docker-compose manager
-  reads: `compose*.yml`, `docker-compose*.yaml` and the like, in any folder. A service that also has
-  `build:` builds its image here, and its `image:` only names the result: it has no digest to pin.
+  reads: `compose*.yml`, `docker-compose*.yaml` and the like, in any folder. The `image` key is found
+  however YAML lets it be written: quoted or not, with a space before its colon, in a flow mapping
+  (`{image: …}`) or as JSON. A service with `build:` and `pull_policy: build` builds its image every time,
+  and its `image:` only names the result: it has no digest to pin. Without that pull_policy, Compose pulls
+  the name first and builds only when the registry has none, so the image needs its digest like any other.
 Written by Rekha; standard library only, plus uv and pnpm.
 """
 
@@ -52,8 +55,15 @@ DEPENDENCY_FILES = (
 IGNORED_BY_PNPM_12 = ("onlyBuiltDependencies", "onlyBuiltDependenciesFile", "neverBuiltDependencies")
 # The files Renovate's docker-compose manager reads, by name (its default managerFilePatterns).
 COMPOSE_FILE = re.compile(r"(?:docker-)?compose[^/]*\.ya?ml")
-# An `image:` key and its value, quoted or not, and a value pinned by digest.
-IMAGE_LINE = re.compile(r"^[ \t]*(?:-[ \t]+)?image:[ \t]*(?P<value>[^#\r\n]*?)[ \t]*(?:#.*)?$", re.M)
+# An `image` key, plain or quoted, with or without a space before its colon: at the start of a line (block
+# style, maybe a list item's) or after a flow mapping's `{` or `,` (`{image: …}`, JSON).
+IMAGE_KEY = re.compile(
+    r"""(?:^[ \t]*(?:-[ \t]+)?|(?P<flow>[{,])[ \t]*)(?P<q>["']?)image(?P=q)[ \t]*:(?=[\s"']|$)""", re.M
+)
+# A key and its value on one line of block style, for the keys beside an `image:`.
+KEY_LINE = re.compile(
+    r"""(?P<q>["']?)(?P<key>[A-Za-z_][A-Za-z0-9_-]*)(?P=q)[ \t]*:(?:[ \t]+(?P<value>[^#\r\n]*?))?[ \t]*(?:#.*)?$"""
+)
 PINNED = re.compile(r"[^\s@'\"]+@sha256:[0-9a-f]{64}")
 TIMEOUT_S = 300
 
@@ -247,18 +257,34 @@ class _Found:
 
     def compose(self, rel: str) -> None:
         text = (self.root / rel).read_text(encoding="utf-8", errors="replace")
-        lines = text.splitlines()
-        for m in IMAGE_LINE.finditer(text):
-            value = m["value"].strip().strip("'\"")
-            if PINNED.fullmatch(value) or _built_here(lines, text.count("\n", 0, m.start())):
+        lines = [line.removesuffix("\r") for line in text.split("\n")]  # YAML's lines, not splitlines()'s
+        for m in IMAGE_KEY.finditer(text):
+            index = text.count("\n", 0, m.start())
+            if lines[index].lstrip().startswith("#"):
                 continue
-            self.add(
-                rel,
-                text.count("\n", 0, m.start()) + 1,
-                f"the image has no digest (`{value or 'empty'}`), so the same tag can bring a different build",
-                "pin it as `<name>:<tag>@sha256:<digest>` with the tag's multi-platform digest "
-                "(`docker buildx imagetools inspect <name>:<tag>` prints it); Renovate keeps the digest current",
-            )
+            value = _value(text, m.end(), bool(m["flow"]))
+            if PINNED.fullmatch(value):
+                continue
+            beside = {} if m["flow"] else _beside(lines, index)
+            if "build" in beside and _unquoted(beside.get("pull_policy", "")) == "build":
+                continue  # built here every time: the name is the build's own
+            if "build" in beside:
+                what = (
+                    f"the service builds its image here, but Compose pulls `{value or 'empty'}` first and builds only "
+                    "when the registry has none (no `pull_policy: build`), and that pull has no digest"
+                )
+                fix = (
+                    "add `pull_policy: build` to the service, so Compose always builds it and never pulls that "
+                    "name; or pin the image as `<name>:<tag>@sha256:<digest>`"
+                )
+            else:
+                what = f"the image has no digest (`{value or 'empty'}`), so the same tag can bring a different build"
+                fix = (
+                    "pin it as `<name>:<tag>@sha256:<digest>` with the tag's multi-platform digest "
+                    "(`docker buildx imagetools inspect <name>:<tag>` prints it); Renovate's dependency dashboard "
+                    "lists newer builds"
+                )
+            self.add(rel, index + 1, what, fix)
 
     def package_json(self, rel: str, workspaces: dict[str, list[str]]) -> None:
         here = deplib.folder(rel)
@@ -281,10 +307,26 @@ def _indent(line: str) -> int:
     return len(line) - len(line.lstrip(" -\t"))
 
 
-def _built_here(lines: list[str], index: int) -> bool:
-    """The `image:` on line `index` sits beside a `build:` key of the same service (the same indentation, with
-    nothing less indented between them)."""
+def _unquoted(value: str) -> str:
+    return value.strip().strip("'\"")
+
+
+def _value(text: str, start: int, flow: bool) -> str:
+    """The value after an `image` key's colon at `start`: inside its quotes, or plain up to a comment, the
+    line's end or, in a flow mapping, its next `,` or `}`. Empty when it starts on a later line, and a block
+    scalar's `|` or `>` is no image either."""
+    rest = text[start:].split("\n", 1)[0].lstrip(" \t")
+    if rest[:1] in ("'", '"'):
+        end = rest.find(rest[0], 1)
+        return rest[1:end] if end > 0 else rest[1:]
+    return re.split(r"[ \t]#|[,}\]]" if flow else r"[ \t]#", rest, maxsplit=1)[0].strip()
+
+
+def _beside(lines: list[str], index: int) -> dict[str, str]:
+    """The keys of the same mapping as the `image:` on line `index`, block style: the same indentation, with
+    nothing less indented between them. Each with its value on that line."""
     depth = _indent(lines[index])
+    found: dict[str, str] = {}
     for step in (-1, 1):
         i = index + step
         while 0 <= i < len(lines):
@@ -292,10 +334,11 @@ def _built_here(lines: list[str], index: int) -> bool:
             if line.strip() and not line.lstrip().startswith("#"):
                 if _indent(line) < depth:
                     break
-                if _indent(line) == depth and re.match(r"build[ \t]*:", line.lstrip(" -\t")):
-                    return True
+                m = KEY_LINE.match(line.lstrip(" -\t")) if _indent(line) == depth else None
+                if m:
+                    found.setdefault(m["key"], m["value"] or "")
             i += step
-    return False
+    return found
 
 
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:

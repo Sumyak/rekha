@@ -840,6 +840,41 @@ LOCK_BYPASSES = {
         "compose.override.yaml:3",
         "the image has no digest",
     ),
+    # Compose reads the same key however YAML lets it be written (plan 08 T11 review)
+    "a quoted image key": (
+        lambda r: (r / "compose.override.yaml").write_text('services:\n  cache:\n    "image": redis:8.2\n'),
+        "compose.override.yaml:3",
+        "the image has no digest",
+    ),
+    "a space before the colon": (
+        lambda r: (r / "compose.override.yaml").write_text("services:\n  cache:\n    image : redis:8.2\n"),
+        "compose.override.yaml:3",
+        "the image has no digest",
+    ),
+    "a flow mapping": (
+        lambda r: (r / "compose.override.yaml").write_text("services:\n  cache: {restart: always, image: redis:8.2}\n"),
+        "compose.override.yaml:2",
+        "the image has no digest",
+    ),
+    "a line separator in a comment above": (  # Python's splitlines() would count it as a line, YAML doesn't
+        lambda r: (r / "compose.override.yaml").write_text(
+            "# a note\u2028more of it\nservices:\n  cache:\n    # pinned below\n    image: redis:8.2\n"
+        ),
+        "compose.override.yaml:5",
+        "the image has no digest",
+    ),
+    "a Compose file written as JSON": (
+        lambda r: (r / "compose.override.yaml").write_text('{"services": {"cache": {"image": "redis:8.2"}}}\n'),
+        "compose.override.yaml:1",
+        "the image has no digest",
+    ),
+    # With `build:` and no `pull_policy: build`, Compose pulls the image by that name first and builds only
+    # when the registry has none (the Compose build specification), so the pull has no digest
+    "a build beside an image Compose pulls first": (
+        lambda r: (r / "compose.override.yaml").write_text("services:\n  cache:\n    image: redis:8.2\n    build: .\n"),
+        "compose.override.yaml:3",
+        "Compose pulls `redis:8.2` first",
+    ),
 }
 
 
@@ -863,16 +898,23 @@ def test_lock_catches_each_way_round_it(tmp_path, rendered, name):
 
 
 def test_an_image_built_here_needs_no_digest(tmp_path, rendered):
-    """A service with `build:` makes its own image, and `image:` beside it only names the result (Renovate's
-    Compose manager leaves it alone too); an image the same file pulls still needs its digest."""
+    """A service with `build:` and `pull_policy: build` makes its own image every time, and `image:` beside it
+    only names the result (Renovate's Compose manager leaves it alone too). Without that pull_policy, Compose
+    pulls the name first and builds only when the registry has none, so the image needs its digest; and an
+    image the same file pulls still does."""
     repo = copy_of(rendered("full-high"), tmp_path)
     (repo / "compose.override.yaml").write_text(
-        "services:\n  web:\n    image: shop-web:dev\n    build:\n      context: .\n"
-        "  worker:\n    build: .\n    # the image the build makes\n    image: shop-worker:dev\n"
-        "  cache:\n    image: redis:8.2\n    environment:\n      build: none\n"
+        "services:\n  web:\n    image: shop-web:dev\n    build:\n      context: .\n    pull_policy: build\n"
+        "  worker:\n    \"pull_policy\": 'build'\n    build: .\n    # the image the build makes\n"
+        "    image: shop-worker:dev\n"
+        "  cache:\n    image: redis:8.2\n    environment:\n      build: none\n      pull_policy: build\n"
+        "  pulled:\n    build: .\n    image: shop-pulled:dev\n    pull_policy: missing\n"
     )
     done = run_checks(repo, "dep-lock", "compose.override.yaml")
-    assert [p for p in broken(done, "R-LOCK") if p.startswith("compose.override")] == ["compose.override.yaml:11"]
+    found = [p for p in broken(done, "R-LOCK") if p.startswith("compose.override")]
+    assert found == ["compose.override.yaml:13", "compose.override.yaml:19"], done.stdout
+    assert "add `pull_policy: build`" in done.stdout
+    assert "Renovate keeps" not in done.stdout  # a newer build waits on its dashboard (plan 08 T11 review)
 
 
 def test_dep_lock_looks_only_when_a_dependency_file_changed(tmp_path, rendered):
