@@ -27,7 +27,7 @@ from tests.pack.test_context_stack import (
     OTHER_FILE_JOBS,
 )
 
-PROBE = r'''
+PROBE = r"""
 import importlib, json, os, sys
 from pathlib import Path
 
@@ -70,7 +70,7 @@ for name, app_name in get_commands().items():
     if app_name == ours:
         found.add(f"command:{name}")
 print(json.dumps(sorted(found)))
-'''
+"""
 
 
 def plant(repo: Path) -> None:

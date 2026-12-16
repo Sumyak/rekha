@@ -413,3 +413,506 @@ def ways_in(root: Path, module: str) -> list[str]:
     names = {e.name for e in endpoints(root) if _inside(root / e.file, folder)}
     names.update(w.full for w in other_ways(root, module))
     return sorted(names)
+
+
+# --- the module map, the public API and its callers (plan 08 T4) -----------------------------------------------------
+
+LAYERS = "architecture/layers.toml"
+PUBLIC = "api.py"
+NOT_FEATURES = {"tests", "migrations", "management", "__pycache__", "prompts", "evals", "eval_cases"}
+FEATURES_UI = "frontend/src/features"
+NOTIFY_HELPERS = ("modules.core.api.notify", "modules.core.events.notify")
+
+
+def layers(root: Path) -> dict[str, object]:
+    """`architecture/layers.toml`: {"layers": [[...], ...] top to bottom, "critical": [...]}; empty when it is
+    missing or doesn't read."""
+    import tomllib
+
+    try:
+        data = tomllib.loads((Path(root) / LAYERS).read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
+        return {"layers": [], "critical": []}
+    rows = [[str(m) for m in row] for row in data.get("layers", []) if isinstance(row, list)]
+    return {"layers": rows, "critical": [str(m) for m in data.get("critical", [])]}
+
+
+def modules(root: Path) -> list[str]:
+    """Every module: the layer map's, top to bottom, then any folder under backend/modules/ it doesn't name."""
+    named = [m for row in layers(root)["layers"] for m in row]  # type: ignore[union-attr]
+    return named + [m for m in _all_modules(root) if m not in named and (Path(root) / MODULES / m / PUBLIC).exists()]
+
+
+def features(root: Path, module: str) -> list[str]:
+    """The module's feature folders (a package folder that isn't tests, migrations or management)."""
+    folder = Path(root) / MODULES / module
+    if not folder.is_dir():
+        return []
+    return sorted(
+        p.name
+        for p in folder.iterdir()
+        if p.is_dir() and p.name not in NOT_FEATURES and not p.name.startswith((".", "_")) and any(p.glob("*.py"))
+    )
+
+
+def _signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    """`cancel(order_id, by=…, *, reason) -> None`: names, defaults as `…`, and the return annotation."""
+    args = node.args
+    parts: list[str] = []
+    positional = [*args.posonlyargs, *args.args]
+    defaults = [None] * (len(positional) - len(args.defaults)) + list(args.defaults)
+    for arg, default in zip(positional, defaults, strict=True):
+        parts.append(f"{arg.arg}=…" if default is not None else arg.arg)
+    if args.vararg:
+        parts.append(f"*{args.vararg.arg}")
+    elif args.kwonlyargs:
+        parts.append("*")
+    for arg, default in zip(args.kwonlyargs, args.kw_defaults, strict=True):
+        parts.append(f"{arg.arg}=…" if default is not None else arg.arg)
+    if args.kwarg:
+        parts.append(f"**{args.kwarg.arg}")
+    returns = f" -> {ast.unparse(node.returns)}" if node.returns is not None else ""
+    return f"{node.name}({', '.join(parts)}){returns}"
+
+
+def _definitions(tree: ast.Module) -> dict[str, tuple[str, int]]:
+    """name -> (what it is, line) for the file's top-level functions, classes and assignments."""
+    found: dict[str, tuple[str, int]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            found[node.name] = (_signature(node), node.lineno)
+        elif isinstance(node, ast.ClassDef):
+            found[node.name] = (f"{node.name} (class)", node.lineno)
+        elif isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    found.setdefault(target.id, (target.id, node.lineno))
+    return found
+
+
+def _file_for(root: Path, dotted: str) -> Path | None:
+    """`modules.core.clock` -> backend/modules/core/clock.py (or its package's __init__.py)."""
+    base = Path(root) / BACKEND / Path(*dotted.split("."))
+    for path in (base.with_suffix(".py"), base / "__init__.py"):
+        if path.is_file():
+            return path
+    return None
+
+
+def public_api(root: Path, module: str) -> list[dict[str, object]]:
+    """The module's public names, from its `api.py`: the names in `__all__` when it has one, otherwise its
+    top-level functions, classes and imported names without a leading underscore. A name imported from another
+    file is followed one hop to its definition. Each: {name, signature, source, line, sure}; a name that can't be
+    followed has `sure` False and its signature is `name (?)`."""
+    root = Path(root)
+    path = root / MODULES / module / PUBLIC
+    tree = _parse(path)
+    if tree is None:
+        return []
+    rel = path.relative_to(root).as_posix()
+    defined = _definitions(tree)
+    imported = _imported(tree, _package(root, path))
+    listed: list[str] | None = None
+    for node in tree.body:
+        targets = (
+            node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        )
+        value = getattr(node, "value", None)
+        if any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets) and isinstance(
+            value, ast.List | ast.Tuple
+        ):
+            listed = [t for e in value.elts if (t := _text(e)) is not None]
+    names = listed if listed is not None else [n for n in [*defined, *imported] if not n.startswith("_")]
+    out: list[dict[str, object]] = []
+    for name in sorted(dict.fromkeys(names)):
+        if name in defined and name not in imported:
+            signature, line = defined[name]
+            out.append({"name": name, "signature": signature, "source": rel, "line": line, "sure": True})
+            continue
+        dotted = imported.get(name)
+        if dotted is None:
+            out.append({"name": name, "signature": f"{name} (?)", "source": rel, "line": 0, "sure": False})
+            continue
+        home, _, real = dotted.rpartition(".")
+        target = _file_for(root, home)
+        found = _definitions(t) if target is not None and (t := _parse(target)) is not None else {}
+        if target is not None and real in found:
+            signature, line = found[real]
+            if real != name:
+                signature = f"{name} = {signature}"
+            out.append(
+                {
+                    "name": name,
+                    "signature": signature,
+                    "source": target.relative_to(root).as_posix(),
+                    "line": line,
+                    "sure": True,
+                }
+            )
+        else:
+            source = target.relative_to(root).as_posix() if target is not None else home
+            out.append({"name": name, "signature": f"{name} (?)", "source": source, "line": 0, "sure": False})
+    return out
+
+
+def python_files(root: Path) -> list[Path]:
+    """Every Python file under backend/, migrations and caches aside."""
+    folder = Path(root) / BACKEND
+    if not folder.is_dir():
+        return []
+    return sorted(
+        p
+        for p in folder.rglob("*.py")
+        if "migrations" not in p.parts and "__pycache__" not in p.parts and "node_modules" not in p.parts
+    )
+
+
+@dataclass(frozen=True)
+class Link:
+    """A use of a public name (or a file) of one module from another file: `sure` when read from an import, False
+    when only a string names it."""
+
+    name: str  # the public name, or "" for the file as a whole
+    path: str
+    line: int
+    sure: bool
+
+
+def links_to(root: Path, module: str, files: list[Path] | None = None) -> list[Link]:
+    """Every use of `module`'s public API from outside the module: `from modules.orders.api import get_order`
+    then `get_order(...)`, `orders_api.get_order(...)`, and strings that name `modules.orders.api...` (uncertain)."""
+    root = Path(root)
+    api = f"modules.{module}.api"
+    own = (root / MODULES / module).resolve()
+    found: set[Link] = set()
+    for path in files if files is not None else python_files(root):
+        if _inside(path, own):
+            continue
+        tree = _parse(path)
+        if tree is None:
+            continue
+        rel = path.relative_to(root).as_posix()
+        names: dict[str, str] = {}  # local name -> public name
+        aliases: set[str] = set()  # local names bound to the api module
+        dotted_alias = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module == api and not node.level:
+                for alias in node.names:
+                    names[alias.asname or alias.name] = alias.name
+                    found.add(Link(alias.name, rel, node.lineno, True))
+            elif isinstance(node, ast.ImportFrom) and node.module == f"modules.{module}" and not node.level:
+                for alias in node.names:
+                    if alias.name == "api":
+                        aliases.add(alias.asname or "api")
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == api:
+                        if alias.asname:
+                            aliases.add(alias.asname)
+                        else:
+                            dotted_alias = True
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id in names and isinstance(node.ctx, ast.Load):
+                found.add(Link(names[node.id], rel, node.lineno, True))
+            elif isinstance(node, ast.Attribute):
+                base = node.value
+                if (isinstance(base, ast.Name) and base.id in aliases) or (dotted_alias and _dotted_text(base) == api):
+                    found.add(Link(node.attr, rel, node.lineno, True))
+            elif (text := _text(node)) is not None and api in text:
+                rest = text.split(api, 1)[1].lstrip(".").split(".")[0]
+                found.add(Link(rest if rest.isidentifier() else "", rel, getattr(node, "lineno", 0), False))
+    return sorted(found, key=lambda link: (link.name, link.path, link.line, not link.sure))
+
+
+def _dotted_text(node: ast.expr) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute) and (base := _dotted_text(node.value)) is not None:
+        return f"{base}.{node.attr}"
+    return None
+
+
+def importers_of(root: Path, dotted: str, files: list[Path] | None = None) -> list[Link]:
+    """Files that import the module `dotted` (`modules.orders.place_order.service`) or a name from it."""
+    root = Path(root)
+    found: set[Link] = set()
+    for path in files if files is not None else python_files(root):
+        tree = _parse(path)
+        if tree is None:
+            continue
+        rel = path.relative_to(root).as_posix()
+        package = _package(root, path)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                base = node.module or ""
+                if node.level:
+                    parts = package.split(".") if package else []
+                    parts = parts[: len(parts) - (node.level - 1)] if node.level > 1 else parts
+                    base = ".".join([*parts, *([node.module] if node.module else [])])
+                if base == dotted or any(f"{base}.{a.name}" == dotted for a in node.names):
+                    found.add(Link("", rel, node.lineno, True))
+            elif isinstance(node, ast.Import) and any(a.name == dotted for a in node.names):
+                found.add(Link("", rel, node.lineno, True))
+            elif (text := _text(node)) is not None and text == dotted:
+                found.add(Link("", rel, getattr(node, "lineno", 0), False))
+    return sorted(found, key=lambda link: (link.path, link.line))
+
+
+# --- events, tests, screens -------------------------------------------------------------------------------------------
+
+
+def events_sent(root: Path, module: str) -> list[tuple[str, str, int]]:
+    """(event, file, line) for each `notify("<event>", ...)` in the module's files."""
+    root = Path(root)
+    found: set[tuple[str, str, int]] = set()
+    for path in module_files(root, module):
+        tree = _parse(path)
+        if tree is None:
+            continue
+        names = _imported(tree, _package(root, path))
+        constants = _constants(tree)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and _helper(node, names, NOTIFY_HELPERS) and node.args:
+                first = node.args[0]
+                event = _text(first) or (constants.get(first.id) if isinstance(first, ast.Name) else None)
+                if event is not None:
+                    found.add((event, path.relative_to(root).as_posix(), node.lineno))
+    return sorted(found)
+
+
+def tests_of(root: Path, module: str) -> list[tuple[str, int]]:
+    """(test folder, how many test files) for the module's own test folders, its own first."""
+    folder = Path(root) / MODULES / module
+    if not folder.is_dir():
+        return []
+    found: list[tuple[str, int]] = []
+    for tests in sorted(folder.rglob("tests")):
+        if tests.is_dir() and "__pycache__" not in tests.parts:
+            count = len(list(tests.rglob("test_*.py")))
+            found.append((tests.relative_to(Path(root)).as_posix() + "/", count))
+    return sorted(found, key=lambda t: (t[0].count("/"), t[0]))
+
+
+def screens_of(root: Path, module: str) -> list[str]:
+    """The frontend feature folders of the module's features (`frontend/src/features/<feature>`)."""
+    root = Path(root)
+    return [f"{FEATURES_UI}/{f}" for f in features(root, module) if (root / FEATURES_UI / f).is_dir()]
+
+
+def module_of(root: Path, path: str) -> str | None:
+    """The module a path belongs to: backend/modules/<m>/..., or a frontend feature folder of one of its
+    features."""
+    parts = path.split("/")
+    if len(parts) > 3 and parts[:2] == ["backend", "modules"]:
+        return parts[2]
+    if len(parts) > 3 and "/".join(parts[:3]) == FEATURES_UI:
+        feature = parts[3]
+        return next((m for m in modules(root) if feature in features(root, m)), None)
+    return None
+
+
+# --- rules, exceptions, kinds of change ------------------------------------------------------------------------------
+
+TOOLS = Path(__file__).resolve().parent
+KINDS = "tools/context_kinds.toml"
+RULES_MD = "docs/rules.md"
+RULES_JSON = "tools/checks/rules.json"
+LONG_RULE = 300  # past this many characters, a rule is shown by its id and a link (OQ6)
+
+
+def _checks() -> None:
+    """tools/checks/ on the import path: the registry parser and the rule checks live there."""
+    import sys
+
+    folder = str(TOOLS / "checks")
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+
+
+def _named(value: object, module: str, feats: list[str]) -> bool:
+    """Whether a rule's parameter names the module or a path in it."""
+    if isinstance(value, list | tuple):
+        return any(_named(v, module, feats) for v in value)
+    if not isinstance(value, str):
+        return False
+    text = value.strip("`")
+    prefixes = (f"backend/modules/{module}/", f"backend/modules/{module}/**", f"{module}.")
+    ui = tuple(f"{FEATURES_UI}/{f}" for f in feats)
+    return text == module or text.startswith(prefixes) or text == f"backend/modules/{module}" or text.startswith(ui)
+
+
+def rules(root: Path) -> dict[str, object]:
+    """The repo's rules, each joined from `tools/checks/rules.json` (its text and state) and `docs/rules.md`
+    (its capabilities, parameters and optional lines). {"rules": [...], "problem": None or why docs/rules.md
+    didn't read}. Each rule: id, text, state, waiting, source, checks [(capability, params)], module (a
+    behaviour rule's), entry_points, not_applicable, no_boundary, anchor."""
+    import json
+
+    root = Path(root)
+    try:
+        listed = json.loads((root / RULES_JSON).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        listed = []
+    problem = None
+    entries: dict[str, object] = {}
+    _checks()
+    try:
+        import registry
+
+        for entry in registry.parse((root / RULES_MD).read_text(encoding="utf-8")):
+            entries[entry.id] = entry
+    except OSError:
+        problem = f"{RULES_MD} is missing"
+    except Exception as error:  # registry.RegistryError, and anything a broken file raises  # noqa: BLE001
+        problem = str(error)
+    out: list[dict[str, object]] = []
+    seen: set[str] = set()
+    for row in listed if isinstance(listed, list) else []:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+            continue
+        seen.add(row["id"])
+        out.append(_rule(row, entries.get(row["id"])))
+    for rule_id, entry in entries.items():  # in docs/rules.md and not in rules.json (make verify fails on it)
+        if rule_id not in seen:
+            out.append(_rule({"id": rule_id, "text": getattr(entry, "text", ""), "state": "active"}, entry))
+    return {"rules": out, "problem": problem}
+
+
+def _rule(row: dict, entry: object | None) -> dict[str, object]:
+    checks = list(getattr(entry, "checks", []) or [])
+    module = next((str(p.get("module")) for c, p in checks if c == "rule-test" and p.get("module")), None)
+    return {
+        "id": row["id"],
+        "text": str(row.get("text") or getattr(entry, "text", "")),
+        "state": str(row.get("state", "active")),
+        "waiting": list(row.get("waiting") or []),
+        "source": str(row.get("source", "")),
+        "checks": checks,
+        "module": module,
+        "entry_points": getattr(entry, "entry_points", None),
+        "not_applicable": dict(getattr(entry, "not_applicable", {}) or {}),
+        "no_boundary": bool(getattr(entry, "no_boundary", False)),
+        "planted": list(getattr(entry, "planted", []) or []),
+        "anchor": f"{RULES_MD}#{row['id'].lower()}",
+        "in_registry": entry is not None,
+    }
+
+
+def rules_for(root: Path, module: str, every: list[dict[str, object]]) -> list[dict[str, object]]:
+    """The rules whose parameters name the module or a path in it, or whose waiting target is in it."""
+    feats = features(root, module)
+    found = []
+    for rule in every:
+        named = rule["module"] == module or any(_named(p, module, feats) for _, p in rule["checks"] for p in p.values())  # type: ignore[union-attr]
+        waits = any(_named(w, module, feats) for w in rule["waiting"])  # type: ignore[union-attr]
+        if named or waits:
+            found.append(rule)
+    return found
+
+
+def rule_tests(root: Path) -> dict[str, object]:
+    """What the rule check sees of the behaviour rules' tests: {"tables": {slug: [(path, problems)]}, "wired":
+    [(rule, entry, case, path, problems)]}; empty when the check can't be loaded."""
+    _checks()
+    try:
+        import checklib
+        import rule_test
+
+        files = checklib.checked(checklib.all_files(Path(root)))
+        tables = {
+            slug: [(path, list(problems)) for path, _, problems in found]
+            for slug, found in rule_test.table_tests(Path(root), files).items()
+        }
+        wired = [(w.rule, w.entry, w.case, w.path, list(w.problems)) for w in rule_test.wiring_tests(Path(root), files)]
+    except Exception:  # noqa: BLE001  (a repo without the rule check: nothing to say about its tests)
+        return {"tables": {}, "wired": []}
+    return {"tables": tables, "wired": wired}
+
+
+def exceptions(root: Path, today: object) -> list[dict[str, object]]:
+    """The recorded exceptions (`.rekha/exceptions.toml`, as the checks read them), each with `expired` by
+    `today` and `path` (the file its target names, for R-SAST and R-SECRETS)."""
+    _checks()
+    try:
+        import exceptions as recorded
+
+        entries = recorded.load(Path(root), today)
+    except Exception:  # noqa: BLE001  (no exceptions file, or none that reads)
+        return []
+    out = []
+    for e in entries:
+        path = e.target.split(":", 1)[0] if ":" in e.target and "/" in e.target else None
+        out.append(
+            {
+                "rule": e.rule,
+                "target": e.target,
+                "reason": e.reason,
+                "expires": e.expires.isoformat(),
+                "decision": e.decision,
+                "expired": e.expires < today,  # type: ignore[operator]
+                "path": path,
+            }
+        )
+    return sorted(out, key=lambda x: (x["rule"], x["target"]))
+
+
+def kinds(root: Path, present: set[str]) -> list[dict[str, object]]:
+    """`tools/context_kinds.toml`'s kinds of change, each with only the rules this repo has (`present`); a kind
+    left with no rule and no `nevers` is dropped."""
+    import tomllib
+
+    try:
+        data = tomllib.loads((TOOLS / "context_kinds.toml").read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return []
+    out = []
+    for kind in data.get("kind", []):
+        kept = [r for r in kind.get("rules", []) if r in present]
+        if kept or kind.get("nevers"):
+            out.append({**kind, "rules": kept})
+    return out
+
+
+def kind_seen(root: Path, kind: dict[str, object], path: str) -> bool:
+    """Whether the file `path` shows the kind of change: its path matches one of the kind's globs, or (for a
+    Python file that is there) its text matches the kind's `content`."""
+    import fnmatch
+    import re
+
+    if any(fnmatch.fnmatchcase(path, glob) for glob in kind.get("files", [])):  # type: ignore[union-attr]
+        return True
+    content = kind.get("content")
+    if isinstance(content, str) and path.endswith(".py") and "/tests/" not in path:
+        try:
+            text = (Path(root) / path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return False
+        return re.search(content, text, re.MULTILINE) is not None
+    return False
+
+
+def nevers_naming(rules_: list[dict[str, object]], path: str, root: Path) -> list[str]:
+    """The owner's banned-api nevers whose parameters name the module `path` is in: a call allowed only there
+    (the provider an adapter wraps)."""
+    module = module_of(root, path)
+    if module is None:
+        return []
+    feats = features(root, module)
+    return [
+        str(r["id"])
+        for r in rules_
+        if r["source"] == "never"
+        and any(c == "banned-api" and any(_named(v, module, feats) for v in p.values()) for c, p in r["checks"])  # type: ignore[union-attr]
+    ]
+
+
+def generated(root: Path) -> list[str]:
+    """R-GEN's globs: the generated files (`tools/guard/stack.toml` [generated])."""
+    import tomllib
+
+    try:
+        data = tomllib.loads((Path(root) / "tools/guard/stack.toml").read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return []
+    return [str(g) for g in data.get("generated", {}).get("globs", [])]

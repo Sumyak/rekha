@@ -1,0 +1,401 @@
+"""`make context` (tools/context.py, plan 08 T4, R049): the module list, the module and feature views in three
+tiers, the budget, and what each line is read from. Run as the script a rendered repo runs, on small hand-built
+repos (tests/core/context_trees.py); the outputs that matter are pinned by golden files."""
+
+from __future__ import annotations
+
+import ast
+import os
+import re
+import subprocess
+import time
+import tomllib
+from pathlib import Path
+
+import pytest
+
+import rekha
+from tests.core import context_trees as trees
+from tests.core.context_trees import context, write
+
+GOLDEN = Path(__file__).resolve().parents[1] / "fixtures" / "context"
+UPDATE = os.environ.get("REKHA_UPDATE_CONTEXT_GOLDEN") == "1"
+TODAY = "--today=2027-03-02"
+
+
+def golden(name: str, text: str) -> None:
+    """The output, byte for byte, against tests/fixtures/context/<name>.txt (REKHA_UPDATE_CONTEXT_GOLDEN=1
+    rewrites it; read the diff before committing)."""
+    path = GOLDEN / f"{name}.txt"
+    if UPDATE:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    assert path.exists(), f"no golden file {path.name}: run with REKHA_UPDATE_CONTEXT_GOLDEN=1 once"
+    assert text == path.read_text(encoding="utf-8")
+
+
+def ok(done: subprocess.CompletedProcess[str]) -> str:
+    assert done.returncode == 0, done.stdout + done.stderr
+    return done.stdout
+
+
+def section(text: str, start: str, end: str) -> str:
+    return text.split(start, 1)[1].split(end, 1)[0]
+
+
+@pytest.fixture
+def grown(tmp_path: Path) -> Path:
+    return trees.grown(tmp_path / "grown")
+
+
+# --- the module list -------------------------------------------------------------------------------------------------
+
+
+def test_no_argument_view_lists_module_purpose_and_public_api(grown):
+    out = ok(context(grown))
+    golden("grown-modules", out)
+    row = next(line for line in out.splitlines() if line.startswith("orders "))
+    assert "2 of 5 · crit" in row and "An order from basket to delivery, for one shop." in row
+    assert "cancel, get_order, ghost +1 more" in row
+    assert re.search(r"\s3\s+6$", row), row  # three rules name it; six current decisions
+    assert out.splitlines()[-1] == "Next: make context MODULE=<name>"
+
+
+def test_a_spec_without_a_purpose_line_says_so(grown):
+    out = ok(context(grown))
+    row = next(line for line in out.splitlines() if line.startswith("reports "))
+    assert "(no purpose line in docs/spec/reports.md)" in row  # only the scaffold's placeholder is there
+    row = next(line for line in out.splitlines() if line.startswith("accounts "))
+    assert "(no purpose line in docs/spec/accounts.md)" in row  # no spec page at all
+
+
+def test_no_argument_view_lists_active_plans_and_open_handoffs(grown):
+    out = ok(context(grown))
+    work = next(line for line in out.splitlines() if line.startswith("Open work: "))
+    assert 'docs/plans/active/cancel-order.md (next: "PR 2: the refund")' in work
+    assert "docs/handoffs/2027-02-04-order-notes.md (open)" in work
+    assert "2027-01-20-old.md" not in work  # a done handoff is history
+
+
+# --- the module view -------------------------------------------------------------------------------------------------
+
+
+def test_module_view_matches_the_golden_file(grown):
+    first = ok(context(grown, "--module", "orders", TODAY))
+    assert ok(context(grown, "--module", "orders", TODAY)) == first  # the same, twice in a row
+    golden("grown-orders", first)
+    golden("grown-orders-cancel_order", ok(context(grown, "--module", "orders", "--feature", "cancel_order", TODAY)))
+    golden("grown-payments", ok(context(grown, "--module", "payments", TODAY)))
+
+
+def test_small_views_match_the_golden_files(tmp_path):
+    root = trees.small(tmp_path / "small")
+    golden("small-modules", ok(context(root)))
+    golden("small-notes", ok(context(root, "--module", "notes", TODAY)))
+
+
+def test_the_spec_page_is_always_the_first_line_of_must_read(grown, tmp_path):
+    out = ok(context(grown, "--module", "orders"))
+    assert section(out, "MUST READ\n", "\n").startswith("Spec: docs/spec/orders.md (what it does today; 2 additions)")
+    out = ok(context(trees.heavy_must_read(tmp_path / "heavy"), "--module", "orders"))
+    assert section(out, "MUST READ\n", "\n").startswith("Spec: docs/spec/orders.md")
+    out = ok(context(grown, "--module", "accounts"))
+    assert "Spec: docs/spec/accounts.md (missing: write it before the code)" in out
+
+
+def test_a_pending_rule_is_marked_pending_in_must_read(grown):
+    must = section(ok(context(grown, "--module", "orders", TODAY)), "MUST READ", "LIKELY AFFECTED")
+    line = next(line for line in must.splitlines() if "R-NEVER-3" in line)
+    assert line.rstrip().endswith("PENDING: nothing enforces it yet")
+    assert "activate it when your change adds a way in it applies to: add-check skill" in must
+    assert "it switches on once orders.PackedOrder is written: add-check skill" in must  # R-NEVER-4
+
+
+def test_three_tiers_in_order_with_paths_and_one_line_summaries(grown):
+    out = ok(context(grown, "--module", "orders"))
+    tiers = [line for line in out.splitlines() if line in ("MUST READ", "LIKELY AFFECTED", "FURTHER READING")]
+    assert tiers == ["MUST READ", "LIKELY AFFECTED", "FURTHER READING"]
+    assert out.splitlines()[0].startswith("orders · layer 2 of 5 · critical · may call: payments, accounts, core")
+    assert "called by: reports" in out.splitlines()[0]
+    affected = section(out, "LIKELY AFFECTED", "FURTHER READING")
+    assert "callers    get_order  backend/modules/reports/daily/service.py:1, :5, :6" in affected
+    assert "endpoint   POST /api/orders/cancel_order/{id}/cancel" in affected
+    assert "job        orders.expire_unpaid   backend/modules/orders/tasks.py:5" in affected
+    assert "later      orders.cancel_order.refund" in affected
+    assert "event      hears payment.failed   sent by payments" in affected
+    assert "flow       backend/modules/orders/cancel_order/workflow.py" in affected
+    assert "screens    make screens NAME=<screen> lists a screen's links" in affected
+    assert "tests      backend/modules/orders/cancel_order/tests/ (2 files)" in affected
+    assert 'plan       docs/plans/active/cancel-order.md   next: "PR 2: the refund"' in affected
+    further = out.split("FURTHER READING", 1)[1]
+    assert "backend/modules/orders/AGENTS.md (traps)" in further
+
+
+def test_replaced_decisions_are_named_by_id_only_even_with_all(grown):
+    for args in ((), ("--all",)):
+        out = ok(context(grown, "--module", "orders", *args))
+        assert "replaced decisions: 0098" in out
+        assert "Refund half" not in out  # its title and words are one `cat` away, never shown
+
+
+def test_feature_view_prints_its_decisions_in_full_and_first(grown):
+    out = ok(context(grown, "--module", "orders", "--feature", "cancel_order"))
+    must = section(out, "MUST READ", "LIKELY AFFECTED")
+    assert must.index("Decisions for orders/cancel_order (2 current)") < must.index("Decisions for all of orders")
+    feature = section(must, "Decisions for orders/cancel_order", "Decisions for all of orders")
+    assert 'The owner\'s words: "if they cancel before it ships, give all the money back"' in feature
+    assert "What changed: R-NEVER-2 kept; docs/spec/orders.md Addition (0147)" in feature
+    assert "docs/spec/payments.md Addition (0147)" in feature  # every line of What changed
+    assert "(replaces 0098)" in feature
+    assert "0153" not in must  # another feature's decision is left out, and said to be
+    assert "Left out: 1 decision of 1 other feature." in out
+    assert "backend/modules/orders/cancel_order/schemas.py   request and response shapes" in must
+    assert ok(context(grown, "--module", "orders", "--feature", "orders/cancel_order")) == out  # both spellings
+    out = ok(context(grown, "--module", "orders", "--feature", "refund_rules"))
+    assert "Decisions for orders/refund_rules (0 current)  (no folder yet)" in out
+
+
+def test_repo_decisions_never_appear_in_a_module_view(grown):
+    for module in ("orders", "payments", "reports", "core"):
+        out = ok(context(grown, "--module", module, "--all"))
+        assert "0001" not in out and "Initial setup" not in out
+        assert "Setup facts:" in out.splitlines()[1]
+    write(grown, {"docs/facts.md": "# Facts\n"})
+    assert ok(context(grown, "--module", "orders")).splitlines()[1] == "Setup facts: docs/facts.md (already loaded)"
+
+
+def test_rules_come_word_for_word_from_the_registry(grown):
+    out = ok(context(grown, "--module", "payments"))
+    assert "R-NEVER-1  Never call the payment provider outside payments" in out
+    rules = (
+        (grown / "tools/checks/rules.json")
+        .read_text()
+        .replace(
+            "Never call the payment provider outside payments", "Never, ever call the payment provider: only payments"
+        )
+    )
+    write(grown, {"tools/checks/rules.json": rules})
+    assert "Never, ever call the payment provider: only payments" in ok(context(grown, "--module", "payments"))
+
+
+def test_kinds_of_change_list_only_rules_this_repo_has(grown):
+    must = section(ok(context(grown, "--module", "orders", TODAY)), "MUST READ", "LIKELY AFFECTED")
+    kinds = section(must, "Also applies, by kind of change\n", "Exceptions")
+    assert "a migration                     R-MIGR    make new-migration" in kinds  # R-APPEND isn't in this repo
+    assert "R-APPEND" not in kinds
+    assert "a model or a query" in kinds and "R-TENANT" in kinds
+    assert "dependency" not in kinds  # no dependency file is in the module
+    payments = ok(context(grown, "--module", "payments"))
+    assert "an adapters.py or a gateway file  R-NEVER-1" in payments  # the banned-api never naming payments
+    assert len(kinds.strip().splitlines()) <= 8
+
+
+def test_every_rule_id_in_context_kinds_is_a_real_default_rule():
+    defaults = {r["id"] for r in tomllib.loads((rekha.CORE / "rules.toml").read_text())["rule"]}
+    data = tomllib.loads((trees.PACK_TOOLS / "context_kinds.toml").read_text())
+    assert data["kind"], "no kinds"
+    for kind in data["kind"]:
+        assert set(kind["rules"]) <= defaults, kind["name"]
+        assert kind["says"] and (kind["files"] or kind.get("content")), kind["name"]
+
+
+def test_public_api_follows_all_and_re_exports(grown):
+    out = ok(context(grown, "--module", "core"))
+    contracts = out.split("Contracts\n", 1)[1]
+    assert "now()" in contracts and "backend/modules/core/clock.py:1" in contracts
+    assert "notify(event, **payload) -> None" in contracts and "backend/modules/core/events.py:5" in contracts
+    assert "subscribe(event)" in contracts and "job(*, queue=…)" in contracts
+    orders = ok(context(grown, "--module", "orders"))
+    assert "get_order(order_id) -> dict" in orders and "backend/modules/orders/queries.py:3" in orders
+
+
+def test_an_unresolved_public_name_is_uncertain_with_its_source(grown):
+    out = ok(context(grown, "--module", "orders"))
+    assert re.search(r"ghost \(\?\)\s+imported from modules\.orders\.missing", out), out
+
+
+def test_expired_exception_is_in_must_read_and_marked_expired(grown):
+    out = ok(context(grown, "--module", "orders", TODAY))
+    must = section(out, "MUST READ", "LIKELY AFFECTED")
+    assert "Exceptions (1)" in must
+    assert "EXPIRED 2027-03-01: the check is red again  decision 0139" in must
+    out = ok(context(grown, "--module", "orders", "--today=2027-02-01"))
+    assert "until 2027-03-01  decision 0139" in out and "EXPIRED" not in out
+
+
+def test_exceptions_show_by_target_path_or_decision_tag_only(grown):
+    assert "Exceptions" not in ok(context(grown, "--module", "payments", TODAY))
+    exception = (grown / ".rekha/exceptions.toml").read_text()
+    write(
+        grown,
+        {
+            ".rekha/exceptions.toml": exception.replace("backend/modules/orders/cancel_order/service.py", "x/y.py"),
+        },
+    )
+    assert "Exceptions (1)" in ok(context(grown, "--module", "orders", TODAY))  # its decision is tagged orders
+    decision = (grown / "docs/decisions/0139-sast-exception.md").read_text()
+    write(grown, {"docs/decisions/0139-sast-exception.md": decision.replace("- Modules: orders", "- Modules: reports")})
+    assert "Exceptions" not in ok(context(grown, "--module", "orders", TODAY))
+    assert "Exceptions (1)" in ok(context(grown, "--module", "reports", TODAY))
+
+
+def test_registry_mismatch_and_parked_question_are_unresolved(grown):
+    must = section(ok(context(grown, "--module", "orders")), "MUST READ", "LIKELY AFFECTED")
+    unresolved = section(must, "Unresolved (2): ask the owner, don't pick\n", "Decisions")
+    assert "0151 cites R-NEVER-9, which docs/rules.md doesn't have" in unresolved
+    assert "docs/parked.md:5 names 0147: Does 0147's refund include delivery?" in unresolved
+
+
+def test_default_output_stays_in_the_budget(tmp_path):
+    root = trees.huge(tmp_path / "huge")
+    for args in (("--module", "orders"), ("--module", "orders", "--feature", "feature_1")):
+        out = ok(context(root, *args))
+        assert len(out.splitlines()) <= 120 and len(out) <= 8000, (len(out.splitlines()), len(out))
+        assert not out.startswith("Must read is")
+        left = out.splitlines()[-1]
+        assert left.startswith("Left out: ") and "callers" in left
+        assert "All of it: make context MODULE=orders" in left and left.endswith("ALL=1")
+    everything = ok(context(root, "--module", "orders", "--all"))
+    assert len(everything.splitlines()) > 120 and everything.splitlines()[-1] == "Left out: nothing."
+
+
+def test_must_read_is_never_cut_and_says_when_over_budget(tmp_path):
+    root = trees.heavy_must_read(tmp_path / "heavy")
+    out = ok(context(root, "--module", "orders"))
+    first = out.splitlines()[0]
+    assert re.fullmatch(r"Must read is \d+ lines: over the budget of 120\. It is printed whole\.", first), first
+    must = section(out, "MUST READ", "LIKELY AFFECTED")
+    for n in range(40):
+        assert f"R-NEVER-{10 + n}  Never do made-up thing number {n} to an order" in must
+    affected = section(out, "LIKELY AFFECTED", "FURTHER READING")
+    assert "callers    " in affected and "uses of" in affected  # counts only
+    assert "endpoints  1" in affected
+
+
+def test_every_cut_is_disclosed_with_the_command_that_shows_it(tmp_path):
+    root = trees.huge(tmp_path / "huge")
+    out = ok(context(root, "--module", "orders"))
+    left = out.splitlines()[-1]
+    affected = section(out, "LIKELY AFFECTED", "FURTHER READING")
+    if "uses of" in affected:
+        assert "callers" in left
+    if "test folders" in affected:
+        assert "test folders" in left
+    assert "decisions of" in left and "other features" in left
+    assert left.endswith("All of it: make context MODULE=orders ALL=1")
+
+
+def test_owner_words_and_rule_text_are_never_shortened(tmp_path):
+    root = trees.grown(tmp_path / "words")
+    words = '"' + "cancel is fine until the van leaves, and " * 20 + 'not after"'
+    text = (root / "docs/decisions/0147-refund-in-full.md").read_text()
+    long = re.sub(r"- The owner's words: .*", lambda _: f"- The owner's words: {words}", text)
+    write(root, {"docs/decisions/0147-refund-in-full.md": long})
+    rule = "Never cancel an order that has shipped, " + "or that is in the van, " * 10 + "whatever the customer says"
+    assert len(rule) <= 300
+    files = trees.rules_files([(r[0], rule if r[0] == "R-NEVER-2" else r[1], *r[2:]) for r in trees.RULES])
+    write(root, files)
+    out = ok(context(root, "--module", "orders", "--feature", "cancel_order"))
+    assert f"The owner's words: {words}" in out
+    assert rule in out
+
+
+def test_a_rule_over_300_characters_is_a_required_reference(tmp_path):
+    root = trees.grown(tmp_path / "long")
+    rule = "Never cancel an order that has shipped " + "or that is anywhere on its way to the customer " * 8
+    assert len(rule) > 300
+    write(root, trees.rules_files([(r[0], rule if r[0] == "R-NEVER-2" else r[1], *r[2:]) for r in trees.RULES]))
+    out = ok(context(root, "--module", "orders"))
+    assert "R-NEVER-2  a long rule. Read it whole: docs/rules.md#r-never-2 (required)" in out
+    assert rule[:60] not in out  # never a shortened text
+
+
+def test_nothing_is_written(grown):
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=grown, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=grown, check=True)
+    subprocess.run(["git", "-c", "user.email=a@b.c", "-c", "user.name=t", "commit", "-qm", "x"], cwd=grown, check=True)
+    before = sorted(p.relative_to(grown).as_posix() for p in grown.rglob("*") if ".git" not in p.parts)
+    for args in ((), ("--module", "orders"), ("--module", "orders", "--feature", "cancel_order", "--all")):
+        ok(context(grown, *args))
+    after = sorted(p.relative_to(grown).as_posix() for p in grown.rglob("*") if ".git" not in p.parts)
+    assert after == before
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=grown, text=True, capture_output=True).stdout
+    assert status == ""
+
+
+def test_unknown_module_fails_with_the_valid_names(grown):
+    done = context(grown, "--module", "shipping")
+    assert done.returncode == 2 and done.stdout == ""
+    assert 'there is no module "shipping". The modules: reports, orders, payments, accounts, core.' in done.stderr
+    done = context(grown, "--feature", "cancel_order")
+    assert done.returncode == 2 and "FEATURE needs its MODULE" in done.stderr
+    done = context(grown, "--module", "orders", "--today", "March")
+    assert done.returncode == 2 and "isn't a date" in done.stderr
+
+
+def test_runs_under_5_seconds_on_600_python_files(tmp_path):
+    root = trees.grown(tmp_path / "big")
+    files = {}
+    for n in range(600):
+        module = ("orders", "payments", "reports")[n % 3]
+        files[f"backend/modules/{module}/bulk_{n % 20}/part_{n}.py"] = (
+            f"from modules.orders.api import get_order\n\n\ndef f_{n}(x):\n    return get_order(x)\n"
+        )
+    write(root, files)
+    start = time.monotonic()
+    ok(context(root, "--module", "orders"))
+    assert time.monotonic() - start < 5
+
+
+def test_works_without_git_exceptions_plans_or_a_frontend(tmp_path):
+    root = trees.grown(tmp_path / "bare")
+    for rel in (".rekha/exceptions.toml", "docs/plans/active/cancel-order.md", "docs/parked.md"):
+        (root / rel).unlink()
+    import shutil
+
+    shutil.rmtree(root / "frontend")
+    shutil.rmtree(root / "docs/handoffs")
+    out = ok(context(root, "--module", "orders"))
+    assert "Exceptions" not in out and "plan " not in out and "screens" not in out
+    assert "Open work: none (no active plan, no open handoff)" in ok(context(root))
+
+
+def test_endpoint_paths_join_the_router_prefix_and_the_route(grown):
+    out = ok(context(grown, "--module", "payments"))
+    assert "endpoint   GET /api/payments/refund/  backend/modules/payments/refund/endpoint.py:7" in out
+
+
+def test_core_context_imports_nothing_from_tools_checks():
+    tree = ast.parse((trees.CORE_TOOLS / "context.py").read_text())
+    imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | {
+        n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)
+    }
+    assert not {m for m in imported if m.split(".")[0] in ("registry", "exceptions", "checklib", "rule_test")}
+    text = (trees.CORE_TOOLS / "context.py").read_text()
+    assert "tools/checks" not in text and '"checks"' not in text
+
+
+def test_a_decision_replaced_on_main_is_shown_replaced_on_an_older_branch(grown):
+    """The T1 review: a branch cut before a newer decision merged must not show the one it replaces as current.
+    context reads main's decisions as the guard does."""
+    git = ["git", "-c", "user.email=a@b.c", "-c", "user.name=t"]
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=grown, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=grown, check=True)
+    subprocess.run([*git, "commit", "-qm", "base"], cwd=grown, check=True)
+    subprocess.run(["git", "checkout", "-qb", "old-task"], cwd=grown, check=True)
+    subprocess.run(["git", "checkout", "-q", "main"], cwd=grown, check=True)
+    newer = trees.decision(
+        "0160", "Staff edit an order only until it is paid", "orders", day="2027-02-20", supersedes="0040"
+    )
+    write(grown, {"docs/decisions/0160-edit-until-paid.md": newer})
+    subprocess.run(["git", "add", "-A"], cwd=grown, check=True)
+    subprocess.run([*git, "commit", "-qm", "newer"], cwd=grown, check=True)
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "main"], cwd=grown, check=True)
+    subprocess.run(["git", "checkout", "-q", "old-task"], cwd=grown, check=True)
+    assert not (grown / "docs/decisions/0160-edit-until-paid.md").exists()
+    out = ok(context(grown, "--module", "orders"))
+    wide = section(out, "Decisions for all of orders", "Contracts")
+    assert "0040  2027-01-09" not in wide  # replaced on main
+    assert "0160  2027-02-20  Staff edit an order only until it is paid   (replaces 0040)" in wide
+    assert "[only on origin/main: git merge origin/main]" in wide
+    assert "replaced decisions: 0098, 0040" in out or "replaced decisions: 0040, 0098" in out

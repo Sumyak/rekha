@@ -1621,14 +1621,14 @@ def _quiet(hour: int) -> None:
 
 job()(_quiet)
 '''
-OTHER_FILE_JOB = '''from modules.core.api import job
+OTHER_FILE_JOB = """from modules.core.api import job
 from modules.orders.tasks import SENT
 
 
 @job()
 def expire(hour: int) -> None:
     SENT.append(100 + hour)
-'''
+"""
 RUN_JOB_TESTS = """import pytest
 
 from modules.orders import tasks

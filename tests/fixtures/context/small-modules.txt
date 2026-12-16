@@ -1,0 +1,6 @@
+MODULE  LAYER   PURPOSE                                  PUBLIC API  RULES  DECISIONS
+notes   1 of 2  (no purpose line in docs/spec/notes.md)  none yet    0      0
+core    2 of 2  (no purpose line in docs/spec/core.md)   now         0      0
+
+Open work: none (no active plan, no open handoff)
+Next: make context MODULE=<name>

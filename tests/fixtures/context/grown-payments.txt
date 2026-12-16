@@ -1,0 +1,28 @@
+payments · layer 3 of 5 · critical · may call: accounts, core · called by: none
+Setup facts: AGENTS.md (already loaded); decisions about the repo (Modules: repo) aren't listed here
+
+MUST READ
+Spec: docs/spec/payments.md (what it does today; 0 additions)
+Rules (1 for this module; 11 repo-wide: docs/rules.md)
+  R-NEVER-1  Never call the payment provider outside payments
+Also applies, by kind of change
+  a schemas.py or an endpoint.py    R-GEN      make api; routes are closed by default
+  an adapters.py or a gateway file  R-NEVER-1  an idempotency key; only through the gateway
+Unresolved (1): ask the owner, don't pick
+  docs/parked.md:5 names 0147: Does 0147's refund include delivery? Yes, all of it 2027-02-04
+Decisions for all of payments (1 current)
+  0147  2027-02-03  Refund in full when a paid order is cancelled   (replaces 0098)
+Contracts
+  backend/modules/payments/api.py
+    charge(order_id, amount) -> str
+    refund(payment_id, amount) -> None
+
+LIKELY AFFECTED
+  endpoint   GET /api/payments/refund/  backend/modules/payments/refund/endpoint.py:7
+  event      sends payment.failed   heard by orders   backend/modules/payments/tasks.py:5
+  plan       docs/plans/active/cancel-order.md   next: "PR 2: the refund"
+
+FURTHER READING
+  replaced decisions: 0098
+
+Left out: nothing.

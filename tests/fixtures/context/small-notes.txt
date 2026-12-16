@@ -1,0 +1,11 @@
+notes · layer 1 of 2 · may call: core · called by: none
+Setup facts: AGENTS.md (already loaded); decisions about the repo (Modules: repo) aren't listed here
+
+MUST READ
+Spec: docs/spec/notes.md (what it does today; 0 additions)
+Rules: none name this module (2 repo-wide: docs/rules.md)
+Decisions for all of notes (0 current)
+Contracts
+  backend/modules/notes/api.py: no public names yet
+
+Left out: nothing.
