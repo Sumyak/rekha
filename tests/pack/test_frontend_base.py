@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.pack.conftest import TEMPLATES, compose_down, load_tool, make_setup, run
+from tests.pack.conftest import TEMPLATES, compose_down, load_tool, make_setup, rendered_or_built_later, run
 from tests.pack.test_versions import PACKAGES
 
 EXACT = re.compile(r"\d+\.\d+\.\d+")
@@ -104,8 +104,8 @@ def test_frontend_verify_steps_do_not_skip_themselves(repo):
     for step in steps:
         if step["id"] in {"format-ts", "lint-ts", "types-ts", "api-drift", "unit-ts", "e2e"}:
             assert "needs" not in step, step["id"]
-        for needed in step.get("needs", []):
-            assert (repo / needed).exists(), (step["id"], needed)
+        for needed in step.get("needs", []):  # or a later task writes it (plan 08 T0's `built_by`)
+            assert rendered_or_built_later(repo, needed), (step["id"], needed)
     by_id = {s["id"]: s for s in steps}
     assert "frontend/src/app/nav.ts" in by_id["api-drift"]["paths"]  # role_screens.json is checked with the client
 

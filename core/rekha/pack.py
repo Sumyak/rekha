@@ -17,6 +17,7 @@ PACK_KEYS = {
     "commands",
     "capabilities",
     "versions",
+    "images",
     "install",
     "reserved_modules",
     "reserved_features",
@@ -52,6 +53,9 @@ class Pack:
     capabilities: dict[str, PackCapability]
     versions: dict[str, str]
     install: dict[str, str] = field(default_factory=dict)
+    # Container images by reference, `name:tag@sha256:<digest>` (plan 08 T0, T11); apart from the exact
+    # numeric pins in `versions`.
+    images: dict[str, str] = field(default_factory=dict)
     # Names the stack itself uses, so a product's module or first feature can't take them
     # (for Django: the labels of the apps the pack installs, and a module's own files).
     reserved_modules: list[str] = field(default_factory=list)
@@ -151,6 +155,7 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
         capabilities=capabilities,
         versions=_str_table(data, "versions", path),
         install=_str_table(data, "install", path),
+        images=_str_table(data, "images", path),
         reserved_modules=_str_list(data, "reserved_modules", path),
         reserved_features=_str_list(data, "reserved_features", path),
     )

@@ -118,3 +118,27 @@ def in_repo(repo: Path, *cmd: str, timeout: int = 900) -> subprocess.CompletedPr
     from tests.pack.conftest import run
 
     return run(repo, *cmd, env=worktree_env(repo), timeout=timeout)
+
+
+def activate(repo: Path, rule: str, target: str, decision: str = "0001") -> None:
+    """What `make rule-activate RULE=… TARGET=… DECISION=…` does (plan 08 T9), as far as the checks see it: the
+    `activated` row in .rekha/profile.json (a rule's state lives there, plan 08 T0), a re-render (so
+    tools/checks/rules.json, the data files and the planted test follow from the profile), and the entry's
+    `- Planted violation:` line in docs/rules.md, which is the team's file, so the render leaves it."""
+    import re
+
+    from rekha.render import render
+
+    profile = repo / ".rekha" / "profile.json"
+    data = json.loads(profile.read_text(encoding="utf-8"))
+    data.setdefault("activated", []).append({"rule": rule, "target": target, "decision": decision})
+    profile.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    render(profile, repo)
+    planted = f"backend/tests/rules/planted/{rule.lower().replace('-', '_')}.py"
+    rules_md = repo / "docs/rules.md"
+    text = re.sub(
+        rf"(### {rule}: .*\n(?:- .*\n)*?)- Planted violation: pending \(.*\)\n",
+        rf"\1- Planted violation: {planted}\n",
+        rules_md.read_text(encoding="utf-8"),
+    )
+    rules_md.write_text(text, encoding="utf-8")

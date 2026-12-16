@@ -7,6 +7,13 @@ dest = "tools/decision.py"
 kind = "owned"
 mode = "755"
 
+# Plan 08 T0: the shared rule rebuild (`make rules`); the render imports the same file.
+[[file]]
+src = "templates/tools/rules.py"
+dest = "tools/rules.py"
+kind = "owned"
+mode = "755"
+
 [[file]]
 src = "templates/docs/rules.md.j2"
 dest = "docs/rules.md"
@@ -55,3 +62,50 @@ kind = "owned"
 src = "templates/.rekha/roles.toml.j2"
 dest = ".rekha/roles.toml"
 kind = "owned"
+
+# --- plans 06 and 08: registered once by the integration owner (plan 08 T0). `built_by` names the task that
+# writes each source; until it is there the render skips the entry. Plan 09 moved to v0.1 (R064).
+
+[[file]]
+src = "templates/tools/context.py"
+dest = "tools/context.py"
+kind = "owned"
+mode = "755"
+built_by = "plan 08 T4"
+
+[[file]]
+src = "templates/tools/change.py"
+dest = "tools/change.py"
+kind = "owned"
+built_by = "plan 08 T3"
+
+[[file]]
+src = "templates/tools/plan.py"
+dest = "tools/plan.py"
+kind = "owned"
+mode = "755"
+built_by = "plan 08 T10"
+
+[[file]]
+src = "templates/docs/facts.md.j2"
+dest = "docs/facts.md"
+kind = "owned"
+built_by = "plan 08 T2"
+
+[[file]]
+src = "templates/docs/plans/README.md.j2"
+dest = "docs/plans/README.md"
+kind = "seeded"
+built_by = "plan 08 T10"
+
+[[tree]]
+src = "health"
+dest = "tools/health"
+kind = "owned"
+built_by = "plan 06 T1"
+
+[[file]]
+src = "templates/.github/workflows/nightly.yml.j2"
+dest = ".github/workflows/nightly.yml"
+kind = "owned"
+built_by = "plan 06 T6"

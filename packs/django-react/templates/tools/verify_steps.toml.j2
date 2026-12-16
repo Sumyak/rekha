@@ -90,12 +90,30 @@ run = ["uv", "run", "python", "tools/routes.py", "--check"]
 levels = ["verify", "full"]
 paths = ["frontend/src/app/**", "frontend/vite.config.ts", "frontend/package.json"]
 
+# Plan 08 T0: the decisions' shape runs in a fast run too, when a decision changed.
 [[step]]
 id = "decisions"
 group = "decisions"
 run = ["uv", "run", "python", "tools/decision.py", "check"]
-levels = ["verify", "full"]
+levels = ["fast", "verify", "full"]
 paths = ["docs/decisions/**"]
+
+# Plan 08 T10: the feature plans' shape (skipped until tools/plan.py is built).
+[[step]]
+id = "plans"
+group = "decisions"
+run = ["uv", "run", "python", "tools/plan.py", "check"]
+levels = ["fast", "verify", "full"]
+paths = ["docs/plans/**"]
+needs = ["tools/plan.py"]
+
+# Plan 08 T0 and T3: the rule list matches the profile (`make rules` would change nothing).
+[[step]]
+id = "rules"
+group = "decisions"
+run = ["uv", "run", "python", "tools/rules.py", "check"]
+levels = ["fast", "verify", "full"]
+paths = [".rekha/profile.json", "tools/checks/rules.json", "docs/facts.md"]
 
 {# Plans 03 and 04 add their steps here (boundaries, rule checks, planted violations, guard tests),
    each inside its own `when`-gated block of this template. #}

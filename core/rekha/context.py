@@ -15,6 +15,7 @@ from rekha.interview import fill_defaults
 from rekha.pack import Pack
 from rekha.profile import Profile
 from rekha.rules import RuleInstance, profile_flags, resolve_rules
+from rekha.shared import rules_tool
 from rekha.templating import make_env
 
 CONTEXT_KEYS = (
@@ -32,6 +33,8 @@ CONTEXT_KEYS = (
     "versions",
     "limits",
     "created",
+    "top_nevers",
+    "images",
 )
 # The overview's default: the capability id with `-` written as `_` (banned-api -> banned_api.toml).
 DEFAULT_CHECK_DEST = "tools/checks/{{ capability | replace('-', '_') }}.toml"
@@ -133,4 +136,6 @@ def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
         "versions": dict(profile.versions),
         "limits": dict(profile.limits),
         "created": profile.created,
+        "top_nevers": rules_tool().top_nevers(rule_dicts),  # the owner's nevers first (plan 08 T3)
+        "images": dict(pack.images),
     }

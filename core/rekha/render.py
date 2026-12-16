@@ -5,6 +5,7 @@ written only if nothing failed and no owned file drifted."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import tomllib
@@ -26,8 +27,14 @@ from rekha.pack import Pack, load_pack
 from rekha.profile import ProfileError, load_profile, pack_name_problems
 from rekha.templating import make_env
 
-FILE_KEYS = {"src", "dest", "kind", "when", "mode", "for_each", "as", "source", "commit", "license"}
-TREE_KEYS = {"src", "dest", "kind", "when", "mode", "source", "commit", "license"}
+FILE_KEYS = {"src", "dest", "kind", "when", "mode", "for_each", "as", "source", "commit", "license", "role", "built_by"}
+TREE_KEYS = {"src", "dest", "kind", "when", "mode", "source", "commit", "license", "role", "built_by"}
+# `role` (plan 08 T2): what a template may read. An instruction file (CLAUDE.md, AGENTS.md, skills) or a product
+# document (seeded from the answers).
+ROLES = ("instruction", "product")
+# `built_by` (plan 08 T0): the plan's task that writes the entry's source. Until it is there the entry is skipped,
+# so the integration owner registers every file before the lanes start ("Shared files have one owner").
+BUILT_BY = re.compile(r"plan 0[0-9] T[0-9]+")
 VENDOR_META = ("source", "commit", "license")
 SKIP_IN_TREES = {"__pycache__", ".DS_Store"}
 NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
@@ -132,7 +139,30 @@ def _check_entry(layer: Layer, entry: Any, allowed: set[str], what: str) -> tupl
                 raise RenderError(f'{where}: a vendored entry needs its {key}. Fix: add {key} = "…".')
     elif any(key in entry for key in VENDOR_META):
         raise RenderError(f"{where}: source, commit and license are for vendored files. Fix: remove them.")
+    if "role" in entry and entry["role"] not in ROLES:
+        raise RenderError(f"{where}: role {entry['role']!r} isn't one of {', '.join(ROLES)}. Fix: use one of them.")
+    if "built_by" in entry and not (isinstance(entry["built_by"], str) and BUILT_BY.fullmatch(entry["built_by"])):
+        raise RenderError(f'{where}: built_by names the task that writes it, like "plan 08 T4". Fix: write it so.')
     return where, kind, mode
+
+
+def _not_built_yet(layer: Layer, entry: dict[str, Any], where: str) -> bool:
+    """An entry a later task builds (`built_by`) whose source isn't there yet: skipped, not an error. A source
+    written under the other spelling (`x.j2` for `x`, or the reverse) is an error: the entry would be skipped
+    for good, and no render would say so."""
+    if "built_by" not in entry:
+        return False
+    path = _source_path(layer, entry["src"], where)
+    if path.exists():
+        return False
+    name = path.name
+    other = path.with_name(name.removesuffix(".j2") if name.endswith(".j2") else f"{name}.j2")
+    if other.exists():
+        raise RenderError(
+            f"{where}: {entry['src']} isn't there, and {other.name} is, so the entry would never be rendered. "
+            f"Fix: name the file {name}, or change src to the name it has."
+        )
+    return True
 
 
 def _source_path(layer: Layer, src: str, where: str) -> Path:
@@ -211,6 +241,8 @@ def _plan_files(layer: Layer, data: dict[str, Any], ctx: dict[str, Any]) -> list
     out: list[Planned] = []
     for entry in data.get("file", []):
         where, kind, mode = _check_entry(layer, entry, FILE_KEYS, "file")
+        if _not_built_yet(layer, entry, where):
+            continue
         try:
             if "when" in entry and not truth(entry["when"], ctx):
                 continue
@@ -242,6 +274,8 @@ def _plan_files(layer: Layer, data: dict[str, Any], ctx: dict[str, Any]) -> list
 
 def _plan_tree(layer: Layer, entry: Any, ctx: dict[str, Any]) -> list[Planned]:
     where, kind, mode = _check_entry(layer, entry, TREE_KEYS, "tree")
+    if _not_built_yet(layer, entry, where):
+        return []
     try:
         if "when" in entry and not truth(entry["when"], ctx):
             return []
@@ -389,6 +423,18 @@ def _prune_empty_parents(out: Path, rel: str) -> None:
         path = path.parent
 
 
+# Left out of the profile's hash (plan 08 T3): the never fingerprints and `make rules` cover the first two, and
+# `modules` is the init-time seed (the live map is architecture/layers.toml).
+UNHASHED = ("nevers", "activated", "modules")
+
+
+def profile_sha256(profile: dict[str, Any]) -> str:
+    """The SHA-256 of the profile file's data as canonical JSON (sorted keys, no spaces, UTF-8) without
+    `UNHASHED`. T3's render-fresh check compares it with the profile on disk."""
+    kept = {k: v for k, v in profile.items() if k not in UNHASHED}
+    return sha256_bytes(json.dumps(kept, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+
+
 def render(
     profile_path: Path,
     out_dir: Path,
@@ -480,6 +526,7 @@ def render(
             target.unlink()
         manifest.remove(rel)
         _prune_empty_parents(out, rel)
+    manifest.profile_sha256 = profile_sha256(json.loads(Path(profile_path).read_text(encoding="utf-8")))
     manifest.save(out)
     return RenderResult(
         written=[p.dest for p in writes],

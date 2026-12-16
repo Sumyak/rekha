@@ -238,7 +238,22 @@ def head() -> str:
     return _git("rev-parse", "HEAD").strip()
 
 
-def log_run(level: str, seconds: float, ok: bool) -> None:
+def uncommitted() -> bool:
+    """Whether the tree has changes git hasn't committed: changed, staged or new files (ignored ones aside).
+    True too when git can't say (no repository, or `git status` fails): only a tree git calls clean is clean."""
+    done = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=normal"],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return done.returncode != 0 or bool(done.stdout.strip())
+
+
+def log_run(level: str, seconds: float, ok: bool, dirty: bool) -> None:
+    """One line per run (plan 06 reads them). `dirty`: the tree had uncommitted changes when the run started
+    or ended, so a pass says nothing about the commit alone (plan 08 T0)."""
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     line = {
         "ts": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -246,6 +261,7 @@ def log_run(level: str, seconds: float, ok: bool) -> None:
         "seconds": round(seconds, 1),
         "ok": ok,
         "head": head(),
+        "dirty": dirty,
     }
     with LOG_FILE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")
@@ -281,6 +297,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     env = base_env()
+    dirty_at_start = uncommitted() if args.only is None else False
     started = time.monotonic()
     db_ready = False
     ok = True
@@ -314,7 +331,7 @@ def main(argv: list[str] | None = None) -> int:
     total = time.monotonic() - started
     print(f"{'passed' if ok else 'FAILED'}  {name}  {total:.1f}s", flush=True)
     if args.only is None:
-        log_run(name, total, ok)
+        log_run(name, total, ok, dirty_at_start or uncommitted())
     return 0 if ok else 1
 
 

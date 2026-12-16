@@ -7,13 +7,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import tomllib
 from pathlib import Path
 
 import pytest
 
-from tests.checks.helpers import copy_of, edit_json, in_repo, planted_test, planting, pytest_in, run_checks
+from tests.checks import helpers
+from tests.checks.helpers import copy_of, in_repo, planted_test, planting, pytest_in, run_checks
 from tests.pack.conftest import compose_down, make_setup, render_variant, run
 
 DATA = {"immutable-record": "immutable_record", "scoped-data": "scoped_data", "ai-gate": "ai_gate"}
@@ -56,21 +56,10 @@ def slug(rule: str) -> str:
     return rule.lower().replace("-", "_")
 
 
-def activate(repo: Path, rule: str, capability: str) -> None:
-    """What the add-check skill does once a pending rule's code is written: the rule is active, its
-    entry names its planted test, and the planted test is written."""
-    edit_json(
-        repo / "tools/checks/rules.json", lambda rules: [r.update(state="active") for r in rules if r["id"] == rule]
-    )
-    planted = f"backend/tests/rules/planted/{slug(rule)}.py"
-    rules_md = repo / "docs/rules.md"
-    text = re.sub(
-        rf"(### {rule}: .*\n(?:- .*\n)*?)- Planted violation: pending \(.*\)\n",
-        rf"\1- Planted violation: {planted}\n",
-        rules_md.read_text(),
-    )
-    rules_md.write_text(text)
-    (repo / planted).write_text(planted_test(capability, rule))
+def activate(repo: Path, rule: str, target: str) -> None:
+    """A pending rule whose model is written becomes active (plan 08 T0: the `activated` row in the profile and a
+    re-render, which writes its planted test; before T0 this edited rules.json by hand)."""
+    helpers.activate(repo, rule, target)
 
 
 def with_models(tmp_path: Path, rendered, guarded: bool = True) -> Path:
@@ -81,8 +70,8 @@ def with_models(tmp_path: Path, rendered, guarded: bool = True) -> Path:
     (repo / "backend/modules/orders/migrations/0001_initial.py").write_text(
         MIGRATION if guarded else MIGRATION.replace(GUARDS, "")
     )
-    activate(repo, "R-APPEND", "immutable-record")
-    activate(repo, "R-NEVER-2", "immutable-record")
+    activate(repo, "R-APPEND", "orders.Receipt")
+    activate(repo, "R-NEVER-2", "orders.PackedOrder")
     return repo
 
 
@@ -562,7 +551,7 @@ def test_a_scoped_data_never_names_its_models(tmp_path):
     states = {r["id"]: r["state"] for r in json.loads((repo / "tools/checks/rules.json").read_text())}
     assert states["R-NEVER-5"] == "pending"  # until its models are written
     (repo / "backend/modules/orders/models.py").write_text(MODELS.replace("(ScopedModel)", "(models.Model)", 1))
-    activate(repo, "R-NEVER-5", "scoped-data")
+    activate(repo, "R-NEVER-5", "orders.Receipt")
     done = run_checks(repo, "scoped-data", "--rule", "R-NEVER-5")
     assert done.returncode == 1 and broken(done, "R-NEVER-5") == ["backend/modules/orders/models.py:9"], done.stdout
     (repo / "backend/modules/orders/models.py").write_text(MODELS)
@@ -836,8 +825,8 @@ def test_the_database_guards_in_a_repo(tmp_path, rendered):
         lines.insert(close, GUARDS)
         first.write_text("".join(lines))
         assert run(repo, "uv", "run", "ruff", "format", str(first)).returncode == 0
-        activate(repo, "R-APPEND", "immutable-record")
-        activate(repo, "R-NEVER-2", "immutable-record")
+        activate(repo, "R-APPEND", "orders.Receipt")
+        activate(repo, "R-NEVER-2", "orders.PackedOrder")
         done = in_repo(repo, "uv", "run", "python", "backend/manage.py", "migrate")
         assert done.returncode == 0, done.stdout + done.stderr
 
@@ -888,3 +877,78 @@ def test_the_database_guards_in_a_repo(tmp_path, rendered):
         assert "DROP TRIGGER IF EXISTS rekha_append_only_row" in done.stdout, done.stdout + done.stderr
     finally:
         compose_down(repo)
+
+
+# --- plan 08 T0: a rule's state lives in the profile; only a written target's instance runs ------------------------
+
+
+def test_one_of_two_targets_activated_runs_only_that_instance(tmp_path):
+    """B5 names two tables and only orders.Receipt is written: R-APPEND is active for it, and the check and the
+    planted test skip orders.Refund, which still waits."""
+    repo = render_variant(
+        tmp_path, "two", lambda d: d["answers"].update(B5=["orders.Receipt", "orders.Refund"]), profile="full-high"
+    )
+    assert [i["table"] for i in instances(repo, "immutable-record") if i["rule"] == "R-APPEND"] == [
+        "orders.Receipt",
+        "orders.Refund",
+    ]
+    (repo / "backend/modules/orders/models.py").write_text(MODELS)
+    (repo / "backend/modules/orders/migrations/0001_initial.py").write_text(MIGRATION)
+    activate(repo, "R-APPEND", "orders.Receipt")
+    rows = {r["id"]: r for r in json.loads((repo / "tools/checks/rules.json").read_text())}
+    assert (rows["R-APPEND"]["state"], rows["R-APPEND"]["waiting"]) == ("active", ["orders.Refund"])
+    done = run_checks(repo, "immutable-record", "--rule", "R-APPEND")
+    assert done.returncode == 0, done.stdout  # orders.Refund isn't a model yet, and isn't checked
+    lib = load_checklib(repo)
+    assert [i["table"] for i in lib.active_instances("immutable-record", repo, "R-APPEND")] == ["orders.Receipt"]
+    done = pytest_in(repo, "backend/tests/rules/planted/r_append.py")
+    assert done.returncode == 0 and "1 passed" in done.stdout, done.stdout[-3000:]
+    activate(repo, "R-APPEND", "orders.Refund")  # now both are checked, and the missing model is reported
+    done = run_checks(repo, "immutable-record", "--rule", "R-APPEND")
+    assert done.returncode == 1 and "orders.Refund isn't a model" in done.stdout, done.stdout
+
+
+def test_a_scoped_data_never_waits_model_by_model(tmp_path):
+    never = {
+        "id": "R-NEVER-5",
+        "text": "Never show one shop's receipts to another",
+        "capability": "scoped-data",
+        "params": {"models": ["orders.Receipt", "orders.Refund"]},
+    }
+    repo = render_variant(tmp_path, "models", lambda d: d["nevers"].append(never), profile="full-high")
+    (repo / "backend/modules/orders/models.py").write_text(MODELS)
+    activate(repo, "R-NEVER-5", "orders.Receipt")
+    rows = {r["id"]: r for r in json.loads((repo / "tools/checks/rules.json").read_text())}
+    assert (rows["R-NEVER-5"]["state"], rows["R-NEVER-5"]["waiting"]) == ("active", ["orders.Refund"])
+    [one] = load_checklib(repo).active_instances("scoped-data", repo, "R-NEVER-5")
+    assert one["models"] == ["orders.Receipt"]
+    assert run_checks(repo, "scoped-data", "--rule", "R-NEVER-5").returncode == 0
+
+
+def test_an_instance_whose_rule_isnt_listed_still_runs(tmp_path):
+    """As before plan 08 T0: only a pending or prose-only rule's instances are skipped. An instance added
+    for a rule that rules.json doesn't list yet (a hand-added never) runs."""
+    repo = render_variant(tmp_path, "unlisted", lambda d: None, profile="full-high")
+    data = repo / "tools/checks/boundary.toml"
+    data.write_text(
+        data.read_text() + '\n[[instance]]\nrule = "R-NEVER-9"\nkind = "never"\nfrom = "reports"\nto = "payments"\n'
+        'message = "`reports` imports `payments`"\nfix = "remove the import"\n'
+    )
+    [one] = load_checklib(repo).active_instances("boundary", repo, "R-NEVER-9")
+    assert (one["from"], one["to"]) == ("reports", "payments")
+
+
+def load_checklib(repo: Path):
+    import importlib.util
+    import sys
+
+    sys.path.insert(0, str(repo / "tools/checks"))
+    try:
+        spec = importlib.util.spec_from_file_location(f"checklib_{repo.name}", repo / "tools/checks/checklib.py")
+        assert spec and spec.loader
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module  # its dataclasses look their module up while they are made
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.path.remove(str(repo / "tools/checks"))

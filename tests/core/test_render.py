@@ -564,6 +564,8 @@ def test_context_has_exactly_the_overview_keys():
             "versions",
             "limits",
             "created",
+            "top_nevers",  # plan 08 T0 (T3's ordering)
+            "images",  # plan 08 T0: pack.toml [images]
         }
     )
 
@@ -645,3 +647,150 @@ def test_slug():
 def test_the_render_context_has_the_product_name():  # R027
     ctx = build_context(load_profile_for("full-high.json"), load_pack(FIXTURES, "pack-mini"))
     assert ctx["product_name"] == "Corner Shop Orders" == ctx["answers"]["A0"]
+
+
+# --- plan 08 T0: entries may carry `role`; an entry a later task builds says which ---------------------------------
+
+
+def test_an_entry_may_carry_a_role(tmp_path):
+    root = copy_root(tmp_path)
+    append(
+        root / "packs/pack-mini/files.toml",
+        '\n[[file]]\nsrc = "templates/jobs.py.j2"\ndest = "a.py"\nrole = "product"\n',
+    )
+    append(
+        root / "packs/pack-mini/files.toml",
+        '\n[[file]]\nsrc = "templates/jobs.py.j2"\ndest = "b.py"\nrole = "instruction"\n',
+    )
+    render(profile_file(tmp_path), tmp_path / "out", rekha_root=root)
+    assert (tmp_path / "out/a.py").is_file() and (tmp_path / "out/b.py").is_file()
+    append(
+        root / "packs/pack-mini/files.toml",
+        '\n[[file]]\nsrc = "templates/jobs.py.j2"\ndest = "c.py"\nrole = "secret"\n',
+    )
+    with pytest.raises(RenderError, match="role"):
+        render(profile_file(tmp_path), tmp_path / "out2", rekha_root=root)
+
+
+def test_an_entry_a_later_task_builds_is_skipped_until_its_source_is_there(tmp_path):
+    root = copy_root(tmp_path)
+    append(
+        root / "packs/pack-mini/files.toml",
+        '\n[[file]]\nsrc = "templates/later.py"\ndest = "later.py"\nbuilt_by = "plan 08 T4"\n'
+        '\n[[tree]]\nsrc = "later"\ndest = "tools/later"\nbuilt_by = "plan 06 T1"\n',
+    )
+    render(profile_file(tmp_path), tmp_path / "out", rekha_root=root)
+    assert not (tmp_path / "out/later.py").exists() and not (tmp_path / "out/tools/later").exists()
+    (root / "packs/pack-mini/templates/later.py").write_text("x = 1\n")
+    (root / "packs/pack-mini/later").mkdir()
+    (root / "packs/pack-mini/later/run.py").write_text("y = 2\n")
+    render(profile_file(tmp_path), tmp_path / "out", rekha_root=root)
+    assert (tmp_path / "out/later.py").read_text() == "x = 1\n" and (tmp_path / "out/tools/later/run.py").is_file()
+    append(
+        root / "packs/pack-mini/files.toml", '\n[[file]]\nsrc = "templates/nope.py"\ndest = "n.py"\nbuilt_by = "soon"\n'
+    )
+    with pytest.raises(RenderError, match="built_by"):  # it names a plan's task, so the stubs check can list it
+        render(profile_file(tmp_path), tmp_path / "out3", rekha_root=root)
+
+
+# The files plans 06 and 08 add, registered once by plan 08 T0 (the integration owner): dest -> the task that builds
+# it. Plan 09 moved to v0.1 (R064), so none of its files is registered.
+REGISTERED = {
+    "core": {
+        "tools/context.py": "plan 08 T4",
+        "tools/plan.py": "plan 08 T10",
+        "tools/change.py": "plan 08 T3",
+        "docs/facts.md": "plan 08 T2",
+        "docs/plans/README.md": "plan 08 T10",
+        "tools/health": "plan 06 T1",
+        ".github/workflows/nightly.yml": "plan 06 T6",
+    },
+    "packs/django-react": {
+        "tools/context_kinds.toml": "plan 08 T4",
+        "tools/scaffold/new_workflow.py": "plan 08 T8",
+        "backend/modules/core/later.py": "plan 08 T7",
+        "backend/modules/core/models.py": "plan 08 T7",
+        "backend/modules/core/tasks.py": "plan 08 T7",
+        "backend/modules/core/apps.py": "plan 08 T7",
+        "backend/modules/core/migrations/__init__.py": "plan 08 T7",
+        "backend/modules/core/migrations/0001_initial.py": "plan 08 T7",
+        "backend/modules/core/management/__init__.py": "plan 08 T7",
+        "backend/modules/core/management/commands/__init__.py": "plan 08 T7",
+        "backend/modules/core/management/commands/later_actions.py": "plan 08 T7",
+        "backend/modules/core/tests/test_later.py": "plan 08 T7",
+    },
+    "adapters/claude": {".claude/skills/add-workflow/SKILL.md": "plan 08 T12"},
+}
+
+
+def test_the_files_later_tasks_build_are_registered():
+    import rekha
+
+    for layer, expected in REGISTERED.items():
+        data = tomllib.loads((rekha.ROOT / layer / "files.toml").read_text())
+        found = {e["dest"]: e["built_by"] for e in data.get("file", []) + data.get("tree", []) if "built_by" in e}
+        assert found == expected, layer
+    plan_09 = ("prod_reader", "prod_queries", "prod_views", "prodread")
+    for layer in REGISTERED:
+        text = (rekha.ROOT / layer / "files.toml").read_text()
+        assert not any(word in text for word in plan_09), layer
+
+
+# The registered destinations whose source is written by now. A lane that writes a source adds its destination
+# here in the same change; until it does, the test below fails and names it. At stage 6 every destination is here,
+# the `built_by` keys go, and REGISTERED and BUILT empty together.
+BUILT: set[str] = set()
+
+
+def test_what_is_not_built_yet_is_exactly_what_is_listed():
+    """A registered file whose source never arrives is skipped by every render, and nothing else says so. So the
+    ones still to build are an exact list: writing a source without saying so here fails, and so does saying a
+    source is written when the render can't find it (a wrong path or name)."""
+    from tests.pack.conftest import still_to_build
+
+    expected = {dest for layer in REGISTERED.values() for dest in layer} - BUILT
+    assert BUILT <= {dest for layer in REGISTERED.values() for dest in layer}, "BUILT names a file nobody registered"
+    assert set(still_to_build()) == expected, (
+        "a source was written or is missing: add its destination to BUILT when you write it, and check the path in "
+        "files.toml when the render still can't find it"
+    )
+
+
+def test_nothing_is_left_to_build_once_the_stubs_step_is_built():
+    """The end of v0 (stage 6): plan 07's `stubs` step proves no Make target still says "not built yet". From the
+    moment that step is built, no file may be left for a later task either, and the `built_by` keys are gone."""
+    from tests.pack.conftest import built_later, still_to_build
+    from tests.samples.run_sample import STEPS, NotBuilt
+
+    if isinstance(STEPS["stubs"], NotBuilt):
+        pytest.skip("plan 07 T4 builds the `stubs` step in stage 5; from then on this test holds the files too")
+    assert still_to_build() == {}, "these registered files were never built, so no render writes them"
+    assert built_later() == set(), "drop the `built_by` keys: every registered file is built (contracts.md, stage 6)"
+
+
+def test_a_registered_source_under_the_other_spelling_is_an_error_not_a_skip(tmp_path):
+    """`x.py` registered and `x.py.j2` written (or the reverse) would be skipped for good, with nothing said."""
+    root = copy_root(tmp_path)
+    append(
+        root / "packs/pack-mini/files.toml",
+        '\n[[file]]\nsrc = "templates/later.py"\ndest = "later.py"\nbuilt_by = "plan 08 T4"\n'
+        '\n[[file]]\nsrc = "templates/soon.md.j2"\ndest = "soon.md"\nbuilt_by = "plan 08 T2"\n',
+    )
+    (root / "packs/pack-mini/templates/later.py.j2").write_text("x = 1\n")
+    with pytest.raises(RenderError, match=r"later\.py\.j2"):
+        render(profile_file(tmp_path), tmp_path / "out", rekha_root=root)
+    (root / "packs/pack-mini/templates/later.py.j2").unlink()
+    (root / "packs/pack-mini/templates/soon.md").write_text("soon\n")
+    with pytest.raises(RenderError, match=r"soon\.md"):
+        render(profile_file(tmp_path), tmp_path / "out", rekha_root=root)
+
+
+def test_the_shared_scripts_are_rendered(tmp_path):
+    import rekha
+
+    core = tomllib.loads((rekha.CORE / "files.toml").read_text())
+    rules = next(e for e in core["file"] if e["dest"] == "tools/rules.py")
+    assert (rules["kind"], rules["mode"], "built_by" in rules) == ("owned", "755", False)
+    pack = tomllib.loads((rekha.ROOT / "packs/django-react/files.toml").read_text())
+    stack = next(e for e in pack["file"] if e["dest"] == "tools/context_stack.py")
+    assert stack["kind"] == "owned" and "built_by" not in stack

@@ -25,6 +25,7 @@ from tests.checks.helpers import copy_of, edit_json, in_repo, pytest_in, registr
 from tests.checks.test_ci import CODEOWNERS, GUARDED, owner_lines
 from tests.checks.test_guard_planted import needs_real_hook
 from tests.checks.test_harness import load_from
+from tests.pack.conftest import rendered_or_built_later
 
 PLANTED = "backend/tests/rules/planted"
 GUARD_CAPABILITIES = ("generated-path", "immutable-path", "ask-gate")
@@ -285,8 +286,8 @@ def test_no_verify_step_can_skip_for_a_file_that_is_always_there(rendered, profi
     repo = rendered(profile)
     steps = tomllib.loads((repo / "tools/verify_steps.toml").read_text())["step"]
     for s in steps:
-        for path in s.get("needs", []):
-            assert (repo / path).exists(), f"{s['id']} needs {path}, which the render doesn't write"
+        for path in s.get("needs", []):  # or a later task writes it (plan 08 T0's `built_by`)
+            assert rendered_or_built_later(repo, path), f"{s['id']} needs {path}, which the render doesn't write"
     by_id = {s["id"]: s for s in steps}
     for always in ("e2e", "types-ts", "unit-ts", "lint-ts", "api-drift", "routes-drift"):
         assert "needs" not in by_id[always], always

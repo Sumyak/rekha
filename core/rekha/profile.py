@@ -54,6 +54,7 @@ KEY_ORDER = (
     "sources",
     "strictness",
     "nevers",
+    "activated",
     "modules",
     "versions",
     "limits",
@@ -112,6 +113,8 @@ class Profile:
     limits: dict[str, int]
     created: str
     identities: dict[str, Any] = field(default_factory=dict)
+    # A rule's state has one home (plan 08 T0): each row says a target the rule waited for is written.
+    activated: list[dict[str, str]] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Profile:
@@ -139,6 +142,7 @@ class Profile:
             limits=DEFAULT_LIMITS | data.get("limits", {}),
             created=data["created"],
             identities=dict(data.get("identities", {})),
+            activated=[dict(a) for a in data.get("activated", [])],
         )
 
     @property
@@ -155,6 +159,10 @@ class Profile:
             "sources": dict(self.sources),
             "strictness": self.strictness,
             "nevers": [n.to_dict() for n in self.nevers],
+        }
+        if self.activated:
+            out["activated"] = [dict(a) for a in self.activated]
+        out |= {
             "modules": copy.deepcopy(self.modules),
             "versions": dict(self.versions),
             "limits": dict(self.limits),
@@ -607,6 +615,8 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
                     )
                 )
 
+    out.extend(_activated_problems(data, nevers))
+
     # v0 builds only the recommended answer of most detailed questions (SQ6).
     for qid, default in v0_defaults().items():
         if qid in answers and answers[qid] != default:
@@ -632,6 +642,55 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
                 )
             )
     return out
+
+
+def _activated_problems(data: dict[str, Any], nevers: list[Any]) -> list[Problem]:
+    """Each `activated` row names a rule the profile has, once, and for a never one of the targets it waits for
+    (plan 08 T0). A default rule's targets follow the answers, so they are checked when the rules are resolved."""
+    rows = data.get("activated") if isinstance(data.get("activated"), list) else []
+    assert isinstance(rows, list)
+    from rekha.shared import rules_tool  # the repo's tools/rules.py: the one map of what a rule waits for
+
+    tool = rules_tool()
+    by_id = {n.get("id"): n for n in nevers if isinstance(n, dict)}
+    defaults = _default_rule_ids()
+    fix = "Remove the row, or correct it; `make rule-activate RULE=… TARGET=… DECISION=…` writes it."
+    out: list[Problem] = []
+    seen: set[tuple[Any, Any]] = set()
+    for i, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        rule, target, path = row.get("rule"), row.get("target"), f"activated[{i}]"
+        if (rule, target) in seen:
+            out.append(Problem(path, f"{rule} {target} is activated twice.", "Keep one row."))
+        seen.add((rule, target))
+        if not isinstance(rule, str) or not isinstance(target, str):
+            continue
+        never = by_id.get(rule)
+        if never is None:
+            if rule not in defaults:
+                out.append(Problem(f"{path}.rule", f"{rule} isn't one of this profile's nevers or a Rekha rule.", fix))
+            continue
+        params = never.get("params") if isinstance(never.get("params"), dict) else {}
+        capability = never.get("capability")
+        targets = tool.targets_of(capability, params) if isinstance(capability, str) else []
+        if not targets:
+            out.append(
+                Problem(
+                    f"{path}.rule", f"{rule} waits for no code ({capability}), so it has nothing to activate.", fix
+                )  # fmt: skip
+            )
+        elif target not in targets:
+            out.append(Problem(f"{path}.target", f"{rule} waits for {', '.join(targets)}, not {target}.", fix))
+    return out
+
+
+@functools.cache
+def _default_rule_ids() -> frozenset[str]:
+    import tomllib
+
+    data = tomllib.loads((CORE / "rules.toml").read_text(encoding="utf-8"))
+    return frozenset(row["id"] for row in data.get("rule", []))
 
 
 def v0_defaults() -> dict[str, Any]:

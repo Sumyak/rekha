@@ -106,12 +106,17 @@ def _executable(mode: int) -> bool:
     return bool(mode & stat.S_IXUSR)
 
 
+TOP_KEYS = ("schema_version", "files", "profile_sha256")
+
+
 class Manifest:
-    def __init__(self, files: dict[str, Entry] | None = None):
+    def __init__(self, files: dict[str, Entry] | None = None, profile_sha256: str | None = None):
         self.files: dict[str, Entry] = dict(files or {})
+        # The profile the files were rendered from (plan 08 T0; T3 says what it covers and checks it).
+        self.profile_sha256 = profile_sha256
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, Manifest) and self.files == other.files
+        return isinstance(other, Manifest) and self.files == other.files and self.profile_sha256 == other.profile_sha256
 
     def __repr__(self) -> str:
         return f"Manifest({len(self.files)} files)"
@@ -136,6 +141,17 @@ class Manifest:
                 f"{path} has schema_version {data.get('schema_version')!r}; this Rekha reads "
                 f"{SCHEMA_VERSION}. Fix: update the Rekha plugin."
             )
+        unknown = sorted(set(data) - set(TOP_KEYS))
+        if unknown:
+            raise ManifestError(
+                f"{path} has unknown key {', '.join(unknown)}. Fix: update the Rekha plugin, if a newer one wrote "
+                f"this file. Otherwise: {fix.removeprefix('Fix: ')}"
+            )
+        profile_hash = data.get("profile_sha256")
+        if "profile_sha256" in data and not (
+            isinstance(profile_hash, str) and re.fullmatch(r"[0-9a-f]{64}", profile_hash)
+        ):
+            raise ManifestError(f"{path}: profile_sha256 must be 64 hex characters. {fix}")
         files: dict[str, Entry] = {}
         for rel, raw in data["files"].items():
             try:
@@ -149,13 +165,15 @@ class Manifest:
             except ValueError as e:
                 raise ManifestError(f"{path}: {e}. {fix}") from None
             files[rel] = Entry(kind=raw["kind"], sha256=raw["sha256"], mode=raw["mode"], **meta)
-        return cls(files)
+        return cls(files, profile_hash)
 
     def dumps(self) -> str:
-        data = {
+        data: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "files": {rel: self.files[rel].to_dict() for rel in sorted(self.files)},
         }
+        if self.profile_sha256 is not None:
+            data["profile_sha256"] = self.profile_sha256
         return json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
     def save(self, root: Path) -> None:

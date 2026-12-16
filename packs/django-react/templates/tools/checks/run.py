@@ -54,11 +54,8 @@ def capabilities(root: Path) -> list[str]:
 
 
 def active(capability: str, root: Path, rule: str | None = None) -> list[dict]:
-    inactive = checklib.inactive_rules(root)
-    instances = [i for i in checklib.load_instances(capability, root) if i["rule"] not in inactive]
-    if rule is not None:
-        instances = [i for i in instances if i["rule"] == rule]
-    return instances
+    """The instances that run: an active rule's, less those whose target still waits (plan 08 T0)."""
+    return checklib.active_instances(capability, root, rule)
 
 
 def scope(files: list[str] | None) -> list[str] | None:

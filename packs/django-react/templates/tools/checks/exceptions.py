@@ -37,12 +37,12 @@ from pathlib import Path
 from typing import Any
 
 import checklib
+from registry import RULE_ID
 from report import Violation
 
 PATH = ".rekha/exceptions.toml"
 DECISIONS = "docs/decisions"
-RULE_ID = re.compile(r"R-[A-Z0-9]+(?:-[A-Z0-9]+)*")
-DECISION_FILE = re.compile(r"(\d{4,})-[a-z0-9][a-z0-9-]*\.md$")
+DECISION_FILE = re.compile(rf"({checklib.DECISION_ID.pattern})-[a-z0-9][a-z0-9-]*\.md$")
 DECIDED = re.compile(r"^[ \t]*[-*][ \t]+Date:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]*$", re.M)  # as `make decision` writes it
 MAX_DAYS = 90  # an exception expires at most this many days after it is written, and after its decision
 FIX = (
@@ -95,7 +95,7 @@ def _entries(root: Path) -> list[tuple[int, Any]]:
 
 def _decision_files(decision: str, root: Path) -> list[Path]:
     """The files in docs/decisions/ with this decision's id (one, unless two branches took the same id)."""
-    m = re.fullmatch(r"0*(\d+)(?:-[a-z0-9-]+)?", decision.strip())
+    m = re.fullmatch(r"0*([0-9]+)(?:-[a-z0-9-]+)?", decision.strip())
     folder = root / DECISIONS
     if m is None or not folder.is_dir():
         return []

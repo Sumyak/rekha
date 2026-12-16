@@ -223,3 +223,50 @@ def test_remove_and_get(repo):
     assert m.get("Makefile") is not None
     m.remove("Makefile")
     assert m.get("Makefile") is None and "Makefile" not in m.files
+
+
+# --- plan 08 T0: the profile's hash (T3 says what it covers and adds render-fresh) ---------------------------------
+
+
+def test_profile_sha256_round_trips(tmp_path):
+    m = Manifest()
+    m.record("Makefile", "owned", b"x", "644")
+    m.profile_sha256 = "a" * 64
+    m.save(tmp_path)
+    data = json.loads((tmp_path / ".rekha/manifest.json").read_text())
+    assert data["profile_sha256"] == "a" * 64 and list(data) == ["files", "profile_sha256", "schema_version"]
+    again = Manifest.load(tmp_path)
+    assert again.profile_sha256 == "a" * 64 and again == m
+    assert Manifest().profile_sha256 is None and "profile_sha256" not in Manifest().dumps()
+
+
+@pytest.mark.parametrize("value", ["abc", 7, "A" * 64, None])
+def test_a_bad_profile_sha256_is_refused(tmp_path, value):
+    (tmp_path / ".rekha").mkdir()
+    text = json.dumps({"schema_version": 1, "files": {}, "profile_sha256": value})
+    (tmp_path / ".rekha/manifest.json").write_text(text)
+    with pytest.raises(ManifestError, match="profile_sha256"):
+        Manifest.load(tmp_path)
+
+
+def test_an_unknown_top_level_key_is_refused(tmp_path):
+    (tmp_path / ".rekha").mkdir()
+    (tmp_path / ".rekha/manifest.json").write_text(json.dumps({"schema_version": 1, "files": {}, "colour": "red"}))
+    with pytest.raises(ManifestError, match="colour") as refused:
+        Manifest.load(tmp_path)
+    # a newer Rekha may have written the key: "delete it and re-render" alone would be the wrong advice
+    assert "update the Rekha plugin" in str(refused.value)
+
+
+def test_the_render_records_the_profile_hash_without_nevers_activated_and_modules(tmp_path):
+    import hashlib
+
+    from rekha.render import render
+    from tests.helpers import FIXTURES, load, write_json
+
+    data = load("full-high.json") | {"pack": "pack-mini"}
+    path = write_json(tmp_path / "p.json", data)
+    render(path, tmp_path / "out", rekha_root=FIXTURES)
+    kept = {k: v for k, v in json.loads(path.read_text()).items() if k not in ("nevers", "activated", "modules")}
+    canonical = json.dumps(kept, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    assert Manifest.load(tmp_path / "out").profile_sha256 == hashlib.sha256(canonical).hexdigest()
