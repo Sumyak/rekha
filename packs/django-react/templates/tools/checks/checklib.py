@@ -501,15 +501,20 @@ def inactive_rules(root: Path = ROOT) -> set[str]:
 
 
 def active_instances(capability: str, root: Path = ROOT, rule: str | None = None) -> list[dict[str, Any]]:
-    """The instances whose checks run now: the active rules' (plan 08 T0), less what still waits. An instance
-    whose target is in its rule's `waiting` list is skipped; a list target (scoped-data's `models`) keeps the
-    models that are written, and is skipped when none is."""
+    """The instances whose checks run now (plan 08 T0): a pending or prose-only rule's are skipped, and so is
+    an instance whose target is in its rule's `waiting` list; a list target (scoped-data's `models`) keeps the
+    models that are written, and is skipped when none is. An instance whose rule rules.json doesn't list runs."""
     rules = {r["id"]: r for r in load_rules(root)}
     key = TARGETS.get(capability)
     out: list[dict[str, Any]] = []
     for instance in load_instances(capability, root):
+        if rule is not None and instance["rule"] != rule:
+            continue
         entry = rules.get(instance["rule"])
-        if entry is None or entry["state"] in INACTIVE or (rule is not None and instance["rule"] != rule):
+        if entry is None:  # not in the list (a hand-added never): it runs, as it did before T0
+            out.append(instance)
+            continue
+        if entry["state"] in INACTIVE:
             continue
         waiting = set(entry["waiting"])
         value = instance.get(key) if key else None

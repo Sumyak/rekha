@@ -925,6 +925,19 @@ def test_a_scoped_data_never_waits_model_by_model(tmp_path):
     assert run_checks(repo, "scoped-data", "--rule", "R-NEVER-5").returncode == 0
 
 
+def test_an_instance_whose_rule_isnt_listed_still_runs(tmp_path):
+    """As before plan 08 T0: only a pending or prose-only rule's instances are skipped. An instance added
+    for a rule that rules.json doesn't list yet (a hand-added never) runs."""
+    repo = render_variant(tmp_path, "unlisted", lambda d: None, profile="full-high")
+    data = repo / "tools/checks/boundary.toml"
+    data.write_text(
+        data.read_text() + '\n[[instance]]\nrule = "R-NEVER-9"\nkind = "never"\nfrom = "reports"\nto = "payments"\n'
+        'message = "`reports` imports `payments`"\nfix = "remove the import"\n'
+    )
+    [one] = load_checklib(repo).active_instances("boundary", repo, "R-NEVER-9")
+    assert (one["from"], one["to"]) == ("reports", "payments")
+
+
 def load_checklib(repo: Path):
     import importlib.util
     import sys
