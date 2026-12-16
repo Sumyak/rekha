@@ -30,6 +30,7 @@ Written by Rekha.
 
 import hashlib
 import importlib
+import inspect
 import json
 import logging
 import math
@@ -123,6 +124,13 @@ class Later:
                     "and short codes ([A-Za-z0-9_.:-], up to 64 characters), never a person's details or "
                     "free text. Fix: pass the id of the row that holds it, and read the row in the handler."
                 )
+        try:
+            inspect.signature(self.fn).bind(key=key, **payload)
+        except TypeError as error:  # the message names arguments, never their values
+            raise ValueError(
+                f"{self.name}.record() doesn't fit its handler: {error}. The worker would fail every try, "
+                "after the change has committed. Fix: record exactly the arguments the handler takes after `key`."
+            ) from None
         identity: dict[str, Any] = {"name": self.name, "key": key}
         if ORGANISATIONS:
             organisation = scoping._in_scope("core.LaterAction")
@@ -177,11 +185,25 @@ def later(name: str, *, tries: int = 5, outside: bool = False, idempotent: bool 
                 f"<module>.<feature>.<handler>, declared as `<handler>` in "
                 f"backend/modules/<module>/<feature>/workflow.py, where the worker finds it. Fix: {fix}."
             )
+        if inspect.iscoroutinefunction(fn) or not _takes_key(fn):
+            raise ValueError(
+                f"@later({name!r}) needs a plain function that takes `key`: the runner calls "
+                f"{fn.__name__}(key=..., **payload) and waits for nothing, so an `async def` would be marked done "
+                f"without having run. Fix: def {fn.__name__}(*, key: str, ...) -> None."
+            )
         action = Later(name=name, fn=fn, tries=tries, outside=outside, idempotent=idempotent)
         _registry[name] = action
         return action
 
     return declare
+
+
+def _takes_key(fn: Callable[..., None]) -> bool:
+    try:
+        inspect.signature(fn).bind_partial(key="")
+    except TypeError:
+        return False
+    return True
 
 
 @contextmanager

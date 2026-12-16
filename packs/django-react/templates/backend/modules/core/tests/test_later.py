@@ -581,8 +581,8 @@ def test_a_worker_without_the_handler_does_not_wait_for_a_running_local_action()
     assert inside.wait(10)
     registry = dict(core_later._registry)
     core_later._registry.clear()  # the older worker has no such handler (worker A is past looking it up)
+    older, result_older = in_thread(lambda: core_later.run(action.pk))
     try:
-        older, result_older = in_thread(lambda: core_later.run(action.pk))
         older.join(5)
         finished = not older.is_alive()  # it skipped the locked row: it didn't wait to fail it
     finally:
@@ -1079,6 +1079,36 @@ def probe_flow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str, optio
     return ping, [*worker, "worker"]
 
 
+def test_a_handler_the_runner_cannot_call_is_refused_where_it_is_written():
+    """The runner calls `handler(key=..., **payload)` and waits for nothing: an `async def` would be marked
+    done without having run, and a handler that takes no `key` would fail every try, hours after the change."""
+
+    async def refund(*, key: str, order_id: int) -> None: ...
+
+    def put_back(*, order_id: int) -> None: ...
+
+    for handler in (refund, put_back):
+        handler.__module__ = "modules.orders.cancel_order.workflow"
+        with pytest.raises(ValueError, match="Fix: def "):
+            later(f"orders.cancel_order.{handler.__name__}")(handler)
+
+
+def test_a_payload_the_handler_does_not_take_is_refused_at_record():
+    """Inside the change's transaction, where its own test sees it: not in the worker, after the commit."""
+
+    def refund(*, key: str, order_id: int, reason: str = "asked") -> None: ...
+
+    refund.__module__ = "modules.orders.cancel_order.workflow"
+    handler = later("orders.cancel_order.refund")(refund)
+    for payload in ({"ordr_id": 1}, {}, {"order_id": 1, "customer_id": 2}):
+        with pytest.raises(ValueError, match="Fix: ") as refused, transaction.atomic():
+            handler.record(key="order:1", **payload)
+        assert "order:1" not in str(refused.value)
+    assert not LaterAction.objects.exists()
+    assert record(handler, key="order:1", order_id=1).payload == {"order_id": 1}
+    assert record(handler, key="order:2", order_id=1, reason="late").payload == {"order_id": 1, "reason": "late"}
+
+
 @REAL
 def test_the_worker_finds_a_handler_by_its_name(tmp_path, monkeypatch):
     """Procrastinate's worker imports each app's tasks.py and nothing else. So the runner imports the
@@ -1127,7 +1157,8 @@ def test_a_worker_process_killed_in_the_handler_is_picked_up_by_another(tmp_path
     )
     ping, worker = probe_flow(tmp_path, monkeypatch, body, ", outside=True" if outside else "")
     action = record(ping, key="ping:1", number=7)
-    first = subprocess.Popen([*worker, "--name=first"], cwd=BACKEND, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    quiet = subprocess.DEVNULL
+    first = subprocess.Popen([*worker, "--name=first"], cwd=BACKEND, stdout=quiet, stderr=quiet)
     try:
         deadline = time.monotonic() + 60
         while not (tmp_path / "calls").exists() and time.monotonic() < deadline:
