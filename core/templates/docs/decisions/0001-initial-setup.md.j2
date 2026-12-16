@@ -3,6 +3,7 @@
 {% set nevers = profile.nevers %}
 # 0001 · Initial setup
 - Date: {{ created }}
+- Modules: repo
 - The owner's words: {{ 'the "never" rules from the interview, quoted below' if nevers else 'no "never" rules were given in the interview' }}
 - What changed: Rekha set up this repo from `.rekha/profile.json` (stage {{ answers.S1 }}, strictness {{ strictness }}); {{ (nevers | map(attribute="id") | join(", ")) ~ " added to docs/rules.md, with Rekha's defaults" if nevers else "Rekha's default rules are in docs/rules.md" }}.
 {% if nevers %}

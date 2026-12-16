@@ -78,10 +78,9 @@ def manifest(root: Path) -> dict:
     return json.loads((root / ".rekha/manifest.json").read_text())
 
 
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
+def pins_repo(root: Path) -> Path:
     """main: the guard's settings, the workflow (owned) and the standing decision; then Renovate's branch."""
-    root = init_repo(tmp_path / "repo")
+    root = init_repo(root)
     config = config_data(rules=[*HIGH_RULES, "R-GUARDS"])
     config["ask"] = {**config["ask"], "paths": ["tools/guard/**", ".github/**", ".rekha/**"]}
     write_config(
@@ -111,6 +110,11 @@ def repo(tmp_path: Path) -> Path:
     commit(root, "base")
     git(root, "switch", "-q", "-c", BRANCH)
     return root
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    return pins_repo(tmp_path / "repo")
 
 
 def renovate_bumps(root: Path, text: str = BUMPED) -> None:
