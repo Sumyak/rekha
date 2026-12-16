@@ -7,9 +7,9 @@ booleans and short codes, and `last_error` an exception's class name or a short 
 details, never message text.
 
 With organisations (E3) the organisation is part of the key, so the same key in two organisations is two
-actions, and the `key` a handler is given starts with it (`later.py`). It is left empty for an action
-recorded inside `unscoped("why")`. This table is not a ScopedModel: the worker reads it across
-organisations, and runs each action in its own.
+actions, and the `key` a handler is given starts with it (`org7:<name>:<key>`, see `later.py`). It is left
+empty for an action recorded inside `unscoped("why")`. This table is not a ScopedModel: the worker reads
+it across organisations, and runs each action in its own.
 Written by Rekha.
 """
 

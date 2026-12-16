@@ -293,20 +293,24 @@ def test_the_later_target_runs_the_command(rendered):
 def test_deploy_md_says_how_later_actions_recover(rendered):
     high = (rendered("full-high") / "docs/deploy.md").read_text()
     assert "make later" in high and "every 10 minutes" in high and "outcome_unknown" in high
-    # What a release must know: a worker without an action's handler fails the action for good.
-    assert "`no_handler`" in high and "worker first" in high
+    # What a release must know: a worker without an action's handler leaves the action to a person.
+    assert "`no_handler`" in high and "worker first" in high and "make later RETRY=<id>" in high
+    assert "fails the action" not in high and "never run again" not in high
     assert "make later" not in (rendered("min-low") / "docs/deploy.md").read_text()
 
 
 def test_core_agents_md_says_what_a_handler_and_an_adapter_must_know(rendered, jobs_without_organisations):
     """What the code does and an agent can't guess: an adapter marks a request that never left with `NotSent`
-    (or a provider with no idempotency key is never retried), and with organisations the handler's `key`
-    carries the organisation, so it is passed on as it is."""
+    (or a provider with no idempotency key is never retried), and the `key` a handler is given is the action's
+    whole address (its name, and with organisations its organisation in front), passed on as it is."""
     high = (rendered("full-high") / "backend/modules/core/AGENTS.md").read_text()
     without = (jobs_without_organisations / "backend/modules/core/AGENTS.md").read_text()
     for text in (high, without):
         assert "`NotSent`" in text
-    assert "`org7:order:12`" in high and "org7" not in without
+    assert "`org7:orders.cancel_order.refund:order:12`" in high and "org7" not in without
+    assert "`orders.cancel_order.refund:order:12`" in without
+    for text in (high, without):  # what the adapter sees, and how long it can be
+        assert "252 characters" in text and "no_handler" in text
     assert "NotSent" not in (rendered("min-low") / "backend/modules/core/AGENTS.md").read_text()
 
 

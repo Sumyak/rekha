@@ -223,10 +223,11 @@ def outside_every_scope() -> Iterator[None]:
         scoping._current.reset(token)
 
 
-def given(key: str) -> str:
-    """The `key` a handler is given for an action recorded with `key` in the scope in force. With organisations
-    (E3) it starts with the organisation, so the provider never sees one key for two organisations' actions."""
-    return f"org{scoping.organisation_in_scope()}:{key}" if ORGANISATIONS else key
+def given(name: str, key: str) -> str:
+    """The `key` a handler is given for the action `name` recorded with `key` in the scope in force: the
+    action's whole address, so the provider never sees one key for two actions. With organisations (E3) it
+    starts with the organisation."""
+    return f"org{scoping.organisation_in_scope()}:{name}:{key}" if ORGANISATIONS else f"{name}:{key}"
 
 
 def failing(*, key: str, order_id: int) -> None:
@@ -404,7 +405,9 @@ def test_a_late_failure_cannot_overwrite_done(clock, outside):
     assert "error" not in result_a
     if outside:
         assert (fresh(action).status, action.tries) == ("done", 2)  # A's late failure changed nothing
-        assert provider.calls_by_key[given("order:1")] == 2 and provider.effects == [1]  # the same key: one refund
+        assert provider.calls_by_key[given("orders.cancel_order.refund", "order:1")] == 2 and provider.effects == [
+            1
+        ]  # the same key: one refund
     else:
         assert len(calls) == 1  # B skipped the row A held, so it couldn't finish in between
         assert (fresh(action).status, action.tries) == ("waiting", 1)
@@ -526,12 +529,26 @@ def test_permanent_failure_is_failed_at_once_and_never_retried(clock):
         Permanent("the card of ana@example.test was declined")
 
 
-def test_a_handler_that_cannot_be_found_fails_at_once():
-    refund = declare("orders.cancel_order.refund", nothing)
-    action = record(refund, key="order:1", order_id=1)
+def test_a_handler_that_cannot_be_found_waits_for_a_person(capsys):
+    """A worker of an older release has no handler for a new action. The action is never failed for good:
+    it waits for a person, `make later` lists it, and a plain RETRY runs it once a worker has the handler."""
+    calls: list[int] = []
+
+    def refund(*, key: str, order_id: int) -> None:
+        calls.append(order_id)
+
+    action = record(declare("orders.cancel_order.refund", refund), key="order:1", order_id=1)
+    forget_the_jobs(action)
     with core_later.isolated():  # a worker that has no such handler (and no such workflow.py)
         core_later.run(action.pk)
-    assert (fresh(action).status, action.tries, action.last_error) == ("failed", 0, "no_handler")
+    assert (fresh(action).status, action.tries, action.last_error) == ("needs_person", 0, "no_handler")
+    assert action in core_later.waiting_on_a_person() and waiting_jobs(action) == []
+    call_command("later_actions")
+    assert f"{action.pk} orders.cancel_order.refund order:1" in capsys.readouterr().out
+    call_command("later_actions", retry=action.pk)  # no CHECKED: nothing was called
+    assert fresh(action).status == "waiting" and len(waiting_jobs(action)) == 1
+    core_later.run(action.pk)  # the new worker
+    assert (fresh(action).status, action.tries) == ("done", 1) and calls == [1]
 
 
 def test_a_worker_without_the_handler_leaves_a_claimed_action_alone(clock):
@@ -658,11 +675,13 @@ def test_outside_handler_rerun_after_a_crash_passes_the_same_key(clock):
         core_later.run(action.pk)
     assert (fresh(action).status, action.tries, bool(action.claim)) == ("waiting", 1, True)
     core_later.run(action.pk)  # the claim hasn't run out: nobody calls again yet
-    assert provider.calls_by_key[given("order:1")] == 1
+    assert provider.calls_by_key[given("orders.cancel_order.refund", "order:1")] == 1
     clock.shift(timedelta(minutes=2, seconds=1))
     core_later.run(action.pk)
     assert (fresh(action).status, action.tries, action.claim) == ("done", 2, "")
-    assert provider.calls_by_key[given("order:1")] == 2 and provider.effects == [1]  # called twice, refunded once
+    assert provider.calls_by_key[given("orders.cancel_order.refund", "order:1")] == 2 and provider.effects == [
+        1
+    ]  # called twice, refunded once
 
 
 def test_a_settle_with_a_stale_claim_changes_nothing():
@@ -775,7 +794,7 @@ def test_the_provider_acts_and_the_worker_dies_before_recording(clock, keyed):
     core_later.run(action.pk)  # another worker (the sweep's job, or the stalled-job retry's)
     if keyed:
         assert (fresh(action).status, action.tries) == ("done", 2)
-        assert provider.calls_by_key[given("order:1")] == 2 and provider.effects == [1]
+        assert provider.calls_by_key[given("orders.cancel_order.refund", "order:1")] == 2 and provider.effects == [1]
         return
     assert (fresh(action).status, action.last_error) == ("needs_person", "outcome_unknown")
     assert provider.effects == [1]  # nothing called the provider again
@@ -824,7 +843,10 @@ if ORGANISATIONS:
         with outside_every_scope():
             for action in (mine, theirs, every):
                 core_later.run(action.pk)
-        assert keys == [f"org{shop.pk}:month:2026-12", f"org{other.pk}:month:2026-12", "all:month:2026-12"]
+        name = "orders.cancel_order.refund"
+        assert keys == [f"org{shop.pk}:{name}:month:2026-12", f"org{other.pk}:{name}:month:2026-12"] + [
+            f"all:{name}:month:2026-12"
+        ]
         assert provider.effects == [1, 2, 3]  # each organisation's refund happened
         assert [a.key for a in LaterAction.objects.order_by("pk")] == ["month:2026-12"] * 3  # as recorded
 
@@ -1079,6 +1101,45 @@ def probe_flow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str, optio
     return ping, [*worker, "worker"]
 
 
+def test_two_actions_with_one_key_reach_the_provider_as_two_keys():
+    """An action is one (name, key): two handlers may both record `order:7`. Each passes its `key` on as the
+    provider's idempotency key, so the key a handler is given carries the action's name too: or the provider
+    would answer the shipping refund with the order refund's result, and it would never happen."""
+    provider = Provider()
+
+    def refund(*, key: str, order_id: int) -> None:
+        provider.refund(order_id, idempotency_key=key)
+
+    order = record(declare("orders.cancel_order.refund", refund, outside=True), key="order:7", order_id=7)
+    shipping = record(declare("orders.cancel_order.refund_shipping", refund, outside=True), key="order:7", order_id=8)
+    core_later.run(order.pk)
+    core_later.run(shipping.pk)
+    assert provider.effects == [7, 8]
+    assert sorted(provider.calls_by_key) == [
+        given("orders.cancel_order.refund", "order:7"),
+        given("orders.cancel_order.refund_shipping", "order:7"),
+    ]
+    assert (fresh(order).key, fresh(shipping).key) == ("order:7", "order:7")  # as recorded
+
+
+def test_the_key_a_handler_is_given_stays_under_255_characters():
+    """A provider's idempotency key has a limit (255 characters at the strictest we know). The recorded key
+    is at most 128, so a name is at most 100: with the largest organisation id in front it still fits."""
+
+    def refund(*, key: str, order_id: int) -> None: ...
+
+    refund.__module__ = "modules.orders." + "f" * 86 + ".workflow"
+    longest = f"orders.{'f' * 86}.refund"
+    assert len(longest) == 100 and later(longest)(refund).name == longest
+    row = LaterAction(name=longest, key="k" * 128)
+    if ORGANISATIONS:
+        row.organisation_id = 2**63 - 1
+    assert len(core_later._given_key(row)) < 255
+    refund.__module__ = "modules.orders." + "f" * 87 + ".workflow"
+    with pytest.raises(ValueError, match="100 characters"):
+        later(f"orders.{'f' * 87}.refund")(refund)
+
+
 def test_a_handler_the_runner_cannot_call_is_refused_where_it_is_written():
     """The runner calls `handler(key=..., **payload)` and waits for nothing: an `async def` would be marked
     done without having run, and a handler that takes no `key` would fail every try, hours after the change."""
@@ -1191,4 +1252,6 @@ def test_a_worker_process_killed_in_the_handler_is_picked_up_by_another(tmp_path
             break
         time.sleep(0.2)
     assert (fresh(action).status, action.tries, action.claim) == ("done", 1 + int(outside), ""), second.stderr[-3000:]
-    assert (tmp_path / "calls").read_text().split() == [given("ping:1")] * 2  # the same key both times
+    assert (tmp_path / "calls").read_text().split() == [
+        given("core.probe_flow.ping", "ping:1")
+    ] * 2  # the same key both times
