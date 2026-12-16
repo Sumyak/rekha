@@ -126,3 +126,62 @@ def test_every_pin_exists_and_is_older_than_the_longest_cooldown(pack):
         if when > day - LONGEST_COOLDOWN:
             too_new[f"{package} {pack.versions[key]}"] = when.date().isoformat()
     assert not too_new, f"published less than 7 days before {day.date()}: {too_new}"
+
+
+# --- the database image (plan 08 T0, T11): a reference in [images], never a version -------------------------
+
+
+def test_the_image_is_not_in_versions(pack):
+    """The image is `postgres:<tag>@sha256:<digest>` in `[images]`; `[versions]` keeps only the major, so the
+    exact-pin and registry-map tests above still hold and nothing asks PyPI or npm about an image."""
+    assert set(pack.images) == {"postgres"}
+    assert "postgres" in RUNTIMES and "postgres" not in PACKAGES
+    assert pack.versions["postgres"] == "17"
+    assert not any("@" in v or "sha256" in v for v in pack.versions.values())
+    assert pack.images["postgres"] not in pack.versions.values()
+
+
+def images_read_on() -> date:
+    found = re.search(r"on (\d{4}-\d{2}-\d{2}): the index digest", PACK_TOML.read_text())
+    assert found, "pack.toml's [images] comment must say the day the digest was read"
+    return date.fromisoformat(found.group(1))
+
+
+def registry_get(path: str, accept: str) -> bytes:
+    """Docker Hub's registry, anonymously, for the official `postgres` repository."""
+    url = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/postgres:pull"
+    with urllib.request.urlopen(url, timeout=30) as r:
+        token = json.load(r)["token"]
+    request = urllib.request.Request(
+        f"https://registry-1.docker.io/v2/library/postgres/{path}",
+        headers={"Authorization": f"Bearer {token}", "Accept": accept},
+    )
+    with urllib.request.urlopen(request, timeout=60) as r:
+        return r.read()
+
+
+@pytest.mark.network
+def test_the_image_digest_is_a_multi_platform_release_older_than_the_longest_cooldown(pack):
+    """As the other pins are: the digest is the tag's multi-platform index (amd64 and arm64, so it runs on a
+    laptop and in CI alike), built at least 7 days before the day it was read."""
+    import hashlib
+
+    name, _, digest = pack.images["postgres"].partition("@")
+    tag = name.split(":")[1]
+    data = registry_get(
+        f"manifests/{digest}",
+        "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json",
+    )
+    assert f"sha256:{hashlib.sha256(data).hexdigest()}" == digest
+    index = json.loads(data)
+    platforms = {
+        (m["platform"]["os"], m["platform"]["architecture"]): m.get("annotations", {})
+        for m in index["manifests"]
+        if m.get("platform", {}).get("os") == "linux"
+    }
+    assert {("linux", "amd64"), ("linux", "arm64")} <= set(platforms)
+    amd64 = platforms[("linux", "amd64")]
+    assert amd64["org.opencontainers.image.version"] == tag
+    built = datetime.fromisoformat(amd64["org.opencontainers.image.created"].replace("Z", "+00:00"))
+    day = datetime.combine(images_read_on(), datetime.min.time(), tzinfo=UTC)
+    assert built <= day - LONGEST_COOLDOWN, f"postgres {tag} at {digest} was built {built.date()}"

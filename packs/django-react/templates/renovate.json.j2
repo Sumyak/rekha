@@ -17,16 +17,27 @@
     versions, 0004 npm versions, 0005 the Postgres digest), each with its own body naming its decision and its
     own branch prefix, so two kinds never share a pull request (the guard refuses one that mixes them). When
     an agent merges (C2), those merge with nobody there (automerge) once CI passes them; under C2 = person the
-    owner merges them. The action pins keep R052's route and the owner merges them (CODEOWNERS). -#}
+    owner merges them. The action pins keep R052's route and the owner merges them (CODEOWNERS).
+    R048 (plan 08 T11): Compose images stay pinned by digest (pinDigests), and a digest or a pinned digest waits
+    out the cooldown like any release. The wait needs Renovate to know when the build was pushed, and
+    minimumReleaseAgeBehaviour stays at its default (timestamp-required), so a digest it can't date waits too.
+    Docker Hub gives an anonymous Renovate no such time for postgres (it refuses past the tenth page of the
+    tags; tests/fixtures/renovate/dry-run.json records it), so the Postgres digest update never arrives on its
+    own: it waits on the dependency dashboard until someone ticks it there, and its pull request then passes CI
+    under 0005. The owner's pick: the Compose database is for local development and CI only, so a held digest
+    is acceptable (docker-compose.yml says so too). Any other Compose update (a new tag, a digest added, another
+    image or Compose file) gets a body that says it waits for the owner, not the action pins' body. -#}
 {% set unattended = "false" if answers.C2 == "person" else "true" %}
 {% set wait = derived.dep.cooldown_days ~ " day" ~ ("s" if derived.dep.cooldown_days != 1 else "") %}
-{% macro body(standing) %}
+{% macro body(standing, own="") %}
 ## Decision
 
 Dependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision 0001 (the initial setup) set up. Renovate opened this pull request on its own: no task asked for it.
 
 {% if standing %}
 {{ standing }} Nothing to record: the manifest's hash leaves versions and digests out. CI passes it when nothing else changed and every commit is Renovate's; a commit by anyone else on this branch needs the owner's own decision.
+{% elif own %}
+{{ own }}
 {% else %}
 A move of the GitHub Actions pinned in .github/workflows/verify.yml is under the owner's standing decision 0002, and covers the pins only. Record it on this branch with `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, then commit .rekha/manifest.json and push; CI checks that nothing else moved.
 {% endif %}
@@ -73,6 +84,15 @@ None
     {
       "matchManagers": ["github-actions"],
       "pinDigests": true
+    },
+    {
+      "matchManagers": ["docker-compose"],
+      "pinDigests": true,
+      "prBodyTemplate": {{ body("", own="This update of a Compose file's image (a new tag, a digest added, or another image than Postgres) is under no standing decision: the owner's standing decision 0005 covers only a newer build of the Postgres image's same tag in docker-compose.yml. This one waits for the owner, and a change to docker-compose.yml needs the owner's own decision, which names that file.") | trim | tojson }}
+    },
+    {
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "minimumReleaseAge": "{{ wait }}"
     },
     {
       "matchManagers": ["pep621"],
