@@ -10,6 +10,8 @@
       owner's recorded decision, so the owner's yes is spoken in chat, not clicked.
     - permissions.disableBypassPermissionsMode, High only (R035, F50). No sandbox key at any level: the
       sandbox is the project's to turn on (R036, tools/guard/README.md).
+    - autoMemoryEnabled: false at every level (R045, F52; plan 08 T11). Auto memory is kept on one machine,
+      where no teammate, other agent or check sees it; what an agent learns belongs in the repo.
     - hooks: exec form (`args`, no shell) with ${CLAUDE_PROJECT_DIR}, so a space in the folder is fine
       (F9, F10); PreToolUse and PreSkillShellCommand (a skill's injected commands, F46) fail closed
       (onFailure, F5), and their timeout outlasts the guard's own 10 s deadline. Built as data and
@@ -83,6 +85,7 @@
 {% endif %}
 {% set shim = "${CLAUDE_PROJECT_DIR}/.claude/hooks/" %}
 {% set settings = {
+  "autoMemoryEnabled": false,
   "permissions": permissions,
   "hooks": {
     "PreToolUse": [{

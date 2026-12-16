@@ -1298,3 +1298,161 @@ def test_the_same_pin_move_from_anyone_else_needs_the_owners_own_decision(tmp_pa
     assert git(repo, "commit", "-qm", "record").returncode == 0
     guard = pull_request_checks(repo, tmp_path, author="an-agent")["guard"]
     assert guard.returncode == 1 and f"R-GUARDS broken in {WORKFLOW}" in guard.stdout, guard.stdout + guard.stderr
+
+
+# --- the Postgres image (plan 08 T11, R048): CI's database, and Renovate's digest bump under R058's grant --------
+
+
+def test_ci_starts_the_database_through_make(repo):
+    """The workflow starts the database the way a laptop does, `make setup` with docker-compose.yml, so the image
+    pinned by digest there is the only one: verify.yml names no second image (no `services:`, no container)."""
+    text = (repo / WORKFLOW).read_text()
+    assert "image:" not in text and "postgres:" not in text
+    for name, job in workflow(repo)["jobs"].items():
+        assert not {"services", "container"} & set(job), name
+        commands = [s["run"] for s in job["steps"] if "run" in s]
+        assert "make setup" in commands, name
+        first = commands.index("make setup")
+        assert all(c.startswith(("python3 -I", "uv run python tools/checks/")) for c in commands[:first]), name
+
+
+DIGEST_NEXT = "2c" * 32  # a made-up newer build of the same tag
+TAGS = {"a new minor": "17.13", "a new major": "18.1"}
+RENOVATE_IMAGE = {
+    **RENOVATE_SAMPLE,
+    "changelogs": "",  # an image has no release notes Renovate can read
+}
+
+
+def image_table(old: str, new: str, update: str) -> str:
+    return (
+        "This PR contains the following updates:\n\n| Package | Type | Update | Change |\n|---|---|---|---|\n"
+        f"| [postgres](https://example.test/postgres) | service | {update} | `{old}` -> `{new}` |\n\n"
+    )
+
+
+@pytest.fixture
+def git_repo(tmp_path, rendered):
+    """A copy of a rendered repo as a git repo on GitHub: `main` holds the render, as `rekha init` commits it."""
+
+    def make(profile: str) -> Path:
+        repo = copy_of(rendered(profile), tmp_path, profile)
+        for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "render"]):
+            assert git(repo, *args).returncode == 0
+        return repo
+
+    return make
+
+
+def renovate_compose(repo: Path, branch: str, old: str, new: str) -> None:
+    """Renovate's branch: docker-compose.yml's image line moved, committed as Renovate commits through GitHub's
+    API (Renovate the author, GitHub the committer, a signature GitHub verifies)."""
+    from guard.tests.helpers import bot_commit
+
+    assert git(repo, "switch", "-q", "-c", branch).returncode == 0
+    compose = repo / "docker-compose.yml"
+    text = compose.read_text()
+    assert text.count(old) == 1
+    compose.write_text(text.replace(old, new))
+    bot_commit(repo, f"chore(deps): update {branch.removeprefix('renovate/')}")
+
+
+def bot_pull_request(repo: Path, tmp_path: Path, branch: str, body: str) -> dict[str, subprocess.CompletedProcess[str]]:
+    """The pull request workflow's checks, as GitHub runs them on Renovate's pull request: the guard's CI check
+    (`-I tools/guard/ci.py`, the rendered copy, reading the event file and GitHub's API through `gh`)
+    and R-PR. `gh` is a stand-in that answers the one call CI makes, the pull request's commits, as GitHub would."""
+    from guard.tests.helpers import BOT, PR_NUMBER, REPO_NAME, github_api
+
+    commits = github_api(repo)(f"repos/{REPO_NAME}/pulls/{PR_NUMBER}/commits?per_page=100")
+    assert commits, "no commits on the branch"
+    answers = tmp_path / "commits.jsonl"
+    answers.write_text("".join(json.dumps(c) + "\n" for c in commits))
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    gh = bindir / "gh"
+    call = f"api --paginate --jq .[] repos/{REPO_NAME}/pulls/{PR_NUMBER}/commits?per_page=100"
+    gh.write_text(f'#!/bin/sh\ncase "$*" in\n  "{call}") cat "{answers}" ;;\n  *) exit 1 ;;\nesac\n')
+    gh.chmod(0o755)
+    pr = {
+        "number": PR_NUMBER,
+        "user": {"login": BOT, "type": "Bot"},
+        "head": {"ref": branch, "sha": git(repo, "rev-parse", "HEAD").stdout.strip(), "repo": {"full_name": REPO_NAME}},
+        "base": {"sha": git(repo, "rev-parse", "main").stdout.strip(), "repo": {"full_name": REPO_NAME}},
+        "body": body,
+    }
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": pr}))
+    env = {
+        "PATH": f"{bindir}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+        "HOME": str(tmp_path),
+        "GH_TOKEN": "made-up",
+        "GITHUB_EVENT_PATH": str(event),
+    }
+
+    def run(*cmd: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(list(cmd), cwd=repo, env=env, text=True, capture_output=True, timeout=300)
+
+    guard = run(sys.executable, "-I", "tools/guard/ci.py")  # the workflow's `python3 -I`, with a Python 3.11 or newer
+    return {"guard": guard, "shape": run(sys.executable, "tools/checks/pr_shape.py")}
+
+
+def compose_rule(repo: Path, update: str) -> dict[str, Any]:
+    """The last of renovate.json's rules Renovate applies to the Postgres image's update of this type."""
+    rules = [
+        r
+        for r in json.loads((repo / "renovate.json").read_text())["packageRules"]
+        if r.get("matchManagers") == ["docker-compose"] and update in r.get("matchUpdateTypes", [update])
+    ]
+    return rules[-1]
+
+
+@pytest.mark.parametrize("profile", ["mid-medium", "full-high"])
+def test_a_bot_digest_bump_of_the_rendered_compose_file_passes_ci(git_repo, tmp_path, profile):
+    """R058 end to end on the rendered files: Renovate moves the Postgres image to a newer build of the same tag
+    (its digest only), with the body renovate.json gives that update. CI passes it under the standing decision
+    0005, with nothing recorded: the manifest is untouched, and its hash of docker-compose.yml, which leaves the
+    digest out (G4), still holds."""
+    from guard import pins
+
+    repo = git_repo(profile)
+    image = re.search(r"image: (postgres:[0-9.]+)@sha256:([0-9a-f]{64})", (repo / "docker-compose.yml").read_text())
+    assert image, "the rendered image isn't pinned by digest"
+    old, new = f"@sha256:{image.group(2)}", f"@sha256:{DIGEST_NEXT}"
+    branch = "renovate/postgres-postgres-" + image.group(1).split(":")[1]  # as the recorded dry run names it
+    renovate_compose(repo, branch, old, new)
+    fields = RENOVATE_IMAGE | {"table": image_table(image.group(2)[:7], DIGEST_NEXT[:7], "digest")}
+    body = renovate_body(compose_rule(repo, "digest")["prBodyTemplate"], fields)
+    checks = bot_pull_request(repo, tmp_path, branch, body)
+    for name, ran in checks.items():
+        assert ran.returncode == 0, (name, ran.stdout + ran.stderr)
+    assert git(repo, "diff", "--name-only", "main").stdout.split() == ["docker-compose.yml"]
+    entry = json.loads((repo / ".rekha/manifest.json").read_text())["files"]["docker-compose.yml"]
+    assert entry["hash"] == "image-digests"
+    assert entry["sha256"] == pins.digest((repo / "docker-compose.yml").read_bytes(), "image-digests")
+
+
+@pytest.mark.parametrize("profile", ["mid-medium", "full-high"])
+@pytest.mark.parametrize("which", sorted(TAGS))
+def test_a_bot_tag_bump_of_the_rendered_compose_file_is_refused(git_repo, tmp_path, profile, which):
+    """A new tag, minor or major, is the owner's own decision (R058): Renovate's pull request moving the image to
+    one, with its digest as pinDigests keeps it, and with the body renovate.json gives a new tag, fails CI and
+    says why; nothing in the body asks anyone to run a command or names another grant."""
+    repo = git_repo(profile)
+    image = re.search(r"image: postgres:([0-9.]+)@sha256:([0-9a-f]{64})", (repo / "docker-compose.yml").read_text())
+    assert image
+    tag = TAGS[which]
+    old, new = image.group(0), f"image: postgres:{tag}@sha256:{DIGEST_NEXT}"
+    branch = f"renovate/postgres-{tag.split('.')[0]}.x"
+    renovate_compose(repo, branch, old, new)
+    update = "major" if which == "a new major" else "minor"
+    template = compose_rule(repo, update)["prBodyTemplate"]
+    decision = section_text(template, "Decision")
+    assert "no standing decision" in decision and "accept_edit" not in decision and "0002" not in decision
+    body = renovate_body(template, RENOVATE_IMAGE | {"table": image_table(image.group(1), tag, update)})
+    checks = bot_pull_request(repo, tmp_path, branch, body)
+    assert checks["shape"].returncode == 0, checks["shape"].stdout + checks["shape"].stderr
+    guard = checks["guard"]
+    assert guard.returncode == 1 and "R-GUARDS broken in docker-compose.yml" in guard.stdout, (
+        guard.stdout + guard.stderr
+    )
+    assert f"changes the postgres tag ({image.group(1)} to {tag})" in guard.stdout
