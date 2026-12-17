@@ -7,7 +7,7 @@
 here=${0%/*}
 [ "$here" = "$0" ] && here=.
 root=$(cd -- "$here/../.." && pwd -P) || {
-  echo "The guard blocked this call: it can't find the repo from $0. Fix: tell the owner (run make health)." >&2
+  echo "The guard blocked this call: it can't find the repo from $0. Fix: tell the owner and paste them this message." >&2
   exit 2
 }
 # No project code runs here: not the repo's .venv (found from the working folder, VIRTUAL_ENV,
@@ -79,7 +79,7 @@ cd / || exit 2
 code=$?
 if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then
   echo "The guard blocked this call: the guard didn't run (exit $code)." >&2
-  echo "Fix: run make setup so Python {{ versions.python }} is installed for uv, then retry; if it still fails, tell the owner (run make health)." >&2
+  echo "Fix: run make setup so Python {{ versions.python }} is installed for uv, then retry; if it still fails, tell the owner and paste them this message." >&2
   exit 2
 fi
 exit "$code"

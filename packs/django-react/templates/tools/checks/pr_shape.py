@@ -11,7 +11,7 @@ a pull request writes never passes through a shell.
 
 Each [[instance]] in tools/checks/pr_shape.toml has:
     sections     the headings the body must have (section 08's six)
-    may_be_none  the sections where "None" is an answer (Defaulted)
+    may_be_none  the sections where "None" is an answer (Defaulted, Picks made for you)
     nothing      words that say nothing (N/A, TBD, ...): a section holding only such words is empty
     template     the PR template (optional key, and the file may be missing): its placeholders, with the
                  comment marks taken off, are no answer either
@@ -80,7 +80,7 @@ def validate(instance: dict[str, Any]) -> None:
     if not sections:
         raise checklib.DataError(
             f'{where}: no `sections`. Fix: sections = ["Decision", "What changed", "Tests", '
-            '"Checked as a user", "Reviews", "Defaulted"].'
+            '"Checked as a user", "Reviews", "Defaulted", "Picks made for you"].'
         )
     stray = [s for s in checklib.strings(instance.get("may_be_none"), f"{where}: may_be_none") if s not in sections]
     if stray:

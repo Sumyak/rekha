@@ -49,7 +49,9 @@ def build_parser() -> argparse.ArgumentParser:
     answer.add_argument("value", help="JSON (plain text is taken as a string)")
     answer.add_argument("--source", choices=["owner", "default"], default="owner")
     _shared(answer, suppress=True)
-    _shared(actions.add_parser("playback", help="the one-page playback, as JSON"), suppress=True)
+    pb = actions.add_parser("playback", help="the one-page playback, as JSON (--text: as plain lines)")
+    pb.add_argument("--text", action="store_true", help="print the page as plain lines, not JSON")
+    _shared(pb, suppress=True)
     _shared(actions.add_parser("confirm", help="turn the draft into .rekha/profile.json"), suppress=True)
 
     rd = sub.add_parser("render", help="turn a profile into a repo (no AI, the same every time)")
@@ -150,10 +152,14 @@ def _interview(args: argparse.Namespace) -> int:
     draft = interview.read_draft(draft_path)
     pack = load_pack(rekha.ROOT, _pack_name(args, draft))
     if args.action == "next":
-        shown = interview.question_tool_json(interview.next_questions(draft, pack))
+        shown = interview.question_tool_json(interview.next_questions(draft, pack), interview.proposals(draft))
         print(json.dumps(shown, indent=2, ensure_ascii=False))
     elif args.action == "playback":
-        print(json.dumps(interview.playback(draft, pack), indent=2, ensure_ascii=False))
+        page = interview.playback(draft, pack)
+        if getattr(args, "text", False):
+            print("\n".join(page["page"]))
+        else:
+            print(json.dumps(page, indent=2, ensure_ascii=False))
     else:  # confirm
         interview.confirm(draft_path, interview.PROFILE, pack, created=getattr(args, "date", None))
         print(f"Wrote {interview.PROFILE}")

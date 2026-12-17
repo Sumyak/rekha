@@ -448,3 +448,52 @@ def test_a_profile_from_before_the_name_question_says_how_to_add_it():
     other = load("full-high.json")
     del other["answers"]["A1"]
     assert [x.fix for x in validate_profile(other)] == ["Answer A1 in the interview."]
+
+
+def test_the_first_screens_roles_are_roles_of_the_product():
+    data = load("full-high.json")
+    data["modules"]["first_roles"] = ["staff", "courier"]
+    problems = validate_profile(data)
+    assert [p.path for p in problems] == ["modules.first_roles[1]"] and "isn't one of the roles" in problems[0].message
+    data["modules"]["first_roles"] = ["staff"]
+    assert validate_profile(data) == [] and Profile.from_dict(data).first_roles == ["staff"]
+    del data["modules"]["first_roles"]
+    assert Profile.from_dict(data).first_roles == ["staff", "customer"]  # the roles A3 names
+
+
+def test_a_modules_nevers_are_those_that_name_it():
+    """R067: a never belongs on a module's spec page when its parameters name the module (the module, a model
+    in it, a path in it) or its text names it as a word."""
+    from rekha.profile import nevers_by_module
+
+    nevers = [
+        {
+            "id": "R-NEVER-1",
+            "text": "Never call the card service",
+            "params": {"allowed": ["backend/modules/pay_ins/**"]},
+        },
+        {"id": "R-NEVER-2", "text": "Never lose a stock count", "params": {"table": "stock.Count"}},
+        {"id": "R-NEVER-3", "text": "Never email from outside the pay ins module"},
+        {"id": "R-NEVER-4", "text": "Never restock without a count", "params": {"module": "stocks"}},
+    ]
+    got = nevers_by_module(nevers, ["stock", "pay_ins"])
+    assert [n["id"] for n in got["stock"]] == ["R-NEVER-2"]
+    assert [n["id"] for n in got["pay_ins"]] == ["R-NEVER-1", "R-NEVER-3"]
+
+
+def test_the_first_flows_words_give_only_hints():
+    from rekha.profile import flow_hints
+
+    flow = "A shopper pays → the stock count drops → a report line is written"
+    assert flow_hints(flow, ["reports", "orders", "payments", "stock", "pay_outs"]) == ["reports", "stock"]
+    assert flow_hints("We charge the card", ["payments"]) == []
+    assert flow_hints(None, ["orders"]) == []
+
+
+def test_the_confirmed_first_flow_names_modules_of_the_map():
+    data = load("full-high.json")
+    data["modules"]["first_flow"] = ["payments", "billing"]
+    problems = validate_profile(data)
+    assert [p.path for p in problems] == ["modules.first_flow[1]"]
+    data["modules"]["first_flow"] = ["payments"]
+    assert validate_profile(data) == []

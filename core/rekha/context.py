@@ -13,7 +13,7 @@ from rekha.derive import derive
 from rekha.expr import truth
 from rekha.interview import fill_defaults
 from rekha.pack import Pack
-from rekha.profile import Profile
+from rekha.profile import Profile, first_roles_and_source, flow_hints, nevers_by_module
 from rekha.rules import RuleInstance, profile_flags, resolve_rules
 from rekha.shared import rules_tool
 from rekha.templating import make_env
@@ -79,6 +79,21 @@ READ_ONLY = ("Read", "Grep", "Glob")
 READ_ONLY_ROLES = ("reviewer", "chat_bot")  # they read and report (section 07)
 
 
+def _tools_if(name: str, rows: Any, namespace: dict[str, Any]) -> list[str]:
+    """A role's `tools_if` rows whose `when` holds, in order. A malformed row is an error, never skipped."""
+    out: list[str] = []
+    if not isinstance(rows, list):
+        raise ValueError(f"core/role_tools.toml: role {name}'s `tools_if` must be a list of {{when, tools}}")
+    for row in rows:
+        tools = row.get("tools") if isinstance(row, dict) else None
+        when = row.get("when") if isinstance(row, dict) else None
+        if not isinstance(when, str) or not isinstance(tools, list) or not all(isinstance(t, str) for t in tools):
+            raise ValueError(f"core/role_tools.toml: role {name}'s `tools_if` rows need `when` (text) and `tools`")
+        if truth(when, namespace):
+            out += [t for t in tools if t not in out]
+    return out
+
+
 def role_tools(namespace: dict[str, Any]) -> dict[str, list[str]]:
     """The tools of each agent role this profile writes (core/role_tools.toml, section 07). The reviewer
     and the chat bot fail closed: an entry that is missing, malformed or names anything but Read, Grep
@@ -93,7 +108,7 @@ def role_tools(namespace: dict[str, Any]) -> dict[str, list[str]]:
         if name in READ_ONLY_ROLES:
             out[name] = list(tools) if ok and set(tools) <= set(READ_ONLY) else list(READ_ONLY)
         elif ok:
-            out[name] = list(tools)
+            out[name] = list(tools) + _tools_if(name, role.get("tools_if", []), namespace)
         else:
             raise ValueError(f"core/role_tools.toml: role {name} needs `tools`, a non-empty list of text")
     out.setdefault("reviewer", list(READ_ONLY))  # every profile writes the reviewers
@@ -129,6 +144,22 @@ def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
             "critical": profile.critical,
             "first": profile.modules["first"],
             "first_feature": profile.modules["first_feature"],
+            "first_roles": profile.first_roles,  # whose menus show the first feature's screen
+            # where that list came from: named (the owner's), flow (A3's words) or all (nothing names a role)
+            "first_roles_from": first_roles_and_source(profile.answers, profile.modules)[1],
+            # The first flow's part in each module (R070): the owner's confirmed list, and the word hints.
+            "first_flow": [m for m in profile.modules.get("first_flow", []) if m != profile.modules["first"]],
+            "first_flow_hints": [
+                m
+                for m in flow_hints(
+                    profile.answers.get("A3"), [m for layer in profile.modules["layers"] for m in layer]
+                )
+                if m != profile.modules["first"] and m not in profile.modules.get("first_flow", [])
+            ],
+            # Each module's nevers, for its spec page (R067).
+            "nevers": nevers_by_module(
+                [n.to_dict() for n in profile.nevers], [m for layer in profile.modules["layers"] for m in layer]
+            ),
         },
         "rules": rule_dicts,
         "checks_by_capability": dict(sorted(by_capability.items())),

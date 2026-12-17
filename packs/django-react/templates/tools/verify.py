@@ -75,6 +75,37 @@ def changed_files(base: str | None = None) -> list[str]:
     return sorted(n for n in names if n and (ROOT / n).exists())
 
 
+def changed_against_main() -> list[str] | None:
+    """Every path that differs from main, for the steps `when_changed` holds back: files changed since the
+    merge base with origin/main (or main), uncommitted and new ones too. Unlike `changed_files`, a deleted file
+    counts, and a moved one counts under both names (git would show a rename under its new name only): taking
+    a file away from what a step covers is a change to it. None when git can't say (no repository, no main to
+    compare with, a git command failing): unknown is never "nothing changed"."""
+
+    def git(*args: str) -> list[str] | None:
+        try:
+            done = subprocess.run(["git", *args], cwd=ROOT, text=True, capture_output=True, check=False)
+        except OSError:
+            return None
+        return done.stdout.splitlines() if done.returncode == 0 else None
+
+    ref = None
+    for candidate in ("origin/main", "main"):
+        if git("rev-parse", "--verify", "-q", f"{candidate}^{{commit}}"):
+            base = git("merge-base", "HEAD", candidate)
+            ref = base[0] if base else candidate  # no shared history (a shallow clone): compare with its tip
+            break
+    if ref is None:
+        return None
+    lists = [
+        git("diff", "--name-only", "--no-renames", ref),  # committed, staged and unstaged, against main
+        git("ls-files", "-o", "--exclude-standard"),  # new files git doesn't track yet
+    ]
+    if any(found is None for found in lists):
+        return None
+    return sorted({name for found in lists for name in found or [] if name})
+
+
 def _glob_regex(pattern: str) -> re.Pattern[str]:
     """`**` crosses folders, `*` and `?` stay inside one; `**/` may match nothing."""
     out, i = "", 0
@@ -160,7 +191,7 @@ def test_files(step: dict[str, Any]) -> list[str]:
 def base_env() -> dict[str, str]:
     env = dict(os.environ)
     env.update(worktree_env.current())
-    return env
+    return worktree_env.with_tools(env)  # the pinned pnpm `make setup` installed, first on PATH
 
 
 def ensure_db() -> bool:
@@ -172,7 +203,10 @@ def run_command(argv: list[str], cwd: str, env: dict[str, str]) -> int:
     try:
         return subprocess.run(argv, cwd=ROOT / cwd, env=env, check=False).returncode
     except FileNotFoundError:
-        print(f"Can't run `{argv[0]}`: it isn't installed. Fix: run `make setup`, then try again.", file=sys.stderr)
+        what = " (it installs the pinned pnpm, and says what's missing if it can't)" if argv[0] == "pnpm" else ""
+        print(
+            f"Can't run `{argv[0]}`: it isn't installed. Fix: run `make setup`{what}, then try again.", file=sys.stderr
+        )
         return 127
 
 
@@ -191,10 +225,21 @@ def run_sharded(step: dict[str, Any], env: dict[str, str]) -> int:
     return next((c for c in codes if c not in ok), 0)
 
 
+def in_ci() -> bool:
+    """A CI job (GitHub Actions sets CI=true): every step of the level runs, `when_changed` or not."""
+    return os.environ.get("CI", "").lower() not in ("", "0", "false", "no")
+
+
 def plan(
-    steps: list[dict[str, Any]], level: str, only: str | None, files: list[str] | None
+    steps: list[dict[str, Any]],
+    level: str,
+    only: str | None,
+    files: list[str] | None,
+    changed: list[str] | None = None,
 ) -> list[tuple[dict[str, Any], str | None]]:
-    """(step, why it is skipped or None) for every step this run considers, in order."""
+    """(step, why it is skipped or None) for every step this run considers, in order. `changed` (the paths
+    that differ from main) skips a step whose `when_changed` names this level when none of them is its; None
+    (a CI job, or git can't say what changed) skips none."""
     out: list[tuple[dict[str, Any], str | None]] = []
     for step in steps:
         if only is not None:
@@ -207,6 +252,13 @@ def plan(
             out.append((step, f"{', '.join(missing)} isn't there"))
         elif files is not None and not matched_files(files, step["paths"]):
             out.append((step, "no changed file matches"))
+        elif (
+            only is None
+            and changed is not None
+            and level in step.get("when_changed", [])
+            and not matched_files(changed, step["paths"])
+        ):
+            out.append((step, "nothing it covers changed against main"))
         else:
             out.append((step, None))
     return out
@@ -290,7 +342,16 @@ def main(argv: list[str] | None = None) -> int:
         files: list[str] | None = sorted({f.replace("\\", "/").removeprefix("./") for f in args.files})
     else:
         files = changed_files(args.base) if args.fast and args.only is None else None
-    chosen = plan(steps, name, args.only, files)
+    changed = None
+    if args.only is None and not in_ci() and any(name in s.get("when_changed", []) for s in steps):
+        changed = changed_against_main()  # always main: --base and --files narrow a fast run, never this
+        if changed is None:
+            print(
+                "verify: git can't say what changed against main (no `main` or `origin/main` here), so the steps "
+                "that run only when their files changed all run.",
+                flush=True,
+            )
+    chosen = plan(steps, name, args.only, files, changed)
     if args.only is not None and not chosen:
         known = sorted({s["id"] for s in steps} | {s.get("group", "") for s in steps} - {""})
         print(f"No step or group called `{args.only}`. Fix: use one of {', '.join(known)}.", file=sys.stderr)

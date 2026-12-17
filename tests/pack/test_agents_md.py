@@ -154,3 +154,39 @@ def test_deploy_md_lists_env_names_without_values(repo):
 
 def test_no_license_file_and_no_devcontainer_in_v0(repo):  # SQ9, SQ15
     assert not (repo / "LICENSE").exists() and not (repo / ".devcontainer").exists()
+
+
+C3_POINTER = "facts › Decides"  # where the C3 answer is written (R070 1a); the file is named once, above
+
+
+def test_agents_md_states_the_spec_gap_rule_the_same_for_both_settings(tmp_path):
+    """R068, R070 1b: AGENTS.md reads no ask-or-decide answer; it points to docs/facts.md › Decides and states
+    the four cases in order. 2c: a decision record only where one is needed."""
+    from tests.pack.conftest import render_variant
+
+    def with_c3(c3):
+        def edit(data):
+            data["answers"]["C3"] = c3
+
+        return (render_variant(tmp_path, c3, edit) / "AGENTS.md").read_text()
+
+    ask = with_c3("ask")
+    assert ask == with_c3("decide")
+    assert C3_POINTER in ask
+    cases = [
+        "The spec answers it",
+        "Turning stated behaviour into checkable criteria",
+        "A real gap that adds or changes behaviour",
+        "An action on facts › Ask first",
+    ]
+    at = [ask.index(case) for case in cases]
+    assert at == sorted(at)
+    assert "Never invent behaviour" not in ask
+
+
+def test_agents_md_asks_for_a_decision_only_where_one_is_needed(rendered):
+    text = (rendered("full-high") / "AGENTS.md").read_text()
+    line = next(x for x in text.splitlines() if x.startswith("- **Change behaviour:**"))
+    for need in ("owner's words", "a grant", "an ask-first item", "contradicts or narrows an owner decision"):
+        assert need in line, need
+    assert "agent default" in line and "grants nothing" in line

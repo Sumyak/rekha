@@ -120,3 +120,13 @@ def test_every_tool_rule_is_one_claude_code_reads():
                 assert "//" not in tool, (name, tool)
             if "(" in tool:
                 assert head in {"Edit", "Bash"}, (name, tool)
+
+
+def test_the_builder_reads_issues_when_work_comes_from_github_issues(tmp_path):
+    """AGENTS.md says work comes from GitHub issues (D1), so listing and reading them is allowed; the try's
+    agents were denied `gh issue list` twice. Nothing that writes to an issue is."""
+    builder = ctx_for("min-low.json", tmp_path)["role_tools"]["builder"]
+    assert {"Bash(gh issue list *)", "Bash(gh issue view *)"} <= set(builder)
+    assert not [t for t in builder if t.startswith("Bash(gh issue") and "list" not in t and "view" not in t]
+    elsewhere = context.role_tools(NS | {"answers": {"D1": "linear"}})["builder"]
+    assert not [t for t in elsewhere if "gh issue" in t]

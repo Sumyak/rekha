@@ -246,7 +246,7 @@ check = "tools/checks/run.py sast: ruff's security rules (S) over the backend, m
 # plan 03 T8: R-PR
 template = "checks/pr_shape.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/pr_shape.py, in the pull request workflow: the PR's body (read from the event file, never through a shell) has each of section 08's six headings with something written under it; a section holding only the template's placeholder (an HTML comment) or a word like N/A is empty, and only Defaulted may say None. tools/checks/run.py pr-shape checks a body saved as `*.pr.md` the same way"
+check = "tools/checks/pr_shape.py, in the pull request workflow: the PR's body (read from the event file, never through a shell) has each of section 08's seven headings with something written under it; a section holding only the template's placeholder (an HTML comment) or a word like N/A is empty, and only Defaulted and Picks made for you may say None. tools/checks/run.py pr-shape checks a body saved as `*.pr.md` the same way"
 
 [capabilities.doc-fresh]
 template = "checks/doc_fresh.toml.j2"

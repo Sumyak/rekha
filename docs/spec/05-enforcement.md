@@ -368,3 +368,16 @@ This replaces two lines of the R034 addition above. `prod_query.py` is no longer
 - **Auto memory's folder gets no exception from the transcript-folder block** (R056 above). Claude Code keeps auto memory under `projects/<project>/memory/`, inside the blocked folder, so an agent can't save a memory there either. Rekha repos switch auto memory off (R045), so nothing needs to.
 - **A re-render that would seed a decision number the team already used keeps refusing in v0**, with the renumber fix (R058 above). Rekha renumbers the team's decision itself in v0.1.
 - **`make agent` refuses an agent token that holds the `workflow` scope:** section 07's addition of the same date.
+
+## Addition (2026-12-16, the try fixes): fresh installs under the cooldown, and the guard's own tests
+
+- **R-COOLDOWN with no lockfile yet:** `pnpm-workspace.yaml` sets `resolutionMode: time-based` beside `minimumReleaseAge`. With the default (highest) mode pnpm refused a transitive release still inside the cooldown (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`) instead of taking an older one, so a fresh render failed for about a day; time-based resolution takes each dependency as it was when the newest direct pin came out, which is already past the cooldown.
+- **`make verify` and the guard's own tests:** they run only when a file under `tools/guard/` (or `.rekha/roles.toml`) changed against main, and the ladder says aloud when they are skipped. They always run in `make verify-full`, in CI (`CI` set) and with `--only`.
+
+## Addition (2026-12-17, the try-fixes review): what the review tightened
+
+- **The guard's own tests fail closed.** "Changed against main" counts a deleted file and a file moved away (by its old name), and reads the committed difference from `origin/main` or `main` plus the working tree; `--base` and `--files` never narrow it. When git can't say (no `main`, no repository, a failing git), every step that runs only when its files changed runs, and the ladder says why.
+- **pnpm without install scripts.** `make setup` installs the pinned pnpm with `npm install --ignore-scripts` and links the machine's native binary (the exact-pinned `@pnpm/exe.<os>-<arch>` package npm brought) over the wrapper's placeholders itself, so nothing from the package runs during the install and setup doesn't depend on npm still running install scripts. The download is checked by npm against the registry's hash; the repo pins the version, not a hash of its own (the same trust as CI's pnpm action).
+- **The tool folder.** `REKHA_TOOLS_DIR` is made absolute, and a path `make` can't carry on PATH (a space, `$`, `#` or `:`) is refused by setup before anything is installed there.
+- **R-LOCK in CI.** With `CI` set, `make setup` resolves nothing: a `uv.lock` that is missing, or a `pnpm-lock.yaml` that is missing or holds no frontend entry, fails with "run it on your machine and commit it". Resolving once is for a new render on a person's machine, where git shows the new lockfile.
+- **The cooldown on later installs.** With a lockfile, time-based resolution never moves a locked package back to an older version, and a locked install still refuses an entry inside the cooldown (both tested against a local registry).

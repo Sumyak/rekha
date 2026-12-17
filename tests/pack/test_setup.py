@@ -1,3 +1,4 @@
+import json
 import os
 import stat
 import subprocess
@@ -71,7 +72,7 @@ def test_setup_locks_only_when_no_lockfile(tmp_path):
     docker = 'case "$1" in info) exit 0;; esac; exit 0'
     uv = f'echo "uv $*" >> {log}; exit 0'
     pnpm = f'echo "pnpm $*" >> {log}; exit 0'
-    env = fake_bin(tmp_path, docker=docker, uv=uv, pnpm=pnpm, git="exit 0")
+    env = fake_bin(tmp_path, docker=docker, uv=uv, pnpm=pnpm, git="exit 0", node="echo v24.11.0")
     (repo / "frontend").mkdir()
     (repo / "frontend" / "package.json").write_text("{}")
     (repo / "pyproject.toml").write_text("")
@@ -82,7 +83,7 @@ def test_setup_locks_only_when_no_lockfile(tmp_path):
     assert "uv sync --locked" in calls and "pnpm install --frozen-lockfile" in calls  # then installed locked
     log.write_text("")
     (repo / "uv.lock").write_text("")
-    (repo / "pnpm-lock.yaml").write_text("")
+    (repo / "pnpm-lock.yaml").write_text(FRONTEND_LOCK)
     assert run_setup(repo, env, "--no-db").returncode == 0
     calls = log.read_text()
     assert "uv lock" not in calls and "lockfile-only" not in calls
@@ -163,3 +164,260 @@ def test_make_dev_checks_the_ports_before_starting(rendered):
     text = (rendered("min-low") / "Makefile").read_text()
     recipe = text.split("\ndev:\n", 1)[1].split("\n\n", 1)[0]
     assert "tools/setup.py --dev" in recipe and "--db-only" not in recipe
+
+
+# --- a normal Mac: no pnpm, no corepack, Node from Homebrew (the try's findings 2, 3, 7, 8) -----------------
+
+PNPM_PIN = "12.27.0"
+ROOT_PACKAGE = json.dumps({"name": "app-workspace", "packageManager": f"pnpm@{PNPM_PIN}", "engines": {"node": ">=24"}})
+FRONTEND_LOCK = "lockfileVersion: '9.0'\n\nimporters:\n\n  frontend:\n    dependencies: {}\n"
+# What any pnpm 12 command run in a fresh render writes before setup: only its own packageManagerDependencies.
+PARTIAL_LOCK = (
+    "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n    packageManagerDependencies:\n"
+    f"      pnpm:\n        specifier: {PNPM_PIN}\n        version: {PNPM_PIN}\n"
+)
+
+
+def frontend_repo(tmp: Path) -> Path:
+    repo = setup_repo(tmp)
+    (repo / "package.json").write_text(ROOT_PACKAGE)
+    (repo / "frontend").mkdir()
+    (repo / "frontend" / "package.json").write_text("{}")
+    (repo / "pyproject.toml").write_text("")
+    (repo / "uv.lock").write_text("")
+    return repo
+
+
+def pnpm_script(log: Path, version: str = PNPM_PIN) -> str:
+    """A stand-in pnpm: logs each call (and where it ran), answers --version with `version`."""
+    return f'echo "pnpm $* @$(pwd)" >> {log}; [ "$1" = "--version" ] && echo {version}; exit 0'
+
+
+# pnpm 12's `bin/pnpm` is a shebang-less placeholder until the native binary is linked over it (pnpm's own
+# install script does that). A shell runs the placeholder, but a program that starts it itself (Python's
+# subprocess, on macOS) gets "Exec format error".
+PLACEHOLDER = "# pnpm's native binary replaces this file during installation"
+
+
+def npm_script(log: Path, *, native: bool = True) -> str:
+    """A stand-in npm, laying files out as the real one does for `npm install --global --prefix DIR pnpm@V`:
+    the wrapper in DIR/lib/node_modules/pnpm with its four placeholder files, the machine's native binary in
+    the wrapper's node_modules/@pnpm/exe.<os>-<arch>/ (unless `native` is off), and DIR/bin/pnpm linked to the
+    wrapper's `pnpm`. pnpm's install script, which links the native binary over the placeholders, runs only
+    when npm is neither told --ignore-scripts nor blocking install scripts itself (NPM_BLOCKS_SCRIPTS=1, the
+    default npm 11.21 announces with its "install scripts not yet covered by allowScripts" warning)."""
+    exe = 'mkdir -p "$w/node_modules/@pnpm/exe.test-arch"\n' + (
+        f"printf '%s\\n' '#!/bin/sh' '{pnpm_script(log)}' > \"$w/node_modules/@pnpm/exe.test-arch/pnpm\"\n"
+        'chmod +x "$w/node_modules/@pnpm/exe.test-arch/pnpm"\n'
+    )
+    return (
+        f'echo "npm $*" >> {log}\n'
+        'prefix=""; scripts=1; [ -n "$NPM_BLOCKS_SCRIPTS" ] && scripts=0\n'
+        'while [ $# -gt 0 ]; do [ "$1" = "--prefix" ] && prefix="$2"\n'
+        '[ "$1" = "--ignore-scripts" ] && scripts=0; shift; done\n'
+        'w="$prefix/lib/node_modules/pnpm"; mkdir -p "$prefix/bin" "$w"\n'
+        f'for name in pnpm pn pnpx pnx; do rm -f "$w/$name"; echo "{PLACEHOLDER}" > "$w/$name"; '
+        'chmod +x "$w/$name"; done\n'
+        + (exe if native else "")
+        + '[ "$scripts" = 1 ] && [ -f "$w/node_modules/@pnpm/exe.test-arch/pnpm" ] && '
+        'for name in pnpm pn pnpx pnx; do ln -f "$w/node_modules/@pnpm/exe.test-arch/pnpm" "$w/$name"; done\n'
+        'ln -sf ../lib/node_modules/pnpm/pnpm "$prefix/bin/pnpm"'
+    )
+
+
+def pnpm_home(tmp: Path, version: str) -> Path:
+    """tools/worktree_env.py's `pnpm_home` under `mac_env`'s cache folder."""
+    import platform
+
+    machine = platform.machine().lower()
+    arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64", "amd64": "x64"}.get(machine, machine)
+    return tmp / "cache" / "rekha" / "tools" / f"pnpm-{version}-{sys.platform}-{arch}"
+
+
+def mac_env(tmp: Path, log: Path, *, node: str = "v26.15.0", pnpm: bool = False, native: bool = True) -> dict[str, str]:
+    scripts = {
+        "docker": "exit 0",
+        "uv": f'echo "uv $*" >> {log}; exit 0',
+        "node": f"echo {node}",
+        "npm": npm_script(log, native=native),
+    }
+    if pnpm:
+        scripts["pnpm"] = pnpm_script(log)
+    env = fake_bin(tmp, **scripts)
+    env["XDG_CACHE_HOME"] = str(tmp / "cache")
+    return env
+
+
+def test_setup_installs_the_pinned_pnpm_itself_when_there_is_none(tmp_path):
+    """Homebrew's Node 26 has no corepack, so `packageManager` alone gives no pnpm: setup installs the pin with
+    npm into Rekha's tool folder (outside the repo, shared by worktrees) and runs it from there."""
+    repo = frontend_repo(tmp_path)
+    log = tmp_path / "calls.log"
+    done = run_setup(repo, mac_env(tmp_path, log), "--no-db")
+    assert done.returncode == 0, done.stderr
+    calls = log.read_text()
+    home = tmp_path / "cache" / "rekha" / "tools"
+    [npm] = [line for line in calls.splitlines() if line.startswith("npm ")]
+    assert f"pnpm@{PNPM_PIN}" in npm and "--global" in npm and f"--prefix {home}/pnpm-{PNPM_PIN}-" in npm
+    # Review: no install script runs. Setup links pnpm's native binary over the placeholder itself.
+    assert "--ignore-scripts" in npm
+    assert "pnpm install --frozen-lockfile" in calls  # and the installed pnpm is the one setup then runs
+    assert "isn't installed" not in done.stderr
+
+
+def test_setup_gets_a_pnpm_that_starts_from_an_npm_that_runs_no_install_scripts(tmp_path):
+    """Review: npm 11.21 warns that pnpm's install script is "not yet covered by allowScripts", the default it
+    is moving to. With the script not run, `bin/pnpm` stays a placeholder a program can't start; setup must not
+    depend on it."""
+    repo = frontend_repo(tmp_path)
+    log = tmp_path / "calls.log"
+    done = run_setup(repo, mac_env(tmp_path, log) | {"NPM_BLOCKS_SCRIPTS": "1"}, "--no-db")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "pnpm install --frozen-lockfile" in log.read_text()
+    home = pnpm_home(tmp_path, PNPM_PIN)
+    started = subprocess.run([str(home / "bin" / "pnpm"), "--version"], text=True, capture_output=True, cwd=tmp_path)
+    assert started.stdout.strip() == PNPM_PIN  # a program can start it: the native binary, not the placeholder
+
+
+def test_setup_says_so_when_npm_brought_no_native_pnpm_for_this_machine(tmp_path):
+    """Review: when npm's install holds no native binary where pnpm puts it, setup says what to do, and doesn't
+    blame the network."""
+    repo = frontend_repo(tmp_path)
+    log = tmp_path / "calls.log"
+    done = run_setup(repo, mac_env(tmp_path, log, native=False), "--no-db")
+    assert done.returncode == 1 and "Traceback" not in done.stderr
+    assert "no native pnpm" in done.stderr and "https://pnpm.io/installation" in done.stderr
+    assert "network" not in done.stderr
+
+
+def test_setup_installs_again_over_a_pnpm_that_cant_start(tmp_path):
+    """A pnpm left as its placeholder (an install with its script skipped) is installed again, not used."""
+    repo = frontend_repo(tmp_path)
+    log = tmp_path / "calls.log"
+    env = mac_env(tmp_path, log)
+    home = pnpm_home(tmp_path, PNPM_PIN)
+    (home / "bin").mkdir(parents=True)
+    (home / "bin" / "pnpm").write_text(f"{PLACEHOLDER}\n{pnpm_script(log)}\n")
+    (home / "bin" / "pnpm").chmod(0o755)
+    done = run_setup(repo, env, "--no-db")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert len([line for line in log.read_text().splitlines() if line.startswith("npm ")]) == 1
+
+
+def test_setup_uses_the_installed_pnpm_again_without_installing_it_twice(tmp_path):
+    repo = frontend_repo(tmp_path)
+    log = tmp_path / "calls.log"
+    env = mac_env(tmp_path, log)
+    assert run_setup(repo, env, "--no-db").returncode == 0
+    log.write_text("")
+    assert run_setup(repo, env, "--no-db").returncode == 0
+    calls = log.read_text()
+    assert not [c for c in calls.splitlines() if c.startswith("npm ")] and "pnpm install --frozen-lockfile" in calls
+
+
+def test_setup_keeps_a_pnpm_on_the_path_when_it_is_the_pinned_version(tmp_path):
+    repo = frontend_repo(tmp_path)
+    log = tmp_path / "calls.log"
+    done = run_setup(repo, mac_env(tmp_path, log, pnpm=True), "--no-db")
+    assert done.returncode == 0, done.stderr
+    calls = log.read_text().splitlines()
+    assert not [c for c in calls if c.startswith("npm ")]
+    # its version is asked outside the repo: pnpm 12 run in the repo writes a partial lockfile (finding 7)
+    [version] = [c for c in calls if c.startswith("pnpm --version")]
+    assert f"@{repo}" not in version
+
+
+def test_setup_refuses_a_tool_folder_make_cant_carry_before_installing_there(tmp_path):
+    """Review: with a space (or `$`, `#`, `:`) in the tool folder's path `make` can't put the installed pnpm on
+    PATH, so `make dev` would fail later with "pnpm: command not found". Setup says so first."""
+    repo = frontend_repo(tmp_path)
+    log = tmp_path / "calls.log"
+    env = mac_env(tmp_path, log) | {"REKHA_TOOLS_DIR": str(tmp_path / "my tools")}
+    done = run_setup(repo, env, "--no-db")
+    assert done.returncode == 1 and "Traceback" not in done.stderr
+    assert "REKHA_TOOLS_DIR" in done.stderr and "my tools" in done.stderr
+    assert not [line for line in log.read_text().splitlines() if line.startswith("npm ")]
+
+
+def test_setup_says_which_node_it_found_and_which_it_needs(tmp_path):
+    repo = frontend_repo(tmp_path)
+    log = tmp_path / "calls.log"
+    done = run_setup(repo, mac_env(tmp_path, log, node="v22.11.0"), "--no-db")
+    assert done.returncode == 1
+    assert "Node 22.11.0" in done.stderr and "Node 24 or newer" in done.stderr and "Traceback" not in done.stderr
+    assert "LTS" not in done.stderr  # the rendered engines (>=24) are the rule: Node 26 is fine
+
+
+def test_setup_without_node_says_how_to_get_it_and_never_sends_you_back_to_setup(tmp_path):
+    repo = frontend_repo(tmp_path)
+    env = fake_bin(tmp_path, docker="exit 0", uv="exit 0")
+    done = run_setup(repo, env, "--no-db")
+    assert done.returncode == 1 and "Install Node 24 or newer" in done.stderr, done.stderr
+    assert "pnpm" not in done.stderr.split("Fix:")[-1]  # the fix is Node; setup gets pnpm itself after that
+
+
+def test_a_partial_lockfile_from_an_early_pnpm_command_is_resolved_not_trusted(tmp_path):
+    repo = frontend_repo(tmp_path)
+    (repo / "pnpm-lock.yaml").write_text(PARTIAL_LOCK)
+    log = tmp_path / "calls.log"
+    done = run_setup(repo, mac_env(tmp_path, log, pnpm=True), "--no-db")
+    assert done.returncode == 0, done.stderr
+    calls = log.read_text()
+    assert "pnpm install --lockfile-only" in calls and "pnpm install --frozen-lockfile" in calls
+    log.write_text("")
+    (repo / "pnpm-lock.yaml").write_text(FRONTEND_LOCK)  # a real one: the frontend's importer is in it
+    assert run_setup(repo, mac_env(tmp_path, log, pnpm=True), "--no-db").returncode == 0
+    assert "lockfile-only" not in log.read_text()
+
+
+def test_in_ci_setup_resolves_nothing_so_a_stripped_lockfile_fails_the_pull_request(tmp_path):
+    """Review (R-LOCK): CI checks out what is committed. A pull request that commits pnpm-lock.yaml without
+    the frontend's entry (or drops a lockfile) must not get a fresh, unlocked resolution and a green check."""
+    repo = frontend_repo(tmp_path)
+    (repo / "pnpm-lock.yaml").write_text(PARTIAL_LOCK)
+    log = tmp_path / "calls.log"
+    done = run_setup(repo, mac_env(tmp_path, log, pnpm=True) | {"CI": "true"}, "--no-db")
+    assert done.returncode == 1 and "Traceback" not in done.stderr
+    assert "pnpm-lock.yaml" in done.stderr and "commit" in done.stderr
+    assert "lockfile-only" not in log.read_text() and "frozen-lockfile" not in log.read_text()
+    (repo / "pnpm-lock.yaml").write_text(FRONTEND_LOCK)
+    (repo / "uv.lock").unlink()
+    log.write_text("")
+    done = run_setup(repo, mac_env(tmp_path, log, pnpm=True) | {"CI": "true"}, "--no-db")
+    assert done.returncode == 1 and "uv.lock" in done.stderr and "commit" in done.stderr
+    assert "uv lock" not in log.read_text() and "uv sync" not in log.read_text()
+    # with both committed, CI installs locked as before
+    (repo / "uv.lock").write_text("")
+    log.write_text("")
+    done = run_setup(repo, mac_env(tmp_path, log, pnpm=True) | {"CI": "true"}, "--no-db")
+    assert done.returncode == 0, done.stderr
+    assert "uv sync --locked" in log.read_text() and "pnpm install --frozen-lockfile" in log.read_text()
+
+
+def test_setup_makes_the_folder_a_git_repo_first_so_the_hooks_go_in_the_first_time(tmp_path):
+    repo = setup_repo(tmp_path / "app")
+    (repo / "pyproject.toml").write_text("")
+    (repo / "uv.lock").write_text("")
+    (repo / ".pre-commit-config.yaml").write_text("repos: []\n")
+    log = tmp_path / "calls.log"
+    env = fake_bin(tmp_path, docker="exit 0", uv=f'echo "uv $*" >> {log}')
+    env |= {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+    done = run_setup(repo, env, "--no-db")
+    assert done.returncode == 0, done.stderr
+    assert (repo / ".git").is_dir() and "pre-commit install" in log.read_text()
+    head = subprocess.run(["git", "symbolic-ref", "HEAD"], cwd=repo, text=True, capture_output=True, env=env)
+    assert head.stdout.strip() == "refs/heads/main"  # grants and R-MIGR read `main`
+    assert "Run `make setup` again" not in done.stdout + done.stderr
+
+
+def test_setup_ends_by_saying_to_trust_the_folder_in_claude_code(tmp_path):
+    """Claude Code ignores the repo's permissions.allow until the folder is trusted, so a headless run can't
+    even run `make verify-fast` (finding 3)."""
+    repo = setup_repo(tmp_path)
+    (repo / ".claude").mkdir()
+    (repo / ".claude" / "settings.json").write_text("{}")
+    env = fake_bin(tmp_path, docker="exit 0", uv="exit 0", git="exit 1")
+    done = run_setup(repo, env, "--no-db")
+    assert done.returncode == 0, done.stderr
+    last = done.stdout.strip().splitlines()[-2:]
+    assert "`claude`" in last[-1] and "trust" in last[-1] and "permissions" in last[-1], last

@@ -43,7 +43,7 @@ from guard.rules import stop_check
 from guard.shell import Command, Unparseable, inline_code, may_run, mentions, program, split_commands
 
 FIX_LOGS = "leave .rekha/logs alone; to finish, make the fast check pass or report the failure to the owner"
-FIX_GIT = "put git on the PATH the agent's shell uses, or tell the owner (run make health)"
+FIX_GIT = "put git on the PATH the agent's shell uses, or tell the owner and paste them this message"
 TRANSCRIPTS = "R-ASK"  # the rule whose yes the transcript holds (R056)
 FIX_TRANSCRIPT = (
     "leave Claude Code's transcripts alone: they are where the owner's typed yes is read, so nothing but "

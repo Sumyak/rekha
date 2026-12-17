@@ -134,6 +134,8 @@ def test_the_agent_merges_variant_differs_from_regulated_high_only_by_c2(tmp_pat
     path = variant("regulated-high", out=tmp_path, C2="agent")
     changed, base = json.loads(path.read_text()), load_json("regulated-high")
     assert changed["answers"].pop("C2") == "agent" and base["answers"].pop("C2") == "person"
+    # R068: C3 was left to its default, which follows C2 (an agent that merges decides spec gaps).
+    assert changed["answers"].pop("C3") == "decide" and base["answers"].pop("C3") == "ask"
     assert changed == base  # sources, nevers, modules, versions, created: all the same
     p = load_profile(path)
     assert p.strictness == "high"

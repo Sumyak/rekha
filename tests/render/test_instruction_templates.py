@@ -273,7 +273,9 @@ FLIPS: dict[str, Any] = {
     "B2": [],
     "B3": None,  # the nevers: the last one is dropped (below)
     "C2": "agent",
+    "C3": "decide",  # R068: the ask-or-decide answer lives in docs/facts.md › Decides alone (R070 1a)
     "E3": False,
+    "G1": True,  # R069: the "6 more" offer changes what is asked, not what is rendered
     "H1": ["orders"],
     "F1": "A calm list",
     "F2": "desktop",

@@ -36,7 +36,7 @@ MAX_INPUT = 2_000_000  # characters; a bigger tool call is refused, not parsed
 # Seconds a pre-tool-use check may take before the guard blocks the call itself. The shim's `timeout`
 # in .claude/settings.json must be longer than this, so Claude Code never cancels the hook first.
 DEADLINE_S = 10.0
-FIX_REPORT = "Fix: tell the owner the guard failed (run make health); don't work around it"
+FIX_REPORT = "Fix: tell the owner the guard failed and paste them this message; don't work around it"
 CRASHED = "The guard crashed before it could decide, so the call is blocked. " + FIX_REPORT + "."
 
 try:
@@ -191,7 +191,7 @@ def _pre_tool_use(stdin_text: str, root: Path) -> tuple[Decision, str, str]:
         cfg = load_config(root)
         return decide(call, cfg), tool, session
     except BadInput as e:
-        fix = "Fix: retry the call; if it keeps failing, tell the owner (run make health)"
+        fix = "Fix: retry the call; if it keeps failing, tell the owner and paste them this message"
         return Decision("block", None, _blocked(str(e), fix)), tool, session
     except ConfigError as e:
         reason = f"{str(e).rstrip('.')}. Nothing runs until the guard can read its settings"
@@ -237,7 +237,7 @@ def _stop(stdin_text: str, root: Path) -> tuple[Decision, str]:
     try:
         cfg = load_config(root)
     except ConfigError:
-        note = "R-DONE: the guard couldn't read its settings, so the Stop hook checked nothing (run make health)."
+        note = "R-DONE: the guard couldn't read its settings, so the Stop hook checked nothing."
         return Decision("allow", None, note), session
     return stop_check.run(data, cfg, root), session
 
@@ -355,7 +355,7 @@ def run(event: str, stdin: str | Callable[[], str], root: Path, *, deadline_s: f
             root, hook=event, tool="unknown", rule=None, decision="block", ms=int(deadline_s * 1000), session="unknown"
         )
         reason = f"the guard took longer than {deadline_s:g} s to check this call, so it is blocked to be safe"
-        fix = "Fix: retry the call once; if it keeps happening, tell the owner (run make health)"
+        fix = "Fix: retry the call once; if it keeps happening, tell the owner and paste them this message"
         print(_blocked(reason, fix), file=sys.stderr)
         return 2
     finally:

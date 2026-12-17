@@ -84,6 +84,8 @@ BUILDER_ALLOW = [
     "Bash(gh pr view *)",
     "Bash(gh pr list *)",
     "Bash(gh pr checks *)",
+    "Bash(gh issue list *)",  # work comes from GitHub issues (D1): read them, write none
+    "Bash(gh issue view *)",
 ]
 # R034: these need the owner's decision (`--decision NNNN`), which the wrapper checks, so they run
 # with no popup. push.py needs none: pushing a branch is in the builder's `can`. prod_query.py is off

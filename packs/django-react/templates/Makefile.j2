@@ -6,15 +6,19 @@ TOOL := uv run --no-project --python {{ versions.python }} python
 UV := uv run
 WT_ENV := $(shell $(TOOL) tools/worktree_env.py)
 $(foreach line,$(WT_ENV),$(eval export $(line)))
+# The pnpm package.json pins, once `make setup` has installed it (tools/worktree_env.py names its folder).
+ifneq ($(REKHA_TOOLS_PATH),)
+export PATH := $(REKHA_TOOLS_PATH):$(PATH)
+endif
 FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
 
 # `make` with no goal runs the quick check.
 .DEFAULT_GOAL := verify-fast
 
-# A command a later task of the plans builds. Until its script is there the target says so and exits 2;
-# plan 07's `stubs` step proves none is left. $(1) = the script, $(2) = the task, $(3) = the command.
+# A command a later version of Rekha adds. Until its script is there the target says so in plain words and
+# exits 2. $(1) = the script, $(2) = the command.
 define built
-@if [ -f $(1) ]; then $(3); else echo "make $@: not built yet ($(2))." >&2; exit 2; fi
+@if [ -f $(1) ]; then $(2); else echo "\`make $@\` isn't available in this version of Rekha yet." >&2; exit 2; fi
 endef
 comma := ,
 need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
@@ -74,7 +78,7 @@ api:
 	@$(TOOL) tools/api.py
 
 health:
-	$(call built,tools/health/run.py,plan 06 T1,$(UV) python tools/health/run.py $(if $(ONLY),--only $(ONLY)) $(if $(MIN_LEVEL),--min-level $(MIN_LEVEL)) $(if $(SEEN),--seen))
+	$(call built,tools/health/run.py,$(UV) python tools/health/run.py $(if $(ONLY),--only $(ONLY)) $(if $(MIN_LEVEL),--min-level $(MIN_LEVEL)) $(if $(SEEN),--seen))
 
 screens:
 	$(call need,NAME,make screens NAME=order)
@@ -125,28 +129,28 @@ new-ai-job:
 	@$(TOOL) tools/scaffold/new_ai_job.py "$(NAME)"
 {% endif %}
 
-# Plan 08: context, feature plans, flows and the rule lifecycle (registered in its T0).
+# Context, feature plans, flows and the rule lifecycle.
 
 context:
-	$(call built,tools/context.py,plan 08 T4,$(TOOL) tools/context.py $(if $(MODULE),--module "$(MODULE)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(CHANGED),--changed) $(if $(CHECK),--check) $(if $(ALL),--all) $(if $(TODAY),--today "$(TODAY)"))
+	$(call built,tools/context.py,$(TOOL) tools/context.py $(if $(MODULE),--module "$(MODULE)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(CHANGED),--changed) $(if $(CHECK),--check) $(if $(ALL),--all) $(if $(TODAY),--today "$(TODAY)"))
 
 plan:
 	$(call need,NAME,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
 	$(call need,MODULES,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
-	$(call built,tools/plan.py,plan 08 T10,$(TOOL) tools/plan.py new "$(NAME)" --modules "$(MODULES)" $(if $(FEATURES),--features "$(FEATURES)") $(if $(TASK),--task "$(TASK)"))
+	$(call built,tools/plan.py,$(TOOL) tools/plan.py new "$(NAME)" --modules "$(MODULES)" $(if $(FEATURES),--features "$(FEATURES)") $(if $(TASK),--task "$(TASK)"))
 
 plan-resume:
-	$(call built,tools/plan.py,plan 08 T10,$(TOOL) tools/plan.py resume $(if $(NAME),"$(NAME)"))
+	$(call built,tools/plan.py,$(TOOL) tools/plan.py resume $(if $(NAME),"$(NAME)"))
 
 plan-done:
 	$(call need,NAME,make plan-done NAME=cancel-order)
-	$(call built,tools/plan.py,plan 08 T10,$(TOOL) tools/plan.py done "$(NAME)")
+	$(call built,tools/plan.py,$(TOOL) tools/plan.py done "$(NAME)")
 
 new-workflow:
 	$(call need,MODULE,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
 	$(call need,NAME,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
 	$(call need,KIND,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
-	$(call built,tools/scaffold/new_workflow.py,plan 08 T8,$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" $(if $(STEPS),--steps "$(STEPS)"))
+	$(call built,tools/scaffold/new_workflow.py,$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" $(if $(STEPS),--steps "$(STEPS)"))
 
 rules:
 	@$(TOOL) tools/rules.py sync
@@ -159,5 +163,5 @@ rule-activate:
 {% if flags.has_jobs %}
 
 later:
-	$(call built,backend/modules/core/management/commands/later_actions.py,plan 08 T7,$(TOOL) tools/setup.py --db-only && $(UV) python backend/manage.py later_actions $(if $(RETRY),--retry "$(RETRY)") $(if $(DONE),--done "$(DONE)") $(if $(CHECKED),--checked))
+	$(call built,backend/modules/core/management/commands/later_actions.py,$(TOOL) tools/setup.py --db-only && $(UV) python backend/manage.py later_actions $(if $(RETRY),--retry "$(RETRY)") $(if $(DONE),--done "$(DONE)") $(if $(CHECKED),--checked))
 {% endif %}

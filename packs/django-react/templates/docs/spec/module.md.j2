@@ -1,1 +1,74 @@
-{% filter replace("@NAME@", module) | replace("@TITLE@", module.replace("_", " ") | capitalize) | replace("@TODAY@", created) %}{% include "templates/tools/scaffold/shapes/module/spec.md.tmpl" %}{% endfilter %}
+{#- docs/spec/<module>.md: the module's spec page, filled from the interview (R067). Seeded: the team's
+    from the first render on. `make new-module` writes the same sections blank (tools/scaffold/shapes/
+    module/spec.md.tmpl); keep the two in step. -#}
+{% set title = module.replace("_", " ") | capitalize %}
+{% set is_first = module == modules.first %}
+{% set a1 = (answers.A1 | default("")).strip().split("\n")[0] %}
+---
+last_verified: {{ created }}
+---
+
+# {{ title }}
+
+Purpose: unknown
+
+The source of truth for how the {{ module }} module behaves. Change this page first, then the tests, then the code.
+
+## What it does
+
+Written from the interview on {{ created }}; correct it as the module grows.
+
+- The product: {{ (answers.A0 ~ (": " ~ a1 if a1 else "")) | one_line | md_escape }}
+{% if is_first %}
+{% set from = {
+  "named": "named in the interview; the first screen is on their menus",
+  "flow": "the users the first flow's words name; the first screen is on their menus",
+  "all": "every user: the first flow names none, so the first screen is on every menu",
+} %}
+- Who uses it: {{ modules.first_roles | join(", ") }} ({{ from[modules.first_roles_from] }}).
+{% if answers.A3 is defined and answers.A3 %}
+- Starts the first flow: {{ answers.A3 | one_line | md_escape }}. Its first feature is `{{ modules.first_feature }}` (`backend/modules/{{ module }}/{{ modules.first_feature }}/`).
+{% else %}
+- Starts the first flow, which the interview hasn't described yet. Its first feature is `{{ modules.first_feature }}` (`backend/modules/{{ module }}/{{ modules.first_feature }}/`).
+{% endif %}
+{% else %}
+- Who uses it: not said yet. The product's users are {{ roles | join(", ") }}.
+{% if module in modules.first_flow %}
+- Takes part in the first flow (confirmed in the interview), which starts in `{{ modules.first }}`{{ (": " ~ (answers.A3 | one_line | md_escape)) if answers.A3 is defined and answers.A3 else "" }}.
+{% elif module in modules.first_flow_hints %}
+- Possibly involved in the first flow (unconfirmed: the flow's words mention it), which starts in `{{ modules.first }}`: {{ answers.A3 | one_line | md_escape }}.
+{% else %}
+- The first flow starts in `{{ modules.first }}`; this module's part in it is unknown.
+{% endif %}
+{% endif %}
+{% if module in modules.critical %}
+- Critical: yes. The owner named it a critical module, so its changes get extra review (AGENTS.md).
+{% else %}
+- Critical: no.
+{% endif %}
+
+## Rules
+
+One bullet per rule, each with an example (an input and what must happen).
+{% set nevers = modules.nevers[module] | default([]) %}
+{% if nevers %}
+
+The owner's nevers that touch this module (all of them are in `docs/rules.md`):
+
+{% for never in nevers %}
+- {{ never.text | one_line | md_escape }} ({{ never.id }})
+{% endfor %}
+{% else %}
+
+None of the owner's nevers names this module yet (all of them are in `docs/rules.md`).
+{% endif %}
+
+## Current behaviour set by agents
+
+Where this page didn't say and an agent chose (R068), one line each: "Current behaviour (agent default, YYYY-MM-DD, PR #n): what it does, and why". A line here grants nothing, and gives way to any owner decision on the same point.
+
+None yet.
+
+## Additions
+
+A dated line for each change, with its decision number.

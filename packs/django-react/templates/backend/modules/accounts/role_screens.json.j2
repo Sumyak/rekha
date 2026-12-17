@@ -1,5 +1,5 @@
 {
 {% for role in roles %}
-  {{ role | tojson }}: [{{ (role ~ "-home") | tojson }}, {{ (modules.first_feature | replace("_", "-")) | tojson }}]{{ "," if not loop.last else "" }}
+  {{ role | tojson }}: [{{ (role ~ "-home") | tojson }}{% if role in modules.first_roles %}, {{ (modules.first_feature | replace("_", "-")) | tojson }}{% endif %}]{{ "," if not loop.last else "" }}
 {% endfor %}
 }
