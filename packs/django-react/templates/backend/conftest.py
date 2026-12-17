@@ -56,16 +56,19 @@ def run_job(db) -> Callable[..., Any]:
             jobs = [w for w in context_stack.ways_in(root, module) if w.startswith("job:")] if module else []
             raise LookupError(
                 f"{way} isn't a way in of the module {module or '?'} (its jobs: {', '.join(jobs) or 'none'}). Fix: "
-                "name a @job() function of backend/modules/<module>/tasks.py."
+                "name a job of the module as `make context MODULE=<module>` lists it."
             )
         # The one file that knows the job runner. By name: a repo without background jobs has no such file.
         registry: Any = importlib.import_module("modules.core.jobs")
 
-        task = getattr(importlib.import_module(f"modules.{module}.tasks"), function, None)
-        if task is None or registry.app.tasks.get(getattr(task, "name", "")) is not task:
+        found = context_stack.way(root, way)
+        assert found is not None  # ways_in named it
+        file = importlib.import_module(found.importable)  # a job outside tasks.py is registered once it is imported
+        task = registry.app.tasks.get(found.registered)
+        if task is None or (found.bound and getattr(file, found.attribute, None) is not task):
             raise LookupError(
-                f"{way} is a @job() in modules/{module}/tasks.py, but modules.{module}.tasks.{function} isn't the "
-                "task the worker registered. Fix: don't rebind the job's name in tasks.py."
+                f"{way} is a @job() in {found.file}, but {found.importable}.{found.attribute} isn't the task the "
+                f"worker registered. Fix: don't rebind the job's name in {found.file.rsplit('/', 1)[-1]}."
             )
         return task(**args)
 

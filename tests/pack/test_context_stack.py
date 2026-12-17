@@ -199,3 +199,347 @@ def test_ways_in_sees_a_router_added_as_an_object_and_arguments_given_by_name(tm
     ]
     assert stack.ways_in(root, "payments") == ["endpoint:GET /api/payments/refund/"]
     assert stack.ways_in(root, "reports") == ["endpoint:GET /api/reports/daily/"]  # the router named in the line
+
+
+# --- the ways in the T9 review found unseen (plan 08 T4) -------------------------------------------------------------
+# With a pending rule, none of these was a way into its module, so nobody was asked about it.
+
+ALIASED_JOBS = '''"""Jobs written every way the code allows."""
+
+from modules.core import api as core
+from modules.core.api import job as background
+from modules.core.jobs import job
+
+import modules.core.api
+
+
+@background()
+def under_another_name() -> None:
+    return None
+
+
+@core.job(queue="slow")
+def through_the_module() -> None:
+    return None
+
+
+@modules.core.api.job()
+def through_the_full_path() -> None:
+    return None
+
+
+def _bound() -> None:
+    return None
+
+
+bound_as_a_call = job()(_bound)
+
+
+def _unbound() -> None:
+    return None
+
+
+job(queue="slow")(_unbound)
+
+
+def job_like() -> None:  # a plain function: no decorator, no call
+    return None
+'''
+OTHER_FILE_JOBS = """from modules.core.api import job
+
+
+@job()
+def expire_stale_carts() -> None:
+    return None
+"""
+TEST_FILE_JOB = """from modules.core.api import job
+
+
+@job()
+def test_helper_job() -> None:
+    return None
+"""
+NESTED_API = """from ninja import NinjaAPI
+
+api = NinjaAPI()
+
+api.add_router("/orders/cancel_order", "modules.orders.cancel_order.endpoint.router")
+"""
+NESTED_ENDPOINT = """from ninja import Router
+
+from modules.orders.cancel_order.admin import admin_router
+
+router = Router()
+notes = Router()
+
+
+def cancel(request, id: int):
+    return None
+
+
+router.add_api_operation("/{id}/cancel", ["POST"], cancel)
+router.add_api_operation(path="/{id}", methods=["PUT", "PATCH"], view_func=cancel)
+
+
+@notes.get("/{id}/notes")
+def list_notes(request, id: int):
+    return []
+
+
+router.add_router("/more", notes)
+router.add_router(prefix="/admin", router=admin_router)
+router.add_router("/audit", "modules.orders.cancel_order.audit.router")
+"""
+NESTED_ADMIN = """from ninja import Router
+
+admin_router = Router()
+deeper = Router()
+
+
+@admin_router.delete("/{id}")
+def purge(request, id: int):
+    return None
+
+
+@deeper.get("/")
+def deep(request):
+    return []
+
+
+admin_router.add_router("/deeper", deeper)
+admin_router.add_router("/loop", admin_router)  # a loop is read once, not for ever
+"""
+NESTED_AUDIT = """from ninja import Router
+
+router = Router()
+
+
+@router.get("/")
+def audit(request):
+    return []
+"""
+HANDLERS = """from modules.core.api import subscribe
+from modules.core.events import subscribe as hears
+
+PAID = "payment.received"
+
+
+@subscribe("payment.failed")
+def on_failed(order_id: int) -> None:
+    return None
+
+
+@hears(PAID)
+def on_paid(order_id: int) -> None:
+    return None
+
+
+def _on_refunded(order_id: int) -> None:
+    return None
+
+
+subscribe("payment.refunded")(_on_refunded)
+"""
+COMMAND = """from django.core.management.base import BaseCommand
+
+
+class Command(BaseCommand):
+    help = "Send the reminders that are due."
+
+    def handle(self, *args, **options):
+        return None
+"""
+
+
+def test_ways_in_finds_a_job_under_another_name_in_another_file_and_as_a_call(tmp_path):
+    stack = load_tool("tools/context_stack.py")
+    root = tree(tmp_path)
+    orders = root / "backend/modules/orders"
+    (orders / "tasks.py").write_text(ALIASED_JOBS)
+    (orders / "cancel_order/jobs.py").write_text(OTHER_FILE_JOBS)
+    (orders / "tests").mkdir()
+    (orders / "tests/test_jobs.py").write_text(TEST_FILE_JOB)  # a test's helper is no way in
+    (orders / "migrations").mkdir()
+    (orders / "migrations/0002_x.py").write_text(OTHER_FILE_JOBS)
+    assert [w for w in stack.ways_in(root, "orders") if w.startswith("job:")] == [
+        "job:orders._unbound",  # registered under its function's name
+        "job:orders.bound_as_a_call",  # the name the module binds the task to
+        "job:orders.cancel_order.jobs.expire_stale_carts",  # outside tasks.py, its file's dotted path
+        "job:orders.through_the_full_path",
+        "job:orders.through_the_module",
+        "job:orders.under_another_name",
+    ]
+
+
+def test_ways_in_finds_add_api_operation_and_nested_routers(tmp_path):
+    stack = load_tool("tools/context_stack.py")
+    root = tree(tmp_path)
+    (root / "backend/config/api.py").write_text(NESTED_API)
+    feature = root / "backend/modules/orders/cancel_order"
+    (feature / "endpoint.py").write_text(NESTED_ENDPOINT)
+    (feature / "admin.py").write_text(NESTED_ADMIN)
+    (feature / "audit.py").write_text(NESTED_AUDIT)
+    assert [w for w in stack.ways_in(root, "orders") if w.startswith("endpoint:")] == [
+        "endpoint:DELETE /api/orders/cancel_order/admin/{id}",
+        "endpoint:GET /api/orders/cancel_order/admin/deeper/",
+        "endpoint:GET /api/orders/cancel_order/audit/",
+        "endpoint:GET /api/orders/cancel_order/more/{id}/notes",
+        "endpoint:PATCH /api/orders/cancel_order/{id}",
+        "endpoint:POST /api/orders/cancel_order/{id}/cancel",
+        "endpoint:PUT /api/orders/cancel_order/{id}",
+    ]
+
+
+def test_ways_in_counts_event_handlers_and_management_commands(tmp_path):
+    """An event handler runs the module's code when another module calls `notify`, and a management command when
+    a person or a schedule runs it: either can break a behaviour rule, so each is asked about like a job."""
+    stack = load_tool("tools/context_stack.py")
+    root = tree(tmp_path)
+    orders = root / "backend/modules/orders"
+    (orders / "handlers.py").write_text(HANDLERS)
+    (orders / "management/commands").mkdir(parents=True)
+    (orders / "management/__init__.py").write_text("")
+    (orders / "management/commands/__init__.py").write_text("")
+    (orders / "management/commands/send_due_reminders.py").write_text(COMMAND)
+    (orders / "management/commands/_shared.py").write_text("X = 1\n")  # not a command: Django skips `_` files
+    (orders / "management/commands/no_command.py").write_text("X = 1\n")  # no Command class
+    ways = stack.ways_in(root, "orders")
+    assert [w for w in ways if w.split(":")[0] in ("event", "command")] == [
+        "command:send_due_reminders",
+        "event:payment.failed",
+        "event:payment.received",
+        "event:payment.refunded",
+    ]
+
+
+# --- the 08-T4 review: a way in can't be hidden by where it is registered ---------------------------------------------
+
+NESTED_WAYS = '''"""Ways in registered below the top of the file: in an app's ready(), under an if, in a class."""
+
+from django.apps import AppConfig
+
+from modules.core.api import job, subscribe
+
+
+def on_refund(**payload):
+    return None
+
+
+class OrdersConfig(AppConfig):
+    name = "modules.orders"
+
+    def ready(self) -> None:
+        from modules.core.api import subscribe as hears
+
+        subscribe("payment.refunded")(on_refund)
+
+        @hears("order.packed")
+        def on_packed(**payload):
+            return None
+
+
+if True:
+
+    @job()
+    def under_an_if() -> None:
+        return None
+
+
+try:
+
+    @subscribe("payment.settled")
+    def in_a_try(**payload):
+        return None
+
+except ImportError:
+    pass
+
+
+class Jobs:
+    @staticmethod
+    @job()
+    def in_a_class() -> None:
+        return None
+'''
+
+
+def test_ways_in_finds_a_way_in_registered_inside_a_function_an_if_or_a_class(tmp_path):
+    """Django's own idiom registers handlers in an app's `ready()`. Wherever the helper is called in a file of the
+    module, the way in counts: nobody is asked about one the reader can't see (T9)."""
+    stack = load_tool("tools/context_stack.py")
+    root = tree(tmp_path)
+    (root / "backend/modules/orders/apps.py").write_text(NESTED_WAYS)
+    ways = stack.ways_in(root, "orders")
+    assert [w for w in ways if w.startswith("event:")] == [
+        "event:order.packed",
+        "event:payment.refunded",
+        "event:payment.settled",
+    ]
+    assert "job:orders.apps.under_an_if" in ways and "job:orders.apps.in_a_class" in ways
+    top = stack.way(root, "job:orders.apps.under_an_if")
+    nested = stack.way(root, "job:orders.apps.in_a_class")
+    assert top.bound and top.registered == "modules.orders.apps.under_an_if"
+    assert not nested.bound and nested.registered == "modules.orders.apps.in_a_class"  # no name of the file's is it
+
+
+def test_a_command_file_that_imports_or_assigns_its_command_is_a_way_in(tmp_path):
+    """Django runs whatever a command file binds to the name `Command`: a class, an import, an assignment."""
+    stack = load_tool("tools/context_stack.py")
+    root = tree(tmp_path)
+    commands = root / "backend/modules/orders/management/commands"
+    commands.mkdir(parents=True)
+    (commands / "written.py").write_text(COMMAND)
+    (commands / "imported.py").write_text("from modules.orders.shared_commands import Command\n")
+    (commands / "renamed.py").write_text("from modules.orders.shared_commands import Sweep as Command\n")
+    (commands / "assigned.py").write_text(COMMAND.replace("class Command(", "class _Sweep(") + "\nCommand = _Sweep\n")
+    (commands / "none.py").write_text("from modules.orders.shared_commands import Sweep\n\nCOMMAND = Sweep\n")
+    assert [w for w in stack.ways_in(root, "orders") if w.startswith("command:")] == [
+        "command:assigned",
+        "command:imported",
+        "command:renamed",
+        "command:written",
+    ]
+
+
+def test_core_s_periodic_jobs_are_ways_in(rendered):
+    """`@periodic(...)` (core's helper for a job the worker queues itself) declares a job like `@job()` does."""
+    stack = load_tool("tools/context_stack.py")
+    repo = rendered("full-high")
+    assert (repo / "backend/modules/core/tasks.py").is_file()
+    assert [w for w in stack.ways_in(repo, "core") if w.startswith("job:")] == [
+        "job:core.retry_stalled_jobs",
+        "job:core.run_later_action",
+        "job:core.sweep_later_actions",
+    ]
+
+
+def test_the_snapshot_lands_where_a_rendered_repo_ignores_it(rendered, tmp_path):
+    """`make context CHANGED=1` writes under .rekha/logs/: the rendered .gitignore must keep that out of a commit,
+    and the change itself must never count its own report."""
+    import shutil
+    import subprocess
+
+    repo = rendered("full-high")
+    assert 'LOGS = ".rekha/logs"' in (repo / "tools/context.py").read_text()
+    assert 'OWN_LOGS = ".rekha/logs/"' in (repo / "tools/change.py").read_text()
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    shutil.copy(repo / ".gitignore", tmp_path / ".gitignore")
+    for name in ("context-main.txt", "context-agent-task-7.json"):
+        done = subprocess.run(["git", "check-ignore", "-q", f".rekha/logs/{name}"], cwd=tmp_path)
+        assert done.returncode == 0, name
+
+
+def test_the_impact_report_reads_the_pr_size_the_rendered_facts_file_states(rendered):
+    """`make context CHANGED=1` takes the "big change" limit from docs/facts.md › Limits (plan 08 T2 writes it,
+    T5 reads it): the reader must find the number in the sentence the render really writes."""
+    import importlib.util
+
+    repo = rendered("full-high")
+    limits = (repo / "docs/facts.md").read_text().split("## Limits", 1)[1].split("\n## ", 1)[0]
+    assert "400 changed lines per PR" in limits
+    spec = importlib.util.spec_from_file_location("rendered_context", repo / "tools/context.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.pr_limit(repo) == (400, "docs/facts.md › Limits")
+    assert module.setup_line(repo) == "Setup facts: docs/facts.md (already loaded)"
