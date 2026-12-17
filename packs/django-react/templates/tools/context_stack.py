@@ -370,9 +370,9 @@ def _binds(tree: ast.Module, name: str) -> int | None:
             continue
         if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) and node.name == name:
             return node.lineno
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            if any((alias.asname or alias.name.split(".")[0]) == name for alias in node.names):
-                return node.lineno
+        imports = node.names if isinstance(node, ast.Import | ast.ImportFrom) else []
+        if any((alias.asname or alias.name.split(".")[0]) == name for alias in imports):
+            return node.lineno
         targets = (
             node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
         )
