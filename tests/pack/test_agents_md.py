@@ -198,6 +198,6 @@ def test_each_command_is_its_own_line_and_context_comes_before_the_first_edit(re
     commands = parts(agents_md(repo))["Commands"]
     for line in commands:
         assert line.count("- `make") <= 1 and ".- " not in line, line
-    assert any(
-        "Before your first edit in a module: `make context MODULE=<module>`" in line for line in commands
-    ), commands
+    assert any("Before your first edit in a module: `make context MODULE=<module>`" in line for line in commands), (
+        commands
+    )
