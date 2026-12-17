@@ -1,0 +1,171 @@
+"""@TITLE@: the flow's tests (kind 3, it calls an outside service).
+
+A rollback leaves no action, the same key twice is one action, the job run twice does the work once, a local
+handler interrupted then run again ends done with its effect once, an outside call made again after a crash
+passes the same key and acts once, `Permanent` ends failed, and the last try ends waiting for a person.
+Written by `make new-workflow`.
+
+Each test starts red. Fill in `arguments()`, `effects()` and `fake()`, see each test fail for the right reason,
+then build until they pass. `later_actions` and `run_job` (backend/conftest.py) read the actions as
+`make later` shows them and run them as the worker does.
+"""
+
+@IMPORTS@
+
+pytestmark = pytest.mark.django_db
+
+# Each later action the flow records, and the step its handler calls: the module's api and the function's name.
+@ACTIONS@
+NAMES = [handler.name for handler, _, _ in ACTIONS]
+@SPLIT@
+KEY = "test:1"  # the key the change records them under, like f"order:{order.id}"
+@ORGANISATION@
+
+class Rollback(Exception):
+    """Ends the change's transaction without a commit."""
+
+
+class Interrupted(Exception):
+    """A handler stopped part-way."""
+
+
+def arguments() -> dict[str, Any]:
+    """Make what the flow needs, through each module's api.py, and return the arguments the workflow takes
+    besides `key`."""
+    pytest.fail("Fill in: arguments(), the rows the flow needs and the arguments the workflow takes.")
+
+
+def effects() -> Any:
+    """What the handlers do, read back through each module's api.py, in a form that counts (a list of rows, a
+    number): doing it twice must show."""
+    pytest.fail("Fill in: effects(), what the handlers do, read back so that doing it twice would show.")
+
+
+def fake(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """One adapter fake for the whole test, put where the outside steps find it, and returned. Like the provider,
+    it acts once per idempotency key however often it is called: the adapter scaffold's fake keeps `calls_by_key`
+    and `done`."""
+    pytest.fail("Fill in: fake(), one adapter fake the outside steps call, put in place with monkeypatch and returned.")
+
+
+def start(given: dict[str, Any]) -> None:
+    """The change, with the flow's actions recorded in its transaction."""
+    with transaction.atomic():
+        workflow.@FEATURE@(key=KEY, **given)
+
+
+def statuses(later_actions: Any) -> list[str]:
+    return [action["status"] for name in NAMES for action in later_actions(name)]
+
+
+def test_a_rollback_leaves_no_action(later_actions):
+    given = arguments()
+    with pytest.raises(Rollback), transaction.atomic():
+        workflow.@FEATURE@(key=KEY, **given)
+        raise Rollback
+    assert statuses(later_actions) == []
+
+
+def test_the_same_key_twice_is_one_action(later_actions):
+    given = arguments()
+    start(given)
+    start(given)
+    assert statuses(later_actions) == ["waiting"] * len(NAMES)
+
+
+def test_the_job_run_twice_does_the_work_once(run_job, later_actions):
+    given = arguments()
+    before = effects()
+    start(given)
+    for name in NAMES:
+        run_job(f"later:{name}")
+    once = effects()
+    for name in NAMES:
+        run_job(f"later:{name}")
+    assert statuses(later_actions) == ["done"] * len(NAMES)
+    assert once != before and effects() == once
+@LOCAL_BEGIN@
+@pytest.mark.parametrize(("handler", "api", "function"), LOCAL, ids=[handler.name for handler, _, _ in LOCAL])
+def test_an_interrupted_handler_run_again_ends_done_with_its_effect_once(
+    handler, api, function, run_job, later_actions, monkeypatch
+):
+    given = arguments()
+    start(given)
+    before = effects()
+    step = getattr(api, function)
+
+    def interrupted(*args: Any, **kwargs: Any) -> None:
+        step(*args, **kwargs)
+        raise Interrupted
+
+    monkeypatch.setattr(api, function, interrupted)
+    run_job(f"later:{handler.name}")
+    [action] = later_actions(handler.name)
+    assert (action["status"], action["tries"], action["last_error"]) == ("waiting", 1, "Interrupted")
+    assert effects() == before  # its writes were rolled back with it
+    monkeypatch.setattr(api, function, step)
+    with time_machine.travel(now() + timedelta(minutes=2), tick=False):
+        run_job(f"later:{handler.name}")
+        once = effects()
+        run_job(f"later:{handler.name}")  # a job that comes again finds it done
+    [action] = later_actions(handler.name)
+    assert action["status"] == "done"
+    assert once != before and effects() == once
+@LOCAL_END@
+
+@pytest.mark.parametrize(("handler", "api", "function"), OUTSIDE, ids=[handler.name for handler, _, _ in OUTSIDE])
+def test_an_outside_call_made_again_after_a_crash_passes_the_same_key_and_acts_once(
+    handler, api, function, run_job, later_actions, monkeypatch
+):
+    provider = fake(monkeypatch)
+    given = arguments()
+    start(given)
+    step = getattr(api, function)
+
+    def crashed(*args: Any, **kwargs: Any) -> None:
+        step(*args, **kwargs)  # the provider acted
+        raise Interrupted  # and the worker never heard back
+
+    monkeypatch.setattr(api, function, crashed)
+    run_job(f"later:{handler.name}")
+    [action] = later_actions(handler.name)
+    assert (action["status"], action["tries"]) == ("waiting", 1)
+    monkeypatch.setattr(api, function, step)
+    with time_machine.travel(now() + timedelta(minutes=2), tick=False):
+        run_job(f"later:{handler.name}")
+    [action] = later_actions(handler.name)
+    assert action["status"] == "done"
+    [(sent, calls)] = provider.calls_by_key.items()
+    assert sent.endswith(f"{handler.name}:{KEY}") and calls == 2  # the same key both times
+    assert list(provider.done) == [sent]  # and it acted once
+
+
+@pytest.mark.parametrize(("handler", "api", "function"), ACTIONS, ids=NAMES)
+def test_permanent_ends_failed_and_is_never_tried_again(handler, api, function, run_job, later_actions, monkeypatch):
+    def declined(*args: Any, **kwargs: Any) -> None:
+        raise Permanent("declined")
+
+    given = arguments()
+    start(given)
+    monkeypatch.setattr(api, function, declined)
+    run_job(f"later:{handler.name}")
+    with time_machine.travel(now() + timedelta(hours=3), tick=False):
+        run_job(f"later:{handler.name}")
+    [action] = later_actions(handler.name)
+    assert (action["status"], action["tries"], action["last_error"]) == ("failed", 1, "declined")
+
+
+@pytest.mark.parametrize(("handler", "api", "function"), ACTIONS, ids=NAMES)
+def test_the_last_try_ends_waiting_for_a_person(handler, api, function, run_job, later_actions, monkeypatch):
+    def broken(*args: Any, **kwargs: Any) -> None:
+        raise Interrupted
+
+    given = arguments()
+    start(given)
+    monkeypatch.setattr(api, function, broken)
+    moment = now()
+    for attempt in range(handler.tries):
+        with time_machine.travel(moment + timedelta(hours=3 * attempt), tick=False):
+            run_job(f"later:{handler.name}")
+    [action] = later_actions(handler.name)
+    assert (action["status"], action["tries"]) == ("needs_person", handler.tries)

@@ -24,7 +24,6 @@ UNBUILT = {
     "plan": "plan 08 T10",
     "plan-resume": "plan 08 T10",
     "plan-done": "plan 08 T10",
-    "new-workflow": "plan 08 T8",
     "health": "plan 06 T1",
 }
 # A value for every argument a target needs, so `make -n` expands each one.
