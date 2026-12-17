@@ -90,6 +90,18 @@ def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
     done = run(repo, "make", "--no-print-directory", "health")
     assert done.returncode == 0 and "isn't available" not in done.stderr, done.stderr
     assert "Level 4: not checked in v0" in done.stdout, done.stdout
+    # each argument reaches the script whole: a space in ONLY can't slip in another option (`--seen` is the owner's)
+    done = run(repo, "make", "--no-print-directory", "health", "ONLY=dep-audit --seen")
+    assert done.returncode == 2 and "`dep-audit --seen`" in done.stderr, done.stderr
+    # and it runs apart from the environment, as the guard's scripts do: PYTHONPATH can't put a module in its way
+    (repo / ".rekha/zz-path").mkdir(exist_ok=True)
+    (repo / ".rekha/zz-path/tomllib.py").write_text("raise SystemExit('a module from PYTHONPATH ran')\n")
+    try:
+        done = run(repo, "make", "--no-print-directory", "health", env={"PYTHONPATH": str(repo / ".rekha/zz-path")})
+    finally:
+        (repo / ".rekha/zz-path/tomllib.py").unlink()
+        (repo / ".rekha/zz-path").rmdir()
+    assert done.returncode == 0 and "Level 4: not checked in v0" in done.stdout, done.stderr
     # built in plan 08 T9: it runs tools/rules.py activate, which refuses here (the rule's table test isn't written)
     done = run(
         repo, "make", "--no-print-directory", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0002"

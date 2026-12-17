@@ -78,7 +78,7 @@ api:
 	@$(TOOL) tools/api.py
 
 health:
-	$(call built,tools/health/run.py,$(UV) python tools/health/run.py $(if $(ONLY),--only $(ONLY)) $(if $(MIN_LEVEL),--min-level $(MIN_LEVEL)) $(if $(SEEN),--seen))
+	$(call built,tools/health/run.py,$(UV) python -I tools/health/run.py $(if $(ONLY),--only "$(ONLY)") $(if $(MIN_LEVEL),--min-level "$(MIN_LEVEL)") $(if $(SEEN),--seen))
 
 screens:
 	$(call need,NAME,make screens NAME=order)
