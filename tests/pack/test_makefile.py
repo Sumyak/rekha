@@ -25,7 +25,6 @@ UNBUILT = {
     "plan-resume": "plan 08 T10",
     "plan-done": "plan 08 T10",
     "new-workflow": "plan 08 T8",
-    "health": "plan 06 T1",
 }
 # A value for every argument a target needs, so `make -n` expands each one.
 ARGS = ["NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "RULE=R-X", "TARGET=x", "DECISION=0001"]
@@ -81,13 +80,17 @@ def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
     """The owner reads this, so it says what isn't there in plain words, with no plan or task number of
     Rekha's own (the try's finding 6)."""
     repo = rendered("full-high")
-    for target in ("context", "health"):
+    for target in ("context",):
         done = run(repo, "make", "--no-print-directory", target)
         assert done.returncode == 2, (target, done.stdout, done.stderr)
         assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
         assert "plan 0" not in done.stderr and "not built yet" not in done.stderr
         # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
         assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
+    # built in plan 06 T1: it runs tools/health/run.py, which says the level (none yet, with no checks built)
+    done = run(repo, "make", "--no-print-directory", "health")
+    assert done.returncode == 0 and "isn't available" not in done.stderr, done.stderr
+    assert "Level 4: not checked in v0" in done.stdout, done.stdout
     # built in plan 08 T9: it runs tools/rules.py activate, which refuses here (the rule's table test isn't written)
     done = run(
         repo, "make", "--no-print-directory", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0002"

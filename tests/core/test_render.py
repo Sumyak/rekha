@@ -754,6 +754,8 @@ def test_the_files_later_tasks_build_are_registered():
 BUILT: set[str] = {
     # plan 08 T2
     "docs/facts.md",
+    # plan 06 T1: the runner (its checks are T2-T5's)
+    "tools/health",
     # plan 08 T7: the later-action record
     "backend/modules/core/apps.py",
     "backend/modules/core/later.py",
