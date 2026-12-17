@@ -49,7 +49,7 @@ new-migration = "tools/scaffold/new_migration.py"
 new-job = "tools/scaffold/new_job.py"
 new-ai-job = "tools/scaffold/new_ai_job.py"
 # Plan 08 (registered in its T0; a target whose script isn't built yet says so and exits 2).
-context = "tools/context.py (plan 08 T4)"
+context = "tools/context.py"
 plan = "tools/plan.py new (plan 08 T10)"
 plan-resume = "tools/plan.py resume (plan 08 T10)"
 plan-done = "tools/plan.py done (plan 08 T10)"

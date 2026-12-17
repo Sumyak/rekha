@@ -79,6 +79,7 @@ class Decision(NamedTuple):  # a NamedTuple, not a dataclass: the file is loaded
     lines: dict[str, int]  # the line each tag is first on
     items: dict[str, tuple[str, ...]]  # each list tag's items as written
     unread: tuple[tuple[int, str], ...]  # (line number, line) that looks like `- Supersedes:` and isn't read as it
+    ref: str = ""  # "" for this checkout; the ref it was read from for a decision only main has (merged())
 
 
 class Problem(NamedTuple):
@@ -294,8 +295,13 @@ def new_decision(
 def read(path: Path) -> Decision:
     """A decision file as its tags say. A tag line (`- Modules:` and the rest) counts wherever it is, at the
     start of a line; a list tag written on more than one line counts every line."""
-    text = path.read_bytes().decode("utf-8", errors="replace")
-    m = FILE.fullmatch(path.name)
+    return parse(path.name, path.read_bytes())
+
+
+def parse(name: str, data: bytes, ref: str = "") -> Decision:
+    """read() for a decision's file name and bytes, wherever they come from (a ref of git, for merged())."""
+    text = data.decode("utf-8", errors="replace")
+    m = FILE.fullmatch(name)
     title = ""
     first: dict[str, int] = {}
     values: dict[str, list[str]] = {}
@@ -330,10 +336,11 @@ def read(path: Path) -> Decision:
         supersedes=tuple(dict.fromkeys(ID_IN_TEXT.findall("\n".join(values.get("Supersedes", []))))),
         words=(values.get("The owner's words") or [""])[0],
         changed="\n".join(changed).strip(),
-        file=f"{FOLDER}/{path.name}",
+        file=f"{FOLDER}/{name}",
         lines=first,
         items=items,
         unread=tuple(unread),
+        ref=ref,
     )
 
 
@@ -342,6 +349,51 @@ def load_all(root: Path) -> list[Decision]:
     folder = root / FOLDER
     names = sorted(local_names(folder), key=lambda n: (decision_id(n) or 0, n))
     return [read(folder / name) for name in names]
+
+
+MAIN_REFS = ("refs/remotes/origin/main", "refs/heads/main")  # what is merged, as the guard reads it
+
+
+def _git(root: Path, *args: str, stdin: bytes = b"") -> bytes | None:
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(root), *args], input=stdin, capture_output=True, timeout=20, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def merged(root: Path) -> tuple[list[Decision], str | None]:
+    """The decisions on origin/main and on the local main that this checkout doesn't have (by file name), and
+    why none could be read (None when it read, or when there is no main to read). A branch cut before a newer
+    decision merged still has to show the older one as replaced: the guard reads main the same way
+    (guard/decisions.py merged_files), so make context and the guard never disagree on what is current."""
+    have = set(local_names(root / FOLDER))
+    if _git(root, "rev-parse", "--is-inside-work-tree") is None:
+        return [], None
+    found: dict[str, Decision] = {}
+    for ref in MAIN_REFS:
+        if _git(root, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}") is None:
+            continue
+        listed = _git(root, "ls-tree", "-z", ref, "--", f"{FOLDER}/")
+        if listed is None:
+            return (
+                [],
+                f"git couldn't list the decisions on {ref.removeprefix('refs/remotes/').removeprefix('refs/heads/')}",
+            )
+        short = ref.removeprefix("refs/remotes/").removeprefix("refs/heads/")
+        for entry in listed.decode("utf-8", errors="surrogateescape").split("\0"):
+            meta, _, path = entry.partition("\t")
+            parts = meta.split(" ")
+            name = path.rsplit("/", 1)[-1]
+            if len(parts) != 3 or parts[1] != "blob" or decision_id(name) is None or name in have or name in found:
+                continue
+            data = _git(root, "cat-file", "blob", parts[2])
+            if data is None:
+                return [], f"git couldn't read {path} on {short}"
+            found[name] = parse(name, data, short)
+    return sorted(found.values(), key=lambda d: (int(d.id or 0), d.file)), None
 
 
 def replaced_by(decisions: Iterable[Decision]) -> dict[str, list[str]]:

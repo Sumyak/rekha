@@ -1193,6 +1193,10 @@ def through(entry: str) -> str:
     if kind == "endpoint":
         method, _, path = name.partition(" ")
         return f'client_as("staff").{method.lower()}("{path}").status_code == 200'
+    if kind == "event":
+        return f'notify("{name}", order_id=1) is None'
+    if kind == "command":
+        return f'call_command("{name}") is None'
     return f'run_job("{name}") is None'
 
 
@@ -1205,7 +1209,8 @@ def wiring(*cases: tuple[str, str], rule: str = "R-NEVER-3", head: str = "", fix
     out = f"from tests.rules import harness\n{head}"
     for entry, case in cases:
         name = re.sub(r"[^a-z0-9]+", "_", entry.split(":", 1)[1].lower()).strip("_")
-        asked = fixture or ("client_as" if entry.startswith("endpoint:") else "run_job")
+        kind = entry.split(":", 1)[0]
+        asked = fixture or {"endpoint": "client_as", "event": "db", "command": "db"}.get(kind, "run_job")
         body = f"{fixture} is not None" if fixture else through(entry)
         out += (
             f'\n\n@harness.wired("{rule}", entry="{entry}", case="{case}")\n'
@@ -1858,7 +1863,23 @@ def resend() -> None:
 
 
 resend = plain  # noqa: F811
+
+
+def _quiet(hour: int) -> None:
+    """A job declared as a call, with nothing bound to it: the worker knows it by this function's name."""
+    SENT.append(-hour)
+
+
+job()(_quiet)
 '''
+OTHER_FILE_JOB = """from modules.core.api import job
+from modules.orders.tasks import SENT
+
+
+@job()
+def expire(hour: int) -> None:
+    SENT.append(100 + hour)
+"""
 RUN_JOB_TESTS = """import pytest
 
 from modules.orders import tasks
@@ -1881,6 +1902,13 @@ def test_the_name_and_the_registered_task_are_the_same(run_job):
         run_job("job:orders.resend")
 
 
+def test_a_job_outside_tasks_py_and_an_unbound_one_run_too(run_job):
+    tasks.SENT.clear()
+    run_job("job:orders.place_order.jobs.expire", hour=1)
+    run_job("orders._quiet", hour=2)
+    assert tasks.SENT == [101, -2]
+
+
 def test_a_later_action_runs_through_its_runner(run_job):
     with pytest.raises(NotImplementedError, match="plan 08 T7"):
         run_job("later:orders.place_order.refund")
@@ -1897,11 +1925,12 @@ def test_run_job_runs_the_registered_job_and_a_later_action(tmp_path, rendered):
     try:
         make_setup(repo)
         (repo / "backend/modules/orders/tasks.py").write_text(RUN_JOB_TASKS)
+        (repo / "backend/modules/orders/place_order/jobs.py").write_text(OTHER_FILE_JOB)
         (repo / "backend/modules/orders/tests/test_run_job.py").write_text(RUN_JOB_TESTS)
         done = in_repo(
             repo, "uv", "run", "pytest", "backend/modules/orders/tests/test_run_job.py", "-q", "-p", "no:cacheprovider"
         )
-        assert done.returncode == 0 and "4 passed" in done.stdout, done.stdout[-4000:] + done.stderr[-2000:]
+        assert done.returncode == 0 and "5 passed" in done.stdout, done.stdout[-4000:] + done.stderr[-2000:]
     finally:
         compose_down(repo)
 
@@ -1917,3 +1946,53 @@ def load_registered(path: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
+
+# --- plan 08 T4: an event handler and a management command are ways in too ------------------------------------------
+
+HANDLERS = (
+    "from modules.core.api import subscribe\n\n\n"
+    '@subscribe("payment.failed")\ndef on_failed(order_id: int) -> None:\n    """Tell the shop."""\n'
+)
+COMMAND = (
+    "from django.core.management.base import BaseCommand\n\n\n"
+    "class Command(BaseCommand):\n    def handle(self, *args, **options):\n        return None\n"
+)
+EVENT = "event:payment.failed"
+RUN_COMMAND = "command:send_due_reminders"
+CALLS = "from django.core.management import call_command\n\nfrom modules.core.api import notify\n"
+
+
+def test_an_event_handler_and_a_command_are_ways_in_a_rule_must_account_for(tmp_path, rendered):
+    repo = at_high(tmp_path, rendered)
+    (repo / "backend/modules/orders/handlers.py").write_text(HANDLERS)
+    (repo / "backend/modules/orders/management/commands").mkdir(parents=True)
+    (repo / "backend/modules/orders/management/commands/send_due_reminders.py").write_text(COMMAND)
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1, done.stdout
+    for name in (EVENT, RUN_COMMAND):
+        assert f"the module `orders` has a way in R-NEVER-3 doesn't account for: {shown(name)}" in done.stdout
+    optional_lines(repo, entry_points=f"{way(JOB)}; {way(EVENT)}; {way(RUN_COMMAND)}")
+    cases = [(entry, case) for entry in (JOB, EVENT, RUN_COMMAND) for case in CASES]
+    (repo / WIRED).write_text(wiring(*cases, head=CALLS))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 0, done.stdout
+
+
+@pytest.mark.parametrize(
+    ("entry", "body", "problem"),
+    [
+        (EVENT, 'notify("payment.received", order_id=1) is None', "never notifies payment.failed"),
+        (RUN_COMMAND, 'call_command("another") is None', "never runs the command send_due_reminders"),
+    ],
+)
+def test_a_wiring_test_of_an_event_or_a_command_must_go_through_it(tmp_path, rendered, entry, body, problem):
+    repo = at_high(tmp_path, rendered)
+    (repo / "backend/modules/orders/handlers.py").write_text(HANDLERS)
+    (repo / "backend/modules/orders/management/commands").mkdir(parents=True)
+    (repo / "backend/modules/orders/management/commands/send_due_reminders.py").write_text(COMMAND)
+    optional_lines(repo, entry_points=f"{way(JOB)}; {way(EVENT)}; {way(RUN_COMMAND)}")
+    text = wiring(*[(e, c) for e in (JOB, EVENT, RUN_COMMAND) for c in CASES], head=CALLS)
+    (repo / WIRED).write_text(text.replace(through(entry), body, 1))
+    done = run_checks(repo, "rule-test")
+    assert done.returncode == 1 and problem in done.stdout, done.stdout
