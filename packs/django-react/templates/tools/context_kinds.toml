@@ -1,0 +1,52 @@
+# Rules that apply because of what a change does, not where it is (plan 08 T4). Written by Rekha (owned).
+# `make context MODULE=<m>` prints the kinds the module's files show; `make context CHANGED=1` the kinds the
+# change's files show. A kind is seen in a file whose path matches one of `files`, or (`content`) in a Python
+# file whose text matches the pattern. A rule this repo doesn't have (its level or its answers) is left out;
+# `nevers = true` adds the owner's banned-api nevers that name the file's module (a call allowed only there). Kinds a script can't see in files
+# (sending a notification, changing who can sign in) are left to the reviewers, never guessed.
+schema_version = 1
+
+[[kind]]
+name = "a dependency file or lockfile"
+files = ["pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "docker-compose.yml"]
+rules = ["R-DEPS", "R-COOLDOWN", "R-LOCK", "R-CVE"]
+says = "make add-dep, never a raw install"
+
+[[kind]]
+name = "a schemas.py or an endpoint.py"
+files = ["backend/modules/*/*/schemas.py", "backend/modules/*/*/endpoint.py", "backend/config/api.py"]
+rules = ["R-GEN"]
+says = "make api; routes are closed by default"
+
+[[kind]]
+name = "a migration"
+files = ["backend/modules/*/migrations/[0-9]*.py"]
+rules = ["R-MIGR", "R-APPEND"]
+says = "make new-migration; ask first when it changes existing data"
+
+[[kind]]
+name = "an adapters.py or a gateway file"
+files = ["backend/modules/*/adapters.py", "backend/modules/*/*/adapters.py", "backend/modules/*/gateway.py", "backend/modules/*/*/gateway.py"]
+rules = []
+nevers = true
+says = "an idempotency key; only through the gateway"
+
+[[kind]]
+name = "a logging call, a prompt, a fixture"
+files = ["backend/modules/ai/prompts/**", "**/fixtures/**", "backend/seed.py"]
+content = '\b(?:logger|logging|log)\.(?:debug|info|warning|error|exception|critical)\('
+rules = ["R-LOGS", "R-PII"]
+says = "ids, never personal data"
+
+[[kind]]
+name = "a model or a query"
+files = []
+content = '\.objects\.|\.raw\(|\bcursor\(|^class \w+\([\w.]*Model\b'
+rules = ["R-TENANT"]
+says = "scoped to the organisation"
+
+[[kind]]
+name = "the accounts module, sign-in, roles"
+files = ["backend/modules/accounts/**", "frontend/src/shared/auth.ts", "frontend/src/shared/roles.ts"]
+rules = ["R-ASK"]
+says = "docs/facts.md › Ask first"

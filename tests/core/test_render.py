@@ -754,6 +754,10 @@ def test_the_files_later_tasks_build_are_registered():
 BUILT: set[str] = {
     # plan 08 T2
     "docs/facts.md",
+    # plan 08 T4 and T5: make context
+    "tools/context.py",
+    "tools/change.py",
+    "tools/context_kinds.toml",
     # plan 08 T7: the later-action record
     "backend/modules/core/apps.py",
     "backend/modules/core/later.py",

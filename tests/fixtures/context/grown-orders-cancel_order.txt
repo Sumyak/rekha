@@ -1,0 +1,62 @@
+orders · layer 2 of 5 · critical · may call: payments, accounts, core · called by: reports
+Setup facts: AGENTS.md (already loaded); decisions about the repo (Modules: repo) aren't listed here
+First flow: starts here
+
+MUST READ
+Spec: docs/spec/orders.md (what it does today; 2 additions)
+Rules (3 for this module; 11 repo-wide: docs/rules.md)
+  R-NEVER-2  Never cancel an order that has shipped    table yes · wired NO
+             not in Entry points (?): event payment.failed, job orders.expire_unpaid, later orders.cancel_order.refund
+  R-NEVER-3  Never send an order reminder after 9 pm   PENDING: nothing enforces it yet
+             activate it when your change adds a way in it applies to: add-check skill
+             not in Entry points (?): endpoint POST /api/orders/cancel_order/{id}/cancel, event payment.failed, job orders.expire_unpaid, later orders.cancel_order.refund
+  R-NEVER-4  Never change an order after it is packed  PENDING: nothing enforces it yet
+             it switches on once orders.PackedOrder is written: add-check skill
+Also applies, by kind of change
+  a schemas.py or an endpoint.py  R-GEN     make api; routes are closed by default
+  a migration                     R-MIGR    make new-migration; ask first when it changes existing data
+  a model or a query              R-TENANT  scoped to the organisation
+Exceptions (1)
+  R-SAST  backend/modules/orders/cancel_order/service.py:python.flask.x  "the input is an id from the URL, never HTML"  EXPIRED 2027-03-01: the check is red again  decision 0139
+Unresolved (2): ask the owner, don't pick
+  0151 cites R-NEVER-9, which docs/rules.md doesn't have
+  docs/parked.md:5 names 0147: Does 0147's refund include delivery? Yes, all of it 2027-02-04
+Decisions for orders/cancel_order (2 current)
+  0151  2027-02-05  A shipped order can't be cancelled, only returned
+        The owner's words: "once it's on the van, cancel is off"
+        What changed: docs/spec/orders.md Addition
+  0147  2027-02-03  Refund in full when a paid order is cancelled   (replaces 0098)
+        The owner's words: "if they cancel before it ships, give all the money back"
+        What changed: R-NEVER-2 kept; docs/spec/orders.md Addition (0147)
+          docs/spec/payments.md Addition (0147)
+Decisions for all of orders (3 current)
+  0139  2027-01-01  A SAST finding in the cancel service is a false alarm
+  0040  2027-01-09  Staff can edit an order until it is packed
+  0012  2026-12-22  Order numbers are per shop and never reused
+Contracts
+  backend/modules/orders/api.py
+    cancel(order_id, by, *, reason=…) -> None
+    get_order(order_id) -> dict                  backend/modules/orders/queries.py:3
+    ghost (?)                                    imported from modules.orders.missing
+    place(shop_id, items) -> int
+  backend/modules/orders/cancel_order/schemas.py   request and response shapes: change them, then make api
+
+LIKELY AFFECTED
+  callers    cancel     backend/modules/reports/daily/patching.py:1 (?)
+  callers    get_order  backend/modules/reports/daily/service.py:1, :5, :6
+  endpoint   POST /api/orders/cancel_order/{id}/cancel  backend/modules/orders/cancel_order/endpoint.py:7
+  event      hears payment.failed   sent by payments   backend/modules/orders/handlers.py:5
+  job        orders.expire_unpaid   backend/modules/orders/tasks.py:5
+  later      orders.cancel_order.refund   backend/modules/orders/cancel_order/workflow.py:5
+  flow       backend/modules/orders/cancel_order/workflow.py
+  screens    make screens NAME=<screen> lists a screen's links (frontend/src/features/cancel_order)
+  tests      backend/modules/orders/cancel_order/tests/ (2 files)
+  tests      backend/modules/orders/tests/ (1 file)
+  plan       docs/plans/active/cancel-order.md   next: "PR 2: the refund"
+
+FURTHER READING
+  backend/modules/orders/AGENTS.md (traps)
+  replaced decisions: 0098
+  other features' decisions: place_order 1 (make context MODULE=orders FEATURE=<name>)
+
+Left out: 1 decision of 1 other feature. All of it: make context MODULE=orders FEATURE=cancel_order ALL=1
