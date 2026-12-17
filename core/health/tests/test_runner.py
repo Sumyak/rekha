@@ -261,7 +261,8 @@ def test_exit_codes(repo, capsys):
     assert cli.main(["--min-level", "3"], registry=crash, cwd=repo) == 2  # a crash outranks a low level
     # one check alone gives no level: its own result is the exit code (the workflows' ONLY=dep-audit)
     assert cli.main(["--only", "rulebook.c"], registry=level_2, cwd=repo) == 1
-    assert cli.main(["--only", "verify.b", "--min-level", "3"], registry=level_2, cwd=repo) == 0
+    assert cli.main(["--only", "verify.b"], registry=level_2, cwd=repo) == 0
+    assert cli.main(["--only", "verify.b", "--min-level", "3"], registry=level_2, cwd=repo) == 2  # no level to meet
     assert cli.main(["--only", "nope"], registry=clean, cwd=repo) == 2
     assert cli.main(["--min-level", "4"], registry=clean, cwd=repo) == 2  # level 4 is not checked in v0
     capsys.readouterr()

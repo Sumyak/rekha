@@ -9,7 +9,9 @@
     --seen           the owner marks the merged decisions listed as read
 
 Exit 0; 1 when the level is below --min-level (with --only: when that check failed); 2 when a check crashed
-or the command was used wrongly. No AI; it reads the repo and runs its own commands.
+or the command was used wrongly (--only gives no level, so --only with --min-level is refused). No AI; it
+reads the repo and runs its own commands. Only the report goes to standard output: anything a check or a
+tool prints goes to standard error, so the JSON is always whole.
 
 Written by Rekha; standard library only.
 """
@@ -17,23 +19,38 @@ Written by Rekha; standard library only.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 from pathlib import Path
 from typing import TextIO
 
-if __package__ in (None, ""):  # run as a script: import the `health` package from the folder above
+if __package__ in (None, ""):
+    # Run as a file: load `health` from this very folder, by location, as the guard's scripts do. This
+    # folder leaves the path and tools/ goes on its end (a repo tool may import `guard`), so no file beside
+    # these can stand in for a standard module, and no installed package called `health` for this one.
+    import importlib.util
+
     _HERE = Path(__file__).resolve().parent
-    sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != _HERE]
-    sys.path.insert(0, str(_HERE.parent))
+    sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() not in (_HERE, _HERE.parent)]
+    _SPEC = importlib.util.spec_from_file_location(
+        "health", _HERE / "__init__.py", submodule_search_locations=[str(_HERE)]
+    )
+    if _SPEC is None or _SPEC.loader is None:
+        raise SystemExit("make health: can't load the health package beside run.py. Fix: re-render the repo.")
+    _HEALTH = importlib.util.module_from_spec(_SPEC)
+    sys.modules["health"] = _HEALTH
+    _SPEC.loader.exec_module(_HEALTH)
+    sys.path.append(str(_HERE.parent))
 
 from health.model import TOP_LEVEL, level_of  # noqa: E402
-from health.output import as_json, as_text  # noqa: E402
+from health.output import as_json, as_text, plain  # noqa: E402
 from health.registry import REGISTRY, Registry, UsageError, load_checks, run_checks  # noqa: E402
 from health.repo import NotARepo, Repo, find_root  # noqa: E402
 
 
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="make health", description="Is the setup still true?")
+    # No short forms: `--see` is not `--seen` (the owner's mark is denied to agents by the command's form).
+    p = argparse.ArgumentParser(prog="make health", description="Is the setup still true?", allow_abbrev=False)
     p.add_argument("--json", action="store_true", help="print the report as JSON")
     p.add_argument("--only", metavar="ID", help="run one check")
     p.add_argument("--min-level", type=int, metavar="N", help="exit 1 when the level is below N")
@@ -59,19 +76,27 @@ def main(
     if args.min_level is not None and args.min_level not in range(1, TOP_LEVEL + 1):
         print(f"make health: MIN_LEVEL is 1-{TOP_LEVEL}; level 4 is not checked in v0. Fix: MIN_LEVEL=3", file=stderr)
         return 2
+    if args.only is not None and args.min_level is not None:
+        print(
+            "make health: ONLY runs one check and gives no level, so MIN_LEVEL can't be met beside it. "
+            "Fix: give one of the two",
+            file=stderr,
+        )
+        return 2
     try:
         root = find_root(cwd or Path.cwd())
     except NotARepo as exc:
-        print(f"make health: {exc}.", file=stderr)
+        print(plain(f"make health: {exc}."), file=stderr)
         return 2
-    if registry is None:
-        registry = REGISTRY
-        load_checks(registry)
     repo = Repo(root, reuse_verify=args.reuse_verify, seen=args.seen)
     try:
-        report = run_checks(repo, only=args.only, registry=registry)
+        with contextlib.redirect_stdout(stderr):  # what a check or a tool prints never lands in the report
+            if registry is None:
+                registry = REGISTRY
+                load_checks(registry)
+            report = run_checks(repo, only=args.only, registry=registry)
     except UsageError as exc:
-        print(f"make health: {exc}.", file=stderr)
+        print(plain(f"make health: {exc}."), file=stderr)
         return 2
     stdout.write(as_json(report) if args.json else as_text(report))
     if report.crashed_ids or report.load_failed:

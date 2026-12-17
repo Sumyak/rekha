@@ -5,7 +5,10 @@
     run_checks(repo, only=None) -> Report
 
 One check that crashes is reported as failed ("check crashed", with the exception's last line) and every
-other check still runs. A file a check couldn't read (RepoFileError) is that check's failure, not a crash.
+other check still runs. A check that ends the program (a tool's `sys.exit()`) crashed too: nothing a check
+does can end the run early, least of all with exit 0. A file a check couldn't read (RepoFileError) is that
+check's failure, not a crash. A failure always has a level: a check with no level that returns a failure
+without one crashed, or `MIN_LEVEL=3` would pass with a failure on the page.
 
 Written by Rekha; standard library only.
 """
@@ -82,7 +85,7 @@ def load_checks(registry: Registry = REGISTRY) -> list[tuple[str, str]]:
     for info in sorted(pkgutil.iter_modules(package.__path__), key=lambda m: m.name):
         try:
             importlib.import_module(f"health.checks.{info.name}")
-        except Exception as exc:  # a broken file is one finding; the rest still run
+        except (Exception, SystemExit) as exc:  # a broken file is one finding; the rest still run
             registry.load_errors.append((info.name, _last_line(exc)))
     return registry.load_errors
 
@@ -137,13 +140,19 @@ def run_checks(repo: Repo, only: str | None = None, *, registry: Registry = REGI
             got = c.fn(repo)
             if not isinstance(got, list) or not all(isinstance(f, Finding) for f in got):
                 raise TypeError(f"returned {type(got).__name__}, not a list of findings")
+            got = [f if f.level is not None or c.level is None else replace(f, level=c.level) for f in got]
+            if any(f.status == "fail" and f.level is None for f in got):
+                raise TypeError("a failure needs a level: the check has none and neither has its finding")
         except RepoFileError as exc:
             got = [Finding(c.id, c.area, c.level, "fail", exc.what, exc.where, exc.fix)]
-        except Exception as exc:  # one check's crash never stops the others
+            if c.level is None:  # no level to count it at: the check crashed, with the file's own fix
+                findings.append(Finding(c.id, c.area, None, "fail", f"check crashed: {exc.what}", exc.where, exc.fix))
+                results.append(CheckResult(c.id, c.area, c.level, "crashed"))
+                continue
+        except (Exception, SystemExit) as exc:  # one check's crash, or its exit, never stops the others
             findings.append(_crashed(c, _last_line(exc)))
             results.append(CheckResult(c.id, c.area, c.level, "crashed"))
             continue
-        got = [f if f.level is not None or c.level is None else replace(f, level=c.level) for f in got]
         findings.extend(got)
         results.append(CheckResult(c.id, c.area, c.level, _outcome(got)))
     return Report(

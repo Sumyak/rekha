@@ -6,6 +6,9 @@ commands run in it.
     Repo(root)                   .profile, .manifest, .rules, .guard_config, .exceptions, .today,
                                  .run(argv, timeout) -> Completed, .tool(path) -> a module from the repo's tools/
 
+A command gets no input, runs in a session of its own, and is stopped with everything it started when its
+time is up; a program that is missing or can't be run is an exit code (127, 126), never an exception.
+
 A file that is missing or can't be read raises RepoFileError(where, what, fix); the runner reports it as
 that check's failure, never as a crash.
 
@@ -14,10 +17,12 @@ Written by Rekha; standard library only.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import importlib.util
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -109,6 +114,7 @@ class Repo:
         self.today = today or datetime.date.today()
         self.reuse_verify = reuse_verify  # T4: may answer `verify.passes` from the verify log
         self.seen = seen  # T5: the owner marks the merged decisions listed as read
+        self._tools: dict[str, ModuleType] = {}
 
     @cached_property
     def profile(self) -> dict[str, Any]:
@@ -148,7 +154,10 @@ class Repo:
 
     def tool(self, rel: str) -> ModuleType:
         """A module from the repo's own tools (say `tools/checks/registry.py`), so health uses the checks' code
-        instead of repeating it. Its folder is on the path while it loads, as when the tool runs itself."""
+        instead of repeating it. Its folder is on the path while it loads, as when the tool runs itself, and
+        it is loaded once: every check that asks gets the same module, so the same error classes."""
+        if rel in self._tools:
+            return self._tools[rel]
         path = self.root / rel
         if not path.is_file():
             raise RepoFileError(rel, f"{rel} is missing", RERENDER.format(path=rel))
@@ -162,22 +171,75 @@ class Repo:
         try:
             sys.modules[name] = module
             spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop(name, None)  # never leave a half-loaded tool behind
+            raise
         finally:
-            sys.path.remove(folder)
+            with contextlib.suppress(ValueError):  # a tool may drop its own folder from the path itself
+                sys.path.remove(folder)
+        self._tools[rel] = module
         return module
 
     def run(self, argv: list[str], timeout: float) -> Completed:
-        """Run a command in the repo's root. A program that isn't there exits 127, and one that runs past
-        `timeout` seconds is stopped and marked `timed_out`; neither raises."""
+        """Run a command in the repo's root, with no input and in a session of its own. A program that
+        isn't there exits 127 and one that can't be run 126; one that runs past `timeout` seconds is stopped,
+        with everything it started, and marked `timed_out`. None of these raises."""
         started = time.monotonic()
         try:
-            done = subprocess.run(
-                argv, cwd=self.root, capture_output=True, text=True, timeout=timeout, env=os.environ.copy()
+            proc = subprocess.Popen(
+                argv,
+                cwd=self.root,
+                stdin=subprocess.DEVNULL,  # a program that asks a question gets no answer, at once
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",  # output that isn't UTF-8 is still read
+                env=os.environ.copy(),
+                start_new_session=True,  # so the whole group can be stopped, not only the first program
             )
         except FileNotFoundError:
             return Completed(argv, 127, "", f"{argv[0]}: not found", time.monotonic() - started)
-        except subprocess.TimeoutExpired as exc:
-            out = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-            err = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        except OSError as exc:
+            return Completed(argv, 126, "", f"{argv[0]}: can't be run ({exc})", time.monotonic() - started)
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _stop(proc)
+            out, err = _rest(proc)
             return Completed(argv, -1, out, err, time.monotonic() - started, timed_out=True)
-        return Completed(argv, done.returncode, done.stdout, done.stderr, time.monotonic() - started)
+        except BaseException:  # Ctrl-C: the command is in its own session, so it wouldn't hear it
+            _stop(proc)
+            raise
+        return Completed(argv, proc.returncode, out, err, time.monotonic() - started)
+
+
+def _stop(proc: subprocess.Popen[str]) -> None:
+    """Kill the command and every program it started (they share its session's process group)."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, AttributeError):  # already gone, or no process groups here
+        with contextlib.suppress(OSError):
+            proc.kill()
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        proc.wait(timeout=5)
+
+
+def _rest(proc: subprocess.Popen[str]) -> tuple[str, str]:
+    """What the stopped command had printed. A program that left the group and still holds the output open
+    isn't waited for: after a moment the output is closed and what was read so far is returned."""
+    try:
+        out, err = proc.communicate(timeout=2)
+    except subprocess.TimeoutExpired as exc:
+        out, err = exc.stdout, exc.stderr
+        for stream in (proc.stdout, proc.stderr):
+            if stream is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    stream.close()
+    except (OSError, ValueError):
+        out, err = "", ""
+    return _text(out), _text(err)
+
+
+def _text(value: str | bytes | None) -> str:
+    return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else (value or "")

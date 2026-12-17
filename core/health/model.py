@@ -114,17 +114,19 @@ class Report:
 
 
 def level_of(report: Report) -> int:
-    """The highest N (up to 3) such that no check of level N or below failed or crashed, and each level up to
-    N had at least one applicable check. `na`, `pending` and `info` never lower it. A level nothing checked
-    isn't claimed: an empty run is level 0, not 3."""
+    """The highest N (up to 3) such that no check of level N or below failed or crashed, no failure is marked
+    with a level of N or below, and each level up to N had at least one applicable check. `na`, `pending`
+    and `info` never lower it. A level nothing checked isn't claimed: an empty run is level 0, not 3."""
     if report.load_failed:
         return 0  # a check that never loaded can't be known to pass, whatever its level
+    # A failure counts at its check's level and at its own: a check with no level may mark one for a level.
+    broken = {r.level for r in report.results if r.outcome in ("fail", "crashed")}
+    broken |= {f.level for f in report.findings if f.status == "fail"}
     reached = 0
     for n in range(1, TOP_LEVEL + 1):
-        at_n = [r for r in report.results if r.level == n]
-        if any(r.outcome in ("fail", "crashed") for r in at_n):
+        if n in broken:
             break
-        if not any(r.outcome == "passed" for r in at_n):
+        if not any(r.level == n and r.outcome == "passed" for r in report.results):
             break
         reached = n
     return reached
