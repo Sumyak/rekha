@@ -190,3 +190,14 @@ def test_agents_md_asks_for_a_decision_only_where_one_is_needed(rendered):
     for need in ("owner's words", "a grant", "an ask-first item", "contradicts or narrows an owner decision"):
         assert need in line, need
     assert "agent default" in line and "grants nothing" in line
+
+
+def test_each_command_is_its_own_line_and_context_comes_before_the_first_edit(repo):
+    """The second try: a removed `make health` line glued two bullets together, and no agent ran `make context`,
+    which nothing pointed to."""
+    commands = parts(agents_md(repo))["Commands"]
+    for line in commands:
+        assert line.count("- `make") <= 1 and ".- " not in line, line
+    assert any(
+        "Before your first edit in a module: `make context MODULE=<module>`" in line for line in commands
+    ), commands

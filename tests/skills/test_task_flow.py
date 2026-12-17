@@ -117,6 +117,13 @@ def test_the_budget_never_reads_as_leave_to_ask():
     assert "never permits one" in step2
 
 
+def test_step_2_runs_make_context_before_the_first_edit():
+    """The second try: 0 of 6 sessions ran `make context`; it is the first thing step 2 does."""
+    step2 = task()[task().index("### 2.") : task().index("### 3.")]
+    assert "Before your first edit in a module: `make context MODULE=<module>`" in step2
+    assert step2.index("make context") < step2.index("impact list")
+
+
 def test_screenshots_take_both_widths_in_the_facts_order():
     step7 = task()[task().index("### 7.") : task().index("### 8.")]
     assert "390 px (phone) and 1280 px (desktop), always both" in step7

@@ -413,3 +413,19 @@ def test_a_re_render_keeps_what_the_scaffolds_added(name, copy):
     assert (repo / ".rekha/profile.json").read_bytes() == profile
     assert not set(result.written) & set(watched)
     assert (repo / "backend/modules/billing/charge_card/logic.py").is_file()
+
+
+def test_module_agents_md_carries_its_own_context_line(rendered):
+    """Plan 08 T6: the reminder is the module AGENTS.md line, read at the module's first touch. The second try
+    showed no agent ran `make context`: nothing pointed to it."""
+    repo = rendered("full-high")
+    for m in product_modules("full-high"):
+        agents = (repo / f"backend/modules/{m}/AGENTS.md").read_text()
+        assert f"Before changing `{m}`: `make context MODULE={m}`" in agents, m
+
+
+def test_new_module_scaffold_writes_the_context_line(copy):
+    repo = copy("min-low")
+    assert scaffold(repo, "new_module.py", "billing").returncode == 0
+    agents = (repo / "backend/modules/billing/AGENTS.md").read_text()
+    assert "Before changing `billing`: `make context MODULE=billing`" in agents

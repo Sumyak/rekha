@@ -33,9 +33,11 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 
 ### 1. Pick it up
 - Say so on the task.
-- One branch and one worktree per task, named after the task id. The `Makefile` gives each worktree its own database and port.
+- One branch per task, named after the task id: `git switch -c <task-id>`. Never commit on `main`.
+- To run tasks side by side, give each its own worktree: `git worktree add <folder> -b <task-id>`, with the folder beside this one (outside it), then start that task's session in the new folder. The `Makefile` gives each worktree its own database and port.
 
 ### 2. Understand it before building
+- Before your first edit in a module: `make context MODULE=<module>` (add `FEATURE=<feature>` for one feature). It gathers what applies there: the spec, the rules (pending ones too), the callers and the tests.
 - Read, in this order: the task; the last ~20 files in `docs/decisions/`; the module's spec page in `docs/spec/` and its `AGENTS.md`; the code path.
 - Write the **impact list**: what else uses what will change, such as callers{% if flags.has_ui %}, and screens and links (`make screens NAME=<name>`){% endif %}. It goes in the PR.
 - For each open point, in this order (R068, R070):
@@ -122,7 +124,8 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 - A correction made twice becomes a check, proposed to the owner as a decision (use `add-check`). It does not become another line of prose.
 - End the session with a handoff note in `docs/handoffs/`: what is done, what is open, and what you learned that is not yet in a rule.
 
-{{ common.ask("the wrapper by its file name (`docs/facts.md` › Merge names the merge wrapper, where an agent may merge), the file by its real path from the repo's top{% if flags.has_db %} (a new migration: the exact path `make new-migration MODULE=<module> DRY=1` prints, before anything is written){% endif %}, the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}
+{% set migration = " (a new migration: the exact path `make new-migration MODULE=<module> DRY=1` prints, before anything is written)" if flags.has_db else "" %}
+{{ common.ask("the wrapper by its file name (`docs/facts.md` › Merge names the merge wrapper, where an agent may merge), the file by its real path from the repo's top" ~ migration ~ ", the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}
 
 ## When you stop and hand back
 
