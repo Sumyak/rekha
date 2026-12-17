@@ -97,6 +97,8 @@ def test_no_health_test_writes_into_the_shared_rendered_tree(): ...   # the `rep
 
 ---
 
+**T1 as built (17 Dec, our picks):** a level counts as reached only if at least one check at that level applied and none failed (so an empty run never claims "Level 3"); `ONLY=` gives no level (exit 1 if that check failed, 2 if it crashed); findings print grouped Failing, Pending, For your information, Not applicable, lowest level first, ties in registration order. The agents' picks since the owner last looked (R068/R070, spec lines "Current behaviour (agent default, …)") are T5's: an info check under knowledge using the same merge-commit mark as merged decisions. Health's own tests get a when-changed step in the rendered verify, like the guard's: T6's. Guard "Fix:" lines and the AGENTS.md command line point to `make health` again once T3's level-1 checks land (T3).
+
 ### Task 2: Rules area (coverage by rule id, capability and proof type; the pending and prose-only lists)
 
 **Build:** Opus · **Review:** Opus (second pass)
