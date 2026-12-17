@@ -108,6 +108,15 @@ def test_the_task_skill_reads_the_same_whatever_the_answers():
     assert task("mid-medium") == base  # the same flags: only the level differs, and the level is a fact
 
 
+def test_the_budget_never_reads_as_leave_to_ask():
+    """Try 2: "Questions stay within the question budget" read as permission to ask under decide. The skill
+    says a question exists only where facts › Decides says ask; the budget only caps those."""
+    step2 = task()[task().index("### 2.") : task().index("### 3.")]
+    assert "within the question budget" not in step2
+    assert "only where `docs/facts.md` › Decides says to ask" in step2
+    assert "never permits one" in step2
+
+
 def test_screenshots_take_both_widths_in_the_facts_order():
     step7 = task()[task().index("### 7.") : task().index("### 8.")]
     assert "390 px (phone) and 1280 px (desktop), always both" in step7
