@@ -3,7 +3,9 @@ removed and renamed, and a fingerprint of the change's content (plan 08 T5).
 
     changes(root) -> list[Change(status, path, old_path)]
     fingerprint(root, changes) -> "sha256:<hex>"
-    base(root) -> Base(sha, label)    the merge base with origin/main, or HEAD when there is no origin/main
+    base(root) -> Base(sha, label, problem)    the merge base with origin/main, or HEAD when there is no
+                                               origin/main; `problem` says when git can't find where the branch
+                                               left main (a shallow clone), so only uncommitted work is seen
 
 Everything that differs from `git merge-base origin/main HEAD` is a change: committed, staged, unstaged and
 untracked (ignored files aside). Deleted and renamed paths are kept, so a removed public function can still be
@@ -30,7 +32,9 @@ class Change(NamedTuple):
 
 class Base(NamedTuple):
     sha: str  # "" when there is no commit to compare with
-    label: str  # "origin/main", "HEAD (no origin/main)", or "nothing committed"
+    # "origin/main", "HEAD (no origin/main)", "HEAD (no commit shared with origin/main)" or "nothing committed"
+    label: str
+    problem: str = ""  # why the committed part of the change can't be seen, with the fix; "" when it can
 
 
 def _git(root: Path, *args: str) -> bytes | None:
@@ -56,12 +60,27 @@ def branch(root: Path) -> str:
 
 
 def base(root: Path) -> Base:
-    """Where the change starts: the merge base with origin/main, else HEAD, else nothing."""
-    if _git(root, "rev-parse", "-q", "--verify", "refs/remotes/origin/main^{commit}") is not None:
-        out = _git(root, "merge-base", "refs/remotes/origin/main", "HEAD")
-        if out:
-            return Base(out.decode().strip(), "origin/main")
+    """Where the change starts: the merge base with origin/main, else HEAD, else nothing. With an origin/main
+    that shares no commit with the branch (a shallow clone, or another history), it is HEAD too, and `problem`
+    says that the branch's own commits aren't counted: "nothing changed" would be a guess."""
     now = head(root)
+    if _git(root, "rev-parse", "-q", "--verify", "refs/remotes/origin/main^{commit}") is not None and now:
+        out = _git(root, "merge-base", "refs/remotes/origin/main", "HEAD")
+        if out and out.strip():
+            return Base(out.decode().strip(), "origin/main")
+        shallow = (_git(root, "rev-parse", "--is-shallow-repository") or b"").strip() == b"true"
+        why = (
+            "this clone is shallow, so git can't find where the branch left origin/main"
+            if shallow
+            else "git finds no commit this branch shares with origin/main"
+        )
+        fix = "git fetch --unshallow origin" if shallow else "git fetch origin, and check the branch was cut from main"
+        return Base(
+            now,
+            "HEAD (no commit shared with origin/main)",
+            f"Only uncommitted changes can be seen: {why}. The branch's own commits aren't counted. "
+            f"Fix: {fix}, then run this again.",
+        )
     return Base(now, "HEAD (no origin/main)") if now else Base("", "nothing committed")
 
 
@@ -106,7 +125,10 @@ def content_hash(root: Path, change: Change) -> str:
         return "link:" + hashlib.sha256(str(path.readlink()).encode()).hexdigest()
     if path.is_dir():  # a submodule or a nested repository
         return "folder"
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:  # a file this user can't read: it is still a change, with no content to hash
+        return "unreadable"
 
 
 def entries(root: Path, found: list[Change]) -> list[str]:

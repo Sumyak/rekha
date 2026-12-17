@@ -12,14 +12,18 @@ The three tiers: MUST READ (never cut: the spec page, the rules that name the mo
 change bring, its exceptions, what is unresolved, its current decisions, its public API), LIKELY AFFECTED (who
 calls it, its ways in, events, tests, plans) and FURTHER READING (paths and counts). A view keeps to 120 lines
 and 8,000 characters (CHANGED=1: 150 lines and 10,000): the other tiers are cut to counts, longest first, and
-the last block says what was left out and the command that shows it. When Must read alone is longer, it is
-printed whole and the first line says so. The owner's words and a rule's text are never shortened; a rule over
-300 characters is printed as its id and a required link.
+the last block says what was left out and the command that shows it. When Must read alone is longer, or the
+view is still over with everything else cut, Must read is printed whole and the first line says so (in the
+impact report: the line after the header and the summary, which stay first for CHECK=1 and the reviewers).
+The owner's words and a rule's text are never shortened; a rule over 300 characters is printed as its id and a
+required link. A name is printed, never obeyed: a newline, an escape or a direction mark in a file's name (or
+in anything else read from the repo) is shown as text, so no name can add a line to a view.
 
 A decision's status counts what is merged too: a decision on origin/main (or the local main) that this branch
 doesn't have still replaces the ones it names, as the guard reads them. Decisions about the repo (`Modules:
 repo`) are never in a module view: they are setup facts. Written by Rekha; standard library only. It writes
-nothing, except CHANGED=1's snapshot under .rekha/logs/ (git-ignored).
+nothing, except CHANGED=1's snapshot under .rekha/logs/ (git-ignored; never through a link). CHECK=1 says
+stale when the change, the base or the head moved, and when the snapshot's own text was edited.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import fnmatch
+import hashlib
 import importlib.util
 import json
 import re
@@ -62,7 +67,9 @@ SHARED_FILES = (
     "Makefile",
     "docker-compose.yml",
     "pyproject.toml",
+    "uv.lock",  # a dependency that moved is everyone's, with or without a line in pyproject.toml
     "package.json",
+    "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     "renovate.json",
     "frontend/package.json",
@@ -186,10 +193,30 @@ class Repo:
 # --- small helpers -------------------------------------------------------------------------------------------------
 
 
-def _first_sentence(text: str) -> str:
-    text = " ".join(text.split())
-    m = re.search(r"(?<=[.!?])\s", text)
-    return text[: m.start()] if m else text
+# What a printed line may not hold: control characters (a newline, a tab, an escape), the line and paragraph
+# separators, the marks that reorder text, and the halves a file name that isn't UTF-8 decodes to. Joiners and
+# every script stay: people write decisions and purposes in their own language.
+_UNSAFE = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
+_SHORT = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
+
+
+def plain(line: str) -> str:
+    """One printed line, with every character that could start a line, move the cursor or reorder the text
+    written out (`\\n`, `\\x1b`, `\\u202e`). Each view is a list of lines and each goes through here, so a file
+    named "x<newline>MUST READ" stays one line of text."""
+
+    def written(m: re.Match[str]) -> str:
+        char = m.group()
+        return _SHORT.get(char) or (f"\\x{ord(char):02x}" if ord(char) < 0x100 else f"\\u{ord(char):04x}")
+
+    return _UNSAFE.sub(written, line)
+
+
+def _is_test(path: str) -> bool:
+    """A test file, a test folder's helper or a conftest: it shows who a change may break, never how the
+    product runs."""
+    name = path.rsplit("/", 1)[-1]
+    return "/tests/" in f"/{path}" or name.startswith("test_") or name == "conftest.py"
 
 
 def _spec_lines(root: Path, module: str) -> list[str] | None:
@@ -202,23 +229,27 @@ def _spec_lines(root: Path, module: str) -> list[str] | None:
 
 
 def purpose(root: Path, module: str) -> str | None:
-    """The spec page's labelled `Purpose:` line (R070 3c), its first sentence: the purpose's only home. None when
-    the line is missing or says `unknown`; never a guess from the page's first sentence or the module's AGENTS.md."""
+    """The spec page's labelled `Purpose:` line (R070 3c), whole: the purpose's only home, so it is printed as
+    written (cutting it at the first full stop made "Takes payments, e.g." of a real one). None when the line is
+    missing or says `unknown`; never a guess from the page's first sentence or the module's AGENTS.md."""
     for line in _spec_lines(root, module) or []:
         if line.startswith("Purpose:"):
-            said = line.removeprefix("Purpose:").strip()
+            said = " ".join(line.removeprefix("Purpose:").split())
             if not said or said.rstrip(".").lower() == "unknown":
                 return None
-            return _first_sentence(said)
+            return said
     return None
 
 
-# The spec page's first-flow labels (R070 3b), as the render and the new-module scaffold write them. A line that
-# says a module is outside the flow is never read: a word in the flow's text can't rule a module out.
+# The spec page's first-flow labels (R070 3b), in both spellings: plan 08's ("Takes part (confirmed)", "Possibly
+# involved (unconfirmed)") and the render's ("Takes part in the first flow (confirmed in the interview), which
+# starts in `orders`…", "Possibly involved in the first flow (unconfirmed: the flow's words mention it), …").
+# Any other line about the flow is never read, "… this module's part in it is unknown" and a line that says a
+# module is outside it included: a word in the flow's text can't rule a module out.
 FLOW_LABELS = (
-    ("start", "Starts the first flow"),
-    ("confirmed", "Takes part (confirmed)"),
-    ("hint", "Possibly involved (unconfirmed)"),
+    ("start", re.compile(r"Starts the first flow\b", re.IGNORECASE)),
+    ("confirmed", re.compile(r"Takes part(?: in the first flow)? \(confirmed\b[^()]*\)", re.IGNORECASE)),
+    ("hint", re.compile(r"Possibly involved(?: in the first flow)? \(unconfirmed\b[^()]*\)", re.IGNORECASE)),
 )
 
 
@@ -227,8 +258,8 @@ def flow_label(root: Path, module: str) -> tuple[str, str] | None:
     found: dict[str, str] = {}
     for line in _spec_lines(root, module) or []:
         for kind, label in FLOW_LABELS:
-            if line.lower().startswith(label.lower()) and kind not in found:
-                found[kind] = line[len(label) :].lstrip(":").strip()
+            if kind not in found and (m := label.match(line)):
+                found[kind] = re.sub(r"^which\s+", "", line[m.end() :].lstrip(":, ").strip())
     return next(((kind, found[kind]) for kind, _ in FLOW_LABELS if kind in found), None)
 
 
@@ -325,14 +356,17 @@ def fit(
     left_out: list[str],
     all_of_it: str,
     before: list[Block] | None = None,
+    over_first: bool = True,
 ) -> list[str]:
     """The view, cut to `budget` (lines, characters): Must read whole, the other blocks (`before` it, and the
     tiers after it) cut to their counts, longest first, until it fits. The last line says what was left out,
-    and how to see it."""
+    and how to see it. When it is still over with every block cut, a line says so and why, truly: first of all
+    (`over_first`), or after `head` (the impact report, whose header stays the first line)."""
     first = before or []
 
     def render(over: str | None) -> list[str]:
-        out = ([over] if over else []) + head + [line for b in first for line in b.shown()] + must
+        top = ([over, *head] if over_first else [*head, over]) if over else head
+        out = top + [line for b in first for line in b.shown()] + must
         for title, blocks in tiers:
             body = [line for b in blocks for line in b.shown()]
             if body:
@@ -342,25 +376,38 @@ def fit(
         out += ["", f"Left out: {'; '.join(said)}. All of it: {all_of_it}" if said else "Left out: nothing."]
         return out
 
+    def size(rows: list[str]) -> tuple[int, int]:
+        return len(rows), sum(len(x) + 1 for x in rows)
+
     if budget is None:
         return render(None)
     lines, chars = budget
     out = render(None)
     blocks = sorted([*first, *(b for _, bs in tiers for b in bs)], key=lambda b: -sum(len(x) + 1 for x in b.lines))
-    over = None
-    must_size = len(head) + len(must) + 2
-    if must_size > lines or sum(len(x) + 1 for x in head + must) > chars:
-        over = f"Must read is {len(head) + len(must)} lines: over the budget of {lines}. It is printed whole."
-        for block in blocks:
-            block.cut = block.lines != block.counts
-        return render(over)
     for block in blocks:
-        if len(out) <= lines and sum(len(x) + 1 for x in out) <= chars:
-            break
+        if size(out)[0] <= lines and size(out)[1] <= chars:
+            return out
         if block.lines != block.counts:
             block.cut = True
             out = render(None)
-    return out
+    if size(out)[0] <= lines and size(out)[1] <= chars:
+        return out
+    # Every block is down to its counts and the view is still over: Must read is never cut, so say it.
+    read = [line for line in must if line]  # the block as printed, its title included
+    n, c = size(read)
+    if n > lines:
+        over = f"Must read is {n} lines: over the budget of {lines}. It is printed whole."
+    elif c > chars:
+        over = f"Must read is {c:,} characters: over the budget of {chars:,}. It is printed whole."
+    else:
+        total, total_chars = size(render("x" * 150))
+        now = f"{total} lines" if total > lines else f"about {total_chars:,} characters"
+        limit = f"{lines}" if total > lines else f"{chars:,} characters"
+        over = (
+            f"Must read is {n} lines: with everything else cut to counts this view is {now}, over the budget of "
+            f"{limit}. It is printed whole."
+        )
+    return render(over)
 
 
 # --- the module list --------------------------------------------------------------------------------------------------
@@ -408,8 +455,10 @@ def header(repo: Repo, module: str) -> str:
 
 def flow_line(repo: Repo, module: str) -> str | None:
     """Where the module stands in the first flow (R070 3b, 3c): where it starts; a part the interview confirmed or
-    the code shows (the starting module calls the module's public API, or sends an event it hears); else a word
-    match, unconfirmed. Nothing for a module with no evidence, critical or not: no module is said to be outside."""
+    the code shows (the starting module's own code calls the module's public API, or sends an event it hears:
+    a test of it, another module's call, the module calling the start, and a name in a string are not evidence);
+    else a word match, unconfirmed. Nothing for a module with no evidence, critical or not: no module is said to
+    be outside."""
     label = flow_label(repo.root, module)
     if label and label[0] == "start":
         return "First flow: starts here"
@@ -418,7 +467,11 @@ def flow_line(repo: Repo, module: str) -> str | None:
     starts = [m for m in repo.modules if m != module and (f := flow_label(repo.root, m)) and f[0] == "start"]
     for start in starts:
         calls = sorted(
-            (link for link in repo.links(module) if link.sure and repo.stack.module_of(repo.root, link.path) == start),
+            (
+                link
+                for link in repo.links(module)
+                if link.sure and not _is_test(link.path) and repo.stack.module_of(repo.root, link.path) == start
+            ),
             key=lambda link: (link.path, link.line),
         )
         if calls:
@@ -852,6 +905,8 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
     print_base = f"{base.sha[:7]} ({base.label})" if base.sha else base.label
     top = f"Base: {print_base} · Head: {head_sha[:7] or 'none'} · Change: {change.fingerprint(root, found)}"
     entries = change.entries(root, found)
+    if not found and base.problem:  # not "nothing changed": the branch's own commits can't be seen
+        return [top, "Context: not known", "", base.problem, CI_LINE], "", entries
     if not found:
         return [top, "Context: nothing changed", "", f"Nothing differs from {print_base}.", CI_LINE], top, entries
     generated = [c for c in found if _generated(repo, c.path)]
@@ -868,7 +923,7 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
         ", ".join(f"{m} ({len(repo.rules_for(m))} rules, {len(repo.current(m))} decisions)" for m in touched)
         or "no module"
     )
-    out_head = [top, f"Context: {summary} · {level.removeprefix('make ')}"]
+    out_head = [top, f"Context: {summary} · {level.removeprefix('make ')}", *([base.problem] if base.problem else [])]
 
     # Changed files, by module
     groups: dict[str, list[str]] = {}
@@ -927,11 +982,7 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
                 if (gone or c.status == "D")
                 else {str(n["name"]): str(n["signature"]) for n in repo.stack.public_api(root, module)}
             )
-            now_text = (
-                (root / path).read_text(encoding="utf-8", errors="replace")
-                if (root / path).exists() and not gone
-                else None
-            )
+            now_text = None if gone else _read(root / path)
             for name in sorted(set(before) - set(after)):
                 users = [link for link in repo.links(module) if link.name == name]
                 still = f"still called from {' · '.join(_places(users))}" if users else "no caller left"
@@ -944,6 +995,29 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
                 if _source(old, n) != _source(now_text, n) or (before[n] and before[n] != after[n])
             )
             changed_names[module].update(set(after) - set(before))
+    # A public name api.py re-exports, changed or gone in the file that defines it (api.py itself untouched)
+    by_path = {c.path: c for c in found} | {c.old_path: c for c in found if c.old_path}
+    for module in touched:
+        for n in repo.stack.public_api(root, module):
+            home, real, name = str(n.get("home") or ""), str(n.get("real") or ""), str(n["name"])
+            if not home:
+                continue
+            for path in (f"backend/{home.replace('.', '/')}.py", f"backend/{home.replace('.', '/')}/__init__.py"):
+                c = by_path.get(path)
+                if c is None:
+                    continue
+                here = path == c.path  # False: the path is a renamed file's old name, so nothing is there now
+                old = change.old_text(root, base.sha, (c.old_path or path) if here else path)
+                was = _source(old, real)
+                if was is None:
+                    continue
+                now = _source(_read(root / path), real) if here and c.status != "D" else None
+                if now is None:
+                    users = [link for link in repo.links(module) if link.name == name]
+                    still = f"still called from {' · '.join(_places(users))}" if users else "no caller left"
+                    removed_rows.append(f"  {module}.{name} (its definition is gone from {path}): {still}")
+                elif now != was:
+                    changed_names.setdefault(module, set()).add(name)
     if removed_rows or added_rows:
         rows = removed_rows + added_rows
         blocks.append(
@@ -962,6 +1036,14 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
             if users:
                 rows.append(f"  {module}.{name} (changed): {' · '.join(_places(users))}")
     for c in listed:
+        gone = (
+            [(c.path, "deleted")] if c.status == "D" else [(c.old_path, f"renamed to {c.path}")] if c.old_path else []
+        )
+        for path, how in gone:  # the file isn't there any more: whoever still imports it is broken
+            if path.endswith(".py") and path.startswith("backend/") and not (root / path).exists():
+                users = [u for u in repo.stack.importers_of(root, _dotted(path), repo.python_files) if u.path != c.path]
+                if users:
+                    rows.append(f"  {path} ({how}): still imported by {' · '.join(_places(users))}")
         if (
             c.status == "D"
             or not c.path.endswith(".py")
@@ -969,10 +1051,9 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
             or c.path.endswith("/api.py")
         ):
             continue
-        dotted = ".".join(Path(c.path).with_suffix("").parts[1:]).removesuffix(".__init__")
         users = [
             u
-            for u in repo.stack.importers_of(root, dotted, repo.python_files)
+            for u in repo.stack.importers_of(root, _dotted(c.path), repo.python_files)
             if u.path != c.path and "/tests/" not in u.path
         ]
         if users:
@@ -1030,8 +1111,7 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
     for c in listed:
         if c.status == "D" or not c.path.endswith(".py") or not c.path.startswith("backend/") or "/tests/" in c.path:
             continue
-        dotted = ".".join(Path(c.path).with_suffix("").parts[1:]).removesuffix(".__init__")
-        for user in repo.stack.importers_of(root, dotted, repo.python_files):
+        for user in repo.stack.importers_of(root, _dotted(c.path), repo.python_files):
             if re.search(r"(^|/)test_[^/]*\.py$", user.path):
                 rows.append(f"  {user.path} (imports {c.path})")
     for module in touched:
@@ -1067,8 +1147,22 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
         [],
         "make context CHANGED=1 ALL=1",
         [files_block],
+        over_first=False,  # the header stays the first line: CHECK=1 and the reviewers compare it
     )
     return out, top, entries
+
+
+def _dotted(path: str) -> str:
+    """`backend/modules/orders/queries.py` -> `modules.orders.queries` (a package's `__init__.py`: the package)."""
+    return ".".join(Path(path).with_suffix("").parts[1:]).removesuffix(".__init__")
+
+
+def _read(path: Path) -> str | None:
+    """A file's text, or None when it isn't there or can't be read."""
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
 
 
 def _public_names(repo: Repo, text: str | None) -> dict[str, str]:
@@ -1127,16 +1221,31 @@ def snapshot_paths(root: Path) -> tuple[Path, Path]:
     return base.with_suffix(".txt"), base.with_suffix(".json")
 
 
+def _linked(root: Path, *paths: Path) -> str | None:
+    """The first of `.rekha`, `.rekha/logs` and `paths` that is a link, from the repo's top; None when none is."""
+    for path in (root / ".rekha", root / LOGS, *paths):
+        if path.is_symlink():
+            return path.relative_to(root).as_posix()
+    return None
+
+
 def changed(repo: Repo, everything: bool) -> int:
     lines, top, entries = changed_report(repo, everything)
-    if not top:
-        print("\n".join(lines))
+    body = "\n".join(plain(line) for line in lines) + "\n"
+    if not top:  # no repository, or a base git can't find: nothing to bind a snapshot to
+        print(body, end="")
         return 1
     text, data = snapshot_paths(repo.root)
+    if link := _linked(repo.root, text, data):
+        print(
+            body + f"\nSnapshot: not written: {plain(link)} is a link, and the report is never written through "
+            "one. Fix: remove the link (.rekha/logs/ is a plain, git-ignored folder), then run this again."
+        )
+        return 1
     text.parent.mkdir(parents=True, exist_ok=True)
-    body = "\n".join(lines) + "\n"
     text.write_text(body, encoding="utf-8")
-    data.write_text(json.dumps({"header": top, "entries": entries}, indent=1) + "\n", encoding="utf-8")
+    record = {"header": top, "text_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(), "entries": entries}
+    data.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
     print(
         body
         + f"\nSnapshot: {text.relative_to(repo.root).as_posix()} (before calling the reviewers: make context CHECK=1)"
@@ -1145,29 +1254,47 @@ def changed(repo: Repo, everything: bool) -> int:
 
 
 def check(repo: Repo) -> int:
+    code, line = _check(repo)
+    print(plain(line))
+    return code
+
+
+def _check(repo: Repo) -> tuple[int, str]:
+    """(0 fresh | 1 stale, the one line the builder gives each reviewer)."""
     change = _load("change")
     root = repo.root
     text, data = snapshot_paths(root)
-    if not text.exists():
-        print(f"No snapshot for this branch ({text.relative_to(root).as_posix()}). Fix: run make context CHANGED=1.")
-        return 1
-    written = text.read_text(encoding="utf-8").splitlines()[0] if text.read_text(encoding="utf-8") else ""
+    again = "Fix: run make context CHANGED=1 again."
+    if _linked(root, text, data) or not text.is_file():
+        return 1, f"No snapshot for this branch ({text.relative_to(root).as_posix()}). Fix: run make context CHANGED=1."
+    body = _read(text) or ""
+    written = body.splitlines()[0] if body else ""
     base = change.base(root)
     found = change.changes(root, base)
     print_base = f"{base.sha[:7]} ({base.label})" if base.sha else base.label
     now = f"Base: {print_base} · Head: {change.head(root)[:7] or 'none'} · Change: {change.fingerprint(root, found)}"
-    if now == written:
-        print(f"snapshot fresh · {now}")
-        return 0
     try:
-        before = set(json.loads(data.read_text(encoding="utf-8")).get("entries", []))
+        record = json.loads(data.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        before = set()
+        record = None
+    if not isinstance(record, dict):
+        record = None
+    if now == written:
+        if record is None:
+            return 1, f"snapshot stale: its record ({data.name}) is missing or doesn't read. {again}"
+        if record.get("text_sha256") != hashlib.sha256(body.encode("utf-8")).hexdigest():
+            return 1, f"snapshot stale: its text was edited after it was written. {again}"
+        return 0, f"snapshot fresh · {now}"
+    before = {e for e in (record or {}).get("entries", []) if isinstance(e, str)}
     after = set(change.entries(root, found))
     paths = {line.split("\t")[1] for line in before ^ after if "\t" in line}
-    count = f"{len(paths)} files changed since it was written" if before else "the change moved since it was written"
-    print(f"snapshot stale: {count} · now: {now} · written: {written}. Fix: run make context CHANGED=1 again.")
-    return 1
+    if record is None:
+        count = "the change moved since it was written"
+    elif paths:
+        count = f"{len(paths)} file{'' if len(paths) == 1 else 's'} changed since it was written"
+    else:
+        count = "the commit moved since it was written (no file's content did)"
+    return 1, f"snapshot stale: {count} · now: {now} · written: {written}. {again}"
 
 
 # --- the command ------------------------------------------------------------------------------------------------------
@@ -1205,7 +1332,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.feature and args.feature.startswith(f"{args.module}/"):
         args.feature = args.feature.split("/", 1)[1]
     if not args.module:
-        print("\n".join(module_list(repo)))
+        print("\n".join(plain(line) for line in module_list(repo)))
         return 0
     if args.module not in repo.modules:
         print(
@@ -1213,7 +1340,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    print("\n".join(module_view(repo, args.module, args.feature, args.all)))
+    print("\n".join(plain(line) for line in module_view(repo, args.module, args.feature, args.all)))
     return 0
 
 

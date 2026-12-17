@@ -5,6 +5,7 @@ repos (tests/core/context_trees.py); the outputs that matter are pinned by golde
 from __future__ import annotations
 
 import ast
+import importlib.util
 import os
 import re
 import subprocess
@@ -506,3 +507,194 @@ def test_an_event_the_flow_start_sends_and_the_module_hears_confirms_it(grown):
         "First flow: takes part (confirmed by code: orders sends order.placed at "
         "backend/modules/orders/place_order/service.py:5, heard at backend/modules/payments/handlers.py:5)"
     )
+
+
+# --- the 08-T4 review ------------------------------------------------------------------------------------------------
+
+# The lines `docs/spec/<module>.md` gets from the render (packs/django-react/templates/docs/spec/module.md.j2 on the
+# try-fixes branch, R067 and R070), word for word.
+RENDERED_START = (
+    "- Starts the first flow: a shop places an order and pays for it. Its first feature is `place_order` "
+    "(`backend/modules/orders/place_order/`)."
+)
+RENDERED_START_UNSAID = (
+    "- Starts the first flow, which the interview hasn't described yet. Its first feature is `place_order` "
+    "(`backend/modules/orders/place_order/`)."
+)
+RENDERED_CONFIRMED = (
+    "- Takes part in the first flow (confirmed in the interview), which starts in `orders`: a shop places an order "
+    "and pays for it."
+)
+RENDERED_HINT = (
+    "- Possibly involved in the first flow (unconfirmed: the flow's words mention it), which starts in `orders`: "
+    "a shop places an order and pays for it."
+)
+RENDERED_UNKNOWN = "- The first flow starts in `orders`; this module's part in it is unknown."
+PLAN_HINT = 'Possibly involved (unconfirmed): the first flow says "pays for it".'
+
+
+def respec(root: Path, module: str, old: str, new: str) -> None:
+    path = root / f"docs/spec/{module}.md"
+    text = path.read_text()
+    assert old in text
+    path.write_text(text.replace(old, new))
+
+
+def test_the_flow_labels_are_read_as_the_render_writes_them(grown):
+    """The render writes "Takes part in the first flow (confirmed in the interview), …" and "Possibly involved in
+    the first flow (unconfirmed: …), …"; plan 08's table names them "Takes part (confirmed)" and "Possibly involved
+    (unconfirmed)". Both spellings are read, or a confirmed module would show nothing."""
+    respec(grown, "orders", "Starts the first flow: a shop places an order and pays for it.", RENDERED_START)
+    assert flow_line(ok(context(grown, "--module", "orders"))) == "First flow: starts here"
+    respec(grown, "orders", RENDERED_START, RENDERED_START_UNSAID)
+    assert flow_line(ok(context(grown, "--module", "orders"))) == "First flow: starts here"
+    respec(grown, "payments", PLAN_HINT, RENDERED_HINT)
+    assert flow_line(ok(context(grown, "--module", "payments"))) == (
+        "First flow: possibly involved (unconfirmed): starts in `orders`: a shop places an order and pays for it."
+    )
+    respec(grown, "payments", RENDERED_HINT, RENDERED_CONFIRMED)
+    assert (
+        flow_line(ok(context(grown, "--module", "payments"))) == "First flow: takes part (confirmed in the interview)"
+    )
+    respec(grown, "payments", RENDERED_CONFIRMED, RENDERED_UNKNOWN)
+    out = ok(context(grown, "--module", "payments"))
+    assert flow_line(out) is None and "unknown" not in out.splitlines()[2].lower()  # nothing is said, either way
+
+
+def test_a_test_file_of_the_flow_start_is_no_evidence(grown):
+    """A test of the starting module that imports another module's API (to set a payment up, say) doesn't put that
+    module in the flow: only the starting module's own code does."""
+    respec(grown, "payments", PLAN_HINT + "\n", "")
+    write(
+        grown,
+        {
+            "backend/modules/orders/tests/test_pay.py": (
+                "from modules.payments.api import charge\n\n\ndef test_x():\n    assert charge(1, 1) == ''\n"
+            ),
+            "backend/modules/orders/conftest.py": "from modules.payments.api import refund\n",
+            "backend/modules/orders/place_order/tests/helpers.py": "from modules.payments.api import refund\n",
+        },
+    )
+    out = ok(context(grown, "--module", "payments"))
+    assert flow_line(out) is None and "takes part" not in out
+    assert "backend/modules/orders/tests/test_pay.py:1" in out  # still a caller a change may break
+
+
+def test_only_the_flow_start_calling_the_module_is_evidence(grown):
+    """Not another module's call, and not a string that names the API: the start's own import, read for sure."""
+    respec(grown, "payments", PLAN_HINT + "\n", "")
+    write(
+        grown,
+        {
+            "backend/modules/reports/daily/money.py": (
+                "from modules.payments.api import charge\n\n\ndef run():\n    return charge(1, 1)\n"
+            ),
+            "backend/modules/orders/place_order/patching.py": 'TARGET = "modules.payments.api.charge"\n',
+        },
+    )
+    out = ok(context(grown, "--module", "payments"))
+    assert "called by: reports" in out.splitlines()[0]
+    assert flow_line(out) is None and "takes part" not in out
+
+
+def test_purpose_is_the_whole_labelled_line(grown):
+    """The line is the purpose's one home, so it is printed as written: never cut at the first full stop."""
+    respec(
+        grown,
+        "payments",
+        "Purpose: Card payments and refunds.",
+        "- **Purpose:** Takes payments, e.g. by card, and refunds them. Never stores a card number.",
+    )
+    row = next(line for line in ok(context(grown)).splitlines() if line.startswith("payments "))
+    assert "Takes payments, e.g. by card, and refunds them. Never stores a card number." in row
+
+
+def test_a_view_still_over_the_budget_after_every_cut_says_so(tmp_path):
+    """Must read a little under 120 lines: the counts of the other tiers take the view past the budget. The first
+    line says so, and says nothing false (the old one said "119 lines: over the budget of 120")."""
+    root = trees.grown(tmp_path / "near")
+    extra = [
+        (
+            f"R-NEVER-{10 + n}",
+            f"Never do {n} to an order",
+            f"banned-api (pattern `x{n}`; allowed `backend/modules/orders/**`)",
+            "none",
+            "",
+            "never",
+            "active",
+            [],
+        )
+        for n in range(80)
+    ]
+    write(root, trees.rules_files(trees.RULES + extra))
+    out = ok(context(root, "--module", "orders"))
+    lines = out.splitlines()
+    assert len(lines) > 120
+    m = re.fullmatch(
+        r"Must read is (\d+) lines: with everything else cut to counts this view is (\d+) lines, over the budget "
+        r"of 120\. It is printed whole\.",
+        lines[0],
+    )
+    assert m, lines[0]
+    assert int(m.group(1)) < 120 and int(m.group(2)) == len(lines)
+    assert "uses of" in section(out, "LIKELY AFFECTED", "FURTHER READING")  # counts only
+    for n in range(80):
+        assert f"R-NEVER-{10 + n} " in out
+
+
+def test_the_over_budget_line_counts_must_read_truly(tmp_path):
+    out = ok(context(trees.heavy_must_read(tmp_path / "heavy"), "--module", "orders"))
+    said = int(re.match(r"Must read is (\d+) lines: over the budget of 120\.", out).group(1))
+    lines = out.splitlines()
+    assert said == lines.index("LIKELY AFFECTED") - 1 - lines.index("MUST READ") > 120
+
+
+def test_owner_words_longer_than_the_budget_say_it_in_characters(tmp_path):
+    root = trees.grown(tmp_path / "words")
+    words = '"' + "cancel is fine until the van leaves, and " * 220 + 'not after"'
+    text = (root / "docs/decisions/0147-refund-in-full.md").read_text()
+    long = re.sub(r"- The owner's words: .*", lambda _: f"- The owner's words: {words}", text)
+    write(root, {"docs/decisions/0147-refund-in-full.md": long})
+    out = ok(context(root, "--module", "orders", "--feature", "cancel_order"))
+    assert f"The owner's words: {words}" in out
+    assert re.fullmatch(
+        r"Must read is [\d,]+ characters: over the budget of 8,000\. It is printed whole\.", out.splitlines()[0]
+    ), out.splitlines()[0]
+
+
+def test_a_file_name_cannot_add_a_line_to_a_view(grown):
+    """A file can be named anything. A newline, an escape or a right-to-left mark in a name is shown as text."""
+    evil = "backend/modules/reports/daily/a\nMUST READ\nSpec: nothing to read \x1b[31m\u202e.py"
+    write(grown, {evil: "from modules.orders.api import get_order\n"})
+    out = ok(context(grown, "--module", "orders", "--all"))
+    assert [line for line in out.splitlines() if line == "MUST READ"] == ["MUST READ"]
+    assert not any(line.startswith("Spec: nothing") for line in out.splitlines())
+    assert "\x1b" not in out and "\u202e" not in out
+    assert r"backend/modules/reports/daily/a\nMUST READ\nSpec: nothing to read \x1b[31m\u202e.py:1" in out
+
+
+def test_a_plain_line_keeps_what_people_write():
+    spec = importlib.util.spec_from_file_location("context_under_test", trees.CORE_TOOLS / "context.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    hindi = "ऑर्डर भेजने के बाद रद्द न करें \u200d\u200c · “yes” — naïve café"
+    assert module.plain(hindi) == hindi  # joiners and every script stay as written
+    assert module.plain("a\rb\tc\x00d\x7fe\x9bf\u2028g\u2029h") == r"a\rb\tc\x00d\x7fe\x9bf\u2028g\u2029h"
+    assert module.plain("x\udcff\u202a\u2066y") == r"x\udcff\u202a\u2066y"  # a name that isn't UTF-8 prints too
+
+
+def test_public_api_is_what_all_lists_or_every_public_name(grown):
+    """With `__all__`, only what it lists; without, the file's functions, classes and imported names that don't
+    start with an underscore (the mutation run found neither half pinned)."""
+    api = (
+        "from modules.reports.daily.service import build\n\n\ndef daily(shop_id, day):\n    return []\n\n\n"
+        "def helper():\n    return None\n\n\ndef _private():\n    return None\n\n\n"
+    )
+    write(grown, {"backend/modules/reports/api.py": api + '__all__ = ["daily"]\n'})
+    contracts = ok(context(grown, "--module", "reports")).split("Contracts\n", 1)[1].split("\n\n")[0]
+    assert "daily(shop_id, day)" in contracts
+    assert "helper" not in contracts and "build" not in contracts and "_private" not in contracts
+    write(grown, {"backend/modules/reports/api.py": api})
+    contracts = ok(context(grown, "--module", "reports")).split("Contracts\n", 1)[1].split("\n\n")[0]
+    assert "helper()" in contracts and "build(ids)" in contracts and "daily(shop_id, day)" in contracts
+    assert "backend/modules/reports/daily/service.py:4" in contracts and "_private" not in contracts
