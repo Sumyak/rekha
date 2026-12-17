@@ -1630,16 +1630,46 @@ def test_the_name_and_the_registered_task_are_the_same(run_job):
         run_job("job:orders.resend")
 
 
-def test_a_later_action_runs_through_its_runner(run_job):
-    with pytest.raises(NotImplementedError, match="plan 08 T7"):
+def test_a_later_action_runs_through_its_runner(run_job, later_actions):
+    from django.db import transaction
+
+    from modules.accounts.api import Organisation
+    from modules.core.api import scoped
+    from modules.orders.place_order import workflow
+
+    workflow.SENT.clear()
+    shop = Organisation.objects.create(name="Shop A")
+    with scoped(shop), transaction.atomic():  # this sample has organisations: an action is recorded in one
+        workflow.remind.record(key="order:7", order_id=7)
+    assert run_job("later:orders.place_order.remind") == 1
+    assert run_job("later:orders.place_order.remind") == 1  # a second job for the action finds it done
+    assert workflow.SENT == [f"org{shop.pk}:orders.place_order.remind:order:7"]  # the key a handler is given
+    assert [(a["key"], a["status"], a["tries"]) for a in later_actions("orders.place_order.remind")] == [
+        ("order:7", "done", 1)
+    ]
+
+
+def test_a_name_that_isnt_a_later_action_is_refused(run_job):
+    with pytest.raises(LookupError, match="isn't a later action of the module orders"):
         run_job("later:orders.place_order.refund")
 """
+RUN_JOB_WORKFLOW = '''"""A later action for run_job's test."""
+
+from modules.core.api import later
+
+SENT: list[str] = []
+
+
+@later("orders.place_order.remind")
+def remind(*, key: str, order_id: int) -> None:
+    SENT.append(key)
+'''
 
 
 @pytest.mark.sample
 def test_run_job_runs_the_registered_job_and_a_later_action(tmp_path, rendered):
     """`run_job` resolves a way in's name to the real Procrastinate task and runs it in the test process. A later
-    action runs through its runner, which plan 08 T7 builds; until then `run_job` says so."""
+    action runs through the runner job, as the worker runs it (plan 08 T8)."""
     from tests.pack.conftest import compose_down, make_setup
 
     repo = copy_of(rendered("full-high"), tmp_path, "run-job")
@@ -1647,10 +1677,11 @@ def test_run_job_runs_the_registered_job_and_a_later_action(tmp_path, rendered):
         make_setup(repo)
         (repo / "backend/modules/orders/tasks.py").write_text(RUN_JOB_TASKS)
         (repo / "backend/modules/orders/tests/test_run_job.py").write_text(RUN_JOB_TESTS)
+        (repo / "backend/modules/orders/place_order/workflow.py").write_text(RUN_JOB_WORKFLOW)
         done = in_repo(
             repo, "uv", "run", "pytest", "backend/modules/orders/tests/test_run_job.py", "-q", "-p", "no:cacheprovider"
         )
-        assert done.returncode == 0 and "4 passed" in done.stdout, done.stdout[-4000:] + done.stderr[-2000:]
+        assert done.returncode == 0 and "5 passed" in done.stdout, done.stdout[-4000:] + done.stderr[-2000:]
     finally:
         compose_down(repo)
 

@@ -31,7 +31,12 @@ def client_as(db) -> Callable[..., Client]:
 def run_job(db) -> Callable[..., Any]:
     """`run_job("job:orders.expire_unpaid", **args)` (or `run_job("orders.expire_unpaid")`) runs that job now, in
     this process, as the worker would: the name is a way in tools/context_stack.py gives for the module, and
-    the function is the very task the worker registered, so a wiring test goes through the real job."""
+    the function is the very task the worker registered, so a wiring test goes through the real job.
+
+    `run_job("later:orders.cancel_order.refund")` runs each action recorded under that name through the runner
+    job the worker registered (`core.tasks.run_later_action`), oldest first, and returns how many it ran. The
+    runner decides as it does in the worker: an action that is done, failed or not due yet is left as it is, so
+    running it twice is what a second job for one action does."""
     import importlib
     import sys
     from pathlib import Path
@@ -43,12 +48,28 @@ def run_job(db) -> Callable[..., Any]:
     # tools/ is on the path only from here on.
     context_stack: Any = importlib.import_module("context_stack")
 
+    def run_later(way: str, args: dict[str, Any]) -> int:
+        name = way.removeprefix("later:")
+        module = name.split(".", 1)[0]
+        root = Path(__file__).resolve().parents[1]
+        if args or way not in context_stack.ways_in(root, module):
+            laters = [w for w in context_stack.ways_in(root, module) if w.startswith("later:")]
+            raise LookupError(
+                f"{way} isn't a later action of the module {module} (its later actions: {', '.join(laters) or 'none'})"
+                ", or was given arguments. Fix: name a @later(...) handler of backend/modules/<module>/<feature>/"
+                "workflow.py, with no arguments: the action's payload is what it was recorded with."
+            )
+        # By name: a repo without background jobs has no later actions.
+        runner = importlib.import_module("modules.core.tasks").run_later_action
+        actions = importlib.import_module("modules.core.models").LaterAction.objects.filter(name=name)
+        ids = list(actions.order_by("pk").values_list("pk", flat=True))
+        for action_id in ids:
+            runner(action_id=action_id)
+        return len(ids)
+
     def run(name: str, **args: Any) -> Any:
         if name.startswith("later:"):
-            raise NotImplementedError(
-                f"{name}: a later action runs through its runner, which plan 08 T7 builds. Fix: until then, run "
-                "the job that records it."
-            )
+            return run_later(name, args)
         way = name if name.startswith("job:") else f"job:{name}"
         module, _, function = way.removeprefix("job:").partition(".")
         root = Path(__file__).resolve().parents[1]
@@ -70,3 +91,18 @@ def run_job(db) -> Callable[..., Any]:
         return task(**args)
 
     return run
+
+
+@pytest.fixture
+def later_actions(db) -> Callable[[str], list[dict[str, Any]]]:
+    """`later_actions("orders.cancel_order.refund")` -> each action recorded under that name, oldest first, as
+    `make later` shows it: {"key", "status", "tries", "last_error"}. The key is the one recorded, not the one a
+    handler is given (`<name>:<key>`, see modules/core/later.py). For a flow's tests (`make new-workflow`)."""
+    import importlib
+
+    def read(name: str) -> list[dict[str, Any]]:
+        # By name: a repo without background jobs has no later actions.
+        actions = importlib.import_module("modules.core.models").LaterAction.objects.filter(name=name)
+        return [dict(row) for row in actions.order_by("pk").values("key", "status", "tries", "last_error")]
+
+    return read
