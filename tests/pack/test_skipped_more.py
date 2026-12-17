@@ -23,7 +23,7 @@ def skip_the_six_more(data):
     for qid in MORE:
         data["answers"].pop(qid, None)
     data["answers"] = fill_defaults(data["answers"], dict(load_pack(rekha.ROOT, PACK_NAME).flags))
-    data["answers"]["H1"] = proposed_critical(data.get("nevers", []), data["modules"])
+    data["answers"]["H1"] = proposed_critical(data.get("nevers", []), data["modules"], data["answers"].get("B5", []))
     data.setdefault("sources", {})["H1"] = "default"
 
 
