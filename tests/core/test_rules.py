@@ -280,7 +280,7 @@ def test_every_capability_names_its_derived_keys():
         if cap_id in ("immutable-record",):
             params = {"table": "orders.Receipt"}
         for entry in tool().derived_instances({"id": "R-NEVER-1", "text": "t", "capability": cap_id, "params": params}):
-            assert set(entry) == set(caps[cap_id].derived), cap_id
+            assert set(entry) == set(caps[cap_id].derived or ()), cap_id
 
 
 def test_an_activated_target_is_written_so_the_rule_is_active():
