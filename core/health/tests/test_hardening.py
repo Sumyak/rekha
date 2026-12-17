@@ -268,3 +268,41 @@ def test_a_command_gets_no_input_and_its_output_is_always_readable(repo, tmp_pat
     not_a_program.write_text("not a program\n")
     refused = r.run([str(not_a_program)], timeout=5)
     assert refused.returncode == 126 and "notes.txt" in refused.stderr
+
+
+def test_stopping_health_stops_the_command_it_was_running(copy):
+    """A command runs in a session of its own, so a signal to health doesn't reach it: health passes it on,
+    or a stopped `make health` would leave `make verify` running behind it."""
+    (copy / "tools/health/checks/zz_slow.py").write_text(
+        "from health.registry import check\n\n\n@check('verify.zz-slow', 'verify', 2)\ndef slow(repo):\n"
+        "    repo.run(['sh', '-c', 'echo $$ > zz-started.txt; sleep 60; echo late'], timeout=100)\n    return []\n"
+    )
+    health = subprocess.Popen(
+        [sys.executable, "-I", str(copy / "tools/health/run.py")],
+        cwd=copy,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        started = copy / "zz-started.txt"
+        for _ in range(300):
+            if started.is_file() and started.read_text().strip():
+                break
+            time.sleep(0.1)
+        child = int(started.read_text())
+        health.terminate()
+        out, err = health.communicate(timeout=30)
+    finally:
+        health.kill()
+    for _ in range(50):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        os.killpg(child, signal.SIGKILL)
+        raise AssertionError("the command health was running was left behind")
+    assert health.returncode not in (0, None), (out, err)
+    assert "Traceback" not in err and "stopped" in err, err

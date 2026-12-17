@@ -108,5 +108,20 @@ def main(
     return 0
 
 
+def _stopped(signum: int, frame: object) -> None:
+    raise KeyboardInterrupt
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    # A command health runs is in a session of its own, so a signal to health doesn't reach it. Being asked
+    # to stop ends the way Ctrl-C does: the command running is stopped with it, and no check can catch it.
+    import signal
+
+    for _name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, _name):
+            signal.signal(getattr(signal, _name), _stopped)
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        print("make health: stopped before it finished, so there is no report.", file=sys.stderr)
+        sys.exit(130)
