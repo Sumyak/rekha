@@ -167,3 +167,7 @@ The PR template and R-PR get a seventh section, **Picks made for you**, which ma
 ## Addition (2026-12-17, the try-fixes review): a pull request with no decision
 
 The task skill and the PR template no longer imply that every change carries a decision id. Where the owner decided nothing (a fix that makes the code match the spec, or a change whose only picks are agent defaults), no decision file is written, the commit ends without an id, and the PR's **Decision** section says so in one line.
+
+## Addition (2026-12-17, the second hands-on try): under decide, no product question
+
+In the try, an agent under C3 = decide read "at most 3 questions per task" as leave to ask. Now `docs/facts.md` › Limits names no question budget under decide ("No questions on spec gaps"; approvals are asked whatever the count), and › Decides says a gap is never a question there. The task skill, the same for both answers, says a product question exists only where Decides says to ask, and the budget only caps those. A plan that grows past one PR is split by the same rule: asked under ask, decided and listed under **Picks made for you** under decide. Step 2 starts with `make context MODULE=<module>`.

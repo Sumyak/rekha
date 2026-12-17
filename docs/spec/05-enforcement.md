@@ -381,3 +381,7 @@ This replaces two lines of the R034 addition above. `prod_query.py` is no longer
 - **The tool folder.** `REKHA_TOOLS_DIR` is made absolute, and a path `make` can't carry on PATH (a space, `$`, `#` or `:`) is refused by setup before anything is installed there.
 - **R-LOCK in CI.** With `CI` set, `make setup` resolves nothing: a `uv.lock` that is missing, or a `pnpm-lock.yaml` that is missing or holds no frontend entry, fails with "run it on your machine and commit it". Resolving once is for a new render on a person's machine, where git shows the new lockfile.
 - **The cooldown on later installs.** With a lockfile, time-based resolution never moves a locked package back to an older version, and a locked install still refuses an entry inside the cooldown (both tested against a local registry).
+
+## Addition (2026-12-17, the second hands-on try): made-up phone numbers in any country
+
+R-PII takes a phone number as made up when it holds 555 (the US), when it is one digit repeated after the country code (+91 99999 99999), or when it is in one of the UK's ranges set aside for drama (07700 900xxx, 020 7946 0xxx, 01632 960xxx). Its fix names those forms, so the advice fits a non-US product. The planted example is a North American number whose exchange starts with 0, which no one can have.

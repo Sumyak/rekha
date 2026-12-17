@@ -162,3 +162,7 @@ The owner's pick on the G review. Every workflow in the repository posts as the 
 
 - **`make agent` refuses to start when the agent's token holds the `workflow` scope.** It reads the scopes GitHub sends with the identity check (`gh api user --include`, the `X-OAuth-Scopes` header). The fix: `gh auth switch --user <agent-login>`, `gh auth refresh --hostname <host> --remove-scopes workflow`, then switch back.
 - **A fine-grained token sends no scopes,** so its Workflows permission can't be read. The launcher says so and starts; the owner gives that token no Workflows permission.
+
+## Addition (2026-12-17, the second hands-on try): a branch and a worktree per task
+
+The builder's allow list adds `Bash(git worktree add *)` beside `Bash(git switch *)`, the two commands the task skill gives for a task's branch (`git switch -c <task-id>`) and, for tasks side by side, its worktree. The guard's git rules are unchanged: no commit on `main`, no force push.
