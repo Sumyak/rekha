@@ -10,7 +10,9 @@ the add-check skill writes them exactly as the render does:
 `planted_<capability>(rule_id)` asks the capability's runner (tools/checks/<capability>.py) for a
 breaking example of each of the rule's instances in tools/checks/<capability>.toml. `expect_broken`
 writes the examples at their real paths, runs the check on them and expects it to fail with this
-rule's message for every one, then removes them, pass or fail.
+rule's message for every one, then removes them, pass or fail. An example that changes a file already there
+(the profile, for doc-fresh's render-fresh) is planted in a copy of the repo instead (`in_copy`), and the check
+runs there: the working tree is never changed, and `plant` never overwrites a file in it.
 
 The rules plan 04's hook enforces (`generated-path`, `immutable-path`, `ask-gate`) are planted as tool calls, not
 files: `planted_<capability>(rule_id)` returns {label: tool call}, `run_guard(tool_call)` sends one through
@@ -93,11 +95,42 @@ def plant(files: dict[str, str]) -> Iterator[list[str]]:
                 folder.rmdir()
 
 
-def run_check(capability: str, rule_id: str, paths: list[str]) -> subprocess.CompletedProcess[str]:
-    """`tools/checks/run.py <capability> --rule <rule_id> <paths>`, as the repo's own checks run it."""
+# What a copy of the repo leaves out: installed packages, caches and Rekha's own environments and logs.
+COPY_SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
+COPY_SKIP_PATHS = {
+    ".rekha/venvs",
+    ".rekha/logs",
+    "frontend/dist",
+    "frontend/playwright-report",
+    "frontend/test-results",
+}
+
+
+@contextmanager
+def in_copy(files: dict[str, str]) -> Iterator[Path]:
+    """A copy of the repo in a temporary folder, with each of `files` written into it (a file that is there is
+    replaced in the copy only), removed on the way out. For a planted example that has to change a file that
+    exists: the check runs on the copy, and the working tree stays as it was."""
+    with tempfile.TemporaryDirectory(prefix="rekha-planted-copy-") as tmp:
+        copy = Path(tmp).resolve() / "repo"
+
+        def skip(folder: str, names: list[str]) -> set[str]:
+            rel = Path(folder).resolve().relative_to(ROOT.resolve()).as_posix()
+            return {n for n in names if n in COPY_SKIP_DIRS or (n if rel == "." else f"{rel}/{n}") in COPY_SKIP_PATHS}
+
+        shutil.copytree(ROOT, copy, ignore=skip, symlinks=True)
+        for rel, text in files.items():
+            path = copy / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        yield copy
+
+
+def run_check(capability: str, rule_id: str, paths: list[str], root: Path = ROOT) -> subprocess.CompletedProcess[str]:
+    """`tools/checks/run.py <capability> --rule <rule_id> <paths>`, as the repo's own checks run it, in `root`."""
     return subprocess.run(
-        [sys.executable, str(CHECKS / "run.py"), capability, "--rule", rule_id, *paths],
-        cwd=ROOT,
+        [sys.executable, str(root / "tools" / "checks" / "run.py"), capability, "--rule", rule_id, *paths],
+        cwd=root,
         text=True,
         capture_output=True,
         timeout=TIMEOUT_S,
@@ -107,10 +140,16 @@ def run_check(capability: str, rule_id: str, paths: list[str]) -> subprocess.Com
 
 def expect_broken(capability: str, rule_id: str, files: dict[str, str]) -> None:
     """Plant `files`, run the capability's check, and expect exit 1 with every planted file reported
-    as broken under `rule_id` (section 05's message: `<rule_id> broken in <path>...`)."""
+    as broken under `rule_id` (section 05's message: `<rule_id> broken in <path>...`). When an example changes
+    a file that is there, all of them are planted in a copy of the repo and the check runs there."""
     assert files, f"{rule_id}: there is no planted example to write. Fix: give the rule an [[instance]]."
-    with plant(files) as paths:
-        done = run_check(capability, rule_id, paths)
+    if any((ROOT / rel).exists() or (ROOT / rel).is_symlink() for rel in files):
+        with in_copy(files) as copy:
+            paths = list(files)
+            done = run_check(capability, rule_id, paths, copy)
+    else:
+        with plant(files) as paths:
+            done = run_check(capability, rule_id, paths)
     shown = f"exit {done.returncode}\n--- stdout\n{done.stdout}\n--- stderr\n{done.stderr}"
     assert done.returncode == 1, f"{rule_id}: the {capability} check should fail on the planted example.\n{shown}"
     assert done.stdout.startswith(f"{rule_id} broken in "), f"{rule_id}: the message isn't this rule's.\n{shown}"

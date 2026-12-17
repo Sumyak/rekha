@@ -305,7 +305,8 @@ def test_a_behaviour_rule_comes_with_its_table_test():
     # tools/checks/rule_test.py (v0-03-checks): an active rule-test rule needs test_<slug>_table in a
     # test_*.py under backend/modules/<module>/, parametrized and asserting; without it the check fails.
     t = check_text()
-    assert "`test_<slug>_table`" in t and "`test_r_never_5_table`" in t
+    # 08-T3: the example is `R-NEVER-<n>` (was R-NEVER-5, which a fresh repo doesn't have: the references check)
+    assert "`test_<slug>_table`" in t and "`test_r_never_<n>_table`" in t
     assert "`backend/modules/<module>/`" in t and "parametrize" in t
 
 
@@ -343,7 +344,9 @@ def test_add_module_makes_a_module_critical_in_the_profile_and_the_layer_map_tog
     assert "never hand-edit" not in t
     assert "`answers.H1`" in t and "`.rekha/profile.json`" in t and "`modules.layers`" in t
     assert "`critical` list in `architecture/layers.toml`" in t and "must match" in t
-    assert "R-PURE" in t and "`only_in`" in t and "`tools/checks/banned_api.toml`" in t
+    # 08-T3 changed "R-PURE" to "the pure-logic rule": a Low repo has no R-PURE, and a skill cites only rules the
+    # repo has (the references check).
+    assert "the pure-logic rule" in t and "`only_in`" in t and "`tools/checks/banned_api.toml`" in t
 
 
 def test_planted_test_is_three_lines_calling_the_shared_harness():

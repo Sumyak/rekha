@@ -418,7 +418,7 @@ def _check_target(out: Path, rel: str) -> None:
 
 def rules_md_notes(rendered: str, current: str) -> list[RuleNote]:
     """The entries of a freshly rendered docs/rules.md whose rule id has no heading in `current`.
-    An entry is its `### <ID>: ` heading and the bullet lines under it."""
+    An entry is its anchor line (plan 08 T3), its `### <ID>: ` heading and the bullet lines under it."""
     have = set(_ENTRY_HEAD.findall(current))
     notes: list[RuleNote] = []
     lines = rendered.splitlines()
@@ -426,10 +426,11 @@ def rules_md_notes(rendered: str, current: str) -> list[RuleNote]:
         m = _ENTRY_HEAD.match(line)
         if not m or m.group(1) in have:
             continue
+        start = i - 1 if i and lines[i - 1] == rules_tool().anchor_line(m.group(1)) else i
         end = i + 1
         while end < len(lines) and lines[end].startswith("- "):
             end += 1
-        notes.append(RuleNote(m.group(1), "\n".join(lines[i:end])))
+        notes.append(RuleNote(m.group(1), "\n".join(lines[start:end])))
     return notes
 
 

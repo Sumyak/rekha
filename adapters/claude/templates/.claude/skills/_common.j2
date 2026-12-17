@@ -15,7 +15,7 @@ A risky step needs the owner's yes, given in this chat. There is no permission p
 {%- endmacro %}
 
 {% macro scoped_traps() -%}
-Where the repo scopes data by organisation (R-TENANT in `docs/rules.md`):
+Where the repo scopes data by organisation (the organisation rule in `docs/rules.md`, if this repo has one):
 - A key from a scoped model to a table every organisation shares (users, the organisation itself) is hidden: `related_name="+"`.
 - An upsert names `organisation` in `unique_fields`.
 - Finish the work inside `scoped(org)` and never `yield` there.

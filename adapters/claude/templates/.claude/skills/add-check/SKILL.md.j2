@@ -31,8 +31,8 @@ Pick one row. Each rule has one capability from this fixed menu. The owner gives
 
 - **`banned-api` kinds.** A pattern that is a dotted name (`stripe`, `datetime.datetime.now`) is read as `name`: banned as an import and as a use. A method on an object, such as `objects.raw`, isn't caught as a `name`. For that, or for any text, write `kind = "text"` (the literal text, comments left out) or `kind = "regex"` (a regular expression, which also needs an `example` that breaks it, for the planted test).
 - **`boundary`.** A "never import" rule is `kind = "never"`, with `from` and `to` as module names. At Low there is no `tools/checks/boundary.toml` to copy from: create it, and give it the `[[instance]]` below. Some other data files aren't there at Low either: create it the same way, with the keys in the table. Each check's runner, `tools/checks/<capability>.py`, says what its keys mean at its top.
-- **`pii-guard`.** Where `tools/checks/pii_guard.toml` is there, copy the globs from its `R-PII` instance.
-- **`rule-test`.** The check is the rule's table test: `test_<slug>_table` (`R-NEVER-5` is `test_r_never_5_table`), in a test file under `backend/modules/<module>/` that pytest collects, parametrized over the rule's cases (`pytest.mark.parametrize`) and asserting the result. Write it with the rule; until it is written the rule is pending (step 7).
+- **`pii-guard`.** Where `tools/checks/pii_guard.toml` is there, copy the globs from the instance Rekha wrote there (the personal-data rule).
+- **`rule-test`.** The check is the rule's table test: `test_<slug>_table` (`R-NEVER-<n>` is `test_r_never_<n>_table`), in a test file under `backend/modules/<module>/` that pytest collects, parametrized over the rule's cases (`pytest.mark.parametrize`) and asserting the result. Write it with the rule; until it is written the rule is pending (step 7).
 - **`scoped-data`.** {{ common.scoped_traps() | replace("\n", "\n  ") }}
 
 If no row fits, the rule is **prose only**: it goes in `docs/rules.md` with a reason, and the reviewers read it. Say plainly that nothing will fail if it is broken. Prose only is the last choice, not the easy one.
@@ -47,7 +47,7 @@ If no row fits, the rule is **prose only**: it goes in `docs/rules.md` with a re
 
 ### 5. Add the instance
 - Open the capability's data file `tools/checks/<capability>.toml` and copy the shape of an instance already there (or create the file, step 2).
-- Add `[[instance]]` with `rule = "R-NEVER-<next number>"`, the parameters, a `message` and a `fix`. The `fix` says what to do instead. For example, at Low:
+- Add `[[instance]]` with `rule = "R-NEVER-<next number>"`, the parameters, a `message`, a `fix` and `profile`. The `fix` says what to do instead. `profile` is the never's fingerprint: add the never to `.rekha/profile.json` (step 7), run `make rules`, and copy the fingerprint and the parameter keys it prints for the rule. For example, at Low:
 
 ```toml
 [[instance]]
@@ -55,6 +55,7 @@ rule = "R-NEVER-5"
 kind = "never"
 from = "reporting"
 to = "billing"
+profile = "<the fingerprint make rules prints>"
 message = "`reporting` imports `billing`"
 fix = "the owner's rule: reporting never imports billing. Remove the import, or ask the owner to change the rule"
 ```
@@ -62,7 +63,7 @@ fix = "the owner's rule: reporting never imports billing. Remove the import, or 
 - For `immutable-path`, `generated-path` and `ask-gate` there is no data file: the hook reads the rule from `tools/guard/config.toml`. Its shape: a top-level `rules` list; `[[generated.never]]` and `[[immutable.never]]` entries with `rule` and `globs`; `[[ask.never]]` entries with `rule`, `paths` and `commands`. Add an entry shaped like the ones there, and add the rule id to the `rules` list at the top: the hooks check only the rules listed there.
 
 ### 6. Write the planted test
-The planted test writes a breaking example, runs the check, and expects it to fail with this rule's message. Three lines, calling the shared harness, in `backend/tests/rules/planted/<slug>.py`, where the slug is the rule id lower-cased with `_` (`R-NEVER-5` is `r_never_5`). A rule checked from files:
+The planted test writes a breaking example, runs the check, and expects it to fail with this rule's message. Three lines, calling the shared harness, in `backend/tests/rules/planted/<slug>.py`, where the slug is the rule id lower-cased with `_` (`R-NEVER-<n>` is `r_never_<n>`). A rule checked from files:
 
 ```python
 from tests.rules import harness
