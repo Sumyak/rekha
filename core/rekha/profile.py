@@ -448,6 +448,7 @@ def _problems_from(error: ValidationError) -> Iterator[Problem]:
         "minProperties": ("This is empty.", "Fill it in."),
         "maxProperties": ("This should be empty.", "Remove what's in it."),
         "minimum": (f"{_show(instance)} is too small.", f"Use {expected} or more."),
+        "maximum": (f"{_show(instance)} is too large.", f"Use {expected} or less."),
         "const": (f"{_show(instance)} isn't allowed here.", f"Use {_show(expected)}."),
     }
     message, fix = messages.get(str(kind), (f"{error.message}.", "Correct it to match core/profile.schema.json."))
