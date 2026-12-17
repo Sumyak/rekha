@@ -20,7 +20,6 @@ V01 = ["prod-reader", "prod-reader-setup", "prod-reader-check", "prod-views"]
 # Who builds each target's script, while it isn't there: the target says so and exits 2 (plan 08,
 # "Shared files have one owner"). Plan 07's `stubs` step proves none is left at the end.
 UNBUILT = {
-    "context": "plan 08 T4",
     "plan": "plan 08 T10",
     "plan-resume": "plan 08 T10",
     "plan-done": "plan 08 T10",
@@ -80,7 +79,7 @@ def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
     """The owner reads this, so it says what isn't there in plain words, with no plan or task number of
     Rekha's own (the try's finding 6)."""
     repo = rendered("full-high")
-    for target in ("context",):
+    for target in ("plan-resume",):
         done = run(repo, "make", "--no-print-directory", target)
         assert done.returncode == 2, (target, done.stdout, done.stderr)
         assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
