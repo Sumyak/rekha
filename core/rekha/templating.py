@@ -12,6 +12,8 @@ from typing import Any
 from jinja2 import BaseLoader, StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
 
+from rekha.shared import rules_tool
+
 
 def make_env(loader: BaseLoader | None = None) -> SandboxedEnvironment:
     env = SandboxedEnvironment(
@@ -30,6 +32,7 @@ def make_env(loader: BaseLoader | None = None) -> SandboxedEnvironment:
         one_line=one_line,
         slug=slug,
         rules_json=rules_json,
+        never_block=never_block,
     )
     return env
 
@@ -37,8 +40,6 @@ def make_env(loader: BaseLoader | None = None) -> SandboxedEnvironment:
 def rules_json(rules: list[dict[str, Any]]) -> str:
     """`tools/checks/rules.json` from the render context's `rules`, written by the repo's own `tools/rules.py`
     (its rows and its JSON), so `make rules` writes the same bytes as a render (plan 08 T0)."""
-    from rekha.shared import rules_tool
-
     tool = rules_tool()
     rows = []
     for rule in rules:
@@ -84,32 +85,17 @@ def toml_str(value: Any) -> str:
     return '"' + "".join(out) + '"'
 
 
-# Everything `str.splitlines()` breaks on besides "\n". Tools read the rendered files line by line,
-# so each of these must count as a line break, never as a way to start a line unseen.
-_LINE_BREAKS = re.compile("\r\n|[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
-_LINE_START = re.compile(
-    r"^(\s*)(#|>|[-+*](?=\s|$)|=+\s*$|-+\s*$|\*{3,}\s*$|_{3,}\s*$|\d+[.)](?=\s|$)|~~~|```|\[[^\]]*\]:)"
-)
+# Owner text as Markdown has one home: the repo's tools/rules.py, which `make rules` runs to rebuild the facts
+# file's Never block (plan 08 T3). The render uses the same functions, so the two can't escape differently.
+_TOOL = rules_tool()
+_LINE_BREAKS = _TOOL.LINE_BREAKS
+one_line = _TOOL.one_line
+md_escape = _TOOL.md_escape
 
 
-def one_line(value: Any) -> str:
-    """Text on one line: every run of spaces and line breaks (of any kind) becomes one space.
-    Use it before `md_escape` in a heading or bullet, and for owner text in a code comment."""
-    return " ".join(str(value).split())
-
-
-def md_escape(value: Any) -> str:
-    """Owner text as Markdown text: word for word, but it can't open a heading, list, quote,
-    table, code block, code span, link definition or HTML tag. A line break of any kind becomes a plain newline."""
-    text = _LINE_BREAKS.sub("\n", str(value))
-    text = text.replace("\\", "\\\\").replace("`", "\\`").replace("<", "\\<")
-    lines = []
-    for line in text.split("\n"):
-        m = _LINE_START.match(line)
-        if m:
-            line = m.group(1) + "\\" + line[len(m.group(1)) :]
-        lines.append(line.replace("|", "\\|"))
-    return "\n".join(lines)
+def never_block(rules: list[dict[str, Any]]) -> str:
+    """docs/facts.md's `## Never` section, from its heading to the end of the file (tools/rules.py)."""
+    return _TOOL.never_block(rules)
 
 
 def md_code(value: Any) -> str:

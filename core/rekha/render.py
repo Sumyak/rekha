@@ -35,6 +35,7 @@ from rekha.manifest import (
 from rekha.manifest import PATH as MANIFEST_PATH
 from rekha.pack import Pack, load_pack
 from rekha.profile import ProfileError, load_profile, pack_name_problems
+from rekha.shared import rules_tool
 from rekha.templating import make_env
 
 FILE_KEYS = {
@@ -468,16 +469,15 @@ def _refuse_taken_decision_numbers(out: Path, writes: list[Planned]) -> None:
             )
 
 
-# Left out of the profile's hash (plan 08 T3): the never fingerprints and `make rules` cover the first two, and
-# `modules` is the init-time seed (the live map is architecture/layers.toml).
-UNHASHED = ("nevers", "activated", "modules")
+# The profile's hash in the manifest (plan 08 T3): the repo's tools/rules.py computes it, so the `render-fresh`
+# check in the repo and the render can't hash differently.
+UNHASHED = rules_tool().UNHASHED
 
 
 def profile_sha256(profile: dict[str, Any]) -> str:
     """The SHA-256 of the profile file's data as canonical JSON (sorted keys, no spaces, UTF-8) without
-    `UNHASHED`. T3's render-fresh check compares it with the profile on disk."""
-    kept = {k: v for k, v in profile.items() if k not in UNHASHED}
-    return sha256_bytes(json.dumps(kept, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    `UNHASHED` (tools/rules.py). The `render-fresh` check compares it with the profile on disk."""
+    return rules_tool().profile_sha256(profile)
 
 
 def render(

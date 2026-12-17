@@ -96,12 +96,12 @@ def test_make_rules_rebuilds_the_never_rows_and_skips_a_missing_facts_file(repo,
     render(repo / ".rekha/profile.json", repo)  # no OwnedDrift: the synced file is what the render writes
 
 
-def test_make_rules_says_the_facts_never_block_is_t3s_half(repo):
-    # Plan 08 T2 renders docs/facts.md; rebuilding its `## Never` block from the profile is T3's (contracts.md).
+def test_make_rules_says_the_facts_never_block_is_up_to_date(repo):
+    # Plan 08 T3 (was: "isn't rebuilt yet", T0): make rules now rebuilds the facts file's `## Never` block too.
     assert (repo / "docs/facts.md").is_file()
     done = run_rules(repo, "sync")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "docs/facts.md: its `## Never` block isn't rebuilt yet (plan 08 T3 adds that half)." in done.stdout
+    assert "docs/facts.md: its `## Never` block is already up to date." in done.stdout
 
 
 def test_make_rules_with_nothing_to_do_says_so(repo):
@@ -118,6 +118,10 @@ def test_rules_check_fails_when_make_rules_would_change_something(repo):
     assert done.returncode == 1
     assert done.stdout.startswith("R-MAP broken in tools/checks/rules.json: ") and "make rules" in done.stdout
     assert run_rules(repo, "sync").returncode == 0
+    # Plan 08 T3: a never's changed parameter also needs its check data updated (the render writes the same).
+    left = run_rules(repo, "check")
+    assert left.returncode == 1 and "rules.json" not in left.stdout and "R-NEVER-2 broken in" in left.stdout
+    render(repo / ".rekha/profile.json", repo)
     assert run_rules(repo, "check").returncode == 0
 
 
@@ -914,3 +918,222 @@ def test_an_activation_killed_mid_way_is_finished_by_running_it_again(repo, plug
     assert rows(repo)["R-APPEND"]["state"] == "active" and (repo / f"{PLANTED}/r_append.py").is_file()
     assert [a["rule"] for a in profile_of(repo)["activated"]] == ["R-NEVER-3", "R-APPEND"]
     assert run_rules(repo, "check").returncode == 0
+
+
+# --- plan 08 T3: the facts file's Never block, decided edits, and each never's check data ----------------------------
+
+FACTS = "docs/facts.md"
+
+
+def never_section(repo: Path) -> str:
+    text = (repo / FACTS).read_text(encoding="utf-8")
+    return text[text.index("\n## Never\n") + 1 :]
+
+
+def fresh_render(tmp_path: Path, repo: Path, name: str = "fresh") -> Path:
+    """The same profile rendered into a new folder: what a render writes for it."""
+    out = tmp_path / name
+    (out / ".rekha").mkdir(parents=True)
+    (out / ".rekha/profile.json").write_bytes((repo / ".rekha/profile.json").read_bytes())
+    render(out / ".rekha/profile.json", out)
+    return out
+
+
+def test_the_renderer_and_the_repo_script_share_one_never_block_and_one_escaping(repo):
+    """The Never block, its order (`top_nevers`), its escaping and its 300-character pointer are written once, in
+    tools/rules.py: the render's filters are those functions, and the facts template has no copy of them."""
+    from rekha import templating
+
+    tool = rules_tool()
+    assert templating.md_escape is tool.md_escape and templating.one_line is tool.one_line
+    template = (RULES_TOOL.parents[1] / "docs/facts.md.j2").read_text(encoding="utf-8")
+    body = template.split("-#}", 1)[1]
+    assert "{{ rules | never_block }}" in body
+    for copy in ("top_nevers", "300", "Read it whole", "## Never"):
+        assert copy not in body, copy
+    rows = json.loads((repo / RULES_JSON).read_text(encoding="utf-8"))
+    assert never_section(repo) == tool.never_block(rows)
+
+
+def test_make_rules_rebuilds_rules_json_and_the_never_block_from_the_profile(repo, tmp_path):
+    data = changed_profile(repo)
+    data["nevers"][0]["text"] = "Never call the `payment provider` from outside <payments>"
+    write_profile(repo, data)
+    done = run_rules(repo, "sync")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "docs/facts.md: its `## Never` block rebuilt from .rekha/profile.json." in done.stdout
+    assert "- `R-NEVER-1`: Never call the \\`payment provider\\` from outside \\<payments>\n" in never_section(repo)
+    entry = manifest_entry(repo, FACTS)
+    assert entry["sha256"] == hashlib.sha256((repo / FACTS).read_bytes()).hexdigest() and "decision" not in entry
+
+
+def test_make_rules_output_is_what_a_render_writes(repo, tmp_path):
+    write_profile(repo, changed_profile(repo))
+    assert run_rules(repo, "sync").returncode == 0
+    fresh = fresh_render(tmp_path, repo)
+    for rel in (RULES_JSON, FACTS):
+        assert (fresh / rel).read_bytes() == (repo / rel).read_bytes(), rel
+    render(repo / ".rekha/profile.json", repo)  # no OwnedDrift, and no decided edit kept
+
+
+def test_a_later_merge_policy_change_still_updates_facts_after_make_rules(repo):
+    """make rules records the facts file as the render's own bytes (no decision), so the next render is free to
+    rewrite it: a never added with make rules and a merge policy changed later both reach the file."""
+    data = profile_of(repo)
+    next(n for n in data["nevers"] if n["id"] == "R-NEVER-4")["text"] = "Never promise a refund date"
+    write_profile(repo, data)
+    assert run_rules(repo, "sync").returncode == 0
+    assert "- `R-NEVER-4`: Never promise a refund date\n" in never_section(repo)
+    data["answers"]["C2"] = "person"
+    write_profile(repo, data)
+    render(repo / ".rekha/profile.json", repo)
+    facts = (repo / FACTS).read_text(encoding="utf-8")
+    assert "A person merges every PR." in facts and "- `R-NEVER-4`: Never promise a refund date\n" in facts
+
+
+def test_rules_check_fails_when_the_never_block_is_out_of_step(repo):
+    data = profile_of(repo)
+    next(n for n in data["nevers"] if n["capability"] == "prose-only")["text"] = "Never say a refund is certain"
+    write_profile(repo, data)
+    done = run_rules(repo, "check")
+    assert done.returncode == 1
+    assert "R-MAP broken in docs/facts.md: its `## Never` block" in done.stdout and "make rules" in done.stdout
+    assert run_rules(repo, "sync").returncode == 0
+    assert run_rules(repo, "check").returncode == 0, run_rules(repo, "check").stdout
+
+
+def test_a_hand_edited_facts_file_is_refused_not_recorded(repo):
+    facts = repo / FACTS
+    facts.write_text(facts.read_text(encoding="utf-8").replace("## Never\n", "## Never\n- `R-X`: mine\n"))
+    edited, recorded = facts.read_bytes(), manifest_entry(repo, FACTS)
+    done = run_rules(repo, "sync")
+    assert done.returncode == 1 and "docs/facts.md was changed by hand" in done.stderr, done.stderr
+    assert facts.read_bytes() == edited and manifest_entry(repo, FACTS) == recorded
+    checked = run_rules(repo, "check")
+    assert checked.returncode == 1 and "R-MAP broken in docs/facts.md: it was changed by hand" in checked.stdout
+
+
+@pytest.mark.parametrize("rel", [RULES_JSON, FACTS])
+def test_a_decided_edit_of_a_derived_file_fails_the_check(repo, rel):
+    """A decision on a derived file's entry would make every later render keep the file as it is, so a rule
+    changed in the profile would never reach it (contracts, "Open at merge"). The check says so; make rules
+    rewrites the entry as the render's."""
+    manifest = repo / ".rekha/manifest.json"
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["files"][rel]["decision"] = "0002"
+    manifest.write_text(json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    done = run_rules(repo, "check")
+    assert done.returncode == 1 and f"{rel} is recorded as a decided edit (decision 0002)" in done.stdout, done.stdout
+    assert run_rules(repo, "sync").returncode == 0
+    assert "decision" not in manifest_entry(repo, rel)
+    assert run_rules(repo, "check").returncode == 0
+
+
+def instance(repo: Path, rel: str, rule: str) -> dict:
+    import tomllib
+
+    return next(i for i in tomllib.loads((repo / rel).read_text())["instance"] if i["rule"] == rule)
+
+
+def set_key(repo: Path, rel: str, rule: str, key: str, old: str, new: str) -> None:
+    """Change one key of a rule's instance in a data file, as a person would by hand."""
+    path = repo / rel
+    text = path.read_text(encoding="utf-8")
+    start = text.index(f'rule = "{rule}"')
+    end = text.find("[[instance]]", start)
+    end = len(text) if end < 0 else end
+    part = text[start:end]
+    assert f"{key} = {old}" in part, (key, old, part)
+    path.write_text(text[:start] + part.replace(f"{key} = {old}", f"{key} = {new}", 1) + text[end:])
+
+
+def test_fingerprint_lines_are_written_on_every_nevers_instance(repo):
+    tool = rules_tool()
+    for never in profile_of(repo)["nevers"]:
+        if never["capability"] in ("prose-only", "immutable-path", "generated-path", "ask-gate"):
+            continue
+        rel = tool.data_file(never["capability"])
+        assert instance(repo, rel, never["id"])["profile"] == tool.fingerprint(never), never["id"]
+    assert run_rules(repo, "check").returncode == 0
+
+
+def test_changing_a_nevers_parameter_without_updating_its_instance_fails(repo):
+    data = profile_of(repo)
+    data["nevers"][0]["params"]["pattern"] = "pay_sdk"
+    write_profile(repo, data)
+    assert run_rules(repo, "sync").returncode == 0  # the rule list follows; the instance is a person's to update
+    done = run_rules(repo, "check")
+    assert done.returncode == 1
+    assert "R-NEVER-1 broken in tools/checks/banned_api.toml: R-NEVER-1 changed in .rekha/profile.json" in done.stdout
+    assert 'pattern "payment_provider" where the profile gives "pay_sdk"' in done.stdout, done.stdout
+
+
+def test_a_new_fingerprint_with_the_old_parameter_left_in_fails_on_the_derived_compare(repo):
+    tool = rules_tool()
+    data = profile_of(repo)
+    data["nevers"][0]["params"]["pattern"] = "pay_sdk"
+    write_profile(repo, data)
+    old = instance(repo, "tools/checks/banned_api.toml", "R-NEVER-1")["profile"]
+    set_key(
+        repo,
+        "tools/checks/banned_api.toml",
+        "R-NEVER-1",
+        "profile",
+        f'"{old}"',
+        f'"{tool.fingerprint(data["nevers"][0])}"',
+    )
+    done = run_rules(repo, "check")
+    assert done.returncode == 1
+    assert "changed in .rekha/profile.json" not in done.stdout  # the profile line is right ...
+    assert 'pattern "payment_provider" where the profile gives "pay_sdk"' in done.stdout  # ... the pattern is not
+    synced = run_rules(repo, "sync")
+    assert 'R-NEVER-1 in tools/checks/banned_api.toml: side = "backend", pattern = "pay_sdk"' in synced.stdout
+    set_key(repo, "tools/checks/banned_api.toml", "R-NEVER-1", "pattern", '"payment_provider"', '"pay_sdk"')
+    assert run_rules(repo, "check").returncode == 0, run_rules(repo, "check").stdout
+
+
+def test_hand_written_keys_are_left_to_the_fingerprint(repo):
+    rel = "tools/checks/banned_api.toml"
+    message = instance(repo, rel, "R-NEVER-1")["message"]
+    set_key(repo, rel, "R-NEVER-1", "message", json.dumps(message), '"the payment provider, outside payments"')
+    assert run_rules(repo, "check").returncode == 0
+
+
+@pytest.mark.parametrize(
+    "profile,never,change,key",
+    [
+        ("min-low", "R-NEVER-1", {"glob": "data/costs/**"}, "globs"),
+        (
+            "mid-medium",
+            "R-NEVER-2",
+            {"paths": ["backend/modules/orders/costs.py"], "commands": ["make reprice"]},
+            "paths",
+        ),
+        (
+            "mid-medium",
+            "R-NEVER-2",
+            {"paths": ["backend/modules/orders/prices.py"], "commands": ["make recost"]},
+            "commands",
+        ),
+    ],
+)
+def test_a_hook_rules_config_entry_is_compared_with_the_profile(tmp_path, profile, never, change, key):
+    repo = render_variant(tmp_path, "repo", lambda data: None, profile=profile)
+    assert run_rules(repo, "check").returncode == 0
+    data = profile_of(repo)
+    next(n for n in data["nevers"] if n["id"] == never)["params"] = change
+    write_profile(repo, data)
+    done = run_rules(repo, "check")
+    assert done.returncode == 1 and f"{never} broken in tools/guard/config.toml: tools/guard/config.toml has {key}" in (
+        done.stdout
+    ), done.stdout
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high", "worst-case"])
+def test_a_fresh_render_writes_what_the_profile_gives(tmp_path, profile):
+    """Every never's check data, as the render writes it, is what `derived_instances` and the fingerprint say:
+    the render and the compare can't drift apart."""
+    repo = render_variant(tmp_path, "repo", lambda data: None, profile=profile)
+    assert rules_tool().instance_problems(repo) == []
+    done = run_rules(repo, "check")
+    assert done.returncode == 0, done.stdout
