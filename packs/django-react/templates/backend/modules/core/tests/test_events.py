@@ -56,3 +56,37 @@ def test_a_failing_handler_raises_to_the_caller():
 
     with pytest.raises(RuntimeError, match="handler failed"):
         notify("boom")
+
+
+def test_subscribers_are_loaded_in_every_process(tmp_path):
+    """A module's subscribers live in its `handlers.py`, which nothing imports: core's app config loads every
+    module's when Django starts, so a process that only runs a command (a worker, say) has them too."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    backend = Path(__file__).resolve().parents[3]
+    (tmp_path / "probe_events").mkdir()
+    (tmp_path / "probe_events" / "__init__.py").write_text("")
+    (tmp_path / "probe_events" / "handlers.py").write_text(
+        "from modules.core.api import subscribe\n\n\n"
+        '@subscribe("probe.loaded")\n'
+        "def loaded() -> None:\n"
+        '    print("the subscriber ran")\n'
+    )
+    (tmp_path / "probe_settings.py").write_text(
+        "from config.settings.test import *  # noqa: F403\n"
+        "from config.settings.test import INSTALLED_APPS\n\n"
+        'INSTALLED_APPS = [*INSTALLED_APPS, "probe_events"]\n'
+    )
+    done = subprocess.run(
+        [sys.executable, "manage.py", "shell", "--settings=probe_settings", f"--pythonpath={tmp_path}"]
+        + ["-c", "from modules.core.api import notify; notify('probe.loaded')"],
+        cwd=backend,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr[-3000:]
+    assert "the subscriber ran" in done.stdout

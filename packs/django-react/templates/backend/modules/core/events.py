@@ -2,7 +2,11 @@
 
 `notify` runs the handlers at once, in the order they were registered, in the same thread and
 transaction. A handler that fails raises to the caller (nothing is swallowed). Handlers are
-registered with `@subscribe("order.placed")` when their module is loaded.
+registered with `@subscribe("order.placed")` in the subscribing module's `handlers.py`
+(`backend/modules/<module>/handlers.py`), which core's app config (`apps.py`) loads when Django
+starts, in every process, the worker included. A subscriber that needs a step after the commit,
+reliably, records its own later action (core's later.py, in a repo with background jobs); there is
+no `notify_later`.
 """
 
 from collections import defaultdict
