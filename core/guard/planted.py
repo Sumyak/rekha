@@ -61,7 +61,7 @@ if __name__ == "__main__" and not __package__:
         "guard", _HERE / "__init__.py", submodule_search_locations=[str(_HERE)]
     )
     if _SPEC is None or _SPEC.loader is None:
-        raise SystemExit("planted.py can't load the guard package next to it. Fix: re-render the repo (make health).")
+        raise SystemExit("planted.py can't load the guard package next to it. Fix: re-render the repo.")
     _GUARD = importlib.util.module_from_spec(_SPEC)
     sys.modules["guard"] = _GUARD
     _SPEC.loader.exec_module(_GUARD)

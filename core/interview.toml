@@ -6,18 +6,20 @@
 #                 ("*" = the owner names it: answer with the value itself, e.g. a list)
 #   recommend     the recommended option's label; `why` is one line on why it matters
 #   recommend_if  [{ when = { <id> = <value> }, recommend = <label>, why = ... }], first match wins
-#   open          no options: the owner describes it (B3 and H1 come with Rekha's proposals).
+#   open          no options: the owner describes it (B3 comes with the init skill's proposals).
 #                 A0, the product's name, is one line of at most 60 characters (profile.py checks)
 #   default       an open question's value when it isn't asked (detailed questions only)
 #   multi         several options may be picked; the stored value is a list
 #   depends_on    asked only after these are answered
-#   tier          core (always asked) | detailed (defaulted in v0, asked in v1 if G1 = yes)
+#   tier          core (always asked) | more (asked only if the owner says yes to G1, R069) |
+#                 detailed (defaulted in v0)
+#   proposed      an open question Rekha proposes an answer for when it isn't asked (H1: from the nevers)
 #   core_if       a detailed question that is core when this pack flag is true
 #   only_if       the question exists only when this pack flag is true (section 06)
 #   derives       what the answer changes (rules, files), for the playback and Rekha's tests
 schema_version = 1
 
-# --- core ---------------------------------------------------------------------------------------
+# --- core: the ~10 that shape the repo or its safety (R069), then the offer of 6 more ---------------
 
 [[question]]
 id = "A0"
@@ -40,32 +42,11 @@ derives = { files = ["docs/product.md", "AGENTS.md"] }
 [[question]]
 id = "A2"
 header = "Users"
-text = "Who uses it? List the kinds of users."
+text = "Who uses it? Give each kind of user a short code name, like `reception` or `shop_owner` (plain words are turned into names: \"Shop owners, staff\" gives shop_owners and staff)."
 open = true
 tier = "core"
 depends_on = []
 derives = { files = [".rekha/roles.toml"], note = "Roles; a demo login per role in the seed data" }
-
-[[question]]
-id = "A3"
-header = "First flow"
-text = "Which one flow must work first? Walk me through it."
-open = true
-tier = "core"
-depends_on = []
-derives = { note = "The first module and its spec page; the first browser test, as a placeholder" }
-
-[[question]]
-id = "S1"
-header = "Stage"
-text = "What stage is it at?"
-options = ["Pilot with real users", "Prototype", "Production at scale"]
-values = ["pilot", "prototype", "production"]
-recommend = "Pilot with real users"
-why = "At pilot, built means on: no new switches or \"off by default\" without you."
-tier = "core"
-depends_on = []
-derives = { rules = ["R-STAGE"] }
 
 [[question]]
 id = "B1"
@@ -95,7 +76,7 @@ derives = { rules = ["R-PII"] }
 [[question]]
 id = "B3"
 header = "Never"
-text = "What must never happen? Rekha proposes 3-5 from your answers; edit, remove or add."
+text = "What must never happen? Include any record that, once written, must never change or be deleted. The init skill proposes 3-5 from your answers for you to edit, remove or add to (the `rekha interview` command alone proposes none)."
 open = true
 tier = "core"
 depends_on = ["A1", "B1", "B2"]
@@ -129,6 +110,21 @@ depends_on = []
 derives = { rules = ["R-MERGE"], note = "Branch protection settings; review requirements" }
 
 [[question]]
+id = "C3"
+header = "Spec gaps"
+text = "When the spec doesn't say what to do, should agents ask you first or decide?"
+options = ["Ask me first", "Decide, note it in the spec and the PR, carry on"]
+values = ["ask", "decide"]
+recommend = "Ask me first"
+why = "Agents ask only where the spec is silent; ask-first items are always asked, whatever you pick."
+recommend_if = [
+  { when = { C2 = "agent" }, recommend = "Decide, note it in the spec and the PR, carry on", why = "An agent merges, so a question would stop the work: the agent picks, writes the pick into the spec page and the pull request, and goes on. Ask-first items are still asked." },
+]
+tier = "core"
+depends_on = ["C2"]
+derives = { files = ["docs/facts.md"], note = "R068: what an agent does where the spec is silent (a line under Decides, R070)" }
+
+[[question]]
 id = "E3"
 header = "Orgs"
 text = "Do many organisations share one app, each seeing only its own data?"
@@ -154,25 +150,58 @@ depends_on = []
 derives = { flags = ["has_jobs"] }
 
 [[question]]
+id = "G1"
+header = "6 more"
+text = "Answer 6 more now (the first flow, your field's words, the look, phone or desktop first, the stage, and which modules are critical) so agents ask less later?"
+options = ["Skip for now", "Answer 6 more"]
+values = [false, true]
+recommend = "Skip for now"
+why = "Each keeps a sensible default; agents ask about the first flow when they build it."
+tier = "core"
+depends_on = ["A0", "A1", "A2", "B1", "B2", "B3", "B4", "C2", "C3", "E3", "E4"]
+derives = { note = "R069: asks A3, A4, F1, F2, S1 and H1 now instead of taking their defaults" }
+
+# --- more: asked only when the owner takes G1's offer; otherwise their defaults ---------------------
+
+[[question]]
+id = "A3"
+header = "First flow"
+text = "Which one flow must work first? Walk me through it, saying who does each step (by the users' code names)."
+open = true
+tier = "more"
+depends_on = ["G1"]
+derives = { note = "The first module and its spec page; the first browser test, as a placeholder" }
+
+[[question]]
+id = "S1"
+header = "Stage"
+text = "What stage is it at?"
+options = ["Pilot with real users", "Prototype", "Production at scale"]
+values = ["pilot", "prototype", "production"]
+recommend = "Pilot with real users"
+why = "At pilot, built means on: no new switches or \"off by default\" without you."
+tier = "more"
+depends_on = ["G1"]
+derives = { rules = ["R-STAGE"] }
+
+[[question]]
 id = "H1"
 header = "Critical"
-text = "Which modules hold your critical rules? Rekha proposes them from your never answers."
+text = "Which modules hold your critical rules? Rekha proposes the modules your nevers name; keep, change or add."
 open = true
-tier = "core"
-depends_on = ["B3"]
+proposed = "the modules the nevers name"
+tier = "more"
+depends_on = ["G1"]
 derives = { rules = ["R-PURE"], note = "Stricter checks there: rules only in logic.py, a table test for every rule, the safety reviewer on every change" }
-
-# --- core when there's a UI (R020) ------------------------------------------------------------
 
 [[question]]
 id = "F1"
 header = "Look"
 text = "Name 1-3 products whose look you like, and why."
 open = true
-tier = "detailed"
-core_if = "has_ui"
+tier = "more"
 only_if = "has_ui"
-depends_on = []
+depends_on = ["G1"]
 derives = { files = ["docs/design.md"] }
 
 [[question]]
@@ -183,13 +212,10 @@ options = ["Both", "Phone first", "Desktop first"]
 values = ["both", "phone", "desktop"]
 recommend = "Both"
 why = "Sets which screen width is designed first; screenshots are always taken at both."
-tier = "detailed"
-core_if = "has_ui"
+tier = "more"
 only_if = "has_ui"
-depends_on = []
+depends_on = ["G1"]
 derives = { note = "Screenshot widths for evidence" }
-
-# --- detailed: defaulted in v0 ------------------------------------------------------------------
 
 [[question]]
 id = "A4"
@@ -197,9 +223,11 @@ header = "Words"
 text = "Any words that mean something special in your field?"
 open = true
 default = []
-tier = "detailed"
-depends_on = []
+tier = "more"
+depends_on = ["G1"]
 derives = { files = ["docs/glossary.md"] }
+
+# --- detailed: defaulted in v0 ----------------------------------------------------------------------
 
 [[question]]
 id = "B5"

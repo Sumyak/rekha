@@ -86,7 +86,7 @@ To see it fail first, take the new `[[instance]]` out of the data file (for a ho
 - Add the entry to `docs/rules.md`: `### R-NEVER-<n>: <the rule>`, then the same four bullets as the entries around it.
 - Add the never to `.rekha/profile.json`, under `nevers`: `id`, `text`, `capability`, `params` (or `"capability": "prose-only"` and a `reason`). This is what keeps a later render from dropping it.
 - The profile has no field for a data-file `kind` (`text`, `regex`, `never`). A render writes the check's default kind, so a re-render does not reproduce a `kind` you set by hand. Say it in the decision, and after any re-render look at the instance again.
-- Add it to `tools/checks/rules.json` too, shaped like the entries there (`id`, `slug`, `state`, `capabilities`): the render writes that list from the profile, and the checks and `make health` read it.
+- Add it to `tools/checks/rules.json` too, shaped like the entries there (`id`, `slug`, `state`, `capabilities`): the render writes that list from the profile, and the checks read it.
 - A rule whose target isn't written yet (the model of an `immutable-record` or `scoped-data` rule, the table test of a `rule-test` rule) is pending: `"state": "pending"` in `tools/checks/rules.json`, and `- Planted violation: pending (<what it waits for>)` in its `docs/rules.md` entry. It has no planted test until the target exists; then make it `active`, add the planted test (step 6) and name it in the entry.
 
 ### 8. Record each owned file you touched

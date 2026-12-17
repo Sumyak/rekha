@@ -17,7 +17,7 @@ Each [[instance]] in tools/checks/rule_test.toml is one of:
                        whose own instance runs in the same check is left to that instance.
     module = "<m>"     one behaviour rule (the owner's): its table test in backend/modules/<m>/.
 and its `message`, `fix` and `level` (the repo's strictness). A pending rule whose test isn't written
-yet isn't broken: `make health` lists it until the test lands (SQ7).
+yet isn't broken: it stays pending until the test lands (SQ7).
 
 What forces a rule's first activation (plan 08 T9, at every level): once a pending rule's module has a
 way in (`tools/context_stack.py`'s ways_in: a route, a job, a later action), the rule fails until it is
@@ -796,7 +796,7 @@ def _at_high(
             entry.line,
             f"{entry.id} has no `- Entry points:` line, so nothing says which ways in it is tested through",
             "write it after `- Why:`: the module's ways in the rule applies to (job `orders.send_due`; endpoint "
-            "`POST /api/orders`), or `none yet` while the module has none (make context MODULE=<module> lists them)",
+            "`POST /api/orders`), or `none yet` while the module has none",
         )
     ways = ways_in(root, module)
     at = entry.lines.get("Entry points", entry.line)

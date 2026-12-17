@@ -19,6 +19,7 @@
 - "Each level needs the ones below it."
 - "Each finding has the same shape as a check's error: what's wrong, where, and the fix."
 - `make health`: no AI. Prose-only rules and pending rules are listed every time.
+- R068 (note from the try fixes): `make health` also lists the agents' spec-gap picks made since the owner last looked: each spec page's "Current behaviour (agent default, YYYY-MM-DD, PR #n)" lines (`docs/spec/<module>.md`, section **Current behaviour set by agents**), newest first, with the PR. Read-only: a pick never blocks; one the owner changes becomes a normal decision.
 - Nightly: on failure it files one issue; "a failure that's already open is updated, not duplicated". Alerts go to a GitHub issue (R022; E8 is defaulted in v0).
 - A CI scratch repo marks GitHub-side checks "not applicable" and must still reach level 3 (section 11).
 - **Health proves coverage, it doesn't count it** (third review, F4). A rule is covered when each of its capabilities has the kind of proof that capability needs, found by rule id. Two numbers being equal proves nothing: at High the sample has 35 active rules and 30 planted files, because some rules are proven in the guard's own tests and some have two proofs.

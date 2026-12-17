@@ -409,3 +409,42 @@ def test_no_design_reviewer_and_no_qa_agent_are_rendered_in_v0(files, profile):
     assert "design-reviewer" not in text(got, ".claude/skills/task/SKILL.md")
     assert "qa_agent" not in text(got, ".rekha/roles.toml")
     assert "docs/design.md" in got and ".claude/skills/design/SKILL.md" in got  # the design skill stays
+
+
+@pytest.mark.parametrize(
+    "answers,said",
+    [
+        ({"C3": "ask"}, "Spec gaps that add or change behaviour: ask, with your pick."),
+        ({"C3": "decide"}, "Spec gaps that add or change behaviour: decide, labelled as an agent default"),
+        ({"C2": "agent"}, "decide, labelled as an agent default"),  # no C3 answer: an agent that merges decides
+        ({"C2": "person"}, "ask, with your pick"),
+    ],
+)
+def test_decides_carries_the_ask_or_decide_answer(answers, said):
+    """R068, R070 1a: C3 is written here and nowhere else; the old "ask ... before you build" is gone."""
+    data = profile_data("full-high", **answers)
+    if "C3" not in answers:
+        data["answers"].pop("C3", None)
+    decides = " ".join(sections(text(planned(data), FACTS))["Decides"])
+    assert said in decides and "before you build" not in decides
+
+
+def test_ask_first_names_a_new_migration_where_the_guard_asks_for_one():
+    low = " ".join(sections(facts("min-low"))["Ask first"])
+    medium = " ".join(sections(facts("mid-medium"))["Ask first"])
+    high = " ".join(sections(facts())["Ask first"])
+    assert "a new migration" not in low
+    assert "a new migration" in medium and "a new migration" in high
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
+def test_the_playback_shows_the_owner_the_same_ask_first_list(profile):
+    """Review: the interview's playback ("Always asked first") and this file's Ask first are one list
+    (rekha.derive.always_asked), so the owner is told at the interview what agents are told here."""
+    from rekha.derive import always_asked, derive
+    from rekha.profile import Profile
+
+    data = profile_data(profile)
+    listed = always_asked(data["strictness"], derive(Profile.from_dict(data)).ask_first)
+    [line] = sections(text(planned(data), FACTS))["Ask first"]
+    assert line == "Never without the owner's yes, recorded as a decision: " + "; ".join(listed) + "."

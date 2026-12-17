@@ -6,13 +6,18 @@ variables (nothing is read from .env files). The same folder name always gives t
 so two worktrees of one repo never share a database or a port. Standard library only.
 
 To change a port, set it in your shell: APP_DB_PORT=5600 make dev (or APP_WEB_PORT).
+
+It also names the folder of the pinned pnpm `make setup` installs (REKHA_TOOLS_PATH, empty until then), so
+the Makefile and tools/verify.py put it first on PATH.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
+import platform
 import re
 import sys
 import unicodedata
@@ -81,6 +86,73 @@ def current(folder_name: str | None = None) -> dict[str, str]:
     }
 
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def tools_home() -> Path:
+    """Rekha's tool folder outside the repo, shared by its worktrees (tools/checks/scanners.py uses it too).
+    Always an absolute path: a folder of it goes on PATH, and a relative PATH entry is read from whatever
+    folder a step runs in."""
+    if os.environ.get("REKHA_TOOLS_DIR"):
+        return Path(os.path.abspath(Path(os.environ["REKHA_TOOLS_DIR"]).expanduser()))
+    cache = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(os.path.abspath(Path(cache) / "rekha" / "tools"))
+
+
+# What a folder that goes on PATH through the Makefile can't have in its path: make reads the line this file
+# prints as make syntax (a space splits it, `#` cuts it, `$(…)` would run), and `:` splits PATH itself.
+_UNCARRIED = re.compile(r"[\s$#:]")
+
+
+def usable_tools_home() -> bool:
+    """Whether the tool folder's path can go on PATH through the Makefile (see `_UNCARRIED`)."""
+    return _UNCARRIED.search(str(tools_home())) is None
+
+
+def package_json(root: Path = ROOT) -> dict:
+    try:
+        data = json.loads((root / "package.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def pinned_pnpm(root: Path = ROOT) -> str | None:
+    """The pnpm version package.json pins (`"packageManager": "pnpm@12.27.0"`), or None."""
+    pin = package_json(root).get("packageManager")
+    if isinstance(pin, str) and pin.startswith("pnpm@"):
+        version = pin.removeprefix("pnpm@").split("+", 1)[0]
+        return version if re.fullmatch(r"\d+\.\d+\.\d+", version) else None
+    return None
+
+
+def pnpm_home(version: str) -> Path:
+    """Where `make setup` installs pnpm `version` for this machine: one folder per version and platform."""
+    machine = platform.machine().lower()
+    arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64", "amd64": "x64"}.get(machine, machine)
+    return tools_home() / f"pnpm-{version}-{sys.platform}-{arch}"
+
+
+def tools_path(root: Path = ROOT) -> str:
+    """The folder of the pinned pnpm once setup has installed it, else empty."""
+    version = pinned_pnpm(root)
+    if version is None:
+        return ""
+    bin_dir = pnpm_home(version) / "bin"
+    if not usable_tools_home():  # the same answer for make and for tools/verify.py: never on PATH for one only
+        return ""
+    return str(bin_dir) if (bin_dir / "pnpm").exists() else ""
+
+
+def with_tools(env: dict[str, str], root: Path = ROOT) -> dict[str, str]:
+    """`env` with the pinned pnpm's folder first on PATH, when setup has installed it."""
+    extra = tools_path(root)
+    if not extra:
+        return env
+    rest = [p for p in env.get("PATH", "").split(os.pathsep) if p and p != extra]
+    return {**env, "PATH": os.pathsep.join([extra, *rest])}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Print this worktree's database name and ports as KEY=value lines.")
     parser.add_argument("--folder", help="use this folder name instead of the repo's own")
@@ -92,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     for key, value in values.items():
         print(f"{key}={value}")
+    print(f"REKHA_TOOLS_PATH={tools_path()}")  # empty for a path make can't carry (`usable_tools_home`)
     return 0
 
 

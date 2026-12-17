@@ -6,6 +6,7 @@
 #   tools  Claude Code tool names or permission rules. `Edit(...)` paths are gitignore patterns where
 #          `/x` is the project folder and `//x` an absolute path; Write, Grep and Glob path rules never
 #          match, so a file rule is an Edit rule (docs/research/claude-code-facts.md F32, F36)
+#   tools_if  [{ when = <expression>, tools = [...] }]: more tools, only when the expression holds
 # The reviewer and the chat bot only read: if their entry is missing, malformed or names anything
 # but Read, Grep and Glob, they get exactly Read, Grep and Glob.
 schema_version = 1
@@ -29,6 +30,10 @@ tools = [
   "Bash(tools/guard/wrappers/merge.py *)", "Bash(python3 tools/guard/wrappers/merge.py *)",
   "Bash(tools/guard/wrappers/prompt_live.py *)", "Bash(python3 tools/guard/wrappers/prompt_live.py *)",
   "Bash(gh pr create *)", "Bash(gh pr view *)", "Bash(gh pr list *)", "Bash(gh pr checks *)",
+]
+# AGENTS.md sends the builder to GitHub issues for work (D1): it lists and reads them, and writes none.
+tools_if = [
+  { when = "(answers.D1 | default('')) == 'github-issues'", tools = ["Bash(gh issue list *)", "Bash(gh issue view *)"] },
 ]
 
 [role.reviewer]

@@ -63,6 +63,84 @@ KEY_ORDER = (
 )
 
 
+def first_roles_and_source(answers: dict[str, Any], modules: dict[str, Any]) -> tuple[list[str], str]:
+    """The roles the first feature's screen is for, in A2's order, and where they came from: `named` (the
+    module map's `first_roles`, the owner's own list), `flow` (the roles the first flow, A3, names as words:
+    `shift_lead` is "shift lead", a plural counts) or `all` (nothing names a role, so every role)."""
+    roles = [r for r in answers.get("A2", []) if isinstance(r, str)]
+    named = modules.get("first_roles")
+    if isinstance(named, list) and named:
+        return [r for r in roles if r in named], "named"
+    flow = answers.get("A3")
+    if isinstance(flow, str):
+        said = [r for r in roles if re.search(rf"\b{re.escape(r.replace('_', ' '))}s?\b", flow, flags=re.I)]
+        if said:
+            return said, "flow"
+    return roles, "all"
+
+
+def first_roles(answers: dict[str, Any], modules: dict[str, Any]) -> list[str]:
+    """The roles the first feature's screen is for (see `first_roles_and_source`). Reception checking a guest
+    in puts check-in on reception's menu only."""
+    return first_roles_and_source(answers, modules)[0]
+
+
+def _strings_in(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings_in(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings_in(v)]
+    return []
+
+
+def modules_named(params: Any, modules: list[str]) -> list[str]:
+    """The modules a rule's parameters name, in `modules`' order: a module itself (`orders`), a model in it
+    (`orders.Receipt`), or a path in it (`backend/modules/orders/**`)."""
+    said = _strings_in(params)
+    return [
+        m
+        for m in modules
+        if any(s == m or s.startswith(f"{m}.") or f"modules/{m}/" in s or s.endswith(f"modules/{m}") for s in said)
+    ]
+
+
+def nevers_by_module(nevers: list[Any], modules: list[str]) -> dict[str, list[dict[str, str]]]:
+    """Each module's nevers (R067, its spec page): those whose parameters name it, or whose text names it
+    as a word (`outside payments`, `the bookings module`)."""
+    out: dict[str, list[dict[str, str]]] = {m: [] for m in modules}
+    for never in nevers:
+        if not isinstance(never, dict) or not isinstance(never.get("text"), str):
+            continue
+        named = set(modules_named(never.get("params"), modules))
+        for m in modules:
+            word = re.escape(m).replace("_", "[_ ]")
+            if m in named or re.search(rf"\b{word}\b", never["text"], re.I):
+                out[m].append({"id": str(never.get("id", "")), "text": never["text"]})
+    return out
+
+
+def flow_hints(flow: Any, modules: list[str]) -> list[str]:
+    """Modules the first flow's text (A3) mentions as a word, singular or plural (`payment` for `payments`).
+    Only hints (R070): "without charging payments" mentions payments too, so a hint never confirms or excludes."""
+    text = flow if isinstance(flow, str) else ""
+    out = []
+    for m in modules:
+        base = m.replace("_", " ")
+        forms = {base, base[:-1] if base.endswith("s") else base + "s"}
+        if any(re.search(rf"\b{re.escape(f)}\b", text, re.I) for f in forms):
+            out.append(m)
+    return out
+
+
+def proposed_critical(nevers: list[Any], modules: dict[str, Any]) -> list[str]:
+    """Rekha's proposal for H1 when it isn't asked (R069): the product modules the owner's nevers name."""
+    names = [m for layer in modules.get("layers", []) if isinstance(layer, list) for m in layer if isinstance(m, str)]
+    named = {m for never in nevers if isinstance(never, dict) for m in modules_named(never.get("params"), names)}
+    return [m for m in names if m in named]
+
+
 @dataclass(frozen=True)
 class Problem:
     path: str
@@ -148,6 +226,11 @@ class Profile:
     @property
     def critical(self) -> list[str]:
         return list(self.answers.get("H1", []))
+
+    @property
+    def first_roles(self) -> list[str]:
+        """The roles whose menus show the first feature's screen (see `first_roles`)."""
+        return first_roles(self.answers, self.modules)
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -533,6 +616,30 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
             )
         if p := name_problem(modules.get("first_feature"), "modules.first_feature", "feature"):
             out.append(p)
+
+    if modules is not None:
+        roles = set(_strs(answers.get("A2")))
+        for i, role in enumerate(_strs(modules.get("first_roles"))):
+            if roles and role not in roles:
+                out.append(
+                    Problem(
+                        f"modules.first_roles[{i}]",
+                        f"`{role}` isn't one of the roles (A2).",
+                        f"Use roles from A2: {', '.join(sorted(roles))}.",
+                    )
+                )
+
+    if modules is not None:
+        known = {m for layer in modules.get("layers", []) if isinstance(layer, list) for m in layer}
+        for i, name in enumerate(_strs(modules.get("first_flow"))):
+            if known and name not in known:
+                out.append(
+                    Problem(
+                        f"modules.first_flow[{i}]",
+                        f"`{name}` isn't in modules.layers.",
+                        "Use modules from modules.layers.",
+                    )
+                )
 
     in_map = "Add it to modules.layers, or remove it from here."
     for i, name in enumerate(_strs(answers.get("H1"))):

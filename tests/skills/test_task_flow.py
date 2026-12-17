@@ -28,8 +28,8 @@ VARIANTS = repo_variants()
 CORE = ROOT / "core"
 PR_TEMPLATE = CORE / "templates/.github/pull_request_template.md"
 ISSUE_FORM = CORE / "templates/.github/ISSUE_TEMPLATE/task.yml"
-# Section 08 step 9 and plan 03 T8: the six `pr_shape` headings, in this order.
-PR_HEADINGS = ["Decision", "What changed", "Tests", "Checked as a user", "Reviews", "Defaulted"]
+# Section 08 step 9 and plan 03 T8: the seven `pr_shape` headings, in this order (R068 added the last).
+PR_HEADINGS = ["Decision", "What changed", "Tests", "Checked as a user", "Reviews", "Defaulted", "Picks made for you"]
 STEPS = [
     "Pick it up",
     "Understand it before building",
@@ -150,7 +150,7 @@ def test_async_question_wording_is_there():
 
 
 def test_a_task_without_acceptance_criteria_is_not_started():
-    assert "not started" in task() and "ask the owner to confirm" in task()
+    assert "not started" in task() and "Draft them from the task" in task()  # R070: confirmed only on a real gap
 
 
 def test_no_ui_repo_has_no_screen_steps_and_a_ui_repo_does():
@@ -263,6 +263,7 @@ def test_pr_template_comments_say_what_goes_there():
     assert "fail" in s["Tests"].lower() and "pass" in s["Tests"].lower()
     assert "screenshot" in s["Checked as a user"].lower()
     assert "None" in s["Defaulted"]
+    assert "None" in s["Picks made for you"] and "spec page" in s["Picks made for you"]
     assert "impact" in s["What changed"].lower()
 
 
@@ -304,3 +305,69 @@ def test_the_files_are_written_into_every_repo():
         entry = mine[f".claude/skills/{skill}/SKILL.md"]
         assert entry["kind"] == "seeded" and entry["when"] == "true"
         assert (SKILLS / skill / "SKILL.md.j2").is_file() and Path(entry["src"]).name == "SKILL.md.j2"
+
+
+# --- R068 and R070: when the spec doesn't say ---------------------------------------------------------
+# The skill reads no answer (R033): it points to docs/facts.md › Decides, where the C3 answer is (R070 1a).
+C3_POINTER = "`docs/facts.md` › Decides"
+
+FOUR_CASES = [
+    "The spec answers it",
+    "Turning stated behaviour into checkable criteria",
+    "A real gap that adds or changes behaviour",
+    "An action on `docs/facts.md` › Ask first",
+]
+
+
+def step2(t):
+    return t[t.index("### 2.") : t.index("### 3.")]
+
+
+def test_the_rule_renders_the_same_for_both_settings_and_points_to_facts():
+    assert task_with(C3="ask") == task_with(C3="decide")
+    assert C3_POINTER in step2(task())
+
+
+def test_the_four_cases_come_in_order():
+    s = step2(task())
+    at = [s.index(case) for case in FOUR_CASES]
+    assert at == sorted(at), at
+    assert "Current behaviour (agent default, YYYY-MM-DD, PR #n)" in s and "**Picks made for you**" in s
+
+
+def test_approvals_are_separate_from_questions():
+    """R070 1c: under decide the gaps become agent defaults and only the approval is asked; under ask the gaps go
+    in one batch and the approval is still asked on its own. Never defaulted, inferred, capped or met by a spec."""
+    s = step2(task())
+    assert "never defaulted, inferred, capped or satisfied by a complete spec" in s
+    assert "only the approval is asked" in s and "one batch" in s and "on its own" in s
+    assert "even when the spec answers the product question" in s
+
+
+def test_the_acceptance_step_doesnt_always_ask_for_a_confirmation():
+    ready = task()[task().index("## A task is ready when it has") : task().index("## Steps")]
+    assert "as your first question" not in ready and "confirm" not in ready
+    assert "checkable" in ready and C3_POINTER in ready
+
+
+def test_the_pr_step_names_the_picks_section():
+    t = task()
+    assert "**Picks made for you:**" in t[t.index("### 9.") : t.index("### 10.")]
+
+
+def test_a_change_with_no_owner_decision_is_not_pushed_to_invent_one():
+    """Review (R070 2c): AGENTS.md asks for a decision only for the owner's words, a grant, an ask-first item or
+    a change against an owner decision. The skill and the PR template said every commit and PR carries a
+    decision id, which sends an agent-default-only change to make one up (and, at High, to wait for the
+    owner's comment on it). They now say what such a PR writes instead."""
+    t = task()
+    record = t[t.index("### 4.") : t.index("### 5.")]
+    assert "No decision file" in record and "agent default" in record
+    assert "The commit and the PR carry the decision id." not in record
+    pr = t[t.index("### 9.") : t.index("### 10.")]
+    assert "end it with the decision id, when there is one" in pr
+    decision = next(line for line in pr.splitlines() if line.strip().startswith("- **Decision:**"))
+    assert "owner's words" in decision and "No decision:" in decision
+    template = PR_TEMPLATE.read_text()
+    placeholder = template[template.index("## Decision") : template.index("## What changed")]
+    assert "No decision:" in placeholder and "owner's words" in placeholder

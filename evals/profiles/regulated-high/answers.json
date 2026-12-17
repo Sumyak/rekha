@@ -11,6 +11,7 @@
     "C2": "person",
     "E3": true,
     "E4": true,
+    "G1": true,
     "H1": ["orders", "payments"],
     "F1": "A dense work tool for the staff screens; a calm dashboard for the order tables",
     "F2": "both",

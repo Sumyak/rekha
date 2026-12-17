@@ -50,8 +50,24 @@ def test_worktree_env_prints_key_value_lines(capsys):
     assert tool.main(["--folder", "shop"]) == 0
     out = capsys.readouterr().out.splitlines()
     keys = [line.split("=", 1)[0] for line in out]
-    assert keys == ["APP_DB_NAME", "APP_DB_PORT", "APP_WEB_PORT", "COMPOSE_PROJECT_NAME"]
-    assert all(re.fullmatch(r"[A-Z_]+=[a-z0-9_-]+", line) for line in out)
+    assert keys == ["APP_DB_NAME", "APP_DB_PORT", "APP_WEB_PORT", "COMPOSE_PROJECT_NAME", "REKHA_TOOLS_PATH"]
+    assert all(re.fullmatch(r"[A-Z_]+=[a-z0-9_-]+", line) for line in out[:-1])
+    assert re.fullmatch(r"REKHA_TOOLS_PATH=\S*", out[-1])  # the pinned pnpm's folder once setup put it there
+
+
+def test_the_tools_path_is_the_pinned_pnpms_folder_once_it_is_installed(tmp_path, monkeypatch):
+    tool = load_tool("tools/worktree_env.py")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("REKHA_TOOLS_DIR", raising=False)
+    (tmp_path / "package.json").write_text('{"packageManager": "pnpm@12.27.0"}')
+    assert tool.pinned_pnpm(tmp_path) == "12.27.0" and tool.tools_path(tmp_path) == ""
+    bin_dir = tool.pnpm_home("12.27.0") / "bin"
+    assert str(bin_dir).startswith(str(tmp_path / "cache" / "rekha" / "tools" / "pnpm-12.27.0-"))
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "pnpm").write_text("")
+    assert tool.tools_path(tmp_path) == str(bin_dir)
+    env = tool.with_tools({"PATH": "/usr/bin"}, tmp_path)
+    assert env["PATH"].split(":")[0] == str(bin_dir)
 
 
 def test_worktree_env_override_by_variable(monkeypatch, capsys):
@@ -77,3 +93,42 @@ def test_two_test_runs_never_share_a_database_port_or_compose_project(rendered, 
         theirs = derive(folder.name.replace(conftest.SESSION, "000000"))
         assert mine.db_name != theirs.db_name and mine.compose_project != theirs.compose_project
     assert conftest.sample_folder_name("copy").endswith(conftest.SESSION)
+
+
+# --- review of the try fixes: the tool folder that goes first on PATH ----------------------------------------
+
+
+def _pnpm_in(tool, tmp_path):
+    (tmp_path / "package.json").write_text('{"packageManager": "pnpm@12.27.0"}')
+    bin_dir = tool.pnpm_home("12.27.0") / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "pnpm").write_text("")
+    return bin_dir
+
+
+def test_a_relative_tools_folder_never_puts_a_relative_folder_on_path(tmp_path, monkeypatch):
+    """Review: REKHA_TOOLS_DIR=.tools would put `.tools/pnpm-…/bin` first on PATH, which each step then reads
+    from its own working folder (frontend/, say): a folder inside the repo that anyone working there can fill."""
+    tool = load_tool("tools/worktree_env.py")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("REKHA_TOOLS_DIR", ".tools")
+    bin_dir = _pnpm_in(tool, tmp_path)
+    assert bin_dir.is_absolute()
+    assert tool.tools_path(tmp_path) == str(tmp_path.resolve() / ".tools" / bin_dir.parts[-2] / "bin")
+
+
+@pytest.mark.parametrize("odd", ["my tools", "to$(shell touch x)ols", "to#ols", "to:ols"])
+def test_a_tools_folder_make_or_path_cant_carry_is_never_half_used(tmp_path, monkeypatch, capsys, odd):
+    """Review: make reads the printed line as make syntax (`$(…)` would run, `#` cuts it, a space splits it) and
+    `:` splits PATH. Such a folder isn't put on PATH by make or by verify (it was by verify alone), and
+    `usable_tools_home` lets setup say so before it installs anything there."""
+    tool = load_tool("tools/worktree_env.py")
+    monkeypatch.setenv("REKHA_TOOLS_DIR", str(tmp_path / odd))
+    _pnpm_in(tool, tmp_path)
+    assert tool.tools_path(tmp_path) == "" and tool.with_tools({"PATH": "/usr/bin"}, tmp_path) == {"PATH": "/usr/bin"}
+    assert not tool.usable_tools_home()
+    monkeypatch.setattr(tool, "ROOT", tmp_path)
+    assert tool.main(["--folder", "shop"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "REKHA_TOOLS_PATH="
+    monkeypatch.setenv("REKHA_TOOLS_DIR", str(tmp_path / "plain"))
+    assert tool.usable_tools_home()

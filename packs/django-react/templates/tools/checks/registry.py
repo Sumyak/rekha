@@ -189,7 +189,7 @@ def parse_capability(text: str, line: int) -> tuple[list[tuple[str, dict[str, An
 
 FIX_WAY = (
     "write each way in as its kind and its name: job `orders.send_due`, endpoint `POST /api/orders/{id}/send` "
-    "or later `orders.cancel_order.refund` (make context MODULE=<module> lists them)"
+    "or later `orders.cancel_order.refund` (the routes of the module's endpoints and its tasks.py @job functions)"
 )
 
 

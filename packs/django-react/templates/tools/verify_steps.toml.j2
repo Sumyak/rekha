@@ -6,6 +6,9 @@
 #   run      the command, as an argv list (never a shell string)
 #   levels   fast | verify | full: which runs include the step
 #   paths    globs: in a fast run the step is skipped unless a changed file matches
+#   when_changed  levels (besides fast) where the step also runs only when a path that differs from main
+#            matches `paths` (a deleted or moved file counts); a CI job (CI=true), --full and --only run it
+#            always, and so does a repo where git can't say what changed (no `main` or `origin/main`)
 #   cwd      the folder to run in (default: the repo root)
 #   per_file in a fast run, append the changed files that match `paths`; otherwise append `targets`
 #   scope    "modules": in a fast run, append the test folders of the changed backend modules
@@ -159,16 +162,17 @@ levels = ["fast", "verify", "full"]
 paths = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "frontend/e2e/rules/__snapshots__/**", "backend/modules/accounts/role_screens.json"]
 
 
-# Plan 04: the guard's own tests (hook rules, wrappers) and R-ROLESPLIT on .rekha/roles.toml. They
-# need no database and no Django, so pytest-django is switched off for them. About 1,500 tests, under
-# a minute, so not in the fast run: the Stop hook runs `make verify-fast` within 60 s, and agents
-# can't change the guard's files without the owner anyway.
+# The guard's own tests (hook rules, wrappers) and R-ROLESPLIT on .rekha/roles.toml. They need no database
+# and no Django, so pytest-django is switched off for them. About 2,400 tests, five minutes or more, so not in
+# the fast run, and in `make verify` only when the guard or the roles it reads changed against main: agents
+# can't change those files without the owner. `make verify-full` and CI run them every time.
 [[step]]
 id = "guard-tests"
 group = "guards"
 run = ["uv", "run", "pytest", "-q", "-p", "no:django", "tools/guard/tests"]
 levels = ["verify", "full"]
-paths = ["tools/guard/**", ".rekha/roles.toml", ".claude/**", "pyproject.toml"]
+paths = ["tools/guard/**", ".rekha/roles.toml"]
+when_changed = ["verify"]
 
 # Plan 04 T9: each hook rule in force proves itself. tools/guard/planted.py sends tool calls that break
 # it through the hook (and plants a failing file for the Stop hook's check), and fails when one gets

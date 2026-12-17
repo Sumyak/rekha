@@ -872,7 +872,7 @@ BROWSER_CASES = [
         "the menu isn't its committed snapshot",
         {NAV: lambda t: t.replace('label: "Place order"', 'label: "New order"')},
         "e2e/rules/roles.spec.ts",
-        "owner: the menu",
+        "staff: the menu",  # the first flow (A3) names staff and customer, so the owner's menu has no Place order
         "toMatchAriaSnapshot",
     ),
     (

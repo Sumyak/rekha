@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from rekha.profile import first_roles
 from tests.pack.conftest import SIX_ROLES, TEMPLATES, compose_down, load_tool, make_setup, run, sample_folder_name
 
 IGNORE = shutil.ignore_patterns(".venv", "__pycache__", "node_modules", "dist")
@@ -51,6 +52,13 @@ def tree(repo: Path) -> dict[str, bytes]:
 # ---- nav.ts, for one role and for six ---------------------------------------------------------------------------
 
 
+def test_nav_imports_the_role_list_only_when_it_spreads_it(any_repo, rendered):
+    """The linter refuses an unused import: when the first screen is for some roles only, nothing spreads `roles`."""
+    for repo in (any_repo, rendered("full-high")):
+        text = (repo / "frontend/src/app/nav.ts").read_text()
+        assert ("import { roles, type Role }" in text) == ("...roles" in text), repo.name
+
+
 def test_nav_for_one_and_six_roles(any_repo):
     roles, screens = screens_tool().read_map(any_repo)
     assert roles == json.loads((any_repo / ".rekha/profile.json").read_text())["answers"]["A2"]
@@ -61,7 +69,9 @@ def test_nav_for_one_and_six_roles(any_repo):
         assert homes[0]["id"] == f"{role}-home" and homes[0]["to"] == f"/{role}/home"
         assert (any_repo / f"frontend/src/app/routes/{role}.home.tsx").is_file()
     first = [s for s in screens if s["canonicalFor"]]
-    assert len(first) == 1 and set(first[0]["roles"]) == set(roles)  # the first feature's screen, for everyone
+    profile = json.loads((any_repo / ".rekha/profile.json").read_text())
+    named = first_roles(profile["answers"], profile["modules"])  # the roles the first flow names, else everyone
+    assert len(first) == 1 and first[0]["roles"] == named
 
 
 def test_roles_are_strings_never_identifiers(odd):
@@ -86,7 +96,7 @@ def test_role_screens_json_is_the_map_written_out(any_repo):
 def test_role_screens_drift_is_caught_and_mended(copy, rendered):
     repo = copy(rendered("full-high"))
     path = repo / "backend/modules/accounts/role_screens.json"
-    path.write_text(path.read_text().replace('"owner-home", ', ""))
+    path.write_text(path.read_text().replace('"staff-home", ', ""))
     checked = tool(repo, "screens.py", "--check-role-screens")
     assert checked.returncode == 1 and "make api" in checked.stderr
     assert tool(repo, "screens.py", "--write-role-screens").returncode == 0
@@ -294,3 +304,63 @@ def test_new_screen_then_verify_passes(copy, rendered):
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     finally:
         compose_down(repo)
+
+
+# ---- the first screen goes to the roles the interview gives it (the try's finding 12) ------------------------
+
+
+def first_flow(data: dict, *, roles: list[str], flow: str, first_roles: list[str] | None = None) -> None:
+    data["answers"]["A2"] = roles
+    data["answers"]["A3"] = flow
+    data["modules"]["first_feature"] = "check_in"
+    if first_roles is not None:
+        data["modules"]["first_roles"] = first_roles
+
+
+def menus(repo: Path) -> dict[str, list[str]]:
+    return json.loads((repo / "backend/modules/accounts/role_screens.json").read_text())
+
+
+def test_the_first_screen_is_only_on_the_menus_of_the_roles_the_first_flow_names(tmp_path):
+    """A3 says reception checks a guest in, so the check-in screen is reception's alone: the agents in the try
+    both spent a question on why every role had it."""
+    from tests.pack.conftest import render_variant
+
+    flow = "Reception checks a guest in at the desk → the stay shows on the day's list"
+    repo = render_variant(
+        tmp_path, "one", lambda d: first_flow(d, roles=["reception", "porter", "admin"], flow=flow), "full-high"
+    )
+    assert menus(repo) == {
+        "reception": ["reception-home", "check-in"],
+        "porter": ["porter-home"],
+        "admin": ["admin-home"],
+    }
+    roles, screens = screens_tool().read_map(repo)
+    assert [s["roles"] for s in screens if s["id"] == "check-in"] == [["reception"]]
+    assert screens_tool().check_role_screens(repo) is None  # nav.ts, role_screens.json and the menus agree
+    snapshots = repo / "frontend/e2e/rules/__snapshots__"
+    assert "Check in" in (snapshots / "menu.reception.aria.yml").read_text()
+    assert "Check in" not in (snapshots / "menu.porter.aria.yml").read_text()
+    assert tool(repo, "screens.py", "--check-role-screens").returncode == 0
+
+
+def test_the_module_map_can_name_the_first_screens_roles_and_no_named_role_means_every_role(tmp_path):
+    from tests.pack.conftest import render_variant
+
+    named = render_variant(
+        tmp_path,
+        "named",
+        lambda d: first_flow(
+            d, roles=["reception", "porter"], flow="Someone checks a guest in", first_roles=["porter"]
+        ),
+        "full-high",
+    )
+    assert menus(named) == {"reception": ["reception-home"], "porter": ["porter-home", "check-in"]}
+    nobody = render_variant(
+        tmp_path,
+        "nobody",
+        lambda d: first_flow(d, roles=["reception", "porter"], flow="A guest is checked in"),
+        "full-high",
+    )
+    assert menus(nobody) == {"reception": ["reception-home", "check-in"], "porter": ["porter-home", "check-in"]}
+    assert "roles: [...roles]," in (nobody / "frontend/src/app/nav.ts").read_text()

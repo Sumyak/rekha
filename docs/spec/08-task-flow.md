@@ -151,3 +151,19 @@ It hands back with what it tried, the last error, and its pick for what to do ne
 - **From Renovate**, after the six: the release notes, the configuration note, the rebase box and the footer. The release notes come last because a body over GitHub's limit is cut there, so the six sections are never what goes.
 
 A security fix skips Renovate's own wait (`vulnerabilityAlerts` waits for nothing by default), but uv and pnpm still refuse a release inside the cooldown, and so do the locked installs and `dep-cooldown`, until it has a per-package exception.
+
+## Addition (2026-12-16, R068; corrected by R070, 2026-12-17): what the spec doesn't say
+
+`AGENTS.md` (Who decides) and step 2 of the task skill state one rule, the same text whatever the owner chose; the choice (C3, ask or decide) is a line in `docs/facts.md` › Decides, whose Ask first names a new migration at Medium and High (the guard asks for one), so no instruction template reads the answer (R033). For each open point, in this order:
+1. The spec answers it: no question.
+2. Turning stated behaviour into checkable criteria: not a question. This is how a task's acceptance criteria are drafted; no confirmation is asked for them.
+3. A real gap that adds or changes behaviour follows C3. **Ask:** ask, with the recommended pick; the gaps go to the owner in one batch. **Decide:** make the pick, add "Current behaviour (agent default, YYYY-MM-DD, PR #n): …" to the module's spec page, list it in the PR under **Picks made for you**, and carry on. An agent default grants nothing and gives way to any owner decision; one the owner changes becomes a normal decision.
+4. An ask-first action: always ask for the approval, separately from any question, even when the spec answers the product question. Under decide the gaps become agent defaults and only the approval is asked; under ask the approval is asked on its own beside the batch. An approval is never defaulted, inferred, capped or satisfied by a complete spec.
+
+A decision record (`make decision`) is needed only for the owner's words, a grant, an ask-first item, or a change that contradicts or narrows an owner decision; anything else is a spec line with its origin. A pull request that only adds an agent-default line passes R052's check with no decision named.
+
+The PR template and R-PR get a seventh section, **Picks made for you**, which may say None, like **Defaulted**. Renovate's body writes "None" there. Plan 06's `make health` lists the picks made since the owner last looked.
+
+## Addition (2026-12-17, the try-fixes review): a pull request with no decision
+
+The task skill and the PR template no longer imply that every change carries a decision id. Where the owner decided nothing (a fix that makes the code match the spec, or a change whose only picks are agent defaults), no decision file is written, the commit ends without an id, and the PR's **Decision** section says so in one line.

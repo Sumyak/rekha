@@ -1,6 +1,9 @@
+import json
+import os
 import re
+import subprocess
 
-from tests.pack.conftest import make_targets, run
+from tests.pack.conftest import load_tool, make_targets, run
 
 BASE = [
     "setup", "dev", "agent", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "e2e", "verify-full",
@@ -74,26 +77,30 @@ def test_pack_manifest_basics(pack):
     assert pack.flags == {"has_ui": True, "has_db": True, "has_api_contract": True}
 
 
-def test_an_unbuilt_target_says_so_and_exits_2(rendered):
+def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
+    """The owner reads this, so it says what isn't there in plain words, with no plan or task number of
+    Rekha's own (the try's finding 6)."""
     repo = rendered("full-high")
     for target in ("context", "health"):
         done = run(repo, "make", "--no-print-directory", target)
         assert done.returncode == 2, (target, done.stdout, done.stderr)
-        assert f"make {target}: not built yet ({UNBUILT[target]})." in done.stderr, done.stderr
+        assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
+        assert "plan 0" not in done.stderr and "not built yet" not in done.stderr
         # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
         assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
     # built in plan 08 T9: it runs tools/rules.py activate, which refuses here (the rule's table test isn't written)
     done = run(
         repo, "make", "--no-print-directory", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0002"
     )
-    assert "not built yet" not in done.stderr and "test_r_never_3_table" in done.stderr, done.stderr
+    assert "isn't available" not in done.stderr and "test_r_never_3_table" in done.stderr, done.stderr
     assert re.search(r"\*\*\* \[(?:[^\]]*: )?rule-activate\] Error 1\b", done.stderr), done.stderr
     text = (repo / "Makefile").read_text()
     assert "not installed yet" not in text  # plan 08 T0 replaced the old stub with `built`
-    for target, task in UNBUILT.items():
+    assert not re.search(r"\bplan \d\d\b|\bT\d+\)", text, flags=re.I)  # no task numbers of Rekha's
+    for target in UNBUILT:
         if target in make_targets(repo):
             recipe = text.split(f"\n{target}:", 1)[1].split("\n\n", 1)[0]
-            assert "$(call built," in recipe and f",{task}," in recipe, target
+            assert "$(call built," in recipe, target
 
 
 def test_each_target_is_phony_and_documented(repo):
@@ -166,3 +173,45 @@ def test_the_seed_file_and_agents_md_say_make_dev_makes_the_demo_logins(repo):
     assert "uv run python backend/seed.py" not in seed  # run bare it has no database name or port
     commands = (repo / "AGENTS.md").read_text().split("## Commands")[1].split("## ")[0]
     assert "`make dev`" in commands and "demo login" in commands
+
+
+def test_make_puts_the_pnpm_setup_installed_first_on_path(rendered, tmp_path, monkeypatch):
+    repo = rendered("min-low")
+    env = {k: v for k, v in os.environ.items() if k != "REKHA_TOOLS_DIR"} | {"XDG_CACHE_HOME": str(tmp_path)}
+    extra = tmp_path / "show.mk"
+    extra.write_text("show-path:\n\t@echo $$PATH\n")
+    show = ["make", "--no-print-directory", "-f", "Makefile", "-f", str(extra), "show-path"]
+    before = subprocess.run(show, cwd=repo, env=env, text=True, capture_output=True)
+    assert before.returncode == 0, before.stderr
+    pin = json.loads((repo / "package.json").read_text())["packageManager"].removeprefix("pnpm@")
+    assert str(tmp_path) not in before.stdout
+    tool = load_tool("tools/worktree_env.py")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.delenv("REKHA_TOOLS_DIR", raising=False)
+    bin_dir = tool.pnpm_home(pin) / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "pnpm").write_text("")
+    after = subprocess.run(show, cwd=repo, env=env, text=True, capture_output=True)
+    assert after.stdout.strip().split(":")[0] == str(bin_dir), after.stdout
+
+
+def unbuilt(pack) -> set[str]:
+    return {name for name, text in pack.commands.items() if re.search(r"\(plan [^)]*\)$", text)}
+
+
+def test_nothing_sends_the_owner_or_an_agent_to_a_command_that_isnt_built(rendered, pack):
+    """The try's finding 6: every guard failure ended "tell the owner (run make health)", and AGENTS.md said
+    `make health` checks the setup, while `make health` printed "not built yet". Until a target is built, no
+    Fix line, hook message or AGENTS.md line tells anyone to run it."""
+    names = "|".join(sorted(unbuilt(pack), key=len, reverse=True))
+    told = re.compile(rf"(?:\b[Rr]un `?make ({names})\b|\(make ({names})\b|`make ({names})[^`]*` (?:checks|lists))")
+    repo = rendered("full-high")
+    places = ["AGENTS.md", "backend/conftest.py", *[str(p.relative_to(repo)) for p in (repo / "tools").rglob("*.py")]]
+    places += [str(p.relative_to(repo)) for p in (repo / ".claude/hooks").iterdir()]
+    found = [
+        f"{rel}:{n}: {line.strip()}"
+        for rel in places
+        for n, line in enumerate((repo / rel).read_text().splitlines(), 1)
+        if told.search(line) and "/tests/" not in rel
+    ]
+    assert found == []
