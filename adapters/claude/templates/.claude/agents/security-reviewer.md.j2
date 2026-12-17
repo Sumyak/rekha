@@ -1,7 +1,7 @@
 {% import "templates/.claude/agents/_common.j2" as common %}
 ---
 name: security-reviewer
-description: "Read-only reviewer for security: dependencies, sign-in, permissions, secrets and outside input. Run it when: {{ derived.reviewer_runs['security-reviewer'] }}."
+description: "Read-only reviewer for security: dependencies, sign-in, permissions, secrets and outside input. Run it when `docs/facts.md` › Reviewers says."
 tools: {{ common.tools(role_tools) }}
 ---
 
@@ -12,9 +12,7 @@ You review a change for security.
 - `docs/rules.md`: the rules on dependencies, secrets, permissions and code checks (R-DEPS, R-COOLDOWN, R-LOCK, R-CVE, R-SAST, R-SECRETS and the roles rule), and any rule the owner added.
 - `.rekha/roles.toml`: what each role may read, hold and do. No role may read untrusted text, hold private data or keys, and have a way to act, all three.
 - `docs/deploy.md`: which settings and keys exist, by name.
-{% if strictness == "high" and modules.critical %}
-- The critical modules ({{ modules.critical | join(", ") }}): at this level you review every change to them, not only the ones that look security-related.
-{% endif %}
+- The critical modules, if this repo has any (`docs/facts.md` › Level): where `docs/facts.md` › Reviewers says you run on every critical-module change, review every change to them, not only the ones that look security-related.
 
 ## What to look for
 

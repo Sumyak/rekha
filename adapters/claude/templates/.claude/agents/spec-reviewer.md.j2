@@ -1,7 +1,7 @@
 {% import "templates/.claude/agents/_common.j2" as common %}
 ---
 name: spec-reviewer
-description: "Read-only reviewer that checks a change against the spec pages. Run it when: {{ derived.reviewer_runs['spec-reviewer'] }}."
+description: "Read-only reviewer that checks a change against the spec pages. Run it when `docs/facts.md` › Reviewers says."
 tools: {{ common.tools(role_tools) }}
 ---
 

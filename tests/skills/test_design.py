@@ -59,24 +59,31 @@ def test_design_skill_has_seven_steps_and_the_five_accessibility_points():
         assert point in step5.lower(), point
 
 
-def test_step_four_names_the_states_and_the_second_language_only_with_e6():
+# Plan 08 T2 (R033): the design skill is an instruction file, so it reads no answer. The access level (F3) is in
+# docs/design.md › Access, the screenshot order (F2) in docs/facts.md › Limits; every language the UI shows (E6) is
+# checked in any repo. Each was a branch on the answer here.
+
+
+def test_step_four_names_the_states_and_every_language():
     step4 = lambda t: t[t.index("### 4.") : t.index("### 5.")].lower()  # noqa: E731
     assert all(w in step4(design_skill()) for w in ("loading", "empty", "error", "long text", "many items"))
-    assert "second language" not in step4(design_skill(E6=["en"]))
-    assert "second language" in step4(design_skill(E6=["en", "hi"]))
+    assert "every language the ui shows" in step4(design_skill())
+    assert design_skill(E6=["en"]) == design_skill(E6=["en", "hi"])
 
 
-def test_access_level_follows_f3():
-    assert "WCAG AA" in design_skill(F3="aa") and "WCAG AA" not in design_skill(F3="basic")
+def test_access_level_is_in_the_design_doc():
+    assert design_skill(F3="aa") == design_skill(F3="basic")
+    assert "`docs/design.md` › Access" in design_skill()
     assert "WCAG AA" in design_md(F3="aa") and "Basic" in design_md(F3="basic")
 
 
-def test_screenshot_widths_and_order_follow_f2():
-    for f2, order in (("both", ["390", "1280"]), ("phone", ["390", "1280"]), ("desktop", ["1280", "390"])):
+def test_screenshot_widths_take_the_order_the_facts_give():
+    for f2 in ("both", "phone", "desktop"):
         t = design_skill(F2=f2)
         step6 = t[t.index("### 6.") : t.index("### 7.")]
-        assert re.findall(r"\b(390|1280)\b", step6)[:2] == order, f2
+        assert "390 px (phone) and 1280 px (desktop), in the order `docs/facts.md` › Limits gives" in step6, f2
         assert "webapp-testing" in step6
+    assert design_skill(F2="desktop") == design_skill(F2="phone")
 
 
 def test_the_launcher_note_is_in_the_skill_in_the_words_of_the_review():

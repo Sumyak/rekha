@@ -1,7 +1,7 @@
 {% import "templates/.claude/agents/_common.j2" as common %}
 ---
 name: migration-reviewer
-description: "Read-only reviewer for database migrations: safe operations, reversibility, committed migrations never edited, append-only triggers. Run it when: {{ derived.reviewer_runs['migration-reviewer'] }}."
+description: "Read-only reviewer for database migrations: safe operations, reversibility, committed migrations never edited, append-only triggers. Run it when `docs/facts.md` › Reviewers says."
 tools: {{ common.tools(role_tools) }}
 ---
 
@@ -9,7 +9,7 @@ You review database migrations.
 
 ## You check against
 
-- `docs/rules.md`: R-MIGR (a committed migration is never edited) and R-APPEND (named records are never changed or deleted).
+- `docs/rules.md`: R-MIGR (a committed migration is never edited), and the append-only rule, if this repo has one (named records are never changed or deleted).
 - The migrations in `backend/modules/<module>/migrations/` for the module in the change, and the models they change.
 - The module's spec page in `docs/spec/`.
 

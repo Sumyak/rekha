@@ -1,5 +1,6 @@
-"""AGENTS.md and the docs: section 04's six parts in order, short, and true (every `make` target and
-path it names exists), plus the docs every repo starts with."""
+"""AGENTS.md and the docs: section 04's parts in order, short, and true (every `make` target and path it names
+exists), plus the docs every repo starts with. Plan 08 T2 (R033): parts 3 and 6 (who decides and ask first; the
+never list) became one pointer to docs/facts.md, which holds those facts (tests/core/test_facts.py)."""
 
 import re
 from pathlib import Path
@@ -9,7 +10,7 @@ import pytest
 from tests.helpers import load
 from tests.pack.conftest import make_targets
 
-PARTS = ["What this is", "Commands", "Who decides, and ask first", "When you do X, read Y", "Traps", "Never"]
+PARTS = ["What this is", "Commands", "Setup facts", "When you do X, read Y", "Traps"]
 # Files other plans write: the guard's scripts (04), the agent's skills and settings (05), and the
 # design guide (05). AGENTS.md names them, so they are allowed to be missing in this pack alone.
 OTHER_PLANS = ("tools/guard/", ".claude/", "docs/design.md")
@@ -31,11 +32,11 @@ def parts(text: str) -> dict[str, list[str]]:
     return out
 
 
-def test_agents_md_has_the_six_parts_in_order_and_under_100_lines(repo):
+def test_agents_md_has_its_parts_in_order_and_under_100_lines(repo):
     text = agents_md(repo)
     assert len(text.splitlines()) < 100
     assert list(parts(text)) == PARTS
-    assert (repo / "CLAUDE.md").read_text().strip() == "@AGENTS.md"
+    assert (repo / "CLAUDE.md").read_text() == "@AGENTS.md\n@docs/facts.md\n"
 
 
 def test_agents_md_names_only_things_that_exist(repo):
@@ -69,31 +70,30 @@ def test_what_this_is_is_the_name_then_the_first_two_lines_of_the_product_answer
     assert len(section) <= 3
 
 
-def test_never_part_has_at_most_five_lines_and_the_pointer(repo):
-    lines = [line for line in parts(agents_md(repo))["Never"] if line.strip()]
-    bullets = [line for line in lines if line.startswith("- ")]
-    assert 1 <= len(bullets) <= 5
-    assert "docs/rules.md" in lines[-1] and not lines[-1].startswith("- ")
-
-
-def test_never_part_lists_the_owners_nevers_first(rendered):
-    never = [line for line in parts(agents_md(rendered("full-high")))["Never"] if line.startswith("- ")]
-    texts = [n["text"] for n in load("full-high.json")["nevers"]]
-    assert [text in line for text, line in zip(texts[:4], never[:4], strict=True)] == [True] * 4
-    assert "force-push" not in never[0] and len(never) == 5  # the fifth is the first default rule
-
-
-def test_ask_first_part_lists_the_levels_ask_first_items(rendered):
-    low = parts(agents_md(rendered("min-low")))["Who decides, and ask first"]
-    high = parts(agents_md(rendered("full-high")))["Who decides, and ask first"]
-    assert any("Deleting anything" in line for line in low) and not any("payments" in line for line in low)
-    assert any("payments" in line for line in high) and any("new dependencies" in line for line in high)
-    assert any("Agents never merge" in line or "never merge" in line for line in low)
+def test_agents_md_points_to_facts_once_and_has_no_decides_or_never_block(rendered):
+    # The facts themselves are tested where they live (tests/core/test_facts.py): the never list, the ask-first
+    # list, who decides and who merges. Here: AGENTS.md says none of them, and points to their file once.
+    for profile in ("min-low", "full-high"):
+        text = agents_md(rendered(profile))
+        assert text.count("`docs/facts.md`") == 1
+        assert "Who decides, who merges, ask-first and the never list: `docs/facts.md`. Read it first." in text
+        assert not re.search(r"^## .*(Never|Who decides)", text, re.M)
+        for fact in (
+            "Deleting anything",
+            "new dependencies",
+            "Agents never merge",
+            "Work comes from",
+            "Critical modules",
+        ):
+            assert fact not in text, (profile, fact)
+        for never in load(f"{profile}.json")["nevers"]:
+            assert never["text"] not in text, (profile, never["id"])
+        assert not re.search(r"\(R-[A-Z]+(?:-\d+)?\)$", text, re.M), "no rule list"
 
 
 def test_ask_first_part_says_how_a_yes_is_given(repo):
     """R034: the owner's yes is spoken in chat and recorded as a decision; the guard's files still click."""
-    text = " ".join(parts(agents_md(repo))["Who decides, and ask first"])
+    text = " ".join(parts(agents_md(repo))["Setup facts"])
     assert "ask in chat" in text and "make decision NAME=" in text and "The owner's words:" in text
     assert "--decision <id>" in text and "DECISION=<id>" in text and "What changed:" in text
     assert "isn't the owner's" in text and "click" in text and "tools/guard/README.md" in text

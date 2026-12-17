@@ -740,6 +740,8 @@ def test_the_files_later_tasks_build_are_registered():
 # here in the same change; until it does, the test below fails and names it. At stage 6 every destination is here,
 # the `built_by` keys go, and REGISTERED and BUILT empty together.
 BUILT: set[str] = {
+    # plan 08 T2
+    "docs/facts.md",
     # plan 08 T4 and T5: make context
     "tools/context.py",
     "tools/change.py",
