@@ -644,7 +644,9 @@ def test_a_view_still_over_the_budget_after_every_cut_says_so(tmp_path):
 
 def test_the_over_budget_line_counts_must_read_truly(tmp_path):
     out = ok(context(trees.heavy_must_read(tmp_path / "heavy"), "--module", "orders"))
-    said = int(re.match(r"Must read is (\d+) lines: over the budget of 120\.", out).group(1))
+    first = re.match(r"Must read is (\d+) lines: over the budget of 120\.", out)
+    assert first, out.splitlines()[0]
+    said = int(first.group(1))
     lines = out.splitlines()
     assert said == lines.index("LIKELY AFFECTED") - 1 - lines.index("MUST READ") > 120
 
@@ -675,6 +677,7 @@ def test_a_file_name_cannot_add_a_line_to_a_view(grown):
 
 def test_a_plain_line_keeps_what_people_write():
     spec = importlib.util.spec_from_file_location("context_under_test", trees.CORE_TOOLS / "context.py")
+    assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     hindi = "ऑर्डर भेजने के बाद रद्द न करें \u200d\u200c · “yes” — naïve café"
