@@ -22,7 +22,6 @@ UNBUILT = {
     "plan-resume": "plan 08 T10",
     "plan-done": "plan 08 T10",
     "new-workflow": "plan 08 T8",
-    "later": "plan 08 T7",
     "health": "plan 06 T1",
 }
 # A value for every argument a target needs, so `make -n` expands each one.
@@ -77,7 +76,7 @@ def test_pack_manifest_basics(pack):
 
 def test_an_unbuilt_target_says_so_and_exits_2(rendered):
     repo = rendered("full-high")
-    for target in ("context", "later", "health"):
+    for target in ("context", "health"):
         done = run(repo, "make", "--no-print-directory", target)
         assert done.returncode == 2, (target, done.stdout, done.stderr)
         assert f"make {target}: not built yet ({UNBUILT[target]})." in done.stderr, done.stderr

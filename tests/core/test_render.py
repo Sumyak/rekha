@@ -739,7 +739,21 @@ def test_the_files_later_tasks_build_are_registered():
 # The registered destinations whose source is written by now. A lane that writes a source adds its destination
 # here in the same change; until it does, the test below fails and names it. At stage 6 every destination is here,
 # the `built_by` keys go, and REGISTERED and BUILT empty together.
-BUILT: set[str] = {"docs/facts.md"}
+BUILT: set[str] = {
+    # plan 08 T2
+    "docs/facts.md",
+    # plan 08 T7: the later-action record
+    "backend/modules/core/apps.py",
+    "backend/modules/core/later.py",
+    "backend/modules/core/models.py",
+    "backend/modules/core/tasks.py",
+    "backend/modules/core/migrations/__init__.py",
+    "backend/modules/core/migrations/0001_initial.py",
+    "backend/modules/core/management/__init__.py",
+    "backend/modules/core/management/commands/__init__.py",
+    "backend/modules/core/management/commands/later_actions.py",
+    "backend/modules/core/tests/test_later.py",
+}
 
 
 def test_what_is_not_built_yet_is_exactly_what_is_listed():

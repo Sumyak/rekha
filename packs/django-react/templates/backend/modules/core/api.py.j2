@@ -1,7 +1,7 @@
 """The core module's public functions: the only file other modules import from `core`."""
 {% set names = ["Adapter", "mask", "notify", "now", "subscribe", "today"] %}
 {% if flags.has_db %}{% set names = names + ["AppendOnly"] %}{% endif %}
-{% if flags.has_jobs %}{% set names = names + ["job"] %}{% endif %}
+{% if flags.has_jobs %}{% set names = names + ["job", "KeyConflict", "NotSent", "Permanent", "later"] %}{% endif %}
 {% if answers.E3 %}
 {% set names = names + ["ScopedManager", "ScopedModel", "ScopedQuerySet", "UnscopedQuery", "organisation_in_scope", "scoped", "unscoped"] %}
 {% endif %}
@@ -14,6 +14,7 @@ from modules.core.clock import now, today
 from modules.core.events import notify, subscribe
 {% if flags.has_jobs %}
 from modules.core.jobs import job
+from modules.core.later import KeyConflict, NotSent, Permanent, later
 {% endif %}
 from modules.core.logging import mask
 {% if answers.E3 %}

@@ -39,7 +39,9 @@ def run_job(db) -> Callable[..., Any]:
     tools = str(Path(__file__).resolve().parents[1] / "tools")
     if tools not in sys.path:
         sys.path.insert(0, tools)
-    import context_stack  # tools/context_stack.py, the one resolver for entry points
+    # tools/context_stack.py, the one resolver for entry points. By name: the type checker reads backend/, and
+    # tools/ is on the path only from here on.
+    context_stack: Any = importlib.import_module("context_stack")
 
     def run(name: str, **args: Any) -> Any:
         if name.startswith("later:"):
@@ -56,7 +58,8 @@ def run_job(db) -> Callable[..., Any]:
                 f"{way} isn't a way in of the module {module or '?'} (its jobs: {', '.join(jobs) or 'none'}). Fix: "
                 "name a @job() function of backend/modules/<module>/tasks.py, as `make context` lists it."
             )
-        from modules.core import jobs as registry  # the one file that knows the job runner
+        # The one file that knows the job runner. By name: a repo without background jobs has no such file.
+        registry: Any = importlib.import_module("modules.core.jobs")
 
         task = getattr(importlib.import_module(f"modules.{module}.tasks"), function, None)
         if task is None or registry.app.tasks.get(getattr(task, "name", "")) is not task:
