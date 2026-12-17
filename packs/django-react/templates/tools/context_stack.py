@@ -668,7 +668,12 @@ class Link:
 
 def links_to(root: Path, module: str, files: list[Path] | None = None) -> list[Link]:
     """Every use of `module`'s public API from outside the module: `from modules.orders.api import get_order`
-    then `get_order(...)`, `orders_api.get_order(...)`, and strings that name `modules.orders.api...` (uncertain)."""
+    then `get_order(...)`, `orders_api.get_order(...)`, and a string that is the dotted path itself
+    (`"modules.orders.api.cancel"`, a patch target: uncertain). Prose that mentions the path, a docstring or a
+    message, is no link."""
+    import re
+
+    named = re.compile(rf"{re.escape(f'modules.{module}.api')}(?:\.([A-Za-z_]\w*))?(?:\.\w+)*")
     root = Path(root)
     api = f"modules.{module}.api"
     own = (root / MODULES / module).resolve()
@@ -706,9 +711,8 @@ def links_to(root: Path, module: str, files: list[Path] | None = None) -> list[L
                 base = node.value
                 if (isinstance(base, ast.Name) and base.id in aliases) or (dotted_alias and _dotted_text(base) == api):
                     found.add(Link(node.attr, rel, node.lineno, True))
-            elif (text := _text(node)) is not None and api in text:
-                rest = text.split(api, 1)[1].lstrip(".").split(".")[0]
-                found.add(Link(rest if rest.isidentifier() else "", rel, getattr(node, "lineno", 0), False))
+            elif (text := _text(node)) is not None and (m := named.fullmatch(text.strip())):
+                found.add(Link(m.group(1) or "", rel, getattr(node, "lineno", 0), False))
     return sorted(found, key=lambda link: (link.name, link.path, link.line, not link.sure))
 
 

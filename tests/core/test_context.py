@@ -698,3 +698,21 @@ def test_public_api_is_what_all_lists_or_every_public_name(grown):
     contracts = ok(context(grown, "--module", "reports")).split("Contracts\n", 1)[1].split("\n\n")[0]
     assert "helper()" in contracts and "build(ids)" in contracts and "daily(shop_id, day)" in contracts
     assert "backend/modules/reports/daily/service.py:4" in contracts and "_private" not in contracts
+
+
+def test_prose_that_mentions_an_api_is_not_a_caller(grown):
+    """A docstring or a message that says "(from modules.orders.api)" calls nothing. Only a string that is the
+    dotted path itself (a patch target) is an uncertain link. On a fresh render every module's adapters.py
+    docstring showed as a caller of core."""
+    write(
+        grown,
+        {
+            "backend/modules/reports/daily/words.py": (
+                '"""Totals per day (see `modules.orders.api.get_order`)."""\n\n'
+                'FIX = "Fix: call place() (from modules.orders.api), never the model"\n'
+            ),
+        },
+    )
+    out = ok(context(grown, "--module", "orders"))
+    assert "words.py" not in out
+    assert "callers    cancel     backend/modules/reports/daily/patching.py:1 (?)" in out  # the path itself

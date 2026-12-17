@@ -560,3 +560,19 @@ def test_a_commit_of_the_same_content_is_stale_and_says_what_moved(git_repo):
     assert done.returncode == 1
     assert done.stdout.startswith("snapshot stale: the commit moved since it was written (no file's content did)")
     assert "0 files changed" not in done.stdout
+
+
+def test_the_report_names_a_file_and_never_prints_what_is_in_it(git_repo):
+    """An ignored file (.env) is no part of the change. A new file git doesn't ignore is named, counted and
+    hashed; its text is in neither the report nor the snapshot's record."""
+    root = git_repo
+    append(root, ".gitignore", ".env\n")
+    edit(root, ".env", "APP_SECRET=never-print-this-1\n")
+    edit(root, "backend/modules/reports/settings_local.py", 'TOKEN = "never-print-this-2"\n')
+    out = changed(root)
+    logs = root / ".rekha/logs"
+    written = "".join(p.read_text(encoding="utf-8") for p in logs.iterdir())
+    for text in (out, written):
+        assert "never-print-this" not in text and ".env" not in text.replace(".env\n", "")
+    assert "backend/modules/reports/settings_local.py (new)" in out
+    assert sorted(p.name for p in logs.iterdir()) == ["context-agent-task-7.json", "context-agent-task-7.txt"]
