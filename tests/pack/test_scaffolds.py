@@ -899,7 +899,7 @@ def checked_the_pending_rules(repo: Path) -> None:
     for rule, line in found:
         head, entry = text.split(f"### {rule}:", 1)
         entry, *rest = entry.split("\n### ", 1)
-        entry = re.sub(r"^- Entry points: .*$", lambda _: line, entry, count=1, flags=re.M)
+        entry = re.sub(r"^- Entry points: .*$", lambda _, line=line: line, entry, count=1, flags=re.M)
         text = head + f"### {rule}:" + entry + "".join("\n### " + r for r in rest)
     rules.write_text(text)
     again = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "rule-test")
