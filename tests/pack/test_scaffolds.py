@@ -291,9 +291,16 @@ def test_scaffold_then_verify_passes(name, copy):
         models.write_text(
             models.read_text() + f"\n{imports}\n\nclass Charge({base}):\n    cents = models.IntegerField()\n"
         )
+        # The preview names the exact file and writes nothing; the scaffold then writes that file (try 2).
+        done = run(repo, "make", "new-migration", "MODULE=billing", "DRY=1")
+        assert done.returncode == 0, done.stdout + done.stderr
+        [previewed] = re.findall(r"^would write (\S+)$", done.stdout, re.M)
+        assert not list((repo / "backend/modules/billing/migrations").glob("0001_*.py"))
         done = run(repo, "make", "new-migration", "MODULE=billing")
         assert done.returncode == 0, done.stdout + done.stderr
-        assert list((repo / "backend/modules/billing/migrations").glob("0001_*.py"))
+        assert [
+            p.relative_to(repo).as_posix() for p in (repo / "backend/modules/billing/migrations").glob("0001_*.py")
+        ] == [previewed]
         done = run(repo, "make", "verify", timeout=900)
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1500:]
     finally:

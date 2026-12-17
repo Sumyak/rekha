@@ -122,7 +122,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 - A correction made twice becomes a check, proposed to the owner as a decision (use `add-check`). It does not become another line of prose.
 - End the session with a handoff note in `docs/handoffs/`: what is done, what is open, and what you learned that is not yet in a rule.
 
-{{ common.ask("the wrapper by its file name (`docs/facts.md` › Merge names the merge wrapper, where an agent may merge), the file by its real path from the repo's top, the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}
+{{ common.ask("the wrapper by its file name (`docs/facts.md` › Merge names the merge wrapper, where an agent may merge), the file by its real path from the repo's top{% if flags.has_db %} (a new migration: the exact path `make new-migration MODULE=<module> DRY=1` prints, before anything is written){% endif %}, the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}
 
 ## When you stop and hand back
 
