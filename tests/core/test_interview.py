@@ -780,7 +780,8 @@ def test_skipping_the_six_more_proposes_the_critical_modules_from_the_nevers(tmp
     record_answer(draft, "modules", data["modules"])
     p = confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
     assert p.answers["H1"] == ["orders", "payments"] and p.sources["H1"] == "default"  # the modules the nevers name
-    assert "A3" not in p.answers and "F1" not in p.answers and p.answers["G1"] is False
+    assert "A3" not in p.answers and p.answers["G1"] is False  # a made-up first flow would read as the owner's
+    assert p.answers["F1"].startswith("Not named yet") and p.sources["F1"] == "default"  # renders (try 2)
     assert p.answers["C3"] == "ask" and p.sources["C3"] == "default"
 
 
