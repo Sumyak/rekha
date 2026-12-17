@@ -148,6 +148,19 @@ def module_names(root: Path) -> list[str]:
     return [name for layer in read_layers(root) for name in layer]
 
 
+def layer_of(root: Path, module: str) -> int:
+    """The module's row in the layer map, counted from the top (0); refuses a module the map doesn't name."""
+    for index, layer in enumerate(read_layers(root)):
+        if module in layer:
+            return index
+    raise ScaffoldError(f"There's no module `{module}`. Fix: use one of the modules in architecture/layers.toml.")
+
+
+def is_below(root: Path, lower: str, upper: str) -> bool:
+    """Whether `lower` sits in a row under `upper`'s, so `upper` may call it. Peers (one row) are independent."""
+    return layer_of(root, lower) > layer_of(root, upper)
+
+
 # --- a marked block in a file (INSTALLED_APPS, the API's routers) ---------------------------------
 
 
