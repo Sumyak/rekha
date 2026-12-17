@@ -584,6 +584,18 @@ def test_context_values():
         "critical": ["orders", "payments"],
         "first": "orders",
         "first_feature": "place_order",
+        "first_roles": ["staff", "customer"],  # the roles the first flow (A3) names
+        "first_roles_from": "flow",  # review: said on the spec page (named, flow or all)
+        "first_flow": [],  # modules the owner confirmed take part in the first flow (R070)
+        "first_flow_hints": [],  # modules the flow's words mention: hints only
+        "nevers": {  # each module's nevers, for its spec page (R067)
+            "reports": [],
+            "orders": [
+                {"id": "R-NEVER-2", "text": "Never change an order after it is packed"},
+                {"id": "R-NEVER-3", "text": "Never send an order reminder after 9 pm"},
+            ],
+            "payments": [{"id": "R-NEVER-1", "text": "Never call the payment provider outside payments"}],
+        },
     }
     assert ctx["flags"]["has_jobs"] is True and ctx["strictness"] == "high" and ctx["created"] == "2026-12-14"
     never = next(r for r in ctx["rules"] if r["id"] == "R-NEVER-1")

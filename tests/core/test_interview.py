@@ -25,7 +25,9 @@ from rekha.profile import v0_defaults, validate_profile
 from tests.helpers import FIXTURES, load
 
 qs = load_questions()
-CORE_IDS = ["A0", "A1", "A2", "A3", "S1", "B1", "B2", "B3", "B4", "C2", "E3", "E4", "H1"]
+# R069: the ~10 that shape the repo or its safety, R068's C3, then G1, the offer of 6 more
+CORE_IDS = ["A0", "A1", "A2", "B1", "B2", "B3", "B4", "C2", "C3", "E3", "E4", "G1"]
+MORE_IDS = ["A3", "S1", "H1", "F1", "F2", "A4"]
 DAY = "2026-12-14"
 
 
@@ -70,28 +72,32 @@ def test_every_question_fits_the_question_tool():
         assert x.text.endswith("?") or x.text.endswith("."), x.id
 
 
-def test_twenty_eight_questions():
-    assert len(qs) == 28 and len({x.id for x in qs}) == 28
+def test_thirty_questions():
+    assert len(qs) == 30 and len({x.id for x in qs}) == 30
 
 
 def test_core_ids():
     assert [x.id for x in qs if x.tier == "core"] == CORE_IDS
 
 
-def test_f1_f2_are_core_when_there_is_a_ui():
-    assert [(x.id, x.tier, x.core_if) for x in qs if x.core_if] == [
-        ("F1", "detailed", "has_ui"),
-        ("F2", "detailed", "has_ui"),
-    ]
+def test_six_more_are_offered_at_the_end_not_asked():
+    """R069: the first flow, the field's words, the look, the device, the stage and the critical modules are
+    asked only if the owner takes G1's offer. F1 and F2 stay UI-only."""
+    assert [x.id for x in qs if x.tier == "more"] == MORE_IDS
+    assert not [x.id for x in qs if x.core_if]
+    assert q("G1").options[0] == "Skip for now" and q("G1").values == [False, True]
+    assert [x.id for x in qs if x.only_if == "has_ui"] == ["F1", "F2", "F3"]
 
 
 def test_dependencies():
     deps = {x.id: x.depends_on for x in qs if x.depends_on}
-    assert deps == {"B3": ["A1", "B1", "B2"], "H1": ["B3"]}
+    assert deps == {"B3": ["A1", "B1", "B2"], "C3": ["C2"], "G1": [i for i in CORE_IDS if i != "G1"]} | {
+        i: ["G1"] for i in MORE_IDS
+    }
 
 
 def test_open_questions():
-    assert [x.id for x in qs if x.open] == ["A0", "A1", "A2", "A3", "B3", "H1", "F1", "A4"]
+    assert [x.id for x in qs if x.open] == ["A0", "A1", "A2", "B3", "A3", "H1", "F1", "A4"]
 
 
 def test_every_option_value_is_a_valid_answer():
@@ -108,7 +114,6 @@ def test_every_option_value_is_a_valid_answer():
 
 def test_v0_defaults_are_the_recommendations():  # SQ6: every detailed question but B5, E7, F3
     assert v0_defaults() == {
-        "A4": [],
         "C1": "session",
         "C4": "plain",
         "D1": "github-issues",
@@ -146,9 +151,11 @@ def test_rounds_of_at_most_four_and_only_unlocked(pack):
     ]  # the name first, then describe: open questions one at a time: open questions one at a time
 
 
-def test_the_whole_round_order(tmp_path, pack):
+def rounds_for(tmp_path, pack, *, more: bool) -> list[list[str]]:
     draft = draft_of(tmp_path)
     data = json.loads(answers("high.json").read_text())
+    data["answers"] |= {"C3": "ask", "G1": more, "A4": []}
+    record_answer(draft, "modules", data["modules"])
     rounds = []
     while True:
         batch = next_questions(read_draft(draft), pack)
@@ -159,17 +166,13 @@ def test_the_whole_round_order(tmp_path, pack):
         for x in batch:
             value = data["nevers"] if x.id == "B3" else data["answers"][x.id]
             record_answer(draft, x.id, value)
-    assert rounds == [
-        ["A0"],
-        ["A1"],
-        ["A2"],
-        ["A3"],
-        ["S1", "B1", "B2", "B4"],
-        ["B3"],
-        ["C2", "E3", "E4", "F2"],
-        ["H1"],
-        ["F1"],
-    ]
+    return rounds
+
+
+def test_the_whole_round_order(tmp_path, pack):
+    core = [["A0"], ["A1"], ["A2"], ["B1", "B2", "B4", "C2"], ["B3"], ["C3", "E3", "E4"], ["G1"]]
+    assert rounds_for(tmp_path / "skip", pack, more=False) == core  # the default: about 10 questions, then done
+    assert rounds_for(tmp_path / "more", pack, more=True) == core + [["A3"], ["S1", "F2"], ["H1"], ["F1"], ["A4"]]
 
 
 def test_f1_f2_are_asked_when_the_pack_has_a_ui(pack):
@@ -182,6 +185,7 @@ def test_f1_f2_are_asked_when_the_pack_has_a_ui(pack):
 
 def _all_asked(draft: dict, pack: Pack) -> set[str]:
     data = json.loads(answers("high.json").read_text())
+    data["answers"] |= {"C3": "ask", "G1": True, "A4": []}  # takes the 6 more
     seen: set[str] = set()
     draft = json.loads(json.dumps(draft))
     while batch := next_questions(draft, pack):
@@ -248,8 +252,19 @@ def test_answer_rejects_an_option_not_offered(tmp_path):
 
 
 def test_answer_rejects_bad_names_with_the_fix(tmp_path):
-    with pytest.raises(InterviewError, match="Use a short name like `shop_owner`"):
-        record_answer(draft_of(tmp_path), "A2", ["Shop owner"])
+    with pytest.raises(InterviewError, match="Use a short name like `role_2nd_shift`"):
+        record_answer(draft_of(tmp_path), "A2", ["2nd shift"])  # a name can't start with a digit
+
+
+def test_users_may_be_answered_in_plain_words(tmp_path):
+    """The try's A2 finding: the question asked for prose and took only code names. Now it says it wants short
+    code names, and plain words are turned into them."""
+    assert "code name" in q("A2").text
+    draft = draft_of(tmp_path)
+    record_answer(draft, "A2", "Reception, porters and Shop owners")
+    assert read_draft(draft)["answers"]["A2"] == ["reception", "porters", "shop_owners"]
+    record_answer(draft, "A2", ["Shop owner", "staff", "staff"])
+    assert read_draft(draft)["answers"]["A2"] == ["shop_owner", "staff"]
 
 
 def test_answer_rejects_detailed_answers_v0_does_not_build(tmp_path):
@@ -351,6 +366,8 @@ def test_playback_has_every_part(tmp_path, pack):
         "defaulted",
         "standing",
         "go_aheads",
+        "spec_gaps",
+        "page",
     }
     assert shown["product"]["what"].startswith("An ordering tool")
     assert shown["stage"] == {"value": "pilot", "label": "Pilot with real users"}
@@ -373,10 +390,10 @@ def test_playback_before_confirm_lists_what_skip_will_default(tmp_path, pack):
     assert "A2" not in shown["defaulted"]  # an open question has no default
 
 
-def test_skip_takes_recommendations_but_not_for_open_questions(tmp_path, pack):  # SQ5: A1–A3 required
+def test_skip_takes_recommendations_but_not_for_open_questions(tmp_path, pack):  # SQ5, R069: A0-A2 and B3
     draft = draft_of(tmp_path)
     data = json.loads(answers("high.json").read_text())
-    for qid in ("A0", "A1", "A2", "A3", "F1", "H1"):
+    for qid in ("A0", "A1", "A2"):
         record_answer(draft, qid, data["answers"][qid])
     record_answer(draft, "B3", data["nevers"], source="default")
     record_answer(draft, "modules", data["modules"])
@@ -394,10 +411,11 @@ def test_skip_takes_recommendations_but_not_for_open_questions(tmp_path, pack): 
     with pytest.raises(InterviewError) as e:
         confirm(draft_of(other), other / ".rekha/profile.json", pack, created=DAY)
     message = str(e.value)
-    for qid in ("A2", "A3", "B3", "H1", "F1"):
+    for qid in ("A2", "B3"):
         assert qid in message
+    for qid in ("A1 ", "A3", "H1", "F1"):  # R069: the first flow, the look and the critical modules may wait
+        assert qid not in message
     assert "can't be skipped" in message and "modules" in message
-    assert "A1 " not in message
 
 
 def test_replay_equals_step_by_step(tmp_path, pack):
@@ -494,13 +512,13 @@ def test_cli_next_prints_the_question_tool_shape(in_tmp, capsys):
     shown = json.loads(out)
     assert shown["done"] is False and [x["id"] for x in shown["questions"]] == ["A0"]
     assert shown["questions"][0]["open"] is True and shown["questions"][0]["header"] == "Name"
-    for qid in ("A0", "A1", "A2", "A3"):
+    for qid in ("A0", "A1", "A2"):
         assert run(capsys, "interview", "answer", qid, '["staff"]' if qid == "A2" else "Some words")[0] == 0
     code, out, _ = run(capsys, "interview", "next", "--pack", "pack-mini")
     shown = json.loads(out)
-    s1 = shown["questions"][0]
-    assert (s1["id"], s1["header"], s1["multiSelect"]) == ("S1", "Stage", False)
-    assert s1["options"][0]["label"] == "Pilot with real users (Recommended)" and s1["options"][0]["description"]
+    b1 = shown["questions"][0]
+    assert (b1["id"], b1["header"], b1["multiSelect"]) == ("B1", "Risk", False)
+    assert b1["options"][0]["label"].endswith("(Recommended)") and b1["options"][0]["description"]
     b2 = next(x for x in shown["questions"] if x["id"] == "B2")
     assert b2["multiSelect"] is True
 
@@ -733,3 +751,124 @@ def test_playback_says_nothing_new_about_go_aheads_elsewhere(tmp_path, pack, lev
     record_answer(draft, "B1", level)
     record_answer(draft, "C2", merges)
     assert playback(read_draft(draft), pack)["go_aheads"] is None
+
+
+# --- R068: when the spec doesn't say, and R069: the 6 more ----------------------------------------------
+
+
+def test_c3_asks_by_default_and_decides_when_an_agent_merges():
+    """R068: "When the spec doesn't say": (a) ask me first, (b) decide, write the pick into the spec page and the
+    pull request, carry on, the default when an agent merges. No silent option."""
+    assert q("C3").values == ["ask", "decide"] and q("C3").tier == "core"
+    assert recommended(q("C3"), {"C2": "person"}) == "Ask me first"
+    assert (recommended(q("C3"), {"C2": "agent"}) or "").startswith("Decide")
+    assert iv.default_value(q("C3"), {"C2": "agent"}) == "decide"
+
+
+def test_b3_says_who_proposes_the_nevers_and_takes_in_the_records_that_never_change():
+    text = q("B3").text
+    assert "init skill proposes" in text and "`rekha interview` command alone proposes none" in text
+    assert "never change or be deleted" in text  # B5 folds into the nevers (R069)
+
+
+def test_skipping_the_six_more_proposes_the_critical_modules_from_the_nevers(tmp_path, pack):
+    draft = draft_of(tmp_path)
+    data = json.loads(answers("high.json").read_text())
+    for qid in ("A0", "A1", "A2", "B1"):
+        record_answer(draft, qid, data["answers"][qid])
+    record_answer(draft, "B3", data["nevers"])
+    record_answer(draft, "modules", data["modules"])
+    p = confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
+    assert p.answers["H1"] == ["orders", "payments"] and p.sources["H1"] == "default"  # the modules the nevers name
+    assert "A3" not in p.answers and "F1" not in p.answers and p.answers["G1"] is False
+    assert p.answers["C3"] == "ask" and p.sources["C3"] == "default"
+
+
+def test_next_offers_the_proposal_for_the_critical_modules(tmp_path, pack):
+    draft = draft_of(tmp_path)
+    data = json.loads(answers("high.json").read_text())
+    data["answers"] |= {"C3": "ask", "G1": True}
+    for qid in ["A0", "A1", "A2", "B1", "B2", "B4", "C2", "C3", "E3", "E4", "G1", "A3", "S1", "F2"]:
+        record_answer(draft, qid, data["answers"][qid])
+    record_answer(draft, "B3", data["nevers"])
+    record_answer(draft, "modules", data["modules"])
+    shown = iv.question_tool_json(next_questions(read_draft(draft), pack), iv.proposals(read_draft(draft)))
+    [h1] = shown["questions"]
+    assert h1["id"] == "H1" and h1["proposal"] == {
+        "value": ["orders", "payments"],
+        "from": "the modules the nevers name",
+    }
+
+
+def test_the_playback_is_a_readable_page(tmp_path, pack, capsys, monkeypatch):
+    """The try's finding: the playback was raw JSON. It now carries `page`, plain lines in section 03's order
+    that the init skill shows or phrases, and `rekha interview playback --text` prints them."""
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    page = playback(read_draft(draft), pack)["page"]
+    assert page[0] == "Name: Corner Shop Orders" and page[-1] == "What's wrong or missing?"
+    assert "Critical modules (your answer): orders, payments" in page
+    assert "The first screen is on the menu of: staff, customer" in page
+    assert "When the spec doesn't say: Ask me first" in page
+    assert any(line.startswith("- R-NEVER-1: Never call the payment provider") for line in page)
+    assert not any(line.lstrip().startswith(("{", "[")) for line in page)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(rekha, "ROOT", FIXTURES)
+    capsys.readouterr()
+    assert main(["interview", "playback", "--text", "--pack", "pack-mini"]) == 0
+    assert capsys.readouterr().out.splitlines() == page
+
+
+# --- review of the try fixes ------------------------------------------------------------------------------
+
+
+def short_draft(tmp_path, **more):
+    """The short interview: the core answers, the nevers and the module map; the 6 more not taken up."""
+    draft = draft_of(tmp_path)
+    data = json.loads(answers("high.json").read_text())
+    for qid in ("A0", "A1", "A2", "B1", "B2", "B4", "C2", "E3", "E4"):
+        record_answer(draft, qid, data["answers"][qid])
+    for qid, value in more.items():
+        record_answer(draft, qid, value)
+    record_answer(draft, "B3", data["nevers"])
+    record_answer(draft, "modules", data["modules"])
+    return draft
+
+
+def test_the_page_writes_lists_as_words_and_says_what_a_pending_rule_waits_for(tmp_path, pack):
+    """Review: the plain page is for an owner who reads no code. A defaulted list read `["orders", "payments"]`
+    or `[]`, and a pending rule read "waits for the model … isn't written yet"."""
+    page = playback(read_draft(short_draft(tmp_path)), pack)["page"]
+    at = page.index("Defaulted (say if any is wrong):")
+    defaulted = page[at + 1 :]
+    assert "- Critical: orders, payments" in defaulted and "- Words: none" in defaulted
+    assert not [line for line in page if "[" in line or "]" in line], page
+    pending = [line for line in page if line.startswith("- R-NEVER-") and "pending" in line]
+    assert pending and all("; pending: " in line and "waits for" not in line for line in pending), pending
+
+
+def test_the_page_names_a_new_migration_where_the_guard_asks_for_one(tmp_path, pack):
+    """Review: docs/facts.md › Ask first names "a new migration" at Medium and High (the guard asks for one);
+    the playback's "Always asked first" must tell the owner the same list."""
+    high = playback(read_draft(short_draft(tmp_path / "high")), pack)
+    assert high["ask_first"][0] == "a new migration"
+    assert any(line.startswith("Always asked first: a new migration, ") for line in high["page"])
+    low = playback(read_draft(short_draft(tmp_path / "low", B1="low")), pack)
+    assert "a new migration" not in low["ask_first"]
+
+
+def test_a_yes_to_the_six_more_means_the_critical_modules_are_asked_not_proposed(tmp_path, pack):
+    """Review: with G1 = yes H1 is one of the questions asked, like A3. Confirm took Rekha's proposal for it
+    without a word and the playback said "it wasn't asked"."""
+    draft = short_draft(tmp_path, G1=True, A3="Customer places an order", S1="pilot", F1="Plain", F2="both")
+    with pytest.raises(InterviewError) as e:
+        confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
+    assert "- H1 (Critical)" in str(e.value) and "rekha interview answer H1" in str(e.value)
+    record_answer(draft, "H1", ["orders"])
+    p = confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
+    assert p.answers["H1"] == ["orders"] and p.sources["H1"] == "owner"
+
+
+def test_c3_says_which_file_it_changes():
+    """R070 1a: the ask-or-decide answer is a line in docs/facts.md and nowhere else."""
+    assert q("C3").derives["files"] == ["docs/facts.md"]

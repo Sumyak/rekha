@@ -6,7 +6,7 @@
   the job named `verify` (the required check) runs the guard's CI check from the base branch's copy
   before any of the pull request's code, then `make setup`, the PR's shape, `make verify` and, from
   Medium, the vulnerability audit; `e2e` runs `make e2e`.
-- R-PR (pr-shape): each of section 08's six headings is in the PR's body with something written under it.
+- R-PR (pr-shape): each of section 08's seven headings is in the PR's body with something written under it.
 - R-GUARDS (guard-owners, Medium and up): CODEOWNERS makes the owner the only code owner of every guard file.
 
 Static tests render the fixture profiles and run the stdlib-only checks with Rekha's Python. The sample
@@ -39,7 +39,7 @@ CODEOWNERS = ".github/CODEOWNERS"
 BASE_GUARD = "python3 -I .rekha/base/tools/guard/ci.py"
 OWN_GUARD = "python3 -I tools/guard/ci.py"
 OWNER = "rekha-test-owner"  # made up
-SECTIONS = ["Decision", "What changed", "Tests", "Checked as a user", "Reviews", "Defaulted"]
+SECTIONS = ["Decision", "What changed", "Tests", "Checked as a user", "Reviews", "Defaulted", "Picks made for you"]
 # The PR template plan 05 writes (core/templates/.github/pull_request_template.md): each section's
 # placeholder is an HTML comment, which GitHub doesn't show.
 TEMPLATE = """## Decision
@@ -65,6 +65,10 @@ TEMPLATE = """## Decision
 ## Defaulted
 
 <!-- Questions you answered with your own recommendation, for the owner to overturn. Write "None" if there are none. -->
+
+## Picks made for you
+
+<!-- Where the spec was silent and you decided (R068): each pick, and its spec page line. Write "None" if none. -->
 """
 FILLED = {
     "Decision": "0007: the owner said “yes, show the total”.",
@@ -73,6 +77,7 @@ FILLED = {
     "Checked as a user": "Signed in as staff, opened an order, saw the total. Screenshots: phone and desktop.",
     "Reviews": "The spec reviewer: no findings. The code reviewer: one should-fix (rounding), fixed with a test.",
     "Defaulted": "None",
+    "Picks made for you": "None",
 }
 
 
@@ -368,7 +373,9 @@ def test_setup_installs_the_hooks_only_in_a_git_repo(tmp_path):
     done = run_setup(repo, env, "--no-db")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "pre-commit" not in log.read_text()
-    assert "not a git repo yet" in done.stdout and "make setup" in done.stdout
+    # Setup makes the folder a repo itself (it runs `git init`); when even that fails, it says the real fix.
+    assert "isn't a git repo yet" in done.stdout and "`git init` failed" in done.stdout
+    assert "Fix: run `git init -b main` here" in done.stdout
 
 
 def test_setup_installs_the_hooks_only_when_the_folder_is_the_git_repo(tmp_path):
@@ -737,7 +744,7 @@ def problems(rendered, text: str) -> list[str]:
 def test_pr_shape_rule_is_at_every_level(repo):
     [instance] = instances(repo, "pr-shape")
     assert instance["rule"] == "R-PR" and instance["sections"] == SECTIONS
-    assert instance["may_be_none"] == ["Defaulted"] and instance["bodies"] == ["**/*.pr.md"]
+    assert instance["may_be_none"] == ["Defaulted", "Picks made for you"] and instance["bodies"] == ["**/*.pr.md"]
     assert (repo / "backend/tests/rules/planted/r_pr.py").read_text() == planted_test("pr-shape", "R-PR")
 
 
@@ -775,6 +782,14 @@ def test_none_is_an_answer_only_where_the_template_says_so(rendered):
     assert problems(rendered, body(FILLED | {"Reviews": "None needed: a one-line copy fix, read by the owner."})) == []
 
 
+def test_a_pr_with_no_owner_decision_says_so_in_its_decision_section(rendered):
+    """Review (R070 2c): an agent-default-only pull request names no decision. Its Decision section says that
+    in a line, which R-PR takes; a bare "None" there is still empty."""
+    line = "No decision: agent defaults only, listed under Picks made for you."
+    assert problems(rendered, body(FILLED | {"Decision": line})) == []
+    assert problems(rendered, body(FILLED | {"Decision": "None"})) == ["the Decision section says nothing"]
+
+
 def test_headings_in_code_blocks_and_comments_are_not_headings(rendered):
     fenced = body(FILLED | {"What changed": "A script:\n\n```sh\n## Tests\nmake test\n```"})
     no_tests = fenced.replace("## Tests\n\n" + FILLED["Tests"] + "\n\n", "")
@@ -794,8 +809,10 @@ def test_a_section_is_what_follows_until_the_next_heading_of_its_level(rendered)
 
 def test_one_text_cannot_fill_several_sections(rendered):
     """A section ends at the next required heading whatever its level, so headings of falling levels
-    (`# Decision`, `## What changed`, ...) with one line under the last don't count as six answers."""
-    falling = "".join(f"{'#' * n} {name}\n" for n, name in enumerate(SECTIONS, 1)) + "\nOne line for all of them.\n"
+    (`# Decision`, `## What changed`, ...) with one line under the last don't count as seven answers."""
+    falling = (
+        "".join(f"{'#' * min(n, 6)} {name}\n" for n, name in enumerate(SECTIONS, 1)) + "\nOne line for all of them.\n"
+    )
     assert problems(rendered, falling) == [f"the {name} section is empty" for name in SECTIONS[:-1]]
     wrapped = "# Decision\n\n" + body({k: v for k, v in FILLED.items() if k != "Decision"})
     assert problems(rendered, wrapped) == ["the Decision section is empty"]
@@ -931,7 +948,7 @@ def test_planted_test_passes_with_rekhas_python(tmp_path, rendered, rule):
     assert not [p for p in repo.rglob("*") if "_planted_" in p.name]
 
 
-# --- R038: Renovate's pull requests fill the six sections too -------------------------------------------------
+# --- R038: Renovate's pull requests fill the seven sections too -------------------------------------------------
 
 # The fields Renovate fills in prBodyTemplate (docs.renovatebot.com/configuration-options/#prbodytemplate).
 # Its default template is all eight in a row, with no section of R-PR's.
@@ -1034,7 +1051,7 @@ def test_renovate_writes_every_field_it_has_and_nothing_handlebars_would_read_ot
 )
 def test_a_renovate_body_passes_r_pr(tmp_path, repo, fields):
     """R038: Renovate's pull requests are checked like any other (no bot is let off R-PR), so renovate.json's
-    body template fills each of the six sections with what is true of every update it opens."""
+    body template fills each of the seven sections with what is true of every update it opens."""
     body = renovate_body(renovate_template(repo), fields)
     done = shape_of(repo, tmp_path, body)
     assert done.returncode == 0, done.stdout + done.stderr + "\n--- body\n" + body
@@ -1044,13 +1061,13 @@ def test_a_renovate_body_passes_r_pr(tmp_path, repo, fields):
     assert days in body  # What changed says how long each release has waited
     if fields:
         assert "example-widget" in body.split("## Tests")[0]  # the updates table is under What changed
-        after = body.split("## Defaulted")[1]  # the release notes and Renovate's own controls come after Defaulted
+        after = body.split("## Picks made for you")[1]  # the release notes and Renovate's own controls come last
         assert "### Release Notes" in after and "rebase-check" in after
 
 
 def test_a_renovate_body_cut_to_githubs_limit_keeps_the_six_sections(tmp_path, repo):
     """Release notes can run past what a body may hold (a grouped update, a long changelog). Renovate then cuts
-    the text between its release notes and its configuration, so the six sections come before the release
+    the text between its release notes and its configuration, so the seven sections come before the release
     notes: a cut body still passes R-PR."""
     notes = "".join(f"- example-widget change {n}: faster fixtures and clearer errors\n" for n in range(1500))
     fields = {
@@ -1106,7 +1123,12 @@ def test_the_hooks_refuse_a_commit_with_a_secret_and_take_a_clean_one(installed)
     """In the installed repo, made a git repo for this test only: pre-commit accepts the config,
     setup installs both hooks, a staged secret stops the commit, a clean file goes in."""
     repo = installed("full-high")
-    assert not (repo / ".git").exists()
+    # `make setup` made the folder a git repo itself, on main, and put the hooks in at once (the try fixes).
+    assert git(repo, "branch", "--show-current").stdout.strip() == "main"
+    for hook in ("pre-commit", "pre-push"):
+        assert (repo / ".git/hooks" / hook).is_file(), hook
+    kept = repo.parent / f"{repo.name}.git-from-setup"  # set aside, and put back after this test's own repo
+    (repo / ".git").rename(kept)
     token = "rekha_test_" + "4f9c2a7e1b8d3c6f0a5e9b2d"  # made up
     secret = repo / "backend/modules/_t8_secret.py"
     clean = repo / "backend/modules/_t8_clean.py"
@@ -1151,6 +1173,7 @@ def test_the_hooks_refuse_a_commit_with_a_secret_and_take_a_clean_one(installed)
         if made_public:
             shutil.rmtree(picture.parent, ignore_errors=True)
         shutil.rmtree(repo / ".git", ignore_errors=True)
+        kept.rename(repo / ".git")
 
 
 # --- R052: Renovate's action pins, under the owner's standing decision -------------------------------------------

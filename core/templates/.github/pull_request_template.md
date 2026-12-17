@@ -1,6 +1,6 @@
 ## Decision
 
-<!-- The decision id (from `make decision NAME=<short-name>`) and the owner's words, quoted. -->
+<!-- The decision id (from `make decision NAME=<short-name>`) and the owner's words, quoted. Where the owner decided nothing here, one line that says so, like "No decision: agent defaults only". -->
 
 ## What changed
 
@@ -21,3 +21,7 @@
 ## Defaulted
 
 <!-- Questions you answered with your own recommendation, for the owner to overturn. Write "None" if there are none. -->
+
+## Picks made for you
+
+<!-- Where the spec was silent and you decided (R068): each pick, and its spec page line. Write "None" if none. -->

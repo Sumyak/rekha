@@ -7,17 +7,22 @@
     tools/setup.py --no-db     everything except the database
 
 A lockfile is created only when there is none yet (so the first setup works from a fresh render);
-after that installs are always locked. Written by Rekha; standard library only.
+after that installs are always locked. A folder that isn't a git repo yet becomes one first (`git init -b
+main`), so the git hooks go in on the first run. The pnpm that package.json pins is installed with npm into
+Rekha's tool folder outside the repo when it isn't on PATH already (Node 25 and later have no corepack).
+Written by Rekha; standard library only.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,8 +31,9 @@ import worktree_env  # noqa: E402
 
 HOW = {
     "uv": "Install uv: https://docs.astral.sh/uv/getting-started/installation/",
-    "pnpm": "Install pnpm: https://pnpm.io/installation (it needs Node 24 LTS)",
+    "pnpm": "Install pnpm: https://pnpm.io/installation",
     "docker": "Install Docker: https://docs.docker.com/get-docker/",
+    "npm": "npm comes with Node: install Node again from https://nodejs.org/en/download (or `brew install node`)",
 }
 
 
@@ -89,17 +95,173 @@ def ensure_dev_ports_free(env: dict[str, str]) -> None:
             )
 
 
-def install(env: dict[str, str]) -> None:
+def node_needed() -> int | None:
+    """The lowest Node major package.json's `engines` allows (`">=24"` -> 24), or None."""
+    engines = worktree_env.package_json(ROOT).get("engines")
+    wanted = engines.get("node") if isinstance(engines, dict) else None
+    match = re.search(r"\d+", wanted) if isinstance(wanted, str) else None
+    return int(match.group()) if match else None
+
+
+def ensure_node(env: dict[str, str]) -> None:
+    """Node is there and new enough for the frontend; setup installs pnpm itself after that."""
+    major = node_needed() or 0
+    wanted = f"Node {major} or newer" if major else "Node"
+    if shutil.which("node", path=env.get("PATH")) is None:
+        raise SetupError(
+            f"Node isn't installed, and the frontend needs it. Fix: Install {wanted} "
+            "(https://nodejs.org/en/download, or `brew install node` on a Mac), then run `make setup` again."
+        )
+    done = run(env, "node", "--version", capture=True)
+    found = done.stdout.strip().removeprefix("v")
+    match = re.match(r"(\d+)\.", found)
+    if done.returncode != 0 or match is None:
+        raise SetupError(
+            f"`node --version` didn't say a version ({done.stderr.strip() or found!r}). Fix: reinstall Node."
+        )
+    if int(match.group(1)) < major:
+        raise SetupError(
+            f"Node {found} found, but this repo needs {wanted} (package.json `engines`). "
+            "Fix: install a newer Node (https://nodejs.org/en/download, or `brew upgrade node`), then run "
+            "`make setup` again."
+        )
+
+
+def pnpm_version(env: dict[str, str], pnpm: str) -> str | None:
+    """What a pnpm says it is. Asked outside the repo: pnpm 12 run here would act on `packageManager` and
+    write a pnpm-lock.yaml holding only itself."""
+    with tempfile.TemporaryDirectory() as away:
+        try:
+            done = subprocess.run([pnpm, "--version"], cwd=away, env=env, text=True, capture_output=True, check=False)
+        except OSError:
+            return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+PNPM_BINS = ("pnpm", "pn", "pnpx", "pnx")
+
+
+def link_native_pnpm(home: Path) -> bool:
+    """Put pnpm's native binary in place of the wrapper's placeholder files, as pnpm's own install script
+    does on macOS and Linux, so that no install script has to run. npm has already chosen the binary for this
+    machine: the one `@pnpm/exe.<os>-<arch>` package beside the wrapper. False when it isn't there."""
+    wrapper = home / "lib" / "node_modules" / "pnpm"
+    found = [
+        binary
+        for modules in (wrapper / "node_modules", wrapper.parent)
+        for binary in sorted(modules.glob("@pnpm/exe.*/pnpm"))
+        if binary.is_file()
+    ]
+    if len(found) != 1 or not wrapper.is_dir():
+        return False
+    for name in PNPM_BINS:
+        place = wrapper / name
+        if not place.exists() and name != "pnpm":
+            continue
+        fresh = wrapper / f"{name}.rekha-tmp"
+        fresh.unlink(missing_ok=True)
+        try:
+            os.link(found[0], fresh)
+        except OSError:  # another filesystem: a copy
+            shutil.copyfile(found[0], fresh)
+            fresh.chmod(0o755)
+        fresh.replace(place)
+    return True
+
+
+def ensure_pnpm(env: dict[str, str]) -> dict[str, str]:
+    """The pinned pnpm, first on PATH: the one setup installed before, the same version already on PATH, or
+    installed now with npm into Rekha's tool folder (a user folder: no sudo, nothing global changes). Returns
+    the environment to run it with."""
+    version = worktree_env.pinned_pnpm(ROOT)
+    if version is None:  # nothing pinned: any pnpm will do
+        need("pnpm")
+        return env
+    home = worktree_env.pnpm_home(version)
+    installed = home / "bin" / "pnpm"
+    usable = worktree_env.usable_tools_home()
+    if usable and installed.exists() and pnpm_version(env, str(installed)) == version:
+        return worktree_env.with_tools(env, ROOT)
+    found = shutil.which("pnpm", path=env.get("PATH"))
+    if found and pnpm_version(env, found) == version:
+        return env
+    if not usable:
+        raise SetupError(
+            f"Setup installs pnpm {version} into Rekha's tool folder, {worktree_env.tools_home()}, but that path "
+            "has a space, `$`, `#` or `:` in it, which `make` and PATH can't carry. Fix: set REKHA_TOOLS_DIR to a "
+            "folder without them (for example `export REKHA_TOOLS_DIR=$HOME/.rekha-tools` in your shell's "
+            "profile), then run `make setup` again."
+        )
+    if shutil.which("npm", path=env.get("PATH")) is None:
+        raise SetupError(f"`npm` isn't installed, so setup can't install pnpm {version}. Fix: {HOW['npm']}.")
+    print(f"setup: installing pnpm {version} (the version package.json pins) into {home}", flush=True)
+    # No install script runs (--ignore-scripts): npm only downloads the exact version and its native binary,
+    # each checked against the registry's sha512. pnpm's own script would link that binary over `bin/pnpm`, a
+    # shebang-less placeholder a shell runs but a program can't start ("Exec format error"); setup does that
+    # itself below, so it works whatever npm's rule for install scripts is.
+    with tempfile.TemporaryDirectory() as away:  # npm reads no project settings from here
+        done = subprocess.run(
+            [
+                *("npm", "install", "--global", "--prefix", str(home)),
+                *("--ignore-scripts", "--no-fund", "--no-audit", f"pnpm@{version}"),
+            ],
+            cwd=away,
+            env=env,
+            text=True,
+            check=False,
+        )
+    yourself = f"install pnpm {version} yourself (https://pnpm.io/installation), then run `make setup` again"
+    if done.returncode != 0:
+        raise SetupError(
+            f"npm couldn't install pnpm {version} into {home} (see above). Fix: check your network, then run "
+            f"`make setup` again; or {yourself}."
+        )
+    if not link_native_pnpm(home) or pnpm_version(env, str(installed)) != version:
+        raise SetupError(
+            f"npm installed pnpm {version} into {home}, but with no native pnpm for this machine that runs "
+            f"(setup looks for one `@pnpm/exe.<os>-<arch>` package beside it). Fix: {yourself}."
+        )
+    return worktree_env.with_tools(env, ROOT)
+
+
+def lockfile_has_frontend() -> bool:
+    """pnpm-lock.yaml resolves the frontend. Any pnpm command run before the first setup leaves one holding
+    only pnpm's own entry (`importers: .: packageManagerDependencies`), which a locked install refuses."""
+    try:
+        text = (ROOT / "pnpm-lock.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return re.search(r"^  frontend:\s*$", text, flags=re.M) is not None
+
+
+def in_ci() -> bool:
+    return os.environ.get("CI", "").lower() not in ("", "0", "false", "no")
+
+
+def never_resolve_in_ci(lock: str, what: str, make: str) -> None:
+    """R-LOCK: CI installs what the commit locks. A lockfile that is missing there, or holds no entry for
+    {what}, was never committed, and resolving one now would pass versions nobody locked or reviewed."""
+    if in_ci():
+        raise SetupError(
+            f"{lock} doesn't lock {what} in this commit, and CI resolves nothing itself. "
+            f"Fix: run `{make}` on your machine and commit {lock}."
+        )
+
+
+def install(env: dict[str, str]) -> dict[str, str]:
     need("uv")
     if not (ROOT / "uv.lock").exists():
+        never_resolve_in_ci("uv.lock", "the Python dependencies", "uv lock")
         step(env, "no uv.lock yet: resolving the Python dependencies once", "uv", "lock")
     step(env, "installing Python dependencies (locked)", "uv", "sync", "--locked")
     if (ROOT / "frontend" / "package.json").exists():
-        need("pnpm")
-        if not (ROOT / "pnpm-lock.yaml").exists():
+        ensure_node(env)
+        env = ensure_pnpm(env)
+        if not lockfile_has_frontend():
+            never_resolve_in_ci("pnpm-lock.yaml", "the frontend's dependencies", "make setup")
             step(
                 env,
-                "no pnpm-lock.yaml yet: resolving the frontend dependencies once",
+                "no pnpm-lock.yaml for the frontend yet: resolving the frontend dependencies once",
                 "pnpm",
                 "install",
                 "--lockfile-only",
@@ -116,6 +278,7 @@ def install(env: dict[str, str]) -> None:
             "install",
             "chromium",
         )
+    return env
 
 
 SEMGREP = "tools/checks/scanners/semgrep"  # its own project, so none of its packages is in the app's
@@ -149,31 +312,54 @@ def ensure_client(env: dict[str, str]) -> None:
         step(env, "generating the API client from the backend's schema", "uv", "run", "python", "tools/api.py")
 
 
+def git_top(env: dict[str, str]) -> str | None:
+    """The top folder of the git repo this folder is in, or None (not in one, or no git)."""
+    if shutil.which("git", path=env.get("PATH")) is None:
+        return None
+    top = run(env, "git", "rev-parse", "--show-toplevel", capture=True)
+    return top.stdout.strip() if top.returncode == 0 and top.stdout.strip() else None
+
+
+def ensure_git_repo(env: dict[str, str]) -> None:
+    """A folder in no git repo becomes one, on `main`, before anything is installed: the git hooks live in
+    the repo, and the guard's grants and R-MIGR read `main`. A folder inside another repo is left alone."""
+    if git_top(env) is not None or shutil.which("git", path=env.get("PATH")) is None:
+        return
+    print("setup: this folder isn't a git repo yet: making it one (git init -b main)", flush=True)
+    if run(env, "git", "init", "-q", "-b", "main", capture=True).returncode != 0:
+        print("setup: `git init` failed, so the git hooks can't go in. Fix: run `git init -b main` here.", flush=True)
+
+
 def hooks(env: dict[str, str]) -> None:
-    """The pre-commit and pre-push hooks (.pre-commit-config.yaml). They live in the git repo, so a
-    folder that isn't one yet gets them from the first `make setup` after `git init`. A folder inside
-    another repo gets none: `pre-commit install` would put them in that repo, for all of its commits."""
+    """The pre-commit and pre-push hooks (.pre-commit-config.yaml). They live in the git repo, which
+    `ensure_git_repo` made at the start. A folder inside another repo gets none: `pre-commit install`
+    would put them in that repo, for all of its commits."""
     if not (ROOT / ".pre-commit-config.yaml").exists():
         return
-    top = run(env, "git", "rev-parse", "--show-toplevel", capture=True) if shutil.which("git") else None
-    if top is None or top.returncode != 0 or not top.stdout.strip():
-        print(
-            "setup: not a git repo yet, so the git hooks aren't installed. Run `make setup` again after `git init`.",
-            flush=True,
-        )
+    top = git_top(env)
+    if top is None:
+        print("setup: not a git repo, so the git hooks aren't installed. Fix: run `git init -b main` here.", flush=True)
         return
     try:
-        own_repo = os.path.samefile(top.stdout.strip(), ROOT)
+        own_repo = os.path.samefile(top, ROOT)
     except OSError:
         own_repo = False
     if not own_repo:
         print(
-            f"setup: this folder is inside another git repo ({top.stdout.strip()}), so the git hooks aren't "
+            f"setup: this folder is inside another git repo ({top}), so the git hooks aren't "
             "installed: they would run for that whole repo. If this folder is meant to be its own repo, run "
-            "`git init` here, then `make setup` again.",
+            "`git init -b main` here, then `make setup` again.",
             flush=True,
         )
         return
+    if run(env, "git", "rev-parse", "--verify", "-q", "refs/heads/main", capture=True).returncode != 0:
+        branch = run(env, "git", "symbolic-ref", "--short", "-q", "HEAD", capture=True).stdout.strip()
+        if branch != "main":
+            print(
+                "setup: there's no `main` branch yet, so the guard grants nothing and R-MIGR has nothing to "
+                "compare with. Fix: commit on `main` first (`git switch -c main`), then branch from it.",
+                flush=True,
+            )
     step(
         env,
         "installing git hooks (pre-commit, pre-push)",
@@ -186,6 +372,13 @@ def hooks(env: dict[str, str]) -> None:
         "--hook-type",
         "pre-push",
     )
+
+
+TRUST = (
+    "setup: one more step, once: open `claude` in this folder and accept the prompt to trust it. Until then "
+    "Claude Code ignores this repo's permissions (.claude/settings.json), so agents ask before every command "
+    "and a headless run (`claude -p`) can't even run `make verify-fast`."
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -206,7 +399,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.dev:
                 ensure_dev_ports_free(env)
             return 0
-        install(env)
+        ensure_git_repo(env)
+        env = install(env)
         scanners(env)
         if not args.no_db:
             ensure_database(env)
@@ -218,6 +412,8 @@ def main(argv: list[str] | None = None) -> int:
         print(str(e), file=sys.stderr)
         return 1
     print("setup: done. Next: `make dev`.")
+    if (ROOT / ".claude" / "settings.json").exists():
+        print(TRUST)
     return 0
 
 

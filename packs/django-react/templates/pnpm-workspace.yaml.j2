@@ -2,6 +2,10 @@ packages:
   - frontend
 # R-COOLDOWN: a release must be {{ derived.dep.cooldown_days }} day{{ "s" if derived.dep.cooldown_days != 1 }} old before pnpm will install it (minutes).
 minimumReleaseAge: {{ derived.dep.cooldown_days * 24 * 60 }}
+# Resolve dependencies as they stood when the newest exact pin was published (the pins are older than the
+# cooldown). pnpm's default takes the newest release old enough, and fails (ERR_PNPM_NO_MATURE_MATCHING_VERSION)
+# when that one needs a dependency published within the cooldown, instead of going back to an older one.
+resolutionMode: time-based
 # R-LOCK: install scripts run only for packages named here, as `name: true`. Empty: none needs one,
 # and an install stops if a package wants to run one. Adding a name is an ask-first item.
 allowBuilds: {}

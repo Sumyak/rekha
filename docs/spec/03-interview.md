@@ -109,3 +109,21 @@ The core starts with A0, "What's it called?": a short free-text answer, one line
 ## Addition (2026-12-15, R057): production access is off for now
 
 In "Derived from B1", the row "Production access for agents" reads "Not available yet" at every level, and the High row of "Strictness levels" is true of Low and Medium too: no production access for agents. Today's reader leaked, so it is off until the new production reader is in (section 07's R057 addition). The playback shows this text; no answer or correction there turns the old reader on. The owner's three-way choice comes with the new reader.
+
+## Addition (2026-12-16, R068, R069): a shorter interview, and what agents do when the spec is silent
+
+- **Asked:** A0, A1, A2, B1, B2, B3, B4, C2, C3, E3, E4, then G1. Everything else keeps its default and shows under **Defaulted**.
+- **C3, "When the spec doesn't say":** "Ask me first" or "Decide, note it in the spec and the PR, carry on". The recommendation is "Decide" when an agent merges (C2 = agent), else "Ask me first". There is no silent option. The task skill follows it (section 08's R068 addition).
+- **G1, "Answer 6 more now?":** default skip. A yes asks the first flow (A3), the stage (S1), the critical modules (H1), the look (F1), phone or desktop first (F2) and the field's words (A4). Languages (E6) stay a detailed default, since v0 builds English only.
+- **H1 when not asked:** Rekha proposes the modules the owner's nevers name (by their parameters), in layer order, and the playback says it was proposed.
+- **B5** stays a settable detailed question: B3's text now asks for records that must never change, and a B5 answer still gives R-APPEND.
+- **A2** asks for short code names and accepts plain words: "Shop owners, staff" becomes `shop_owners` and `staff`.
+- **B3** says the init skill proposes 3–5 nevers from the answers; `rekha interview` alone proposes none.
+- **The playback** has a readable page (`rekha interview playback --text`, and `page` in its JSON) for the init skill to show: the answers, the critical modules and where they came from, who sees the first screen, the spec-gaps setting, the rules and what was defaulted, ending "What's wrong or missing?".
+
+## Addition (2026-12-17, the try-fixes review): the playback and H1
+
+- **H1 when G1 is yes:** it is asked like the other five. The proposal from the nevers stands in only when G1 is skipped; `--source default` accepts it.
+- **The playback's ask-first list** is the one `docs/facts.md` shows, "a new migration" included at Medium and High.
+- **The readable page** writes lists as words ("none" when empty) and says "pending: …" for a rule whose target isn't built yet.
+- **C3** changes one file, `docs/facts.md` (R070).

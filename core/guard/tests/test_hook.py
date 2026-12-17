@@ -55,16 +55,16 @@ def test_a_crashing_rule_blocks_pre_tool_use(repo, monkeypatch, capsys):
     assert last_log(repo)["decision"] == "block"
 
 
-def test_missing_config_blocks_and_says_run_make_health(tmp_path, capsys):
+def test_missing_config_blocks_and_says_how_to_restore_it(tmp_path, capsys):
     assert hook.main("pre-tool-use", payload(command="ls"), tmp_path) == 2
     err = capsys.readouterr().err
-    assert "tools/guard/config.toml" in err and "make health" in err
+    assert "tools/guard/config.toml" in err and "re-render the repo" in err and "make health" not in err
 
 
 def test_a_broken_config_blocks_too(repo, capsys):
     (repo / "tools/guard/config.toml").write_text("schema_version = [")
     assert hook.main("pre-tool-use", payload(command="ls"), repo) == 2
-    assert "make health" in capsys.readouterr().err
+    assert "re-render the repo" in capsys.readouterr().err
 
 
 def test_a_missing_stack_file_blocks(repo, capsys):
@@ -398,7 +398,7 @@ def test_a_guard_file_that_wont_import_blocks(tmp_path, broken_file):
         )
         assert run.returncode == code, (event, run.stderr)
         if code == 2:
-            assert "blocked" in run.stderr and "make health" in run.stderr
+            assert "blocked" in run.stderr and "paste them this message" in run.stderr
             assert "Traceback" not in run.stderr
 
 

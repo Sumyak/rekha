@@ -264,6 +264,28 @@ def test_a_plain_change_passes(repo, capsys):
     assert "broken" not in out
 
 
+@pytest.mark.parametrize("level", ["low", "medium", "high"])
+def test_an_agent_default_spec_line_needs_no_decision(make_repo, capsys, level):
+    """R070 2c: a pull request whose only change is an agent-default line on a spec page names no decision and
+    passes R052's check at every level: a decision is for owner words, a grant or an ask-first item."""
+    root = make_repo(_config(level))
+    _write(
+        root, "docs/spec/orders.md", "# Orders\n\nPurpose: unknown\n\n## Current behaviour set by agents\n\nNone yet.\n"
+    )
+    _commit(root, "the spec page")
+    git(root, "switch", "-q", "main")
+    git(root, "merge", "-q", "--ff-only", "work")
+    git(root, "switch", "-q", "work")
+    _add_line(
+        "docs/spec/orders.md",
+        "- Current behaviour (agent default, 2026-12-17, PR #4): an empty basket shows a short note.",
+    )(root)
+    _commit(root, "an agent default")
+    code, out, err = run_ci(root, "## Decision\n\nNone: an agent default (Picks made for you).\n", capsys=capsys)
+    assert code == 0, out + err
+    assert "broken" not in out
+
+
 def test_markers_already_there_or_removed_are_fine(make_repo, capsys):
     root = make_repo()
     _write(

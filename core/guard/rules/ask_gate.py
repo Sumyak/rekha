@@ -38,7 +38,7 @@ from guard.model import Decision, ToolCall
 from guard.rules.common import WHERE
 from guard.shell import Command, Unparseable, program, split_commands
 
-FIX_GIT = "put git on the PATH the agent's shell uses, or tell the owner (run make health)"
+FIX_GIT = "put git on the PATH the agent's shell uses, or tell the owner and paste them this message"
 DECISION_ARG = re.compile(r"(?:^|\s)(?:--decision(?:=|\s+)|DECISION=)[\"']?([0-9]{4,})")
 DECISION_FLAG = "--decision"
 # make's command-line assignments: DECISION=, :=, ::=, :::=, ?=, +=

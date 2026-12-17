@@ -44,7 +44,7 @@ FIX_HOOKS = "let the hooks run; if one fails, fix what it reports"
 FIX_RUNTIME = "write the git command out in full, with plain-text arguments"
 FIX_SWITCH = "switch branch in its own call (git switch <branch>), then run this one"
 FIX_FOLDER = "cd into the folder in its own call, or use git -C <path> with a plain path"
-FIX_GUARD = "tell the owner the guard couldn't read git (run make health); don't work around it"
+FIX_GUARD = "tell the owner the guard couldn't read git and paste them this message; don't work around it"
 FIX_IDENTITY = (
     "leave the session's GitHub identity as make agent set it; if a command needs another login, "
     "ask the owner to run it"
@@ -675,7 +675,7 @@ class _Checker:
         if exe is None:
             raise _Block(
                 "git isn't on PATH, so the guard can't read which branch this runs on",
-                "put git on the PATH the agent's shell uses, or tell the owner (run make health)",
+                "put git on the PATH the agent's shell uses, or tell the owner and paste them this message",
             )
         argv = [exe, "-C", str(_existing(g.call.cwd))]
         if git_dir is not None:

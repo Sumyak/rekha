@@ -62,15 +62,14 @@ def strip_module(repo: Path, module: str) -> None:
 
 @pytest.mark.parametrize("name", PROFILES)
 def test_rendered_modules_equal_scaffolded_modules(name, copy, rendered):
-    """Strip every product module out of a rendered repo, make them again with `new-module`, compare byte for byte."""
+    """Strip every product module out of a rendered repo, make them again with `new-module`, compare byte for byte.
+    The spec page isn't compared: the render fills it from the interview (R067), `new-module` writes it blank;
+    tests/pack/test_spec_pages.py checks the two have the same sections."""
     repo = copy(name)
     profile = load(f"{name}.json")
     feature = profile["modules"]["first_feature"]
     modules = product_modules(name)
-    original = {
-        m: snapshot(rendered(name), f"backend/modules/{m}") | snapshot(rendered(name), f"docs/spec/{m}.md")
-        for m in modules
-    }
+    original = {m: snapshot(rendered(name), f"backend/modules/{m}") for m in modules}
     for m in modules:
         strip_module(repo, m)
     new_module = load_tool("tools/scaffold/new_module.py")
@@ -79,7 +78,8 @@ def test_rendered_modules_equal_scaffolded_modules(name, copy, rendered):
         new_module.create(repo, m, index, today=profile["created"])
     for m, files in original.items():
         own = {k: v for k, v in files.items() if f"/{feature}/" not in k}  # the first feature isn't the module's shape
-        assert snapshot(repo, f"backend/modules/{m}") | snapshot(repo, f"docs/spec/{m}.md") == own, m
+        assert snapshot(repo, f"backend/modules/{m}") == own, m
+        assert (repo / f"docs/spec/{m}.md").is_file(), m
 
 
 def test_scaffolding_a_single_module_layer_restores_layers_toml_and_installed_apps_exactly(copy):

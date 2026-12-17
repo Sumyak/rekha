@@ -56,7 +56,7 @@ def run_job(db) -> Callable[..., Any]:
             jobs = [w for w in context_stack.ways_in(root, module) if w.startswith("job:")] if module else []
             raise LookupError(
                 f"{way} isn't a way in of the module {module or '?'} (its jobs: {', '.join(jobs) or 'none'}). Fix: "
-                "name a @job() function of backend/modules/<module>/tasks.py, as `make context` lists it."
+                "name a @job() function of backend/modules/<module>/tasks.py."
             )
         # The one file that knows the job runner. By name: a repo without background jobs has no such file.
         registry: Any = importlib.import_module("modules.core.jobs")

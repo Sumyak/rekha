@@ -162,7 +162,7 @@ def run(
             "allow",
             RULE,
             f"R-DONE: couldn't run {shown} ({type(e).__name__}: {e.strerror or e}), so nothing was checked. "
-            "Run make health.",
+            "Tell the owner and paste them this message.",
         )
 
     if result.returncode == 0:

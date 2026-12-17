@@ -41,6 +41,13 @@ def load_levels() -> dict[str, Any]:
     return tomllib.loads((CORE / "levels.toml").read_text(encoding="utf-8"))
 
 
+def always_asked(level: str, ask_first: list[str]) -> list[str]:
+    """What the owner is always asked for, as docs/facts.md › Ask first writes it: section 03's list for the
+    level, after "a new migration" at Medium and High, which the guard asks for there (R-ASK). The playback
+    shows the owner this same list."""
+    return (["a new migration"] if level in ("medium", "high") else []) + list(ask_first)
+
+
 def derive(profile: Profile, *, flags: Mapping[str, bool] | None = None) -> Derived:
     data = load_levels()
     order: list[str] = data["order"]

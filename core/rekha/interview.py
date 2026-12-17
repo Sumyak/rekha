@@ -7,14 +7,16 @@ import copy
 import dataclasses
 import functools
 import json
+import re
 import tomllib
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 from rekha import CORE, __version__
-from rekha.derive import derive
+from rekha.derive import always_asked, derive
 from rekha.fsutil import atomic_write_text
 from rekha.pack import Pack
 from rekha.profile import (
@@ -25,6 +27,7 @@ from rekha.profile import (
     dump_profile,
     format_problem,
     pack_name_problems,
+    proposed_critical,
     validate_profile,
 )
 from rekha.rules import profile_flags, resolve_rules
@@ -62,6 +65,7 @@ class Question:
     why: str | None = None
     only_if: str | None = None
     default: Any = None  # an open question's value when it isn't asked; None = no default
+    proposed: str | None = None  # an open question Rekha proposes an answer for (H1), said in words
 
 
 @functools.cache
@@ -87,6 +91,7 @@ def _questions() -> tuple[Question, ...]:
                 why=row.get("why"),
                 only_if=row.get("only_if"),
                 default=row.get("default"),
+                proposed=row.get("proposed"),
             )
         )
     return tuple(out)
@@ -172,9 +177,14 @@ def in_play(q: Question, flags: dict[str, bool]) -> bool:
     return _flag(q.only_if, flags)
 
 
-def asked(q: Question, flags: dict[str, bool]) -> bool:
-    """Asked in v0: the core, plus detailed questions that are core for this pack."""
-    return in_play(q, flags) and (q.tier == "core" or (q.core_if is not None and _flag(q.core_if, flags)))
+def asked(q: Question, flags: dict[str, bool], answers: dict[str, Any] | None = None) -> bool:
+    """Asked in v0: the core, detailed questions that are core for this pack, and the 6 more when the owner
+    said yes to G1 (R069)."""
+    if not in_play(q, flags):
+        return False
+    if q.tier == "more":
+        return (answers or {}).get("G1") is True
+    return q.tier == "core" or (q.core_if is not None and _flag(q.core_if, flags))
 
 
 def _answered(draft: dict[str, Any], qid: str) -> bool:
@@ -206,10 +216,11 @@ def shown_questions(questions: list[Question], answers: dict[str, Any]) -> list[
 def next_questions(draft: dict[str, Any], pack: Pack) -> list[Question]:
     """The next round: an open question alone (describe first), else up to 4 unlocked choices."""
     flags = dict(pack.flags)
+    given = draft.get("answers", {})
     waiting = [
         q
         for q in _questions()
-        if asked(q, flags) and not _answered(draft, q.id) and all(_answered(draft, d) for d in q.depends_on)
+        if asked(q, flags, given) and not _answered(draft, q.id) and all(_answered(draft, d) for d in q.depends_on)
     ]
     if not waiting:
         return []
@@ -217,24 +228,31 @@ def next_questions(draft: dict[str, Any], pack: Pack) -> list[Question]:
     return shown_questions(batch, draft.get("answers", {}))
 
 
-def question_tool_json(questions: list[Question]) -> dict[str, Any]:
-    """`rekha interview next` output: the shape the question tool takes, plus ids."""
+def proposals(draft: dict[str, Any]) -> dict[str, Any]:
+    """What Rekha proposes for the open questions it has a proposal for (H1: the modules the nevers name)."""
+    return {"H1": proposed_critical(draft.get("nevers", []), draft.get("modules", {}))}
+
+
+def question_tool_json(questions: list[Question], proposed: dict[str, Any] | None = None) -> dict[str, Any]:
+    """`rekha interview next` output: the shape the question tool takes, plus ids. An open question Rekha
+    has a proposal for carries it (`proposal`), for the init skill to offer."""
     shown = []
     for q in questions:
         options = [
             {"label": label + (RECOMMENDED if i == 0 else ""), "description": (q.why or "") if i == 0 else ""}
             for i, label in enumerate(q.options)
         ]
-        shown.append(
-            {
-                "id": q.id,
-                "header": q.header,
-                "question": q.text,
-                "open": q.open,
-                "multiSelect": q.multi,
-                "options": options,
-            }
-        )
+        item = {
+            "id": q.id,
+            "header": q.header,
+            "question": q.text,
+            "open": q.open,
+            "multiSelect": q.multi,
+            "options": options,
+        }
+        if q.proposed is not None and proposed is not None and q.id in proposed:
+            item["proposal"] = {"value": proposed[q.id], "from": q.proposed}
+        shown.append(item)
     return {"done": not questions, "questions": shown}
 
 
@@ -279,9 +297,32 @@ def typed_value(qid: str, text: str) -> Any:
     return value
 
 
+def code_name(text: str) -> str:
+    """Plain words as a code name: `Shop owner` -> `shop_owner`."""
+    folded = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "_", folded.lower()).strip("_")
+
+
+def user_names(given: Any) -> Any:
+    """A2 as code names. Plain words are taken too: "Reception, porters and admins" (or a list of such
+    words) gives `reception`, `porters`, `admins`. Anything else is left for the profile check to refuse."""
+    items = [given] if isinstance(given, str) else given
+    if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
+        return given
+    out: list[str] = []
+    for item in items:
+        for part in re.split(r",|;|\n|/|&|\band\b", item):
+            name = code_name(part) if part.strip() else ""
+            if name and name not in out:
+                out.append(name)
+    return out
+
+
 def normalize(q: Question, given: Any) -> Any:
     """An answer as the profile stores it. Accepts an option's label (with or without
     "(Recommended)") or its stored value."""
+    if q.id == "A2":
+        return user_names(given)
     if q.open:
         return given.strip(" ") if q.id == "A0" and isinstance(given, str) else given  # the name: no edge spaces
     offered = "; ".join(f"“{label}”" for label in q.options)
@@ -435,9 +476,14 @@ def _complete(draft: dict[str, Any], pack: Pack) -> _Completed:
             answers[q.id] = copy.deepcopy(given[q.id])
             sources[q.id] = given_sources.get(q.id, "owner")
             continue
+        if q.id in (proposed := proposals(draft)) and not asked(q, flags, given):
+            answers[q.id] = proposed[q.id]  # not asked: Rekha's proposal from the other answers (R069)
+            sources[q.id] = "default"
+            continue
         value = default_value(q, given | answers)
         if value is NO_VALUE:
-            missing.append(q.id)
+            if q.tier != "more" or asked(q, flags, given):  # one of the 6 more, not taken up, may stay out
+                missing.append(q.id)
         else:
             answers[q.id] = value
             sources[q.id] = "default"
@@ -448,7 +494,7 @@ def _missing_message(missing: list[str], has_modules: bool) -> str:
     lines = ["Can't confirm yet: these have no answer."]
     for qid in missing:
         q = question(qid)
-        if qid in ("B3", "H1"):
+        if qid == "B3" or q.proposed is not None:  # the owner keeps or changes what was proposed
             fix = (
                 f"record the owner's answer, or your proposals: rekha interview answer {qid} '<json>' --source default"
             )
@@ -530,19 +576,23 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
     given = draft.get("answers", {})
     sources = draft.get("sources", {})
     answers = profile.answers
+    proposed = proposals(draft)
     defaulted: dict[str, Any] = {}
     for q in _questions():
         if q.id == "B3" or q.id not in answers:
             continue
         if q.id in given and sources.get(q.id, "owner") != "default":
             continue
-        if q.id not in given and default_value(q, answers) is NO_VALUE:
+        if q.id not in given and q.id not in proposed and default_value(q, answers) is NO_VALUE:
             continue
-        reason = (
-            "v0 asks only the core questions"
-            if not asked(q, dict(pack.flags))
-            else ("chosen as a default" if q.id in given else "not answered, so the recommendation is used")
-        )
+        if q.id in proposed and q.id not in given:
+            reason = f"it wasn't asked, so Rekha proposes {q.proposed or 'it'}"
+        elif q.tier == "more" and not asked(q, dict(pack.flags), given):
+            reason = "you skipped the 6 more questions"
+        elif not asked(q, dict(pack.flags), given):
+            reason = "v0 asks only the core questions"
+        else:
+            reason = "chosen as a default" if q.id in given else "not answered, so the recommendation is used"
         defaulted[q.id] = {
             "header": q.header,
             "answer": label_of(q, answers[q.id]),
@@ -555,16 +605,19 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         value = answers.get(qid)
         return {"value": value, "label": label_of(question(qid), value) if value is not None else None}
 
-    return {
+    data = {
         "product": {
             "name": given.get("A0"),
             "what": given.get("A1"),
             "users": given.get("A2", []),
             "first_flow": given.get("A3"),
             "modules": draft.get("modules"),
-            "critical": given.get("H1", []),
+            "first_screen_for": profile.first_roles if draft.get("modules") else [],
+            "critical": answers.get("H1", []),
+            "critical_from": "owner" if "H1" in given and sources.get("H1", "owner") == "owner" else "proposed",
         },
         "stage": shown("S1"),
+        "spec_gaps": shown("C3") if "C3" in answers else None,
         "strictness": shown("B1"),
         "rules": [
             {
@@ -580,13 +633,69 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         ],
         "decides": label_of(question("C1"), answers["C1"]) if "C1" in answers else None,
         "merges": label_of(question("C2"), answers["C2"]) if "C2" in answers else None,
-        "ask_first": derive(profile, flags=flags).ask_first,
+        "ask_first": always_asked(profile.strictness, derive(profile, flags=flags).ask_first),
         "stack": {"pack": pack.name, "versions": dict(pack.versions)},
         "derived": dataclasses.asdict(derive(profile, flags=flags)),
         "defaulted": defaulted,
         "standing": _standing(pack, answers.get("C2")),
         "go_aheads": _go_aheads(answers.get("B1"), answers.get("C2")),
     }
+    data["page"] = playback_page(data)
+    return data
+
+
+def _said(value: Any, empty: str = "not said yet") -> str:
+    if isinstance(value, list):
+        return ", ".join(str(v) for v in value) if value else empty
+    return str(value) if value not in (None, "") else empty
+
+
+def _plain(label: str) -> str:
+    """A defaulted answer for the page: a list an open question holds reads as words, not as JSON."""
+    try:
+        value = json.loads(label) if label.startswith("[") else label
+    except json.JSONDecodeError:
+        return label
+    return _said(value, "none") if isinstance(value, list) and all(isinstance(v, str) for v in value) else label
+
+
+def playback_page(data: dict[str, Any]) -> list[str]:
+    """The playback as one page of plain lines, in section 03's order, for the init skill to show (or to
+    phrase in its own words) and for `rekha interview playback --text`. Everything comes from `data`."""
+    product = data["product"]
+    lines = [
+        f"Name: {_said(product['name'])}",
+        f"What it is: {_said(product['what'])}",
+        f"Who uses it: {_said(product['users'])}",
+        f"First flow: {_said(product['first_flow'], 'not said yet (agents ask when they build it)')}",
+    ]
+    if product.get("first_screen_for"):
+        lines.append(f"The first screen is on the menu of: {_said(product['first_screen_for'])}")
+    critical = _said(product["critical"], "none")
+    how = "your answer" if product.get("critical_from") == "owner" else "proposed from your nevers"
+    lines.append(f"Critical modules ({how}): {critical}")
+    for key, title in (("stage", "Stage"), ("strictness", "Strictness")):
+        if data[key]["label"]:
+            lines.append(f"{title}: {data[key]['label']}")
+    lines.append("Rules, and how each is checked:")
+    for rule in data["rules"]:
+        how_checked = ", ".join(rule["checks"]) or "written down only"
+        waits = f"; pending: {rule['missing']}" if rule["state"] == "pending" and rule.get("missing") else ""
+        lines.append(f"- {rule['id']}: {rule['text']} ({how_checked}{waits})")
+    if data["merges"]:
+        lines.append(f"Who merges: {data['merges']}")
+    if data["spec_gaps"]:
+        lines.append(f"When the spec doesn't say: {data['spec_gaps']['label']}")
+    lines.append("Always asked first: " + _said(data["ask_first"], "nothing"))
+    lines.append(f"Stack: the {data['stack']['pack']} pack")
+    if data["defaulted"]:
+        lines.append("Defaulted (say if any is wrong):")
+        lines += [f"- {row['header']}: {_plain(row['answer'])}" for row in data["defaulted"].values()]
+    for block in (data.get("standing"), data.get("go_aheads")):
+        if block:
+            lines.append(f"{block['title']}: {block['text']}")
+    lines.append("What's wrong or missing?")
+    return lines
 
 
 def _go_aheads(level: Any, merges: Any) -> dict[str, Any] | None:

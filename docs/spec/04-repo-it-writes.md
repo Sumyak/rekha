@@ -172,3 +172,18 @@ No architecture overview or version list: agents read those from `layers.toml` a
 - Secrets or `.env` values. `deploy.md` lists the variable names; the owner sets the values in the host.
 - Product features beyond the first module and feature shells.
 - A deploy pipeline for a host not chosen yet.
+
+## Addition (2026-12-16, R067; corrected by R070, 2026-12-17): spec pages filled from the interview
+
+Each module's `docs/spec/<module>.md` is written filled, not blank, so an agent finds the answer before it asks:
+- **Purpose:** one labelled line, two lines under the title: `Purpose: unknown` until someone writes the sentence. It is the only place a module's purpose is written; the module's `AGENTS.md` points to it, and `make context` reads the label (plan 08 T4).
+- **What it does:** the product line (A0 and the first line of A1); who uses it (for the first module, the roles the first flow names; for the others "not said yet" and the product's users); its part in the first flow, kept apart from participation: "Starts the first flow" for the module it starts in; "Takes part in the first flow (confirmed in the interview)" only for a module listed in `modules.first_flow`; "Possibly involved (unconfirmed)" for a module the flow's words mention (singular or plural: a hint, which neither confirms nor excludes); otherwise "its part in it is unknown". No page says a module is outside the flow, and being critical isn't taking part. Then whether it is critical (H1).
+- **Rules:** the owner's nevers that name the module, by their parameters or as a word in their text, each with its rule id.
+- **Current behaviour set by agents:** where the page didn't say and an agent chose (R068), one line each, "Current behaviour (agent default, YYYY-MM-DD, PR #n): what it does, and why". A line grants nothing and gives way to any owner decision on the same point. Starts "None yet."
+- **Additions.**
+
+`make new-module` writes the same sections blank, with the `Purpose:` line in the same place. The page is seeded: the team's from the first render on.
+
+## Addition (2026-12-17, the try-fixes review): where "who uses it" came from
+
+The first module's "Who uses it" line says its origin: named in the interview, the users the first flow's words name, or "every user: the first flow names none". The same roles get the first screen on their menus, so the owner can see a word match for what it is and correct it.

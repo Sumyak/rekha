@@ -66,7 +66,7 @@ def step(id, run, levels=("fast", "verify", "full"), paths=("**",), **extra) -> 
 
 
 def verify(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = {k: v for k, v in os.environ.items() if not k.startswith("APP_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("APP_") and k != "CI"}
     return subprocess.run(
         [sys.executable, "tools/verify.py", *args], cwd=repo, env=env, text=True, capture_output=True, timeout=120
     )
@@ -307,3 +307,162 @@ def test_plan_08_steps_are_registered(rendered):
         assert steps["rules"]["paths"] == [".rekha/profile.json", "tools/checks/rules.json", "docs/facts.md"]
         assert "needs" not in steps["rules"]  # built in T0
         assert not {"prod-views", "prod-queries"} & set(steps)
+
+
+def test_verify_runs_the_pnpm_setup_installed(tmp_path, monkeypatch):
+    """The hooks run tools/verify.py, not make: it finds the pinned pnpm in Rekha's tool folder itself, so its
+    "run `make setup`" advice is true once setup has run (finding 2)."""
+    repo = write_repo(tmp_path / "repo", [step("ts", ["pnpm", "--version"])])
+    (repo / "package.json").write_text('{"packageManager": "pnpm@12.27.0"}')
+    cache = tmp_path / "cache"
+    tool = load_tool("tools/worktree_env.py")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("APP_") and k != "REKHA_TOOLS_DIR"}
+    env |= {"XDG_CACHE_HOME": str(cache), "PATH": "/usr/bin:/bin"}
+    done = subprocess.run(
+        [sys.executable, "tools/verify.py", "--full"], cwd=repo, env=env, text=True, capture_output=True
+    )
+    assert done.returncode == 1 and "Fix: run `make setup` (it installs the pinned pnpm" in done.stderr
+    monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
+    monkeypatch.delenv("REKHA_TOOLS_DIR", raising=False)
+    bin_dir = tool.pnpm_home("12.27.0") / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "pnpm").write_text("#!/bin/sh\necho pinned-pnpm-ran\n")
+    (bin_dir / "pnpm").chmod(0o755)
+    done = subprocess.run(
+        [sys.executable, "tools/verify.py", "--full"], cwd=repo, env=env, text=True, capture_output=True
+    )
+    assert done.returncode == 0 and "pinned-pnpm-ran" in done.stdout, done.stdout + done.stderr
+
+
+# --- a slow step `make verify` runs only when what it covers changed (the try's finding 10) ----------------
+
+
+def slow_guard_repo(tmp_path):
+    repo = write_repo(
+        tmp_path,
+        [
+            step(
+                "guard",
+                say("print('GUARD-ran')"),
+                levels=("verify", "full"),
+                paths=["tools/guard/**"],
+                when_changed=["verify"],
+            ),
+            step("app", say("print('APP-ran')"), levels=("fast", "verify", "full")),
+        ],  # fmt: skip
+    )
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=repo, check=True)
+    return repo
+
+
+def test_a_when_changed_step_is_skipped_aloud_in_verify_when_nothing_it_covers_changed(tmp_path):
+    repo = slow_guard_repo(tmp_path)
+    (repo / "notes.md").write_text("an unrelated change\n")
+    done = verify(repo)
+    assert done.returncode == 0, done.stderr
+    assert "APP-ran" in done.stdout and "GUARD-ran" not in done.stdout
+    assert "skipped  guard  (nothing it covers changed against main)" in done.stdout
+
+
+def test_a_when_changed_step_runs_in_verify_when_its_files_changed_against_main(tmp_path):
+    repo = slow_guard_repo(tmp_path)
+    (repo / "tools" / "guard").mkdir()
+    (repo / "tools" / "guard" / "hook.py").write_text("x = 1\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.email=a@example.test", "-c", "user.name=a", "commit", "-qm", "c"], cwd=repo)
+    assert "GUARD-ran" in verify(repo).stdout  # committed on the branch counts too
+
+
+def test_a_when_changed_step_always_runs_in_full_and_in_ci(tmp_path):
+    repo = slow_guard_repo(tmp_path)
+    assert "GUARD-ran" in verify(repo, "--full").stdout
+    env = {k: v for k, v in os.environ.items() if not k.startswith("APP_")} | {"CI": "true"}
+    ci = subprocess.run([sys.executable, "tools/verify.py"], cwd=repo, env=env, text=True, capture_output=True)
+    assert "GUARD-ran" in ci.stdout, ci.stdout + ci.stderr  # CI runs `make verify`: the guard's tests always run
+    assert "GUARD-ran" in verify(repo, "--only", "guard").stdout  # asked for by name: it runs
+
+
+def _commit_all(repo, message="c"):
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=a@example.test", "-c", "user.name=a", "commit", "-qm", message], cwd=repo, check=True
+    )
+
+
+def guard_repo_with_a_test_file(tmp_path):
+    """`slow_guard_repo`, with a guard file and one of its tests already on main."""
+    repo = slow_guard_repo(tmp_path)
+    (repo / "tools" / "guard" / "tests").mkdir(parents=True)
+    (repo / "tools" / "guard" / "hook.py").write_text("x = 1\n")
+    (repo / "tools" / "guard" / "tests" / "test_hook.py").write_text("def test_it():\n    assert True\n")
+    _commit_all(repo, "the guard")
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=repo, check=True)
+    subprocess.run(["git", "switch", "-qc", "work"], cwd=repo, check=True)
+    assert "GUARD-ran" not in verify(repo).stdout  # nothing changed yet
+    return repo
+
+
+@pytest.mark.parametrize("committed", [True, False])
+def test_a_when_changed_step_runs_when_a_file_it_covers_was_deleted(tmp_path, committed):
+    """Review: deleting one of the guard's own tests is a change to the guard. A file that is gone must not
+    drop out of "changed against main" (the fast run's per-file lists leave deleted files out; this doesn't)."""
+    repo = guard_repo_with_a_test_file(tmp_path)
+    (repo / "tools" / "guard" / "tests" / "test_hook.py").unlink()
+    if committed:
+        _commit_all(repo, "drop a guard test")
+    done = verify(repo)
+    assert "GUARD-ran" in done.stdout, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("committed", [True, False])
+def test_a_when_changed_step_runs_when_a_file_it_covers_was_moved_away(tmp_path, committed):
+    """Review: git shows a rename under its new name only, so a guard test moved out of tools/guard looked
+    like an unrelated new file."""
+    repo = guard_repo_with_a_test_file(tmp_path)
+    (repo / "notes").mkdir()
+    subprocess.run(["git", "mv", "tools/guard/tests/test_hook.py", "notes/kept.py"], cwd=repo, check=True)
+    if committed:
+        _commit_all(repo, "move a guard test away")
+    done = verify(repo)
+    assert "GUARD-ran" in done.stdout, done.stdout + done.stderr
+
+
+def test_a_when_changed_step_runs_when_there_is_no_main_to_compare_with(tmp_path):
+    """Review: with no `main` and no `origin/main` nothing says what changed, so the step runs (and says why)
+    rather than being skipped as "nothing changed"."""
+    repo = guard_repo_with_a_test_file(tmp_path)
+    (repo / "tools" / "guard" / "hook.py").write_text("x = 2\n")
+    _commit_all(repo, "weaken the guard")
+    subprocess.run(["git", "update-ref", "-d", "refs/remotes/origin/main"], cwd=repo, check=True)
+    subprocess.run(["git", "branch", "-qD", "main"], cwd=repo, check=True)
+    done = verify(repo)
+    assert "GUARD-ran" in done.stdout, done.stdout + done.stderr
+    assert "skipped  guard" not in done.stdout
+
+
+def test_a_when_changed_step_runs_when_git_cant_say_what_changed(tmp_path):
+    """Review: no git repository at all (or git failing) is "unknown", never "nothing changed"."""
+    repo = slow_guard_repo(tmp_path)
+    import shutil
+
+    shutil.rmtree(repo / ".git")
+    done = verify(repo)
+    assert "GUARD-ran" in done.stdout and "APP-ran" in done.stdout, done.stdout + done.stderr
+
+
+def test_a_when_changed_step_compares_with_main_whatever_base_a_fast_run_is_given(tmp_path):
+    """Review: `--base` narrows a fast run's file list; it must not be a way to say "nothing changed against
+    main" for a step `make verify` runs only when its files changed."""
+    repo = guard_repo_with_a_test_file(tmp_path)
+    (repo / "tools" / "guard" / "hook.py").write_text("x = 2\n")
+    _commit_all(repo, "weaken the guard")
+    done = verify(repo, "--base", "HEAD")
+    assert "GUARD-ran" in done.stdout, done.stdout + done.stderr
+
+
+def test_the_guards_own_tests_run_in_verify_only_when_the_guard_changed(repo):
+    """2,423 tests took 327 of the try's 398 s of `make verify`. They cover tools/guard and the roles file it
+    reads; a change to pyproject.toml or a skill no longer reruns them on the owner's machine (CI still does)."""
+    [guard] = [s for s in steps_of(repo) if s["id"] == "guard-tests"]
+    assert guard["when_changed"] == ["verify"] and set(guard["levels"]) == {"verify", "full"}
+    assert guard["paths"] == ["tools/guard/**", ".rekha/roles.toml"]

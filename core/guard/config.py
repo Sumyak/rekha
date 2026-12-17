@@ -16,7 +16,7 @@ CONFIG = "tools/guard/config.toml"
 STACK = "tools/guard/stack.toml"
 LEVELS = ("low", "medium", "high")
 GATES = ("warn", "block", "ask")
-RESTORE = "Fix: restore it from git (git checkout -- {path}) or re-render the repo, then run make health"
+RESTORE = "Fix: restore it from git (git checkout -- {path}) or re-render the repo, then run make verify"
 # R054: `<host>/<owner>/<name>`, as the profile's identities.repository holds it (no scheme, no `.git` needed).
 REPOSITORY = re.compile(
     r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})(?::[0-9]{1,5})?/[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}"
@@ -176,7 +176,7 @@ def _read(root: Path, rel: str) -> dict[str, Any]:
     if data.get("schema_version") != 1:
         raise ConfigError(
             f"{rel} has schema_version {data.get('schema_version')!r}; this guard reads 1. "
-            "Fix: re-render the repo with the Rekha version that wrote it, then run make health."
+            "Fix: re-render the repo with the Rekha version that wrote it, then run make verify."
         )
     return data
 
