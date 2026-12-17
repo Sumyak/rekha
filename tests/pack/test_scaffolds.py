@@ -195,6 +195,37 @@ def test_new_feature_writes_the_shape_and_registers_the_router(copy):
     assert again.returncode == 2 and "already has" in again.stderr
 
 
+def test_a_feature_without_an_endpoint_adds_no_route(copy):
+    """The second try: a pure rule got an HTTP route it didn't want (a new way in), and the agent deleted the
+    files. `make new-feature ... ENDPOINT=no` writes the logic, the service and the table test, and no route."""
+    repo = copy("min-low")
+    before = (repo / "backend/config/api.py").read_text()
+    done = scaffold(repo, "new_feature.py", "stock", "grade_count", "--no-endpoint")
+    assert done.returncode == 0, done.stderr
+    root = repo / "backend/modules/stock/grade_count"
+    assert {p.relative_to(root).as_posix() for p in root.rglob("*.py")} == {
+        "__init__.py",
+        "service.py",
+        "logic.py",
+        "tests/__init__.py",
+        "tests/test_logic.py",
+    }
+    assert (repo / "backend/config/api.py").read_text() == before
+    assert "/api/stock" not in done.stdout and "No route" in done.stdout
+    makefile = (repo / "Makefile").read_text()
+    recipe = makefile.split("\nnew-feature:", 1)[1].split("\n\n", 1)[0]
+    assert "ENDPOINT" in recipe and "--no-endpoint" in recipe
+
+
+def test_skills_say_when_a_feature_has_no_endpoint():
+    from tests.skills.render_helpers import repo_variants, skill_text
+
+    variants = repo_variants()
+    for name in ("task", "add-module"):
+        t = skill_text(name, variants["full-high"])
+        assert "ENDPOINT=no" in t, name
+
+
 @pytest.mark.parametrize(
     ("args", "message"),
     [

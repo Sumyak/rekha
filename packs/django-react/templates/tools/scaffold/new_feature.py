@@ -4,6 +4,10 @@
 Writes backend/modules/<module>/<name>/ (endpoint.py, service.py, logic.py, schemas.py,
 tests/test_logic.py, an input-to-output table) and adds the feature's router to config/api.py.
 
+`ENDPOINT=no` (`--no-endpoint`): a feature with no HTTP route, for rules other code calls through the
+module's api.py. No endpoint.py, no schemas.py and no router: a route is a new way in, so add one only
+when the task asks for it.
+
 Written by Rekha; standard library only.
 """
 
@@ -32,6 +36,7 @@ from scaffold_common import (
     write_new,
 )
 
+ROUTE_FILES = {"endpoint.py", "schemas.py"}
 FILES = [
     ("__init__.py", "__init__.py"),
     ("endpoint.py", "endpoint.py"),
@@ -43,8 +48,8 @@ FILES = [
 ]
 
 
-def create(root: Path, module: str, name: str) -> list[Path]:
-    """Write the feature folder and register its router. Returns the files written."""
+def create(root: Path, module: str, name: str, *, endpoint: bool = True) -> list[Path]:
+    """Write the feature folder and, with an endpoint, register its router. Returns the files written."""
     if module not in module_names(root) or not (root / MODULES / module).is_dir():
         raise ScaffoldError(
             f"There's no module `{module}`. Fix: make it first with `make new-module NAME={module}`, "
@@ -53,13 +58,17 @@ def create(root: Path, module: str, name: str) -> list[Path]:
     check_name(name, "feature", reserved=RESERVED_FEATURES)
     if (root / MODULES / module / name).exists():
         raise ScaffoldError(f"`{module}` already has a `{name}` folder. Fix: choose another name.")
-    check_block(root, API_FILE, ROUTERS_BEGIN, ROUTERS_END)  # before the first file is written
+    if endpoint:
+        check_block(root, API_FILE, ROUTERS_BEGIN, ROUTERS_END)  # before the first file is written
     tokens = {"MODULE": module, "FEATURE": name, "TITLE": title(name)}
     written = [
-        write_new(root, MODULES / module / name / dest, fill(shape_text("feature", src), tokens)) for src, dest in FILES
+        write_new(root, MODULES / module / name / dest, fill(shape_text("feature", src), tokens))
+        for src, dest in FILES
+        if endpoint or dest not in ROUTE_FILES
     ]
-    line = f'api.add_router("/{module}/{name}", "modules.{module}.{name}.endpoint.router")'
-    edit_block(root, API_FILE, ROUTERS_BEGIN, ROUTERS_END, lambda lines: [*lines, line])
+    if endpoint:
+        line = f'api.add_router("/{module}/{name}", "modules.{module}.{name}.endpoint.router")'
+        edit_block(root, API_FILE, ROUTERS_BEGIN, ROUTERS_END, lambda lines: [*lines, line])
     return written
 
 
@@ -67,14 +76,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Write a new feature folder in the standard shape.")
     parser.add_argument("module", help="the module it belongs to, like orders")
     parser.add_argument("name", help="the feature's name, like place_order")
+    parser.add_argument("--no-endpoint", action="store_true", help="no HTTP route: rules other code calls")
     args = parser.parse_args(argv)
     try:
-        files = create(ROOT, args.module, args.name)
+        files = create(ROOT, args.module, args.name, endpoint=not args.no_endpoint)
     except ScaffoldError as e:
         return fail(e)
     for path in files:
         print(f"wrote {path.relative_to(ROOT).as_posix()}")
-    print(f"Its router is added in backend/config/api.py as /api/{args.module}/{args.name}.")
+    if args.no_endpoint:
+        print(f"No route: call it through backend/modules/{args.module}/api.py.")
+    else:
+        print(f"Its router is added in backend/config/api.py as /api/{args.module}/{args.name}.")
     return 0
 
 

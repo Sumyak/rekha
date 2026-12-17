@@ -66,6 +66,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 
 ### 6. Build
 - Small steps, inside one module where possible, through the module's public `backend/modules/<module>/api.py`.
+- A new feature folder: `make new-feature MODULE=<module> NAME=<feature>`. Add `ENDPOINT=no` when no screen or client calls it over HTTP, such as rules other code calls through the module's public API: a route is a new way in, so add one only when the task needs it.
 - The API is closed by default. Narrow a route with `require_screen` or `require_role` from `modules.accounts.api`; only the routes on `PUBLIC` in `backend/config/tests/test_api_auth.py` are open, and adding one needs a decision.
 {% if flags.has_ui %}
 - Frontend imports are relative only (R029): no import alias. Labels and links come from `frontend/src/app/nav.ts` and `frontend/src/shared/links.ts`, never typed in a screen.

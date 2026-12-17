@@ -100,9 +100,9 @@ new-module:
 	@$(TOOL) tools/scaffold/new_module.py "$(NAME)" $(if $(ABOVE),--above "$(ABOVE)") $(if $(CRITICAL),--critical) $(if $(DECISION),--decision "$(DECISION)")
 
 new-feature:
-	$(call need,MODULE,make new-feature MODULE=orders NAME=place_order)
-	$(call need,NAME,make new-feature MODULE=orders NAME=place_order)
-	@$(TOOL) tools/scaffold/new_feature.py "$(MODULE)" "$(NAME)"
+	$(call need,MODULE,make new-feature MODULE=orders NAME=place_order [ENDPOINT=no])
+	$(call need,NAME,make new-feature MODULE=orders NAME=place_order [ENDPOINT=no])
+	@$(TOOL) tools/scaffold/new_feature.py "$(MODULE)" "$(NAME)"$(if $(filter no,$(ENDPOINT)), --no-endpoint)
 
 new-screen:
 	$(call need,NAME,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order])
