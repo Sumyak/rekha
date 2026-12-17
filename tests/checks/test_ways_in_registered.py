@@ -116,15 +116,28 @@ def test_ways_in_names_match_the_registered_job_and_route(tmp_path, installed):
     from tests.pack.conftest import load_tool
 
     stack = load_tool("tools/context_stack.py")
-    named = set()
-    for name in stack.ways_in(repo, "orders"):
-        if name.startswith("job:"):
-            way = stack.way(repo, name)
-            assert way is not None, name
-            named.add(f"task:{way.registered}")
-        else:
-            named.add(name)
+
+    def names(module: str) -> set[str]:
+        found = set()
+        for name in stack.ways_in(repo, module):
+            if name.startswith("job:"):
+                way = stack.way(repo, name)
+                assert way is not None, name
+                found.add(f"task:{way.registered}")
+            else:
+                found.add(name)
+        return found
+
+    named = names("orders")
     assert named == registered
+    # core's own: its later-action runner, the two jobs `@periodic` declares, and its command (the 08-T4 review)
+    done = subprocess.run(
+        [str(python), "-c", PROBE, "core"], cwd=repo, env=env, text=True, capture_output=True, timeout=300
+    )
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    core = set(json.loads(done.stdout.strip().splitlines()[-1]))
+    assert names("core") == core
+    assert {"task:modules.core.tasks.retry_stalled_jobs", "task:modules.core.tasks.sweep_later_actions"} <= core
     assert len([n for n in named if n.startswith("task:")]) == 6
     assert {"command:send_due_reminders", "event:payment.failed", "event:payment.refunded"} <= named
     assert "endpoint:GET /api/orders/cancel_order/admin/deeper/" in named

@@ -13,17 +13,22 @@ library only, and it writes nothing: the same input gives the same output, in a 
   (`job:orders.cancel_order.jobs.expire`). The job helper is found under any name it is imported as
   (`from modules.core.api import job as background`, `core.job`), as a decorator or as a call
   (`send = job()(_send)` is named `send`; an unbound `job()(_send)` is named `_send`, the name the worker
-  registers it under);
+  registers it under). `@periodic(...)`, core's helper for a job the worker queues itself, declares one too;
 - `later:<name>`: a `@later("<module>.<feature>.<handler>", …)` handler in the module's `workflow.py` files;
 - `event:<event>`: an event handler, `@subscribe("payment.failed")` (or `subscribe("…")(handler)`): another
   module's `notify` runs it. A name that isn't written out (nor a constant of the same file) is
   `event:?<module>.<function>`;
-- `command:<name>`: a management command, `management/commands/<name>.py` with a `Command` class: a person
-  or a schedule runs it.
+- `command:<name>`: a management command, `management/commands/<name>.py` that binds the name `Command` (a
+  class, an import or an assignment: Django runs whatever the file calls `Command`): a person or a schedule
+  runs it.
 Event handlers and commands count because each runs the module's code from outside it, like a job: a
-behaviour rule can be broken through either. Tests and migrations hold no way in.
+behaviour rule can be broken through either. A job, a later action or a handler counts wherever in the file
+it is registered: at the top, under an `if` or a `try`, in a class, or inside a function (an app's `ready()`).
+Tests and migrations hold no way in.
 
-Still not read: a router, a path or an event name built at run time (a variable from elsewhere, a loop).
+Still not read: a router, a path or an event name built at run time (a variable from elsewhere, a loop);
+Django's own signals (`@receiver(post_save, ...)`) and admin actions, which the pack doesn't use (events are
+`subscribe`, and there is no admin site).
 `tests/pack/test_context_stack.py` compares these names with what an installed sample really registers.
 
 T9's rule check and `run_job` call `ways_in`; `tools/context.py` (`make context`) calls the rest of this file.
@@ -42,7 +47,12 @@ MODULES = "backend/modules"
 API = "backend/config/api.py"
 URLS = "backend/config/urls.py"
 METHODS = ("get", "post", "put", "patch", "delete")
-JOB_HELPERS = ("modules.core.api.job", "modules.core.jobs.job", "procrastinate.contrib.django.app.task")
+JOB_HELPERS = (
+    "modules.core.api.job",
+    "modules.core.jobs.job",
+    "modules.core.jobs.periodic",  # core's own: a job the worker queues on a schedule
+    "procrastinate.contrib.django.app.task",
+)
 LATER_HELPERS = ("modules.core.api.later", "modules.core.later.later")
 SUBSCRIBE_HELPERS = ("modules.core.api.subscribe", "modules.core.events.subscribe")
 SKIPPED_FOLDERS = ("tests", "migrations", "__pycache__")
@@ -89,11 +99,14 @@ def _package(root: Path, path: Path) -> str:
     return ".".join(parts[:-1])
 
 
-def _imported(tree: ast.Module, package: str = "") -> dict[str, str]:
+def _imported(tree: ast.Module, package: str = "", everywhere: bool = False) -> dict[str, str]:
     """The dotted path each top-level import binds: `from a.b import c as d` gives `d: a.b.c`; a relative
-    import is read from `package` (the file's own)."""
+    import is read from `package` (the file's own). `everywhere` reads the imports inside functions and
+    classes too (a helper imported in `ready()`), the file's top-level ones winning a name."""
     names: dict[str, str] = {}
-    for node in tree.body:
+    top = {id(node) for node in tree.body}
+    nodes = [*(n for n in ast.walk(tree) if id(n) not in top), *tree.body] if everywhere else tree.body
+    for node in nodes:
         if isinstance(node, ast.ImportFrom):
             base = node.module or ""
             if node.level:
@@ -291,7 +304,9 @@ class Way:
     file: str
     line: int
     function: str  # the function that runs, or the command's file name
-    bound: bool = True  # the file binds the way in to a name (False: an unbound `job()(fn)` call)
+    # The file itself binds the way in to its name (False: an unbound `job()(fn)` call, or one registered inside
+    # a function or a class, where no name of the file's is the task).
+    bound: bool = True
 
     @property
     def full(self) -> str:
@@ -319,15 +334,51 @@ def _job_name(root: Path, module: str, path: Path, bound: str) -> str:
     return f"{module}.{bound}" if dotted in ("tasks", "") else f"{module}.{dotted}.{bound}"
 
 
-def _calls_of(tree: ast.Module) -> Iterator[tuple[ast.Call, ast.expr, str | None]]:
+def _statements(body: list[ast.stmt], top: bool = True) -> Iterator[tuple[ast.stmt, bool]]:
+    """Every statement of a file, however deep, with whether a name it binds is the file's own (`top`): True
+    at the top and under an `if`, a `try`, a `with` or a loop there; False inside a function or a class."""
+    for node in body:
+        yield node, top
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            yield from _statements(node.body, False)
+            continue
+        for name in ("body", "orelse", "finalbody"):
+            inner = getattr(node, name, None)
+            if isinstance(inner, list):
+                yield from _statements([n for n in inner if isinstance(n, ast.stmt)], top)
+        for handler in getattr(node, "handlers", None) or []:
+            yield from _statements(handler.body, top)
+        for case in getattr(node, "cases", None) or []:
+            yield from _statements(case.body, top)
+
+
+def _call_of(node: ast.stmt) -> tuple[ast.Call, ast.expr, str | None] | None:
     """(the helper call, the function given, the name bound) for `x = helper(...)(fn)` and `helper(...)(fn)`."""
-    for node in tree.body:
-        value = node.value if isinstance(node, ast.Assign | ast.Expr) else None
-        if isinstance(value, ast.Call) and isinstance(value.func, ast.Call) and value.args:
-            bound = None
-            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-                bound = node.targets[0].id
-            yield value.func, value.args[0], bound
+    value = node.value if isinstance(node, ast.Assign | ast.Expr) else None
+    if not (isinstance(value, ast.Call) and isinstance(value.func, ast.Call) and value.args):
+        return None
+    bound = None
+    if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+        bound = node.targets[0].id
+    return value.func, value.args[0], bound
+
+
+def _binds(tree: ast.Module, name: str) -> int | None:
+    """The line where the file itself binds `name` (a class, a function, an import or an assignment), or None."""
+    for node, top in _statements(tree.body):
+        if not top:
+            continue
+        if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) and node.name == name:
+            return node.lineno
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            if any((alias.asname or alias.name.split(".")[0]) == name for alias in node.names):
+                return node.lineno
+        targets = (
+            node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        )
+        if any(isinstance(t, ast.Name) and t.id == name for t in targets):
+            return node.lineno
+    return None
 
 
 def _event(node: ast.expr | None, constants: dict[str, str], module: str, function: str) -> str:
@@ -347,25 +398,28 @@ def other_ways(root: Path, module: str) -> list[Way]:
         if tree is None:
             continue
         rel = path.relative_to(root).as_posix()
-        names = _imported(tree, _package(root, path))
+        names = _imported(tree, _package(root, path), everywhere=True)
         constants = _constants(tree)
-        for node in tree.body:
-            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        for node, top in _statements(tree.body):  # wherever it is registered: the top, an if, a class, ready()
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                for deco in node.decorator_list:
+                    if _helper(deco, names, JOB_HELPERS):
+                        name = _job_name(root, module, path, node.name)
+                        found.add(Way("job", name, rel, node.lineno, node.name, top))
+                    elif path.name == "workflow.py" and _helper(deco, names, LATER_HELPERS):
+                        if isinstance(deco, ast.Call) and (name := _text(_argument(deco, 0, "name"))) is not None:
+                            found.add(Way("later", name, rel, node.lineno, node.name))
+                    elif isinstance(deco, ast.Call) and _helper(deco, names, SUBSCRIBE_HELPERS):
+                        event = _event(_argument(deco, 0, "event"), constants, module, node.name)
+                        found.add(Way("event", event, rel, node.lineno, node.name))
                 continue
-            for deco in node.decorator_list:
-                if _helper(deco, names, JOB_HELPERS):
-                    found.add(Way("job", _job_name(root, module, path, node.name), rel, node.lineno, node.name))
-                elif path.name == "workflow.py" and _helper(deco, names, LATER_HELPERS):
-                    if isinstance(deco, ast.Call) and (name := _text(_argument(deco, 0, "name"))) is not None:
-                        found.add(Way("later", name, rel, node.lineno, node.name))
-                elif isinstance(deco, ast.Call) and _helper(deco, names, SUBSCRIBE_HELPERS):
-                    event = _event(_argument(deco, 0, "event"), constants, module, node.name)
-                    found.add(Way("event", event, rel, node.lineno, node.name))
-        for call, given, bound in _calls_of(tree):
+            if (called := _call_of(node)) is None:
+                continue
+            call, given, bound = called
             function = given.id if isinstance(given, ast.Name) else bound or "?"
             if _helper(call, names, JOB_HELPERS):
                 name = _job_name(root, module, path, bound or function)
-                found.add(Way("job", name, rel, call.lineno, function, bound is not None))
+                found.add(Way("job", name, rel, call.lineno, function, top and bound is not None))
             elif _helper(call, names, SUBSCRIBE_HELPERS):
                 event = _event(_argument(call, 0, "event"), constants, module, function)
                 found.add(Way("event", event, rel, call.lineno, function))
@@ -375,9 +429,8 @@ def other_ways(root: Path, module: str) -> list[Way]:
             tree = _parse(path)
             if path.name.startswith("_") or tree is None:
                 continue
-            for node in tree.body:
-                if isinstance(node, ast.ClassDef) and node.name == "Command":
-                    found.add(Way("command", path.stem, path.relative_to(root).as_posix(), node.lineno, path.stem))
+            if (line := _binds(tree, "Command")) is not None:  # Django runs whatever the file calls `Command`
+                found.add(Way("command", path.stem, path.relative_to(root).as_posix(), line, path.stem))
     return sorted(found, key=lambda w: (w.kind, w.name, w.file, w.line))
 
 
@@ -504,8 +557,9 @@ def _file_for(root: Path, dotted: str) -> Path | None:
 def public_api(root: Path, module: str) -> list[dict[str, object]]:
     """The module's public names, from its `api.py`: the names in `__all__` when it has one, otherwise its
     top-level functions, classes and imported names without a leading underscore. A name imported from another
-    file is followed one hop to its definition. Each: {name, signature, source, line, sure}; a name that can't be
-    followed has `sure` False and its signature is `name (?)`."""
+    file is followed one hop to its definition. Each: {name, signature, source, line, sure, home, real}; a name
+    that can't be followed has `sure` False and its signature is `name (?)`. `home` is the dotted path a
+    re-exported name is imported from ("" for one api.py defines) and `real` its name there."""
     root = Path(root)
     path = root / MODULES / module / PUBLIC
     tree = _parse(path)
@@ -529,11 +583,31 @@ def public_api(root: Path, module: str) -> list[dict[str, object]]:
     for name in sorted(dict.fromkeys(names)):
         if name in defined and name not in imported:
             signature, line = defined[name]
-            out.append({"name": name, "signature": signature, "source": rel, "line": line, "sure": True})
+            out.append(
+                {
+                    "name": name,
+                    "signature": signature,
+                    "source": rel,
+                    "line": line,
+                    "sure": True,
+                    "home": "",
+                    "real": name,
+                }
+            )
             continue
         dotted = imported.get(name)
         if dotted is None:
-            out.append({"name": name, "signature": f"{name} (?)", "source": rel, "line": 0, "sure": False})
+            out.append(
+                {
+                    "name": name,
+                    "signature": f"{name} (?)",
+                    "source": rel,
+                    "line": 0,
+                    "sure": False,
+                    "home": "",
+                    "real": name,
+                }
+            )
             continue
         home, _, real = dotted.rpartition(".")
         target = _file_for(root, home)
@@ -549,11 +623,23 @@ def public_api(root: Path, module: str) -> list[dict[str, object]]:
                     "source": target.relative_to(root).as_posix(),
                     "line": line,
                     "sure": True,
+                    "home": home,
+                    "real": real,
                 }
             )
         else:
             source = target.relative_to(root).as_posix() if target is not None else home
-            out.append({"name": name, "signature": f"{name} (?)", "source": source, "line": 0, "sure": False})
+            out.append(
+                {
+                    "name": name,
+                    "signature": f"{name} (?)",
+                    "source": source,
+                    "line": 0,
+                    "sure": False,
+                    "home": home,
+                    "real": real,
+                }
+            )
     return out
 
 

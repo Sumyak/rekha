@@ -410,3 +410,120 @@ def test_ways_in_counts_event_handlers_and_management_commands(tmp_path):
         "event:payment.received",
         "event:payment.refunded",
     ]
+
+
+# --- the 08-T4 review: a way in can't be hidden by where it is registered ---------------------------------------------
+
+NESTED_WAYS = '''"""Ways in registered below the top of the file: in an app's ready(), under an if, in a class."""
+
+from django.apps import AppConfig
+
+from modules.core.api import job, subscribe
+
+
+def on_refund(**payload):
+    return None
+
+
+class OrdersConfig(AppConfig):
+    name = "modules.orders"
+
+    def ready(self) -> None:
+        from modules.core.api import subscribe as hears
+
+        subscribe("payment.refunded")(on_refund)
+
+        @hears("order.packed")
+        def on_packed(**payload):
+            return None
+
+
+if True:
+
+    @job()
+    def under_an_if() -> None:
+        return None
+
+
+try:
+
+    @subscribe("payment.settled")
+    def in_a_try(**payload):
+        return None
+
+except ImportError:
+    pass
+
+
+class Jobs:
+    @staticmethod
+    @job()
+    def in_a_class() -> None:
+        return None
+'''
+
+
+def test_ways_in_finds_a_way_in_registered_inside_a_function_an_if_or_a_class(tmp_path):
+    """Django's own idiom registers handlers in an app's `ready()`. Wherever the helper is called in a file of the
+    module, the way in counts: nobody is asked about one the reader can't see (T9)."""
+    stack = load_tool("tools/context_stack.py")
+    root = tree(tmp_path)
+    (root / "backend/modules/orders/apps.py").write_text(NESTED_WAYS)
+    ways = stack.ways_in(root, "orders")
+    assert [w for w in ways if w.startswith("event:")] == [
+        "event:order.packed",
+        "event:payment.refunded",
+        "event:payment.settled",
+    ]
+    assert "job:orders.apps.under_an_if" in ways and "job:orders.apps.in_a_class" in ways
+    top = stack.way(root, "job:orders.apps.under_an_if")
+    nested = stack.way(root, "job:orders.apps.in_a_class")
+    assert top.bound and top.registered == "modules.orders.apps.under_an_if"
+    assert not nested.bound and nested.registered == "modules.orders.apps.in_a_class"  # no name of the file's is it
+
+
+def test_a_command_file_that_imports_or_assigns_its_command_is_a_way_in(tmp_path):
+    """Django runs whatever a command file binds to the name `Command`: a class, an import, an assignment."""
+    stack = load_tool("tools/context_stack.py")
+    root = tree(tmp_path)
+    commands = root / "backend/modules/orders/management/commands"
+    commands.mkdir(parents=True)
+    (commands / "written.py").write_text(COMMAND)
+    (commands / "imported.py").write_text("from modules.orders.shared_commands import Command\n")
+    (commands / "renamed.py").write_text("from modules.orders.shared_commands import Sweep as Command\n")
+    (commands / "assigned.py").write_text(COMMAND.replace("class Command(", "class _Sweep(") + "\nCommand = _Sweep\n")
+    (commands / "none.py").write_text("from modules.orders.shared_commands import Sweep\n\nCOMMAND = Sweep\n")
+    assert [w for w in stack.ways_in(root, "orders") if w.startswith("command:")] == [
+        "command:assigned",
+        "command:imported",
+        "command:renamed",
+        "command:written",
+    ]
+
+
+def test_core_s_periodic_jobs_are_ways_in(rendered):
+    """`@periodic(...)` (core's helper for a job the worker queues itself) declares a job like `@job()` does."""
+    stack = load_tool("tools/context_stack.py")
+    repo = rendered("full-high")
+    assert (repo / "backend/modules/core/tasks.py").is_file()
+    assert [w for w in stack.ways_in(repo, "core") if w.startswith("job:")] == [
+        "job:core.retry_stalled_jobs",
+        "job:core.run_later_action",
+        "job:core.sweep_later_actions",
+    ]
+
+
+def test_the_snapshot_lands_where_a_rendered_repo_ignores_it(rendered, tmp_path):
+    """`make context CHANGED=1` writes under .rekha/logs/: the rendered .gitignore must keep that out of a commit,
+    and the change itself must never count its own report."""
+    import shutil
+    import subprocess
+
+    repo = rendered("full-high")
+    assert 'LOGS = ".rekha/logs"' in (repo / "tools/context.py").read_text()
+    assert 'OWN_LOGS = ".rekha/logs/"' in (repo / "tools/change.py").read_text()
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    shutil.copy(repo / ".gitignore", tmp_path / ".gitignore")
+    for name in ("context-main.txt", "context-agent-task-7.json"):
+        done = subprocess.run(["git", "check-ignore", "-q", f".rekha/logs/{name}"], cwd=tmp_path)
+        assert done.returncode == 0, name
