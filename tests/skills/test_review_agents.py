@@ -1,4 +1,6 @@
-"""The review agents (plan 05 T6)."""
+"""The review agents (plan 05 T6). Plan 08 T2: four in v0, since the design reviewer waits for v0.1 (PQ7; plan 05
+T6's "all five" reads "all four"); and none says when it runs or names a critical module: those are setup facts, in
+docs/facts.md › Reviewers and › Level (tests/core/test_facts.py)."""
 
 import re
 import tomllib
@@ -22,8 +24,9 @@ from tests.skills.render_helpers import (
 
 VARIANTS = repo_variants()
 FILES = tomllib.loads((ADAPTER / "files.toml").read_text())["file"]
-NAMES = ["spec-reviewer", "safety-reviewer", "migration-reviewer", "security-reviewer", "design-reviewer"]
-ALL_FIVE = set(NAMES)
+NAMES = ["spec-reviewer", "safety-reviewer", "migration-reviewer", "security-reviewer"]
+ALL_FOUR = set(NAMES)
+RUN = "Run it when `docs/facts.md` › Reviewers says."
 READ_ONLY = {"Read", "Grep", "Glob"}
 
 
@@ -44,9 +47,9 @@ def rendered_agents(variant):
     [
         ("min-low", {"spec-reviewer"}),
         ("low-with-h1", {"spec-reviewer", "safety-reviewer"}),
-        ("mid-medium", ALL_FIVE),
-        ("full-high", ALL_FIVE),
-        ("high-no-h1", ALL_FIVE - {"safety-reviewer"}),
+        ("mid-medium", ALL_FOUR),
+        ("full-high", ALL_FOUR),
+        ("high-no-h1", ALL_FOUR - {"safety-reviewer"}),
     ],
 )
 def test_agents_rendered_by_level(variant, expected):
@@ -78,7 +81,7 @@ def test_front_matter(name):
     assert text.startswith("---\n")
     fm = front_matter(text)
     assert fm["name"] == name and set(fm) == {"name", "description", "tools"}
-    assert "Read-only" in fm["description"] and "Run it when:" in fm["description"]
+    assert "Read-only" in fm["description"] and fm["description"].strip('"').endswith(RUN)
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -116,11 +119,11 @@ def test_tools_come_from_the_context_when_plan_04_provides_them():
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_description_says_when_it_runs_for_this_level(name):
-    for variant in ("mid-medium", "full-high"):
-        ctx = VARIANTS[variant]
-        runs = ctx["derived"]["reviewer_runs"][name]
-        assert f"Run it when: {runs}." in front_matter(agent(name, variant))["description"]
+def test_description_points_to_the_reviewers_fact_and_reads_the_same_at_every_level(name):
+    # When each reviewer runs is a setup fact (docs/facts.md › Reviewers, in the level's own words): the agent's
+    # file is the same at Medium and High.
+    assert agent(name, "mid-medium") == agent(name, "full-high")
+    assert front_matter(agent(name))["description"].strip('"').endswith(RUN)
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -160,18 +163,20 @@ def test_agents_point_to_docs_that_exist(variant, name):
     assert not missing, missing
 
 
-def test_high_safety_reviewer_also_reviews_plans():
-    assert "Plans, before building" in agent("safety-reviewer", "full-high")
-    assert "Plans, before building" not in agent("safety-reviewer", "mid-medium")
-    assert "before building" in front_matter(agent("safety-reviewer", "full-high"))["description"]
-    low = render(AGENTS / "safety-reviewer.md.j2", VARIANTS["low-with-h1"])
-    assert "Plans, before building" not in low and "stock" in low
+def test_safety_reviewer_reviews_plans_where_the_reviewers_fact_says():
+    # At High docs/facts.md › Reviewers says "also its plans, before building" (test_facts.py); the agent's file says
+    # to do it where that fact says so, at every level.
+    for variant in ("low-with-h1", "mid-medium", "full-high"):
+        t = agent("safety-reviewer", variant)
+        assert "Plans, before building" in t and "Where `docs/facts.md` › Reviewers says you also review plans" in t
+    assert agent("safety-reviewer", "low-with-h1") == agent("safety-reviewer", "full-high")
 
 
-def test_security_reviewer_at_high_with_no_critical_modules_names_none():
-    t = agent("security-reviewer", "high-no-h1")
-    assert "()" not in t and "critical modules" not in t.lower()
-    assert "orders" not in t
+def test_security_reviewer_names_no_critical_module():
+    for variant in ("high-no-h1", "mid-medium", "full-high"):
+        t = agent("security-reviewer", variant)
+        assert "()" not in t and "orders" not in t and "payments" not in t
+        assert "`docs/facts.md` › Level" in t
 
 
 def test_how_you_work_points_at_the_documents_above_it():
@@ -185,15 +190,14 @@ def test_security_reviewer_never_opens_secret_files():
     assert "Never open `.env` files" in t
 
 
-def test_safety_reviewer_names_the_critical_modules():
+def test_safety_reviewer_points_to_the_critical_modules_fact():
     t = agent("safety-reviewer")
-    assert "orders, payments" in t and "table test" in t
+    assert "`docs/facts.md` › Level" in t and "table test" in t and "orders" not in t
 
 
 def test_security_reviewer_never_prints_a_secret_value():
     t = agent("security-reviewer")
     assert "never its value" in t
-    assert "orders, payments" in t and "orders, payments" not in agent("security-reviewer", "mid-medium")
 
 
 def test_migration_reviewer_has_the_four_checks_from_section_09():
@@ -202,9 +206,17 @@ def test_migration_reviewer_has_the_four_checks_from_section_09():
         assert part in t, part
 
 
-def test_design_reviewer_reads_the_screenshots_at_both_widths():
-    t = agent("design-reviewer")
-    assert "screenshots" in t and "390 px" in t and "1280 px" in t and "docs/design.md" in t
+def test_the_design_reviewer_waits_for_v0_1():
+    # PQ7: its template stays in the plugin for v0.1, unlisted: no files.toml entry and no row in the level table.
+    assert (AGENTS / "design-reviewer.md.j2").is_file()
+    assert not any(f["dest"] == ".claude/agents/design-reviewer.md" for f in FILES)
+    levels = tomllib.loads((ROOT / "core/levels.toml").read_text())
+    assert "design-reviewer" not in {r["name"] for r in levels["reviewer"]}
+
+
+def test_migration_reviewer_names_the_append_only_rule_only_if_the_repo_has_it():
+    t = agent("migration-reviewer")
+    assert "R-APPEND" not in t and "the append-only rule, if this repo has one" in t
 
 
 def test_spec_reviewer_flags_invented_behaviour():
@@ -230,7 +242,7 @@ def test_the_real_render_writes_the_agents_and_skills_for_the_level(tmp_path):
     root = tmp_path / "root"
     shutil.copytree(FIXTURES / "packs", root / "packs")
     shutil.copytree(ADAPTER, root / "adapters/claude")
-    for base, expected in (("min-low.json", {"spec-reviewer"}), ("full-high.json", ALL_FIVE)):
+    for base, expected in (("min-low.json", {"spec-reviewer"}), ("full-high.json", ALL_FOUR)):
         data = load(base)
         data["pack"] = "pack-mini"
         profile = tmp_path / f"{base}.json"

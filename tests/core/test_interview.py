@@ -358,7 +358,8 @@ def test_playback_has_every_part(tmp_path, pack):
     assert shown["merges"] == "A person" and shown["decides"] == "You, in the session"
     assert "production settings" in shown["ask_first"]
     assert shown["stack"]["pack"] == "pack-mini" and shown["stack"]["versions"]["shelf-tool"] == "1.2.3"
-    assert shown["derived"]["qa_agent"] == "on" and "safety-reviewer" in shown["derived"]["reviewers"]
+    # PQ7 (plan 08 T2): the QA agent waits for v0.1, so the playback shows it off at High too (it was "on").
+    assert shown["derived"]["qa_agent"] == "off" and "safety-reviewer" in shown["derived"]["reviewers"]
     never = next(r for r in shown["rules"] if r["id"] == "R-NEVER-1")
     assert never["checks"] == ["banned-api"] and never["state"] == "active"
     assert "E8" in shown["defaulted"] and "S1" not in shown["defaulted"]

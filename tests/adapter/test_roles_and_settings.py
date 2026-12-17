@@ -131,7 +131,7 @@ def variant(tmp_path: Path, name: str, base: str = "min-low", **answers) -> Path
 def test_roles_toml_matches_section_13_and_has_schema_version(rendered):
     data = roles_of(rendered("full-high"))
     assert data["schema_version"] == 1
-    assert list(data["role"]) == ["builder", "reviewer", "qa_agent", "releaser"]  # High: QA on, no prod reader
+    assert list(data["role"]) == ["builder", "reviewer", "releaser"]  # High: no QA agent in v0 (PQ7), no prod reader
     for name, role in data["role"].items():
         assert set(role) == set(FIELDS), name
         assert isinstance(role["reads_untrusted"], bool)
@@ -183,11 +183,16 @@ def test_no_role_lists_prod_query(rendered):
         assert "prod_query" not in json.dumps(settings_of(repo)["permissions"]["allow"]), profile
 
 
-def test_qa_agent_follows_the_level(rendered, tmp_path):
-    assert "qa_agent" not in roles_of(rendered("min-low"))["role"]  # off at Low
-    assert "qa_agent" in roles_of(variant(tmp_path, "medium", B1="medium"))["role"]  # opt-in at Medium
-    qa = roles_of(rendered("full-high"))["role"]["qa_agent"]
-    assert qa["reads_untrusted"] is False and "prod" not in " ".join(qa["holds"])
+def test_no_qa_agent_role_in_v0(rendered, tmp_path):
+    # PQ7 (plan 08 T2): the QA agent waits for v0.1, so no level writes its role (it was opt-in at Medium and on at
+    # High). Its row in core/role_tools.toml stays for v0.1, still scratch-folder only.
+    assert "qa_agent" not in roles_of(rendered("min-low"))["role"]
+    assert "qa_agent" not in roles_of(variant(tmp_path, "medium", B1="medium"))["role"]
+    assert "qa_agent" not in roles_of(rendered("full-high"))["role"]
+    from rekha import context
+
+    ns = {"answers": {}, "flags": {}, "strictness": "high", "derived": {"qa_agent": "on", "prod_access": "none"}}
+    assert all("rekha-qa" in t or t in ("Read", "Grep", "Glob") for t in context.role_tools(ns)["qa_agent"])
 
 
 def run_role_split(repo: Path) -> subprocess.CompletedProcess[str]:

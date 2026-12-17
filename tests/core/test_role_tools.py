@@ -34,11 +34,16 @@ def with_file(monkeypatch, tmp_path, text: str) -> None:
 
 def test_roles_written_follow_the_profile(tmp_path):
     high = ctx_for("full-high.json", tmp_path)["role_tools"]
-    assert list(high) == ["builder", "reviewer", "qa_agent", "releaser"]  # no production reader at High, no chat bot
+    assert list(high) == [
+        "builder",
+        "reviewer",
+        "releaser",
+    ]  # no QA agent in v0 (PQ7), no production reader, no chat bot
     low = ctx_for("min-low.json", tmp_path)["role_tools"]
     assert list(low) == ["builder", "reviewer", "releaser"]  # QA off at Low; no production reader anywhere (R057)
     assert "chat_bot" in ctx_for("min-low.json", tmp_path, E7=True)["role_tools"]
-    assert "qa_agent" in ctx_for("min-low.json", tmp_path, B1="medium")["role_tools"]  # opt-in at Medium
+    assert "qa_agent" not in ctx_for("min-low.json", tmp_path, B1="medium")["role_tools"]  # PQ7: off at every level
+    assert "qa_agent" in context.role_tools(NS | {"derived": NS["derived"] | {"qa_agent": "on"}})  # v0.1 turns it on
 
 
 def test_the_reviewer_and_chat_bot_only_read():

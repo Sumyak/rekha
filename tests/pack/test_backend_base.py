@@ -307,8 +307,9 @@ def test_core_agents_md_says_what_a_handler_and_an_adapter_must_know(rendered, j
     without = (jobs_without_organisations / "backend/modules/core/AGENTS.md").read_text()
     for text in (high, without):
         assert "`NotSent`" in text
-    assert "`org7:orders.cancel_order.refund:order:12`" in high and "org7" not in without
-    assert "`orders.cancel_order.refund:order:12`" in without
+    for text in (high, without):  # an instruction file reads no answer (plan 08 T2): both forms, said once
+        assert "`orders.cancel_order.refund:order:12`" in text
+        assert "`org7:orders.cancel_order.refund:order:12`" in text and "where organisations share the app" in text
     for text in (high, without):  # what the adapter sees, and how long it can be
         assert "252 characters" in text and "no_handler" in text
     assert "NotSent" not in (rendered("min-low") / "backend/modules/core/AGENTS.md").read_text()

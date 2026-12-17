@@ -67,8 +67,10 @@ def test_dependency_files_are_owned_and_docs_are_seeded(repo):
     kinds = {p: e["kind"] for p, e in json.loads((repo / ".rekha/manifest.json").read_text())["files"].items()}
     for path in ("renovate.json", "pyproject.toml", "pnpm-workspace.yaml", "package.json"):
         assert kinds[path] == "owned", path
-    for path in ("AGENTS.md", "CLAUDE.md", "docs/product.md", "docs/deploy.md", "docs/glossary.md", "docs/cleanup.md"):
+    for path in ("AGENTS.md", "docs/product.md", "docs/deploy.md", "docs/glossary.md", "docs/cleanup.md"):
         assert kinds[path] == "seeded", path
+    # Plan 08 T2: root CLAUDE.md is Rekha's (it imports AGENTS.md and docs/facts.md), and so is the facts file.
+    assert kinds["CLAUDE.md"] == kinds["docs/facts.md"] == "owned"
 
 
 # --- the Postgres image (plan 08 T11, R048; its standing grant is R058, G4) --------------------------------------

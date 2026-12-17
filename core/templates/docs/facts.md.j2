@@ -1,0 +1,88 @@
+{#- docs/facts.md (plan 08 T2, R033): every setup fact has one home, and this is it. Owned: every render writes it
+    from the profile, and the skills, the review agents and AGENTS.md point here instead of saying it again.
+
+    At most 40 lines and 4,000 characters for any profile. Owner text that could run long is a pointer, never a
+    shortened text: a never past 300 characters (as shown here, escapes counted) names its entry in docs/rules.md
+    (OQ6), and a list of critical modules past 120 characters names architecture/layers.toml. The 120 is what
+    is left of the 4,000 once the name, five nevers of 300 characters and the longest wording of every answer
+    are in (tests/core/test_facts.py builds that file); a longer line here needs a shorter one somewhere.
+
+    Ten headings, each a stable anchor (`docs/facts.md#merge`). `## Never` stays the last section: `make rules`
+    (plan 08 T3) rebuilds it, from its heading to the end of the file, from the same `top_nevers`. -#}
+{% set deciders = {
+  "session": "The owner decides what the product does: ask them in the session, with your pick, before you build.",
+  "issue": "The owner decides what the product does: ask on the GitHub issue, with your pick, before you build.",
+  "someone-else": "Someone the owner named decides what the product does: ask them, with your pick, before you build.",
+} %}
+{% set sources = {"github-issues": "GitHub issues", "linear": "Linear", "clickup": "ClickUp", "chat": "chat"} %}
+{% set reports = {
+  "plain": "plain words, no file paths, no code and no jargon",
+  "technical": "technical: file paths, commands and counts are welcome",
+} %}
+{% set merge_wrapper = "`python3 tools/guard/wrappers/merge.py <pr> --decision <id>`, with the owner's grant (a decision that names `merge.py`); never the raw merge command" %}
+{% set merging = {
+  "person": "A person merges every PR. Agents never merge, and never approve their own PR.",
+  "agent": "An agent merges after every check and review passes, only with " ~ merge_wrapper ~ ".",
+  "agent-low-risk": "An agent merges a low-risk PR after every check and review passes, only with " ~ merge_wrapper ~ "; a person merges the rest.",
+} %}
+{% set level_names = {"low": "Low", "medium": "Medium", "high": "High"} %}
+{% set critical = modules.critical | map("one_line") | map("md_code") | join(", ") %}
+{% set phone, desktop = "390 px (phone)", "1280 px (desktop)" %}
+Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-render.
+
+## Product
+{{ product_name | one_line | md_escape }}. What it is, and for whom: `docs/product.md`.
+
+## Decides
+- {{ deciders[answers.C1] }} Work comes from {{ sources[answers.D1] }}. Reports to the owner: {{ reports[answers.C4] }}.
+- When instructions disagree: a rule in `docs/rules.md` or a fact here beats a skill or an `AGENTS.md` line; a current decision beats an older spec line; anything else, ask the owner, with your pick.
+
+## Merge
+{{ merging[answers.C2] }}
+
+## Stage
+{% set ai = " An AI prompt is on once it is live after its recorded eval." if flags.has_ai else "" %}
+{% if answers.S1 == "production" %}
+Production. Done means switched on: its flag rollout plan has started.{{ ai }}
+{% else %}
+{{ answers.S1 | capitalize }}. Done means switched on: what you build is on when it ships, with no new switch and no "off until someone turns it on".{{ ai }}
+{% endif %}
+
+## Level
+{% if not modules.critical %}
+{{ level_names[strictness] }}. No critical modules.
+{% elif critical | length > 120 %}
+{{ level_names[strictness] }}. Critical modules (extra review): the `critical` list in `architecture/layers.toml`.
+{% else %}
+{{ level_names[strictness] }}. Critical modules (extra review): {{ critical }}.
+{% endif %}
+
+## Ask first
+Never without the owner's yes, recorded as a decision: {{ derived.ask_first | map("one_line") | join("; ") }}.
+
+## Reviewers
+{% for name in derived.reviewers %}
+- `{{ name }}`: {{ derived.reviewer_runs[name] }}.
+{% endfor %}
+
+## Limits
+Questions: at most {{ limits.question_budget }} questions per task, each with your pick; past that, take your pick and list it under Defaulted in the PR. CI: hand back after {{ limits.ci_rounds }} rounds of fixes. Size: about 400 changed lines per PR (generated files aside); past that, split the task.{% if flags.has_ui %} Screenshots: {{ (desktop ~ ", then " ~ phone) if answers.F2 | default("both") == "desktop" else (phone ~ ", then " ~ desktop) }}, always both.{% endif %}
+
+
+## Production data
+{% if derived.prod_access == "none" %}
+Not available yet: no agent reads production data in this repo. Ask the owner for anything that needs it.
+{% else %}
+{{ derived.prod_access | capitalize }}.
+{% endif %}
+
+## Never
+{% for rule in top_nevers %}
+{% set said = (rule.text | one_line | md_escape) if rule.source == "never" else rule.text %}
+{% if said | length > 300 %}
+- `{{ rule.id }}`: a long rule. Read it whole: `docs/rules.md#{{ rule.id | lower }}` (required)
+{% else %}
+- `{{ rule.id }}`: {{ said }}
+{% endif %}
+{% endfor %}
+All of them, with their checks: `docs/rules.md`.

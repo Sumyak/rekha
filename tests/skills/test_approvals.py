@@ -67,12 +67,13 @@ def approval(t):
 
 @pytest.mark.parametrize("c2", ["person", "agent", "agent-low-risk"])
 def test_task_names_merge_py_only_where_an_agent_may_merge(c2):
-    # Where a person merges (C2 = person), settings deny merge.py and the task skill says "you never
-    # merge": the approval section mustn't offer it as something a yes can cover.
+    # Where a person merges (C2 = person), settings deny merge.py: the approval section mustn't offer it as
+    # something a yes can cover. Plan 08 T2: who merges is a setup fact, so the skill (the same for every C2)
+    # names no merge wrapper there; docs/facts.md › Merge names `merge.py` only where an agent may merge.
     data = profile_data("full-high")
     data["answers"]["C2"] = c2
     t = skill_text("task", context(data, **FULL))
-    assert ("`merge.py`" in approval(t)) == (c2 != "person"), c2
+    assert "`merge.py`" not in approval(t) and "`docs/facts.md` › Merge" in approval(t), c2
     assert "`DECISION=<id>`" in approval(t)
 
 
@@ -233,22 +234,10 @@ def test_the_planted_shape_is_the_one_the_checks_render():
 
 # R033: instruction templates (skills and review agents) hold no decision facts: they don't read the
 # interview's answers, `derived`, the limits, the strictness, the rules or the critical modules, so
-# flipping an answer changes none of them. These are the reads the first build already makes, for plan
-# 08 (v0-08-facts) to move to docs/facts.md; nothing new may join them.
-ALREADY_READ = {
-    "skills/task": {
-        "answers.C2", "answers.S1", "answers.F2", "limits.question_budget", "limits.ci_rounds", "strictness",
-        "derived.reviewers", "derived.reviewer_runs", "derived.ask_first", "modules.critical",
-    },
-    "skills/report": {"answers.C4"},
-    "skills/design": {"answers.E6", "answers.F3", "answers.F2"},
-    "skills/add-migration": {"derived.ask_first", "derived.reviewers"},
-    "agents/spec-reviewer": {"derived.reviewer_runs"},
-    "agents/migration-reviewer": {"derived.reviewer_runs"},
-    "agents/design-reviewer": {"derived.reviewer_runs"},
-    "agents/safety-reviewer": {"derived.reviewer_runs", "modules.critical", "strictness"},
-    "agents/security-reviewer": {"derived.reviewer_runs", "modules.critical", "strictness"},
-}  # fmt: skip
+# flipping an answer changes none of them. The first build's reads moved to docs/facts.md in plan 08 T2, so the
+# list is empty; tests/render/test_instruction_templates.py holds the full lint (the Jinja syntax tree, every
+# instruction file, the allow-list).
+ALREADY_READ: dict[str, set[str]] = {}
 FACTS = re.compile(r"\b(?:answers|derived|limits|strictness|rules|modules)\b(?:\.\w+)?")
 
 

@@ -3,10 +3,12 @@ name: task
 description: "Use for any task in this repo: a feature, a bug, an urgent fix, a question or a dependency alert. It is the whole flow, from picking the task up to the report."
 ---
 {% import "templates/.claude/skills/_common.j2" as common %}
+{#- An instruction file (plan 08 T2, R033): it reads only `flags` and the other names the template lint allows.
+    The setup facts (who merges, the budgets, the reviewers, the level) are in docs/facts.md: point there. -#}
 
 # Task flow
 
-Follow this for every task. Other skills (`tdd`, `debugging`{% if flags.has_ui %}, `design`{% endif %}, `report`) are steps inside it, not separate workflows. This file is the team's own: edit it when the way you work changes. Every command here runs with `python3`, which needs Python 3.11 or newer.
+Follow this for every task. The setup facts it points to (who merges, the limits, the reviewers, the ask-first list) are in `docs/facts.md`. Other skills (`tdd`, `debugging`{% if flags.has_ui %}, `design`{% endif %}, `report`) are steps inside it, not separate workflows. This file is the team's own: edit it when the way you work changes. Every command here runs with `python3`, which needs Python 3.11 or newer.
 
 ## Kinds of task
 
@@ -36,18 +38,14 @@ A task without acceptance criteria is not started. Draft them from the task and 
 ### 2. Understand it before building
 - Read, in this order: the task; the last ~20 files in `docs/decisions/`; the module's spec page in `docs/spec/` and its `AGENTS.md`; the code path.
 - Write the **impact list**: what else uses what will change, such as callers{% if flags.has_ui %}, and screens and links (`make screens NAME=<name>`){% endif %}. It goes in the PR.
-- Ask what is open, within the budget of {{ limits.question_budget }} questions per task. Each question has your recommended pick. Anything beyond the budget gets its recommended default and is listed under **Defaulted** in the PR.
+- Ask what is open, within the question budget in `docs/facts.md` › Limits. Each question has your recommended pick. Anything beyond the budget gets its recommended default and is listed under **Defaulted** in the PR.
 - While you wait for an answer, do the parts that are already clear. Never guess product behaviour.
 - With nobody watching, ask the async way: post numbered questions, each with your pick, on the task; tag it "waiting on owner"; work on the clear parts. The owner's answer is quoted onto the task word for word, and you resume from it.
 
 ### 3. Plan, when it is more than a small change
 - Put a short plan in the draft PR: steps, files, tests.
-{% if "safety-reviewer" in derived.reviewers and strictness == "high" %}
-- A plan that touches a critical module ({{ modules.critical | join(", ") }}) goes to `safety-reviewer` before you build, and to a person too, if the owner asks.
-{% elif "safety-reviewer" in derived.reviewers %}
-- Critical modules ({{ modules.critical | join(", ") }}) get the `safety-reviewer` on the finished change.
-{% endif %}
-- One task, one PR. If the plan grows past about 400 changed lines (generated files excluded), split the task.
+- A change to a critical module (`docs/facts.md` › Level) gets the reviewers `docs/facts.md` › Reviewers names for it. Where that list says plans too, the plan goes to them before you build, and to a person too, if the owner asks.
+- One task, one PR. If the plan grows past the PR size in `docs/facts.md` › Limits, split the task.
 
 ### 4. Record the decision
 - Behaviour the owner decided gets a decision file. Make it with `make decision NAME=<short-name>`, which picks the number; never type a number by hand.
@@ -69,12 +67,12 @@ A task without acceptance criteria is not started. Draft them from the task and 
 {{ common.scoped_traps() }}
 
 ### 7. Verify
-- The ladder: `make verify-fast` always; `make verify` for shared code{% if flags.has_db %}, migrations{% endif %}{% if modules.critical %} or the critical modules{% endif %}; `make verify-full` for big changes.
+- The ladder: `make verify-fast` always; `make verify` for shared code{% if flags.has_db %}, migrations{% endif %} or a critical module (`docs/facts.md` › Level); `make verify-full` for big changes.
 {% if flags.has_ui %}
 - **Use it like a user,** for anything a person sees:
   1. Start the app with `make dev`, with the demo data from `backend/seed.py` (one login per role).
   2. Click the whole flow in a real browser, as each role it touches.
-  3. Screenshot every changed screen at {% if answers.F2 == "desktop" %}1280 px (desktop), then 390 px (phone){% else %}390 px (phone), then 1280 px (desktop){% endif %}, always both. Use the `webapp-testing` skill and `frontend/e2e/screenshot.ts`.
+  3. Screenshot every changed screen at 390 px (phone) and 1280 px (desktop), always both, in the order `docs/facts.md` › Limits gives. Use the `webapp-testing` skill and `frontend/e2e/screenshot.ts`.
   4. Look at every screenshot yourself. Fix overlaps, cut-off text and missing buttons before showing anyone.
   5. For later events (tomorrow's reminder, a nightly job), move the clock, run the job, then look again.
 - Use the `design` skill for any visible change.
@@ -86,17 +84,7 @@ A task without acceptance criteria is not started. Draft them from the task and 
 {% endif %}
 
 ### 8. Review
-- Run the reviewers this table says for the change in front of you:
-
-| Reviewer | Runs when |
-|---|---|
-{% for name in derived.reviewers %}
-| `{{ name }}` | {{ derived.reviewer_runs[name] }} |
-{% endfor %}
-{#- TODO(plan 05 T9): add the `qa-agent` row (derived.qa_agent: "on" = a visible change; "opt-in" =
-    only when the owner asks) together with its agent file, never before: a repo must not be told to
-    run an agent it doesn't have (review focus 1), and the QA agent is the first thing to slip. #}
-
+- Run the reviewers `docs/facts.md` › Reviewers lists, for the change in front of you: it says which ones this repo has and when each runs.
 - Reviewers are read-only. They report findings as file:line, a failure scenario and the fix, then a verdict: PASS, FAIL or NEEDS-OWNER.
 - Fix every must-fix and should-fix finding, each with a test, and list them in the PR.
 - Where the owner's Claude plan includes more than one model, a different model reviews from the one that built.
@@ -115,17 +103,10 @@ A task without acceptance criteria is not started. Draft them from the task and 
   - **Defaulted:** questions you answered with your recommendation, for the owner to overturn. "None" is fine.
 
 ### 10. Merge, then finish
-{% if answers.C2 == "person" %}
-- A person merges. You never merge, and you never approve your own PR.
-{% elif answers.C2 == "agent" %}
-- You may merge after checks and reviews pass, and only then, with `python3 tools/guard/wrappers/merge.py <pr> --decision <id>`: it needs the owner's grant, a decision that names `merge.py`. Never the raw merge command.
-{% else %}
-- You may merge a low-risk change after checks and reviews pass, with `python3 tools/guard/wrappers/merge.py <pr> --decision <id>`: it needs the owner's grant, a decision that names `merge.py`. Never the raw merge command. For everything else a person merges.
-{% endif %}
+- Who merges is in `docs/facts.md` › Merge, with the exact command where an agent may. You never use the raw merge command, and you never approve your own PR.
 - Merged is not done. Done means:
   1. The deploy succeeded. Check the deploy status, not only the merge.
-  2. It is switched on. {% if answers.S1 == "production" %}The flag rollout plan has started.{% else %}At this stage it is on: no new switches and no "off until someone turns it on".{% endif %}{% if flags.has_ai %} An AI prompt is live after its recorded eval.{% endif %}
-
+  2. It is switched on, as `docs/facts.md` › Stage says for this stage.
   3. The owner is told what to do in the app, if anything.
 
 ### 11. Report
@@ -135,13 +116,13 @@ A task without acceptance criteria is not started. Draft them from the task and 
 - A correction made twice becomes a check, proposed to the owner as a decision (use `add-check`). It does not become another line of prose.
 - End the session with a handoff note in `docs/handoffs/`: what is done, what is open, and what you learned that is not yet in a rule.
 
-{{ common.ask(("the wrapper (`merge.py`), " if answers.C2 != "person" else "") ~ "the file by its real path from the repo's top, the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}
+{{ common.ask("the wrapper by its file name (`docs/facts.md` › Merge names the merge wrapper, where an agent may merge), the file by its real path from the repo's top, the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}
 
 ## When you stop and hand back
 
 Stop and hand back when:
-- an ask-first item needs a yes ({{ derived.ask_first | map("one_line") | join("; ") | lower }}) and you have not asked yet: ask as below, then go on;
-- CI failed after {{ limits.ci_rounds }} rounds of fixes;
+- an ask-first item (`docs/facts.md` › Ask first) needs a yes and you have not asked yet: ask as below, then go on;
+- CI failed after the rounds of fixes `docs/facts.md` › Limits allows;
 - the task's usage or turn cap is reached;
 - the plan grew past one PR and the owner has not agreed to a split.
 

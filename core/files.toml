@@ -18,32 +18,38 @@ mode = "755"
 src = "templates/docs/rules.md.j2"
 dest = "docs/rules.md"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/docs/decisions/README.md.j2"
 dest = "docs/decisions/README.md"
 kind = "seeded"
+role = "instruction"
 
 [[file]]
 src = "templates/docs/decisions/0001-initial-setup.md.j2"
 dest = "docs/decisions/0001-initial-setup.md"
 kind = "seeded"
+role = "product"
 
 # --- plan 05: the task form and the PR template (the headings are plan 03's pr-shape check) ---
 [[file]]
 src = "templates/.github/ISSUE_TEMPLATE/task.yml"
 dest = ".github/ISSUE_TEMPLATE/task.yml"
 kind = "seeded"
+role = "instruction"
 
 [[file]]
 src = "templates/.github/pull_request_template.md"
 dest = ".github/pull_request_template.md"
 kind = "seeded"
+role = "instruction"
 
 [[file]]
 src = "templates/docs/design.md.j2"
 dest = "docs/design.md"
 kind = "seeded"
+role = "product"
 when = "flags.has_ui"
 
 # The guards (plan 04): agent-neutral hook logic, wrapper scripts and their tests, copied as is.
@@ -96,6 +102,7 @@ built_by = "plan 08 T2"
 src = "templates/docs/plans/README.md.j2"
 dest = "docs/plans/README.md"
 kind = "seeded"
+role = "instruction"
 built_by = "plan 08 T10"
 
 [[tree]]

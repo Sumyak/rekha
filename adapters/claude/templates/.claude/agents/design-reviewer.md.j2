@@ -1,7 +1,7 @@
 {% import "templates/.claude/agents/_common.j2" as common %}
 ---
 name: design-reviewer
-description: "Read-only reviewer for visible changes: the design doc, the UI checks and the screenshots themselves. Run it when: {{ derived.reviewer_runs['design-reviewer'] }}."
+description: "Read-only reviewer for visible changes: the design doc, the UI checks and the screenshots themselves. Run it when `docs/facts.md` › Reviewers says."
 tools: {{ common.tools(role_tools) }}
 ---
 

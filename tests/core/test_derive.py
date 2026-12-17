@@ -46,9 +46,10 @@ def test_ask_first_list_grows_by_level():  # section 03's row, word for word
     assert derive(profile("high")).ask_first == HIGH
 
 
-def test_qa_agent_and_prod_access():  # off/opt-in/on; production access none everywhere until plan 09 T2 (R057)
+def test_qa_agent_and_prod_access():  # production access none everywhere until plan 09 T2 (R057)
+    # PQ7 (plan 08 T2): the QA agent waits for v0.1, so it is off at every level (it was off/opt-in/on).
     got = [(derive(profile(lv)).qa_agent, derive(profile(lv)).prod_access) for lv in ("low", "medium", "high")]
-    assert got == [("off", "none"), ("opt-in", "none"), ("on", "none")]
+    assert got == [("off", "none"), ("off", "none"), ("off", "none")]
     assert {lv: row["prod_access_text"] for lv, row in load_levels()["level"].items()} == dict.fromkeys(
         ("low", "medium", "high"), "Not available yet"
     )
@@ -81,7 +82,8 @@ def test_reviewers_by_level():  # section 09's table
     low_with_h1 = profile("low", H1=["stock"])
     assert derive(low_with_h1).reviewers == ["spec-reviewer", "safety-reviewer"]
     assert derive(profile("low")).reviewers == ["spec-reviewer"]
-    every = ["spec-reviewer", "safety-reviewer", "migration-reviewer", "security-reviewer", "design-reviewer"]
+    # PQ7 (plan 08 T2): the design reviewer waits for v0.1, so Medium and High have four reviewers, not five.
+    every = ["spec-reviewer", "safety-reviewer", "migration-reviewer", "security-reviewer"]
     assert derive(profile("medium", H1=["stock"])).reviewers == every
     assert derive(profile("high", H1=["stock"])).reviewers == every
     assert derive(profile("medium")).reviewers == every[:1] + every[2:]

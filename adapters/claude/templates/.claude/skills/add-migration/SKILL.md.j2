@@ -15,13 +15,9 @@ Run `make new-migration MODULE=<module>`. It creates the migration for the modul
 - **Never edit a committed migration.** Add a new one.
 - **Safe operations only:** add nullable or defaulted columns, add tables and indexes. Split anything that changes existing data or locks a big table into steps.
 - **Reversible:** write the reverse, or say in the migration why it cannot be reversed.
-- **Records that must never change:** named in `docs/rules.md` (R-APPEND). Protect them with a database trigger, and test that a change fails.
-{% if "migrations that change existing data" in derived.ask_first %}
-- **Ask first:** migrations that change existing data need the owner's yes.
-{% endif %}
-{% if "migration-reviewer" in derived.reviewers %}
-- **Review:** the `migration-reviewer` runs on every migration. Fix every must-fix and should-fix with a test.
-{% endif %}
+- **Records that must never change:** named in the append-only rule in `docs/rules.md`, if this repo has one. Protect them with a database trigger, and test that a change fails.
+- **Ask first:** where `docs/facts.md` › Ask first lists migrations that change existing data, they need the owner's yes.
+- **Review:** where `docs/facts.md` › Reviewers lists the migration reviewer, it runs on every migration. Fix every must-fix and should-fix with a test.
 - **Test it:** a test that applies it on data that already exists, and one that reverses it.
 
 ### 3. Check

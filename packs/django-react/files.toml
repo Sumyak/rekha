@@ -22,6 +22,7 @@ hash = "image-digests"
 src = "templates/.gitignore"
 dest = ".gitignore"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/tools/verify.py"
@@ -66,87 +67,104 @@ hash = "python-versions"
 src = "templates/backend/manage.py"
 dest = "backend/manage.py"
 kind = "seeded"
+role = "product"
 mode = "755"
 
 [[file]]
 src = "templates/backend/conftest.py"
 dest = "backend/conftest.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/__init__.py"
 dest = "backend/modules/__init__.py"
 kind = "seeded"
+role = "product"
 
 [[tree]]
 src = "templates/backend/config"
 dest = "backend/config"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/core/__init__.py"
 dest = "backend/modules/core/__init__.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/core/api.py.j2"
 dest = "backend/modules/core/api.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/core/clock.py"
 dest = "backend/modules/core/clock.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/core/adapters.py"
 dest = "backend/modules/core/adapters.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/core/events.py"
 dest = "backend/modules/core/events.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/core/AGENTS.md.j2"
 dest = "backend/modules/core/AGENTS.md"
 kind = "seeded"
+role = "instruction"
 
 [[file]]
 src = "templates/backend/modules/core/CLAUDE.md"
 dest = "backend/modules/core/CLAUDE.md"
 kind = "seeded"
+role = "instruction"
 
 [[file]]
 src = "templates/backend/modules/core/tests/__init__.py"
 dest = "backend/modules/core/tests/__init__.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/core/tests/test_clock.py"
 dest = "backend/modules/core/tests/test_clock.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/core/tests/test_adapters.py"
 dest = "backend/modules/core/tests/test_adapters.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/core/tests/test_events.py"
 dest = "backend/modules/core/tests/test_events.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/core/logging.py"
 dest = "backend/modules/core/logging.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/core/tests/test_logging.py"
 dest = "backend/modules/core/tests/test_logging.py"
 kind = "seeded"
+role = "product"
 
 # R-APPEND and R-TENANT's guards (plan 03 T5): the append-only trigger, and organisation scoping.
 # The guards themselves are owned (R032): changing one needs the owner's recorded decision, and
@@ -162,6 +180,7 @@ when = "flags.has_db"
 src = "templates/backend/modules/core/tests/test_append_only.py"
 dest = "backend/modules/core/tests/test_append_only.py"
 kind = "seeded"
+role = "product"
 when = "flags.has_db"
 
 [[file]]
@@ -175,18 +194,21 @@ when = "answers.E3"
 src = "templates/backend/tests/test_scoping.py"
 dest = "backend/tests/test_scoping.py"
 kind = "seeded"
+role = "product"
 when = "answers.E3"
 
 [[file]]
 src = "templates/backend/modules/core/jobs.py"
 dest = "backend/modules/core/jobs.py"
 kind = "seeded"
+role = "product"
 when = "flags.has_jobs"
 
 [[file]]
 src = "templates/backend/modules/core/tests/test_jobs.py"
 dest = "backend/modules/core/tests/test_jobs.py"
 kind = "seeded"
+role = "product"
 when = "flags.has_jobs"
 
 # ---- T3: accounts, roles and sign-in --------------------------------------------------------------
@@ -195,96 +217,115 @@ when = "flags.has_jobs"
 src = "templates/backend/modules/accounts/__init__.py"
 dest = "backend/modules/accounts/__init__.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/api.py.j2"
 dest = "backend/modules/accounts/api.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/models.py.j2"
 dest = "backend/modules/accounts/models.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/roles.py.j2"
 dest = "backend/modules/accounts/roles.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/adapters.py"
 dest = "backend/modules/accounts/adapters.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/role_screens.json.j2"
 dest = "backend/modules/accounts/role_screens.json"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/AGENTS.md"
 dest = "backend/modules/accounts/AGENTS.md"
 kind = "seeded"
+role = "instruction"
 
 [[file]]
 src = "templates/backend/modules/accounts/CLAUDE.md"
 dest = "backend/modules/accounts/CLAUDE.md"
 kind = "seeded"
+role = "instruction"
 
 [[file]]
 src = "templates/backend/modules/accounts/signin/__init__.py"
 dest = "backend/modules/accounts/signin/__init__.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/signin/endpoint.py"
 dest = "backend/modules/accounts/signin/endpoint.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/signin/service.py"
 dest = "backend/modules/accounts/signin/service.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/signin/schemas.py"
 dest = "backend/modules/accounts/signin/schemas.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/tests/__init__.py"
 dest = "backend/modules/accounts/tests/__init__.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/tests/test_roles.py"
 dest = "backend/modules/accounts/tests/test_roles.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/tests/test_signin.py"
 dest = "backend/modules/accounts/tests/test_signin.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/tests/test_role_screens.py"
 dest = "backend/modules/accounts/tests/test_role_screens.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/migrations/__init__.py"
 dest = "backend/modules/accounts/migrations/__init__.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/migrations/0001_initial.py.j2"
 dest = "backend/modules/accounts/migrations/0001_initial.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/accounts/tests/test_organisation.py"
 dest = "backend/modules/accounts/tests/test_organisation.py"
 kind = "seeded"
+role = "product"
 when = "answers.E3"
 
 # ---- T4: modules, scaffolds, layer map, AI --------------------------------------------------------
@@ -295,6 +336,7 @@ when = "answers.E3"
 src = "templates/architecture/layers.toml.j2"
 dest = "architecture/layers.toml"
 kind = "seeded"
+role = "product"
 
 # Every module the interview named, written from the same shape files `make new-module` copies
 # (tools/scaffold/shapes): the _module wrappers include them, so the two can't differ.
@@ -303,6 +345,7 @@ kind = "seeded"
 src = "templates/backend/modules/_module/api.py.j2"
 dest = "backend/modules/{{ module }}/api.py"
 kind = "seeded"
+role = "product"
 for_each = "modules.layers | sum(start=[])"
 as = "module"
 
@@ -310,6 +353,7 @@ as = "module"
 src = "templates/backend/modules/_module/models.py.j2"
 dest = "backend/modules/{{ module }}/models.py"
 kind = "seeded"
+role = "product"
 for_each = "modules.layers | sum(start=[])"
 as = "module"
 
@@ -317,6 +361,7 @@ as = "module"
 src = "templates/backend/modules/_module/adapters.py.j2"
 dest = "backend/modules/{{ module }}/adapters.py"
 kind = "seeded"
+role = "product"
 for_each = "modules.layers | sum(start=[])"
 as = "module"
 
@@ -324,6 +369,7 @@ as = "module"
 src = "templates/backend/modules/_module/AGENTS.md.j2"
 dest = "backend/modules/{{ module }}/AGENTS.md"
 kind = "seeded"
+role = "instruction"
 for_each = "modules.layers | sum(start=[])"
 as = "module"
 
@@ -331,6 +377,7 @@ as = "module"
 src = "templates/backend/modules/_module/tasks.py.j2"
 dest = "backend/modules/{{ module }}/tasks.py"
 kind = "seeded"
+role = "product"
 when = "flags.has_jobs"
 for_each = "modules.layers | sum(start=[])"
 as = "module"
@@ -339,6 +386,7 @@ as = "module"
 src = "templates/tools/scaffold/shapes/module/__init__.py.tmpl"
 dest = "backend/modules/{{ module }}/__init__.py"
 kind = "seeded"
+role = "product"
 for_each = "modules.layers | sum(start=[])"
 as = "module"
 
@@ -346,6 +394,7 @@ as = "module"
 src = "templates/tools/scaffold/shapes/module/CLAUDE.md.tmpl"
 dest = "backend/modules/{{ module }}/CLAUDE.md"
 kind = "seeded"
+role = "instruction"
 for_each = "modules.layers | sum(start=[])"
 as = "module"
 
@@ -353,6 +402,7 @@ as = "module"
 src = "templates/tools/scaffold/shapes/module/migrations__init__.py.tmpl"
 dest = "backend/modules/{{ module }}/migrations/__init__.py"
 kind = "seeded"
+role = "product"
 for_each = "modules.layers | sum(start=[])"
 as = "module"
 
@@ -360,6 +410,7 @@ as = "module"
 src = "templates/tools/scaffold/shapes/module/tests__init__.py.tmpl"
 dest = "backend/modules/{{ module }}/tests/__init__.py"
 kind = "seeded"
+role = "product"
 for_each = "modules.layers | sum(start=[])"
 as = "module"
 
@@ -367,6 +418,7 @@ as = "module"
 src = "templates/docs/spec/module.md.j2"
 dest = "docs/spec/{{ module }}.md"
 kind = "seeded"
+role = "product"
 for_each = "modules.layers | sum(start=[])"
 as = "module"
 
@@ -376,36 +428,43 @@ as = "module"
 src = "templates/backend/modules/_feature/endpoint.py.j2"
 dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/endpoint.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/_feature/service.py.j2"
 dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/service.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/_feature/logic.py.j2"
 dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/logic.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/_feature/schemas.py.j2"
 dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/schemas.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/modules/_feature/tests_test_logic.py.j2"
 dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/tests/test_logic.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/tools/scaffold/shapes/feature/__init__.py.tmpl"
 dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/__init__.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/tools/scaffold/shapes/feature/tests__init__.py.tmpl"
 dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/tests/__init__.py"
 kind = "seeded"
+role = "product"
 
 # Test packages for the rule checks and the architecture tests (plan 03 fills them).
 
@@ -413,16 +472,19 @@ kind = "seeded"
 src = "templates/backend/tests/__init__.py"
 dest = "backend/tests/__init__.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/tests/rules/__init__.py"
 dest = "backend/tests/rules/__init__.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/tests/architecture/__init__.py"
 dest = "backend/tests/architecture/__init__.py"
 kind = "seeded"
+role = "product"
 
 # The scaffolds and the shapes they copy.
 
@@ -480,66 +542,77 @@ mode = "755"
 src = "templates/backend/modules/ai/__init__.py"
 dest = "backend/modules/ai/__init__.py"
 kind = "seeded"
+role = "product"
 when = "flags.has_ai"
 
 [[file]]
 src = "templates/backend/modules/ai/api.py"
 dest = "backend/modules/ai/api.py"
 kind = "seeded"
+role = "product"
 when = "flags.has_ai"
 
 [[file]]
 src = "templates/backend/modules/ai/adapters.py"
 dest = "backend/modules/ai/adapters.py"
 kind = "seeded"
+role = "product"
 when = "flags.has_ai"
 
 [[file]]
 src = "templates/backend/modules/ai/live.toml"
 dest = "backend/modules/ai/live.toml"
 kind = "seeded"
+role = "product"
 when = "flags.has_ai"
 
 [[file]]
 src = "templates/backend/modules/ai/AGENTS.md"
 dest = "backend/modules/ai/AGENTS.md"
 kind = "seeded"
+role = "instruction"
 when = "flags.has_ai"
 
 [[file]]
 src = "templates/backend/modules/ai/CLAUDE.md"
 dest = "backend/modules/ai/CLAUDE.md"
 kind = "seeded"
+role = "instruction"
 when = "flags.has_ai"
 
 [[file]]
 src = "templates/backend/modules/ai/tests/__init__.py"
 dest = "backend/modules/ai/tests/__init__.py"
 kind = "seeded"
+role = "product"
 when = "flags.has_ai"
 
 [[file]]
 src = "templates/backend/modules/ai/tests/test_api.py"
 dest = "backend/modules/ai/tests/test_api.py"
 kind = "seeded"
+role = "product"
 when = "flags.has_ai"
 
 [[file]]
 src = "templates/backend/modules/ai/prompts/.gitkeep"
 dest = "backend/modules/ai/prompts/.gitkeep"
 kind = "seeded"
+role = "product"
 when = "flags.has_ai"
 
 [[file]]
 src = "templates/backend/modules/ai/eval_cases/.gitkeep"
 dest = "backend/modules/ai/eval_cases/.gitkeep"
 kind = "seeded"
+role = "product"
 when = "flags.has_ai"
 
 [[file]]
 src = "templates/backend/modules/ai/evals/.gitkeep"
 dest = "backend/modules/ai/evals/.gitkeep"
 kind = "seeded"
+role = "product"
 when = "flags.has_ai"
 
 # ---- T5 + T6: the frontend ----------------------------------------------------------------------------
@@ -568,6 +641,7 @@ hash = "npm-versions"
 src = "templates/frontend"
 dest = "frontend"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/tools/api.py"
@@ -605,6 +679,7 @@ mode = "755"
 src = "templates/_role/home.tsx.j2"
 dest = "frontend/src/app/routes/{{ role }}.home.tsx"
 kind = "seeded"
+role = "product"
 for_each = "roles"
 as = "role"
 
@@ -614,31 +689,37 @@ as = "role"
 src = "templates/_frontend_feature/route.tsx.j2"
 dest = "frontend/src/app/routes/{{ modules.first_feature | replace('_', '-') }}.tsx"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/_frontend_feature/logic.ts.j2"
 dest = "frontend/src/features/{{ modules.first_feature }}/logic.ts"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/_frontend_feature/logic.test.ts.j2"
 dest = "frontend/src/features/{{ modules.first_feature }}/logic.test.ts"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/_frontend_feature/use.ts.j2"
 dest = "frontend/src/features/{{ modules.first_feature }}/use{{ modules.first_feature.split('_') | map('capitalize') | join('') }}.ts"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/_frontend_feature/View.tsx.j2"
 dest = "frontend/src/features/{{ modules.first_feature }}/View.tsx"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/_frontend_feature/View.test.tsx.j2"
 dest = "frontend/src/features/{{ modules.first_feature }}/View.test.tsx"
 kind = "seeded"
+role = "product"
 
 # ---- T7: seed data and browser tests ------------------------------------------------------------------
 
@@ -646,11 +727,13 @@ kind = "seeded"
 src = "templates/backend/seed.py.j2"
 dest = "backend/seed.py"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/tests/test_seed.py.j2"
 dest = "backend/tests/test_seed.py"
 kind = "seeded"
+role = "product"
 
 # One first-flow spec per role (a placeholder, until the product's own first flow is written).
 
@@ -658,6 +741,7 @@ kind = "seeded"
 src = "templates/_role/first-flow.spec.ts.j2"
 dest = "frontend/e2e/first-flow.{{ role }}.spec.ts"
 kind = "seeded"
+role = "product"
 for_each = "roles"
 as = "role"
 
@@ -669,11 +753,13 @@ as = "role"
 src = "templates/AGENTS.md.j2"
 dest = "AGENTS.md"
 kind = "seeded"
+role = "instruction"
 
 [[file]]
 src = "templates/CLAUDE.md"
 dest = "CLAUDE.md"
-kind = "seeded"
+# Plan 08 T2: Rekha's, so the facts file is always imported beside AGENTS.md (module CLAUDE.md files stay seeded).
+kind = "owned"
 
 [[file]]
 src = "templates/renovate.json.j2"
@@ -686,6 +772,7 @@ kind = "owned"
 src = "templates/docs/decisions/0002-renovate-action-pins.md.j2"
 dest = "docs/decisions/0002-renovate-action-pins.md"
 kind = "seeded"
+role = "product"
 
 # R058, R060: the owner's standing decisions for Renovate's other kinds of change (tools/guard/stack.toml):
 # versions of the Python and npm packages already listed, and the Postgres image's digest. Seeded.
@@ -693,61 +780,73 @@ kind = "seeded"
 src = "templates/docs/decisions/0003-renovate-python-versions.md.j2"
 dest = "docs/decisions/0003-renovate-python-versions.md"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/docs/decisions/0004-renovate-npm-versions.md.j2"
 dest = "docs/decisions/0004-renovate-npm-versions.md"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/docs/decisions/0005-renovate-postgres-digest.md.j2"
 dest = "docs/decisions/0005-renovate-postgres-digest.md"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/docs/product.md.j2"
 dest = "docs/product.md"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/docs/glossary.md.j2"
 dest = "docs/glossary.md"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/docs/deploy.md.j2"
 dest = "docs/deploy.md"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/docs/cleanup.md.j2"
 dest = "docs/cleanup.md"
 kind = "seeded"
+role = "instruction"
 
 [[file]]
 src = "templates/docs/parked.md.j2"
 dest = "docs/parked.md"
 kind = "seeded"
+role = "instruction"
 
 [[file]]
 src = "templates/docs/handoffs/learned.md.j2"
 dest = "docs/handoffs/learned.md"
 kind = "seeded"
+role = "instruction"
 
 [[file]]
 src = "templates/docs/plans/active/.gitkeep"
 dest = "docs/plans/active/.gitkeep"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/docs/plans/done/.gitkeep"
 dest = "docs/plans/done/.gitkeep"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/docs/research/README.md.j2"
 dest = "docs/research/README.md"
 kind = "seeded"
+role = "instruction"
 when = "flags.has_ai"
 
 # TODO(plan 05, T8): NOTICE.md.j2 is written by plan 05's branch; add its [[file]] entry when it lands.
@@ -961,6 +1060,7 @@ kind = "owned"
 src = "templates/.rekha/exceptions.toml"
 dest = ".rekha/exceptions.toml"
 kind = "seeded"
+role = "product"
 
 # ---- T6: the UI rules (plan 03 T6) ---------------------------------------------------------------------
 # The runners for the screen map, accessibility, design tokens and screen states, and the live half of each
@@ -1009,6 +1109,7 @@ when = "'nav-map' in checks_by_capability"
 src = "templates/_ui_rules/menu.aria.yml.j2"
 dest = "frontend/e2e/rules/__snapshots__/menu.{{ role }}.aria.yml"
 kind = "seeded"
+role = "product"
 when = "'nav-map' in checks_by_capability"
 for_each = "roles"
 as = "role"

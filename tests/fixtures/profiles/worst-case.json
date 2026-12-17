@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "rekha_version": "0.1.0",
+  "pack": "django-react",
+  "adapters": [
+    "claude"
+  ],
+  "answers": {
+    "A0": "Corner Shop Orders and Refunds for Small Neighbourhood Shops",
+    "A1": "An ordering tool for small shops: owners take orders, staff pack them.",
+    "A2": [
+      "owner",
+      "staff",
+      "customer"
+    ],
+    "A3": "Customer places an order → staff see it → staff mark it packed",
+    "S1": "pilot",
+    "B1": "high",
+    "B2": [
+      "personal"
+    ],
+    "B4": true,
+    "C2": "person",
+    "E3": true,
+    "E4": true,
+    "H1": [
+      "orders",
+      "payments"
+    ],
+    "F1": "A dense work tool for the staff screens; a calm dashboard for the order tables",
+    "F2": "both",
+    "B5": [
+      "orders.Receipt"
+    ]
+  },
+  "sources": {
+    "A0": "owner",
+    "A1": "owner",
+    "A2": "owner",
+    "A3": "owner",
+    "S1": "owner",
+    "B1": "owner",
+    "B2": "owner",
+    "B3": "owner",
+    "B4": "owner",
+    "C2": "owner",
+    "E3": "owner",
+    "E4": "owner",
+    "H1": "owner",
+    "F1": "owner",
+    "F2": "owner",
+    "B5": "owner",
+    "E7": "default",
+    "E8": "default"
+  },
+  "strictness": "high",
+  "nevers": [
+    {
+      "id": "R-NEVER-1",
+      "text": "Never call the payment provider from anywhere but the payments module, because every call there is logged, retried with the same key, and checked against the order total before any money moves; a call from a screen or a report would skip all three checks and could charge a customer twice for one order",
+      "capability": "banned-api",
+      "params": {
+        "pattern": "payment_provider",
+        "allowed": [
+          "backend/modules/payments/**"
+        ]
+      }
+    },
+    {
+      "id": "R-NEVER-2",
+      "text": "Never change an order after it is packed: a correction is a new order that points to the old one, so the packing list | the receipt | the invoice | the refund | and the staff's count `always` agree with what left the shop <even> when someone fixes a typo later the same day | in every | report",
+      "capability": "immutable-record",
+      "params": {
+        "table": "orders.PackedOrder"
+      }
+    },
+    {
+      "id": "R-NEVER-3",
+      "text": "Never send an order reminder after 9 pm or before 8 am in the customer's own time zone, and never more than one reminder a day for the same order, whatever the job queue holds after a restart or a retry, because a late or repeated message is the complaint customers make most often",
+      "capability": "rule-test",
+      "params": {
+        "module": "orders"
+      }
+    },
+    {
+      "id": "R-NEVER-4",
+      "text": "Never let a refund leave the shop's account unless the order it refunds was paid, the refund is not more than what was paid, a person on the staff has approved it in the refunds screen, and the customer was told in writing; clause 1: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 2: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 3: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 4: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 5: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 6: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 7: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 8: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 9: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 10: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 11: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 12: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 13: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 14: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 15: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 16: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 17: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 18: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 19: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 20: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 21: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 22: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 23: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 24: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 25: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 26: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 27: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 28: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 29: the refund log keeps the reason, the amount, the staff member and the time, and a second refund for the same order waits for the owner; clause 30: the refund ",
+      "capability": "prose-only",
+      "reason": "Refunds are approved by people in the refunds screen; no single pattern catches every way the money can leave"
+    },
+    {
+      "id": "R-NEVER-5",
+      "text": "Never show one shop's orders, customers, prices or refund history to a person who works for another shop, in a screen, an export, an email or a log line, even when both shops belong to the same owner and the person asks for it",
+      "capability": "prose-only",
+      "reason": "Who may see what across shops is judged case by case"
+    }
+  ],
+  "modules": {
+    "layers": [
+      [
+        "reports"
+      ],
+      [
+        "orders",
+        "payments"
+      ]
+    ],
+    "first": "orders",
+    "first_feature": "place_order"
+  },
+  "versions": {
+    "python": "3.13",
+    "django": "5.2",
+    "node": "24",
+    "typescript": "6"
+  },
+  "limits": {
+    "question_budget": 3,
+    "owner_wait_days": 7,
+    "ci_rounds": 2
+  },
+  "created": "2026-12-14"
+}

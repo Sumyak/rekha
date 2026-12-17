@@ -184,11 +184,14 @@ def test_the_name_lists_cover_every_template():
 
 def test_reviewers_say_when_they_run_in_words_that_stand_alone(repos):
     # Section 09's table writes High's security row as "The same, plus ..." because Medium's cell sits
-    # beside it. A repo renders one level, so each row and description must say it in full.
+    # beside it. A repo renders one level, so each row must say it in full. Plan 08 T2: the rows are in
+    # docs/facts.md › Reviewers, and each agent's description points there.
     for variant, repo in repos.items():
-        whens = [strict_front_matter(p.read_text())["description"] for p in (repo / ".claude/agents").glob("*.md")]
-        whens = [w.split("Run it when: ", 1)[1] for w in whens]
-        whens += re.findall(r"^\| `[a-z-]+` \| (.+) \|$", (repo / ".claude/skills/task/SKILL.md").read_text(), re.M)
-        assert whens, variant
+        for p in (repo / ".claude/agents").glob("*.md"):
+            assert strict_front_matter(p.read_text())["description"].endswith(
+                "Run it when `docs/facts.md` › Reviewers says."
+            ), (variant, p.name)
+        whens = re.findall(r"^- `[a-z-]+-reviewer`: (.+)$", (repo / "docs/facts.md").read_text(), re.M)
+        assert len(whens) == len(list((repo / ".claude/agents").glob("*.md"))), variant
         for when in whens:
             assert not when.lower().startswith(("the same", "same")), (variant, when)
