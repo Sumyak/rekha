@@ -22,7 +22,7 @@ from rekha.interview import (
 )
 from rekha.pack import Pack, load_pack
 from rekha.profile import v0_defaults, validate_profile
-from tests.helpers import FIXTURES, load
+from tests.helpers import FIXTURES, load, with_answer
 
 qs = load_questions()
 # R069: the ~10 that shape the repo or its safety, R068's C3, then G1, the offer of 6 more
@@ -345,8 +345,9 @@ def test_detailed_questions_are_defaulted_and_listed(tmp_path, pack):
     assert p.sources["E8"] == "default" and p.answers["E8"] == "github-issue"
     assert p.sources["B5"] == "owner"
     shown = playback(p.to_dict(), pack)
-    assert "E8" in shown["defaulted"] and "B5" not in shown["defaulted"] and "A1" not in shown["defaulted"]
-    assert shown["defaulted"]["E8"]["answer"] == "A GitHub issue"
+    assert "E8" in shown["fixed"] and "E8" not in shown["defaulted"]  # v0 refuses another answer to E8
+    assert "B5" not in shown["defaulted"] and "A1" not in shown["defaulted"]
+    assert shown["fixed"]["E8"]["answer"] == "A GitHub issue"
 
 
 def test_playback_has_every_part(tmp_path, pack):
@@ -364,6 +365,7 @@ def test_playback_has_every_part(tmp_path, pack):
         "stack",
         "derived",
         "defaulted",
+        "fixed",
         "standing",
         "go_aheads",
         "spec_gaps",
@@ -379,14 +381,14 @@ def test_playback_has_every_part(tmp_path, pack):
     assert shown["derived"]["qa_agent"] == "off" and "safety-reviewer" in shown["derived"]["reviewers"]
     never = next(r for r in shown["rules"] if r["id"] == "R-NEVER-1")
     assert never["checks"] == ["banned-api"] and never["state"] == "active"
-    assert "E8" in shown["defaulted"] and "S1" not in shown["defaulted"]
+    assert "E8" in shown["fixed"] and "S1" not in shown["defaulted"] and "S1" not in shown["fixed"]
 
 
 def test_playback_before_confirm_lists_what_skip_will_default(tmp_path, pack):
     draft = draft_of(tmp_path)
     record_answer(draft, "A1", "An ordering tool for small shops")
     shown = playback(read_draft(draft), pack)
-    assert {"S1", "B1", "C2", "E8"} <= set(shown["defaulted"])
+    assert {"S1", "B1", "C2"} <= set(shown["defaulted"]) and "E8" in shown["fixed"]
     assert "A2" not in shown["defaulted"]  # an open question has no default
 
 
@@ -1348,3 +1350,42 @@ def test_a_question_the_pack_lacks_does_not_hold_back_what_waits_for_it(tmp_path
         "sources": {},
     }
     assert [x.id for x in next_questions(draft, no_db)][:1] == ["B3"]
+
+
+def test_what_the_playback_calls_fixed_is_what_the_cli_refuses_to_change(tmp_path, pack):
+    """2026-12-19, try 3: "Defaulted (say if any is wrong)" invited changes v0 then refused. The fixed list is
+    computed from the same source as the refusal, so the two can't disagree."""
+    from rekha.profile import v0_defaults
+
+    shown = playback(read_draft(short_draft(tmp_path)), pack)
+    assert set(shown["fixed"]) == set(v0_defaults()) & set(shown["fixed"]) and shown["fixed"]
+    assert not set(shown["fixed"]) & set(shown["defaulted"])
+    for qid in shown["defaulted"]:  # every row left under "Defaulted" can be changed: the CLI takes another answer
+        assert qid not in v0_defaults(), qid
+    for qid, row in shown["fixed"].items():  # and every fixed one is refused when another answer is given
+        other = next((v for v in q(qid).values if v != v0_defaults()[qid] and v != "*"), None)
+        if other is None:  # nothing else to pick
+            continue
+        problems = validate_profile(with_answer(qid, other))
+        assert any(p.path == f"answers.{qid}" and "not supported in v0" in p.message for p in problems), qid
+
+
+def test_the_page_lists_the_fixed_answers_apart(tmp_path, pack):
+    page = playback(read_draft(short_draft(tmp_path)), pack)["page"]
+    assert "Defaulted (say if any is wrong):" in page
+    at = page.index("Fixed in this version (v0 builds only these; they can't be changed yet):")
+    assert at > page.index("Defaulted (say if any is wrong):")
+    assert any(line.startswith("- Language") or line.startswith("- Sign-in") for line in page[at + 1 :]), page
+
+
+def test_records_no_is_not_defaulted_when_a_never_names_records(tmp_path, pack):
+    draft = short_draft(tmp_path)
+    nevers = json.loads(answers("high.json").read_text())["nevers"]
+    assert any(n["capability"] == "immutable-record" for n in nevers)
+    assert "B5" not in playback(read_draft(draft), pack)["defaulted"]
+    plain = draft_of(tmp_path / "plain")
+    for qid in ("A0", "A1", "A2", "B1", "B2", "B4", "C2", "E3", "E4"):
+        record_answer(plain, qid, json.loads(answers("high.json").read_text())["answers"][qid])
+    record_answer(plain, "B3", [n for n in nevers if n["capability"] != "immutable-record"])
+    record_answer(plain, "modules", json.loads(answers("high.json").read_text())["modules"])
+    assert "B5" in playback(read_draft(plain), pack)["defaulted"]  # no never names one: "Records: No" is true

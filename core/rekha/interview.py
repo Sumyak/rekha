@@ -32,6 +32,7 @@ from rekha.profile import (
     pack_name_problems,
     proposed_critical,
     read_json_object,
+    v0_defaults,
     validate_profile,
 )
 from rekha.rules import profile_flags, resolve_rules
@@ -729,9 +730,14 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
     answers = profile.answers
     proposed = proposals(draft)
     defaulted: dict[str, Any] = {}
+    fixed: dict[str, Any] = {}  # answers v0 refuses to change: what the CLI accepts decides, not a list here
+    fixed_ids = v0_defaults()
+    records_named = any(n.get("capability") == "immutable-record" for n in draft.get("nevers", []))
     for q in _questions():
         if q.id == "B3" or q.id not in answers:
             continue
+        if q.id == "B5" and records_named and not answers[q.id]:
+            continue  # a never already names the records that must not change: "Records: No" would contradict it
         if q.id in given and sources.get(q.id, "owner") != "default":
             continue
         if q.id not in given and q.id not in proposed and default_value(q, answers) is NO_VALUE:
@@ -744,7 +750,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
             reason = "v0 asks only the core questions"
         else:
             reason = "chosen as a default" if q.id in given else "not answered, so the recommendation is used"
-        defaulted[q.id] = {
+        (fixed if q.id in fixed_ids else defaulted)[q.id] = {
             "header": q.header,
             "answer": label_of(q, answers[q.id]),
             "why": f"Rekha default, because {reason}",
@@ -790,6 +796,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         "stack": {"pack": pack.name, "versions": dict(pack.versions)},
         "derived": dataclasses.asdict(derive(profile, flags=flags)),
         "defaulted": defaulted,
+        "fixed": fixed,
         "standing": _standing(pack, answers.get("C2")),
         "go_aheads": _go_aheads(answers.get("B1"), answers.get("C2")),
     }
@@ -857,6 +864,9 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     if data["defaulted"]:
         lines.append("Defaulted (say if any is wrong):")
         lines += [f"- {row['header']}: {_plain(row['answer'])}" for row in data["defaulted"].values()]
+    if data["fixed"]:
+        lines.append("Fixed in this version (v0 builds only these; they can't be changed yet):")
+        lines += [f"- {row['header']}: {_plain(row['answer'])}" for row in data["fixed"].values()]
     for block in (data.get("standing"), data.get("go_aheads")):
         if block:
             lines.append(f"{block['title']}: {block['text']}")

@@ -167,3 +167,7 @@ A role, module or first-feature name is at most 40 characters (`CODE_NAME_MAX`):
 ## Addition (2026-12-19, try 3): the nevers come after "many organisations"
 
 B3 (the nevers) waits for E3 (does one app serve many organisations?), so the commonest never for such a product, one that keeps one organisation's data from another (`scoped-data`), can be saved when it is proposed. A question the pack lacks (E3 exists only with a database) never holds back what waits for it. When a `scoped-data` never is saved before E3 was asked, the refusal says so ("it isn't known yet whether many organisations share the app (E3 hasn't been asked)") and tells the agent to ask E3 first, not "E3 is no".
+
+## Addition (2026-12-19, try 3): the playback lists what v0 won't change apart
+
+"Defaulted (say if any is wrong)" invited changes that v0 then refused ("not supported in v0"). The playback now has a second list, **"Fixed in this version (v0 builds only these; they can't be changed yet)"** (`fixed` in the JSON), holding the defaulted answers v0 refuses another answer to. The list is computed from `v0_defaults()`, the same source the refusal uses, not written by hand; the answers that can still be changed stay under "Defaulted". "Records: No" (B5) is not shown as defaulted when a never has the `immutable-record` kind of check: that never already names the records.
