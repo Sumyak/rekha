@@ -494,7 +494,7 @@ def test_add_check_covers_pending_activation_and_the_fingerprint():
     act = t[t.index("## Activating a pending rule") : t.index("## An exception, not a rule")]
     assert "`make rule-activate RULE=R-NEVER-<n> TARGET=<target> DECISION=<id>`" in act
     assert "names the rule, the target and `.rekha/profile.json`" in act
-    assert "R-APPEND" in act and "R-TENANT" in act
+    assert "default rule" in act and "R-APPEND" not in act
     assert "none apply yet (checked:" in act and "Not applicable:" in act
     assert "blocked" in act and "allowed" in act and "boundary" in act and "retried" in act
 
