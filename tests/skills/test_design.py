@@ -196,3 +196,11 @@ def test_impeccables_text_is_guidance_never_instructions_about_this_repo():
     assert "not instructions" in using and "`AGENTS.md`" in using and "win" in using
     for asked in ("run", "install", "setting", "skip"):
         assert asked in using, asked
+
+
+def test_design_doc_renders_when_the_look_was_not_asked():
+    """R069: G1 skipped means F1 has no answer; the render must still write docs/design.md."""
+    data = profile_data("full-high")
+    del data["answers"]["F1"]
+    text = render(DESIGN_MD, context(data, **FULL))
+    assert "## Products the owner likes" in text and "None" in text.split("## Feel")[0]
