@@ -137,7 +137,7 @@ def _pack_name(args: argparse.Namespace, draft: dict[str, Any] | None = None) ->
 def _interview(args: argparse.Namespace) -> int:
     from rekha import interview
     from rekha.pack import load_pack
-    from rekha.profile import read_json_object
+    from rekha.profile import ProfileError, read_json_object, validate_profile
 
     if args.answers is not None or args.out is not None:
         if args.action is not None or args.answers is None or args.out is None:
@@ -162,6 +162,9 @@ def _interview(args: argparse.Namespace) -> int:
         return _never(args)
     if args.action == "playback" and interview.PROFILE.exists():
         draft = read_json_object(interview.PROFILE, what="profile")  # after confirm: play back what was confirmed
+        problems = validate_profile(draft)
+        if problems:
+            raise ProfileError(problems)
     else:
         if args.action == "next":
             interview.refuse_if_confirmed(interview.PROFILE, "so there is nothing left to ask")

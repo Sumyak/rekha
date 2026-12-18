@@ -1227,3 +1227,12 @@ def test_a_prose_only_never_needs_a_reason_with_words_in_it(tmp_path, confirmed,
     before = confirmed.read_bytes()
     code, _, err = run(capsys, "interview", "never", "1", "--capability", "prose-only", "--reason", reason)
     assert code == 1 and "why no check fits" in err and confirmed.read_bytes() == before
+
+
+def test_the_playback_of_a_damaged_profile_says_whats_wrong(confirmed, capsys):
+    """The playback read a draft through its checks, and the confirmed profile through none: a profile edited
+    by hand into another shape ended in a traceback."""
+    data = json.loads(confirmed.read_text())
+    confirmed.write_text(json.dumps(data | {"answers": [], "nevers": "none"}))
+    code, out, err = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
+    assert code == 1 and out == "" and "answers" in err and "nevers" in err and "Fix:" in err
