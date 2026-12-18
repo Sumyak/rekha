@@ -84,7 +84,7 @@ Ask the owner: do they create the GitHub repo and push, or should you, with `gh`
 
 ### 10. Server-side protection
 
-After the push, and only after the owner's yes: run `python tools/guard/wrappers/protect.py --check` and show what is on, off or not available. On the owner's yes run `python tools/guard/wrappers/protect.py --apply` (it needs `gh` logged in as the owner; it prints every call first). Then:
+After the push, and only after the owner's yes: run `uv run python tools/guard/wrappers/protect.py --check` and show what is on, off or not available. On the owner's yes run `uv run python tools/guard/wrappers/protect.py --apply` (it needs `gh` logged in as the owner; it prints every call first). Then:
 - CODEOWNERS: the render writes the file with the guard files; ask for the owner's GitHub login and put it on the owner line.
 - The agents' own identity (a GitHub App or machine account with write access and no admin rights, so agents cannot switch protection off): ask for the owner's login, numeric id and the agent account's login, then run `rekha identities --profile .rekha/profile.json --owner-login <login> --owner-id <id> --agent-login <agent> --from-origin` and `rekha render --profile .rekha/profile.json` again so the guard's settings carry them. Commit that change.
 - Branch protection on a free private repo is not available: say so plainly. The pre-push hook and the nightly run are the floor, and `make health` shows those items as "not available on this plan".

@@ -22,7 +22,7 @@ If `.rekha/profile.draft.json` exists but `.rekha/profile.json` does not, an int
 
 ### 2. Run the repo's own check
 
-Run `python tools/health/run.py --json` from the repo root (the same as `make health`, with JSON). If `tools/health/run.py` is missing, the repo is broken or was set up by an older Rekha: say so, and offer to re-render the owned files only on the owner's yes.
+Run `uv run python -I tools/health/run.py --json` from the repo root (the same as `make health`, with JSON; the repo's own Python, not the system one). If `tools/health/run.py` is missing, the repo is broken or was set up by an older Rekha: say so, and offer to re-render the owned files only on the owner's yes.
 
 Exit codes: 0 means the report is whole; 1 means the level is below a minimum the caller asked for (you did not ask); 2 means a check crashed or the command was used wrongly. A crash is a finding to report, never a pass: show the message and stop. Only standard output holds the JSON; anything else is on standard error.
 
@@ -34,6 +34,8 @@ The JSON has `schema_version`, `level`, `areas` (each with `passed` and `applica
 - Level 3, Current: docs are within their `last_verified` limit, the API client is fresh, dependencies are audited, no exception has expired, and AGENTS.md is short and true.
 - Level 0, not guarded yet: level 1 is not reached.
 - Level 4 (ready for unattended agents) is not checked in v0: say so, and that unattended agents are not offered yet.
+
+If `level` is 0 and `areas` is empty, no check has run: say that plainly (the repo has none built yet), never "healthy".
 
 Then the areas as "name passed of applicable" (for example Guards 7 of 8), leaving out areas with nothing applicable. Say what moved since last time if the owner knows.
 
