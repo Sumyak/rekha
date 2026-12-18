@@ -1215,3 +1215,15 @@ def test_never_changes_a_check_only_before_the_first_commit(confirmed, capsys):
     assert code == 1 and out == "", out
     assert "R-NEVER-2" in err and "committed" in err and "decision" in err and "add-check" in err
     assert confirmed.read_bytes() == before
+
+
+@pytest.mark.parametrize("reason", [" ", "\t", "\n  "])
+def test_a_prose_only_never_needs_a_reason_with_words_in_it(tmp_path, confirmed, capsys, reason):
+    """A reason of spaces passed for one: a never went to "written down only" (nothing fails when it is broken)
+    with `prose only ( )` as its whole explanation, in the interview and with `rekha interview never`."""
+    never = {"text": "Never promise a delivery time", "capability": "prose-only", "reason": reason}
+    with pytest.raises(InterviewError, match="why no check fits"):
+        record_answer(draft_of(tmp_path / "new"), "B3", [never])
+    before = confirmed.read_bytes()
+    code, _, err = run(capsys, "interview", "never", "1", "--capability", "prose-only", "--reason", reason)
+    assert code == 1 and "why no check fits" in err and confirmed.read_bytes() == before
