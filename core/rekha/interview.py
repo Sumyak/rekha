@@ -626,11 +626,12 @@ def change_never(
             )
         raise InterviewError(f"There's no profile at {profile_path}. Fix: run the interview first.")
     data = read_json_object(profile_path, what="profile")
-    nevers = data.get("nevers") if isinstance(data.get("nevers"), list) else []
+    raw = data.get("nevers")
+    nevers: list[Any] = raw if isinstance(raw, list) else []
     rid = f"R-NEVER-{rule}" if rule.isdigit() else rule
-    ids = [n.get("id") for n in nevers if isinstance(n, dict)]
+    ids = [n.get("id") if isinstance(n, dict) else None for n in nevers]
     if rid not in ids:
-        known = ", ".join(str(i) for i in ids) or "none"
+        known = ", ".join(str(i) for i in ids if i) or "none"
         raise InterviewError(f"There's no never {rid} in {profile_path}. Fix: use one of: {known}.")
     rows = [r for r in data.get("activated") or [] if isinstance(r, dict) and r.get("rule") == rid]
     if rows:
