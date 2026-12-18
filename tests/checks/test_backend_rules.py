@@ -66,7 +66,9 @@ def test_full_high_data(rendered):
         ("R-RULES", "registry", None),
         ("R-NEVER-3", None, "orders"),  # pending until its table test is written, so not checked on its own
     ]
-    [docs] = instances(repo, "doc-fresh")
+    # 08-T3: three doc-fresh instances, one per kind (was one, with no kind)
+    docs, fresh, refs = instances(repo, "doc-fresh")
+    assert [docs["kind"], fresh["kind"], refs["kind"]] == ["agents", "render-fresh", "references"]
     assert (docs["max_lines"], docs["days"]) == (100, 90)
 
 
@@ -259,6 +261,8 @@ def test_reserved_demo_values_are_allowed(tmp_path, rendered):
     assert done.returncode == 1 and broken(done, "R-PII") == [f"{FIXTURE}:1"], done.stdout
     assert "real.buyer" not in done.stdout and "gmail.com" in done.stdout  # the value itself is never printed
     assert "Fix: use made-up values" in done.stdout
+    # the advice fits any country, not only the US
+    assert "+91 99999 99999" in done.stdout and "07700 900" in done.stdout and "555-01" in done.stdout
 
 
 @pytest.mark.parametrize(
@@ -266,14 +270,20 @@ def test_reserved_demo_values_are_allowed(tmp_path, rendered):
     [
         "real.buyer@gmail.com",
         "Shop.Owner@Company.co.uk",
-        "+44 7700 900123",
+        "+44 7700 800123",
         "+919876543210",
+        "+91 98765-43211",
+        # an area code before a repeated digit is a real-looking line, not one digit after the country code
+        "(212) 777-7777",
+        "022 7777 7777",
+        "020 7777 7777",
+        "+1 212 777 7777",
         "(415) 867-5309",
         "415-867-5309",
         "98765 43210",
-        "020 7946 0958",
+        "020 7946 1958",
         'phone: "9876543210"',
-        "mobile_no='07700900123'",
+        "mobile_no='07700800123'",
         "123-45-6789",
         "2345 6789 0123",
         'passport_number = "K1234567"',
@@ -308,6 +318,15 @@ def test_r_pii_catches_real_looking_values_in_test_data(tmp_path, rendered, valu
         "logo@2x.png",
         "+1 415 555 0134",
         "(415) 555-0134",
+        # The second try: one digit repeated after the country code is plainly made up, and the UK's ranges
+        # set aside for drama (Ofcom: 07700 900000-900999, 020 7946 0000-0999, 01632 960000-960999) are no one's.
+        "+91 99999-99999",
+        "+91 9999999999",
+        'phone: "0000000000"',
+        "+44 7700 900123",
+        "mobile_no='07700900123'",
+        "020 7946 0958",
+        "01632 960123",
         "2026-12-14",
         "2026-12-14 10:30:00",
         "192.168.100.200",
@@ -747,7 +766,7 @@ def test_agents_md_without_its_claude_md_fails(tmp_path, rendered):
 def test_paths_a_later_plan_writes_are_still_missing(repo):
     """The exemptions in doc_fresh.toml are for files another part of Rekha's setup writes. Once a
     render has one, its exemption goes: delete it from checks/doc_fresh.toml.j2 and from this test."""
-    [instance] = instances(repo, "doc-fresh")
+    [instance] = [i for i in instances(repo, "doc-fresh") if i["kind"] == "agents"]  # 08-T3: one of three kinds
     # tools/guard/wrappers/ came with plan 04, docs/design.md with plan 05 (gated on a UI, as AGENTS.md's line is)
     assert instance["allow_missing"] == []
     for path in instance["allow_missing"]:
@@ -766,6 +785,268 @@ def test_stale_docs_are_listed_and_printed_not_failed(tmp_path, rendered):
     assert tool.stale(repo, datetime.date(2020, 3, 1), 90) == []
     done = doc_fresh(repo)
     assert done.returncode == 0 and "docs/product.md" in done.stderr and "not verified in 90 days" in done.stderr
+
+
+# --- R-MAP's render-fresh and references kinds (plan 08 T3) ------------------------------------------------------
+
+
+def set_doc_fresh(repo: Path, body: str) -> None:
+    (repo / "tools/checks/doc_fresh.toml").write_text(body)
+
+
+def test_existing_doc_fresh_files_without_kind_still_work(tmp_path, rendered):
+    """A doc_fresh.toml written before plan 08 T3 has one instance and no `kind`: it is the AGENTS.md check."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    set_doc_fresh(
+        repo,
+        '[[instance]]\nrule = "R-MAP"\nmax_lines = 100\ndays = 90\nallow_missing = []\n'
+        'message = "AGENTS.md has drifted from the repo"\nfix = "correct AGENTS.md"\n',
+    )
+    assert doc_fresh(repo).returncode == 0
+    agents = repo / "AGENTS.md"
+    agents.write_text(agents.read_text() + "- Notes: `docs/pricing.md`.\n")
+    done = doc_fresh(repo)
+    assert done.returncode == 1 and "`docs/pricing.md` names a path that doesn't exist" in done.stdout
+
+
+def test_each_doc_fresh_kind_validates_and_reports_on_its_own(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    tool = load_tool("tools/checks/doc_fresh.py")
+    tool.validate({"rule": "R-MAP", "kind": "render-fresh", "message": "m", "fix": "f"})  # no `days` needed
+    tool.validate({"rule": "R-MAP", "kind": "references", "message": "m", "fix": "f"})
+    with pytest.raises(Exception, match="max_lines"):
+        tool.validate({"rule": "R-MAP", "kind": "agents", "message": "m", "fix": "f"})
+    with pytest.raises(Exception, match="kind"):
+        tool.validate({"rule": "R-MAP", "kind": "spelling", "message": "m", "fix": "f"})
+    # a failure is reported against its own instance (its message), not the others'
+    data = json.loads((repo / ".rekha/profile.json").read_text())
+    data["created"] = "2026-01-02"
+    (repo / ".rekha/profile.json").write_text(json.dumps(data, indent=2) + "\n")
+    done = doc_fresh(repo)
+    assert done.returncode == 1, done.stdout
+    assert done.stdout.count("R-MAP broken in ") == 1 and "the repo doesn't follow its profile" in done.stdout
+    assert "AGENTS.md has drifted" not in done.stdout and "a doc cites what isn't there" not in done.stdout
+
+
+def test_profile_edit_without_a_rerender_fails_render_fresh(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    assert doc_fresh(repo).returncode == 0
+    path = repo / ".rekha/profile.json"
+    data = json.loads(path.read_text())
+    data["limits"] = {**data.get("limits", {}), "question_budget": 4}
+    path.write_text(json.dumps(data, indent=2) + "\n")
+    done = doc_fresh(repo)
+    assert done.returncode == 1 and broken(done, "R-MAP") == [".rekha/profile.json"], done.stdout
+    assert "rekha render --profile .rekha/profile.json" in done.stdout
+    render(path, repo)
+    assert doc_fresh(repo).returncode == 0
+
+
+def test_adding_a_never_does_not_trip_render_fresh(tmp_path, rendered):
+    """A never comes in through the add-check skill and `make rules`, not a render; neither does an activation."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    path = repo / ".rekha/profile.json"
+    data = json.loads(path.read_text())
+    data["nevers"].append(
+        {"id": "R-NEVER-5", "text": "Never promise a date", "capability": "prose-only", "reason": "wording"}
+    )
+    data["activated"] = [{"rule": "R-NEVER-3", "target": "orders", "decision": "0002"}]
+    path.write_text(json.dumps(data, indent=2) + "\n")
+    done = doc_fresh(repo)
+    assert ".rekha/profile.json" not in done.stdout, done.stdout
+
+
+def add_line(repo: Path, rel: str, line: str) -> int:
+    path = repo / rel
+    text = path.read_text()
+    path.write_text(text + line + "\n")
+    return len(text.splitlines()) + 1
+
+
+def test_dangling_rule_id_fails_naming_file_and_line(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    n = add_line(repo, "docs/rules.md", "Prices follow R-PRICES, and R-NEVER-7 forbids discounts.")
+    done = doc_fresh(repo)
+    assert done.returncode == 1, done.stdout
+    assert broken(done, "R-MAP") == [f"docs/rules.md:{n}", f"docs/rules.md:{n}"], done.stdout
+    assert "it cites R-PRICES, which isn't a rule of this repo" in done.stdout and "R-NEVER-7" in done.stdout
+
+
+def test_a_rules_md_entry_for_a_rule_the_repo_no_longer_has_says_to_remove_the_entry(tmp_path, rendered):
+    """T3 review: a render that drops a rule (a lower strictness) leaves its entry in docs/rules.md, the team's
+    file. The references check names the entry and says to remove it, not to reword a citation."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    add_line(repo, "docs/rules.md", '<a name="r-prices"></a>')
+    n = add_line(repo, "docs/rules.md", "### R-PRICES: Prices are whole numbers")
+    add_line(repo, "docs/rules.md", "- Capability: prose-only")
+    done = doc_fresh(repo)
+    assert done.returncode == 1 and broken(done, "R-MAP") == [f"docs/rules.md:{n}"], done.stdout
+    assert "it has an entry for R-PRICES, which isn't a rule of this repo" in done.stdout, done.stdout
+    assert "remove the entry" in done.stdout
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "As decision 0042 says, refunds are whole.",
+        "Read decisions 0001, 0042 first.",
+        "- Addition (0042): refunds.",
+        "- Addition (2027-01-03, 0042): refunds.",
+        "See docs/decisions/0042-refunds.md.",
+    ],
+)
+def test_dangling_decision_id_fails(tmp_path, rendered, line):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    n = add_line(repo, "docs/spec/stock.md", line)
+    done = doc_fresh(repo)
+    assert done.returncode == 1 and broken(done, "R-MAP") == [f"docs/spec/stock.md:{n}"], done.stdout
+    assert "it cites decision 0042, which has no file in docs/decisions/" in done.stdout
+
+
+def test_ids_above_9999_and_supersedes_lines_are_read(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    add_line(repo, "docs/spec/stock.md", "- Supersedes: 0001, 10000")
+    done = doc_fresh(repo)
+    assert "decision 10000" in done.stdout and "decision 0001," not in done.stdout, done.stdout
+    (repo / "docs/decisions/10000-later.md").write_text("# 10000 · Later\n")
+    assert doc_fresh(repo).returncode == 0
+
+
+def test_years_code_fences_and_vendored_files_are_not_references(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    add_line(
+        repo,
+        "docs/spec/stock.md",
+        "In 2026 we sold 4000 items; R-NEVER and R-NEVER-n name the owner's rules; `R-NEVER-<n>` too.\n"
+        '```\nrule = "R-PLANTED"  # decision 0042\n```\n~~~\ndecision 0043\n~~~',
+    )
+    manifest = json.loads((repo / ".rekha/manifest.json").read_text())
+    vendored = [rel for rel, e in manifest["files"].items() if e["kind"] == "vendored"]
+    assert vendored, "the render vendors a skill"
+    add_line(repo, vendored[0], "Our own R-VENDORED rule, decision 0099.")
+    done = doc_fresh(repo)
+    assert done.returncode == 0, done.stdout
+
+
+def test_history_files_are_not_checked_for_references(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    for rel in (
+        "docs/decisions/0001-initial-setup.md",
+        "docs/plans/done/old.md",
+        "docs/handoffs/h.md",
+        "docs/research/r.md",
+        "docs/notes.md",
+    ):
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text((path.read_text() if path.is_file() else "# Old\n") + "R-GONE and decision 0777.\n")
+    assert doc_fresh(repo).returncode == 0, doc_fresh(repo).stdout
+    (repo / "docs/plans/active").mkdir(parents=True, exist_ok=True)
+    (repo / "docs/plans/active/now.md").write_text("# Now\nR-GONE and decision 0777.\n")
+    done = doc_fresh(repo)
+    assert broken(done, "R-MAP") == ["docs/plans/active/now.md:2", "docs/plans/active/now.md:2"], done.stdout
+
+
+def test_family_names_and_hyphenated_ids_are_read_right(tmp_path, rendered):
+    tool = load_tool("tools/checks/doc_fresh.py")
+    found = [m.group(1) for m in tool.RULE_REF.finditer("R-NEVER-<n>, R-NEVER-n, R-A11Y, R-NEVER-12, XR-NOT, R-X_y")]
+    assert found == ["R-NEVER", "R-NEVER", "R-A11Y", "R-NEVER-12"]
+    assert tool.cited_decisions("decisions 0001, 0002 and 0003; Addition (17 Dec 2026, 0004); in 2026") == [
+        "0001",
+        "0002",
+        "0003",
+        "0004",
+    ]
+
+
+def test_missing_facts_anchor_fails(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    good = add_line(repo, "docs/spec/stock.md", "See `docs/facts.md#ask-first` and `docs/rules.md#r-map`.")
+    assert doc_fresh(repo).returncode == 0, doc_fresh(repo).stdout
+    n = add_line(repo, "docs/spec/stock.md", "See `docs/facts.md#asking` and `docs/rules.md#r-gone`.")
+    done = doc_fresh(repo)
+    assert broken(done, "R-MAP") == [f"docs/spec/stock.md:{n}"] * 2 and good != n, done.stdout
+    assert "docs/facts.md#asking" in done.stdout and "docs/rules.md#r-gone" in done.stdout
+
+
+def test_agents_md_must_name_the_facts_file(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    agents = repo / "AGENTS.md"
+    agents.write_text(agents.read_text().replace("docs/facts.md", "docs/rules.md"))
+    done = doc_fresh(repo)
+    assert done.returncode == 1 and "it doesn't name docs/facts.md" in done.stdout, done.stdout
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high", "worst-case"])
+def test_fresh_renders_cite_only_rules_they_have(tmp_path, profile):
+    """A skill, an agent or a doc cites only rules the repo has: a Low repo has no R-TENANT, R-PURE or R-PII."""
+    repo = render_variant(tmp_path, profile, lambda data: None, profile=profile)
+    done = doc_fresh(repo)
+    assert done.returncode == 0, done.stdout
+
+
+def test_every_rules_md_anchor_a_message_names_reaches_its_entry(repo):
+    """`Why: docs/rules.md#r-clock` (section 05's message) and the facts file's pointers name `#<id, lower
+    case>`. GitHub makes a heading's anchor from its whole text, so each entry has an `<a name>` line above it,
+    and the references check reads both kinds of anchor."""
+    from rekha.shared import rules_tool
+
+    tool = rules_tool()
+    text = (repo / "docs/rules.md").read_text()
+    have = tool.anchors(text)
+    rows = json.loads((repo / "tools/checks/rules.json").read_text())
+    for row in rows:
+        assert row["id"].lower() in have, row["id"]
+        assert f'<a name="{row["id"].lower()}"></a>\n### {row["id"]}: ' in text, row["id"]
+        # the heading's own anchor is not the id: that is why the anchor line is there
+        assert tool.github_anchor(f"{row['id']}: {row['text']}") != row["id"].lower()
+    assert tool.github_anchor("Production data") == "production-data"
+    assert tool.github_anchor("R-NEVER-4: Never call `pay`, ever!") == "r-never-4-never-call-pay-ever"
+
+
+@pytest.mark.parametrize("kind", ["agents", "render-fresh", "references"])
+def test_planted_doc_fresh_kinds_are_caught_in_a_copy(tmp_path, rendered, kind):
+    """Each kind's planted example is caught, and the one that change a file that is there (the profile, the facts
+    file) run in a copy: the working tree is untouched."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    test = repo / "backend/tests/rules/test_zz_planted_kind.py"
+    test.write_text(
+        "from tests.rules import harness\n\n\n"
+        "def test_kind():\n"
+        "    lib = harness._checklib()\n"
+        "    runner = lib.runner('doc-fresh')\n"
+        f"    [inst] = [i for i in lib.active_instances('doc-fresh', harness.ROOT, 'R-MAP') if i['kind'] == {kind!r}]\n"
+        "    harness.expect_broken('doc-fresh', 'R-MAP', runner.planted(inst, 1, harness.ROOT))\n"
+    )
+    before = {
+        p.relative_to(repo).as_posix(): p.read_bytes()
+        for p in repo.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+    done = pytest_in(repo, "backend/tests/rules/test_zz_planted_kind.py")
+    assert done.returncode == 0, done.stdout[-3000:]
+    after = {
+        p.relative_to(repo).as_posix(): p.read_bytes()
+        for p in repo.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+    assert after == before
+
+
+def test_plant_still_refuses_to_overwrite_a_working_file(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    test = repo / "backend/tests/rules/test_zz_plant.py"
+    test.write_text(
+        "import pytest\nfrom tests.rules import harness\n\n\n"
+        "def test_refused():\n"
+        "    with pytest.raises(FileExistsError):\n"
+        "        with harness.plant({'docs/facts.md': 'x'}):\n"
+        "            pass\n"
+    )
+    facts = (repo / "docs/facts.md").read_bytes()
+    done = pytest_in(repo, "backend/tests/rules/test_zz_plant.py")
+    assert done.returncode == 0, done.stdout[-3000:]
+    assert (repo / "docs/facts.md").read_bytes() == facts
 
 
 # --- in installed repos (the sample tests) ---------------------------------------------------------------------------

@@ -195,6 +195,37 @@ def test_new_feature_writes_the_shape_and_registers_the_router(copy):
     assert again.returncode == 2 and "already has" in again.stderr
 
 
+def test_a_feature_without_an_endpoint_adds_no_route(copy):
+    """The second try: a pure rule got an HTTP route it didn't want (a new way in), and the agent deleted the
+    files. `make new-feature ... ENDPOINT=no` writes the logic, the service and the table test, and no route."""
+    repo = copy("min-low")
+    before = (repo / "backend/config/api.py").read_text()
+    done = scaffold(repo, "new_feature.py", "stock", "grade_count", "--no-endpoint")
+    assert done.returncode == 0, done.stderr
+    root = repo / "backend/modules/stock/grade_count"
+    assert {p.relative_to(root).as_posix() for p in root.rglob("*.py")} == {
+        "__init__.py",
+        "service.py",
+        "logic.py",
+        "tests/__init__.py",
+        "tests/test_logic.py",
+    }
+    assert (repo / "backend/config/api.py").read_text() == before
+    assert "/api/stock" not in done.stdout and "No route" in done.stdout
+    makefile = (repo / "Makefile").read_text()
+    recipe = makefile.split("\nnew-feature:", 1)[1].split("\n\n", 1)[0]
+    assert "ENDPOINT" in recipe and "--no-endpoint" in recipe
+
+
+def test_skills_say_when_a_feature_has_no_endpoint():
+    from tests.skills.render_helpers import repo_variants, skill_text
+
+    variants = repo_variants()
+    for name in ("task", "add-module"):
+        t = skill_text(name, variants["full-high"])
+        assert "ENDPOINT=no" in t, name
+
+
 @pytest.mark.parametrize(
     ("args", "message"),
     [
@@ -292,9 +323,16 @@ def test_scaffold_then_verify_passes(name, copy):
         models.write_text(
             models.read_text() + f"\n{imports}\n\nclass Charge({base}):\n    cents = models.IntegerField()\n"
         )
+        # The preview names the exact file and writes nothing; the scaffold then writes that file (try 2).
+        done = run(repo, "make", "new-migration", "MODULE=billing", "DRY=1")
+        assert done.returncode == 0, done.stdout + done.stderr
+        [previewed] = re.findall(r"^would write (\S+)$", done.stdout, re.M)
+        assert not list((repo / "backend/modules/billing/migrations").glob("0001_*.py"))
         done = run(repo, "make", "new-migration", "MODULE=billing")
         assert done.returncode == 0, done.stdout + done.stderr
-        assert list((repo / "backend/modules/billing/migrations").glob("0001_*.py"))
+        assert [
+            p.relative_to(repo).as_posix() for p in (repo / "backend/modules/billing/migrations").glob("0001_*.py")
+        ] == [previewed]
         done = run(repo, "make", "verify", timeout=900)
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1500:]
     finally:
@@ -1046,3 +1084,19 @@ def checked_the_pending_rules(repo: Path) -> None:
     rules.write_text(text)
     again = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "rule-test")
     assert again.returncode == 0, again.stdout + again.stderr
+
+
+def test_module_agents_md_carries_its_own_context_line(rendered):
+    """Plan 08 T6: the reminder is the module AGENTS.md line, read at the module's first touch. The second try
+    showed no agent ran `make context`: nothing pointed to it."""
+    repo = rendered("full-high")
+    for m in product_modules("full-high"):
+        agents = (repo / f"backend/modules/{m}/AGENTS.md").read_text()
+        assert f"Before changing `{m}`: `make context MODULE={m}`" in agents, m
+
+
+def test_new_module_scaffold_writes_the_context_line(copy):
+    repo = copy("min-low")
+    assert scaffold(repo, "new_module.py", "billing").returncode == 0
+    agents = (repo / "backend/modules/billing/AGENTS.md").read_text()
+    assert "Before changing `billing`: `make context MODULE=billing`" in agents

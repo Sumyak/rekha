@@ -264,6 +264,25 @@ def test_capability_targets_are_the_shared_scripts():
         assert key in caps[cap_id].params and "{" + key + "}" in (caps[cap_id].pending or ""), cap_id
 
 
+def test_every_capability_names_its_derived_keys():
+    """Plan 08 T3: every capability a never may use names the keys of its check data that follow from the never's
+    params alone (none is missing), and the repo's `tools/rules.py`, which compares them, has the same map."""
+    menu = {c.id for c in caps.values() if c.never_menu}
+    missing = sorted(c for c in menu if caps[c].derived is None)
+    assert not missing, f"core/capabilities.toml: give these a `derived` list: {', '.join(missing)}"
+    assert not [c.id for c in caps.values() if not c.never_menu and c.derived is not None]
+    assert {c: caps[c].derived for c in menu} == tool().DERIVED
+    for cap_id in menu:  # every derived key is what the shared function writes for a never of that capability
+        params = {
+            p: ["backend/x/**"] if p in ("allowed", "models", "paths", "commands", "patterns", "places") else "x"
+            for p in caps[cap_id].params
+        }
+        if cap_id in ("immutable-record",):
+            params = {"table": "orders.Receipt"}
+        for entry in tool().derived_instances({"id": "R-NEVER-1", "text": "t", "capability": cap_id, "params": params}):
+            assert set(entry) == set(caps[cap_id].derived or ()), cap_id
+
+
 def test_an_activated_target_is_written_so_the_rule_is_active():
     data = load("full-high.json")
     data["activated"] = activated(("R-NEVER-3", "orders"), ("R-APPEND", "orders.Receipt"))

@@ -1,7 +1,7 @@
 {#- tools/checks/banned_api.toml: one [[instance]] per banned pattern and side (section 05). Owned:
     the add-check skill changes it with the owner's decision, and a later render writes the same.
     tools/checks/banned_api.py says what each key means. -#}
-{% macro instance(rule, side, pattern, message, fix, kind=none, only_in=[], allowed=[], example=none) %}
+{% macro instance(rule, side, pattern, message, fix, kind=none, only_in=[], allowed=[], example=none, profile=none) %}
 
 [[instance]]
 rule = {{ rule | toml_str }}
@@ -18,6 +18,9 @@ allowed = {{ allowed | tojson }}
 {% endif %}
 {% if example is not none %}
 example = {{ example | toml_str }}
+{% endif %}
+{% if profile is not none %}
+profile = {{ profile | toml_str }}
 {% endif %}
 message = {{ message | toml_str }}
 fix = {{ fix | toml_str }}
@@ -123,7 +126,7 @@ fix = {{ fix | toml_str }}
 {% set pattern = item.params.pattern | one_line %}
 {% for side, side_allowed in sides %}
 {% set where = " outside " ~ (side_allowed | join(", ")) if side_allowed else "" %}
-{{ instance(id, side, pattern, "`" ~ pattern ~ "` used" ~ where, "the owner's rule: " ~ (item.rule.text | one_line) ~ ". Move this" ~ (" into " ~ (side_allowed | join(" or ")) if side_allowed else " out") ~ ", or ask the owner to change the rule", allowed=side_allowed)-}}
+{{ instance(id, side, pattern, "`" ~ pattern ~ "` used" ~ where, "the owner's rule: " ~ (item.rule.text | one_line) ~ ". Move this" ~ (" into " ~ (side_allowed | join(" or ")) if side_allowed else " out") ~ ", or ask the owner to change the rule", allowed=side_allowed, profile=item.rule.fingerprint)-}}
 {% endfor %}
 {% endif %}
 {% endfor %}

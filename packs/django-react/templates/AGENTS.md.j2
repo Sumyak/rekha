@@ -22,8 +22,9 @@ Run these, never the bare tools (`pytest`, `ruff`, `pnpm`, `manage.py`).
 - `make fix` formats; `make lint`, `make typecheck`, `make test` check one thing each.
 - `make verify-fast` after each change; `make verify` before a PR; `make e2e` for browser tests; `make verify-full` for everything.
 - `make api` rebuilds the API client after a route or schema changes.
+- Before your first edit in a module: `make context MODULE=<module>`. It prints what applies there: the spec, the rules (pending ones too), the callers and the tests.
 - `make screens NAME=<screen>` lists the links to a screen: run it before you change one.
-{#- `make health` joins this line once plan 06 builds it: never name a command that isn't built yet. #}
+{# `make health` joins this list once it is built: never name a command that isn't built yet. #}
 - `make decision NAME=<short-name>` writes a decision file.
 - `make add-dep ECO=<pypi or npm> NAME=<package>` is the only way to add a package.
 - Scaffolds: `make new-module`, `make new-feature`, `make new-screen`, `make new-adapter`, `make new-migration`{% if flags.has_jobs %}, `make new-job`{% endif %}{% if flags.has_ai %}, `make new-ai-job`{% endif %}. A missing argument prints its example.
