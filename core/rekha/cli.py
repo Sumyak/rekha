@@ -236,7 +236,7 @@ def _render(args: argparse.Namespace) -> int:
                 print(f"- {path}")
     for replace, say in (
         (False, "Add these entries to it:"),
-        (True, "Replace these entries in it (each never's check changed in the profile):"),
+        (True, "Replace these entries in it (each shows another check than the profile gives its never):"),
     ):
         notes = [note for note in result.notes if note.replace is replace]
         if notes:

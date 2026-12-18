@@ -14,6 +14,7 @@ The rule list is tools/checks/rules.json: it holds every rule, Rekha's defaults 
 - every planted test has the three-line shape (`expect_guarded` for the hook capabilities, `expect_broken`
   for the others);
 - a pending or prose-only rule says why in docs/rules.md;
+- each never's entry in docs/rules.md names the kind of check the profile gives it;
 - the guard's hook and settings (tools/guard/), which every render writes, are there;
 - the checks, their data files, the planted tests and the guards for organisation scoping and
   add-only records (R032) are as .rekha/manifest.json records them, so an instance taken out of a
@@ -312,6 +313,21 @@ def test_pending_and_prose_only_rules_say_why():
                 f"{rid} is pending, so its entry must say what it waits for. "
                 "Fix: write `- Planted violation: pending (<what isn't written yet>)`."
             )
+
+
+def test_each_nevers_entry_names_its_kind_of_check():
+    """docs/rules.md is the team's file, so a render keeps it: a never whose kind of check changed in the profile
+    keeps its old entry until someone replaces it, and the rules page is what people read."""
+    written = entries()
+    for never in json.loads(PROFILE.read_text(encoding="utf-8")).get("nevers", []):
+        if never["capability"] == "prose-only":
+            continue  # test_pending_and_prose_only_rules_say_why
+        said = (bullet(written.get(never["id"], []), "Capability") or "").split(" (", 1)[0].strip()
+        assert said == never["capability"], (
+            f"docs/rules.md's entry for {never['id']} says its check is `{said}`; the profile says "
+            f"`{never['capability']}`. Fix: correct the entry's `- Capability:`, `- Check:` and `- Planted violation:` "
+            "lines, like the entries of that kind around it."
+        )
 
 
 def test_the_guard_is_there():
