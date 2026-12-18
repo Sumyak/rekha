@@ -810,6 +810,50 @@ def test_the_generated_files_pass_the_repos_own_format_and_lint(kind, copy):
         assert done.returncode == 0, (command, done.stdout + done.stderr)
 
 
+LONG_API = '''"""The billing module's public functions, with long argument lists."""
+
+__all__ = ["charge", "fee", "refund"]
+
+
+def charge(
+    order_id: int, /, amount_in_paise_for_the_whole_order: int, *, note: str | None, very_long_flag_number_one: bool
+) -> None:
+    """A local write."""
+
+
+def fee(order_id: int, reason_code: str, very_long_argument_name_number_two: float, items: list[int]) -> None:
+    """A local write."""
+
+
+def refund(order_id: int, *, idempotency_key: str, amount_in_paise_for_the_whole_order: int) -> None:
+    """Calls the payment provider."""
+'''
+
+
+@pytest.mark.parametrize(
+    ("kind", "steps"),
+    [
+        ("transaction", "billing.charge,billing.fee"),
+        ("later", "billing.charge,billing.fee"),
+        ("external", "billing.refund,billing.charge,billing.fee"),
+    ],
+)
+def test_long_step_calls_are_written_as_the_formatter_writes_them(kind, steps, copy):
+    """A step with many arguments makes a call longer than a line: the generated files still pass the repo's own
+    format check and lint, untouched."""
+    repo = flow_repo(copy)
+    (repo / "backend/modules/billing/api.py").write_text(LONG_API)
+    feature = f"a_rather_long_feature_name_{kind}"
+    done = new_workflow(repo, "orders", feature, "--kind", kind, "--steps", steps)
+    assert done.returncode == 0, done.stderr
+    files = [f"backend/modules/orders/{feature}/{rel}" for rel in FLOW_FILES]
+    for command in (["format", "--check", "--diff"], ["check"]):
+        done = subprocess.run(
+            [sys.executable, "-m", "ruff", *command, *files], cwd=repo, text=True, capture_output=True
+        )
+        assert done.returncode == 0, (command, done.stdout + done.stderr)
+
+
 def test_the_new_feature_and_the_spec_line_say_where_each_thing_lives(copy):
     repo = flow_repo(copy)
     assert new_workflow(repo, "orders", "cancel_order", "--kind", "later", "--steps", "stock.put_back").returncode == 0

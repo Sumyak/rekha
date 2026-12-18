@@ -278,11 +278,12 @@ def _merged(steps: list[Step]) -> list[Argument]:
     return list(seen.values())
 
 
-def _call(step: Step, *, key: bool) -> str:
+def _call(step: Step, *, key: bool, indent: str) -> str:
+    """The step's call, wrapped as the formatter writes it when it is longer than a line."""
     given = [a.name if a.positional else f"{a.name}={a.name}" for a in step.arguments]
     if key:
         given.append(f"{KEY_ARGUMENT}=key")
-    return f"{step.dotted}({', '.join(given)})"
+    return _wrapped(f"{step.dotted}(", given, ")", indent=indent)
 
 
 def _api_imports(steps: list[Step]) -> list[str]:
@@ -295,7 +296,7 @@ def workflow_source(kind: str, module: str, feature: str, steps: list[Step]) -> 
     if kind == "transaction":
         tokens["IMPORTS"] = import_block(["from django.db import transaction", *_api_imports(steps)])
         tokens["FUNCTION"] = _wrapped(f"def {feature}(", _parameters(arguments, key=False), ") -> None:")
-        tokens["CALLS"] = "\n".join(f"        {_call(s, key=False)}" for s in steps)
+        tokens["CALLS"] = "\n".join(_call(s, key=False, indent="        ") for s in steps)
         return fill(shape_text("workflow", "transaction.py"), tokens)
     handlers = _handler_names(feature, steps)
     blocks = []
@@ -305,7 +306,7 @@ def workflow_source(kind: str, module: str, feature: str, steps: list[Step]) -> 
         blocks.append(
             f'\n\n@later("{module}.{feature}.{handler}"{outside})\n'
             + _wrapped(f"def {handler}(", _parameters(list(step.arguments), key=True), ") -> None:")
-            + f'\n    """`{step.dotted}`, {when}."""\n    {_call(step, key=step.outside)}\n'
+            + f'\n    """`{step.dotted}`, {when}."""\n{_call(step, key=step.outside, indent="    ")}\n'
         )
     tokens["IMPORTS"] = import_block(["from modules.core.api import later", *_api_imports(steps)])
     tokens["HANDLERS"] = "".join(blocks)
