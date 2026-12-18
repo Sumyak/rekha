@@ -1253,3 +1253,64 @@ def test_the_playback_of_a_profile_keeps_its_activated_rows(confirmed, capsys):
     code, out, err = run(capsys, "interview", "playback", "--pack", "pack-mini")
     assert code == 0, err
     assert next(r for r in json.loads(out)["rules"] if r["id"] == rule)["state"] == "active"
+
+
+# --- R073: what the agent proposed on the skip path is shown as proposed -----------------------------------
+
+
+def skipped_draft(tmp_path, nevers_source="default", modules_source="default"):
+    draft = draft_of(tmp_path)
+    data = json.loads(answers("high.json").read_text())
+    for qid in ("A0", "A1", "A2"):
+        record_answer(draft, qid, data["answers"][qid])
+    record_answer(draft, "B3", data["nevers"], source=nevers_source)
+    record_answer(draft, "modules", data["modules"], source=modules_source)
+    return draft
+
+
+def test_playback_shows_proposed_nevers_and_modules_as_the_agents(tmp_path, pack):
+    shown = playback(read_draft(skipped_draft(tmp_path)), pack)
+    nevers = [r for r in shown["rules"] if r["source"] == "never"]
+    assert nevers and all(r["proposed"] is True for r in nevers)
+    assert not any(r["proposed"] for r in shown["rules"] if r["source"] != "never")
+    assert shown["product"]["modules_proposed"] is True
+    page = shown["page"]
+    assert not any(line.startswith("Your nevers") for line in page)
+    assert "Nevers proposed by the agent (say if wrong), and how each is checked:" in page
+    assert any(line.startswith("Modules, lowest layer first (proposed by the agent, say if wrong):") for line in page)
+    assert any(line.startswith("First module: ") and line.endswith("(proposed by the agent, say if wrong)") for line in page)
+    never_line = next(line for line in page if line.startswith("- R-NEVER-1:"))
+    assert never_line.endswith(" - proposed by the agent")
+
+
+def test_playback_keeps_the_owners_own_words(tmp_path, pack):
+    shown = playback(read_draft(skipped_draft(tmp_path, "owner", "owner")), pack)
+    assert not any(r["proposed"] for r in shown["rules"])
+    assert shown["product"]["modules_proposed"] is False
+    page = shown["page"]
+    assert "Your nevers, and how each is checked:" in page
+    assert any(line.startswith("Modules, lowest layer first: ") for line in page)
+    assert not any("proposed by the agent" in line for line in page)
+
+
+def test_proposed_stays_marked_after_confirm_and_a_correction_makes_it_the_owners(tmp_path, pack):
+    draft = skipped_draft(tmp_path)
+    profile_path = tmp_path / ".rekha/profile.json"
+    p = confirm(draft, profile_path, pack, created=DAY)
+    assert p.sources["modules"] == "default" and validate_profile(p.to_dict()) == []
+    after = playback(json.loads(profile_path.read_text()), pack)
+    assert after["product"]["modules_proposed"] is True
+    assert all(r["proposed"] for r in after["rules"] if r["source"] == "never")
+    again = skipped_draft(tmp_path / "again")
+    record_answer(again, "modules", json.loads(answers("high.json").read_text())["modules"])  # the owner says so
+    assert playback(read_draft(again), pack)["product"]["modules_proposed"] is False
+
+
+def test_cli_playback_text_marks_proposed(in_tmp, capsys):
+    data = json.loads(answers("high.json").read_text())
+    for qid in ("A0", "A1", "A2"):
+        assert run(capsys, "interview", "answer", qid, json.dumps(data["answers"][qid]))[0] == 0
+    assert run(capsys, "interview", "answer", "B3", json.dumps(data["nevers"]), "--source", "default")[0] == 0
+    assert run(capsys, "interview", "answer", "modules", json.dumps(data["modules"]), "--source", "default")[0] == 0
+    code, out, _ = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
+    assert code == 0 and "Nevers proposed by the agent (say if wrong)" in out and "Your nevers" not in out
