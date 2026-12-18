@@ -12,7 +12,7 @@ Each is in the Makefile's `.PHONY` line, in `pack.toml [commands]` and in `tests
 | `plan` | `NAME`, `MODULES` (both required), `FEATURES`, `TASK` | `tools/plan.py new` | plan 08 T10 |
 | `plan-resume` | `NAME` | `tools/plan.py resume` | plan 08 T10 |
 | `plan-done` | `NAME` (required) | `tools/plan.py done` | plan 08 T10 |
-| `new-workflow` | `MODULE`, `NAME`, `KIND` (required), `STEPS` | `tools/scaffold/new_workflow.py` | plan 08 T8 |
+| `new-workflow` | `MODULE`, `NAME`, `KIND`, `STEPS` (all required: the owner's pick in 08 T8) | `tools/scaffold/new_workflow.py` | plan 08 T8 |
 | `rules` | none | `tools/rules.py sync` | **built in T0** |
 | `rule-activate` | `RULE`, `TARGET`, `DECISION` (required) | `tools/rules.py activate` | **built in T9** |
 | `later` (jobs on) | `RETRY`, `DONE`, `CHECKED` | `tools/setup.py --db-only`, then `manage.py later_actions` | plan 08 T7 |

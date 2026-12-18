@@ -771,6 +771,8 @@ BUILT: set[str] = {
     "backend/modules/core/management/commands/__init__.py",
     "backend/modules/core/management/commands/later_actions.py",
     "backend/modules/core/tests/test_later.py",
+    # plan 08 T8: make new-workflow
+    "tools/scaffold/new_workflow.py",
 }
 
 
