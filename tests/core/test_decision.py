@@ -876,3 +876,59 @@ def test_no_guard_message_or_readme_shows_make_decision_without_modules():
         guard_ci.FIX_ASK,
     ):
         assert "make decision NAME=<short-name> MODULES=repo" in message, message
+
+
+# --- 2026-12-19, try 3: two branches from main never both take the same id --------------------------------------
+
+
+def repo_with_main(tmp_path: Path, *names: str) -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "config", "user.email", "test@example.org")
+    git(repo, "config", "user.name", "Test")
+    dir_with(repo, *names)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "main")
+    return repo
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_a_new_decision_takes_the_next_id_over_every_local_branch(decision, tmp_path):
+    repo = repo_with_main(tmp_path, "0005-a.md")
+    git(repo, "checkout", "-q", "-b", "first-task")
+    first = decision.new_decision(repo, "label-wording", None, date(2026, 12, 20), modules=("repo",))
+    assert first.name == "0006-label-wording.md"
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "first task")
+    git(repo, "checkout", "-q", "main")  # a second branch from main: main has no 0006
+    git(repo, "checkout", "-q", "-b", "second-task")
+    second = decision.new_decision(repo, "pathways-screen", None, date(2026, 12, 20), modules=("repo",))
+    assert second.name == "0007-pathways-screen.md"
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_a_new_decision_counts_a_remote_branch_and_a_worktrees_uncommitted_file(decision, tmp_path):
+    repo = repo_with_main(tmp_path, "0005-a.md")
+    git(repo, "checkout", "-q", "-b", "elsewhere")
+    dir_with(repo, "0008-theirs.md")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "on a branch another clone pushed")
+    git(repo, "update-ref", "refs/remotes/origin/elsewhere", "HEAD")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "branch", "-q", "-D", "elsewhere")  # only the remote-tracking ref remains
+    other = tmp_path / "other"
+    git(repo, "worktree", "add", "-q", "-b", "wip", str(other))
+    dir_with(other, "0010-not-committed.md")  # written in another worktree, never committed
+    git(repo, "checkout", "-q", "-b", "mine")
+    assert decision.new_decision(repo, "next", None, date(2026, 12, 20), modules=("repo",)).name == "0011-next.md"
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_known_names_lists_each_file_once_and_ignores_other_files(decision, tmp_path):
+    repo = repo_with_main(tmp_path, "0001-a.md")
+    (repo / "docs/decisions/README.md").write_text("x")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "readme")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    assert decision.known_names(repo) == ["0001-a.md"]
