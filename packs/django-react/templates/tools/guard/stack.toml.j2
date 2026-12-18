@@ -40,8 +40,16 @@ failing_text = "x=1\n"
 
 [migrations]
 # R-MIGR: a migration already on origin/main never changes. At Medium and up a new one asks first (R-ASK),
-# unless it only adds tables or columns, as tools/guard/migrations.py reads it.
-globs = ["backend/modules/*/migrations/[0-9]*.py"]
+# unless it only adds tables or columns, as tools/guard/migrations.py reads it. Django loads any module in a
+# `migrations/` folder and Python runs its __init__.py and compiled files, so all of them are listed; the folder's
+# own empty __init__.py asks nothing.
+globs = [
+    "backend/modules/*/migrations/[0-9]*.py",
+    "backend/**/migrations/**/*.py",
+    "backend/**/migrations/**/*.pyc",
+    "backend/**/migrations/**/*.so",
+]
+fix = "add a new migration instead: make new-migration MODULE=<module>"
 # How it reads them, and this repo's own callables that are fine as a default in a new table (it has no rows,
 # so a migration never calls them).
 add_only = "django"
@@ -56,7 +64,6 @@ from tests.rules import harness
 def test_{slug}_is_caught():
     harness.expect_broken("{capability}", "{rule}", harness.planted_{function}("{rule}"))
 """
-fix = "add a new migration instead: make new-migration MODULE=<module>"
 
 [tests]
 # R-TESTS: where tests live. No skip, xfail, only or todo marker is added to these, and none is deleted.

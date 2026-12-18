@@ -409,6 +409,51 @@ def test_a_committed_migration_stays_closed_to_an_add_only_rewrite(tmp_path, cap
     assert answer == "block" and err.startswith(f"R-MIGR broken in {old}: "), err
 
 
+def test_every_file_django_or_python_loads_from_a_migrations_folder_asks(tmp_path, capsys):
+    """Not only 0001_x.py: any name, the folder's own __init__.py, and compiled code."""
+    root = add_only_repo(tmp_path)
+    here = "backend/modules/orders/migrations"
+    for name in ("fill.py", "__init__.py", "0003_new/__init__.py", "0003_new.pyc", "0003_new.so"):
+        answer, err = run(root, capsys, "Write", file_path=f"{here}/{name}", content="import os\n", said=[])
+        assert answer == "block" and err.startswith(f"R-ASK broken in {here}/{name}: "), (name, err)
+    answer, err = run(root, capsys, "Write", file_path=f"{here}/0003_new.pyc", content=ADD_ONLY, said=[])
+    assert answer == "block" and "R-ASK" in err, err
+    assert run(root, capsys, "Write", file_path=f"{here}/fill.py", content=ADD_ONLY, said=[])[0] == "allow"
+
+
+def test_a_new_modules_empty_init_asks_nothing_until_it_holds_code(tmp_path, capsys):
+    root = add_only_repo(tmp_path)
+    init = "backend/modules/billing/migrations/__init__.py"
+    assert run(root, capsys, "Write", file_path=init, content="", said=[])[0] == "allow"
+    (root / init).parent.mkdir(parents=True)
+    (root / init).write_text("")
+    assert run(root, capsys, "Write", file_path=init, content="", said=[])[0] == "allow"
+    answer, err = run(root, capsys, "Write", file_path=init, content="import os\n", said=[])
+    assert answer == "block" and err.startswith(f"R-ASK broken in {init}: "), err
+
+
+def test_ordinary_work_in_a_migrations_folder_is_not_stopped(tmp_path, capsys):
+    root = add_only_repo(tmp_path)
+    here = "backend/modules/orders/migrations"
+    (root / here / "__pycache__").mkdir()
+    (root / here / "__pycache__/0001_initial.cpython-313.pyc").write_bytes(b"x")
+    for command in (
+        "mkdir -p backend/modules/billing/migrations",
+        f"rm -rf {here}/__pycache__",
+        f"ls {here}/*.py",
+        "python3 - <<'EOF'\nimport glob\nprint(glob.glob('backend/modules/*/migrations/*.py'))\nEOF",
+        f"cat {here}/0001_initial.py > /dev/null",
+    ):
+        assert run(root, capsys, "Bash", command=command, said=[])[0] == "allow", command
+
+
+def test_the_hook_sees_a_table_the_module_already_had(tmp_path, capsys):
+    root = add_only_repo(tmp_path)
+    (root / "backend/modules/orders/migrations/0002_draft.py").write_text(ADD_ONLY)
+    answer, err = run(root, capsys, "Write", file_path=NEW_MIGRATION, content=ADD_ONLY, said=[])
+    assert answer == "block" and "already had" in err, err
+
+
 def test_an_owners_never_about_migrations_still_asks_for_an_add_only_one(tmp_path, capsys):
     """R071.2 lifts Rekha's own ask, not one of the owner's nevers."""
     never = {"rule": "R-NEVER-3", "paths": ["backend/modules/*/migrations/**"], "commands": []}

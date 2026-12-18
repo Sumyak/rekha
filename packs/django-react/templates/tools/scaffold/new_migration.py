@@ -99,9 +99,9 @@ def new_ones_ask(root: Path) -> bool:
     return _settings(root, "config.toml", "ask").get("new_migrations") is not False
 
 
-def why_not_add_only(root: Path, text: str | None) -> str | None:
-    """Why the migration in `text` needs the owner's yes, or None when it only adds tables or columns: the
-    guard's own reader, loaded from its file."""
+def why_not_add_only(root: Path, rel: str, text: str | None) -> str | None:
+    """Why the migration at `rel` holding `text` needs the owner's yes, or None when it only adds tables or
+    columns: the guard's own reader, loaded from its file, with the other migrations in its folder."""
     path = root / GUARD / "migrations.py"
     if text is None:
         return "makemigrations didn't print it"
@@ -111,15 +111,16 @@ def why_not_add_only(root: Path, text: str | None) -> str | None:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     given = _settings(root, "stack.toml", "migrations")
+    beside = [p.read_bytes() for p in sorted((root / rel).parent.glob("*.py")) if p.name != Path(rel).name]
     return module.why_not_add_only(
-        given.get("add_only", ""), text.encode("utf-8"), tuple(given.get("new_table_defaults", []))
+        given.get("add_only", ""), text.encode("utf-8"), tuple(given.get("new_table_defaults", [])), beside
     )
 
 
 def report(root: Path, verb: str, files: list[tuple[str, str | None]]) -> list[str]:
     """One line per file, with "add-only" or "needs a yes" and why, then what to do about them."""
     asks = new_ones_ask(root)
-    reasons = {rel: why_not_add_only(root, text) for rel, text in files}
+    reasons = {rel: why_not_add_only(root, rel, text) for rel, text in files}
     out: list[str] = []
     for rel, why in reasons.items():
         verdict = "add-only" if why is None else f"needs a yes ({why})" if asks else f"more than add-only ({why})"

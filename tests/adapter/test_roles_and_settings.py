@@ -847,7 +847,9 @@ def test_stack_toml_loads_and_names_real_files(rendered):
         migrations = ["backend/modules/accounts/migrations/0001_initial.py"]
         if (repo / "backend/modules/core/later.py").exists():  # plan 08 T7: core's later-action table (jobs on)
             migrations.append("backend/modules/core/migrations/0001_initial.py")
-        assert sorted(hits(stack["migrations"]["globs"])) == sorted(migrations)
+        empty = [f for f in files if f.endswith("/migrations/__init__.py")]  # listed too (R071's review): no code there
+        assert empty and all((repo / f).read_bytes() == b"" for f in empty)
+        assert sorted(hits(stack["migrations"]["globs"])) == sorted([*migrations, *empty])
         assert "frontend/src/app/routeTree.gen.ts" in hits(stack["generated"]["globs"])
         assert "backend/modules/accounts/role_screens.json" in hits(stack["generated"]["globs"])
         assert len(hits(stack["tests"]["globs"])) > 5

@@ -43,7 +43,9 @@ The diff runs from the merge base of REF and HEAD to HEAD, with renames found. P
   A new migration that only adds tables or columns needs no decision (R071.2): guard/migrations.py reads
   the file at HEAD, by the settings of both ends, and that reading is the gate. The PR's Reviews section
   must also say `migration-reviewer: PASS` (the last verdict line there counts), which an agent could write
-  itself, so it stands in for nothing.
+  itself, so it stands in for nothing. The stack's list holds every file a migrations folder can run; one that
+  isn't Python text asks, and so does a link where such a folder would be. The folder's own empty __init__.py
+  asks nothing.
 - R-GUARDS (Medium and up): an owned file whose hash or mode in .rekha/manifest.json wasn't updated
   (accept_edit.py), or whose recorded decision the PR doesn't name; an owned file the manifest no longer
   lists as owned; any other guard file (a vendored entry, or a file the stack lists as the guard's,
@@ -748,16 +750,17 @@ def check_ask(d: Diff) -> list[str]:
             for rel in (c.old, c.new):
                 if rel and item.paths and _match(rel, item.paths):
                     hits.setdefault(rel, f"a change to {rel}")
-            if (
-                c.new
-                and item.new_paths
-                and _match(c.new, item.new_paths)
-                and d.git.mode(d.base, c.new) is None  # new in this PR (a change to an old one is R-MIGR's)
-                and c.new not in hits  # a never's own paths come first
-            ):
-                why = _not_add_only(d, item, c.new)
-                add_only, more = (c.new, "") if why is None else (None, why)
-                hits[c.new] = f"a new file at {c.new}"
+            if c.new and item.new_paths and c.new not in hits:  # a never's own paths come first
+                # A file new in this PR (a change to an old one is R-MIGR's), in a folder's place included.
+                new = not (d.git.mode(d.base, c.new) or "").startswith("1")
+                if new and _match(c.new, item.new_paths):
+                    if item.add_only and migrations.needs_nothing(c.new, d.blob("HEAD", c.new)):
+                        continue
+                    why = _not_add_only(d, item, c.new)
+                    add_only, more = (c.new, "") if why is None else (None, why)
+                    hits[c.new] = f"a new file at {c.new}"
+                elif _link_above(d, c.new, item.new_paths):
+                    hits[c.new] = f"a link at {c.new}, behind which migrations would be loaded,"
             for rel, what in hits.items():
                 if d.granted(rel):
                     continue
@@ -777,15 +780,50 @@ def check_ask(d: Diff) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def _link_above(d: Diff, rel: str, globs: Sequence[str]) -> bool:
+    """`rel` is a link (or a submodule) where a folder above the listed files would be: what it leads to would be
+    loaded from there, under names this check doesn't see. A link that isn't a folder's name (`x.md`) isn't one."""
+    if (d.git.mode("HEAD", rel) or "").startswith("100") or "." in rel.rsplit("/", 1)[-1]:
+        return False
+    above = {"/".join(glob.split("/")[:n]) for glob in globs for n in range(1, glob.count("/") + 1)}
+    return _at_top(rel, sorted(above))
+
+
+# What makes git write a file to disk with other bytes than the commit's (gitattributes), so that what CI reads
+# isn't what a deploy runs. Line endings aren't: Python reads them alike.
+REWRITES = re.compile(r"(?<![\w-])(working-tree-encoding|filter|ident|export-subst)(?![\w-])")
+OTHER_KIND = re.compile(r"\*\.(?!py)[A-Za-z0-9]+")  # a pattern for files of another kind: `*.psd`
+
+
+def _rewritten(d: Diff, rel: str) -> str | None:
+    """Why git may write the file at `rel` out differently, from the .gitattributes files that reach it."""
+    parts = rel.split("/")[:-1]
+    for n in range(len(parts) + 1):
+        where = "/".join([*parts[:n], ".gitattributes"])
+        for line in d.text("HEAD", where).splitlines():
+            pattern = line.split()[0] if line.split() else "#"
+            if not pattern.startswith("#") and not OTHER_KIND.fullmatch(pattern) and (m := REWRITES.search(line)):
+                return f"{where} has `{m.group(1)}`, so the file git writes to disk may not be the one read here"
+    return None
+
+
 def _not_add_only(d: Diff, item: AskItem, rel: str) -> str | None:
-    """Why the new migration at `rel` needs the owner's yes, for the message; None when it only adds tables or
-    columns, as guard/migrations.py reads the file at HEAD. "" when the stack knows no add-only migrations."""
+    """Why the new file at `rel`, in a migrations folder, needs the owner's yes, for the message; None when it
+    only adds tables or columns, as guard/migrations.py reads the file at HEAD. "" when the stack knows no
+    add-only migrations."""
     if not item.add_only:
         return ""
     data = d.blob("HEAD", rel)
-    why = "it isn't a plain file" if data is None else None
-    if data is not None:
-        why = migrations.why_not_add_only(item.add_only, data, item.new_table_defaults)
+    if data is None:
+        return "; it does more than add tables or columns: it isn't a plain file"
+    if not rel.endswith(".py"):
+        return "; it is compiled code, which nothing here can read"
+    why = _rewritten(d, rel)
+    if why is None:
+        folder, _, name = rel.rpartition("/")
+        others = sorted(n for n in d.git.names("HEAD", folder) if n.endswith(".py") and n != name)
+        beside = [d.blob("HEAD", f"{folder}/{n}") or b"" for n in others]
+        why = migrations.why_not_add_only(item.add_only, data, item.new_table_defaults, beside)
     return None if why is None else f"; it does more than add tables or columns: {why}"
 
 

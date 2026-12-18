@@ -56,6 +56,11 @@ def test_installed_apps_list_the_modules_in_the_layer_maps_order():
     assert installed == [f"modules.{m}" for m in modules_top_to_bottom()]
 
 
+def test_migrations_are_where_the_guard_looks_for_them():
+    """The guard reads what is in each module's `migrations/` folder (tools/guard/stack.toml [migrations])."""
+    assert not settings.MIGRATION_MODULES, "Fix: keep every module's migrations in its own migrations/ folder"
+
+
 def test_critical_modules_are_the_profiles_h1_answer():
     profile = json.loads((ROOT / ".rekha" / "profile.json").read_text(encoding="utf-8"))
     critical = layer_map()["critical"]
