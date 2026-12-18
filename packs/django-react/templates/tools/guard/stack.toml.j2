@@ -39,8 +39,13 @@ failing_file = "backend/rekha_planted_r_done.py"
 failing_text = "x=1\n"
 
 [migrations]
-# R-MIGR: a migration already on origin/main never changes. At Medium and up a new one asks first (R-ASK).
+# R-MIGR: a migration already on origin/main never changes. At Medium and up a new one asks first (R-ASK),
+# unless it only adds tables or columns, as tools/guard/migrations.py reads it.
 globs = ["backend/modules/*/migrations/[0-9]*.py"]
+# How it reads them, and this repo's own callables that are fine as a default in a new table (it has no rows,
+# so a migration never calls them).
+add_only = "django"
+new_table_defaults = ["modules.core.clock.now"]
 fix = "add a new migration instead: make new-migration MODULE=<module>"
 
 [tests]

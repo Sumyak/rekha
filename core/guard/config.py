@@ -51,13 +51,20 @@ class AskItem:
     The yes is spoken (R034): a decision on this branch that quotes the owner's words and names the
     file or command lets the call through, and without one the hook blocks with the fix. `click` items
     (the guard's own files and the agent's permission settings) wait for the owner's click in Claude
-    Code instead, whatever a decision says."""
+    Code instead, whatever a decision says.
+
+    `add_only`: the stack's kind of migration (stack.toml `[migrations] add_only`). A new file at `new_paths`
+    that guard/migrations.py reads as only adding tables or columns needs no yes (R071.2); "" when the stack
+    names none, and then every new one waits. `new_table_defaults`: the stack's own callables it may name as a
+    new table's defaults."""
 
     rule: str
     paths: tuple[str, ...] = ()
     new_paths: tuple[str, ...] = ()
     commands: tuple[str, ...] = ()
     click: bool = False
+    add_only: str = ""
+    new_table_defaults: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -363,6 +370,8 @@ def load_config(root: Path) -> Config:
             paths=production if c.bool_("production_settings", ask_table, name="ask.production_settings") else (),
             new_paths=migration_globs if c.bool_("new_migrations", ask_table, name="ask.new_migrations") else (),
             commands=c.strs("commands", ask_table, name="ask.commands"),
+            add_only=s.text("add_only", migrations, name="migrations.add_only"),
+            new_table_defaults=s.strs("new_table_defaults", migrations, name="migrations.new_table_defaults"),
         )
         if item.paths or item.new_paths or item.commands:
             ask.append(item)

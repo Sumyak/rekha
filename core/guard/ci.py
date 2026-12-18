@@ -40,6 +40,10 @@ The diff runs from the merge base of REF and HEAD to HEAD, with renames found. P
   on its `- What changed:` item, as the hook reads decisions (guard/decisions.py). So a decision written,
   used and then deleted on the branch, one already on the base branch, or one for another file doesn't
   count. Commands on the list leave nothing in a diff to check; the guard's click list is R-GUARDS'.
+  A new migration that only adds tables or columns needs no decision (R071.2): guard/migrations.py reads
+  the file at HEAD, by the settings of both ends, and that reading is the gate. The PR's Reviews section
+  must also say `migration-reviewer: PASS` (the last verdict line there counts), which an agent could write
+  itself, so it stands in for nothing.
 - R-GUARDS (Medium and up): an owned file whose hash or mode in .rekha/manifest.json wasn't updated
   (accept_edit.py), or whose recorded decision the PR doesn't name; an owned file the manifest no longer
   lists as owned; any other guard file (a vendored entry, or a file the stack lists as the guard's,
@@ -114,7 +118,7 @@ if __name__ == "__main__" and not __package__:
     sys.modules["guard"] = _GUARD
     _SPEC.loader.exec_module(_GUARD)
 
-from guard import paths, pins  # noqa: E402
+from guard import migrations, paths, pins  # noqa: E402
 from guard.config import (  # noqa: E402
     CONFIG,
     STACK,
@@ -168,6 +172,10 @@ FIX_ASK = (
     "line, and commit the decision in this PR. A decision already on the base branch was the yes for an "
     "earlier change"
 )
+FIX_REVIEWED = (
+    "run the migration-reviewer on it and fix what it finds, then write its verdict on a line of its own in the "
+    "PR's Reviews section: `migration-reviewer: PASS`"
+)
 FIX_SOURCES = (
     "regenerate it with its tool and name the decision that allowed it in the PR's Decision section, or "
     "list what it is made from (`sources` on its [[generated.never]] item) with a decision"
@@ -180,6 +188,13 @@ FENCE = re.compile(
 LINK_DEF = re.compile(r"^ {0,3}\[[^\]\n]+\]:[^\n]*$", re.MULTILINE)
 HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$", re.MULTILINE)
 DECISION_REF = re.compile(r"(?<![0-9])[0-9]{4,}(?![0-9])")
+# A reviewer's verdict on a line of its own: a list item, ticked or not a box, plain or emphasised. "PASS or
+# FAIL" and "PASS/FAIL" are a form nobody filled in.
+VERDICT = re.compile(
+    r"^[ \t]*(?:(?:[-*+]|[0-9]+[.)])[ \t]+)?(?:\[[xX]\][ \t]+)?[*_`]*migration-reviewer[*_`]*[ \t]*:[*_`]*[ \t]*[*_`]*"
+    r"(PASS|FAIL|NEEDS-OWNER)(?![\w?-])(?![*_`]*[ \t]*(?:[/|?]|or\b))",
+    re.MULTILINE,
+)
 
 
 class CantCheck(Exception):
@@ -497,6 +512,12 @@ class Diff:
                 return number
         return None
 
+    @cached_property
+    def migration_reviewed(self) -> bool:
+        """The last migration-reviewer verdict in the PR's Reviews section is PASS."""
+        verdicts = VERDICT.findall(section(self.body, "Reviews"))
+        return bool(verdicts) and verdicts[-1] == "PASS"
+
     def _pr(self, *keys: str) -> str:
         value: Any = self.pr
         for key in keys:
@@ -693,11 +714,14 @@ def check_immutable(d: Diff) -> list[str]:
 
 
 def check_ask(d: Diff) -> list[str]:
-    """R-ASK's backstop: each ask-first file the PR changes is named by a decision it adds (R052)."""
+    """R-ASK's backstop: each ask-first file the PR changes is named by a decision it adds (R052), but a new
+    migration that only adds tables or columns, once its reviewer passed it (R071.2)."""
     out: list[str] = []
     for c in d.changes:
         for item in d.rules.ask:
             hits: dict[str, str] = {}
+            more = ""
+            add_only: str | None = None  # the new migration that needs no yes
             for rel in (c.old, c.new):
                 if rel and item.paths and _match(rel, item.paths):
                     hits.setdefault(rel, f"a change to {rel}")
@@ -707,18 +731,39 @@ def check_ask(d: Diff) -> list[str]:
                 and _match(c.new, item.new_paths)
                 and d.git.mode(d.base, c.new) is None  # new in this PR (a change to an old one is R-MIGR's)
             ):
-                hits.setdefault(c.new, f"a new file at {c.new}")
+                if c.new not in hits:  # a never's own paths come first
+                    why = _not_add_only(d, item, c.new)
+                    add_only, more = (c.new, "") if why is None else (None, why)
+                    hits[c.new] = f"a new file at {c.new}"
             for rel, what in hits.items():
                 if d.granted(rel):
+                    continue
+                if rel == add_only:
+                    if not d.migration_reviewed:
+                        what += " only adds tables or columns, so it needs no yes, but the PR's Reviews section has no"
+                        what += " `migration-reviewer: PASS` line"
+                        out.append(broken(item.rule, rel, None, what, FIX_REVIEWED))
                     continue
                 took_back = d.took_back(rel)
                 if took_back is not None:  # the owner took that yes back (R041)
                     replaced, fix = was_replaced(took_back, d.replaced)
                     out.append(broken(item.rule, rel, None, f"{what} is on the ask-first list, and {replaced}", fix))
                     continue
-                what += " is on the ask-first list, and no decision this PR adds quotes the owner and names it"
+                what += " is on the ask-first list, and no decision this PR adds quotes the owner and names it" + more
                 out.append(broken(item.rule, rel, None, what, FIX_ASK.format(path=rel)))
     return list(dict.fromkeys(out))
+
+
+def _not_add_only(d: Diff, item: AskItem, rel: str) -> str | None:
+    """Why the new migration at `rel` needs the owner's yes, for the message; None when it only adds tables or
+    columns, as guard/migrations.py reads the file at HEAD. "" when the stack knows no add-only migrations."""
+    if not item.add_only:
+        return ""
+    data = d.blob("HEAD", rel)
+    why = "it isn't a plain file" if data is None else None
+    if data is not None:
+        why = migrations.why_not_add_only(item.add_only, data, item.new_table_defaults)
+    return None if why is None else f"; it does more than add tables or columns: {why}"
 
 
 def _manifest(d: Diff, rev: str) -> tuple[dict[str, Any] | None, str]:

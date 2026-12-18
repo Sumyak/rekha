@@ -217,13 +217,17 @@ class _Django:
             self._import(body.pop(0))
         if len(body) != 1 or not isinstance(body[0], ast.ClassDef) or body[0].name != "Migration":
             extra = next((n for n in body if not (isinstance(n, ast.ClassDef) and n.name == "Migration")), None)
-            raise _No("code beside the imports and one `class Migration`" if extra else "no one `class Migration`", extra)
+            raise _No(
+                "code beside the imports and one `class Migration`" if extra else "no one `class Migration`", extra
+            )
         self._migration(body[0])
 
     @staticmethod
     def _after_docstring(body: list[ast.stmt]) -> list[ast.stmt]:
         first = body[0] if body else None
-        text = isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str)
+        text = (
+            isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str)
+        )
         return list(body[1:] if text else body)
 
     def _import(self, node: ast.stmt) -> None:
@@ -297,7 +301,9 @@ class _Django:
             self._add_field(node)
         else:
             shown = name or (_dotted(node.func) if isinstance(node, ast.Call) else "")
-            raise _No(f"`{shown}`, which isn't adding a table or a column" if shown else "an operation it can't read", node)
+            raise _No(
+                f"`{shown}`, which isn't adding a table or a column" if shown else "an operation it can't read", node
+            )
 
     def _create_model(self, call: ast.Call) -> None:
         args = _only_keywords(call, "a new table")

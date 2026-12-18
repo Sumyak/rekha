@@ -89,6 +89,28 @@ DEFAULT_STACK: dict[str, Any] = {
 }
 
 
+# R071.2: the stack's kind of add-only migrations, as the pack writes it, and one such migration.
+ADD_ONLY_MIGRATIONS: dict[str, Any] = {
+    **DEFAULT_STACK["migrations"],
+    "add_only": "django",
+    "new_table_defaults": ["modules.core.clock.now"],
+}
+ADD_ONLY = """from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+    dependencies = [("orders", "0001_initial")]
+
+    operations = [
+        migrations.AddField(model_name="order", name="note", field=models.TextField(null=True)),
+    ]
+"""
+DATA_MIGRATION = ADD_ONLY.replace(
+    'migrations.AddField(model_name="order", name="note", field=models.TextField(null=True))',
+    "migrations.RunPython(migrations.RunPython.noop)",
+)
+
+
 def _toml_value(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"

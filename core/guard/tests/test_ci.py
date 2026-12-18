@@ -16,6 +16,9 @@ import pytest
 
 from guard import ci, pins
 from guard.tests.helpers import (
+    ADD_ONLY,
+    ADD_ONLY_MIGRATIONS,
+    DATA_MIGRATION,
     HIGH_RULES,
     PR_NUMBER,
     REPO_NAME,
@@ -922,6 +925,140 @@ def test_r_ask_is_off_at_low_but_an_owners_ask_never_is_not(make_repo, capsys):
     _commit(root, "the owner's yes")
     code, out, _ = run_ci(root, "", capsys=capsys)
     assert code == 0, out
+
+
+# --- a migration that only adds tables or columns needs no yes (R071.2) ------------------------------
+
+REVIEWED = "## Reviews\n\n- migration-reviewer: PASS\n"
+
+
+@pytest.fixture
+def adds(make_repo) -> Path:
+    """A repo whose stack says which migrations are add-only."""
+    return make_repo(stack=_stack(migrations=ADD_ONLY_MIGRATIONS))
+
+
+def _ci_of(root: Path, capsys, files: dict[str, str], body: str = REVIEWED) -> tuple[int, str]:
+    for rel, text in files.items():
+        _write(root, rel, text)
+    _commit(root, "change")
+    code, out, _ = run_ci(root, body, capsys=capsys)
+    return code, out
+
+
+def test_an_add_only_migration_passes_with_the_reviewers_pass(adds, capsys):
+    code, out = _ci_of(adds, capsys, {NEW_MIGRATION: ADD_ONLY})
+    assert code == 0, out
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "## Reviews\n\nDone\n",
+        "migration-reviewer: PASS\n",  # not in the Reviews section
+        "## Tests\n\nmigration-reviewer: PASS\n\n## Reviews\n\nspec-reviewer: PASS\n",
+        "## Reviews\n\n<!-- migration-reviewer: PASS -->\n",  # GitHub shows nothing
+        "## Reviews\n\n```\nmigration-reviewer: PASS\n```\n",
+        "## Reviews\n\nmigration-reviewer: FAIL\n",
+        "## Reviews\n\nmigration-reviewer: NEEDS-OWNER\n",
+        "## Reviews\n\nmigration-reviewer: PASS\nmigration-reviewer: FAIL\n",  # the last verdict counts
+        "## Reviews\n\nmigration-reviewer: PASS or FAIL\n",
+        "## Reviews\n\nmigration-reviewer: PASS/FAIL/NEEDS-OWNER\n",
+        "## Reviews\n\nmigration-reviewer: PASSED?\n",
+        "## Reviews\n\n- [ ] migration-reviewer: PASS\n",
+        "## Reviews\n\nno migration-reviewer: PASS yet\n",
+        "## Reviews\n\nspec-reviewer and migration-reviewer ran\n",
+    ],
+)
+def test_an_add_only_migration_without_the_reviewers_pass_fails_with_the_fix(adds, capsys, body):
+    code, out = _ci_of(adds, capsys, {NEW_MIGRATION: ADD_ONLY}, body)
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out, out
+    assert "`migration-reviewer: PASS`" in out and "Reviews section" in out and "ask the owner" not in out, out
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "migration-reviewer: PASS",
+        "* **migration-reviewer:** PASS, no findings",
+        "- `migration-reviewer`: PASS (0003: one nullable column)",
+        "- [x] migration-reviewer: PASS.",
+        "migration-reviewer: FAIL (a lock), fixed\n- migration-reviewer: PASS",
+    ],
+)
+def test_the_reviewers_pass_may_be_written_as_a_list_item(adds, capsys, line):
+    code, out = _ci_of(adds, capsys, {NEW_MIGRATION: ADD_ONLY}, f"## Reviews\n\n{line}\n")
+    assert code == 0, out
+
+
+def test_a_migration_that_does_more_still_needs_the_yes_whatever_the_reviewer_said(adds, capsys):
+    code, out = _ci_of(adds, capsys, {NEW_MIGRATION: DATA_MIGRATION})
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out and "`migrations.RunPython`" in out, out
+    assert "ask the owner in chat" in out
+    _grant(adds, "0002", NEW_MIGRATION)
+    _commit(adds, "the owner's yes")
+    code, out, _ = run_ci(adds, "## Decision\n0002\n", capsys=capsys)
+    assert code == 0, out
+
+
+def test_an_add_only_migration_is_no_cover_for_another_one(adds, capsys):
+    other = "backend/modules/accounts/migrations/0003_fill.py"
+    code, out = _ci_of(adds, capsys, {NEW_MIGRATION: ADD_ONLY, other: DATA_MIGRATION})
+    assert code == 1 and f"R-ASK broken in {other}" in out and f"R-ASK broken in {NEW_MIGRATION}" not in out, out
+
+
+def test_an_add_only_migration_beside_an_edit_to_an_old_one_still_fails(adds, capsys):
+    code, out = _ci_of(adds, capsys, {NEW_MIGRATION: ADD_ONLY, MIGRATION: ADD_ONLY})
+    assert code == 1 and f"R-MIGR broken in {MIGRATION}" in out, out
+
+
+def test_an_old_migration_moved_to_a_new_name_with_add_only_text_still_fails(adds, capsys):
+    git(adds, "mv", MIGRATION, NEW_MIGRATION)
+    code, out = _ci_of(adds, capsys, {})
+    assert code == 1 and f"R-MIGR broken in {MIGRATION}" in out, out
+
+
+def test_a_migration_that_is_a_link_asks(adds, capsys):
+    _write(adds, "notes/real.py", ADD_ONLY)
+    (adds / NEW_MIGRATION).symlink_to("../../../../notes/real.py")
+    code, out = _ci_of(adds, capsys, {})
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out and "ask the owner" in out, out
+
+
+def test_a_pull_request_cant_widen_what_add_only_means_for_itself(make_repo, capsys):
+    """The stack's settings count at both ends: a kind, or a default, that only the pull request lists is no help."""
+    root = make_repo()  # the base's stack names no kind of add-only migration
+    write_config(root, _config(), _stack(migrations=ADD_ONLY_MIGRATIONS))
+    code, out = _ci_of(root, capsys, {NEW_MIGRATION: ADD_ONLY})
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out and "ask the owner" in out, out
+
+
+def test_a_pull_request_cant_list_its_own_safe_default(adds, capsys):
+    wider = {**ADD_ONLY_MIGRATIONS, "new_table_defaults": ["modules.core.clock.now", "modules.orders.evil.now"]}
+    write_config(adds, _config(), _stack(migrations=wider))
+    text = """import modules.orders.evil
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+    dependencies = []
+    operations = [
+        migrations.CreateModel(
+            name="Basket", fields=[("made", models.DateTimeField(default=modules.orders.evil.now))]
+        )
+    ]
+"""
+    code, out = _ci_of(adds, capsys, {NEW_MIGRATION: text})
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out and "modules.orders.evil" in out, out
+
+
+def test_an_owners_never_about_migrations_still_needs_its_yes(make_repo, capsys):
+    config = _config()
+    config["ask"] = {**config["ask"], "never": [{"rule": "R-NEVER-2", "paths": ["backend/modules/*/migrations/**"]}]}
+    root = make_repo(config=config, stack=_stack(migrations=ADD_ONLY_MIGRATIONS))
+    code, out = _ci_of(root, capsys, {NEW_MIGRATION: ADD_ONLY})
+    assert code == 1 and f"R-NEVER-2 broken in {NEW_MIGRATION}" in out and "R-ASK" not in out, out
 
 
 def test_a_guard_click_item_isnt_an_ask_first_file_here(repo, capsys):
