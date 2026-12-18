@@ -187,7 +187,7 @@ def test_exists(root: Path, node_id: str) -> bool:
     """Whether a pytest id (`path.py::test`, `path.py::Class::test`, with or without `[case]`) names a test that
     is written, found by parsing the file (never by collecting it)."""
     path, sep, rest = node_id.partition("::")
-    if not sep or not rest or not path.endswith(".py") or path.startswith("/") or ".." in Path(path).parts:
+    if not sep or not rest or not path.endswith(".py") or path.startswith(("/", "-")) or ".." in Path(path).parts:
         return False
     try:
         tree = ast.parse((root / path).read_text(encoding="utf-8"))
@@ -568,7 +568,7 @@ def _pick(root: Path, name: str | None) -> Path | int:
     plans = active_plans(root)
     if name is None:
         if not plans:
-            print(f"No active plan in {ACTIVE}/. Open handoff notes: `python tools/plan.py handoffs`.")
+            print(f"No active plan in {ACTIVE}/. Open handoff notes: `python3 tools/plan.py handoffs`.")
             return 0
         if len(plans) > 1:
             names = ", ".join(p.stem for p in plans)
@@ -616,6 +616,8 @@ def _baseline(root: Path, value: str) -> tuple[str | None, list[str]]:
     if value == "none yet" or not value:
         return None, ["No last verified commit yet: the evidence run below is the baseline."]
     sha = value.split(" ", 1)[0]
+    if not re.fullmatch(r"[0-9a-f]{7,40}", sha):
+        return None, [f"`{sha}` isn't a commit id: no diff; the evidence run below is the baseline."]
     if _git(root, "rev-parse", "--is-inside-work-tree") is None:
         return None, [
             f"git can't read this folder, so there is no diff since {sha}: the evidence run below is the baseline."

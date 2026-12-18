@@ -356,7 +356,8 @@ def test_evidence_naming_a_missing_test_fails_at_verify_level(root):
         write(root, {PLAN: plan_text(rows=[f"| A1 | Cancel | passing | test: {good} |"])})
         ok(tool(root, "check"))
     for bad in (f"{TESTS}::test_gone", f"{TESTS}::TestShipped::test_gone", "backend/missing/test_x.py::test_y",
-                f"{TESTS}", "../outside.py::test_y", f"{TESTS}::TestGone::test_shows_return"):  # fmt: skip
+                f"{TESTS}", "../outside.py::test_y", f"{TESTS}::TestGone::test_shows_return",
+                "--junitxml=x.py::test_y"):  # fmt: skip
         write(root, {PLAN: plan_text(rows=[f"| A1 | Cancel | passing | test: {bad} |"])})
         out = failed(tool(root, "check"))
         assert "A1" in out and "test" in out, bad
