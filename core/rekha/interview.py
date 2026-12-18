@@ -304,7 +304,7 @@ def answer_command(qid: str, value: Any) -> str:
 def _as_list(q: Question, given: Any) -> list[Any] | None:
     """What was given, read as the list `q` takes, or None when Rekha can't read it as one: several choices as
     the question tool gives them (the labels joined by commas), a list the owner names as words between commas,
-    the critical modules as words (code names, like the users), the field's words one a line."""
+    the critical modules as words (code names, like the users), the field's words one to a line."""
     if not isinstance(given, str) or not given.strip():
         return None
     if q.options:
