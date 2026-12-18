@@ -71,24 +71,24 @@ The core is about 10 questions: A0 name (one line, at most 60 characters), A1 wh
 
 ### 4. Play back, then confirm
 
-Run `rekha interview playback --text` and show the page as it is: the product, the stage, the strictness level, each rule with the check that enforces it, who decides and merges, what is always asked first, the stack, and what was Defaulted. End by asking "What's wrong or missing?" Change anything the owner names with `rekha interview answer`, play it back again, and repeat until the owner says it is right. Then run `rekha interview confirm`, which writes `.rekha/profile.json`.
+Run `rekha interview playback --text` and show the page as it is: the product, the stage, the strictness level, each rule with the check that enforces it, who decides and merges, what is always asked first, the stack, and what was Defaulted. End by asking "What's wrong or missing?" Change anything the owner names with `rekha interview answer`, play it back again, and repeat until the owner says it is right. A reply that asks for a change is not a yes. Then run `rekha interview confirm`, which writes `.rekha/profile.json`.
 
-Nothing is rendered until the owner confirms. If `confirm` says an answer is missing, ask it and try again.
+Nothing is rendered until the owner confirms: no `rekha render`, no file of your own and no GitHub repo before `confirm` has succeeded. If `confirm` says an answer is missing, ask it and try again.
 
 ### 5. Render, then write the prose
 
 Run `rekha render --profile .rekha/profile.json`. It writes the owned files (hooks, CI, lint and boundary configs) and the seeded ones (docs, AGENTS.md, the repo's skills). It is the same every time and uses no model.
 
 Then you write only the prose, from the interview and the owner's own words, and nothing else:
-- `docs/product.md`: what it is, for whom, the users, in plain words.
-- the rule wording in `docs/rules.md`: one clear sentence for each rule the owner gave (R-NEVER-1 and on), quoting the owner's text.
-- the first module's spec page under `docs/spec/`: the users, the first flow and the nevers that touch it, filled from the interview so an agent finds the answer before it asks. Where the owner did not say, write "not said yet" rather than invent.
+- `docs/product.md`: what it is, for whom, the users, in plain words. The render starts it with the owner's answers; make it read well without adding anything they did not say.
+- the rule wording: the render has written each never into `docs/rules.md` in the words saved in step 3, word for word. Read each entry back against what the owner said. Do not reword a rule's heading or its lines there: the checks compare them with the profile, and `make verify` fails on a difference. A wording the owner wants changed now goes on their to-do list (step 11); a rule changes later with a decision.
+- the first module's spec page under `docs/spec/`: the render fills it from the interview (the users, the first flow, the nevers that touch it), so an agent finds the answer before it asks. Add what the owner said that it lacks, such as the module's purpose. Where the owner did not say, write "not said yet" rather than invent.
 
 Do not touch owned files. If a template looks wrong, say so to the owner; do not edit around it.
 
 ### 6. Turn each never into a check
 
-For each never, tell the owner in one line which kind of check it gets (from the menu: `banned-api`, `boundary`, `immutable-record`, `immutable-path`, `generated-path`, `scoped-data`, `pii-guard`, `ask-gate`, `rule-test`) and the parameters, and ask them to confirm or correct it. If none fits, it is prose only, with a reason, and `docs/rules.md` lists it. Do not stretch a capability to cover a rule it doesn't.
+The render has turned each never into its check, from the kind and the parameters the owner confirmed in step 3 and saw again in the playback. Do not ask again. Tell the owner, one line per never, what it became, as `docs/rules.md` has it: the kind of check (from the menu: `banned-api`, `boundary`, `immutable-record`, `immutable-path`, `generated-path`, `scoped-data`, `pii-guard`, `ask-gate`, `rule-test`) and whether it is on now, pending, or prose only. For prose only, give the reason and say that nothing fails when it is broken.
 
 A rule whose target is not built yet (a module or a table) shows "pending" and is activated when the target exists, with `make rule-activate RULE=R-NEVER-2 TARGET=payments DECISION=0001`. The decision is 0001, the interview: activating a never the owner gave in the interview needs no new yes. A never you add after the interview is a new decision.
 
@@ -96,7 +96,7 @@ A rule whose target is not built yet (a module or a table) shows "pending" and i
 
 Run `make setup` (it installs the pinned tools, pnpm included, and checks the Node version) and then `make verify`. It runs the planted violations too: each rule's breaking example must be caught. After `make setup`, tell the owner once: open `claude` in this folder and accept the prompt to trust it, or Claude Code ignores the repo's permissions.
 
-You get 3 tries. After a failure, read the message (it says the fix), fix the cause (not the check, and never skip or weaken a test), and run `make verify` again. After 3 tries, stop and report exactly what is failing: the command, the message, the file. Do not hide it, and do not go on to the commit.
+You get 3 tries for `make setup` and `make verify` together. After a failure, read the message (it says the fix), fix the cause (not the check, and never skip or weaken a test or edit an owned file to get green), and run it again. After 3 tries, stop and report exactly what is failing: the command, the message, the file. Do not hide it, and do not go on to the commit. Another try after that is the owner's call, not yours. Something only the owner can fix (Docker not running, a tool to install) is not a try: say what to do and wait.
 
 ### 8. First commit
 

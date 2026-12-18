@@ -209,6 +209,13 @@ def test_init_saves_the_module_map_before_the_critical_modules_are_asked():
     assert '"first_roles"' in s
 
 
+def test_init_confirms_each_check_once_in_the_interview():
+    s3, s6 = step(3), step(6)
+    assert "confirms the kind of check" in s3
+    assert "do not ask again" in s6.lower() and "ask them to confirm" not in s6
+    assert "pending" in s6 and "prose only" in s6.lower()
+
+
 def test_init_resumes_a_draft_and_an_unfinished_setup():
     s = step(1)
     draft = s.split("- `has-draft`")[1].split("\n- `not-empty`")[0]
@@ -222,6 +229,15 @@ def test_init_resumes_a_draft_and_an_unfinished_setup():
     assert "anything besides" in draft and "not-empty" in draft
     # A confirmed profile with no commit is a setup that stopped half way: carry on, never re-interview.
     assert "no commit" in profile and "step 5" in profile and "/rekha:health" in profile
+
+
+def test_init_does_not_reword_the_rules_page():
+    """docs/rules.md shows each rule as the profile has it, word for word, and `make verify` checks it:
+    the wording is written at B3, before the confirm."""
+    s3, s5 = step(3), step(5)
+    assert "one clear sentence" in s3
+    assert "one clear sentence for each rule" not in s5
+    assert "word for word" in s5 and "Do not reword" in s5
 
 
 def test_init_does_not_handle_a_pasted_secret():
