@@ -588,3 +588,10 @@ def test_a_question_past_the_cap_is_written_down_like_a_decided_gap():
     s = step2(task())
     cap = s[s.index("anything past the cap") :].split("\n")[0]
     assert "case 3" in cap and "**Defaulted**" in cap
+
+
+def test_task_says_a_critical_module_is_one_command_never_a_hand_edit():
+    """After T16: `make new-module ... CRITICAL=1 DECISION=<id>` makes a module critical, new or already there."""
+    s = step(task(), 6)
+    assert "`make new-module NAME=<name> CRITICAL=1 DECISION=<id>`" in s
+    assert "never by editing `answers.H1` or `architecture/layers.toml`" in s

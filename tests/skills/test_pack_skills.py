@@ -543,3 +543,12 @@ def test_add_module_fills_the_spec_page_as_facts_decides_says():
     step = t[t.index("### 3.") : t.index("### 4.")] if "### 4." in t else t[t.index("### 3.") :]
     assert "write only what they decided" not in step
     assert "`docs/facts.md` › Decides" in step and "agent default" in step
+
+
+def test_add_module_step_2_shows_the_critical_command_and_step_1_raises_a_never_that_names_the_module():
+    """After T16: step 2's example shows CRITICAL=1, and a never of the owner's that names the module plainly is a
+    reason to ask whether it is critical (the owner decides: it edits the profile)."""
+    t = skill_text("add-module", VARIANTS["full-high"])
+    one, two = t[t.index("### 1.") : t.index("### 2.")], t[t.index("### 2.") : t.index("### 3.")]
+    assert "`make new-module NAME=<name> CRITICAL=1 DECISION=<id>`" in two
+    assert "`docs/facts.md` › Never" in one and "names the module" in one and "raise" in one

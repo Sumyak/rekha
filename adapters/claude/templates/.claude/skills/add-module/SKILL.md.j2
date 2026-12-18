@@ -11,13 +11,13 @@ Run the scaffold, then do the parts a script cannot.
 ### 1. Decide where it sits
 - Modules sit in layers (`architecture/layers.toml`). A module imports only from layers below it, and other modules reach it only through its `backend/modules/<module>/api.py`.
 - Pick the layer by who calls it. If two modules need each other, you have one module or a missing lower one: ask the owner.
-- Ask the owner whether it is a critical module (it holds rules that must never break). If yes, record their yes with `make decision NAME=<short-name> MODULES=<name>`, naming on `- What changed:` both the module and `.rekha/profile.json`. Then the scaffold in step 2 makes it critical in the same run: `make new-module NAME=<name> CRITICAL=1 DECISION=<id>`. A module that is already there is made critical with the same command (without `ABOVE=`).
+- Ask the owner whether it is a critical module (it holds rules that must never break). Always raise it when one of the owner's nevers (`docs/facts.md` › Never; all of them in `docs/rules.md`) names the module plainly. If yes, record their yes with `make decision NAME=<short-name> MODULES=<name>`, naming on `- What changed:` both the module and `.rekha/profile.json`. Then the scaffold in step 2 makes it critical in the same run: `make new-module NAME=<name> CRITICAL=1 DECISION=<id>`. A module that is already there is made critical with the same command (without `ABOVE=`).
   - Together, or not at all, it adds the module to `answers.H1` and `modules.layers` in `.rekha/profile.json` and to the `critical` list in `architecture/layers.toml` (the two lists must match), renders the setup again (`docs/facts.md`, the safety reviewer, the pure-logic rule's check data and planted test), adds that rule's entry to `docs/rules.md` and runs `make rules`.
   - It needs `rekha` on PATH (the Rekha plugin loaded). Without it, or without a decision naming both, it writes nothing and says what is missing.
   - Don't edit those files by hand: `make verify` holds them to one answer.
 
 ### 2. Scaffold
-Run `make new-module NAME=<name>`, or `make new-module NAME=<name> ABOVE=<module>` to place it in the layer above another. It writes the module's shape and its spec page `docs/spec/<name>.md`.
+Run `make new-module NAME=<name>`, or `make new-module NAME=<name> ABOVE=<module>` to place it in the layer above another, with `CRITICAL=1 DECISION=<id>` added for a critical module (step 1), as in `make new-module NAME=<name> CRITICAL=1 DECISION=<id>`. It writes the module's shape and its spec page `docs/spec/<name>.md`.
 
 ### 3. The parts that are yours
 - Fill the spec page: what the module is for (its `Purpose:` line), its rules in plain words, what it exposes. Write what the task, the spec and the owner's decisions say; a gap follows `docs/facts.md` › Decides (ask, or an agent default with its label).

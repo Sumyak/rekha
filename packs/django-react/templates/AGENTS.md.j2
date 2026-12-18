@@ -31,7 +31,7 @@ Run these, never the bare tools (`pytest`, `ruff`, `pnpm`, `manage.py`).
 {# `make health` joins this list once it is built: never name a command that isn't built yet. #}
 - `make decision NAME=<short-name> MODULES=<module or repo>` writes a decision file (`SUPERSEDES=<id>` when it replaces one).
 - `make add-dep ECO=<pypi or npm> NAME=<package>` is the only way to add a package.
-- Scaffolds: `make new-module`, `make new-feature`, `make new-workflow`, `make new-screen`, `make new-adapter`, `make new-migration`{% if flags.has_jobs %}, `make new-job`{% endif %}{% if flags.has_ai %}, `make new-ai-job`{% endif %}. A missing argument prints its example.
+- Scaffolds: `make new-module` (`CRITICAL=1 DECISION=<id>` for a critical module), `make new-feature`, `make new-workflow`, `make new-screen`, `make new-adapter`, `make new-migration`{% if flags.has_jobs %}, `make new-job`{% endif %}{% if flags.has_ai %}, `make new-ai-job`{% endif %}. A missing argument prints its example.
 
 ## Setup facts
 

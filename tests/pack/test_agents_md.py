@@ -236,3 +236,9 @@ def test_rekhas_own_modules_carry_their_context_line_first_among_the_bullets(ren
     for module in ("core", "accounts", "ai"):
         bullets = [x for x in (root / module / "AGENTS.md").read_text().splitlines() if x.startswith("- ")]
         assert bullets[0].startswith(f"- Before changing `{module}`: `make context MODULE={module}`."), module
+
+
+def test_agents_md_scaffold_list_says_how_a_module_becomes_critical(repo):
+    """Plan 08 T16: a critical module is one command; the scaffold list names its two arguments."""
+    line = next(x for x in parts(agents_md(repo))["Commands"] if "Scaffolds:" in x)
+    assert "`make new-module` (`CRITICAL=1 DECISION=<id>` for a critical module)" in line

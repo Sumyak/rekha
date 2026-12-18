@@ -87,7 +87,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 
 ### 6. Build
 - Small steps, inside one module where possible, through the module's public `backend/modules/<module>/api.py`.
-- A feature that spans modules: `add-workflow`. A new module: `add-module`. A rule: `add-check`.
+- A feature that spans modules: `add-workflow`. A new module: `add-module`; a module becomes critical only with `make new-module NAME=<name> CRITICAL=1 DECISION=<id>` (new or already there), never by editing `answers.H1` or `architecture/layers.toml`. A rule: `add-check`.
 - A new feature folder: `make new-feature MODULE=<module> NAME=<feature>`. Add `ENDPOINT=no` when no screen or client calls it over HTTP, such as rules other code calls through the module's public API: a route is a new way in, so add one only when the task needs it.
 - The API is closed by default. Narrow a route with `require_screen` or `require_role` from `modules.accounts.api`; only the routes on `PUBLIC` in `backend/config/tests/test_api_auth.py` are open, and adding one needs a decision.
 {% if flags.has_ui %}
