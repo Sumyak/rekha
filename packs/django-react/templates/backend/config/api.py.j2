@@ -33,5 +33,14 @@ def health(request) -> dict[str, str]:
 
 # routers:begin (`make new-feature` adds one line here)
 api.add_router("/accounts", "modules.accounts.signin.endpoint.router")
-api.add_router("/{{ modules.first }}/{{ modules.first_feature }}", "modules.{{ modules.first }}.{{ modules.first_feature }}.endpoint.router")
+{# One line when it fits (ruff format's line length, 120), else one argument a line with a trailing comma, which ruff keeps. #}
+{% set router_args = '"/' ~ modules.first ~ "/" ~ modules.first_feature ~ '", "modules.' ~ modules.first ~ "." ~ modules.first_feature ~ '.endpoint.router"' %}
+{% if ("api.add_router(" ~ router_args ~ ")") | length <= 120 %}
+api.add_router({{ router_args }})
+{% else %}
+api.add_router(
+    "/{{ modules.first }}/{{ modules.first_feature }}",
+    "modules.{{ modules.first }}.{{ modules.first_feature }}.endpoint.router",
+)
+{% endif %}
 # routers:end

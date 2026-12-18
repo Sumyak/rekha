@@ -43,6 +43,9 @@ NEVER_MENU = (
     "rule-test",
 )
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+# The longest role, module or feature name. Every name is written into code lines (imports, routes, test titles); the
+# rendered files are laid out to pass ruff and prettier up to this length (tests/pack/test_long_names.py).
+CODE_NAME_MAX = 40
 # Detailed questions a v0 profile may set to something other than the recommendation (SQ6).
 V0_SETTABLE = ("B5", "E7", "F3")
 KEY_ORDER = (
@@ -482,8 +485,14 @@ def name_problem(value: Any, path: str, kind: str) -> Problem | None:
     """Names become Python and TypeScript identifiers and folder names."""
     if not isinstance(value, str):
         return None
-    if NAME_RE.fullmatch(value) and not keyword.iskeyword(value):
+    if NAME_RE.fullmatch(value) and not keyword.iskeyword(value) and len(value) <= CODE_NAME_MAX:
         return None
+    if NAME_RE.fullmatch(value) and not keyword.iskeyword(value):
+        return Problem(
+            path,
+            f"`{value}` is {len(value)} characters; the most for a {kind} name is {CODE_NAME_MAX}.",
+            f"Use a shorter name, {CODE_NAME_MAX} characters or fewer, like `{value[:CODE_NAME_MAX].rstrip('_')}`.",
+        )
     why = "is a Python keyword" if keyword.iskeyword(value) else "isn't a valid name"
     return Problem(
         path,

@@ -4,7 +4,7 @@ import { LoadingState } from "../../shared/ui/Skeleton";
 import { Table, Td, Th } from "../../shared/ui/Table";
 import { countLabel, type Entry, type Status } from "./logic";
 
-type @PASCAL@ViewProps = {
+type Props = {
   title: string;
   status: Status;
   entries: Entry[];
@@ -12,7 +12,8 @@ type @PASCAL@ViewProps = {
 };
 
 /** The screen's picture of its state: props in, events out. No fetching here. */
-export function @PASCAL@View({ title, status, entries, onRetry }: @PASCAL@ViewProps) {
+export function @PASCAL@View(props: Props) {
+  const { title, status, entries, onRetry } = props;
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-medium">{title}</h1>

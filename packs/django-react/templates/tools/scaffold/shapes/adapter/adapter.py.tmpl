@@ -1,7 +1,10 @@
 
 
 class @CLASS@(Adapter):
-    """The real @TITLE@ service: the only place that talks to it. Keep every call short and safe to retry."""
+    """The real @TITLE@ service: the only place that talks to it.
+
+    Keep every call short and safe to retry.
+    """
 
     name = "@NAME@"
     timeout_s = 10.0
@@ -13,7 +16,7 @@ class @CLASS@(Adapter):
     def send(self, item_id: int, *, idempotency_key: str) -> str:
         """A call that changes something at the service. Every such method takes the caller's idempotency key and
         sends it on, so a call made again (a later action's retry, after a crash) acts once."""
-        raise NotImplementedError("Send it to @TITLE@ here, with the idempotency key.")
+        raise NotImplementedError("Send to @TITLE@ here, with the idempotency key.")
 
     @classmethod
     def fake(cls) -> "Fake@CLASS@":

@@ -194,3 +194,12 @@ The first module's "Who uses it" line says its origin: named in the interview, t
 - **`make new-migration MODULE=<m> DRY=1`** writes nothing and prints the exact file the scaffold would write, so the owner's yes for a new migration names the real path (R056) before anything is written.
 - **`make context MODULE=<m>`** is named where an agent reads it before its first edit: AGENTS.md's command list, every product module's `AGENTS.md` ("Before changing `<m>`: `make context MODULE=<m>`", plan 08 T6), and the task skill's step 2.
 - **An unbuilt target** (`make plan`, `make plan-done`, `make new-workflow`) says it isn't available before it asks for any argument.
+
+## Addition (2026-12-19, try 3): every file the render and the scaffolds write passes the repo's own format and lint checks
+
+A fresh render, and `make new-module`, `new-feature`, `new-screen`, `new-adapter`, `new-job`, `new-ai-job` and `new-workflow`, write files that `ruff format`, `ruff check` and `prettier --check` accept, at every name length the interview accepts. A role, module or feature name is at most 40 characters (the same limit for a scaffold's names). Nothing is formatted after the write: the templates are laid out so that no line depends on how long a name is.
+
+- A long sentence in a docstring is split so the name sits on a short line of its own; a call or an import whose one-line form could pass the width is written one argument a line with a trailing comma (which ruff keeps), or on one line when it fits (the router line in `config/api.py`, and the one `make new-feature` adds).
+- A frontend line that holds a name is short at any length: the screen's view is imported as `View` in its own test, takes `props` and unpacks them inside, and the route builds its pieces on separate lines; the role's first-flow test names the role once, in a constant.
+- Because nothing is rewritten after the write, the manifest hashes are those of the bytes written, and a render is the same bytes whether or not the formatters are installed.
+- `tests/pack/test_long_names.py` renders short, sample, long and maximum-length names, and runs every scaffold with them, then runs ruff (format and check) and prettier over the result.

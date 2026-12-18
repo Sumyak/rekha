@@ -159,3 +159,7 @@ In "Derived from B1", the row "Production access for agents" reads "Not availabl
 - **The page:** proposed nevers sit under "Nevers proposed by the agent (say if wrong), and how each is checked:", and the critical modules worked out from them read "proposed from the agent's nevers"; the owner's own nevers keep "Your nevers, and how each is checked:". The module map reads "Modules, lowest layer first (proposed by the agent, say if wrong): ..." and its "First module" line ends "(proposed by the agent, say if wrong)".
 - **The JSON:** each rule has `proposed` (true for a never saved with `--source default`), and `product.modules_proposed` says the same of the module map. B3 is saved as one list, so its nevers are all proposed or all the owner's.
 - **Before and after confirm:** `rekha interview answer modules '<json>' --source default` records `sources.modules = "default"` (the owner's own map has no entry, as before); it is kept in the profile, and the schema's `sources` keys allow `modules`. When the owner corrects the map, or any never in the list they were shown, the saved answer is theirs: the map, or the whole list.
+
+## Addition (2026-12-19, try 3): a longest name
+
+A role, module or first-feature name is at most 40 characters (`CODE_NAME_MAX`): the refusal says the length and offers the name cut to 40. Longer names would make lines in the repo's own files too long for its own format check; see spec 04.
