@@ -115,7 +115,7 @@ def test_an_interrupted_handler_run_again_ends_done_with_its_effect_once(
 
 @pytest.mark.parametrize(("handler", "api", "function"), OUTSIDE, ids=[handler.name for handler, _, _ in OUTSIDE])
 def test_an_outside_call_made_again_after_a_crash_passes_the_same_key_and_acts_once(
-    handler, api, function, run_job, later_actions, monkeypatch
+    handler, api, function, run_job, later_actions, monkeypatch@ORGANISATION_ARGUMENT@
 ):
     provider = fake(monkeypatch)
     given = arguments()
@@ -136,7 +136,7 @@ def test_an_outside_call_made_again_after_a_crash_passes_the_same_key_and_acts_o
     [action] = later_actions(handler.name)
     assert action["status"] == "done"
     [(sent, calls)] = provider.calls_by_key.items()
-    assert sent.endswith(f"{handler.name}:{KEY}") and calls == 2  # the same key both times
+    assert sent == @SENT_KEY@ and calls == 2  # the whole address, both times
     assert list(provider.done) == [sent]  # and it acted once
 
 

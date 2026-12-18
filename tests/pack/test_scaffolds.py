@@ -591,6 +591,24 @@ def test_external_kind_passes_the_key_and_adds_the_recovery_tests(copy):
     assert 'LOCAL = [(workflow.put_back, stock, "put_back")]' in tests
 
 
+def test_the_external_test_expects_the_whole_key_the_provider_is_given(copy):
+    """The key an outside step passes on is the action's whole address, `<name>:<key>`, with the organisation in
+    front where organisations share the app: the generated test expects exactly that, not only its end."""
+    repo = flow_repo(copy)
+    assert (
+        new_workflow(repo, "orders", "cancel_order", "--kind", "external", "--steps", "billing.refund").returncode == 0
+    )
+    _, tests = flow(repo)
+    assert 'assert sent == f"org{organisation.pk}:{handler.name}:{KEY}"' in tests
+    assert "endswith" not in tests
+    (repo / "backend/modules/core/scoping.py").unlink()  # as in a repo without organisations
+    assert (
+        new_workflow(repo, "orders", "refund_late", "--kind", "external", "--steps", "billing.refund").returncode == 0
+    )
+    _, tests = flow(repo, feature="refund_late")
+    assert 'assert sent == f"{handler.name}:{KEY}"' in tests and "organisation" not in tests
+
+
 def test_an_external_flow_with_only_outside_steps_has_no_local_interruption_test(copy):
     """An empty parameter list would be a skipped test, and a skip is refused: the test isn't written."""
     repo = flow_repo(copy)

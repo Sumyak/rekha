@@ -424,6 +424,11 @@ def test_source(root: Path, kind: str, module: str, feature: str, steps: list[St
     ]
     if kind == "external":
         imports.append("from modules.core.api import Permanent")
+        # The key a handler is given (core/later.py): `<name>:<key>`, with the organisation in front where
+        # organisations share the app. The test expects all of it.
+        prefix = "org{organisation.pk}:" if organisations else ""
+        tokens["ORGANISATION_ARGUMENT"] = ", organisation" if organisations else ""
+        tokens["SENT_KEY"] = 'f"' + prefix + '{handler.name}:{KEY}"'
     tokens["IMPORTS"] = import_block(imports)
     handlers = _handler_names(feature, steps)
     rows = {s.dotted: f'(workflow.{h}, {s.module}, "{s.function}")' for s, h in zip(steps, handlers, strict=True)}
