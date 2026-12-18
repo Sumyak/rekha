@@ -756,6 +756,9 @@ BUILT: set[str] = {
     "docs/facts.md",
     # plan 06 T1: the runner (its checks are T2-T5's)
     "tools/health",
+    # plan 08 T10: feature plans
+    "tools/plan.py",
+    "docs/plans/README.md",
     # plan 08 T4 and T5: make context
     "tools/context.py",
     "tools/change.py",

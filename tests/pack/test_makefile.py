@@ -11,6 +11,7 @@ BASE = [
     "new-migration",
     # plan 08 (registered in its T0): context, feature plans, flows, the rule lifecycle
     "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",
+    "plan-clarify",  # plan 08 T10: the clarify step (R069)
 ]  # fmt: skip
 JOBS = ["worker", "new-job", "later"]  # with jobs on (E4)
 AI = ["new-ai-job"]  # with AI on (B4)
@@ -20,9 +21,6 @@ V01 = ["prod-reader", "prod-reader-setup", "prod-reader-check", "prod-views"]
 # Who builds each target's script, while it isn't there: the target says so and exits 2 (plan 08,
 # "Shared files have one owner"). Plan 07's `stubs` step proves none is left at the end.
 UNBUILT = {
-    "plan": "plan 08 T10",
-    "plan-resume": "plan 08 T10",
-    "plan-done": "plan 08 T10",
     "new-workflow": "plan 08 T8",
 }
 # A value for every argument a target needs, so `make -n` expands each one.
@@ -79,13 +77,22 @@ def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
     """The owner reads this, so it says what isn't there in plain words, with no plan or task number of
     Rekha's own (the try's finding 6)."""
     repo = rendered("full-high")
-    for target in ("plan-resume",):
-        done = run(repo, "make", "--no-print-directory", target)
-        assert done.returncode == 2, (target, done.stdout, done.stderr)
-        assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
-        assert "plan 0" not in done.stderr and "not built yet" not in done.stderr
-        # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
-        assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
+    # a script the repo doesn't have (taken away here for a moment, so this holds once every target is built)
+    script, kept = repo / "tools/plan.py", repo / "tools/plan.py.kept"
+    script.rename(kept)
+    try:
+        done = run(repo, "make", "--no-print-directory", "plan-resume")
+    finally:
+        kept.rename(script)
+    target = "plan-resume"
+    assert done.returncode == 2, (target, done.stdout, done.stderr)
+    assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
+    assert "plan 0" not in done.stderr and "not built yet" not in done.stderr
+    # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
+    assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
+    # built in plan 08 T10: it runs tools/plan.py, which says there is no plan yet
+    done = run(repo, "make", "--no-print-directory", "plan-resume")
+    assert done.returncode == 0 and "No active plan" in done.stdout, done.stdout + done.stderr
     # built in plan 06 T1: it runs tools/health/run.py, which says the level (none yet, with no checks built)
     done = run(repo, "make", "--no-print-directory", "health")
     assert done.returncode == 0 and "isn't available" not in done.stderr, done.stderr
@@ -152,6 +159,7 @@ def test_a_target_missing_its_argument_says_how(rendered):
     for target, needed in (
         ("rule-activate", "RULE"),
         ("plan", "NAME"),
+        ("plan-clarify", "NAME"),
         ("plan-done", "NAME"),
         ("new-workflow", "MODULE"),
     ):

@@ -302,7 +302,8 @@ def test_plan_08_steps_are_registered(rendered):
         steps = {s["id"]: s for s in steps_of(rendered(name))}
         assert steps["decisions"]["paths"] == ["docs/decisions/**"] and "fast" in steps["decisions"]["levels"]
         assert steps["plans"]["run"] == ["uv", "run", "python", "tools/plan.py", "check"]
-        assert steps["plans"]["paths"] == ["docs/plans/**"] and steps["plans"]["needs"] == ["tools/plan.py"]
+        assert steps["plans"]["paths"] == ["docs/plans/**", "docs/handoffs/**"]  # T10: the handoff notes too
+        assert steps["plans"]["needs"] == ["tools/plan.py"]
         assert steps["rules"]["run"] == ["uv", "run", "python", "tools/rules.py", "check"]
         assert steps["rules"]["paths"] == [".rekha/profile.json", "tools/checks/rules.json", "docs/facts.md"]
         assert "needs" not in steps["rules"]  # built in T0

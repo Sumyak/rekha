@@ -51,6 +51,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 - Put a short plan in the draft PR: steps, files, tests.
 - A change to a critical module (`docs/facts.md` › Level) gets the reviewers `docs/facts.md` › Reviewers names for it. Where that list says plans too, the plan goes to them before you build, and to a person too, if the owner asks.
 - One task, one PR. If the plan grows past the PR size in `docs/facts.md` › Limits, split the task.
+- A feature of more than one PR gets a plan file, as `docs/plans/README.md` says: `make plan NAME=<name> MODULES=<owning module first>`, then `make plan-clarify NAME=<name>` for its open points and approvals, before building; a later session starts with `make plan-resume NAME=<name>`.
 
 ### 4. Record the decision
 - Behaviour the owner decided gets a decision file. Make it with `make decision NAME=<short-name>`, which picks the number; never type a number by hand.
