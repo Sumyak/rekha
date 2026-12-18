@@ -25,7 +25,7 @@ need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 # For a target whose script isn't built yet: ask for the argument only once it is, so `built` says so first.
 need_built = $(if $(wildcard $(1)),$(call need,$(2),$(3)))
 
-.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens decision add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %}
+.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %}
 
 
 setup:
@@ -49,6 +49,9 @@ worker:
 	@$(TOOL) tools/setup.py --db-only
 	@$(UV) python backend/manage.py procrastinate worker
 {% endif %}
+
+db-reset:
+	@$(TOOL) tools/db_reset.py
 
 agent:
 	@$(TOOL) tools/guard/wrappers/agent_session.py

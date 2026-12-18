@@ -24,6 +24,7 @@ Run these, never the bare tools (`pytest`, `ruff`, `pnpm`, `manage.py`).
 - `make api` rebuilds the API client after a route or schema changes.
 - Before your first edit in a module: `make context MODULE=<module>`. It prints what applies there: the spec, the rules (pending ones too), the callers and the tests.
 - `make screens NAME=<screen>` lists the links to a screen: run it before you change one.
+- `make db-reset` throws away this folder's local database and starts an empty one. It asks for the database's name typed in a terminal, so you can't run it: tell the owner to run it themselves, and name the branch they should be on.
 - `make context CHANGED=1` prints the impact of your change, the verify level to run and a snapshot for the reviewers; `make context CHECK=1` says whether that snapshot is still fresh.
 - A feature of more than one PR: `make plan NAME=<name> MODULES=<owning module first>` writes its plan, `make plan-clarify NAME=<name>` lists the open points before building, `make plan-resume` is where a new session starts, `make plan-done NAME=<name>` closes it.
 - `make new-workflow MODULE=<module> NAME=<name> KIND=<kind> STEPS=<module.function,...>` makes a flow across modules.
@@ -57,6 +58,7 @@ Who decides, who merges, ask-first and the never list: `docs/facts.md`. Read it 
 {% endif %}
 - **Add a route:** routes are closed by default. Narrow each with `require_screen` or `require_role` from `modules.accounts.api`. Add a public route only to `PUBLIC` in `backend/config/tests/test_api_auth.py`, with a decision.
 - **Commit, push, merge:** `git commit -F <file>` and `gh pr create --body-file <file>`; here-docs in git and gh commands are blocked. Use the wrappers in `tools/guard/wrappers/`: `push.py`, `merge.py <pr> --decision <id>`, `accept_edit.py`, and `add_dep.py` (through `make add-dep ECO=… NAME=…`).
+- **A command for the owner to run:** name the branch it must be run on (`git switch <name>` first) and the folder; a decision or file that exists on one branch only fails anywhere else.
 - **Deploy or add a setting:** `docs/deploy.md`.
 - **Leave anything outside the repo** (test data, a port, a key): a row in `docs/cleanup.md`.
 - **Learn something twice, or have an open question:** `docs/handoffs/learned.md` or `docs/parked.md`.

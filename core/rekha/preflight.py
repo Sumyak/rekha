@@ -123,6 +123,26 @@ def node_problem(pack: Pack, which: Which, run: Run) -> str | None:
     )
 
 
+def docker_problem(which: Which, run: Run) -> str | None:
+    """Docker is installed but not running (`docker info` fails): what to do, in plain words. A docker that can't be
+    asked at all is left to `make setup`, which says the same when it needs the database."""
+    if which("docker") is None:
+        return None
+    try:
+        done = run(["docker", "info"], capture_output=True, text=True, timeout=GH_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return DOCKER_DOWN
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return DOCKER_DOWN if done.returncode != 0 else None
+
+
+DOCKER_DOWN = (
+    "Docker is installed but not running. Open Docker Desktop, wait until it says it is running, "
+    "then run /rekha:init again"
+)
+
+
 def preflight(folder: Path, pack: Pack, *, which: Which | None = None, run: Run | None = None) -> PreflightReport:
     which = which or shutil.which
     run = run or subprocess.run
@@ -132,6 +152,8 @@ def preflight(folder: Path, pack: Pack, *, which: Which | None = None, run: Run 
     missing = [(tool, install.get(tool, f"install {tool}")) for tool in tools if which(tool) is None]
     if "node" in tools and (old := node_problem(pack, which, run)):
         missing.append(("node", old))
+    if "docker" in tools and (down := docker_problem(which, run)):
+        missing.append(("docker", down))
     gh_logged_in = False
     if which("gh") is not None:
         try:
@@ -149,7 +171,7 @@ def describe(report: PreflightReport) -> str:
     if report.state == "has-profile":
         lines.append(
             "Folder: has-profile. This folder already has a Rekha setup (.rekha/profile.json). "
-            "Run /rekha:health to check that it's still true."
+            "/rekha:health reports the level, but no health check is built yet, so today it says \"not guarded yet\" and nothing more."
         )
     elif report.state == "unfinished-setup":
         lines.append(

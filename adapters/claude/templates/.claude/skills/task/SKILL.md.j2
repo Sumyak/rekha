@@ -148,7 +148,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 
 ### 12. Learn
 - A correction made twice becomes a check, proposed to the owner as a decision (use `add-check`). It does not become another line of prose.
-- End the session with a handoff note in `docs/handoffs/`: what is done, what is open, and what you learned that is not yet in a rule. It starts with four lines: `- Task:`, `- Branch:`, `- Status: open` (or `done`), `- Next step:`. With a plan it has `Plan: <file>` too, and it never restates the plan.
+- End the session with a handoff note in `docs/handoffs/`: what is done, what is open, and what you learned that is not yet in a rule. It starts with four lines: `- Task:`, `- Branch:`, `- Status: open` (or `done`), `- Next step:`. With a plan it has `Plan: <file>` too, and it never restates the plan. Every command you hand the owner to run names the branch it must be run on and the folder ("on branch `<name>`: `git switch <name>`, then run `<command>`"): a decision, a file or a table that exists only on one branch makes the command fail anywhere else, and this folder may be on another branch by then. Say so again in the handoff note's `Next step:`.
 
 {% set migration = " (a new migration: the exact path `make new-migration MODULE=<module> DRY=1` prints, before anything is written)" if flags.has_db else "" %}
 {{ common.ask("the wrapper by its file name (`docs/facts.md` › Merge names the merge wrapper, where an agent may merge), the file by its real path from the repo's top" ~ migration ~ ", the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}

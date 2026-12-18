@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # /rekha:health: is the setup still true?
 
+**What it checks today:** `make health` runs the checks the repo has, and the repo has none built yet, so it reports "level 0, not guarded yet" with nothing under it. Say that plainly; never present it as a check that the hooks, the decisions, the docs or a nightly job are in order, and never send the owner here for any of those.
+
 The checks live in the repo, so they run without the plugin, in CI (and in the nightly job, once the repo has one). You run the repo's own copy, explain the result, and offer fixes. You add no checks of your own and use no judgment about the level: the script decides it.
 
 Rules:

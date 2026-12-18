@@ -106,6 +106,26 @@ COPY_SKIP_PATHS = {
 }
 
 
+# What every check plants into the real tree (`plant` above, and the checks' own planted examples): a name that
+# starts `_planted_`, `planted_` or `rekha_planted_`. Another test running at the same time may be creating or
+# deleting one while a copy is made, and a copy never needs it: it writes its own files into the copy.
+PLANTED_NAME = re.compile(r"^(_|rekha_)?planted_")
+
+
+def copy_tree(copy: Path, skip: Any, tries: int = 3) -> None:
+    """Copy the repo to `copy`. A file another process deletes between listing and reading it makes the copy fail
+    (`shutil.Error` holding FileNotFoundError): that alone is tried again, from an empty folder, a few times."""
+    for attempt in range(tries):
+        try:
+            shutil.copytree(ROOT, copy, ignore=skip, symlinks=True)
+            return
+        except shutil.Error as e:
+            vanished = all(isinstance(err[2], str) and "No such file" in err[2] for err in e.args[0])
+            if not vanished or attempt == tries - 1:
+                raise
+            shutil.rmtree(copy, ignore_errors=True)
+
+
 @contextmanager
 def in_copy(files: dict[str, str]) -> Iterator[Path]:
     """A copy of the repo in a temporary folder, with each of `files` written into it (a file that is there is
@@ -116,9 +136,15 @@ def in_copy(files: dict[str, str]) -> Iterator[Path]:
 
         def skip(folder: str, names: list[str]) -> set[str]:
             rel = Path(folder).resolve().relative_to(ROOT.resolve()).as_posix()
-            return {n for n in names if n in COPY_SKIP_DIRS or (n if rel == "." else f"{rel}/{n}") in COPY_SKIP_PATHS}
+            return {
+                n
+                for n in names
+                if n in COPY_SKIP_DIRS
+                or PLANTED_NAME.match(n)  # another planted example's file, there for a moment (verify-full's shards)
+                or (n if rel == "." else f"{rel}/{n}") in COPY_SKIP_PATHS
+            }
 
-        shutil.copytree(ROOT, copy, ignore=skip, symlinks=True)
+        copy_tree(copy, skip)
         for rel, text in files.items():
             path = copy / rel
             path.parent.mkdir(parents=True, exist_ok=True)

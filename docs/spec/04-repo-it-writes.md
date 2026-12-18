@@ -211,3 +211,7 @@ A critical module's page said "The owner named it a critical module" even when t
 ## Addition (2026-12-19, try 3): `make dev` says where the app is
 
 After the demo logins, `make dev` prints "Open the app: http://127.0.0.1:<port>" (the frontend's address, where the app is; Django's when a product has no frontend), then Django's own address as a detail ("serves the API and the admin, not the app"). Django's start page is an error page, and it used to be the first address printed. The job library's "Registering task ..." lines (printed twice, each time any command starts) are set to WARNING in the rendered logging settings, so they no longer bury the logins; the worker's own lines stay at INFO.
+
+## Addition (2026-12-19, try 3): `make db-reset`
+
+`make db-reset` (`tools/db_reset.py`) throws away this folder's own local database and starts an empty one; `make dev` then migrates and makes the demo logins. It touches only this folder's own Docker Compose project (its Postgres container and volume), never a host's database, and refuses where the shell is set for production. It says what it will delete, then asks the person to type the database's name, in a terminal: without one (an agent's shell) it refuses and says to ask the owner to run it, so an agent that tells the owner "reset your local database" now has a real command to name. The `long-names` sample profile (a role, module and first feature of 20, 13 and 25 characters) is rendered and format-checked by `tests/pack/test_long_names.py`.

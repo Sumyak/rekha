@@ -467,3 +467,11 @@ def test_init_report_says_plainly_what_local_only_means_for_merging():
     report = INIT[INIT.index("### 11. Report") :]
     assert "stays on its own branch" in report and "nothing reaches `main` by itself" in report
     assert "merging needs GitHub" in report and "do not offer a way round it" in report
+
+
+def test_commands_for_the_owner_name_their_branch_and_health_is_not_oversold():
+    """2026-12-19, try 3: items 14 and 15."""
+    assert "names the branch to run it on" in INIT
+    assert "level 0, not guarded yet" in INIT[INIT.index("### 11. Report") :]
+    assert "What it checks today" in HEALTH and "never send the owner here" in HEALTH
+    assert "make health` lists" not in INIT

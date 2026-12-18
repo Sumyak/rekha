@@ -180,3 +180,9 @@ Preflight no longer lists pnpm: `make setup` installs the pinned pnpm itself, an
 - **The confirm.** After "What's wrong or missing?" only a clear yes ("yes", "that's right", "go ahead") confirms. An answer that is not a change and not clearly a yes ("skip the rest") is asked about once, plainly, before `rekha interview confirm`: after it the answers can't be changed here.
 - **No nightly run is promised.** The init skill, its report and the health skill no longer call "the pre-push hook and the nightly run" the safety net: no `nightly.yml` is rendered yet (plan 06 T6), so the pre-push hook is the only floor on this computer. The playback's go-aheads text no longer says `make health` lists the merged decisions (no such check exists yet): it says each decision is one file in `docs/decisions`.
 - **Local only, plainly.** The init report says that without GitHub each piece of work stays on its own branch and nothing reaches `main` by itself, whoever merges. A way to merge on this computer is an open question for the owner; none is offered or built.
+
+## Addition (2026-12-19, try 3): Docker that is installed but not running; what health checks today; commands for the owner
+
+- **Preflight** also runs `docker info`: Docker installed but not running is listed with its fix ("open Docker Desktop, wait until it says it is running, then run /rekha:init again"), as a missing Docker is.
+- **`/rekha:health` and the init report** say plainly what health checks today: no check is built yet, so it reports "level 0, not guarded yet" and nothing more. The owner is not sent there for the hooks, the decisions or a nightly job. Rendered documents that said `make health` lists something it can't yet (waiting actions, overdue cleanup rows) now say so.
+- **A command handed to the owner** names the branch it must be run on, and the folder (task skill, report skill, AGENTS.md, the init skill's push and protection commands, the handoff note's next step).

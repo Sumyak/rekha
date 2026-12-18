@@ -390,3 +390,7 @@ R-PII takes a phone number as made up when it holds 555 (the US), when it is one
 
 - A fast run names each changed file, and eslint printed "File ignored because of a matching ignore pattern" for every generated one (`routeTree.gen.ts`, the API client), so the real failure was cut off. The lint step now runs eslint with `--no-warn-ignored`.
 - A step that needs the database and can't have it prints `NOT RUN  <step>: Docker isn't running, so the database can't start. This is not a failing test. Fix: open Docker Desktop, wait until it says it is running, then run `make verify-fast` again.` (or "the database didn't start" when it is something else), as its last lines, not "see above". The run still exits 1: nothing was checked.
+
+## Addition (2026-12-19, try 3): the planted examples' copy leaves other runs' files out
+
+`in_copy` (the planted examples that change a file that exists) copied the real tree while another shard of `make verify-full`, or a reviewer's checks, was creating and deleting `_planted_*` files in it (`shutil.Error ... _planted_r_lock_1`). The copy now leaves out any name that starts `_planted_`, `planted_` or `rekha_planted_` (every check's planted files carry one; a copy writes its own files anyway), and tries again, a few times, when a file vanishes between being listed and being read; any other copy error stops the test. `tests/pack/test_planted_copy.py` copies repeatedly while another thread plants and removes such files.

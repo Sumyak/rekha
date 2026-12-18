@@ -22,6 +22,8 @@ def gh_says(code: int):
     def run(cmd, **kwargs):
         if cmd[0] == "gh":
             return subprocess.CompletedProcess(cmd, code, "", "")
+        if cmd[0] in ("docker", "node"):  # the machine's own Docker and Node are not what these tests are about
+            return subprocess.CompletedProcess(cmd, 0, "v24.1.0\n" if cmd[0] == "node" else "", "")
         return REAL_RUN(cmd, **kwargs)
 
     return run
@@ -391,3 +393,36 @@ def test_a_node_that_cannot_be_run_is_left_to_setup(tmp_path):
         raise OSError("no such file")
 
     assert preflight(tmp_path, DJANGO_REACT, which=every_tool, run=broken).missing == []
+
+
+def docker_says(code: int):
+    def run(cmd, **kwargs):
+        if cmd[0] == "docker":
+            return subprocess.CompletedProcess(cmd, code, "", "Cannot connect to the Docker daemon")
+        return node_says("v24.1.0")(cmd, **kwargs)
+
+    return run
+
+
+def test_docker_that_is_installed_but_not_running_is_reported(tmp_path):
+    r = preflight(tmp_path, DJANGO_REACT, which=every_tool, run=docker_says(1))
+    [(tool, how)] = r.missing
+    assert tool == "docker" and "not running" in how and "Docker Desktop" in how and "run /rekha:init again" in how
+    assert not r.ok and "Docker is installed but not running" in describe(r)
+    assert preflight(tmp_path, DJANGO_REACT, which=every_tool, run=docker_says(0)).missing == []
+
+
+def test_docker_that_hangs_counts_as_not_running(tmp_path):
+    def slow(cmd, **kwargs):
+        if cmd[0] == "docker":
+            raise subprocess.TimeoutExpired(cmd, 20)
+        return node_says("v24.1.0")(cmd, **kwargs)
+
+    assert [t for t, _ in preflight(tmp_path, DJANGO_REACT, which=every_tool, run=slow).missing] == ["docker"]
+
+
+def test_missing_docker_is_still_the_install_message(tmp_path):
+    r = preflight(
+        tmp_path, DJANGO_REACT, which=lambda t: None if t == "docker" else every_tool(t), run=node_says("v24.1.0")
+    )
+    assert dict(r.missing)["docker"].startswith("install Docker")

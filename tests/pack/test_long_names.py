@@ -163,3 +163,15 @@ def test_every_scaffold_writes_files_that_pass_the_format_and_lint_checks(case, 
     )
     scaffold(repo, "new_screen.py", screen, "--roles", first_role, "--entity", entity, "--no-build")
     assert not (problems := format_problems(repo)), "\n".join(problems)
+
+
+def test_the_long_names_sample_profile_passes_the_format_and_lint_checks(tmp_path):
+    """A sample with ordinary names longer than the other samples' (a role, module and first feature of 20, 13 and
+    25 characters), so a layout that fits only short names can't come back unseen."""
+    from tests.pack.conftest import write_profile
+
+    out = tmp_path / sample_folder_name("long-names")
+    from rekha.render import render
+
+    render(write_profile(out / ".rekha" / "profile.json", "long-names"), out)
+    assert not (problems := format_problems(out)), "\n".join(problems)

@@ -20,7 +20,7 @@ Rules that hold the whole way through:
 ### 1. Preflight
 
 Run `rekha check preflight --json` in the folder. Its `state` decides:
-- `has-profile`: this folder already has a Rekha setup, committed. Stop and point to `/rekha:health`.
+- `has-profile`: this folder already has a Rekha setup, committed. Stop and point to `/rekha:health` (say it checks nothing yet).
 - `unfinished-setup`: a setup was confirmed here and then stopped half way (a profile, no commit yet). Say so, and offer to carry on from step 5 (run `git init -b main` first if the folder is not a git repo; the render is the same every time and keeps prose already written). Never start the interview again over a confirmed profile.
 - `has-draft`: an interview was started here, and the folder holds nothing else. Offer to resume it (run `git init -b main` if the folder is not a git repo yet, then go to step 3; `rekha interview next` continues where it stopped) or to start again, which the owner does by deleting the `.rekha` folder themselves (it holds the draft and its backup; with the backup left behind the folder reads as not empty).
 - `not-empty`: the folder has other files, or its git repo already has commits (on any branch). Stop; say to run `/rekha:init` in an empty folder or a new git repo.
@@ -127,7 +127,7 @@ Then make one local commit of everything, with the first decision: `docs/decisio
 
 Local only: nothing to do; say that step 10's protections need a GitHub repo, and that until then the pre-push hook is the only floor. (There is no nightly run in the repo yet: do not promise one.)
 
-On GitHub, the remote is there since step 8; now the first commit goes to it. Ask: does the owner push `main` themselves, or should you? If the owner does, wait for them. If you: `git push -u origin main`. The repo's guard blocks an agent's push to `main` once its hooks are loaded (a session started after the render): then do not get round it, give the owner that line to run in their own terminal, and wait. Do not push anywhere without that answer, and never to a repository other than the one recorded in step 8.
+On GitHub, the remote is there since step 8; now the first commit goes to it. Ask: does the owner push `main` themselves, or should you? If the owner does, wait for them. If you: `git push -u origin main`. The repo's guard blocks an agent's push to `main` once its hooks are loaded (a session started after the render): then do not get round it, give the owner that line to run in their own terminal, and wait. Any command you give the owner to run names the branch to run it on (here `main`, in this folder). Do not push anywhere without that answer, and never to a repository other than the one recorded in step 8.
 
 ### 10. Server-side protection
 
@@ -135,10 +135,10 @@ Only with a GitHub repo, after the push, and only after the owner's yes. Run `uv
 
 On the owner's yes, the owner runs it, not you: `uv run python tools/guard/wrappers/protect.py --apply` is the owner's command. The repo's settings deny it to agents, and it refuses unless `gh` is logged in as the owner that `rekha identities` recorded in step 8. Give the owner that line to run in their own terminal, in this folder; it prints every call before making it. Never run it yourself, and never get round a refusal. When they say it is done, run `--check` again and show what changed.
 - CODEOWNERS: nothing to do by hand. The render in step 8 put the owner's login on every guard file.
-- Branch protection on a free private repo is not available: say so plainly. The pre-push hook is the floor (there is no nightly run yet: do not promise one), and `make health` shows those items as "not available on this plan".
+- Branch protection on a free private repo is not available: say so plainly. The pre-push hook is the floor (there is no nightly run yet: do not promise one), and `make health` is meant to show those items as "not available on this plan" once its checks are built (today it has none).
 
 If the owner says no or later, skip it, and put it on the to-do list.
 
 ### 11. Report
 
-At most 15 lines, plain words: what was created (the repo, its docs, the checks); how to run it (`make dev`, `make verify`); what the setup still waits for (pending rules; the agents' account, the remote or the protection if skipped); the owner's own to-do list: put secrets in the host by hand (Rekha never asks for them), choose a license, trust the folder in Claude Code. At High risk, mention the per-person security skills. Mention `/rekha:health` for later. Say only what exists: the pre-push hook is the safety net on this computer; do not promise a nightly run, there is none yet. If the repo is local only, say plainly that without GitHub each piece of work stays on its own branch and nothing reaches `main` by itself (merging needs GitHub), whoever merges; do not offer a way round it.
+At most 15 lines, plain words: what was created (the repo, its docs, the checks); how to run it (`make dev`, `make verify`); what the setup still waits for (pending rules; the agents' account, the remote or the protection if skipped); the owner's own to-do list: put secrets in the host by hand (Rekha never asks for them), choose a license, trust the folder in Claude Code. At High risk, mention the per-person security skills. Mention `/rekha:health` only as "for later", and say plainly what it checks today: no health check is built yet, so it reports "level 0, not guarded yet" and nothing more; do not send the owner there to check the hooks, the decisions or anything else. Say only what exists: the pre-push hook is the safety net on this computer; do not promise a nightly run, there is none yet. If the repo is local only, say plainly that without GitHub each piece of work stays on its own branch and nothing reaches `main` by itself (merging needs GitHub), whoever merges; do not offer a way round it.
