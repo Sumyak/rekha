@@ -10,6 +10,7 @@
 #                 A0, the product's name, is one line of at most 60 characters (profile.py checks)
 #   default       an open question's value when it isn't asked (detailed questions, and the 6 more but A3)
 #   multi         several options may be picked; the stored value is a list
+#   example       for an option the owner names ("*"): a value to show in a refusal's fix
 #   depends_on    asked only after these are answered
 #   tier          core (always asked) | more (asked only if the owner says yes to G1, R069) |
 #                 detailed (defaulted in v0)
@@ -236,6 +237,7 @@ header = "Records"
 text = "Anything that, once written, must never change or be deleted?"
 options = ["No", "Yes: name them"]
 values = [[], "*"]
+example = ["orders.Receipt"]
 recommend = "No"
 why = "Named records become append-only tables, guarded by database triggers with tests."
 tier = "detailed"
@@ -334,6 +336,7 @@ header = "Languages"
 text = "Which languages will the UI show?"
 options = ["English only", "More"]
 values = [["en"], "*"]
+example = ["en", "hi"]
 recommend = "English only"
 why = "More languages add a translation setup to every screen."
 tier = "detailed"

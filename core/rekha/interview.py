@@ -8,6 +8,7 @@ import dataclasses
 import functools
 import json
 import re
+import shlex
 import tomllib
 import unicodedata
 from dataclasses import dataclass, field
@@ -24,6 +25,7 @@ from rekha.profile import (
     SCHEMA_VERSION,
     Profile,
     ProfileError,
+    answer_is_list,
     dump_profile,
     format_problem,
     pack_name_problems,
@@ -66,6 +68,7 @@ class Question:
     only_if: str | None = None
     default: Any = None  # an open question's value when it isn't asked; None = no default
     proposed: str | None = None  # an open question Rekha proposes an answer for (H1), said in words
+    example: Any = None  # for an option the owner names: a value a refusal's fix shows
 
 
 @functools.cache
@@ -92,6 +95,7 @@ def _questions() -> tuple[Question, ...]:
                 only_if=row.get("only_if"),
                 default=row.get("default"),
                 proposed=row.get("proposed"),
+                example=row.get("example"),
             )
         )
     return tuple(out)
@@ -276,14 +280,28 @@ def _one_value(q: Question, given: Any) -> Any:
         value = q.values[q.options.index(_plain_label(given))]
         if value == NAMED:
             raise InterviewError(
-                f"{q.id}: “{_plain_label(given)}” means the owner names them. "
-                f"Fix: answer {q.id} with the value itself, for example a JSON list."
+                f"{q.id}: {json.dumps(_plain_label(given), ensure_ascii=False)} means the owner names them. "
+                f"Fix: answer with the names themselves, as a JSON list, like: {answer_command(q.id, q.example)}"
             )
         return copy.deepcopy(value)
     for value in q.values:
         if value != NAMED and type(value) is type(given) and value == given:
             return copy.deepcopy(value)
     return _UNKNOWN
+
+
+def answer_command(qid: str, value: Any) -> str:
+    """A whole `rekha interview answer` command for `value`, quoted for the shell, to copy from a refusal."""
+    return f"rekha interview answer {qid} {shlex.quote(json.dumps(value, ensure_ascii=False))}"
+
+
+def _list_example(q: Question, given: Any) -> list[Any]:
+    """A list answer for `q` built from what was given: the label it names, else the first option; an open
+    question's words as one item."""
+    if q.options:
+        plain = _plain_label(given) if isinstance(given, str) else None
+        return [plain if plain in q.options and q.values[q.options.index(plain)] != NAMED else q.options[0]]
+    return [given] if isinstance(given, str) and given.strip() else ["…"]
 
 
 def typed_value(qid: str, text: str) -> Any:
@@ -324,17 +342,27 @@ def normalize(q: Question, given: Any) -> Any:
     "(Recommended)") or its stored value."""
     if q.id == "A2":
         return user_names(given)
+    if answer_is_list(q.id) and isinstance(given, str) and not (NAMED in q.values and _plain_label(given) in q.options):
+        raise InterviewError(
+            f"{q.id} takes a JSON list{' (several options may be picked)' if q.multi else ''}. "
+            f"Fix: {answer_command(q.id, _list_example(q, given))}"
+        )
     if q.open:
         return given.strip(" ") if q.id == "A0" and isinstance(given, str) else given  # the name: no edge spaces
-    offered = "; ".join(f"“{label}”" for label in q.options)
-    not_offered = InterviewError(
-        f"{q.id}: {json.dumps(given, ensure_ascii=False)} isn't one of the options. Fix: answer with one of {offered}."
-    )
+    offered = ", ".join(json.dumps(label, ensure_ascii=False) for label in q.options)
+    if q.multi:
+        not_offered = InterviewError(
+            f"{q.id}: {json.dumps(given, ensure_ascii=False)} isn't a list of the options' labels ({offered}). "
+            f"Fix: {answer_command(q.id, [q.options[0]])}"
+        )
+    else:
+        not_offered = InterviewError(
+            f"{q.id}: {json.dumps(given, ensure_ascii=False)} isn't one of the options. "
+            f"Fix: answer with one of {offered}."
+        )
     if q.multi:
         if not isinstance(given, list):
-            raise InterviewError(
-                f"{q.id} takes a list (several options may be picked). Fix: answer like [“{q.options[0]}”]."
-            )
+            raise not_offered
         picked: list[Any] = []
         for item in given:
             value = _one_value(q, item)
@@ -343,7 +371,7 @@ def normalize(q: Question, given: Any) -> Any:
             if isinstance(value, list):  # the "None" option
                 if len(given) > 1:
                     raise InterviewError(
-                        f"{q.id}: “None” can't be picked with other options. Fix: pick one or the other."
+                        f'{q.id}: "None" can\'t be picked with other options. Fix: pick one or the other.'
                     )
                 return []
             if value not in picked:
@@ -408,9 +436,10 @@ def _write_draft(path: Path, draft: dict[str, Any]) -> None:
 
 def _number_nevers(nevers: Any) -> list[dict[str, Any]]:
     if not isinstance(nevers, list) or not all(isinstance(n, dict) for n in nevers):
+        example = [{"text": "Never delete an order", "capability": "prose-only", "reason": "no check fits yet"}]
         raise InterviewError(
-            'B3 takes a list of nevers, each like {"text": …, "capability": …, "params": {…}}. '
-            "Fix: answer with a JSON list."
+            "B3 takes a JSON list of nevers, each with its text, its kind of check and the check's params "
+            f"(a prose-only never has a reason instead). Fix: {answer_command('B3', example)}"
         )
     out = []
     for i, never in enumerate(nevers, 1):

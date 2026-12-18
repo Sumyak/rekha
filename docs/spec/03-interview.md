@@ -139,3 +139,7 @@ In "Derived from B1", the row "Production access for agents" reads "Not availabl
 - **Lists.** A several-choice answer (B2) is saved as a JSON list of labels; A4 and H1 are lists too. A never that no kind of check fits is saved as `"capability": "prose-only"` with a `reason`.
 - **The module map is saved before H1 is asked** (right after A3, or as soon as G1 is skipped): H1's proposal is worked out from the map and the nevers.
 - **`modules.first_flow`** holds only the modules the owner names when asked which others take part in the first flow (asked only when A3 was answered). **`modules.first_roles`** records the owner's correction of whose menus show the first screen.
+
+## Addition (2026-12-18, the init skill's CLI fixes): refusals, the options and the playback
+
+- **A refused list answer** (B2 and E2, the several-choice questions; A4 and H1; B5 and E6 when the owner names them; B3, the nevers) ends with a whole command to copy, `rekha interview answer <id> '<json>'`, whose value is valid JSON and is an answer the interview takes. The labels in a refusal are written in straight quotes, as typed.

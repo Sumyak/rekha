@@ -884,3 +884,53 @@ def test_a_yes_to_the_six_more_means_the_critical_modules_are_asked_not_proposed
 def test_c3_says_which_file_it_changes():
     """R070 1a: the ask-or-decide answer is a line in docs/facts.md and nowhere else."""
     assert q("C3").derives["files"] == ["docs/facts.md"]
+
+
+# --- the init skill's CLI fixes (2026-12-18): each was seen failing first -------------------------------------
+
+
+def _fix_command(message: str, qid: str) -> object:
+    """The value in a refusal's `Fix: ... rekha interview answer <qid> '<json>'`, read as the shell would."""
+    import shlex
+
+    assert f"rekha interview answer {qid} " in message, message
+    words = shlex.split(message.split(f"rekha interview answer {qid} ", 1)[1].splitlines()[0])
+    return json.loads(words[0])
+
+
+@pytest.mark.parametrize(
+    "qid,given",
+    [
+        ("B2", "Payments"),
+        ("B2", "Health or children's data"),
+        ("B2", ["Paymnts"]),
+        ("E2", "Email and password"),
+        ("A4", "till"),
+        ("H1", "orders"),
+        ("B5", "Yes: name them"),
+        ("B3", {"text": "Never delete an order"}),
+    ],
+)
+def test_a_refused_list_answer_shows_a_command_that_saves(tmp_path, qid, given):
+    """B2's refusal showed [“Personal details”]: curly quotes, not JSON, so the example couldn't be copied. Every
+    list question's refusal now ends with a whole command whose value is valid JSON, and that command saves."""
+    draft = draft_of(tmp_path)
+    with pytest.raises(InterviewError) as e:
+        record_answer(draft, qid, given)
+    message = str(e.value)
+    assert "“" not in message and "”" not in message, message
+    value = _fix_command(message, qid)
+    assert isinstance(value, list), message
+    record_answer(draft, qid, value)  # raises if the example isn't an answer the interview takes
+
+
+def test_every_option_the_owner_names_has_an_example():
+    for x in qs:
+        if "*" in x.values:
+            assert isinstance(x.example, list) and x.example, x.id
+
+
+def test_a_refused_choice_quotes_the_labels_as_typed(tmp_path):
+    with pytest.raises(InterviewError) as e:
+        record_answer(draft_of(tmp_path), "B1", "Huge")
+    assert '"Low: it annoys someone"' in str(e.value) and "“" not in str(e.value)
