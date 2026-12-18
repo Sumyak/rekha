@@ -50,6 +50,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -1036,6 +1037,46 @@ def _stop(number: int, frame: Any) -> None:
     raise SystemExit(128 + number)
 
 
+def _run_group(cmd: list[str], cwd: Path, timeout: float) -> subprocess.CompletedProcess[str]:
+    """Run `cmd` (the render) in a process group of its own, and if this is cut short (a stop, the timeout, any
+    error) end the whole group and wait until it is gone. The plugin's `rekha` is a launcher whose Python is a
+    child of its own: with only the launcher ended, that child would go on writing after the tree is put back."""
+    run = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        out, err = run.communicate(timeout=timeout)
+    except BaseException:
+        _end_group(run)
+        raise
+    return subprocess.CompletedProcess(cmd, run.returncode, out, err)
+
+
+def _end_group(run: subprocess.Popen[str]) -> None:
+    """Kill every process of `run`'s group, then wait (up to ten seconds) until none is left."""
+    killpg = getattr(os, "killpg", None)
+    if killpg is None:  # no process groups here: the process itself
+        run.kill()
+        run.wait()
+        return
+    with contextlib.suppress(OSError):
+        killpg(run.pid, signal.SIGKILL)
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        run.wait(timeout=10)
+    for _ in range(200):
+        try:
+            killpg(run.pid, 0)
+        except OSError:  # nobody is left in the group
+            return
+        time.sleep(0.05)
+
+
 def _planted_tests(root: Path, rule: str) -> list[str]:
     """The planted tests that name `rule`, under backend/tests/rules/planted."""
     folder = root / PLANTED
@@ -1250,15 +1291,7 @@ def _write_activation(
     else:
         assert rekha is not None
         try:
-            ran = subprocess.run(
-                [rekha, "render", "--profile", PROFILE],
-                cwd=root,
-                capture_output=True,
-                text=True,
-                timeout=900,
-                stdin=subprocess.DEVNULL,
-                check=False,
-            )
+            ran = _run_group([rekha, "render", "--profile", PROFILE], root, 900)
         except (OSError, subprocess.TimeoutExpired) as e:
             raise RulesError(f"`rekha render --profile {PROFILE}` couldn't run ({type(e).__name__})") from None
         if ran.returncode != 0:

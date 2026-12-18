@@ -863,6 +863,41 @@ def test_an_activation_stopped_mid_way_leaves_nothing(repo, tmp_path, sent):
     assert tree(repo) == before
 
 
+def test_an_activation_stopped_mid_way_takes_the_render_down_with_it(repo, tmp_path):
+    """The plugin's `rekha` is a launcher (`uv run`) whose Python is a child of its own. Ending only the launcher
+    leaves the render running, and it writes after every file was put back: the stop ends the whole group."""
+    import os
+    import signal
+    import time
+
+    target = write_target(repo, "R-APPEND")
+    decide(repo, "0008", names_all("R-APPEND"))
+    folder = tmp_path / "launcher-bin"
+    folder.mkdir()
+    started = tmp_path / "render-started"
+    shim = folder / "rekha"  # a child that writes late, while the launcher waits for it
+    shim.write_text(f'#!/bin/sh\n(sleep 2; echo late > written-late.txt) &\ntouch "{started}"\nwait\nsleep 60\n')
+    shim.chmod(0o755)
+    env = without_rekha()
+    env = {**env, "PATH": f"{folder}{os.pathsep}{env['PATH']}"}
+    before = tree(repo)
+    args = ["tools/rules.py", "activate", "--rule", "R-APPEND", "--target", target, "--decision", "0008"]
+    run = subprocess.Popen([sys.executable, *args], cwd=repo, env=env, text=True, stderr=subprocess.PIPE)
+    try:
+        for _ in range(300):
+            if started.exists():
+                break
+            time.sleep(0.1)
+        assert started.exists(), "the render never started"
+        run.send_signal(signal.SIGTERM)
+        run.wait(timeout=60)
+    finally:
+        run.kill()
+    time.sleep(3)  # past the moment the child would have written
+    assert not (repo / "written-late.txt").exists(), "the render outlived the stop and wrote after the putting back"
+    assert tree(repo) == before
+
+
 def test_an_unexpected_failure_mid_way_leaves_nothing(repo, monkeypatch):
     """Not only the failures the script expects: anything raised after the row is written puts the tree back."""
     tool = rules_tool()

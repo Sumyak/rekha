@@ -59,13 +59,16 @@ def test_installed_apps_list_the_modules_in_the_layer_maps_order():
 def test_critical_modules_are_the_profiles_h1_answer():
     profile = json.loads((ROOT / ".rekha" / "profile.json").read_text(encoding="utf-8"))
     critical = layer_map()["critical"]
-    assert critical == profile["answers"].get("H1", []), "Fix: change H1 with the owner's decision, then both"
+    assert critical == profile["answers"].get("H1", []), (
+        "Fix: a module becomes critical with the owner's decision through `make new-module NAME=<module> CRITICAL=1 "
+        "DECISION=<id>`, which changes both lists together; put back the one edited by hand"
+    )
     assert set(critical) <= set(modules_top_to_bottom())
 
 
 def test_the_pure_logic_rule_covers_exactly_the_critical_modules():
-    """R-PURE names its modules in tools/checks/banned_api.toml, so a module made critical later
-    must be added there too, or its logic.py would go unchecked."""
+    """R-PURE names its modules in tools/checks/banned_api.toml (rendered from the profile's H1), so a module made
+    critical later must be there too, or its logic.py would go unchecked."""
     data = ROOT / "tools" / "checks" / "banned_api.toml"
     instances = tomllib.loads(data.read_text(encoding="utf-8")).get("instance", []) if data.is_file() else []
     pure = [i for i in instances if i["rule"] == "R-PURE"]
@@ -73,12 +76,13 @@ def test_the_pure_logic_rule_covers_exactly_the_critical_modules():
     for instance in pure:
         assert instance.get("only_in") == expected, (
             f"R-PURE's `{instance['pattern']}` covers {instance.get('only_in')}, and the critical modules are "
-            f"{layer_map()['critical']}. Fix: set only_in = {expected} on every R-PURE instance in "
-            "tools/checks/banned_api.toml (the add-check skill says how to record the edit)."
+            f"{layer_map()['critical']}. Fix: make the profile's H1 the critical list (`make new-module NAME=<module> "
+            "CRITICAL=1 DECISION=<id>` does it), then `rekha render --profile .rekha/profile.json`, which writes "
+            "tools/checks/banned_api.toml from it."
         )
     assert pure or not expected, (
         f"{layer_map()['critical']} are critical, and tools/checks/banned_api.toml has no R-PURE rule for their "
-        "logic.py. Fix: add the R-PURE instances (the add-check skill says how)."
+        "logic.py. Fix: run `rekha render --profile .rekha/profile.json`, which writes them from the profile's H1."
     )
 
 
