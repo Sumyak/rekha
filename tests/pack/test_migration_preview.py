@@ -43,6 +43,46 @@ def test_the_preview_names_the_file_and_writes_nothing(tmp_path, monkeypatch):
     assert not list((root / "backend/modules/billing/migrations").iterdir())
 
 
+def test_the_preview_leaves_no_byte_code_and_reads_plain_text(tmp_path, monkeypatch):
+    """Review of try 2: "writes nothing" held only for migrations; importing the models left __pycache__ files,
+    and a forced colour (DJANGO_COLORS, FORCE_COLOR) would wrap the path in escape codes the pattern takes in."""
+    tool = load_tool("tools/scaffold/new_migration.py")
+    root = fake_repo(tmp_path)
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen.update(cmd=cmd, env=kw["env"])
+        return subprocess.CompletedProcess(cmd, 0, stdout=DJANGO_DRY_RUN, stderr="")
+
+    monkeypatch.setattr(tool.subprocess, "run", fake_run)
+    monkeypatch.setattr(tool, "module_names", lambda root: ["billing"])
+    tool.preview(root, "billing")
+    assert seen["env"].get("PYTHONDONTWRITEBYTECODE") == "1"
+    assert "--no-color" in seen["cmd"]
+
+
+def test_the_scaffold_reports_every_file_it_wrote_as_the_preview_does(tmp_path, monkeypatch):
+    """Review of try 2: makemigrations for one module also writes a migration another module needs first, and
+    the preview names it, but the scaffold listed only the module's own, so an unasked file went unreported."""
+    tool = load_tool("tools/scaffold/new_migration.py")
+    root = fake_repo(tmp_path)
+    (root / "backend/modules/ledger/migrations").mkdir(parents=True)
+
+    def fake_run(cmd, **kw):
+        if "makemigrations" in cmd:
+            (root / "backend/modules/ledger/migrations/0001_initial.py").write_text("")
+            (root / "backend/modules/billing/migrations/0001_initial.py").write_text("")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(tool.subprocess, "run", fake_run)
+    monkeypatch.setattr(tool, "module_names", lambda root: ["ledger", "billing"])
+    got = [p.relative_to(root).as_posix() for p in tool.create(root, "billing")]
+    assert got == [
+        "backend/modules/billing/migrations/0001_initial.py",
+        "backend/modules/ledger/migrations/0001_initial.py",
+    ]
+
+
 def test_the_makefile_passes_dry_through(rendered):
     text = (rendered("full-high") / "Makefile").read_text()
     block = text[text.index("new-migration:") :].split("\n\n", 1)[0]

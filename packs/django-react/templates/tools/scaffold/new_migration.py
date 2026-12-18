@@ -28,9 +28,10 @@ import worktree_env  # noqa: E402
 MIGRATION_PATH = re.compile(r"\S*migrations/[0-9]{4}_\w+\.py")
 
 
-def migration_files(root: Path, module: str) -> set[Path]:
-    folder = root / MODULES / module / "migrations"
-    return set(folder.glob("0*.py")) if folder.is_dir() else set()
+def migration_files(root: Path) -> set[Path]:
+    """Every module's migration files: makemigrations for one module also writes a migration another module
+    needs first, and the preview names that one too."""
+    return set((root / MODULES).glob("*/migrations/0*.py"))
 
 
 def check_module(root: Path, module: str) -> None:
@@ -41,9 +42,9 @@ def check_module(root: Path, module: str) -> None:
 def preview(root: Path, module: str) -> list[str]:
     """The files `create` would write, from makemigrations' dry run, as paths from the repo's top."""
     check_module(root, module)
-    env = {**os.environ, **worktree_env.current()}
+    env = {**os.environ, **worktree_env.current(), "PYTHONDONTWRITEBYTECODE": "1"}  # no __pycache__ either
     done = subprocess.run(
-        ["uv", "run", "python", "backend/manage.py", "makemigrations", module, "--dry-run"],
+        ["uv", "run", "python", "backend/manage.py", "makemigrations", module, "--dry-run", "--no-color"],
         cwd=root,
         env=env,
         check=False,
@@ -65,13 +66,13 @@ def preview(root: Path, module: str) -> list[str]:
 def create(root: Path, module: str) -> list[Path]:
     check_module(root, module)
     env = {**os.environ, **worktree_env.current()}
-    before = migration_files(root, module)
+    before = migration_files(root)
     done = subprocess.run(
         ["uv", "run", "python", "backend/manage.py", "makemigrations", module], cwd=root, env=env, check=False
     )
     if done.returncode != 0:
         raise ScaffoldError("makemigrations failed (see above). Fix that, then run `make new-migration` again.")
-    new = sorted(migration_files(root, module) - before)
+    new = sorted(migration_files(root) - before)
     if new:
         subprocess.run(["uv", "run", "ruff", "format", *map(str, new)], cwd=root, env=env, check=False)
     return new
@@ -92,7 +93,10 @@ def main(argv: list[str] | None = None) -> int:
         for rel in paths:
             print(f"would write {rel}")
         if paths:
-            print("Name this exact path in your question to the owner and on the decision's `- What changed:` line.")
+            print(
+                "Name each path above, exactly, in your question to the owner and on the decision's"
+                " `- What changed:` line."
+            )
         return 0
     try:
         files = create(ROOT, args.module)
