@@ -727,7 +727,8 @@ def test_refuses_a_step_whose_function_it_cannot_read(copy):
             '"""The billing module\'s public functions: the only file other modules import from `billing`."""\n',
             '"""The billing module\'s public functions."""\n\nfrom modules.billing.deeper import pay\n',
         )
-        + '\n\nclass Invoice:\n    """A class."""\n\n\nRATE = 3\n\n\nasync def settle(order_id: int) -> None:\n    """Async."""\n'
+        + '\n\nclass Invoice:\n    """A class."""\n\n\nRATE = 3\n'
+        + '\n\nasync def settle(order_id: int) -> None:\n    """Async."""\n'
     )
     before = tree(repo)
     for step in ("billing.Invoice", "billing.RATE", "billing.settle", "billing.pay"):
@@ -819,6 +820,57 @@ def test_two_steps_with_one_function_name_get_handlers_named_by_module(copy):
         "orders.cancel_order.billing_charge",
         "orders.cancel_order.stock_charge",
     ]
+
+
+def test_a_handler_is_never_named_like_something_the_file_imports(copy):
+    """A step's function called `later`, or like a module the flow calls, would hide that import in workflow.py:
+    its handler is named by module and function instead, and the file still passes lint and imports cleanly."""
+    repo = flow_repo(copy)
+    (repo / "backend/modules/billing/api.py").write_text(
+        BILLING_API.replace('__all__ = ["charge", "refund"]', '__all__ = ["charge", "later", "refund", "stock"]')
+        + '\n\ndef later(order_id: int) -> None:\n    """Named like the decorator."""\n'
+        + '\n\ndef stock(order_id: int) -> None:\n    """Named like a module the flow calls."""\n'
+    )
+    done = new_workflow(
+        repo, "orders", "cancel_order", "--kind", "later", "--steps", "billing.later,billing.stock,stock.put_back"
+    )
+    assert done.returncode == 0, done.stderr
+    source, _ = flow(repo)
+    assert re.findall(r'^@later\("([^"]+)"', source, re.M) == [
+        "orders.cancel_order.billing_later",
+        "orders.cancel_order.billing_stock",
+        "orders.cancel_order.put_back",
+    ]
+    files = [f"backend/modules/orders/cancel_order/{rel}" for rel in FLOW_FILES]
+    done = subprocess.run([sys.executable, "-m", "ruff", "check", *files], cwd=repo, text=True, capture_output=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_refuses_a_name_that_would_hide_an_import_of_the_flow(copy):
+    """The flow's function named like a module it calls, or a step's argument named like a module, `transaction`
+    or a handler, would hide that name where the generated code uses it: refused, with the fix."""
+    repo = flow_repo(copy)
+    (repo / "backend/modules/stock/api.py").write_text(
+        STOCK_API.replace('"put_back"]', '"put_back", "move", "hold"]')
+        + '\n\ndef move(transaction: int) -> None:\n    """Its argument is called transaction."""\n'
+        + '\n\ndef hold(billing: int) -> None:\n    """Its argument is called like a module."""\n'
+    )
+    new_module = load_tool("tools/scaffold/new_module.py")
+    new_module.create(repo, "start", new_module.layer_index_above(repo, None), today=load("full-high.json")["created"])
+    (repo / "backend/modules/start/api.py").write_text(
+        '"""Start."""\n\n\ndef go(order_id: int) -> None:\n    """Go."""\n'
+    )
+    before = tree(repo)
+    for name, kind, steps, says in (
+        ("billing", "transaction", "billing.charge", "NAME"),
+        ("billing", "later", "billing.charge", "NAME"),
+        ("cancel_order", "transaction", "stock.move", "`transaction`"),
+        ("cancel_order", "later", "stock.hold,billing.charge", "`billing`"),
+        ("cancel_order", "later", "start.go", "`start`"),  # the generated tests define start()
+    ):
+        done = new_workflow(repo, "orders", name, "--kind", kind, "--steps", steps)
+        assert done.returncode == 2 and says in done.stderr and "Fix:" in done.stderr, (name, steps, done.stderr)
+    assert tree(repo) == before
 
 
 @pytest.mark.parametrize("kind", ["transaction", "later", "external"])

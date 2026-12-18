@@ -223,13 +223,65 @@ def _check_kind(kind: str, steps: list[Step]) -> None:
 
 
 def _handler_names(feature: str, steps: list[Step]) -> list[str]:
-    """A step's handler is named after its function; by module and function where two steps share a name."""
+    """A step's handler is named after its function; by module and function where two steps share a name, or
+    where the name is taken in workflow.py (the flow's function, the decorator, a module it calls)."""
     functions = [s.function for s in steps]
-    taken = {feature, "record"}
+    taken = {feature, "record", "later", *(s.module for s in steps)}
     return [
         f"{s.module}_{s.function}" if functions.count(s.function) > 1 or s.function in taken else s.function
         for s in steps
     ]
+
+
+def _check_names(kind: str, feature: str, steps: list[Step]) -> None:
+    """No name in workflow.py may hide another where the generated code uses it: the flow's function, a handler or
+    an argument named like an import (`transaction`, `later`, a module the flow calls) or like a handler."""
+    named = {"transaction": "django's `transaction`"} if kind == "transaction" else {"later": "core's `later`"}
+    named |= {s.module: f"the `{s.module}` module's api" for s in steps}
+    if feature in named:
+        raise ScaffoldError(
+            f"The flow's function would be called `{feature}`, which would hide {named[feature]} in workflow.py. "
+            "Fix: choose another NAME for the feature."
+        )
+    named[feature] = "the flow's function"
+    if kind != "transaction":
+        for step, handler in zip(steps, _handler_names(feature, steps), strict=True):
+            if handler in named:
+                raise ScaffoldError(
+                    f"`{step.dotted}`'s handler would be called `{handler}`, which is already {named[handler]} in "
+                    "workflow.py. Fix: choose another NAME, or rename the step's function in its module."
+                )
+            named[handler] = f"the handler for `{step.dotted}`"
+    for step in steps:
+        for argument in step.arguments:
+            if argument.name in named:
+                raise ScaffoldError(
+                    f"`{step.dotted}` takes an argument called `{argument.name}`, which would hide "
+                    f"{named[argument.name]} inside workflow.py. Fix: rename that argument."
+                )
+
+
+def _check_test_names(source: str) -> None:
+    """The generated tests' top-level names: a module the flow calls must not share one with what the file
+    defines or imports (a module called `workflow`, say)."""
+    seen: set[str] = set()
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            names = [(a.asname or a.name).split(".")[0] for a in node.names]
+        elif isinstance(node, ast.FunctionDef | ast.ClassDef):
+            names = [node.name]
+        elif isinstance(node, ast.Assign):
+            names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+        else:
+            names = []
+        for name in names:
+            if name in seen:
+                raise ScaffoldError(
+                    f"`{name}` would name two things in the flow's generated tests (a module the flow calls, and "
+                    "a name the tests use). Fix: name the flow's steps from modules with other names, or write "
+                    "the flow by hand."
+                )
+            seen.add(name)
 
 
 # --- writing the code ----------------------------------------------------------------------------------------------
@@ -451,8 +503,10 @@ def create(root: Path, module: str, name: str, kind: str, given: list[str]) -> l
         check_free(root, flow_files)
     else:
         check_block(root, API_FILE, ROUTERS_BEGIN, ROUTERS_END)
+    _check_names(kind, name, steps)
     workflow = workflow_source(kind, module, name, steps)
     tests = test_source(root, kind, module, name, steps)
+    _check_test_names(tests)
     written = [] if exists else create_feature(root, module, name)
     written.append(write_new(root, flow_files[0], workflow))
     written.append(write_new(root, flow_files[1], tests))
