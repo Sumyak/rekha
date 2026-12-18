@@ -209,6 +209,32 @@ def test_init_saves_the_module_map_before_the_critical_modules_are_asked():
     assert '"first_roles"' in s
 
 
+def test_init_resumes_a_draft_and_an_unfinished_setup():
+    s = step(1)
+    draft = s.split("- `has-draft`")[1].split("\n- `not-empty`")[0]
+    profile = s.split("- `has-profile`")[1].split("\n- `has-draft`")[0]
+    # `ok` is false for every has-draft folder, so the tools gate can't be "while ok is false".
+    assert "while `ok` is false" not in s and "`missing`" in s and "`gh_logged_in`" in s
+    # Deleting only the draft leaves its backup, and the folder then reads not-empty.
+    assert "deleting the `.rekha` folder" in draft and "backup" in draft
+    assert "deleting `.rekha/profile.draft.json`" not in draft
+    # A draft among other files is not an empty folder.
+    assert "anything besides" in draft and "not-empty" in draft
+    # A confirmed profile with no commit is a setup that stopped half way: carry on, never re-interview.
+    assert "no commit" in profile and "step 5" in profile and "/rekha:health" in profile
+
+
+def test_init_does_not_handle_a_pasted_secret():
+    rule = next(line for line in INIT.splitlines() if line.startswith("- Never ask for secrets"))
+    assert "pastes" in rule and "do not save it" in rule and "`.env`" in rule
+
+
+def test_init_never_pushes_or_protects_without_a_yes():
+    rules = INIT.split("### 1.")[0]
+    assert "Nothing is pushed" in rules and "owner's yes" in rules
+    assert "Do not push" in step(8) and "without that answer" in step(9)
+
+
 # --- /rekha:health -------------------------------------------------------------------------
 
 
