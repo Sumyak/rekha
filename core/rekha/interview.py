@@ -69,6 +69,7 @@ class Question:
     default: Any = None  # an open question's value when it isn't asked; None = no default
     proposed: str | None = None  # an open question Rekha proposes an answer for (H1), said in words
     example: Any = None  # for an option the owner names: a value a refusal's fix shows
+    descriptions: list[str] = field(default_factory=list)  # one line per option, for the question tool
 
 
 @functools.cache
@@ -96,6 +97,7 @@ def _questions() -> tuple[Question, ...]:
                 default=row.get("default"),
                 proposed=row.get("proposed"),
                 example=row.get("example"),
+                descriptions=list(row.get("descriptions", [])),
             )
         )
     return tuple(out)
@@ -210,6 +212,7 @@ def shown_questions(questions: list[Question], answers: dict[str, Any]) -> list[
                 q,
                 options=[q.options[j] for j in order],
                 values=[q.values[j] for j in order],
+                descriptions=[q.descriptions[j] for j in order] if q.descriptions else [],
                 recommend=label,
                 why=_why(q, answers),
             )
@@ -243,8 +246,9 @@ def question_tool_json(questions: list[Question], proposed: dict[str, Any] | Non
     has a proposal for carries it (`proposal`), for the init skill to offer."""
     shown = []
     for q in questions:
-        options = [
-            {"label": label + (RECOMMENDED if i == 0 else ""), "description": (q.why or "") if i == 0 else ""}
+        said = q.descriptions or [""] * len(q.options)
+        options = [  # the recommended option first, with why it matters; each other with what it means
+            {"label": label + (RECOMMENDED if i == 0 else ""), "description": (q.why or said[0]) if i == 0 else said[i]}
             for i, label in enumerate(q.options)
         ]
         item = {

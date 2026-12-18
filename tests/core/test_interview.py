@@ -966,3 +966,38 @@ def test_the_page_groups_rekhas_standard_rules_and_lists_the_owners_nevers(tmp_p
     assert f"{len(standard)} more" in line and "docs/rules.md" in line
     assert len(data["rules"]) == len(standard) + len(nevers)  # the JSON keeps every rule
     assert len(page) < 50, len(page)
+
+
+def test_every_option_has_a_description():
+    """`rekha interview next` gave an empty description to every option but the recommended one; the question
+    tool needs one for each."""
+    for x in qs:
+        if x.options:
+            assert len(x.descriptions) == len(x.options), x.id
+            assert all(d.strip() and len(d) <= 120 for d in x.descriptions), x.id
+
+
+def test_next_gives_every_option_a_description(tmp_path, pack):
+    draft = draft_of(tmp_path)
+    data = json.loads(answers("high.json").read_text())
+    for qid in ("A0", "A1", "A2"):
+        record_answer(draft, qid, data["answers"][qid])
+    seen = 0
+    while True:
+        shown = iv.question_tool_json(next_questions(read_draft(draft), pack), iv.proposals(read_draft(draft)))
+        if shown["done"]:
+            break
+        for item in shown["questions"]:
+            x = q(item["id"])
+            for option in item["options"]:
+                assert option["description"].strip(), (item["id"], option["label"])
+                seen += 1
+            if x.options:  # the recommended one keeps its why
+                assert item["options"][0]["description"] == iv._why(x, read_draft(draft)["answers"])
+        for item in shown["questions"]:
+            x = q(item["id"])
+            value = data["nevers"] if x.id == "B3" else data["answers"].get(x.id, iv.default_value(x, {}))
+            record_answer(draft, x.id, value)
+        if "modules" not in read_draft(draft):
+            record_answer(draft, "modules", data["modules"])
+    assert seen > 10
