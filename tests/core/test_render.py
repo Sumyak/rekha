@@ -776,6 +776,8 @@ BUILT: set[str] = {
     "backend/modules/core/tests/test_later.py",
     # plan 08 T8: make new-workflow
     "tools/scaffold/new_workflow.py",
+    # plan 08 T12: the flow skill
+    ".claude/skills/add-workflow/SKILL.md",
 }
 
 
