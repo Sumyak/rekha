@@ -243,6 +243,41 @@ def test_a_linked_rekha_folder_is_not_this_folders_setup(tmp_path):
         assert state_of(own) == "not-empty", kind
 
 
+def local_settings(folder: Path) -> None:
+    (folder / ".claude").mkdir(parents=True, exist_ok=True)
+    (folder / ".claude/settings.local.json").write_text('{"permissions": {"allow": ["Bash(rekha check:*)"]}}')
+
+
+def test_the_agents_own_local_settings_dont_make_a_folder_not_empty(tmp_path):
+    """Answering "don't ask again" to a permission prompt makes Claude Code write .claude/settings.local.json in
+    the folder, during `/rekha:init` itself: the next preflight then read `not-empty`, in a fresh folder and for
+    a draft to resume. That one file (per-person, git-ignored by the render) is not the folder's content."""
+    fresh, new_git, draft = tmp_path / "fresh", tmp_path / "new-git", tmp_path / "draft"
+    for folder in (fresh, new_git, draft):
+        local_settings(folder)
+    git_init(new_git)
+    git_init(draft)
+    with_draft(draft)
+    assert state_of(fresh) == "empty"
+    assert state_of(new_git) == "new-git"
+    assert state_of(draft) == "has-draft"
+
+
+def test_anything_else_in_the_agents_folder_still_counts(tmp_path):
+    shared, more, linked = tmp_path / "shared", tmp_path / "more", tmp_path / "linked"
+    (shared / ".claude").mkdir(parents=True)
+    (shared / ".claude/settings.json").write_text("{}")  # the project's own settings: a file of the folder's
+    local_settings(more)
+    (more / ".claude/skills").mkdir()
+    (tmp_path / "elsewhere").mkdir()
+    linked.mkdir()
+    (linked / ".claude").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    for folder in (shared, more, linked):
+        assert state_of(folder) == "not-empty", folder.name
+        with_draft(folder)
+        assert state_of(folder) == "not-empty", folder.name
+
+
 def test_missing_tools_listed_with_install_command(tmp_path):
     r = preflight(tmp_path, PACK, which=lambda t: None, run=gh_says(0))
     assert [t for t, _ in r.missing] == ["git", "uv", "node", "pnpm", "docker", "gh"]

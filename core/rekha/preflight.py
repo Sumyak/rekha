@@ -24,6 +24,7 @@ IGNORED = {".DS_Store"}
 GH_TIMEOUT = 20  # seconds; `gh auth status` may reach the network
 STATES = ("empty", "new-git", "has-profile", "unfinished-setup", "has-draft", "not-empty")
 DRAFT_FILES = {"profile.draft.json", "profile.draft.backup.json"}  # every save writes both
+AGENT_DIR, LOCAL_SETTINGS = ".claude", {"settings.local.json"}  # the person's own, never the repo's
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,17 @@ def _names(folder: Path) -> set[str]:
     return {p.name for p in folder.iterdir()} - IGNORED
 
 
+def _content(folder: Path) -> set[str]:
+    """What the folder holds, without what isn't its content: a `.claude` folder with nothing in it but the
+    person's own settings file, which Claude Code writes there when a permission prompt is answered "don't ask
+    again" (during `/rekha:init` itself), and which the rendered .gitignore leaves out of the repo."""
+    names = _names(folder)
+    agent = folder / AGENT_DIR
+    if AGENT_DIR in names and not agent.is_symlink() and agent.is_dir() and _names(agent) <= LOCAL_SETTINGS:
+        names.discard(AGENT_DIR)
+    return names
+
+
 def _state(folder: Path, which: Which, run: Run) -> str:
     """A confirmed profile is a setup, finished once the repo has a commit. A draft counts only alone: the
     folder holds nothing but `.rekha` (the draft and its backup) and a git repo with no commit. A `.rekha`, a
@@ -78,7 +90,7 @@ def _state(folder: Path, which: Which, run: Run) -> str:
         return "not-empty"
     if profile.exists():
         return "has-profile" if has_commit(folder, which, run) else "unfinished-setup"
-    entries = _names(folder)
+    entries = _content(folder)
     if draft.exists():
         alone = entries <= {".rekha", ".git"} and _names(rekha_dir) <= DRAFT_FILES
         return "has-draft" if alone and not has_commit(folder, which, run) else "not-empty"
