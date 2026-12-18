@@ -7,6 +7,7 @@ at the first failure (sections 04 and 05).
     tools/verify.py --full         verify plus browser and slow tests, tests in parallel shards
     tools/verify.py --only lint    one step or group by name, whatever the level
     tools/verify.py --fast --only lint --files A B   only these files (the pre-commit hook's staged files)
+    tools/verify.py --evidence <test id> [<test id> ...]   run exactly these pytest ids (tools/plan.py calls it)
 
 Each step is a command (an argv list, never a shell string). Prints each step's time and appends
 one line per run to .rekha/logs/verify.jsonl. Written by Rekha; standard library only.
@@ -20,8 +21,10 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
+import xml.etree.ElementTree as ElementTree
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -319,6 +322,106 @@ def log_run(level: str, seconds: float, ok: bool, dirty: bool) -> None:
         f.write(json.dumps(line) + "\n")
 
 
+# --- evidence: the tests a feature plan claims pass (plan 08 T10) -------------------------------------------
+
+
+def _without_marker(argv: list[str]) -> list[str]:
+    """The unit step's command without pytest's `-m <expression>`: evidence runs exactly the ids it is given.
+    Only what comes after `pytest` is pytest's (`python -m pytest` keeps its own `-m`)."""
+    start = next((i + 1 for i, arg in enumerate(argv) if Path(arg).name == "pytest"), 0)
+    out, skip = argv[:start], False
+    for arg in argv[start:]:
+        if skip:
+            skip = False
+        elif arg == "-m":
+            skip = True
+        elif not (arg.startswith("-m") and not arg.startswith("--")):
+            out.append(arg)
+    return out
+
+
+def _address(node_id: str) -> tuple[str, str]:
+    """(classname, name) as pytest's JUnit file writes them for a test id."""
+    path, bracket, params = node_id.partition("[")
+    names = path.split("::")
+    names[0] = re.sub(r"\.py$", "", names[0].replace("/", "."))
+    names[-1] += bracket + params
+    return ".".join(names[:-1]), names[-1]
+
+
+def _results(junit: Path, ids: list[str]) -> dict[str, str]:
+    """Each id: "passed" when every case it names ran and passed, "failed" when one failed or erred, and
+    "not found" otherwise: not collected, not run, skipped (an expected failure is a skip too)."""
+    cases: list[tuple[str, str, str]] = []
+    try:
+        tree = ElementTree.parse(junit)
+    except (OSError, ElementTree.ParseError):
+        tree = None
+    for case in tree.iter("testcase") if tree is not None else []:
+        tags = {child.tag for child in case}
+        outcome = "failed" if tags & {"failure", "error"} else "not found" if "skipped" in tags else "passed"
+        cases.append((case.get("classname", ""), case.get("name", ""), outcome))
+    out: dict[str, str] = {}
+    for node_id in ids:
+        classname, name = _address(node_id)
+        mine = [
+            o for c, n, o in cases if c == classname and (n == name or ("[" not in name and n.startswith(name + "[")))
+        ]
+        if not mine or "not found" in mine and "failed" not in mine:
+            out[node_id] = "not found"
+        else:
+            out[node_id] = "failed" if "failed" in mine else "passed"
+    return out
+
+
+def _run_ids(argv: list[str], ids: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, dict[str, str], str]:
+    with tempfile.TemporaryDirectory(prefix="rekha-evidence-") as tmp:
+        junit = Path(tmp) / "evidence.xml"
+        try:
+            done = subprocess.run(
+                [*argv, f"--junitxml={junit}", *ids], cwd=cwd, env=env, text=True, capture_output=True, check=False
+            )
+        except FileNotFoundError:
+            return (
+                127,
+                dict.fromkeys(ids, "not found"),
+                f"Can't run `{argv[0]}`: it isn't installed. Fix: run `make setup`.",
+            )
+        return done.returncode, _results(junit, ids), done.stdout + done.stderr
+
+
+def evidence(ids: list[str]) -> int:
+    """Run exactly `ids` with the unit step's command, database and settings; print each as passed, failed or
+    not found, and exit 0 only when every one passed. pytest's exit 5 (nothing collected) is no pass here."""
+    unit = next((s for s in load_steps() if s["id"] == "unit-py"), None)
+    if unit is None:
+        print("tools/verify_steps.toml has no `unit-py` step. Fix: re-render the repo.", file=sys.stderr)
+        return 2
+    env = base_env()
+    if unit.get("db") and not ensure_db():
+        print("evidence: the database isn't running (see above), so no test ran.", file=sys.stderr)
+        for node_id in ids:
+            print(f"{'not found':<10} {node_id}")
+        return 1
+    argv, cwd = _without_marker(list(unit["run"])), ROOT / unit.get("cwd", ".")
+    code, found, said = _run_ids(argv, ids, cwd, env)
+    if code == 4 and len(ids) > 1:
+        # a usage error (an id pytest can't find) stops the whole run: run each id alone, so one can't hide the rest
+        found, parts = {}, []
+        for node_id in ids:
+            _, one, text = _run_ids(argv, [node_id], cwd, env)
+            found |= one
+            parts.append(text)
+        said = "\n".join(parts)
+    for node_id in ids:
+        print(f"{found[node_id]:<10} {node_id}")
+    if any(v != "passed" for v in found.values()):
+        tail = said.strip().splitlines()[-40:]
+        print("\npytest said (the last lines):\n" + "\n".join(f"  {line}" for line in tail))
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the verify ladder.")
     level = parser.add_mutually_exclusive_group()
@@ -331,7 +434,24 @@ def main(argv: list[str] | None = None) -> int:
         nargs="*",
         help="a fast run on only these files, not the changed ones (pre-commit passes the staged files)",
     )
+    parser.add_argument(
+        "--evidence",
+        nargs="*",
+        metavar="TEST_ID",
+        help="run exactly these pytest ids with the unit tests' database; report each as passed, failed or not found",
+    )
     args = parser.parse_args(argv)
+    if args.evidence is not None:
+        if args.fast or args.full or args.only or args.files is not None or args.base:
+            print("--evidence runs only the test ids it is given. Fix: drop the other options.", file=sys.stderr)
+            return 2
+        if not args.evidence:
+            print(
+                "--evidence needs at least one test id, like backend/modules/orders/tests/test_x.py::test_y.",
+                file=sys.stderr,
+            )
+            return 2
+        return evidence(args.evidence)
     if args.files is not None and args.full:
         print("--files is a fast run on those files. Fix: drop --full.", file=sys.stderr)
         return 2
