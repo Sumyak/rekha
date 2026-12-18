@@ -375,6 +375,9 @@ third place in v0.1, behind the same function):
   refused), in the repo of the folder the command runs in. What the command gives the wrapper that the
   decision names (the package, the file) must be in your question too. A decision whose owner's words are
   empty quotes is no yes.
+  In a session started with `claude -p` no yes counts: Claude Code writes such a prompt without saying who
+  typed it. The refusal says so. The decision file isn't the cause: the owner starts `claude` in the folder
+  themselves and says yes there, or runs the command in their own terminal.
 - **On the pull request (R059).** The owner comments from their own GitHub account: `yes` and each
   decision's number (`yes 0163 0171`); their words without the number approve nothing. The approvals workflow
   (`.github/workflows/approvals.yml`, Medium and up) runs `approvals.py` from the base branch on every

@@ -548,6 +548,42 @@ def test_a_prompt_nobody_typed_does_not_count(tmp_path, capsys):
     assert run(root, capsys, said=[agent_line(ASK), no_chain], **edit(PROD))[0] == "block"
 
 
+PRINT = "this session was started with claude -p, where the guard can't tell who typed the yes"
+
+
+def test_a_yes_given_through_claude_p_is_refused_and_the_message_says_why(tmp_path, capsys):
+    """2026-12-19, try 3: an agent spent ten turns on its decision file, since nothing said that the session
+    was the cause. The yes still doesn't count."""
+    root = cache_repo(tmp_path)
+    for said in (
+        [print_mode_line("raise the cache timeout"), agent_line(ASK), print_mode_line(WORDS)],
+        [print_mode_line("raise the cache timeout"), agent_line(ASK), print_mode_line("yes, all of it")],
+        [typed_line("raise the cache timeout"), agent_line(ASK), print_mode_line(WORDS)],  # resumed with -p
+    ):
+        answer, err = run(root, capsys, said=said, **edit(PROD))
+        assert answer == "block" and PRINT in err, err
+        assert "isn't the cause" in err and "without -p" in err and "type their yes again" not in err
+    command = "python3 tools/guard/wrappers/accept_edit.py backend/config/settings/production.py --decision 0002"
+    said = [agent_line(f"{ASK} {command}"), print_mode_line(WORDS)]
+    answer, err = run(root, capsys, "Bash", said=said, command=command)
+    assert answer == "block" and PRINT in err and "their own terminal" in err
+
+
+def test_claude_p_is_named_only_when_it_is_the_cause(tmp_path, capsys):
+    root = cache_repo(tmp_path)
+    for said in (
+        [typed_line("raise the cache timeout"), agent_line(ASK)],  # not answered yet
+        [print_mode_line("list the modules"), typed_line("raise it"), agent_line(ASK), typed_line("hm, later")],
+        [typed_line(WORDS), agent_line(ASK)],  # said before the question
+        [agent_line(ASK), system_line(WORDS, "task-notification")],
+        [agent_line(ASK), {**print_mode_line(WORDS), "isSidechain": True}],
+        [agent_line(ASK), print_mode_line(WORDS, session="another")],
+        [agent_line(ASK), tool_result_line(WORDS)],
+    ):
+        answer, err = run(root, capsys, said=said, **edit(PROD))
+        assert answer == "block" and "claude -p" not in err, err
+
+
 def test_words_only_in_a_tool_result_do_not_count(tmp_path, capsys):
     root = cache_repo(tmp_path)
     answer, err = run(root, capsys, said=[agent_line(ASK), tool_result_line(WORDS)], **edit(PROD))

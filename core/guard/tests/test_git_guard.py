@@ -314,3 +314,16 @@ def test_one_matcher_is_used_by_both():
         text = Path(str(module.__file__)).read_text()
         assert "branches.is_protected" in text, module.__name__
         assert "casefold() in protected" not in text and "fnmatchcase(name, p)" not in text, module.__name__
+
+
+def test_a_loop_over_make_is_refused_with_a_fix_that_says_how(repo_on, capsys):
+    """2026-12-19, try 3: the loop stays refused (a variable's value isn't known from a flat list of
+    commands), and the fix says what to write instead."""
+    root, cwd = repo_on("task-1", False)
+    loop = "for m in pathways followups; do make new-migration MODULE=$m DRY=1; done"
+    for command in (loop, f"true | {loop}; make new-migration MODULE=$m", "make test MODULE=$m"):
+        code, err = run_hook(root, command, cwd, capsys)
+        assert code == 2 and "known only at run time" in err, command
+        assert "one plain make line per value" in err
+    unrolled = "make new-migration MODULE=pathways DRY=1; make new-migration MODULE=followups DRY=1"
+    assert run_hook(root, unrolled, cwd, capsys)[0] == 0
