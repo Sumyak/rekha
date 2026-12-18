@@ -150,7 +150,9 @@ def test_the_caps_hold_for_the_longest_file_a_valid_profile_can_ask_for():
     data["answers"]["A0"] = "`" * NAME_MAX
     for never in data["nevers"]:
         never["text"] = "Never " + "x" * 294
-    data["limits"] = {"question_budget": 999, "owner_wait_days": 999, "ci_rounds": 999}
+    # the schema's largest limits (08-T3 gave them a maximum: was 999, which no valid profile can hold now)
+    limits = json.loads((rekha.CORE / "profile.schema.json").read_text(encoding="utf-8"))["properties"]["limits"]
+    data["limits"] = {k: v["maximum"] for k, v in limits["properties"].items()}
     assert text(planned(data), FACTS) == template.render(context_of(data))  # the same file, rendered alone
 
     by_level_line: dict[int, dict] = {}
@@ -176,6 +178,19 @@ def test_the_caps_hold_for_the_longest_file_a_valid_profile_can_ask_for():
     assert len(sections(longest)["Reviewers"]) == 4
     assert most_lines <= 40, most_lines
     assert len(longest) <= 4000, f"{len(longest)} characters:\n{longest}"
+
+
+def test_the_limits_have_a_maximum_so_the_caps_hold():
+    from rekha.profile import ProfileError
+
+    limits = json.loads((rekha.CORE / "profile.schema.json").read_text(encoding="utf-8"))["properties"]["limits"]
+    assert all("maximum" in spec for spec in limits["properties"].values())
+    data = profile_data("full-high")
+    data["limits"] = {"question_budget": 100}
+    with pytest.raises(ProfileError, match="too large"):
+        context_of(data)
+    data["limits"] = {"question_budget": 99, "ci_rounds": 99}
+    assert "at most 99 questions per task" in text(planned(data), FACTS)
 
 
 # --- each fact ----------------------------------------------------------------------------------------------------

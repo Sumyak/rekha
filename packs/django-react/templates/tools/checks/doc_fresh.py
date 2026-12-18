@@ -1,6 +1,10 @@
-"""The doc-fresh check: AGENTS.md stays short and true, and the docs stay fresh (section 05: R-MAP).
+"""The doc-fresh check: AGENTS.md stays short and true, the docs stay fresh, the repo matches its profile, and
+every id a doc cites exists (section 05: R-MAP).
 
-For every AGENTS.md in the repo (the root one and each module's):
+Each [[instance]] in tools/checks/doc_fresh.toml has a `kind`, and each kind has its own keys, targets, check
+and planted example (plan 08 T3). An instance with no `kind` is `agents`, as before.
+
+`agents`: for every AGENTS.md in the repo (the root one and each module's):
 - it is under `max_lines` lines (100 by default);
 - every `make <target>` it names in a code span is a target in the Makefile;
 - every path it names in a code span exists, from the repo's root or from the AGENTS.md's own folder
@@ -8,22 +12,39 @@ For every AGENTS.md in the repo (the root one and each module's):
   module of backend/;
 - it has its CLAUDE.md beside it, which reads `@AGENTS.md`.
 A code span holding `<`, `*`, `{`, `NNNN` or `...` is an example, not a path, and isn't looked up.
-
 Docs past their `last_verified` limit (front matter `last_verified: YYYY-MM-DD`, older than the
 instance's `days`) are printed on a whole run, not failed: `make health` reports them.
-`stale(root, today, days)` lists them for tools/health.
+`stale(root, today, days)` lists them for tools/health. Keys: `max_lines`, `days`, `allow_missing` (paths a
+later part of Rekha's setup writes; Rekha's own tests fail once they exist).
 
-The [[instance]] in tools/checks/doc_fresh.toml: `max_lines`, `days`, `allow_missing` (paths a later
-part of Rekha's setup writes; Rekha's own tests fail once they exist), `message`, `fix`.
-Written by Rekha; standard library only.
+`render-fresh`: .rekha/profile.json is the profile the repo was last rendered from. Its hash (tools/rules.py's
+`profile_sha256`: the never rules, the activated rows and the module seed aside, which `make rules` and the
+never checks cover) is the one .rekha/manifest.json records. A profile edited without a render fails.
+
+`references`: in the active product documents (every AGENTS.md, docs/facts.md, docs/rules.md, docs/spec/,
+docs/plans/active/, and the skills and agents in .claude/ that aren't vendored), outside fenced code:
+- every rule id (registry.RULE_ID; the family names R-NEVER and R-NEVER-n are allowed) is in
+  tools/checks/rules.json;
+- every decision id has its file in docs/decisions/. An id is read only where it is written as one:
+  `decision NNNN`, `decisions NNNN, NNNN`, `Addition (NNNN)`, `Addition (<date>, NNNN)`, a
+  `docs/decisions/NNNN-` path, and a `- Supersedes:` line; a year or a count is never an id;
+- every link to an anchor of docs/facts.md or docs/rules.md is an anchor the file has on GitHub (a heading's, or
+  the `<a name>` line above a rule's entry), and the root AGENTS.md names docs/facts.md.
+History and research (docs/decisions/, docs/plans/done/, docs/handoffs/, docs/research/) are never read: they
+may cite what is gone.
+
+Every instance has `message` and `fix`. Written by Rekha; standard library only.
 """
 
 from __future__ import annotations
 
 import datetime
+import importlib.util
+import json
 import re
 import sys
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import checklib
@@ -43,8 +64,24 @@ FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 VERIFIED = re.compile(r"^last_verified:\s*(\d{4}-\d{2}-\d{2})\s*$", re.M)
 
 
+KINDS = ("agents", "render-fresh", "references")
+
+
+def kind(instance: dict[str, Any]) -> str:
+    """The instance's kind: `agents` when it names none (the files written before plan 08 T3)."""
+    value = instance.get("kind", "agents")
+    if value not in KINDS:
+        raise checklib.DataError(
+            f"{checklib.data_path(CAPABILITY)}: {instance['rule']}: `kind` is {value!r}. "
+            f"Fix: use one of {', '.join(KINDS)}."
+        )
+    return value
+
+
 def validate(instance: dict[str, Any]) -> None:
-    where = f"{checklib.data_path(CAPABILITY)}: {instance['rule']}"
+    where = f"{checklib.data_path(CAPABILITY)}: {instance['rule']} ({kind(instance)})"
+    if kind(instance) != "agents":
+        return
     for key in ("max_lines", "days"):
         value = instance.get(key)
         if not isinstance(value, int) or isinstance(value, bool) or value < 1:
@@ -53,8 +90,10 @@ def validate(instance: dict[str, Any]) -> None:
 
 
 def targets(instance: dict[str, Any]) -> list[str]:
+    """What each kind looks at, for `run.py empty`: the AGENTS.md files; nothing a glob names for the profile
+    (it lives under .rekha/, which no check walks); the root AGENTS.md for the references."""
     validate(instance)
-    return [AGENTS]
+    return [] if kind(instance) == "render-fresh" else [AGENTS]
 
 
 # --- AGENTS.md -------------------------------------------------------------------------------------------------------
@@ -164,21 +203,226 @@ def agents_problems(
 
 
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
-    """Every AGENTS.md is read on every run (a renamed file it names is anywhere in the repo)."""
+    """Every instance, by its kind. Each kind reads the whole repo on every run: a renamed file an AGENTS.md
+    names is anywhere, and a removed rule or decision leaves the doc that cites it unchanged."""
     for instance in instances:
         validate(instance)
-    every = checklib.all_files(root)
+    found: list[Violation] = []
+    every: list[str] | None = None
+    for instance in instances:
+        which = kind(instance)
+        if which == "agents":
+            every = every if every is not None else checklib.all_files(root)
+            problems = _agents(instance, root, every)
+            if files is None:
+                _say_stale(root, instance["days"])
+        elif which == "render-fresh":
+            problems = render_fresh_problems(root)
+        else:
+            problems = references_problems(root)
+        for rel, line, what, fix in problems:
+            found.append(Violation(instance["rule"], rel, line, f"{instance['message']}: {what}", fix))
+    return found
+
+
+def _agents(instance: dict[str, Any], root: Path, every: list[str]) -> list[tuple[str, int | None, str, str]]:
     agents = [f for f in every if f == AGENTS or f.endswith("/" + AGENTS)]
     names = {f.rsplit("/", 1)[-1] for f in every}
     make = make_targets(root)
-    found: list[Violation] = []
-    for instance in instances:
-        for rel in agents:
-            for line, what, fix in agents_problems(rel, root, instance, names, make):
-                found.append(Violation(instance["rule"], rel, line, f"{instance['message']}: {what}", fix))
-        if files is None:
-            _say_stale(root, instance["days"])
+    return [
+        (rel, line, what, fix)
+        for rel in agents
+        for line, what, fix in agents_problems(rel, root, instance, names, make)
+    ]
+
+
+# --- render-fresh ------------------------------------------------------------------------------------------------
+
+PROFILE = ".rekha/profile.json"
+MANIFEST = ".rekha/manifest.json"
+RENDER = f"rekha render --profile {PROFILE}"
+
+
+def rules_tool(root: Path) -> ModuleType:
+    """The repo's tools/rules.py, which holds the profile's hash (the render computes it with the same file)."""
+    path = root / "tools" / "rules.py"
+    spec = importlib.util.spec_from_file_location("rekha_repo_rules", path)
+    if not path.is_file() or spec is None or spec.loader is None:
+        raise checklib.DataError("tools/rules.py is missing. Fix: restore it from git (Rekha's render writes it).")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def render_fresh_problems(root: Path) -> list[tuple[str, int | None, str, str]]:
+    """(path, line, what, fix) when the profile isn't the one the repo was rendered from."""
+    try:
+        profile = json.loads((root / PROFILE).read_text(encoding="utf-8"))
+        manifest = json.loads((root / MANIFEST).read_text(encoding="utf-8"))
+    except FileNotFoundError as e:
+        return [(PROFILE, None, f"{Path(e.filename).name} is missing", "restore it from git")]
+    except (OSError, ValueError) as e:
+        return [(PROFILE, None, f"the profile or the manifest can't be read ({e})", "restore it from git")]
+    recorded = manifest.get("profile_sha256") if isinstance(manifest, dict) else None
+    if not isinstance(profile, dict) or not isinstance(recorded, str):
+        return [
+            (
+                PROFILE,
+                None,
+                f"{MANIFEST} doesn't record which profile the repo was rendered from",
+                f"run `{RENDER}`, which records it",
+            )
+        ]
+    if rules_tool(root).profile_sha256(profile) != recorded:
+        return [
+            (
+                PROFILE,
+                None,
+                "it was changed after the last render, so the repo's rules, checks and docs follow an older one",
+                f"run `{RENDER}` (an owner's answer changes through a render; a never through the add-check skill "
+                "and `make rules`)",
+            )
+        ]
+    return []
+
+
+# --- references --------------------------------------------------------------------------------------------------
+
+ACTIVE_FILES = ("docs/facts.md", "docs/rules.md")
+ACTIVE_FOLDERS = ("docs/spec/", "docs/plans/active/", ".claude/skills/", ".claude/agents/")
+FAMILIES = {"R-NEVER", "R-NEVER-N"}  # the owner's rules as a family, not one rule
+RULE_REF = re.compile(rf"(?<![A-Za-z0-9_-])({registry.RULE_ID.pattern})(?![A-Za-z0-9_])")
+NUMBER = checklib.DECISION_ID.pattern
+DECISION_REFS = (
+    re.compile(rf"\b[Dd]ecision ({NUMBER})\b"),
+    re.compile(rf"\b[Dd]ecisions ((?:{NUMBER})(?:(?:, | and |, and )(?:{NUMBER}))*)\b"),
+    re.compile(rf"\bAddition \(({NUMBER})\)"),
+    re.compile(rf"\bAddition \([^()]*?, ({NUMBER})\)"),
+    re.compile(rf"\bdocs/decisions/({NUMBER})-"),
+    re.compile(r"^\s*- Supersedes:(.*)$"),
+)
+ENTRY_HEAD = re.compile(rf"^### ({registry.RULE_ID.pattern}): ")
+ANCHOR_REF = re.compile(r"\b(docs/(?:facts|rules)\.md)#([A-Za-z0-9_-]+)")
+FENCE = re.compile(r"^ {0,3}(```|~~~)")
+
+
+def active_documents(root: Path) -> list[str]:
+    """The product documents an agent reads as true now, sorted; a vendored skill aside."""
+    try:
+        manifest = json.loads((root / MANIFEST).read_text(encoding="utf-8")).get("files", {})
+    except (OSError, ValueError, AttributeError):
+        manifest = {}
+    vendored = {rel for rel, e in manifest.items() if isinstance(e, dict) and e.get("kind") == "vendored"}
+    out = []
+    for rel in checklib.all_files(root):
+        if rel in vendored or not rel.endswith(".md"):
+            continue
+        if rel == AGENTS or rel.endswith("/" + AGENTS) or rel in ACTIVE_FILES or rel.startswith(ACTIVE_FOLDERS):
+            out.append(rel)
+    return out
+
+
+def _decisions(root: Path) -> set[str]:
+    folder = root / "docs" / "decisions"
+    found = set()
+    for path in folder.iterdir() if folder.is_dir() else []:
+        m = re.match(rf"({NUMBER})-.*\.md$", path.name)
+        if m and path.is_file():
+            found.add(m.group(1))
     return found
+
+
+def _rule_ids(root: Path) -> set[str]:
+    try:
+        return {r["id"] for r in checklib.load_rules(root)}
+    except checklib.DataError:
+        return set()
+
+
+def cited_decisions(line: str) -> list[str]:
+    """The decision ids a line cites in one of the canonical forms."""
+    found: list[str] = []
+    for pattern in DECISION_REFS:
+        for m in pattern.finditer(line):
+            found += re.findall(rf"(?<![0-9]){NUMBER}(?![0-9])", m.group(1))
+    return list(dict.fromkeys(found))
+
+
+def references_problems(root: Path) -> list[tuple[str, int | None, str, str]]:
+    """(path, line, what, fix) for each id or anchor an active document cites that doesn't exist."""
+    rules = _rule_ids(root)
+    decisions = _decisions(root)
+    targets = {
+        rel: rules_tool(root).anchors((root / rel).read_text(encoding="utf-8")) if (root / rel).is_file() else set()
+        for rel in ("docs/facts.md", "docs/rules.md")
+    }
+    out: list[tuple[str, int | None, str, str]] = []
+    for rel in active_documents(root):
+        fence = False
+        text = (root / rel).read_text(encoding="utf-8", errors="replace")
+        for number, line in enumerate(text.splitlines(), 1):
+            if FENCE.match(line):
+                fence = not fence
+                continue
+            if fence:
+                continue
+            entry = ENTRY_HEAD.match(line) if rel == "docs/rules.md" else None
+            if entry and entry.group(1) not in rules and entry.group(1) not in FAMILIES:
+                # A render that drops a rule (a lower strictness, an answer changed) leaves its entry in the team's
+                # docs/rules.md: one finding for the entry, which is what to remove.
+                out.append(
+                    (
+                        rel,
+                        number,
+                        f"it has an entry for {entry.group(1)}, which isn't a rule of this repo "
+                        "(tools/checks/rules.json)",
+                        "remove the entry (its anchor line, its heading and its bullets), or, if the rule should "
+                        "stay, ask the owner: a rule comes back through the profile",
+                    )
+                )
+                continue
+            for rule in dict.fromkeys(m.group(1) for m in RULE_REF.finditer(line)):
+                if rule not in rules and rule not in FAMILIES:
+                    out.append(
+                        (
+                            rel,
+                            number,
+                            f"it cites {rule}, which isn't a rule of this repo (tools/checks/rules.json)",
+                            'cite a rule this repo has, or describe it in words ("the append-only rule in '
+                            'docs/rules.md, if this repo has one")',
+                        )
+                    )
+            for decision in cited_decisions(line):
+                if decision not in decisions:
+                    out.append(
+                        (
+                            rel,
+                            number,
+                            f"it cites decision {decision}, which has no file in docs/decisions/",
+                            "cite the decision by its number as docs/decisions/ has it",
+                        )
+                    )
+            for target, name in ANCHOR_REF.findall(line):
+                if name not in targets[target]:
+                    out.append(
+                        (
+                            rel,
+                            number,
+                            f"it links to {target}#{name}, which {target} has no heading or anchor for",
+                            f"link to one of {target}'s headings (a rule's entry is {target}#<its id, lower case>)",
+                        )
+                    )
+    agents = root / AGENTS
+    if agents.is_file() and "docs/facts.md" not in agents.read_text(encoding="utf-8", errors="replace"):
+        out.append(
+            (
+                AGENTS,
+                None,
+                "it doesn't name docs/facts.md, where who decides, who merges, ask-first and the never list are",
+                "add the line that points to docs/facts.md",
+            )
+        )
+    return out
 
 
 # --- stale docs -------------------------------------------------------------------------------------------------------
@@ -223,10 +467,25 @@ def _say_stale(root: Path, days: int) -> None:
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
-    """A module's AGENTS.md that has grown long, names a path and a make target that don't exist, and
-    has no CLAUDE.md beside it."""
+    """A breaking example for one instance, at a path of its own. `agents`: a module's AGENTS.md that has grown
+    long, names a path and a make target that don't exist, and has no CLAUDE.md beside it (new files).
+    `render-fresh`: the profile with an answer changed and no render after it. `references`: docs/facts.md
+    citing a rule, a decision and an anchor that don't exist. The last two change a file that is there, so the
+    harness plants them in a copy of the repo (`harness.in_copy`), never in the working tree."""
     validate(instance)
     tag = f"_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
+    which = kind(instance)
+    if which == "render-fresh":
+        profile = json.loads((root / PROFILE).read_text(encoding="utf-8"))
+        profile["created"] = "1999-01-01" if profile.get("created") != "1999-01-01" else "1999-01-02"
+        return {PROFILE: json.dumps(profile, indent=2, ensure_ascii=False) + "\n"}
+    if which == "references":
+        facts = (root / "docs/facts.md").read_text(encoding="utf-8")
+        return {
+            "docs/facts.md": facts
+            + "Planted: R-PLANTED-MISSING, decision 99999, and `docs/facts.md"
+            + "#planted-missing`.\n"
+        }
     filler = [f"- Note {i}." for i in range(instance["max_lines"])]
     return {
         f"backend/modules/core/{tag}_long/AGENTS.md": "\n".join(["# planted", "", *filler]) + "\n",

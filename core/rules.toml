@@ -268,7 +268,7 @@ moments = [4, 6]
 
 [[rule]]
 id = "R-MAP"
-text = "AGENTS.md stays short and true; docs stay fresh"
+text = "AGENTS.md stays short and true; docs, decisions and plans keep their shape, and every id they cite exists."
 level = "L"
 checks = [{ capability = "doc-fresh" }]
 moments = [6, 7]

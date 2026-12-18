@@ -153,10 +153,11 @@ plan-done:
 	$(call built,tools/plan.py,$(TOOL) tools/plan.py done "$(NAME)")
 
 new-workflow:
-	$(call need_built,tools/scaffold/new_workflow.py,MODULE,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
-	$(call need_built,tools/scaffold/new_workflow.py,NAME,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
-	$(call need_built,tools/scaffold/new_workflow.py,KIND,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
-	$(call built,tools/scaffold/new_workflow.py,$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" $(if $(STEPS),--steps "$(STEPS)"))
+	$(call need,MODULE,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
+	$(call need,NAME,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
+	$(call need,KIND,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
+	$(call need,STEPS,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
+	$(call built,tools/scaffold/new_workflow.py,$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" --steps "$(STEPS)")
 
 rules:
 	@$(TOOL) tools/rules.py sync

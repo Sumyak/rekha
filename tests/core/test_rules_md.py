@@ -205,6 +205,7 @@ def test_rerender_notes_rules_missing_from_seeded_rules_md(tmp_path):
     assert (out / "docs/rules.md").read_text() == before  # seeded: never rewritten
     assert [n.rule for n in result.notes] == ["R-NEVER-5"]
     assert result.notes[0].entry.splitlines() == [
+        '<a name="r-never-5"></a>',  # 08-T3: the anchor docs/rules.md#r-never-5 reaches, above the heading
         "### R-NEVER-5: Never log an order's address",
         "- Capability: banned-api (pattern `log_address`)",
         "- Check: a pattern search, generated from the profile",

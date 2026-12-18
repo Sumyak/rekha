@@ -20,11 +20,12 @@ OPTIONAL = JOBS + AI
 V01 = ["prod-reader", "prod-reader-setup", "prod-reader-check", "prod-views"]
 # Who builds each target's script, while it isn't there: the target says so and exits 2 (plan 08,
 # "Shared files have one owner"). Plan 07's `stubs` step proves none is left at the end.
-UNBUILT = {
-    "new-workflow": "plan 08 T8",
-}
+UNBUILT: dict[str, str] = {}
 # A value for every argument a target needs, so `make -n` expands each one.
-ARGS = ["NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "RULE=R-X", "TARGET=x", "DECISION=0001"]
+ARGS = [
+    "NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
+    "DECISION=0001",
+]  # fmt: skip
 
 
 def test_targets_are_exactly_the_spec_list(rendered):
@@ -182,6 +183,18 @@ def test_a_target_missing_its_argument_says_how(rendered, tmp_path):
         assert done.returncode == 2 and f"{needed} is missing. Fix: make {target} " in done.stderr, done.stderr
 
 
+def test_new_workflow_says_steps_are_required(rendered):
+    """A flow needs its steps (the owner's pick, 08 T8): the target asks for STEPS like the other three, and its
+    usage line doesn't show it as optional."""
+    repo = rendered("full-high")
+    done = run(repo, "make", "-n", "new-workflow", "MODULE=orders", "NAME=cancel_order", "KIND=later")
+    assert done.returncode == 2 and "STEPS is missing. Fix: make new-workflow " in done.stderr, done.stderr
+    recipe = (repo / "Makefile").read_text().split("\nnew-workflow:\n", 1)[1].split("\n\n", 1)[0]
+    assert "[STEPS" not in recipe and "STEPS=payments.refund" in recipe
+    done = run(repo, "make", "-n", "new-workflow", "MODULE=orders", "NAME=cancel_order", "KIND=later", "STEPS=a.b")
+    assert done.returncode == 0 and '--steps "a.b"' in done.stdout, done.stderr
+
+
 def test_make_dev_makes_the_demo_logins_before_the_servers_start(repo):
     """After `make setup` and `make dev` a person must be able to sign in: nothing else runs the seed
     (only the browser tests did), and `backend/seed.py` run bare has no database name or port."""
@@ -240,6 +253,8 @@ def test_nothing_sends_the_owner_or_an_agent_to_a_command_that_isnt_built(render
     """The try's finding 6: every guard failure ended "tell the owner (run make health)", and AGENTS.md said
     `make health` checks the setup, while `make health` printed "not built yet". Until a target is built, no
     Fix line, hook message or AGENTS.md line tells anyone to run it."""
+    if not unbuilt(pack):
+        return  # every target is built (plan 08 T8 and T10 took the last ones): nothing can send anyone to one
     names = "|".join(sorted(unbuilt(pack), key=len, reverse=True))
     told = re.compile(rf"(?:\b[Rr]un `?make ({names})\b|\(make ({names})\b|`make ({names})[^`]*` (?:checks|lists))")
     repo = rendered("full-high")

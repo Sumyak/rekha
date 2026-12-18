@@ -379,6 +379,51 @@ def test_registry_fails_for_a_rule_without_an_entry_and_an_entry_without_a_rule(
     assert "docs/rules.md has entries for R-GOT" in done.stdout
 
 
+def test_never_block_must_match_top_nevers(tmp_path, rendered):
+    """Plan 08 T3: the registry test holds docs/facts.md's `## Never` block to top_nevers() of rules.json."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    facts = repo / "docs/facts.md"
+    text = facts.read_text()
+    assert "- `R-NEVER-1`: " in text
+    facts.write_text(text.replace("- `R-NEVER-1`: ", "- `R-NEVER-1`: (reworded) ", 1))
+    done = registry(repo)
+    assert done.returncode == 1 and "docs/facts.md's `## Never` block isn't the top five" in done.stdout, done.stdout
+
+
+def test_rules_md_text_must_match_rules_json(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    rules_md = repo / "docs/rules.md"
+    text = rules_md.read_text()
+    assert "### R-GIT: " in text
+    rules_md.write_text(text.replace("### R-GIT: ", "### R-GIT: Mostly, ", 1))
+    done = registry(repo)
+    assert done.returncode == 1
+    assert "R-GIT's heading doesn't show the rule as tools/checks/rules.json has it" in done.stdout, done.stdout
+
+
+def test_rules_md_entries_need_their_anchor_line(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    rules_md = repo / "docs/rules.md"
+    text = rules_md.read_text()
+    assert '<a name="r-git"></a>\n### R-GIT: ' in text
+    rules_md.write_text(text.replace('<a name="r-git"></a>\n', "", 1))
+    done = registry(repo)
+    assert done.returncode == 1 and "docs/rules.md#r-git leads nowhere" in done.stdout, done.stdout
+
+
+def test_registry_fails_when_a_nevers_check_data_lags_the_profile(tmp_path, rendered):
+    """The fingerprint and the derived-parameter compare, as the registry test runs them."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    data = repo / "tools/checks/banned_api.toml"
+    text = data.read_text()
+    block = next(b for b in text.split("\n[[instance]]\n") if 'rule = "R-NEVER-1"' in b)
+    pattern = re.search(r'^pattern = "(.*)"$', block, re.M)
+    assert pattern
+    data.write_text(text.replace(block, block.replace(pattern.group(0), 'pattern = "old_sdk\\\\."')))
+    done = registry(repo)
+    assert done.returncode == 1 and "R-NEVER-1" in done.stdout and "old_sdk" in done.stdout, done.stdout
+
+
 def test_pending_rules_are_exempt_and_must_say_why(tmp_path, rendered):
     repo = copy_of(rendered("full-high"), tmp_path)
     rules_md = repo / "docs/rules.md"

@@ -16,6 +16,7 @@ moved action pins (guard/pins.py), nothing else; CI checks the same on the pull 
 yes for any other edit, even if it names the file. The other standing grants (R058, R063: versions of the
 packages already listed, the Postgres image's digest) need nothing recorded: the manifest's hash of those
 files leaves the versions and digests out (guard/pins.py `digest`), so a decision naming one is refused here.
+The files `make rules` rebuilds from the profile (tools/checks/rules.json, docs/facts.md) are refused too.
 """
 
 from __future__ import annotations
@@ -54,6 +55,9 @@ from guard.wrappers._common import (  # noqa: E402
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
 HISTORY = 500  # commits looked back through for the version the manifest records
+# Rebuilt from .rekha/profile.json by `make rules` (tools/rules.py, plan 08 T3): a hand edit there isn't
+# kept, even under a decision, since the next `make rules` writes over it and the rules check fails on it.
+FROM_PROFILE = ("tools/checks/rules.json", "docs/facts.md")
 FIX_MANIFEST = "restore .rekha/manifest.json from git (git checkout -- .rekha/manifest.json), then run this again"
 
 PARSER = Parser("accept_edit.py", "Record the owner's decision for an edit to a file Rekha owns.")
@@ -133,6 +137,12 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None) -> int:
         args = PARSER.parse_args(use.argv)
         use.decision_id = args.decision
         rel = relative(use.root, args.path)
+        if rel in FROM_PROFILE:
+            refuse(
+                f"{rel} is rebuilt from .rekha/profile.json, so no decision can keep a hand edit of it",
+                "undo the edit; to change what it says, change the profile with the owner, then run `make rules` "
+                "(or render again)",
+            )
         _, changed = read_decision(use.root, args.decision)
         named = standing_named(changed, standing_grants(use.root))
         for other in (g for g in named if g.kind != "action_pins"):

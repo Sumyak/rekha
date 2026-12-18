@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """`make rules`: rebuild what the profile says about the rules (plan 08 T0 and T3).
 
-    tools/rules.py sync      rebuild the never rows of tools/checks/rules.json (and the `## Never` block of
-                             docs/facts.md, once that file is there) from .rekha/profile.json, and update their
-                             hashes in .rekha/manifest.json
-    tools/rules.py check     fail when `sync` would change anything, when an `activated` row isn't carried out
-                             by the rule list, or when a rule active on main went back to pending here (the
-                             `rules` verify step)
+    tools/rules.py sync      rebuild the never rows of tools/checks/rules.json and the `## Never` block of
+                             docs/facts.md from .rekha/profile.json, update their hashes in .rekha/manifest.json,
+                             and print each never's check data as the profile gives it where it differs
+    tools/rules.py check     fail when `sync` would change anything, when a derived file was edited (even with
+                             a decision), when a never's check data doesn't follow the profile (its `profile`
+                             fingerprint, or a key its params give), when an `activated` row isn't carried out by
+                             the rule list, or when a rule active on main went back to pending here (the `rules`
+                             verify step)
     tools/rules.py activate --rule R --target T --decision NNNN
                              make a pending rule active for one target (`make rule-activate`, plan 08 T9)
 
@@ -28,9 +30,10 @@ and the local main, as the guard counts what is merged), and a row that is gone 
 target) is gone too and a current decision that isn't on that main yet names it on its `- Rules:` line: a decision
 already merged was the yes for an earlier change (the one that switched the rule on, for one).
 
-Rekha's render imports this file (the rows of rules.json, the never fingerprint, `top_nevers`), so the plugin
-and the repo run the same code, and what `sync` writes is byte for byte what a render of the same profile
-writes. Written by Rekha; standard library only.
+Rekha's render imports this file (the rows of rules.json, the never fingerprint, `top_nevers`, the facts file's
+Never block and the escaping of owner text in Markdown, the profile's hash), so the plugin and the repo run the
+same code, and what `sync` writes is byte for byte what a render of the same profile writes. Written by Rekha;
+standard library only.
 """
 
 from __future__ import annotations
@@ -181,6 +184,281 @@ def top_nevers(rules: list[dict[str, Any]], n: int = 5) -> list[dict[str, Any]]:
     return (owners + defaults)[:n]
 
 
+# --- owner text as Markdown (Rekha's templates use these too: rekha/templating.py takes them from here) ---------
+
+# Everything `str.splitlines()` breaks on besides "\n". Tools read the rendered files line by line,
+# so each of these must count as a line break, never as a way to start a line unseen.
+LINE_BREAKS = re.compile("\r\n|[\r\x0b\x0c\x1c\x1d\x1e\x85  ]")
+LINE_START = re.compile(
+    r"^(\s*)(#|>|[-+*](?=\s|$)|=+\s*$|-+\s*$|\*{3,}\s*$|_{3,}\s*$|\d+[.)](?=\s|$)|~~~|```|\[[^\]]*\]:)"
+)
+
+
+def one_line(value: Any) -> str:
+    """Text on one line: every run of spaces and line breaks (of any kind) becomes one space.
+    Use it before `md_escape` in a heading or bullet, and for owner text in a code comment."""
+    return " ".join(str(value).split())
+
+
+def md_escape(value: Any) -> str:
+    """Owner text as Markdown text: word for word, but it can't open a heading, list, quote,
+    table, code block, code span, link definition or HTML tag. A line break of any kind becomes a plain newline."""
+    text = LINE_BREAKS.sub("\n", str(value))
+    text = text.replace("\\", "\\\\").replace("`", "\\`").replace("<", "\\<")
+    lines = []
+    for line in text.split("\n"):
+        m = LINE_START.match(line)
+        if m:
+            line = m.group(1) + "\\" + line[len(m.group(1)) :]
+        lines.append(line.replace("|", "\\|"))
+    return "\n".join(lines)
+
+
+def shown(rule: dict[str, Any]) -> str:
+    """A rule's text as docs/rules.md and docs/facts.md show it: an owner's never on one line, escaped; a
+    default rule's text is Rekha's own Markdown, as is."""
+    return md_escape(one_line(rule["text"])) if rule.get("source") == "never" else str(rule["text"])
+
+
+# --- docs/rules.md's anchors and docs/facts.md's `## Never` block (plan 08 T3) ------------------------------------
+
+RULES_MD_LINK = "docs/rules.md#"
+LONG_NEVER = 300  # past this many characters, as the facts file would show it, a never is a pointer (OQ6)
+NEVER_HEADING = "## Never"
+
+
+def anchor(rule_id: str) -> str:
+    """`R-NEVER-4` -> `r-never-4`: the name of the anchor above the rule's entry in docs/rules.md
+    (`<a name="r-never-4"></a>`), so `docs/rules.md#r-never-4` reaches it on GitHub. The heading's own anchor
+    is made from its whole text (`r-never-4-never-call-…`) and changes with the wording."""
+    return rule_id.lower()
+
+
+def anchor_line(rule_id: str) -> str:
+    """The line just above a rule's `### <ID>: <text>` heading in docs/rules.md."""
+    return f'<a name="{anchor(rule_id)}"></a>'
+
+
+def never_block(rules: list[dict[str, Any]]) -> str:
+    """The `## Never` section of docs/facts.md, from its heading to the end of the file: the top five rules
+    (`top_nevers`) word for word, each one too long to show whole as a required pointer to its entry. The
+    render writes it (the facts template calls this) and `make rules` rebuilds it, so the two are one text."""
+    lines = [NEVER_HEADING]
+    for rule in top_nevers(rules):
+        said = shown(rule)
+        if len(said) > LONG_NEVER:
+            said = f"a long rule. Read it whole: `{RULES_MD_LINK}{anchor(rule['id'])}` (required)"
+        lines.append(f"- `{rule['id']}`: {said}")
+    lines.append("All of them, with their checks: `docs/rules.md`.")
+    return "\n".join(lines) + "\n"
+
+
+def github_anchor(heading: str) -> str:
+    """The anchor GitHub makes for a heading's text: lower case, spaces to hyphens, other punctuation and
+    whitespace removed (GitHub's "Section links"). Markdown escapes and code-span backticks are left out first.
+    A second heading with the same text gets `-1`, which `anchors()` adds."""
+    text = re.sub(r"\\(.)", r"\1", heading.strip()).replace("`", "").lower()
+    return "".join(c for c in text.replace(" ", "-") if c.isalnum() or c in "-_")
+
+
+def anchors(text: str) -> set[str]:
+    """Every anchor a Markdown file has on GitHub: each heading's (outside fenced code), and each
+    `<a name="…"></a>`."""
+    found: set[str] = set()
+    seen: dict[str, int] = {}
+    fence = False
+    for line in text.splitlines():
+        if line.startswith(("```", "~~~")):
+            fence = not fence
+            continue
+        if fence:
+            continue
+        m = re.match(r"#{1,6}\s+(.*?)\s*#*\s*$", line)
+        if m:
+            slug = github_anchor(m.group(1))
+            n = seen.get(slug, 0)
+            seen[slug] = n + 1
+            found.add(slug if n == 0 else f"{slug}-{n}")
+        found.update(re.findall(r"<a\s+name=\"([^\"]+)\"\s*>\s*</a>", line))
+    return found
+
+
+# --- the profile's hash, which `render-fresh` compares (plan 08 T3) -----------------------------------------------
+
+# Left out of the hash: the never fingerprints and `make rules` cover the first two, and `modules` is the init-time
+# seed (the live map is architecture/layers.toml).
+UNHASHED = ("nevers", "activated", "modules")
+
+
+def profile_sha256(profile: dict[str, Any]) -> str:
+    """The SHA-256 of the profile's data as canonical JSON (sorted keys, no spaces, UTF-8) without `UNHASHED`.
+    The render records it in .rekha/manifest.json; `doc-fresh`'s `render-fresh` instance compares."""
+    kept = {k: v for k, v in profile.items() if k not in UNHASHED}
+    text = json.dumps(kept, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+# --- what a never's check data must say (plan 08 T3) --------------------------------------------------------------
+
+# For each capability a never may use, the keys of its check data whose values follow from the never's `params`
+# alone (Rekha's core/capabilities.toml says the same with `derived`; a Rekha test keeps the two equal). The rest
+# (the message, the fix) a person writes, and the instance's `profile` fingerprint covers them.
+DERIVED: dict[str, tuple[str, ...]] = {
+    "banned-api": ("side", "pattern", "allowed"),
+    "boundary": ("from", "to"),
+    "immutable-record": ("table",),
+    "scoped-data": ("models",),
+    "pii-guard": (),
+    "rule-test": ("module",),
+    "immutable-path": ("globs",),
+    "generated-path": ("globs",),
+    "ask-gate": ("paths", "commands"),
+}
+# The hook's capabilities keep a never in tools/guard/config.toml, under these tables, not in a data file.
+GUARD_CONFIG = "tools/guard/config.toml"
+GUARD_TABLES = {
+    "immutable-path": ("immutable", "never"),
+    "generated-path": ("generated", "never"),
+    "ask-gate": ("ask", "never"),
+}
+
+
+def data_file(capability: str) -> str:
+    """`banned-api` -> `tools/checks/banned_api.toml`; a hook capability -> tools/guard/config.toml."""
+    return GUARD_CONFIG if capability in GUARD_TABLES else f"tools/checks/{capability.replace('-', '_')}.toml"
+
+
+def derived_instances(never: dict[str, Any]) -> list[dict[str, Any]]:
+    """The derived keys of each entry the never's check data holds, from its params alone, as the render writes
+    them. A banned-api never has one entry per side of the repo its allowed paths name (both when none does)."""
+    capability, params = never["capability"], never.get("params") or {}
+    if capability == "banned-api":
+        allowed = params.get("allowed") or []
+        allowed = [allowed] if isinstance(allowed, str) else list(allowed)
+        backend = [g for g in allowed if g.startswith("backend/")]
+        frontend = [g for g in allowed if g.startswith("frontend/")]
+        sides = ([("backend", backend)] if backend or not frontend else []) + (
+            [("frontend", frontend)] if frontend or not backend else []
+        )
+        return [{"side": s, "pattern": one_line(params.get("pattern", "")), "allowed": a} for s, a in sides]
+    if capability == "boundary":
+        return [{"from": one_line(params.get("from", "")), "to": one_line(params.get("to", ""))}]
+    if capability in ("immutable-path", "generated-path"):
+        return [{"globs": [params.get("glob")]}]
+    if capability == "ask-gate":
+        return [{"paths": list(params.get("paths", [])), "commands": list(params.get("commands", []))}]
+    if capability in DERIVED:
+        return [{key: params.get(key) for key in DERIVED[capability]}]
+    return []
+
+
+def _defaults(capability: str, entry: dict[str, Any]) -> dict[str, Any]:
+    """The derived keys of an entry as the check reads them: a key the render leaves out when empty is []."""
+    out = {key: entry.get(key) for key in DERIVED.get(capability, ())}
+    if capability == "banned-api" and out.get("allowed") is None:
+        out["allowed"] = []
+    return out
+
+
+def _shown_value(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def check_data(root: Path, capability: str) -> tuple[list[dict[str, Any]], str | None]:
+    """(every entry of the capability's check data, a problem reading it). For a hook capability, the
+    `[[<table>.never]]` items of tools/guard/config.toml."""
+    import tomllib
+
+    rel = data_file(capability)
+    path = root / rel
+    if not path.is_file():
+        return [], None
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        return [], f"{rel} can't be read ({e})"
+    if capability in GUARD_TABLES:
+        table, key = GUARD_TABLES[capability]
+        items = data.get(table, {}).get(key, []) if isinstance(data.get(table), dict) else []
+    else:
+        items = data.get("instance", [])
+    return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else [], None
+
+
+def instance_problems(root: Path, nevers: list[dict[str, Any]] | None = None) -> list[tuple[str, str, str]]:
+    """(rule, what, fix) for each never whose check data no longer follows the profile:
+    - an instance in a data file whose `profile` isn't the never's fingerprint (the never changed since the
+      instance was looked at; the message and the fix are a person's, so only this can say so);
+    - a derived key (the pattern, the paths, the module, …) that isn't what the profile's params give, whatever
+      the `profile` line says: a fingerprint set by hand over an old parameter is caught here.
+    A pending rule's data is compared too: it runs the moment the rule is switched on."""
+    if nevers is None:
+        nevers = _profile(root)[0]
+    found: list[tuple[str, str, str]] = []
+    by_capability: dict[str, list[dict[str, Any]]] = {}
+    for never in nevers:
+        capability = never["capability"]
+        if capability == "prose-only" or capability not in DERIVED:
+            continue
+        rel = data_file(capability)
+        if capability not in by_capability:
+            items, problem = check_data(root, capability)
+            if problem:
+                found.append((never["id"], problem, f"restore {rel} from git"))
+            by_capability[capability] = items
+        mine = [i for i in by_capability[capability] if i.get("rule") == never["id"]]
+        want = derived_instances(never)
+        fp = fingerprint(never)
+        set_from = f"set its keys from {PROFILE}: `make rules` prints them"
+        if not mine:
+            found.append((never["id"], f"{rel} has nothing for it", f"add its entry ({set_from})"))
+            continue
+        if capability not in GUARD_TABLES:
+            stale = [i for i in mine if i.get("profile") != fp]
+            if stale:
+                found.append(
+                    (
+                        never["id"],
+                        f"{never['id']} changed in {PROFILE} since its instance in {rel} was written (its "
+                        "`profile` fingerprint is another)",
+                        f"update the instance, then set its `profile` to {fp} (what `make rules` prints)",
+                    )
+                )
+        have = sorted(_shown_value(_defaults(capability, i)) for i in mine)
+        should = sorted(_shown_value(_defaults(capability, w)) for w in want)
+        if have != should:
+            keys = DERIVED[capability]
+            differ = [
+                k
+                for k in keys
+                if sorted(_shown_value(_defaults(capability, i).get(k)) for i in mine)
+                != sorted(_shown_value(_defaults(capability, w).get(k)) for w in want)
+            ] or list(keys)
+            said = "; ".join(
+                f"{k} {', '.join(sorted({_shown_value(_defaults(capability, i).get(k)) for i in mine}))} where the "
+                f"profile gives {', '.join(sorted({_shown_value(_defaults(capability, w).get(k)) for w in want}))}"
+                for k in differ
+            )
+            found.append((never["id"], f"{rel} has {said}", set_from))
+    return found
+
+
+def expected_entries(never: dict[str, Any]) -> list[str]:
+    """What `make rules` prints for a never with a check: the derived keys of each entry, and the fingerprint
+    its instances carry as `profile`."""
+    capability = never["capability"]
+    if capability == "prose-only" or capability not in DERIVED:
+        return []
+    rel = data_file(capability)
+    out = []
+    for entry in derived_instances(never):
+        keys = ", ".join(f"{k} = {_shown_value(v)}" for k, v in entry.items())
+        out.append(f"{never['id']} in {rel}: {keys}" if keys else f"{never['id']} in {rel}")
+    if capability not in GUARD_TABLES:
+        out.append(f"{never['id']} in {rel}: profile = {_shown_value(fingerprint(never))}")
+    return out
+
+
 # --- make rules ----------------------------------------------------------------------------------------------------
 
 
@@ -274,11 +552,52 @@ def _manifest(root: Path) -> dict[str, Any]:
     return data
 
 
-def _hand_edited(root: Path, manifest: dict[str, Any]) -> bool:
-    entry = manifest["files"].get(RULES_JSON)
+DERIVED_FILES = (RULES_JSON, FACTS)  # rebuilt from the profile, never edited: not even with a decision
+
+
+def _hand_edited(root: Path, manifest: dict[str, Any], rel: str = RULES_JSON) -> bool:
+    entry = manifest["files"].get(rel)
     if not isinstance(entry, dict):
-        raise RulesError(f"{MANIFEST} doesn't list {RULES_JSON}. Fix: run `rekha render --profile {PROFILE}`.")
-    return hashlib.sha256((root / RULES_JSON).read_bytes()).hexdigest() != entry.get("sha256")
+        raise RulesError(f"{MANIFEST} doesn't list {rel}. Fix: run `rekha render --profile {PROFILE}`.")
+    if not (root / rel).is_file():
+        raise RulesError(f"{rel} is missing. Fix: restore it from git (git checkout -- {rel}), then run `make rules`.")
+    return hashlib.sha256((root / rel).read_bytes()).hexdigest() != entry.get("sha256")
+
+
+def _has_facts(root: Path, manifest: dict[str, Any]) -> bool:
+    """Whether the facts file is one of this repo's: there, or listed in the manifest (then a missing file is a
+    problem, never "not there yet"). Only a repo rendered before the facts file existed has neither."""
+    return (root / FACTS).is_file() or isinstance(manifest["files"].get(FACTS), dict)
+
+
+def _decided(manifest: dict[str, Any]) -> list[str]:
+    """The derived files whose manifest entry carries a decision (a decided edit, recorded with accept_edit):
+    a later render would keep that edit, so a rule changed in the profile would never reach the file."""
+    return [
+        rel
+        for rel in DERIVED_FILES
+        if isinstance(manifest["files"].get(rel), dict) and manifest["files"][rel].get("decision")
+    ]
+
+
+def facts_text(root: Path, rows: list[dict[str, Any]]) -> str:
+    """docs/facts.md with its `## Never` block (from the heading to the end of the file) rebuilt from `rows`."""
+    text = (root / FACTS).read_text(encoding="utf-8")
+    lines = text.splitlines(keepends=True)
+    at = [n for n, line in enumerate(lines) if line.rstrip("\n") == NEVER_HEADING]
+    if len(at) != 1:
+        raise RulesError(
+            f"{FACTS} has {'no' if not at else 'more than one'} `{NEVER_HEADING}` heading, so its block can't be "
+            f"rebuilt. Fix: run `rekha render --profile {PROFILE}`, which writes the whole file."
+        )
+    return "".join(lines[: at[0]]) + never_block(rows)
+
+
+def _record(manifest: dict[str, Any], rel: str, text: str) -> None:
+    """The manifest entry for a file `make rules` wrote: the render's bytes, so no decision."""
+    entry = {k: v for k, v in manifest["files"][rel].items() if k != "decision"}
+    entry["sha256"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    manifest["files"][rel] = entry
 
 
 def _write(path: Path, text: str) -> None:
@@ -312,32 +631,55 @@ def _changes(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[
     return lines
 
 
+def _refuse_edits(root: Path, manifest: dict[str, Any], facts: bool) -> None:
+    """`sync` writes nothing over a hand edit of a derived file: it would be recorded as the render's."""
+    for rel in (RULES_JSON, FACTS) if facts else (RULES_JSON,):
+        if _hand_edited(root, manifest, rel):
+            raise RulesError(
+                f"{rel} was changed by hand since Rekha or `make rules` wrote it, so nothing was written. "
+                f"Fix: restore it (git checkout -- {rel}), then run `make rules`; what it says comes from {PROFILE}."
+            )
+
+
 def sync(root: Path = ROOT) -> list[str]:
     """`make rules`. Returns what it says; raises RulesError for anything it won't do."""
     manifest = _manifest(root)
-    if _hand_edited(root, manifest):
-        raise RulesError(
-            f"{RULES_JSON} was changed by hand since Rekha or `make rules` wrote it, so nothing was written. "
-            f"Fix: restore it (git checkout -- {RULES_JSON}), then run `make rules`; a rule's state lives in "
-            f"{PROFILE}."
-        )
+    facts = _has_facts(root, manifest)
+    _refuse_edits(root, manifest, facts)
     text, before, after = rebuilt(root)
     said: list[str] = []
     path = root / RULES_JSON
-    if path.read_text(encoding="utf-8") == text:
+    wrote = False
+    if path.read_text(encoding="utf-8") == text and "decision" not in manifest["files"][RULES_JSON]:
         said.append(f"{RULES_JSON}: already up to date.")
     else:
-        _write(path, text)
-        entry = {k: v for k, v in manifest["files"][RULES_JSON].items() if k != "decision"}
-        entry["sha256"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        manifest["files"][RULES_JSON] = entry
-        _write(root / MANIFEST, json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+        if path.read_text(encoding="utf-8") != text:
+            _write(path, text)
+        _record(manifest, RULES_JSON, text)
+        wrote = True
         said.append(f"{RULES_JSON}: rebuilt from {PROFILE}.")
         said += [f"- {line}" for line in _changes(before, after)]
-    if (root / FACTS).is_file():
-        said.append(f"{FACTS}: its `## Never` block isn't rebuilt yet (plan 08 T3 adds that half).")
+    if facts:
+        new_facts = facts_text(root, after)
+        if (root / FACTS).read_text(encoding="utf-8") == new_facts and "decision" not in manifest["files"][FACTS]:
+            said.append(f"{FACTS}: its `{NEVER_HEADING}` block is already up to date.")
+        else:
+            if (root / FACTS).read_text(encoding="utf-8") != new_facts:
+                _write(root / FACTS, new_facts)
+            _record(manifest, FACTS, new_facts)
+            wrote = True
+            said.append(f"{FACTS}: its `{NEVER_HEADING}` block rebuilt from {PROFILE}.")
     else:
-        said.append(f"{FACTS} isn't there yet, so its `## Never` block was skipped.")
+        said.append(f"{FACTS} isn't there yet, so its `{NEVER_HEADING}` block was skipped.")
+    if wrote:
+        _write(root / MANIFEST, json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    nevers, _ = _profile(root)
+    stale = instance_problems(root, nevers)
+    if stale:
+        said.append("Each never's check data, as the profile gives it (set the entries that differ):")
+        for never in nevers:
+            if any(rule == never["id"] for rule, _, _ in stale):
+                said += [f"- {line}" for line in expected_entries(never)]
     left = out_of_step(root, after)
     if left:
         lines = "\n".join(f"- {what}. Fix: {fix}." for what, fix in left)
@@ -350,22 +692,55 @@ def sync(root: Path = ROOT) -> list[str]:
 
 
 def check(root: Path = ROOT) -> list[str]:
-    """Problems, in section 05's shape; empty when `make rules` would change nothing."""
-    where = f"R-MAP broken in {RULES_JSON}: "
+    """Problems, in section 05's shape; empty when `make rules` would change nothing and every never's check
+    data follows the profile."""
     fix = f"Fix: run `make rules`, which rebuilds it from {PROFILE}. Why: docs/rules.md#r-map"
-    if _hand_edited(root, _manifest(root)):
-        return [
-            f"{where}it was changed by hand; a rule's state lives in {PROFILE}.\n"
-            f"Fix: restore it (git checkout -- {RULES_JSON}), then run `make rules`. Why: docs/rules.md#r-map"
-        ]
-    text, before, after = rebuilt(root)
+    manifest = _manifest(root)
+    facts = _has_facts(root, manifest)
     problems: list[str] = []
+    for rel in (RULES_JSON, FACTS) if facts else (RULES_JSON,):
+        if not (root / rel).is_file():
+            problems.append(
+                f"R-MAP broken in {rel}: {rel} is missing; what it says comes from {PROFILE}.\n"
+                f"Fix: restore it (git checkout -- {rel}), then run `make rules`. Why: docs/rules.md#r-map"
+            )
+        elif _hand_edited(root, manifest, rel):
+            problems.append(
+                f"R-MAP broken in {rel}: it was changed by hand; what it says comes from {PROFILE}.\n"
+                f"Fix: restore it (git checkout -- {rel}), then run `make rules`. Why: docs/rules.md#r-map"
+            )
+    for rel in _decided(manifest):
+        problems.append(
+            f"R-MAP broken in {MANIFEST}: {rel} is recorded as a decided edit (decision "
+            f"{manifest['files'][rel]['decision']}), and it is rebuilt from {PROFILE}, never edited, so a later "
+            f"change to the rules would not reach it.\n{fix}"
+        )
+    if problems and any("changed by hand" in p or "is missing" in p for p in problems):
+        return problems
+    text, before, after = rebuilt(root)
     if (root / RULES_JSON).read_text(encoding="utf-8") != text:
         named = ", ".join(line.split(":", 1)[0] for line in _changes(before, after)) or "its never rows"
-        problems.append(f"{where}it doesn't match {PROFILE} ({named}).\n{fix}")
+        problems.append(f"R-MAP broken in {RULES_JSON}: it doesn't match {PROFILE} ({named}).\n{fix}")
+    if facts:
+        try:
+            if (root / FACTS).read_text(encoding="utf-8") != facts_text(root, after):
+                problems.append(
+                    f"R-MAP broken in {FACTS}: its `{NEVER_HEADING}` block isn't the top five of {PROFILE}'s "
+                    f"rules.\n{fix}"
+                )
+        except RulesError as e:
+            problems.append(f"R-MAP broken in {FACTS}: {e}")
+    for rule, what, how in instance_problems(root):
+        problems.append(f"{rule} broken in {data_file_of(root, rule)}: {what}.\nFix: {how}. Why: docs/rules.md#r-map")
     for what, how in out_of_step(root, after) + went_back(root):
         problems.append(f"R-MAP broken in {PROFILE}: {what}.\nFix: {how}. Why: docs/rules.md#r-map")
     return problems
+
+
+def data_file_of(root: Path, rule: str) -> str:
+    """Where a never's check data lives, for a message."""
+    never = next((n for n in _profile(root)[0] if n["id"] == rule), None)
+    return data_file(never["capability"]) if never else PROFILE
 
 
 # --- no going back (plan 08 T9) ------------------------------------------------------------------------------------

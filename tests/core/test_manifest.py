@@ -270,3 +270,109 @@ def test_the_render_records_the_profile_hash_without_nevers_activated_and_module
     kept = {k: v for k, v in json.loads(path.read_text()).items() if k not in ("nevers", "activated", "modules")}
     canonical = json.dumps(kept, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     assert Manifest.load(tmp_path / "out").profile_sha256 == hashlib.sha256(canonical).hexdigest()
+
+
+# --- plan 08 T3: the profile's hash is the one the repo's render-fresh check computes -------------------------------
+
+# The owned files a never or an `activated` row may change without a re-render: `make rules` rebuilds the first two,
+# and the never's check data, its planted test and the guard's entry are covered by the fingerprint, the derived
+# compare and the registry test (plan 08 T3).
+COVERED = ("tools/checks/", "backend/tests/rules/planted/", "tools/guard/config.toml", "docs/facts.md")
+
+
+def owned_changes(before: dict, after: dict) -> list[str]:
+    changed = []
+    for dest in sorted(set(before) | set(after)):
+        a, b = before.get(dest), after.get(dest)
+        if (a is not None and a.kind != "owned") or (b is not None and b.kind != "owned"):
+            continue
+        if (a.data if a else None) != (b.data if b else None):
+            changed.append(dest)
+    return changed
+
+
+def flips(data: dict) -> list[tuple[str, dict]]:
+    """(the key, the profile with it changed) for every top-level key of a profile, and for each answer."""
+    import copy
+
+    out: list[tuple[str, dict]] = []
+
+    def flip(key: str, edit) -> None:
+        new = copy.deepcopy(data)
+        edit(new)
+        out.append((key, new))
+
+    flip("rekha_version", lambda d: d.update(rekha_version="0.0.99"))
+    flip("sources", lambda d: d.update(sources={"A1": "default"}))
+    flip("strictness", lambda d: d.update(strictness="medium", answers=d["answers"] | {"B1": "medium"}))
+    flip("versions", lambda d: d["versions"].update(django="4.2.0"))
+    flip("limits", lambda d: d.update(limits={"question_budget": 7, "ci_rounds": 5}))
+    flip("created", lambda d: d.update(created="2027-01-02"))
+    flip(
+        "identities",
+        lambda d: d.update(
+            identities={
+                "owner_github_login": "shop-owner",
+                "owner_github_id": 12,
+                "agent_github_login": "shop-bot",
+                "repository": "github.com/shop-owner/orders",
+            }
+        ),
+    )
+    flip(
+        "nevers",
+        lambda d: d["nevers"].append(
+            {
+                "id": f"R-NEVER-{len(d['nevers']) + 1}",
+                "text": "Never promise a date",
+                "capability": "prose-only",
+                "reason": "wording",
+            }
+        ),
+    )
+    flip("nevers", lambda d: d["nevers"][0]["params"].update(pattern="pay_sdk"))
+    flip("activated", lambda d: d.update(activated=[{"rule": "R-NEVER-3", "target": "orders", "decision": "0002"}]))
+    flip("modules", lambda d: d["modules"].update(layers=[["reports"], ["orders", "payments", "stock"]]))
+    flip("modules", lambda d: d["modules"].update(first_feature="take_order"))
+    for qid, value in data["answers"].items():
+        other = {True: False, False: True}.get(value) if isinstance(value, bool) else None
+        if isinstance(value, str) and qid not in ("B1",):
+            other = value + " changed" if qid in ("A0", "A1", "A3") else None
+        if other is not None:
+            flip(f"answers.{qid}", lambda d, q=qid, v=other: d["answers"].update({q: v}))
+    return out
+
+
+def test_every_profile_key_an_owned_file_reads_is_in_the_hash():
+    """The split is proved, not trusted: a change to any key in the hash changes it; a change to a key left out
+    (nevers, activated, modules) changes no owned file but the ones make rules and the never checks cover."""
+    from rekha.shared import rules_tool
+    from tests.render.planned import planned, profile_data
+
+    tool = rules_tool()
+    base = profile_data("full-high")
+    before = planned(base)
+    for key, data in flips(base):
+        after = planned(data)
+        changed = owned_changes(before, after)
+        top = key.split(".", 1)[0]
+        if top in tool.UNHASHED:
+            assert tool.profile_sha256(data) == tool.profile_sha256(base), key
+            uncovered = [c for c in changed if not c.startswith(COVERED)]
+            assert not uncovered, f"{key} changes owned files the hash leaves out: {uncovered}"
+        elif changed:
+            assert tool.profile_sha256(data) != tool.profile_sha256(base), key
+    # the flips reach what matters: owned files that read the strictness, the limits, the identities, an answer
+    assert {"strictness", "limits", "identities", "answers.E4"} <= {
+        k for k, d in flips(base) if owned_changes(before, planned(d))
+    }
+
+
+def test_the_render_and_the_repo_hash_the_profile_alike(tmp_path):
+    from rekha.render import profile_sha256
+    from rekha.shared import rules_tool
+    from tests.helpers import load
+
+    data = load("worst-case.json")
+    assert profile_sha256(data) == rules_tool().profile_sha256(data)
+    assert rules_tool().UNHASHED == ("nevers", "activated", "modules")

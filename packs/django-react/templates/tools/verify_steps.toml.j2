@@ -121,13 +121,14 @@ levels = ["fast", "verify", "full"]
 paths = ["docs/plans/**", "docs/handoffs/**"]
 needs = ["tools/plan.py"]
 
-# Plan 08 T0 and T3: the rule list matches the profile (`make rules` would change nothing).
+# Plan 08 T0 and T3: the rule list, the facts file's Never block and each never's check data (in a data file or the
+# guard's config) match the profile (`make rules` would change nothing).
 [[step]]
 id = "rules"
 group = "decisions"
 run = ["uv", "run", "python", "tools/rules.py", "check"]
 levels = ["fast", "verify", "full"]
-paths = [".rekha/profile.json", "tools/checks/rules.json", "docs/facts.md"]
+paths = [".rekha/profile.json", ".rekha/manifest.json", "tools/checks/rules.json", "tools/checks/*.toml", "tools/guard/config.toml", "docs/facts.md"]
 
 {# Plans 03 and 04 add their steps here (boundaries, rule checks, planted violations, guard tests),
    each inside its own `when`-gated block of this template. #}

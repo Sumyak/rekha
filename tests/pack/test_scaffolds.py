@@ -292,7 +292,8 @@ def test_scaffold_files_are_stdlib_only(repo):
         tree = ast.parse(path.read_text())
         mods = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}
         mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-        assert mods <= set(sys.stdlib_module_names) | {"scaffold_common", "worktree_env", "screens"}, (path, mods)
+        own = {"scaffold_common", "worktree_env", "screens", "new_feature"}  # the scaffolds' own files
+        assert mods <= set(sys.stdlib_module_names) | own, (path, mods)
 
 
 @pytest.mark.sample
@@ -381,6 +382,16 @@ def unmark(repo: Path, rel: str, marker: str) -> None:
             ["new_ai_job.py", "summarise"],
             lambda r: (r / "backend/modules/ai/eval_cases/summarise.json").write_text("{}\n"),
         ),
+        (  # a new feature for the flow, and the API's routers list is gone: not even the feature is made
+            "full-high",
+            ["new_workflow.py", "orders", "recount", "--kind", "transaction", "--steps", "accounts.create_user"],
+            lambda r: unmark(r, "backend/config/api.py", "# routers:end"),
+        ),
+        (  # an existing feature, and its tests already hold the file the flow's tests would be
+            "full-high",
+            ["new_workflow.py", "orders", "place_order", "--kind", "later", "--steps", "accounts.create_user"],
+            lambda r: (r / "backend/modules/orders/place_order/tests/test_workflow.py").write_text("# mine\n"),
+        ),
     ],
 )
 def test_a_scaffold_that_refuses_writes_nothing(copy, profile, args, block):
@@ -444,6 +455,635 @@ def test_a_re_render_keeps_what_the_scaffolds_added(name, copy):
     assert (repo / ".rekha/profile.json").read_bytes() == profile
     assert not set(result.written) & set(watched)
     assert (repo / "backend/modules/billing/charge_card/logic.py").is_file()
+
+
+# --- plan 08 T8: make new-workflow, three kinds, generated tests (R043, R044) ---------------------------------------
+
+STOCK_API = '''"""The stock module's public functions: the only file other modules import from `stock`."""
+
+from modules.stock.counting import count_left
+
+__all__ = ["count_left", "put_back"]
+
+
+def put_back(order_id: int) -> None:
+    """Put an order's items back on the shelf."""
+'''
+STOCK_COUNTING = '''"""Counting what is left."""
+
+
+def count_left(item_id: int) -> int:
+    return 0
+'''
+BILLING_API = '''"""The billing module's public functions: the only file other modules import from `billing`."""
+
+__all__ = ["charge", "refund"]
+
+
+def charge(order_id: int, note: str = "") -> None:
+    """A local write."""
+
+
+def refund(order_id: int, *, idempotency_key: str) -> None:
+    """Calls the payment provider, with the key as its idempotency key."""
+
+
+def _secret(order_id: int) -> None:
+    """Not public."""
+'''
+FLOW_FILES = ("workflow.py", "tests/test_workflow.py")
+
+
+def flow_repo(copy, profile: str = "full-high") -> Path:
+    """A copy of a rendered repo with two modules below `orders`: `stock` (a re-exported public function) and
+    `billing` (a local write and an outside call that takes an idempotency key)."""
+    repo = copy(profile)
+    new_module = load_tool("tools/scaffold/new_module.py")
+    for name, api in (("stock", STOCK_API), ("billing", BILLING_API)):
+        new_module.create(
+            repo, name, new_module.layer_index_above(repo, None), today=load(f"{profile}.json")["created"]
+        )
+        (repo / f"backend/modules/{name}/api.py").write_text(api)
+    (repo / "backend/modules/stock/counting.py").write_text(STOCK_COUNTING)
+    return repo
+
+
+def new_workflow(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return scaffold(repo, "new_workflow.py", *args)
+
+
+def flow(repo: Path, module: str = "orders", feature: str = "cancel_order") -> tuple[str, str]:
+    folder = repo / "backend/modules" / module / feature
+    return (folder / "workflow.py").read_text(), (folder / "tests/test_workflow.py").read_text()
+
+
+def calls_in_order(tree: ast.AST) -> list[str]:
+    """`stock.put_back` for each call of an attribute of a name, in the order they are written."""
+    found = [
+        (n.lineno, f"{n.func.value.id}.{n.func.attr}")
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
+    ]
+    return [name for _, name in sorted(found) if not name.startswith("transaction.")]
+
+
+def test_transaction_kind_writes_one_atomic_function_calling_each_api_in_order(copy):
+    repo = flow_repo(copy)
+    done = new_workflow(
+        repo, "orders", "cancel_order", "--kind", "transaction", "--steps", "stock.put_back,billing.charge"
+    )
+    assert done.returncode == 0, done.stderr
+    source, _ = flow(repo)
+    tree = ast.parse(source)
+    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    assert [f.name for f in functions] == ["cancel_order"]
+    [atomic] = [n for n in ast.walk(functions[0]) if isinstance(n, ast.With)]
+    assert ast.unparse(atomic.items[0].context_expr) == "transaction.atomic()"
+    assert calls_in_order(atomic) == ["stock.put_back", "billing.charge"]
+    assert "def cancel_order(*, order_id: int) -> None:" in source  # a step's argument with a default is left out
+    assert "stock.put_back(order_id=order_id)" in source and "billing.charge(order_id=order_id)" in source
+    imports = {ast.unparse(n) for n in tree.body if isinstance(n, ast.Import | ast.ImportFrom)}
+    assert imports == {
+        "from django.db import transaction",
+        "from modules.billing import api as billing",
+        "from modules.stock import api as stock",
+    }
+    assert "@later" not in source
+
+
+def test_the_service_calls_the_workflow_and_the_workflow_calls_the_apis(copy):
+    """One answer for where each thing lives: the service is the entry point and calls workflow.py, which calls
+    each lower module through its api.py only."""
+    repo = flow_repo(copy)
+    service = TEMPLATES_SCAFFOLD / "shapes/feature/service.py.tmpl"
+    assert "workflow.py" in service.read_text()
+    assert new_workflow(repo, "orders", "cancel_order", "--kind", "later", "--steps", "stock.put_back").returncode == 0
+    folder = repo / "backend/modules/orders/cancel_order"
+    assert "workflow.py" in (folder / "service.py").read_text()
+    source, tests = flow(repo)
+    modules = {n.module for n in ast.walk(ast.parse(source)) if isinstance(n, ast.ImportFrom) and n.module}
+    assert modules == {"modules.core.api", "modules.stock"}  # `from modules.stock import api as stock`
+    assert "from modules.orders.cancel_order import workflow" in tests
+    assert "workflow.cancel_order(" in tests
+
+
+def test_generated_transaction_tests_fail_each_step_and_expect_nothing_saved(copy):
+    repo = flow_repo(copy)
+    done = new_workflow(
+        repo, "orders", "cancel_order", "--kind", "transaction", "--steps", "stock.put_back,billing.charge"
+    )
+    assert done.returncode == 0, done.stderr
+    _, tests = flow(repo)
+    tree = ast.parse(tests)
+    assert 'STEPS = [(stock, "put_back"), (billing, "charge")]' in tests  # in the flow's order
+    names = [n.name for n in tree.body if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")]
+    assert names == ["test_the_whole_flow_through_its_endpoint", "test_a_step_that_fails_leaves_nothing_saved"]
+    assert "client_as" in tests and "monkeypatch.setattr(api, function, fail)" in tests
+    assert "assert saved() == before" in tests and "pytest.raises(StepFailed)" in tests
+
+
+def test_later_kind_writes_the_record_calls_and_four_tests(copy):
+    repo = flow_repo(copy)
+    done = new_workflow(repo, "orders", "cancel_order", "--kind", "later", "--steps", "stock.put_back,billing.charge")
+    assert done.returncode == 0, done.stderr
+    source, tests = flow(repo)
+    assert '@later("orders.cancel_order.put_back")\ndef put_back(*, key: str, order_id: int) -> None:' in source
+    assert '@later("orders.cancel_order.charge")\ndef charge(*, key: str, order_id: int) -> None:' in source
+    assert "def cancel_order(*, key: str, order_id: int) -> None:" in source
+    assert "put_back.record(key=key, order_id=order_id)" in source
+    assert "charge.record(key=key, order_id=order_id)" in source
+    assert "outside=True" not in source and "with transaction.atomic()" not in source
+    names = [n.name for n in ast.parse(tests).body if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")]
+    assert names == [
+        "test_a_rollback_leaves_no_action",
+        "test_the_same_key_twice_is_one_action",
+        "test_the_job_run_twice_does_the_work_once",
+        "test_an_interrupted_handler_run_again_ends_done_with_its_effect_once",
+    ]
+    assert 'ACTIONS = [(workflow.put_back, stock, "put_back"), (workflow.charge, billing, "charge")]' in tests
+
+
+def test_external_kind_passes_the_key_and_adds_the_recovery_tests(copy):
+    repo = flow_repo(copy)
+    done = new_workflow(
+        repo, "orders", "cancel_order", "--kind", "external", "--steps", "billing.refund,stock.put_back"
+    )
+    assert done.returncode == 0, done.stderr
+    source, tests = flow(repo)
+    assert '@later("orders.cancel_order.refund", outside=True)\ndef refund(*, key: str, order_id: int)' in source
+    assert "billing.refund(order_id=order_id, idempotency_key=key)" in source
+    # a step that takes no idempotency key is local: its own later action, without outside=True
+    assert '@later("orders.cancel_order.put_back")\ndef put_back(' in source
+    names = [n.name for n in ast.parse(tests).body if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")]
+    assert names == [
+        "test_a_rollback_leaves_no_action",
+        "test_the_same_key_twice_is_one_action",
+        "test_the_job_run_twice_does_the_work_once",
+        "test_an_interrupted_handler_run_again_ends_done_with_its_effect_once",
+        "test_an_outside_call_made_again_after_a_crash_passes_the_same_key_and_acts_once",
+        "test_permanent_ends_failed_and_is_never_tried_again",
+        "test_the_last_try_ends_waiting_for_a_person",
+    ]
+    assert "calls_by_key" in tests and 'Permanent("declined")' in tests and '"needs_person"' in tests
+    assert 'OUTSIDE = [(workflow.refund, billing, "refund")]' in tests
+    assert 'LOCAL = [(workflow.put_back, stock, "put_back")]' in tests
+
+
+def test_the_external_test_expects_the_whole_key_the_provider_is_given(copy):
+    """The key an outside step passes on is the action's whole address, `<name>:<key>`, with the organisation in
+    front where organisations share the app: the generated test expects exactly that, not only its end."""
+    repo = flow_repo(copy)
+    assert (
+        new_workflow(repo, "orders", "cancel_order", "--kind", "external", "--steps", "billing.refund").returncode == 0
+    )
+    _, tests = flow(repo)
+    assert 'assert sent == f"org{organisation.pk}:{handler.name}:{KEY}"' in tests
+    assert "endswith" not in tests
+    (repo / "backend/modules/core/scoping.py").unlink()  # as in a repo without organisations
+    assert (
+        new_workflow(repo, "orders", "refund_late", "--kind", "external", "--steps", "billing.refund").returncode == 0
+    )
+    _, tests = flow(repo, feature="refund_late")
+    assert 'assert sent == f"{handler.name}:{KEY}"' in tests and "organisation" not in tests
+
+
+def test_an_external_flow_with_only_outside_steps_has_no_local_interruption_test(copy):
+    """An empty parameter list would be a skipped test, and a skip is refused: the test isn't written."""
+    repo = flow_repo(copy)
+    assert (
+        new_workflow(repo, "orders", "cancel_order", "--kind", "external", "--steps", "billing.refund").returncode == 0
+    )
+    _, tests = flow(repo)
+    assert "test_an_interrupted_handler" not in tests and "LOCAL" not in tests
+    assert "skip" not in tests
+
+
+def test_new_workflow_makes_the_feature_when_it_does_not_exist(copy, rendered, tmp_path):
+    repo = flow_repo(copy)
+    done = new_workflow(repo, "orders", "cancel_order", "--kind", "transaction", "--steps", "stock.put_back")
+    assert done.returncode == 0, done.stderr
+    folder = "backend/modules/orders/cancel_order"
+    for rel in (*FEATURE_FILES, *FLOW_FILES):
+        assert (repo / folder / rel).is_file(), rel
+    assert (
+        'api.add_router("/orders/cancel_order", "modules.orders.cancel_order.endpoint.router")'
+        in (repo / "backend/config/api.py").read_text()
+    )
+    # the feature itself is exactly what `make new-feature` makes
+    fresh = tmp_path / "fresh"
+    shutil.copytree(rendered("full-high"), fresh, ignore=shutil.ignore_patterns(".venv", "__pycache__", "node_modules"))
+    load_tool("tools/scaffold/new_feature.py").create(fresh, "orders", "cancel_order")
+    made = {k: v for k, v in snapshot(repo, folder).items() if not k.endswith(FLOW_FILES)}
+    assert made == snapshot(fresh, folder)
+
+
+def test_new_workflow_on_an_existing_feature_touches_nothing_else(copy):
+    repo = flow_repo(copy)
+    feature = load("full-high.json")["modules"]["first_feature"]
+    folder = f"backend/modules/orders/{feature}"
+    (repo / folder / "tests/test_mine.py").write_text("def test_mine():\n    assert True\n")
+    before = tree(repo)
+    done = new_workflow(repo, "orders", feature, "--kind", "transaction", "--steps", "stock.put_back")
+    assert done.returncode == 0, done.stderr
+    after = tree(repo)
+    added = {f"{folder}/{rel}" for rel in FLOW_FILES}
+    assert set(after) - set(before) == added
+    changed = {rel for rel in before if before[rel] != after.get(rel)}
+    assert changed == {"docs/spec/orders.md"}  # only the spec page's stub line
+    spec = after["docs/spec/orders.md"].decode()
+    assert f"`{feature}`" in spec.split("## Rules", 1)[0] and "stock.put_back" in spec
+
+
+def test_new_workflow_refuses_when_workflow_py_exists(copy):
+    repo = flow_repo(copy)
+    args = ("orders", "cancel_order", "--kind", "transaction", "--steps", "stock.put_back")
+    assert new_workflow(repo, *args).returncode == 0
+    before = tree(repo)
+    again = new_workflow(repo, *args)
+    assert again.returncode == 2 and "workflow.py already exists" in again.stderr and "Fix:" in again.stderr
+    assert tree(repo) == before
+
+
+def test_refuses_a_step_in_a_peer_or_higher_module_with_both_fixes(copy):
+    repo = flow_repo(copy)
+    layers = tomllib_layers(repo)
+    set_layers(
+        repo, [[*layer, "stock"] if "orders" in layer else [m for m in layer if m != "stock"] for layer in layers]
+    )
+    set_layers(repo, [layer for layer in tomllib_layers(repo) if layer])
+    before = tree(repo)
+    for steps, named, above in (
+        ("payments.anything,stock.put_back", ("`payments` (beside", "`stock` (beside"), "orders"),  # two peers
+        ("reports.anything", ("`reports` (above",), "reports"),  # above
+    ):
+        done = new_workflow(repo, "orders", "cancel_order", "--kind", "transaction", "--steps", steps)
+        assert done.returncode == 2, done.stdout
+        for name in named:
+            assert name in done.stderr
+        assert f"make new-module NAME=order_flows ABOVE={above}" in done.stderr
+        assert "architecture/layers.toml" in done.stderr and "decision" in done.stderr
+        assert "Traceback" not in done.stderr
+    assert tree(repo) == before
+
+
+def test_refuses_later_and_external_when_jobs_are_off(copy):
+    repo = copy("min-low")
+    load_tool("tools/scaffold/new_module.py").create(repo, "billing", 1, today=load("min-low.json")["created"])
+    (repo / "backend/modules/billing/api.py").write_text(BILLING_API)
+    before = tree(repo)
+    for kind in ("later", "external"):
+        done = new_workflow(repo, "stock", "recount", "--kind", kind, "--steps", "billing.charge")
+        assert done.returncode == 2, done.stdout
+        assert "This flow needs background jobs. Ask the owner." in done.stderr and "Fix:" in done.stderr
+    assert tree(repo) == before
+    done = new_workflow(repo, "stock", "recount", "--kind", "transaction", "--steps", "billing.charge")
+    assert done.returncode == 0, done.stderr
+
+
+def test_a_re_exported_public_function_is_a_valid_step(copy):
+    repo = flow_repo(copy)
+    done = new_workflow(repo, "orders", "cancel_order", "--kind", "transaction", "--steps", "stock.count_left")
+    assert done.returncode == 0, done.stderr
+    source, _ = flow(repo)
+    assert "def cancel_order(*, item_id: int) -> None:" in source and "stock.count_left(item_id=item_id)" in source
+
+
+def test_refuses_a_step_that_is_not_a_public_name(copy):
+    repo = flow_repo(copy)
+    before = tree(repo)
+    for step, says in (
+        ("billing._secret", "isn't a public name of `billing`"),
+        ("billing.nope", "isn't a public name of `billing`"),
+        ("nowhere.thing", "no module `nowhere`"),
+        ("billing", "<module>.<function>"),
+        ("orders.anything", "the flow's own module"),
+    ):
+        done = new_workflow(repo, "orders", "cancel_order", "--kind", "transaction", "--steps", step)
+        assert done.returncode == 2 and says in done.stderr and "Fix:" in done.stderr, (step, done.stderr)
+    done = new_workflow(repo, "orders", "cancel_order", "--kind", "transaction", "--steps", "billing.nope")
+    assert "charge, refund" in done.stderr  # the names it could have meant
+    assert tree(repo) == before
+
+
+def test_refuses_a_step_whose_function_it_cannot_read(copy):
+    """The scaffold reads a step's arguments, and whether it takes `idempotency_key`, from its definition. A public
+    name it can't follow to a plain function (a class, a value, an async function, a re-export of a re-export)
+    would be written as a call with no arguments and taken for a local step: refused instead, with the fix."""
+    repo = flow_repo(copy)
+    (repo / "backend/modules/billing/deeper.py").write_text(
+        '"""Re-exports the gateway call."""\n\nfrom modules.billing.gateway import pay\n\n__all__ = ["pay"]\n'
+    )
+    (repo / "backend/modules/billing/gateway.py").write_text(
+        '"""The gateway call."""\n\n\ndef pay(order_id: int, *, idempotency_key: str) -> None:\n    """Outside."""\n'
+    )
+    (repo / "backend/modules/billing/api.py").write_text(
+        BILLING_API.replace(
+            '__all__ = ["charge", "refund"]', '__all__ = ["Invoice", "RATE", "charge", "pay", "refund", "settle"]'
+        ).replace(
+            '"""The billing module\'s public functions: the only file other modules import from `billing`."""\n',
+            '"""The billing module\'s public functions."""\n\nfrom modules.billing.deeper import pay\n',
+        )
+        + '\n\nclass Invoice:\n    """A class."""\n\n\nRATE = 3\n'
+        + '\n\nasync def settle(order_id: int) -> None:\n    """Async."""\n'
+    )
+    before = tree(repo)
+    for step in ("billing.Invoice", "billing.RATE", "billing.settle", "billing.pay"):
+        done = new_workflow(repo, "orders", "cancel_order", "--kind", "later", "--steps", step)
+        assert done.returncode == 2 and "Fix:" in done.stderr, (step, done.stdout, done.stderr)
+        assert step.split(".")[1] in done.stderr, (step, done.stderr)
+    assert tree(repo) == before
+
+
+def test_the_kind_must_fit_what_each_step_takes(copy):
+    """A step that takes an idempotency key calls an outside service: kind 3. One that doesn't is local."""
+    repo = flow_repo(copy)
+    before = tree(repo)
+    done = new_workflow(repo, "orders", "cancel_order", "--kind", "transaction", "--steps", "billing.refund")
+    assert done.returncode == 2 and "KIND=external" in done.stderr, done.stderr
+    done = new_workflow(repo, "orders", "cancel_order", "--kind", "later", "--steps", "billing.refund")
+    assert done.returncode == 2 and "KIND=external" in done.stderr, done.stderr
+    done = new_workflow(repo, "orders", "cancel_order", "--kind", "external", "--steps", "stock.put_back")
+    assert done.returncode == 2 and "idempotency_key" in done.stderr and "KIND=later" in done.stderr, done.stderr
+    for args in (["--kind", "saga", "--steps", "stock.put_back"], ["--kind", "transaction"]):
+        done = new_workflow(repo, "orders", "cancel_order", *args)
+        assert done.returncode == 2 and "Fix:" in done.stderr, done.stderr
+    assert tree(repo) == before
+
+
+def test_adapter_write_methods_take_a_key_and_the_fake_counts_by_key(copy):
+    repo = copy("min-low")
+    assert scaffold(repo, "new_adapter.py", "stock", "label_printer").returncode == 0
+    source = (repo / "backend/modules/stock/adapters.py").read_text()
+    tree_ = ast.parse(source)
+    classes = {n.name: n for n in tree_.body if isinstance(n, ast.ClassDef)}
+    for cls in ("LabelPrinterAdapter", "FakeLabelPrinterAdapter"):
+        [send] = [n for n in classes[cls].body if isinstance(n, ast.FunctionDef) and n.name == "send"]
+        assert [a.arg for a in send.args.kwonlyargs] == ["idempotency_key"], cls
+        annotation = send.args.kwonlyargs[0].annotation
+        assert annotation is not None and ast.unparse(annotation) == "str"
+    assert "calls_by_key" in ast.unparse(classes["FakeLabelPrinterAdapter"])
+    test = (repo / "backend/modules/stock/tests/test_adapter_label_printer.py").read_text()
+    assert "calls_by_key" in test and "def test_the_fake_acts_once_per_key" in test
+
+
+def test_generated_tests_start_red_and_name_what_to_fill_in(copy):
+    repo = flow_repo(copy)
+    for kind, steps in (("transaction", "stock.put_back"), ("later", "stock.put_back"), ("external", "billing.refund")):
+        feature = f"flow_{kind}"
+        assert new_workflow(repo, "orders", feature, "--kind", kind, "--steps", steps).returncode == 0
+        _, tests = flow(repo, feature=feature)
+        assert "skip" not in tests and "xfail" not in tests
+        tree_ = ast.parse(tests)
+        helpers = {n.name: n for n in tree_.body if isinstance(n, ast.FunctionDef) and not n.name.startswith("test_")}
+        fills = [n for n in ast.walk(tree_) if isinstance(n, ast.Call) and ast.unparse(n.func) == "pytest.fail"]
+        assert fills and all(ast.unparse(f.args[0]).strip("'\"").startswith("Fill in: ") for f in fills), kind
+        # every test reaches a "Fill in" before it can pass: it calls a helper that fails, or fails itself
+        failing = {name for name, node in helpers.items() if any(f in list(ast.walk(node)) for f in fills)}
+        for node in tree_.body:
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
+                called = {ast.unparse(c.func) for c in ast.walk(node) if isinstance(c, ast.Call)}
+                assert called & (failing | {"pytest.fail"}), (kind, node.name)
+
+
+def test_later_and_external_names_follow_module_feature_handler(copy):
+    repo = flow_repo(copy)
+    done = new_workflow(
+        repo, "orders", "cancel_order", "--kind", "external", "--steps", "billing.refund,stock.put_back"
+    )
+    assert done.returncode == 0, done.stderr
+    source, _ = flow(repo)
+    found = re.findall(r'^@later\("([^"]+)"', source, re.M)
+    assert found == ["orders.cancel_order.refund", "orders.cancel_order.put_back"]
+    for name in found:
+        handler = name.rsplit(".", 1)[1]
+        assert f"\ndef {handler}(*, key: str" in source
+    # the entry points the rule checks and `run_job` read see the new flow
+    context_stack = load_tool("tools/context_stack.py")
+    ways = context_stack.ways_in(repo, "orders")
+    assert {f"later:{name}" for name in found} <= set(ways)
+
+
+def test_two_steps_with_one_function_name_get_handlers_named_by_module(copy):
+    repo = flow_repo(copy)
+    (repo / "backend/modules/stock/api.py").write_text(
+        STOCK_API.replace('"put_back"]', '"put_back", "charge"]')
+        + ('\n\ndef charge(order_id: int) -> None:\n    """A local write."""\n')
+    )
+    done = new_workflow(repo, "orders", "cancel_order", "--kind", "later", "--steps", "billing.charge,stock.charge")
+    assert done.returncode == 0, done.stderr
+    source, _ = flow(repo)
+    assert re.findall(r'^@later\("([^"]+)"', source, re.M) == [
+        "orders.cancel_order.billing_charge",
+        "orders.cancel_order.stock_charge",
+    ]
+
+
+def test_a_handler_is_never_named_like_something_the_file_imports(copy):
+    """A step's function called `later`, or like a module the flow calls, would hide that import in workflow.py:
+    its handler is named by module and function instead, and the file still passes lint and imports cleanly."""
+    repo = flow_repo(copy)
+    (repo / "backend/modules/billing/api.py").write_text(
+        BILLING_API.replace('__all__ = ["charge", "refund"]', '__all__ = ["charge", "later", "refund", "stock"]')
+        + '\n\ndef later(order_id: int) -> None:\n    """Named like the decorator."""\n'
+        + '\n\ndef stock(order_id: int) -> None:\n    """Named like a module the flow calls."""\n'
+    )
+    done = new_workflow(
+        repo, "orders", "cancel_order", "--kind", "later", "--steps", "billing.later,billing.stock,stock.put_back"
+    )
+    assert done.returncode == 0, done.stderr
+    source, _ = flow(repo)
+    assert re.findall(r'^@later\("([^"]+)"', source, re.M) == [
+        "orders.cancel_order.billing_later",
+        "orders.cancel_order.billing_stock",
+        "orders.cancel_order.put_back",
+    ]
+    files = [f"backend/modules/orders/cancel_order/{rel}" for rel in FLOW_FILES]
+    done = subprocess.run([sys.executable, "-m", "ruff", "check", *files], cwd=repo, text=True, capture_output=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_refuses_a_name_that_would_hide_an_import_of_the_flow(copy):
+    """The flow's function named like a module it calls, or a step's argument named like a module, `transaction`
+    or a handler, would hide that name where the generated code uses it: refused, with the fix."""
+    repo = flow_repo(copy)
+    (repo / "backend/modules/stock/api.py").write_text(
+        STOCK_API.replace('"put_back"]', '"put_back", "move", "hold"]')
+        + '\n\ndef move(transaction: int) -> None:\n    """Its argument is called transaction."""\n'
+        + '\n\ndef hold(billing: int) -> None:\n    """Its argument is called like a module."""\n'
+    )
+    new_module = load_tool("tools/scaffold/new_module.py")
+    new_module.create(repo, "start", new_module.layer_index_above(repo, None), today=load("full-high.json")["created"])
+    (repo / "backend/modules/start/api.py").write_text(
+        '"""Start."""\n\n\ndef go(order_id: int) -> None:\n    """Go."""\n'
+    )
+    before = tree(repo)
+    for name, kind, steps, says in (
+        ("billing", "transaction", "billing.charge", "NAME"),
+        ("billing", "later", "billing.charge", "NAME"),
+        ("cancel_order", "transaction", "stock.move", "`transaction`"),
+        ("cancel_order", "later", "stock.hold,billing.charge", "`billing`"),
+        ("cancel_order", "later", "start.go", "`start`"),  # the generated tests define start()
+    ):
+        done = new_workflow(repo, "orders", name, "--kind", kind, "--steps", steps)
+        assert done.returncode == 2 and says in done.stderr and "Fix:" in done.stderr, (name, steps, done.stderr)
+    assert tree(repo) == before
+
+
+@pytest.mark.parametrize("kind", ["transaction", "later", "external"])
+def test_the_generated_files_pass_the_repos_own_format_and_lint(kind, copy):
+    repo = flow_repo(copy)
+    steps = {
+        "transaction": "stock.put_back,billing.charge",
+        "later": "stock.put_back",
+        "external": "billing.refund,stock.put_back",
+    }
+    assert new_workflow(repo, "orders", "cancel_order", "--kind", kind, "--steps", steps[kind]).returncode == 0
+    files = [f"backend/modules/orders/cancel_order/{rel}" for rel in FLOW_FILES]
+    for command in (["format", "--check", "--diff"], ["check"]):
+        done = subprocess.run(
+            [sys.executable, "-m", "ruff", *command, *files], cwd=repo, text=True, capture_output=True
+        )
+        assert done.returncode == 0, (command, done.stdout + done.stderr)
+
+
+LONG_API = '''"""The billing module's public functions, with long argument lists."""
+
+__all__ = ["charge", "fee", "refund"]
+
+
+def charge(
+    order_id: int, /, amount_in_paise_for_the_whole_order: int, *, note: str | None, very_long_flag_number_one: bool
+) -> None:
+    """A local write."""
+
+
+def fee(order_id: int, reason_code: str, very_long_argument_name_number_two: float, items: list[int]) -> None:
+    """A local write."""
+
+
+def refund(order_id: int, *, idempotency_key: str, amount_in_paise_for_the_whole_order: int) -> None:
+    """Calls the payment provider."""
+'''
+
+
+@pytest.mark.parametrize(
+    ("kind", "steps"),
+    [
+        ("transaction", "billing.charge,billing.fee"),
+        ("later", "billing.charge,billing.fee"),
+        ("external", "billing.refund,billing.charge,billing.fee"),
+    ],
+)
+def test_long_step_calls_are_written_as_the_formatter_writes_them(kind, steps, copy):
+    """A step with many arguments makes a call longer than a line: the generated files still pass the repo's own
+    format check and lint, untouched."""
+    repo = flow_repo(copy)
+    (repo / "backend/modules/billing/api.py").write_text(LONG_API)
+    feature = f"a_rather_long_feature_name_{kind}"
+    done = new_workflow(repo, "orders", feature, "--kind", kind, "--steps", steps)
+    assert done.returncode == 0, done.stderr
+    files = [f"backend/modules/orders/{feature}/{rel}" for rel in FLOW_FILES]
+    for command in (["format", "--check", "--diff"], ["check"]):
+        done = subprocess.run(
+            [sys.executable, "-m", "ruff", *command, *files], cwd=repo, text=True, capture_output=True
+        )
+        assert done.returncode == 0, (command, done.stdout + done.stderr)
+
+
+def test_the_new_feature_and_the_spec_line_say_where_each_thing_lives(copy):
+    repo = flow_repo(copy)
+    assert new_workflow(repo, "orders", "cancel_order", "--kind", "later", "--steps", "stock.put_back").returncode == 0
+    spec = (repo / "docs/spec/orders.md").read_text()
+    [line] = [x for x in spec.splitlines() if "`cancel_order`" in x]
+    assert "after the change commits" in line and "backend/modules/orders/cancel_order/workflow.py" in line
+    assert "Fill in" in line
+
+
+TEMPLATES_SCAFFOLD = Path(__file__).parents[2] / "packs/django-react/templates/tools/scaffold"
+
+
+FILLED = Path(__file__).parents[1] / "fixtures/flows"
+SAMPLE_FLOWS = {
+    "transaction": ("close_order", "billing.charge,billing.fee"),
+    "later": ("charge_later", "billing.charge,billing.fee"),
+    "external": ("refund_order", "billing.refund,billing.fee"),
+}
+
+
+@pytest.fixture(scope="module")
+def flow_sample(tmp_path_factory, rendered):
+    """One installed `full-high` copy for the three kinds, with the `billing` module the flows call
+    (tests/fixtures/flows/README.md)."""
+    repo = tmp_path_factory.mktemp("flows") / sample_folder_name("full-high")
+    shutil.copytree(rendered("full-high"), repo, ignore=shutil.ignore_patterns(".venv", "__pycache__", "node_modules"))
+    try:
+        make_setup(repo)
+        for step in (
+            ["make", "new-module", "NAME=billing"],
+            ["make", "new-adapter", "MODULE=billing", "NAME=card_gateway"],
+        ):
+            done = run(repo, *step)
+            assert done.returncode == 0, (step, done.stdout, done.stderr)
+        for path in (FILLED / "billing").iterdir():
+            shutil.copy(path, repo / "backend/modules/billing" / path.name)
+        done = run(repo, "make", "new-migration", "MODULE=billing")
+        assert done.returncode == 0, done.stdout + done.stderr
+        yield repo
+    finally:
+        compose_down(repo)
+
+
+@pytest.mark.sample
+@pytest.mark.parametrize("kind", ["transaction", "later", "external"])
+def test_generated_flow_fails_then_passes_make_verify_once_filled(kind, flow_sample):
+    from tests.checks.helpers import in_repo
+
+    repo = flow_sample
+    feature, steps = SAMPLE_FLOWS[kind]
+    done = run(repo, "make", "new-workflow", "MODULE=orders", f"NAME={feature}", f"KIND={kind}", f"STEPS={steps}")
+    assert done.returncode == 0, done.stdout + done.stderr
+    tests = f"backend/modules/orders/{feature}/tests/test_workflow.py"
+    red = in_repo(repo, "uv", "run", "pytest", tests, "-q", "-p", "no:cacheprovider", "-rf")
+    summary = red.stdout.strip().splitlines()[-1]
+    assert red.returncode == 1 and re.fullmatch(r"=* ?\d+ failed in .*", summary), red.stdout[-3000:] + red.stderr
+    failures = [line for line in red.stdout.splitlines() if line.startswith("FAILED ")]
+    assert failures and red.stdout.count("Failed: Fill in: ") == len(failures), red.stdout[-3000:]
+    for path in (FILLED / feature).rglob("*.py"):
+        shutil.copy(path, repo / "backend/modules/orders" / feature / path.relative_to(FILLED / feature))
+    if kind == "transaction":  # a new route: the generated frontend client follows
+        done = run(repo, "make", "api")
+        assert done.returncode == 0, done.stdout + done.stderr
+    done = in_repo(repo, "uv", "run", "pytest", tests, "-q", "-p", "no:cacheprovider")
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
+    checked_the_pending_rules(repo)
+    done = run(repo, "make", "verify", timeout=1500)
+    assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
+
+
+def checked_the_pending_rules(repo: Path) -> None:
+    """A new flow is a new way in (an endpoint, a later action), and a pending rule of its module must be looked at
+    again (plan 08 T9). These flows touch no rule, so do what the check's fix says: name the ways in looked at."""
+    from tests.checks.helpers import in_repo
+
+    done = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "rule-test")
+    found = re.findall(
+        r"^(R-[A-Z0-9-]+) broken in docs/rules.md:\d+: .*?`(- Entry points: none apply yet [^`]*)`",
+        done.stdout,
+        re.M | re.S,
+    )
+    if done.returncode == 0:
+        return
+    assert found, done.stdout + done.stderr
+    rules = repo / "docs/rules.md"
+    text = rules.read_text()
+    for rule, line in found:
+        head, entry = text.split(f"### {rule}:", 1)
+        entry, *rest = entry.split("\n### ", 1)
+        entry = re.sub(r"^- Entry points: .*$", lambda _, line=line: line, entry, count=1, flags=re.M)
+        text = head + f"### {rule}:" + entry + "".join("\n### " + r for r in rest)
+    rules.write_text(text)
+    again = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "rule-test")
+    assert again.returncode == 0, again.stdout + again.stderr
 
 
 def test_module_agents_md_carries_its_own_context_line(rendered):

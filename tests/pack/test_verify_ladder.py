@@ -305,7 +305,16 @@ def test_plan_08_steps_are_registered(rendered):
         assert steps["plans"]["paths"] == ["docs/plans/**", "docs/handoffs/**"]  # T10: the handoff notes too
         assert steps["plans"]["needs"] == ["tools/plan.py"]
         assert steps["rules"]["run"] == ["uv", "run", "python", "tools/rules.py", "check"]
-        assert steps["rules"]["paths"] == [".rekha/profile.json", "tools/checks/rules.json", "docs/facts.md"]
+        # T3 review: the check also compares each never's check data and the manifest's records, so a fast run
+        # where only a data file, the guard's config or the manifest changed runs it too.
+        assert steps["rules"]["paths"] == [
+            ".rekha/profile.json",
+            ".rekha/manifest.json",
+            "tools/checks/rules.json",
+            "tools/checks/*.toml",
+            "tools/guard/config.toml",
+            "docs/facts.md",
+        ]
         assert "needs" not in steps["rules"]  # built in T0
         assert not {"prod-views", "prod-queries"} & set(steps)
 

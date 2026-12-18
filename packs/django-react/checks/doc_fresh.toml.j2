@@ -1,14 +1,18 @@
-{#- tools/checks/doc_fresh.toml: AGENTS.md stays short and true; docs stay fresh (section 05). Owned:
+{#- tools/checks/doc_fresh.toml: AGENTS.md stays short and true; docs stay fresh; the repo matches its profile;
+    every id a doc cites exists (section 05; the kinds are plan 08 T3's). Owned:
     the add-check skill changes it with the owner's decision, and a later render writes the same.
     tools/checks/doc_fresh.py says what each key means. -#}
-# The doc-fresh rule: every AGENTS.md stays under the line limit, names only paths, modules and make
-# targets that exist, and has its CLAUDE.md; docs past their last_verified limit are reported (section 05).
+# The doc-fresh rule (section 05), one [[instance]] per kind: `agents`, every AGENTS.md stays under the line
+# limit, names only paths, modules and make targets that exist, and has its CLAUDE.md (docs past their
+# last_verified limit are reported); `render-fresh`, .rekha/profile.json is the profile the repo was rendered
+# from; `references`, every rule, decision and anchor an active doc cites exists.
 # Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
 # first); tools/checks/doc_fresh.py says what each key means. Run: tools/checks/run.py doc-fresh
 {% for item in instances %}
 
 [[instance]]
 rule = {{ item.rule.id | toml_str }}
+kind = "agents"
 max_lines = 100
 days = {{ limits.doc_fresh_days | default(90) }}
 # Paths AGENTS.md names that a later part of Rekha's setup writes; each comes out of this list when
@@ -16,4 +20,16 @@ days = {{ limits.doc_fresh_days | default(90) }}
 allow_missing = []
 message = "AGENTS.md has drifted from the repo"
 fix = "correct AGENTS.md"
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+kind = "render-fresh"
+message = "the repo doesn't follow its profile"
+fix = "render again from the profile"
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+kind = "references"
+message = "a doc cites what isn't there"
+fix = "cite what exists"
 {% endfor %}
