@@ -855,6 +855,19 @@ def test_dangling_rule_id_fails_naming_file_and_line(tmp_path, rendered):
     assert "it cites R-PRICES, which isn't a rule of this repo" in done.stdout and "R-NEVER-7" in done.stdout
 
 
+def test_a_rules_md_entry_for_a_rule_the_repo_no_longer_has_says_to_remove_the_entry(tmp_path, rendered):
+    """T3 review: a render that drops a rule (a lower strictness) leaves its entry in docs/rules.md, the team's
+    file. The references check names the entry and says to remove it, not to reword a citation."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    add_line(repo, "docs/rules.md", '<a name="r-prices"></a>')
+    n = add_line(repo, "docs/rules.md", "### R-PRICES: Prices are whole numbers")
+    add_line(repo, "docs/rules.md", "- Capability: prose-only")
+    done = doc_fresh(repo)
+    assert done.returncode == 1 and broken(done, "R-MAP") == [f"docs/rules.md:{n}"], done.stdout
+    assert "it has an entry for R-PRICES, which isn't a rule of this repo" in done.stdout, done.stdout
+    assert "remove the entry" in done.stdout
+
+
 @pytest.mark.parametrize(
     "line",
     [

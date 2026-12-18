@@ -301,6 +301,7 @@ DECISION_REFS = (
     re.compile(rf"\bdocs/decisions/({NUMBER})-"),
     re.compile(r"^\s*- Supersedes:(.*)$"),
 )
+ENTRY_HEAD = re.compile(rf"^### ({registry.RULE_ID.pattern}): ")
 ANCHOR_REF = re.compile(r"\b(docs/(?:facts|rules)\.md)#([A-Za-z0-9_-]+)")
 FENCE = re.compile(r"^ {0,3}(```|~~~)")
 
@@ -364,6 +365,21 @@ def references_problems(root: Path) -> list[tuple[str, int | None, str, str]]:
                 fence = not fence
                 continue
             if fence:
+                continue
+            entry = ENTRY_HEAD.match(line) if rel == "docs/rules.md" else None
+            if entry and entry.group(1) not in rules and entry.group(1) not in FAMILIES:
+                # A render that drops a rule (a lower strictness, an answer changed) leaves its entry in the team's
+                # docs/rules.md: one finding for the entry, which is what to remove.
+                out.append(
+                    (
+                        rel,
+                        number,
+                        f"it has an entry for {entry.group(1)}, which isn't a rule of this repo "
+                        "(tools/checks/rules.json)",
+                        "remove the entry (its anchor line, its heading and its bullets), or, if the rule should "
+                        "stay, ask the owner: a rule comes back through the profile",
+                    )
+                )
                 continue
             for rule in dict.fromkeys(m.group(1) for m in RULE_REF.finditer(line)):
                 if rule not in rules and rule not in FAMILIES:
