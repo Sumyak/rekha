@@ -214,7 +214,8 @@ def test_agents_md_commands_gain_the_plan_and_rule_commands(repo):
         "make rules",
     ):
         assert cmd in text, cmd
-    assert "make context CHANGED=1" in text and "CRITICAL=1" not in text  # T16 adds its own line
+    # T16 merged first, so the scaffold list now names CRITICAL=1 (the test after the scaffold-list one).
+    assert "make context CHANGED=1" in text
 
 
 def test_agents_md_scaffold_list_has_new_workflow(repo):
