@@ -347,28 +347,24 @@ def test_an_exception_edit_also_waits_for_the_click():
     assert "click" in section.split("## Asking")[0]
 
 
-def test_add_module_makes_a_module_critical_in_the_profile_and_the_layer_map_together():
-    # 05-review changed this test's expectation (it was "never hand-edit the critical list"):
-    # architecture/layers.toml is seeded, so no later render rewrites it, and the checks branch's
-    # backend/tests/architecture/test_layers_match.py requires its `critical` to equal the profile's H1
-    # and every R-PURE instance's `only_in` in tools/checks/banned_api.toml to cover exactly those
-    # modules. The profile refuses an H1 module that isn't in its own `modules.layers`.
+def test_add_module_makes_a_module_critical_with_one_command():
+    # Plan 08 T16 changed this test's expectation (it was: edit `answers.H1`, the `critical` list and R-PURE's
+    # `only_in` by hand, then ask the owner to render again): a critical module is one operation now,
+    # `make new-module ... CRITICAL=1 DECISION=<id>`, which does all of it together or nothing (and the render).
     t = skill_text("add-module", VARIANTS["full-high"])
-    assert "never hand-edit" not in t
-    assert "`answers.H1`" in t and "`.rekha/profile.json`" in t and "`modules.layers`" in t
-    assert "`critical` list in `architecture/layers.toml`" in t and "must match" in t
-    # 08-T3 changed "R-PURE" to "the pure-logic rule": a Low repo has no R-PURE, and a skill cites only rules the
-    # repo has (the references check).
-    assert "the pure-logic rule" in t and "`only_in`" in t and "`tools/checks/banned_api.toml`" in t
-
-
-def test_add_module_says_a_critical_module_needs_a_render_after_the_profile_edit():
-    """Plan 08 T3 review: `answers.H1` is in the profile's hash, and docs/facts.md (owned) lists the critical
-    modules, so after the profile edit the render-fresh check fails until the repo is rendered again. The skill
-    says so, or an agent meets a red `make verify` with no step to take."""
-    t = skill_text("add-module", VARIANTS["full-high"])
-    step = t[t.index("`answers.H1`") : t.index("### 2.")]
-    assert "render the setup again" in step and "`docs/facts.md`" in step and "render-fresh" in step
+    step = t[t.index("### 1.") : t.index("### 2.")]
+    assert "`make new-module NAME=<name> CRITICAL=1 DECISION=<id>`" in step
+    assert "both the module and `.rekha/profile.json`" in step and "MODULES=<name>" in step
+    assert (
+        "`answers.H1`" in step
+        and "`modules.layers`" in step
+        and "`critical` list in `architecture/layers.toml`" in step
+    )
+    assert "`docs/rules.md`" in step and "`make rules`" in step and "renders the setup again" in step
+    assert "`rekha` on PATH" in step and "writes nothing" in step and "already there" in step
+    assert "Don't edit those files by hand" in step
+    # the hand steps are gone: no `only_in` edit, no accept_edit.py, no "ask the owner to render"
+    assert "`only_in`" not in step and "accept_edit.py" not in step and "ask the owner to render" not in step
 
 
 def test_planted_test_is_three_lines_calling_the_shared_harness():
