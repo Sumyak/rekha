@@ -8,8 +8,8 @@ from tests.pack.conftest import load_tool, make_targets, run
 
 BASE = [
     "setup", "dev", "agent", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "e2e", "verify-full",
-    "api", "health", "screens", "db-reset", "decision", "add-dep", "new-module", "new-feature", "new-screen", "new-adapter",
-    "new-migration",
+    "api", "health", "screens", "db-reset", "decision", "add-dep", "new-module", "new-feature", "new-screen",
+    "new-adapter", "new-migration",
     # plan 08 (registered in its T0): context, feature plans, flows, the rule lifecycle
     "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",
     "plan-clarify",  # plan 08 T10: the clarify step (R069)

@@ -171,7 +171,8 @@ def describe(report: PreflightReport) -> str:
     if report.state == "has-profile":
         lines.append(
             "Folder: has-profile. This folder already has a Rekha setup (.rekha/profile.json). "
-            '/rekha:health reports the level, but no health check is built yet, so today it says "not guarded yet" and nothing more.'
+            "/rekha:health reports the level, but no health check is built yet, so today it says "
+            '"not guarded yet" and nothing more.'
         )
     elif report.state == "unfinished-setup":
         lines.append(
