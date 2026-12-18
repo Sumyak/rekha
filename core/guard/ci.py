@@ -53,10 +53,9 @@ The diff runs from the merge base of REF and HEAD to HEAD, with renames found. P
   changed without a decision for it. A stack that lists no guard files is a finding: R-GUARDS can't
   say what it covers. Decisions
   are read from the PR's Decision section only; one counts when docs/decisions/<id>-*.md at HEAD quotes
-  the owner's words and is for the file: this PR adds or changes the decision, or the decision names the
-  file. The setup decision, 0001, counts only in the PR that adds it: it names .rekha/profile.json, which
-  says who the owner is. What a file is (owned, seeded) comes from the base's manifest, so a PR can't
-  relabel one.
+  the owner's words and this PR adds it. One already on the base branch was the yes for an earlier change,
+  whatever it names (0001 names .rekha/profile.json, which says who the owner is). What a file is (owned,
+  seeded) comes from the base's manifest, so a PR can't relabel one.
   One change needs no new decision (R071.1): `make rule-activate` switching on a "never" the owner gave in
   the interview, unchanged since. The profile may gain `activated` rows citing 0001 and nothing else, each
   for a never that the base's profile and the base's 0001 (guard/interview.py), and the base branch's tip,
@@ -511,29 +510,28 @@ class Diff:
             if any(names(what_changed(self.text("HEAD", f)), grant) for grant in self.rules.standing_grants)
         }
 
-    def _merged_setup(self, number: str, rel: str) -> bool:
-        """Decision 0001 as the base branch has it. It names .rekha/profile.json (what the repo was set up
-        from), which is no yes for a change to it."""
-        return number == interview.SETUP and any(
-            self.git.mode(rev, rel) is not None for rev in {self.base, self.tip} if rev
-        )
+    def merged(self, rel: str) -> bool:
+        """The decision file is on the base branch, at the merge base or at its tip: the yes for an earlier
+        change."""
+        return any(self.git.mode(rev, rel) is not None for rev in {self.base, self.tip} if rev)
 
-    def decided(self, rel: str) -> bool:
-        """A cited decision is for this file: this PR adds or changes it, or it names the file. A standing
-        grant isn't, nor a replaced decision, nor the setup decision once it is merged."""
-        return any(
-            f in self.paths or names(self.text("HEAD", f), rel)
-            for number, f in self.decision_files.items()
-            if number not in self.standing and not self._merged_setup(number, f)
+    @property
+    def decided(self) -> bool:
+        """The PR cites a decision it adds: the yes for the guard files it changes. A standing grant isn't, nor a
+        replaced decision, nor one already merged, whatever it names."""
+        return any(number not in self.standing and not self.merged(f) for number, f in self.decision_files.items())
+
+    def named_before(self, rel: str) -> str | None:
+        """The id of a cited, merged decision that names this file, for the refusal to say why it isn't the yes."""
+        return next(
+            (n for n, f in self.decision_files.items() if self.merged(f) and names(self.text("HEAD", f), rel)), None
         )
 
     def replaced_for(self, rel: str) -> str | None:
-        """The id of a cited decision that would have been for this file (as decided() reads it) but that
-        another decision replaces, for the refusal to name."""
+        """The id of a cited decision that would have been the yes for this file but that another decision
+        replaces, for the refusal to name."""
         for number, f in self.cited_files.items():
-            if self._merged_setup(number, f):
-                continue
-            if number in self.replaced and (f in self.paths or names(self.text("HEAD", f), rel)):
+            if number in self.replaced and (not self.merged(f) or names(self.text("HEAD", f), rel)):
                 return number
         return None
 
@@ -577,8 +575,7 @@ class Diff:
         found: list[tuple[str, str]] = []
         for name, mode in sorted(self.git.names("HEAD", DECISIONS).items()):
             rel = f"{DECISIONS}/{name}"
-            merged = any(self.git.mode(rev, rel) is not None for rev in {self.base, self.tip} if rev)
-            if not mode.startswith("100") or merged:
+            if not mode.startswith("100") or self.merged(rel):
                 continue
             grant = read_grant(name, self.blob("HEAD", rel) or b"")
             if grant is not None:
@@ -702,7 +699,7 @@ def check_generated(d: Diff) -> list[str]:
             if not _match(rel, r.globs):
                 continue
             if not r.sources:
-                if not d.decided(rel):
+                if not d.decided:
                     what = "a generated file changed, and the guard doesn't know what it is made from"
                     out.append(_undecided(d, r.rule, rel, what, FIX_SOURCES))
             elif not any(_match(p, r.sources, exact=True) and not _match(p, generated) for p in d.paths):
@@ -1180,7 +1177,7 @@ def check_guards(d: Diff) -> list[str]:
         kind_was, kind_now = (was or {}).get("kind"), (now or {}).get("kind")
         guarded = _at_top(rel, d.rules.guard_files) or _match(rel, d.rules.guard_paths)
         if kind_was == "owned" and kind_now != "owned":  # the base's manifest says what a file is
-            if not d.decided(rel):
+            if not d.decided:
                 what = f"{MANIFEST} no longer lists this owned file as owned"
                 fix = f"restore its entry in {MANIFEST}; to give the file up, ask the owner and name their decision"
                 out.append(_undecided(d, rule, rel, what, fix))
@@ -1236,11 +1233,11 @@ def check_guards(d: Diff) -> list[str]:
                             f"name decision {needed} in the PR's Decision section",
                         )
                     )
-                elif not d.decided(rel):
-                    what = f"decision {needed} is neither added in this PR nor about {rel}"
+                elif d.merged(d.decision_files[needed]):
+                    what = f"decision {needed} is already on the base branch, so it was the yes for an earlier change"
                     out.append(broken(rule, rel, None, what, FIX_DECISION_FOR.format(path=rel)))
                 continue
-        if not d.decided(rel):
+        if not d.decided:
             what = "a guard file changed and the PR's Decision section names no decision for it"
             out.append(_undecided(d, rule, rel, what, FIX_DECISION_FOR.format(path=rel)))
     return out
@@ -1251,6 +1248,9 @@ def _undecided(d: Diff, rule: str, rel: str, what: str, fix: str) -> str:
     decision replaces it, say so and name that one (R041)."""
     took_back = d.replaced_for(rel)
     if took_back is None:
+        earlier = d.named_before(rel)
+        if earlier is not None:
+            what += f": decision {earlier} is already on the base branch, so it was the yes for an earlier change"
         return broken(rule, rel, None, what, fix)
     replaced, cite = was_replaced(took_back, d.replaced)
     return broken(rule, rel, None, f"{what}: {replaced}", cite)

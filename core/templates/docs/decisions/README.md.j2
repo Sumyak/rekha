@@ -9,7 +9,7 @@ One file per decision the owner made: the date, the modules it is about, their w
 - **`MODULES`** names modules from `architecture/layers.toml`, or is the one word `repo` for a setup, process or grant decision: `make decision NAME=<short-name> MODULES=repo`. Without `MODULES` nothing is written, and the valid names are printed.
 - **Fill it in:** the owner's words in quotes, word for word; then what changed (a rule in `docs/rules.md`, a dated "Addition (NNNN)" on the spec page, the code).
 - **Two branches took the same id:** `python tools/decision.py check` fails. The branch merged later takes a new id with `make decision`, moves its text there and deletes the old file.
-- **A go-ahead for a risky step** (a merge, a migration that does more than add tables or columns, a package at High) is a decision too, with `MODULES=repo`: the agent asks in chat, and records only words the owner typed there. Name the file or command it covers on `- What changed:`; the guard looks for it there (`tools/guard/README.md`).
+- **A go-ahead for a risky step** (a merge, a migration that does more than add tables or columns, a package at High) is a decision too, with `MODULES=repo`: the agent asks in chat, and records only words the owner typed there. Name the file or command it covers on `- What changed:`; the guard looks for it there (`tools/guard/README.md`). It covers the change it comes with: once it is merged, a later change to the same file needs a new one.
 - **A decision is never edited once merged:** the guard blocks the change (R-MAP). To change one, write a new decision with `SUPERSEDES=<id>`.
 
 ## Supersedes

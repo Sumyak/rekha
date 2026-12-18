@@ -567,19 +567,55 @@ def _on_main(root: Path, rel: str, text: str) -> None:
     git(root, "merge", "-q", "--no-edit", "main")
 
 
-def test_an_old_decision_counts_only_when_it_names_the_file(repo, capsys):
-    """0001 is in every repo: citing it can't unlock any guard file."""
+def test_a_merged_decision_is_no_yes_for_a_later_change(repo, capsys):
+    """0001 is in every repo, and a decision about a guard file was the yes for the change it came with: one
+    that names the file opens it once, not for good. (Until R071's review a merged one that named it counted.)"""
     _new(".githooks/pre-push", "exit 0\n")(repo)
     _commit(repo, "hook")
     code, out, _ = run_ci(repo, "## Decision\n0001\n", capsys=capsys)
     assert code == 1 and "R-GUARDS broken in .githooks/pre-push" in out
-    _on_main(
-        repo,
-        "docs/decisions/0005-pre-push.md",
-        "# 0005 · A pre-push hook\n" + OWNER_WORDS + "Adds .githooks/pre-push.\n",
-    )
+    words = "# 0005 · A pre-push hook\n" + OWNER_WORDS + "- What changed: .githooks/pre-push\n"
+    _on_main(repo, "docs/decisions/0005-pre-push.md", words)
     code, out, _ = run_ci(repo, "## Decision\n0005\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in .githooks/pre-push" in out, out
+    assert "already on the base branch" in out and "0005" in out, out
+    _decide(repo, "0006", changed=".githooks/pre-push")
+    _commit(repo, "a yes of its own")
+    code, out, _ = run_ci(repo, "## Decision\n0006\n", capsys=capsys)
     assert code == 0, out
+
+
+def test_a_decision_merged_after_the_branch_started_is_no_yes_either(repo, capsys):
+    """It is on the base branch's tip, not at the merge base."""
+    git(repo, "switch", "-q", "main")
+    words = "# 0005 · A pre-push hook\n" + OWNER_WORDS + "- What changed: .githooks/pre-push\n"
+    _write(repo, "docs/decisions/0005-pre-push.md", words)
+    _commit(repo, "0005 on main")
+    git(repo, "switch", "-q", "work")
+    _write(repo, "docs/decisions/0005-pre-push.md", words)
+    _new(".githooks/pre-push", "exit 0\n")(repo)
+    _commit(repo, "hook")
+    code, out, _ = run_ci(repo, "## Decision\n0005\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in .githooks/pre-push" in out, out
+
+
+def test_an_owned_edit_recorded_under_a_merged_decision_needs_a_new_one(repo, capsys):
+    _on_main(repo, "docs/decisions/0005-make.md", "# 0005\n" + OWNER_WORDS + "- What changed: Makefile\n")
+    _add_line("Makefile", "extra:\n\t@true")(repo)
+    assert accept_edit.main(["Makefile", "--decision", "0005"], root=repo) == 0
+    _commit(repo, "edit")
+    capsys.readouterr()
+    code, out, _ = run_ci(repo, "## Decision\n0005\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in Makefile" in out and "already on the base branch" in out, out
+
+
+def test_a_generated_file_isnt_open_for_good_under_a_merged_decision(make_repo, capsys):
+    root = make_repo(stack={k: v for k, v in _stack().items() if k != "generated"} | {"generated": {"globs": [GEN]}})
+    _on_main(root, "docs/decisions/0005-types.md", "# 0005\n" + OWNER_WORDS + f"- What changed: {GEN}\n")
+    _add_line(GEN, "export type Extra = string;")(root)
+    _commit(root, "by hand")
+    code, out, _ = run_ci(root, "## Decision\n0005\n", capsys=capsys)
+    assert code == 1 and f"R-GEN broken in {GEN}" in out, out
 
 
 @pytest.mark.parametrize(
@@ -2225,7 +2261,8 @@ def test_deleting_the_decision_that_took_a_yes_back_doesnt_give_it_back(make_rep
     git(root, "merge", "-q", "main")
     _new("renovate.json", "{}\n")(root)
     _commit(root, "under the yes")
-    assert "R-GUARDS broken in renovate.json" not in run_ci(root, "## Decision\n0002\n", capsys=capsys)[1]
+    out = run_ci(root, "## Decision\n0002\n", capsys=capsys)[1]
+    assert "decision 0002 is already on the base branch" in out and "was replaced by" not in out, out
     git(root, "switch", "-q", "main")
     _write(root, *_superseding("0003", "0002"))
     _commit(root, "the owner took it back")
