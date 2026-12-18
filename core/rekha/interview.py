@@ -699,6 +699,7 @@ def playback_page(data: dict[str, Any]) -> list[str]:
         f"Who uses it: {_said(product['users'])}",
         f"First flow: {_said(product['first_flow'], 'not said yet (agents ask when they build it)')}",
     ]
+    lines += _module_lines(product.get("modules") or {})
     if product.get("first_screen_for"):
         lines.append(f"The first screen is on the menu of: {_said(product['first_screen_for'])}")
     critical = _said(product["critical"], "none")
@@ -725,6 +726,23 @@ def playback_page(data: dict[str, Any]) -> list[str]:
         if block:
             lines.append(f"{block['title']}: {block['text']}")
     lines.append("What's wrong or missing?")
+    return lines
+
+
+def _module_lines(modules: dict[str, Any]) -> list[str]:
+    """The module map in words: the layers, lowest first, then the first module, its first feature and the other
+    modules the owner named as taking part in the first flow (`first_flow`)."""
+    layers = [layer for layer in modules.get("layers", []) if isinstance(layer, list) and layer]
+    if not layers:
+        return []
+    lines = ["Modules, lowest layer first: " + ", then ".join(_joined([str(m) for m in layer]) for layer in layers)]
+    if modules.get("first"):
+        first = f"First module: {modules['first']}"
+        if modules.get("first_feature"):
+            first += f", first feature {modules['first_feature']}"
+        if modules.get("first_flow"):
+            first += f"; also in the first flow: {_said(modules['first_flow'])}"
+        lines.append(first)
     return lines
 
 

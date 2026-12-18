@@ -72,7 +72,7 @@ The core is about 10 questions: A0 name (one line, at most 60 characters), A1 wh
 
 ### 4. Play back, then confirm
 
-Run `rekha interview playback --text` and show the page as it is: the product, the stage, the strictness level, each rule with the check that enforces it, who decides and merges, what is always asked first, the stack, and what was Defaulted. End by asking "What's wrong or missing?" Change anything the owner names with `rekha interview answer`, play it back again, and repeat until the owner says it is right. A reply that asks for a change is not a yes. Then run `rekha interview confirm`, which writes `.rekha/profile.json`.
+Run `rekha interview playback --text` and show the page as it is: the product, its modules and the first flow, the stage, the strictness level, each rule with the check that enforces it, who decides and merges, what is always asked first, the stack, and what was Defaulted. End by asking "What's wrong or missing?" Change anything the owner names with `rekha interview answer`, play it back again, and repeat until the owner says it is right. A reply that asks for a change is not a yes. Then run `rekha interview confirm`, which writes `.rekha/profile.json`.
 
 Nothing is rendered until the owner confirms: no `rekha render`, no file of your own and no GitHub repo before `confirm` has succeeded. If `confirm` says an answer is missing, ask it and try again.
 

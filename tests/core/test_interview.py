@@ -934,3 +934,18 @@ def test_a_refused_choice_quotes_the_labels_as_typed(tmp_path):
     with pytest.raises(InterviewError) as e:
         record_answer(draft_of(tmp_path), "B1", "Huge")
     assert '"Low: it annoys someone"' in str(e.value) and "“" not in str(e.value)
+
+
+def test_the_page_shows_the_module_map_and_the_first_flows_modules(tmp_path, pack):
+    """The playback left out `modules.first_flow`, the modules the owner named as taking part in the first flow,
+    and the map itself, so the owner never saw the modules the skill proposed."""
+    draft = short_draft(tmp_path)
+    page = playback(read_draft(draft), pack)["page"]
+    assert "Modules, lowest layer first: reports, then orders and payments" in page
+    assert "First module: orders, first feature place_order" in page
+    data = json.loads(answers("high.json").read_text())
+    record_answer(draft, "modules", data["modules"] | {"first_flow": ["payments"]})
+    page = playback(read_draft(draft), pack)["page"]
+    assert "First module: orders, first feature place_order; also in the first flow: payments" in page
+    at = page.index("First module: orders, first feature place_order; also in the first flow: payments")
+    assert page[at - 1].startswith("Modules, lowest layer first") and page[at - 2].startswith("First flow:")

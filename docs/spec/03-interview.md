@@ -143,3 +143,4 @@ In "Derived from B1", the row "Production access for agents" reads "Not availabl
 ## Addition (2026-12-18, the init skill's CLI fixes): refusals, the options and the playback
 
 - **A refused list answer** (B2 and E2, the several-choice questions; A4 and H1; B5 and E6 when the owner names them; B3, the nevers) ends with a whole command to copy, `rekha interview answer <id> '<json>'`, whose value is valid JSON and is an answer the interview takes. The labels in a refusal are written in straight quotes, as typed.
+- **The playback shows the module map:** the layers, lowest first, then the first module, its first feature and the modules the owner named as taking part in the first flow (`modules.first_flow`). The skill proposes the map without asking when G1 is skipped, so this is where the owner sees it and corrects it.
