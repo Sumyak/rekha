@@ -136,6 +136,28 @@ ActionPins = StandingGrant  # R052's name for the first kind
 
 
 @dataclass(frozen=True)
+class PlantedNever:
+    """The planted test the stack writes for an owner's never (stack.toml [planted_never]): its path and its
+    whole text, with {slug}, {rule}, {capability} and {function} (the kind of check as a Python name) to fill
+    in. CI takes no other file for one an activation adds (ci.py, R071.1)."""
+
+    path: str
+    text: str
+
+    def file(self, rule: str, capability: str) -> tuple[str, str]:
+        given = {
+            "{slug}": rule.lower().replace("-", "_"),
+            "{rule}": rule,
+            "{capability}": capability,
+            "{function}": capability.replace("-", "_"),
+        }
+        path, text = self.path, self.text
+        for name, value in given.items():
+            path, text = path.replace(name, value), text.replace(name, value)
+        return path, text
+
+
+@dataclass(frozen=True)
 class Config:
     root: Path
     level: str
@@ -159,6 +181,7 @@ class Config:
     # R054: the project's repository, `<host>/<owner>/<name>` (the profile's identities.repository); push.py
     # pushes only where every push URL of origin is this one. "" until `rekha identities` records it.
     repository: str = ""
+    planted_never: PlantedNever | None = None  # R071.1
 
     def on(self, rule_id: str) -> bool:
         return rule_id in self.rules
@@ -414,6 +437,11 @@ def load_config(root: Path) -> Config:
         max_blocks=c.int_("max_blocks", stop, 3, name="stop.max_blocks"),
     )
 
+    planted = s.table("planted_never")
+    planted_path = s.text("path", planted, name="planted_never.path")
+    planted_text = s.text("text", planted, name="planted_never.text")
+    planted_never = PlantedNever(planted_path, planted_text) if planted_path and planted_text else None
+
     merge = c.table("merge")
     if "required_checks" in merge:
         required = c.strs("required_checks", merge, name="merge.required_checks")
@@ -447,4 +475,5 @@ def load_config(root: Path) -> Config:
         action_pins=action_pins,
         standing=standing,
         repository=repository,
+        planted_never=planted_never,
     )

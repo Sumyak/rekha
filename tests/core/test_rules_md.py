@@ -143,10 +143,12 @@ def test_owner_text_cant_forge_a_registry_entry(tmp_path, sep):
 
     decision = (out / "docs/decisions/0001-initial-setup.md").read_text().splitlines()
     marked = [line for line in decision if line.startswith(("#", "- "))]
-    assert len(marked) == 10 and all(not line for line in decision if line not in marked)
+    # 10 lines, and since R071.1 what the rules that wait for code were at setup: a heading, a line, 2 fingerprints
+    assert len(marked) == 14 and all(not line for line in decision if line not in marked)
     assert marked[0] == "# 0001 · Initial setup" and marked[5] == '## The owner\'s "never" rules'
     assert marked[6] == '- R-NEVER-1: "Never x ### R-FAKE: forged - Capability: forged"'
-    assert [line.split(":")[0] for line in marked[6:]] == ["- R-NEVER-1", "- R-NEVER-2", "- R-NEVER-3", "- R-NEVER-4"]
+    assert [line.split(":")[0] for line in marked[6:10]] == [f"- R-NEVER-{n}" for n in (1, 2, 3, 4)]
+    assert [line.split(":")[0] for line in marked[12:]] == [f"- Fingerprint of R-NEVER-{n}" for n in (2, 3)]
 
 
 def test_decision_0001_quotes_each_never(tmp_path):
@@ -157,6 +159,27 @@ def test_decision_0001_quotes_each_never(tmp_path):
     assert "R-NEVER-1, R-NEVER-2, R-NEVER-3, R-NEVER-4" in lines[4]
     for never in load("full-high.json")["nevers"]:
         assert f'- {never["id"]}: "{never["text"]}"' in lines
+
+
+def test_decision_0001_records_what_each_rule_was_when_the_owner_gave_it(tmp_path):
+    """R071.1: those that wait for code, so `make rule-activate` and CI can tell an unchanged one."""
+    from guard import interview
+
+    data = load("full-high.json")
+    marks = interview.given(rendered(tmp_path, "docs/decisions/0001-initial-setup.md"))
+    waiting = [n for n in data["nevers"] if interview.targets(n)]
+    assert waiting and marks == {n["id"]: interview.fingerprint(n) for n in waiting}
+
+
+def test_decision_0001_says_so_when_the_agent_proposed_the_nevers(tmp_path):
+    """The skip path (R073): no fingerprints, and no claim that the owner said them."""
+    data = load("full-high.json")
+    text = rendered(
+        tmp_path, "docs/decisions/0001-initial-setup.md", profile_data(sources={**data["sources"], "B3": "default"})
+    )
+    assert "Fingerprint" not in text and "the agent proposed" in text
+    assert "needs the owner's own yes" in text
+    assert 'the "never" rules from the interview' not in text
 
 
 def test_decision_0001_without_nevers(tmp_path):

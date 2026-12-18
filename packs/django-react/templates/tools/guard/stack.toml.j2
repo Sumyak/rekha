@@ -46,6 +46,16 @@ globs = ["backend/modules/*/migrations/[0-9]*.py"]
 # so a migration never calls them).
 add_only = "django"
 new_table_defaults = ["modules.core.clock.now"]
+
+[planted_never]
+# The planted test `make rule-activate` writes for an owner's never (tools/checks/checklib.py planted_test). CI
+# takes this file, and no other text in it, in a pull request that switches one on with no new decision.
+path = "backend/tests/rules/planted/{slug}.py"
+text = """
+from tests.rules import harness
+def test_{slug}_is_caught():
+    harness.expect_broken("{capability}", "{rule}", harness.planted_{function}("{rule}"))
+"""
 fix = "add a new migration instead: make new-migration MODULE=<module>"
 
 [tests]

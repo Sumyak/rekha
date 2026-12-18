@@ -306,9 +306,10 @@ def names_all(rule: str) -> str:
     return f"{rule} switched on for {WRITE[rule][0]}, in .rekha/profile.json"
 
 
-def activate(repo: Path, rule: str, target: str, decision: str, env: dict[str, str] | None = None):
+def activate(repo: Path, rule: str, target: str, decision: str | None, env: dict[str, str] | None = None):
+    cited = [] if decision is None else ["--decision", decision]
     return subprocess.run(
-        [sys.executable, "tools/rules.py", "activate", "--rule", rule, "--target", target, "--decision", decision],
+        [sys.executable, "tools/rules.py", "activate", "--rule", rule, "--target", target, *cited],
         cwd=repo,
         text=True,
         capture_output=True,
@@ -420,7 +421,10 @@ def test_activate_refuses_when_the_target_is_not_written(repo):
 
 @pytest.mark.parametrize("case", ["no id", "not there", "replaced", "no owner's words", "names nothing", "standing"])
 def test_activate_refuses_a_missing_replaced_or_unnamed_decision(repo, case):
+    """R071.1 changed "no id": a never the owner gave needs none (below), so this one is the agent's proposal."""
     write_target(repo, "R-NEVER-3")
+    if case == "no id":
+        propose(repo)
     number = {"no id": "", "not there": "0099", "standing": "0002"}.get(case, "0007")
     if case == "replaced":
         decide(repo, "0007", names_all("R-NEVER-3"))
@@ -437,6 +441,146 @@ def test_activate_refuses_a_missing_replaced_or_unnamed_decision(repo, case):
         assert "decision 0007 was replaced by 0008" in done.stderr and "cite 0008" in done.stderr
     if case == "standing":
         assert "0002" in done.stderr
+
+
+# --- a never the owner gave in the interview needs no new yes (R071.1) -----------------------------------------------
+
+
+def propose(repo: Path) -> None:
+    """The nevers as the skip path saves them: the agent's own proposals (R073)."""
+    data = profile_of(repo)
+    data["sources"]["B3"] = "default"
+    write_profile(repo, data)
+
+
+@pytest.mark.parametrize("decision", [None, "", "0001"])
+@pytest.mark.parametrize("rule", ["R-NEVER-3", "R-NEVER-2"])
+def test_a_never_the_owner_gave_is_switched_on_under_0001(repo, rule, decision):
+    target = write_target(repo, rule)
+    done = activate(repo, rule, target, decision)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert profile_of(repo)["activated"] == [{"rule": rule, "target": target, "decision": "0001"}]
+    assert rows(repo)[rule]["state"] == "active" and run_rules(repo, "check").returncode == 0
+    assert "decision 0001" in done.stdout
+    [line] = logged(repo)
+    assert (line["decision_id"], line["result"]) == ("0001", "activated")
+
+
+@pytest.mark.parametrize("decision", [None, "0001"])
+@pytest.mark.parametrize(
+    ("case", "why"),
+    [
+        ("proposed", "the agent proposed"),
+        ("text", "changed since the interview"),
+        ("params", "changed since the interview"),
+        ("reason", "changed since the interview"),
+        ("old repo", "no fingerprint for R-NEVER-3"),
+        ("no 0001", "no decision 0001 in force"),
+        ("two 0001s", "no decision 0001 in force"),
+        ("replaced", "no decision 0001 in force"),
+    ],
+)
+def test_0001_is_the_yes_only_for_what_the_owner_gave(repo, case, why, decision):
+    target = write_target(repo, "R-NEVER-3")
+    setup = repo / "docs/decisions/0001-initial-setup.md"
+    data = profile_of(repo)
+    never = next(n for n in data["nevers"] if n["id"] == "R-NEVER-3")
+    if case == "proposed":
+        data["sources"]["B3"] = "default"
+    elif case == "text":
+        never["text"] += " on weekdays"
+    elif case == "params":
+        target = "payments"
+        never["params"]["module"] = target
+        write_target(repo, "R-NEVER-3")
+        test = repo / "backend/modules/payments/tests/test_reminders.py"
+        test.parent.mkdir(parents=True, exist_ok=True)
+        test.write_text(TABLE)
+    elif case == "reason":
+        never["reason"] = "x"
+    elif case == "old repo":
+        kept = [line for line in setup.read_text().splitlines(True) if "Fingerprint" not in line]
+        setup.write_text("".join(kept))
+    elif case == "no 0001":
+        setup.unlink()
+    elif case == "two 0001s":
+        (setup.parent / "0001-other.md").write_text(setup.read_text())
+    else:
+        decide(repo, "0009", "start over", extra="- Supersedes: 0001\n")
+    write_profile(repo, data)
+    if case in ("text", "params", "reason"):
+        run_rules(repo, "sync")
+    before = tree(repo)
+    done = activate(repo, "R-NEVER-3", target, decision)
+    assert done.returncode == 1 and why in done.stderr, done.stdout + done.stderr
+    assert "ask the owner in chat" in done.stderr and "DECISION=<id>" in done.stderr, done.stderr
+    assert tree(repo) == before
+
+
+@pytest.mark.parametrize("decision", [None, "0001"])
+def test_a_default_rule_still_needs_its_own_decision(repo, plugin, decision):
+    target = write_target(repo, "R-APPEND")
+    before = tree(repo)
+    done = activate(repo, "R-APPEND", target, decision, env=plugin)
+    assert done.returncode == 1 and "R-APPEND isn't one of the owner's nevers" in done.stderr, done.stderr
+    assert "ask the owner in chat" in done.stderr and tree(repo) == before
+
+
+def test_what_main_says_the_owner_gave_counts_not_the_branch(git_repo):
+    """The same answer CI gives: a branch can't make a never the owner's by editing the profile or 0001."""
+    repo = git_repo
+    propose(repo)
+    git(repo, "commit", "-qam", "the agent proposed them")
+    git(repo, "switch", "-qc", "task")
+    data = profile_of(repo)
+    data["sources"]["B3"] = "owner"
+    write_profile(repo, data)
+    target = write_target(repo, "R-NEVER-3")
+    done = activate(repo, "R-NEVER-3", target, None)
+    assert done.returncode == 1 and "the agent proposed" in done.stderr, done.stderr
+    git(repo, "checkout", "-q", "main", "--", ".rekha/profile.json")
+    git(repo, "stash", "-qu")
+    git(repo, "switch", "-q", "main")
+    data["sources"]["B3"] = "owner"
+    write_profile(repo, data)
+    git(repo, "commit", "-qam", "the owner gave them")
+    git(repo, "switch", "-qc", "next")
+    write_target(repo, "R-NEVER-3")
+    setup = repo / "docs/decisions/0001-initial-setup.md"
+    setup.write_text(setup.read_text() + "- note: x\n")
+    done = activate(repo, "R-NEVER-3", target, None)
+    assert done.returncode == 1 and "0001 isn't as main has it" in done.stderr, done.stderr
+    git(repo, "checkout", "-q", "--", "docs/decisions")
+    assert activate(repo, "R-NEVER-3", target, None).returncode == 0
+
+
+def test_what_activate_writes_passes_ci_with_no_new_decision(git_repo, capsys):
+    """The whole way: make rule-activate with no decision on a rendered repo, then the guard's CI check."""
+    from guard import ci
+
+    repo = git_repo
+    git(repo, "switch", "-qc", "task")
+    for rule in ("R-NEVER-3", "R-NEVER-2"):
+        target = write_target(repo, rule)
+        done = activate(repo, rule, target, None)
+        assert done.returncode == 0, done.stdout + done.stderr
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", f"{rule} on")
+        (repo.parent / "body.md").write_text("## Decision\nNone\n")
+        code = ci.main(["--base=main", "--pr-body", str(repo.parent / "body.md")], root=repo, environ={})
+        out = capsys.readouterr().out
+        assert code == 0, out
+
+
+def test_the_guard_reads_a_never_as_the_rule_tool_does(repo):
+    """guard/interview.py keeps its own copy (the guard imports nothing outside its folder; CI runs the base's)."""
+    from guard import interview
+
+    tool = rules_tool()
+    assert interview.WAITS_FOR == tool.TARGETS
+    for never in profile_of(repo)["nevers"]:
+        assert interview.fingerprint(never) == tool.fingerprint(never), never["id"]
+        assert interview.targets(never) == tool.targets_of(never["capability"], never.get("params") or {})
 
 
 @pytest.mark.parametrize("missing", ["the rule id", "the target", ".rekha/profile.json"])

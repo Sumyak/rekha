@@ -373,7 +373,7 @@ def test_an_add_only_migration_that_grows_past_add_only_needs_the_yes(tmp_path, 
     new.write_text(ADD_ONLY)
     last = "    ]\n"
     assert ADD_ONLY.count(last) == 1
-    data = {"old_string": last, "new_string": "        migrations.RunPython(forwards),\n    ]\n"}
+    data: dict[str, Any] = {"old_string": last, "new_string": "        migrations.RunPython(forwards),\n    ]\n"}
     calls: list[tuple[str, dict[str, Any]]] = [
         ("Edit", data),
         ("MultiEdit", {"edits": [{"old_string": "note", "new_string": "remark"}, data]}),

@@ -52,8 +52,14 @@ The diff runs from the merge base of REF and HEAD to HEAD, with renames found. P
   say what it covers. Decisions
   are read from the PR's Decision section only; one counts when docs/decisions/<id>-*.md at HEAD quotes
   the owner's words and is for the file: this PR adds or changes the decision, or the decision names the
-  file (so the first decision, in every repo, unlocks nothing). What a file is (owned, seeded) comes
-  from the base's manifest, so a PR can't relabel one.
+  file. The setup decision, 0001, counts only in the PR that adds it: it names .rekha/profile.json, which
+  says who the owner is. What a file is (owned, seeded) comes from the base's manifest, so a PR can't
+  relabel one.
+  One change needs no new decision (R071.1): `make rule-activate` switching on a "never" the owner gave in
+  the interview, unchanged since. The profile may gain `activated` rows citing 0001 and nothing else, each
+  for a never that the base's profile and the base's 0001 (guard/interview.py), and the base branch's tip,
+  say the owner gave; the rule list, the never's planted test and the manifest may then change exactly as the
+  tool writes them. A new row that cites 0001 for anything else is a finding, whatever else the PR names.
   Standing grants (stack.toml), one kind of a bot's change each, never a yes for anything else:
   - the action pins (R052, [action_pins]), as before: in Renovate's own pull request (its login, a branch
     with its prefix, from this repo), a listed workflow file that only moves action pins (guard/pins.py)
@@ -118,7 +124,7 @@ if __name__ == "__main__" and not __package__:
     sys.modules["guard"] = _GUARD
     _SPEC.loader.exec_module(_GUARD)
 
-from guard import migrations, paths, pins  # noqa: E402
+from guard import interview, migrations, paths, pins  # noqa: E402
 from guard.config import (  # noqa: E402
     CONFIG,
     STACK,
@@ -126,6 +132,7 @@ from guard.config import (  # noqa: E402
     Config,
     ConfigError,
     PathRule,
+    PlantedNever,
     StandingGrant,
     load_config,
 )
@@ -144,12 +151,13 @@ from guard.github import field as api_field  # noqa: E402
 from guard.github import text as api_text  # noqa: E402
 from guard.message import broken  # noqa: E402
 from guard.rules import test_integrity  # noqa: E402
-from guard.wrappers._common import MANIFEST  # noqa: E402
+from guard.wrappers._common import MANIFEST, PROFILE  # noqa: E402
 
 # R-GUARDS' files come from the stack's settings (stack.toml [guard] files): the pack writes them from the
 # same list as its CODEOWNERS (the checks' _guard_paths.j2), so CODEOWNERS and CI can't drift apart, and
 # this file names no stack's files (R052). The list is wider than the hook's click list (config.toml
 # [ask] paths): decisions and checks change in a PR with a decision; CI and the code owners see them.
+RULES_JSON = "tools/checks/rules.json"  # the rule list tools/rules.py rebuilds from the profile
 MAX_BODY = 1_000_000
 TIMEOUT_S = 60
 FIX_FETCH = (
@@ -164,6 +172,11 @@ FIX_DECISION = (
 FIX_DECISION_FOR = (
     "record the owner's yes for it (make decision NAME=<short-name> MODULES=repo, quoting their words and "
     "naming {path}), then name its id in the PR's Decision section"
+)
+FIX_ACTIVATE = (
+    "ask the owner in chat (the rule, what it now applies to, and why); if they say yes, record it with make "
+    "decision, naming the rule, the target and .rekha/profile.json on its `- What changed:` line, take the row out, "
+    "and run make rule-activate again with DECISION=<id>"
 )
 FIX_TESTS_SECTION = "say why under the PR's Tests section, naming {path}"
 FIX_ASK = (
@@ -426,6 +439,7 @@ class Diff:
     body: str  # the PR's body as GitHub shows it (visible())
     tip: str = ""  # the base branch's commit (what is merged), when it isn't the merge base
     grants: tuple[StandingGrant, ...] = ()  # the base's standing grants for a bot (R052, R058), never HEAD's
+    planted_never: PlantedNever | None = None  # the base's (R071.1), never HEAD's
     pr: dict[str, Any] = field(default_factory=dict)  # the pull_request event, when there is one
     api: Api | None = None  # GitHub's API (github.py), read only when a check needs it
     _blobs: dict[tuple[str, str], bytes | None] = field(default_factory=dict)
@@ -495,19 +509,28 @@ class Diff:
             if any(names(what_changed(self.text("HEAD", f)), grant) for grant in self.rules.standing_grants)
         }
 
+    def _merged_setup(self, number: str, rel: str) -> bool:
+        """Decision 0001 as the base branch has it. It names .rekha/profile.json (what the repo was set up
+        from), which is no yes for a change to it."""
+        return number == interview.SETUP and any(
+            self.git.mode(rev, rel) is not None for rev in {self.base, self.tip} if rev
+        )
+
     def decided(self, rel: str) -> bool:
         """A cited decision is for this file: this PR adds or changes it, or it names the file. A standing
-        grant isn't, nor a replaced decision."""
+        grant isn't, nor a replaced decision, nor the setup decision once it is merged."""
         return any(
             f in self.paths or names(self.text("HEAD", f), rel)
             for number, f in self.decision_files.items()
-            if number not in self.standing
+            if number not in self.standing and not self._merged_setup(number, f)
         )
 
     def replaced_for(self, rel: str) -> str | None:
         """The id of a cited decision that would have been for this file (as decided() reads it) but that
         another decision replaces, for the refusal to name."""
         for number, f in self.cited_files.items():
+            if self._merged_setup(number, f):
+                continue
             if number in self.replaced and (f in self.paths or names(self.text("HEAD", f), rel)):
                 return number
         return None
@@ -990,6 +1013,101 @@ def _manifest_records_only(d: Diff, recorded: set[str]) -> bool:
     return True
 
 
+# --- switching on a never the owner gave (R071.1) ------------------------------------------------------
+
+
+def _setup(d: Diff, rev: str) -> str | None:
+    """The text of decision 0001 at `rev`; None when there isn't exactly one, or another decision replaces it."""
+    files = d.git.names(rev, DECISIONS)
+    ours = [n for n in files if (m := DECISION_FILE.fullmatch(n)) and m.group(1) == interview.SETUP]
+    if len(ours) != 1 or interview.SETUP in d.replaced:
+        return None
+    data = d.blob(rev, f"{DECISIONS}/{ours[0]}")
+    return data.decode("utf-8", errors="replace") if data is not None else None
+
+
+def _json_at(d: Diff, rev: str, rel: str) -> Any:
+    """The JSON file at `rev`, None when it can't be taken at its word (interview.strict_json)."""
+    try:
+        return interview.strict_json(d.blob(rev, rel))
+    except interview.Unreadable:
+        return None
+
+
+def _same_mode(d: Diff, rel: str) -> bool:
+    return d.git.mode(d.base, rel) == d.git.mode("HEAD", rel)
+
+
+def _not_given(d: Diff, row: dict[str, Any]) -> str | None:
+    """Why 0001 isn't the yes for this new `activated` row, read from the merge base and from the base branch
+    as it is now; None when it is."""
+    if set(row) != interview.ROW_KEYS or not all(isinstance(v, str) for v in row.values()):
+        return "isn't the row make rule-activate writes (a rule, a target and the decision)"
+    for rev in dict.fromkeys(r for r in (d.base, d.tip) if r):
+        why = interview.why_not_covered(_json_at(d, rev, PROFILE), _setup(d, rev), row["rule"], row["target"])
+        if why is not None:
+            return f"isn't covered by it: {why}"
+    return None
+
+
+def _listed_after(before: Any, profile: dict[str, Any], rules: set[str]) -> Any:
+    """The rule list tools/rules.py writes once `rules` have the targets `profile` activates."""
+    if not isinstance(before, list):
+        return None
+    nevers = {n["id"]: n for n in profile["nevers"] if isinstance(n, dict) and n.get("id") in rules}
+    out: list[Any] = []
+    for entry in before:
+        rule = entry.get("id") if isinstance(entry, dict) else None
+        if isinstance(rule, str) and rule in nevers:
+            done = {r["target"] for r in profile["activated"] if r["rule"] == rule}
+            waiting = [t for t in interview.targets(nevers[rule]) if t not in done]
+            entry = {**entry, "state": "active", "waiting": waiting}
+        out.append(entry)
+    return out
+
+
+def check_activation(d: Diff) -> tuple[set[str], list[str]]:
+    """R071.1: (the files an activation under 0001 answers for, findings). The profile only gains rows for
+    nevers the owner gave; the files `make rule-activate` derives from them hold exactly what it writes."""
+    if PROFILE not in d.paths:
+        return set(), []
+    before, after = _json_at(d, d.base, PROFILE), _json_at(d, "HEAD", PROFILE)
+    out: list[str] = []
+    for row in interview.claims(before, after):
+        why = _not_given(d, row)
+        if why is not None:
+            what = f"the new `activated` row for {row.get('rule')} cites decision {interview.SETUP}, but it {why}"
+            out.append(broken("R-GUARDS", PROFILE, None, what, FIX_ACTIVATE))
+    if out:
+        return {PROFILE}, out  # a finding already: the usual one would say less
+    rows = interview.added_rows(before, after)
+    if rows is None or not _same_mode(d, PROFILE):
+        return set(), []
+    handled = {PROFILE}
+    expected = _json_at(d, d.base, MANIFEST)
+    files = expected.get("files") if isinstance(expected, dict) else None
+    if not isinstance(files, dict):
+        return handled, []
+    wanted = _listed_after(_json_at(d, d.base, RULES_JSON), after, {r["rule"] for r in rows})
+    listed = _json_at(d, "HEAD", RULES_JSON)
+    if listed is not None and interview.canonical(listed) == interview.canonical(wanted) and _same_mode(d, RULES_JSON):
+        handled.add(RULES_JSON)
+        if isinstance(files.get(RULES_JSON), dict):
+            entry = {k: v for k, v in files[RULES_JSON].items() if k != "decision"}
+            files[RULES_JSON] = {**entry, "sha256": pins.digest(d.blob("HEAD", RULES_JSON) or b"", None)}
+    for rule in sorted({r["rule"] for r in rows}) if d.planted_never else ():
+        assert d.planted_never is not None
+        capability = next(n["capability"] for n in after["nevers"] if isinstance(n, dict) and n.get("id") == rule)
+        rel, text = d.planted_never.file(rule, capability)
+        if d.blob("HEAD", rel) == text.encode() and d.git.mode("HEAD", rel) == "100644":
+            handled.add(rel)
+            files[rel] = {"kind": "owned", "mode": "644", "sha256": pins.digest(text.encode(), None)}
+    now = _json_at(d, "HEAD", MANIFEST)
+    if now is not None and interview.canonical(now) == interview.canonical(expected) and _same_mode(d, MANIFEST):
+        handled.add(MANIFEST)
+    return handled, []
+
+
 def check_guards(d: Diff) -> list[str]:
     rule = "R-GUARDS"
     if rule not in d.rules.on:
@@ -1010,6 +1128,9 @@ def check_guards(d: Diff) -> list[str]:
     handled, recorded, out = check_standing(d)
     if recorded and _manifest_records_only(d, recorded):
         handled.add(MANIFEST)
+    switched, found = check_activation(d)
+    handled |= switched
+    out += found
     if not d.rules.guard_files:
         what = "the stack lists no guard files ([guard] files), so R-GUARDS can't tell which files are the guard's"
         fix = f"restore it from the base branch (git checkout <base> -- {STACK}) or re-render the repo"
@@ -1129,6 +1250,7 @@ def run(
         visible(body),
         tip=tip,
         grants=at_base.standing if at_base else (),  # a grant only as the base has it
+        planted_never=at_base.planted_never if at_base else None,
         pr=dict(pr or {}),
         api=api,
     )

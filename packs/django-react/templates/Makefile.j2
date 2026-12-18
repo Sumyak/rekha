@@ -163,10 +163,9 @@ rules:
 	@$(TOOL) tools/rules.py sync
 
 rule-activate:
-	$(call need,RULE,make rule-activate RULE=R-NEVER-3 TARGET=orders DECISION=0163)
-	$(call need,TARGET,make rule-activate RULE=R-NEVER-3 TARGET=orders DECISION=0163)
-	$(call need,DECISION,make rule-activate RULE=R-NEVER-3 TARGET=orders DECISION=0163)
-	@$(TOOL) tools/rules.py activate --rule "$(RULE)" --target "$(TARGET)" --decision "$(DECISION)"
+	$(call need,RULE,make rule-activate RULE=R-NEVER-3 TARGET=orders [DECISION=0163])
+	$(call need,TARGET,make rule-activate RULE=R-NEVER-3 TARGET=orders [DECISION=0163])
+	@$(TOOL) tools/rules.py activate --rule "$(RULE)" --target "$(TARGET)"$(if $(DECISION), --decision "$(DECISION)")
 {% if flags.has_jobs %}
 
 later:
