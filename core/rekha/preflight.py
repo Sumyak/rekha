@@ -22,12 +22,14 @@ INSTALL = {
 }
 IGNORED = {".DS_Store"}
 GH_TIMEOUT = 20  # seconds; `gh auth status` may reach the network
-STATES = ("empty", "new-git", "has-profile", "has-draft", "not-empty")
+STATES = ("empty", "new-git", "has-profile", "unfinished-setup", "has-draft", "not-empty")
+DRAFT_FILES = {"profile.draft.json", "profile.draft.backup.json"}  # every save writes both
+AGENT_DIR, LOCAL_SETTINGS = ".claude", {"settings.local.json"}  # the person's own, never the repo's
 
 
 @dataclass(frozen=True)
 class PreflightReport:
-    state: str  # empty | new-git | has-profile | has-draft | not-empty
+    state: str  # one of STATES
     missing: list[tuple[str, str]]  # (tool, install command)
     gh_logged_in: bool
 
@@ -40,30 +42,62 @@ Which = Callable[[str], str | None]
 Run = Callable[..., Any]
 
 
+def has_commit(folder: Path, which: Which | None = None, run: Run | None = None) -> bool:
+    """The folder is a git repo that holds a commit, on any branch (a remote's too), not only the one checked
+    out. When git is there and can't say (a `.git` it can't read, a git that hangs) the answer is yes, so nothing
+    is started or carried on over it. Without git installed the answer is no: preflight lists git as missing
+    and runs again."""
+    which = which or shutil.which
+    run = run or subprocess.run
+    if not (folder / ".git").exists() or which("git") is None:
+        return False
+    try:
+        found = run(
+            ["git", "-C", str(folder), "rev-list", "--max-count=1", "--all"],
+            capture_output=True,
+            text=True,
+            timeout=GH_TIMEOUT,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return found.returncode != 0 or bool(found.stdout.strip())
+
+
+def _names(folder: Path) -> set[str]:
+    return {p.name for p in folder.iterdir()} - IGNORED
+
+
+def _content(folder: Path) -> set[str]:
+    """What the folder holds, without what isn't its content: a `.claude` folder with nothing in it but the
+    person's own settings file, which the agent's app writes there when a permission prompt is answered "don't ask
+    again" (during `/rekha:init` itself), and which the rendered .gitignore leaves out of the repo."""
+    names = _names(folder)
+    agent = folder / AGENT_DIR
+    if AGENT_DIR in names and not agent.is_symlink() and agent.is_dir() and _names(agent) <= LOCAL_SETTINGS:
+        names.discard(AGENT_DIR)
+    return names
+
+
 def _state(folder: Path, which: Which, run: Run) -> str:
-    rekha_dir = folder / ".rekha"
-    if (rekha_dir / "profile.json").exists():
-        return "has-profile"
-    if (rekha_dir / "profile.draft.json").exists():
-        return "has-draft"
+    """A confirmed profile is a setup, finished once the repo has a commit. A draft counts only alone: the
+    folder holds nothing but `.rekha` (the draft and its backup) and a git repo with no commit. A `.rekha`, a
+    profile or a draft that is a link belongs to another folder, so this one is only not empty."""
     if not folder.exists():
         return "empty"
-    entries = {p.name for p in folder.iterdir()} - IGNORED
+    rekha_dir = folder / ".rekha"
+    profile, draft = rekha_dir / "profile.json", rekha_dir / "profile.draft.json"
+    if rekha_dir.is_symlink() or profile.is_symlink() or draft.is_symlink():
+        return "not-empty"
+    if profile.exists():
+        return "has-profile" if has_commit(folder, which, run) else "unfinished-setup"
+    entries = _content(folder)
+    if draft.exists():
+        alone = entries <= {".rekha", ".git"} and _names(rekha_dir) <= DRAFT_FILES
+        return "has-draft" if alone and not has_commit(folder, which, run) else "not-empty"
     if not entries:
         return "empty"
     if entries == {".git"}:
-        if which("git") is None:
-            return "new-git"
-        try:
-            head = run(
-                ["git", "-C", str(folder), "rev-parse", "--verify", "--quiet", "HEAD"],
-                capture_output=True,
-                text=True,
-                timeout=GH_TIMEOUT,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return "new-git"
-        return "not-empty" if head.returncode == 0 else "new-git"
+        return "not-empty" if has_commit(folder, which, run) else "new-git"
     return "not-empty"
 
 
@@ -92,6 +126,11 @@ def describe(report: PreflightReport) -> str:
         lines.append(
             "Folder: has-profile. This folder already has a Rekha setup (.rekha/profile.json). "
             "Run /rekha:health to check that it's still true."
+        )
+    elif report.state == "unfinished-setup":
+        lines.append(
+            "Folder: unfinished-setup. A setup was confirmed here (.rekha/profile.json) but has no commit yet: "
+            "it stopped half way. Offer to carry on from the render with /rekha:init; never interview again."
         )
     elif report.state == "has-draft":
         lines.append(

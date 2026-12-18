@@ -314,6 +314,12 @@ def _schema() -> dict[str, Any]:
     return json.loads((CORE / "profile.schema.json").read_text(encoding="utf-8"))
 
 
+def answer_is_list(qid: str) -> bool:
+    """The profile stores this answer as a list (B2, A4, H1, ...)."""
+    shape = _schema()["$defs"]["answers"]["properties"].get(qid, {})
+    return shape.get("type") == "array"
+
+
 def _whole_value_patterns(node: Any) -> None:
     """In place: every `pattern` ending in `$` ends in `\\Z` instead. JSON Schema's `$` is the end
     of the text, but Python's also matches before a final newline, which would let `"orders\\n"`

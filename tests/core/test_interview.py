@@ -884,3 +884,372 @@ def test_a_yes_to_the_six_more_means_the_critical_modules_are_asked_not_proposed
 def test_c3_says_which_file_it_changes():
     """R070 1a: the ask-or-decide answer is a line in docs/facts.md and nowhere else."""
     assert q("C3").derives["files"] == ["docs/facts.md"]
+
+
+# --- the init skill's CLI fixes (2026-12-18): each was seen failing first -------------------------------------
+
+
+def _fix_command(message: str, qid: str) -> object:
+    """The value in a refusal's `Fix: ... rekha interview answer <qid> '<json>'`, read as the shell would."""
+    import shlex
+
+    assert f"rekha interview answer {qid} " in message, message
+    words = shlex.split(message.split(f"rekha interview answer {qid} ", 1)[1].splitlines()[0])
+    return json.loads(words[0])
+
+
+@pytest.mark.parametrize(
+    "qid,given",
+    [
+        ("B2", "Payments"),
+        ("B2", "Health or children's data"),
+        ("B2", ["Paymnts"]),
+        ("E2", "Email and password"),
+        ("A4", "till"),
+        ("H1", "orders"),
+        ("B5", "Yes: name them"),
+        ("B3", {"text": "Never delete an order"}),
+    ],
+)
+def test_a_refused_list_answer_shows_a_command_that_saves(tmp_path, qid, given):
+    """B2's refusal showed [“Personal details”]: curly quotes, not JSON, so the example couldn't be copied. Every
+    list question's refusal now ends with a whole command whose value is valid JSON, and that command saves."""
+    draft = draft_of(tmp_path)
+    with pytest.raises(InterviewError) as e:
+        record_answer(draft, qid, given)
+    message = str(e.value)
+    assert "“" not in message and "”" not in message, message
+    value = _fix_command(message, qid)
+    assert isinstance(value, list), message
+    record_answer(draft, qid, value)  # raises if the example isn't an answer the interview takes
+
+
+def test_every_option_the_owner_names_has_an_example():
+    for x in qs:
+        if "*" in x.values:
+            assert isinstance(x.example, list) and x.example, x.id
+
+
+def test_a_refused_choice_quotes_the_labels_as_typed(tmp_path):
+    with pytest.raises(InterviewError) as e:
+        record_answer(draft_of(tmp_path), "B1", "Huge")
+    assert '"Low: it annoys someone"' in str(e.value) and "“" not in str(e.value)
+
+
+def test_the_page_shows_the_module_map_and_the_first_flows_modules(tmp_path, pack):
+    """The playback left out `modules.first_flow`, the modules the owner named as taking part in the first flow,
+    and the map itself, so the owner never saw the modules the skill proposed."""
+    draft = short_draft(tmp_path)
+    page = playback(read_draft(draft), pack)["page"]
+    assert "Modules, lowest layer first: reports, then orders and payments" in page
+    assert "First module: orders, first feature place_order" in page
+    data = json.loads(answers("high.json").read_text())
+    record_answer(draft, "modules", data["modules"] | {"first_flow": ["payments"]})
+    page = playback(read_draft(draft), pack)["page"]
+    assert "First module: orders, first feature place_order; also in the first flow: payments" in page
+    at = page.index("First module: orders, first feature place_order; also in the first flow: payments")
+    assert page[at - 1].startswith("Modules, lowest layer first") and page[at - 2].startswith("First flow:")
+
+
+def test_the_page_groups_rekhas_standard_rules_and_lists_the_owners_nevers(tmp_path, pack):
+    """Sections 02 and 03 say one short page; listing Rekha's ~30 standard rules one by one made it ~60 lines.
+    The standard rules are one line (how many, and where to read them); the owner's nevers stay in full."""
+    data = playback(read_draft(short_draft(tmp_path)), pack)
+    page = data["page"]
+    standard = [r for r in data["rules"] if r["source"] == "default"]
+    nevers = [r for r in data["rules"] if r["source"] == "never"]
+    assert standard and nevers
+    assert not [line for line in page if any(line.startswith(f"- {r['id']}:") for r in standard)]
+    for r in nevers:
+        assert any(line.startswith(f"- {r['id']}: {r['text']}") for line in page), r["id"]
+    [line] = [line for line in page if line.startswith("Rekha's standard rules:")]
+    assert f"{len(standard)} more" in line and "docs/rules.md" in line
+    assert len(data["rules"]) == len(standard) + len(nevers)  # the JSON keeps every rule
+    assert len(page) < 50, len(page)
+
+
+def test_every_option_has_a_description():
+    """`rekha interview next` gave an empty description to every option but the recommended one; the question
+    tool needs one for each."""
+    for x in qs:
+        if x.options:
+            assert len(x.descriptions) == len(x.options), x.id
+            assert all(d.strip() and len(d) <= 120 for d in x.descriptions), x.id
+
+
+def test_next_gives_every_option_a_description(tmp_path, pack):
+    draft = draft_of(tmp_path)
+    data = json.loads(answers("high.json").read_text())
+    for qid in ("A0", "A1", "A2"):
+        record_answer(draft, qid, data["answers"][qid])
+    seen = 0
+    while True:
+        shown = iv.question_tool_json(next_questions(read_draft(draft), pack), iv.proposals(read_draft(draft)))
+        if shown["done"]:
+            break
+        for item in shown["questions"]:
+            x = q(item["id"])
+            for option in item["options"]:
+                assert option["description"].strip(), (item["id"], option["label"])
+                seen += 1
+            if x.options:  # the recommended one keeps its why
+                assert item["options"][0]["description"] == iv._why(x, read_draft(draft)["answers"])
+        for item in shown["questions"]:
+            x = q(item["id"])
+            value = data["nevers"] if x.id == "B3" else data["answers"].get(x.id, iv.default_value(x, {}))
+            record_answer(draft, x.id, value)
+        if "modules" not in read_draft(draft):
+            record_answer(draft, "modules", data["modules"])
+    assert seen > 10
+
+
+# --- changing a never's check after confirm (`rekha interview never`) ------------------------------------------
+
+
+@pytest.fixture
+def confirmed(in_tmp, pack):
+    replay(answers("high.json"), in_tmp, pack, created=DAY)
+    return in_tmp / ".rekha/profile.json"
+
+
+def test_never_changes_only_that_nevers_check(confirmed, capsys):
+    """Neither the owner nor an agent edits the profile by hand to change a never's kind of check after confirm.
+    Only `nevers` changes, which the profile's hash leaves out (the never fingerprints catch it instead), and the
+    command says a render is needed."""
+    from rekha.render import profile_sha256
+    from rekha.shared import rules_tool
+
+    before = json.loads(confirmed.read_text())
+    code, out, err = run(
+        capsys,
+        "interview",
+        "never",
+        "4",
+        "--capability",
+        "banned-api",
+        "--params",
+        '{"pattern": "promise_date", "allowed": []}',
+    )
+    assert code == 0, err
+    after = json.loads(confirmed.read_text())
+    assert list(after) == list(before) and {k for k in after if after[k] != before[k]} == {"nevers"}
+    assert after["nevers"][:3] == before["nevers"][:3]
+    assert after["nevers"][3] == {
+        "id": "R-NEVER-4",
+        "text": before["nevers"][3]["text"],  # the owner's words stay as they are
+        "capability": "banned-api",
+        "params": {"pattern": "promise_date", "allowed": []},
+    }
+    assert profile_sha256(after) == profile_sha256(before)
+    tool = rules_tool()
+    assert tool.fingerprint(after["nevers"][3]) != tool.fingerprint(before["nevers"][3])
+    assert "R-NEVER-4" in out and "banned-api" in out
+    assert "rekha render --profile .rekha/profile.json" in out and "make verify" in out
+
+
+def test_never_to_prose_only_takes_a_reason_and_drops_the_params(confirmed, capsys):
+    code, _, err = run(capsys, "interview", "never", "R-NEVER-1", "--capability", "prose-only", "--reason", "Not yet")
+    assert code == 0, err
+    never = json.loads(confirmed.read_text())["nevers"][0]
+    assert never == {"id": "R-NEVER-1", "text": never["text"], "capability": "prose-only", "reason": "Not yet"}
+
+
+@pytest.mark.parametrize(
+    "argv,said",
+    [
+        (["9", "--capability", "prose-only", "--reason", "x"], "R-NEVER-1"),  # names the nevers there are
+        (["2", "--capability", "immutable-path"], "params"),
+        (["2", "--capability", "banned-api", "--params", '{"pattern": 1}'], "nevers[1]"),
+        (["2", "--capability", "prose-only"], "reason"),
+        (["2", "--capability", "teleport", "--params", "{}"], "capability"),
+        (["2", "--capability", "banned-api", "--params", "not json"], "JSON"),
+    ],
+)
+def test_never_refuses_and_writes_nothing(confirmed, capsys, argv, said):
+    before = confirmed.read_bytes()
+    code, _, err = run(capsys, "interview", "never", *argv)
+    assert code != 0 and said in err, err
+    assert confirmed.read_bytes() == before
+
+
+def test_never_waits_for_confirm_and_leaves_an_activated_never_to_a_decision(in_tmp, pack, capsys):
+    draft = in_tmp / ".rekha/profile.draft.json"
+    answer_all(draft)
+    code, _, err = run(capsys, "interview", "never", "1", "--capability", "prose-only", "--reason", "x")
+    assert code == 1 and "rekha interview answer B3" in err  # before confirm, B3 is saved again
+    confirm(draft, in_tmp / ".rekha/profile.json", pack, created=DAY)
+    profile = in_tmp / ".rekha/profile.json"
+    data = json.loads(profile.read_text())
+    data["activated"] = [{"rule": "R-NEVER-3", "target": "orders", "decision": "0002"}]
+    profile.write_text(json.dumps(data, indent=2) + "\n")
+    before = profile.read_bytes()
+    code, _, err = run(capsys, "interview", "never", "3", "--capability", "prose-only", "--reason", "x")
+    assert code == 1 and "activated" in err and "decision" in err
+    assert profile.read_bytes() == before
+
+
+def test_the_playback_after_confirm_reads_the_profile(confirmed, capsys):
+    """After confirm the draft is gone, and the playback read an empty one ("Name: not said yet"). It now plays
+    back the confirmed profile, a changed never included; confirm again says it is done and what comes next."""
+    params = '{"pattern": "p", "allowed": []}'
+    assert run(capsys, "interview", "never", "4", "--capability", "banned-api", "--params", params)[0] == 0
+    code, out, _ = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
+    assert code == 0 and out.startswith("Name: Corner Shop Orders\n")
+    assert "- R-NEVER-4: Never promise a delivery date the shop hasn't confirmed (banned-api)" in out
+    code, _, err = run(capsys, "interview", "confirm", "--pack", "pack-mini")
+    assert code == 1 and "already confirmed" in err and "rekha render" in err
+
+
+# --- the review of the CLI fixes (2026-12-18): each was seen failing first -------------------------------------
+
+
+def test_after_confirm_answer_and_next_refuse_and_start_no_draft(confirmed, capsys):
+    """After confirm, `answer` quietly started a new, empty draft beside the profile and `next` asked the name
+    again; the playback then read that draft, and a second confirm would have written over the profile."""
+    before = confirmed.read_bytes()
+    code, out, err = run(capsys, "interview", "answer", "A0", "Another name")
+    assert code == 1 and "Saved" not in out, out
+    assert "already confirmed" in err and "rekha render --profile .rekha/profile.json" in err
+    assert "rekha interview never" in err and ".rekha folder themselves" in err.split("starting again")[1]
+    code, out, err = run(capsys, "interview", "next", "--pack", "pack-mini")
+    assert code == 1 and out == "" and "already confirmed" in err and "rekha render" in err
+    with pytest.raises(InterviewError, match="already confirmed"):
+        record_answer(confirmed.with_name("profile.draft.json"), "modules", {"layers": [["x"]], "first": "x"})
+    assert sorted(p.name for p in confirmed.parent.iterdir()) == ["profile.json"]
+    assert confirmed.read_bytes() == before
+
+
+def test_a_draft_left_beside_a_confirmed_profile_is_never_read(confirmed, pack, capsys, tmp_path_factory):
+    """A draft beside the profile (left by a stop between writing the one and removing the other, or made by
+    hand): confirm wrote it over the confirmed profile, and the playback showed it and not what was confirmed."""
+    elsewhere = tmp_path_factory.mktemp("elsewhere") / ".rekha/profile.draft.json"
+    answer_all(elsewhere, "low.json")
+    draft = confirmed.with_name("profile.draft.json")
+    draft.write_bytes(elsewhere.read_bytes())
+    before = confirmed.read_bytes()
+    code, out, err = run(capsys, "interview", "confirm", "--pack", "pack-mini")
+    assert code == 1 and "already confirmed" in err and str(draft.name) in err
+    with pytest.raises(InterviewError, match="already confirmed"):
+        confirm(draft, confirmed, pack, created=DAY)
+    assert confirmed.read_bytes() == before and draft.exists()
+    code, out, _ = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
+    assert code == 0 and out.startswith("Name: Corner Shop Orders\n") and "Strictness: High" in out
+
+
+def _refusal(tmp_path, qid, given) -> str:
+    with pytest.raises(InterviewError) as e:
+        record_answer(draft_of(tmp_path), qid, given)
+    return str(e.value)
+
+
+@pytest.mark.parametrize(
+    "qid,given,stored",
+    [
+        # several choices as the question tool gives them: the labels joined by commas
+        ("B2", "Personal details, Payments", ["personal", "payments"]),
+        ("B2", "Personal details (Recommended), Health or children's data", ["personal", "health-children"]),
+        ("H1", "Orders and payments", ["orders", "payments"]),
+        ("A4", "till: the cash drawer\nfloat: the opening cash", ["till: the cash drawer", "float: the opening cash"]),
+        ("B5", "orders.Receipt, orders.Refund", ["orders.Receipt", "orders.Refund"]),
+    ],
+)
+def test_a_refusals_command_holds_everything_that_was_given(tmp_path, qid, given, stored):
+    """The command to copy kept one label of several ("Personal details, Payments" gave ["Personal details"]),
+    and for a named list offered another answer altogether (B5 "orders.Receipt" gave ["No"]): copying it saved
+    less, or other, than the owner said. Where Rekha can read what was given, the command holds all of it."""
+    message = _refusal(tmp_path, qid, given)
+    assert "like:" not in message, message
+    record_answer(draft_of(tmp_path), qid, _fix_command(message, qid))
+    assert read_draft(draft_of(tmp_path))["answers"][qid] == stored
+
+
+def test_a_refusals_command_holds_what_was_given_even_where_v0_then_says_no(tmp_path):
+    """E2 and E6 are detailed questions: v0 builds only their recommended answer. The command still holds what
+    the owner said, so the next refusal is about that, not about an answer Rekha put in its place."""
+    for qid, given, value in (
+        ("E2", "Google, Email and password", ["Google", "Email and password"]),
+        ("E6", "en, hi", ["en", "hi"]),
+    ):
+        message = _refusal(tmp_path, qid, given)
+        assert "like:" not in message and _fix_command(message, qid) == value, message
+        assert "not supported in v0" in _refusal(tmp_path, qid, value)
+
+
+@pytest.mark.parametrize(
+    "qid,given",
+    [
+        ("B2", "Personal details and payments"),
+        ("B2", ["Personal", "Payments"]),
+        ("B2", {"a": 1}),
+        ("B3", "Never delete an order"),
+        ("A4", ""),
+        ("H1", "!!"),
+        ("B5", ""),
+    ],
+)
+def test_a_command_rekha_made_up_is_offered_as_an_example_only(tmp_path, qid, given):
+    """Where the value can't be read, the command's value is Rekha's own example (the first option, a made-up
+    never, "…"). It followed "Fix:" as if it were the answer; it now follows "like:", and it still saves."""
+    message = _refusal(tmp_path, qid, given)
+    assert f"like: rekha interview answer {qid} " in message, message
+    assert "…" not in message.split("like:")[1], message
+    record_answer(draft_of(tmp_path), qid, _fix_command(message, qid))
+
+
+def test_never_changes_a_check_only_before_the_first_commit(confirmed, capsys):
+    """The command is for the setup, before its first commit (init's step 6). Once the setup is committed every
+    never is in force in the repo, and the command switched its check off (or swapped it) with no decision: the
+    render that follows rewrites the checks to match. It now refuses there, as it does for an activated never."""
+    import subprocess
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", *args], check=True)
+
+    to_prose = ("interview", "never", "1", "--capability", "prose-only", "--reason", "Not yet")
+    git("init", "-q", "-b", "main")
+    assert run(capsys, *to_prose)[0] == 0  # a repo with no commit yet: the setup is still being made
+    git("add", "-A")
+    git("commit", "-q", "-m", "Initial setup")
+    before = confirmed.read_bytes()
+    code, out, err = run(capsys, "interview", "never", "2", "--capability", "prose-only", "--reason", "Not yet")
+    assert code == 1 and out == "", out
+    assert "R-NEVER-2" in err and "committed" in err and "decision" in err and "add-check" in err
+    assert confirmed.read_bytes() == before
+
+
+@pytest.mark.parametrize("reason", [" ", "\t", "\n  "])
+def test_a_prose_only_never_needs_a_reason_with_words_in_it(tmp_path, confirmed, capsys, reason):
+    """A reason of spaces passed for one: a never went to "written down only" (nothing fails when it is broken)
+    with `prose only ( )` as its whole explanation, in the interview and with `rekha interview never`."""
+    never = {"text": "Never promise a delivery time", "capability": "prose-only", "reason": reason}
+    with pytest.raises(InterviewError, match="why no check fits"):
+        record_answer(draft_of(tmp_path / "new"), "B3", [never])
+    before = confirmed.read_bytes()
+    code, _, err = run(capsys, "interview", "never", "1", "--capability", "prose-only", "--reason", reason)
+    assert code == 1 and "why no check fits" in err and confirmed.read_bytes() == before
+
+
+def test_the_playback_of_a_damaged_profile_says_whats_wrong(confirmed, capsys):
+    """The playback read a draft through its checks, and the confirmed profile through none: a profile edited
+    by hand into another shape ended in a traceback."""
+    data = json.loads(confirmed.read_text())
+    confirmed.write_text(json.dumps(data | {"answers": [], "nevers": "none"}))
+    code, out, err = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
+    assert code == 1 and out == "" and "answers" in err and "nevers" in err and "Fix:" in err
+
+
+def test_the_playback_of_a_profile_keeps_its_activated_rows(confirmed, capsys):
+    """The playback of a confirmed profile dropped its `activated` rows, so a never that was switched on later
+    still read "pending: ... isn't written yet"."""
+    code, out, _ = run(capsys, "interview", "playback", "--pack", "pack-mini")
+    waiting = [r for r in json.loads(out)["rules"] if r["source"] == "never" and r["state"] == "pending"]
+    assert code == 0 and waiting
+    rule = waiting[0]["id"]
+    never = next(n for n in json.loads(confirmed.read_text())["nevers"] if n["id"] == rule)
+    target = next(v for v in never["params"].values() if isinstance(v, str))
+    data = json.loads(confirmed.read_text())
+    data["activated"] = [{"rule": rule, "target": target, "decision": "0007"}]
+    confirmed.write_text(json.dumps(data, indent=2) + "\n")
+    code, out, err = run(capsys, "interview", "playback", "--pack", "pack-mini")
+    assert code == 0, err
+    assert next(r for r in json.loads(out)["rules"] if r["id"] == rule)["state"] == "active"

@@ -368,6 +368,22 @@ def test_registry_fails_when_capabilities_disagree(tmp_path, rendered):
     assert done.returncode == 1 and "R-NEVER-1: the profile says boundary" in done.stdout
 
 
+def test_registry_fails_when_a_nevers_entry_names_another_kind_of_check(tmp_path, rendered):
+    """The review of the CLI fixes: after `rekha interview never` and the render, docs/rules.md (seeded, kept) still
+    named the never's old kind of check, and nothing failed when both kinds have a planted test of the same name.
+    The rules page is what the owner is told from, so the registry holds each never's entry to the profile's kind."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    rules_md = repo / "docs/rules.md"
+    text = rules_md.read_text()
+    old = "- Capability: banned-api (pattern `payment_provider`"
+    assert text.count(old) == 1
+    rules_md.write_text(text.replace(old, "- Capability: immutable-path (pattern `payment_provider`"))
+    done = registry(repo)
+    assert done.returncode == 1, done.stdout[-2000:]
+    assert "docs/rules.md's entry for R-NEVER-1 says its check is `immutable-path`" in done.stdout, done.stdout[-2000:]
+    assert "the profile says `banned-api`" in done.stdout
+
+
 def test_registry_fails_for_a_rule_without_an_entry_and_an_entry_without_a_rule(tmp_path, rendered):
     repo = copy_of(rendered("min-low"), tmp_path)
     rules_md = repo / "docs/rules.md"

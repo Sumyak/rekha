@@ -11,6 +11,7 @@ from rekha.preflight import PreflightReport, describe, preflight
 from tests.helpers import FIXTURES
 
 PACK = load_pack(FIXTURES, "pack-mini")
+REAL_RUN = subprocess.run  # the CLI tests patch subprocess.run; the folders are still made with git
 
 
 def every_tool(tool: str) -> str:
@@ -21,7 +22,7 @@ def gh_says(code: int):
     def run(cmd, **kwargs):
         if cmd[0] == "gh":
             return subprocess.CompletedProcess(cmd, code, "", "")
-        return subprocess.run(cmd, **kwargs)
+        return REAL_RUN(cmd, **kwargs)
 
     return run
 
@@ -31,12 +32,28 @@ def empty(folder: Path) -> None:
 
 
 def git_init(folder: Path) -> None:
-    subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    REAL_RUN(["git", "init", "-q", str(folder)], check=True)
+
+
+def commit(folder: Path) -> None:
+    env = ["-c", "user.name=t", "-c", "user.email=t@example.test"]
+    REAL_RUN(["git", "-C", str(folder), *env, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
 
 
 def with_profile(folder: Path) -> None:
+    """A finished setup: a confirmed profile in a repo with its first commit."""
+    git_init(folder)
     (folder / ".rekha").mkdir(parents=True)
     (folder / ".rekha/profile.json").write_text("{}")
+    commit(folder)
+
+
+def with_unfinished_setup(folder: Path) -> None:
+    """What init's 3-tries stop leaves: a confirmed profile and the render, no commit yet."""
+    git_init(folder)
+    (folder / ".rekha").mkdir(parents=True)
+    (folder / ".rekha/profile.json").write_text("{}")
+    (folder / "Makefile").write_text("verify:\n")
 
 
 def with_draft(folder: Path) -> None:
@@ -55,6 +72,7 @@ def with_files(folder: Path) -> None:
         (empty, "empty"),
         (git_init, "new-git"),
         (with_profile, "has-profile"),
+        (with_unfinished_setup, "unfinished-setup"),
         (with_draft, "has-draft"),
         (with_files, "not-empty"),
     ],
@@ -82,6 +100,182 @@ def test_a_profile_wins_over_a_draft(tmp_path):
     with_profile(tmp_path)
     (tmp_path / ".rekha/profile.draft.json").write_text("{}")
     assert preflight(tmp_path, PACK, which=every_tool, run=gh_says(0)).state == "has-profile"
+
+
+# --- a folder that was started (the init skill's review): each was seen failing first ----------------------
+
+
+def state_of(folder: Path) -> str:
+    return preflight(folder, PACK, which=every_tool, run=gh_says(0)).state
+
+
+def test_a_draft_among_other_files_is_not_empty(tmp_path):
+    """The draft ranked above the folder's other files: a project folder with a draft read has-draft."""
+    with_draft(tmp_path)
+    (tmp_path / "notes.txt").write_text("the owner's own file")
+    assert state_of(tmp_path) == "not-empty"
+
+
+def test_a_draft_and_its_backup_are_a_draft(tmp_path):
+    """Every save writes the draft and its backup beside it: the two together are still has-draft, in a plain
+    folder and in a new git repo."""
+    for folder in (tmp_path / "plain", tmp_path / "git"):
+        folder.mkdir()
+        if folder.name == "git":
+            git_init(folder)
+        with_draft(folder)
+        (folder / ".rekha/profile.draft.backup.json").write_text("{}")
+        assert state_of(folder) == "has-draft", folder.name
+
+
+def test_a_draft_beside_other_rekha_files_or_a_commit_is_not_empty(tmp_path):
+    other = tmp_path / "other"
+    with_draft(other)
+    (other / ".rekha/manifest.json").write_text("{}")
+    assert state_of(other) == "not-empty"
+    committed = tmp_path / "committed"
+    git_init(committed)
+    commit(committed)
+    with_draft(committed)
+    assert state_of(committed) == "not-empty"
+
+
+def test_only_a_backup_left_is_not_a_draft(tmp_path):
+    """Starting again means deleting the whole .rekha folder; a backup left behind is not a draft to resume."""
+    (tmp_path / ".rekha").mkdir()
+    (tmp_path / ".rekha/profile.draft.backup.json").write_text("{}")
+    assert state_of(tmp_path) == "not-empty"
+
+
+def test_a_confirmed_profile_with_no_commit_is_an_unfinished_setup(tmp_path):
+    """What init's 3-tries stop leaves (a confirmed profile, the render, no commit), with or without git yet."""
+    with_unfinished_setup(tmp_path / "git")
+    assert state_of(tmp_path / "git") == "unfinished-setup"
+    plain = tmp_path / "plain"
+    (plain / ".rekha").mkdir(parents=True)
+    (plain / ".rekha/profile.json").write_text("{}")
+    assert state_of(plain) == "unfinished-setup"
+
+
+def test_an_unfinished_setup_offers_to_carry_on_from_the_render(tmp_path):
+    with_unfinished_setup(tmp_path)
+    report = preflight(tmp_path, PACK, which=every_tool, run=gh_says(0))
+    said = describe(report)
+    assert not report.ok and "unfinished-setup" in said and "render" in said and "/rekha:init" in said
+    assert "/rekha:health" not in said
+
+
+# --- the review of the CLI fixes (2026-12-18): each was seen failing first ------------------------------------
+
+
+def orphan(folder: Path) -> None:
+    """A repo whose history is on `main` while HEAD sits on a branch with no commit yet."""
+    git_init(folder)
+    commit(folder)
+    REAL_RUN(["git", "-C", str(folder), "switch", "-q", "--orphan", "fresh"], check=True)
+
+
+def test_a_commit_on_another_branch_is_a_commit(tmp_path):
+    """Only HEAD was asked, so a repo with its history on another branch read as having no commit: a finished
+    setup read unfinished-setup (render again, make a "first commit"), and a used repo read new-git."""
+    for name in ("profile", "draft", "bare"):
+        orphan(tmp_path / name)
+    (tmp_path / "profile/.rekha").mkdir()
+    (tmp_path / "profile/.rekha/profile.json").write_text("{}")
+    with_draft(tmp_path / "draft")
+    assert state_of(tmp_path / "profile") == "has-profile"
+    assert state_of(tmp_path / "draft") == "not-empty"
+    assert state_of(tmp_path / "bare") == "not-empty"
+
+
+def test_a_commit_that_only_a_remote_branch_holds_is_a_commit(tmp_path):
+    source = tmp_path / "source"
+    git_init(source)
+    commit(source)
+    folder = tmp_path / "repo"
+    git_init(folder)
+    REAL_RUN(["git", "-C", str(folder), "fetch", "-q", str(source), "HEAD:refs/remotes/origin/main"], check=True)
+    assert state_of(folder) == "not-empty"
+
+
+def test_a_git_folder_that_git_cant_read_counts_as_a_commit(tmp_path):
+    """git answers with an error for a `.git` it can't read (damaged, or not this user's): that read as "no
+    commit", so a finished setup read unfinished-setup. When git can't say, nothing is started or carried on."""
+    for name in ("profile", "draft", "bare"):
+        (tmp_path / name / ".git").mkdir(parents=True)
+    (tmp_path / "profile/.rekha").mkdir()
+    (tmp_path / "profile/.rekha/profile.json").write_text("{}")
+    with_draft(tmp_path / "draft")
+    assert state_of(tmp_path / "profile") == "has-profile"
+    assert state_of(tmp_path / "draft") == "not-empty"
+    assert state_of(tmp_path / "bare") == "not-empty"
+
+
+def test_git_that_hangs_counts_as_a_commit(tmp_path):
+    def slow(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 0))
+
+    with_unfinished_setup(tmp_path)
+    assert preflight(tmp_path, PACK, which=every_tool, run=slow).state == "has-profile"
+
+
+def test_without_git_installed_the_folder_reads_as_before(tmp_path):
+    """git is then in `missing`, and preflight runs again once it is installed."""
+    git_init(tmp_path)
+    without_git = lambda tool: None if tool == "git" else every_tool(tool)  # noqa: E731
+    assert preflight(tmp_path, PACK, which=without_git, run=gh_says(0)).state == "new-git"
+
+
+def test_a_linked_rekha_folder_is_not_this_folders_setup(tmp_path):
+    """`.rekha` as a link to another folder's: its profile read as this folder's unfinished setup (the render
+    would follow), and its draft as this folder's, saved through the link. A link is another folder's file."""
+    for kind in ("profile.json", "profile.draft.json"):
+        other = tmp_path / f"other-{kind}"
+        (other / ".rekha").mkdir(parents=True)
+        (other / ".rekha" / kind).write_text("{}")
+        folder = tmp_path / f"linked-{kind}"
+        folder.mkdir()
+        (folder / ".rekha").symlink_to(other / ".rekha", target_is_directory=True)
+        assert state_of(folder) == "not-empty", kind
+        own = tmp_path / f"own-{kind}"
+        (own / ".rekha").mkdir(parents=True)
+        (own / ".rekha" / kind).symlink_to(other / ".rekha" / kind)
+        assert state_of(own) == "not-empty", kind
+
+
+def local_settings(folder: Path) -> None:
+    (folder / ".claude").mkdir(parents=True, exist_ok=True)
+    (folder / ".claude/settings.local.json").write_text('{"permissions": {"allow": ["Bash(rekha check:*)"]}}')
+
+
+def test_the_agents_own_local_settings_dont_make_a_folder_not_empty(tmp_path):
+    """Answering "don't ask again" to a permission prompt makes the agent's app write .claude/settings.local.json in
+    the folder, during `/rekha:init` itself: the next preflight then read `not-empty`, in a fresh folder and for
+    a draft to resume. That one file (per-person, git-ignored by the render) is not the folder's content."""
+    fresh, new_git, draft = tmp_path / "fresh", tmp_path / "new-git", tmp_path / "draft"
+    for folder in (fresh, new_git, draft):
+        local_settings(folder)
+    git_init(new_git)
+    git_init(draft)
+    with_draft(draft)
+    assert state_of(fresh) == "empty"
+    assert state_of(new_git) == "new-git"
+    assert state_of(draft) == "has-draft"
+
+
+def test_anything_else_in_the_agents_folder_still_counts(tmp_path):
+    shared, more, linked = tmp_path / "shared", tmp_path / "more", tmp_path / "linked"
+    (shared / ".claude").mkdir(parents=True)
+    (shared / ".claude/settings.json").write_text("{}")  # the project's own settings: a file of the folder's
+    local_settings(more)
+    (more / ".claude/skills").mkdir()
+    (tmp_path / "elsewhere").mkdir()
+    linked.mkdir()
+    (linked / ".claude").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    for folder in (shared, more, linked):
+        assert state_of(folder) == "not-empty", folder.name
+        with_draft(folder)
+        assert state_of(folder) == "not-empty", folder.name
 
 
 def test_missing_tools_listed_with_install_command(tmp_path):

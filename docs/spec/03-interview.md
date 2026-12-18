@@ -139,3 +139,16 @@ In "Derived from B1", the row "Production access for agents" reads "Not availabl
 - **Lists.** A several-choice answer (B2) is saved as a JSON list of labels; A4 and H1 are lists too. A never that no kind of check fits is saved as `"capability": "prose-only"` with a `reason`.
 - **The module map is saved before H1 is asked** (right after A3, or as soon as G1 is skipped): H1's proposal is worked out from the map and the nevers.
 - **`modules.first_flow`** holds only the modules the owner names when asked which others take part in the first flow (asked only when A3 was answered). **`modules.first_roles`** records the owner's correction of whose menus show the first screen.
+
+## Addition (2026-12-18, the init skill's CLI fixes): refusals, the options and the playback
+
+- **A refused list answer** (B2 and E2, the several-choice questions; A4 and H1; B5 and E6 when the owner names them; B3, the nevers) ends with a whole command to copy, `rekha interview answer <id> '<json>'`, whose value is valid JSON and is an answer the interview takes. The labels in a refusal are written in straight quotes, as typed.
+- **The playback shows the module map:** the layers, lowest first, then the first module, its first feature and the modules the owner named as taking part in the first flow (`modules.first_flow`). The skill proposes the map without asking when G1 is skipped, so this is where the owner sees it and corrects it.
+- **The playback's rules:** the owner's nevers are listed in full, each with its check. Rekha's standard rules (the ones the level and the answers bring) are one line: how many, how many wait for code, and that `docs/rules.md` lists them once the repo is written. This keeps the page to one short page as section 02 asks; the JSON still lists every rule.
+- **Every option has a description** in `rekha interview next`, as the question tool needs: the recommended option keeps its one line on why it matters, and each other option says in one line what choosing it means (`descriptions` in `core/interview.toml`).
+
+## Addition (2026-12-18, the review of the init skill's CLI fixes): what a refusal's command holds
+
+- **The command holds what was given, all of it,** wherever Rekha can read it as the list: several choices as the question tool gives them (the labels joined by commas, with or without "(Recommended)"), the critical modules as words (H1, turned into code names like the users), the field's words one to a line (A4), and a named list as words between commas (B5, E6). Copying it saves what the owner said, or gets the next refusal about exactly that (a detailed answer v0 doesn't build, a module that isn't in the map).
+- **Where Rekha can't read it,** the command's value is Rekha's own example, and it follows "like:" (never "Fix:" alone), so nobody saves the example as the owner's answer. The examples for A4 and H1 are in `core/interview.toml` (`example`), beside those of B5 and E6.
+- **A prose-only never's reason has words in it.** A reason of only spaces is refused, in B3 and in `rekha interview never`: the reason is all that the rules page says about a never nothing checks.
