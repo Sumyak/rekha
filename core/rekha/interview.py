@@ -8,6 +8,7 @@ import dataclasses
 import functools
 import json
 import re
+import shlex
 import tomllib
 import unicodedata
 from dataclasses import dataclass, field
@@ -19,15 +20,18 @@ from rekha import CORE, __version__
 from rekha.derive import always_asked, derive
 from rekha.fsutil import atomic_write_text
 from rekha.pack import Pack
+from rekha.preflight import has_commit
 from rekha.profile import (
     DEFAULT_LIMITS,
     SCHEMA_VERSION,
     Profile,
     ProfileError,
+    answer_is_list,
     dump_profile,
     format_problem,
     pack_name_problems,
     proposed_critical,
+    read_json_object,
     validate_profile,
 )
 from rekha.rules import profile_flags, resolve_rules
@@ -66,6 +70,8 @@ class Question:
     only_if: str | None = None
     default: Any = None  # an open question's value when it isn't asked; None = no default
     proposed: str | None = None  # an open question Rekha proposes an answer for (H1), said in words
+    example: Any = None  # for a list in the owner's own words: a value a refusal shows after "like:"
+    descriptions: list[str] = field(default_factory=list)  # one line per option, for the question tool
 
 
 @functools.cache
@@ -92,6 +98,8 @@ def _questions() -> tuple[Question, ...]:
                 only_if=row.get("only_if"),
                 default=row.get("default"),
                 proposed=row.get("proposed"),
+                example=row.get("example"),
+                descriptions=list(row.get("descriptions", [])),
             )
         )
     return tuple(out)
@@ -206,6 +214,7 @@ def shown_questions(questions: list[Question], answers: dict[str, Any]) -> list[
                 q,
                 options=[q.options[j] for j in order],
                 values=[q.values[j] for j in order],
+                descriptions=[q.descriptions[j] for j in order] if q.descriptions else [],
                 recommend=label,
                 why=_why(q, answers),
             )
@@ -239,8 +248,9 @@ def question_tool_json(questions: list[Question], proposed: dict[str, Any] | Non
     has a proposal for carries it (`proposal`), for the init skill to offer."""
     shown = []
     for q in questions:
-        options = [
-            {"label": label + (RECOMMENDED if i == 0 else ""), "description": (q.why or "") if i == 0 else ""}
+        said = q.descriptions or [""] * len(q.options)
+        options = [  # the recommended option first, with why it matters; each other with what it means
+            {"label": label + (RECOMMENDED if i == 0 else ""), "description": (q.why or said[0]) if i == 0 else said[i]}
             for i, label in enumerate(q.options)
         ]
         item = {
@@ -276,14 +286,50 @@ def _one_value(q: Question, given: Any) -> Any:
         value = q.values[q.options.index(_plain_label(given))]
         if value == NAMED:
             raise InterviewError(
-                f"{q.id}: “{_plain_label(given)}” means the owner names them. "
-                f"Fix: answer {q.id} with the value itself, for example a JSON list."
+                f"{q.id}: {json.dumps(_plain_label(given), ensure_ascii=False)} means the owner names them. "
+                f"Fix: answer with the names themselves, as a JSON list, like: {answer_command(q.id, q.example)}"
             )
         return copy.deepcopy(value)
     for value in q.values:
         if value != NAMED and type(value) is type(given) and value == given:
             return copy.deepcopy(value)
     return _UNKNOWN
+
+
+def answer_command(qid: str, value: Any) -> str:
+    """A whole `rekha interview answer` command for `value`, quoted for the shell, to copy from a refusal."""
+    return f"rekha interview answer {qid} {shlex.quote(json.dumps(value, ensure_ascii=False))}"
+
+
+def _as_list(q: Question, given: Any) -> list[Any] | None:
+    """What was given, read as the list `q` takes, or None when Rekha can't read it as one: several choices as
+    the question tool gives them (the labels joined by commas), a list the owner names as words between commas,
+    the critical modules as words (code names, like the users), the field's words one to a line."""
+    if not isinstance(given, str) or not given.strip():
+        return None
+    if q.options:
+        whole = _plain_label(given.strip())
+        parts = [whole] if whole in q.options else [_plain_label(p.strip()) for p in given.split(",")]
+        labels = [p for p in parts if p in q.options and q.values[q.options.index(p)] != NAMED]
+        if len(labels) == len(parts):
+            return list(dict.fromkeys(labels))
+        if NAMED in q.values and not q.multi and not any(p in q.options for p in parts):
+            return [p for p in parts if p] or None
+        return None
+    if q.id == "H1":
+        return user_names(given) or None
+    return [line.strip() for line in given.splitlines() if line.strip()]
+
+
+def _list_fix(q: Question, given: Any) -> str:
+    """A refusal's `Fix:` for a list answer: the command that saves what was given, where Rekha can read it;
+    otherwise a command with an example value, offered after "like:" so nobody takes it for the answer."""
+    value = _as_list(q, given)
+    if value is not None:
+        return f"Fix: {answer_command(q.id, value)}"
+    if q.multi:
+        return f"Fix: give the labels picked as a JSON list, like: {answer_command(q.id, [q.options[0]])}"
+    return f"Fix: give the list as JSON, like: {answer_command(q.id, q.example)}"
 
 
 def typed_value(qid: str, text: str) -> Any:
@@ -324,17 +370,26 @@ def normalize(q: Question, given: Any) -> Any:
     "(Recommended)") or its stored value."""
     if q.id == "A2":
         return user_names(given)
+    if answer_is_list(q.id) and isinstance(given, str) and not (NAMED in q.values and _plain_label(given) in q.options):
+        raise InterviewError(
+            f"{q.id} takes a JSON list{' (several options may be picked)' if q.multi else ''}. {_list_fix(q, given)}"
+        )
     if q.open:
         return given.strip(" ") if q.id == "A0" and isinstance(given, str) else given  # the name: no edge spaces
-    offered = "; ".join(f"“{label}”" for label in q.options)
-    not_offered = InterviewError(
-        f"{q.id}: {json.dumps(given, ensure_ascii=False)} isn't one of the options. Fix: answer with one of {offered}."
-    )
+    offered = ", ".join(json.dumps(label, ensure_ascii=False) for label in q.options)
+    if q.multi:
+        not_offered = InterviewError(
+            f"{q.id}: {json.dumps(given, ensure_ascii=False)} isn't a list of the options' labels ({offered}). "
+            f"{_list_fix(q, given)}"
+        )
+    else:
+        not_offered = InterviewError(
+            f"{q.id}: {json.dumps(given, ensure_ascii=False)} isn't one of the options. "
+            f"Fix: answer with one of {offered}."
+        )
     if q.multi:
         if not isinstance(given, list):
-            raise InterviewError(
-                f"{q.id} takes a list (several options may be picked). Fix: answer like [“{q.options[0]}”]."
-            )
+            raise not_offered
         picked: list[Any] = []
         for item in given:
             value = _one_value(q, item)
@@ -343,7 +398,7 @@ def normalize(q: Question, given: Any) -> Any:
             if isinstance(value, list):  # the "None" option
                 if len(given) > 1:
                     raise InterviewError(
-                        f"{q.id}: “None” can't be picked with other options. Fix: pick one or the other."
+                        f'{q.id}: "None" can\'t be picked with other options. Fix: pick one or the other.'
                     )
                 return []
             if value not in picked:
@@ -408,9 +463,11 @@ def _write_draft(path: Path, draft: dict[str, Any]) -> None:
 
 def _number_nevers(nevers: Any) -> list[dict[str, Any]]:
     if not isinstance(nevers, list) or not all(isinstance(n, dict) for n in nevers):
+        example = [{"text": "Never delete an order", "capability": "prose-only", "reason": "no check fits yet"}]
         raise InterviewError(
-            'B3 takes a list of nevers, each like {"text": …, "capability": …, "params": {…}}. '
-            "Fix: answer with a JSON list."
+            "B3 takes a JSON list of nevers, each with its text, its kind of check and the check's params "
+            "(a prose-only never has a reason instead). Fix: give the list as JSON, like: "
+            f"{answer_command('B3', example)}"
         )
     out = []
     for i, never in enumerate(nevers, 1):
@@ -427,6 +484,7 @@ def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owne
     if source not in SOURCES:
         raise InterviewError(f"Source {source!r} isn't one of {', '.join(SOURCES)}. Fix: use one of them.")
     draft_path = Path(draft_path)
+    refuse_if_confirmed(draft_path.with_name(PROFILE.name), "so its answers are fixed and no new draft is started")
     draft = read_draft(draft_path)
     if qid == "modules":
         draft["modules"] = value
@@ -541,10 +599,30 @@ def _profile_data(draft: dict[str, Any], done: _Completed, pack: Pack, created: 
     return data
 
 
+RENDER_NEXT = "rekha render --profile .rekha/profile.json"
+
+
+def refuse_if_confirmed(profile_path: Path, so: str) -> None:
+    """Once there is a profile the interview is over: `answer`, `next` and `confirm` stop here, and none of them
+    starts a new draft or reads one left beside the profile."""
+    profile_path = Path(profile_path)
+    if not profile_path.exists():
+        return
+    draft = profile_path.with_name(DRAFT.name)
+    left = f" The draft beside it ({draft.name}) is left from before and isn't read." if draft.exists() else ""
+    raise InterviewError(
+        f"The interview is already confirmed ({profile_path}), {so}.{left} Fix: carry on the setup with "
+        f"`{RENDER_NEXT}`. Before the first commit a never's kind of check changes with `rekha interview never`. "
+        "Any other answer changes only by starting again: before the render the owner deletes the "
+        f"{profile_path.parent} folder themselves; after it, in a new empty folder."
+    )
+
+
 def confirm(draft_path: Path, profile_path: Path, pack: Pack, *, created: str | date | None = None) -> Profile:
     """Turn the draft into the profile: unanswered questions take their recommendation (marked
     default); open questions and the module map must be answered. The draft is then removed."""
     draft_path, profile_path = Path(draft_path), Path(profile_path)
+    refuse_if_confirmed(profile_path, "so there is nothing to confirm")
     if not draft_path.exists():
         raise InterviewError(f"There's no draft at {draft_path}. Fix: run the interview first.")
     draft = read_draft(draft_path)
@@ -561,13 +639,75 @@ def confirm(draft_path: Path, profile_path: Path, pack: Pack, *, created: str | 
     return Profile.from_dict(data)
 
 
+def change_never(
+    profile_path: Path,
+    rule: str,
+    capability: str,
+    *,
+    params: dict[str, Any] | None = None,
+    reason: str | None = None,
+    pack: Pack | None = None,
+) -> dict[str, Any]:
+    """`rekha interview never`: change one never's kind of check in a confirmed profile, on the owner's word.
+    For the setup only: it refuses once the repo has a commit, and for an activated never (each is in force).
+    Its id and text stay; `params` and `reason` are replaced by what is given. Only `nevers` changes, which the
+    profile's hash leaves out (`UNHASHED` in tools/rules.py): the never's fingerprint changes instead, so the
+    repo's checks say the profile and the rendered checks differ until the next render. Written only if the
+    whole profile stays valid. Returns the changed never."""
+    profile_path = Path(profile_path)
+    if not profile_path.exists():
+        if profile_path.with_name(DRAFT.name).exists():
+            raise InterviewError(
+                "The interview isn't confirmed yet, so the nevers are still B3's answer. Fix: change the never in "
+                "the list and save the whole list again: rekha interview answer B3 '<the list, as JSON>'."
+            )
+        raise InterviewError(f"There's no profile at {profile_path}. Fix: run the interview first.")
+    data = read_json_object(profile_path, what="profile")
+    raw = data.get("nevers")
+    nevers: list[Any] = raw if isinstance(raw, list) else []
+    rid = f"R-NEVER-{rule}" if rule.isdigit() else rule
+    ids = [n.get("id") if isinstance(n, dict) else None for n in nevers]
+    if rid not in ids:
+        known = ", ".join(str(i) for i in ids if i) or "none"
+        raise InterviewError(f"There's no never {rid} in {profile_path}. Fix: use one of: {known}.")
+    rows = [r for r in data.get("activated") or [] if isinstance(r, dict) and r.get("rule") == rid]
+    in_force = None
+    if rows:
+        in_force = f"{rid} is activated (decision {', '.join(str(r.get('decision')) for r in rows)})"
+    elif has_commit(profile_path.parent.parent):
+        in_force = f"The setup here is committed, and {rid} with it"
+    if in_force:
+        raise InterviewError(
+            f"{in_force}: it is in force in the repo, so changing its check takes a decision of its own. "
+            "Fix: ask the owner, then change it in the repo with its add-check skill."
+        )
+    i = ids.index(rid)
+    old = nevers[i]
+    new: dict[str, Any] = {"id": rid, "text": old.get("text"), "capability": capability}
+    if params is not None:
+        new["params"] = params
+    if reason is not None:
+        new["reason"] = reason
+    changed = {k: ([*nevers[:i], new, *nevers[i + 1 :]] if k == "nevers" else v) for k, v in data.items()}
+    problems = validate_profile(changed)
+    if not problems and pack is not None:
+        problems = pack_name_problems(changed, pack)
+    if problems:
+        raise ProfileError(problems)
+    if new != old:
+        atomic_write_text(profile_path, json.dumps(changed, indent=2, ensure_ascii=False) + "\n")
+    return new
+
+
 def _provisional(draft: dict[str, Any], pack: Pack) -> Profile:
-    """A profile from a draft that may be unfinished, for the playback."""
+    """A profile from a draft that may be unfinished (or from the confirmed profile), for the playback."""
     done = _complete(draft, pack)
     answers = {"A2": [], "H1": []} | done.answers
     data = _profile_data(draft, _Completed(answers, done.sources, []), pack, created="")
     data["strictness"] = answers.get("B1", "high")
     data["modules"] = draft.get("modules", {"layers": [], "first": "", "first_feature": ""})
+    if draft.get("activated"):  # a confirmed profile played back: a never switched on since isn't pending
+        data["activated"] = copy.deepcopy(draft["activated"])
     return Profile.from_dict(data)
 
 
@@ -670,6 +810,7 @@ def playback_page(data: dict[str, Any]) -> list[str]:
         f"Who uses it: {_said(product['users'])}",
         f"First flow: {_said(product['first_flow'], 'not said yet (agents ask when they build it)')}",
     ]
+    lines += _module_lines(product.get("modules") or {})
     if product.get("first_screen_for"):
         lines.append(f"The first screen is on the menu of: {_said(product['first_screen_for'])}")
     critical = _said(product["critical"], "none")
@@ -678,11 +819,20 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     for key, title in (("stage", "Stage"), ("strictness", "Strictness")):
         if data[key]["label"]:
             lines.append(f"{title}: {data[key]['label']}")
-    lines.append("Rules, and how each is checked:")
-    for rule in data["rules"]:
+    nevers = [rule for rule in data["rules"] if rule["source"] == "never"]
+    standard = [rule for rule in data["rules"] if rule["source"] != "never"]
+    lines.append("Your nevers, and how each is checked:" if nevers else "Your nevers: none")
+    for rule in nevers:
         how_checked = ", ".join(rule["checks"]) or "written down only"
         waits = f"; pending: {rule['missing']}" if rule["state"] == "pending" and rule.get("missing") else ""
         lines.append(f"- {rule['id']}: {rule['text']} ({how_checked}{waits})")
+    if standard:
+        waiting = sum(rule["state"] == "pending" for rule in standard)
+        later = f"; {waiting} of them wait for code that isn't written yet" if waiting else ""
+        lines.append(
+            f"Rekha's standard rules: {len(standard)} more, each with its own check{later}. "
+            "Read them in docs/rules.md once the repo is written."
+        )
     if data["merges"]:
         lines.append(f"Who merges: {data['merges']}")
     if data["spec_gaps"]:
@@ -696,6 +846,23 @@ def playback_page(data: dict[str, Any]) -> list[str]:
         if block:
             lines.append(f"{block['title']}: {block['text']}")
     lines.append("What's wrong or missing?")
+    return lines
+
+
+def _module_lines(modules: dict[str, Any]) -> list[str]:
+    """The module map in words: the layers, lowest first, then the first module, its first feature and the other
+    modules the owner named as taking part in the first flow (`first_flow`)."""
+    layers = [layer for layer in modules.get("layers", []) if isinstance(layer, list) and layer]
+    if not layers:
+        return []
+    lines = ["Modules, lowest layer first: " + ", then ".join(_joined([str(m) for m in layer]) for layer in layers)]
+    if modules.get("first"):
+        first = f"First module: {modules['first']}"
+        if modules.get("first_feature"):
+            first += f", first feature {modules['first_feature']}"
+        if modules.get("first_flow"):
+            first += f"; also in the first flow: {_said(modules['first_flow'])}"
+        lines.append(first)
     return lines
 
 

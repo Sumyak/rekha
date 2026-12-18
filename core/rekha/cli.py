@@ -42,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     iv.add_argument("--answers", type=Path, help="replay an answers file without the question tool")
     iv.add_argument("--out", type=Path, help="with --answers: the folder to write .rekha/profile.json in")
     _shared(iv, suppress=False)
-    actions = iv.add_subparsers(dest="action", metavar="{next,answer,playback,confirm}")
+    actions = iv.add_subparsers(dest="action", metavar="{next,answer,playback,confirm,never}")
     _shared(actions.add_parser("next", help="the next round of questions, as JSON"), suppress=True)
     answer = actions.add_parser("answer", help="save one answer at once")
     answer.add_argument("qid", help="a question id, or `modules`")
@@ -53,6 +53,12 @@ def build_parser() -> argparse.ArgumentParser:
     pb.add_argument("--text", action="store_true", help="print the page as plain lines, not JSON")
     _shared(pb, suppress=True)
     _shared(actions.add_parser("confirm", help="turn the draft into .rekha/profile.json"), suppress=True)
+    nv = actions.add_parser("never", help="after confirm, before the first commit: change one never's kind of check")
+    nv.add_argument("rule", help="the never: its number (2) or its id (R-NEVER-2)")
+    nv.add_argument("--capability", required=True, help="its new kind of check, or prose-only")
+    nv.add_argument("--params", help="the check's parameters, as a JSON object (not for prose-only)")
+    nv.add_argument("--reason", help="why no check fits (prose-only)")
+    _shared(nv, suppress=True)
 
     rd = sub.add_parser("render", help="turn a profile into a repo (no AI, the same every time)")
     rd.add_argument("--profile", type=Path, required=True, help="the profile (.rekha/profile.json)")
@@ -131,6 +137,7 @@ def _pack_name(args: argparse.Namespace, draft: dict[str, Any] | None = None) ->
 def _interview(args: argparse.Namespace) -> int:
     from rekha import interview
     from rekha.pack import load_pack
+    from rekha.profile import ProfileError, read_json_object, validate_profile
 
     if args.answers is not None or args.out is not None:
         if args.action is not None or args.answers is None or args.out is None:
@@ -140,7 +147,9 @@ def _interview(args: argparse.Namespace) -> int:
         print(f"Wrote {args.out / interview.PROFILE}")
         return OK
     if args.action is None:
-        raise UsageError("say what to do: rekha interview next|answer|playback|confirm, or --answers FILE --out DIR")
+        raise UsageError(
+            "say what to do: rekha interview next|answer|playback|confirm|never, or --answers FILE --out DIR"
+        )
 
     draft_path = interview.DRAFT
     if args.action == "answer":
@@ -149,7 +158,17 @@ def _interview(args: argparse.Namespace) -> int:
         print(f"Saved {args.qid} to {draft_path}")
         return OK
 
-    draft = interview.read_draft(draft_path)
+    if args.action == "never":
+        return _never(args)
+    if args.action == "playback" and interview.PROFILE.exists():
+        draft = read_json_object(interview.PROFILE, what="profile")  # after confirm: play back what was confirmed
+        problems = validate_profile(draft)
+        if problems:
+            raise ProfileError(problems)
+    else:
+        if args.action == "next":
+            interview.refuse_if_confirmed(interview.PROFILE, "so there is nothing left to ask")
+        draft = interview.read_draft(draft_path)
     pack = load_pack(rekha.ROOT, _pack_name(args, draft))
     if args.action == "next":
         shown = interview.question_tool_json(interview.next_questions(draft, pack), interview.proposals(draft))
@@ -163,6 +182,34 @@ def _interview(args: argparse.Namespace) -> int:
     else:  # confirm
         interview.confirm(draft_path, interview.PROFILE, pack, created=getattr(args, "date", None))
         print(f"Wrote {interview.PROFILE}")
+    return OK
+
+
+def _never(args: argparse.Namespace) -> int:
+    from rekha import interview
+    from rekha.pack import load_pack
+    from rekha.profile import read_json_object
+
+    params = None
+    if args.params is not None:
+        try:
+            params = json.loads(args.params)
+        except json.JSONDecodeError:
+            raise UsageError(
+                f'--params isn\'t JSON: {args.params!r}. Fix: give a JSON object, like \'{{"glob": "docs/x/**"}}\'.'
+            ) from None
+    pack = None
+    if interview.PROFILE.exists():
+        pack = load_pack(rekha.ROOT, _pack_name(args, read_json_object(interview.PROFILE, what="profile")))
+    never = interview.change_never(
+        interview.PROFILE, args.rule, args.capability, params=params, reason=args.reason, pack=pack
+    )
+    how = "written down only" if never["capability"] == "prose-only" else never["capability"]
+    print(f"Saved {never['id']} to {interview.PROFILE}: {never['text']} ({how})")
+    print(
+        f"A render is needed: run `{interview.RENDER_NEXT}`, then `make verify`. Until then the repo's checks "
+        "don't match the profile. Where docs/rules.md exists, the render prints the entry that replaces the old one."
+    )
     return OK
 
 
@@ -190,10 +237,15 @@ def _render(args: argparse.Namespace) -> int:
             print(f"{label}:")
             for path in paths:
                 print(f"- {path}")
-    if result.notes:
-        print("docs/rules.md is the team's file, so it was kept as it is. Add these entries to it:")
-        for note in result.notes:
-            print(f"\n{note.entry}")
+    for replace, say in (
+        (False, "Add these entries to it:"),
+        (True, "Replace these entries in it (each shows another check than the profile gives its never):"),
+    ):
+        notes = [note for note in result.notes if note.replace is replace]
+        if notes:
+            print(f"docs/rules.md is the team's file, so it was kept as it is. {say}")
+            for note in notes:
+                print(f"\n{note.entry}")
     return OK
 
 

@@ -702,6 +702,7 @@
               "reason": {
                 "type": "string",
                 "minLength": 1,
+                "pattern": "^$|\\S",
                 "x-fix": "Say in one line why no check fits."
               },
               "params": {

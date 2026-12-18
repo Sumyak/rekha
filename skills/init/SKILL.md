@@ -20,9 +20,10 @@ Rules that hold the whole way through:
 ### 1. Preflight
 
 Run `rekha check preflight --json` in the folder. Its `state` decides:
-- `has-profile`: this folder already has a Rekha setup. If the repo has a commit (`git rev-parse --verify --quiet HEAD` succeeds), stop and point to `/rekha:health`. With no commit, the setup was confirmed and then stopped half way: say so, and offer to carry on from step 5 (run `git init -b main` first if the folder is not a git repo; the render is the same every time and keeps prose already written). Never start the interview again over a confirmed profile.
-- `has-draft`: an interview was started here. Look at the folder first: anything besides `.rekha` and a `.git` with no commits means the draft sits among other files, so treat it as `not-empty`. Otherwise offer to resume it (run `git init -b main` if the folder is not a git repo yet, then go to step 3; `rekha interview next` continues where it stopped) or to start again, which the owner does by deleting the `.rekha` folder themselves (it holds the draft and its backup; with the backup left behind the folder reads as not empty).
-- `not-empty`: the folder has other files. Stop; say to run `/rekha:init` in an empty folder or a new git repo.
+- `has-profile`: this folder already has a Rekha setup, committed. Stop and point to `/rekha:health`.
+- `unfinished-setup`: a setup was confirmed here and then stopped half way (a profile, no commit yet). Say so, and offer to carry on from step 5 (run `git init -b main` first if the folder is not a git repo; the render is the same every time and keeps prose already written). Never start the interview again over a confirmed profile.
+- `has-draft`: an interview was started here, and the folder holds nothing else. Offer to resume it (run `git init -b main` if the folder is not a git repo yet, then go to step 3; `rekha interview next` continues where it stopped) or to start again, which the owner does by deleting the `.rekha` folder themselves (it holds the draft and its backup; with the backup left behind the folder reads as not empty).
+- `not-empty`: the folder has other files, or its git repo already has commits (on any branch). Stop; say to run `/rekha:init` in an empty folder or a new git repo.
 - `empty`: run `git init -b main`, then go on. (The first branch is `main`.)
 - `new-git`: a git repo with no commits. If its branch is not `main`, run `git switch -c main`. Go on.
 
@@ -47,7 +48,7 @@ rekha interview answer A4 '["till: the cash drawer"]'
 rekha interview answer H1 '["orders", "payments"]'
 ```
 
-If a save is refused, the message says the fix: correct the value and save again; never edit the draft by hand. The draft is `.rekha/profile.draft.json`, so an interrupted interview resumes. When `done` is true and the module map is saved, go to step 4.
+If a save is refused, the message says the fix: correct the value and save again; never edit the draft by hand. A command that follows "like:" in a refusal shows only the shape: put the owner's own answer in it, never save its example. The draft is `.rekha/profile.draft.json`, so an interrupted interview resumes. When `done` is true and the module map is saved, go to step 4.
 
 The core is about 10 questions: A0 name (one line, at most 60 characters), A1 what it is and for whom, A2 the users (short code names; plain words are turned into names), B1 what a mistake costs, B2 sensitive data, B3 the nevers, B4 AI in the product, C2 who merges, C3 "When the spec doesn't say" (Ask me first, or Decide, note it in the spec and the PR, carry on; the recommendation depends on C2), E3 many organisations, E4 later work, then G1.
 - B3: propose 3 to 5 nevers from A1, B1, B2 and what you read in step 2. Write each as one clear sentence in the owner's own words: the render copies that sentence, word for word, into the rules page and the first decision. Map each to a kind of check and its parameters from the menu in `${CLAUDE_PLUGIN_ROOT}/core/capabilities.toml` (kinds marked `never_menu`; the shape of each kind's parameters is in `${CLAUDE_PLUGIN_ROOT}/core/profile.schema.json`, under `params`). Show each in plain words with the kind of check it gets; the owner edits, removes or adds, and confirms the kind of check for each. Include records that, once written, must never change. Save the whole list at once (the script numbers them R-NEVER-1, 2, ...):
@@ -71,9 +72,11 @@ The core is about 10 questions: A0 name (one line, at most 60 characters), A1 wh
 
 ### 4. Play back, then confirm
 
-Run `rekha interview playback --text` and show the page as it is: the product, the stage, the strictness level, each rule with the check that enforces it, who decides and merges, what is always asked first, the stack, and what was Defaulted. End by asking "What's wrong or missing?" Change anything the owner names with `rekha interview answer`, play it back again, and repeat until the owner says it is right. A reply that asks for a change is not a yes. Then run `rekha interview confirm`, which writes `.rekha/profile.json`.
+Run `rekha interview playback --text` and show the page as it is: the product, its modules and the first flow, the stage, the strictness level, each of the owner's nevers with the check that enforces it (Rekha's standard rules are one line), who decides and merges, what is always asked first, the stack, and what was Defaulted. End by asking "What's wrong or missing?" Change anything the owner names with `rekha interview answer`, play it back again, and repeat until the owner says it is right. A reply that asks for a change is not a yes. Then run `rekha interview confirm`, which writes `.rekha/profile.json`.
 
 Nothing is rendered until the owner confirms: no `rekha render`, no file of your own and no GitHub repo before `confirm` has succeeded. If `confirm` says an answer is missing, ask it and try again.
+
+Once `confirm` has succeeded the answers are fixed: `rekha interview answer`, `next` and `confirm` refuse from then on, and `rekha interview playback --text` shows what was confirmed. Only a never's kind of check can still change (step 6). If the owner wants another answer changed after that, say plainly that it means starting again (before the render they delete the `.rekha` folder themselves; after it, a new empty folder), and let them decide. Never edit the profile by hand.
 
 ### 5. Render, then write the prose
 
@@ -81,7 +84,7 @@ Run `rekha render --profile .rekha/profile.json`. It writes the owned files (hoo
 
 Then you write only the prose, from the interview and the owner's own words, and nothing else:
 - `docs/product.md`: what it is, for whom, the users, in plain words. The render starts it with the owner's answers; make it read well without adding anything they did not say.
-- the rule wording: the render has written each never into `docs/rules.md` in the words saved in step 3, word for word. Read each entry back against what the owner said. Do not reword a rule's heading or its lines there: the checks compare them with the profile, and `make verify` fails on a difference. A wording the owner wants changed now goes on their to-do list (step 11); a rule changes later with a decision.
+- the rule wording: the render has written each never into `docs/rules.md` in the words saved in step 3, word for word. Read each entry back against what the owner said. Do not reword a rule's heading or its lines there: the checks compare them with the profile, and `make verify` fails on a difference. A wording the owner wants changed now goes on their to-do list (step 11); a never's kind of check changes now with `rekha interview never` (step 6); a rule changes later with a decision.
 - the first module's spec page under `docs/spec/`: the render fills it from the interview (the users, the first flow, the nevers that touch it), so an agent finds the answer before it asks. Add what the owner said that it lacks, such as the module's purpose. Where the owner did not say, write "not said yet" rather than invent.
 
 Do not touch owned files. If a template looks wrong, say so to the owner; do not edit around it.
@@ -89,6 +92,8 @@ Do not touch owned files. If a template looks wrong, say so to the owner; do not
 ### 6. Turn each never into a check
 
 The render has turned each never into its check, from the kind and the parameters the owner confirmed in step 3 and saw again in the playback. Do not ask again. Tell the owner, one line per never, what it became, as `docs/rules.md` has it: the kind of check (from the menu: `banned-api`, `boundary`, `immutable-record`, `immutable-path`, `generated-path`, `scoped-data`, `pii-guard`, `ask-gate`, `rule-test`) and whether it is on now, pending, or prose only. For prose only, give the reason and say that nothing fails when it is broken.
+
+If the owner wants a never's kind of check changed now, change it only on the owner's word, before the first commit, with `rekha interview never <n> --capability <kind> --params '<json>'` (or `--capability prose-only --reason '<why>'`); never edit the profile by hand. (Once the setup is committed the command refuses: a rule in force changes with a decision.) Then run `rekha render --profile .rekha/profile.json` again: it prints the never's new entry for `docs/rules.md`, which you put in place of the old one, word for word (`make verify` fails while the old entry names another kind of check). Then go on to step 7.
 
 A rule whose target is not built yet (a module or a table) shows "pending" and is activated when the target exists, with `make rule-activate RULE=R-NEVER-2 TARGET=payments DECISION=0001`. The decision is 0001, the interview: activating a never the owner gave in the interview needs no new yes. A never you add after the interview is a new decision.
 

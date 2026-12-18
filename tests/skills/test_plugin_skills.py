@@ -81,9 +81,11 @@ def test_init_has_eleven_steps_in_order():
 def test_init_names_each_preflight_state():
     s = step(1)
     assert "rekha check preflight --json" in s
-    for state in ("has-profile", "has-draft", "not-empty", "new-git", "empty"):
+    from rekha.preflight import STATES
+
+    for state in STATES:
         assert f"`{state}`" in s, state
-    assert "/rekha:health" in s.split("`has-profile`")[1].split("`has-draft`")[0]
+    assert "/rekha:health" in s.split("`has-profile`")[1].split("`unfinished-setup`")[0]
     assert "resume" in s.split("`has-draft`")[1].lower()
     assert "stop" in s.split("`not-empty`")[1].lower()
     assert "git init -b main" in s
@@ -219,16 +221,29 @@ def test_init_confirms_each_check_once_in_the_interview():
 def test_init_resumes_a_draft_and_an_unfinished_setup():
     s = step(1)
     draft = s.split("- `has-draft`")[1].split("\n- `not-empty`")[0]
-    profile = s.split("- `has-profile`")[1].split("\n- `has-draft`")[0]
+    profile = s.split("- `has-profile`")[1].split("\n- `unfinished-setup`")[0]
+    unfinished = s.split("- `unfinished-setup`")[1].split("\n- `has-draft`")[0]
     # `ok` is false for every has-draft folder, so the tools gate can't be "while ok is false".
     assert "while `ok` is false" not in s and "`missing`" in s and "`gh_logged_in`" in s
     # Deleting only the draft leaves its backup, and the folder then reads not-empty.
     assert "deleting the `.rekha` folder" in draft and "backup" in draft
     assert "deleting `.rekha/profile.draft.json`" not in draft
-    # A draft among other files is not an empty folder.
-    assert "anything besides" in draft and "not-empty" in draft
-    # A confirmed profile with no commit is a setup that stopped half way: carry on, never re-interview.
-    assert "no commit" in profile and "step 5" in profile and "/rekha:health" in profile
+    # Preflight itself reads a draft among other files as not-empty (the CLI fix): the skill doesn't look again.
+    assert "anything besides" not in draft
+    # A confirmed profile with no commit is preflight's own state: carry on from the render, never re-interview.
+    assert "/rekha:health" in profile and "no commit" not in profile
+    assert "step 5" in unfinished and "/rekha:health" not in unfinished and "Never start the interview" in unfinished
+
+
+def test_init_changes_a_nevers_check_with_the_command():
+    """After confirm, a never's kind of check changes with `rekha interview never`, never by editing the profile,
+    and the render that follows gives the docs/rules.md entry to replace."""
+    s5, s6 = step(5), step(6)
+    assert "rekha interview never" in s5 and "rekha interview never" in s6
+    assert "rekha render --profile .rekha/profile.json" in s6 and "by hand" in s6
+    assert "owner's word" in s6
+    # the command is for the setup: it refuses once the setup is committed (the review of the CLI fixes)
+    assert "before the first commit" in s6 and "Once the setup is committed the command refuses" in s6
 
 
 def test_init_never_overwrites():
@@ -414,3 +429,18 @@ def test_skills_name_only_things_the_rendered_repo_has():
 def test_skills_name_no_local_paths():
     for name in NAMES:
         assert "/Users/" not in TEXT[name]
+
+
+def test_init_says_the_answers_are_fixed_after_confirm():
+    """The CLI refuses `answer`, `next` and `confirm` once the profile exists; the skill says so, and what is left."""
+    s = step(4)
+    after = s.split("Once `confirm` has succeeded")[1]
+    assert "`rekha interview answer`, `next` and `confirm` refuse" in after
+    assert "starting again" in after and "delete the `.rekha` folder themselves" in after
+    assert "step 6" in after and "by hand" in after
+
+
+def test_init_never_saves_a_refusals_example():
+    """A refusal that can't read the value shows a command with Rekha's own example after "like:"."""
+    s = step(3)
+    assert 'follows "like:"' in s and "never save its example" in s
