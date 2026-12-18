@@ -634,7 +634,7 @@ def _baseline(root: Path, value: str) -> tuple[str | None, list[str]]:
 
 def _run_evidence(root: Path, ids: list[str]) -> tuple[dict[str, str], list[str]]:
     """{id: passed | failed | not found} from tools/verify.py --evidence, and what else it said."""
-    found = {i: "not found" for i in ids}
+    found = dict.fromkeys(ids, "not found")
     if not ids:
         return found, []
     if not (root / VERIFY).is_file():

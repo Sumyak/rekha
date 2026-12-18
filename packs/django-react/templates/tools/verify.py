@@ -384,7 +384,7 @@ def _run_ids(argv: list[str], ids: list[str], cwd: Path, env: dict[str, str]) ->
         except FileNotFoundError:
             return (
                 127,
-                {i: "not found" for i in ids},
+                dict.fromkeys(ids, "not found"),
                 f"Can't run `{argv[0]}`: it isn't installed. Fix: run `make setup`.",
             )
         return done.returncode, _results(junit, ids), done.stdout + done.stderr
