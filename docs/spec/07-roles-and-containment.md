@@ -162,3 +162,7 @@ The owner's pick on the G review. Every workflow in the repository posts as the 
 
 - **`make agent` refuses to start when the agent's token holds the `workflow` scope.** It reads the scopes GitHub sends with the identity check (`gh api user --include`, the `X-OAuth-Scopes` header). The fix: `gh auth switch --user <agent-login>`, `gh auth refresh --hostname <host> --remove-scopes workflow`, then switch back.
 - **A fine-grained token sends no scopes,** so its Workflows permission can't be read. The launcher says so and starts; the owner gives that token no Workflows permission.
+
+## Addition (2026-12-17, the second hands-on try): a branch and a worktree per task
+
+The builder's allow list adds `Bash(git worktree add *)` beside `Bash(git switch *)`, the two commands the task skill gives for a task's branch (`git switch -c <task-id>`) and, for tasks side by side, its worktree. Since the builder may now run it unasked, the guard's git rules check it as they check `git switch`: `git worktree add -B <protected branch>` is blocked (it resets the branch, like `git switch -C main`), and the new folder must sit beside the repo's top, never inside it or elsewhere. A checkout of the agent's own branch anywhere else would write files the Edit tool asks about (`.claude/`, `tools/guard/`) or that other programs load. A folder or option known only at run time is blocked. The rest is unchanged: no commit on `main`, no force push.

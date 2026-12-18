@@ -22,6 +22,8 @@ define built
 endef
 comma := ,
 need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
+# For a target whose script isn't built yet: ask for the argument only once it is, so `built` says so first.
+need_built = $(if $(wildcard $(1)),$(call need,$(2),$(3)))
 
 .PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens decision add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %}
 
@@ -98,9 +100,9 @@ new-module:
 	@$(TOOL) tools/scaffold/new_module.py "$(NAME)" $(if $(ABOVE),--above "$(ABOVE)") $(if $(CRITICAL),--critical) $(if $(DECISION),--decision "$(DECISION)")
 
 new-feature:
-	$(call need,MODULE,make new-feature MODULE=orders NAME=place_order)
-	$(call need,NAME,make new-feature MODULE=orders NAME=place_order)
-	@$(TOOL) tools/scaffold/new_feature.py "$(MODULE)" "$(NAME)"
+	$(call need,MODULE,make new-feature MODULE=orders NAME=place_order [ENDPOINT=no])
+	$(call need,NAME,make new-feature MODULE=orders NAME=place_order [ENDPOINT=no])
+	@$(TOOL) tools/scaffold/new_feature.py "$(MODULE)" "$(NAME)"$(if $(filter no,$(ENDPOINT)), --no-endpoint)
 
 new-screen:
 	$(call need,NAME,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order])
@@ -114,7 +116,7 @@ new-adapter:
 
 new-migration:
 	$(call need,MODULE,make new-migration MODULE=orders)
-	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"
+	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"$(if $(DRY), --dry-run)
 {% if flags.has_jobs %}
 
 new-job:
@@ -135,21 +137,21 @@ context:
 	$(call built,tools/context.py,$(TOOL) tools/context.py $(if $(MODULE),--module "$(MODULE)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(CHANGED),--changed) $(if $(CHECK),--check) $(if $(ALL),--all) $(if $(TODAY),--today "$(TODAY)"))
 
 plan:
-	$(call need,NAME,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
-	$(call need,MODULES,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	$(call need_built,tools/plan.py,NAME,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	$(call need_built,tools/plan.py,MODULES,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
 	$(call built,tools/plan.py,$(TOOL) tools/plan.py new "$(NAME)" --modules "$(MODULES)" $(if $(FEATURES),--features "$(FEATURES)") $(if $(TASK),--task "$(TASK)"))
 
 plan-resume:
 	$(call built,tools/plan.py,$(TOOL) tools/plan.py resume $(if $(NAME),"$(NAME)"))
 
 plan-done:
-	$(call need,NAME,make plan-done NAME=cancel-order)
+	$(call need_built,tools/plan.py,NAME,make plan-done NAME=cancel-order)
 	$(call built,tools/plan.py,$(TOOL) tools/plan.py done "$(NAME)")
 
 new-workflow:
-	$(call need,MODULE,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
-	$(call need,NAME,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
-	$(call need,KIND,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
+	$(call need_built,tools/scaffold/new_workflow.py,MODULE,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
+	$(call need_built,tools/scaffold/new_workflow.py,NAME,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
+	$(call need_built,tools/scaffold/new_workflow.py,KIND,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction [STEPS=payments.refund])
 	$(call built,tools/scaffold/new_workflow.py,$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" $(if $(STEPS),--steps "$(STEPS)"))
 
 rules:

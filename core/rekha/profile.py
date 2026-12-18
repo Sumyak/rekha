@@ -134,10 +134,13 @@ def flow_hints(flow: Any, modules: list[str]) -> list[str]:
     return out
 
 
-def proposed_critical(nevers: list[Any], modules: dict[str, Any]) -> list[str]:
-    """Rekha's proposal for H1 when it isn't asked (R069): the product modules the owner's nevers name."""
+def proposed_critical(nevers: list[Any], modules: dict[str, Any], records: Any = ()) -> list[str]:
+    """Rekha's proposal for H1 when it isn't asked (R069): the product modules the owner's nevers name, by their
+    parameters or as a word in their text (as each spec page lists them, `nevers_by_module`), and the modules
+    holding a record that must never change (B5, `consent.ConsentRecord`). In layer order."""
     names = [m for layer in modules.get("layers", []) if isinstance(layer, list) for m in layer if isinstance(m, str)]
-    named = {m for never in nevers if isinstance(never, dict) for m in modules_named(never.get("params"), names)}
+    named = {m for m, said in nevers_by_module(nevers, names).items() if said}
+    named |= set(modules_named(records, names))
     return [m for m in names if m in named]
 
 

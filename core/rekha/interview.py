@@ -230,7 +230,8 @@ def next_questions(draft: dict[str, Any], pack: Pack) -> list[Question]:
 
 def proposals(draft: dict[str, Any]) -> dict[str, Any]:
     """What Rekha proposes for the open questions it has a proposal for (H1: the modules the nevers name)."""
-    return {"H1": proposed_critical(draft.get("nevers", []), draft.get("modules", {}))}
+    answers = draft.get("answers", {})
+    return {"H1": proposed_critical(draft.get("nevers", []), draft.get("modules", {}), answers.get("B5", []))}
 
 
 def question_tool_json(questions: list[Question], proposed: dict[str, Any] | None = None) -> dict[str, Any]:

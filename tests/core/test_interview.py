@@ -780,8 +780,20 @@ def test_skipping_the_six_more_proposes_the_critical_modules_from_the_nevers(tmp
     record_answer(draft, "modules", data["modules"])
     p = confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
     assert p.answers["H1"] == ["orders", "payments"] and p.sources["H1"] == "default"  # the modules the nevers name
-    assert "A3" not in p.answers and "F1" not in p.answers and p.answers["G1"] is False
+    assert "A3" not in p.answers and p.answers["G1"] is False  # a made-up first flow would read as the owner's
+    assert p.answers["F1"].startswith("Not named yet") and p.sources["F1"] == "default"  # renders (try 2)
     assert p.answers["C3"] == "ask" and p.sources["C3"] == "default"
+
+
+def test_the_proposal_takes_in_the_records_that_never_change(tmp_path, pack):
+    """The second try: B5 named a record in a module no never's parameters named, and H1's proposal left it out."""
+    draft = draft_of(tmp_path)
+    data = json.loads(answers("high.json").read_text())
+    record_answer(draft, "B3", data["nevers"])
+    record_answer(draft, "modules", data["modules"])
+    assert "reports" not in iv.proposals(read_draft(draft))["H1"]
+    record_answer(draft, "B5", ["reports.Snapshot"])
+    assert "reports" in iv.proposals(read_draft(draft))["H1"]
 
 
 def test_next_offers_the_proposal_for_the_critical_modules(tmp_path, pack):

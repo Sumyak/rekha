@@ -10,15 +10,16 @@
     Ten headings, each a stable anchor (`docs/facts.md#merge`). `## Never` stays the last section: `make rules`
     (plan 08 T3) rebuilds it, from its heading to the end of the file, from the same `top_nevers`. -#}
 {% set deciders = {
-  "session": "The owner decides what the product does; ask them in the session.",
-  "issue": "The owner decides what the product does; ask on the GitHub issue.",
-  "someone-else": "Someone the owner named decides what the product does; ask them.",
+  "session": "The owner decides what the product does; reach them in the session.",
+  "issue": "The owner decides what the product does; reach them on the GitHub issue.",
+  "someone-else": "Someone the owner named decides what the product does; reach them.",
 } %}
 {#- C3 (R068, R070 1a): the one place the ask-or-decide answer is written. -#}
 {% set spec_gaps = {
   "ask": "Spec gaps that add or change behaviour: ask, with your pick.",
-  "decide": "Spec gaps that add or change behaviour: decide, labelled as an agent default (spec page, PR).",
+  "decide": "Spec gaps that add or change behaviour: decide, labelled as an agent default (spec page, PR); a gap is never a question.",
 } %}
+{% set gaps = answers.C3 | default("decide" if answers.C2 == "agent" else "ask") %}
 {% set sources = {"github-issues": "GitHub issues", "linear": "Linear", "clickup": "ClickUp", "chat": "chat"} %}
 {% set reports = {
   "plain": "plain words, no file paths, no code and no jargon",
@@ -39,7 +40,7 @@ Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-re
 {{ product_name | one_line | md_escape }}. What it is, and for whom: `docs/product.md`.
 
 ## Decides
-- {{ deciders[answers.C1] }} {{ spec_gaps[answers.C3 | default("decide" if answers.C2 == "agent" else "ask")] }} Work comes from {{ sources[answers.D1] }}. Reports to the owner: {{ reports[answers.C4] }}.
+- {{ deciders[answers.C1] }} {{ spec_gaps[gaps] }} Work comes from {{ sources[answers.D1] }}. Reports to the owner: {{ reports[answers.C4] }}.
 - When instructions disagree: a rule in `docs/rules.md` or a fact here beats a skill or an `AGENTS.md` line; a current decision beats an older spec line; anything else, ask the owner, with your pick.
 
 ## Merge
@@ -72,7 +73,7 @@ Never without the owner's yes, recorded as a decision: {{ gated | join("; ") }}.
 {% endfor %}
 
 ## Limits
-Questions: at most {{ limits.question_budget }} questions per task, each with your pick; past that, your pick, under Defaulted in the PR. CI: hand back after {{ limits.ci_rounds }} rounds of fixes. Size: about 400 changed lines per PR (generated files aside), else split the task.{% if flags.has_ui %} Screenshots: {{ (desktop ~ ", then " ~ phone) if answers.F2 | default("both") == "desktop" else (phone ~ ", then " ~ desktop) }}, always both.{% endif %}
+{% if gaps == "decide" %}No questions on spec gaps (Decides); approvals are asked whatever the count.{% else %}Questions: at most {{ limits.question_budget }} questions per task, each with your pick; past that, your pick, under Defaulted in the PR. Approvals are never counted.{% endif %} CI: hand back after {{ limits.ci_rounds }} rounds of fixes. Size: about 400 changed lines per PR (generated files aside), else split the task.{% if flags.has_ui %} Screenshots: {{ (desktop ~ ", then " ~ phone) if answers.F2 | default("both") == "desktop" else (phone ~ ", then " ~ desktop) }}, always both.{% endif %}
 
 
 ## Production data

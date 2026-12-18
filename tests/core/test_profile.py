@@ -481,6 +481,29 @@ def test_a_modules_nevers_are_those_that_name_it():
     assert [n["id"] for n in got["pay_ins"]] == ["R-NEVER-1", "R-NEVER-3"]
 
 
+def test_the_proposed_critical_modules_are_those_the_nevers_and_records_name():
+    """The second try: the module holding consent was left out of H1's proposal, though a never is about consent
+    and its record must never change. A module is proposed when a never's parameters or its words name it
+    (the same as its spec page lists the never), or when it holds a record that must never change (B5)."""
+    from rekha.profile import proposed_critical
+
+    modules = {"layers": [["alerts"], ["inbox"], ["consent"], ["people"], ["notes"]]}
+    nevers = [
+        {
+            "id": "R-NEVER-1",
+            "text": "Never message anyone outside inbox",
+            "params": {"allowed": ["backend/modules/inbox/**"]},
+        },
+        {"id": "R-NEVER-2", "text": "Never message a person with no consent", "params": {"module": "inbox"}},
+        {"id": "R-NEVER-3", "text": "Never show one team's people to another", "params": {"models": ["people.Person"]}},
+    ]
+    assert proposed_critical(nevers, modules) == ["inbox", "consent", "people"]  # consent: named in a never's words
+    no_word = [n for n in nevers if n["id"] != "R-NEVER-2"]
+    assert proposed_critical(no_word, modules) == ["inbox", "people"]
+    assert proposed_critical(no_word, modules, records=["consent.Record"]) == ["inbox", "consent", "people"]
+    assert "notes" not in proposed_critical(nevers, modules, records=["consent.Record"])  # nothing names it
+
+
 def test_the_first_flows_words_give_only_hints():
     from rekha.profile import flow_hints
 

@@ -222,11 +222,12 @@ def code_spans(text: str) -> list[str]:
 
 def named_paths(text: str) -> set[str]:
     """Path-looking words in backticks, also inside a command (`python tools/x.py <path>`): a
-    folder or a known file type, never a placeholder, a flag, an assignment or a URL."""
+    folder or a known file type, never a placeholder, a flag, an assignment, a URL or a folder outside the
+    repo (`../<task-id>`, a worktree beside it)."""
     out = set()
     for span in code_spans(text):
         for s in span.split():
-            if s.startswith(("http", "-", "$", "{", "#", "<")) or "(" in s or "=" in s or "|" in s:
+            if s.startswith(("http", "-", "$", "{", "#", "<", "../")) or "(" in s or "=" in s or "|" in s:
                 continue
             if "/" not in s and s in WRAPPERS:
                 s = f"tools/guard/wrappers/{s}"  # a skill may name a wrapper by its file name

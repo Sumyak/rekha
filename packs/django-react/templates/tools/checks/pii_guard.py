@@ -5,8 +5,10 @@ Two scans, by the instance's `places`:
 - `fixtures` and `prompts`: the text of test files, fixtures, seed data, prompts, eval cases and research
   notes is searched for real-looking values of each `kinds` entry: `email`, `phone`, `id-number`, `card`.
   Made-up values pass: email on example.com, .org or .net (or under them), or on a domain ending in
-  .test, .example, .invalid or .localhost; phone numbers holding 555; card numbers on the
-  providers' published test lists. The value found is never printed, only its kind and line.
+  .test, .example, .invalid or .localhost; phone numbers holding 555 (the US), made of one digit
+  repeated after the country code (+91 99999 99999), or in the UK's ranges for drama (07700 900xxx,
+  020 7946 0xxx, 01632 960xxx); card numbers on the providers' published test lists. The value found
+  is never printed, only its kind and line.
 - `logs` and `prompts`: backend code (tests and seed data aside) is read for a personal field (`fields`:
   `user.email`, `phone_number`, `data["address"]`, `rows.values("email")` ...) reaching a log call,
   print, a warning or a write to the screen, an exception's or an assert's message (it ends up in
@@ -96,8 +98,24 @@ def _email_ok(domain: str) -> bool:
     return domain.endswith(RESERVED_ENDINGS)
 
 
+# Numbers a country sets aside for fiction, as national numbers: the UK's drama ranges (Ofcom), mobile,
+# London and the no-area range, each 0000-0999 after the prefix. The US's 555 is any number holding 555.
+FICTION_PREFIXES = ("07700900", "02079460", "01632960")
+
+
 def _phone_ok(number: str) -> bool:
-    return "555" in digits(number)
+    """Plainly made up: it holds 555 (the US), it is one digit repeated after the country code
+    (+91 99999 99999), or it is in a range set aside for fiction (the UK's 07700 900xxx)."""
+    d = digits(number)
+    if "555" in d:
+        return True
+    # One digit repeated, after a country code (+91 99999 99999) or a national 0 (099999 99999) only: after
+    # an area code it is a real-looking line ((212) 777-7777, 020 7777 7777).
+    lead = range(1, 4) if number.lstrip().startswith("+") else range(0, 2 if d.startswith("0") else 1)
+    if any(len(d) - i >= 7 and len(set(d[i:])) == 1 for i in lead):
+        return True
+    national = "0" + d[3:] if d.startswith("440") else "0" + d[2:] if d.startswith("44") else d
+    return len(national) == 11 and national.startswith(FICTION_PREFIXES)
 
 
 def luhn(number: str) -> bool:
@@ -560,8 +578,10 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                             rel,
                             line,
                             f"{instance['message']}: {what}",
-                            "use made-up values: email on example.com or a .test domain, phone numbers with 555, "
-                            "the card providers' test numbers; never copy real records into tests, fixtures or prompts",
+                            "use made-up values: email on example.com or a .test domain; a phone number made of one "
+                            "digit repeated after the country code (+91 99999 99999) or from a range set aside for "
+                            "fiction (US 555-01xx, UK 07700 900xxx); the card providers' test numbers. Never copy "
+                            "real records into tests, fixtures or prompts",
                         )
                     )
             if as_code:
@@ -580,7 +600,7 @@ def _made_up(kind: str) -> str:
     if kind == "email":
         return "shop.buyer@gmail.com"
     if kind == "phone":
-        return "+44 7700 900123"  # the UK's range set aside for drama: no one has it
+        return "+1 212 012 3456"  # a North American exchange can't start with 0, so no one has it
     if kind == "id-number":
         return "123-45-6789"
     body = "492900000000000"  # a card number made up here, with its check digit

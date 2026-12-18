@@ -1065,6 +1065,64 @@ branch = "task-1"
 expect = "allow"
 
 [[case]]
+command = "git worktree add ../wt-side -b task-9"
+branch = "task-1"
+in_worktree = true
+expect = "allow"
+
+# --- a new worktree (the builder may run `git worktree add` unasked): beside the repo, never a reset ----
+
+[[case]]
+command = "git worktree add -B main ../wt-reset HEAD"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git worktree add ../wt-reset -fB Main"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# inside the repo: a checkout of the agent's branch would land under .claude/, which edits ask about
+command = "git worktree add .claude/skills/extra -b task-9"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git -C .claude worktree add skills/extra -b task-9"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git worktree add ../repo/tools/guard/extra -b task-9"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+# outside the repo but not beside it (a home folder a program loads from)
+command = "git worktree add /tmp/rekha-elsewhere/skills/extra -b task-9"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "git worktree add ../wt-a/deeper -b task-9"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "D=../wt-x; git worktree add $D -b task-9"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
 command = "SKIP=ruff; echo $SKIP"
 branch = "task-1"
 expect = "allow"
