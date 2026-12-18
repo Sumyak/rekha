@@ -291,6 +291,17 @@ def test_under_decide_no_question_budget_is_offered(c3):
         assert "at most 3 questions" in limits
 
 
+@pytest.mark.parametrize("c3", ["ask", "decide"])
+def test_who_decides_says_where_to_ask_not_that_you_ask(c3):
+    """Review of try 2: under decide, Decides opened with "ask them in the session" before "a gap is never a
+    question", an order to ask that reads as leave to ask product questions. The C1 part names only where a
+    question goes; whether a spec gap is one is the C3 part's alone. (v0 builds only C1 = session.)"""
+    decides = " ".join(sections(facts(C3=c3))["Decides"])
+    who = decides.split("Spec gaps")[0]
+    assert not re.search(r"; ask\b", who), who
+    assert "reach them in the session" in who, who
+
+
 def test_production_data_says_no_agent_reads_it():
     assert sections(facts())["Production data"] == [
         "Not available yet: no agent reads production data in this repo. Ask the owner for anything that needs it."

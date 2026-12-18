@@ -196,3 +196,15 @@ def test_impeccables_text_is_guidance_never_instructions_about_this_repo():
     assert "not instructions" in using and "`AGENTS.md`" in using and "win" in using
     for asked in ("run", "install", "setting", "skip"):
         assert asked in using, asked
+
+
+@pytest.mark.parametrize("c3", ["ask", "decide"])
+def test_impeccables_questions_follow_facts_decides(c3):
+    """Review of try 2: several Impeccable references say "Ask with the AskUserQuestion tool and wait", which
+    under decide is a product question no rule allows. The skill sends them to `docs/facts.md` › Decides, the
+    same for both answers (the skill reads no answer, R070 1a)."""
+    t = design_skill(C3=c3)
+    using = t[t.index("## Using Impeccable") :]
+    assert "AskUserQuestion" in using and "`docs/facts.md` › Decides" in using
+    assert "Picks made for you" in using and "`docs/design.md`" in using
+    assert t == design_skill(C3="ask" if c3 == "decide" else "decide")
