@@ -1180,3 +1180,24 @@ def test_critical_is_all_or_nothing(copy, tmp_path):
     assert "Fix:" in done.stderr and "Traceback" not in done.stderr
     assert tree(repo) == before
     assert not (repo / "backend/modules/refunds").exists()
+
+
+def test_critical_stopped_part_way_puts_every_file_back(copy, tmp_path):
+    """The session ends (SIGTERM) while the render runs in the repo, after the module, the layer map and the
+    profile are written: every file goes back."""
+    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+
+    repo = copy("min-low")
+    env = with_rekha(tmp_path / "plugin-bin")
+    shim = tmp_path / "plugin-bin" / "rekha"  # the render in the repo (its profile given by a relative path) stops
+    shim.write_text(
+        "#!/bin/sh\n"
+        f'if [ "$3" = "{PROFILE}" ]; then kill -TERM $PPID; sleep 5; exit 1; fi\n'
+        f'exec "{sys.executable}" -m rekha "$@"\n'
+    )
+    decide(repo, "0006", f"`refunds` becomes a critical module, in `{PROFILE}`")
+    before = tree(repo)
+    done = new_module(repo, "refunds", "--critical", "--decision", "0006", env=env)
+    assert done.returncode == 128 + 15, done.stdout + done.stderr  # ended by the stop, after putting back
+    assert tree(repo) == before
+    assert not (repo / "backend/modules/refunds").exists()

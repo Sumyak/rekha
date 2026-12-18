@@ -107,6 +107,14 @@ def test_critical_module_added_later_agrees_everywhere(name, above, grow, tmp_pa
     differ = sorted(k for k in fresh.keys() | grown.keys() if fresh.get(k) != grown.get(k))
     assert set(differ) <= TEAMS_OWN, differ
     assert "- Critical: yes." in fresh["docs/spec/refunds.md"].decode()
+    assert owned_record(repo) == owned_record(tmp_path / "fresh")
+
+
+def owned_record(repo: Path) -> tuple[str, dict]:
+    """What the manifest records that isn't the team's: the profile's hash and every owned or vendored file."""
+    manifest = json.loads((repo / ".rekha/manifest.json").read_text())
+    files = {k: v for k, v in manifest["files"].items() if v["kind"] != "seeded"}
+    return manifest["profile_sha256"], files
 
 
 def test_first_critical_module_in_a_repo_that_had_none_adds_the_safety_reviewer(grow, tmp_path):
