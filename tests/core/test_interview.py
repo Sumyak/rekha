@@ -1362,7 +1362,7 @@ def test_what_the_playback_calls_fixed_is_what_the_cli_refuses_to_change(tmp_pat
     assert not set(shown["fixed"]) & set(shown["defaulted"])
     for qid in shown["defaulted"]:  # every row left under "Defaulted" can be changed: the CLI takes another answer
         assert qid not in v0_defaults(), qid
-    for qid, row in shown["fixed"].items():  # and every fixed one is refused when another answer is given
+    for qid in shown["fixed"]:  # and every fixed one is refused when another answer is given
         other = next((v for v in q(qid).values if v != v0_defaults()[qid] and v != "*"), None)
         if other is None:  # nothing else to pick
             continue
