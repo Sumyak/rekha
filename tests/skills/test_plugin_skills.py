@@ -81,9 +81,11 @@ def test_init_has_eleven_steps_in_order():
 def test_init_names_each_preflight_state():
     s = step(1)
     assert "rekha check preflight --json" in s
-    for state in ("has-profile", "has-draft", "not-empty", "new-git", "empty"):
+    from rekha.preflight import STATES
+
+    for state in STATES:
         assert f"`{state}`" in s, state
-    assert "/rekha:health" in s.split("`has-profile`")[1].split("`has-draft`")[0]
+    assert "/rekha:health" in s.split("`has-profile`")[1].split("`unfinished-setup`")[0]
     assert "resume" in s.split("`has-draft`")[1].lower()
     assert "stop" in s.split("`not-empty`")[1].lower()
     assert "git init -b main" in s
@@ -219,16 +221,18 @@ def test_init_confirms_each_check_once_in_the_interview():
 def test_init_resumes_a_draft_and_an_unfinished_setup():
     s = step(1)
     draft = s.split("- `has-draft`")[1].split("\n- `not-empty`")[0]
-    profile = s.split("- `has-profile`")[1].split("\n- `has-draft`")[0]
+    profile = s.split("- `has-profile`")[1].split("\n- `unfinished-setup`")[0]
+    unfinished = s.split("- `unfinished-setup`")[1].split("\n- `has-draft`")[0]
     # `ok` is false for every has-draft folder, so the tools gate can't be "while ok is false".
     assert "while `ok` is false" not in s and "`missing`" in s and "`gh_logged_in`" in s
     # Deleting only the draft leaves its backup, and the folder then reads not-empty.
     assert "deleting the `.rekha` folder" in draft and "backup" in draft
     assert "deleting `.rekha/profile.draft.json`" not in draft
-    # A draft among other files is not an empty folder.
-    assert "anything besides" in draft and "not-empty" in draft
-    # A confirmed profile with no commit is a setup that stopped half way: carry on, never re-interview.
-    assert "no commit" in profile and "step 5" in profile and "/rekha:health" in profile
+    # Preflight itself reads a draft among other files as not-empty (the CLI fix): the skill doesn't look again.
+    assert "anything besides" not in draft
+    # A confirmed profile with no commit is preflight's own state: carry on from the render, never re-interview.
+    assert "/rekha:health" in profile and "no commit" not in profile
+    assert "step 5" in unfinished and "/rekha:health" not in unfinished and "Never start the interview" in unfinished
 
 
 def test_init_never_overwrites():

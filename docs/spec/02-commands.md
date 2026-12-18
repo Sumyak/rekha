@@ -143,3 +143,9 @@ Steps 8 to 10 keep their names, and run in the order the guard needs (plan 08's 
 - **Preflight, a folder that was started.** A confirmed profile in a repo with no commit is a setup that stopped half way: `init` offers to carry on from the render. A draft among other files counts as a folder that isn't empty. Starting again means deleting the whole `.rekha` folder (the draft has a backup beside it).
 - **The rule wording** is written in the interview (B3), one sentence per never; the render copies it into `docs/rules.md`, where the checks hold it to the profile word for word, so the skill doesn't reword it after the render. The owner confirms each never's kind of check once, in B3 and the playback; step 6 reports what each became.
 - **`/rekha:health`** never renders, never marks decisions as read (`--seen` is the owner's), and makes fixes on a branch as the repo's own rules say. A level below 3 with nothing failing means the next level isn't checked yet, and is said so.
+
+## Addition (2026-12-18, the init skill's CLI fixes): preflight names a started folder
+
+`rekha check preflight` reads a started folder itself, so the init skill doesn't have to look again:
+- **`unfinished-setup`** is its own state: a confirmed profile with no commit yet (what init's 3-tries stop leaves), with or without a git repo. `init` offers to carry on from the render. `has-profile` now means a confirmed profile in a repo with a commit, and points to `/rekha:health`.
+- **`has-draft`** only when the draft is alone: the folder holds nothing but `.rekha` (the draft and its backup) and a git repo with no commit. A draft among other files, beside other `.rekha` files or in a repo with a commit reads `not-empty`. A backup left alone is not a draft (`not-empty`).

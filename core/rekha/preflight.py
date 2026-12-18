@@ -22,12 +22,13 @@ INSTALL = {
 }
 IGNORED = {".DS_Store"}
 GH_TIMEOUT = 20  # seconds; `gh auth status` may reach the network
-STATES = ("empty", "new-git", "has-profile", "has-draft", "not-empty")
+STATES = ("empty", "new-git", "has-profile", "unfinished-setup", "has-draft", "not-empty")
+DRAFT_FILES = {"profile.draft.json", "profile.draft.backup.json"}  # every save writes both
 
 
 @dataclass(frozen=True)
 class PreflightReport:
-    state: str  # empty | new-git | has-profile | has-draft | not-empty
+    state: str  # one of STATES
     missing: list[tuple[str, str]]  # (tool, install command)
     gh_logged_in: bool
 
@@ -40,30 +41,42 @@ Which = Callable[[str], str | None]
 Run = Callable[..., Any]
 
 
+def _has_commit(folder: Path, which: Which, run: Run) -> bool:
+    """The folder is a git repo with a commit. Without git, or when git can't say, it has none."""
+    if not (folder / ".git").exists() or which("git") is None:
+        return False
+    try:
+        head = run(
+            ["git", "-C", str(folder), "rev-parse", "--verify", "--quiet", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=GH_TIMEOUT,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return head.returncode == 0
+
+
+def _names(folder: Path) -> set[str]:
+    return {p.name for p in folder.iterdir()} - IGNORED
+
+
 def _state(folder: Path, which: Which, run: Run) -> str:
-    rekha_dir = folder / ".rekha"
-    if (rekha_dir / "profile.json").exists():
-        return "has-profile"
-    if (rekha_dir / "profile.draft.json").exists():
-        return "has-draft"
+    """A confirmed profile is a setup, finished once it has a commit. A draft counts only alone: the folder
+    holds nothing but `.rekha` (the draft and its backup) and a git repo with no commit."""
     if not folder.exists():
         return "empty"
-    entries = {p.name for p in folder.iterdir()} - IGNORED
+    rekha_dir = folder / ".rekha"
+    if (rekha_dir / "profile.json").exists():
+        return "has-profile" if _has_commit(folder, which, run) else "unfinished-setup"
+    entries = _names(folder)
+    if (rekha_dir / "profile.draft.json").exists():
+        alone = entries <= {".rekha", ".git"} and _names(rekha_dir) <= DRAFT_FILES
+        return "has-draft" if alone and not _has_commit(folder, which, run) else "not-empty"
     if not entries:
         return "empty"
     if entries == {".git"}:
-        if which("git") is None:
-            return "new-git"
-        try:
-            head = run(
-                ["git", "-C", str(folder), "rev-parse", "--verify", "--quiet", "HEAD"],
-                capture_output=True,
-                text=True,
-                timeout=GH_TIMEOUT,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return "new-git"
-        return "not-empty" if head.returncode == 0 else "new-git"
+        return "not-empty" if _has_commit(folder, which, run) else "new-git"
     return "not-empty"
 
 
@@ -92,6 +105,11 @@ def describe(report: PreflightReport) -> str:
         lines.append(
             "Folder: has-profile. This folder already has a Rekha setup (.rekha/profile.json). "
             "Run /rekha:health to check that it's still true."
+        )
+    elif report.state == "unfinished-setup":
+        lines.append(
+            "Folder: unfinished-setup. A setup was confirmed here (.rekha/profile.json) but has no commit yet: "
+            "it stopped half way. Offer to carry on from the render with /rekha:init; never interview again."
         )
     elif report.state == "has-draft":
         lines.append(

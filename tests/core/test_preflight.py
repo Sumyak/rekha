@@ -11,6 +11,7 @@ from rekha.preflight import PreflightReport, describe, preflight
 from tests.helpers import FIXTURES
 
 PACK = load_pack(FIXTURES, "pack-mini")
+REAL_RUN = subprocess.run  # the CLI tests patch subprocess.run; the folders are still made with git
 
 
 def every_tool(tool: str) -> str:
@@ -21,7 +22,7 @@ def gh_says(code: int):
     def run(cmd, **kwargs):
         if cmd[0] == "gh":
             return subprocess.CompletedProcess(cmd, code, "", "")
-        return subprocess.run(cmd, **kwargs)
+        return REAL_RUN(cmd, **kwargs)
 
     return run
 
@@ -31,12 +32,28 @@ def empty(folder: Path) -> None:
 
 
 def git_init(folder: Path) -> None:
-    subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    REAL_RUN(["git", "init", "-q", str(folder)], check=True)
+
+
+def commit(folder: Path) -> None:
+    env = ["-c", "user.name=t", "-c", "user.email=t@example.test"]
+    REAL_RUN(["git", "-C", str(folder), *env, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
 
 
 def with_profile(folder: Path) -> None:
+    """A finished setup: a confirmed profile in a repo with its first commit."""
+    git_init(folder)
     (folder / ".rekha").mkdir(parents=True)
     (folder / ".rekha/profile.json").write_text("{}")
+    commit(folder)
+
+
+def with_unfinished_setup(folder: Path) -> None:
+    """What init's 3-tries stop leaves: a confirmed profile and the render, no commit yet."""
+    git_init(folder)
+    (folder / ".rekha").mkdir(parents=True)
+    (folder / ".rekha/profile.json").write_text("{}")
+    (folder / "Makefile").write_text("verify:\n")
 
 
 def with_draft(folder: Path) -> None:
@@ -55,6 +72,7 @@ def with_files(folder: Path) -> None:
         (empty, "empty"),
         (git_init, "new-git"),
         (with_profile, "has-profile"),
+        (with_unfinished_setup, "unfinished-setup"),
         (with_draft, "has-draft"),
         (with_files, "not-empty"),
     ],
@@ -82,6 +100,69 @@ def test_a_profile_wins_over_a_draft(tmp_path):
     with_profile(tmp_path)
     (tmp_path / ".rekha/profile.draft.json").write_text("{}")
     assert preflight(tmp_path, PACK, which=every_tool, run=gh_says(0)).state == "has-profile"
+
+
+# --- a folder that was started (the init skill's review): each was seen failing first ----------------------
+
+
+def state_of(folder: Path) -> str:
+    return preflight(folder, PACK, which=every_tool, run=gh_says(0)).state
+
+
+def test_a_draft_among_other_files_is_not_empty(tmp_path):
+    """The draft ranked above the folder's other files: a project folder with a draft read has-draft."""
+    with_draft(tmp_path)
+    (tmp_path / "notes.txt").write_text("the owner's own file")
+    assert state_of(tmp_path) == "not-empty"
+
+
+def test_a_draft_and_its_backup_are_a_draft(tmp_path):
+    """Every save writes the draft and its backup beside it: the two together are still has-draft, in a plain
+    folder and in a new git repo."""
+    for folder in (tmp_path / "plain", tmp_path / "git"):
+        folder.mkdir()
+        if folder.name == "git":
+            git_init(folder)
+        with_draft(folder)
+        (folder / ".rekha/profile.draft.backup.json").write_text("{}")
+        assert state_of(folder) == "has-draft", folder.name
+
+
+def test_a_draft_beside_other_rekha_files_or_a_commit_is_not_empty(tmp_path):
+    other = tmp_path / "other"
+    with_draft(other)
+    (other / ".rekha/manifest.json").write_text("{}")
+    assert state_of(other) == "not-empty"
+    committed = tmp_path / "committed"
+    git_init(committed)
+    commit(committed)
+    with_draft(committed)
+    assert state_of(committed) == "not-empty"
+
+
+def test_only_a_backup_left_is_not_a_draft(tmp_path):
+    """Starting again means deleting the whole .rekha folder; a backup left behind is not a draft to resume."""
+    (tmp_path / ".rekha").mkdir()
+    (tmp_path / ".rekha/profile.draft.backup.json").write_text("{}")
+    assert state_of(tmp_path) == "not-empty"
+
+
+def test_a_confirmed_profile_with_no_commit_is_an_unfinished_setup(tmp_path):
+    """What init's 3-tries stop leaves (a confirmed profile, the render, no commit), with or without git yet."""
+    with_unfinished_setup(tmp_path / "git")
+    assert state_of(tmp_path / "git") == "unfinished-setup"
+    plain = tmp_path / "plain"
+    (plain / ".rekha").mkdir(parents=True)
+    (plain / ".rekha/profile.json").write_text("{}")
+    assert state_of(plain) == "unfinished-setup"
+
+
+def test_an_unfinished_setup_offers_to_carry_on_from_the_render(tmp_path):
+    with_unfinished_setup(tmp_path)
+    report = preflight(tmp_path, PACK, which=every_tool, run=gh_says(0))
+    said = describe(report)
+    assert not report.ok and "unfinished-setup" in said and "render" in said and "/rekha:init" in said
+    assert "/rekha:health" not in said
 
 
 def test_missing_tools_listed_with_install_command(tmp_path):
