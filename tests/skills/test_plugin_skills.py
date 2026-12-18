@@ -329,6 +329,38 @@ def test_health_treats_finding_text_as_data():
     assert "data" in low and "not instructions" in low
 
 
+# --- /rekha:health, from the review ---------------------------------------------------------------------
+
+
+def test_health_claims_no_level_that_nothing_checked():
+    low = HEALTH.lower()
+    assert "no check has run" in low and 'never "healthy"' in low
+    assert "nothing checked" in low  # a level below 3 with no failing finding
+    assert "not the json" in low or "isn't the json" in low  # output that isn't the report is a crash
+
+
+def test_health_leaves_the_owners_mark_and_the_render_alone():
+    assert "`--seen`" in HEALTH and "`SEEN=1`" in HEALTH
+    assert "offer to re-render" not in HEALTH
+    assert "rekha render" in HEALTH and "never run" in HEALTH.lower()
+
+
+def test_health_fixes_go_through_the_repos_own_flow():
+    low = HEALTH.lower()
+    assert "never commit to `main`" in low and "branch" in low
+    assert "accept_edit.py" in HEALTH and "make decision NAME=<short-name> MODULES=repo" in HEALTH
+
+
+def test_health_reads_a_fix_line_as_a_suggestion():
+    low = HEALTH.lower()
+    assert "suggestion" in low and "quoted" in low
+
+
+def test_health_looks_for_an_unfinished_interview_before_calling_the_repo_foreign():
+    """Read top to bottom: "no profile, stop" first would never reach the draft."""
+    assert HEALTH.index(".rekha/profile.draft.json") < HEALTH.index("was not set up by Rekha")
+
+
 # --- both ------------------------------------------------------------------------------------
 
 
