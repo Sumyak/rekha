@@ -34,7 +34,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 ### 1. Pick it up
 - Say so on the task.
 - One branch per task, named after the task id: `git switch -c <task-id>`. Never commit on `main`.
-- To run tasks side by side, give each its own worktree: `git worktree add <folder> -b <task-id>`, with the folder beside this one (outside it), then start that task's session in the new folder. The `Makefile` gives each worktree its own database and port.
+- To run tasks side by side, give each its own worktree beside this folder: `git worktree add ../<task-id> -b <task-id>` (the guard refuses a worktree anywhere else), then start that task's session in the new folder. The `Makefile` gives each worktree its own database and port.
 
 ### 2. Understand it before building
 - Before your first edit in a module: `make context MODULE=<module>` (add `FEATURE=<feature>` for one feature). It gathers what applies there: the spec, the rules (pending ones too), the callers and the tests.
