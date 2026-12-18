@@ -56,7 +56,7 @@ derives = { rules = ["R-TENANT"] }
 schema_version = 1
 name = "django-react"
 detect = ["backend/manage.py", "frontend/package.json"]
-requires = ["uv", "node", "pnpm", "docker", "gh"]
+requires = ["uv", "node", "docker", "gh"]
 flags = { has_ui = true, has_db = true, has_api_contract = true }
 
 [commands]                       # each make target → the stack's command

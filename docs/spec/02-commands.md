@@ -58,7 +58,7 @@ rekha/
 
 1. **Preflight.**
    - The folder is empty or a new git repo. If `.rekha/profile.json` exists, stop and point to `/rekha:health`. If only `.rekha/profile.draft.json` exists, offer to resume the interview.
-   - Check git, uv, node, pnpm, docker and gh (and that gh is logged in), and list what's missing with the install command.
+   - Check git, uv, node (new enough), docker and gh (and that gh is logged in), and list what's missing with the install command. pnpm is not asked for: `make setup` installs the pinned one itself.
 2. **Look before asking.** Read the folder and any brief the owner points to. Facts are Rekha's job; only decisions go to the owner.
 3. **The interview** (section 03). Each answer is saved at once to `.rekha/profile.draft.json`, so an interrupted interview resumes. It becomes `profile.json` when the owner confirms.
 4. **Play back, then confirm.** One short page:
@@ -170,3 +170,7 @@ The interview, once confirmed:
 - **`rekha interview never` is for the setup only:** it refuses once the repo has a commit (on any branch), as it does for an activated never. A committed never is in force in the repo, and the render that follows the command rewrites its check to match, so there its check changes with a decision of its own (the repo's add-check skill), not with this command.
 - **The rules page follows the profile's kind of check.** The render keeps `docs/rules.md` and prints the entry to replace, so after `rekha interview never` the old entry stayed until someone replaced it, and nothing failed when the old and the new kind both have a planted test. The repo's registry test (`backend/tests/rules/test_registry.py`) now fails while a never's `- Capability:` line names another kind of check than the profile gives it. A change of parameters only (the same kind) is still caught by the render's note alone.
 - **What can still change** after confirm is a never's kind of check (`rekha interview never`, before the first commit). Any other answer changes only by starting again: before the render the owner deletes the `.rekha` folder themselves; after it, in a new empty folder.
+
+## Addition (2026-12-19, try 3): preflight asks for Node's version, not for pnpm
+
+Preflight no longer lists pnpm: `make setup` installs the pinned pnpm itself, and Node 25 and newer ship without corepack, so the old fix (`corepack enable pnpm`) was a dead end. Instead preflight asks `node --version` and, when Node is older than the pack's pin (`versions.node`, 24 for django-react), lists it among the tools to fix, before the first question: "Node 22.11.0 is too old: this needs Node 24 or newer. Install Node 24 LTS from https://nodejs.org/en/download (on a Mac with Homebrew: `brew upgrade node`), then open a new terminal window and run /rekha:init again". A node that can't be run or says nothing readable is left to `make setup`'s own check.
