@@ -207,3 +207,7 @@ A fresh render, and `make new-module`, `new-feature`, `new-screen`, `new-adapter
 ## Addition (2026-12-19, try 3): a module's spec page says who named it critical
 
 A critical module's page said "The owner named it a critical module" even when the module came from the default proposal (R073). It now says who: the owner's own answer keeps that line; a module proposed from the nevers the agent proposed says "The agent proposed it from the nevers it proposed (the owner did not name it)"; one proposed from the owner's nevers says "Proposed from the owner's nevers (the owner did not name it)". `make new-module CRITICAL=1` still says the owner named it: it takes the owner's recorded decision.
+
+## Addition (2026-12-19, try 3): `make dev` says where the app is
+
+After the demo logins, `make dev` prints "Open the app: http://127.0.0.1:<port>" (the frontend's address, where the app is; Django's when a product has no frontend), then Django's own address as a detail ("serves the API and the admin, not the app"). Django's start page is an error page, and it used to be the first address printed. The job library's "Registering task ..." lines (printed twice, each time any command starts) are set to WARNING in the rendered logging settings, so they no longer bury the logins; the worker's own lines stay at INFO.
