@@ -822,7 +822,8 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     if product.get("first_screen_for"):
         lines.append(f"The first screen is on the menu of: {_said(product['first_screen_for'])}")
     critical = _said(product["critical"], "none")
-    how = "your answer" if product.get("critical_from") == "owner" else "proposed from your nevers"
+    whose = "the agent's" if any(rule.get("proposed") for rule in data["rules"]) else "your"  # R073
+    how = "your answer" if product.get("critical_from") == "owner" else f"proposed from {whose} nevers"
     lines.append(f"Critical modules ({how}): {critical}")
     for key, title in (("stage", "Stage"), ("strictness", "Strictness")):
         if data[key]["label"]:
@@ -862,8 +863,7 @@ def playback_page(data: dict[str, Any]) -> list[str]:
 def _never_line(rule: dict[str, Any]) -> str:
     how_checked = ", ".join(rule["checks"]) or "written down only"
     waits = f"; pending: {rule['missing']}" if rule["state"] == "pending" and rule.get("missing") else ""
-    mark = " - proposed by the agent" if rule.get("proposed") else ""
-    return f"- {rule['id']}: {rule['text']} ({how_checked}{waits}){mark}"
+    return f"- {rule['id']}: {rule['text']} ({how_checked}{waits})"
 
 
 def _module_lines(modules: dict[str, Any], proposed: bool = False) -> list[str]:

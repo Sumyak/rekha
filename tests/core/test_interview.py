@@ -1281,8 +1281,8 @@ def test_playback_shows_proposed_nevers_and_modules_as_the_agents(tmp_path, pack
     assert any(
         line.startswith("First module: ") and line.endswith("(proposed by the agent, say if wrong)") for line in page
     )
-    never_line = next(line for line in page if line.startswith("- R-NEVER-1:"))
-    assert never_line.endswith(" - proposed by the agent")
+    assert not any("your nevers" in line.lower() for line in page)  # the critical modules' line too
+    assert any(line.startswith("Critical modules (proposed from the agent's nevers):") for line in page)
 
 
 def test_playback_keeps_the_owners_own_words(tmp_path, pack):
@@ -1292,6 +1292,7 @@ def test_playback_keeps_the_owners_own_words(tmp_path, pack):
     page = shown["page"]
     assert "Your nevers, and how each is checked:" in page
     assert any(line.startswith("Modules, lowest layer first: ") for line in page)
+    assert any(line.startswith("Critical modules (proposed from your nevers):") for line in page)
     assert not any("proposed by the agent" in line for line in page)
 
 
