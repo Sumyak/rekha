@@ -1001,3 +1001,100 @@ def test_next_gives_every_option_a_description(tmp_path, pack):
         if "modules" not in read_draft(draft):
             record_answer(draft, "modules", data["modules"])
     assert seen > 10
+
+
+# --- changing a never's check after confirm (`rekha interview never`) ------------------------------------------
+
+
+@pytest.fixture
+def confirmed(in_tmp, pack):
+    replay(answers("high.json"), in_tmp, pack, created=DAY)
+    return in_tmp / ".rekha/profile.json"
+
+
+def test_never_changes_only_that_nevers_check(confirmed, capsys):
+    """Neither the owner nor an agent edits the profile by hand to change a never's kind of check after confirm.
+    Only `nevers` changes, which the profile's hash leaves out (the never fingerprints catch it instead), and the
+    command says a render is needed."""
+    from rekha.render import profile_sha256
+    from rekha.shared import rules_tool
+
+    before = json.loads(confirmed.read_text())
+    code, out, err = run(
+        capsys,
+        "interview",
+        "never",
+        "4",
+        "--capability",
+        "banned-api",
+        "--params",
+        '{"pattern": "promise_date", "allowed": []}',
+    )
+    assert code == 0, err
+    after = json.loads(confirmed.read_text())
+    assert list(after) == list(before) and {k for k in after if after[k] != before[k]} == {"nevers"}
+    assert after["nevers"][:3] == before["nevers"][:3]
+    assert after["nevers"][3] == {
+        "id": "R-NEVER-4",
+        "text": before["nevers"][3]["text"],  # the owner's words stay as they are
+        "capability": "banned-api",
+        "params": {"pattern": "promise_date", "allowed": []},
+    }
+    assert profile_sha256(after) == profile_sha256(before)
+    tool = rules_tool()
+    assert tool.fingerprint(after["nevers"][3]) != tool.fingerprint(before["nevers"][3])
+    assert "R-NEVER-4" in out and "banned-api" in out
+    assert "rekha render --profile .rekha/profile.json" in out and "make verify" in out
+
+
+def test_never_to_prose_only_takes_a_reason_and_drops_the_params(confirmed, capsys):
+    code, _, err = run(capsys, "interview", "never", "R-NEVER-1", "--capability", "prose-only", "--reason", "Not yet")
+    assert code == 0, err
+    never = json.loads(confirmed.read_text())["nevers"][0]
+    assert never == {"id": "R-NEVER-1", "text": never["text"], "capability": "prose-only", "reason": "Not yet"}
+
+
+@pytest.mark.parametrize(
+    "argv,said",
+    [
+        (["9", "--capability", "prose-only", "--reason", "x"], "R-NEVER-1"),  # names the nevers there are
+        (["2", "--capability", "immutable-path"], "params"),
+        (["2", "--capability", "banned-api", "--params", '{"pattern": 1}'], "nevers[1]"),
+        (["2", "--capability", "prose-only"], "reason"),
+        (["2", "--capability", "teleport", "--params", "{}"], "capability"),
+        (["2", "--capability", "banned-api", "--params", "not json"], "JSON"),
+    ],
+)
+def test_never_refuses_and_writes_nothing(confirmed, capsys, argv, said):
+    before = confirmed.read_bytes()
+    code, _, err = run(capsys, "interview", "never", *argv)
+    assert code != 0 and said in err, err
+    assert confirmed.read_bytes() == before
+
+
+def test_never_waits_for_confirm_and_leaves_an_activated_never_to_a_decision(in_tmp, pack, capsys):
+    draft = in_tmp / ".rekha/profile.draft.json"
+    answer_all(draft)
+    code, _, err = run(capsys, "interview", "never", "1", "--capability", "prose-only", "--reason", "x")
+    assert code == 1 and "rekha interview answer B3" in err  # before confirm, B3 is saved again
+    confirm(draft, in_tmp / ".rekha/profile.json", pack, created=DAY)
+    profile = in_tmp / ".rekha/profile.json"
+    data = json.loads(profile.read_text())
+    data["activated"] = [{"rule": "R-NEVER-3", "target": "orders", "decision": "0002"}]
+    profile.write_text(json.dumps(data, indent=2) + "\n")
+    before = profile.read_bytes()
+    code, _, err = run(capsys, "interview", "never", "3", "--capability", "prose-only", "--reason", "x")
+    assert code == 1 and "activated" in err and "decision" in err
+    assert profile.read_bytes() == before
+
+
+def test_the_playback_after_confirm_reads_the_profile(confirmed, capsys):
+    """After confirm the draft is gone, and the playback read an empty one ("Name: not said yet"). It now plays
+    back the confirmed profile, a changed never included; confirm again says it is done and what comes next."""
+    params = '{"pattern": "p", "allowed": []}'
+    assert run(capsys, "interview", "never", "4", "--capability", "banned-api", "--params", params)[0] == 0
+    code, out, _ = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
+    assert code == 0 and out.startswith("Name: Corner Shop Orders\n")
+    assert "- R-NEVER-4: Never promise a delivery date the shop hasn't confirmed (banned-api)" in out
+    code, _, err = run(capsys, "interview", "confirm", "--pack", "pack-mini")
+    assert code == 1 and "already confirmed" in err and "rekha render" in err

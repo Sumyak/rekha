@@ -76,11 +76,13 @@ class OwnedDrift(RenderError):
 
 @dataclass(frozen=True)
 class RuleNote:
-    """A rule the team's docs/rules.md lacks, with the entry to add (the file itself is seeded,
-    so the render never rewrites it)."""
+    """A rule the team's docs/rules.md lacks, with the entry to add, or (`replace`) an owner's never whose
+    check changed in the profile, with the entry to put in place of its old one. The file itself is seeded,
+    so the render never rewrites it."""
 
     rule: str
     entry: str
+    replace: bool = False
 
 
 @dataclass
@@ -416,21 +418,38 @@ def _check_target(out: Path, rel: str) -> None:
         raise RenderError(f"{rel}: {path} is a folder where a file should be. Fix: move it away.")
 
 
-def rules_md_notes(rendered: str, current: str) -> list[RuleNote]:
-    """The entries of a freshly rendered docs/rules.md whose rule id has no heading in `current`.
-    An entry is its anchor line (plan 08 T3), its `### <ID>: ` heading and the bullet lines under it."""
-    have = set(_ENTRY_HEAD.findall(current))
-    notes: list[RuleNote] = []
-    lines = rendered.splitlines()
+def _entries(text: str) -> dict[str, list[str]]:
+    """Each rule's entry in a docs/rules.md: its anchor line (plan 08 T3), its `### <ID>: ` heading and the
+    bullet lines under it."""
+    out: dict[str, list[str]] = {}
+    lines = text.splitlines()
     for i, line in enumerate(lines):
         m = _ENTRY_HEAD.match(line)
-        if not m or m.group(1) in have:
+        if not m:
             continue
         start = i - 1 if i and lines[i - 1] == rules_tool().anchor_line(m.group(1)) else i
         end = i + 1
         while end < len(lines) and lines[end].startswith("- "):
             end += 1
-        notes.append(RuleNote(m.group(1), "\n".join(lines[start:end])))
+        out.setdefault(m.group(1), lines[start:end])
+    return out
+
+
+def _capability_line(entry: list[str]) -> str | None:
+    return next((line for line in entry if line.startswith("- Capability:")), None)
+
+
+def rules_md_notes(rendered: str, current: str) -> list[RuleNote]:
+    """The entries of a freshly rendered docs/rules.md whose rule id has no heading in `current` (to add), and
+    those of the owner's nevers whose `- Capability:` line differs from `current`'s (to replace: the never's
+    check changed in the profile after the first render)."""
+    have = _entries(current)
+    notes: list[RuleNote] = []
+    for rule, entry in _entries(rendered).items():
+        if rule not in have:
+            notes.append(RuleNote(rule, "\n".join(entry)))
+        elif rule.startswith("R-NEVER-") and _capability_line(entry) != _capability_line(have[rule]):
+            notes.append(RuleNote(rule, "\n".join(entry), replace=True))
     return notes
 
 

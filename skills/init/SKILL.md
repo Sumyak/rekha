@@ -82,7 +82,7 @@ Run `rekha render --profile .rekha/profile.json`. It writes the owned files (hoo
 
 Then you write only the prose, from the interview and the owner's own words, and nothing else:
 - `docs/product.md`: what it is, for whom, the users, in plain words. The render starts it with the owner's answers; make it read well without adding anything they did not say.
-- the rule wording: the render has written each never into `docs/rules.md` in the words saved in step 3, word for word. Read each entry back against what the owner said. Do not reword a rule's heading or its lines there: the checks compare them with the profile, and `make verify` fails on a difference. A wording the owner wants changed now goes on their to-do list (step 11); a rule changes later with a decision.
+- the rule wording: the render has written each never into `docs/rules.md` in the words saved in step 3, word for word. Read each entry back against what the owner said. Do not reword a rule's heading or its lines there: the checks compare them with the profile, and `make verify` fails on a difference. A wording the owner wants changed now goes on their to-do list (step 11); a never's kind of check changes now with `rekha interview never` (step 6); a rule changes later with a decision.
 - the first module's spec page under `docs/spec/`: the render fills it from the interview (the users, the first flow, the nevers that touch it), so an agent finds the answer before it asks. Add what the owner said that it lacks, such as the module's purpose. Where the owner did not say, write "not said yet" rather than invent.
 
 Do not touch owned files. If a template looks wrong, say so to the owner; do not edit around it.
@@ -90,6 +90,8 @@ Do not touch owned files. If a template looks wrong, say so to the owner; do not
 ### 6. Turn each never into a check
 
 The render has turned each never into its check, from the kind and the parameters the owner confirmed in step 3 and saw again in the playback. Do not ask again. Tell the owner, one line per never, what it became, as `docs/rules.md` has it: the kind of check (from the menu: `banned-api`, `boundary`, `immutable-record`, `immutable-path`, `generated-path`, `scoped-data`, `pii-guard`, `ask-gate`, `rule-test`) and whether it is on now, pending, or prose only. For prose only, give the reason and say that nothing fails when it is broken.
+
+If the owner wants a never's kind of check changed now, change it only on the owner's word, before the first commit, with `rekha interview never <n> --capability <kind> --params '<json>'` (or `--capability prose-only --reason '<why>'`); never edit the profile by hand. Then run `rekha render --profile .rekha/profile.json` again: it prints the never's new entry for `docs/rules.md`, which you put in place of the old one, word for word. Then go on to step 7.
 
 A rule whose target is not built yet (a module or a table) shows "pending" and is activated when the target exists, with `make rule-activate RULE=R-NEVER-2 TARGET=payments DECISION=0001`. The decision is 0001, the interview: activating a never the owner gave in the interview needs no new yes. A never you add after the interview is a new decision.
 

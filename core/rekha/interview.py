@@ -30,6 +30,7 @@ from rekha.profile import (
     format_problem,
     pack_name_problems,
     proposed_critical,
+    read_json_object,
     validate_profile,
 )
 from rekha.rules import profile_flags, resolve_rules
@@ -574,10 +575,18 @@ def _profile_data(draft: dict[str, Any], done: _Completed, pack: Pack, created: 
     return data
 
 
+RENDER_NEXT = "rekha render --profile .rekha/profile.json"
+
+
 def confirm(draft_path: Path, profile_path: Path, pack: Pack, *, created: str | date | None = None) -> Profile:
     """Turn the draft into the profile: unanswered questions take their recommendation (marked
     default); open questions and the module map must be answered. The draft is then removed."""
     draft_path, profile_path = Path(draft_path), Path(profile_path)
+    if not draft_path.exists() and profile_path.exists():
+        raise InterviewError(
+            f"The interview is already confirmed ({profile_path}). Fix: go on with `{RENDER_NEXT}`; a never's "
+            "kind of check changes with `rekha interview never`."
+        )
     if not draft_path.exists():
         raise InterviewError(f"There's no draft at {draft_path}. Fix: run the interview first.")
     draft = read_draft(draft_path)
@@ -592,6 +601,60 @@ def confirm(draft_path: Path, profile_path: Path, pack: Pack, *, created: str | 
     draft_path.unlink()
     _backup(draft_path).unlink(missing_ok=True)
     return Profile.from_dict(data)
+
+
+def change_never(
+    profile_path: Path,
+    rule: str,
+    capability: str,
+    *,
+    params: dict[str, Any] | None = None,
+    reason: str | None = None,
+    pack: Pack | None = None,
+) -> dict[str, Any]:
+    """`rekha interview never`: change one never's kind of check in a confirmed profile, on the owner's word.
+    Its id and text stay; `params` and `reason` are replaced by what is given. Only `nevers` changes, which the
+    profile's hash leaves out (`UNHASHED` in tools/rules.py): the never's fingerprint changes instead, so the
+    repo's checks say the profile and the rendered checks differ until the next render. Written only if the
+    whole profile stays valid. Returns the changed never."""
+    profile_path = Path(profile_path)
+    if not profile_path.exists():
+        if profile_path.with_name(DRAFT.name).exists():
+            raise InterviewError(
+                "The interview isn't confirmed yet, so the nevers are still B3's answer. Fix: change the never in "
+                "the list and save the whole list again: rekha interview answer B3 '<the list, as JSON>'."
+            )
+        raise InterviewError(f"There's no profile at {profile_path}. Fix: run the interview first.")
+    data = read_json_object(profile_path, what="profile")
+    nevers = data.get("nevers") if isinstance(data.get("nevers"), list) else []
+    rid = f"R-NEVER-{rule}" if rule.isdigit() else rule
+    ids = [n.get("id") for n in nevers if isinstance(n, dict)]
+    if rid not in ids:
+        known = ", ".join(str(i) for i in ids) or "none"
+        raise InterviewError(f"There's no never {rid} in {profile_path}. Fix: use one of: {known}.")
+    rows = [r for r in data.get("activated") or [] if isinstance(r, dict) and r.get("rule") == rid]
+    if rows:
+        decisions = ", ".join(str(r.get("decision")) for r in rows)
+        raise InterviewError(
+            f"{rid} is activated (decision {decisions}): it is in force in the repo, so changing its check takes "
+            "a decision of its own. Fix: ask the owner, then change it in the repo with its add-check skill."
+        )
+    i = ids.index(rid)
+    old = nevers[i]
+    new: dict[str, Any] = {"id": rid, "text": old.get("text"), "capability": capability}
+    if params is not None:
+        new["params"] = params
+    if reason is not None:
+        new["reason"] = reason
+    changed = {k: ([*nevers[:i], new, *nevers[i + 1 :]] if k == "nevers" else v) for k, v in data.items()}
+    problems = validate_profile(changed)
+    if not problems and pack is not None:
+        problems = pack_name_problems(changed, pack)
+    if problems:
+        raise ProfileError(problems)
+    if new != old:
+        atomic_write_text(profile_path, json.dumps(changed, indent=2, ensure_ascii=False) + "\n")
+    return new
 
 
 def _provisional(draft: dict[str, Any], pack: Pack) -> Profile:

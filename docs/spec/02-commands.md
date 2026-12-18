@@ -144,9 +144,15 @@ Steps 8 to 10 keep their names, and run in the order the guard needs (plan 08's 
 - **The rule wording** is written in the interview (B3), one sentence per never; the render copies it into `docs/rules.md`, where the checks hold it to the profile word for word, so the skill doesn't reword it after the render. The owner confirms each never's kind of check once, in B3 and the playback; step 6 reports what each became.
 - **`/rekha:health`** never renders, never marks decisions as read (`--seen` is the owner's), and makes fixes on a branch as the repo's own rules say. A level below 3 with nothing failing means the next level isn't checked yet, and is said so.
 
-## Addition (2026-12-18, the init skill's CLI fixes): preflight names a started folder
+## Addition (2026-12-18, the init skill's CLI fixes): a started folder, the playback, and changing a never's check
 
 `rekha check preflight` reads a started folder itself, so the init skill doesn't have to look again:
 - **`unfinished-setup`** is its own state: a confirmed profile with no commit yet (what init's 3-tries stop leaves), with or without a git repo. `init` offers to carry on from the render. `has-profile` now means a confirmed profile in a repo with a commit, and points to `/rekha:health`.
 - **`has-draft`** only when the draft is alone: the folder holds nothing but `.rekha` (the draft and its backup) and a git repo with no commit. A draft among other files, beside other `.rekha` files or in a repo with a commit reads `not-empty`. A backup left alone is not a draft (`not-empty`).
 - **The playback** (step 4) lists the owner's nevers with their checks in full and Rekha's standard rules in one line, with where to read them (section 03's addition of this date).
+- **`rekha interview never <n> --capability <kind> [--params '<json>'] [--reason '<why>']`** changes one never's kind of check in a confirmed `.rekha/profile.json`, on the owner's word, so nobody edits the profile by hand. `<n>` is the number or the id (`2` or `R-NEVER-2`). The never keeps its id and its words; its `params` and `reason` become what is given (a prose-only never takes a reason and no params). The profile is written only if it stays valid, and only `nevers` changes:
+  - the profile's hash (`render-fresh`) leaves `nevers` out, so it is unchanged; the never's fingerprint changes, so the repo's rules check says the profile and the rendered checks differ until the next render;
+  - the command says a render is needed: `rekha render --profile .rekha/profile.json`, then `make verify`;
+  - the render keeps `docs/rules.md` (seeded) and prints the never's new entry to put in place of the old one, as it already prints a missing rule's entry to add;
+  - before confirm it refuses and says to save B3 again; a never with an `activated` row is in force in the repo and changes with a decision of its own (the repo's add-check skill), so it refuses that too.
+- **After confirm,** `rekha interview playback` plays back the confirmed profile (there is no draft any more; it used to play back an empty one), and `rekha interview confirm` says the interview is already confirmed and that the render comes next.

@@ -237,3 +237,30 @@ def test_cli_prints_notes(tmp_path, capsys, fixture_root):
     assert main(["render", "--profile", str(profile)]) == 0
     printed = capsys.readouterr().out
     assert "docs/rules.md" in printed and "### R-NEVER-5: Never log an order's address" in printed
+
+
+def test_rerender_notes_a_never_whose_check_changed(tmp_path, capsys, fixture_root):
+    """A never's kind of check changed after the first render (`rekha interview never`): docs/rules.md is the
+    team's file and kept, so its entry still named the old check and nothing said so. The render now gives the
+    entry to put in its place."""
+    out = render_repo(tmp_path)
+    before = (out / "docs/rules.md").read_text()
+    data = profile_data()
+    data["nevers"][3] = {
+        "id": "R-NEVER-4",
+        "text": "Never promise a delivery date the shop hasn't confirmed",
+        "capability": "banned-api",
+        "params": {"pattern": "promise_date", "allowed": []},
+    }
+    profile = write_json(out / ".rekha/profile.json", data)
+    result = render(profile, out, rekha_root=FIXTURES)
+    assert (out / "docs/rules.md").read_text() == before  # seeded: never rewritten
+    [note] = result.notes
+    assert note.rule == "R-NEVER-4" and note.replace is True
+    assert "- Capability: banned-api (pattern `promise_date`)" in note.entry.splitlines()
+    render(profile, out, rekha_root=FIXTURES)
+    capsys.readouterr()
+    assert main(["render", "--profile", str(profile)]) == 0
+    printed = capsys.readouterr().out
+    assert "Replace" in printed and "### R-NEVER-4: Never promise a delivery date" in printed
+    assert "Add these entries" not in printed

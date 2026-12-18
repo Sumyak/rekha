@@ -235,6 +235,15 @@ def test_init_resumes_a_draft_and_an_unfinished_setup():
     assert "step 5" in unfinished and "/rekha:health" not in unfinished and "Never start the interview" in unfinished
 
 
+def test_init_changes_a_nevers_check_with_the_command():
+    """After confirm, a never's kind of check changes with `rekha interview never`, never by editing the profile,
+    and the render that follows gives the docs/rules.md entry to replace."""
+    s5, s6 = step(5), step(6)
+    assert "rekha interview never" in s5 and "rekha interview never" in s6
+    assert "rekha render --profile .rekha/profile.json" in s6 and "by hand" in s6
+    assert "owner's word" in s6
+
+
 def test_init_never_overwrites():
     assert "--overwrite-owned" in INIT
     rule = next(line for line in INIT.splitlines() if "--overwrite-owned" in line)
