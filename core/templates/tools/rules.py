@@ -559,7 +559,15 @@ def _hand_edited(root: Path, manifest: dict[str, Any], rel: str = RULES_JSON) ->
     entry = manifest["files"].get(rel)
     if not isinstance(entry, dict):
         raise RulesError(f"{MANIFEST} doesn't list {rel}. Fix: run `rekha render --profile {PROFILE}`.")
+    if not (root / rel).is_file():
+        raise RulesError(f"{rel} is missing. Fix: restore it from git (git checkout -- {rel}), then run `make rules`.")
     return hashlib.sha256((root / rel).read_bytes()).hexdigest() != entry.get("sha256")
+
+
+def _has_facts(root: Path, manifest: dict[str, Any]) -> bool:
+    """Whether the facts file is one of this repo's: there, or listed in the manifest (then a missing file is a
+    problem, never "not there yet"). Only a repo rendered before the facts file existed has neither."""
+    return (root / FACTS).is_file() or isinstance(manifest["files"].get(FACTS), dict)
 
 
 def _decided(manifest: dict[str, Any]) -> list[str]:
@@ -636,7 +644,7 @@ def _refuse_edits(root: Path, manifest: dict[str, Any], facts: bool) -> None:
 def sync(root: Path = ROOT) -> list[str]:
     """`make rules`. Returns what it says; raises RulesError for anything it won't do."""
     manifest = _manifest(root)
-    facts = (root / FACTS).is_file()
+    facts = _has_facts(root, manifest)
     _refuse_edits(root, manifest, facts)
     text, before, after = rebuilt(root)
     said: list[str] = []
@@ -688,10 +696,15 @@ def check(root: Path = ROOT) -> list[str]:
     data follows the profile."""
     fix = f"Fix: run `make rules`, which rebuilds it from {PROFILE}. Why: docs/rules.md#r-map"
     manifest = _manifest(root)
-    facts = (root / FACTS).is_file()
+    facts = _has_facts(root, manifest)
     problems: list[str] = []
     for rel in (RULES_JSON, FACTS) if facts else (RULES_JSON,):
-        if _hand_edited(root, manifest, rel):
+        if not (root / rel).is_file():
+            problems.append(
+                f"R-MAP broken in {rel}: {rel} is missing; what it says comes from {PROFILE}.\n"
+                f"Fix: restore it (git checkout -- {rel}), then run `make rules`. Why: docs/rules.md#r-map"
+            )
+        elif _hand_edited(root, manifest, rel):
             problems.append(
                 f"R-MAP broken in {rel}: it was changed by hand; what it says comes from {PROFILE}.\n"
                 f"Fix: restore it (git checkout -- {rel}), then run `make rules`. Why: docs/rules.md#r-map"
@@ -702,7 +715,7 @@ def check(root: Path = ROOT) -> list[str]:
             f"{manifest['files'][rel]['decision']}), and it is rebuilt from {PROFILE}, never edited, so a later "
             f"change to the rules would not reach it.\n{fix}"
         )
-    if problems and any("changed by hand" in p for p in problems):
+    if problems and any("changed by hand" in p or "is missing" in p for p in problems):
         return problems
     text, before, after = rebuilt(root)
     if (root / RULES_JSON).read_text(encoding="utf-8") != text:

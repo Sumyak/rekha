@@ -1137,3 +1137,17 @@ def test_a_fresh_render_writes_what_the_profile_gives(tmp_path, profile):
     assert rules_tool().instance_problems(repo) == []
     done = run_rules(repo, "check")
     assert done.returncode == 0, done.stdout
+
+
+@pytest.mark.parametrize("rel", [RULES_JSON, FACTS])
+def test_a_derived_file_the_manifest_lists_and_that_is_gone_fails_closed(repo, rel):
+    """Review of plan 08 T3: a deleted facts file (or rule list) the manifest still lists is not "not there yet":
+    the check fails, in words, and `make rules` says to restore it rather than skip it."""
+    (repo / rel).unlink()
+    checked = run_rules(repo, "check")
+    assert checked.returncode == 1, checked.stdout + checked.stderr
+    said = checked.stdout + checked.stderr
+    assert f"{rel} is missing" in said and "Traceback" not in said, said
+    synced = run_rules(repo, "sync")
+    assert synced.returncode == 1 and f"{rel} is missing" in synced.stderr and "Traceback" not in synced.stderr
+    assert not (repo / rel).exists()
