@@ -1,6 +1,6 @@
 # Rekha: notes for agents working on this repo
 
-Rekha is a Claude Code plugin that interviews a product owner and writes an agent-native repo setup. Right now this repo holds only its spec.
+Rekha is a Claude Code plugin that interviews a product owner and writes an agent-native repo setup. Version 0 is built (the CLI in `core/rekha`, the django-react pack, the guard, the init and health skills); the spec in `docs/spec/` says where it is ahead of the code.
 
 - **Source of truth:** `docs/spec/` (one file per section) and `docs/decisions.md`. Never invent behaviour the spec doesn't state: ask the owner, with a recommendation.
 - **Every decision** gets a row in `docs/decisions.md` with the date and the owner's words quoted.
