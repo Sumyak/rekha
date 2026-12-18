@@ -271,6 +271,11 @@ def test_reserved_demo_values_are_allowed(tmp_path, rendered):
         "+44 7700 800123",
         "+919876543210",
         "+91 98765-43211",
+        # an area code before a repeated digit is a real-looking line, not one digit after the country code
+        "(212) 777-7777",
+        "022 7777 7777",
+        "020 7777 7777",
+        "+1 212 777 7777",
         "(415) 867-5309",
         "415-867-5309",
         "98765 43210",

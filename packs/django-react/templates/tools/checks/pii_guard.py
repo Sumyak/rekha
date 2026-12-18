@@ -109,7 +109,10 @@ def _phone_ok(number: str) -> bool:
     d = digits(number)
     if "555" in d:
         return True
-    if any(len(rest) >= 7 and len(set(rest)) == 1 for rest in (d[i:] for i in range(4))):
+    # One digit repeated, after a country code (+91 99999 99999) or a national 0 (099999 99999) only: after
+    # an area code it is a real-looking line ((212) 777-7777, 020 7777 7777).
+    lead = range(1, 4) if number.lstrip().startswith("+") else range(0, 2 if d.startswith("0") else 1)
+    if any(len(d) - i >= 7 and len(set(d[i:])) == 1 for i in lead):
         return True
     national = "0" + d[3:] if d.startswith("440") else "0" + d[2:] if d.startswith("44") else d
     return len(national) == 11 and national.startswith(FICTION_PREFIXES)
