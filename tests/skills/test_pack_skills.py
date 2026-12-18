@@ -362,6 +362,15 @@ def test_add_module_makes_a_module_critical_in_the_profile_and_the_layer_map_tog
     assert "the pure-logic rule" in t and "`only_in`" in t and "`tools/checks/banned_api.toml`" in t
 
 
+def test_add_module_says_a_critical_module_needs_a_render_after_the_profile_edit():
+    """Plan 08 T3 review: `answers.H1` is in the profile's hash, and docs/facts.md (owned) lists the critical
+    modules, so after the profile edit the render-fresh check fails until the repo is rendered again. The skill
+    says so, or an agent meets a red `make verify` with no step to take."""
+    t = skill_text("add-module", VARIANTS["full-high"])
+    step = t[t.index("`answers.H1`") : t.index("### 2.")]
+    assert "render the setup again" in step and "`docs/facts.md`" in step and "render-fresh" in step
+
+
 def test_planted_test_is_three_lines_calling_the_shared_harness():
     t = check_text()
     block = re.search(r"```python\n(.+?)```", t, re.S)
