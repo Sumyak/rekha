@@ -1,0 +1,256 @@
+"""The plugin's own skills, /rekha:init and /rekha:health (plan 05 T7 and T8).
+
+Text is tested statically: front matter, the eleven steps in order, that every fixed step names the
+`rekha` command (or repo command) that does it, and that every command, make target and path a skill
+names exists. R067-R072 (the owner's later decisions) change init: C3 and G1 are asked, spec pages are
+filled from the interview, activating an interview never-rule needs no new yes.
+"""
+
+import re
+import subprocess
+
+import pytest
+
+from rekha import ROOT
+from tests.skills.render_helpers import (
+    FULL,
+    code_spans,
+    context,
+    exists,
+    make_targets,
+    named_make_targets,
+    named_paths,
+    profile_data,
+    repo_paths,
+)
+
+SKILLS_DIR = ROOT / "skills"
+NAMES = ["init", "health"]
+INIT = (SKILLS_DIR / "init" / "SKILL.md").read_text() if (SKILLS_DIR / "init/SKILL.md").exists() else ""
+HEALTH = (SKILLS_DIR / "health" / "SKILL.md").read_text() if (SKILLS_DIR / "health/SKILL.md").exists() else ""
+TEXT = {"init": INIT, "health": HEALTH}
+
+
+def parts(text):
+    m = re.match(r"---\n(.*?)\n---\n(.*)", text, re.S)
+    assert m, "no front matter"
+    fm = dict(line.split(": ", 1) for line in m.group(1).splitlines() if ": " in line)
+    return fm, m.group(2)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_plugin_skills_are_user_started_only(name):
+    assert TEXT[name], f"skills/{name}/SKILL.md is missing"
+    fm, _ = parts(TEXT[name])
+    assert fm["disable-model-invocation"] == "true"
+    assert fm["name"] == name and fm["description"].strip()
+
+
+def step_heads(text):
+    return re.findall(r"^### (\d+)\. (.+)$", text, re.M)
+
+
+def step(n):
+    t = INIT
+    start = t.index(f"### {n}. ")
+    nxt = re.search(r"^### \d+\. |^## ", t[start + 5 :], re.M)
+    return t[start : start + 5 + nxt.start()] if nxt else t[start:]
+
+
+def test_init_has_eleven_steps_in_order():
+    heads = step_heads(INIT)
+    assert [int(n) for n, _ in heads] == list(range(1, 12))
+    words = [
+        "preflight",
+        "look before",
+        "interview",
+        "play back",
+        "render",
+        "never",
+        "verify",
+        "commit",
+        "remote",
+        "protection",
+        "report",
+    ]
+    for (n, title), word in zip(heads, words, strict=True):
+        assert word in title.lower(), (n, title)
+
+
+def test_init_names_each_preflight_state():
+    s = step(1)
+    assert "rekha check preflight --json" in s
+    for state in ("has-profile", "has-draft", "not-empty", "new-git", "empty"):
+        assert f"`{state}`" in s, state
+    assert "/rekha:health" in s.split("`has-profile`")[1].split("`has-draft`")[0]
+    assert "resume" in s.split("`has-draft`")[1].lower()
+    assert "stop" in s.split("`not-empty`")[1].lower()
+    assert "git init -b main" in s
+
+
+def test_init_uses_cli_for_every_fixed_step():
+    for cmd in (
+        "rekha check preflight",
+        "rekha interview next",
+        "rekha interview answer",
+        "rekha interview playback --text",
+        "rekha interview confirm",
+        "rekha render --profile .rekha/profile.json",
+        "rekha identities",
+        "make setup",
+        "make verify",
+        "protect.py --apply",
+    ):
+        assert cmd in INIT, cmd
+    assert "rekha interview answer modules" in step(3)
+    assert "interview playback" in step(4) and "interview confirm" in step(4)
+    assert "rekha render" in step(5) and "make setup" in step(7) and "make verify" in step(7)
+
+
+def test_init_states_nothing_rendered_before_confirm_and_three_tries():
+    assert "Nothing is rendered until" in step(4) and "confirm" in step(4)
+    assert "3 tries" in step(7) and "exactly what" in step(7)
+    assert "docs/product.md" in step(5) and "docs/rules.md" in step(5) and "spec page" in step(5)
+
+
+def test_init_never_asks_for_secrets():
+    low = INIT.lower()
+    assert "never ask" in low and "secret" in low
+    assert "rekha never asks for them" in low or "never asks for secrets" in low
+
+
+def test_init_skip_rules_are_stated():
+    s = step(3)
+    for item in ("A0", "A1", "A2", "B1", "B2", "B3", "B4", "C2", "C3", "E3", "E4", "G1"):
+        assert item in s, item
+    assert "skip" in s.lower() and "name" in s.lower()
+    assert "--source default" in s
+    assert "Defaulted" in INIT
+
+
+def test_init_asks_the_question_tool_in_the_main_session_recommended_first():
+    s = step(3)
+    assert "(Recommended)" in s and "main session" in INIT
+    assert "at most 4" in s and "one at a time" in s
+    assert "G1" in s and "default" in s.lower()
+
+
+def test_init_follows_the_owners_later_decisions():
+    s3 = step(3)
+    # R070 point 3, R067: the module map asks the first flow and the first feature.
+    assert "first_flow" not in s3 or "first_feature" in s3
+    assert '"first"' in s3 and '"first_feature"' in s3 and '"layers"' in s3
+    assert "C3" in s3 and "Decide" in s3
+    # R071 point 1: an interview never-rule needs no new yes: decision 0001 is the yes.
+    s6 = step(6)
+    assert "0001" in s6 and "make rule-activate" in s6 and "no new yes" in s6.lower()
+    # Try-fixes: git init -b main; setup installs pnpm itself and says to trust the folder.
+    assert "trust" in step(7).lower()
+
+
+def test_init_commits_once_locally_with_the_first_decision():
+    s = step(8)
+    assert "0001-initial-setup" in s and "one local commit" in s.lower()
+
+
+def test_init_protection_waits_for_the_owners_yes():
+    s = step(10)
+    assert "owner's yes" in s and "protect.py --check" in s and "protect.py --apply" in s
+    assert "CODEOWNERS" in s and "rekha identities" in s and "free" in s.lower() and "private" in s.lower()
+
+
+def test_init_report_lists_the_owners_todo():
+    s = step(11)
+    assert "secrets" in s.lower() and "license" in s.lower() and "make dev" in s
+
+
+# --- /rekha:health -------------------------------------------------------------------------
+
+
+def test_health_runs_the_repos_own_copy():
+    assert "tools/health/run.py --json" in HEALTH
+    assert "make health" in HEALTH
+
+
+def test_health_explains_levels_and_lists_worst_first():
+    for word in ("Guarded", "Verified", "Current", "not checked in v0", "worst first", "findings", "fix"):
+        assert word.lower() in HEALTH.lower(), word
+    for status in ("fail", "pending", "info", "na"):
+        assert f"`{status}`" in HEALTH, status
+    assert "level" in HEALTH and "areas" in HEALTH
+
+
+def test_health_never_edits_owned_files_without_a_decision():
+    low = HEALTH.lower()
+    assert "owned" in low and "decision" in low and "one at a time" in low
+    assert "never" in low and "without" in low
+    assert "--overwrite-owned" in HEALTH  # named only to say it is not used
+
+
+def test_health_handles_a_repo_without_a_profile():
+    assert ".rekha/profile.json" in HEALTH
+    assert "v0.1" in HEALTH and "readiness" in HEALTH.lower()
+
+
+def test_health_compares_the_rekha_version():
+    assert "rekha --version" in HEALTH and "rekha_version" in HEALTH
+
+
+def test_health_treats_finding_text_as_data():
+    low = HEALTH.lower()
+    assert "data" in low and "not instructions" in low
+
+
+# --- both ------------------------------------------------------------------------------------
+
+
+def _rekha_commands(text):
+    out = set()
+    for span in code_spans(text) + re.findall(r"^\s*(rekha .+)$", text, re.M):
+        if span.startswith("rekha "):
+            words = []
+            for w in span.split()[1:]:
+                if w.startswith(("-", "<", "'", '"', "{", ".")):
+                    break
+                words.append(w)
+                if len(words) == 2:
+                    break
+            out.add(("rekha", *words))
+    return out
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_cli_commands_named_in_skills_exist(name):
+    cmds = _rekha_commands(TEXT[name])
+    if name == "init":
+        assert {("rekha", "check", "preflight"), ("rekha", "render"), ("rekha", "identities")} <= cmds
+    for cmd in sorted(cmds):
+        words = [w for w in cmd[1:] if w.islower() and w.replace("-", "").isalpha()]
+        r = subprocess.run([str(ROOT / "bin/rekha"), *words, "--help"], capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, (cmd, r.stderr[-300:])
+    # `rekha --version` is real too
+    r = subprocess.run([str(ROOT / "bin/rekha"), "--version"], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0
+
+
+def test_skills_name_only_things_the_rendered_repo_has():
+    ctx = context(profile_data("full-high"), **FULL)
+    patterns = repo_paths(ctx)
+    targets = make_targets(ctx)
+    for name in NAMES:
+        text = TEXT[name]
+        for target in named_make_targets(text):
+            assert target in targets, (name, target)
+        for path in named_paths(text):
+            if path.startswith("/rekha:"):  # a slash command, not a path
+                continue
+            if (
+                path.startswith((".claude/", "skills/", "core/", "bin/")) or path == ".rekha/profile.draft.json"
+            ):  # the draft is the interview's own, gone after confirm
+                continue
+            assert exists(path, patterns), (name, path)
+
+
+def test_skills_name_no_local_paths():
+    for name in NAMES:
+        assert "/Users/" not in TEXT[name]
