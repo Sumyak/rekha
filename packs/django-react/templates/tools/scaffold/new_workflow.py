@@ -191,7 +191,16 @@ def read_steps(root: Path, module: str, kind: str, given: list[str]) -> list[Ste
                 f"Fix: name one of those, or add `{function}` to backend/modules/{step_module}/api.py first."
             )
         node = _function(root, public[function])
-        arguments, outside = _arguments(node) if node is not None else ([], False)
+        if not isinstance(node, ast.FunctionDef):
+            # Its arguments, and whether it takes an idempotency key, come from its definition: without one the
+            # call would be written with no arguments and an outside step taken for a local one.
+            what = "an async function" if isinstance(node, ast.AsyncFunctionDef) else "a function this can read"
+            raise ScaffoldError(
+                f"`{step_module}.{function}` isn't {what}: a step is a plain function, defined in "
+                f"backend/modules/{step_module}/api.py or imported there straight from the file that defines it. "
+                f"Fix: import `{function}` in api.py from the file that defines it, or name a plain function."
+            )
+        arguments, outside = _arguments(node)
         steps.append(Step(step_module, function, tuple(arguments), outside))
     _check_kind(kind, steps)
     return steps

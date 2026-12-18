@@ -709,6 +709,34 @@ def test_refuses_a_step_that_is_not_a_public_name(copy):
     assert tree(repo) == before
 
 
+def test_refuses_a_step_whose_function_it_cannot_read(copy):
+    """The scaffold reads a step's arguments, and whether it takes `idempotency_key`, from its definition. A public
+    name it can't follow to a plain function (a class, a value, an async function, a re-export of a re-export)
+    would be written as a call with no arguments and taken for a local step: refused instead, with the fix."""
+    repo = flow_repo(copy)
+    (repo / "backend/modules/billing/deeper.py").write_text(
+        '"""Re-exports the gateway call."""\n\nfrom modules.billing.gateway import pay\n\n__all__ = ["pay"]\n'
+    )
+    (repo / "backend/modules/billing/gateway.py").write_text(
+        '"""The gateway call."""\n\n\ndef pay(order_id: int, *, idempotency_key: str) -> None:\n    """Outside."""\n'
+    )
+    (repo / "backend/modules/billing/api.py").write_text(
+        BILLING_API.replace(
+            '__all__ = ["charge", "refund"]', '__all__ = ["Invoice", "RATE", "charge", "pay", "refund", "settle"]'
+        ).replace(
+            '"""The billing module\'s public functions: the only file other modules import from `billing`."""\n',
+            '"""The billing module\'s public functions."""\n\nfrom modules.billing.deeper import pay\n',
+        )
+        + '\n\nclass Invoice:\n    """A class."""\n\n\nRATE = 3\n\n\nasync def settle(order_id: int) -> None:\n    """Async."""\n'
+    )
+    before = tree(repo)
+    for step in ("billing.Invoice", "billing.RATE", "billing.settle", "billing.pay"):
+        done = new_workflow(repo, "orders", "cancel_order", "--kind", "later", "--steps", step)
+        assert done.returncode == 2 and "Fix:" in done.stderr, (step, done.stdout, done.stderr)
+        assert step.split(".")[1] in done.stderr, (step, done.stderr)
+    assert tree(repo) == before
+
+
 def test_the_kind_must_fit_what_each_step_takes(copy):
     """A step that takes an idempotency key calls an outside service: kind 3. One that doesn't is local."""
     repo = flow_repo(copy)
