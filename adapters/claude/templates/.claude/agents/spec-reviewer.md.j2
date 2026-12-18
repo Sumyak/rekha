@@ -17,7 +17,10 @@ You review one change against the spec: is any rule missing, and is anything inv
 
 - A rule on the spec page that the code or the tests do not cover.
 - Behaviour in the code that no spec page or decision asks for: invented behaviour is a finding, even if it looks sensible.
-- A change to behaviour with no dated "Addition" on the spec page and no decision file.
+- A change to behaviour with no dated "Addition" or "Current behaviour (agent default, date, PR #n)" line on the spec page. A decision file is needed only for the owner's words, a grant, an ask-first item, or a change against an owner decision.
+- Each agent-default line names a PR and a date. One that has none, or that grants something, is a finding: an agent default grants nothing and gives way to any owner decision.
+- A change that follows a replaced decision (the snapshot's decisions, or a newer decision's `- Supersedes:` line, say which): it follows the older one, not the one that replaced it.
+- A `none apply yet (checked: …)` line the change wrote on a rule's entry: read it, and say whether it is true: does the rule really not apply to those ways in?
 - Tests that do not test the rule they are named for.
 
 {{ common.how_you_work() }}

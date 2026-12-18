@@ -255,3 +255,44 @@ def test_the_real_render_writes_the_agents_and_skills_for_the_level(tmp_path):
             assert p.read_text().startswith(f"---\nname: {p.stem}\n")
         for skill in ("task", "report", "add-check", "add-module", "add-adapter", "tdd", "debugging"):
             assert (out / f".claude/skills/{skill}/SKILL.md").read_text().startswith(f"---\nname: {skill}\n")
+
+
+# --- plan 08 T12 ---------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_reviewers_get_the_snapshot_and_the_freshness_line_and_stop_on_a_mismatch(name):
+    t = agent(name)
+    assert "freshness line" in t and "`make context CHECK=1`" in t
+    assert "stale" in t and "stop" in t and "snapshot's header" in t
+    assert "ask for a fresh one" in t
+
+
+def test_spec_reviewer_flags_a_replaced_decision_and_reads_none_apply_yet_lines():
+    t = agent("spec-reviewer")
+    assert "replaced" in t and "none apply yet" in t and "whether it is true" in t
+    assert "agent default" in t and "names a PR" in t
+
+
+def test_safety_reviewer_checks_flows_and_rule_changes():
+    t = agent("safety-reviewer")
+    assert "`<feature>/workflow.py`" in t and "each step calls one lower `<module>/api.py` function" in t
+    assert "idempotency key" in t and "last try" in t and "chains" in t
+    assert "every way in has its cases" in t and "one public function" in t
+
+
+def test_safety_reviewer_takes_the_give_up_outcome_as_add_workflow_writes_it():
+    """Review: add-workflow step 4 follows facts › Decides (under decide, the give-up outcome is a labelled agent
+    default), but the safety reviewer called anything but the owner's choice a finding, so every flow in a
+    decide repo failed review. It now checks the outcome is written down, and that an ask-first part was asked."""
+    t = agent("safety-reviewer")
+    flow = next(line for line in t.splitlines() if "`<feature>/workflow.py`" in line)
+    assert "owner's choice" not in flow
+    assert "agent default" in flow and "spec page" in flow and "Ask first" in flow
+
+
+def test_spec_reviewer_reads_replaced_decisions_from_what_it_can_see():
+    """Review: a reviewer can't run `make context`; it reads the snapshot and the decision files."""
+    t = agent("spec-reviewer")
+    line = next(line for line in t.splitlines() if "replaced" in line)
+    assert "`make context` shows" not in line and "snapshot" in line

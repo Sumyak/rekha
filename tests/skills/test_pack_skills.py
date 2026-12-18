@@ -32,7 +32,7 @@ PACK_SKILLS = {
     "add-job": ("flags.has_jobs", "new-job"),
     "add-ai-job": ("flags.has_ai", "new-ai-job"),
 }
-ALL = ["add-check", *PACK_SKILLS]
+ALL = ["add-check", "add-workflow", *PACK_SKILLS]
 
 
 def entry(skill):
@@ -48,7 +48,7 @@ def test_conditional_skills_follow_the_answers():
         assert entry(skill)["when"] == when and entry(skill)["kind"] == "seeded", skill
     assert entry("add-check")["when"] == "true" and entry("add-check")["kind"] == "seeded"
     have = lambda name: {s for s in ALL if rendered_in(s, VARIANTS[name])}  # noqa: E731
-    assert have("min-low") == {"add-check", "add-module", "add-adapter"}
+    assert have("min-low") == {"add-check", "add-workflow", "add-module", "add-adapter"}
     assert have("full-high") == set(ALL)
     assert "add-job" in have("mid-medium") and "add-ai-job" in have("mid-medium")
 
@@ -405,3 +405,150 @@ def test_following_add_check_by_hand_keeps_the_registry_test_green():
     # profile, apply the listed edits for a banned-api never with a script, and run
     # `backend/tests/rules/test_registry.py`.
     pytest.skip("needs the registry test (plan 03 T1) and plan 07's sample CI")
+
+
+# --- plan 08 T12: add-workflow, add-check's lifecycle, the idempotency rules ------------------------------
+
+
+def recipe(skill, ctx="full-high"):
+    return skill_text(skill, VARIANTS[ctx])
+
+
+def test_add_workflow_is_registered_seeded_and_always_rendered():
+    e = entry("add-workflow")
+    assert e["kind"] == "seeded" and e["role"] == "instruction" and e["when"] == "true"
+    assert (SKILLS / "add-workflow" / "SKILL.md.j2").is_file()
+
+
+def test_add_workflow_is_a_numbered_recipe_of_eight_steps_in_order():
+    t = recipe("add-workflow")
+    heads = re.findall(r"^### (\d+)\. (.+)$", t, re.M)
+    assert [int(n) for n, _ in heads] == list(range(1, 9)), heads
+    words = ["kind", "owner", "order", "give up", "scaffold", "fail", "build", "spec"]
+    for (_, title), want in zip(heads, words, strict=True):
+        assert want.lower() in title.lower(), (title, want)
+
+
+def test_add_workflow_uses_make_new_workflow_with_steps_required():
+    t = recipe("add-workflow")
+    assert "`make new-workflow MODULE=<module> NAME=<name> KIND=<kind> STEPS=<module.function,...>`" in t
+    assert "STEPS" in t and "required" in t
+    assert "never" in t.lower() and "answers" not in t
+
+
+def test_add_workflow_tells_the_agent_to_update_a_pending_rules_entry_points_line():
+    t = recipe("add-workflow")
+    assert "`- Entry points:`" in t and "`docs/rules.md`" in t and "`later:`" in t
+    assert "`make verify` fails" in t
+
+
+def test_add_workflow_asks_the_owner_what_giving_up_means_and_records_it():
+    t = recipe("add-workflow")
+    step = t[t.index("### 4.") : t.index("### 5.")]
+    assert "ask the owner" in step.lower() and "give up" in step and "needs_person" in step
+    assert "spec page" in step
+
+
+def test_add_workflow_kinds_two_and_three_only_with_jobs_on():
+    on, off = recipe("add-workflow", "full-high"), recipe("add-workflow", "min-low")
+    assert "`later`" in on and "`external`" in on and "idempotency key" in on
+    assert "`later`" not in off and "`external`" not in off and "`transaction`" in off
+    assert "background jobs" in off  # the one line that says why only one kind is here
+
+
+def test_add_workflow_lists_where_each_thing_lives_and_keeps_the_workflow_below_the_owner():
+    t = recipe("add-workflow")
+    for f in ("endpoint.py", "service.py", "logic.py", "workflow.py"):
+        assert f in t
+    assert "above every module it calls" in t and "api.py" in t
+
+
+def test_add_workflow_hands_back_to_task():
+    assert "hand back to the `task` skill" in recipe("add-workflow").splitlines()[-1]
+
+
+def test_add_check_never_tells_the_agent_to_edit_rules_json_or_facts():
+    t = recipe("add-check")
+    assert "`make rules`" in t
+    for line in t.splitlines():
+        if "rules.json" in line or "docs/facts.md" in line:
+            assert "never" in line.lower() or "rebuild" in line.lower() or "make rules" in line, line
+    assert "edit `tools/checks/rules.json`" not in t
+
+
+def test_add_check_decision_names_modules_and_rules_and_real_paths():
+    t = recipe("add-check")
+    step = t[t.index("### 4.") : t.index("### 5.")]
+    assert "`make decision NAME=<short-name> MODULES=<module or repo> RULES=<rule id>`" in step
+    assert "real path" in step and "`.rekha/profile.json`" in step
+
+
+def test_add_check_covers_pending_activation_and_the_fingerprint():
+    t = recipe("add-check")
+    assert "fingerprint" in t and "`make rules`" in t
+    assert "Planted violation: pending" in t and "Entry points: none yet" in t
+    act = t[t.index("## Activating a pending rule") : t.index("## An exception, not a rule")]
+    assert "`make rule-activate RULE=R-NEVER-<n> TARGET=<target> DECISION=<id>`" in act
+    assert "names the rule, the target and `.rekha/profile.json`" in act
+    assert "default rule" in act and "R-APPEND" not in act
+    assert "none apply yet (checked:" in act and "Not applicable:" in act
+    assert "blocked" in act and "allowed" in act and "boundary" in act and "retried" in act
+
+
+def test_add_check_calls_the_gateway_file_level():
+    t = recipe("add-check")
+    assert "gateway" in t and "file-level" in t and "one public function" in t
+    assert "`banned-api`" in t[t.index("A rule that guards an outside effect") :]
+
+
+def test_add_check_keeps_accept_edit_for_files_the_agent_really_edited():
+    t = recipe("add-check")
+    assert "really edited" in t and "`accept_edit.py`" in t
+
+
+def test_tdd_starts_a_rule_change_with_the_failing_table_and_wiring_tests():
+    t = recipe("tdd")
+    assert "a rule" in t.lower() and "table test" in t and "wiring test" in t
+
+
+@pytest.mark.parametrize("skill", ["add-adapter", "add-job"])
+def test_outside_effects_take_an_idempotency_key(skill):
+    t = recipe(skill)
+    assert "idempotency_key" in t or "idempotency key" in t
+
+
+def test_add_job_is_safe_to_run_twice_and_reaches_outside_only_through_the_gateway_file():
+    t = recipe("add-job")
+    assert "run twice" in t and "gateway" in t and "`docs/rules.md`" in t
+
+
+def test_report_starts_behaviour_answers_from_make_context():
+    t = recipe("report")
+    assert "Answers about behaviour start from `make context`, then the code." in t
+
+
+def test_add_workflow_asks_only_what_facts_ask_first_lists():
+    """Review: step 4 added "what an end user receives" as always asked, but at Low that isn't on facts › Ask first,
+    so under decide the skill asked a question the facts say not to. The facts file is the one list."""
+    t = recipe("add-workflow", "min-low")
+    step = t[t.index("### 4.") : t.index("### 5.")]
+    assert "What an end user receives" not in step
+    assert "`docs/facts.md` › Ask first" in step
+
+
+def test_add_module_fills_the_spec_page_as_facts_decides_says():
+    """Review: "Behaviour is decided by the owner: write only what they decided" sent an agent under decide to ask
+    a product question, or to leave the page empty."""
+    t = skill_text("add-module", VARIANTS["full-high"])
+    step = t[t.index("### 3.") : t.index("### 4.")] if "### 4." in t else t[t.index("### 3.") :]
+    assert "write only what they decided" not in step
+    assert "`docs/facts.md` › Decides" in step and "agent default" in step
+
+
+def test_add_module_step_2_shows_the_critical_command_and_step_1_raises_a_never_that_names_the_module():
+    """After T16: step 2's example shows CRITICAL=1, and a never of the owner's that names the module plainly is a
+    reason to ask whether it is critical (the owner decides: it edits the profile)."""
+    t = skill_text("add-module", VARIANTS["full-high"])
+    one, two = t[t.index("### 1.") : t.index("### 2.")], t[t.index("### 2.") : t.index("### 3.")]
+    assert "`make new-module NAME=<name> CRITICAL=1 DECISION=<id>`" in two
+    assert "`docs/facts.md` › Never" in one and "names the module" in one and "raise" in one

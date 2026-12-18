@@ -283,14 +283,15 @@ def test_pr_template_comments_say_what_goes_there():
     assert "impact" in s["What changed"].lower()
 
 
-def test_issue_form_has_the_four_fields():
+def test_issue_form_has_the_four_fields_and_the_plan_line():
     text = ISSUE_FORM.read_text()
     labels = re.findall(r"^\s+label: (.+)$", text, re.M)
-    assert labels == ["Goal", "Acceptance criteria", "Out of scope", "Who decides"]
-    assert re.findall(r"^\s+id: (\S+)$", text, re.M) == ["goal", "acceptance", "out_of_scope", "who_decides"]
+    assert labels == ["Goal", "Acceptance criteria", "Out of scope", "Who decides", "Part of plan"]
+    ids = re.findall(r"^\s+id: (\S+)$", text, re.M)
+    assert ids == ["goal", "acceptance", "out_of_scope", "who_decides", "plan"]
     assert text.startswith("name: ") and "\nbody:\n" in text
     required = re.findall(r"required: (true|false)", text)
-    assert required == ["true", "true", "false", "false"]
+    assert required == ["true", "true", "false", "false", "false"]
 
 
 # --- everything a skill names exists --------------------------------------------------------------
@@ -387,3 +388,210 @@ def test_a_change_with_no_owner_decision_is_not_pushed_to_invent_one():
     template = PR_TEMPLATE.read_text()
     placeholder = template[template.index("## Decision") : template.index("## What changed")]
     assert "No decision:" in placeholder and "owner's words" in placeholder
+
+
+# --- plan 08 T12: what the tools built in plan 08 now do ------------------------------------------------
+
+
+def step(t, n):
+    return t[t.index(f"### {n}.") : t.index(f"### {n + 1}.")] if n < 12 else t[t.index("### 12.") :]
+
+
+def paths_section(t):
+    return t[t.index("## Two paths") : t.index("## A task is ready when it has")]
+
+
+def test_task_has_a_small_task_path_of_six_steps_and_a_way_to_the_full_one():
+    s = paths_section(task())
+    numbered = re.findall(r"^\s*\d+\. ", s, re.M)
+    assert len(numbered) == 6, s
+    assert s.index("make context MODULE=<module>") < s.index("make context CHANGED=1") < s.index("VERIFY WITH")
+    assert "tests first" in s.lower()
+    for switch in ("second module", "rule", "flow", "critical module"):
+        assert switch in s, switch
+    assert "full path" in s
+
+
+def test_task_step_1_runs_plan_resume_or_looks_for_an_open_handoff():
+    s = step(task(), 1)
+    assert "`make plan-resume NAME=<name>`" in s and "Continue from" in s
+    assert "`python3 tools/plan.py handoffs`" in s and "open handoff note" in s
+
+
+def test_task_step_1_leaves_renovates_branches_alone():
+    s = step(task(), 1)
+    assert "Renovate" in s and "never push a commit" in s and "say so to the owner" in s
+    assert "waits for the owner" in s
+
+
+def test_task_step_2_names_make_context_and_not_the_last_20_decisions():
+    s = step2(task())
+    assert "last ~20" not in task() and "docs/decisions/`" not in s.split("Write the **impact list**")[0]
+    assert "`make context MODULE=<module>" in s and "`make context`" in s
+
+
+def test_task_starts_from_the_module_list_when_the_module_is_unknown():
+    s = step2(task())
+    assert "doesn't say which module" in s
+    assert s.index("`make context` first") < s.index("`make context MODULE=<module>")
+
+
+def test_task_says_ask_when_decisions_disagree_and_park_it():
+    s = step2(task())
+    assert "two current decisions disagree" in s and "Unresolved" in s
+    assert "`docs/parked.md`" in s and "your pick" in s
+    assert "which instruction wins" in s.lower() and C3_POINTER in s
+
+
+def test_task_says_what_to_do_with_a_pending_rule():
+    s = step2(task())
+    assert "PENDING" in s and "`add-check`" in s and "`- Entry points:`" in s
+
+
+def test_the_impact_list_is_what_make_context_changed_prints():
+    s = step2(task())
+    assert "`make context CHANGED=1`" in s and "only what it can't know" in s
+
+
+def test_step_2_says_which_clarify_path_applies_and_reconciles_the_budgets():
+    s = step2(task())
+    assert "one PR" in s and "`make plan-clarify NAME=<name>`" in s
+    assert "5 points a feature" in s and "per-task budget" in s
+    assert "one batch" in s
+    # R071 3: a feature's yeses are asked together, once, at the start, each naming its files
+    assert "together, once, at the start" in s and "each naming its files" in s
+
+
+def test_step_3_splits_with_make_plan_and_the_owners_agreement_follows_decides():
+    s = step(task(), 3)
+    assert "`make plan NAME=<name> MODULES=<owning module first>`" in s
+    assert "`make plan-clarify NAME=<name>`" in s and "`make plan-resume NAME=<name>`" in s
+    assert "Picks made for you" in s and C3_POINTER in s
+
+
+def test_step_4_names_the_modules_and_supersedes_and_narrows_when_a_decision_is_needed():
+    s = step(task(), 4)
+    assert "`make decision NAME=<short-name> MODULES=<module or repo>`" in s
+    assert "SUPERSEDES=<id>" in s
+    for need in ("owner's words", "grant", "ask-first", "contradicts or narrows"):
+        assert need in s, need
+
+
+def test_step_6_sends_a_feature_across_modules_to_add_workflow():
+    s = step(task(), 6)
+    assert "`add-workflow`" in s
+
+
+def test_task_step_7_points_to_changed_for_the_verify_level():
+    s = step(task(), 7)
+    assert "`make context CHANGED=1`" in s and "VERIFY WITH" in s
+    assert "ladder" in s and "`make verify-fast`" in s  # test_adapted_skills reads the ladder word
+
+
+def test_task_step_8_gives_each_reviewer_the_snapshot_and_the_freshness_line():
+    s = step(task(), 8)
+    assert "`make context CHECK=1`" in s and "snapshot" in s and "freshness line" in s
+    assert s.index("`make context CHECK=1`") < s.index("Reviewers are read-only")
+
+
+def test_task_step_9_carries_the_context_line_the_plan_line_and_the_push_rule():
+    s = step(task(), 9)
+    assert "`Context:` line" in s and "`Plan: <file>, slice n of m`" in s
+    assert "`Last verified commit`" in s and "`Next step`" in s
+    assert "`push.py` pushes the branch you are on and nothing else" in s
+    assert "needs no decision" in s
+
+
+def test_task_step_9_asks_for_the_owners_comment_where_a_grant_needs_it():
+    s = step(task(), 9)
+    assert "owner has commented on the pull request" in s and "naming the decision" in s
+
+
+def test_handoff_starts_with_its_four_lines_and_never_restates_the_plan():
+    s = step(task(), 12)
+    for line in ("- Task:", "- Branch:", "- Status: open", "- Next step:"):
+        assert f"`{line}" in s, line
+    assert "`- Status: done`" in s or "open|done" in s or "`done`" in s
+    assert "`Plan: <file>`" in s and "never restates the plan" in s
+
+
+def test_task_never_tells_the_agent_to_run_health_seen_or_write_under_rekha():
+    t = task()
+    assert "SEEN=1" not in t and "make health" not in t
+    for line in t.splitlines():
+        if ".rekha/" in line:
+            assert "write" not in line.lower() or "never" in line.lower(), line
+
+
+@pytest.mark.parametrize("variant", sorted(VARIANTS))
+def test_no_skill_or_template_shows_make_decision_without_modules(variant):
+    """R042: a decision without MODULES= is a decision `make context` can't find."""
+    ctx = VARIANTS[variant]
+    texts = [skill_text(p.name, ctx) for p in sorted(SKILLS.iterdir()) if (p / "SKILL.md.j2").is_file()]
+    texts.append(ROOT.joinpath("packs/django-react/templates/AGENTS.md.j2").read_text())
+    # The PR template, the task form and the reviewers are instructions too (review: the PR template's Decision
+    # placeholder showed `make decision NAME=<short-name>` alone).
+    texts += [PR_TEMPLATE.read_text(), ISSUE_FORM.read_text()]
+    texts += [p.read_text() for p in sorted((ROOT / "adapters/claude/templates/.claude/agents").glob("*.j2"))]
+    for text in texts:
+        for span in code_spans_of(text):
+            if span.startswith("make decision "):
+                assert "MODULES=" in span, span
+
+
+def code_spans_of(text):
+    from tests.skills.render_helpers import code_spans
+
+    return code_spans(text)
+
+
+def test_pr_template_carries_the_two_optional_lines_and_says_where_picks_come_from():
+    s = sections(PR_TEMPLATE.read_text())
+    assert "`Context:`" in s["What changed"] and "`Plan:" in s["What changed"]
+    assert "`make plan-clarify`" in s["Picks made for you"]
+    assert list(s) == PR_HEADINGS
+
+
+# --- review of plan 08 T12 ---------------------------------------------------------------------------------------
+
+
+def test_the_small_path_keeps_the_branch_the_open_points_and_the_check_as_a_user():
+    """Review: the small path listed six steps, then jumped to step 8, so an agent following it never made a branch
+    (step 1), never ran step 2's four cases (a spec gap, an approval) and never checked a screen as a user (step 7),
+    though the PR asks for all three. It is shorter, not looser."""
+    s = paths_section(task())
+    assert "steps 8 to 11" not in s
+    for kept in ("step 1", "four cases", "approval", "as a user"):
+        assert kept in s, kept
+    assert "no plan" in s.lower()
+
+
+def test_one_batch_is_for_the_questions_decides_allows_not_for_every_open_point():
+    """Review: "Put every open point in one batch" read, under decide, as "ask them all": a product question
+    where facts › Decides says decide."""
+    s = step2(task())
+    assert "Put every open point in one batch" not in s
+    assert "Where you ask, put every question in one batch" in s
+
+
+def test_a_slice_of_a_plan_counts_an_approval_only_once_it_is_granted():
+    """Review: "asks only what the plan's clarify step did not" let a slice skip an approval clarify had only
+    asked (or the owner had refused)."""
+    s = step2(task())
+    assert "clarify step did not." not in s
+    assert "`granted <id>`" in s
+
+
+def test_a_question_past_the_cap_is_written_down_like_a_decided_gap():
+    """Review: the spec reviewer finds a change to behaviour with no Addition or agent-default line on the spec
+    page; a pick made past the question cap (ask mode) changes behaviour too, so it gets the same line."""
+    s = step2(task())
+    cap = s[s.index("anything past the cap") :].split("\n")[0]
+    assert "case 3" in cap and "**Defaulted**" in cap
+
+
+def test_task_says_a_critical_module_is_one_command_never_a_hand_edit():
+    """After T16: `make new-module ... CRITICAL=1 DECISION=<id>` makes a module critical, new or already there."""
+    s = step(task(), 6)
+    assert "`make new-module NAME=<name> CRITICAL=1 DECISION=<id>`" in s
+    assert "never by editing `answers.H1` or `architecture/layers.toml`" in s

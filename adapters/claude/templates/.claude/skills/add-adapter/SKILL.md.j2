@@ -16,6 +16,7 @@ Run `make new-adapter MODULE=<module> NAME=<service>`. It writes the adapter in 
 - **The real one:** set a timeout on every call. Retry only what is safe to repeat. Turn the service's errors into the module's own errors, so callers never see the service's shapes.
 - **Keys:** read them only through the config file `backend/config/env.py`, never in the adapter. List the variable names (not values) in `docs/deploy.md`.
 - **Never ask for a secret.** If a key is missing, ask the owner to set it in the host's settings.
+- **Idempotency:** a method that changes something outside takes an `idempotency_key` and passes it to the service; the fake counts calls by key. Where the owner has a rule that guards an outside effect, the adapter is used only in that rule's gateway file (`docs/rules.md`).
 - **Fault tests:** a timeout, an error response and a repeated call each have a test against the fake.
 - Ask the owner before adding a service they have not named: it may be an ask-first item and may need a new dependency. Add a package only with `make add-dep ECO=<pypi|npm> NAME=<package>`, never by hand; where the repo's level asks for a decision, pass `DECISION=<id>` too (see below).
 
