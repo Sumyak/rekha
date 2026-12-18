@@ -236,6 +236,19 @@ def test_add_check_keeps_every_file_the_render_writes_from_the_profile_in_step()
     assert '"capability": "prose-only"' in steps[6]  # profile.json is JSON
 
 
+def test_add_check_rebuilds_the_derived_files_with_make_rules_and_never_edits_them():
+    """Plan 08 T3 review: the rule list and the facts file's Never block are rebuilt from the profile by
+    `make rules`, never edited (a hand edit fails the rules check and `make rules` refuses to write over it). The
+    skill says so, and the docs/rules.md entry it has the agent write carries its anchor line, which
+    `docs/rules.md#<id>` links (the facts file's pointer to a long rule, every check's `Why:`) need."""
+    step7 = re.split(r"^### \d+\. ", check_text(), flags=re.M)[7]
+    assert "make rules" in step7 and "`docs/facts.md`" in step7
+    assert "Add it to `tools/checks/rules.json`" not in step7
+    assert '"state": "pending"` in `tools/checks/rules.json`' not in step7  # make rules writes it
+    assert "never edit" in step7.lower()
+    assert '<a name="r-never-<n>"></a>' in step7
+
+
 def test_add_check_sees_the_planted_test_fail_before_the_instance_counts():
     # Step 5 adds the instance, so step 6's fail-first run must take it out for that run (not say
     # "with the instance left out" as though it was never added).
