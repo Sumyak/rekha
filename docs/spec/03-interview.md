@@ -132,3 +132,10 @@ In "Derived from B1", the row "Production access for agents" reads "Not availabl
 
 - **F1 has a default** for when G1 is skipped: "Not named yet: Rekha's plain, neutral look until someone names 1-3 products here." `docs/design.md` says where its words came from. Before, skipping G1 (its recommended answer) stopped the render. A3, the first flow, still stays out when skipped: a made-up flow would read as the owner's, and the spec pages say the flow isn't described yet.
 - **H1's proposal** is every module the owner's nevers name, by their parameters or as a word in their text (the same nevers each spec page lists), plus every module holding a record that must never change (B5). A never about consent names the module that holds consent, so that module is proposed critical. The owner keeps or changes the proposal in the playback.
+
+## Addition (2026-12-18, the init and health skills' review): how the init skill saves answers
+
+- **An open question** is asked alone, in plain chat; only rounds of choices go to the question tool. The skill asks only what `rekha interview next` returns.
+- **Lists.** A several-choice answer (B2) is saved as a JSON list of labels; A4 and H1 are lists too. A never that no kind of check fits is saved as `"capability": "prose-only"` with a `reason`.
+- **The module map is saved before H1 is asked** (right after A3, or as soon as G1 is skipped): H1's proposal is worked out from the map and the nevers.
+- **`modules.first_flow`** holds only the modules the owner names when asked which others take part in the first flow (asked only when A3 was answered). **`modules.first_roles`** records the owner's correction of whose menus show the first screen.
