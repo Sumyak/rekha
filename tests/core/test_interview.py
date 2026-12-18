@@ -1236,3 +1236,20 @@ def test_the_playback_of_a_damaged_profile_says_whats_wrong(confirmed, capsys):
     confirmed.write_text(json.dumps(data | {"answers": [], "nevers": "none"}))
     code, out, err = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
     assert code == 1 and out == "" and "answers" in err and "nevers" in err and "Fix:" in err
+
+
+def test_the_playback_of_a_profile_keeps_its_activated_rows(confirmed, capsys):
+    """The playback of a confirmed profile dropped its `activated` rows, so a never that was switched on later
+    still read "pending: ... isn't written yet"."""
+    code, out, _ = run(capsys, "interview", "playback", "--pack", "pack-mini")
+    waiting = [r for r in json.loads(out)["rules"] if r["source"] == "never" and r["state"] == "pending"]
+    assert code == 0 and waiting
+    rule = waiting[0]["id"]
+    never = next(n for n in json.loads(confirmed.read_text())["nevers"] if n["id"] == rule)
+    target = next(v for v in never["params"].values() if isinstance(v, str))
+    data = json.loads(confirmed.read_text())
+    data["activated"] = [{"rule": rule, "target": target, "decision": "0007"}]
+    confirmed.write_text(json.dumps(data, indent=2) + "\n")
+    code, out, err = run(capsys, "interview", "playback", "--pack", "pack-mini")
+    assert code == 0, err
+    assert next(r for r in json.loads(out)["rules"] if r["id"] == rule)["state"] == "active"

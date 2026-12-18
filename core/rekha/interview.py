@@ -700,12 +700,14 @@ def change_never(
 
 
 def _provisional(draft: dict[str, Any], pack: Pack) -> Profile:
-    """A profile from a draft that may be unfinished, for the playback."""
+    """A profile from a draft that may be unfinished (or from the confirmed profile), for the playback."""
     done = _complete(draft, pack)
     answers = {"A2": [], "H1": []} | done.answers
     data = _profile_data(draft, _Completed(answers, done.sources, []), pack, created="")
     data["strictness"] = answers.get("B1", "high")
     data["modules"] = draft.get("modules", {"layers": [], "first": "", "first_feature": ""})
+    if draft.get("activated"):  # a confirmed profile played back: a never switched on since isn't pending
+        data["activated"] = copy.deepcopy(draft["activated"])
     return Profile.from_dict(data)
 
 
