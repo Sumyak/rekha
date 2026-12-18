@@ -662,13 +662,19 @@ def _run_evidence(root: Path, ids: list[str]) -> tuple[dict[str, str], list[str]
         )
     except OSError as e:
         return found, [f"{VERIFY} couldn't run: {e}"]
-    said = []
-    for line in (done.stdout + done.stderr).splitlines():
+    said, told = [], {}
+    for line in done.stdout.splitlines():  # the runner's result lines are on its stdout; the first for an id counts
         m = RESULT.match(line)
-        if m and m.group(2) in found:
-            found[m.group(2)] = m.group(1)
+        if m and m.group(2) in found and m.group(2) not in told:
+            told[m.group(2)] = m.group(1)
         elif line.strip():
             said.append(line)
+    said += [line for line in done.stderr.splitlines() if line.strip()]
+    found |= told
+    if done.returncode != 0 and all(v == "passed" for v in found.values()):
+        # the runner exits 0 only when every id passed: a run that says passed and exits otherwise proved nothing
+        found = dict.fromkeys(ids, "not found")
+        said.append(f"{VERIFY} exited {done.returncode} while every line said passed, so none counts.")
     return found, said
 
 
@@ -677,6 +683,7 @@ def resume(root: Path, name: str | None) -> int:
     if isinstance(picked, int):
         return picked
     plan = read(picked, root)
+    shape = problems_in(plan, root)
     say("\n".join(plan.lines[:7]))
     say()
     say("\n".join(_decisions(root, plan)))
@@ -696,6 +703,7 @@ def resume(root: Path, name: str | None) -> int:
         (r.cells[0], v) for r in rows if r.cells[2] == "passing" for k, v in evidence_items(r.cells[3]) if k == "test"
     ]
     present = list(dict.fromkeys(v for _, v in claimed if test_exists(root, v)))
+    before = _git(root, "status", "--porcelain", "--untracked-files=normal")
     results, extra = _run_evidence(root, present)
     verified, recheck, failed, pending = [], [], [], []
     for r in rows:
@@ -708,12 +716,14 @@ def resume(root: Path, name: str | None) -> int:
             if bad:
                 said = ", ".join(v.rsplit("::", 1)[-1] + ": " + why for v, why in bad)
                 failed.append(f"{rid} ({said})")
+            elif not tests and not by_hand:  # a `pr:`, a `decision:`, nothing, or a kind it doesn't know
+                failed.append(f"{rid} (no test, e2e or file evidence)")
             elif by_hand:
                 lead = "its tests passed; " if tests else ""
                 recheck.append(f"{rid} ({lead}{' · '.join(by_hand)})")
             else:
                 verified.append(rid)
-        elif status in ("not started", "failing"):
+        elif status != "dropped":  # not started, failing, or a status the shape check refuses
             pending.append(rid)
     say()
     say("Verified automatically: " + (", ".join(verified) or "none"))
@@ -732,16 +742,20 @@ def resume(root: Path, name: str | None) -> int:
     clean = _git(root, "status", "--porcelain", "--untracked-files=normal")
     head = (_git(root, "rev-parse", "--short", "HEAD") or "").strip()
     by_hand = ", ".join(x.split(" ", 1)[0] for x in recheck) or "none"
+    for p in shape:
+        say(p, err=True)
     if failed:
         say(f"No baseline line to record: {', '.join(x.split(' ', 1)[0] for x in failed)} failed.")
-    elif clean is None or not head:
+    elif shape:
+        say(f"No baseline line to record: the plan fails its shape check ({len(shape)} problem(s), above).")
+    elif clean is None or before is None or not head:
         say("No baseline line to record: git can't say this tree is committed.")
-    elif clean.strip():
+    elif clean.strip() or before.strip():
         say("No baseline line to record: the tree has uncommitted changes. Commit them, then run this again.")
     else:
         say("Put this line in the plan, in the PR that updates its rows:")
         say(f"- Last verified commit: {head} (checked: {', '.join(verified) or 'none'}; to recheck by hand: {by_hand})")
-    return 1 if failed else 0
+    return 1 if failed or shape else 0
 
 
 # --- make plan-done ---------------------------------------------------------------------------------------------

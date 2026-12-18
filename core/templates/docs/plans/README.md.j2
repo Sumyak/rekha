@@ -69,9 +69,9 @@ A point's status is `open`, `asked`, `answered` or `agent default`; an approval'
 1. the header and `Next step`; the current decisions about the plan's features, in full; the current decisions about its modules that name no feature, one line each; the open questions;
 2. what changed since `Last verified commit` (`git diff --stat`). When git no longer has that commit (a squash merge, a shallow clone) it says so and goes on: the evidence run is the baseline then;
 3. the evidence run: every `test:` of a `passing` item, run exactly through `tools/verify.py --evidence` with the unit tests' database. A test that was skipped, not collected or not found never counts as a pass;
-4. four groups: **Verified automatically** (every proof was a test, and it passed), **Requires recheck** (browser tests and files: not run here), **Failed** (claimed passing; the command exits 1) and **Pending**;
+4. four groups: **Verified automatically** (every proof was a test, and it passed), **Requires recheck** (browser tests and files: not run here), **Failed** (claimed passing, and its test failed or wasn't found, or it names no `test:`, `e2e:` or `file:`; the command exits 1) and **Pending**;
 5. `Continue from:` the first failed item, else the first that isn't finished;
-6. on a clean, committed tree with nothing failed, the `Last verified commit` line to record.
+6. on a clean, committed tree with nothing failed and a plan that passes its shape check, the `Last verified commit` line to record.
 
 ## Handoff notes
 

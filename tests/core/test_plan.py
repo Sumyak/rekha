@@ -861,3 +861,58 @@ def test_a_link_never_takes_a_write_outside_docs(tmp_path):
     done = clarify(r, "--pr", "1")
     assert done.returncode == 2 and "docs/spec/orders.md" in done.stderr
     assert "PR #1" not in page.read_text() and statuses(r) == {"Q1": "open"}
+
+
+def test_resume_never_verifies_a_passing_item_that_names_no_proof(git_repo):
+    """A `pr:` says where, a `decision:` why; neither shows the item works. Nor does an empty cell or a kind the
+    plan doesn't know. Resume ran nothing for these, so none is "verified", and no baseline line names it."""
+    r = git_repo
+    rows = [
+        f"| A1 | Cancel | passing | test: {A1} |",
+        "| A2 | Refund | passing | pr: 236 |",
+        "| A3 | Return | passing | |",
+        "| A4 | Notes | passing | tests: backend/x.py::test_y |",
+        "| A5 | Phone | passing | decision: 0148 |",
+    ]
+    write(r, {PLAN: plan_text(rows=rows)})
+    commit(r, "plan")
+    evidence(r, {A1: "passed"})
+    out = failed(tool(r, "resume", "cancel-order"))
+    assert "Verified automatically: A1\n" in out
+    for rid in ("A2", "A3", "A4", "A5"):
+        assert re.search(rf"^Failed: .*\b{rid} \(no test, e2e or file evidence\)", out, re.M), out
+    assert "(checked:" not in out.split("Continue from")[1]
+
+
+def test_resume_records_no_baseline_for_a_plan_that_fails_its_shape_check(git_repo):
+    """A row whose status isn't one of the four is in no group: resume must not then say every item is finished,
+    nor print a baseline line for a plan `make verify` refuses."""
+    r = git_repo
+    rows = [f"| A1 | Cancel | passing | test: {A1} |", "| A2 | Refund | passed | |"]
+    write(r, {PLAN: plan_text(rows=rows)})
+    commit(r, "plan")
+    evidence(r, {A1: "passed"})
+    out = tool(r, "resume", "cancel-order")
+    said = out.stdout + out.stderr
+    assert "Continue from: nothing" not in said and "Continue from: A2" in said
+    assert "`passed` isn't a status" in said
+    assert "- Last verified commit: " not in said.split("Continue from")[1] and "No baseline line" in said
+
+
+def test_the_evidence_runner_must_agree_with_itself(root):
+    """Only the runner's own result lines count, the first for each id, and a runner that exits non-zero while
+    every line says passed has proved nothing."""
+    lying = 'import sys\nids = sys.argv[sys.argv.index("--evidence") + 1:]\n'
+    write(root, {"tools/verify.py": lying + 'for i in ids:\n    print(f"passed     {i}")\nraise SystemExit(1)\n'})
+    out = failed(tool(root, "resume", "cancel-order"))
+    assert "Verified automatically: none" in out and "Failed: A1" in out
+    write(
+        root,
+        {
+            "tools/verify.py": lying
+            + 'for i in ids:\n    print(f"failed     {i}")\nfor i in ids:\n    print(f"passed     {i}")\n'
+            + "raise SystemExit(1)\n"
+        },
+    )
+    out = failed(tool(root, "resume", "cancel-order"))
+    assert "Failed: A1 (test_customer_cancels_a_paid_order: failed)" in out
