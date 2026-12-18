@@ -205,7 +205,14 @@ def test_each_command_is_its_own_line_and_context_comes_before_the_first_edit(re
 
 def test_agents_md_commands_gain_the_plan_and_rule_commands(repo):
     text = "\n".join(parts(agents_md(repo))["Commands"])
-    for cmd in ("make plan ", "make plan-clarify", "make plan-resume", "make plan-done", "make new-workflow", "make rules"):
+    for cmd in (
+        "make plan ",
+        "make plan-clarify",
+        "make plan-resume",
+        "make plan-done",
+        "make new-workflow",
+        "make rules",
+    ):
         assert cmd in text, cmd
     assert "make context CHANGED=1" in text and "CRITICAL=1" not in text  # T16 adds its own line
 
@@ -216,11 +223,11 @@ def test_agents_md_scaffold_list_has_new_workflow(repo):
 
 def test_agents_md_read_y_says_to_run_make_context_before_changing_a_module(repo):
     section = "\n".join(parts(agents_md(repo))["When you do X, read Y"])
-    assert "Before changing a module: `make context MODULE=<name>`" in section
+    assert "**Before changing a module:** `make context MODULE=<name>`" in section
 
 
 def test_agents_md_points_to_decides_for_which_instruction_wins(repo):
-    assert "which instruction wins" in agents_md(repo).lower() and "`docs/facts.md` › Decides" in agents_md(repo)
+    assert "which instruction wins" in agents_md(repo).lower() and "facts › Decides" in agents_md(repo)
 
 
 def test_rekhas_own_modules_carry_their_context_line_first_among_the_bullets(rendered):

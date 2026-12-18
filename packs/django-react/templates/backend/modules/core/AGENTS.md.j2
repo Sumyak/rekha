@@ -5,6 +5,7 @@
 
 Shared plumbing every module may use: the clock, the base class for outside services, events{% if flags.has_jobs %}, the job helper, later actions{% endif %}, the append-only guard and, where organisations share the app, organisation scoping. It sits at the bottom of the layer map and imports no other module.
 
+- Before changing `core`: `make context MODULE=core`. It prints the spec, the rules (pending ones too), the callers and the tests that apply here.
 - Import only from `modules.core.api`.
 - Ask for the time with `now()` and `today()`; never call `datetime.now()` elsewhere. Tests move the clock with `time_machine`.
 - An adapter needs a real class and a `fake()`; `Adapter.build()` picks the fake in tests and local runs.

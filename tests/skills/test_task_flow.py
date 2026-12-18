@@ -403,7 +403,7 @@ def paths_section(t):
 
 def test_task_has_a_small_task_path_of_six_steps_and_a_way_to_the_full_one():
     s = paths_section(task())
-    numbered = re.findall(r"^\d+\. ", s, re.M)
+    numbered = re.findall(r"^\s*\d+\. ", s, re.M)
     assert len(numbered) == 6, s
     assert s.index("make context MODULE=<module>") < s.index("make context CHANGED=1") < s.index("VERIFY WITH")
     assert "tests first" in s.lower()

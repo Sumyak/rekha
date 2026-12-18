@@ -31,3 +31,10 @@ body:
       description: Only if it is not the owner.
     validations:
       required: false
+  - type: input
+    id: plan
+    attributes:
+      label: Part of plan
+      description: The plan file in docs/plans/active/, if this is one slice of a feature.
+    validations:
+      required: false

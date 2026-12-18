@@ -4,7 +4,7 @@
 
 ## What changed
 
-<!-- In plain words. Add the impact list: what else uses what you changed. -->
+<!-- In plain words. Add the impact list: what else uses what you changed. Optional lines: the `Context:` line that `make context CHANGED=1` prints, and, for a feature with a plan, `Plan: <file>, slice n of m`. -->
 
 ## Tests
 
@@ -24,4 +24,4 @@
 
 ## Picks made for you
 
-<!-- Where the spec was silent and you decided (R068): each pick, and its spec page line. Write "None" if none. -->
+<!-- Where the spec was silent and you decided (R068): each pick, and its spec page line. For a feature with a plan, `make plan-clarify` prints these lines. Write "None" if none. -->

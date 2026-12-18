@@ -23,6 +23,8 @@ Where `docs/facts.md` › Reviewers says you also review plans, you review the p
 - Rules moved out of the pure rules file (`backend/modules/<module>/<feature>/logic.py`), or logic that now reads the clock, the network, the environment or the database.
 - A table test deleted, loosened or skipped to make a change pass.
 - A failure that now ends in a quiet success instead of a refusal.
+- For a change to a `<feature>/workflow.py`: each step calls one lower `<module>/api.py` function; a step that changes something outside passes its idempotency key; what happens after the last try was the owner's choice; no later action records another (chains are a finding in v0).
+- For a change to a rule: every way in has its cases (or a `Not applicable` reason that is true), and a gateway file has one public function.
 
 {{ common.how_you_work() }}
 

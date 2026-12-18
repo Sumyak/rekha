@@ -428,7 +428,7 @@ def test_add_workflow_is_a_numbered_recipe_of_eight_steps_in_order():
     t = recipe("add-workflow")
     heads = re.findall(r"^### (\d+)\. (.+)$", t, re.M)
     assert [int(n) for n, _ in heads] == list(range(1, 9)), heads
-    words = ["kind", "owner", "order", "give up", "make new-workflow", "fail", "service", "spec"]
+    words = ["kind", "owner", "order", "give up", "scaffold", "fail", "build", "spec"]
     for (_, title), want in zip(heads, words, strict=True):
         assert want.lower() in title.lower(), (title, want)
 
@@ -443,12 +443,12 @@ def test_add_workflow_uses_make_new_workflow_with_steps_required():
 def test_add_workflow_tells_the_agent_to_update_a_pending_rules_entry_points_line():
     t = recipe("add-workflow")
     assert "`- Entry points:`" in t and "`docs/rules.md`" in t and "`later:`" in t
-    assert "verify fails" in t
+    assert "`make verify` fails" in t
 
 
 def test_add_workflow_asks_the_owner_what_giving_up_means_and_records_it():
     t = recipe("add-workflow")
-    step = t[t.index("### 4."): t.index("### 5.")]
+    step = t[t.index("### 4.") : t.index("### 5.")]
     assert "ask the owner" in step.lower() and "give up" in step and "needs_person" in step
     assert "spec page" in step
 
@@ -464,7 +464,7 @@ def test_add_workflow_lists_where_each_thing_lives_and_keeps_the_workflow_below_
     t = recipe("add-workflow")
     for f in ("endpoint.py", "service.py", "logic.py", "workflow.py"):
         assert f in t
-    assert "above every module it calls" in t and "`api.py`" in t
+    assert "above every module it calls" in t and "api.py" in t
 
 
 def test_add_workflow_hands_back_to_task():
@@ -482,7 +482,7 @@ def test_add_check_never_tells_the_agent_to_edit_rules_json_or_facts():
 
 def test_add_check_decision_names_modules_and_rules_and_real_paths():
     t = recipe("add-check")
-    step = t[t.index("### 4."): t.index("### 5.")]
+    step = t[t.index("### 4.") : t.index("### 5.")]
     assert "`make decision NAME=<short-name> MODULES=<module or repo> RULES=<rule id>`" in step
     assert "real path" in step and "`.rekha/profile.json`" in step
 
@@ -491,18 +491,18 @@ def test_add_check_covers_pending_activation_and_the_fingerprint():
     t = recipe("add-check")
     assert "fingerprint" in t and "`make rules`" in t
     assert "Planted violation: pending" in t and "Entry points: none yet" in t
-    act = t[t.index("## Activating a pending rule"): t.index("## An exception, not a rule")]
+    act = t[t.index("## Activating a pending rule") : t.index("## An exception, not a rule")]
     assert "`make rule-activate RULE=R-NEVER-<n> TARGET=<target> DECISION=<id>`" in act
     assert "names the rule, the target and `.rekha/profile.json`" in act
     assert "R-APPEND" in act and "R-TENANT" in act
-    assert "none apply yet (checked:" in act and "`Not applicable:" in act
+    assert "none apply yet (checked:" in act and "Not applicable:" in act
     assert "blocked" in act and "allowed" in act and "boundary" in act and "retried" in act
 
 
 def test_add_check_calls_the_gateway_file_level():
     t = recipe("add-check")
     assert "gateway" in t and "file-level" in t and "one public function" in t
-    assert "`banned-api`" in t[t.index("gateway"):]
+    assert "`banned-api`" in t[t.index("A rule that guards an outside effect") :]
 
 
 def test_add_check_keeps_accept_edit_for_files_the_agent_really_edited():

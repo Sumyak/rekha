@@ -42,8 +42,8 @@ If no row fits, the rule is **prose only**: it goes in `docs/rules.md` with a re
 - Wait for the owner's yes, in chat. Do not build before it, and never take it as defaulted: a new check is the owner's decision, even when the task's question budget is spent.
 
 ### 4. Record the decision
-- Run `make decision NAME=<short-name>`. It gives the next decision id and a file in `docs/decisions/`.
-- Fill it in: the date, the owner's words quoted, and the rule as built. On `- What changed:` name every file you will edit, each by its real path from the repo's top (the next steps list them). The id is what steps 5 to 8 pass on.
+- Run `make decision NAME=<short-name> MODULES=<module or repo> RULES=<rule id>`, with the rule's id (`R-NEVER-<next number>`) and the module the rule is about, or `repo` for a rule about the whole repo. It gives the next decision id and a file in `docs/decisions/`.
+- Fill it in: the date, the owner's words quoted, and the rule as built. On `- What changed:` name every file you will edit, each by its real path from the repo's top, `.rekha/profile.json` and `docs/rules.md` included (the next steps list them). The id is what steps 5 to 8 pass on.
 
 ### 5. Add the instance
 - Open the capability's data file `tools/checks/<capability>.toml` and copy the shape of an instance already there (or create the file, step 2).
@@ -88,10 +88,10 @@ To see it fail first, take the new `[[instance]]` out of the data file (for a ho
 - Add the never to `.rekha/profile.json`, under `nevers`: `id`, `text`, `capability`, `params` (or `"capability": "prose-only"` and a `reason`). This is what keeps a later render from dropping it.
 - The profile has no field for a data-file `kind` (`text`, `regex`, `never`). A render writes the check's default kind, so a re-render does not reproduce a `kind` you set by hand. Say it in the decision, and after any re-render look at the instance again.
 - Run `make rules`. It rebuilds `tools/checks/rules.json` (the rule list the checks read) and the `## Never` block of `docs/facts.md` from the profile. Never edit either file by hand: the rules check fails on a hand edit, and no decision can keep one.
-- A rule whose target isn't written yet (the model of an `immutable-record` or `scoped-data` rule, the table test of a `rule-test` rule) is pending: `make rules` writes it as `"state": "pending"` in the rule list, and its `docs/rules.md` entry says `- Planted violation: pending (<what it waits for>)`. It has no planted test until the target exists; then switch it on with `make rule-activate RULE=R-NEVER-<n> TARGET=<what it waited for> DECISION=<id>` (the owner's decision first), which adds the planted test and names it in the entry.
+- A rule whose target isn't written yet (the model of an `immutable-record` or `scoped-data` rule, the table test of a `rule-test` rule) is pending: `make rules` writes it as `"state": "pending"` in the rule list, and its `docs/rules.md` entry says `- Planted violation: pending (<what it waits for>)`, and for a behaviour rule (`rule-test`) `- Entry points: none yet`. It has no planted test until the target exists: see "Activating a pending rule" below.
 
 ### 8. Record each owned file you touched
-Files the render owns (`owned` in `.rekha/manifest.json`: the files under `tools/checks/` and `backend/tests/rules/`, and `tools/guard/config.toml`) change only with a recorded decision (R030). The two `make rules` rebuilds (step 7) are not recorded: the wrapper refuses them. Any edit to a check, its data file or a rule test fails the registry until you record it. For each such file that was already there and that you changed, run:
+`accept_edit.py` is for the files you really edited by hand: a data file, a planted test. Files the render owns (`owned` in `.rekha/manifest.json`: the files under `tools/checks/` and `backend/tests/rules/`, and `tools/guard/config.toml`) change only with a recorded decision (R030). The two `make rules` rebuilds (step 7) are not recorded: the wrapper refuses them. Any edit to a check, its data file or a rule test fails the registry until you record it. For each such file that was already there and that you changed, run:
 
 `python3 tools/guard/wrappers/accept_edit.py <path> --decision <id>`
 
@@ -101,6 +101,22 @@ with the id from step 4, then commit `.rekha/manifest.json` with the work: the w
 - Run `make test` (the planted tests run with the unit tests), then `make verify`.
 - `backend/tests/rules/test_registry.py` must pass. It fails if the profile, the data files, `docs/rules.md` and the planted tests disagree. That is what keeps a later render the same as what you wrote by hand.
 - If it fails, fix the file it names. Do not weaken the test.
+
+## Activating a pending rule
+
+A pending rule checks nothing yet. Switch it on the day what it waits for exists, and again whenever its module gets a new way in (a route, a job, a later action).
+
+1. Write the table test: `test_<slug>_table`, with cases that start `blocked`, `allowed` and `boundary` (a rule with no edge says `- Boundary: none (<reason>)` on its entry).
+2. At High, also one wiring test per way in, through the real entry point, for `blocked`, `allowed` and `boundary`, marked with `harness.wired("<rule id>", entry="<way in>", case="<case>")`. A `retried` case for a job is welcome, not required. At Medium and Low there are no wiring tests.
+3. Record a decision (the owner's yes, as below) whose `- What changed:` names the rule, the target and `.rekha/profile.json`, all three. A decision that names only one or two doesn't count.
+4. Run `make rule-activate RULE=R-NEVER-<n> TARGET=<target> DECISION=<id>`. It checks the target is written, adds the planted test, and rebuilds the rule list. The same command activates a default rule (R-APPEND, R-TENANT): the render writes its planted test then.
+5. Or, when a new way in doesn't apply to the rule, say you looked: `- Entry points: none apply yet (checked: <every way in the module has>)`. The line must name every way in the module has now, so a new way in asks again. At High, once the rule is active, each new way in gets its three cases or a `- Not applicable: <way in> (<reason>)` line.
+
+A rule never goes back to pending. To retire one, remove it from the profile with a decision that names it.
+
+### A rule that guards an outside effect
+
+Add a second never with `banned-api`: "never call the SMS adapter outside `backend/modules/<module>/gateway.py`". It is file-level: it proves the adapter is used in that one file, not that every call goes through one function. Keep the gateway file to one public function; the reviewers read that, and the wiring tests go through every way in. A job, or a later action, reaches the outside only through that file.
 
 ## An exception, not a rule
 

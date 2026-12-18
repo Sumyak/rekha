@@ -20,6 +20,19 @@ Follow this for every task. The setup facts it points to (who merges, the limits
 | **Question** | No code. Answer from facts (see `report`): check the code path, the data (read-only){% if flags.has_ui %} and the screen{% endif %}, and say what you checked. Production access goes through the production reader where the repo has one; never ask for a secret. |
 | **Dependency alert** | Triage per R-CVE: is the vulnerable code used? Fix it, or ask the owner for an exception (below). An exception goes in `.rekha/exceptions.toml` with a decision, and expires within 90 days of the day it is written (R037). |
 
+## Two paths
+
+- **A small task** is one PR in one module, touching no rule, flow or critical module. Six steps up to the verify level:
+  1. Read the task.
+  2. `make context MODULE=<module>`.
+  3. Read the module's spec page and the code it names.
+  4. Write the tests first and see them fail, then build.
+  5. `make context CHANGED=1`, once.
+  6. Run the verify level it prints under VERIFY WITH.
+- Then review, the PR, the merge and the report are steps 8 to 11 below, as for any task.
+- If `make context CHANGED=1` shows a second module, a rule, a flow or a critical module, switch to the full path.
+- **The full path** is every step below: several modules, a critical module, a rule or a flow.
+
 ## A task is ready when it has
 
 - **Goal:** one or two sentences, in the owner's words.
@@ -33,19 +46,26 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 
 ### 1. Pick it up
 - Say so on the task.
+- If the task names a plan, or `make context` lists one: `make plan-resume NAME=<name>` first. Fix or report anything it says now fails, then start from "Continue from". With no plan, look for an open handoff note for this task or branch: `python3 tools/plan.py handoffs` (`make context` lists them too).
 - One branch per task, named after the task id: `git switch -c <task-id>`. Never commit on `main`.
 - To run tasks side by side, give each its own worktree beside this folder: `git worktree add ../<task-id> -b <task-id>` (the guard refuses a worktree anywhere else), then start that task's session in the new folder. The `Makefile` gives each worktree its own database and port.
+- A Renovate pull request needs nothing recorded. A version bump of a package already listed, and a Postgres digest update, merge on their own where an agent may merge; a GitHub Actions pin update, and every Renovate pull request where a person merges, waits for the owner. You never push a commit to a branch Renovate opened: one commit that isn't Renovate's ends the unattended merge. If CI refuses one, say so to the owner; don't repair it on the bot's branch.
 
 ### 2. Understand it before building
-- Before your first edit in a module: `make context MODULE=<module>` (add `FEATURE=<feature>` for one feature). It gathers what applies there: the spec, the rules (pending ones too), the callers and the tests.
-- Read, in this order: the task; the last ~20 files in `docs/decisions/`; the module's spec page in `docs/spec/` and its `AGENTS.md`; the code path.
-- Write the **impact list**: what else uses what will change, such as callers{% if flags.has_ui %}, and screens and links (`make screens NAME=<name>`){% endif %}. It goes in the PR.
+- If the task doesn't say which module, run `make context` first: it lists the modules.
+- Before your first edit in a module: `make context MODULE=<module>`, for each module you will touch (add `FEATURE=<feature>` for one feature). It gathers what applies there: the spec, the current decisions and the rules (pending ones too), the callers and the tests.
+- Read, in this order: the task; the spec page and `AGENTS.md` that `make context` names; the code path.
+- If two current decisions disagree, or `make context` prints "Unresolved": ask the owner, with your pick, and add a line to `docs/parked.md` while you wait. Which instruction wins (a rule or a fact, then a current decision, then an older spec line) is in `docs/facts.md` › Decides.
+- A rule marked PENDING under Must read: if your change adds a way in it applies to (a route, a job, a later action), activate it (`add-check`). If it doesn't apply, say so on the rule's `- Entry points:` line in `docs/rules.md`.
+- The impact list is what `make context CHANGED=1` prints once you have changed something; add only what it can't know{% if flags.has_ui %}, such as screens and links (`make screens NAME=<name>`){% endif %}. It goes in the PR.
 - For each open point, in this order (R068, R070):
   1. The spec answers it: no question; build what it says.
   2. Turning stated behaviour into checkable criteria: not a question; write them.
   3. A real gap that adds or changes behaviour: do what `docs/facts.md` › Decides says (ask with your pick, or decide). A decided gap is labelled: a "Current behaviour (agent default, YYYY-MM-DD, PR #n): …" line on the module's spec page, and the pick under **Picks made for you** in the PR. An agent default grants nothing and gives way to any owner decision.
   4. An action on `docs/facts.md` › Ask first: always ask for the approval, separately from any question, even when the spec answers the product question. Under decide the gaps become agent defaults and only the approval is asked; under ask the gaps go to the owner in one batch and the approval is asked on its own. An approval is never defaulted, inferred, capped or satisfied by a complete spec.
 - A product question exists only where `docs/facts.md` › Decides says to ask. Where it says decide, you ask no product question at all: each gap is an agent default (case 3), and the only things you ask are approvals (case 4). `docs/facts.md` › Limits caps the questions Decides allows; it never permits one. Each question has your recommended pick, and anything past the cap gets that pick, listed under **Defaulted** in the PR. Approvals aren't questions and never count.
+- **Which clarify path:** a task of one PR keeps the four cases above, here. Put every open point in one batch: numbered, each with your pick. A feature of more than one PR gets its open points and approvals through `make plan-clarify NAME=<name>` (step 3). A feature's yeses are asked together, once, at the start, each naming its files: one reply, or one comment on the PR. A task that is a slice of a plan asks only what the plan's clarify step did not.
+- **Which budget:** the per-task budget in `docs/facts.md` › Limits is for a task of one PR; a feature has clarify's 5 points a feature instead, and is not counted again per task. Neither ever counts approvals.
 - While you wait for an answer, do the parts that are already clear. Never guess silently: every pick is asked or written down.
 - With nobody watching, ask the async way: post numbered questions, each with your pick, on the task; tag it "waiting on owner"; work on the clear parts. The owner's answer is quoted onto the task word for word, and you resume from it.
 
@@ -53,13 +73,13 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 - Put a short plan in the draft PR: steps, files, tests.
 - A change to a critical module (`docs/facts.md` › Level) gets the reviewers `docs/facts.md` › Reviewers names for it. Where that list says plans too, the plan goes to them before you build, and to a person too, if the owner asks.
 - One task, one PR. If the plan grows past the PR size in `docs/facts.md` › Limits, split the task.
-- A feature of more than one PR gets a plan file, as `docs/plans/README.md` says: `make plan NAME=<name> MODULES=<owning module first>`, then `make plan-clarify NAME=<name>` for its open points and approvals, before building; a later session starts with `make plan-resume NAME=<name>`.
+- A feature of more than one PR gets a plan file, as `docs/plans/README.md` says: `make plan NAME=<name> MODULES=<owning module first>`, then `make plan-clarify NAME=<name>` for its open points and approvals, before building; a later session starts with `make plan-resume NAME=<name>`. Where `docs/facts.md` › Decides says ask, the owner agrees the slices; where it says decide, you pick them and list them under **Picks made for you**.
 
 ### 4. Record the decision
-- Behaviour the owner decided gets a decision file. Make it with `make decision NAME=<short-name>`, which picks the number; never type a number by hand.
+- A decision file is for the owner's words, a grant, an ask-first item, or a change that contradicts or narrows an owner decision. Make it with `make decision NAME=<short-name> MODULES=<module or repo>`, which picks the number; never type a number by hand. Add `SUPERSEDES=<id>` when it changes an earlier decision.
 - The file holds the date, the owner's words quoted, and what was built. Where the decision is the owner's yes to a risky step, see "Asking the owner for a yes" below.
 - The module's spec page gets a dated "Addition (NNNN)", and the commit and the PR carry that decision's id.
-- No decision file where the owner decided nothing: a fix that makes the code match the spec, or a change whose only picks are agent defaults (step 2). Never write one to have an id to show.
+- No decision file where none of those applies: a fix that makes the code match the spec, or a change whose only picks are agent defaults (step 2). Never write one to have an id to show.
 
 ### 5. Tests first, seen failing
 - Use `tdd`: write the tests, run them, and keep the failing output. Then build.
@@ -67,6 +87,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 
 ### 6. Build
 - Small steps, inside one module where possible, through the module's public `backend/modules/<module>/api.py`.
+- A feature that spans modules: `add-workflow`. A new module: `add-module`. A rule: `add-check`.
 - A new feature folder: `make new-feature MODULE=<module> NAME=<feature>`. Add `ENDPOINT=no` when no screen or client calls it over HTTP, such as rules other code calls through the module's public API: a route is a new way in, so add one only when the task needs it.
 - The API is closed by default. Narrow a route with `require_screen` or `require_role` from `modules.accounts.api`; only the routes on `PUBLIC` in `backend/config/tests/test_api_auth.py` are open, and adding one needs a decision.
 {% if flags.has_ui %}
@@ -76,7 +97,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 {{ common.scoped_traps() }}
 
 ### 7. Verify
-- The ladder: `make verify-fast` always; `make verify` for shared code{% if flags.has_db %}, migrations{% endif %} or a critical module (`docs/facts.md` › Level); `make verify-full` for big changes.
+- The ladder, and the level for this change: `make context CHANGED=1` prints it under VERIFY WITH (`make verify-fast`, `make verify` or `make verify-full`, with the reason). Run that level, at least.
 {% if flags.has_ui %}
 - **Use it like a user,** for anything a person sees:
   1. Start the app with `make dev`, with the demo data from `backend/seed.py` (one login per role).
@@ -93,6 +114,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 {% endif %}
 
 ### 8. Review
+- Right before the reviewers, run `make context CHECK=1`. Give each reviewer the snapshot's path (`make context CHANGED=1` printed it) and that one freshness line.
 - Run the reviewers `docs/facts.md` › Reviewers lists, for the change in front of you: it says which ones this repo has and when each runs.
 - Reviewers are read-only. They report findings as file:line, a failure scenario and the fix, then a verdict: PASS, FAIL or NEEDS-OWNER.
 - Fix every must-fix and should-fix finding, each with a test, and list them in the PR.
@@ -101,16 +123,18 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 
 ### 9. Open the PR
 - Commit with `git commit -F <file>`: write the message to a file first, and end it with the decision id, when there is one. Here-docs in git and gh commands are blocked.
-- Push the task branch with `python3 tools/guard/wrappers/push.py`: never `main`, never a force push. It needs no decision.
+- Push the task branch with `python3 tools/guard/wrappers/push.py`: never `main`, never a force push. It needs no decision. `push.py` pushes the branch you are on and nothing else.
 - Open the PR with `gh pr create --body-file <file>`, from the template. Write the body to a file first.
 - Every section of the PR is required; a check fails the PR if one is empty:
   - **Decision:** the id and the owner's words. With none (step 4), one line that says so, like "No decision: agent defaults only, listed under Picks made for you".
-  - **What changed:** in plain words, and the impact list.
+  - **What changed:** in plain words, and the impact list. Add the `Context:` line `make context CHANGED=1` prints and, with a plan, `Plan: <file>, slice n of m`. The slice's PR also updates the plan's row, its evidence, its `Next step` and the `Last verified commit` line `make plan-resume` printed.
   - **Tests:** which ladder level ran, the counts, the fail-before proof.
   - **Checked as a user:** the steps you took{% if flags.has_ui %} and the screenshots{% endif %}.
   - **Reviews:** who checked what, and what was fixed.
   - **Defaulted:** questions you answered with your recommendation, for the owner to overturn. "None" is fine.
   - **Picks made for you:** where the spec didn't say and you decided, each pick and its spec page line. "None" is fine.
+
+- A decision that grants an ask-first action passes the PR's approvals check only once the owner has commented on the pull request. Where the repo has that check, go on locally on the owner's yes in chat, open the PR, and ask the owner for that one comment, naming the decision.
 
 ### 10. Merge, then finish
 - Who merges is in `docs/facts.md` › Merge, with the exact command where an agent may. You never use the raw merge command, and you never approve your own PR.
@@ -124,7 +148,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 
 ### 12. Learn
 - A correction made twice becomes a check, proposed to the owner as a decision (use `add-check`). It does not become another line of prose.
-- End the session with a handoff note in `docs/handoffs/`: what is done, what is open, and what you learned that is not yet in a rule.
+- End the session with a handoff note in `docs/handoffs/`: what is done, what is open, and what you learned that is not yet in a rule. It starts with four lines: `- Task:`, `- Branch:`, `- Status: open` (or `done`), `- Next step:`. With a plan it has `Plan: <file>` too, and it never restates the plan.
 
 {% set migration = " (a new migration: the exact path `make new-migration MODULE=<module> DRY=1` prints, before anything is written)" if flags.has_db else "" %}
 {{ common.ask("the wrapper by its file name (`docs/facts.md` › Merge names the merge wrapper, where an agent may merge), the file by its real path from the repo's top" ~ migration ~ ", the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}

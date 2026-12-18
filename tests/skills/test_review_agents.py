@@ -276,6 +276,6 @@ def test_spec_reviewer_flags_a_replaced_decision_and_reads_none_apply_yet_lines(
 
 def test_safety_reviewer_checks_flows_and_rule_changes():
     t = agent("safety-reviewer")
-    assert "`workflow.py`" in t and "each step calls one lower `api.py` function" in t
+    assert "`<feature>/workflow.py`" in t and "each step calls one lower `<module>/api.py` function" in t
     assert "idempotency key" in t and "last try" in t and "chains" in t
     assert "every way in has its cases" in t and "one public function" in t
