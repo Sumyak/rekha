@@ -6,6 +6,7 @@ names exists. R067-R072 (the owner's later decisions) change init: C3 and G1 are
 filled from the interview, activating an interview never-rule needs no new yes.
 """
 
+import json
 import re
 import subprocess
 
@@ -137,8 +138,9 @@ def test_init_asks_the_question_tool_in_the_main_session_recommended_first():
 
 def test_init_follows_the_owners_later_decisions():
     s3 = step(3)
-    # R070 point 3, R067: the module map asks the first flow and the first feature.
-    assert "first_flow" not in s3 or "first_feature" in s3
+    # R070 point 3, R067: the module map holds the first feature, and the modules the owner confirmed take
+    # part in the first flow (asked, never read off the flow's words).
+    assert '"first_flow"' in s3 and "hint" in s3.lower()
     assert '"first"' in s3 and '"first_feature"' in s3 and '"layers"' in s3
     assert "C3" in s3 and "Decide" in s3
     # R071 point 1: an interview never-rule needs no new yes: decision 0001 is the yes.
@@ -162,6 +164,49 @@ def test_init_protection_waits_for_the_owners_yes():
 def test_init_report_lists_the_owners_todo():
     s = step(11)
     assert "secrets" in s.lower() and "license" in s.lower() and "make dev" in s
+
+
+# --- /rekha:init, from the review: each of these was seen failing on the skill as first written --------
+
+
+def _examples(text):
+    """(question id, value) of every `rekha interview answer <id> '<json>'` example a skill gives."""
+    return re.findall(r"rekha interview answer (\w+) '([^'`]+)'", text)
+
+
+def test_init_examples_are_answers_the_interview_takes(tmp_path):
+    """Every worked example is run through the interview's own code: a prose-only never, a list for a
+    several-choice question and for the two open questions that are lists, and the module map."""
+    from rekha import interview
+
+    draft = tmp_path / ".rekha/profile.draft.json"
+    interview.record_answer(draft, "A2", "Shop owners, staff")
+    examples = _examples(INIT)
+    assert {"B2", "B3", "A4", "H1", "modules"} <= {qid for qid, _ in examples}
+    for qid, text in examples:
+        interview.record_answer(draft, qid, interview.typed_value(qid, text))  # raises when refused
+    data = json.loads(draft.read_text())
+    kinds = [n["capability"] for n in data["nevers"]]
+    assert "prose-only" in kinds and len(kinds) > 1
+    assert all(n.get("reason") for n in data["nevers"] if n["capability"] == "prose-only")
+    assert data["modules"]["first_flow"] and set(data["modules"]) >= {"layers", "first", "first_feature"}
+    assert isinstance(data["answers"]["B2"], list) and isinstance(data["answers"]["A4"], list)
+
+
+def test_init_says_how_each_kind_of_answer_is_saved():
+    s = step(3)
+    assert "`prose-only`" in s and "with no `capability`" not in s
+    assert "JSON list" in s and "multiSelect" in s
+    assert "profile.schema.json" in s  # where the shape of each kind's parameters is
+    assert "plain chat" in s  # an open question has no options, so it can't go to the question tool
+
+
+def test_init_saves_the_module_map_before_the_critical_modules_are_asked():
+    """H1's proposal comes from the map and the nevers: asked before the map is saved, it is empty."""
+    s = step(3)
+    assert "before H1" in s and "empty" in s
+    assert "and H1, propose the modules" not in s
+    assert '"first_roles"' in s
 
 
 # --- /rekha:health -------------------------------------------------------------------------

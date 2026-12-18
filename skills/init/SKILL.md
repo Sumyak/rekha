@@ -33,16 +33,39 @@ Read the folder and any brief the owner points to. Facts are your job; only deci
 
 ### 3. The interview
 
-Open questions come first, one at a time; then rounds of choices. `rekha interview next` returns the next round as JSON: `done`, and `questions`, each with `id`, `header`, `question`, `open`, `multiSelect` and `options` (the first labelled "(Recommended)", with one line on why it matters). It is shaped for the question tool: use it as given, at most 4 questions a round, 2 to 4 options, headers at most 12 characters. Do not reorder or reword the options.
+Open questions come first, one at a time; then rounds of choices. `rekha interview next` returns the next round as JSON: `done`, and `questions`, each with `id`, `header`, `question`, `open`, `multiSelect` and `options` (the first labelled "(Recommended)", with one line on why it matters). A round of choices is shaped for the question tool: use it as given, at most 4 questions a round, 2 to 4 options, headers at most 12 characters. Do not reorder or reword the options. An open question (`open` is true, no options) comes alone: ask it in plain chat, in its own words. Ask only what `next` returns: it holds a question back until the answers it needs are in, and never returns one that is already saved.
 
-After each answer, save it at once: `rekha interview answer <id> <value>` (the option's label, a JSON value, or plain words for an open question). The draft is `.rekha/profile.draft.json`, so an interrupted interview resumes. When `done` is true, go to the module map.
+After each answer, save it at once with `rekha interview answer <id> <value>`. The value is:
+- a choice: the option's label;
+- a choice where `multiSelect` is true: a JSON list of the labels picked;
+- an open question: the owner's plain words, except the two that are lists (A4, the field's words, and H1, the critical modules).
+
+```
+rekha interview answer B2 '["Personal details", "Payments"]'
+rekha interview answer A4 '["till: the cash drawer"]'
+rekha interview answer H1 '["orders", "payments"]'
+```
+
+If a save is refused, the message says the fix: correct the value and save again; never edit the draft by hand. The draft is `.rekha/profile.draft.json`, so an interrupted interview resumes. When `done` is true and the module map is saved, go to step 4.
 
 The core is about 10 questions: A0 name (one line, at most 60 characters), A1 what it is and for whom, A2 the users (short code names; plain words are turned into names), B1 what a mistake costs, B2 sensitive data, B3 the nevers, B4 AI in the product, C2 who merges, C3 "When the spec doesn't say" (Ask me first, or Decide, note it in the spec and the PR, carry on; the recommendation depends on C2), E3 many organisations, E4 later work, then G1.
-- B3: propose 3 to 5 nevers from A1, B1, B2 and what you read in step 2, each already mapped to a capability and its parameters from the menu in `${CLAUDE_PLUGIN_ROOT}/core/capabilities.toml` (kinds marked `never_menu`). Show each in plain words; the owner edits, removes or adds. Include records that, once written, must never change. Save the list with `rekha interview answer B3 '[{"text": "...", "capability": "banned-api", "params": {...}}]'` (the script numbers them R-NEVER-1, 2, ...). A never with no fitting capability is saved with no `capability` and a `reason`: it becomes prose only.
+- B3: propose 3 to 5 nevers from A1, B1, B2 and what you read in step 2. Write each as one clear sentence in the owner's own words: the render copies that sentence, word for word, into the rules page and the first decision. Map each to a kind of check and its parameters from the menu in `${CLAUDE_PLUGIN_ROOT}/core/capabilities.toml` (kinds marked `never_menu`; the shape of each kind's parameters is in `${CLAUDE_PLUGIN_ROOT}/core/profile.schema.json`, under `params`). Show each in plain words with the kind of check it gets; the owner edits, removes or adds, and confirms the kind of check for each. Include records that, once written, must never change. Save the whole list at once (the script numbers them R-NEVER-1, 2, ...):
+
+  ```
+  rekha interview answer B3 '[{"text": "Never call the payment provider outside payments", "capability": "banned-api", "params": {"pattern": "payment_provider", "allowed": ["backend/modules/payments/**"]}}, {"text": "Never promise a delivery time", "capability": "prose-only", "reason": "no check can read a promise"}]'
+  ```
+
+  A never that no kind fits is saved as `prose-only` with a `reason` and no `params`, like the second one: it is written down and reviewers read it, but nothing fails when it is broken, so say that to the owner. Do not stretch a kind to cover a rule it doesn't.
 - G1, "Answer 6 more now?": the default is skip. If the owner says yes, ask what `interview next` then returns: the first flow (A3), the stage (S1), the critical modules (H1; the proposal from the nevers is shown as `proposal`), the look (F1), phone or desktop first (F2) and the field's words (A4). If skip, those keep their defaults and show under Defaulted in the playback.
+- The module map: propose the modules and their layers (lowest layer first), the first module and the first feature, as soon as G1 is skipped, or right after A3 when the owner takes the 6 more. Save it before H1 is asked: H1's `proposal` is worked out from the map and the nevers, and is empty without it. If A3 was answered, the first flow gives the first module and feature; then ask which other modules take part in that flow, and list only the ones the owner names as `first_flow` (a module the flow's words merely mention is a hint, never a yes). Otherwise propose from A1, A2 and the nevers, say so, and leave `first_flow` out. Names are lowercase with underscores; `first` is one of the modules in `layers`.
+
+  ```
+  rekha interview answer modules '{"layers": [["orders"], ["payments"]], "first": "orders", "first_feature": "place_order", "first_flow": ["payments"]}'
+  ```
+
+  The playback says whose menus show the first screen. If the owner corrects that, add `"first_roles"` to the map (code names from A2, like `["staff"]`) and save it again.
 - H1 when not asked: the playback proposes the modules the nevers name and says so.
-- The module map: after A3 (or G1 skipped) and H1, propose the modules and their layers (lowest layer first), the first module and the first feature. If A3 was answered, the first flow gives them; otherwise propose from A1, A2 and the nevers and say so. Save it with `rekha interview answer modules '{"layers": [["orders"], ["payments"]], "first": "orders", "first_feature": "place_order"}'` (names in lowercase with underscores; the layers are lowest first; `first` is one of them).
-- "Skip" at any point takes the recommendations for the rest, with `--source default` on each (`rekha interview answer <id> <value> --source default`). Skip never covers A0 (the name has no default), the A1 and A2 answers, or B3 and the module map: if the owner skips at question one, still ask the name, what it is and who uses it (A0 to A2); B3 and the module map then fall back to your own proposals, saved with `--source default` and shown in the playback.
+- "Skip" at any point takes the recommendations for the rest, with `--source default` on each (`rekha interview answer <id> <value> --source default`). Skip never covers A0 (the name has no default), the A1 and A2 answers, or B3 and the module map: if the owner skips at question one, still ask the name, what it is and who uses it (A0 to A2); B3 and the module map then fall back to your own proposals, saved with `--source default` and shown in the playback. Only the owner skips: never skip a question for them.
 - Recommendations come from earlier answers: C2 recommends a person at High risk. Never choose for the owner; only the owner's words are saved as the owner's.
 
 ### 4. Play back, then confirm
