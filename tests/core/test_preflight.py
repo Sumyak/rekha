@@ -165,6 +165,84 @@ def test_an_unfinished_setup_offers_to_carry_on_from_the_render(tmp_path):
     assert "/rekha:health" not in said
 
 
+# --- the review of the CLI fixes (2026-12-18): each was seen failing first ------------------------------------
+
+
+def orphan(folder: Path) -> None:
+    """A repo whose history is on `main` while HEAD sits on a branch with no commit yet."""
+    git_init(folder)
+    commit(folder)
+    REAL_RUN(["git", "-C", str(folder), "switch", "-q", "--orphan", "fresh"], check=True)
+
+
+def test_a_commit_on_another_branch_is_a_commit(tmp_path):
+    """Only HEAD was asked, so a repo with its history on another branch read as having no commit: a finished
+    setup read unfinished-setup (render again, make a "first commit"), and a used repo read new-git."""
+    for name in ("profile", "draft", "bare"):
+        orphan(tmp_path / name)
+    (tmp_path / "profile/.rekha").mkdir()
+    (tmp_path / "profile/.rekha/profile.json").write_text("{}")
+    with_draft(tmp_path / "draft")
+    assert state_of(tmp_path / "profile") == "has-profile"
+    assert state_of(tmp_path / "draft") == "not-empty"
+    assert state_of(tmp_path / "bare") == "not-empty"
+
+
+def test_a_commit_that_only_a_remote_branch_holds_is_a_commit(tmp_path):
+    source = tmp_path / "source"
+    git_init(source)
+    commit(source)
+    folder = tmp_path / "repo"
+    git_init(folder)
+    REAL_RUN(["git", "-C", str(folder), "fetch", "-q", str(source), "HEAD:refs/remotes/origin/main"], check=True)
+    assert state_of(folder) == "not-empty"
+
+
+def test_a_git_folder_that_git_cant_read_counts_as_a_commit(tmp_path):
+    """git answers with an error for a `.git` it can't read (damaged, or not this user's): that read as "no
+    commit", so a finished setup read unfinished-setup. When git can't say, nothing is started or carried on."""
+    for name in ("profile", "draft", "bare"):
+        (tmp_path / name / ".git").mkdir(parents=True)
+    (tmp_path / "profile/.rekha").mkdir()
+    (tmp_path / "profile/.rekha/profile.json").write_text("{}")
+    with_draft(tmp_path / "draft")
+    assert state_of(tmp_path / "profile") == "has-profile"
+    assert state_of(tmp_path / "draft") == "not-empty"
+    assert state_of(tmp_path / "bare") == "not-empty"
+
+
+def test_git_that_hangs_counts_as_a_commit(tmp_path):
+    def slow(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 0))
+
+    with_unfinished_setup(tmp_path)
+    assert preflight(tmp_path, PACK, which=every_tool, run=slow).state == "has-profile"
+
+
+def test_without_git_installed_the_folder_reads_as_before(tmp_path):
+    """git is then in `missing`, and preflight runs again once it is installed."""
+    git_init(tmp_path)
+    without_git = lambda tool: None if tool == "git" else every_tool(tool)  # noqa: E731
+    assert preflight(tmp_path, PACK, which=without_git, run=gh_says(0)).state == "new-git"
+
+
+def test_a_linked_rekha_folder_is_not_this_folders_setup(tmp_path):
+    """`.rekha` as a link to another folder's: its profile read as this folder's unfinished setup (the render
+    would follow), and its draft as this folder's, saved through the link. A link is another folder's file."""
+    for kind in ("profile.json", "profile.draft.json"):
+        other = tmp_path / f"other-{kind}"
+        (other / ".rekha").mkdir(parents=True)
+        (other / ".rekha" / kind).write_text("{}")
+        folder = tmp_path / f"linked-{kind}"
+        folder.mkdir()
+        (folder / ".rekha").symlink_to(other / ".rekha", target_is_directory=True)
+        assert state_of(folder) == "not-empty", kind
+        own = tmp_path / f"own-{kind}"
+        (own / ".rekha").mkdir(parents=True)
+        (own / ".rekha" / kind).symlink_to(other / ".rekha" / kind)
+        assert state_of(own) == "not-empty", kind
+
+
 def test_missing_tools_listed_with_install_command(tmp_path):
     r = preflight(tmp_path, PACK, which=lambda t: None, run=gh_says(0))
     assert [t for t, _ in r.missing] == ["git", "uv", "node", "pnpm", "docker", "gh"]

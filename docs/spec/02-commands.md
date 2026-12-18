@@ -156,3 +156,10 @@ Steps 8 to 10 keep their names, and run in the order the guard needs (plan 08's 
   - the render keeps `docs/rules.md` (seeded) and prints the never's new entry to put in place of the old one, as it already prints a missing rule's entry to add;
   - before confirm it refuses and says to save B3 again; a never with an `activated` row is in force in the repo and changes with a decision of its own (the repo's add-check skill), so it refuses that too.
 - **After confirm,** `rekha interview playback` plays back the confirmed profile (there is no draft any more; it used to play back an empty one), and `rekha interview confirm` says the interview is already confirmed and that the render comes next.
+
+## Addition (2026-12-18, the review of the init skill's CLI fixes): where preflight and the interview stop
+
+`rekha check preflight`, on what counts as a commit and as this folder's own setup:
+- **A commit on any branch is a commit.** The repo is asked for a commit on any branch, a remote's included, not only on the branch checked out. So a finished setup whose branch was switched to a new, empty one still reads `has-profile`, and a used repo never reads `new-git`, `has-draft` or `unfinished-setup`.
+- **When git can't say** (a `.git` it can't read, a git that hangs), the folder counts as having a commit: a profile reads `has-profile`, anything else `not-empty`, so nothing is started or carried on over it. Without git installed the folder reads as it would with no commit; git is then listed as missing, and preflight runs again once it is installed.
+- **A link is another folder's file.** A `.rekha` folder, a profile or a draft that is a symbolic link reads `not-empty`: the interview and the render would otherwise write through the link into the other folder.
