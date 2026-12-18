@@ -131,6 +131,7 @@ LOGGING = {
     "loggers": {
         name: {"handlers": ["console"], "level": "INFO", "propagate": False}
         for name in ("django", "django.server", "py.warnings")
+{% if flags.has_jobs %}
     }
     | {
         # The job library says "Registering task ..." for every task, twice, each time any command starts: noise
@@ -138,6 +139,9 @@ LOGGING = {
         name: {"handlers": ["console"], "level": "WARNING", "propagate": False}
         for name in ("procrastinate.periodic", "procrastinate.blueprints")
     },
+{% else %}
+    },
+{% endif %}
 }
 
 # Outside services: the fake adapters (see modules/core/adapters.py) unless a settings file says otherwise.

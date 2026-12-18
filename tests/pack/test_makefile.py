@@ -294,7 +294,8 @@ def test_make_dev_says_which_address_is_the_app_and_calls_djangos_a_detail(repo)
     assert "Django on http" not in done.stdout
 
 
-def test_the_job_librarys_registration_lines_do_not_bury_the_demo_logins(repo):
-    base = (repo / "backend/config/settings/base.py").read_text()
+def test_the_job_librarys_registration_lines_do_not_bury_the_demo_logins(rendered):
+    base = (rendered("full-high") / "backend/config/settings/base.py").read_text()  # a product with jobs (E4)
     assert '"procrastinate.periodic"' in base and '"procrastinate.blueprints"' in base
     assert '"level": "WARNING"' in base
+    assert "procrastinate" not in (rendered("min-low") / "backend/config/settings/base.py").read_text()
