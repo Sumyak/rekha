@@ -387,3 +387,6 @@ Also accepted: T8's picks (STEPS required; later steps unordered in v0; a flow n
 2. Later, while the owner works on their product, and delivered by re-render: plan 06 T2–T6, plan 08 T13, T14 (final), T15 (the proof), T17 (the six scenarios), plan 07 T7 (the acceptance run).
 3. Merges no longer wait for the owner's yes: the integration owner merges a PR once a second agent's review and the tests (make verify, the sample checks, from-scratch) pass, and reports what went in. Ask-first items for the owner are unchanged.
 4. Ready PRs may be tested together on one merged branch before they are merged one after another.
+
+## R073 (owner, 18 Dec: "yes mark them proposed"): the playback marks what the agent proposed
+On the skip path, the nevers and the module map the agent proposed (saved with `--source default`) are shown in the playback as proposed by the agent, with "say if wrong", never as the owner's own ("Your nevers"). The owner's own answers keep their current wording.
