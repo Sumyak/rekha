@@ -9,9 +9,10 @@ Each is in the Makefile's `.PHONY` line, in `pack.toml [commands]` and in `tests
 | Target | Arguments | Runs | Built by |
 |---|---|---|---|
 | `context` | `MODULE`, `FEATURE`, `CHANGED`, `CHECK`, `ALL`, `TODAY` | `tools/context.py` | plan 08 T4 |
-| `plan` | `NAME`, `MODULES` (both required), `FEATURES`, `TASK` | `tools/plan.py new` | plan 08 T10 |
-| `plan-resume` | `NAME` | `tools/plan.py resume` | plan 08 T10 |
-| `plan-done` | `NAME` (required) | `tools/plan.py done` | plan 08 T10 |
+| `plan` | `NAME`, `MODULES` (both required), `FEATURES`, `TASK` | `tools/plan.py new` | **built in T10** |
+| `plan-clarify` | `NAME` (required), `PR` | `tools/plan.py clarify` | **built in T10** (added by it: the clarify step, R069) |
+| `plan-resume` | `NAME` | `tools/plan.py resume` | **built in T10** |
+| `plan-done` | `NAME` (required) | `tools/plan.py done` | **built in T10** |
 | `new-workflow` | `MODULE`, `NAME`, `KIND`, `STEPS` (all required: the owner's pick in 08 T8) | `tools/scaffold/new_workflow.py` | plan 08 T8 |
 | `rules` | none | `tools/rules.py sync` | **built in T0** |
 | `rule-activate` | `RULE`, `TARGET`, `DECISION` (required) | `tools/rules.py activate` | **built in T9** |
@@ -36,9 +37,9 @@ A skipped entry is silent in a render, so three tests keep one from being skippe
 | core | `tools/rules.py` | owned, 755 | always | **T0** |
 | core | `tools/context.py` | owned, 755 | always | plan 08 T4 |
 | core | `tools/change.py` | owned | always | plan 08 T3 |
-| core | `tools/plan.py` | owned, 755 | always | plan 08 T10 |
+| core | `tools/plan.py` | owned, 755 | always | **T10** |
 | core | `docs/facts.md` | owned | always | plan 08 T2 |
-| core | `docs/plans/README.md` | seeded | always | plan 08 T10 |
+| core | `docs/plans/README.md` | seeded | always | **T10** |
 | core | `tools/health/` (tree) | owned | always | plan 06 T1 |
 | core | `.github/workflows/nightly.yml` | owned | always | plan 06 T6 |
 | pack | `tools/context_stack.py` | owned | always | **T0** (`ways_in`; T4 adds the rest) |
@@ -58,7 +59,7 @@ The workflow shapes (`tools/scaffold/shapes/workflow/*`, T8) need no entry: `too
 | Step | Levels | Paths | Needs |
 |---|---|---|---|
 | `decisions` | fast, verify, full (was verify and full) | `docs/decisions/**` | |
-| `plans` | fast, verify, full | `docs/plans/**` | `tools/plan.py` (T10) |
+| `plans` | fast, verify, full | `docs/plans/**`, `docs/handoffs/**` (T10 added the second) | `tools/plan.py` (T10) |
 | `rules` | fast, verify, full | `.rekha/profile.json`, `tools/checks/rules.json`, `docs/facts.md` | |
 
 A step's `needs` path must be rendered, or be the destination of a `built_by` entry above (the tests that keep a step from skipping itself for good allow only those).
@@ -86,6 +87,8 @@ A step change T0 needs goes to plan 07's owner.
 - **`.rekha/manifest.json`**: `profile_sha256` at the top. It is the SHA-256 of the profile as canonical JSON, without `nevers`, `activated` and `modules`. Loading refuses an unknown top-level key or a malformed hash. So a new top-level key needs a new `schema_version`: an older Rekha then says "update the plugin", which the refusal's fix also says first.
 - **`.rekha/logs/verify.jsonl`**: each line ends with `dirty`. It is true when the tree had uncommitted changes (tracked or new; ignored files aside) when the run started or ended. It is also true when git can't say (no repository, or `git status` fails): only a tree git calls clean is logged clean.
 - **Ids**: a rule id is `registry.RULE_ID` (`R-[A-Z0-9]+(?:-[A-Z0-9]+)*`). A decision id is `checklib.DECISION_ID` (`[0-9]{4,}`, the guard's). `exceptions.py`, `decision.py` and the planted-test harness use them. A test fails when any rendered script writes the rule-id grammar again.
+- **A feature plan** (T10): `docs/plans/active/<name>.md`, its six header lines and five sections as `docs/plans/README.md` shows; the `Open questions` table is `| Id | Kind | Module | Point | Pick | Files | Status |`, kinds `gap`, `purpose`, `approval`. `context.py` reads the `- Modules:`, `- Features:` and `- Next step:` lines. A handoff note starts with `- Task:`, `- Branch:`, `- Status:` (`open` or `done`), `- Next step:`.
+- **`tools/verify.py --evidence <id> …`** (T10): one line per id, `passed`, `failed` or `not found`, then the id (`^(passed|failed|not found) +(\S+)$`); exit 0 only when every id passed. `tools/plan.py resume` reads it.
 - **`pack.toml [images]`**: `postgres = "postgres:17.<minor>@sha256:<digest>"`. `[versions]` keeps exact numeric pins. The table is in the render context as `images`.
 
 ## Shared pieces built in T0

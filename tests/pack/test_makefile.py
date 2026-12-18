@@ -11,6 +11,7 @@ BASE = [
     "new-migration",
     # plan 08 (registered in its T0): context, feature plans, flows, the rule lifecycle
     "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",
+    "plan-clarify",  # plan 08 T10: the clarify step (R069)
 ]  # fmt: skip
 JOBS = ["worker", "new-job", "later"]  # with jobs on (E4)
 AI = ["new-ai-job"]  # with AI on (B4)
@@ -19,11 +20,7 @@ OPTIONAL = JOBS + AI
 V01 = ["prod-reader", "prod-reader-setup", "prod-reader-check", "prod-views"]
 # Who builds each target's script, while it isn't there: the target says so and exits 2 (plan 08,
 # "Shared files have one owner"). Plan 07's `stubs` step proves none is left at the end.
-UNBUILT = {
-    "plan": "plan 08 T10",
-    "plan-resume": "plan 08 T10",
-    "plan-done": "plan 08 T10",
-}
+UNBUILT: dict[str, str] = {}
 # A value for every argument a target needs, so `make -n` expands each one.
 ARGS = [
     "NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
@@ -91,6 +88,21 @@ def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
         assert "plan 0" not in done.stderr and "not built yet" not in done.stderr
         # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
         assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
+    # The same for a script the repo doesn't have (taken away here for a moment, so this holds once every target
+    # is built): no argument is asked for first.
+    script, kept = repo / "tools/plan.py", repo / "tools/plan.py.kept"
+    script.rename(kept)
+    try:
+        said = {target: run(repo, "make", "--no-print-directory", target) for target in ("plan", "plan-clarify")}
+    finally:
+        kept.rename(script)
+    for target, done in said.items():
+        assert done.returncode == 2 and "is missing" not in done.stderr, (target, done.stderr)
+        assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
+        assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
+    # built in plan 08 T10: it runs tools/plan.py, which says there is no plan yet
+    done = run(repo, "make", "--no-print-directory", "plan-resume")
+    assert done.returncode == 0 and "No active plan" in done.stdout, done.stdout + done.stderr
     # built in plan 06 T1: it runs tools/health/run.py, which says the level (none yet, with no checks built)
     done = run(repo, "make", "--no-print-directory", "health")
     assert done.returncode == 0 and "isn't available" not in done.stderr, done.stderr
@@ -163,6 +175,7 @@ def test_a_target_missing_its_argument_says_how(rendered, tmp_path):
     for target, needed, where in (
         ("rule-activate", "RULE", repo),
         ("plan", "NAME", built),
+        ("plan-clarify", "NAME", built),
         ("plan-done", "NAME", built),
         ("new-workflow", "MODULE", built),
     ):
@@ -240,6 +253,8 @@ def test_nothing_sends_the_owner_or_an_agent_to_a_command_that_isnt_built(render
     """The try's finding 6: every guard failure ended "tell the owner (run make health)", and AGENTS.md said
     `make health` checks the setup, while `make health` printed "not built yet". Until a target is built, no
     Fix line, hook message or AGENTS.md line tells anyone to run it."""
+    if not unbuilt(pack):
+        return  # every target is built (plan 08 T8 and T10 took the last ones): nothing can send anyone to one
     names = "|".join(sorted(unbuilt(pack), key=len, reverse=True))
     told = re.compile(rf"(?:\b[Rr]un `?make ({names})\b|\(make ({names})\b|`make ({names})[^`]*` (?:checks|lists))")
     repo = rendered("full-high")
