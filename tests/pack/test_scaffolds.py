@@ -1201,3 +1201,236 @@ def test_critical_stopped_part_way_puts_every_file_back(copy, tmp_path):
     assert done.returncode == 128 + 15, done.stdout + done.stderr  # ended by the stop, after putting back
     assert tree(repo) == before
     assert not (repo / "backend/modules/refunds").exists()
+    # the stop is in the log, as Ctrl-C is: a run that changed nothing still happened
+    [line] = (repo / ".rekha/logs/wrappers.jsonl").read_text().splitlines()
+    assert json.loads(line) | {"ts": "", "who": ""} == {
+        "ts": "",
+        "who": "",
+        "script": "new_module_critical",
+        "args": ["refunds", "--decision", "0006"],
+        "decision_id": "0006",
+        "result": "stopped",
+    }
+
+
+def test_critical_stopped_takes_the_render_down_with_it(copy, tmp_path):
+    """The plugin's `rekha` is a launcher (`uv run`) whose Python is a child of its own: ending only the launcher
+    leaves the render running, and it goes on writing after every file was put back. The stop ends the whole
+    group the render runs in, and waits for it."""
+    import time
+
+    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+
+    repo = copy("min-low")
+    env = with_rekha(tmp_path / "plugin-bin")
+    shim = tmp_path / "plugin-bin" / "rekha"  # the render in the repo: a child that writes late, then the stop
+    shim.write_text(
+        "#!/bin/sh\n"
+        f'if [ "$3" = "{PROFILE}" ]; then (sleep 2; echo late > written-late.txt) & kill -TERM $PPID; wait; fi\n'
+        f'exec "{sys.executable}" -m rekha "$@"\n'
+    )
+    decide(repo, "0006", f"`refunds` becomes a critical module, in `{PROFILE}`")
+    before = tree(repo)
+    done = new_module(repo, "refunds", "--critical", "--decision", "0006", env=env)
+    assert done.returncode == 128 + 15, done.stdout + done.stderr
+    time.sleep(3)  # past the moment the child would have written
+    assert not (repo / "written-late.txt").exists(), "the render outlived the stop and wrote after the putting back"
+    assert tree(repo) == before
+
+
+@pytest.mark.parametrize(("name", "module"), [("min-low", "refunds"), ("full-high", "reports")])
+def test_critical_follows_a_decided_edit_of_an_owned_file(name, module, copy, tmp_path):
+    """A render keeps an owned file the team edited with a recorded decision (the add-check skill's way to add an
+    instance to a check's data), so the render alone would leave the pure-logic rule's data, and the guard's rule
+    list, saying the old thing. The operation carries the same change into such a file, keeps the team's lines,
+    and records the result under its own decision."""
+    import hashlib
+
+    from tests.pack.growth import PROFILE, decide, decided, new_module, pure_only_in, with_rekha
+
+    repo = copy(name)
+    data, config = "tools/checks/banned_api.toml", "tools/guard/config.toml"
+    text = (repo / data).read_text()
+    message = re.search(r'^message = "(.*)"$', text, re.M)
+    assert message is not None
+    ours = text.replace(message.group(0), 'message = "the team\'s own words for it"', 1) + "# the team's own note\n"
+    decided(repo, data, ours)
+    decided(repo, config, (repo / config).read_text() + "# the team's own note\n")
+    critical_before = json.loads((repo / PROFILE).read_text())["answers"].get("H1", [])
+    decide(repo, "0006", f"`{module}` becomes a critical module, in `{PROFILE}`")
+    done = new_module(repo, module, "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    expected = [f"backend/modules/{m}/**/logic.py" for m in [*critical_before, module]]
+    found = pure_only_in(repo)
+    assert found and all(only_in == expected for only_in in found), found[:2]
+    now = (repo / data).read_text()
+    assert 'message = "the team\'s own words for it"' in now and now.endswith("# the team's own note\n")
+    rules_line = re.search(r"^rules = .*$", (repo / config).read_text(), re.M)
+    assert rules_line is not None and '"R-PURE"' in rules_line.group(0)
+    assert (repo / config).read_text().endswith("# the team's own note\n")
+    manifest = json.loads((repo / ".rekha/manifest.json").read_text())["files"]
+    for rel in (data, config) if name == "min-low" else (data,):
+        assert manifest[rel]["sha256"] == hashlib.sha256((repo / rel).read_bytes()).hexdigest(), rel
+        assert manifest[rel]["decision"] == "0006", rel  # the decision this change was made under
+    if name == "full-high":  # the rule list didn't change there: that edit is the team's as it was
+        assert manifest[config]["decision"] == "0009"
+    assert f"- {data}" in done.stdout
+    for argv in (["tools/checks/run.py", "doc-fresh"], ["tools/rules.py", "check"]):
+        ran = subprocess.run([sys.executable, *argv], cwd=repo, text=True, capture_output=True)
+        assert ran.returncode == 0, (argv, ran.stdout + ran.stderr)
+
+
+def test_critical_refuses_a_critical_list_it_cannot_rewrite_or_that_already_disagrees(copy, tmp_path):
+    """The layer map's `critical` line is rewritten in place. A list written over several lines would be left
+    half-replaced (broken TOML), and a list that already differs from the profile's would be silently overwritten:
+    both are refused before anything is written."""
+    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+
+    repo = copy("full-high")
+    env = with_rekha(tmp_path / "plugin-bin")
+    decide(repo, "0006", f"`reports` becomes a critical module, in `{PROFILE}`")
+    path = repo / "architecture/layers.toml"
+    one_line = 'critical = ["orders", "payments"]'
+    text = path.read_text()
+    assert one_line in text
+    cases = [
+        ('critical = [\n  "orders",\n  "payments",\n]', "on one line"),
+        ('critical = ["orders"]', "don't match"),
+    ]
+    for written, said in cases:
+        path.write_text(text.replace(one_line, written))
+        before = tree(repo)
+        done = new_module(repo, "reports", "--critical", "--decision", "0006", env=env)
+        assert done.returncode == 2, (written, done.stdout + done.stderr)
+        assert "architecture/layers.toml" in done.stderr and said in done.stderr and "Fix:" in done.stderr, done.stderr
+        assert "Traceback" not in done.stderr
+        assert tree(repo) == before, written
+
+
+def test_critical_takes_back_a_file_whose_decided_edit_is_the_renders_own(copy, tmp_path):
+    """A decision recorded on an owned file whose bytes are what the render writes (the hand edit was brought into
+    the profile since): the render would still keep it for the record's sake. It is the render's file again."""
+    from tests.pack.growth import PROFILE, decide, decided, new_module, pure_only_in, with_rekha
+    from tests.render.test_growth import fresh_render
+
+    repo = copy("full-high")
+    data = "tools/checks/banned_api.toml"
+    decided(repo, data, (repo / data).read_text())
+    decide(repo, "0006", f"`reports` becomes a critical module, in `{PROFILE}`")
+    done = new_module(repo, "reports", "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert all(only_in[-1] == "backend/modules/reports/**/logic.py" for only_in in pure_only_in(repo))
+    fresh = fresh_render(repo, tmp_path / "fresh")
+    assert (repo / data).read_bytes() == (fresh / data).read_bytes()
+    entry = json.loads((repo / ".rekha/manifest.json").read_text())["files"][data]
+    assert entry == json.loads((fresh / ".rekha/manifest.json").read_text())["files"][data] and "decision" not in entry
+
+
+def test_critical_refuses_when_a_decided_edit_holds_the_lines_it_changes(copy, tmp_path):
+    """The team's decided edit is on the very lines the change rewrites: neither is written over the other, and
+    nothing is changed."""
+    from tests.pack.growth import PROFILE, decide, decided, new_module, tree, with_rekha
+
+    repo = copy("full-high")
+    data = "tools/checks/banned_api.toml"
+    both = 'only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]'
+    text = (repo / data).read_text()
+    assert both in text
+    decided(repo, data, text.replace(both, 'only_in = ["backend/modules/payments/**/logic.py"]', 1))
+    decide(repo, "0006", f"`reports` becomes a critical module, in `{PROFILE}`")
+    before = tree(repo)
+    done = new_module(repo, "reports", "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert data in done.stderr and "decision 0009" in done.stderr and "Fix:" in done.stderr, done.stderr
+    assert "Traceback" not in done.stderr
+    assert tree(repo) == before
+
+
+PURE_LINE = "- Capability: banned-api (modules `orders`, `payments`)"
+
+
+def test_critical_keeps_the_teams_words_on_the_rules_page(copy, tmp_path):
+    """docs/rules.md is the team's file. On the pure-logic rule's `- Capability:` line only the text the render
+    wrote changes (the modules it names); what the team added on that line stays."""
+    from tests.pack.growth import PROFILE, decide, new_module, with_rekha
+
+    repo = copy("full-high")
+    page = repo / "docs/rules.md"
+    assert PURE_LINE + "\n" in page.read_text()
+    page.write_text(page.read_text().replace(PURE_LINE, PURE_LINE + ", rule-test (module `orders`)"))
+    decide(repo, "0006", f"`reports` becomes a critical module, in `{PROFILE}`")
+    done = new_module(repo, "reports", "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    line = "- Capability: banned-api (modules `orders`, `payments`, `reports`), rule-test (module `orders`)"
+    assert line + "\n" in page.read_text()
+
+
+def test_critical_refuses_a_rules_page_line_it_cannot_follow(copy, tmp_path):
+    """The team rewrote the part of the line the render wrote: the operation doesn't write over it and doesn't
+    leave it saying the old modules. It refuses with the text to write, and takes the line once it says it."""
+    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+
+    repo = copy("full-high")
+    env = with_rekha(tmp_path / "plugin-bin")
+    page = repo / "docs/rules.md"
+    theirs = "- Capability: banned-api (modules `payments`, `orders`)"
+    page.write_text(page.read_text().replace(PURE_LINE, theirs))
+    decide(repo, "0006", f"`reports` becomes a critical module, in `{PROFILE}`")
+    before = tree(repo)
+    done = new_module(repo, "reports", "--critical", "--decision", "0006", env=env)
+    assert done.returncode == 2, done.stdout + done.stderr
+    wanted = "banned-api (modules `orders`, `payments`, `reports`)"
+    assert "docs/rules.md" in done.stderr and "R-PURE" in done.stderr and wanted in done.stderr, done.stderr
+    assert "Fix:" in done.stderr and "Traceback" not in done.stderr
+    assert tree(repo) == before
+    mine = f"- Capability: {wanted}, as the team says it"
+    page.write_text(page.read_text().replace(theirs, mine))
+    done = new_module(repo, "reports", "--critical", "--decision", "0006", env=env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert mine + "\n" in page.read_text()
+
+
+def test_critical_adds_only_its_own_entry_to_the_rules_page(copy, tmp_path):
+    """The first critical module brings one new entry (the pure-logic rule). An entry the team took out stays
+    out, and the new one goes after the whole of the entry before it, the team's own lines under it included."""
+    from tests.pack.growth import PROFILE, decide, new_module, with_rekha
+
+    repo = copy("min-low")
+    page = repo / "docs/rules.md"
+    text = page.read_text()
+    todo = text[text.index('<a name="r-todo"></a>') : text.index('<a name="r-map"></a>')]
+    assert "### R-TODO: " in todo
+    text = text.replace(todo, "")
+    before_it = text[text.index("### R-A11Y: ") : text.index('<a name="r-rules"></a>')]
+    note = "The team's own note on the rule above.\n\n"
+    page.write_text(text.replace(before_it, before_it + note))
+    decide(repo, "0006", f"`refunds` becomes a critical module, in `{PROFILE}`")
+    done = new_module(repo, "refunds", "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    now = page.read_text()
+    assert "### R-TODO: " not in now
+    assert before_it + note + '<a name="r-pure"></a>\n### R-PURE: ' in now, now[now.index("### R-A11Y: ") :][:900]
+    assert "- Capability: banned-api (modules `refunds`)\n" in now
+    assert now.index("### R-PURE: ") < now.index("### R-RULES: ")
+
+
+def test_critical_leaves_a_rule_that_starts_with_the_word_critical(copy, tmp_path):
+    """The spec page is the team's. Its `- Critical:` line is under "What it does"; a rule bullet that happens to
+    start the same way is a rule, and stays as written."""
+    from tests.pack.growth import PROFILE, decide, new_module, with_rekha, without_rekha
+
+    repo = copy("min-low")
+    assert new_module(repo, "billing", env=without_rekha()).returncode == 0
+    spec = repo / "docs/spec/billing.md"
+    rule = "- Critical: a refund above 5,000 needs a second person (5,001 by one person is refused)."
+    lead = "One bullet per rule, each with an example (an input and what must happen).\n"
+    assert lead in spec.read_text() and "- Critical: " not in spec.read_text()
+    spec.write_text(spec.read_text().replace(lead, f"{lead}\n{rule}\n"))
+    decide(repo, "0006", f"`billing` becomes a critical module, in `{PROFILE}`")
+    done = new_module(repo, "billing", "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    now = spec.read_text()
+    assert rule + "\n" in now
+    does = now[now.index("## What it does") : now.index("## Rules")]
+    assert "- Critical: yes." in does
+    assert re.search(r"^- Addition \(\d{4}-\d{2}-\d{2}, 0006\): ", now, re.M)

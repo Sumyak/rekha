@@ -14,10 +14,13 @@ module and .rekha/profile.json on its `- What changed:` line (the guard's `requi
 `rekha` is on PATH (being critical changes files Rekha owns: docs/facts.md, the reviewers, the pure-logic
 rule's check data and planted test); the profile with the module added renders. Then, together: the module
 (as without CRITICAL), `critical` in architecture/layers.toml, `answers.H1` and `modules.layers` in
-.rekha/profile.json, `rekha render`, the entries the render leaves to docs/rules.md (the team's file: the
-pure-logic rule's entry, which names the critical modules), the spec page's `Critical: yes` and its Addition
-line, and `make rules`. A failure or a stop puts every file back. The use is logged in
-.rekha/logs/wrappers.jsonl, as the guard's wrappers log theirs.
+.rekha/profile.json, `rekha render`, the same change in what the render leaves alone (docs/rules.md, the
+team's file: the pure-logic rule's entry, which names the critical modules; an owned file the team edited with
+a recorded decision, such as a check's data), the spec page's `Critical: yes` and its Addition line, and
+`make rules`. What it changes in a file of the team's is only what a fresh render shows changing: the team's
+own lines stay, and where the two meet it refuses instead of writing over either. A failure or a stop puts
+every file back, and ends the render with it. The use is logged in .rekha/logs/wrappers.jsonl, as the guard's
+wrappers log theirs.
 
 Written by Rekha; standard library only (the repo's tools/rules.py and guard are loaded from the repo).
 """
@@ -34,6 +37,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import tomllib
 from datetime import date
 from pathlib import Path
 from types import ModuleType
@@ -128,12 +132,12 @@ def create(root: Path, name: str, layer_index: int, today: str | None = None) ->
 # --- CRITICAL=1 (plan 08 T16) -------------------------------------------------------------------------------------
 
 PROFILE = ".rekha/profile.json"
+MANIFEST = ".rekha/manifest.json"
 RULES_MD = Path("docs/rules.md")
 CRITICAL_LINE = re.compile(r"^critical = .*$", re.M)
 CRITICAL_YES = "- Critical: yes. The owner named it a critical module, so its changes get extra review (AGENTS.md)."
-SPEC_CRITICAL = re.compile(r"^- Critical: .*$", re.M)
-# The rule whose docs/rules.md entry names the critical modules on its `- Capability:` line.
-PURE_RULE = "R-PURE"
+ENTRY = re.compile(r"^### (\S+): ")  # a rule's entry in docs/rules.md
+BULLET = re.compile(r"^(- [^:]+: )(.*)$")
 LOG_SCRIPT = "new_module_critical"  # its name in .rekha/logs/wrappers.jsonl
 NOT_RENDERED = (
     "Fix: run this in a Claude Code session with the Rekha plugin loaded (it puts `rekha` on PATH), or ask the owner to"
@@ -168,11 +172,36 @@ def read_profile(root: Path) -> dict[str, Any]:
     return data
 
 
-def check_critical_line(root: Path) -> str:
+def check_critical_line(root: Path, critical: list[str] | None = None) -> str:
+    """The layer map's text, with a `critical = [...]` line that can be rewritten in place. With `critical` (the
+    profile's answer today), also: the list says the same already, and it is on one line, so that replacing the
+    line leaves a file that still reads."""
     text = (root / LAYERS_FILE).read_text(encoding="utf-8")
     if not CRITICAL_LINE.search(text):
         raise ScaffoldError(f"{LAYERS_FILE.as_posix()} has no `critical = [...]` line. Fix: restore it.")
+    if critical is None:
+        return text
+    now = tomllib.loads(text).get("critical")
+    if now != critical:
+        raise ScaffoldError(
+            f"the `critical` list in {LAYERS_FILE.as_posix()} ({now}) and answers.H1 in {PROFILE} ({critical}) "
+            "don't match already, so adding to both would hide which one is right. Fix: put back the one that was "
+            "edited by hand (git diff shows it), then run this again."
+        )
+    try:
+        same = tomllib.loads(CRITICAL_LINE.sub(lambda _: critical_line(critical), text, count=1)).get("critical")
+    except tomllib.TOMLDecodeError:
+        same = None
+    if same != critical:
+        raise ScaffoldError(
+            f"the `critical` list in {LAYERS_FILE.as_posix()} isn't written on one line, so it can't be rewritten "
+            f"in place. Fix: write it as {critical_line(critical)}, then run this again."
+        )
     return text
+
+
+def critical_line(critical: list[str]) -> str:
+    return "critical = " + json.dumps(critical, ensure_ascii=False)
 
 
 def with_critical(profile: dict[str, Any], name: str, layers: list[list[str]]) -> dict[str, Any]:
@@ -209,17 +238,10 @@ def owners_yes(root: Path, name: str, decision: str | None) -> None:
         raise ScaffoldError(f"{e.message}. Fix: {e.fix}.") from None
 
 
-def run_rekha(rekha: str, profile: Path, cwd: Path) -> None:
+def run_rekha(rules: ModuleType, rekha: str, profile: Path, cwd: Path) -> None:
+    """`rekha render`, in a process group of its own that a stop or the timeout ends whole (tools/rules.py)."""
     try:
-        done = subprocess.run(
-            [rekha, "render", "--profile", str(profile)],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            timeout=900,
-            stdin=subprocess.DEVNULL,
-            check=False,
-        )
+        done = rules._run_group([rekha, "render", "--profile", str(profile)], cwd, 900)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ScaffoldError(f"`rekha render` couldn't run ({type(e).__name__})") from None
     if done.returncode != 0:
@@ -227,58 +249,164 @@ def run_rekha(rekha: str, profile: Path, cwd: Path) -> None:
         raise ScaffoldError(f"`rekha render --profile {PROFILE}` refused:\n{said}")
 
 
-def preview(rekha: str, profile: dict[str, Any]) -> str:
-    """docs/rules.md as a fresh render of `profile` writes it, rendered in a folder of its own: it proves the render
-    takes the profile before anything here is written, and gives the entries docs/rules.md (the team's) lacks."""
+def preview(rules: ModuleType, rekha: str, profile: dict[str, Any]) -> dict[str, bytes]:
+    """Every file a fresh render of `profile` writes, rendered in a folder of its own. With the module critical
+    it proves the render takes the profile before anything here is written; set beside the render of the
+    profile as it is, it shows exactly what the change rewrites."""
     with tempfile.TemporaryDirectory(prefix="rekha-critical-") as folder:
         path = Path(folder) / PROFILE
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         try:
-            run_rekha(rekha, path, Path(folder))
+            run_rekha(rules, rekha, path, Path(folder))
         except ScaffoldError as e:
             raise ScaffoldError(f"{e}\nNothing was changed. Fix: put that right, then run this again.") from None
-        return (Path(folder) / RULES_MD).read_text(encoding="utf-8")
+        return {rel: data for rel, (data, _) in rules._snapshot(Path(folder))[0].items()}
 
 
 def entries(lines: list[str]) -> dict[str, tuple[int, int]]:
-    """rule id -> (first line, the line after its last bullet) of each entry: its anchor line, its `### <ID>: `
-    heading and the bullets under it."""
-    found: dict[str, tuple[int, int]] = {}
+    """rule id -> (first line, the line after its last) of each entry: its anchor line, its `### <ID>: ` heading
+    and everything under it, up to the next entry or heading (the blank lines before that left out). A heading
+    inside fenced code isn't one."""
+    heads: list[tuple[str, int, int]] = []
+    stops: list[int] = []
+    fenced = False
     for n, line in enumerate(lines):
-        m = re.match(r"^### (\S+): ", line)
-        if not m:
+        if line.startswith(("```", "~~~")):
+            fenced = not fenced
             continue
-        start = n - 1 if n and lines[n - 1].startswith("<a name=") else n
-        end = n + 1
-        while end < len(lines) and lines[end].startswith("- "):
-            end += 1
-        found[m.group(1)] = (start, end)
+        if fenced:
+            continue
+        m = ENTRY.match(line)
+        if m:
+            heads.append((m.group(1), n - 1 if n and lines[n - 1].startswith("<a name=") else n, n))
+        elif re.match(r"#{1,6} ", line):
+            stops.append(n)
+    found: dict[str, tuple[int, int]] = {}
+    for i, (rule, start, head) in enumerate(heads):
+        following = heads[i + 1][1] if i + 1 < len(heads) else len(lines)
+        end = min([following, *(n for n in stops if n > head)])
+        while end > head + 1 and not lines[end - 1].strip():
+            end -= 1
+        found.setdefault(rule, (start, end))
     return found
 
 
-def follow_rules_md(current: str, fresh: str) -> str:
-    """docs/rules.md with what a fresh render has and it lacks: each missing entry, placed after the entry that
-    comes before it in the fresh file, and the pure-logic rule's `- Capability:` line, which names the critical
-    modules. Every other line stays the team's."""
-    lines, new = current.split("\n"), fresh.split("\n")
-    have, want = entries(lines), entries(new)
-    pure, fresh_pure = have.get(PURE_RULE), want.get(PURE_RULE)
-    if pure and fresh_pure:
-        capability = next((line for line in new[slice(*fresh_pure)] if line.startswith("- Capability: ")), None)
-        for n in range(*pure):
-            if capability and lines[n].startswith("- Capability: "):
-                lines[n] = capability
+def follow_rules_md(current: str, before: str, fresh: str) -> str:
+    """docs/rules.md (the team's file) with the change a fresh render shows between the profile as it was
+    (`before`) and with the module critical (`fresh`), and nothing else of the render's:
+    - an entry only the fresh render has (the pure-logic rule's, with the first critical module) is added after
+      the whole of the entry that comes before it there; an entry the team took out stays out;
+    - in an entry both renders have, a bullet the change rewrites (the pure-logic rule's `- Capability:`, which
+      names the critical modules) has the text the render wrote replaced, and what the team added on that line
+      kept. Where the render's text isn't on the line, the line is the team's wording: it is neither written
+      over nor left naming the old modules. This refuses, with the text to write."""
+    lines, old, new = current.split("\n"), before.split("\n"), fresh.split("\n")
+    was, want = entries(old), entries(new)
     order = list(want)
     for i, rule in enumerate(order):
         have = entries(lines)
-        if rule in have:
-            continue
         block = new[slice(*want[rule])]
-        before = next((have[r][1] for r in reversed(order[:i]) if r in have), None)
-        at = before if before is not None else len(lines)
-        lines[at:at] = ["", *block] if before is not None else [*block, ""]
+        if rule not in was:
+            if rule not in have:
+                after = next((have[r][1] for r in reversed(order[:i]) if r in have), None)
+                at = after if after is not None else len(lines)
+                lines[at:at] = ["", *block] if after is not None else [*block, ""]
+            continue
+        old_block = old[slice(*was[rule])]
+        if old_block == block or rule not in have or lines[slice(*have[rule])] == block:
+            continue
+        if len(old_block) != len(block):
+            raise ScaffoldError(
+                f"{RULES_MD.as_posix()}: {rule}'s entry changes with this, in a way that can't be carried into the "
+                "team's own wording, and nothing was changed. Fix: write the entry as below, then run this again.\n"
+                + "\n".join(block)
+            )
+        for a, b in zip(old_block, block, strict=True):
+            if a == b:
+                continue
+            ma, mb = BULLET.match(a), BULLET.match(b)
+            at = [n for n in range(*have[rule]) if ma and lines[n].startswith(ma.group(1))]
+            if ma and mb and ma.group(1) == mb.group(1) and len(at) == 1:
+                if mb.group(2) in lines[at[0]]:
+                    continue  # it says so already
+                if ma.group(2) in lines[at[0]]:
+                    lines[at[0]] = lines[at[0]].replace(ma.group(2), mb.group(2), 1)
+                    continue
+            raise ScaffoldError(
+                f"{RULES_MD.as_posix()}: {rule}'s `{b.split(': ', 1)[0]}:` line isn't as Rekha wrote it, so it is "
+                "the team's wording: it wasn't written over, and nothing was changed. Fix: on that line, where it "
+                f"names the rule's check, write: {b.split(': ', 1)[-1]} (keep your own words beside it), then run "
+                "this again."
+            )
     return "\n".join(lines)
+
+
+def merge3(mine: bytes, base: bytes, theirs: bytes) -> bytes | None:
+    """`mine` with the change from `base` to `theirs` carried in, by `git merge-file`; None where the two changed
+    the same lines."""
+    with tempfile.TemporaryDirectory(prefix="rekha-critical-") as folder:
+        for name, data in (("mine", mine), ("base", base), ("theirs", theirs)):
+            (Path(folder) / name).write_bytes(data)
+        try:
+            done = subprocess.run(
+                ["git", "merge-file", "-p", "--", "mine", "base", "theirs"],
+                cwd=folder,
+                capture_output=True,
+                timeout=120,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise ScaffoldError(
+                f"`git merge-file` couldn't run ({type(e).__name__}), so nothing was changed. Fix: put git on the "
+                "PATH this runs with, then run this again."
+            ) from None
+    if done.returncode == 0:
+        return done.stdout
+    if 0 < done.returncode < 128:  # that many places where both changed the same lines
+        return None
+    said = done.stderr.decode("utf-8", errors="replace").strip()
+    raise ScaffoldError(f"`git merge-file` failed ({said}), so nothing was changed. Fix: put that right.")
+
+
+def decided_edits(
+    root: Path, rules: ModuleType, before: dict[str, bytes], fresh: dict[str, bytes], decision: str
+) -> dict[str, tuple[bytes, dict[str, Any]]]:
+    """An owned file the team edited with a recorded decision is kept by every render as it is (a check's data
+    with an instance added by hand, say), so the render alone would leave it saying the old thing. For each such
+    file this change rewrites: {path: (what it becomes, its manifest entry)}: the team's file with the change a
+    fresh render shows carried in, recorded under this change's decision; or, where the team's file is the
+    render's own again, the render's file and entry. Refuses a file whose decided lines are the ones the change
+    rewrites, and writes nothing here."""
+    try:
+        manifest = rules._manifest(root)
+        fresh_files = json.loads(fresh[MANIFEST])["files"]
+    except (rules.RulesError, KeyError, ValueError) as e:
+        raise ScaffoldError(f"{MANIFEST} can't be read ({e}). Fix: restore it from git.") from None
+    pins = importlib.import_module("guard.pins")  # tools/guard: how the manifest hashes a file
+    out: dict[str, tuple[bytes, dict[str, Any]]] = {}
+    for rel, data in fresh.items():
+        entry = manifest["files"].get(rel)
+        path = root / rel
+        if rel not in before or before[rel] == data or not isinstance(entry, dict) or not path.is_file():
+            continue
+        if entry.get("kind") != "owned" or not entry.get("decision") or not isinstance(fresh_files.get(rel), dict):
+            continue
+        merged = merge3(path.read_bytes(), before[rel], data)
+        if merged is None:
+            raise ScaffoldError(
+                f"{rel} holds an edit the team recorded with decision {entry['decision']}, on the same lines this "
+                "change rewrites, so neither was written over the other and nothing was changed. Fix: compare it "
+                f"with what a render writes (`rekha render --profile {PROFILE}` into an empty folder), make those "
+                f"lines the render's again, record it (python3 tools/guard/wrappers/accept_edit.py {rel} "
+                "--decision <id>, with the owner's decision for it), then run this again."
+            )
+        if merged == data:
+            out[rel] = (merged, fresh_files[rel])
+        else:
+            out[rel] = (merged, {**entry, "sha256": pins.digest(merged, entry.get("hash")), "decision": decision})
+    return out
 
 
 def add_to_section(text: str, heading: str, line: str) -> str | None:
@@ -296,11 +424,19 @@ def add_to_section(text: str, heading: str, line: str) -> str | None:
 
 
 def follow_spec(text: str, today: str, decision: str) -> str:
-    """The spec page says the module is critical, and when and by which decision it became so."""
-    if SPEC_CRITICAL.search(text):
-        text = SPEC_CRITICAL.sub(lambda _: CRITICAL_YES, text, count=1)
-    else:
-        text = add_to_section(text, "What it does", CRITICAL_YES) or text
+    """The spec page says the module is critical, and when and by which decision it became so. Its `- Critical:`
+    line is the one under "What it does" (as the render writes it); a line elsewhere that starts the same way,
+    a rule's bullet say, is the team's and stays."""
+    lines = text.rstrip("\n").split("\n")
+    start = next((n for n, x in enumerate(lines) if x.strip() == "## What it does"), None)
+    if start is not None:
+        end = next((n for n in range(start + 1, len(lines)) if lines[n].startswith("## ")), len(lines))
+        at = next((n for n in range(start + 1, end) if lines[n].startswith("- Critical: ")), None)
+        if at is not None:
+            lines[at] = CRITICAL_YES
+            text = "\n".join(lines) + "\n"
+        else:
+            text = add_to_section(text, "What it does", CRITICAL_YES) or text
     addition = f"- Addition ({today}, {decision}): a critical module from now on, with decision {decision}."
     return add_to_section(text, "Additions", addition) or text.rstrip("\n") + f"\n\n{addition}\n"
 
@@ -319,10 +455,10 @@ def make_critical(
             "to make it critical where it is."
         )
     index = None if exists else layer_index_above(root, above)
-    check_critical_line(root)
     profile = read_profile(root)
     if name in profile["answers"].get("H1", []):
         raise ScaffoldError(f"`{name}` is already a critical module (answers.H1 in {PROFILE}). Fix: nothing to do.")
+    check_critical_line(root, list(profile["answers"].get("H1", [])))
     rules = repo_rules(root)
     owners_yes(root, name, decision)
     rekha = shutil.which("rekha")
@@ -335,7 +471,16 @@ def make_critical(
     if index is not None:
         layers.insert(index, [name])
     after = with_critical(profile, name, layers)
-    fresh_rules = preview(rekha, after)
+    # What a fresh render writes for the profile as it is and with the module critical: the difference is what
+    # this change rewrites, and all of it that is carried into a file the render leaves alone.
+    with rules._signals(rules._stop):  # a stop here ends the render too (it writes in a folder of its own)
+        before, fresh = preview(rules, rekha, profile), preview(rules, rekha, after)
+    rules_md = root / RULES_MD
+    followed: str | None = None
+    if rules_md.is_file() and RULES_MD.as_posix() in before and RULES_MD.as_posix() in fresh:
+        old_page, new_page = (tree[RULES_MD.as_posix()].decode("utf-8") for tree in (before, fresh))
+        followed = follow_rules_md(rules_md.read_text(encoding="utf-8"), old_page, new_page)
+    kept_edits = decided_edits(root, rules, before, fresh, str(decision))
 
     try:
         kept = rules._snapshot(root)
@@ -350,14 +495,18 @@ def make_critical(
         with rules._signals(rules._stop):
             if index is not None:
                 written = create(root, name, index, today)
-            text = check_critical_line(root)
-            line = "critical = " + json.dumps(after["answers"]["H1"], ensure_ascii=False)
+            text, line = check_critical_line(root), critical_line(after["answers"]["H1"])
             (root / LAYERS_FILE).write_text(CRITICAL_LINE.sub(lambda _: line, text, count=1), encoding="utf-8")
             rules._write_profile(root, after)
-            run_rekha(rekha, Path(PROFILE), root)
-            rules_md = root / RULES_MD
-            if rules_md.is_file():
-                rules_md.write_text(follow_rules_md(rules_md.read_text(encoding="utf-8"), fresh_rules), "utf-8")
+            run_rekha(rules, rekha, Path(PROFILE), root)
+            if followed is not None:
+                rules_md.write_text(followed, encoding="utf-8")
+            if kept_edits:
+                manifest = rules._manifest(root)
+                for rel, (data, entry) in kept_edits.items():
+                    (root / rel).write_bytes(data)
+                    manifest["files"][rel] = entry
+                rules._write(root / MANIFEST, json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
             spec = root / spec_page(name)
             if spec.is_file():
                 spec.write_text(follow_spec(spec.read_text(encoding="utf-8"), today, str(decision)), "utf-8")
@@ -368,7 +517,7 @@ def make_critical(
     except BaseException as e:  # a refusal, a failure, a bug or a stop: every file goes back
         with rules._signals(signal.SIG_IGN, also=(signal.SIGINT,)):  # a second stop doesn't cut this short
             rules._restore(root, kept)
-        if not isinstance(e, OSError | ScaffoldError):
+        if not isinstance(e, OSError | ScaffoldError | rules.RulesError):
             raise
         what = str(e) if isinstance(e, ScaffoldError) else f"{type(e).__name__}: {e}"
         raise ScaffoldError(
@@ -415,6 +564,9 @@ def main(argv: list[str] | None = None) -> int:
             log_use(ROOT, given, args.decision, "stopped")
             print("new_module.py: stopped, and nothing was changed. Fix: run it again.", file=sys.stderr)
             return 130
+        except SystemExit:  # the session ended (SIGTERM, SIGHUP): every file was put back, and the run is logged
+            log_use(ROOT, given, args.decision, "stopped")
+            raise
         log_use(ROOT, given, args.decision, "made-critical")
         for path in files:
             print(f"wrote {path.relative_to(ROOT).as_posix()}")

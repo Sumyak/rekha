@@ -3,6 +3,8 @@ without `rekha` on PATH, a decision as `make decision` writes it, the critical s
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -60,3 +62,21 @@ def tree(repo: Path) -> dict[str, bytes]:
         and ".git" not in p.parts
         and not p.relative_to(repo).as_posix().startswith(".rekha/logs/")
     }
+
+
+def decided(repo: Path, rel: str, text: str, *, decision: str = "0009") -> None:
+    """`rel`, an owned file, now holding `text` as an edit the team recorded with a decision (what
+    tools/guard/wrappers/accept_edit.py writes in the manifest): a render keeps such a file as it is."""
+    (repo / rel).write_text(text, encoding="utf-8")
+    path = repo / ".rekha/manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["files"][rel] |= {"sha256": hashlib.sha256(text.encode()).hexdigest(), "decision": decision}
+    path.write_text(json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def pure_only_in(repo: Path) -> list[list[str]]:
+    """`only_in` of every instance of the pure-logic rule in the banned-api check's data."""
+    import tomllib
+
+    data = tomllib.loads((repo / "tools/checks/banned_api.toml").read_text(encoding="utf-8"))
+    return [i["only_in"] for i in data.get("instance", []) if i["rule"] == "R-PURE"]
