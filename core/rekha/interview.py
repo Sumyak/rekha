@@ -708,11 +708,20 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     for key, title in (("stage", "Stage"), ("strictness", "Strictness")):
         if data[key]["label"]:
             lines.append(f"{title}: {data[key]['label']}")
-    lines.append("Rules, and how each is checked:")
-    for rule in data["rules"]:
+    nevers = [rule for rule in data["rules"] if rule["source"] == "never"]
+    standard = [rule for rule in data["rules"] if rule["source"] != "never"]
+    lines.append("Your nevers, and how each is checked:" if nevers else "Your nevers: none")
+    for rule in nevers:
         how_checked = ", ".join(rule["checks"]) or "written down only"
         waits = f"; pending: {rule['missing']}" if rule["state"] == "pending" and rule.get("missing") else ""
         lines.append(f"- {rule['id']}: {rule['text']} ({how_checked}{waits})")
+    if standard:
+        waiting = sum(rule["state"] == "pending" for rule in standard)
+        later = f"; {waiting} of them wait for code that isn't written yet" if waiting else ""
+        lines.append(
+            f"Rekha's standard rules: {len(standard)} more, each with its own check{later}. "
+            "Read them in docs/rules.md once the repo is written."
+        )
     if data["merges"]:
         lines.append(f"Who merges: {data['merges']}")
     if data["spec_gaps"]:

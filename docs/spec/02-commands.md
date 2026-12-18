@@ -149,3 +149,4 @@ Steps 8 to 10 keep their names, and run in the order the guard needs (plan 08's 
 `rekha check preflight` reads a started folder itself, so the init skill doesn't have to look again:
 - **`unfinished-setup`** is its own state: a confirmed profile with no commit yet (what init's 3-tries stop leaves), with or without a git repo. `init` offers to carry on from the render. `has-profile` now means a confirmed profile in a repo with a commit, and points to `/rekha:health`.
 - **`has-draft`** only when the draft is alone: the folder holds nothing but `.rekha` (the draft and its backup) and a git repo with no commit. A draft among other files, beside other `.rekha` files or in a repo with a commit reads `not-empty`. A backup left alone is not a draft (`not-empty`).
+- **The playback** (step 4) lists the owner's nevers with their checks in full and Rekha's standard rules in one line, with where to read them (section 03's addition of this date).

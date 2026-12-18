@@ -949,3 +949,20 @@ def test_the_page_shows_the_module_map_and_the_first_flows_modules(tmp_path, pac
     assert "First module: orders, first feature place_order; also in the first flow: payments" in page
     at = page.index("First module: orders, first feature place_order; also in the first flow: payments")
     assert page[at - 1].startswith("Modules, lowest layer first") and page[at - 2].startswith("First flow:")
+
+
+def test_the_page_groups_rekhas_standard_rules_and_lists_the_owners_nevers(tmp_path, pack):
+    """Sections 02 and 03 say one short page; listing Rekha's ~30 standard rules one by one made it ~60 lines.
+    The standard rules are one line (how many, and where to read them); the owner's nevers stay in full."""
+    data = playback(read_draft(short_draft(tmp_path)), pack)
+    page = data["page"]
+    standard = [r for r in data["rules"] if r["source"] == "default"]
+    nevers = [r for r in data["rules"] if r["source"] == "never"]
+    assert standard and nevers
+    assert not [line for line in page if any(line.startswith(f"- {r['id']}:") for r in standard)]
+    for r in nevers:
+        assert any(line.startswith(f"- {r['id']}: {r['text']}") for line in page), r["id"]
+    [line] = [line for line in page if line.startswith("Rekha's standard rules:")]
+    assert f"{len(standard)} more" in line and "docs/rules.md" in line
+    assert len(data["rules"]) == len(standard) + len(nevers)  # the JSON keeps every rule
+    assert len(page) < 50, len(page)
