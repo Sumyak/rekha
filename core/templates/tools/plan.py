@@ -50,6 +50,7 @@ MAX_POINTS = 5  # R069: at most 5 open points per feature; approvals are never c
 MAX_LINES = 120
 MAX_NOTES = 20
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
+MODULE = re.compile(r"[a-z][a-z0-9_]*")  # the profile's module-name grammar: never a path
 FEATURE = re.compile(r"([a-z][a-z0-9_]*)/[a-z][a-z0-9_]*")
 LAST = re.compile(r"none yet|[0-9a-f]{7,40} \(checked: [^;()]+; to recheck by hand: [^;()]+\)")
 PLACEHOLDER = "(to write"
@@ -71,6 +72,15 @@ def _load(name: str) -> ModuleType:
     sys.modules[key] = module
     spec.loader.exec_module(module)
     return module
+
+
+def say(text: object = "", *, err: bool = False) -> None:
+    """Print, a line at a time, through context.py's `plain()`: a plan, a decision, a spec page or a handoff
+    note is text anyone writes, so an escape, a carriage return or a reordering mark in it is shown written
+    out (`\\x1b`), never acted on by the terminal."""
+    plain = _load("context").plain
+    for line in str(text).split("\n"):
+        print(plain(line), file=sys.stderr if err else sys.stdout)
 
 
 class Problem(NamedTuple):
@@ -165,14 +175,16 @@ def evidence_items(cell: str) -> list[tuple[str, str]]:
 
 
 def module_names(root: Path) -> tuple[set[str], str] | None:
-    """The modules in architecture/layers.toml, and the list to show; None when it can't be read."""
+    """The modules in architecture/layers.toml, and the list to show; None when it can't be read. A name that
+    isn't a module name (`../x`) is no module here, so `docs/spec/<module>.md` stays in docs/spec."""
     try:
         found = _load("decision").layer_names(root)
     except ValueError:
         return None
     if found is None:
         return None
-    return set(found[0]), ", ".join(found[0])
+    names = [m for m in found[0] if MODULE.fullmatch(m)]
+    return set(names), ", ".join(names)
 
 
 def decision_ids(root: Path) -> set[str]:
@@ -447,6 +459,11 @@ def open_handoffs(root: Path) -> list[tuple[str, str]]:
     return out
 
 
+def in_docs(root: Path, path: Path) -> bool:
+    """Whether writing `path` stays in this repo's docs/: not a link, and no linked folder above it leads out."""
+    return not path.is_symlink() and path.resolve().is_relative_to(root.resolve() / "docs")
+
+
 def active_plans(root: Path) -> list[Path]:
     folder = root / ACTIVE
     return sorted(folder.glob("*.md")) if folder.is_dir() else []
@@ -459,14 +476,14 @@ def check(root: Path) -> int:
         found += problems_in(read(path, root), root, decisions=decisions)
     found += handoff_problems(root)
     for p in found:
-        print(p, file=sys.stderr)
+        say(p, err=True)
     if found:
-        print(
+        say(
             f"\n{len(found)} problem(s) in the plans and handoff notes. How to write them: docs/plans/README.md",
-            file=sys.stderr,
+            err=True,
         )
         return 1
-    print(f"plans: {len(active_plans(root))} active, shape ok; open handoffs ok")
+    say(f"plans: {len(active_plans(root))} active, shape ok; open handoffs ok")
     return 0
 
 
@@ -475,44 +492,44 @@ def check(root: Path) -> int:
 
 def new(root: Path, name: str, modules: str | None, features: str | None, task: str | None) -> int:
     if not NAME.fullmatch(name):
-        print(
+        say(
             f"`{name}` isn't a short name. Fix: use lower-case letters, digits and dashes, like cancel-order.",
-            file=sys.stderr,
+            err=True,
         )
         return 2
     for folder in (ACTIVE, DONE):
         if (root / folder / f"{name}.md").exists():
-            print(
+            say(
                 f"{folder}/{name}.md is there already. Fix: pick another name, or `make plan-resume NAME={name}`.",
-                file=sys.stderr,
+                err=True,
             )
             return 2
     known = module_names(root)
     if known is None:
-        print("architecture/layers.toml can't be read. Fix: that file first.", file=sys.stderr)
+        say("architecture/layers.toml can't be read. Fix: that file first.", err=True)
         return 2
     mods = [m.strip() for m in (modules or "").split(",") if m.strip()]
     if not mods:
-        print(
+        say(
             f"--modules is missing. Fix: name the modules it changes, the owning one first: {known[1]}.",
-            file=sys.stderr,
+            err=True,
         )
         return 2
     wrong = [m for m in mods if m not in known[0]]
     if wrong:
-        print(
+        say(
             f"{', '.join(wrong)} isn't a module. Fix: use names from architecture/layers.toml: {known[1]}.",
-            file=sys.stderr,
+            err=True,
         )
         return 2
     feats = [f.strip() for f in (features or "").split(",") if f.strip()]
     for f in feats:
         m = FEATURE.fullmatch(f)
         if m is None:
-            print(f"`{f}` isn't module/feature. Fix: write it like orders/cancel_order.", file=sys.stderr)
+            say(f"`{f}` isn't module/feature. Fix: write it like orders/cancel_order.", err=True)
             return 2
         if m.group(1) not in known[0]:
-            print(f"`{f}`: {m.group(1)} isn't a module. Fix: use a module from: {known[1]}.", file=sys.stderr)
+            say(f"`{f}`: {m.group(1)} isn't a module. Fix: use a module from: {known[1]}.", err=True)
             return 2
     task_line = (f"#{task}" if task.isdigit() else task.strip()) if task and task.strip() else "none"
     text = "\n".join(
@@ -549,7 +566,7 @@ def new(root: Path, name: str, modules: str | None, features: str | None, task: 
     path = root / ACTIVE / f"{name}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-    print(f"Wrote {ACTIVE}/{name}.md. Fill it in as docs/plans/README.md says, then `make plan-clarify NAME={name}`.")
+    say(f"Wrote {ACTIVE}/{name}.md. Fill it in as docs/plans/README.md says, then `make plan-clarify NAME={name}`.")
     return 0
 
 
@@ -568,17 +585,17 @@ def _pick(root: Path, name: str | None) -> Path | int:
     plans = active_plans(root)
     if name is None:
         if not plans:
-            print(f"No active plan in {ACTIVE}/. Open handoff notes: `python3 tools/plan.py handoffs`.")
+            say(f"No active plan in {ACTIVE}/. Open handoff notes: `python3 tools/plan.py handoffs`.")
             return 0
         if len(plans) > 1:
             names = ", ".join(p.stem for p in plans)
-            print(f"{len(plans)} active plans: {names}. Fix: make plan-resume NAME=<one of them>.", file=sys.stderr)
+            say(f"{len(plans)} active plans: {names}. Fix: make plan-resume NAME=<one of them>.", err=True)
             return 2
         return plans[0]
     path = root / ACTIVE / f"{name}.md"
     if not NAME.fullmatch(name) or not path.is_file():
         names = ", ".join(p.stem for p in plans) or "none"
-        print(f"No active plan called `{name}`. The active ones: {names}.", file=sys.stderr)
+        say(f"No active plan called `{name}`. The active ones: {names}.", err=True)
         return 2
     return path
 
@@ -660,20 +677,20 @@ def resume(root: Path, name: str | None) -> int:
     if isinstance(picked, int):
         return picked
     plan = read(picked, root)
-    print("\n".join(plan.lines[:7]))
-    print()
-    print("\n".join(_decisions(root, plan)))
+    say("\n".join(plan.lines[:7]))
+    say()
+    say("\n".join(_decisions(root, plan)))
     asked = [r for r in plan.table("Open questions") if len(r.cells) == 7 and r.cells[6] in ("open", "asked")]
-    print("\nOpen questions:" + ("" if asked else " none"))
+    say("\nOpen questions:" + ("" if asked else " none"))
     for r in asked:
-        print(f"  {r.cells[0]} ({r.cells[1]}, {r.cells[6]}): {r.cells[3]} Pick: {r.cells[4]}")
-    print()
+        say(f"  {r.cells[0]} ({r.cells[1]}, {r.cells[6]}): {r.cells[3]} Pick: {r.cells[4]}")
+    say()
     sha, said = _baseline(root, plan.value("Last verified commit"))
     for line in said:
-        print(line)
+        say(line)
     if sha is not None:
         stat = _git(root, "diff", "--stat", sha) or ""
-        print(f"Changed since {sha}:" + ("\n" + stat.rstrip() if stat.strip() else " nothing"))
+        say(f"Changed since {sha}:" + ("\n" + stat.rstrip() if stat.strip() else " nothing"))
     rows = [r for r in plan.table("Acceptance") if len(r.cells) == 4]
     claimed = [
         (r.cells[0], v) for r in rows if r.cells[2] == "passing" for k, v in evidence_items(r.cells[3]) if k == "test"
@@ -698,16 +715,16 @@ def resume(root: Path, name: str | None) -> int:
                 verified.append(rid)
         elif status in ("not started", "failing"):
             pending.append(rid)
-    print()
-    print("Verified automatically: " + (", ".join(verified) or "none"))
-    print("Requires recheck (not run here): " + (" · ".join(recheck) or "none"))
-    print("Failed: " + (" · ".join(failed) + "   <- claimed passing" if failed else "none"))
-    print("Pending: " + (", ".join(pending) or "none"))
+    say()
+    say("Verified automatically: " + (", ".join(verified) or "none"))
+    say("Requires recheck (not run here): " + (" · ".join(recheck) or "none"))
+    say("Failed: " + (" · ".join(failed) + "   <- claimed passing" if failed else "none"))
+    say("Pending: " + (", ".join(pending) or "none"))
     if failed and extra:
-        print("\nThe evidence run said:\n" + "\n".join(f"  {line}" for line in extra))
+        say("\nThe evidence run said:\n" + "\n".join(f"  {line}" for line in extra))
     first = failed[0].split(" ", 1)[0] if failed else (pending[0] if pending else None)
-    print()
-    print(
+    say()
+    say(
         f"Continue from: {first}"
         if first
         else f"Continue from: nothing. Every item is passing or dropped: `make plan-done NAME={picked.stem}`."
@@ -716,16 +733,14 @@ def resume(root: Path, name: str | None) -> int:
     head = (_git(root, "rev-parse", "--short", "HEAD") or "").strip()
     by_hand = ", ".join(x.split(" ", 1)[0] for x in recheck) or "none"
     if failed:
-        print(f"No baseline line to record: {', '.join(x.split(' ', 1)[0] for x in failed)} failed.")
+        say(f"No baseline line to record: {', '.join(x.split(' ', 1)[0] for x in failed)} failed.")
     elif clean is None or not head:
-        print("No baseline line to record: git can't say this tree is committed.")
+        say("No baseline line to record: git can't say this tree is committed.")
     elif clean.strip():
-        print("No baseline line to record: the tree has uncommitted changes. Commit them, then run this again.")
+        say("No baseline line to record: the tree has uncommitted changes. Commit them, then run this again.")
     else:
-        print("Put this line in the plan, in the PR that updates its rows:")
-        print(
-            f"- Last verified commit: {head} (checked: {', '.join(verified) or 'none'}; to recheck by hand: {by_hand})"
-        )
+        say("Put this line in the plan, in the PR that updates its rows:")
+        say(f"- Last verified commit: {head} (checked: {', '.join(verified) or 'none'}; to recheck by hand: {by_hand})")
     return 1 if failed else 0
 
 
@@ -735,21 +750,24 @@ def resume(root: Path, name: str | None) -> int:
 def done(root: Path, name: str) -> int:
     path = root / ACTIVE / f"{name}.md"
     if not NAME.fullmatch(name) or not path.is_file():
-        print(f"No active plan called `{name}`.", file=sys.stderr)
+        say(f"No active plan called `{name}`.", err=True)
+        return 2
+    target = root / DONE / f"{name}.md"
+    if not in_docs(root, path) or not in_docs(root, target):
+        say(f"{ACTIVE}/{name}.md or {DONE}/ is a link out of docs/. Fix: make it a plain file there.", err=True)
         return 2
     plan = read(path, root)
     left = [
         r.cells[0] for r in plan.table("Acceptance") if len(r.cells) == 4 and r.cells[2] not in ("passing", "dropped")
     ]
     if left:
-        print(
+        say(
             f"Not done: {', '.join(left)} isn't passing or dropped. Fix: finish them, or drop one on a decision.",
-            file=sys.stderr,
+            err=True,
         )
         return 1
-    target = root / DONE / f"{name}.md"
     if target.exists():
-        print(f"{DONE}/{name}.md is there already. Fix: rename one of the two.", file=sys.stderr)
+        say(f"{DONE}/{name}.md is there already. Fix: rename one of the two.", err=True)
         return 2
     lines = list(plan.lines)
     if "Status" in plan.header:
@@ -757,7 +775,7 @@ def done(root: Path, name: str) -> int:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
     path.unlink()
-    print(f"Moved to {DONE}/{name}.md. Commit it with the PR that finished the last item.")
+    say(f"Moved to {DONE}/{name}.md. Commit it with the PR that finished the last item.")
     return 0
 
 
@@ -784,6 +802,9 @@ def facts_mode(root: Path) -> tuple[str, str] | str:
 
 
 def purpose(root: Path, module: str) -> str:
+    """The `Purpose:` line of a module's spec page ("" when there is none)."""
+    if not MODULE.fullmatch(module):
+        return ""
     try:
         text = (root / SPEC.format(module=module)).read_text(encoding="utf-8")
     except OSError:
@@ -815,13 +836,16 @@ def _write_default(root: Path, module: str, line: str, new_purpose: str | None) 
 def clarify(root: Path, name: str, pr: str | None, today: datetime.date) -> int:
     path = root / ACTIVE / f"{name}.md"
     if not NAME.fullmatch(name) or not path.is_file():
-        print(f"No active plan called `{name}`. Fix: `make plan NAME={name} MODULES=…` first.", file=sys.stderr)
+        say(f"No active plan called `{name}`. Fix: `make plan NAME={name} MODULES=…` first.", err=True)
+        return 2
+    if not in_docs(root, path):
+        say(f"{ACTIVE}/{name}.md is a link out of docs/. Fix: make it a plain file there.", err=True)
         return 2
     mode = facts_mode(root)
     if isinstance(mode, str):
-        print(
+        say(
             f"{mode}, so the clarify step can't tell whether to ask or decide. Fix: re-render ({FACTS} › Decides).",
-            file=sys.stderr,
+            err=True,
         )
         return 2
     how, level = mode
@@ -829,36 +853,42 @@ def clarify(root: Path, name: str, pr: str | None, today: datetime.date) -> int:
     found = problems_in(plan, root)
     if found:
         for p in found:
-            print(p, file=sys.stderr)
+            say(p, err=True)
         return 1
     owner = plan.items("Modules")[0]
     rows = plan.table("Open questions")
     if _unknown(purpose(root, owner)) and not any(r.cells[1] == "purpose" and r.cells[2] == owner for r in rows):
-        print(
+        say(
             f"{owner} owns this plan (the first in Modules) and its purpose is unknown ({SPEC.format(module=owner)}). "
             f"Fix: add it as one of the at most {MAX_POINTS} open points, with your pick: "
             f"| Q{len(rows) + 1} | purpose | {owner} | What is {owner} for? | <one sentence> | | open |",
-            file=sys.stderr,
+            err=True,
         )
         return 1
     points = [r for r in rows if r.cells[1] in ("gap", "purpose") and r.cells[6] == "open"]
     approvals = [r for r in rows if r.cells[1] == "approval" and r.cells[6] == "open"]
     if not points and not approvals:
-        print("Nothing open to clarify: every point is asked, answered or an agent default, and every approval asked.")
+        say("Nothing open to clarify: every point is asked, answered or an agent default, and every approval asked.")
         return 0
     if how == "decide" and points and not (pr and pr.isdigit()):
-        print(
+        say(
             "Under decide each pick goes on its spec page with its PR. Fix: open the draft PR, then PR=<its number>.",
-            file=sys.stderr,
+            err=True,
         )
         return 2
+    if how == "decide":
+        pages = {SPEC.format(module=r.cells[2]) for r in points}
+        linked = sorted(page for page in pages if not in_docs(root, root / page))
+        if linked:
+            say(f"{', '.join(linked)}: a link out of docs/, so no default is written. Fix: a plain file.", err=True)
+            return 2
     status: dict[int, str] = {}
     if points and how == "ask":
-        print(f"Questions for the owner, in one message (at most {MAX_POINTS}, each with my pick; {FACTS} says ask):")
+        say(f"Questions for the owner, in one message (at most {MAX_POINTS}, each with my pick; {FACTS} says ask):")
         for k, r in enumerate(points, start=1):
-            print(f"{k}. {r.cells[3]} My pick: {r.cells[4]}")
+            say(f"{k}. {r.cells[3]} My pick: {r.cells[4]}")
             status[r.line] = "asked"
-        print("While you wait, build what is already clear. Set each row to `answered` with the owner's reply.")
+        say("While you wait, build what is already clear. Set each row to `answered` with the owner's reply.")
     elif points:
         picks = []
         for r in points:
@@ -868,22 +898,22 @@ def clarify(root: Path, name: str, pr: str | None, today: datetime.date) -> int:
             _write_default(root, module, line, pick if r.cells[1] == "purpose" else None)
             status[r.line] = "agent default"
             picks.append(f'- {r.cells[3]} {said} ({SPEC.format(module=module)}: "{line[2:]}")')
-        print(f"Decided as agent defaults ({FACTS} › Decides says decide), each on its spec page. For the PR body:\n")
-        print("## Picks made for you\n")
-        print("\n".join(picks))
+        say(f"Decided as agent defaults ({FACTS} › Decides says decide), each on its spec page. For the PR body:\n")
+        say("## Picks made for you\n")
+        say("\n".join(picks))
     if approvals:
-        print()
-        print("Approvals: the ask-first actions this feature needs, asked once, now, apart from any question.")
-        print("Never defaulted and never counted in the open points. Ask the owner in this chat, as one message:\n")
+        say()
+        say("Approvals: the ask-first actions this feature needs, asked once, now, apart from any question.")
+        say("Never defaulted and never counted in the open points. Ask the owner in this chat, as one message:\n")
         for k, r in enumerate(approvals, start=1):
-            print(f"{k}. {r.cells[3]} ({r.cells[0]}) My pick: {r.cells[4]}. Files: {r.cells[5]}")
+            say(f"{k}. {r.cells[3]} ({r.cells[0]}) My pick: {r.cells[4]}. Files: {r.cells[5]}")
             status[r.line] = "asked"
-        print(
+        say(
             "\nA yes covers only the files named. On a yes: one `make decision NAME=<short-name> MODULES=repo`, the "
             "owner's words quoted, every file above on `- What changed:`; then set each row to `granted <decision id>`."
         )
         if level.lower() == "high":
-            print("At High the PR also waits for the owner's one comment on it, `yes <id>`, from their own account.")
+            say("At High the PR also waits for the owner's one comment on it, `yes <id>`, from their own account.")
     lines = list(plan.lines)
     for line_no, value in status.items():
         cells = plan.lines[line_no - 1].strip().strip("|").split("|")
@@ -900,10 +930,10 @@ def clarify(root: Path, name: str, pr: str | None, today: datetime.date) -> int:
 def handoffs(root: Path) -> int:
     notes = open_handoffs(root)
     if not notes:
-        print(f"No open handoff notes in {HANDOFFS}/.")
+        say(f"No open handoff notes in {HANDOFFS}/.")
         return 0
     for rel, nxt in notes:
-        print(f"{rel}   next: {nxt or '(none written)'}")
+        say(f"{rel}   next: {nxt or '(none written)'}")
     return 0
 
 
@@ -937,7 +967,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             today = datetime.date.fromisoformat(args.today) if args.today else datetime.date.today()
         except ValueError:
-            print(f"--today {args.today} isn't a date. Fix: write it like 2027-02-10.", file=sys.stderr)
+            say(f"--today {args.today} isn't a date. Fix: write it like 2027-02-10.", err=True)
             return 2
         return clarify(root, args.name, args.pr, today)
     if args.command == "handoffs":

@@ -179,7 +179,7 @@ def commit(root: Path, message: str = "work") -> str:
 def shop(root: Path, *, mode: str = "decide", level: str = "Medium", plan: str | None = None) -> Path:
     """A made-up shop: three modules, decisions, a test file, a plan, facts and spec pages."""
     (root / "tools").mkdir(parents=True, exist_ok=True)
-    for name in ("plan.py", "decision.py"):
+    for name in ("plan.py", "decision.py", "context.py"):
         if (CORE_TOOLS / name).exists():
             shutil.copy(CORE_TOOLS / name, root / "tools" / name)
     write(
@@ -801,3 +801,63 @@ def test_the_mode_comes_from_the_facts_file(tmp_path):
     write(r, {"docs/facts.md": "# Facts\n\n## Product\nA shop.\n"})
     done = clarify(r, "--pr", "1")
     assert done.returncode == 2 and "docs/facts.md" in done.stderr and "Decides" in done.stderr
+
+
+# --- the review's findings (second pass) -----------------------------------------------------------------------------
+
+
+def test_printed_text_is_plain(root):
+    """A plan, a decision or a handoff note is text anyone can write: an escape or a reordering mark in it never
+    reaches the terminal as one."""
+    write(
+        root,
+        {
+            PLAN: plan_text(
+                next_step="go\x1b[2J on",
+                questions=["| Q1 | gap | orders | Ask ‮evil? | Yes\x1b]0;x\x07 | | open |"],
+            ),
+            "docs/handoffs/2027-02-04-x.md": "- Task: #1\n- Branch: x\n- Status: open\n- Next step: a\x1b[31mred\n",
+        },
+    )
+    evidence(root, {A1: "passed"})
+    for args in (("resume", "cancel-order"), ("handoffs",)):
+        done = tool(root, *args)
+        said = done.stdout + done.stderr
+        assert "\x1b" not in said and "‮" not in said and "\x07" not in said, args
+        assert "\\x1b" in said, args
+
+
+def test_a_module_name_that_isnt_a_name_never_becomes_a_path(tmp_path):
+    """architecture/layers.toml names the modules; one that isn't a plain name is no module here, so nothing
+    reads or writes `docs/spec/<it>.md` outside docs/spec."""
+    r = shop(tmp_path / "shop")
+    write(r, {"architecture/layers.toml": 'layers = [["../../outside", "orders"], ["payments"]]\ncritical = []\n'})
+    write(r, {"outside.md": "Purpose: unknown\n"})
+    row = "| Q1 | gap | ../../outside | Anything? | Yes | | open |"
+    write(r, {PLAN: plan_text(modules="orders, ../../outside", questions=[row])})
+    assert "../../outside" in failed(tool(r, "check"))
+    assert clarify(r, "--pr", "1").returncode == 1
+    assert (r / "outside.md").read_text() == "Purpose: unknown\n"
+
+
+def test_a_link_never_takes_a_write_outside_docs(tmp_path):
+    """A plan file or a spec page that is a link to somewhere else is not written through: clarify and done
+    write only inside docs/."""
+    r = shop(tmp_path / "shop", mode="decide")
+    outside = tmp_path / "outside.md"
+    outside.write_text(plan_text(questions=GAP_ROWS[:1]))
+    before = outside.read_text()
+    (r / PLAN).parent.mkdir(parents=True, exist_ok=True)
+    (r / PLAN).symlink_to(outside)
+    assert clarify(r, "--pr", "1").returncode == 2
+    assert tool(r, "done", "cancel-order").returncode == 2
+    assert outside.read_text() == before and (r / PLAN).is_symlink()
+    (r / PLAN).unlink()
+    write(r, {PLAN: plan_text(questions=GAP_ROWS[:1])})
+    page = tmp_path / "orders.md"
+    page.write_text((r / "docs/spec/orders.md").read_text())
+    (r / "docs/spec/orders.md").unlink()
+    (r / "docs/spec/orders.md").symlink_to(page)
+    done = clarify(r, "--pr", "1")
+    assert done.returncode == 2 and "docs/spec/orders.md" in done.stderr
+    assert "PR #1" not in page.read_text() and statuses(r) == {"Q1": "open"}
