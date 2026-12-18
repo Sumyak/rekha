@@ -160,9 +160,11 @@ def _interview(args: argparse.Namespace) -> int:
 
     if args.action == "never":
         return _never(args)
-    if args.action == "playback" and not draft_path.exists() and interview.PROFILE.exists():
+    if args.action == "playback" and interview.PROFILE.exists():
         draft = read_json_object(interview.PROFILE, what="profile")  # after confirm: play back what was confirmed
     else:
+        if args.action == "next":
+            interview.refuse_if_confirmed(interview.PROFILE, "so there is nothing left to ask")
         draft = interview.read_draft(draft_path)
     pack = load_pack(rekha.ROOT, _pack_name(args, draft))
     if args.action == "next":

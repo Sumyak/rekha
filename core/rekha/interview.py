@@ -461,6 +461,7 @@ def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owne
     if source not in SOURCES:
         raise InterviewError(f"Source {source!r} isn't one of {', '.join(SOURCES)}. Fix: use one of them.")
     draft_path = Path(draft_path)
+    refuse_if_confirmed(draft_path.with_name(PROFILE.name), "so its answers are fixed and no new draft is started")
     draft = read_draft(draft_path)
     if qid == "modules":
         draft["modules"] = value
@@ -578,15 +579,27 @@ def _profile_data(draft: dict[str, Any], done: _Completed, pack: Pack, created: 
 RENDER_NEXT = "rekha render --profile .rekha/profile.json"
 
 
+def refuse_if_confirmed(profile_path: Path, so: str) -> None:
+    """Once there is a profile the interview is over: `answer`, `next` and `confirm` stop here, and none of them
+    starts a new draft or reads one left beside the profile."""
+    profile_path = Path(profile_path)
+    if not profile_path.exists():
+        return
+    draft = profile_path.with_name(DRAFT.name)
+    left = f" The draft beside it ({draft.name}) is left from before and isn't read." if draft.exists() else ""
+    raise InterviewError(
+        f"The interview is already confirmed ({profile_path}), {so}.{left} Fix: carry on the setup with "
+        f"`{RENDER_NEXT}`. A never's kind of check changes with `rekha interview never`. Any other answer changes "
+        f"only by starting again: before the render the owner deletes the {profile_path.parent} folder themselves; "
+        "after it, in a new empty folder."
+    )
+
+
 def confirm(draft_path: Path, profile_path: Path, pack: Pack, *, created: str | date | None = None) -> Profile:
     """Turn the draft into the profile: unanswered questions take their recommendation (marked
     default); open questions and the module map must be answered. The draft is then removed."""
     draft_path, profile_path = Path(draft_path), Path(profile_path)
-    if not draft_path.exists() and profile_path.exists():
-        raise InterviewError(
-            f"The interview is already confirmed ({profile_path}). Fix: go on with `{RENDER_NEXT}`; a never's "
-            "kind of check changes with `rekha interview never`."
-        )
+    refuse_if_confirmed(profile_path, "so there is nothing to confirm")
     if not draft_path.exists():
         raise InterviewError(f"There's no draft at {draft_path}. Fix: run the interview first.")
     draft = read_draft(draft_path)

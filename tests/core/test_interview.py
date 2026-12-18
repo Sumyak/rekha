@@ -1098,3 +1098,39 @@ def test_the_playback_after_confirm_reads_the_profile(confirmed, capsys):
     assert "- R-NEVER-4: Never promise a delivery date the shop hasn't confirmed (banned-api)" in out
     code, _, err = run(capsys, "interview", "confirm", "--pack", "pack-mini")
     assert code == 1 and "already confirmed" in err and "rekha render" in err
+
+
+# --- the review of the CLI fixes (2026-12-18): each was seen failing first -------------------------------------
+
+
+def test_after_confirm_answer_and_next_refuse_and_start_no_draft(confirmed, capsys):
+    """After confirm, `answer` quietly started a new, empty draft beside the profile and `next` asked the name
+    again; the playback then read that draft, and a second confirm would have written over the profile."""
+    before = confirmed.read_bytes()
+    code, out, err = run(capsys, "interview", "answer", "A0", "Another name")
+    assert code == 1 and "Saved" not in out, out
+    assert "already confirmed" in err and "rekha render --profile .rekha/profile.json" in err
+    assert "rekha interview never" in err and ".rekha folder themselves" in err.split("starting again")[1]
+    code, out, err = run(capsys, "interview", "next", "--pack", "pack-mini")
+    assert code == 1 and out == "" and "already confirmed" in err and "rekha render" in err
+    with pytest.raises(InterviewError, match="already confirmed"):
+        record_answer(confirmed.with_name("profile.draft.json"), "modules", {"layers": [["x"]], "first": "x"})
+    assert sorted(p.name for p in confirmed.parent.iterdir()) == ["profile.json"]
+    assert confirmed.read_bytes() == before
+
+
+def test_a_draft_left_beside_a_confirmed_profile_is_never_read(confirmed, pack, capsys, tmp_path_factory):
+    """A draft beside the profile (left by a stop between writing the one and removing the other, or made by
+    hand): confirm wrote it over the confirmed profile, and the playback showed it and not what was confirmed."""
+    elsewhere = tmp_path_factory.mktemp("elsewhere") / ".rekha/profile.draft.json"
+    answer_all(elsewhere, "low.json")
+    draft = confirmed.with_name("profile.draft.json")
+    draft.write_bytes(elsewhere.read_bytes())
+    before = confirmed.read_bytes()
+    code, out, err = run(capsys, "interview", "confirm", "--pack", "pack-mini")
+    assert code == 1 and "already confirmed" in err and str(draft.name) in err
+    with pytest.raises(InterviewError, match="already confirmed"):
+        confirm(draft, confirmed, pack, created=DAY)
+    assert confirmed.read_bytes() == before and draft.exists()
+    code, out, _ = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
+    assert code == 0 and out.startswith("Name: Corner Shop Orders\n") and "Strictness: High" in out

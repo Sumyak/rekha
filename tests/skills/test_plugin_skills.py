@@ -427,3 +427,12 @@ def test_skills_name_only_things_the_rendered_repo_has():
 def test_skills_name_no_local_paths():
     for name in NAMES:
         assert "/Users/" not in TEXT[name]
+
+
+def test_init_says_the_answers_are_fixed_after_confirm():
+    """The CLI refuses `answer`, `next` and `confirm` once the profile exists; the skill says so, and what is left."""
+    s = step(4)
+    after = s.split("Once `confirm` has succeeded")[1]
+    assert "`rekha interview answer`, `next` and `confirm` refuse" in after
+    assert "starting again" in after and "delete the `.rekha` folder themselves" in after
+    assert "step 6" in after and "by hand" in after

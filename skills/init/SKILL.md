@@ -76,6 +76,8 @@ Run `rekha interview playback --text` and show the page as it is: the product, i
 
 Nothing is rendered until the owner confirms: no `rekha render`, no file of your own and no GitHub repo before `confirm` has succeeded. If `confirm` says an answer is missing, ask it and try again.
 
+Once `confirm` has succeeded the answers are fixed: `rekha interview answer`, `next` and `confirm` refuse from then on, and `rekha interview playback --text` shows what was confirmed. Only a never's kind of check can still change (step 6). If the owner wants another answer changed after that, say plainly that it means starting again (before the render they delete the `.rekha` folder themselves; after it, a new empty folder), and let them decide. Never edit the profile by hand.
+
 ### 5. Render, then write the prose
 
 Run `rekha render --profile .rekha/profile.json`. It writes the owned files (hooks, CI, lint and boundary configs) and the seeded ones (docs, AGENTS.md, the repo's skills). It is the same every time and uses no model.
