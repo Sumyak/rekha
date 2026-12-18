@@ -187,12 +187,15 @@ def module_names(root: Path) -> tuple[set[str], str] | None:
     return set(names), ", ".join(names)
 
 
-def decision_ids(root: Path) -> set[str]:
-    """Every decision id here, and on main (a decision merged after this branch was cut counts too)."""
+def decision_ids(root: Path) -> dict[str, str]:
+    """Every decision id here, and on main (a decision merged after this branch was cut counts too), with what
+    its `- What changed:` line names ("" when it can't be read)."""
     decision = _load("decision")
-    here = {m.group(1) for n in decision.local_names(root / decision.FOLDER) if (m := decision.FILE.fullmatch(n))}
+    found = {m.group(1): "" for n in decision.local_names(root / decision.FOLDER) if (m := decision.FILE.fullmatch(n))}
     merged, _ = decision.merged(root)
-    return here | {d.id for d in merged}
+    for d in [*decision.load_all(root), *merged]:
+        found[d.id] = found.get(d.id) or d.changed
+    return found
 
 
 def test_exists(root: Path, node_id: str) -> bool:
@@ -218,7 +221,7 @@ def test_exists(root: Path, node_id: str) -> bool:
 # --- the shape check -----------------------------------------------------------------------------------------
 
 
-def problems_in(plan: Plan, root: Path, *, decisions: set[str] | None = None) -> list[Problem]:
+def problems_in(plan: Plan, root: Path, *, decisions: dict[str, str] | None = None) -> list[Problem]:
     out: list[Problem] = []
     rel = plan.rel
 
@@ -306,7 +309,7 @@ def problems_in(plan: Plan, root: Path, *, decisions: set[str] | None = None) ->
     return out
 
 
-def _acceptance(plan: Plan, root: Path, decisions: set[str] | None) -> list[Problem]:
+def _acceptance(plan: Plan, root: Path, decisions: dict[str, str] | None) -> list[Problem]:
     out: list[Problem] = []
 
     def bad(line: int, what: str, fix: str) -> None:
@@ -360,7 +363,7 @@ def _acceptance(plan: Plan, root: Path, decisions: set[str] | None) -> list[Prob
     return out
 
 
-def _questions(plan: Plan, root: Path, decisions: set[str] | None) -> list[Problem]:
+def _questions(plan: Plan, root: Path, decisions: dict[str, str] | None) -> list[Problem]:
     out: list[Problem] = []
 
     def bad(line: int | None, what: str, fix: str) -> None:
@@ -424,6 +427,14 @@ def _questions(plan: Plan, root: Path, decisions: set[str] | None) -> list[Probl
                 decisions = decision_ids(root) if decisions is None else decisions
                 if m.group(1) not in decisions:
                     bad(row.line, f"{qid}: decision {m.group(1)} doesn't exist", "name the decision with the yes")
+                else:  # R071 3: a yes covers only the files it names; any other decision's id is an inferred yes
+                    unnamed = [f for f in _files(files) if f not in decisions[m.group(1)]]
+                    if unnamed:
+                        bad(
+                            row.line,
+                            f"{qid}: decision {m.group(1)} doesn't name {', '.join(unnamed)} on `- What changed:`",
+                            "a yes is bound to its exact files: name the decision whose `- What changed:` lists them",
+                        )
         else:
             bad(row.line, f"{qid}: `{kind}` isn't a kind", "use gap, purpose or approval")
     if points > MAX_POINTS:
@@ -433,6 +444,11 @@ def _questions(plan: Plan, root: Path, decisions: set[str] | None) -> list[Probl
             f"keep the {MAX_POINTS} that matter most; the rest take your pick, listed under Defaulted in the PR",
         )
     return out
+
+
+def _files(cell: str) -> list[str]:
+    """An approval's files (or command), apart with commas or ` · `."""
+    return [f.strip() for f in re.split(r",|·", cell) if f.strip()]
 
 
 def handoff_problems(root: Path) -> list[Problem]:

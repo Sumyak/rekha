@@ -941,3 +941,23 @@ def test_a_purpose_point_needs_an_unknown_purpose_and_never_overwrites_a_known_o
     assert clarify(r, "--pr", "236").returncode == 1
     assert (r / "docs/spec/orders.md").read_text() == before
     assert statuses(r) == {"Q1": "open"}
+
+
+def test_a_granted_approval_names_a_decision_that_names_its_files(tmp_path):
+    """R071 3: a yes is bound to its exact files. `granted <id>` naming a decision about something else is an
+    inferred approval: the check refuses it."""
+    granted = APPROVAL.replace("| open |", "| granted 0148 |")
+    r = shop(tmp_path / "shop", plan=plan_text(questions=[granted]))
+    out = failed(tool(r, "check"))
+    assert "Q6" in out and "0004_cancelled_at.py" in out
+    yes = decision("0153", "Add the cancelled-at column", "orders").replace(
+        "- What changed: docs/spec/orders.md Addition",
+        "- What changed: backend/modules/orders/migrations/0004_cancelled_at.py",
+    )
+    write(r, {"docs/decisions/0153-cancelled-at.md": yes})
+    write(r, {PLAN: plan_text(questions=[APPROVAL.replace("| open |", "| granted 0153 |")])})
+    ok(tool(r, "check"))
+    two = APPROVAL_2.replace("| open |", "| granted 0153 |")  # 0153 names neither pyproject.toml nor uv.lock
+    write(r, {PLAN: plan_text(questions=[two])})
+    out = failed(tool(r, "check"))
+    assert "Q7" in out and "pyproject.toml" in out
