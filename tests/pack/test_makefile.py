@@ -26,7 +26,10 @@ UNBUILT = {
     "health": "plan 06 T1",
 }
 # A value for every argument a target needs, so `make -n` expands each one.
-ARGS = ["NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "RULE=R-X", "TARGET=x", "DECISION=0001"]
+ARGS = [
+    "NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
+    "DECISION=0001",
+]  # fmt: skip
 
 
 def test_targets_are_exactly_the_spec_list(rendered):
@@ -141,6 +144,18 @@ def test_a_target_missing_its_argument_says_how(rendered):
     ):
         done = run(repo, "make", "-n", target)
         assert done.returncode == 2 and f"{needed} is missing. Fix: make {target} " in done.stderr, done.stderr
+
+
+def test_new_workflow_says_steps_are_required(rendered):
+    """A flow needs its steps (the owner's pick, 08 T8): the target asks for STEPS like the other three, and its
+    usage line doesn't show it as optional."""
+    repo = rendered("full-high")
+    done = run(repo, "make", "-n", "new-workflow", "MODULE=orders", "NAME=cancel_order", "KIND=later")
+    assert done.returncode == 2 and "STEPS is missing. Fix: make new-workflow " in done.stderr, done.stderr
+    recipe = (repo / "Makefile").read_text().split("\nnew-workflow:\n", 1)[1].split("\n\n", 1)[0]
+    assert "[STEPS" not in recipe and "STEPS=payments.refund" in recipe
+    done = run(repo, "make", "-n", "new-workflow", "MODULE=orders", "NAME=cancel_order", "KIND=later", "STEPS=a.b")
+    assert done.returncode == 0 and '--steps "a.b"' in done.stdout, done.stderr
 
 
 def test_make_dev_makes_the_demo_logins_before_the_servers_start(repo):
