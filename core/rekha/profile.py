@@ -730,13 +730,23 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
                 check_model(ref, f"nevers[{i}].params.models[{j}]")
             # A scoped-data rule is kept by the organisation guard, which is written only for E3.
             if answers.get("E3") is not True:
+                asked = "E3" in answers  # not asked yet is not the same as "no"
                 out.append(
                     Problem(
                         f"nevers[{i}].capability",
-                        "A `scoped-data` rule keeps one organisation's rows from another, but this product "
-                        "has no organisations (E3 is no), so there is nothing to scope the rows by.",
-                        "Answer yes to E3 if organisations share the app; or give this never another "
-                        "capability: `rule-test` for who may see what (a table test in its module), or "
+                        "A `scoped-data` rule keeps one organisation's rows from another, but "
+                        + (
+                            "this product has no organisations (E3 is no), so there is nothing to scope the rows by."
+                            if asked
+                            else "it isn't known yet whether many organisations share the app (E3 hasn't been asked)."
+                        ),
+                        (
+                            "Answer yes to E3 if organisations share the app; or give this never another "
+                            if asked
+                            else "Ask E3 first (many organisations share one app?) and save its answer; if it is yes, "
+                            "save this never again. Or give this never another "
+                        )
+                        + "capability: `rule-test` for who may see what (a table test in its module), or "
                         "`prose-only` with the reason.",
                     )
                 )

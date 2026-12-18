@@ -188,8 +188,12 @@ def test_a_scoped_data_never_needs_organisations():
             data["answers"]["E3"] = answer
         [p] = [p for p in validate_profile(data) if p.path.startswith("nevers")]
         assert p.path == "nevers[0].capability"
-        assert "has no organisations" in p.message and "E3" in p.fix and "rule-test" in p.fix
-        assert "Fix: " in format_problem(p)
+        assert "E3" in p.fix and "rule-test" in p.fix and "Fix: " in format_problem(p)
+        if answer is None:  # never asked is not "no" (2026-12-19, try 3)
+            assert "E3 is no" not in p.message and "hasn't been asked" in p.message
+            assert p.fix.startswith("Ask E3 first")
+        else:
+            assert "has no organisations (E3 is no)" in p.message and "hasn't been asked" not in p.message
 
 
 def test_critical_modules_are_in_the_layer_map():

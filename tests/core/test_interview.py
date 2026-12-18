@@ -91,7 +91,7 @@ def test_six_more_are_offered_at_the_end_not_asked():
 
 def test_dependencies():
     deps = {x.id: x.depends_on for x in qs if x.depends_on}
-    assert deps == {"B3": ["A1", "B1", "B2"], "C3": ["C2"], "G1": [i for i in CORE_IDS if i != "G1"]} | {
+    assert deps == {"B3": ["A1", "B1", "B2", "E3"], "C3": ["C2"], "G1": [i for i in CORE_IDS if i != "G1"]} | {
         i: ["G1"] for i in MORE_IDS
     }
 
@@ -170,7 +170,7 @@ def rounds_for(tmp_path, pack, *, more: bool) -> list[list[str]]:
 
 
 def test_the_whole_round_order(tmp_path, pack):
-    core = [["A0"], ["A1"], ["A2"], ["B1", "B2", "B4", "C2"], ["B3"], ["C3", "E3", "E4"], ["G1"]]
+    core = [["A0"], ["A1"], ["A2"], ["B1", "B2", "B4", "C2"], ["C3", "E3", "E4"], ["B3"], ["G1"]]  # B3 after E3
     assert rounds_for(tmp_path / "skip", pack, more=False) == core  # the default: about 10 questions, then done
     assert rounds_for(tmp_path / "more", pack, more=True) == core + [["A3"], ["S1", "F2"], ["H1"], ["F1"], ["A4"]]
 
@@ -1317,3 +1317,34 @@ def test_cli_playback_text_marks_proposed(in_tmp, capsys):
     assert run(capsys, "interview", "answer", "modules", json.dumps(data["modules"]), "--source", "default")[0] == 0
     code, out, _ = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
     assert code == 0 and "Nevers proposed by the agent (say if wrong)" in out and "Your nevers" not in out
+
+
+def test_the_nevers_are_asked_after_many_organisations(tmp_path, pack):
+    """The commonest never for a product with many organisations keeps one's data from another, which is refused
+    until E3 is known: so B3 waits for E3 (2026-12-19, try 3)."""
+    draft = tmp_path / "draft.json"
+    fresh = {"schema_version": 1, "answers": {}, "sources": {}}
+    draft.write_text(json.dumps(fresh))
+    for qid, value in [
+        ("A0", "Shop"),
+        ("A1", "A stock list"),
+        ("A2", ["staff"]),
+        ("B1", "low"),
+        ("B2", []),
+        ("B4", False),
+    ]:
+        record_answer(draft, qid, value)
+    ids = lambda: [x.id for x in next_questions(json.loads(draft.read_text()), pack)]  # noqa: E731
+    assert "B3" not in ids() and "E3" in ids()
+    record_answer(draft, "E3", "Yes")
+    assert ids()[0] == "B3"
+
+
+def test_a_question_the_pack_lacks_does_not_hold_back_what_waits_for_it(tmp_path, pack):
+    no_db = dataclasses.replace(pack, flags=pack.flags | {"has_db": False})  # E3 exists only with a database
+    draft = {
+        "schema_version": 1,
+        "answers": {"A0": "Shop", "A1": "x", "A2": ["staff"], "B1": "low", "B2": [], "B4": False, "C2": "person"},
+        "sources": {},
+    }
+    assert [x.id for x in next_questions(draft, no_db)][:1] == ["B3"]

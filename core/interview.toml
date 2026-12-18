@@ -84,7 +84,7 @@ header = "Never"
 text = "What must never happen? Include any record that, once written, must never change or be deleted. The init skill proposes 3-5 from your answers for you to edit, remove or add to (the `rekha interview` command alone proposes none)."
 open = true
 tier = "core"
-depends_on = ["A1", "B1", "B2"]
+depends_on = ["A1", "B1", "B2", "E3"]  # E3 first: the commonest never keeps one organisation's data from another
 derives = { note = "Each becomes a rule with a check and a planted-violation test" }
 
 [[question]]

@@ -226,10 +226,14 @@ def next_questions(draft: dict[str, Any], pack: Pack) -> list[Question]:
     """The next round: an open question alone (describe first), else up to 4 unlocked choices."""
     flags = dict(pack.flags)
     given = draft.get("answers", {})
+    questions = _questions()
+    not_in_play = {q.id for q in questions if not in_play(q, flags)}  # a question the pack lacks never blocks
     waiting = [
         q
-        for q in _questions()
-        if asked(q, flags, given) and not _answered(draft, q.id) and all(_answered(draft, d) for d in q.depends_on)
+        for q in questions
+        if asked(q, flags, given)
+        and not _answered(draft, q.id)
+        and all(_answered(draft, d) or d in not_in_play for d in q.depends_on)
     ]
     if not waiting:
         return []

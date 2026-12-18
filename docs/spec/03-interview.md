@@ -163,3 +163,7 @@ In "Derived from B1", the row "Production access for agents" reads "Not availabl
 ## Addition (2026-12-19, try 3): a longest name
 
 A role, module or first-feature name is at most 40 characters (`CODE_NAME_MAX`): the refusal says the length and offers the name cut to 40. Longer names would make lines in the repo's own files too long for its own format check; see spec 04.
+
+## Addition (2026-12-19, try 3): the nevers come after "many organisations"
+
+B3 (the nevers) waits for E3 (does one app serve many organisations?), so the commonest never for such a product, one that keeps one organisation's data from another (`scoped-data`), can be saved when it is proposed. A question the pack lacks (E3 exists only with a database) never holds back what waits for it. When a `scoped-data` never is saved before E3 was asked, the refusal says so ("it isn't known yet whether many organisations share the app (E3 hasn't been asked)") and tells the agent to ask E3 first, not "E3 is no".
