@@ -134,6 +134,16 @@ npm = ["pnpm", "--dir", "frontend", "add", "--save-exact", "{name}@{version}"]
 [stop]
 # R-DONE: what the Stop hook runs before the agent says it is done.
 command = ["make", "verify-fast"]
+# Lines left out of what it shows the agent: ESLint says this of every generated file it is handed.
+noise = ["File ignored because of a matching ignore pattern"]
+
+[stop.service]
+# What the database steps need. When one of them never started and said `says`, and `probe` fails too, the Stop
+# hook reports the service, not failing tests, and counts no try.
+name = "Docker"
+probe = ["docker", "info"]
+says = "Docker isn't running"
+fix = "open Docker Desktop and wait until it says it is running"
 
 [format]
 # The format hook: one file, right after the agent writes it (never blocks; pre-commit formats too).

@@ -93,11 +93,24 @@ class DepConfig:
 
 
 @dataclass(frozen=True)
+class StopService:
+    """A service the check needs (stack.toml [stop.service]), so that "it is down" isn't read as a failing
+    test. Both must hold: the step that stopped the run never started and said `says`, and `probe` fails."""
+
+    name: str
+    probe: tuple[str, ...]
+    says: str
+    fix: str  # what the owner does about it
+
+
+@dataclass(frozen=True)
 class StopConfig:
     enabled: bool
     command: tuple[str, ...]  # what the Stop hook runs (the stack's verify-fast)
     cap_s: int
     max_blocks: int
+    noise: tuple[str, ...] = ()  # texts whose lines the Stop hook leaves out of the output it shows
+    service: StopService | None = None
 
 
 @dataclass(frozen=True)
@@ -325,6 +338,13 @@ def _standing(s: _Reader) -> tuple[StandingGrant, ...]:
     return grants
 
 
+def _service(s: _Reader, table: dict[str, Any]) -> StopService | None:
+    if not table:
+        return None
+    name, says, fix = (s.text(key, table, name=f"stop.service.{key}") for key in ("name", "says", "fix"))
+    return StopService(name, s.strs("probe", table, name="stop.service.probe"), says, fix)
+
+
 def load_config(root: Path) -> Config:
     root = Path(root)
     c = _Reader(CONFIG, _read(root, CONFIG))
@@ -430,11 +450,14 @@ def load_config(root: Path) -> Config:
     )
 
     stop = c.table("stop")
+    stop_stack = s.table("stop")
     stop_config = StopConfig(
         enabled="R-DONE" in rules,
-        command=s.strs("command", s.table("stop"), name="stop.command"),
+        command=s.strs("command", stop_stack, name="stop.command"),
         cap_s=c.int_("cap_s", stop, 60, name="stop.cap_s"),
         max_blocks=c.int_("max_blocks", stop, 3, name="stop.max_blocks"),
+        noise=s.strs("noise", stop_stack, name="stop.noise"),
+        service=_service(s, s.table("service", stop_stack)),
     )
 
     planted = s.table("planted_never")

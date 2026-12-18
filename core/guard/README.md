@@ -247,6 +247,25 @@ A new file may still not start with a skip, and CI refuses a skip that reaches a
 the test. Git doesn't know who wrote a file, so a test a person left uncommitted in the same folder reads as a
 draft too: look before you delete one you don't recognise.
 
+## Stopping: green checks, or a question to the owner (R-DONE)
+
+When the agent stops, the Stop hook runs the fast check (`stack.toml` `[stop] command`) and keeps it working
+while that is red, 3 tries a turn. Three things besides:
+
+- **A turn may end red to ask the owner.** The last line of the agent's message is
+  `Waiting for your answer: <a question>?`. The hook still runs the checks, and Claude Code shows the owner
+  that they are red and that the work isn't finished. Such a stop isn't one of the 3 tries, and the next stop
+  needs green again. It is a fixed line on purpose: a question mark alone ("All done. Anything else?") hands
+  work in, and so does the line with a question that asks for nothing ("anything else?", "should I go on?").
+- **A service that is down isn't a failing test** (`[stop.service]`: Docker). The agent is told once, with no
+  try counted; after that the turn may end, and the owner is told what to start. The words in the output aren't
+  enough: the step must not have started, and the service's own probe must fail.
+- **The message leads with the step that failed**, then the end of what that step printed, without the lines
+  `[stop] noise` names.
+
+What bounds a question asked for nothing: the owner reads "the checks are red" under it each time, pre-push runs
+the same check, and CI and the merge need green.
+
 ## Bypass mode (R035)
 
 At High, `.claude/settings.json` sets `permissions.disableBypassPermissionsMode` to `"disable"`, so

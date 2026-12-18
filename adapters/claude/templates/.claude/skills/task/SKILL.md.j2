@@ -164,3 +164,5 @@ Stop and hand back when:
 - the plan grew past one PR and `docs/facts.md` › Decides says to ask: ask with your split. Where it says decide, split it yourself and list the split under **Picks made for you**.
 
 Hand back with what you tried, the last error, and your pick for what to do next.
+
+**To end a turn with a question,** put `Waiting for your answer: <your question>?` on the last line of the message, with the batch of questions above it. The stop hook then lets the turn end even when the checks are red, and tells the owner that they are and that the work isn't finished. So leave your draft where it is and ask once. The line is only for an answer the work can't go on without: your next stop needs green checks again, and a finished task never ends with it. If Docker isn't running, the hook says so and counts no try: ask the owner to open it the same way.

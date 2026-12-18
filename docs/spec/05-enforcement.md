@@ -433,5 +433,18 @@ In a hands-on try the guard refused to let an agent delete a screenshot spec it 
   - its path is in no commit git still knows: HEAD, every branch and remote branch, every worktree, the stash and the reflog. So a commit taken back with `git reset` doesn't make its tests drafts;
   - no test in HEAD is missing from the working folder or turned into a link. Otherwise the file could be that test under a new name, staged or not.
 - **When git can't say, it is no draft:** no commit yet, no git, a repo inside this one, more than 25 such files in one call, or a command the guard reads only as a guess (inline code, `xargs rm`).
-- **Unchanged:** a committed test can't be deleted, emptied, replaced whole or given a skip, on any branch. A new test file can't start with a skip. CI refuses a skip or a deletion in the pull request whatever the hook let through.
+- **Unchanged:** a committed test can't be deleted, emptied, replaced whole or given a skip, on any branch. A new test file can't start with a skip. CI refuses a pull request that adds a skip or deletes a test already on main, whatever the hook let through.
 - **Known limit:** git doesn't know who wrote a file, so a test a person left uncommitted in the same folder reads as a draft too.
+
+## Addition (2026-12-19, try 3): a turn may end red to ask the owner
+
+In the same try the Stop hook demanded green checks from a turn that ended by asking the owner for a yes. Agents moved their drafts out of the repo to be able to ask, and the owner got one question up to four times. R-DONE still never lets work be handed in red; what changes:
+
+- **A question ends the turn.** The hook lets the agent stop with red checks when the last line of its message (the Stop input's `last_assistant_message`) is `Waiting for your answer: <a question>?`. The skills tell the agent to end a question that way, and the block's own message says it too.
+  - It is a fixed line, not any question mark, so "All done. Anything else?" doesn't count. Nor does the line with a question that asks for nothing: under three words, "anything else", "what's next", "should I continue".
+  - **The owner sees it is red.** The checks still run, and the hook shows the owner (Claude Code's `systemMessage`) that they are red, at which step, and that the work isn't finished.
+  - **The next stop needs green again.** A question is neither one of the 3 tries nor a reset of them.
+  - When the check runs out of time, the owner is told it couldn't finish.
+- **Docker not running is reported as that.** `stack.toml` `[stop.service]` names the service, the words the ladder prints, the service's own probe (`docker info`) and the fix. When the step that stopped the run never started and said those words, and the probe fails too, the agent is told once, with no try counted. If it stops again while the service is still down, the turn ends and the owner is told what to start and that the work isn't checked. A check that ran and failed is red whatever it printed.
+- **The message leads with the failure:** the ladder's line for the step that stopped the run, then the end of that step's output, with error output in the place it was printed. Lines holding a text from `[stop] noise` are left out (ESLint's "File ignored because of a matching ignore pattern").
+- **Known limit:** the hook can't judge whether a question is worth asking. An agent that ends a turn with a made-up one leaves red checks behind, with the owner told so; pre-push, CI and the merge still refuse them.
