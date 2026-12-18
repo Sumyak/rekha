@@ -53,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     pb.add_argument("--text", action="store_true", help="print the page as plain lines, not JSON")
     _shared(pb, suppress=True)
     _shared(actions.add_parser("confirm", help="turn the draft into .rekha/profile.json"), suppress=True)
-    nv = actions.add_parser("never", help="after confirm: change one never's kind of check in .rekha/profile.json")
+    nv = actions.add_parser("never", help="after confirm, before the first commit: change one never's kind of check")
     nv.add_argument("rule", help="the never: its number (2) or its id (R-NEVER-2)")
     nv.add_argument("--capability", required=True, help="its new kind of check, or prose-only")
     nv.add_argument("--params", help="the check's parameters, as a JSON object (not for prose-only)")

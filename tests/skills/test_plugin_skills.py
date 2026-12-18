@@ -242,6 +242,8 @@ def test_init_changes_a_nevers_check_with_the_command():
     assert "rekha interview never" in s5 and "rekha interview never" in s6
     assert "rekha render --profile .rekha/profile.json" in s6 and "by hand" in s6
     assert "owner's word" in s6
+    # the command is for the setup: it refuses once the setup is committed (the review of the CLI fixes)
+    assert "before the first commit" in s6 and "Once the setup is committed the command refuses" in s6
 
 
 def test_init_never_overwrites():

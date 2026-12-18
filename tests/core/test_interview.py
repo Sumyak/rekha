@@ -1194,3 +1194,24 @@ def test_a_command_rekha_made_up_is_offered_as_an_example_only(tmp_path, qid, gi
     assert f"like: rekha interview answer {qid} " in message, message
     assert "…" not in message.split("like:")[1], message
     record_answer(draft_of(tmp_path), qid, _fix_command(message, qid))
+
+
+def test_never_changes_a_check_only_before_the_first_commit(confirmed, capsys):
+    """The command is for the setup, before its first commit (init's step 6). Once the setup is committed every
+    never is in force in the repo, and the command switched its check off (or swapped it) with no decision: the
+    render that follows rewrites the checks to match. It now refuses there, as it does for an activated never."""
+    import subprocess
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", *args], check=True)
+
+    to_prose = ("interview", "never", "1", "--capability", "prose-only", "--reason", "Not yet")
+    git("init", "-q", "-b", "main")
+    assert run(capsys, *to_prose)[0] == 0  # a repo with no commit yet: the setup is still being made
+    git("add", "-A")
+    git("commit", "-q", "-m", "Initial setup")
+    before = confirmed.read_bytes()
+    code, out, err = run(capsys, "interview", "never", "2", "--capability", "prose-only", "--reason", "Not yet")
+    assert code == 1 and out == "", out
+    assert "R-NEVER-2" in err and "committed" in err and "decision" in err and "add-check" in err
+    assert confirmed.read_bytes() == before

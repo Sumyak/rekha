@@ -20,6 +20,7 @@ from rekha import CORE, __version__
 from rekha.derive import always_asked, derive
 from rekha.fsutil import atomic_write_text
 from rekha.pack import Pack
+from rekha.preflight import has_commit
 from rekha.profile import (
     DEFAULT_LIMITS,
     SCHEMA_VERSION,
@@ -611,9 +612,9 @@ def refuse_if_confirmed(profile_path: Path, so: str) -> None:
     left = f" The draft beside it ({draft.name}) is left from before and isn't read." if draft.exists() else ""
     raise InterviewError(
         f"The interview is already confirmed ({profile_path}), {so}.{left} Fix: carry on the setup with "
-        f"`{RENDER_NEXT}`. A never's kind of check changes with `rekha interview never`. Any other answer changes "
-        f"only by starting again: before the render the owner deletes the {profile_path.parent} folder themselves; "
-        "after it, in a new empty folder."
+        f"`{RENDER_NEXT}`. Before the first commit a never's kind of check changes with `rekha interview never`. "
+        "Any other answer changes only by starting again: before the render the owner deletes the "
+        f"{profile_path.parent} folder themselves; after it, in a new empty folder."
     )
 
 
@@ -648,6 +649,7 @@ def change_never(
     pack: Pack | None = None,
 ) -> dict[str, Any]:
     """`rekha interview never`: change one never's kind of check in a confirmed profile, on the owner's word.
+    For the setup only: it refuses once the repo has a commit, and for an activated never (each is in force).
     Its id and text stay; `params` and `reason` are replaced by what is given. Only `nevers` changes, which the
     profile's hash leaves out (`UNHASHED` in tools/rules.py): the never's fingerprint changes instead, so the
     repo's checks say the profile and the rendered checks differ until the next render. Written only if the
@@ -669,11 +671,15 @@ def change_never(
         known = ", ".join(str(i) for i in ids if i) or "none"
         raise InterviewError(f"There's no never {rid} in {profile_path}. Fix: use one of: {known}.")
     rows = [r for r in data.get("activated") or [] if isinstance(r, dict) and r.get("rule") == rid]
+    in_force = None
     if rows:
-        decisions = ", ".join(str(r.get("decision")) for r in rows)
+        in_force = f"{rid} is activated (decision {', '.join(str(r.get('decision')) for r in rows)})"
+    elif has_commit(profile_path.parent.parent):
+        in_force = f"The setup here is committed, and {rid} with it"
+    if in_force:
         raise InterviewError(
-            f"{rid} is activated (decision {decisions}): it is in force in the repo, so changing its check takes "
-            "a decision of its own. Fix: ask the owner, then change it in the repo with its add-check skill."
+            f"{in_force}: it is in force in the repo, so changing its check takes a decision of its own. "
+            "Fix: ask the owner, then change it in the repo with its add-check skill."
         )
     i = ids.index(rid)
     old = nevers[i]
