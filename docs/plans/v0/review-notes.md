@@ -397,3 +397,10 @@ On the skip path, the nevers and the module map the agent proposed (saved with `
 3. Under decide, the agent still asks before adding an outside service the owner hasn't named (cost, data sharing). Facts › Ask first says so too, so it agrees with `add-adapter`.
 4. R071.1 covers only the nevers the owner gave in the interview: not the default rules, and not nevers the agent proposed on the skip path (R073).
 R071.1, R071.2 and pick 3 are built on branch `v0-fewer-yeses`.
+
+## Third hands-on try (19 Dec, plugin at 0d615df): "yes, after fixes"
+Setup finished; a small change and a new screen with its own table were built, worked and passed `make verify`; a feature across two modules got a safety-reviewed plan and 1 of 5 slices. Anything after a typed yes is untested, because `claude -p` can't show one to the guard.
+- **Try fixes 4** (branch `v0-try-fixes-4`): a fresh render failing its own checks on ordinary long names; pnpm and Docker in preflight; E3 before B3; the playback's "Defaulted" list; a clear yes to confirm; init report claims (nightly run, health, nothing reaches main without GitHub); `make dev` address; decision ids across branches; planted files clashing between parallel checks; README.
+- **Guard round, after `v0-fewer-yeses`:** an agent may delete or change a test file that was never committed (not in HEAD or main); a turn that ends in a question to the owner may end with red checks; R-ASK says when a session can't show a typed yes.
+- **Waiting for the owner:** whether labels on screens need a yes, or only text sent to people outside the app; whether to add a local merge command for a repo without GitHub.
+- **Before the owner starts:** one real terminal session covering a typed yes, `make rule-activate` and the question tool.
