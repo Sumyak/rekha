@@ -8,7 +8,7 @@
 #   recommend_if  [{ when = { <id> = <value> }, recommend = <label>, why = ... }], first match wins
 #   open          no options: the owner describes it (B3 comes with the init skill's proposals).
 #                 A0, the product's name, is one line of at most 60 characters (profile.py checks)
-#   default       an open question's value when it isn't asked (detailed questions only)
+#   default       an open question's value when it isn't asked (detailed questions, and the 6 more but A3)
 #   multi         several options may be picked; the stored value is a list
 #   depends_on    asked only after these are answered
 #   tier          core (always asked) | more (asked only if the owner says yes to G1, R069) |
@@ -199,6 +199,7 @@ id = "F1"
 header = "Look"
 text = "Name 1-3 products whose look you like, and why."
 open = true
+default = "Not named yet: Rekha's plain, neutral look until someone names 1-3 products here."
 tier = "more"
 only_if = "has_ui"
 depends_on = ["G1"]

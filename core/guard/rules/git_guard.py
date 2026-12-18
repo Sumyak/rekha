@@ -52,6 +52,7 @@ FIX_IDENTITY = (
 FIX_NAMED = "name the branch: git push -u origin <task-id>"
 FIX_GIT_FILES = "change git's settings and hooks with git itself (git config ..., pre-commit install), in its own call"
 FIX_OWN_CALL = "run it in its own call, after the worktree exists"
+FIX_WORKTREE = "make the worktree beside this folder, as a new branch: git worktree add ../<task-id> -b <task-id>"
 FIX_PROGRAM = "leave git's settings as they are, and run the program yourself as a plain command the guard can read"
 FIX_MAKE = (
     "run the target as the Makefile defines it, with plain values (make <target> NAME=<value>); to change "
@@ -265,6 +266,7 @@ _SPECS = {
     "branch": _spec("u", "set-upstream-to", "format", "sort", "points-at"),
     "switch": _spec("cC", "create", "force-create", "orphan", "conflict"),
     "checkout": _spec("bB", "orphan", "conflict", "pathspec-from-file"),
+    "worktree": _spec("bB", "reason"),
     "config": _spec("f", "file", "blob", "type", "default", "comment"),
     "update-ref": _spec("m"),
 }  # fmt: skip
@@ -916,6 +918,32 @@ class _Checker:
     def worktree(self, g: _Git) -> None:
         if g.call.subcommand == "clone" or g.args.positionals[:1] == ["add"] or g.args.dynamic:
             self.new_worktree = True
+        if g.call.subcommand == "worktree" and (g.args.positionals[:1] == ["add"] or 0 in g.args.dynamic_pos):
+            self.worktree_add(g)
+
+    def worktree_add(self, g: _Git) -> None:
+        """`git worktree add`, which the builder may run unasked: never a reset of a protected branch
+        (`-B main`, as `git switch -C`), and the new folder only beside the repo's top. Anywhere else a
+        checkout of the agent's own branch would write files the Edit tool asks about (`.claude/`,
+        `tools/guard/`) or that other programs load (a skills folder in the home folder)."""
+        a = g.args
+        forced = a.value("-B")
+        if forced is not None and self.is_protected(_branch(forced)):
+            raise _Block(f"`git worktree add -B` resets the protected branch {forced}", FIX_BRANCH)
+        if a.dynamic:
+            raise _Block("a `git worktree add` argument is known only at run time", FIX_RUNTIME)
+        pos = a.positionals[1:]
+        if not pos:
+            return  # git refuses it: no folder
+        r = self.git(g, "rev-parse", "--show-toplevel")
+        if r.returncode != 0:
+            raise _Block(f"git couldn't read the repo ({_first(r.stderr)})", FIX_GUARD)
+        top = Path(r.stdout.strip()).resolve()
+        folder = (g.call.cwd / Path(pos[0]).expanduser()).resolve()
+        project = paths.repo_top(self.cwd)
+        inside = [t for t in (top, project.resolve() if project else None) if t and folder.is_relative_to(t)]
+        if inside or folder.parent != top.parent:
+            raise _Block(f"`git worktree add` makes the folder {pos[0]}, which isn't beside the repo", FIX_WORKTREE)
 
     def subtree(self, g: _Git) -> None:
         pos = g.args.positionals

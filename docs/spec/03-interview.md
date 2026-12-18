@@ -127,3 +127,8 @@ In "Derived from B1", the row "Production access for agents" reads "Not availabl
 - **The playback's ask-first list** is the one `docs/facts.md` shows, "a new migration" included at Medium and High.
 - **The readable page** writes lists as words ("none" when empty) and says "pending: …" for a rule whose target isn't built yet.
 - **C3** changes one file, `docs/facts.md` (R070).
+
+## Addition (2026-12-17, the second hands-on try): skipping the 6 more always renders
+
+- **F1 has a default** for when G1 is skipped: "Not named yet: Rekha's plain, neutral look until someone names 1-3 products here." `docs/design.md` says where its words came from. Before, skipping G1 (its recommended answer) stopped the render. A3, the first flow, still stays out when skipped: a made-up flow would read as the owner's, and the spec pages say the flow isn't described yet.
+- **H1's proposal** is every module the owner's nevers name, by their parameters or as a word in their text (the same nevers each spec page lists), plus every module holding a record that must never change (B5). A never about consent names the module that holds consent, so that module is proposed critical. The owner keeps or changes the proposal in the playback.

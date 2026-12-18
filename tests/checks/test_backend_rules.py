@@ -259,6 +259,8 @@ def test_reserved_demo_values_are_allowed(tmp_path, rendered):
     assert done.returncode == 1 and broken(done, "R-PII") == [f"{FIXTURE}:1"], done.stdout
     assert "real.buyer" not in done.stdout and "gmail.com" in done.stdout  # the value itself is never printed
     assert "Fix: use made-up values" in done.stdout
+    # the advice fits any country, not only the US
+    assert "+91 99999 99999" in done.stdout and "07700 900" in done.stdout and "555-01" in done.stdout
 
 
 @pytest.mark.parametrize(
@@ -266,14 +268,20 @@ def test_reserved_demo_values_are_allowed(tmp_path, rendered):
     [
         "real.buyer@gmail.com",
         "Shop.Owner@Company.co.uk",
-        "+44 7700 900123",
+        "+44 7700 800123",
         "+919876543210",
+        "+91 98765-43211",
+        # an area code before a repeated digit is a real-looking line, not one digit after the country code
+        "(212) 777-7777",
+        "022 7777 7777",
+        "020 7777 7777",
+        "+1 212 777 7777",
         "(415) 867-5309",
         "415-867-5309",
         "98765 43210",
-        "020 7946 0958",
+        "020 7946 1958",
         'phone: "9876543210"',
-        "mobile_no='07700900123'",
+        "mobile_no='07700800123'",
         "123-45-6789",
         "2345 6789 0123",
         'passport_number = "K1234567"',
@@ -308,6 +316,15 @@ def test_r_pii_catches_real_looking_values_in_test_data(tmp_path, rendered, valu
         "logo@2x.png",
         "+1 415 555 0134",
         "(415) 555-0134",
+        # The second try: one digit repeated after the country code is plainly made up, and the UK's ranges
+        # set aside for drama (Ofcom: 07700 900000-900999, 020 7946 0000-0999, 01632 960000-960999) are no one's.
+        "+91 99999-99999",
+        "+91 9999999999",
+        'phone: "0000000000"',
+        "+44 7700 900123",
+        "mobile_no='07700900123'",
+        "020 7946 0958",
+        "01632 960123",
         "2026-12-14",
         "2026-12-14 10:30:00",
         "192.168.100.200",

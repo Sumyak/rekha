@@ -77,19 +77,28 @@ def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
     """The owner reads this, so it says what isn't there in plain words, with no plan or task number of
     Rekha's own (the try's finding 6)."""
     repo = rendered("full-high")
-    # a script the repo doesn't have (taken away here for a moment, so this holds once every target is built)
+    # The second try: `make plan` alone said "NAME is missing" with an example, so an agent filled it in. An
+    # unbuilt target says it isn't available before it asks for any argument.
+    for target in UNBUILT:
+        done = run(repo, "make", "--no-print-directory", target)
+        assert "is missing" not in done.stderr, (target, done.stderr)
+        assert done.returncode == 2, (target, done.stdout, done.stderr)
+        assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
+        assert "plan 0" not in done.stderr and "not built yet" not in done.stderr
+        # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
+        assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
+    # The same for a script the repo doesn't have (taken away here for a moment, so this holds once every target
+    # is built): no argument is asked for first.
     script, kept = repo / "tools/plan.py", repo / "tools/plan.py.kept"
     script.rename(kept)
     try:
-        done = run(repo, "make", "--no-print-directory", "plan-resume")
+        said = {target: run(repo, "make", "--no-print-directory", target) for target in ("plan", "plan-clarify")}
     finally:
         kept.rename(script)
-    target = "plan-resume"
-    assert done.returncode == 2, (target, done.stdout, done.stderr)
-    assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
-    assert "plan 0" not in done.stderr and "not built yet" not in done.stderr
-    # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
-    assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
+    for target, done in said.items():
+        assert done.returncode == 2 and "is missing" not in done.stderr, (target, done.stderr)
+        assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
+        assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
     # built in plan 08 T10: it runs tools/plan.py, which says there is no plan yet
     done = run(repo, "make", "--no-print-directory", "plan-resume")
     assert done.returncode == 0 and "No active plan" in done.stdout, done.stdout + done.stderr
@@ -154,16 +163,22 @@ def test_new_arguments_are_passed_on(rendered):
     assert 'tools/rules.py activate --rule "R-NEVER-3" --target "orders" --decision "0163"' in done.stdout
 
 
-def test_a_target_missing_its_argument_says_how(rendered):
+def test_a_target_missing_its_argument_says_how(rendered, tmp_path):
     repo = rendered("full-high")
-    for target, needed in (
-        ("rule-activate", "RULE"),
-        ("plan", "NAME"),
-        ("plan-clarify", "NAME"),
-        ("plan-done", "NAME"),
-        ("new-workflow", "MODULE"),
+    # An unbuilt target asks for its arguments once its script is there (before, it says it isn't available):
+    # a copy of the Makefile beside stand-ins for those scripts.
+    built = tmp_path / "built"
+    for rel in ("Makefile", "tools/plan.py", "tools/scaffold/new_workflow.py"):
+        (built / rel).parent.mkdir(parents=True, exist_ok=True)
+        (built / rel).write_text((repo / rel).read_text() if rel == "Makefile" else "")
+    for target, needed, where in (
+        ("rule-activate", "RULE", repo),
+        ("plan", "NAME", built),
+        ("plan-clarify", "NAME", built),
+        ("plan-done", "NAME", built),
+        ("new-workflow", "MODULE", built),
     ):
-        done = run(repo, "make", "-n", target)
+        done = run(where, "make", "-n", target)
         assert done.returncode == 2 and f"{needed} is missing. Fix: make {target} " in done.stderr, done.stderr
 
 
