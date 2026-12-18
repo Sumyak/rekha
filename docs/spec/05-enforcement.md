@@ -423,3 +423,15 @@ Still asking, on purpose: an append-only table (its trigger is SQL), a table who
 - **What still needs a decision:** Rekha's default rules; nevers the agent proposed on the skip path (R073); a never added later, or whose text, kind of check, parameters or reason changed, before or after the first commit; a repo set up before this, whose 0001 has no such lines; a 0001 another decision replaces.
 - **CI (R-GUARDS).** The profile may change with no new decision only when `activated` rows added at the end, each citing 0001 and holding exactly `rule`, `target` and `decision`, are all that differs. The parsed files are compared, not the diff's text; a key written twice, a changed mode or a link is refused. Whether each row is covered is judged from the profile and the 0001 of the base (the merge base and the branch's tip), never from a file the pull request can change. The rule list, the never's planted test and the manifest then pass only when they hold exactly what the tool writes. A new row that cites 0001 for anything else is a finding, even beside a decision that names the profile.
 - **A hole closed on the way:** 0001 names `.rekha/profile.json`, so a pull request that cited it could change anything in the profile, the owner's GitHub id included, with no finding. Once merged, 0001 is no yes for any file.
+
+## Addition (2026-12-19, try 3): a draft test is the agent's own
+
+In a hands-on try the guard refused to let an agent delete a screenshot spec it had written minutes before and never committed, so the owner, who doesn't read code, was told to delete it by hand. R-TESTS now leaves a draft to the agent: it may delete, move, overwrite or skip a test file that was never in any commit.
+
+- **A draft,** as `tools/guard/drafts.py` reads it, is all of:
+  - a plain file that is there now: not a link, and with no second name on disk;
+  - its path is in no commit git still knows: HEAD, every branch and remote branch, every worktree, the stash and the reflog. So a commit taken back with `git reset` doesn't make its tests drafts;
+  - no test in HEAD is missing from the working folder or turned into a link. Otherwise the file could be that test under a new name, staged or not.
+- **When git can't say, it is no draft:** no commit yet, no git, a repo inside this one, more than 25 such files in one call, or a command the guard reads only as a guess (inline code, `xargs rm`).
+- **Unchanged:** a committed test can't be deleted, emptied, replaced whole or given a skip, on any branch. A new test file can't start with a skip. CI refuses a skip or a deletion in the pull request whatever the hook let through.
+- **Known limit:** git doesn't know who wrote a file, so a test a person left uncommitted in the same folder reads as a draft too.

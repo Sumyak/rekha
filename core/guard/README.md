@@ -229,6 +229,24 @@ Approve only what you agreed to: the popup shows the file and the change. Claude
 own, for any command that isn't on the agent's allow list (a raw `git push`, say); that is Claude Code's
 default, not a guard rule.
 
+## Tests: a draft is yours, a committed test isn't (R-TESTS)
+
+A test file that was never in any commit is a draft, such as a temporary screenshot spec: delete, move,
+overwrite or skip it yourself, with the edit tools or a plain command (`rm`, `git rm`, `mv`). Don't ask the
+owner to. `guard/drafts.py` decides, and needs all of:
+
+- the file is there, a plain file: no link, and no second name on disk;
+- its path is in no commit git still knows: HEAD, any branch or remote branch, any worktree, the stash, or the
+  reflog (a commit taken back with `git reset` still counts);
+- no committed test is missing from the working folder: the file could be that test under a new name. The
+  message names the missing one; put it back first (`git restore`);
+- git can say. No commit yet, no git, a repo inside this one, more than 25 such files in one call, or a command
+  the guard can't read: blocked as before.
+
+A new file may still not start with a skip, and CI refuses a skip that reaches a pull request, whoever wrote
+the test. Git doesn't know who wrote a file, so a test a person left uncommitted in the same folder reads as a
+draft too: look before you delete one you don't recognise.
+
 ## Bypass mode (R035)
 
 At High, `.claude/settings.json` sets `permissions.disableBypassPermissionsMode` to `"disable"`, so

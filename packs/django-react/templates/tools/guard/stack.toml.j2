@@ -59,7 +59,8 @@ def test_{slug}_is_caught():
 fix = "add a new migration instead: make new-migration MODULE=<module>"
 
 [tests]
-# R-TESTS: where tests live. No skip, xfail, only or todo marker is added to these, and none is deleted.
+# R-TESTS: where tests live. No skip, xfail, only or todo marker is added to these, and none is deleted, once one
+# was ever committed (a draft that never was is the agent's own: tools/guard/drafts.py).
 globs = ["backend/**/tests/**/*.py", "backend/**/test_*.py", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/e2e/**/*.spec.ts", "tools/**/tests/**/*.py"]
 # What decides which tests run (CI, tools/guard/ci.py): a PR that changes one of these files, or one of
 # these keys inside a file shared with other settings, names it in its Tests section. At any depth:
