@@ -488,6 +488,10 @@ def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owne
     draft = read_draft(draft_path)
     if qid == "modules":
         draft["modules"] = value
+        if source == "default":  # R073: the agent's proposal, shown as proposed in the playback
+            draft["sources"]["modules"] = source
+        else:
+            draft["sources"].pop("modules", None)  # the owner's own map: no entry, as before
     elif qid == "B3":
         draft["nevers"] = _number_nevers(value)
         draft["sources"]["B3"] = source
@@ -546,6 +550,8 @@ def _complete(draft: dict[str, Any], pack: Pack) -> _Completed:
         else:
             answers[q.id] = value
             sources[q.id] = "default"
+    if given_sources.get("modules") == "default" and "modules" in draft:
+        sources["modules"] = "default"
     return _Completed(answers, sources, missing)
 
 
@@ -753,6 +759,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
             "users": given.get("A2", []),
             "first_flow": given.get("A3"),
             "modules": draft.get("modules"),
+            "modules_proposed": bool(draft.get("modules")) and sources.get("modules") == "default",
             "first_screen_for": profile.first_roles if draft.get("modules") else [],
             "critical": answers.get("H1", []),
             "critical_from": "owner" if "H1" in given and sources.get("H1", "owner") == "owner" else "proposed",
@@ -765,6 +772,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
                 "id": r.id,
                 "text": r.text,
                 "source": r.source,
+                "proposed": r.source == "never" and sources.get("B3") == "default",  # R073
                 "checks": [c.capability for c in r.checks],
                 "state": r.state,
                 "reason": r.reason,
@@ -810,7 +818,7 @@ def playback_page(data: dict[str, Any]) -> list[str]:
         f"Who uses it: {_said(product['users'])}",
         f"First flow: {_said(product['first_flow'], 'not said yet (agents ask when they build it)')}",
     ]
-    lines += _module_lines(product.get("modules") or {})
+    lines += _module_lines(product.get("modules") or {}, bool(product.get("modules_proposed")))
     if product.get("first_screen_for"):
         lines.append(f"The first screen is on the menu of: {_said(product['first_screen_for'])}")
     critical = _said(product["critical"], "none")
@@ -819,13 +827,15 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     for key, title in (("stage", "Stage"), ("strictness", "Strictness")):
         if data[key]["label"]:
             lines.append(f"{title}: {data[key]['label']}")
-    nevers = [rule for rule in data["rules"] if rule["source"] == "never"]
+    nevers = [rule for rule in data["rules"] if rule["source"] == "never" and not rule.get("proposed")]
+    proposed_nevers = [rule for rule in data["rules"] if rule["source"] == "never" and rule.get("proposed")]
     standard = [rule for rule in data["rules"] if rule["source"] != "never"]
-    lines.append("Your nevers, and how each is checked:" if nevers else "Your nevers: none")
-    for rule in nevers:
-        how_checked = ", ".join(rule["checks"]) or "written down only"
-        waits = f"; pending: {rule['missing']}" if rule["state"] == "pending" and rule.get("missing") else ""
-        lines.append(f"- {rule['id']}: {rule['text']} ({how_checked}{waits})")
+    if nevers or not proposed_nevers:
+        lines.append("Your nevers, and how each is checked:" if nevers else "Your nevers: none")
+        lines += [_never_line(rule) for rule in nevers]
+    if proposed_nevers:  # R073: the agent's own proposals are never shown as the owner's
+        lines.append("Nevers proposed by the agent (say if wrong), and how each is checked:")
+        lines += [_never_line(rule) for rule in proposed_nevers]
     if standard:
         waiting = sum(rule["state"] == "pending" for rule in standard)
         later = f"; {waiting} of them wait for code that isn't written yet" if waiting else ""
@@ -849,20 +859,30 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     return lines
 
 
-def _module_lines(modules: dict[str, Any]) -> list[str]:
+def _never_line(rule: dict[str, Any]) -> str:
+    how_checked = ", ".join(rule["checks"]) or "written down only"
+    waits = f"; pending: {rule['missing']}" if rule["state"] == "pending" and rule.get("missing") else ""
+    mark = " - proposed by the agent" if rule.get("proposed") else ""
+    return f"- {rule['id']}: {rule['text']} ({how_checked}{waits}){mark}"
+
+
+def _module_lines(modules: dict[str, Any], proposed: bool = False) -> list[str]:
     """The module map in words: the layers, lowest first, then the first module, its first feature and the other
     modules the owner named as taking part in the first flow (`first_flow`)."""
     layers = [layer for layer in modules.get("layers", []) if isinstance(layer, list) and layer]
     if not layers:
         return []
-    lines = ["Modules, lowest layer first: " + ", then ".join(_joined([str(m) for m in layer]) for layer in layers)]
+    note = " (proposed by the agent, say if wrong)" if proposed else ""
+    lines = [
+        f"Modules, lowest layer first{note}: " + ", then ".join(_joined([str(m) for m in layer]) for layer in layers)
+    ]
     if modules.get("first"):
         first = f"First module: {modules['first']}"
         if modules.get("first_feature"):
             first += f", first feature {modules['first_feature']}"
         if modules.get("first_flow"):
             first += f"; also in the first flow: {_said(modules['first_flow'])}"
-        lines.append(first)
+        lines.append(first + note)
     return lines
 
 
@@ -948,7 +968,7 @@ def replay(answers_path: Path, out_dir: Path, pack: Pack, *, created: str | date
     if "nevers" in data:
         record_answer(draft_path, "B3", data["nevers"], source=sources.get("B3", "owner"))
     if "modules" in data:
-        record_answer(draft_path, "modules", data["modules"])
+        record_answer(draft_path, "modules", data["modules"], source=sources.get("modules", "owner"))
     return confirm(draft_path, profile_path, pack, created=created)
 
 

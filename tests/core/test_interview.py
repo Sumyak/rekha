@@ -1278,7 +1278,9 @@ def test_playback_shows_proposed_nevers_and_modules_as_the_agents(tmp_path, pack
     assert not any(line.startswith("Your nevers") for line in page)
     assert "Nevers proposed by the agent (say if wrong), and how each is checked:" in page
     assert any(line.startswith("Modules, lowest layer first (proposed by the agent, say if wrong):") for line in page)
-    assert any(line.startswith("First module: ") and line.endswith("(proposed by the agent, say if wrong)") for line in page)
+    assert any(
+        line.startswith("First module: ") and line.endswith("(proposed by the agent, say if wrong)") for line in page
+    )
     never_line = next(line for line in page if line.startswith("- R-NEVER-1:"))
     assert never_line.endswith(" - proposed by the agent")
 
