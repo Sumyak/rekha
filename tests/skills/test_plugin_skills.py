@@ -231,6 +231,15 @@ def test_init_resumes_a_draft_and_an_unfinished_setup():
     assert "no commit" in profile and "step 5" in profile and "/rekha:health" in profile
 
 
+def test_init_never_overwrites():
+    assert "--overwrite-owned" in INIT
+    rule = next(line for line in INIT.splitlines() if "--overwrite-owned" in line)
+    assert rule.startswith("- Never") and "not-empty" in rule
+    # No hand edit of an owned file: CODEOWNERS gets the owner's login from the render.
+    s10 = step(10)
+    assert "put it on the owner line" not in s10 and "by hand" in s10
+
+
 def test_init_does_not_reword_the_rules_page():
     """docs/rules.md shows each rule as the profile has it, word for word, and `make verify` checks it:
     the wording is written at B3, before the confirm."""
@@ -238,6 +247,38 @@ def test_init_does_not_reword_the_rules_page():
     assert "one clear sentence" in s3
     assert "one clear sentence for each rule" not in s5
     assert "word for word" in s5 and "Do not reword" in s5
+
+
+def test_init_three_tries_cover_setup_and_both_verifies():
+    s7, s8 = step(7), step(8)
+    assert "`make setup` and `make verify`" in s7 or "setup and verify" in s7.lower()
+    assert "owner's call" in s7  # a fourth try is never the agent's own
+    assert "3 tries" in s8
+
+
+def test_init_records_the_identities_before_the_one_commit():
+    """The overview's "Init, in order", proven on a real install: git init, setup, verify, then (only
+    with a remote) `rekha identities --from-origin`, the render again, verify again, and one commit. The
+    guard lets only the first commit onto main, and at Medium and High the code owners check fails on a
+    GitHub repo whose owner isn't recorded, so nothing of this may come after the commit."""
+    s8, s9, s10 = step(8), step(9), step(10)
+    words = ("--remote origin", "rekha identities", "rekha render", "make verify", "one local commit")
+    order = [s8.index(w) for w in words]
+    assert order == sorted(order), order
+    assert "--from-origin" in s8 and "git remote add origin" in s8 and "local only" in s8.lower()
+    assert "gh api user" in s8 and "numeric id" in s8  # read, not asked
+    assert "ask for the owner's login, numeric id" not in INIT
+    # The repo is created before there is a commit, so there is nothing to push with it.
+    assert "--push" not in INIT and "Do not push" in s8
+    assert "git push -u origin main" in s9 and "do not get round it" in s9
+    assert "Commit that change" not in s10 and "rekha render" not in s10
+
+
+def test_init_leaves_protection_to_the_owner():
+    s = step(10)
+    assert "owner runs it" in s and "Never run it yourself" in s
+    apply_at, check_again = s.index("protect.py --apply"), s.rindex("--check")
+    assert s.index("protect.py --check") < apply_at < check_again
 
 
 def test_init_does_not_handle_a_pasted_secret():

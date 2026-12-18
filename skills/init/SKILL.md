@@ -100,21 +100,40 @@ You get 3 tries for `make setup` and `make verify` together. After a failure, re
 
 ### 8. First commit
 
-Make one local commit of everything, with the first decision: `docs/decisions/0001-initial-setup.md` (the render seeds it, quoting each never). The message starts "Initial setup" and says it was set up by Rekha from the interview. Check `git status` is clean after. Do not push.
+The first commit is the only one the repo's guard lets onto `main`, so it has to hold the finished setup. Ask step 9's question now: will the repo live on GitHub, or on this computer only for now?
+
+On GitHub, the remote and who is who go in before the commit, so the code owners file and the guard carry them:
+1. The agents' own account: ask for its login. It is a second GitHub account with write access to the repo and no admin rights, so agents cannot switch protection off. If the owner has none yet, go on as local only, and put the account, the remote and the protection on the to-do list.
+2. The remote, with nothing pushed yet. Either the owner creates an empty repo and gives its address, and you run `git remote add origin <url>`; or, on their yes, you create it: confirm the name and that it is private, then `gh repo create <name> --private --source . --remote origin` (`<account>/<name>` for an organisation).
+3. The owner's login and numeric id: read them with `gh api user --jq '"\(.login) \(.id)"'`, show the login and have the owner confirm it is their account. Do not ask for the id.
+4. Record them, taking the repository from the remote:
+
+   ```
+   rekha identities --profile .rekha/profile.json --owner-login <login> --owner-id <id> --agent-login <agent> --from-origin
+   ```
+
+5. Run `rekha render --profile .rekha/profile.json` again, then `make verify` again, under step 7's rule (3 tries, then stop).
+
+Local only: skip all five; nothing about GitHub is recorded.
+
+Then make one local commit of everything, with the first decision: `docs/decisions/0001-initial-setup.md` (the render seeds it, quoting each never). The message starts "Initial setup" and says it was set up by Rekha from the interview. Check `git status` is clean after. Do not push here.
 
 ### 9. The remote
 
-Ask the owner: do they create the GitHub repo and push, or should you, with `gh`? If you: confirm the name and that it is private, then `gh repo create <name> --private --source . --remote origin --push`. If the owner does it, wait. Do not push anywhere without that answer.
+Local only: nothing to do; say that step 10's protections need a GitHub repo, and that the pre-push hook and the nightly run are the floor until then.
+
+On GitHub, the remote is there since step 8; now the first commit goes to it. Ask: does the owner push `main` themselves, or should you? If the owner does, wait for them. If you: `git push -u origin main`. The repo's guard blocks an agent's push to `main` once its hooks are loaded (a session started after the render): then do not get round it, give the owner that line to run in their own terminal, and wait. Do not push anywhere without that answer, and never to a repository other than the one recorded in step 8.
 
 ### 10. Server-side protection
 
-After the push, and only after the owner's yes: run `uv run python tools/guard/wrappers/protect.py --check` and show what is on, off or not available. On the owner's yes run `uv run python tools/guard/wrappers/protect.py --apply` (it needs `gh` logged in as the owner; it prints every call first). Then:
-- CODEOWNERS: the render writes the file with the guard files; ask for the owner's GitHub login and put it on the owner line.
-- The agents' own identity (a GitHub App or machine account with write access and no admin rights, so agents cannot switch protection off): ask for the owner's login, numeric id and the agent account's login, then run `rekha identities --profile .rekha/profile.json --owner-login <login> --owner-id <id> --agent-login <agent> --from-origin` and `rekha render --profile .rekha/profile.json` again so the guard's settings carry them. Commit that change.
+Only with a GitHub repo, after the push, and only after the owner's yes. Run `uv run python tools/guard/wrappers/protect.py --check` and show what is on, off or not available. Then ask whether to switch the protection on.
+
+On the owner's yes, the owner runs it, not you: `uv run python tools/guard/wrappers/protect.py --apply` is the owner's command. The repo's settings deny it to agents, and it refuses unless `gh` is logged in as the owner that `rekha identities` recorded in step 8. Give the owner that line to run in their own terminal, in this folder; it prints every call before making it. Never run it yourself, and never get round a refusal. When they say it is done, run `--check` again and show what changed.
+- CODEOWNERS: nothing to do by hand. The render in step 8 put the owner's login on every guard file.
 - Branch protection on a free private repo is not available: say so plainly. The pre-push hook and the nightly run are the floor, and `make health` shows those items as "not available on this plan".
 
 If the owner says no or later, skip it, and put it on the to-do list.
 
 ### 11. Report
 
-At most 15 lines, plain words: what was created (the repo, its docs, the checks); how to run it (`make dev`, `make verify`); what the setup still waits for (pending rules, protection if skipped); the owner's own to-do list: put secrets in the host by hand (Rekha never asks for them), choose a license, trust the folder in Claude Code. At High risk, mention the per-person security skills. Mention `/rekha:health` for later.
+At most 15 lines, plain words: what was created (the repo, its docs, the checks); how to run it (`make dev`, `make verify`); what the setup still waits for (pending rules; the agents' account, the remote or the protection if skipped); the owner's own to-do list: put secrets in the host by hand (Rekha never asks for them), choose a license, trust the folder in Claude Code. At High risk, mention the per-person security skills. Mention `/rekha:health` for later.
