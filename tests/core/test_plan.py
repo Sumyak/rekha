@@ -770,10 +770,9 @@ def test_an_unknown_purpose_is_a_point_only_on_the_module_that_owns_the_plan(tmp
     r = shop(tmp_path / "quiet", mode="ask", plan=plan_text(questions=GAP_ROWS[:1]))
     out = ok(clarify(r))
     assert "reports" not in out
-    # the owning module (the first in Modules) with an unknown purpose: one of the at most 5 points
+    # the owning module (the first in Modules) with an unknown purpose, raised because it blocks choosing the
+    # owner: one of the at most 5 points (never demanded: test_a_purpose_point_is_never_demanded)
     r = shop(tmp_path / "owner", mode="ask", plan=plan_text(modules="reports, orders", questions=GAP_ROWS[:1]))
-    done = clarify(r)
-    assert done.returncode == 1 and "reports" in done.stdout + done.stderr and "purpose" in done.stdout + done.stderr
     row = "| Q9 | purpose | reports | What is reports for? | Daily counts of orders for the owner | | open |"
     write(r, {PLAN: plan_text(modules="reports, orders", questions=[*GAP_ROWS[:4], row])})
     out = ok(clarify(r))
@@ -916,3 +915,29 @@ def test_the_evidence_runner_must_agree_with_itself(root):
     )
     out = failed(tool(root, "resume", "cancel-order"))
     assert "Failed: A1 (test_customer_cancels_a_paid_order: failed)" in out
+
+
+def test_a_purpose_point_is_never_demanded(tmp_path):
+    """R070 3d: an unknown purpose is a clarify point only when it blocks choosing the module that owns the task.
+    Every render writes `Purpose: unknown`, so demanding one on every first plan of a module would ask the owner
+    a question nothing needed. The agent raises it when the owning module is in doubt; the tool never forces it."""
+    r = shop(tmp_path / "shop", mode="ask", plan=plan_text(modules="reports, orders", questions=GAP_ROWS[:1]))
+    out = ok(clarify(r))
+    batch = out.split("Questions for the owner", 1)[1]
+    assert len(re.findall(r"^\d+\. ", batch, re.M)) == 1 and "reports" not in batch.lower()
+    # nothing open at all, and an unknown purpose on the owning module: nothing to ask either
+    r = shop(tmp_path / "none", mode="ask", plan=plan_text(modules="reports, orders"))
+    assert "Nothing open" in ok(clarify(r))
+
+
+def test_a_purpose_point_needs_an_unknown_purpose_and_never_overwrites_a_known_one(tmp_path):
+    """The spec page answers what the module is for: no question, and under decide no agent default may write
+    over the owner's `Purpose:` line."""
+    row = "| Q1 | purpose | orders | What is orders for? | Orders and refunds | | open |"
+    r = shop(tmp_path / "shop", mode="decide", plan=plan_text(questions=[row]))
+    before = (r / "docs/spec/orders.md").read_text()
+    out = failed(tool(r, "check"))
+    assert "Q1" in out and "Purpose" in out
+    assert clarify(r, "--pr", "236").returncode == 1
+    assert (r / "docs/spec/orders.md").read_text() == before
+    assert statuses(r) == {"Q1": "open"}

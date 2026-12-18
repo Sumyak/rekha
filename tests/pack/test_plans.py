@@ -64,9 +64,16 @@ def test_clarify_reads_ask_or_decide_from_the_rendered_facts(rendered, tmp_path)
         migration = f"backend/modules/{module}/migrations/0002_x.py"
         approval = f"| Q2 | approval | {module} | A new table | Add it | {migration} | open |"
         filled(repo, "first-feature", [gap, approval])
-        # the rendered spec page says `Purpose: unknown`, and this module owns the plan: one of the points
+        # the rendered spec page says `Purpose: unknown`, and this module owns the plan: no question is demanded
+        # for it (R070 3d: only when it blocks choosing the owning module, which the agent raises as a row)
+        spec = repo / f"docs/spec/{module}.md"
+        before = spec.read_text()
         done = tool(repo, "clarify", "first-feature", "--pr", "7", "--today", "2027-02-10")
-        assert done.returncode == 1 and "purpose" in done.stderr, done.stdout + done.stderr
+        assert done.returncode == 0 and "purpose" not in (done.stdout + done.stderr).lower(), done.stdout
+        spec.write_text(before)
+        (repo / "docs/plans/active/first-feature.md").unlink()
+        assert tool(repo, "new", "first-feature", "--modules", module).returncode == 0
+        # raised because it blocks choosing the owner: one of the points
         purpose = f"| Q3 | purpose | {module} | What is {module} for? | Taking the first orders | | open |"
         filled(repo, "first-feature", [gap, approval, purpose])
         done = tool(repo, "clarify", "first-feature", "--pr", "7", "--today", "2027-02-10")

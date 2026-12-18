@@ -370,6 +370,7 @@ def _questions(plan: Plan, root: Path, decisions: set[str] | None) -> list[Probl
     owner = modules[0] if modules else ""
     known = module_names(root)
     points = 0
+    purposes: set[str] = set()
     for row in plan.table("Open questions"):
         if len(row.cells) != len(QUESTION_COLUMNS):
             bad(row.line, "an open-question row doesn't have 7 cells", "write | " + " | ".join(QUESTION_COLUMNS) + " |")
@@ -393,6 +394,22 @@ def _questions(plan: Plan, root: Path, decisions: set[str] | None) -> list[Probl
                     f"{qid}: only the module that owns the plan (the first in Modules) gets a purpose point",
                     f"drop it: {module}'s purpose doesn't decide who owns this work, so it raises no question",
                 )
+            elif (
+                kind == "purpose"
+                and status in ("open", "asked")  # once answered or defaulted, the page holds the answer
+                and known is not None
+                and module in known[0]
+                and not _unknown(purpose(root, module))
+            ):
+                bad(
+                    row.line,
+                    f"{qid}: {SPEC.format(module=module)} already says `Purpose: {purpose(root, module)}`",
+                    "drop it: the spec page answers it, so it is no question, and no default may write over it",
+                )
+            elif kind == "purpose" and module in purposes:
+                bad(row.line, f"{qid}: {module} has a purpose point already", "keep one")
+            if kind == "purpose":
+                purposes.add(module)
         elif kind == "approval":
             if not files:
                 bad(row.line, f"{qid}: an approval names no files", "name the exact files (or command) the yes covers")
@@ -834,8 +851,14 @@ def _unknown(value: str) -> bool:
 def _write_default(root: Path, module: str, line: str, new_purpose: str | None) -> None:
     path = root / SPEC.format(module=module)
     text = path.read_text(encoding="utf-8")
-    if new_purpose is not None:
-        text = re.sub(r"^Purpose:[ \t]*.*$", lambda _: f"Purpose: {new_purpose}", text, count=1, flags=re.MULTILINE)
+    if new_purpose is not None:  # only an unknown purpose: the owner's own line is never written over
+        text = re.sub(
+            r"^Purpose:[ \t]*(?:unknown\.?)?[ \t]*$",
+            lambda _: f"Purpose: {new_purpose}",
+            text,
+            count=1,
+            flags=re.MULTILINE | re.IGNORECASE,
+        )
     if AGENTS_SECTION not in text:
         text = text.rstrip("\n") + f"\n\n{AGENTS_SECTION}\n\nNone yet.\n"
     head, rest = text.split(AGENTS_SECTION, 1)
@@ -869,16 +892,11 @@ def clarify(root: Path, name: str, pr: str | None, today: datetime.date) -> int:
         for p in found:
             say(p, err=True)
         return 1
-    owner = plan.items("Modules")[0]
+    # R070 3d: an unknown purpose is raised by the agent, as a `purpose` row, only when it blocks choosing the
+    # module that owns the work; the check bounds it (the owning module, an unknown purpose, one of the 5). It is
+    # never demanded here: every render writes `Purpose: unknown`, and asking each time would be a question
+    # nothing needed.
     rows = plan.table("Open questions")
-    if _unknown(purpose(root, owner)) and not any(r.cells[1] == "purpose" and r.cells[2] == owner for r in rows):
-        say(
-            f"{owner} owns this plan (the first in Modules) and its purpose is unknown ({SPEC.format(module=owner)}). "
-            f"Fix: add it as one of the at most {MAX_POINTS} open points, with your pick: "
-            f"| Q{len(rows) + 1} | purpose | {owner} | What is {owner} for? | <one sentence> | | open |",
-            err=True,
-        )
-        return 1
     points = [r for r in rows if r.cells[1] in ("gap", "purpose") and r.cells[6] == "open"]
     approvals = [r for r in rows if r.cells[1] == "approval" and r.cells[6] == "open"]
     if not points and not approvals:
