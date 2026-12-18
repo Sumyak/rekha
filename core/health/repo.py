@@ -1,0 +1,245 @@
+"""The repo health checks: where its root is, its files (each read once, when a check first asks), and
+commands run in it.
+
+    find_root(start) -> Path     walks up to the folder with .rekha/profile.json; in a git worktree, that
+                                 worktree's own root. It stops at the first folder that is a git checkout.
+    Repo(root)                   .profile, .manifest, .rules, .guard_config, .exceptions, .today,
+                                 .run(argv, timeout) -> Completed, .tool(path) -> a module from the repo's tools/
+
+A command gets no input, runs in a session of its own, and is stopped with everything it started when its
+time is up; a program that is missing or can't be run is an exit code (127, 126), never an exception.
+
+A file that is missing or can't be read raises RepoFileError(where, what, fix); the runner reports it as
+that check's failure, never as a crash.
+
+Written by Rekha; standard library only.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime
+import importlib.util
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+import tomllib
+from dataclasses import dataclass
+from functools import cached_property
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+PROFILE = ".rekha/profile.json"
+RERENDER = "re-render the repo (`rekha render`), or restore the file from git (`git checkout -- {path}`)"
+
+
+class NotARepo(Exception):
+    """No folder above the start has .rekha/profile.json (before the first git checkout boundary)."""
+
+
+class RepoFileError(Exception):
+    """A file a check needs is missing or can't be read: what's wrong, where, and the fix."""
+
+    def __init__(self, where: str, what: str, fix: str):
+        super().__init__(f"{what} — {where}. Fix: {fix}")
+        self.where = where
+        self.what = what
+        self.fix = fix
+
+
+@dataclass(frozen=True)
+class Completed:
+    argv: list[str]
+    returncode: int
+    stdout: str
+    stderr: str
+    seconds: float
+    timed_out: bool = False
+
+
+def find_root(start: Path) -> Path:
+    """The repo root above `start`: the first folder with .rekha/profile.json. A folder with its own `.git`
+    (a checkout, or a worktree's `.git` file) ends the walk, so a worktree is its own root and a repo of
+    its own nested inside a Rekha repo isn't taken for it."""
+    start = Path(start).resolve()
+    for folder in (start, *start.parents):
+        if (folder / PROFILE).is_file():
+            return folder
+        if (folder / ".git").exists():
+            break
+    raise NotARepo(
+        f"no {PROFILE} in {start} or the folders above it (up to its git checkout), so this isn't a repo Rekha "
+        "set up. Fix: run it inside the repo, or set the repo up with Rekha first"
+    )
+
+
+def _read_json(root: Path, rel: str) -> Any:
+    path = root / rel
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise RepoFileError(rel, f"{rel} is missing", RERENDER.format(path=rel)) from None
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RepoFileError(rel, f"{rel} can't be read ({exc})", RERENDER.format(path=rel)) from None
+
+
+def _read_toml(root: Path, rel: str, *, missing: dict[str, Any] | None = None) -> dict[str, Any]:
+    path = root / rel
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        if missing is not None:
+            return missing
+        raise RepoFileError(rel, f"{rel} is missing", RERENDER.format(path=rel)) from None
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise RepoFileError(
+            rel, f"{rel} can't be read ({exc})", f"correct it, or {RERENDER.format(path=rel)}"
+        ) from None
+
+
+class Repo:
+    def __init__(
+        self,
+        root: Path,
+        *,
+        today: datetime.date | None = None,
+        reuse_verify: bool = False,
+        seen: bool = False,
+    ):
+        self.root = Path(root)
+        self.today = today or datetime.date.today()
+        self.reuse_verify = reuse_verify  # T4: may answer `verify.passes` from the verify log
+        self.seen = seen  # T5: the owner marks the merged decisions listed as read
+        self._tools: dict[str, ModuleType] = {}
+
+    @cached_property
+    def profile(self) -> dict[str, Any]:
+        data = _read_json(self.root, PROFILE)
+        if not isinstance(data, dict):
+            raise RepoFileError(PROFILE, f"{PROFILE} isn't a profile (not an object)", RERENDER.format(path=PROFILE))
+        return data
+
+    @cached_property
+    def manifest(self) -> dict[str, Any]:
+        return _read_json(self.root, ".rekha/manifest.json")
+
+    @cached_property
+    def guard_config(self) -> dict[str, Any]:
+        return _read_toml(self.root, "tools/guard/config.toml")
+
+    @cached_property
+    def exceptions(self) -> dict[str, Any]:
+        """.rekha/exceptions.toml; a repo without one has no exceptions."""
+        return _read_toml(self.root, ".rekha/exceptions.toml", missing={})
+
+    @cached_property
+    def rules(self) -> list[Any]:
+        """docs/rules.md, parsed by the checks' own parser (tools/checks/registry.py): one home for the format."""
+        parser = self.tool("tools/checks/registry.py")
+        rel = "docs/rules.md"
+        try:
+            text = (self.root / rel).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raise RepoFileError(rel, f"{rel} is missing", RERENDER.format(path=rel)) from None
+        try:
+            return parser.parse(text)
+        except parser.RegistryError as exc:
+            what, _, fix = exc.message.partition(" Fix: ")
+            fix = fix.rstrip(".") or "correct the entry, as the top of the file describes"
+            raise RepoFileError(f"{rel}:{exc.line}", what.rstrip("."), fix) from None
+
+    def tool(self, rel: str) -> ModuleType:
+        """A module from the repo's own tools (say `tools/checks/registry.py`), so health uses the checks' code
+        instead of repeating it. Its folder is on the path while it loads, as when the tool runs itself, and
+        it is loaded once: every check that asks gets the same module, so the same error classes."""
+        if rel in self._tools:
+            return self._tools[rel]
+        path = self.root / rel
+        if not path.is_file():
+            raise RepoFileError(rel, f"{rel} is missing", RERENDER.format(path=rel))
+        name = "_repo_tool_" + "_".join(Path(rel).with_suffix("").parts)
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            raise RepoFileError(rel, f"{rel} can't be loaded", RERENDER.format(path=rel))
+        module = importlib.util.module_from_spec(spec)
+        folder = str(path.parent)
+        sys.path.insert(0, folder)
+        try:
+            sys.modules[name] = module
+            spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop(name, None)  # never leave a half-loaded tool behind
+            raise
+        finally:
+            with contextlib.suppress(ValueError):  # a tool may drop its own folder from the path itself
+                sys.path.remove(folder)
+        self._tools[rel] = module
+        return module
+
+    def run(self, argv: list[str], timeout: float) -> Completed:
+        """Run a command in the repo's root, with no input and in a session of its own. A program that
+        isn't there exits 127 and one that can't be run 126; one that runs past `timeout` seconds is stopped,
+        with everything it started, and marked `timed_out`. None of these raises."""
+        started = time.monotonic()
+        try:
+            proc = subprocess.Popen(
+                argv,
+                cwd=self.root,
+                stdin=subprocess.DEVNULL,  # a program that asks a question gets no answer, at once
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",  # output that isn't UTF-8 is still read
+                env=os.environ.copy(),
+                start_new_session=True,  # so the whole group can be stopped, not only the first program
+            )
+        except FileNotFoundError:
+            return Completed(argv, 127, "", f"{argv[0]}: not found", time.monotonic() - started)
+        except OSError as exc:
+            return Completed(argv, 126, "", f"{argv[0]}: can't be run ({exc})", time.monotonic() - started)
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _stop(proc)
+            out, err = _rest(proc)
+            return Completed(argv, -1, out, err, time.monotonic() - started, timed_out=True)
+        except BaseException:  # Ctrl-C: the command is in its own session, so it wouldn't hear it
+            _stop(proc)
+            raise
+        return Completed(argv, proc.returncode, out, err, time.monotonic() - started)
+
+
+def _stop(proc: subprocess.Popen[str]) -> None:
+    """Kill the command and every program it started (they share its session's process group)."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, AttributeError):  # already gone, or no process groups here
+        with contextlib.suppress(OSError):
+            proc.kill()
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        proc.wait(timeout=5)
+
+
+def _rest(proc: subprocess.Popen[str]) -> tuple[str, str]:
+    """What the stopped command had printed. A program that left the group and still holds the output open
+    isn't waited for: after a moment the output is closed and what was read so far is returned."""
+    try:
+        out, err = proc.communicate(timeout=2)
+    except subprocess.TimeoutExpired as exc:
+        out, err = exc.stdout, exc.stderr
+        for stream in (proc.stdout, proc.stderr):
+            if stream is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    stream.close()
+    except (OSError, ValueError):
+        out, err = "", ""
+    return _text(out), _text(err)
+
+
+def _text(value: str | bytes | None) -> str:
+    return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else (value or "")

@@ -69,6 +69,7 @@ BUILDER_ALLOW = [
     "Bash(git log *)",
     "Bash(git show *)",
     "Bash(git switch *)",
+    "Bash(git worktree add *)",  # the task skill's worktree per task (the second try: refused, so it stopped)
     "Bash(git fetch *)",
     "Bash(git add *)",
     "Bash(git commit *)",
@@ -255,6 +256,27 @@ def test_settings_allow_equals_builder_tools(rendered):
     for name in ("min-low", "full-high"):
         repo = rendered(name)
         assert settings_of(repo)["permissions"]["allow"] == roles_of(repo)["role"]["builder"]["tools"]
+
+
+def test_the_branch_commands_the_task_skill_gives_are_allowed(rendered):
+    """The second try: the task skill asked for a branch and a worktree per task, and the allow list refused
+    `git worktree add` and `git checkout -b`, so the session stopped. Every git command the skill tells the
+    builder to run must match an allow rule."""
+    import fnmatch
+
+    repo = rendered("full-high")
+    allow = settings_of(repo)["permissions"]["allow"]
+    skill = (repo / ".claude/skills/task/SKILL.md").read_text()
+    step1 = skill[skill.index("### 1.") : skill.index("### 2.")]
+    commands = re.findall(r"`(git [^`]+)`", step1)
+    assert any(c.startswith("git switch -c") for c in commands) and any(
+        c.startswith("git worktree add") for c in commands
+    ), commands
+    # the guard takes a new worktree only beside the repo (R-GIT), so the skill's command names such a folder
+    assert [c for c in commands if c.startswith("git worktree add")] == ["git worktree add ../<task-id> -b <task-id>"]
+    patterns = [r[len("Bash(") : -1] for r in allow if r.startswith("Bash(")]
+    for command in commands:
+        assert any(fnmatch.fnmatchcase(command, p) for p in patterns), command
 
 
 def test_builder_allow_list_is_narrow(rendered):

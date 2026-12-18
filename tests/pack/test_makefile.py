@@ -24,7 +24,6 @@ UNBUILT = {
     "plan-resume": "plan 08 T10",
     "plan-done": "plan 08 T10",
     "new-workflow": "plan 08 T8",
-    "health": "plan 06 T1",
 }
 # A value for every argument a target needs, so `make -n` expands each one.
 ARGS = ["NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "RULE=R-X", "TARGET=x", "DECISION=0001"]
@@ -80,13 +79,32 @@ def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
     """The owner reads this, so it says what isn't there in plain words, with no plan or task number of
     Rekha's own (the try's finding 6)."""
     repo = rendered("full-high")
-    for target in ("plan-resume", "health"):
+    # The second try: `make plan` alone said "NAME is missing" with an example, so an agent filled it in. An
+    # unbuilt target says it isn't available before it asks for any argument.
+    for target in UNBUILT:
         done = run(repo, "make", "--no-print-directory", target)
+        assert "is missing" not in done.stderr, (target, done.stderr)
         assert done.returncode == 2, (target, done.stdout, done.stderr)
         assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
         assert "plan 0" not in done.stderr and "not built yet" not in done.stderr
         # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
         assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
+    # built in plan 06 T1: it runs tools/health/run.py, which says the level (none yet, with no checks built)
+    done = run(repo, "make", "--no-print-directory", "health")
+    assert done.returncode == 0 and "isn't available" not in done.stderr, done.stderr
+    assert "Level 4: not checked in v0" in done.stdout, done.stdout
+    # each argument reaches the script whole: a space in ONLY can't slip in another option (`--seen` is the owner's)
+    done = run(repo, "make", "--no-print-directory", "health", "ONLY=dep-audit --seen")
+    assert done.returncode == 2 and "`dep-audit --seen`" in done.stderr, done.stderr
+    # and it runs apart from the environment, as the guard's scripts do: PYTHONPATH can't put a module in its way
+    (repo / ".rekha/zz-path").mkdir(exist_ok=True)
+    (repo / ".rekha/zz-path/tomllib.py").write_text("raise SystemExit('a module from PYTHONPATH ran')\n")
+    try:
+        done = run(repo, "make", "--no-print-directory", "health", env={"PYTHONPATH": str(repo / ".rekha/zz-path")})
+    finally:
+        (repo / ".rekha/zz-path/tomllib.py").unlink()
+        (repo / ".rekha/zz-path").rmdir()
+    assert done.returncode == 0 and "Level 4: not checked in v0" in done.stdout, done.stderr
     # built in plan 08 T9: it runs tools/rules.py activate, which refuses here (the rule's table test isn't written)
     done = run(
         repo, "make", "--no-print-directory", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0002"
@@ -132,15 +150,21 @@ def test_new_arguments_are_passed_on(rendered):
     assert 'tools/rules.py activate --rule "R-NEVER-3" --target "orders" --decision "0163"' in done.stdout
 
 
-def test_a_target_missing_its_argument_says_how(rendered):
+def test_a_target_missing_its_argument_says_how(rendered, tmp_path):
     repo = rendered("full-high")
-    for target, needed in (
-        ("rule-activate", "RULE"),
-        ("plan", "NAME"),
-        ("plan-done", "NAME"),
-        ("new-workflow", "MODULE"),
+    # An unbuilt target asks for its arguments once its script is there (before, it says it isn't available):
+    # a copy of the Makefile beside stand-ins for those scripts.
+    built = tmp_path / "built"
+    for rel in ("Makefile", "tools/plan.py", "tools/scaffold/new_workflow.py"):
+        (built / rel).parent.mkdir(parents=True, exist_ok=True)
+        (built / rel).write_text((repo / rel).read_text() if rel == "Makefile" else "")
+    for target, needed, where in (
+        ("rule-activate", "RULE", repo),
+        ("plan", "NAME", built),
+        ("plan-done", "NAME", built),
+        ("new-workflow", "MODULE", built),
     ):
-        done = run(repo, "make", "-n", target)
+        done = run(where, "make", "-n", target)
         assert done.returncode == 2 and f"{needed} is missing. Fix: make {target} " in done.stderr, done.stderr
 
 

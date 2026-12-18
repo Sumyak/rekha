@@ -19,7 +19,7 @@ module-name = "rekha"
 module-root = "core"
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "core/guard/tests"]
+testpaths = ["tests", "core/guard/tests", "core/health/tests"]
 addopts = "-p no:cacheprovider -m 'not sample and not network'"
 markers = [
     "sample: installs and runs inside a rendered repo (needs Docker); run with `uv run pytest -m sample`",
@@ -36,7 +36,7 @@ extend-exclude = ["tests/fixtures", "core/templates", "adapters/claude/vendor", 
 select = ["E", "F", "W", "I", "UP", "B"]
 
 [tool.pyright]
-include = ["core/rekha", "core/guard", "core/templates", "tests"]
+include = ["core/rekha", "core/guard", "core/health", "core/templates", "tests"]
 exclude = ["tests/fixtures"]
 pythonVersion = "3.13"
 typeCheckingMode = "standard"

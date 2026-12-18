@@ -33,9 +33,11 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 
 ### 1. Pick it up
 - Say so on the task.
-- One branch and one worktree per task, named after the task id. The `Makefile` gives each worktree its own database and port.
+- One branch per task, named after the task id: `git switch -c <task-id>`. Never commit on `main`.
+- To run tasks side by side, give each its own worktree beside this folder: `git worktree add ../<task-id> -b <task-id>` (the guard refuses a worktree anywhere else), then start that task's session in the new folder. The `Makefile` gives each worktree its own database and port.
 
 ### 2. Understand it before building
+- Before your first edit in a module: `make context MODULE=<module>` (add `FEATURE=<feature>` for one feature). It gathers what applies there: the spec, the rules (pending ones too), the callers and the tests.
 - Read, in this order: the task; the last ~20 files in `docs/decisions/`; the module's spec page in `docs/spec/` and its `AGENTS.md`; the code path.
 - Write the **impact list**: what else uses what will change, such as callers{% if flags.has_ui %}, and screens and links (`make screens NAME=<name>`){% endif %}. It goes in the PR.
 - For each open point, in this order (R068, R070):
@@ -43,7 +45,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
   2. Turning stated behaviour into checkable criteria: not a question; write them.
   3. A real gap that adds or changes behaviour: do what `docs/facts.md` › Decides says (ask with your pick, or decide). A decided gap is labelled: a "Current behaviour (agent default, YYYY-MM-DD, PR #n): …" line on the module's spec page, and the pick under **Picks made for you** in the PR. An agent default grants nothing and gives way to any owner decision.
   4. An action on `docs/facts.md` › Ask first: always ask for the approval, separately from any question, even when the spec answers the product question. Under decide the gaps become agent defaults and only the approval is asked; under ask the gaps go to the owner in one batch and the approval is asked on its own. An approval is never defaulted, inferred, capped or satisfied by a complete spec.
-- Questions stay within the question budget in `docs/facts.md` › Limits (approvals aren't questions and never count). Each question has your recommended pick. Anything beyond the budget gets its recommended default and is listed under **Defaulted** in the PR.
+- A product question exists only where `docs/facts.md` › Decides says to ask. Where it says decide, you ask no product question at all: each gap is an agent default (case 3), and the only things you ask are approvals (case 4). `docs/facts.md` › Limits caps the questions Decides allows; it never permits one. Each question has your recommended pick, and anything past the cap gets that pick, listed under **Defaulted** in the PR. Approvals aren't questions and never count.
 - While you wait for an answer, do the parts that are already clear. Never guess silently: every pick is asked or written down.
 - With nobody watching, ask the async way: post numbered questions, each with your pick, on the task; tag it "waiting on owner"; work on the clear parts. The owner's answer is quoted onto the task word for word, and you resume from it.
 
@@ -64,6 +66,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 
 ### 6. Build
 - Small steps, inside one module where possible, through the module's public `backend/modules/<module>/api.py`.
+- A new feature folder: `make new-feature MODULE=<module> NAME=<feature>`. Add `ENDPOINT=no` when no screen or client calls it over HTTP, such as rules other code calls through the module's public API: a route is a new way in, so add one only when the task needs it.
 - The API is closed by default. Narrow a route with `require_screen` or `require_role` from `modules.accounts.api`; only the routes on `PUBLIC` in `backend/config/tests/test_api_auth.py` are open, and adding one needs a decision.
 {% if flags.has_ui %}
 - Frontend imports are relative only (R029): no import alias. Labels and links come from `frontend/src/app/nav.ts` and `frontend/src/shared/links.ts`, never typed in a screen.
@@ -122,7 +125,8 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 - A correction made twice becomes a check, proposed to the owner as a decision (use `add-check`). It does not become another line of prose.
 - End the session with a handoff note in `docs/handoffs/`: what is done, what is open, and what you learned that is not yet in a rule.
 
-{{ common.ask("the wrapper by its file name (`docs/facts.md` › Merge names the merge wrapper, where an agent may merge), the file by its real path from the repo's top, the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}
+{% set migration = " (a new migration: the exact path `make new-migration MODULE=<module> DRY=1` prints, before anything is written)" if flags.has_db else "" %}
+{{ common.ask("the wrapper by its file name (`docs/facts.md` › Merge names the merge wrapper, where an agent may merge), the file by its real path from the repo's top" ~ migration ~ ", the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}
 
 ## When you stop and hand back
 
@@ -130,6 +134,6 @@ Stop and hand back when:
 - an ask-first item (`docs/facts.md` › Ask first) needs a yes and you have not asked yet: ask as below, then go on;
 - CI failed after the rounds of fixes `docs/facts.md` › Limits allows;
 - the task's usage or turn cap is reached;
-- the plan grew past one PR and the owner has not agreed to a split.
+- the plan grew past one PR and `docs/facts.md` › Decides says to ask: ask with your split. Where it says decide, split it yourself and list the split under **Picks made for you**.
 
 Hand back with what you tried, the last error, and your pick for what to do next.
