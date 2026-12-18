@@ -31,8 +31,8 @@ Pick one row. Each rule has one capability from this fixed menu. The owner gives
 
 - **`banned-api` kinds.** A pattern that is a dotted name (`stripe`, `datetime.datetime.now`) is read as `name`: banned as an import and as a use. A method on an object, such as `objects.raw`, isn't caught as a `name`. For that, or for any text, write `kind = "text"` (the literal text, comments left out) or `kind = "regex"` (a regular expression, which also needs an `example` that breaks it, for the planted test).
 - **`boundary`.** A "never import" rule is `kind = "never"`, with `from` and `to` as module names. At Low there is no `tools/checks/boundary.toml` to copy from: create it, and give it the `[[instance]]` below. Some other data files aren't there at Low either: create it the same way, with the keys in the table. Each check's runner, `tools/checks/<capability>.py`, says what its keys mean at its top.
-- **`pii-guard`.** Where `tools/checks/pii_guard.toml` is there, copy the globs from its `R-PII` instance.
-- **`rule-test`.** The check is the rule's table test: `test_<slug>_table` (`R-NEVER-5` is `test_r_never_5_table`), in a test file under `backend/modules/<module>/` that pytest collects, parametrized over the rule's cases (`pytest.mark.parametrize`) and asserting the result. Write it with the rule; until it is written the rule is pending (step 7).
+- **`pii-guard`.** Where `tools/checks/pii_guard.toml` is there, copy the globs from the instance Rekha wrote there (the personal-data rule).
+- **`rule-test`.** The check is the rule's table test: `test_<slug>_table` (`R-NEVER-<n>` is `test_r_never_<n>_table`), in a test file under `backend/modules/<module>/` that pytest collects, parametrized over the rule's cases (`pytest.mark.parametrize`) and asserting the result. Write it with the rule; until it is written the rule is pending (step 7).
 - **`scoped-data`.** {{ common.scoped_traps() | replace("\n", "\n  ") }}
 
 If no row fits, the rule is **prose only**: it goes in `docs/rules.md` with a reason, and the reviewers read it. Say plainly that nothing will fail if it is broken. Prose only is the last choice, not the easy one.
@@ -47,7 +47,7 @@ If no row fits, the rule is **prose only**: it goes in `docs/rules.md` with a re
 
 ### 5. Add the instance
 - Open the capability's data file `tools/checks/<capability>.toml` and copy the shape of an instance already there (or create the file, step 2).
-- Add `[[instance]]` with `rule = "R-NEVER-<next number>"`, the parameters, a `message` and a `fix`. The `fix` says what to do instead. For example, at Low:
+- Add `[[instance]]` with `rule = "R-NEVER-<next number>"`, the parameters, a `message`, a `fix` and `profile`. The `fix` says what to do instead. `profile` is the never's fingerprint: add the never to `.rekha/profile.json` (step 7), run `make rules`, and copy the fingerprint and the parameter keys it prints for the rule. For example, at Low:
 
 ```toml
 [[instance]]
@@ -55,6 +55,7 @@ rule = "R-NEVER-5"
 kind = "never"
 from = "reporting"
 to = "billing"
+profile = "<the fingerprint make rules prints>"
 message = "`reporting` imports `billing`"
 fix = "the owner's rule: reporting never imports billing. Remove the import, or ask the owner to change the rule"
 ```
@@ -62,7 +63,7 @@ fix = "the owner's rule: reporting never imports billing. Remove the import, or 
 - For `immutable-path`, `generated-path` and `ask-gate` there is no data file: the hook reads the rule from `tools/guard/config.toml`. Its shape: a top-level `rules` list; `[[generated.never]]` and `[[immutable.never]]` entries with `rule` and `globs`; `[[ask.never]]` entries with `rule`, `paths` and `commands`. Add an entry shaped like the ones there, and add the rule id to the `rules` list at the top: the hooks check only the rules listed there.
 
 ### 6. Write the planted test
-The planted test writes a breaking example, runs the check, and expects it to fail with this rule's message. Three lines, calling the shared harness, in `backend/tests/rules/planted/<slug>.py`, where the slug is the rule id lower-cased with `_` (`R-NEVER-5` is `r_never_5`). A rule checked from files:
+The planted test writes a breaking example, runs the check, and expects it to fail with this rule's message. Three lines, calling the shared harness, in `backend/tests/rules/planted/<slug>.py`, where the slug is the rule id lower-cased with `_` (`R-NEVER-<n>` is `r_never_<n>`). A rule checked from files:
 
 ```python
 from tests.rules import harness
@@ -83,14 +84,14 @@ If a rule with the same capability already has a planted file, copy it and chang
 To see it fail first, take the new `[[instance]]` out of the data file (for a hook rule, its entry in `tools/guard/config.toml`) for one run of `make test`, which runs the planted tests with the unit tests: the test must fail. Then put it back: it passes because the check caught the planted violation.
 
 ### 7. Write the rule down
-- Add the entry to `docs/rules.md`: `### R-NEVER-<n>: <the rule>`, then the same four bullets as the entries around it.
+- Add the entry to `docs/rules.md`: the anchor line `<a name="r-never-<n>"></a>` (the id in lower case), then `### R-NEVER-<n>: <the rule>` on the next line, then the same four bullets as the entries around it. A link to the rule's entry (the facts file's pointer to a long rule, every check's `Why:` line) reaches it through that anchor line.
 - Add the never to `.rekha/profile.json`, under `nevers`: `id`, `text`, `capability`, `params` (or `"capability": "prose-only"` and a `reason`). This is what keeps a later render from dropping it.
 - The profile has no field for a data-file `kind` (`text`, `regex`, `never`). A render writes the check's default kind, so a re-render does not reproduce a `kind` you set by hand. Say it in the decision, and after any re-render look at the instance again.
-- Add it to `tools/checks/rules.json` too, shaped like the entries there (`id`, `slug`, `state`, `capabilities`): the render writes that list from the profile, and the checks read it.
-- A rule whose target isn't written yet (the model of an `immutable-record` or `scoped-data` rule, the table test of a `rule-test` rule) is pending: `"state": "pending"` in `tools/checks/rules.json`, and `- Planted violation: pending (<what it waits for>)` in its `docs/rules.md` entry. It has no planted test until the target exists; then make it `active`, add the planted test (step 6) and name it in the entry.
+- Run `make rules`. It rebuilds `tools/checks/rules.json` (the rule list the checks read) and the `## Never` block of `docs/facts.md` from the profile. Never edit either file by hand: the rules check fails on a hand edit, and no decision can keep one.
+- A rule whose target isn't written yet (the model of an `immutable-record` or `scoped-data` rule, the table test of a `rule-test` rule) is pending: `make rules` writes it as `"state": "pending"` in the rule list, and its `docs/rules.md` entry says `- Planted violation: pending (<what it waits for>)`. It has no planted test until the target exists; then switch it on with `make rule-activate RULE=R-NEVER-<n> TARGET=<what it waited for> DECISION=<id>` (the owner's decision first), which adds the planted test and names it in the entry.
 
 ### 8. Record each owned file you touched
-Files the render owns (`owned` in `.rekha/manifest.json`: the files under `tools/checks/` and `backend/tests/rules/`, and `tools/guard/config.toml`) change only with a recorded decision (R030). Any edit to a check, its data file or a rule test fails the registry until you record it. For each such file that was already there and that you changed, run:
+Files the render owns (`owned` in `.rekha/manifest.json`: the files under `tools/checks/` and `backend/tests/rules/`, and `tools/guard/config.toml`) change only with a recorded decision (R030). The two `make rules` rebuilds (step 7) are not recorded: the wrapper refuses them. Any edit to a check, its data file or a rule test fails the registry until you record it. For each such file that was already there and that you changed, run:
 
 `python3 tools/guard/wrappers/accept_edit.py <path> --decision <id>`
 

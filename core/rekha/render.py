@@ -35,6 +35,7 @@ from rekha.manifest import (
 from rekha.manifest import PATH as MANIFEST_PATH
 from rekha.pack import Pack, load_pack
 from rekha.profile import ProfileError, load_profile, pack_name_problems
+from rekha.shared import rules_tool
 from rekha.templating import make_env
 
 FILE_KEYS = {
@@ -417,7 +418,7 @@ def _check_target(out: Path, rel: str) -> None:
 
 def rules_md_notes(rendered: str, current: str) -> list[RuleNote]:
     """The entries of a freshly rendered docs/rules.md whose rule id has no heading in `current`.
-    An entry is its `### <ID>: ` heading and the bullet lines under it."""
+    An entry is its anchor line (plan 08 T3), its `### <ID>: ` heading and the bullet lines under it."""
     have = set(_ENTRY_HEAD.findall(current))
     notes: list[RuleNote] = []
     lines = rendered.splitlines()
@@ -425,10 +426,11 @@ def rules_md_notes(rendered: str, current: str) -> list[RuleNote]:
         m = _ENTRY_HEAD.match(line)
         if not m or m.group(1) in have:
             continue
+        start = i - 1 if i and lines[i - 1] == rules_tool().anchor_line(m.group(1)) else i
         end = i + 1
         while end < len(lines) and lines[end].startswith("- "):
             end += 1
-        notes.append(RuleNote(m.group(1), "\n".join(lines[i:end])))
+        notes.append(RuleNote(m.group(1), "\n".join(lines[start:end])))
     return notes
 
 
@@ -468,16 +470,15 @@ def _refuse_taken_decision_numbers(out: Path, writes: list[Planned]) -> None:
             )
 
 
-# Left out of the profile's hash (plan 08 T3): the never fingerprints and `make rules` cover the first two, and
-# `modules` is the init-time seed (the live map is architecture/layers.toml).
-UNHASHED = ("nevers", "activated", "modules")
+# The profile's hash in the manifest (plan 08 T3): the repo's tools/rules.py computes it, so the `render-fresh`
+# check in the repo and the render can't hash differently.
+UNHASHED = rules_tool().UNHASHED
 
 
 def profile_sha256(profile: dict[str, Any]) -> str:
     """The SHA-256 of the profile file's data as canonical JSON (sorted keys, no spaces, UTF-8) without
-    `UNHASHED`. T3's render-fresh check compares it with the profile on disk."""
-    kept = {k: v for k, v in profile.items() if k not in UNHASHED}
-    return sha256_bytes(json.dumps(kept, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    `UNHASHED` (tools/rules.py). The `render-fresh` check compares it with the profile on disk."""
+    return rules_tool().profile_sha256(profile)
 
 
 def render(

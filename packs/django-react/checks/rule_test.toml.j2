@@ -16,6 +16,8 @@ message = "a behaviour rule and its table test don't match"
 fix = "write the rule's table test: a test_<rule slug>_table function in its module's tests, parametrized over the rule's cases (the add-check skill says how)"
 {% else %}
 module = {{ item.params.module | toml_str }}
+# the never as the profile had it when this was written (make rules prints it; plan 08 T3)
+profile = {{ item.rule.fingerprint | toml_str }}
 message = {{ ("the owner's rule: " ~ (item.rule.text | one_line)) | toml_str }}
 fix = {{ ("write test_" ~ item.rule.slug ~ "_table in backend/modules/" ~ item.params.module ~ "/tests/, parametrized over the rule's cases") | toml_str }}
 {% endif %}

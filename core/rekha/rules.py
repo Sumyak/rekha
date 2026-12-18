@@ -29,6 +29,7 @@ class Capability:
     kind: str | None = None
     pending: str | None = None
     target: str | None = None  # the param naming what a rule waits for (plan 08 T0)
+    derived: tuple[str, ...] | None = None  # check-data keys that follow from a never's params (plan 08 T3)
 
 
 @dataclass(frozen=True)
@@ -103,6 +104,7 @@ def load_capabilities() -> dict[str, Capability]:
             kind=spec.get("kind"),
             pending=spec.get("pending"),
             target=spec.get("target"),
+            derived=tuple(spec["derived"]) if "derived" in spec else None,
         )
         for cap_id, spec in data["capability"].items()
     }

@@ -193,19 +193,23 @@
       "properties": {
         "question_budget": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 99
         },
         "owner_wait_days": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 99
         },
         "ci_rounds": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 99
         },
         "doc_fresh_days": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 999
         }
       }
     },
