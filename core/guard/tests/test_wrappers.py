@@ -1017,6 +1017,33 @@ def test_accept_edit_updates_hash_and_decision_only_for_owned_files(tmp_path: Pa
     assert wrapper_log(root)[-1]["result"] == "accepted"
 
 
+def test_accept_edit_refuses_the_files_built_from_the_profile(tmp_path: Path):
+    """rules.json and the facts file are rebuilt from .rekha/profile.json by `make rules` (plan 08 T3),
+    so no decision can keep a hand edit of them: the owner changes the profile instead."""
+    root = manifest_repo(tmp_path)
+    decision = (
+        "# 0009 · Edit the built files\n- Date: 2026-12-14\n"
+        '- The owner\'s words: "edit them by hand"\n'
+        "- What changed: tools/checks/rules.json and docs/facts.md edited\n"
+    )
+    (root / "docs" / "decisions" / "0009-edit-the-built-files.md").write_text(decision)
+    manifest = root / ".rekha" / "manifest.json"
+    data = json.loads(manifest.read_text())
+    for rel in ("tools/checks/rules.json", "docs/facts.md"):
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"as rendered\n")
+        data["files"][rel] = {"kind": "owned", "sha256": sha(b"as rendered\n"), "mode": "644"}
+    manifest.write_text(json.dumps(data, indent=2))
+    before = manifest.read_text()
+    for rel in ("tools/checks/rules.json", "docs/facts.md"):
+        (root / rel).write_bytes(b"edited by hand\n")
+        with pytest.raises(Refused, match="rebuilt from .rekha/profile.json") as refused:
+            accept_edit.main([rel, "--decision", "0009"], root=root)
+        assert "make rules" in str(refused.value.fix)
+    assert manifest.read_text() == before
+
+
 def test_accept_edit_refuses_a_link_and_a_broken_manifest(tmp_path: Path):
     root = manifest_repo(tmp_path)
     target = root / "tools/decision.py"

@@ -150,7 +150,9 @@ def test_the_caps_hold_for_the_longest_file_a_valid_profile_can_ask_for():
     data["answers"]["A0"] = "`" * NAME_MAX
     for never in data["nevers"]:
         never["text"] = "Never " + "x" * 294
-    data["limits"] = {"question_budget": 999, "owner_wait_days": 999, "ci_rounds": 999}
+    # the schema's largest limits (08-T3 gave them a maximum: was 999, which no valid profile can hold now)
+    limits = json.loads((rekha.CORE / "profile.schema.json").read_text(encoding="utf-8"))["properties"]["limits"]
+    data["limits"] = {k: v["maximum"] for k, v in limits["properties"].items()}
     assert text(planned(data), FACTS) == template.render(context_of(data))  # the same file, rendered alone
 
     by_level_line: dict[int, dict] = {}
@@ -176,6 +178,19 @@ def test_the_caps_hold_for_the_longest_file_a_valid_profile_can_ask_for():
     assert len(sections(longest)["Reviewers"]) == 4
     assert most_lines <= 40, most_lines
     assert len(longest) <= 4000, f"{len(longest)} characters:\n{longest}"
+
+
+def test_the_limits_have_a_maximum_so_the_caps_hold():
+    from rekha.profile import ProfileError
+
+    limits = json.loads((rekha.CORE / "profile.schema.json").read_text(encoding="utf-8"))["properties"]["limits"]
+    assert all("maximum" in spec for spec in limits["properties"].values())
+    data = profile_data("full-high")
+    data["limits"] = {"question_budget": 100}
+    with pytest.raises(ProfileError, match="too large"):
+        context_of(data)
+    data["limits"] = {"question_budget": 99, "ci_rounds": 99}
+    assert "at most 99 questions per task" in text(planned(data), FACTS)
 
 
 # --- each fact ----------------------------------------------------------------------------------------------------
@@ -265,16 +280,41 @@ def test_reviewers_lists_who_runs_when_at_this_level(files, profile):
 
 
 def test_limits_give_the_budget_the_rounds_the_size_and_the_screenshot_order():
-    limits = " ".join(sections(facts())["Limits"])
+    limits = " ".join(sections(facts(C3="ask"))["Limits"])
     assert "at most 3 questions" in limits and "2 rounds" in limits and "about 400 changed lines" in limits
     phone_first = "Screenshots: 390 px (phone), then 1280 px (desktop), always both."
     desktop_first = "Screenshots: 1280 px (desktop), then 390 px (phone), always both."
     for f2, order in (("both", phone_first), ("phone", phone_first), ("desktop", desktop_first)):
         assert order in " ".join(sections(facts(F2=f2))["Limits"]), f2
-    data = profile_data("full-high")
+    data = profile_data("full-high", C3="ask")
     data["limits"] = {"question_budget": 5, "owner_wait_days": 7, "ci_rounds": 4}
     limits = " ".join(sections(text(planned(data), FACTS))["Limits"])
     assert "at most 5 questions" in limits and "4 rounds" in limits
+
+
+@pytest.mark.parametrize("c3", ["ask", "decide"])
+def test_under_decide_no_question_budget_is_offered(c3):
+    """Try 2: Claude read "at most 3 questions" as leave to ask under decide. Under decide a spec gap is never a
+    question, so Limits names no budget; approvals are never counted either way (R070 1c)."""
+    got = sections(facts(C3=c3))
+    limits, decides = " ".join(got["Limits"]), " ".join(got["Decides"])
+    assert "Approvals are never counted" in limits or "approvals are asked whatever the count" in limits
+    if c3 == "decide":
+        assert "at most" not in limits and "No questions on spec gaps" in limits
+        assert "never a question" in decides
+    else:
+        assert "at most 3 questions" in limits
+
+
+@pytest.mark.parametrize("c3", ["ask", "decide"])
+def test_who_decides_says_where_to_ask_not_that_you_ask(c3):
+    """Review of try 2: under decide, Decides opened with "ask them in the session" before "a gap is never a
+    question", an order to ask that reads as leave to ask product questions. The C1 part names only where a
+    question goes; whether a spec gap is one is the C3 part's alone. (v0 builds only C1 = session.)"""
+    decides = " ".join(sections(facts(C3=c3))["Decides"])
+    who = decides.split("Spec gaps")[0]
+    assert not re.search(r"; ask\b", who), who
+    assert "reach them in the session" in who, who
 
 
 def test_production_data_says_no_agent_reads_it():

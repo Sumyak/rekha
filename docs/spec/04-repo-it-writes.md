@@ -187,3 +187,10 @@ Each module's `docs/spec/<module>.md` is written filled, not blank, so an agent 
 ## Addition (2026-12-17, the try-fixes review): where "who uses it" came from
 
 The first module's "Who uses it" line says its origin: named in the interview, the users the first flow's words name, or "every user: the first flow names none". The same roles get the first screen on their menus, so the owner can see a word match for what it is and correct it.
+
+## Addition (2026-12-17, the second hands-on try): scaffolds and pointers
+
+- **`make new-feature MODULE=<m> NAME=<f> ENDPOINT=no`** writes a feature with no HTTP route: `logic.py`, `service.py` and the table test, with no `endpoint.py`, no `schemas.py` and no router in `backend/config/api.py`. It is for rules other code calls through the module's `api.py`; a route is a new way in, added only when a task needs it.
+- **`make new-migration MODULE=<m> DRY=1`** writes nothing and prints the exact file the scaffold would write, so the owner's yes for a new migration names the real path (R056) before anything is written.
+- **`make context MODULE=<m>`** is named where an agent reads it before its first edit: AGENTS.md's command list, every product module's `AGENTS.md` ("Before changing `<m>`: `make context MODULE=<m>`", plan 08 T6), and the task skill's step 2.
+- **An unbuilt target** (`make plan`, `make plan-done`, `make new-workflow`) says it isn't available before it asks for any argument.

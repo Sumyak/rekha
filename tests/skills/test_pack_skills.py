@@ -236,6 +236,19 @@ def test_add_check_keeps_every_file_the_render_writes_from_the_profile_in_step()
     assert '"capability": "prose-only"' in steps[6]  # profile.json is JSON
 
 
+def test_add_check_rebuilds_the_derived_files_with_make_rules_and_never_edits_them():
+    """Plan 08 T3 review: the rule list and the facts file's Never block are rebuilt from the profile by
+    `make rules`, never edited (a hand edit fails the rules check and `make rules` refuses to write over it). The
+    skill says so, and the docs/rules.md entry it has the agent write carries its anchor line, which
+    `docs/rules.md#<id>` links (the facts file's pointer to a long rule, every check's `Why:`) need."""
+    step7 = re.split(r"^### \d+\. ", check_text(), flags=re.M)[7]
+    assert "make rules" in step7 and "`docs/facts.md`" in step7
+    assert "Add it to `tools/checks/rules.json`" not in step7
+    assert '"state": "pending"` in `tools/checks/rules.json`' not in step7  # make rules writes it
+    assert "never edit" in step7.lower()
+    assert '<a name="r-never-<n>"></a>' in step7
+
+
 def test_add_check_sees_the_planted_test_fail_before_the_instance_counts():
     # Step 5 adds the instance, so step 6's fail-first run must take it out for that run (not say
     # "with the instance left out" as though it was never added).
@@ -305,7 +318,8 @@ def test_a_behaviour_rule_comes_with_its_table_test():
     # tools/checks/rule_test.py (v0-03-checks): an active rule-test rule needs test_<slug>_table in a
     # test_*.py under backend/modules/<module>/, parametrized and asserting; without it the check fails.
     t = check_text()
-    assert "`test_<slug>_table`" in t and "`test_r_never_5_table`" in t
+    # 08-T3: the example is `R-NEVER-<n>` (was R-NEVER-5, which a fresh repo doesn't have: the references check)
+    assert "`test_<slug>_table`" in t and "`test_r_never_<n>_table`" in t
     assert "`backend/modules/<module>/`" in t and "parametrize" in t
 
 
@@ -343,7 +357,18 @@ def test_add_module_makes_a_module_critical_in_the_profile_and_the_layer_map_tog
     assert "never hand-edit" not in t
     assert "`answers.H1`" in t and "`.rekha/profile.json`" in t and "`modules.layers`" in t
     assert "`critical` list in `architecture/layers.toml`" in t and "must match" in t
-    assert "R-PURE" in t and "`only_in`" in t and "`tools/checks/banned_api.toml`" in t
+    # 08-T3 changed "R-PURE" to "the pure-logic rule": a Low repo has no R-PURE, and a skill cites only rules the
+    # repo has (the references check).
+    assert "the pure-logic rule" in t and "`only_in`" in t and "`tools/checks/banned_api.toml`" in t
+
+
+def test_add_module_says_a_critical_module_needs_a_render_after_the_profile_edit():
+    """Plan 08 T3 review: `answers.H1` is in the profile's hash, and docs/facts.md (owned) lists the critical
+    modules, so after the profile edit the render-fresh check fails until the repo is rendered again. The skill
+    says so, or an agent meets a red `make verify` with no step to take."""
+    t = skill_text("add-module", VARIANTS["full-high"])
+    step = t[t.index("`answers.H1`") : t.index("### 2.")]
+    assert "render the setup again" in step and "`docs/facts.md`" in step and "render-fresh" in step
 
 
 def test_planted_test_is_three_lines_calling_the_shared_harness():

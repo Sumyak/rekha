@@ -17,7 +17,12 @@ The rule list is tools/checks/rules.json: it holds every rule, Rekha's defaults 
 - the guard's hook and settings (tools/guard/), which every render writes, are there;
 - the checks, their data files, the planted tests and the guards for organisation scoping and
   add-only records (R032) are as .rekha/manifest.json records them, so an instance taken out of a
-  data file (or a check or guard made weaker) shows, unless a decision recorded it.
+  data file (or a check or guard made weaker) shows, unless a decision recorded it;
+- each entry in docs/rules.md has its anchor line, so `docs/rules.md#<id>` reaches it, and shows the rule's text
+  as rules.json has it; the `## Never` block of docs/facts.md is the top five of rules.json (plan 08 T3);
+- every never's fingerprint is the same in the profile, in rules.json and on its instances, and the keys of its
+  check data that follow from its parameters (the pattern, the paths, the module, …) are the profile's
+  (tools/rules.py `instance_problems`, plan 08 T3).
 Written by Rekha.
 """
 
@@ -26,6 +31,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import importlib
+import importlib.util
 import json
 import re
 import sys
@@ -59,6 +65,16 @@ ENTRY = re.compile(r"^### (\S+): ", re.M)
 if str(CHECKS) not in sys.path:
     sys.path.insert(0, str(CHECKS))
 lib: Any = importlib.import_module("checklib")
+FACTS = ROOT / "docs" / "facts.md"
+
+
+def rules_tool() -> Any:
+    """tools/rules.py: the fingerprint, the facts file's Never block and the compare of each never's check data."""
+    spec = importlib.util.spec_from_file_location("repo_rules", ROOT / "tools" / "rules.py")
+    assert spec is not None and spec.loader is not None, "tools/rules.py is missing. Fix: restore it from git."
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def rules() -> dict[str, dict[str, Any]]:
@@ -336,3 +352,49 @@ def test_the_checks_and_their_data_are_as_recorded():
         "`python tools/guard/wrappers/accept_edit.py <path> --decision <id>`; "
         "if not, put it back with `git checkout -- <path>`."
     )
+
+
+# --- plan 08 T3 ------------------------------------------------------------------------------------------------------
+
+
+def test_each_entry_has_its_anchor_and_the_rules_text():
+    """`docs/rules.md#r-never-4` (every check's `Why:` line) reaches the entry only through the anchor line above
+    its heading: GitHub makes a heading's own anchor from its whole text. And the entry shows the rule as rules.json
+    has it, word for word."""
+    tool = rules_tool()
+    lines = RULES_MD.read_text(encoding="utf-8").splitlines()
+    listed = rules()
+    for i, line in enumerate(lines):
+        m = ENTRY.match(line)
+        if not m or m.group(1) not in listed:
+            continue
+        rid = m.group(1)
+        assert i and lines[i - 1] == tool.anchor_line(rid), (
+            f"docs/rules.md: {rid}'s heading has no anchor line above it, so docs/rules.md#{tool.anchor(rid)} "
+            f"leads nowhere. Fix: put `{tool.anchor_line(rid)}` on the line above `### {rid}: …`."
+        )
+        assert line == f"### {rid}: {tool.shown(listed[rid])}", (
+            f"docs/rules.md: {rid}'s heading doesn't show the rule as tools/checks/rules.json has it. Fix: write "
+            f"`### {rid}: {tool.shown(listed[rid])}`."
+        )
+
+
+def test_the_never_block_of_facts_is_the_top_five_of_the_rule_list():
+    assert FACTS.is_file(), "docs/facts.md is missing. Fix: restore it from git."
+    text = FACTS.read_text(encoding="utf-8")
+    block = text[text.index("\n## Never\n") + 1 :] if "\n## Never\n" in text else ""
+    assert block == rules_tool().never_block(lib.load_rules(ROOT)), (
+        "docs/facts.md's `## Never` block isn't the top five of tools/checks/rules.json. Fix: run `make rules`."
+    )
+
+
+def test_each_nevers_fingerprint_and_check_data_follow_the_profile():
+    tool = rules_tool()
+    nevers = json.loads(PROFILE.read_text(encoding="utf-8")).get("nevers", [])
+    listed = rules()
+    for never in nevers:
+        assert listed.get(never["id"], {}).get("fingerprint") == tool.fingerprint(never), (
+            f"{never['id']}'s fingerprint in tools/checks/rules.json isn't the profile's. Fix: run `make rules`."
+        )
+    problems = tool.instance_problems(ROOT, nevers)
+    assert not problems, "\n".join(f"{rule}: {what}. Fix: {fix}." for rule, what, fix in problems)

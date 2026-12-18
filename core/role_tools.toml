@@ -24,7 +24,7 @@ tools = [
   "Edit(/**)",
   "Bash(make *)",
   "Bash(git status *)", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)",
-  "Bash(git switch *)", "Bash(git fetch *)", "Bash(git add *)", "Bash(git commit *)",
+  "Bash(git switch *)", "Bash(git worktree add *)", "Bash(git fetch *)", "Bash(git add *)", "Bash(git commit *)",
   "Bash(tools/guard/wrappers/push.py *)", "Bash(python3 tools/guard/wrappers/push.py *)",
   "Bash(tools/guard/wrappers/accept_edit.py *)", "Bash(python3 tools/guard/wrappers/accept_edit.py *)",
   "Bash(tools/guard/wrappers/merge.py *)", "Bash(python3 tools/guard/wrappers/merge.py *)",

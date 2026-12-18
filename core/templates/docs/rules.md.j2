@@ -1,5 +1,7 @@
 {#- docs/rules.md: the rule registry (section 13). Seeded: written once, then the team's. Each entry
-    is a `### <ID>: <text>` heading and four bullets; a behaviour rule (rule-test with a module) also says
+    is an anchor line (`<a name="r-never-4"></a>`, so `docs/rules.md#r-never-4` reaches the entry on GitHub,
+    whose own heading anchors are made from the whole heading text; plan 08 T3), a `### <ID>: <text>` heading
+    and four bullets; a behaviour rule (rule-test with a module) also says
     `- Entry points: none yet` (plan 08 T9). tools/checks parse it, so keep the shape. -#}
 {% set level_names = {"L": "Low", "M": "Medium", "H": "High"} %}
 {% macro value_text(value) -%}
@@ -45,6 +47,7 @@
 {%- else -%}
 {%- set why = "the owner, decision 0001" -%}
 {%- endif -%}
+<a name="{{ rule.id | lower }}"></a>
 ### {{ rule.id }}: {{ text }}
 - Capability: {{ capability }}
 - Check: {{ check }}

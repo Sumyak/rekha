@@ -7,3 +7,10 @@ def test_the_fake_works_offline():
 
 def test_build_gives_the_fake_in_the_tests():
     assert isinstance(@CLASS@.build(), Fake@CLASS@)
+
+
+def test_the_fake_acts_once_per_key():
+    fake = @CLASS@.fake()
+    first = fake.send(1, idempotency_key="order:1")
+    assert fake.send(1, idempotency_key="order:1") == first
+    assert fake.calls_by_key == {"order:1": 2} and list(fake.done) == ["order:1"]
