@@ -69,7 +69,7 @@ class Question:
     only_if: str | None = None
     default: Any = None  # an open question's value when it isn't asked; None = no default
     proposed: str | None = None  # an open question Rekha proposes an answer for (H1), said in words
-    example: Any = None  # for an option the owner names: a value a refusal's fix shows
+    example: Any = None  # for a list in the owner's own words: a value a refusal shows after "like:"
     descriptions: list[str] = field(default_factory=list)  # one line per option, for the question tool
 
 
@@ -300,13 +300,35 @@ def answer_command(qid: str, value: Any) -> str:
     return f"rekha interview answer {qid} {shlex.quote(json.dumps(value, ensure_ascii=False))}"
 
 
-def _list_example(q: Question, given: Any) -> list[Any]:
-    """A list answer for `q` built from what was given: the label it names, else the first option; an open
-    question's words as one item."""
+def _as_list(q: Question, given: Any) -> list[Any] | None:
+    """What was given, read as the list `q` takes, or None when Rekha can't read it as one: several choices as
+    the question tool gives them (the labels joined by commas), a list the owner names as words between commas,
+    the critical modules as words (code names, like the users), the field's words one a line."""
+    if not isinstance(given, str) or not given.strip():
+        return None
     if q.options:
-        plain = _plain_label(given) if isinstance(given, str) else None
-        return [plain if plain in q.options and q.values[q.options.index(plain)] != NAMED else q.options[0]]
-    return [given] if isinstance(given, str) and given.strip() else ["…"]
+        whole = _plain_label(given.strip())
+        parts = [whole] if whole in q.options else [_plain_label(p.strip()) for p in given.split(",")]
+        labels = [p for p in parts if p in q.options and q.values[q.options.index(p)] != NAMED]
+        if len(labels) == len(parts):
+            return list(dict.fromkeys(labels))
+        if NAMED in q.values and not q.multi and not any(p in q.options for p in parts):
+            return [p for p in parts if p] or None
+        return None
+    if q.id == "H1":
+        return user_names(given) or None
+    return [line.strip() for line in given.splitlines() if line.strip()]
+
+
+def _list_fix(q: Question, given: Any) -> str:
+    """A refusal's `Fix:` for a list answer: the command that saves what was given, where Rekha can read it;
+    otherwise a command with an example value, offered after "like:" so nobody takes it for the answer."""
+    value = _as_list(q, given)
+    if value is not None:
+        return f"Fix: {answer_command(q.id, value)}"
+    if q.multi:
+        return f"Fix: give the labels picked as a JSON list, like: {answer_command(q.id, [q.options[0]])}"
+    return f"Fix: give the list as JSON, like: {answer_command(q.id, q.example)}"
 
 
 def typed_value(qid: str, text: str) -> Any:
@@ -349,8 +371,7 @@ def normalize(q: Question, given: Any) -> Any:
         return user_names(given)
     if answer_is_list(q.id) and isinstance(given, str) and not (NAMED in q.values and _plain_label(given) in q.options):
         raise InterviewError(
-            f"{q.id} takes a JSON list{' (several options may be picked)' if q.multi else ''}. "
-            f"Fix: {answer_command(q.id, _list_example(q, given))}"
+            f"{q.id} takes a JSON list{' (several options may be picked)' if q.multi else ''}. {_list_fix(q, given)}"
         )
     if q.open:
         return given.strip(" ") if q.id == "A0" and isinstance(given, str) else given  # the name: no edge spaces
@@ -358,7 +379,7 @@ def normalize(q: Question, given: Any) -> Any:
     if q.multi:
         not_offered = InterviewError(
             f"{q.id}: {json.dumps(given, ensure_ascii=False)} isn't a list of the options' labels ({offered}). "
-            f"Fix: {answer_command(q.id, [q.options[0]])}"
+            f"{_list_fix(q, given)}"
         )
     else:
         not_offered = InterviewError(
@@ -444,7 +465,8 @@ def _number_nevers(nevers: Any) -> list[dict[str, Any]]:
         example = [{"text": "Never delete an order", "capability": "prose-only", "reason": "no check fits yet"}]
         raise InterviewError(
             "B3 takes a JSON list of nevers, each with its text, its kind of check and the check's params "
-            f"(a prose-only never has a reason instead). Fix: {answer_command('B3', example)}"
+            "(a prose-only never has a reason instead). Fix: give the list as JSON, like: "
+            f"{answer_command('B3', example)}"
         )
     out = []
     for i, never in enumerate(nevers, 1):

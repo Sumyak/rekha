@@ -11,7 +11,8 @@
 #                 A0, the product's name, is one line of at most 60 characters (profile.py checks)
 #   default       an open question's value when it isn't asked (detailed questions, and the 6 more but A3)
 #   multi         several options may be picked; the stored value is a list
-#   example       for an option the owner names ("*"): a value to show in a refusal's fix
+#   example       for a list the owner gives in their own words (an option marked "*", A4, H1): a value a
+#                 refusal shows, after "like:", when it can't read what was given
 #   depends_on    asked only after these are answered
 #   tier          core (always asked) | more (asked only if the owner says yes to G1, R069) |
 #                 detailed (defaulted in v0)
@@ -200,6 +201,7 @@ id = "H1"
 header = "Critical"
 text = "Which modules hold your critical rules? Rekha proposes the modules your nevers name; keep, change or add."
 open = true
+example = ["orders", "payments"]
 proposed = "the modules the nevers name"
 tier = "more"
 depends_on = ["G1"]
@@ -236,6 +238,7 @@ header = "Words"
 text = "Any words that mean something special in your field?"
 open = true
 default = []
+example = ["till: the cash drawer"]
 tier = "more"
 depends_on = ["G1"]
 derives = { files = ["docs/glossary.md"] }

@@ -1134,3 +1134,63 @@ def test_a_draft_left_beside_a_confirmed_profile_is_never_read(confirmed, pack, 
     assert confirmed.read_bytes() == before and draft.exists()
     code, out, _ = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
     assert code == 0 and out.startswith("Name: Corner Shop Orders\n") and "Strictness: High" in out
+
+
+def _refusal(tmp_path, qid, given) -> str:
+    with pytest.raises(InterviewError) as e:
+        record_answer(draft_of(tmp_path), qid, given)
+    return str(e.value)
+
+
+@pytest.mark.parametrize(
+    "qid,given,stored",
+    [
+        # several choices as the question tool gives them: the labels joined by commas
+        ("B2", "Personal details, Payments", ["personal", "payments"]),
+        ("B2", "Personal details (Recommended), Health or children's data", ["personal", "health-children"]),
+        ("H1", "Orders and payments", ["orders", "payments"]),
+        ("A4", "till: the cash drawer\nfloat: the opening cash", ["till: the cash drawer", "float: the opening cash"]),
+        ("B5", "orders.Receipt, orders.Refund", ["orders.Receipt", "orders.Refund"]),
+    ],
+)
+def test_a_refusals_command_holds_everything_that_was_given(tmp_path, qid, given, stored):
+    """The command to copy kept one label of several ("Personal details, Payments" gave ["Personal details"]),
+    and for a named list offered another answer altogether (B5 "orders.Receipt" gave ["No"]): copying it saved
+    less, or other, than the owner said. Where Rekha can read what was given, the command holds all of it."""
+    message = _refusal(tmp_path, qid, given)
+    assert "like:" not in message, message
+    record_answer(draft_of(tmp_path), qid, _fix_command(message, qid))
+    assert read_draft(draft_of(tmp_path))["answers"][qid] == stored
+
+
+def test_a_refusals_command_holds_what_was_given_even_where_v0_then_says_no(tmp_path):
+    """E2 and E6 are detailed questions: v0 builds only their recommended answer. The command still holds what
+    the owner said, so the next refusal is about that, not about an answer Rekha put in its place."""
+    for qid, given, value in (
+        ("E2", "Google, Email and password", ["Google", "Email and password"]),
+        ("E6", "en, hi", ["en", "hi"]),
+    ):
+        message = _refusal(tmp_path, qid, given)
+        assert "like:" not in message and _fix_command(message, qid) == value, message
+        assert "not supported in v0" in _refusal(tmp_path, qid, value)
+
+
+@pytest.mark.parametrize(
+    "qid,given",
+    [
+        ("B2", "Personal details and payments"),
+        ("B2", ["Personal", "Payments"]),
+        ("B2", {"a": 1}),
+        ("B3", "Never delete an order"),
+        ("A4", ""),
+        ("H1", "!!"),
+        ("B5", ""),
+    ],
+)
+def test_a_command_rekha_made_up_is_offered_as_an_example_only(tmp_path, qid, given):
+    """Where the value can't be read, the command's value is Rekha's own example (the first option, a made-up
+    never, "…"). It followed "Fix:" as if it were the answer; it now follows "like:", and it still saves."""
+    message = _refusal(tmp_path, qid, given)
+    assert f"like: rekha interview answer {qid} " in message, message
+    assert "…" not in message.split("like:")[1], message
+    record_answer(draft_of(tmp_path), qid, _fix_command(message, qid))

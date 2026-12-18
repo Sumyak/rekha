@@ -436,3 +436,9 @@ def test_init_says_the_answers_are_fixed_after_confirm():
     assert "`rekha interview answer`, `next` and `confirm` refuse" in after
     assert "starting again" in after and "delete the `.rekha` folder themselves" in after
     assert "step 6" in after and "by hand" in after
+
+
+def test_init_never_saves_a_refusals_example():
+    """A refusal that can't read the value shows a command with Rekha's own example after "like:"."""
+    s = step(3)
+    assert 'follows "like:"' in s and "never save its example" in s
