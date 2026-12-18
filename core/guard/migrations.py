@@ -62,10 +62,38 @@ FROM_IMPORTS = {"django.db": {"migrations", "models"}, "django.conf": {"settings
 TAKEN = frozenset({"django", "datetime", "uuid", "migrations", "models", "settings", "Decimal", "dict", "list"})
 
 FIELDS = frozenset(
-    """AutoField BigAutoField SmallAutoField BigIntegerField BinaryField BooleanField CharField DateField
-    DateTimeField DecimalField DurationField EmailField FileField FloatField ForeignKey GenericIPAddressField
-    ImageField IntegerField JSONField ManyToManyField OneToOneField PositiveBigIntegerField PositiveIntegerField
-    PositiveSmallIntegerField SlugField SmallIntegerField TextField TimeField URLField UUIDField""".split()
+    {
+        "AutoField",
+        "BigAutoField",
+        "SmallAutoField",
+        "BigIntegerField",
+        "BinaryField",
+        "BooleanField",
+        "CharField",
+        "DateField",
+        "DateTimeField",
+        "DecimalField",
+        "DurationField",
+        "EmailField",
+        "FileField",
+        "FloatField",
+        "ForeignKey",
+        "GenericIPAddressField",
+        "ImageField",
+        "IntegerField",
+        "JSONField",
+        "ManyToManyField",
+        "OneToOneField",
+        "PositiveBigIntegerField",
+        "PositiveIntegerField",
+        "PositiveSmallIntegerField",
+        "SlugField",
+        "SmallIntegerField",
+        "TextField",
+        "TimeField",
+        "URLField",
+        "UUIDField",
+    }
 )
 AUTO = frozenset({"AutoField", "BigAutoField", "SmallAutoField"})
 ON_DELETE = frozenset({"CASCADE", "DO_NOTHING", "PROTECT", "RESTRICT", "SET_DEFAULT", "SET_NULL"})

@@ -16,7 +16,7 @@
 
 ## Reviews
 
-<!-- Who checked what, and which must-fix and should-fix findings were fixed. A new migration that only adds tables or columns needs the migration reviewer's verdict on a line of its own. -->
+<!-- Who checked what, and which must-fix and should-fix findings were fixed. Where this repo has a migration reviewer, a new migration that only adds tables or columns needs its verdict on a line of its own. -->
 
 ## Defaulted
 

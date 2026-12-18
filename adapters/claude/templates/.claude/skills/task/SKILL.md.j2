@@ -130,7 +130,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
   - **What changed:** in plain words, and the impact list. Add the `Context:` line `make context CHANGED=1` prints and, with a plan, `Plan: <file>, slice n of m`. The slice's PR also updates the plan's row, its evidence, its `Next step` and the `Last verified commit` line `make plan-resume` printed.
   - **Tests:** which ladder level ran, the counts, the fail-before proof.
   - **Checked as a user:** the steps you took{% if flags.has_ui %} and the screenshots{% endif %}.
-  - **Reviews:** who checked what, and what was fixed.{% if flags.has_db %} For a migration that only adds tables or columns, the line `migration-reviewer: PASS`, once it is true: CI fails without it.{% endif %}
+  - **Reviews:** who checked what, and what was fixed.{% if flags.has_db %} Where `docs/facts.md` › Reviewers lists the migration reviewer, a migration that only adds tables or columns also needs the line `migration-reviewer: PASS`, once it is true: CI fails without it.{% endif %}
 
   - **Defaulted:** questions you answered with your recommendation, for the owner to overturn. "None" is fine.
   - **Picks made for you:** where the spec didn't say and you decided, each pick and its spec page line. "None" is fine.

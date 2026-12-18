@@ -753,11 +753,11 @@ def check_ask(d: Diff) -> list[str]:
                 and item.new_paths
                 and _match(c.new, item.new_paths)
                 and d.git.mode(d.base, c.new) is None  # new in this PR (a change to an old one is R-MIGR's)
+                and c.new not in hits  # a never's own paths come first
             ):
-                if c.new not in hits:  # a never's own paths come first
-                    why = _not_add_only(d, item, c.new)
-                    add_only, more = (c.new, "") if why is None else (None, why)
-                    hits[c.new] = f"a new file at {c.new}"
+                why = _not_add_only(d, item, c.new)
+                add_only, more = (c.new, "") if why is None else (None, why)
+                hits[c.new] = f"a new file at {c.new}"
             for rel, what in hits.items():
                 if d.granted(rel):
                     continue
