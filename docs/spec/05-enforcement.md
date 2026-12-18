@@ -385,3 +385,8 @@ This replaces two lines of the R034 addition above. `prod_query.py` is no longer
 ## Addition (2026-12-17, the second hands-on try): made-up phone numbers in any country
 
 R-PII takes a phone number as made up when it holds 555 (the US), when it is one digit repeated after the country code (+91 99999 99999), or when it is in one of the UK's ranges set aside for drama (07700 900xxx, 020 7946 0xxx, 01632 960xxx). Its fix names those forms, so the advice fits a non-US product. The planted example is a North American number whose exchange starts with 0, which no one can have.
+
+## Addition (2026-12-19, try 3): the Stop hook's output names the real failure
+
+- A fast run names each changed file, and eslint printed "File ignored because of a matching ignore pattern" for every generated one (`routeTree.gen.ts`, the API client), so the real failure was cut off. The lint step now runs eslint with `--no-warn-ignored`.
+- A step that needs the database and can't have it prints `NOT RUN  <step>: Docker isn't running, so the database can't start. This is not a failing test. Fix: open Docker Desktop, wait until it says it is running, then run `make verify-fast` again.` (or "the database didn't start" when it is something else), as its last lines, not "see above". The run still exits 1: nothing was checked.

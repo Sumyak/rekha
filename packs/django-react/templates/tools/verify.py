@@ -197,9 +197,31 @@ def base_env() -> dict[str, str]:
     return worktree_env.with_tools(env)  # the pinned pnpm `make setup` installed, first on PATH
 
 
-def ensure_db() -> bool:
-    done = subprocess.run([sys.executable, str(ROOT / "tools" / "setup.py"), "--db-only"], cwd=ROOT, check=False)
-    return done.returncode == 0
+def ensure_db() -> tuple[bool, str]:
+    """Whether the database is up, and what the setup script said (shown as it came, and read for the reason)."""
+    done = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "setup.py"), "--db-only"],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    print(done.stdout, end="", flush=True)
+    print(done.stderr, end="", file=sys.stderr, flush=True)
+    return done.returncode == 0, done.stdout + done.stderr
+
+
+def not_run_message(step_id: str, said: str, command: str) -> str:
+    """Why a step that needs the database didn't run, in words that don't read as a failing test."""
+    if "Docker isn't running" in said:
+        return (
+            f"NOT RUN  {step_id}: Docker isn't running, so the database can't start. This is not a failing test. "
+            f"Fix: open Docker Desktop, wait until it says it is running, then run `{command}` again."
+        )
+    return (
+        f"NOT RUN  {step_id}: the database didn't start, so its tests didn't run. This is not a failing test. "
+        f"Fix: read the message above, then run `{command}` again."
+    )
 
 
 def run_command(argv: list[str], cwd: str, env: dict[str, str]) -> int:
@@ -398,8 +420,9 @@ def evidence(ids: list[str]) -> int:
         print("tools/verify_steps.toml has no `unit-py` step. Fix: re-render the repo.", file=sys.stderr)
         return 2
     env = base_env()
-    if unit.get("db") and not ensure_db():
-        print("evidence: the database isn't running (see above), so no test ran.", file=sys.stderr)
+    db_up, said = ensure_db() if unit.get("db") else (True, "")
+    if not db_up:
+        print(f"evidence: {not_run_message('unit-py', said, 'the same command')}", file=sys.stderr)
         for node_id in ids:
             print(f"{'not found':<10} {node_id}")
         return 1
@@ -487,9 +510,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"skipped  {step['id']}  ({why})", flush=True)
             continue
         if step.get("db") and not db_ready:
-            if not ensure_db():
+            db_up, said = ensure_db()
+            if not db_up:
                 ok = False
-                print(f"FAILED  {step['id']}: the database isn't running (see above).", flush=True)
+                again = {"fast": "make verify-fast", "verify": "make verify", "full": "make verify-full"}[name]
+                print(not_run_message(step["id"], said, again), flush=True)
                 break
             db_ready = True
         cmd = command_for(step, name, files)

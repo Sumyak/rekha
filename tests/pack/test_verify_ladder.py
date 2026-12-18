@@ -476,3 +476,40 @@ def test_the_guards_own_tests_run_in_verify_only_when_the_guard_changed(repo):
     [guard] = [s for s in steps_of(repo) if s["id"] == "guard-tests"]
     assert guard["when_changed"] == ["verify"] and set(guard["levels"]) == {"verify", "full"}
     assert guard["paths"] == ["tools/guard/**", ".rekha/roles.toml"]
+
+
+# --- 2026-12-19, try 3 ------------------------------------------------------------------------------
+
+
+def repo_with_db_step(tmp_path: Path, setup_says: str, code: int) -> Path:
+    repo = write_repo(tmp_path, [step("unit", say("print('TESTS-ran')"), db=True)])
+    (repo / "tools" / "setup.py").write_text(
+        f"import sys\nprint({setup_says!r}, file=sys.stderr)\nraise SystemExit({code})\n"
+    )
+    return repo
+
+
+def test_a_database_that_cannot_start_is_not_reported_as_a_failing_test(tmp_path):
+    """The stop hook counted "Docker isn't running" as failing tests, three times of three: the message now says
+    what is wrong and that no test failed, in the last lines (not "see above")."""
+    repo = repo_with_db_step(tmp_path, "Docker isn't running. Fix: Start Docker.", 1)
+    done = verify(repo, "--fast")
+    out = done.stdout + done.stderr
+    assert done.returncode == 1 and "TESTS-ran" not in out
+    assert "NOT RUN  unit: Docker isn't running" in out and "not a failing test" in out
+    assert "Docker Desktop" in out and "`make verify-fast`" in out and "see above" not in out
+    assert "Docker isn't running. Fix: Start Docker." in out  # setup's own words are still shown
+
+
+def test_a_database_that_fails_for_another_reason_says_so_without_naming_docker(tmp_path):
+    repo = repo_with_db_step(tmp_path, "port 5432 is taken", 1)
+    out = (lambda d: d.stdout + d.stderr)(verify(repo))
+    assert "NOT RUN  unit: the database didn't start" in out and "not a failing test" in out
+    assert "Docker isn't running, so" not in out and "`make verify`" in out and "port 5432 is taken" in out
+
+
+def test_the_lint_step_does_not_warn_about_ignored_files(repo):
+    """A fast run names each changed file, and eslint warned "File ignored because of a matching ignore pattern"
+    for every generated one, hiding the real failure."""
+    lint_ts = next(s for s in steps_of(repo) if s["id"] == "lint-ts")
+    assert "--no-warn-ignored" in lint_ts["run"]

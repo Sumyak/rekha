@@ -50,7 +50,9 @@ targets = ["backend", "tools"]
 [[step]]
 id = "lint-ts"
 group = "lint"
-run = ["pnpm", "exec", "eslint"]
+# --no-warn-ignored: a fast run names each changed file, and eslint prints "File ignored because of a matching
+# ignore pattern" for a generated one (routeTree.gen.ts, the API client), which buried the real failure.
+run = ["pnpm", "exec", "eslint", "--no-warn-ignored"]
 levels = ["fast", "verify", "full"]
 paths = ["frontend/**"]
 cwd = "frontend"
