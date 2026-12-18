@@ -249,7 +249,7 @@ def local_settings(folder: Path) -> None:
 
 
 def test_the_agents_own_local_settings_dont_make_a_folder_not_empty(tmp_path):
-    """Answering "don't ask again" to a permission prompt makes Claude Code write .claude/settings.local.json in
+    """Answering "don't ask again" to a permission prompt makes the agent's app write .claude/settings.local.json in
     the folder, during `/rekha:init` itself: the next preflight then read `not-empty`, in a fresh folder and for
     a draft to resume. That one file (per-person, git-ignored by the render) is not the folder's content."""
     fresh, new_git, draft = tmp_path / "fresh", tmp_path / "new-git", tmp_path / "draft"

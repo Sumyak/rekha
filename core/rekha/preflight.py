@@ -69,7 +69,7 @@ def _names(folder: Path) -> set[str]:
 
 def _content(folder: Path) -> set[str]:
     """What the folder holds, without what isn't its content: a `.claude` folder with nothing in it but the
-    person's own settings file, which Claude Code writes there when a permission prompt is answered "don't ask
+    person's own settings file, which the agent's app writes there when a permission prompt is answered "don't ask
     again" (during `/rekha:init` itself), and which the rendered .gitignore leaves out of the repo."""
     names = _names(folder)
     agent = folder / AGENT_DIR
