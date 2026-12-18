@@ -729,7 +729,7 @@ def test_playback_explains_go_aheads_when_an_agent_merges(tmp_path, pack, level)
     text = shown["text"]
     assert "the guard checks that you really typed them, in that conversation, in answer to that question" in text
     assert "a pull request that records a decision no longer waits for your review" in text
-    assert "make health" in text and "still wait for you" in text
+    assert "docs/decisions" in text and "still wait for you" in text
 
 
 @pytest.mark.parametrize("merges", ["person", "agent", "agent-low-risk"])
@@ -1389,3 +1389,11 @@ def test_records_no_is_not_defaulted_when_a_never_names_records(tmp_path, pack):
     record_answer(plain, "B3", [n for n in nevers if n["capability"] != "immutable-record"])
     record_answer(plain, "modules", json.loads(answers("high.json").read_text())["modules"])
     assert "B5" in playback(read_draft(plain), pack)["defaulted"]  # no never names one: "Records: No" is true
+
+
+def test_the_go_aheads_text_promises_no_listing_that_does_not_exist(tmp_path, pack):
+    """2026-12-19, try 3: it said `make health` lists the merged decisions; health has no such check yet."""
+    draft = short_draft(tmp_path, C2="An agent, after checks and reviews")
+    shown = playback(read_draft(draft), pack)
+    text = shown["go_aheads"]["text"]
+    assert "make health" not in text and "docs/decisions" in text and "nothing lists the new ones" in text

@@ -203,3 +203,7 @@ A fresh render, and `make new-module`, `new-feature`, `new-screen`, `new-adapter
 - A frontend line that holds a name is short at any length: the screen's view is imported as `View` in its own test, takes `props` and unpacks them inside, and the route builds its pieces on separate lines; the role's first-flow test names the role once, in a constant.
 - Because nothing is rewritten after the write, the manifest hashes are those of the bytes written, and a render is the same bytes whether or not the formatters are installed.
 - `tests/pack/test_long_names.py` renders short, sample, long and maximum-length names, and runs every scaffold with them, then runs ruff (format and check) and prettier over the result.
+
+## Addition (2026-12-19, try 3): a module's spec page says who named it critical
+
+A critical module's page said "The owner named it a critical module" even when the module came from the default proposal (R073). It now says who: the owner's own answer keeps that line; a module proposed from the nevers the agent proposed says "The agent proposed it from the nevers it proposed (the owner did not name it)"; one proposed from the owner's nevers says "Proposed from the owner's nevers (the owner did not name it)". `make new-module CRITICAL=1` still says the owner named it: it takes the owner's recorded decision.

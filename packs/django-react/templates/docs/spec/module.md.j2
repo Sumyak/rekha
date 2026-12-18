@@ -42,7 +42,13 @@ Written from the interview on {{ created }}; correct it as the module grows.
 {% endif %}
 {% endif %}
 {% if module in modules.critical %}
+{% if profile.sources.get("H1", "owner") == "owner" %}
 - Critical: yes. The owner named it a critical module, so its changes get extra review (AGENTS.md).
+{% elif profile.sources.get("B3", "owner") == "default" %}
+- Critical: yes. The agent proposed it from the nevers it proposed (the owner did not name it), so its changes get extra review (AGENTS.md).
+{% else %}
+- Critical: yes. Proposed from the owner's nevers (the owner did not name it), so its changes get extra review (AGENTS.md).
+{% endif %}
 {% else %}
 - Critical: no.
 {% endif %}

@@ -444,3 +444,26 @@ def test_init_never_saves_a_refusals_example():
     """A refusal that can't read the value shows a command with Rekha's own example after "like:"."""
     s = step(3)
     assert 'follows "like:"' in s and "never save its example" in s
+
+
+# --- 2026-12-19, try 3 -------------------------------------------------------------------------------
+
+
+def test_init_confirms_only_on_a_clear_yes():
+    """ "skip the rest", in answer to "What's wrong or missing?", was taken as the confirm, and the answers are fixed
+    after it: anything that is not clearly a yes is asked once, plainly."""
+    s = INIT
+    assert "Only a clear yes confirms" in s and "skip the rest" in s and "ask once, plainly" in s
+
+
+def test_init_and_health_promise_no_nightly_run_that_is_not_rendered():
+    for name in NAMES:
+        text = TEXT[name]
+        assert "nightly run are the floor" not in text and "nightly run as the floor" not in text, name
+    assert "no nightly run" in INIT and "do not promise a nightly run" in INIT
+
+
+def test_init_report_says_plainly_what_local_only_means_for_merging():
+    report = INIT[INIT.index("### 11. Report") :]
+    assert "stays on its own branch" in report and "nothing reaches `main` by itself" in report
+    assert "merging needs GitHub" in report and "do not offer a way round it" in report

@@ -72,7 +72,7 @@ The core is about 10 questions: A0 name (one line, at most 60 characters), A1 wh
 
 ### 4. Play back, then confirm
 
-Run `rekha interview playback --text` and show the page as it is: the product, its modules and the first flow, the stage, the strictness level, each of the owner's nevers with the check that enforces it (Rekha's standard rules are one line; nevers and a module map you proposed on the skip path show as proposed by the agent, with "say if wrong", never as the owner's own), who decides and merges, what is always asked first, the stack, what was Defaulted (the owner may change these), and what is Fixed in this version (v0 builds only that answer: do not invite a change, and say plainly that it can't be changed yet). End by asking "What's wrong or missing?" Change anything the owner names with `rekha interview answer`, play it back again, and repeat until the owner says it is right. A reply that asks for a change is not a yes. Then run `rekha interview confirm`, which writes `.rekha/profile.json`.
+Run `rekha interview playback --text` and show the page as it is: the product, its modules and the first flow, the stage, the strictness level, each of the owner's nevers with the check that enforces it (Rekha's standard rules are one line; nevers and a module map you proposed on the skip path show as proposed by the agent, with "say if wrong", never as the owner's own), who decides and merges, what is always asked first, the stack, what was Defaulted (the owner may change these), and what is Fixed in this version (v0 builds only that answer: do not invite a change, and say plainly that it can't be changed yet). End by asking "What's wrong or missing?" Change anything the owner names with `rekha interview answer`, play it back again, and repeat until the owner says it is right. Only a clear yes confirms ("yes", "that's right", "go ahead"). A reply that asks for a change is not a yes, and neither is anything else that is not clearly one ("skip the rest", "fine, whatever", a question, silence): ask once, plainly, "Is this right, and shall I set it up now? After that the answers can't be changed here." and wait. Then run `rekha interview confirm`, which writes `.rekha/profile.json`.
 
 Nothing is rendered until the owner confirms: no `rekha render`, no file of your own and no GitHub repo before `confirm` has succeeded. If `confirm` says an answer is missing, ask it and try again.
 
@@ -125,7 +125,7 @@ Then make one local commit of everything, with the first decision: `docs/decisio
 
 ### 9. The remote
 
-Local only: nothing to do; say that step 10's protections need a GitHub repo, and that the pre-push hook and the nightly run are the floor until then.
+Local only: nothing to do; say that step 10's protections need a GitHub repo, and that until then the pre-push hook is the only floor. (There is no nightly run in the repo yet: do not promise one.)
 
 On GitHub, the remote is there since step 8; now the first commit goes to it. Ask: does the owner push `main` themselves, or should you? If the owner does, wait for them. If you: `git push -u origin main`. The repo's guard blocks an agent's push to `main` once its hooks are loaded (a session started after the render): then do not get round it, give the owner that line to run in their own terminal, and wait. Do not push anywhere without that answer, and never to a repository other than the one recorded in step 8.
 
@@ -135,10 +135,10 @@ Only with a GitHub repo, after the push, and only after the owner's yes. Run `uv
 
 On the owner's yes, the owner runs it, not you: `uv run python tools/guard/wrappers/protect.py --apply` is the owner's command. The repo's settings deny it to agents, and it refuses unless `gh` is logged in as the owner that `rekha identities` recorded in step 8. Give the owner that line to run in their own terminal, in this folder; it prints every call before making it. Never run it yourself, and never get round a refusal. When they say it is done, run `--check` again and show what changed.
 - CODEOWNERS: nothing to do by hand. The render in step 8 put the owner's login on every guard file.
-- Branch protection on a free private repo is not available: say so plainly. The pre-push hook and the nightly run are the floor, and `make health` shows those items as "not available on this plan".
+- Branch protection on a free private repo is not available: say so plainly. The pre-push hook is the floor (there is no nightly run yet: do not promise one), and `make health` shows those items as "not available on this plan".
 
 If the owner says no or later, skip it, and put it on the to-do list.
 
 ### 11. Report
 
-At most 15 lines, plain words: what was created (the repo, its docs, the checks); how to run it (`make dev`, `make verify`); what the setup still waits for (pending rules; the agents' account, the remote or the protection if skipped); the owner's own to-do list: put secrets in the host by hand (Rekha never asks for them), choose a license, trust the folder in Claude Code. At High risk, mention the per-person security skills. Mention `/rekha:health` for later.
+At most 15 lines, plain words: what was created (the repo, its docs, the checks); how to run it (`make dev`, `make verify`); what the setup still waits for (pending rules; the agents' account, the remote or the protection if skipped); the owner's own to-do list: put secrets in the host by hand (Rekha never asks for them), choose a license, trust the folder in Claude Code. At High risk, mention the per-person security skills. Mention `/rekha:health` for later. Say only what exists: the pre-push hook is the safety net on this computer; do not promise a nightly run, there is none yet. If the repo is local only, say plainly that without GitHub each piece of work stays on its own branch and nothing reaches `main` by itself (merging needs GitHub), whoever merges; do not offer a way round it.

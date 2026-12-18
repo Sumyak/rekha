@@ -912,8 +912,8 @@ def _go_aheads(level: Any, merges: Any) -> dict[str, Any] | None:
     if agent_merges:
         parts.append(
             "Because you chose that an agent merges, a pull request that records a decision no longer waits for "
-            "your review. `make health` lists every decision merged since you last looked, so you can read them "
-            "later. Changes to the agent's own rules (the guard, the checks, the workflows) still wait for you."
+            "your review. Every decision is written down as one file in the repo's docs/decisions folder, so you can "
+            "read them later; nothing lists the new ones for you yet. Changes to the agent's own rules (the guard, the checks, the workflows) still wait for you."
         )
     if level == "high":
         parts.append(
