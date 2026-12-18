@@ -32,9 +32,8 @@ def first_module(repo: Path) -> str:
 def filled(repo: Path, name: str, questions: list[str]) -> None:
     path = repo / f"docs/plans/active/{name}.md"
     text = re.sub(r"\(to write[^)]*\)", "Written", path.read_text())
-    text = text.replace("## Open questions\n| Id | Kind | Module | Point | Pick | Files | Status |\n|---|---|---|---|---|---|---|\n",
-                        "## Open questions\n| Id | Kind | Module | Point | Pick | Files | Status |\n|---|---|---|---|---|---|---|\n"
-                        + "".join(q + "\n" for q in questions))  # fmt: skip
+    table = "| Id | Kind | Module | Point | Pick | Files | Status |\n|---|---|---|---|---|---|---|\n"
+    text = text.replace(table, table + "".join(q + "\n" for q in questions))
     path.write_text(text)
 
 
@@ -62,7 +61,8 @@ def test_clarify_reads_ask_or_decide_from_the_rendered_facts(rendered, tmp_path)
         module = first_module(repo)
         assert tool(repo, "new", "first-feature", "--modules", module).returncode == 0
         gap = f"| Q1 | gap | {module} | Can a customer undo it? | No undo | | open |"
-        approval = f"| Q2 | approval | {module} | A new table | Add it | backend/modules/{module}/migrations/0002_x.py | open |"
+        migration = f"backend/modules/{module}/migrations/0002_x.py"
+        approval = f"| Q2 | approval | {module} | A new table | Add it | {migration} | open |"
         filled(repo, "first-feature", [gap, approval])
         # the rendered spec page says `Purpose: unknown`, and this module owns the plan: one of the points
         done = tool(repo, "clarify", "first-feature", "--pr", "7", "--today", "2027-02-10")
