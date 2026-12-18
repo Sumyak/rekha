@@ -2,9 +2,9 @@
 
 One answer for the three places that gate a new migration (the hook's rules/ask_gate.py, CI's ci.py and the
 planted examples in tools/checks/ask_gate.py), and for what `make new-migration DRY=1` prints, so they can't
-disagree: why_not_add_only(kind, data, safe) is None when the file is add-only, else the first thing in it that
-isn't. `kind` is the stack's (stack.toml `[migrations] add_only`); a stack that names none has no add-only
-migrations, and every new one waits for the owner, as before.
+disagree: why_not_add_only(kind, data, safe, beside) is None when the file is add-only, else the first thing in
+it that isn't. `kind` is the stack's (stack.toml `[migrations] add_only`); a stack that names none has no add-only
+migrations, and every new one waits for the owner, as before. `beside` is the folder's other migrations.
 
 The file is read, never run or imported, and only what is listed here passes. Anything else is a reason: an
 operation, argument, import or statement this doesn't know, a file it can't parse, a list some code builds.
@@ -27,6 +27,13 @@ Django (`kind` "django"). The file is imports, then one `class Migration(migrati
     (`db_index`, a slug field);
   - or it is a many-to-many field, which is a new table.
   A column added to a table the same file made just above is judged as part of that table, which is empty.
+- `migrations.AddIndex`, `AddConstraint` or `AlterUniqueTogether` on a table the same file made just above, with
+  what `CreateModel` may have in its options: makemigrations writes them so when a key comes between.
+
+None of it may be a table or column another migration of the module (`beside`) already made or renamed to: with a
+`db_table` or `db_column` of its own that "add" goes through, and the app reads the new, empty one from then on.
+
+needs_nothing() is the other file that asks nothing: the folder's own `__init__.py`, empty.
 
 Names that end up in SQL as written (tables, columns, indexes, constraints) are plain identifiers, and sizes are
 whole numbers, since Django puts both into the statement unquoted or quoted only once. Standard library only."""
@@ -38,7 +45,7 @@ import io
 import re
 import tokenize
 import warnings
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
 KINDS = ("django",)
@@ -113,9 +120,16 @@ class _No(Exception):
         super().__init__(f"{why} (line {line})" if line else why)
 
 
-def why_not_add_only(kind: str, data: bytes, safe: Collection[str] = ()) -> str | None:
+def needs_nothing(rel: str, data: bytes | None) -> bool:
+    """Whether the file at `rel` is a migrations folder's own `__init__.py` with nothing in it, which every module
+    has. One further down isn't: a folder `0001_initial/` with an `__init__.py` is found before `0001_initial.py`."""
+    return data is not None and not data.strip() and rel.split("/")[-2:] == ["migrations", "__init__.py"]
+
+
+def why_not_add_only(kind: str, data: bytes, safe: Collection[str] = (), beside: Iterable[bytes] = ()) -> str | None:
     """None when the migration in `data` only adds tables or columns; otherwise why it waits for the owner.
-    `safe`: the callables the stack lists as fine defaults in a new table (dotted names)."""
+    `safe`: the callables the stack lists as fine defaults in a new table (dotted names). `beside`: the contents of
+    the other files in its folder, for the tables and columns the module already had."""
     if kind not in KINDS:
         return "this stack has no add-only migrations"
     if len(data) > MAX_BYTES:
@@ -128,11 +142,77 @@ def why_not_add_only(kind: str, data: bytes, safe: Collection[str] = ()) -> str 
             warnings.simplefilter("ignore")
             tree = ast.parse(data)  # the bytes, as Python reads the file
         _Django(safe).file(tree)
+        _not_again(tree, beside)
     except _No as e:
         return str(e)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return "the file can't be read as Python"
     return None
+
+
+# --- what the module already had ----------------------------------------------------------------------
+
+
+def _made(tree: ast.AST) -> tuple[list[tuple[str, ast.AST]], list[tuple[str, str, ast.AST]], list[tuple[str, str]]]:
+    """([(table, node)], [(table, column, node)], [(old table, new table)]) the operations in `tree` make, wherever
+    they stand in it, in lower case as Django compares them. Only names written out are seen."""
+    tables: list[tuple[str, ast.AST]] = []
+    columns: list[tuple[str, str, ast.AST]] = []
+    renamed: list[tuple[str, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+        order = {
+            "CreateModel": ("name", "fields"),
+            "AddField": ("model_name", "name"),
+            "RenameModel": ("old_name", "new_name"),
+            "RenameField": ("model_name", "old_name", "new_name"),
+        }.get(name)
+        if order is None:
+            continue
+        args: dict[str, ast.AST] = dict(zip(order, node.args, strict=False))
+        args |= {k.arg: k.value for k in node.keywords if k.arg}
+        text = {k: v.value.lower() for k, v in args.items() if isinstance(v, ast.Constant) and isinstance(v.value, str)}
+        if name == "RenameModel" and len(text) == 2:
+            renamed.append((text["old_name"], text["new_name"]))
+            tables.append((text["new_name"], node))
+        elif name == "CreateModel" and "name" in text:
+            tables.append((text["name"], node))
+            fields = args.get("fields")
+            for item in fields.elts if isinstance(fields, (ast.List, ast.Tuple)) else []:
+                first = item.elts[0] if isinstance(item, ast.Tuple) and item.elts else None
+                if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                    columns.append((text["name"], first.value.lower(), item))
+        elif "model_name" in text and (column := text.get("new_name" if name == "RenameField" else "name")):
+            columns.append((text["model_name"], column, node))
+    return tables, columns, renamed
+
+
+def _not_again(tree: ast.Module, beside: Iterable[bytes]) -> None:
+    """Refuses a table or column that another file beside this one makes (or renames to)."""
+    tables: set[str] = set()
+    columns: set[tuple[str, str]] = set()
+    renames: list[tuple[str, str]] = []
+    for data in beside:
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                found = _made(ast.parse(data))
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            continue  # Django can't load it either, so nothing here would run
+        tables |= {table for table, _ in found[0]}
+        columns |= {(table, column) for table, column, _ in found[1]}
+        renames += found[2]
+    for _ in renames:  # a renamed table keeps its columns, through every later name
+        columns |= {(new, column) for old, new in renames for table, column in columns if table == old}
+    made, added, _ = _made(tree)
+    for table, node in made:
+        if table in tables:
+            raise _No(f"a table this module already had (`{table}`), so the new one takes the old one's place", node)
+    for table, column, node in added:
+        if (table, column) in columns:
+            raise _No(f"a column `{table}` already had (`{column}`), so the new one takes the old one's place", node)
 
 
 # --- the checks an argument can have: each takes the node and raises _No -----------------------------
@@ -227,6 +307,9 @@ def _only_keywords(call: ast.Call, what: str) -> dict[str, ast.expr]:
     if call.args:
         raise _No(f"{what} whose arguments aren't named", call)
     return _keywords(call, what)
+
+
+_Known = dict[str, dict[str, Callable[[ast.AST], None]]]  # a call's name: its arguments' checks
 
 
 class _Django:
@@ -327,6 +410,9 @@ class _Django:
         elif name == "migrations.AddField":
             assert isinstance(node, ast.Call)
             self._add_field(node)
+        elif name in ("migrations.AddIndex", "migrations.AddConstraint", "migrations.AlterUniqueTogether"):
+            assert isinstance(node, ast.Call)
+            self._on_new_table(name.removeprefix("migrations."), node)
         else:
             shown = name or (_dotted(node.func) if isinstance(node, ast.Call) else "")
             raise _No(
@@ -369,6 +455,21 @@ class _Django:
         if "preserve_default" in args:
             BOOL(args["preserve_default"])
         self._field(args["field"], new_table=str(_literal(args["model_name"])).lower() in self.made)
+
+    def _on_new_table(self, kind: str, call: ast.Call) -> None:
+        """An index or a constraint on a table this file made, so it has no rows to scan or lock."""
+        checks: dict[str, dict[str, Callable[[ast.AST], None]]] = {
+            "AddIndex": {"model_name": NAME, "index": self._one(self._indexes)},
+            "AddConstraint": {"model_name": NAME, "constraint": self._one(self._constraints)},
+            "AlterUniqueTogether": {"name": NAME, "unique_together": TOGETHER},
+        }
+        args = _only_keywords(call, f"`{kind}`")
+        if set(args) != set(checks[kind]):
+            raise _No(f"`{kind}` it can't read", call)
+        for key, value in args.items():
+            checks[kind][key](value)
+        if str(_literal(args["name" if kind == "AlterUniqueTogether" else "model_name"])).lower() not in self.made:
+            raise _No(f"`migrations.{kind}` on a table that was there, which scans or locks its rows", call)
 
     # --- fields ---
 
@@ -503,7 +604,7 @@ class _Django:
                 raise _No("a validator it doesn't know", item)
             if isinstance(item, ast.Call):
                 for arg in [*item.args, *_keywords(item, "a validator").values()]:
-                    PLAIN(arg)
+                    self._value(arg)
 
     # --- a new table's options ---
 
@@ -515,13 +616,8 @@ class _Django:
             "ordering": ORDERING,
             "unique_together": TOGETHER,
             "abstract": FALSE,
-            "indexes": self._each({"models.Index": {"fields": ORDERING}}),
-            "constraints": self._each(
-                {
-                    "models.UniqueConstraint": {"fields": NAMES, "nulls_distinct": BOOL},
-                    "models.CheckConstraint": {"check": self._q},
-                }
-            ),
+            "indexes": self._each(self._indexes),
+            "constraints": self._each(self._constraints),
         }
         if not isinstance(node, ast.Dict):
             raise _No("a new table whose options aren't written out", node)
@@ -531,27 +627,44 @@ class _Django:
                 raise _No(f"a new table with the option `{name}`", value)
             checks[name](value)
 
-    def _each(self, known: dict[str, dict[str, Callable[[ast.AST], None]]]) -> Callable[[ast.AST], None]:
+    @property
+    def _indexes(self) -> _Known:
+        return {"models.Index": {"fields": ORDERING}}
+
+    @property
+    def _constraints(self) -> _Known:
+        return {
+            "models.UniqueConstraint": {"fields": NAMES, "nulls_distinct": BOOL},
+            "models.CheckConstraint": {"check": self._q},
+        }
+
+    def _each(self, known: _Known) -> Callable[[ast.AST], None]:
         """A written-out list of calls to the `known` names, each with its own named arguments."""
 
         def check(node: ast.AST) -> None:
             if not isinstance(node, ast.List):
                 raise _No("a new table whose indexes or constraints aren't a written-out list", node)
             for item in node.elts:
-                name = self._name(item.func) if isinstance(item, ast.Call) else ""
-                if not isinstance(item, ast.Call) or name not in known:
-                    raise _No("an index or constraint it doesn't know", item)
-                checks = {
-                    "name": NAME,
-                    "condition": self._q,
-                    "violation_error_message": TEXT,
-                    "violation_error_code": TEXT,
-                    **known[name],
-                }
-                for key, value in _only_keywords(item, f"a `{name}`").items():
-                    if key not in checks:
-                        raise _No(f"a `{name}` with `{key}`", value)
-                    checks[key](value)
+                self._one(known)(item)
+
+        return check
+
+    def _one(self, known: _Known) -> Callable[[ast.AST], None]:
+        def check(item: ast.AST) -> None:
+            name = self._name(item.func) if isinstance(item, ast.Call) else ""
+            if not isinstance(item, ast.Call) or name not in known:
+                raise _No("an index or constraint it doesn't know", item)
+            checks = {
+                "name": NAME,
+                "condition": self._q,
+                "violation_error_message": TEXT,
+                "violation_error_code": TEXT,
+                **known[name],
+            }
+            for key, value in _only_keywords(item, f"a `{name}`").items():
+                if key not in checks:
+                    raise _No(f"a `{name}` with `{key}`", value)
+                checks[key](value)
 
         return check
 
