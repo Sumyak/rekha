@@ -279,3 +279,20 @@ def test_safety_reviewer_checks_flows_and_rule_changes():
     assert "`<feature>/workflow.py`" in t and "each step calls one lower `<module>/api.py` function" in t
     assert "idempotency key" in t and "last try" in t and "chains" in t
     assert "every way in has its cases" in t and "one public function" in t
+
+
+def test_safety_reviewer_takes_the_give_up_outcome_as_add_workflow_writes_it():
+    """Review: add-workflow step 4 follows facts › Decides (under decide, the give-up outcome is a labelled agent
+    default), but the safety reviewer called anything but the owner's choice a finding, so every flow in a
+    decide repo failed review. It now checks the outcome is written down, and that an ask-first part was asked."""
+    t = agent("safety-reviewer")
+    flow = next(line for line in t.splitlines() if "`<feature>/workflow.py`" in line)
+    assert "owner's choice" not in flow
+    assert "agent default" in flow and "spec page" in flow and "Ask first" in flow
+
+
+def test_spec_reviewer_reads_replaced_decisions_from_what_it_can_see():
+    """Review: a reviewer can't run `make context`; it reads the snapshot and the decision files."""
+    t = agent("spec-reviewer")
+    line = next(line for line in t.splitlines() if "replaced" in line)
+    assert "`make context` shows" not in line and "snapshot" in line

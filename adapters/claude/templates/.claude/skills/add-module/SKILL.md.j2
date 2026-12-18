@@ -23,7 +23,7 @@ Run the scaffold, then do the parts a script cannot.
 Run `make new-module NAME=<name>`, or `make new-module NAME=<name> ABOVE=<module>` to place it in the layer above another. It writes the module's shape and its spec page `docs/spec/<name>.md`.
 
 ### 3. The parts that are yours
-- Fill the spec page: what the module is for, its rules in plain words, what it exposes. Behaviour is decided by the owner: write only what they decided.
+- Fill the spec page: what the module is for (its `Purpose:` line), its rules in plain words, what it exposes. Write what the task, the spec and the owner's decisions say; a gap follows `docs/facts.md` › Decides (ask, or an agent default with its label).
 - Keep `backend/modules/<module>/api.py` small. It is the only thing other modules may import.
 - **Routes:** the API is closed by default (`NinjaAPI(auth=require_role(*Role))`). Narrow each route with `require_screen(id)` or `require_role(...)` from `modules.accounts.api`. A route is open only if it is on `PUBLIC` in `backend/config/tests/test_api_auth.py`, and adding one needs a decision. Test that a role the route isn't for gets 403.
 - **Models:**

@@ -529,3 +529,21 @@ def test_add_job_is_safe_to_run_twice_and_reaches_outside_only_through_the_gatew
 def test_report_starts_behaviour_answers_from_make_context():
     t = recipe("report")
     assert "Answers about behaviour start from `make context`, then the code." in t
+
+
+def test_add_workflow_asks_only_what_facts_ask_first_lists():
+    """Review: step 4 added "what an end user receives" as always asked, but at Low that isn't on facts › Ask first,
+    so under decide the skill asked a question the facts say not to. The facts file is the one list."""
+    t = recipe("add-workflow", "min-low")
+    step = t[t.index("### 4.") : t.index("### 5.")]
+    assert "What an end user receives" not in step
+    assert "`docs/facts.md` › Ask first" in step
+
+
+def test_add_module_fills_the_spec_page_as_facts_decides_says():
+    """Review: "Behaviour is decided by the owner: write only what they decided" sent an agent under decide to ask
+    a product question, or to leave the page empty."""
+    t = skill_text("add-module", VARIANTS["full-high"])
+    step = t[t.index("### 3.") : t.index("### 4.")] if "### 4." in t else t[t.index("### 3.") :]
+    assert "write only what they decided" not in step
+    assert "`docs/facts.md` › Decides" in step and "agent default" in step

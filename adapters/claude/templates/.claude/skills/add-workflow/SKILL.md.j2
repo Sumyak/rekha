@@ -37,7 +37,7 @@ This repo has no background jobs, so one kind is here: `transaction`, one functi
 - Put the ones that can't be undone last.
 
 ### 4. Find out what "give up" means
-- The spec page and the owner's own words come first. If neither says, follow `docs/facts.md` › Decides: where it says ask, ask the owner, with your pick; where it says decide, write your pick as an agent default. What an end user receives, and anything else on the ask-first list, is always asked.
+- The spec page and the owner's own words come first. If neither says, follow `docs/facts.md` › Decides: where it says ask, ask the owner, with your pick; where it says decide, write your pick as an agent default. Anything on `docs/facts.md` › Ask first is always asked, as an approval.
 {% if flags.has_jobs %}
 - For `later` and `external`: when the last try fails, the action waits for a person (`needs_person`). The point to settle: what the person does then, and what the customer sees meanwhile.
 - For `transaction`: what the customer sees when a step fails and nothing is saved.
