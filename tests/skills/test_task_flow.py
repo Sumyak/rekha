@@ -529,6 +529,10 @@ def test_no_skill_or_template_shows_make_decision_without_modules(variant):
     ctx = VARIANTS[variant]
     texts = [skill_text(p.name, ctx) for p in sorted(SKILLS.iterdir()) if (p / "SKILL.md.j2").is_file()]
     texts.append(ROOT.joinpath("packs/django-react/templates/AGENTS.md.j2").read_text())
+    # The PR template, the task form and the reviewers are instructions too (review: the PR template's Decision
+    # placeholder showed `make decision NAME=<short-name>` alone).
+    texts += [PR_TEMPLATE.read_text(), ISSUE_FORM.read_text()]
+    texts += [p.read_text() for p in sorted((ROOT / "adapters/claude/templates/.claude/agents").glob("*.j2"))]
     for text in texts:
         for span in code_spans_of(text):
             if span.startswith("make decision "):
@@ -546,3 +550,41 @@ def test_pr_template_carries_the_two_optional_lines_and_says_where_picks_come_fr
     assert "`Context:`" in s["What changed"] and "`Plan:" in s["What changed"]
     assert "`make plan-clarify`" in s["Picks made for you"]
     assert list(s) == PR_HEADINGS
+
+
+# --- review of plan 08 T12 ---------------------------------------------------------------------------------------
+
+
+def test_the_small_path_keeps_the_branch_the_open_points_and_the_check_as_a_user():
+    """Review: the small path listed six steps, then jumped to step 8, so an agent following it never made a branch
+    (step 1), never ran step 2's four cases (a spec gap, an approval) and never checked a screen as a user (step 7),
+    though the PR asks for all three. It is shorter, not looser."""
+    s = paths_section(task())
+    assert "steps 8 to 11" not in s
+    for kept in ("step 1", "four cases", "approval", "as a user"):
+        assert kept in s, kept
+    assert "no plan" in s.lower()
+
+
+def test_one_batch_is_for_the_questions_decides_allows_not_for_every_open_point():
+    """Review: "Put every open point in one batch" read, under decide, as "ask them all": a product question
+    where facts › Decides says decide."""
+    s = step2(task())
+    assert "Put every open point in one batch" not in s
+    assert "Where you ask, put every question in one batch" in s
+
+
+def test_a_slice_of_a_plan_counts_an_approval_only_once_it_is_granted():
+    """Review: "asks only what the plan's clarify step did not" let a slice skip an approval clarify had only
+    asked (or the owner had refused)."""
+    s = step2(task())
+    assert "clarify step did not." not in s
+    assert "`granted <id>`" in s
+
+
+def test_a_question_past_the_cap_is_written_down_like_a_decided_gap():
+    """Review: the spec reviewer finds a change to behaviour with no Addition or agent-default line on the spec
+    page; a pick made past the question cap (ask mode) changes behaviour too, so it gets the same line."""
+    s = step2(task())
+    cap = s[s.index("anything past the cap") :].split("\n")[0]
+    assert "case 3" in cap and "**Defaulted**" in cap

@@ -1,6 +1,6 @@
 ## Decision
 
-<!-- The decision id (from `make decision NAME=<short-name>`) and the owner's words, quoted. Where the owner decided nothing here, one line that says so, like "No decision: agent defaults only". -->
+<!-- The decision id (from `make decision NAME=<short-name> MODULES=<module or repo>`) and the owner's words, quoted. Where the owner decided nothing here, one line that says so, like "No decision: agent defaults only". -->
 
 ## What changed
 
