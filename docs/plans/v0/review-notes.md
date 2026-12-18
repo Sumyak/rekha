@@ -390,3 +390,10 @@ Also accepted: T8's picks (STEPS required; later steps unordered in v0; a flow n
 
 ## R073 (owner, 18 Dec: "yes mark them proposed"): the playback marks what the agent proposed
 On the skip path, the nevers and the module map the agent proposed (saved with `--source default`) are shown in the playback as proposed by the agent, with "say if wrong", never as the owner's own ("Your nevers"). The owner's own answers keep their current wording.
+
+## T12 review: our picks on what it left open (19 Dec)
+1. R071.2's proof that migration-reviewer passed is a "migration-reviewer: PASS" line in the PR's Reviews section. The real gate is CI's own classifier, which reads the migration: an agent could write the line itself.
+2. Under decide, the agent may pick what happens when a flow finally fails, labelled on the spec page. Anything on the Ask-first list is still asked.
+3. Under decide, the agent still asks before adding an outside service the owner hasn't named (cost, data sharing). Facts › Ask first says so too, so it agrees with `add-adapter`.
+4. R071.1 covers only the nevers the owner gave in the interview: not the default rules, and not nevers the agent proposed on the skip path (R073).
+R071.1, R071.2 and pick 3 are built on branch `v0-fewer-yeses`.
