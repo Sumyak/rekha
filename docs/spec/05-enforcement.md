@@ -385,3 +385,41 @@ This replaces two lines of the R034 addition above. `prod_query.py` is no longer
 ## Addition (2026-12-17, the second hands-on try): made-up phone numbers in any country
 
 R-PII takes a phone number as made up when it holds 555 (the US), when it is one digit repeated after the country code (+91 99999 99999), or when it is in one of the UK's ranges set aside for drama (07700 900xxx, 020 7946 0xxx, 01632 960xxx). Its fix names those forms, so the advice fits a non-US product. The planted example is a North American number whose exchange starts with 0, which no one can have.
+
+## Addition (2026-12-19, R071): two yeses fewer
+
+Owner, 18 Dec: "yes your picks are good". Two things the guard asked for needed no new yes. Everything else on the ask-first list asks as before, and an approval is still never defaulted, inferred or capped (R070).
+
+### A migration that only adds tables or columns
+
+It needs no yes. Every other new migration does, as before, and so does one the reader can't make sense of.
+
+- **One reader.** `tools/guard/migrations.py` reads the file as text (Python's syntax tree) and never imports or runs it. The hook (R-ASK), CI, the planted examples and `make new-migration DRY=1` all ask it, so they can't disagree. It passes only what is on its list: an unknown operation, argument, import or statement is a reason to ask.
+- **The gate is CI**, which reads the file at the pull request's head, by the settings of the base branch and of the pull request; both must say add-only. The hook reads a file written whole with the Write tool. One that arrives any other way (a shell command) waits for the yes, and so does a change that makes an unmerged add-only migration do more.
+- **The reviewer.** CI also wants `migration-reviewer: PASS` on a line of its own in the pull request's Reviews section (the last such verdict counts; `FAIL`, `NEEDS-OWNER`, "PASS or FAIL", a comment or an unticked box don't). An agent could write that line itself, so it is a reminder and a record, not the gate.
+- **An owner's never** that covers migrations still asks. So does Medium's and High's rule for a committed migration: it never changes (R-MIGR), whatever else the pull request adds.
+
+A file is add-only when all of this holds:
+
+1. It is plain UTF-8 under 1 MB: imports from a short fixed list (no `as`, no `*`), then one `class Migration(migrations.Migration)` with `initial`, `dependencies` and `operations`, each once, written out in full, and nothing else. A list some code builds, a helper, a decorator, an alias, `run_before`, `replaces` or `atomic` is not add-only.
+2. Every operation is `migrations.CreateModel` or `migrations.AddField`, with named arguments. `RunPython`, `RunSQL`, `SeparateDatabaseAndState`, `AddIndex`, `AddConstraint`, `AlterField`, `RemoveField` and any other ask.
+3. **`CreateModel`**: name, fields and options only. Django's own field types with arguments on the list; bases only `models.Model`; no `managers`, `managed`, `proxy`, `swappable` or `required_db_*`. Options hold plain values, or Django's indexes and constraints built from plain values, `models.Q` and `models.F`. A callable default is `timezone.now`, `uuid.uuid4`, `dict`, `list` or one the stack lists (`stack.toml [migrations] new_table_defaults`): a new table has no rows, so the migration never calls it.
+4. **`AddField`**: the column is safe on the rows already there.
+   - It is nullable, or has a written-out default (`default` or `db_default`) that isn't None, or `dict` or `list`. No other callable default, and no `auto_now` or `auto_now_add`, even on a nullable column: each writes a made-up value into every old row.
+   - A foreign key is nullable and has no default.
+   - It isn't unique, a one-to-one key, a primary key or an auto field, and asks for no index of its own (`db_index=True`, a slug field), which would scan or lock the old table.
+   - A many-to-many field is a new table, so it is add-only.
+   - A column added to a table the same file made above is judged as part of that table.
+5. Names that reach SQL as written (tables, columns, indexes, constraints) are plain identifiers, and sizes are whole numbers.
+
+Still asking, on purpose: an append-only table (its trigger is SQL), a table whose model has a custom manager, an index on a table that exists, and a default the database works out (`Now()`).
+
+### Switching on a never the owner gave in the interview
+
+`make rule-activate RULE=R-NEVER-<n> TARGET=<target>` with no `DECISION` asks nothing and cites decision 0001.
+
+- **What 0001 records.** When the owner gave the nevers (`sources.B3` is `owner`), 0001 has a line for each one that waits for code: `- Fingerprint of R-NEVER-<n>:` and the SHA-256 of its id, text, kind of check, parameters and reason.
+- **What is covered** (`tools/guard/interview.py`, for the tool and for CI): a never with exactly one such line, whose fingerprint is the same today, for a target it waits for, while 0001 is in force.
+- **What still needs a decision:** Rekha's default rules; nevers the agent proposed on the skip path (R073); a never added later, or whose text, kind of check, parameters or reason changed, before or after the first commit; a repo set up before this, whose 0001 has no such lines; a 0001 another decision replaces.
+- **CI (R-GUARDS).** The profile may change with no new decision only when `activated` rows added at the end, each citing 0001 and holding exactly `rule`, `target` and `decision`, are all that differs. The parsed files are compared, not the diff's text; a key written twice, a changed mode or a link is refused. Whether each row is covered is judged from the profile and the 0001 of the base (the merge base and the branch's tip), never from a file the pull request can change. The rule list, the never's planted test and the manifest then pass only when they hold exactly what the tool writes. A new row that cites 0001 for anything else is a finding, even beside a decision that names the profile.
+- **A hole closed on the way:** 0001 names `.rekha/profile.json`, so a pull request that cited it could change anything in the profile, the owner's GitHub id included, with no finding. Once merged, 0001 is no yes for any file.

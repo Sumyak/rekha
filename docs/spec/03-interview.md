@@ -47,7 +47,7 @@ Each level includes the one above it.
 | Level | Adds |
 |---|---|
 | Low | AGENTS.md map; the verify commands; Stop hook; tests can't be skipped or deleted; every "never" has a check and a planted violation; the spec reviewer on every PR; evidence in PRs; branch protection where the GitHub plan allows it (otherwise pre-push and the nightly run, section 05) |
-| Medium | Module boundaries enforced; the migration, security and safety reviewers when their area changes (section 09); code owners on guard files; a hook asking before new migration files |
+| Medium | Module boundaries enforced; the migration, security and safety reviewers when their area changes (section 09); code owners on guard files; a hook asking before new migration files (that do more than add tables or columns: 2026-12-19, R071) |
 | High | The whole ask-first list enforced where a path or command identifies it (production settings, new packages via `make add-dep`), with the async route for unattended agents; no production access for agents; a person approves every new package; the security reviewer on every critical-module change |
 
 Rules that follow an answer, not a level, apply at every level when the answer is yes: R-AI (B4), R-APPEND (B5), R-TENANT (E3), R-PII (B2). **Merging:** a person merges by default at every level; C2 can relax it, and at High Rekha recommends keeping a person.
@@ -56,7 +56,7 @@ Rules that follow an answer, not a level, apply at every level when the answer i
 
 | Item | Low | Medium | High |
 |---|---|---|---|
-| Ask-first list | Deleting anything | + migrations that change existing data | + new dependencies, anything users receive (wording included), sign-in and permissions, payments, production settings |
+| Ask-first list | Deleting anything, an outside service the owner hasn't named (2026-12-19, R071) | + a new migration that does more than add tables or columns (2026-12-19, R071; was: migrations that change existing data) | + new dependencies, anything users receive (wording included), sign-in and permissions, payments, production settings |
 | Unattended agents | Only in a container or VM, at health level 4 (section 10) | Same | Same, and ask-first items go through the async route (section 07) |
 | Production access for agents | Read-only, counts and ids | Read-only, counts and ids | None |
 | Dependency and code security | Warn on new packages, 1-day cooldown, weekly CVE audit | Block unknown packages, 3-day cooldown, audit every PR, Semgrep | A person approves new packages, 7-day cooldown, no source builds, nightly audit, security review on critical modules (section 05) |
@@ -159,3 +159,9 @@ In "Derived from B1", the row "Production access for agents" reads "Not availabl
 - **The page:** proposed nevers sit under "Nevers proposed by the agent (say if wrong), and how each is checked:", and the critical modules worked out from them read "proposed from the agent's nevers"; the owner's own nevers keep "Your nevers, and how each is checked:". The module map reads "Modules, lowest layer first (proposed by the agent, say if wrong): ..." and its "First module" line ends "(proposed by the agent, say if wrong)".
 - **The JSON:** each rule has `proposed` (true for a never saved with `--source default`), and `product.modules_proposed` says the same of the module map. B3 is saved as one list, so its nevers are all proposed or all the owner's.
 - **Before and after confirm:** `rekha interview answer modules '<json>' --source default` records `sources.modules = "default"` (the owner's own map has no entry, as before); it is kept in the profile, and the schema's `sources` keys allow `modules`. When the owner corrects the map, or any never in the list they were shown, the saved answer is theirs: the map, or the whole list.
+
+## Addition (2026-12-19, R071): what the ask-first list says, and what 0001 records
+
+- **The ask-first list**, in the playback and in `docs/facts.md`, says "a new migration that does more than add tables or columns" at Medium and High (it replaces both "a new migration" and "migrations that change existing data": one that only adds needs no yes, section 05). At every level it also has "an outside service the owner hasn't named", which the add-adapter skill already asked. It is one list now, `core/levels.toml`.
+- **Decision 0001** records a fingerprint of each never that waits for code, when the owner gave the nevers. `make rule-activate` then switches an unchanged one on with no new yes (section 05). When the agent proposed them, 0001 says so, has no fingerprints, and calls them "the proposed never rules", not the owner's words.
+- **A never whose check the owner changes after the first render** (`rekha interview never`) no longer matches 0001, so switching it on asks. The playback comes before the render so that this is rare.

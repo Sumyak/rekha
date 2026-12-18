@@ -130,7 +130,8 @@ A task without acceptance criteria is not started. Draft them from the task: tur
   - **What changed:** in plain words, and the impact list. Add the `Context:` line `make context CHANGED=1` prints and, with a plan, `Plan: <file>, slice n of m`. The slice's PR also updates the plan's row, its evidence, its `Next step` and the `Last verified commit` line `make plan-resume` printed.
   - **Tests:** which ladder level ran, the counts, the fail-before proof.
   - **Checked as a user:** the steps you took{% if flags.has_ui %} and the screenshots{% endif %}.
-  - **Reviews:** who checked what, and what was fixed.
+  - **Reviews:** who checked what, and what was fixed.{% if flags.has_db %} For a migration that only adds tables or columns, the line `migration-reviewer: PASS`, once it is true: CI fails without it.{% endif %}
+
   - **Defaulted:** questions you answered with your recommendation, for the owner to overturn. "None" is fine.
   - **Picks made for you:** where the spec didn't say and you decided, each pick and its spec page line. "None" is fine.
 
@@ -150,7 +151,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 - A correction made twice becomes a check, proposed to the owner as a decision (use `add-check`). It does not become another line of prose.
 - End the session with a handoff note in `docs/handoffs/`: what is done, what is open, and what you learned that is not yet in a rule. It starts with four lines: `- Task:`, `- Branch:`, `- Status: open` (or `done`), `- Next step:`. With a plan it has `Plan: <file>` too, and it never restates the plan.
 
-{% set migration = " (a new migration: the exact path `make new-migration MODULE=<module> DRY=1` prints, before anything is written)" if flags.has_db else "" %}
+{% set migration = " (a new migration that does more than add tables or columns: the exact path `make new-migration MODULE=<module> DRY=1` prints, before anything is written)" if flags.has_db else "" %}
 {{ common.ask("the wrapper by its file name (`docs/facts.md` › Merge names the merge wrapper, where an agent may merge), the file by its real path from the repo's top" ~ migration ~ ", the command on the ask-first list, or the package (`make add-dep ECO=<eco> NAME=<package>`)") }}
 
 ## When you stop and hand back

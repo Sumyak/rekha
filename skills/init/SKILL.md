@@ -95,7 +95,7 @@ The render has turned each never into its check, from the kind and the parameter
 
 If the owner wants a never's kind of check changed now, change it only on the owner's word, before the first commit, with `rekha interview never <n> --capability <kind> --params '<json>'` (or `--capability prose-only --reason '<why>'`); never edit the profile by hand. (Once the setup is committed the command refuses: a rule in force changes with a decision.) Then run `rekha render --profile .rekha/profile.json` again: it prints the never's new entry for `docs/rules.md`, which you put in place of the old one, word for word (`make verify` fails while the old entry names another kind of check). Then go on to step 7.
 
-A rule whose target is not built yet (a module or a table) shows "pending" and is activated when the target exists, with `make rule-activate RULE=R-NEVER-2 TARGET=payments DECISION=0001`. The decision is 0001, the interview: activating a never the owner gave in the interview needs no new yes. A never you add after the interview is a new decision.
+A rule whose target is not built yet (a module or a table) shows "pending" and is activated when the target exists, with `make rule-activate RULE=R-NEVER-2 TARGET=payments`. It cites decision 0001, the interview: activating a never the owner gave in the interview, unchanged since the repo was set up, needs no new yes. A never you proposed and the owner skipped, one changed or added later, and Rekha's own default rules need the owner's yes first, as a decision passed with `DECISION=<id>`.
 
 ### 7. Verify: setup, verify, the planted violations
 

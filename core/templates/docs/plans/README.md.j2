@@ -43,7 +43,7 @@ A customer or staff member can cancel an order before it ships, and the money go
 | Id | Kind | Module | Point | Pick | Files | Status |
 |---|---|---|---|---|---|---|
 | Q1 | gap | orders | Can staff cancel after packing? | No: only before packing | | agent default |
-| Q2 | approval | orders | A new migration: the cancelled-at column | Add it | backend/modules/orders/migrations/0004_cancelled_at.py | asked |
+| Q2 | approval | orders | A migration that drops the old status column | Drop it, its data is copied | backend/modules/orders/migrations/0004_drop_old_status.py | asked |
 
 ## Notes
 ```

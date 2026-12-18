@@ -194,3 +194,8 @@ The first module's "Who uses it" line says its origin: named in the interview, t
 - **`make new-migration MODULE=<m> DRY=1`** writes nothing and prints the exact file the scaffold would write, so the owner's yes for a new migration names the real path (R056) before anything is written.
 - **`make context MODULE=<m>`** is named where an agent reads it before its first edit: AGENTS.md's command list, every product module's `AGENTS.md` ("Before changing `<m>`: `make context MODULE=<m>`", plan 08 T6), and the task skill's step 2.
 - **An unbuilt target** (`make plan`, `make plan-done`, `make new-workflow`) says it isn't available before it asks for any argument.
+
+## Addition (2026-12-19, R071): what the two commands say
+
+- **`make new-migration MODULE=<m> DRY=1`** prints `add-only` or `needs a yes` and the reason after each file (section 05 has the conditions), from the text Django would write. The scaffold prints the same after it writes. At Low a new migration isn't on the ask-first list, so it says `more than add-only` instead.
+- **`make rule-activate RULE=<id> TARGET=<target>`** takes `DECISION=<id>` only where a new yes is needed. Without it, it cites 0001 for a never the owner gave in the interview, unchanged since, and refuses anything else with the reason.

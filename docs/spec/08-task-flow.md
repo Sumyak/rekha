@@ -154,7 +154,7 @@ A security fix skips Renovate's own wait (`vulnerabilityAlerts` waits for nothin
 
 ## Addition (2026-12-16, R068; corrected by R070, 2026-12-17): what the spec doesn't say
 
-`AGENTS.md` (Who decides) and step 2 of the task skill state one rule, the same text whatever the owner chose; the choice (C3, ask or decide) is a line in `docs/facts.md` › Decides, whose Ask first names a new migration at Medium and High (the guard asks for one), so no instruction template reads the answer (R033). For each open point, in this order:
+`AGENTS.md` (Who decides) and step 2 of the task skill state one rule, the same text whatever the owner chose; the choice (C3, ask or decide) is a line in `docs/facts.md` › Decides, whose Ask first names a new migration at Medium and High (the guard asks for one; from R071, only one that does more than add tables or columns), so no instruction template reads the answer (R033). For each open point, in this order:
 1. The spec answers it: no question.
 2. Turning stated behaviour into checkable criteria: not a question. This is how a task's acceptance criteria are drafted; no confirmation is asked for them.
 3. A real gap that adds or changes behaviour follows C3. **Ask:** ask, with the recommended pick; the gaps go to the owner in one batch. **Decide:** make the pick, add "Current behaviour (agent default, YYYY-MM-DD, PR #n): …" to the module's spec page, list it in the PR under **Picks made for you**, and carry on. An agent default grants nothing and gives way to any owner decision; one the owner changes becomes a normal decision.
@@ -171,3 +171,8 @@ The task skill and the PR template no longer imply that every change carries a d
 ## Addition (2026-12-17, the second hands-on try): under decide, no product question
 
 In the try, an agent under C3 = decide read "at most 3 questions per task" as leave to ask. Now `docs/facts.md` › Limits names no question budget under decide ("No questions on spec gaps"; approvals are asked whatever the count), and › Decides says a gap is never a question there. The task skill, the same for both answers, says a product question exists only where Decides says to ask, and the budget only caps those. A plan that grows past one PR is split by the same rule: asked under ask, decided and listed under **Picks made for you** under decide. Step 2 starts with `make context MODULE=<module>`. On review, two more places read as leave to ask: › Decides opened with "ask them in the session", so its who-decides part now names only where a question goes ("reach them in the session"); and Impeccable's references say to ask with the AskUserQuestion tool and wait, so the design skill sends those questions to › Decides too (under decide: the recommended pick, written in `docs/design.md` and listed under **Picks made for you**).
+
+## Addition (2026-12-19, R071): migrations that only add
+
+- Ask first names a new migration **that does more than add tables or columns**. One that only adds is built, reviewed and merged with no question; the approval batch leaves it out.
+- The pull request's **Reviews** section then has the line `migration-reviewer: PASS`, once the reviewer gave it. CI fails without it (section 05).

@@ -23,8 +23,8 @@ the guard checks the decision. No permission popup.
      wrapper (`merge.py`, `prompt_live.py`), the file (`accept_edit.py`) or the package
      (`make add-dep`). So a yes for something else, and the setup decision every repo starts with, run
      nothing;
-   - a file or command on the ask-first list (a new migration from Medium up, the production settings at
-     High, the owner's own "ask first" rules): the hook lets it through when a decision added on this
+   - a file or command on the ask-first list (from Medium up a new migration that does more than add
+     tables or columns, the production settings at High, the owner's own "ask first" rules): the hook lets it through when a decision added on this
      branch quotes the owner and names that file or command on its own.
 
    Either way the hook also checks, in the session's transcript, that the owner typed those words in
@@ -127,10 +127,21 @@ The hook sees one call at a time and trusts the decisions on the branch. CI (`ci
 branch's copy) checks the pull request as a whole:
 
 - **Ask-first files (R-ASK and the owner's ask-first "nevers").** For each listed file the pull request
-  adds, changes, deletes or renames (a new migration from Medium up, the production settings at High), a
+  adds, changes, deletes or renames (from Medium up a new migration that does more than add tables or
+  columns, the production settings at High), a
   decision the pull request adds must quote the owner and name that file on its `- What changed:` item,
   read with the hook's own code (`decisions.py`). A decision written, used and then deleted, one already
   merged, or one for another file fails, with a Fix line.
+- **Migrations that only add tables or columns (R071).** They need no yes. `migrations.py` reads the file,
+  never runs it, and passes only what it knows: `CreateModel`, and `AddField` with a column that is safe on
+  the rows already there (its docstring has the exact list). The hook, CI, the planted examples and
+  `make new-migration DRY=1` all use it, so they can't disagree; CI's reading of the file is the gate. CI
+  also wants `migration-reviewer: PASS` on a line of its own in the pull request's Reviews section.
+- **Switching on a never the owner gave in the interview (R071).** It needs no new yes: decision 0001 has a
+  fingerprint of each one that waits for code. `interview.py` says whether a never is covered, from the base
+  branch's profile and 0001 only; the pull request may then change the profile's `activated` rows, the rule
+  list, the planted test and the manifest exactly as `make rule-activate` writes them. Default rules, nevers
+  the agent proposed and nevers changed since still need a decision. Naming 0001 passes nothing else.
 - **The guard's files (R-GUARDS, Medium and up).** Which files they are comes from `stack.toml`
   `[guard] files`, the same list as `.github/CODEOWNERS`; `ci.py` keeps none of its own.
 

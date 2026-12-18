@@ -31,7 +31,7 @@ NEVERS: list[dict[str, Any]] = [
      "params": {"table": "orders.PackedOrder"}},
     {"id": "R-NEVER-3", "text": "Never refund more than was paid", "capability": "rule-test",
      "params": {"module": "orders"}},
-    {"id": "R-NEVER-5", "text": "Never show another clinic's orders", "capability": "scoped-data",
+    {"id": "R-NEVER-5", "text": "Never show another shop's orders", "capability": "scoped-data",
      "params": {"models": ["orders.Order", "orders.Receipt"]}},
 ]  # fmt: skip
 ROW = {"rule": "R-NEVER-3", "target": "orders", "decision": "0001"}

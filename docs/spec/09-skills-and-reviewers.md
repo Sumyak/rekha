@@ -125,3 +125,9 @@ The section "Asking the owner for a yes" gains what the guard now checks:
 - where the pull request has a required approvals check, it also waits for the owner's own comment from their GitHub account, `yes <id>` for each decision it adds; the agent asks for it and never writes it, since its own account's comment never counts.
 
 The section still states no decision facts (R033): which levels require the comment is in `tools/guard/README.md`.
+
+## Addition (2026-12-19, R071): what the skills ask less
+
+- **`add-migration`**: preview, then ask only where the preview says `needs a yes`; put what needs one in a migration of its own. The migration reviewer's pass on an add-only one goes in the pull request as `migration-reviewer: PASS`.
+- **`add-check`**: switching on a never the owner gave in the interview, unchanged since, needs no decision; the command says when one is needed.
+- **`add-adapter`**: the yes for a service the owner hasn't named is on `docs/facts.md` › Ask first, at every level and under both answers to C3.

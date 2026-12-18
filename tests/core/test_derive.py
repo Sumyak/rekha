@@ -7,8 +7,8 @@ from rekha.derive import DepPolicy, derive, load_levels
 from rekha.profile import Profile
 from tests.helpers import load
 
-LOW = ["Deleting anything"]
-MEDIUM = LOW + ["migrations that change existing data"]
+LOW = ["Deleting anything", "an outside service the owner hasn't named"]  # the service: R071's picks
+MEDIUM = LOW + ["a new migration that does more than add tables or columns"]  # R071.2
 HIGH = MEDIUM + [
     "new dependencies",
     "anything users receive (wording included)",

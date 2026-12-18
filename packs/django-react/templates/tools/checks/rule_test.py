@@ -800,7 +800,7 @@ def _pending(entry: registry.Entry, module: str, root: Path, broken: Report) -> 
         f"{entry.id} is pending, and its module `{module}` has a way in it wasn't checked against: "
         f"{', '.join(shown(w) for w in new)}",
         f"if the rule applies to it, write its table test and switch the rule on: `make rule-activate "
-        f"RULE={entry.id} TARGET={module} DECISION=<id>` (the owner's decision first). If it applies to none of "
+        f"RULE={entry.id} TARGET={module} DECISION=<id>` ({checklib.ACTIVATE_YES}). If it applies to none of "
         f"them, say that you looked: `- Entry points: none apply yet (checked: {every})` in its entry",
         rule=entry.id,
     )

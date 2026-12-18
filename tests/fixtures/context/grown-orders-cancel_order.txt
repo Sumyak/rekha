@@ -14,7 +14,7 @@ Rules (3 for this module; 11 repo-wide: docs/rules.md)
              it switches on once orders.PackedOrder is written: add-check skill
 Also applies, by kind of change
   a schemas.py or an endpoint.py  R-GEN     make api; routes are closed by default
-  a migration                     R-MIGR    make new-migration; ask first when it changes existing data
+  a migration                     R-MIGR    make new-migration; ask first when DRY=1 says it needs a yes
   a model or a query              R-TENANT  scoped to the organisation
 Exceptions (1)
   R-SAST  backend/modules/orders/cancel_order/service.py:python.flask.x  "the input is an id from the URL, never HTML"  EXPIRED 2027-03-01: the check is red again  decision 0139
