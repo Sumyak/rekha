@@ -77,7 +77,8 @@
           "E6",
           "E7",
           "E8",
-          "F3"
+          "F3",
+          "modules"
         ]
       },
       "additionalProperties": {
