@@ -111,13 +111,14 @@ run = ["uv", "run", "python", "tools/decision.py", "check"]
 levels = ["verify", "full"]
 paths = ["docs/decisions/**", "architecture/layers.toml"]
 
-# Plan 08 T10: the feature plans' shape (skipped until tools/plan.py is built).
+# Plan 08 T10: the feature plans' shape, and the open handoff notes' four lines. Every level checks that each
+# `test:` a plan names is written (by parsing the file; nothing runs): a fast run when a plan or a note changed.
 [[step]]
 id = "plans"
 group = "decisions"
 run = ["uv", "run", "python", "tools/plan.py", "check"]
 levels = ["fast", "verify", "full"]
-paths = ["docs/plans/**"]
+paths = ["docs/plans/**", "docs/handoffs/**"]
 needs = ["tools/plan.py"]
 
 # Plan 08 T0 and T3: the rule list, the facts file's Never block and each never's check data (in a data file or the
