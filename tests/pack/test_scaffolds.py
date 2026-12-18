@@ -1100,3 +1100,83 @@ def test_new_module_scaffold_writes_the_context_line(copy):
     assert scaffold(repo, "new_module.py", "billing").returncode == 0
     agents = (repo / "backend/modules/billing/AGENTS.md").read_text()
     assert "Before changing `billing`: `make context MODULE=billing`" in agents
+
+
+# --- plan 08 T16: a critical module is one operation ---------------------------------------------------------------
+
+
+def test_critical_needs_a_decision_that_names_the_module_and_the_profile(copy, tmp_path):
+    """A decision naming only one of the two is refused (T9's `require_all`), and the refusal says which is missing."""
+    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+
+    repo = copy("min-low")
+    env = with_rekha(tmp_path / "plugin-bin")
+    decide(repo, "0006", "`refunds` becomes a critical module")
+    decide(repo, "0007", f"the critical modules in `{PROFILE}`")
+    before = tree(repo)
+    for number, missing in (("0006", PROFILE), ("0007", "refunds")):
+        done = new_module(repo, "refunds", "--critical", "--decision", number, env=env)
+        assert done.returncode == 2, done.stdout + done.stderr
+        assert f"doesn't name {missing}" in done.stderr and "Fix:" in done.stderr, done.stderr
+        assert "Traceback" not in done.stderr
+        assert tree(repo) == before
+
+
+def test_critical_refuses_and_writes_nothing_without_a_decision_or_the_plugin(copy, tmp_path):
+    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha, without_rekha
+
+    repo = copy("min-low")
+    plugin = with_rekha(tmp_path / "plugin-bin")
+    decide(repo, "0006", f"`refunds` becomes a critical module, in `{PROFILE}`")
+    decide(repo, "0007", f"`refunds` becomes a critical module, in `{PROFILE}`", words="")
+    before = tree(repo)
+    cases = [
+        (["--critical"], plugin, "decision id"),  # no decision at all
+        (["--critical", "--decision", "0042"], plugin, "doesn't exist"),
+        (["--critical", "--decision", "0007"], plugin, "doesn't quote the owner's words"),
+        (["--critical", "--decision", "0006"], without_rekha(), "`rekha` isn't on PATH"),
+        (["--decision", "0006"], plugin, "CRITICAL=1"),  # a decision with nothing to grant
+    ]
+    for args, env, said in cases:
+        done = new_module(repo, "refunds", *args, env=env)
+        assert done.returncode == 2, (args, done.stdout + done.stderr)
+        assert said in done.stderr and "Fix:" in done.stderr and "Traceback" not in done.stderr, (args, done.stderr)
+        assert tree(repo) == before, args
+
+
+def test_a_plain_new_module_changes_no_profile_hash(copy, tmp_path):
+    """Without CRITICAL=1 nothing changes from before: the profile isn't touched, so the hash the render recorded
+    still matches and `render-fresh` passes (modules are outside the hash; a plain module isn't in the profile)."""
+    from tests.pack.growth import PROFILE, new_module, without_rekha
+
+    repo = copy("min-low")
+    profile = (repo / PROFILE).read_bytes()
+    manifest = json.loads((repo / ".rekha/manifest.json").read_text())
+    done = new_module(repo, "refunds", env=without_rekha())
+    assert done.returncode == 0, done.stderr
+    assert (repo / PROFILE).read_bytes() == profile
+    assert json.loads((repo / ".rekha/manifest.json").read_text()) == manifest
+    fresh = subprocess.run(
+        [sys.executable, "tools/checks/run.py", "doc-fresh"], cwd=repo, text=True, capture_output=True
+    )
+    assert fresh.returncode == 0, fresh.stdout + fresh.stderr
+    assert "critical" not in done.stdout.lower()
+
+
+def test_critical_is_all_or_nothing(copy, tmp_path):
+    """A render that refuses part-way (an owned file was changed by hand) puts every file back: the module's
+    files, the layer map, INSTALLED_APPS and the profile."""
+    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+
+    repo = copy("full-high")
+    env = with_rekha(tmp_path / "plugin-bin")
+    decide(repo, "0006", f"`refunds` becomes a critical module, in `{PROFILE}`")
+    owned = repo / "tools/checks/banned_api.toml"
+    owned.write_text(owned.read_text() + "# changed by hand\n")
+    before = tree(repo)
+    done = new_module(repo, "refunds", "--above", "payments", "--critical", "--decision", "0006", env=env)
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "nothing was changed" in done.stderr and "tools/checks/banned_api.toml" in done.stderr, done.stderr
+    assert "Fix:" in done.stderr and "Traceback" not in done.stderr
+    assert tree(repo) == before
+    assert not (repo / "backend/modules/refunds").exists()
