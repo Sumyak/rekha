@@ -6,6 +6,8 @@ formatters (ruff format, ruff check, prettier) are run over the result, and the 
 
 from __future__ import annotations
 
+import functools
+import os
 import shutil
 import subprocess
 import sys
@@ -39,15 +41,23 @@ def pinned(tool: str) -> str:
     return dict(load_pack(rekha.ROOT, "django-react").versions)[tool]
 
 
+@functools.cache
 def prettier_cmd() -> list[str]:
-    """Prettier at the pack's pinned version: one on PATH if it says so, else npx (node is a Rekha requirement)."""
+    """Prettier at the pack's pinned version, found once: one on PATH if it says so, else installed once into a
+    cache folder with npm (Node is a Rekha requirement), so each check below doesn't ask the network again."""
     version = pinned("prettier")
     found = shutil.which("prettier")
     if found and run(Path.cwd(), found, "--version").stdout.strip() == version:
         return [found]
-    npx = shutil.which("npx")
-    assert npx, "needs Node (npx) to run prettier: install Node 24 or newer"
-    return [npx, "--yes", f"prettier@{version}"]
+    npm = shutil.which("npm")
+    assert npm, "needs Node (npm) to run prettier: install Node 24 or newer"
+    home = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "rekha-tests" / f"prettier-{version}"
+    binary = home / "node_modules" / ".bin" / "prettier"
+    if not binary.exists():
+        home.mkdir(parents=True, exist_ok=True)
+        done = run(home, npm, "install", "--prefix", str(home), "--no-fund", "--no-audit", f"prettier@{version}")
+        assert done.returncode == 0, done.stdout[-1500:] + done.stderr[-1500:]
+    return [str(binary)]
 
 
 def ruff_cmd() -> list[str]:
