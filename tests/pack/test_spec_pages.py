@@ -9,6 +9,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from tests.helpers import fixture
 from tests.pack.conftest import render_variant
 
@@ -224,3 +226,68 @@ def test_a_critical_module_says_who_it_came_from(tmp_path):
     from_nevers = render_variant(tmp_path, sample_folder_name("nevers"), edit({"H1": "default"}), profile="full-high")
     text = section(page(from_nevers, "payments"), "What it does")
     assert "Proposed from the owner's nevers (the owner did not name it)" in text and "owner named" not in text
+
+
+# --- a sentence made from an answer ends once (try 4: "The doctor can then look at it.. Its first feature") -----------
+
+
+DOUBLED = re.compile(r"[.?!…][\"'”’]?\.(?!\.)(?=\s|$)")
+
+
+@pytest.mark.parametrize("ending", ["", ".", "?", "!", "…", '."', " . "])
+def test_a_flow_that_ends_like_a_sentence_gets_no_second_full_stop(tmp_path, ending):
+    flow = "A guest checks in, then payments are taken" + ending
+
+    def edit(data):
+        data["answers"]["A3"] = flow
+
+    repo = render_variant(tmp_path, "shop", edit, profile="full-high")
+    pages = {p.name: p.read_text() for p in (repo / "docs/spec").glob("*.md")}
+    assert any("Starts the first flow:" in text for text in pages.values())
+    assert any("unconfirmed" in text or "Takes part in the first flow" in text for text in pages.values())
+    for name, text in pages.items():
+        lines = [line for line in text.splitlines() if "payments are taken" in line]
+        assert not [line for line in lines if DOUBLED.search(line)], (name, lines)
+        for line in lines:  # and it never goes without one
+            assert re.search(r"payments are taken ?[.?!…]", line), (name, line)
+
+
+def test_a_never_that_ends_in_a_full_stop_gets_no_second_one_in_its_checks_message(tmp_path):
+    def edit(data):
+        for never in data["nevers"]:
+            never["text"] += "."
+
+    repo = render_variant(tmp_path, "shop", edit, profile="all-nevers")
+    said = 0
+    for path in (repo / "tools/checks").glob("*.toml"):
+        for line in path.read_text().splitlines():
+            if "the owner's rule: " in line:
+                said += 1
+                assert ".." not in line and not line.endswith('."'), (path.name, line)
+    assert said
+
+
+def test_a_product_name_that_ends_in_a_mark_gets_no_full_stop_after_it(tmp_path):
+    repo = render_variant(tmp_path, "shop", lambda data: data["answers"].update(A0="Order Now!"))
+    assert "The product is called Order Now!\n" in (repo / "AGENTS.md").read_text()
+    plain = render_variant(tmp_path, "plain", lambda data: data["answers"].update(A0="Order Now"))
+    assert "The product is called Order Now.\n" in (plain / "AGENTS.md").read_text()
+
+
+@pytest.mark.parametrize(
+    "text,sentence,clause",
+    [
+        ("Look at it", "Look at it.", "Look at it"),
+        ("Look at it.", "Look at it.", "Look at it"),
+        ("Ready?", "Ready?", "Ready?"),
+        ('Say "yes."', 'Say "yes."', 'Say "yes."'),
+        ("and so on...", "and so on...", "and so on..."),
+        ("made by Acme (a shop.)", "made by Acme (a shop.).", "made by Acme (a shop.)"),
+        ("pay 1.50", "pay 1.50.", "pay 1.50"),
+        ("दवा दें।", "दवा दें।", "दवा दें।"),
+    ],
+)
+def test_the_two_filters_that_end_owner_text(text, sentence, clause):
+    from rekha import templating
+
+    assert templating.sentence(text) == sentence and templating.clause(text) == clause

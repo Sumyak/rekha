@@ -5,6 +5,9 @@ Prints KEY=value lines for the Makefile, which hands them to Docker Compose and 
 variables (nothing is read from .env files). The same folder name always gives the same values,
 so two worktrees of one repo never share a database or a port. Standard library only.
 
+`--browser-tests` prints the browser tests' own database and web port instead: `make e2e` never uses the
+database or the servers of `make dev`.
+
 To change a port, set it in your shell: APP_DB_PORT=5600 make dev (or APP_WEB_PORT).
 
 It also names the folder of the pinned pnpm `make setup` installs (REKHA_TOOLS_PATH, empty until then), so
@@ -21,12 +24,18 @@ import platform
 import re
 import sys
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 DB_PORTS = range(5500, 5900)
 WEB_PORTS = range(8100, 8500)
 SLUG_LIMIT = 40
+# The browser tests' own database (in the same Postgres) and web port; the page is 1000 above each web port.
+# backend/config/browser_database.py empties a database with this ending, and no other.
+BROWSER_TESTS_ENDING = "_e2e"
+BROWSER_TESTS_PORT_OFFSET = 2000
+POSTGRES_NAME_LIMIT = 63  # bytes: Postgres cuts a longer name without an error
 
 
 @dataclass(frozen=True)
@@ -84,6 +93,23 @@ def current(folder_name: str | None = None) -> dict[str, str]:
         "APP_WEB_PORT": str(_override("APP_WEB_PORT", env.web_port)),
         "COMPOSE_PROJECT_NAME": os.environ.get("COMPOSE_PROJECT_NAME") or env.compose_project,
     }
+
+
+def browser_tests(values: Mapping[str, str]) -> dict[str, str]:
+    """`values` (from `current`) for the browser tests: their own database, which every run empties, and their own
+    ports, so a `make dev` that is running is left alone. The Postgres is the same one."""
+    name = values["APP_DB_NAME"]
+    if len((name + BROWSER_TESTS_ENDING).encode("utf-8")) > POSTGRES_NAME_LIMIT:
+        digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
+        name = f"{name.encode('utf-8')[:48].decode('utf-8', errors='ignore')}_{digest}"
+    port = int(values["APP_WEB_PORT"]) + BROWSER_TESTS_PORT_OFFSET
+    highest = 65535 - BROWSER_TESTS_PORT_OFFSET - 1000
+    if port - BROWSER_TESTS_PORT_OFFSET > highest:
+        raise ValueError(
+            f"APP_WEB_PORT is {values['APP_WEB_PORT']}, and the browser tests use the ports {BROWSER_TESTS_PORT_OFFSET}"
+            f" and {BROWSER_TESTS_PORT_OFFSET + 1000} above it, which don't exist. Fix: set it to {highest} or lower."
+        )
+    return {**values, "APP_DB_NAME": name + BROWSER_TESTS_ENDING, "APP_WEB_PORT": str(port)}
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -156,9 +182,12 @@ def with_tools(env: dict[str, str], root: Path = ROOT) -> dict[str, str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Print this worktree's database name and ports as KEY=value lines.")
     parser.add_argument("--folder", help="use this folder name instead of the repo's own")
+    parser.add_argument("--browser-tests", action="store_true", help="the browser tests' own database and web port")
     args = parser.parse_args(argv)
     try:
         values = current(args.folder)
+        if args.browser_tests:
+            values = browser_tests(values)
     except (ValueError, RuntimeError) as e:
         print(str(e), file=sys.stderr)
         return 2

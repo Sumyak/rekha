@@ -8,6 +8,7 @@ import { useState } from "react";
 import { getMeOptions } from "../../shared/api/@tanstack/react-query.gen";
 import { AuthError, signOut } from "../../shared/auth";
 import { signInLink } from "../../shared/links";
+import { roleName } from "../../shared/roles";
 import { Button } from "../../shared/ui/Button";
 import { screenAt } from "../nav";
 import { Breadcrumbs, crumbsFor } from "./Breadcrumbs";
@@ -54,7 +55,7 @@ export function Shell() {
           {me ? (
             <div className="ml-auto flex max-w-full min-w-0 items-center gap-3">
               <p className="min-w-0 text-sm break-words text-ink-muted">
-                Signed in as <span className="font-medium text-ink">{me.role}</span>
+                Signed in as <span className="font-medium text-ink">{roleName(me.role)}</span>
               </p>
               <Button
                 variant="secondary"

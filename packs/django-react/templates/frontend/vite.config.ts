@@ -12,6 +12,8 @@ const backend = `http://127.0.0.1:${webPort}`;
 // browser sees one origin (cookies and CSRF work as in production). Host is left as the browser
 // sent it, which is what Django's CSRF origin check compares against.
 export default defineConfig({
+  // One cache for each port: `make dev` and the browser tests' own server may run at the same time.
+  cacheDir: `node_modules/.vite-${frontendPort}`,
   plugins: [
     tanstackRouter({
       target: "react",

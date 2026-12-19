@@ -1,11 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { worktree } from "./worktree.ts";
+import { browserTests } from "./worktree.ts";
 
-// `make e2e` runs the browser tests against this worktree's own servers: Django on its port and
-// the Vite dev server (which proxies to Django) on the port above it. A server that is already
-// running there (your `make dev`) is used as it is.
-const { env, webPort, frontendPort } = worktree();
+// `make e2e` runs the browser tests on their own database and their own servers (Django, and the Vite dev
+// server that proxies to it), so what a test makes up never shows in the app you open with `make dev`, and a
+// `make dev` that is running is left alone. The database starts empty at every run (backend/config/
+// browser_database.py), before Django connects to it; e2e/global-setup.ts then fills it.
+const { env, webPort, frontendPort } = browserTests();
 
 export default defineConfig({
   testDir: "./e2e",
@@ -23,18 +24,20 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
-      command: `uv run python backend/manage.py runserver 127.0.0.1:${webPort} --noreload`,
-      cwd: "..",
+      command:
+        "uv run python -m config.browser_database && " +
+        `uv run python manage.py runserver 127.0.0.1:${webPort} --noreload`,
+      cwd: "../backend",
       url: `http://127.0.0.1:${webPort}/api/health`,
       env,
-      reuseExistingServer: true,
+      reuseExistingServer: false,
       timeout: 120_000,
     },
     {
       command: `pnpm exec vite --port ${frontendPort} --strictPort`,
       url: `http://127.0.0.1:${frontendPort}`,
       env,
-      reuseExistingServer: true,
+      reuseExistingServer: false,
       timeout: 120_000,
     },
   ],

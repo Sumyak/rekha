@@ -16,11 +16,21 @@ export type Worktree = {
   frontendPort: number;
 };
 
+/** The folder's own database and ports, the ones `make dev` uses. */
 export function worktree(): Worktree {
+  return read();
+}
+
+/** The browser tests' own database and ports: never the data or the servers of `make dev`. */
+export function browserTests(): Worktree {
+  return read("--browser-tests");
+}
+
+function read(...options: string[]): Worktree {
   const script = fileURLToPath(new URL("../tools/worktree_env.py", import.meta.url));
   let out: string;
   try {
-    out = execFileSync("uv", ["run", "--no-project", "--python", "{{ versions.python }}", "python", script], {
+    out = execFileSync("uv", ["run", "--no-project", "--python", "{{ versions.python }}", "python", script, ...options], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });

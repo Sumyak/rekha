@@ -126,7 +126,7 @@ fix = {{ fix | toml_str }}
 {% set pattern = item.params.pattern | one_line %}
 {% for side, side_allowed in sides %}
 {% set where = " outside " ~ (side_allowed | join(", ")) if side_allowed else "" %}
-{{ instance(id, side, pattern, "`" ~ pattern ~ "` used" ~ where, "the owner's rule: " ~ (item.rule.text | one_line) ~ ". Move this" ~ (" into " ~ (side_allowed | join(" or ")) if side_allowed else " out") ~ ", or ask the owner to change the rule", allowed=side_allowed, profile=item.rule.fingerprint)-}}
+{{ instance(id, side, pattern, "`" ~ pattern ~ "` used" ~ where, "the owner's rule: " ~ (item.rule.text | one_line | sentence) ~ " Move this" ~ (" into " ~ (side_allowed | join(" or ")) if side_allowed else " out") ~ ", or ask the owner to change the rule", allowed=side_allowed, profile=item.rule.fingerprint)-}}
 {% endfor %}
 {% endif %}
 {% endfor %}
