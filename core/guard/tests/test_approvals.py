@@ -57,12 +57,13 @@ class GitHub:
         self.changed_files: int | None = None  # what the pull request says; None: as many as the API lists
         self.moves_to = ""  # the head a push moves the pull request to while the workflow reads it
         self.reads = 0
+        self.also: list[dict[str, str]] = []  # other files the pull request changes
 
     def api(self, path: str) -> list[Any] | None:
         if any(part in path for part in self.down):
             return None
         if path == f"repos/{REPO}/pulls/{PR}/files?per_page=100":
-            return [{"filename": f"docs/decisions/{name}", "status": "added"} for name in self.decisions]
+            return [{"filename": f"docs/decisions/{name}", "status": "added"} for name in self.decisions] + self.also
         for number, found in self.comments.items():
             if path == f"repos/{REPO}/issues/{number}/comments?per_page=100":
                 return found
@@ -74,7 +75,7 @@ class GitHub:
         if path == f"repos/{REPO}/pulls/{PR}":
             self.reads += 1
             head = self.moves_to if self.moves_to and self.reads > 1 else self.head
-            count = len(self.decisions) if self.changed_files is None else self.changed_files
+            count = len(self.decisions) + len(self.also) if self.changed_files is None else self.changed_files
             return {"number": PR, "head": {"sha": head}, "changed_files": count}
         for name, body in self.decisions.items():
             if path == f"repos/{REPO}/contents/docs/decisions/{name}?ref={self.head}":

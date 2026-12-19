@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Push the current task branch to the project's repository: python tools/guard/wrappers/push.py [--branch B]
+"""Push the current task branch to the project's repository: python3 tools/guard/wrappers/push.py [--branch B]
 
 An agent pushes its current task branch without a separate decision; the push is logged (R054). So:
 - only the branch HEAD is on: `--branch` stays, but another branch is refused;
@@ -28,9 +28,22 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
     if sys.path and Path(sys.path[0] or ".").resolve() == _HERE:
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
+    from guard import newer_python
+
+    newer_python.ensure(__file__)  # `python3` may be older than the guard needs
 
 from guard import branches  # noqa: E402
-from guard.wrappers._common import Parser, Runner, Use, call, config, git, refuse, shorten  # noqa: E402
+from guard.wrappers._common import (  # noqa: E402
+    REKHA_IDENTITIES,
+    Parser,
+    Runner,
+    Use,
+    call,
+    config,
+    git,
+    refuse,
+    shorten,
+)
 
 TIMEOUT_S = 900  # the pre-push hook runs the checks
 BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
@@ -41,8 +54,9 @@ FIX_FORCE = (
 )
 FIX_BRANCH = "make a task branch (git switch -c <task-id>), commit there, then run push.py again"
 FIX_IDENTITIES = (
-    "ask the owner to run `rekha identities` (it records the project's repository, <host>/<owner>/<name>, in "
-    ".rekha/profile.json) and render again, so tools/guard/config.toml carries it; then run push.py again"
+    "if this repo has no GitHub repository, there is nothing to push: leave the work committed on its branch and say "
+    "so. If it has one, ask the owner to record it (<host>/<owner>/<name>, in .rekha/profile.json, and from there in "
+    f"tools/guard/config.toml) by running {REKHA_IDENTITIES}; then run push.py again"
 )
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
@@ -218,7 +232,7 @@ def main(
             )
         print(
             f"pushed {branch} ({sha[:12]}) to {cfg.repository}. "
-            "Next: open a pull request (gh pr create --base main --body-file <file>)."
+            "No pull request is open by this. Next: gh pr create --base main --body-file <file>."
         )
     return 0
 

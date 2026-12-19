@@ -186,3 +186,8 @@ Preflight no longer lists pnpm: `make setup` installs the pinned pnpm itself, an
 - **Preflight** also runs `docker info`: Docker installed but not running is listed with its fix ("open Docker Desktop, wait until it says it is running, then run /rekha:init again"), as a missing Docker is.
 - **`/rekha:health` and the init report** say plainly what health checks today: no check is built yet, so it reports "level 0, not guarded yet" and nothing more. The owner is not sent there for the hooks, the decisions or a nightly job. Rendered documents that said `make health` lists something it can't yet (waiting actions, overdue cleanup rows) now say so.
 - **A command handed to the owner** names the branch it must be run on, and the folder (task skill, report skill, AGENTS.md, the init skill's push and protection commands, the handoff note's next step).
+
+## Addition (2026-12-19, try 4, R075): the trust prompt, and `rekha` outside Claude Code
+
+- **The trust prompt marks "No, exit".** Enter alone closes Claude. The README, the init report and `make setup` say: press the down arrow to "Yes, I trust this folder", then Enter.
+- **`rekha` is on the PATH only inside Claude Code** with the plugin loaded. A file or message in the repo that sends the owner to it gives its full path (`~/rekha/bin/rekha …`, the folder the README has them clone to) and every flag it needs; the steps to connect GitHub later are in `tools/guard/README.md`.

@@ -2,6 +2,7 @@
 """One function answers "did the owner say yes to this decision?": source(decision, where) (R056, R059).
 
     python3 -I tools/guard/approvals.py --pr N     (the approvals workflow, on the base branch's code)
+    make decision-ask ID=NNNN                      (--ask: the line the question to the owner needs)
 
 Two places count, and v0.1's tracker comments will be a third behind the same function:
 
@@ -14,7 +15,8 @@ Two places count, and v0.1's tracker comments will be a third behind the same fu
   `- What changed:` item (a path, a file, a package, anything in backticks). So a yes to an earlier
   or a different question doesn't count, and a decision whose `- What changed:` grew after the yes
   loses it: nothing is stored, the texts are compared each time. A transcript that lags is read again
-  for up to WAIT_S seconds; one that can't be read fails closed.
+  for up to WAIT_S seconds; one that can't be read fails closed. A refusal says which names the question
+  left out.
 - **a comment on the pull request** (R059, where = Comments): CI asks it with the pull request's
   comments, read afresh through GitHub's API on every run (an edited comment counts as its current
   text; a deleted one is gone, and its yes with it). It counts when its author's numeric id is the
@@ -24,6 +26,17 @@ Two places count, and v0.1's tracker comments will be a third behind the same fu
   decision. Like chat, it is bound to what was asked: every name on the decision's `- What changed:` is
   in that comment or in an earlier one that names the decision, last edited before it. A failing API,
   or an owner id that isn't there, is not approved.
+
+Two spellings are read as one (2026-12-19, try 4). A wrapper's exact path from the repo's top
+(`tools/guard/wrappers/merge.py`) in a question names the `merge.py` a decision lists; the call itself (a
+path, a value given to a wrapper) is always compared as it is, so a file that happens to be called merge.py is
+never covered that way (in CI, a file of that name the pull request changes). And the words line may say what
+was asked after the quoted words, in exactly this form: `"yes to both" (asked: "…")`. With anything else after
+the quote the whole line is the words, so it matches nothing the owner typed.
+
+`--ask NNNN` (make decision-ask) prints, before the owner is asked, the line that names everything the
+decision names: its `- What changed:` text, checked with the same needed() the hook uses. It only reads, and
+it grants nothing: the yes still has to be typed, after a message that holds the line.
 
 The approvals workflow (approvals.yml, on `issue_comment` and `pull_request_target`, so GitHub runs it
 from the default branch) runs main(): it reads the decisions the pull request adds through the API, as
@@ -45,7 +58,7 @@ import os
 import re
 import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -67,7 +80,15 @@ if __name__ == "__main__" and not __package__:
     _SPEC.loader.exec_module(_GUARD)
 
 from guard import transcript  # noqa: E402
-from guard.decisions import DECISION_FILE, DECISIONS, names, what_changed  # noqa: E402
+from guard.decisions import (  # noqa: E402
+    DECISION_FILE,
+    DECISION_ID,
+    DECISIONS,
+    MAX_BYTES,
+    local_files,
+    names,
+    what_changed,
+)
 from guard.github import Api, Get, Post, field, gh_api, gh_get, gh_post, text  # noqa: E402
 
 WAIT_S = 2.0  # how long a lagging transcript is read again for
@@ -82,6 +103,15 @@ PAIRS = {'"': '"', "'": "'", "“": "”", "‘": "’"}
 # (`/`, `.`, `_`, `@`, `-`), such as tools/x.py, merge.py, orders-lib or @orders/widgets.
 NAME = re.compile(r"`([^`\n]+)`|(?<![\w@./-])([\w@][\w@./-]*?[\w])(?![\w@/-]|\.\w)")
 YES = re.compile(r"\s*yes\b", re.IGNORECASE)
+# The guard's own wrappers: the only files a question may name by their path where the decision has the name.
+WRAPPER_FOLDER = "tools/guard/wrappers"
+WRAPPERS = frozenset(
+    f"{name}.py"
+    for name in ("accept_edit", "add_dep", "agent_session", "merge", "prod_query", "prompt_live", "protect", "push")
+)
+# The one thing that may follow the quoted words on their line: what was asked, quoted, in brackets.
+ASKED = re.compile(r'"([^"]*)" \(asked: "[^"]*"\)')
+LONG_LINE = 600  # characters; past this the line still works, and a person won't read it
 FIX_COMMENT = "ask the owner to comment on the pull request: `yes` and each decision's number (yes {ids})"
 
 Source = Literal["chat", "comment"]
@@ -119,11 +149,13 @@ class Comment:
 
 @dataclass(frozen=True)
 class Comments:
-    """The pull request's comments as the API lists them now (None: they couldn't be read), and the
-    owner's numeric GitHub id from the base branch's profile (None: it names none)."""
+    """The pull request's comments as the API lists them now (None: they couldn't be read), the
+    owner's numeric GitHub id from the base branch's profile (None: it names none), and the files the pull
+    request changes: one called merge.py is that file, never the wrapper."""
 
     comments: tuple[Comment, ...] | None
     owner_id: int | None
+    files: frozenset[str] = frozenset()
 
 
 def normal(value: str) -> str:
@@ -132,7 +164,12 @@ def normal(value: str) -> str:
 
 
 def _unquoted(value: str) -> str:
+    """The words without the quotes around them, or around them and before what was asked. A line with anything
+    else after the quote is read whole, so it matches nothing the owner typed: what it adds may limit the yes."""
     value = value.strip()
+    asked = ASKED.fullmatch(value.translate(QUOTES))  # one character for one, so places in it are places in value
+    if asked is not None:
+        return value[asked.start(1) : asked.end(1)].strip()
     if len(value) >= 2 and PAIRS.get(value[0]) == value[-1]:
         value = value[1:-1].strip()
     return value
@@ -168,15 +205,114 @@ def _words_in(words: str, said: str) -> bool:
     return bool(w) and re.search(rf"(?<!\w){re.escape(w)}(?!\w)", normal(said)) is not None
 
 
-def _names_all(said: str, wanted: Sequence[str]) -> bool:
-    return all(names(said, name) for name in wanted)
+def _missing(said: str, wanted: Sequence[str], exact: Collection[str] = ()) -> list[str]:
+    """The names among `wanted` that `said` doesn't name. A wrapper is named by its exact path too, unless the
+    name is one of `exact`: the call itself, which is about the file of that name."""
+    return [
+        name
+        for name in wanted
+        if not names(said, name)
+        and (name in exact or name not in WRAPPERS or not names(said, f"{WRAPPER_FOLDER}/{name}"))
+    ]
 
 
-def _through_print_mode(asked: Asked, chat: Chat) -> bool:
-    """Whether `claude -p` is why no yes is seen: the decision's words came in through it, or the session has
-    no other prompts. It only words the refusal."""
-    prompts, typed = transcript.print_prompts(chat.path, chat.session)
-    return any(_words_in(asked.words, p) for p in prompts) or (bool(prompts) and not typed)
+def _names_all(said: str, wanted: Sequence[str], exact: Collection[str] = ()) -> bool:
+    return not _missing(said, wanted, exact)
+
+
+@dataclass(frozen=True)
+class Answer:
+    """Whether the owner said yes; when not, why, and what to do about it."""
+
+    said: bool
+    why: str = ""
+    fix: str = ""
+
+
+UNSAID = "the owner's words aren't in a message they typed in this session"
+
+
+def _fix_names(asked: Asked) -> str:
+    return (
+        f"ask again in a message that names every one of them (`make decision-ask ID={asked.id}` prints the line to "
+        "put in it) and have the owner type their yes again. If their yes was never for one of these, take it off "
+        "`- What changed:` instead"
+    )
+
+
+def _answered(said: Sequence[transcript.Said], who: str, asked: Asked, chat: Chat) -> tuple[bool, str | None, bool]:
+    """(yes, why not, whether names are what is missing) from the messages of `who`: the last one that holds the
+    owner's words, and the agent's turn right before it. (False, None, False) when none holds them."""
+    wanted = needed(asked, chat.operation, chat.also)
+    exact = {chat.operation, *chat.also}
+    why, lacks = None, False
+    for i, item in enumerate(said):
+        if item.who != who or not _words_in(asked.words, item.text):
+            continue
+        before = said[i - 1] if i > 0 else None
+        if before is None or before.who != "agent":
+            why, lacks = "the owner's words are there, but not as their next message after a question of yours", False
+            continue
+        missing = _missing(before.text, wanted, exact)
+        if not missing:
+            return True, "", False
+        left = ", ".join(missing)
+        why, lacks = (
+            f"the owner's words are there, but the question before them left out names: ask naming {left}",
+            True,
+        )
+    return False, why, lacks
+
+
+def _through_print_mode(asked: Asked, chat: Chat) -> Answer | None:
+    """The refusal when `claude -p` is why no yes is seen: the decision's words came in through it, or the
+    session has no other prompts. It says too what would refuse the same yes typed in a terminal."""
+    said = transcript.with_print_prompts(chat.path, chat.session)
+    prompts = [s.text for s in said if s.who == "print"]
+    if not prompts:
+        return None
+    yes, why, lacks = _answered(said, "print", asked, chat)
+    if why is None and any(s.who == "owner" for s in said):
+        return None  # the owner typed here too, and the words are in no prompt: -p isn't why
+    if yes:
+        return Answer(False, transcript.PRINT_MODE, transcript.FIX_PRINT_MODE)
+    if why is None:
+        why = "the words the decision quotes aren't in any message of this session"
+        fix = "quote the owner's reply word for word on `- The owner's words:`, with nothing after the quotes"
+    else:
+        fix = _fix_names(asked) if lacks else "ask again, and have the owner answer in their very next message"
+    return Answer(
+        False,
+        f"{transcript.PRINT_MODE}; and a yes typed in a terminal would be refused too: {why}",
+        f"the decision and the question don't match, so first: {fix}. Then {transcript.FIX_PRINT_START}",
+    )
+
+
+def chat_answer(
+    asked: Asked,
+    chat: Chat,
+    *,
+    wait_s: float | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> Answer:
+    """Read again for up to `wait_s` seconds while the yes isn't there yet."""
+    deadline = clock() + (WAIT_S if wait_s is None else wait_s)
+    while True:
+        try:
+            said = transcript.owner_typed(chat.path, chat.session)
+        except transcript.Unreadable as e:
+            answer = Answer(False, f"the session's transcript can't be read ({e})", transcript.FIX)
+        else:
+            if not normal(asked.words):
+                return Answer(False, f"decision {asked.id} quotes no words of the owner's", transcript.FIX)
+            yes, why, lacks = _answered(said, "owner", asked, chat)
+            if yes:
+                return Answer(True)
+            answer = Answer(False, why or UNSAID, _fix_names(asked) if lacks else transcript.FIX)
+        if clock() >= deadline:
+            return (answer.why == UNSAID and _through_print_mode(asked, chat)) or answer
+        sleep(POLL_S)
 
 
 def chat_yes(
@@ -187,32 +323,9 @@ def chat_yes(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> tuple[bool, str]:
-    """(said, why not). Read again for up to `wait_s` seconds while the yes isn't there yet."""
-    unsaid = "the owner's words aren't in a message they typed in this session"
-    deadline = clock() + (WAIT_S if wait_s is None else wait_s)
-    wanted = needed(asked, chat.operation, chat.also)
-    while True:
-        try:
-            said = transcript.owner_typed(chat.path, chat.session)
-        except transcript.Unreadable as e:
-            why = f"the session's transcript can't be read ({e})"
-        else:
-            why = unsaid
-            if not normal(asked.words):
-                return False, f"decision {asked.id} quotes no words of the owner's"
-            for i, item in enumerate(said):
-                if item.who != "owner" or not _words_in(asked.words, item.text):
-                    continue
-                before = said[i - 1] if i > 0 else None
-                if before is not None and before.who == "agent" and _names_all(before.text, wanted):
-                    return True, ""
-                why = (
-                    "the owner's words are there, but not as their next message after your question naming "
-                    f"{', '.join(wanted) or 'what is asked'}"
-                )
-        if clock() >= deadline:
-            return False, transcript.PRINT_MODE if why == unsaid and _through_print_mode(asked, chat) else why
-        sleep(POLL_S)
+    """(said, why not): chat_answer() without the fix."""
+    answer = chat_answer(asked, chat, wait_s=wait_s, sleep=sleep, clock=clock)
+    return answer.said, answer.why
 
 
 def _says_yes(body: str, asked: Asked) -> bool:
@@ -221,27 +334,33 @@ def _says_yes(body: str, asked: Asked) -> bool:
     return YES.match(body) is not None and re.search(rf"(?<!\d){re.escape(asked.id)}(?!\d)", body) is not None
 
 
-def comment_yes(asked: Asked, where: Comments) -> bool:
+def _comment_missing(asked: Asked, where: Comments) -> list[str] | None:
+    """The names no question before the owner's yes has ([] : it is a yes). None when the owner didn't say yes,
+    or it can't be told."""
     if where.comments is None or where.owner_id is None:
-        return False
+        return None
     wanted = needed(asked)
+    least: list[str] | None = None
     for c in where.comments:
         if c.author_id != where.owner_id or not _says_yes(c.body, asked):
             continue
-        if _names_all(c.body, wanted):
-            return True
         asking = [
-            q
+            q.body
             for q in where.comments
             if q is not c
             and q.created_at < c.created_at
             and q.updated_at < c.updated_at
             and re.search(rf"(?<!\d){re.escape(asked.id)}(?!\d)", q.body)
-            and _names_all(q.body, wanted)
         ]
-        if asking:
-            return True
-    return False
+        for said in (c.body, *asking):  # one comment names them all; two halves don't add up
+            missing = _missing(said, wanted, where.files)
+            if least is None or len(missing) < len(least):
+                least = missing
+    return least
+
+
+def comment_yes(asked: Asked, where: Comments) -> bool:
+    return _comment_missing(asked, where) == []
 
 
 def source(asked: Asked | None, where: Chat | Comments) -> Source | None:
@@ -298,6 +417,7 @@ class Verdict:
     sha: str
     state: Literal["success", "failure"]
     description: str
+    notes: tuple[str, ...] = ()  # for the workflow's log: what a commit status has no room for
 
 
 def judge(repo: str, number: int, *, root: Path, api: Api, get: Get) -> Verdict:
@@ -338,21 +458,90 @@ def _judge(repo: str, number: int, sha: str, pr: Any, *, root: Path, api: Api, g
         asked.append(decision)
     if not asked:
         return Verdict(sha, "success", "nothing to approve")
-    where = Comments(_comments(api(f"repos/{repo}/issues/{number}/comments?per_page=100")), owner_id(root))
+    changed = frozenset(text(item, key) for item in files for key in ("filename", "previous_filename"))
+    where = Comments(_comments(api(f"repos/{repo}/issues/{number}/comments?per_page=100")), owner_id(root), changed)
     if where.owner_id is None:
         return Verdict(sha, "failure", f"{PROFILE} on the base branch names no owner_github_id: not approved")
     if where.comments is None:
         return Verdict(sha, "failure", "the pull request's comments couldn't be read: not approved")
-    missing = [a.id for a in asked if source(a, where) != "comment"]
+    missing = [a for a in asked if source(a, where) != "comment"]
     if missing:
-        return Verdict(sha, "failure", f"waiting for the owner's comment: yes {' '.join(missing)}")
+        notes = tuple(
+            f"{a.id}: the owner's yes is there, but no comment before it named {', '.join(left)}. Fix: name them in a "
+            f"comment that says {a.id}, then ask the owner to comment yes {a.id} again"
+            for a in missing
+            if (left := _comment_missing(a, where))
+        )
+        description = f"waiting for the owner's comment: yes {' '.join(a.id for a in missing)}"
+        return Verdict(sha, "failure", description, notes)
     return Verdict(sha, "success", f"the owner approved {' '.join(a.id for a in asked)}")
 
 
+# --- the question, before it is asked --------------------------------------------------------------
+
+
+def record_line(asked: Asked) -> str:
+    """One line for the question that names everything the hook will look for: the whole `- What changed:`
+    text, its bullets joined. The whole text and not only named()'s list, because a value a command gives a
+    wrapper (a package, a module) counts too, and may be a plain word there."""
+    parts: list[str] = []
+    for line in asked.changed.splitlines():
+        bullet = re.match(r"\s*[-*+]\s+", line)
+        text_ = " ".join(line[bullet.end() :].split() if bullet else line.split())
+        if not text_:
+            continue
+        if bullet or not parts:
+            parts.append(text_)
+        else:
+            parts[-1] += f" {text_}"
+    return "For the record: " + "; ".join(p.rstrip(".;,") for p in parts) + "."
+
+
+def _refused(message: str, fix: str) -> int:
+    print(f"decision-ask: {message}.\nFix: {fix}.", file=sys.stderr)
+    return 1
+
+
+def ask(root: Path, number: str) -> int:
+    """Print the line the question about decision `number` needs. Reads the draft; writes and grants nothing."""
+    make = "make decision NAME=<short-name> MODULES=repo"
+    if not DECISION_ID.fullmatch(number):
+        return _refused(f"`{number[:40]}` isn't a decision id (four or more digits, like 0007)", f"draft one: {make}")
+    found = [(name, data) for name, data in local_files(root) if name.split("-", 1)[0] == number]
+    if not found:
+        return _refused(f"decision {number} doesn't exist in {DECISIONS}/", f"draft it first: {make}")
+    if len(found) > 1:
+        both = ", ".join(sorted(name for name, _ in found))
+        return _refused(f"decision {number} is used by {both}", f"give one of them a new id: {make}")
+    name, data = found[0]
+    body = data[:MAX_BYTES].decode("utf-8", errors="replace")
+    asked = read(number, body) or Asked(number, "", what_changed(body))
+    if not asked.changed.strip():
+        fix = "name there everything the yes must cover (files, commands, packages, wrappers), then run this again"
+        return _refused(f"{DECISIONS}/{name}: the `- What changed:` line is empty", fix)
+    line, wanted = record_line(asked), needed(asked)
+    missing = _missing(line, wanted, wanted)
+    if missing:  # not reached by any text known: never print a line the hook would refuse
+        return _refused(f"one line can't hold {', '.join(missing)} as written", "write each name whole, on one line")
+    print("Put this line in your message to the owner, after the plain words and right above the last line")
+    print("(`Waiting for your answer: …?`):\n")
+    print(f"{line}\n")
+    print(f"The guard will look for these names in it: {', '.join(f'`{n}`' for n in wanted) or '(none)'}.")
+    if len(line) > LONG_LINE:
+        print(f"It is {len(line)} characters long. Keep only the names and a few words on `- What changed:`.")
+    if normal(asked.words):
+        print("The owner's words are filled in already. A yes given before this message doesn't cover new names.")
+    print("This grants nothing: the owner types their yes, then quote it word for word on `- The owner's words:`.")
+    return 0
+
+
 PARSER = argparse.ArgumentParser(
-    prog="approvals.py", description="Post the rekha/approvals status for a pull request (R059, R061)."
+    prog="approvals.py",
+    description="Post the rekha/approvals status for a pull request (R059, R061), or print what a question must name.",
 )
-PARSER.add_argument("--pr", type=int, required=True, help="the pull request's number")
+DO = PARSER.add_mutually_exclusive_group(required=True)
+DO.add_argument("--pr", type=int, help="the pull request's number")
+DO.add_argument("--ask", metavar="NNNN", help="a drafted decision's id: print the line the question to the owner needs")
 
 
 def main(
@@ -367,12 +556,16 @@ def main(
     env = os.environ if environ is None else environ
     args = PARSER.parse_args(argv)
     root = Path.cwd() if root is None else root
+    if args.ask is not None:
+        return ask(root, args.ask)
     repo = env.get("GITHUB_REPOSITORY", "")
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         print("approvals.py: GITHUB_REPOSITORY isn't owner/name", file=sys.stderr)
         return 1
     verdict = judge(repo, args.pr, root=root, api=api or gh_api(env), get=get or gh_get(env))
     print(f"{STATUS}: {verdict.state}: {verdict.description}")
+    for note in verdict.notes:
+        print(note)
     if not verdict.sha:
         return 1
     send = post or gh_post(env)

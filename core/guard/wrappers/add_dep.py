@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Add a package after checking it is real and established (R-DEPS):
 
-    python tools/guard/wrappers/add_dep.py <pypi|npm> <name> [--decision NNNN]
+    python3 tools/guard/wrappers/add_dep.py <pypi|npm> <name> [--decision NNNN]
     make add-dep ECO=pypi NAME=<name> [DECISION=NNNN]
 
 The only guard file that uses the network, and only over HTTPS to the hosts in
@@ -38,7 +38,6 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -47,10 +46,16 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
     if sys.path and Path(sys.path[0] or ".").resolve() == _HERE:
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
+    from guard import newer_python
+
+    newer_python.ensure(__file__)  # `python3` may be older than the guard needs
+
+from datetime import UTC, date, datetime, timedelta  # noqa: E402 - UTC is 3.11's own, so after the check above
 
 from guard.config import Config  # noqa: E402
 from guard.wrappers._common import (  # noqa: E402
     FIX_GRANT,
+    FIX_RENDER,
     Parser,
     Runner,
     Use,
@@ -351,7 +356,7 @@ def main(
         if not template:
             refuse(
                 f"tools/guard/stack.toml has no [dep.add] {eco} command, so there's no locked way to add it",
-                "re-render the repo (rekha render), then run this again",
+                FIX_RENDER,
             )
 
         deadline = time.monotonic() + BUDGET_S

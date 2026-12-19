@@ -131,3 +131,7 @@ The section still states no decision facts (R033): which levels require the comm
 - **`add-migration`**: preview, then ask only where the preview says `needs a yes`; put what needs one in a migration of its own. The migration reviewer's pass on an add-only one goes in the pull request as `migration-reviewer: PASS`.
 - **`add-check`**: switching on a never the owner gave in the interview, unchanged since, needs no decision; the command says when one is needed.
 - **`add-adapter`**: the yes for a service the owner hasn't named is on `docs/facts.md` › Ask first, at every level and under both answers to C3.
+
+## Addition (2026-12-19, try 4, R075): the section "Asking the owner for a yes"
+
+It now starts with the draft and `make decision-ask`, says the question is plain words first with the `For the record: …` line just above the last, says an answer picked in the question box doesn't count, and says to put nothing after the closing quote. "Skills run commands with `python3` (3.11 or newer)" above now means the wrappers only: they start themselves again in a newer Python, and everything else runs through `make`.
