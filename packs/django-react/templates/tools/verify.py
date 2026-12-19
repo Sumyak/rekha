@@ -16,6 +16,7 @@ one line per run to .rekha/logs/verify.jsonl. Written by Rekha; standard library
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -25,6 +26,8 @@ import tempfile
 import time
 import tomllib
 import xml.etree.ElementTree as ElementTree
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -197,15 +200,31 @@ def base_env() -> dict[str, str]:
     return worktree_env.with_tools(env)  # the pinned pnpm `make setup` installed, first on PATH
 
 
+@contextmanager
+def alone(what: str) -> Iterator[None]:
+    """One run at a time in this folder: a second one waits here, and says so. The lock goes with the process, so
+    a run that is stopped never leaves it behind."""
+    path = LOG_FILE.parent / f"{what}.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"waiting  {what}: another run in this folder is at it now; this one goes on after it.", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def ensure_db() -> tuple[bool, str]:
     """Whether the database is up, and what the setup script said (shown as it came, and read for the reason)."""
-    done = subprocess.run(
-        [sys.executable, str(ROOT / "tools" / "setup.py"), "--db-only"],
-        cwd=ROOT,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
+    with alone("database"):
+        done = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "setup.py"), "--db-only"],
+            cwd=ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
     print(done.stdout, end="", flush=True)
     print(done.stderr, end="", file=sys.stderr, flush=True)
     return done.returncode == 0, done.stdout + done.stderr
@@ -518,12 +537,13 @@ def main(argv: list[str] | None = None) -> int:
                 break
             db_ready = True
         cmd = command_for(step, name, files)
-        began = time.monotonic()
-        print(f"running  {step['id']}: {' '.join(cmd)}", flush=True)
-        if name == "full" and step.get("shard"):
-            code = run_sharded({**step, "run": cmd}, env)
-        else:
-            code = run_command(cmd, step.get("cwd", "."), env)
+        with alone(step["id"]) if step.get("alone") else nullcontext():
+            began = time.monotonic()
+            print(f"running  {step['id']}: {' '.join(cmd)}", flush=True)
+            if name == "full" and step.get("shard"):
+                code = run_sharded({**step, "run": cmd}, env)
+            else:
+                code = run_command(cmd, step.get("cwd", "."), env)
         took = time.monotonic() - began
         if code in step.get("ok_codes", [0]):
             print(f"ok       {step['id']}  {took:.1f}s", flush=True)

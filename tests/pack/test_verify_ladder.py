@@ -514,3 +514,46 @@ def test_the_lint_step_does_not_warn_about_ignored_files(repo):
     for every generated one, hiding the real failure."""
     lint_ts = next(s for s in steps_of(repo) if s["id"] == "lint-ts")
     assert "--no-warn-ignored" in lint_ts["run"]
+
+
+SPAN = (  # writes when it started and ended, half a second apart
+    "import os, time; a = time.time(); time.sleep(0.5); open(f'span-{os.getpid()}', 'w').write(f'{a} {time.time()}')"
+)
+
+
+def spans_of_two_at_once(repo: Path) -> tuple[list[tuple[float, float]], list[str]]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("APP_")}
+    argv = [sys.executable, "tools/verify.py", "--full"]
+    both = [subprocess.Popen(argv, cwd=repo, env=env, text=True, stdout=subprocess.PIPE) for _ in range(2)]
+    said = [p.communicate(timeout=60)[0] for p in both]
+    assert [p.returncode for p in both] == [0, 0], said
+    pairs = [f.read_text().split() for f in repo.glob("span-*")]
+    spans = sorted((float(start), float(end)) for start, end in pairs)
+    assert len(spans) == 2
+    return spans, said
+
+
+def test_two_full_runs_at_once_take_turns_at_the_browser_tests(tmp_path):
+    """The browser tests use the folder's one set of servers and its one demo database: the run that ends first
+    would stop the servers the other is using."""
+    repo = write_repo(tmp_path / "r", [step("e2e", [sys.executable, "-c", SPAN], alone=True)])
+    (first, second), said = spans_of_two_at_once(repo)
+    assert first[1] <= second[0]
+    assert sum("waiting  e2e: another run in this folder" in text for text in said) == 1, said
+
+
+def test_other_steps_of_two_runs_do_not_wait_for_each_other(tmp_path):
+    repo = write_repo(tmp_path / "r", [step("lint", [sys.executable, "-c", SPAN])])
+    (first, second), said = spans_of_two_at_once(repo)
+    assert second[0] < first[1] and not any("waiting" in text for text in said)
+
+
+def test_two_runs_at_once_start_the_database_one_after_the_other(tmp_path):
+    repo = write_repo(tmp_path / "r", [step("unit", say("print('ran')"), db=True)])
+    (repo / "tools/setup.py").write_text(SPAN)
+    (first, second), _ = spans_of_two_at_once(repo)
+    assert first[1] <= second[0]
+
+
+def test_the_browser_tests_run_alone(repo):
+    assert [s["id"] for s in steps_of(repo) if s.get("alone")] == ["e2e"]

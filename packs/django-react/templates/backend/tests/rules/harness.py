@@ -9,10 +9,9 @@ the add-check skill writes them exactly as the render does:
 
 `planted_<capability>(rule_id)` asks the capability's runner (tools/checks/<capability>.py) for a
 breaking example of each of the rule's instances in tools/checks/<capability>.toml. `expect_broken`
-writes the examples at their real paths, runs the check on them and expects it to fail with this
-rule's message for every one, then removes them, pass or fail. An example that changes a file already there
-(the profile, for doc-fresh's render-fresh) is planted in a copy of the repo instead (`in_copy`), and the check
-runs there: the working tree is never changed, and `plant` never overwrites a file in it.
+writes the examples at their real paths in a copy of the repo (`in_copy`), runs the check there and expects it to
+fail with this rule's message for every one. The working tree is never changed, so two test runs at once in one
+folder, or a lint beside them, never meet each other's examples.
 
 The rules plan 04's hook enforces (`generated-path`, `immutable-path`, `ask-gate`) are planted as tool calls, not
 files: `planted_<capability>(rule_id)` returns {label: tool call}, `run_guard(tool_call)` sends one through
@@ -65,36 +64,6 @@ def _guardlib() -> Any:
     return importlib.import_module("guardlib")
 
 
-@contextmanager
-def plant(files: dict[str, str]) -> Iterator[list[str]]:
-    """Write each file (a repo-relative path and its text), yield the paths, and remove the files and
-    any folder made for them on the way out, even when the body fails. A file that already exists is
-    never overwritten: that would destroy real work, so it stops here instead."""
-    made: list[Path] = []
-    folders: list[Path] = []
-    try:
-        for rel, text in files.items():
-            path = ROOT / rel
-            if path.exists() or path.is_symlink():
-                raise FileExistsError(
-                    f"{rel} already exists, so the planted example can't be written there. "
-                    "Fix: if it is left over from a stopped run, delete it; otherwise choose another path."
-                )
-            missing = [p for p in reversed(path.parents) if not p.exists()]
-            for folder in missing:
-                folder.mkdir()
-                folders.append(folder)
-            path.write_text(text, encoding="utf-8")
-            made.append(path)
-        yield list(files)
-    finally:
-        for path in made:
-            path.unlink(missing_ok=True)
-        for folder in reversed(folders):
-            if folder.is_dir() and not any(folder.iterdir()):
-                folder.rmdir()
-
-
 # What a copy of the repo leaves out: installed packages, caches and Rekha's own environments and logs.
 COPY_SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
 COPY_SKIP_PATHS = {
@@ -104,11 +73,12 @@ COPY_SKIP_PATHS = {
     "frontend/playwright-report",
     "frontend/test-results",
 }
+# What is installed, which a check runs from: the copy points at the repo's own.
+COPY_LINKS = ("node_modules", "frontend/node_modules", ".venv", ".rekha/venvs")
 
 
-# What every check plants into the real tree (`plant` above, and the checks' own planted examples): a name that
-# starts `_planted_`, `planted_` or `rekha_planted_`. Another test running at the same time may be creating or
-# deleting one while a copy is made, and a copy never needs it: it writes its own files into the copy.
+# An example's name starts `_planted_`, `planted_` or `rekha_planted_`. A copy leaves out any that is in the working
+# tree (one left behind, or another program's, there for a moment): it writes its own.
 PLANTED_NAME = re.compile(r"^(_|rekha_)?planted_")
 
 
@@ -129,8 +99,8 @@ def copy_tree(copy: Path, skip: Any, tries: int = 3) -> None:
 @contextmanager
 def in_copy(files: dict[str, str]) -> Iterator[Path]:
     """A copy of the repo in a temporary folder, with each of `files` written into it (a file that is there is
-    replaced in the copy only), removed on the way out. For a planted example that has to change a file that
-    exists: the check runs on the copy, and the working tree stays as it was."""
+    replaced in the copy only), removed on the way out: the working tree stays as it was. The installed packages
+    are linked, not copied."""
     with tempfile.TemporaryDirectory(prefix="rekha-planted-copy-") as tmp:
         copy = Path(tmp).resolve() / "repo"
 
@@ -140,11 +110,15 @@ def in_copy(files: dict[str, str]) -> Iterator[Path]:
                 n
                 for n in names
                 if n in COPY_SKIP_DIRS
-                or PLANTED_NAME.match(n)  # another planted example's file, there for a moment (verify-full's shards)
+                or PLANTED_NAME.match(n)  # not this copy's
                 or (n if rel == "." else f"{rel}/{n}") in COPY_SKIP_PATHS
             }
 
         copy_tree(copy, skip)
+        for rel in COPY_LINKS:
+            if (ROOT / rel).is_dir():
+                (copy / rel).parent.mkdir(parents=True, exist_ok=True)
+                (copy / rel).symlink_to(ROOT / rel, target_is_directory=True)
         for rel, text in files.items():
             path = copy / rel
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -165,17 +139,12 @@ def run_check(capability: str, rule_id: str, paths: list[str], root: Path = ROOT
 
 
 def expect_broken(capability: str, rule_id: str, files: dict[str, str]) -> None:
-    """Plant `files`, run the capability's check, and expect exit 1 with every planted file reported
-    as broken under `rule_id` (section 05's message: `<rule_id> broken in <path>...`). When an example changes
-    a file that is there, all of them are planted in a copy of the repo and the check runs there."""
+    """Plant `files` in a copy of the repo, run the capability's check there, and expect exit 1 with every planted
+    file reported as broken under `rule_id` (section 05's message: `<rule_id> broken in <path>...`)."""
     assert files, f"{rule_id}: there is no planted example to write. Fix: give the rule an [[instance]]."
-    if any((ROOT / rel).exists() or (ROOT / rel).is_symlink() for rel in files):
-        with in_copy(files) as copy:
-            paths = list(files)
-            done = run_check(capability, rule_id, paths, copy)
-    else:
-        with plant(files) as paths:
-            done = run_check(capability, rule_id, paths)
+    paths = list(files)
+    with in_copy(files) as copy:
+        done = run_check(capability, rule_id, paths, copy)
     shown = f"exit {done.returncode}\n--- stdout\n{done.stdout}\n--- stderr\n{done.stderr}"
     assert done.returncode == 1, f"{rule_id}: the {capability} check should fail on the planted example.\n{shown}"
     assert done.stdout.startswith(f"{rule_id} broken in "), f"{rule_id}: the message isn't this rule's.\n{shown}"

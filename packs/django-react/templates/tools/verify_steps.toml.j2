@@ -14,6 +14,7 @@
 #   scope    "modules": in a fast run, append the test folders of the changed backend modules
 #   needs    paths that must exist; if one doesn't, the step is skipped, and the run says so
 #   db       the step needs the database running
+#   alone    two runs at once in one folder take turns at this step (it uses the folder's own servers and ports)
 #   shard    in a full run, split the test files over parallel shards, each with its own database
 #   ok_codes exit codes that count as a pass (pytest exits 5 when nothing was collected)
 
@@ -215,6 +216,7 @@ levels = ["full"]
 paths = ["backend/**", "frontend/**"]
 cwd = "frontend"
 db = true
+alone = true
 
 [[step]]
 id = "slow"
