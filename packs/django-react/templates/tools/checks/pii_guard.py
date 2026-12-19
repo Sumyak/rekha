@@ -219,6 +219,88 @@ REQUEST_ATTRS = {"POST", "GET", "body", "META", "headers", "COOKIES"}
 PRINTS_AS = {"__str__", "__repr__", "__format__"}
 SCREEN = {"stdout", "stderr"}
 
+# What an owner's words for a person's details are called in code, by the last of the words: (kinds, fields).
+NAMES = ("first_name", "last_name", "full_name", "given_name", "family_name", "surname", "customer_name")
+BORN = ("date_of_birth", "dob", "birth_date", "birthday")
+CALLED: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "name": ((), NAMES),
+    "address": ((), ("street", "postcode", "postal_code", "zip_code")),
+    "birth": ((), BORN),
+    "birthday": ((), BORN),
+    "email": (("email",), ("email", "email_address")),
+    "email_address": (("email",), ("email",)),
+    "phone": (("phone",), ("phone", "phone_number", "mobile")),
+    "phone_number": (("phone",), ("phone", "phone_number", "mobile")),
+    "mobile_number": (("phone",), ("phone", "phone_number", "mobile")),
+    "id_number": (("id-number",), ("id_number", "national_id", "passport")),
+    "card_number": (("card",), ("card_number", "iban", "account_number")),
+}
+
+
+# Whose name is a person's. A bare `name` is most often a file's, a setting's or a task's, so for an owner who says only
+# "names", a name counts with one of these before it: `member.name`, `patient_name`.
+PEOPLE = (
+    "user", "person", "customer", "client", "patient", "member", "contact", "guest", "visitor", "student", "teacher",
+    "parent", "child", "guardian", "staff", "employee", "doctor", "driver", "buyer", "seller", "owner", "recipient",
+    "sender", "subscriber", "applicant", "resident", "passenger", "author", "profile", "candidate", "participant",
+    "donor", "caller", "nurse", "relative",
+)  # fmt: skip
+
+
+def _one(word: str) -> str:
+    """The singular of an English word: `names` -> `name`, `addresses` -> `address`, `allergies` -> `allergy`."""
+    for ending, instead in (("sses", "ss"), ("ies", "y"), ("ss", "ss"), ("us", "us"), ("is", "is"), ("s", "")):
+        if word.endswith(ending) and len(word) > len(ending) + 1:
+            return word.removesuffix(ending) + instead
+    return word
+
+
+def said(words_for_it: list[str]) -> tuple[list[str], list[str]]:
+    """(kinds, fields) an owner's words mean in code (R080): `patient names` is `patient_name`, `patient.name` and
+    the fields that hold a person's name. Words no field could be called (a number, a symbol) mean themselves only."""
+    kinds: list[str] = []
+    fields: list[str] = []
+    for text in words_for_it:
+        parts = re.findall(r"[a-z0-9]+", text.lower())
+        if not parts or not parts[0][0].isalpha() or not re.fullmatch(r"[\w\s'’-]+", text):
+            continue
+        whole = "_".join(parts)
+        parts[-1] = _one(parts[-1])
+        if parts == ["name"]:
+            fields += [*NAMES, *(f"{who}{dot}name" for who in PEOPLE for dot in "._")]
+            continue
+        fields += ["_".join(parts), whole]
+        if len(parts) > 1:
+            fields.append("_".join(parts[:-1]) + "." + parts[-1])
+        for tail in ("_".join(parts[-2:]), parts[-1]):
+            if tail in CALLED:
+                kinds += CALLED[tail][0]
+                fields += CALLED[tail][1]
+                break
+    return list(dict.fromkeys(kinds)), list(dict.fromkeys(fields))
+
+
+def a_detail(text: str) -> bool:
+    """Whether an owner's words say which detail of a person (`patient names`) rather than being the secret itself
+    (`Secret Shopper`). A prompt that says "never write patient names" gives nobody's away."""
+    parts = re.findall(r"[a-z0-9]+", text.lower())
+    parts[-1:] = [_one(part) for part in parts[-1:]]
+    return "_".join(parts[-2:]) in CALLED or (bool(parts) and parts[-1] in CALLED)
+
+
+def looked_for(instance: dict[str, Any]) -> tuple[list[str], list[str], list[str]]:
+    """(kinds, fields, texts) of an instance; an owner's never also takes what its words mean in code."""
+    kinds = checklib.strings(instance.get("kinds"), "kinds")
+    fields = [f.lower() for f in checklib.strings(instance.get("fields"), "fields")]
+    texts = checklib.strings(instance.get("texts"), "texts")
+    if str(instance.get("rule", "")).startswith("R-NEVER-"):
+        more_kinds, more_fields = said(fields + texts)
+        own = [f for f in fields if f not in ("name", "names")]
+        kinds, fields = list(dict.fromkeys(kinds + more_kinds)), list(dict.fromkeys(own + more_fields))
+        texts = [t for t in texts if not a_detail(t)]
+    return kinds, fields, texts
+
+
 Kept = dict[str, str]  # a name in the function -> the personal field kept under it
 
 
@@ -234,6 +316,10 @@ def _is_field(name: str, fields: list[str]) -> str | None:
 def _callee(call: ast.Call) -> str:
     func = call.func
     return func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else ""
+
+
+def _last(node: ast.AST) -> str:
+    return node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else ""
 
 
 def _dotted(node: ast.AST) -> str | None:
@@ -286,6 +372,8 @@ def personal(node: ast.AST, fields: list[str], kept: Kept | None = None, text_on
         return found
     if isinstance(node, ast.Attribute) and (found := _is_field(node.attr, fields)):
         return found
+    if isinstance(node, ast.Attribute) and (found := _is_field(f"{_last(node.value)}.{node.attr}", fields)):
+        return found  # patient.name, where the rule is about a patient's name
     key = node.slice if isinstance(node, ast.Subscript) else None
     if isinstance(key, ast.Constant) and isinstance(key.value, str) and (found := _is_field(key.value, fields)):
         return found
@@ -553,9 +641,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     for instance in instances:
         validate(instance)
         places = checklib.strings(instance["places"], "places")
-        kinds = checklib.strings(instance.get("kinds"), "kinds")
-        fields = [f.lower() for f in checklib.strings(instance.get("fields"), "fields")]
-        texts = checklib.strings(instance.get("texts"), "texts")
+        kinds, fields, texts = looked_for(instance)
         read = globs(instance)
         data_globs = read.get("fixtures", []) + read.get("prompts", [])
         code_globs = read.get("code", [])
@@ -618,7 +704,8 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
     kinds = checklib.strings(instance.get("kinds"), "kinds")
     fields = checklib.strings(instance.get("fields"), "fields")
     texts = checklib.strings(instance.get("texts"), "texts")
-    value = _made_up(kinds[0]) if kinds else texts[0] if texts else None
+    literal = looked_for(instance)[2]
+    value = _made_up(kinds[0]) if kinds else literal[0] if literal else None
     files: dict[str, str] = {}
 
     def code(field: str | None, sink: str) -> str:
@@ -626,7 +713,7 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
             return f"user.{field}" if sink != "format" else f'f"... {{user.{field}}}"'
         return repr(f"sent to {value}")
 
-    if "logs" in places:
+    if "logs" in places and (fields or value is not None):
         logged = code(fields[0] if fields else None, "plain")
         files[f"backend/modules/core/{tag}_log.py"] = (
             "import logging\n\nlogger = logging.getLogger(__name__)\n\n\n"
@@ -644,6 +731,8 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
             files[f"backend/modules/ai/{tag}_prompt.py"] = (
                 f'from modules.ai import api\n\n\ndef planted(user):\n    return api.run("planted", user.{fields[0]})\n'
             )
+    if str(instance["rule"]).startswith("R-NEVER-"):
+        files |= _owners(tag, places, kinds, fields + texts, (root / "backend/modules/ai/api.py").is_file())
     read = globs(instance)
     for path in files:
         is_code = path.endswith(".py") and not checklib.matches(path, NOT_CODE)
@@ -656,6 +745,65 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
     if not files:
         raise checklib.DataError(f"{instance['rule']}: there is nothing to plant. Fix: give the rule kinds or fields.")
     return files
+
+
+def _owners(tag: str, places: list[str], kinds: list[str], given: list[str], ai: bool = False) -> dict[str, str]:
+    """An example for each thing an owner's never names, not only the first (R080): the field a Django model would
+    keep it in, logged; and a real-looking value of each kind in a test file. Written from the words, not from
+    `said()`, the check's own reading of them."""
+    files: dict[str, str] = {}
+    for at, word in enumerate(given):
+        field = re.sub(r"[^a-z0-9]+", "_", word.lower()).strip("_")
+        if not field.isidentifier():
+            continue
+        singular = field[:-2] if field.endswith("sses") else field[:-1] if re.search(r"[^siu]s$", field) else field
+        owner, _, last = singular.rpartition("_")
+        uses = [f"user.{field}", f"user.{singular}"] + ([f"{owner}.{last}"] if owner else [])
+        if "prompts" in places and ai:
+            files[f"backend/modules/ai/{tag}_said_{at}.py"] = (
+                f'from modules.ai import api\n\n\ndef planted(user):\n    return api.run("planted", user.{singular})\n'
+            )
+        for way, use in enumerate(dict.fromkeys(uses) if "logs" in places else []):
+            files[f"backend/modules/core/{tag}_said_{at}_{way}.py"] = (
+                "import logging\n\nlogger = logging.getLogger(__name__)\n\n\n"
+                f'def planted({use.split(".")[0]}):\n    logger.info("planted %s", {use})\n'
+            )
+    for kind in kinds if "fixtures" in places else []:
+        name = kind.replace("-", "_")
+        files[f"backend/modules/core/tests/{tag}_kind_{name}.py"] = f"PLANTED = {_made_up(kind)!r}\n"
+    return files
+
+
+# --- at the interview (Rekha runs this; R080) -------------------------------------------------------------------
+
+
+def never_problem(never: dict[str, Any], entries: list[dict[str, Any]]) -> tuple[str, str] | None:
+    """(what, fix) when the check can't find what an owner's never names, so it is never saved as on."""
+    params = never["params"]
+    places = [p.lower() for p in checklib.strings(params.get("places"), "places")]
+    if unknown := [p for p in places if p not in PLACES]:
+        return f"it looks in {', '.join(PLACES)}, not in `{unknown[0]}`", f"use {', '.join(PLACES)}"
+    for word in checklib.strings(params.get("patterns"), "patterns"):
+        if len(word.split()) > 4:
+            return (
+                f"`{word}` is a sentence, not a name for something",
+                "name each detail, like `patient name` or `email`",
+            )
+        instance = {"rule": str(never.get("id", "R-NEVER-0")), "texts": [word]}
+        kinds, fields, texts = looked_for(instance)
+        if not kinds and fields and "logs" not in places:
+            return (
+                f"a `{word}` in {' or '.join(places)} can't be told from a made-up one (only emails, phone numbers, ID "
+                "numbers and card numbers can)",
+                "add `logs` to its places, where the field itself is looked for",
+            )
+        for path, text in _owners("planted", ["logs"], [], [word]).items():
+            if not code_problems(text, ["logs"], fields, kinds, texts):
+                return (
+                    f"the check doesn't catch `{word}` written to a log ({path})",
+                    "name the field, like `patient_name`",
+                )
+    return None
 
 
 def static_folder(globs: list[str]) -> str:

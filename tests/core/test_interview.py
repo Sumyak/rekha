@@ -540,7 +540,7 @@ def test_cli_answer_saves_json_or_plain_text(in_tmp, capsys):
     assert run(capsys, "interview", "answer", "A1", "An ordering tool for small shops")[0] == 0
     assert run(capsys, "interview", "answer", "E3", "true")[0] == 0
     assert run(capsys, "interview", "answer", "S1", '"pilot"')[0] == 0
-    assert run(capsys, "interview", "answer", "B3", "[]", "--source", "default")[0] == 0
+    assert run(capsys, "interview", "answer", "B3", "[]", "--source", "default", "--pack", "pack-mini")[0] == 0
     saved = read_draft(in_tmp / ".rekha/profile.draft.json")
     assert saved["answers"] == {"A1": "An ordering tool for small shops", "E3": True, "S1": "pilot"}
     assert saved["sources"]["B3"] == "default"
@@ -552,7 +552,7 @@ def test_cli_playback_and_confirm(in_tmp, capsys):
     data = json.loads(answers("low.json").read_text())
     for qid, value in data["answers"].items():
         assert run(capsys, "interview", "answer", qid, json.dumps(value), "--pack", "pack-mini")[0] == 0
-    run(capsys, "interview", "answer", "B3", json.dumps(data["nevers"]))
+    run(capsys, "interview", "answer", "B3", json.dumps(data["nevers"]), "--pack", "pack-mini")
     run(capsys, "interview", "answer", "modules", json.dumps(data["modules"]), "--pack", "pack-mini")
     code, out, _ = run(capsys, "interview", "playback", "--pack", "pack-mini")
     assert code == 0 and json.loads(out)["strictness"]["value"] == "low"
@@ -1327,7 +1327,8 @@ def test_cli_playback_text_marks_proposed(in_tmp, capsys):
     data = json.loads(answers("high.json").read_text())
     for qid in ("A0", "A1", "A2"):
         assert run(capsys, "interview", "answer", qid, json.dumps(data["answers"][qid]), "--pack", "pack-mini")[0] == 0
-    assert run(capsys, "interview", "answer", "B3", json.dumps(data["nevers"]), "--source", "default")[0] == 0
+    given = json.dumps(data["nevers"])
+    assert run(capsys, "interview", "answer", "B3", given, "--source", "default", "--pack", "pack-mini")[0] == 0
     assert (
         run(
             capsys,

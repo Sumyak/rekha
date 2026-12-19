@@ -128,6 +128,14 @@ def example_path(glob: str, tag: str) -> str:
     return path
 
 
+def example_in(glob: str, tag: str, root: Path) -> str:
+    """What to plant for a glob: a file it names, or a file inside it when it names a folder of the repo: an owner
+    who names a folder means what is in it (R080)."""
+    if not re.search(r"[*?\[]", glob) and (root / glob).is_dir():
+        return f"{glob.rstrip('/')}/{tag}.txt"
+    return example_path(glob, tag)
+
+
 def tag_for(instance: dict[str, Any], n: int) -> str:
     return f"planted_{instance['rule'].lower().replace('-', '_')}_{n}"
 
