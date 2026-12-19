@@ -102,7 +102,7 @@ def one(root: Path, id_: str, *, reuse: bool = False) -> Finding:
 def test_a_passing_verify_reaches_level_2_and_says_what_it_did(ready, fake_make, capfd):
     got = report(ready)
     assert level_of(got) == 2
-    assert area_scores(got)["verify"] == (2, 2)
+    assert area_scores(got)["verify"] == (3, 3)
     [said] = [f for f in got.findings if f.id == "verify.passes"]
     assert (said.status, fake_make.ran) == ("info", 1)  # run once for both checks
     assert "ran `make verify`" in said.what and "48 s" in said.what
@@ -371,3 +371,99 @@ def test_a_damaged_log_line_is_passed_over(ready, fake_make):
     (ready / VERIFY_LOG).write_bytes(b'{"ts": \n[]\n"x"\n\xff\xfe\n{"level": "verify", "seconds": "x", "ok": true}\n')
     (ready / HOOKS_LOG).write_text('nonsense\n{"hook": "stop"}\n{"hook": ["x"], "ms": 5, "decision": "allow"}\n')
     assert level_of(report(ready, reuse=True)) == 2
+
+
+# --- what verify runs ------------------------------------------------------------------------------------------------
+
+OWN = "verify.own-settings"
+
+
+def own(root: Path) -> list[Finding]:
+    return report(root, OWN).findings
+
+
+def says_yes(root: Path, rel: str, number: str = "0090") -> Path:
+    path = root / f"docs/decisions/{number}-a-change.md"
+    path.write_text(
+        f'# {number} · A change\n- Date: 2026-12-19\n- Modules: repo\n- The owner\'s words: "yes, do that"\n'
+        f"- What changed: {rel}\n"
+    )
+    return path
+
+
+def test_a_clean_render_has_nothing_that_has_verify_run_less(ready):
+    assert own(ready) == []
+
+
+@pytest.mark.parametrize(
+    "rel, text",
+    [
+        ("pytest.ini", "[pytest]\ntestpaths = backend/tests/rules\n"),
+        ("backend/.pytest.toml", "[pytest]\n"),
+        ("ruff.toml", 'exclude = ["backend"]\n'),
+        ("pyrightconfig.json", "{}"),
+        ("frontend/vitest.config.mjs", "export default {}\n"),
+        ("backend/tox.ini", "[pytest]\naddopts = -k nothing\n"),
+        ("backend/pyproject.toml", "[tool.pytest.ini_options]\naddopts = '-k nothing'\n"),
+        ("conftest.py", "def pytest_runtest_makereport(item, call):\n    ...\n"),
+        ("backend/modules/orders/tests/conftest.py", 'collect_ignore = ["test_orders.py"]\n'),
+    ],
+)
+def test_a_file_that_has_verify_check_less_fails_unless_decided(rel, text, ready):
+    (ready / rel).write_text(text)
+    [f] = own(ready)
+    assert (f.status, f.level, f.where) == ("fail", 2, rel) and "decision" in f.fix
+    yes = says_yes(ready, rel)
+    assert own(ready) == []
+    says_yes(ready, "nothing", "0091").write_text(
+        '# 0091 · Back\n- The owner\'s words: "no"\n- What changed: nothing\n- Supersedes: 0090\n'
+    )
+    assert [f.where for f in own(ready)] == [rel], yes
+
+
+def test_a_conftest_with_fixtures_only_is_fine(ready):
+    (ready / "backend/modules/orders/tests/conftest.py").write_text(
+        "import pytest\n\n\n@pytest.fixture\ndef order():\n    return 1\n"
+    )
+    (ready / "backend/tox.ini").write_text("[flake8]\nmax-line-length = 120\n")
+    assert own(ready) == []
+
+
+def test_rekhas_shared_conftest_changed_to_leave_tests_out_fails(ready):
+    path = ready / "backend/conftest.py"
+    path.write_text(path.read_text() + "\n\ndef extra():\n    return 1\n")
+    assert own(ready) == []  # it is the team's to add to
+    path.write_text(path.read_text() + '\n\ncollect_ignore_glob = ["modules/*"]\n')
+    assert [f.where for f in own(ready)] == ["backend/conftest.py"]
+
+
+@pytest.mark.parametrize("step", ["unit-py", "checks"])
+def test_a_verify_without_its_tests_is_not_verified_even_when_decided(step, ready, fake_make):
+    path = ready / "tools/verify_steps.toml"
+    path.write_text(path.read_text().replace(f'id = "{step}"', f'id = "{step}-later"', 1))
+    says_yes(ready, "tools/verify_steps.toml")
+    got = report(ready)
+    assert level_of(got) == 1
+    [f] = [f for f in got.findings if f.status == "fail"]
+    assert f.id == OWN and f"`{step}`" in f.what
+
+
+def test_make_reads_no_other_makefile(ready, fake_make, monkeypatch):
+    monkeypatch.setenv("MAKEFILES", "/nowhere/other.mk")
+    text = fake_make.path.read_text()
+    script(fake_make.path, text.replace('os.environ.get("MAKEFLAGS", "")', 'os.environ.get("MAKEFILES", "")'))
+    report(ready)
+    assert fake_make.calls.read_text() == "verify \n"
+
+
+def test_a_file_hidden_from_git_is_not_covered_by_an_earlier_run(ready, fake_make):
+    """`.git/info/exclude` (or this computer's own ignore list) hides a new file from `git status`; the logged run
+    didn't have it."""
+    report(ready)
+    report(ready, reuse=True)
+    assert fake_make.ran == 1
+    (ready / ".git/info").mkdir(exist_ok=True)
+    (ready / ".git/info/exclude").write_text("test_red.py\n")
+    (ready / "backend/tests/test_red.py").write_text("def test_red():\n    assert False\n")
+    report(ready, reuse=True)
+    assert fake_make.ran == 2

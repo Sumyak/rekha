@@ -126,7 +126,7 @@ Once a week, after the nightly job:
 
 **Level 1, Guarded.** All of these must hold:
 
-- **Rekha's files are as it wrote them**, links and modes included, or a decision on record covers the change. The manifest itself isn't taken at its word: its history on the branch must account for every entry, by a render or by a decision (a render shows as a change to the profile; rendering again with a newer Rekha and the same profile can't be told from a hand edit, so the upgrade command, when it is built, must write the new `rekha_version` into the profile).
+- **Rekha's files are as it wrote them**, links and modes included, or a decision on record covers the change. The manifest itself isn't taken at its word: its history on the branch must account for every entry, by a render or by a decision (the next addition says what counts as one; rendering again with a newer Rekha and the same profile can't be told from a hand edit, so the upgrade command, when it is built, must write the new `rekha_version` into the profile).
 - **The hooks are the ones that run.** `.claude/settings.json` names Rekha's hooks for every tool they must see, nothing switches hooks off (the repo's settings, the local ones, or the person's own), and git's hooks are installed where git looks. A decision that recorded an edit doesn't excuse a hook that no longer runs.
 - **They stop what they must.** The guard's planted tool calls go through the repo's own hook scripts, in a throwaway copy of the repo.
 - **The guard's settings** have every active rule, the deny rules cover the secrets list, and `CLAUDE.md` sends each session to `AGENTS.md` and `docs/facts.md`.
@@ -142,3 +142,31 @@ Once a week, after the nightly job:
 - **No GitHub repo, or a protection the GitHub plan doesn't have,** is "Not applicable": level 1 can be reached, and the report says what that leaves (the hooks on this computer). There is no nightly run behind them, whatever "Health levels" above says, until that job is built.
 - **`make verify`** is run by health itself. With `--reuse-verify` the newest logged run at this commit answers instead, if it was `verify` or `full`, passed, and the files were clean then and are now. An exit code alone is no pass: the run must be in verify's own log.
 - **Not seen from here:** whether the owner has trusted the folder in Claude Code (until then it leaves the repo's hooks out). Health says when no real session has called the hooks yet. That, and a main no server holds, stand in the top lines ("This level doesn't cover: …"), since an owner may read no further. And the logs in `.rekha/logs` are the computer's own: they can speed an answer up, so a check that decides something for others (CI) doesn't use `--reuse-verify`.
+
+## Addition (2026-12-19, plan 06 T2-T4, the adversarial review): what would have passed, and what still can
+
+The review tried to get level 1 or 2 from repos whose guard was off or whose checks were red. These passed and now hold the level back:
+
+**Level 1**
+
+- **A rewritten manifest is explained by a decision or by new answers, nothing else.** New answers are a changed profile as the manifest records it, not a changed file (a line added to it explains nothing), and one change explains one rewrite. Rekha's programs (the guard, the checks, the hook scripts, verify's steps, the pre-commit config) are the same for every answer, so only a new `rekha_version` or new tool versions in the profile explains a change to them. A decision that a later one replaced covers nothing any more. Every commit is read, and a clone without its whole history is "couldn't be checked".
+- **A profile that was changed and not rendered** fails: the guards in place are not the ones it asks for.
+- **The rules every repo has** (R-SECRETS, R-GIT, R-TESTS, R-GEN, R-DEPS, R-DONE) are expected whatever the rule list says.
+- **A hook entry is as Rekha writes it.** `async`, `if`, another command, a shorter time limit than the guard's own, or a missing `onFailure` lets calls through while the entry still names the guard. A decision doesn't excuse it.
+- **The settings Claude Code really reads** (source: [its settings docs](../research/sources.md)): in a worktree the local settings are the main folder's, and an organisation's managed settings count, with `allowManagedHooksOnly`, which leaves the repo's hooks out. A settings file that can't be read is "couldn't be checked". A setting that steps past git's hooks (`SKIP`, git config by environment) fails, and its value is never shown.
+- **Git's hooks are exactly what pre-commit installs,** with the repo's own Python and config, not only a file that names pre-commit.
+- **Nothing is loaded in place of Rekha's files:** a `GNUmakefile`, a package folder or a compiled module beside one of the guard's modules, a cached copy that wasn't made from its source.
+
+**Level 2**
+
+- **`verify.own-settings`:** `make verify` reads Rekha's settings. A `pytest.ini`, `ruff.toml`, `pyrightconfig.json` or the like that is read instead, and a `conftest.py` that can leave tests out or change their results, fail unless a decision on record names the file. The steps that run the checks and the Python tests must be there, decided or not.
+- **`--reuse-verify`** isn't taken when git is told to hide files on this computer only (`.git/info/exclude`, a personal ignore file): the logged run may not have seen them.
+
+**What health still can't see** (it guards against a careless or misled agent, not against someone who sets out to fool it on a computer they control):
+
+- someone who writes a new `rekha_version` into the profile together with a changed guard and manifest, or rewrites the branch's history;
+- a decision written without the owner having said yes (R035: the pull request is where the owner sees it);
+- health's own files, replaced: it can't vouch for itself, so CI and the pull request's review are what cover `tools/health`;
+- a forged line in verify's log, with `--reuse-verify`;
+- fewer tests through a file that is the team's own (`frontend/vitest.config.ts`, a test deleted before it was ever committed);
+- a Claude Code started with its own settings (`--settings`), or settings an organisation sends from its server.

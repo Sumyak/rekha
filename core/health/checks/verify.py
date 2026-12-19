@@ -1,5 +1,5 @@
-"""Level 2, Verified: `make verify` passes in this folder, inside its ten minutes. And two trends that never change the
-level: verify getting slower, and hooks that are slow or stop too much.
+"""Level 2, Verified: `make verify` passes in this folder, inside its ten minutes, and nothing has it run less than it
+should. And two trends that never change the level: verify getting slower, and hooks that are slow or stop too much.
 
 The run is the one the owner would do by hand, once for every check that asks. Its exit code alone isn't taken for a
 pass: the ladder logs each run, and a `make verify` that logged none ran something else. With --reuse-verify the
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import sys
+import tomllib
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -22,7 +23,8 @@ from typing import Any
 from health import gitread, proof, runlog
 from health.model import Finding, Status
 from health.registry import check
-from health.repo import CantCheck, Completed, Repo
+from health.repo import CantCheck, Completed, Repo, RepoFileError
+from health.rulelist import CHECKLIB, decided, put_back
 
 VERIFY_PASSES, BUDGET = "verify.passes", "verify.within-budget"
 BUDGET_S = 600
@@ -90,7 +92,14 @@ def reusable(repo: Repo) -> dict[str, Any] | None:
     newest = next((x for x in reversed(covers) if head and x.get("head") == head), None)
     if newest is None or newest.get("ok") is not True or newest.get("dirty") is not False:
         return None
-    return newest if _clean(repo) else None
+    return newest if _clean(repo) and not _hidden(repo) else None
+
+
+def _hidden(repo: Repo) -> bool:
+    """Whether a new file is left out of `git status` by anything but the repo's own .gitignore files (this computer's
+    ignore list, `.git/info/exclude`): the logged run may not have had it."""
+    others = gitread.git(repo, "ls-files", "--others", "--directory", "--exclude-per-directory=.gitignore")
+    return others is None or bool(others.strip())
 
 
 def _when(ts: object) -> str:
@@ -123,7 +132,9 @@ def _run(repo: Repo) -> Verify:
     print("health: running `make verify`, which can take some minutes …", file=sys.stderr, flush=True)
     before = len(runlog.lines(repo, runlog.VERIFY))
     # health is itself started by make, whose flags (`-n`, `ONLY=…`) must not reach this one
-    done = repo.run(["make", "verify"], LIMIT_S, env={"MAKEFLAGS": None, "MFLAGS": None, "MAKELEVEL": None})
+    makes: dict[str, str | None] = {"MAKEFLAGS": None, "MFLAGS": None, "MAKELEVEL": None}
+    makes |= {"GNUMAKEFLAGS": None, "MAKEFILES": None}  # more flags, and other makefiles read before the repo's
+    done = repo.run(["make", "verify"], LIMIT_S, env=makes)
     if done.returncode == 127 and "make: not found" in done.stderr:
         raise CantCheck(
             "this computer",
@@ -202,6 +213,78 @@ def _why_failed(done: Completed) -> Finding:
         "make verify",
         f"run `make verify` and do what its last lines say, {again}",
     )
+
+
+# --- what verify runs ------------------------------------------------------------------------------------------------
+
+OWN, STEPS_FILE = "verify.own-settings", "tools/verify_steps.toml"
+MUST_RUN = {"checks": "the rule checks", "unit-py": "the backend's tests"}
+# Settings files their tool reads before, or instead of, the ones Rekha wrote (pyproject.toml's sections,
+# frontend/vitest.config.ts and the rest), whatever folder they are in.
+INSTEAD = re.compile(
+    r"\.?pytest\.(ini|toml)|\.?ruff\.toml|pyrightconfig\.json|uv\.toml|(vite|vitest|playwright|eslint)\.config\.\w+|"
+    r"vitest\.workspace\.\w+"
+)
+# The same, only when the file has such a section.
+SECTIONS = {
+    "tox.ini": re.compile(r"^\[pytest\]", re.M),
+    "setup.cfg": re.compile(r"^\[tool:pytest\]", re.M),
+    "pyproject.toml": re.compile(r"^\[+tool\.(pytest|ruff|pyright|uv)\b", re.M),
+}
+# What in a conftest.py decides which tests run, or how one that ran is counted.
+STEERS = re.compile(
+    r"\b(collect_ignore(?:_glob)?|pytest_(?:ignore_collect|collection_modifyitems|collection|deselected|runtestloop|"
+    r"runtest_(?:protocol|call|makereport)|pyfunc_call|report_teststatus|sessionfinish|cmdline_main))\b"
+)
+
+
+@check(OWN, "verify", 2)
+def own_settings(repo: Repo) -> list[Finding]:
+    """`make verify` can pass and mean little: a step taken out of it, or a file that has it run fewer tests. One the
+    owner decided (a decision names it) is theirs; the two steps everything rests on stay, decided or not."""
+    out = []
+    try:
+        steps = tomllib.loads((repo.root / STEPS_FILE).read_text(encoding="utf-8"))["step"]
+        there = {s["id"] for s in steps if "verify" in s["levels"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        raise RepoFileError(STEPS_FILE, "the list of steps can't be read", put_back(repo, STEPS_FILE)) from None
+    for step, said in MUST_RUN.items():
+        if step not in there:
+            what = f"`make verify` no longer runs {said} (its `{step}` step), so a pass says little"
+            out.append(finding(OWN, "fail", what, STEPS_FILE, put_back(repo, STEPS_FILE)))
+    files = repo.manifest.get("files") or {}
+    for rel in repo.tool(CHECKLIB).all_files(repo.root):
+        if rel.startswith((".claude/", ".worktrees/")):
+            continue
+        why = _changes_the_run(repo, rel, files.get(rel))
+        if why and not decided(repo, rel):
+            fix = (
+                "have the agent delete it or take that part out; if you want it, have your yes recorded in a decision "
+            )
+            fix += f"that names {rel}"
+            out.append(finding(OWN, "fail", why, rel, fix))
+    return out
+
+
+def _changes_the_run(repo: Repo, rel: str, entry: dict[str, Any] | None) -> str:
+    name = rel.rpartition("/")[2]
+    if entry is not None and (entry.get("kind") == "owned" or name != "conftest.py"):
+        return ""  # Rekha's own, which `guards.owned-unchanged` compares
+    if INSTEAD.fullmatch(name):
+        return "its tool reads this file instead of the settings Rekha wrote, so `make verify` may check less"
+    if name not in SECTIONS and name != "conftest.py":
+        return ""
+    data = (repo.root / rel).read_bytes()
+    text = data.decode("utf-8", errors="replace")
+    if name in SECTIONS:
+        if SECTIONS[name].search(text):
+            return "it has settings that are read instead of the ones Rekha wrote, so `make verify` may check less"
+        return ""
+    if entry is not None and repo.tool("tools/guard/pins.py").digest(data, entry.get("hash")) == entry.get("sha256"):
+        return ""
+    if m := STEERS.search(text):
+        return f"its `{m.group(1)}` can leave tests out or change how they end, so `make verify` may pass without them"
+    return ""
 
 
 @check(BUDGET, "verify", 2)

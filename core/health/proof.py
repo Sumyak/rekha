@@ -170,7 +170,8 @@ def planted_tests(repo: Repo) -> dict[tuple[str, str], Proof]:
         shapes = repo.tool("backend/tests/rules/test_registry.py")
         with tempfile.TemporaryDirectory(prefix="rekha-health-") as tmp:
             junit = Path(tmp) / "planted.xml"
-            argv = [python, "-m", "pytest", "-q", PLANTED_DIR, f"--junitxml={junit}", "-p", "no:cacheprovider"]
+            # -P: a pytest.py in this folder isn't run instead of the installed one
+            argv = [python, "-P", "-m", "pytest", "-q", PLANTED_DIR, f"--junitxml={junit}", "-p", "no:cacheprovider"]
             done = repo.run(argv, TESTS_S, env=test_env(repo))
             try:
                 tree = ElementTree.parse(junit)

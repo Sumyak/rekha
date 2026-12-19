@@ -99,6 +99,14 @@ def put_back(repo: Repo, rel: str) -> str:
     return f"put it back: `{command}`" if command else "re-render the repo (`rekha render`), which writes it again"
 
 
+def decided(repo: Repo, rel: str) -> bool:
+    """Whether a current decision that quotes the owner names this file."""
+    tool = repo.tool("tools/guard/decisions.py")
+    gone = tool.replaced(repo.root)
+    grants = [g for name, data in tool.local_files(repo.root) if (g := tool.read_grant(name, data))]
+    return any(number not in gone and tool.names(text, rel) for number, text in grants)
+
+
 def guard_unproven(repo: Repo, rule: str, capability: str, got: Proof | None) -> tuple[str, str, str]:
     """(what, where, fix) for a rule whose hook wasn't seen to stop what it must stop."""
     detail = f" ({got.detail})" if got and got.detail else ""

@@ -13,14 +13,20 @@ check, and the report says what that leaves. Written by Rekha; standard library 
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import marshal
 import os
+import plistlib
 import re
+import shlex
 import stat
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
+from types import CodeType
 from typing import Any
 
 from health import gitread, proof, runlog
@@ -46,8 +52,12 @@ PROTECT = "tools/guard/wrappers/protect.py"
 ACCEPT = "uv run python tools/guard/wrappers/accept_edit.py"
 APPLY = f"uv run python {PROTECT} --apply"
 MOST = 8  # changed files named one by one
-# Rebuilt by `make rules` from the profile, which records them itself; `rules.in-step` checks them.
-FROM_PROFILE = ("tools/checks/rules.json", "docs/facts.md")
+# `make rules` rebuilds part of these from the profile and records them itself; `rules.in-step` checks that part, and
+# the rest is the render's, like any other file of Rekha's.
+RULES, FACTS = "tools/checks/rules.json", "docs/facts.md"
+FROM_PROFILE = (RULES, FACTS)
+# In force in every repo, whatever the answers: a rule list without one of these was edited.
+ALWAYS = ("R-SECRETS", "R-GIT", "R-TESTS", "R-GEN", "R-DEPS", "R-DONE")
 # Without one of these there is no guard, whatever the manifest lists.
 ESSENTIAL = (
     SETTINGS,
@@ -236,8 +246,16 @@ def owned_unchanged(repo: Repo) -> list[Finding]:
         if isinstance(entry, dict) and entry.get("kind") == "owned" and (f := _owned(repo, rel, entry)):
             changed.append(f)
     said = {f.where for f in changed}
+    if gitread.shallow(repo):
+        what = (
+            "only the newest part of the history is here (a shallow clone), so an older change to a guard can't be seen"
+        )
+        fix = "run `git fetch --unshallow`, then `make health` again"
+        changed.append(finding(id_, "unknown", what, "this folder's git history", fix))
+    if f := _not_rendered(repo):
+        changed.append(f)
     states = gitread.manifest_states(repo)
-    for rel, right in sorted(gitread.undecided_changes(states, FROM_PROFILE).items()):
+    for rel, right in sorted(_undecided(repo, states).items()):
         if rel not in said:
             changed.append(_by_hand(repo, rel, right, states))
             said.add(rel)
@@ -254,6 +272,43 @@ def owned_unchanged(repo: Repo) -> list[Finding]:
     what = f"{len(rest)} more of Rekha's files are changed or missing in the same way ({names})"
     fix = "undo each one as above; `make health ONLY=owned-unchanged` names the next ones once these are right"
     return [*changed[:MOST], finding(id_, "fail", what, "Rekha's files", fix)]
+
+
+def _undecided(repo: Repo, states: list[gitread.State]) -> dict[str, gitread.State]:
+    found = gitread.undecided_changes(states, FROM_PROFILE, lambda rel: not os.path.lexists(repo.root / rel))
+    for rel in FROM_PROFILE:  # `make rules` records a file it rebuilt, with the render's part of it as it was
+        if rel in found and rel in states[-1].files and (repo.root / rel).is_file():
+            before = gitread.blob(repo, found[rel].rev or "HEAD", rel)
+            if before is not None and _renders_part(rel, before) == _renders_part(rel, (repo.root / rel).read_bytes()):
+                del found[rel]
+    return found
+
+
+def _renders_part(rel: str, data: bytes) -> object:
+    """What only a render writes of a file `make rules` rebuilds in part: the default rules, and the facts above the
+    owner's nevers."""
+    text = data.decode("utf-8", errors="replace")
+    if rel == FACTS:
+        return text.partition("\n## Never\n")[0]
+    try:
+        return [r for r in json.loads(text) if r.get("source") != "never"]
+    except (ValueError, TypeError, AttributeError):
+        return text
+
+
+def _not_rendered(repo: Repo) -> Finding | None:
+    """The profile says what is asked of the guards (the risk level, who merges), so one edited by hand, with the
+    repo not written from it, would have health ask for less than the repo was set up with."""
+    recorded = repo.manifest.get("profile_sha256")
+    if not recorded or repo.tool("tools/rules.py").profile_sha256(repo.profile) == recorded:
+        return None
+    return finding(
+        "guards.owned-unchanged",
+        "fail",
+        "the answers in it changed, and the repo wasn't written again from them, so its guards are for other answers",
+        PROFILE,
+        f"run `rekha render --profile {PROFILE}`, or undo the change with `git checkout HEAD -- {PROFILE}`",
+    )
 
 
 def _owned(repo: Repo, rel: str, entry: dict[str, Any]) -> Finding | None:
@@ -296,6 +351,9 @@ def _decided(repo: Repo, rel: str, number: str) -> Finding | None:
             f"its change is recorded under decision {number}, which isn't a decision of the owner's in docs/decisions"
         )
         return finding(id_, "fail", what, rel, _undecided_fix(rel, number))
+    if newer := tool.replaced(repo.root).get(number):
+        what = f"its change is recorded under decision {number}, which decision {newer} replaced"
+        return finding(id_, "fail", what, rel, _undecided_fix(rel, number))
     if any(tool.names(text, rel) for _, text in grants):
         return None
     standing = repo.tool("tools/guard/config.py").load_config(repo.root).standing
@@ -315,8 +373,8 @@ def _undecided_fix(rel: str, number: str) -> str:
 
 def _by_hand(repo: Repo, rel: str, right: gitread.State, states: list[gitread.State]) -> Finding:
     what = (
-        f"{MANIFEST}'s record of this file was rewritten, with no decision and no change to the profile, so the "
-        "file only looks unchanged"
+        f"{MANIFEST}'s record of this file was rewritten, with no decision and no new answer or newer Rekha in the "
+        "profile to explain it, so the file only looks unchanged"
         if rel in states[-1].files
         else f"this file of Rekha's was taken off {MANIFEST}, with no decision, so a change to it would go unseen"
     )
@@ -324,7 +382,7 @@ def _by_hand(repo: Repo, rel: str, right: gitread.State, states: list[gitread.St
     others = {k for k in {*right.files, *states[-1].files} if right.files.get(k) != states[-1].files.get(k)}
     entry, data = right.files[rel], gitread.blob(repo, rev, rel)
     pins = repo.tool("tools/guard/pins.py")
-    whole = others <= set(gitread.undecided_changes(states, FROM_PROFILE))  # nothing decided since would be lost
+    whole = others <= set(_undecided(repo, states))  # nothing decided since would be lost
     if data is not None and pins.digest(data, entry.get("hash")) == entry.get("sha256") and whole:
         fix = f"put both back: `git checkout {rev} -- {rel} {MANIFEST}`"
     else:
@@ -339,19 +397,77 @@ def _by_hand(repo: Repo, rel: str, right: gitread.State, states: list[gitread.St
 
 
 def _stand_ins(repo: Repo, files: dict[str, Any]) -> list[Finding]:
-    """A file in tools/ named like one of Python's own modules is loaded in its place by the scripts beside it."""
+    """Files that are run in place of Rekha's, which then look unchanged: a makefile `make` reads first; in tools/, one
+    named like one of Python's own modules, or like the module beside it (Python takes a folder or a compiled file
+    before `<name>.py`); and a cached copy of a module that isn't made from it."""
     out = []
-    folders = [repo.root / "tools", *(p for p in sorted((repo.root / "tools").glob("*/")) if p.is_dir())]
-    for folder in folders:
-        for path in sorted(folder.iterdir()) if folder.is_dir() else []:
-            name = path.stem if path.suffix == ".py" else path.name if (path / "__init__.py").is_file() else None
+
+    def bad(path: Path, what: str, fix: str = "") -> None:
+        rel = path.relative_to(repo.root).as_posix()
+        out.append(finding("guards.owned-unchanged", "fail", what, rel, fix or f"rename or delete {rel}"))
+
+    for name in sorted({p.name for p in repo.root.iterdir()} & {"GNUmakefile", "makefile"}):
+        bad(
+            repo.root / name,
+            "`make` reads this file instead of Rekha's Makefile, so `make verify` and `make health` run what it says",
+            f"have the agent move what is needed from it somewhere else, then delete {name}",
+        )
+    for folder in _folders(repo.root / "tools"):
+        at = folder.relative_to(repo.root).as_posix()
+        for path in sorted(folder.iterdir()):
+            compiled = path.suffix in (".so", ".pyd", ".dylib")
+            if path.is_dir():
+                name = path.name if any(path.glob("__init__.*")) else None
+            else:
+                name = path.name.split(".")[0] if compiled else path.stem if path.suffix == ".py" else None
             rel = path.relative_to(repo.root).as_posix()
-            if name in sys.stdlib_module_names and name != "__init__" and rel not in files:
-                what = (
-                    f"this file has the name of Python's own `{name}`, so the guard and the checks would run it instead"
-                )
-                out.append(finding("guards.owned-unchanged", "fail", what, rel, f"rename or delete {rel}"))
+            if name is None or rel in files or f"{rel}/__init__.py" in files:
+                continue
+            if name in sys.stdlib_module_names and name != "__init__":
+                what = f"this file has the name of Python's own `{name}`, so the guard and the checks would run it"
+                bad(path, f"{what} instead")
+            elif f"{at}/{name}.py" in files or f"{at}/{name}/__init__.py" in files:
+                bad(path, f"Python loads this in place of Rekha's `{name}` beside it, so that file only looks used")
+        for path in sorted((folder / "__pycache__").glob(f"*.{sys.implementation.cache_tag}.pyc")):
+            source = folder / (path.name.split(".")[0] + ".py")
+            if source.is_file() and not _made_from(path, source):
+                cache = path.parent.relative_to(repo.root).as_posix()
+                what = f"Python runs this cached copy in place of {source.name}, and it isn't made from that file"
+                bad(path, what, f"delete the folder {cache}; Python writes it again")
     return out
+
+
+def _folders(top: Path) -> Iterator[Path]:
+    """`top` and the folders in it that Python loads from (no caches, no installed packages, no links)."""
+    if top.is_dir() and not top.is_symlink():
+        yield top
+        for path in sorted(top.iterdir()):
+            if path.name not in ("__pycache__", "node_modules", ".venv"):
+                yield from _folders(path)
+
+
+def _made_from(cached: Path, source: Path) -> bool:
+    """Whether the cached module says what its source says, or is out of date, which Python sees for itself."""
+    data, at = cached.read_bytes(), source.stat()
+    if len(data) < 16 or data[:4] != importlib.util.MAGIC_NUMBER:
+        return True
+    by_hash = int.from_bytes(data[4:8], "little") & 1
+    stamp = (int(at.st_mtime) & 0xFFFFFFFF, at.st_size & 0xFFFFFFFF)
+    if not by_hash and stamp != (int.from_bytes(data[8:12], "little"), int.from_bytes(data[12:16], "little")):
+        return True
+    try:
+        code = marshal.loads(data[16:])
+        return isinstance(code, CodeType) and _says(code) == _says(
+            compile(source.read_bytes(), str(source), "exec", dont_inherit=True)
+        )
+    except (ValueError, TypeError, EOFError, SyntaxError):
+        return False
+
+
+def _says(code: CodeType) -> object:
+    """The names and values in a compiled module, the same for two patch releases of one Python."""
+    consts = [_says(c) if isinstance(c, CodeType) else repr(c) for c in code.co_consts if not isinstance(c, frozenset)]
+    return (code.co_qualname, code.co_names, code.co_varnames, consts)
 
 
 # --- the hooks -------------------------------------------------------------------------------------------------------
@@ -385,6 +501,28 @@ def _settings(repo: Repo) -> dict[str, Any]:
     return repo.once("settings", work)
 
 
+# The only keys a guard's hook entry has. Any other can keep it from stopping a call: `async` runs it in the
+# background, `if` leaves calls out (docs: the hooks reference's table of fields).
+HOOK_KEYS = {"type", "command", "args", "timeout", "onFailure", "statusMessage"}
+GUARD_S = 10  # what the guard gives itself for one call (tools/guard/hook.py DEADLINE_S), then blocks it
+
+
+def _weakened(repo: Repo, event: str, hook: dict[str, Any]) -> str:
+    """Why this entry doesn't hold, though it names the guard's script; "" when it does."""
+    extra = sorted(k for k, v in hook.items() if k not in HOOK_KEYS and v)
+    if extra:
+        return f"`{extra[0]}` is set on it"
+    if hook.get("args"):
+        return "it is given arguments"
+    if event in ("PreToolUse", "PreSkillShellCommand") and hook.get("onFailure") != "block":
+        return "it doesn't block the call when the hook fails"
+    cap = runlog.number((repo.guard_config.get("stop") or {}).get("cap_s")) or 60
+    least = {"PostToolUse": 1, "Stop": cap}.get(event, GUARD_S)
+    if "timeout" in hook and (runlog.number(hook["timeout"]) or 0) <= least:
+        return f"Claude Code stops it after {hook['timeout']} seconds, before it has answered"
+    return ""
+
+
 def _sees(matcher: object, tool: str) -> bool:
     if matcher in (None, "", "*"):
         return True
@@ -406,45 +544,97 @@ def _agent_hooks(repo: Repo) -> list[Finding]:
     for event, script, tools, must_block in AGENT_HOOKS:
         command = f"${{CLAUDE_PROJECT_DIR}}/{proof.HOOKS}/{script}"
         groups = hooks.get(event)
-        runs = [
+        named = [
             (group.get("matcher"), hook)
             for group in (groups if isinstance(groups, list) else [])
             if isinstance(group, dict)
             for hook in group.get("hooks") or []
             if isinstance(hook, dict) and hook.get("type") == "command" and hook.get("command") == command
         ]
-        if must_block:
-            runs = [(m, h) for m, h in runs if h.get("onFailure") == "block"]
+        runs = [(m, h) for m, h in named if not _weakened(repo, event, h)]
         unseen = [t for t in tools if not any(_sees(m, t) for m, _ in runs)] if runs else []
-        if not runs or unseen:
+        if not runs and named:
+            why = _weakened(repo, event, named[0][1])
+            what = f"Claude Code is told to run the guard's {event} hook in a way that doesn't hold: {why}"
+            out.append(finding(id_, "fail", what, SETTINGS, _settings_fix(repo)))
+        elif not runs or unseen:
             why = f" for {', '.join(unseen)}" if unseen else ""
             blocked = ", blocking the call when the hook fails," if must_block else ""
             what = f"Claude Code isn't told to run the guard's {event} hook{why}{blocked} so that guard is off"
-            out.append(
-                finding(
-                    id_, "fail", what.replace(", so", " so") if not blocked else what, SETTINGS, _settings_fix(repo)
-                )
-            )
+            out.append(finding(id_, "fail", what, SETTINGS, _settings_fix(repo)))
         path = repo.root / proof.HOOKS / script
         if path.is_file() and not os.access(path, os.X_OK):
             rel = f"{proof.HOOKS}/{script}"
             out.append(
                 finding(id_, "fail", "this file of Rekha's can't be run any more", rel, f"run `chmod 755 {rel}`")
             )
+    return out + _switched_off(repo)
+
+
+# Where an organisation's own settings for Claude Code are, on a Mac and on Linux; nothing in the repo outranks them.
+MANAGED = (Path("/Library/Application Support/ClaudeCode"), Path("/etc/claude-code"))
+MANAGED_PLIST = Path("/Library/Managed Preferences/com.anthropic.claudecode.plist")
+# In a settings file's `env`, what keeps git's hooks, or the checks in them, from running in the agent's commands.
+PAST_GIT_HOOKS = re.compile(r"SKIP|PRE_COMMIT_\w+|GIT_(CONFIG\w*|DIR|WORK_TREE|INDEX_FILE)")
+
+
+def _settings_files(repo: Repo) -> Iterator[tuple[Path, str, bool]]:
+    """Every file Claude Code takes settings from here: (path, how to call it, the organisation's?). In a worktree it
+    reads the main folder's settings.local.json, not the worktree's."""
+    local = ".claude/settings.local.json"
+    yield repo.root / SETTINGS, SETTINGS, False
+    yield repo.root / local, local, False
+    common = (gitread.git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir") or "").strip()
+    main = Path(common).parent if Path(common).name == ".git" else repo.root
+    if common and main.resolve() != repo.root.resolve():
+        yield main / local, f"{local} in the main folder ({main}), which Claude Code reads in every worktree", False
     home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-    places = (
-        (repo.root / SETTINGS, SETTINGS),
-        (repo.root / ".claude/settings.local.json", ".claude/settings.local.json"),
-        (home / "settings.json", "your own Claude Code settings on this computer (settings.json)"),
-    )
-    for path, where in places:
+    yield home / "settings.json", "your own Claude Code settings on this computer (settings.json)", False
+    theirs = "your organisation's Claude Code settings on this computer"
+    for folder in MANAGED:
+        yield folder / "managed-settings.json", theirs, True
+        for path in sorted((folder / "managed-settings.d").glob("*.json")):
+            yield path, theirs, True
+    for path in (MANAGED_PLIST, *sorted(MANAGED_PLIST.parent.glob(f"*/{MANAGED_PLIST.name}"))):
+        yield path, theirs, True
+
+
+def _switched_off(repo: Repo) -> list[Finding]:
+    """What outside the hooks' own entries keeps them from running: every file that can say so is read."""
+    id_, out = "guards.hooks-installed", []
+    for path, where, managed in _settings_files(repo):
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            raw = path.read_bytes()
+        except (FileNotFoundError, NotADirectoryError):
             continue
-        if isinstance(data, dict) and data.get("disableAllHooks"):
+        except OSError:
+            what = "this file can't be read, so whether it switches the hooks off can't be seen"
+            out.append(finding(id_, "unknown", what, where, f"make it readable for you: {path}"))
+            continue
+        try:
+            data = plistlib.loads(raw) if path.suffix == ".plist" else json.loads(raw.decode("utf-8-sig"))
+        except (ValueError, plistlib.InvalidFileException):
+            continue  # Claude Code leaves a file it can't read out, and so what it says
+        if not isinstance(data, dict):
+            continue
+        ask = "ask whoever manages this computer to take the `{}` line out of it"
+        if data.get("disableAllHooks"):
             what = "every Claude Code hook is switched off here, the guard's too"
-            out.append(finding(id_, "fail", what, where, "take the `disableAllHooks` line out of it"))
+            fix = ask.format("disableAllHooks") if managed else "take the `disableAllHooks` line out of it"
+            out.append(finding(id_, "fail", what, where, fix))
+        if managed and data.get("allowManagedHooksOnly"):
+            what = "Claude Code runs only your organisation's own hooks here, so it leaves out the guard's"
+            out.append(finding(id_, "fail", what, where, ask.format("allowManagedHooksOnly")))
+        env = data.get("env")
+        for name in sorted(k for k, v in env.items() if v) if isinstance(env, dict) else []:
+            if PAST_GIT_HOOKS.fullmatch(name):  # its value is never shown: an `env` can hold a secret
+                what = f"it sets `{name}` for every command the agent runs, which can keep git's hooks from checking"
+                out.append(finding(id_, "fail", what, where, f"take the `{name}` line out of its `env`"))
+    if os.environ.get("SKIP"):
+        what = "`SKIP` is set in this terminal, which makes git's hooks leave checks out"
+        out.append(
+            finding(id_, "fail", what, "this terminal", "run `unset SKIP`, and take it out of your shell's settings")
+        )
     return out
 
 
@@ -454,6 +644,57 @@ def _settings_fix(repo: Repo) -> str:
     if first and gitread.blob(repo, first[0], SETTINGS) is not None:
         return f"have the agent put back that part as `git show {first[0][:12]}:{SETTINGS}` has it, under your decision"
     return "re-render the repo (`rekha render`), which writes the hooks again"
+
+
+# The lines of the hook `pre-commit install` writes, without its comments and its two settings.
+PRE_COMMIT = """\
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ARGS+=(--hook-dir "$HERE" -- "$@")
+if [ -x "$INSTALL_PYTHON" ]; then
+    exec "$INSTALL_PYTHON" -mpre_commit "${ARGS[@]}"
+elif command -v pre-commit > /dev/null; then
+    exec pre-commit "${ARGS[@]}"
+else
+    echo '`pre-commit` not found.  Did you forget to activate your virtualenv?' 1>&2
+    exit 1
+fi
+"""
+
+
+def _lines(text: str) -> tuple[list[str], dict[str, str]]:
+    """A hook's lines without comments and blank ones, its two settings apart."""
+    lines, settings = [], {}
+    for raw in text.splitlines():
+        s = raw.strip()
+        if m := re.match(r"(INSTALL_PYTHON|ARGS)=(.*)", s):
+            lines.append(f"{m.group(1)}=")
+            settings[m.group(1)] = m.group(2)
+        elif s and not s.startswith("#"):
+            lines.append(s)
+    return lines, settings
+
+
+def _as_installed(repo: Repo, text: str, stage: str) -> bool:
+    """Whether a git hook is what `pre-commit install` writes, for this repo's settings, run by its own Python (a
+    worktree's hooks are the main folder's, so the Python of any of the repo's folders will do)."""
+    shapes = [_lines("INSTALL_PYTHON=\nARGS=\n" + PRE_COMMIT)[0]]
+    for path in (repo.root / ".venv").glob("lib/python*/site-packages/pre_commit/resources/hook-tmpl"):
+        shapes.append(_lines(path.read_text(encoding="utf-8", errors="replace"))[0])  # as this version writes it
+    lines, settings = _lines(text)
+    if lines not in shapes or not text.startswith("#!/usr/bin/env bash\n"):
+        return False
+    if settings["ARGS"] != f"(hook-impl --config=.pre-commit-config.yaml --hook-type={stage})":
+        return False
+    try:
+        [python] = shlex.split(settings["INSTALL_PYTHON"])
+    except ValueError:
+        return False
+    listed = (gitread.git(repo, "worktree", "list", "--porcelain") or "").splitlines()
+    roots = {Path(s.removeprefix("worktree ")).resolve() for s in listed if s.startswith("worktree ")}
+    folder = Path(python).parent  # not resolved further: the program itself is a link to the Python it was made from
+    return Path(python).name.startswith("python") and folder.resolve() in {
+        (root / ".venv/bin").resolve() for root in {*roots, repo.root.resolve()}
+    }
 
 
 def _git_hooks(repo: Repo) -> list[Finding]:
@@ -486,6 +727,10 @@ def _git_hooks(repo: Repo) -> list[Finding]:
         if "File generated by pre-commit" not in text or f"--hook-type={stage}" not in text:
             what = f"the {stage} hook is another program's, so this repo's checks don't run in it"
             out.append(finding(id_, "fail", what, where, setup))
+        elif not _as_installed(repo, text, stage):
+            what = f"the {stage} hook isn't as `make setup` installed it, so it may check nothing"
+            again = setup if elsewhere else f"delete {path}, then run `make setup`, which installs it again"
+            out.append(finding(id_, "fail", what, where, again))
         elif not os.access(path, os.X_OK):
             fix = f"run `chmod 755 {path.relative_to(repo.root) if path.is_relative_to(repo.root) else path}`"
             out.append(finding(id_, "fail", f"the {stage} hook can't be run, so git skips it", where, fix))
@@ -531,10 +776,10 @@ def hooks_ran(repo: Repo) -> list[Finding]:
 def rules_on(repo: Repo) -> list[Finding]:
     listed = repo.guard_config.get("rules")
     on = set(listed) if isinstance(listed, list) else set()
-    off = [r["id"] for r in active(repo) if r["id"] not in on]
+    off = [rule for rule in dict.fromkeys([*ALWAYS, *(r["id"] for r in active(repo))]) if rule not in on]
     if not off:
         return []
-    what = f"the guard's settings leave out {', '.join(off)}, which the rule list has in force, so the guard skips it"
+    what = f"the guard's settings leave out {', '.join(off)}, which should be in force here, so the guard skips it"
     fix = f"have the agent add it back to `rules` in {CONFIG}, under your decision"
     return [finding("guards.rules-on", "fail", what, CONFIG, fix)]
 
