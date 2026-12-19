@@ -31,8 +31,9 @@ the guard checks the decision. No permission popup.
    Either way the hook also checks, in the session's transcript, that the owner typed those words in
    answer to the question that named it (R056, below). So draft first (R075):
    `make decision …` with everything the yes will cover on `- What changed:` and the owner's words left
-   empty, which grants nothing; `make decision-ask ID=<id>` prints one line, `For the record: …`, naming
-   all of it; ask in chat in plain words, with that line just above the last one; then quote
+   empty, which grants nothing; `make decision-ask ID=<id>` prints two lines: `For the record: …`, naming
+   all of it, and `Reply "yes" …`, the answer to type; ask in chat in plain words and with no other
+   question, with those two lines just above the last one; then quote
    their whole typed reply, word for word, with nothing after the closing quote (R078).
 5. The decision is committed with the work, so the pull request shows the owner's words next to the
    change.
@@ -402,10 +403,13 @@ third place in v0.1, behind the same function):
   yes, with nothing beside it but words that add nothing (both lists are in `approvals.py`), decision numbers (with
   this decision's among them), and the files asked about when it names them all. Everything else is asked about again:
   a part, a condition, a question, an attached image, and also a harmless "yes, set it to 60 s". A list of limiting
-  words would always miss one ("yes to the page" holds none). So ask a question that a plain yes settles in full. When
+  words would always miss one ("yes to the page" holds none). An honest "yes to the package and the page" is asked about
+  again too, since the guard can't tell whether that is everything: so ask one question, that a plain yes settles in
+  full, with the `Reply "yes" …` line under it (`make decision-ask` prints it). When
   the reply isn't one, cut `- What changed:` down to what was agreed and ask again for that alone. When it is one and
   the decision quotes it wrong, the refusal prints the line to write. The note the editor's panel puts before a message
-  (the file that is open) isn't part of the reply.
+  (the file that is open, the text that is selected) isn't part of the reply; but a selection is when the reply points
+  at something ("yes to this"), since it may mean only what is marked.
 
   **What counts as the same name (R075).** One of the guard's own wrappers may be asked about by its exact
   path: a question with `tools/guard/wrappers/merge.py` names `merge.py`. No other path does

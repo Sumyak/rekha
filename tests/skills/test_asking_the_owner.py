@@ -53,6 +53,9 @@ def test_the_decision_is_drafted_before_the_owner_is_asked(skill, variant):
     # R078: the whole of it, and anything but a plain yes is asked about again
     assert "whole reply, word for word" in t and "Only a plain yes counts" in t, skill
     assert "exactly what they agreed to" in t and "and nothing else in the comment" in t, skill
+    # an honest yes passes the first time: the owner is told what to type, and is asked nothing else beside it
+    assert approvals.REPLY.startswith('Reply "yes" ') and '`Reply "yes" …`' in t, skill
+    assert "the only one in that message" in t, skill
 
 
 @pytest.mark.parametrize(("skill", "variant"), CASES)
@@ -66,6 +69,7 @@ def test_agents_md_says_the_same_in_short():
     assert rule.index("make decision NAME=") < rule.index("make decision-ask ID=<id>") < rule.index("ask in chat")
     assert "`For the record: …`" in rule and "question box" in rule
     assert "whole reply, word for word" in rule and "only a plain yes counts" in rule and "ask again" in rule
+    assert '`Reply "yes" …`' in rule and "no other question in the message" in rule
     asking = next(line for line in AGENTS.splitlines() if line.startswith("- **How to ask:**"))
     assert "plain words" in asking
 
@@ -83,6 +87,7 @@ def test_the_refusals_teach_the_same_order():
     for fix in (FIX_SPOKEN, _common.FIX_GRANT):
         assert "make decision-ask ID=" in fix and "ask the owner in chat" in fix, fix
         assert "whole reply, word for word" in fix and "plain yes" in fix, fix
+        assert "two lines" in fix and "no other question" in fix, fix
         assert fix.index("make decision NAME=") < fix.index("make decision-ask") < fix.index("ask the owner in chat")
     assert "typed" in transcript.FIX
 

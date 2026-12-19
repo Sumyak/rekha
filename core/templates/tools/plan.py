@@ -954,8 +954,8 @@ def clarify(root: Path, name: str, pr: str | None, today: datetime.date) -> int:
         say("Approvals: the ask-first actions this feature needs, asked once, now, apart from any question.")
         say("Never defaulted and never counted in the open points. First draft one decision for them all:")
         say("`make decision NAME=<short-name> MODULES=repo`, with every file below on `- What changed:` and")
-        say("`- The owner's words:` empty. Then ask the owner in this chat, as one message, with the line")
-        say("`make decision-ask ID=<id>` prints just above the last one:\n")
+        say("`- The owner's words:` empty. Then ask the owner in this chat, in one message with no other question")
+        say("in it, with the two lines `make decision-ask ID=<id>` prints just above the last one:\n")
         for k, r in enumerate(approvals, start=1):
             say(f"{k}. {r.cells[3]} ({r.cells[0]}) My pick: {r.cells[4]}. Files: {r.cells[5]}")
             status[r.line] = "asked"

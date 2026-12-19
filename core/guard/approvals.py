@@ -36,8 +36,9 @@ was asked after the quoted words, in exactly this form: `"yes to both" (asked: "
 the quote the whole line is the words, so it matches nothing the owner typed.
 
 `--ask NNNN` (make decision-ask) prints, before the owner is asked, the line that names everything the
-decision names: its `- What changed:` text, checked with the same needed() the hook uses. It only reads, and
-it grants nothing: the yes still has to be typed, after a message that holds the line.
+decision names: its `- What changed:` text, checked with the same needed() the hook uses; and under it what the
+owner can type (REPLY). It only reads, and it grants nothing: the yes still has to be typed, after a message that
+holds the line.
 
 The approvals workflow (approvals.yml, on `issue_comment` and `pull_request_target`, so GitHub runs it
 from the default branch) runs main(): it reads the decisions the pull request adds through the API, as
@@ -113,23 +114,55 @@ WRAPPERS = frozenset(
 # The one thing that may follow the quoted words on their line: what was asked, quoted, in brackets.
 ASKED = re.compile(r'"([^"]*)" \(asked: "[^"]*"\)')
 # plain_yes()'s words (R078). GO: one of these is the yes. ADDS_NOTHING: may stand beside it. Neither list may
-# hold a word that can limit, refuse, choose or ask, alone or beside the others ("one", "now", "just", "I", "you").
-SAYS_YES = "yes yep yeah yup ok okay sure approved agreed proceed go do haan haanji karo kardo theek thik"
+# hold a word that can limit, refuse, choose or ask, alone or beside the others ("one", "now", "just", "I", "you",
+# "me", "that's": "do this, that's all").
+SAYS_YES = (
+    "yes yep yeah yea yup ok okay okie sure ofc alright agree agreed approved confirmed lgtm proceed go do "
+    "haan han haa haanji hanji karo kardo bilkul"
+)
 BESIDE_IT = (
-    "please pls thanks to for with and the it that this of them all both everything above ahead on then "
-    "absolutely definitely fine good great perfect looks sounds me that's lgtm ji hai kar sab dono 👍"
+    "please pls plz plss thanks thx to for with and the it that this of them all both everything above ahead then "
+    "absolutely definitely continue fine good great perfect ji sab dono sir bhai 👍"
 )
 GO = frozenset(SAYS_YES.split())
 ADDS_NOTHING = frozenset(BESIDE_IT.split())
-# Phrases read as a whole, since a word in them alone could be a limit or a question ("y do that", "do I agree").
-PHRASES = (
-    (re.compile(r"^y$"), "yes"),
-    (re.compile(r"\ball (?:of )?(?:the |these |them )?(?:two|three|four|five|six|[2-9])\b"), "all"),
-    (re.compile(r"^(?:yes )?i (?:approve|agree)\b"), "agreed"),
-    (re.compile(r"\bthank you\b"), "thanks"),
-    (re.compile(r"^(?:yes|ok|okay) you (?:can|may)\b"), "yes"),
+# Phrases read as a whole, in this order, since a word in them alone could be a limit, a refusal or a question
+# ("y do that", "do it with me", "theek kar do" = put it right, "that's ok" = no need).
+FINE = "(?:ok|okay|fine|good|great|perfect|cool)"
+PHRASES = tuple(
+    (re.compile(phrase), instead)
+    for phrase, instead in (
+        (r"^y$|\by+e+s+\b", "yes"),
+        (r"^k+$", "ok"),
+        (r"\ball (?:of )?(?:the |these |them )?(?:two|three|four|five|six|[2-9])\b", "all"),
+        (r"^(?:yes )?i (?:approve|agree)\b", "agreed"),
+        (r"\bthank (?:you|u)\b", "thanks"),
+        (r"^(?:yes|ok|okay) you (?:can|may)\b", "yes"),
+        (r"^you (?:can|may) (?=(?:go ahead|proceed)\b)", ""),
+        (
+            rf"^(?:(?:yes|ok|okay) )?(?:i am|i'?m) {FINE} with (?=(?:both|all|everything|it|that|this|them)\b)",
+            "ok with ",
+        ),
+        (rf"\b(?:that'?s |it'?s )?{FINE} (?:with|by|for) me\b", "ok"),
+        (rf"^(?:sounds|looks) {FINE}(?: to me)?\b", "ok"),
+        (rf"\b(?:sounds|looks) {FINE}(?: to me)?\b", "fine"),
+        (rf"\bthat'?s (?:all )?{FINE}\b|\bcool\b(?! it\b)", "fine"),
+        (r"\bdo (it|that|this|them|both|all)(?: for me)?(?: now)?\b", r"do \1"),
+        (r"\bgo on\b", "go"),
+        (r"\bon (?=(?:both|all|everything)\b)", ""),
+        (r"\bcarry on\b", "continue"),
+        (r"\bsure thing\b|\bof course\b", "sure"),
+        (r"\b(?:theek|thik) (?:hai|h)\b|^(?:(?:haan|yes|ok) )?(?:theek|thik)$", "ok"),
+        (r"\bkar (?:do|lo|dijiye)\b", "kardo"),
+    )
 )
-ENDS = ".,!:-()*_`\"'"  # taken off a word's ends: they change nothing. A `?` stays, and a question is no yes
+UNFINISHED = {"to", "for", "with", "and", "the", "of"}  # "yes to the": sent too early, the rest may be a limit
+THUMBS = re.compile("[👍👌🙏✅\U0001f3fb-\U0001f3ff\ufe0f]+")  # with the skin tones a phone adds
+LEFT_OUT = re.compile(r"(?:^|\s)[-–—−]#?\d")  # "yes 0163 -0171"
+ENDS = ".…,!:-()*_`\"'"  # taken off a word's ends: they change nothing. A `?` stays, and a question is no yes
+# Printed with the question's line (--ask), so the owner knows what to type: the guard can't tell whether "yes to
+# the package and the page" names everything, so an honest answer like it would be asked about twice.
+REPLY = 'Reply "yes" to agree to all of it, or tell me what to change.'
 LONG_LINE = 600  # characters; past this the line still works, and a person won't read it
 FIX_COMMENT = "ask the owner to comment on the pull request: `yes` and each decision's number (yes {ids})"
 
@@ -239,18 +272,22 @@ def plain_yes(reply: str, asked: Asked, wanted: Sequence[str]) -> bool:
 
     What it can't judge: whether the question was clear, whether "both" is everything when three things were
     asked, a yes meant as a joke, and what the owner says in a later message."""
+    if LEFT_OUT.search(normal(reply)):
+        return False
     files = {n for n in (n.strip(ENDS) for n in wanted) if " " not in n and any(mark in n for mark in "/._@")}
     if any(not names(normal(reply), n) for n in wanted):
         files = set()
     words: list[str] = []
     numbers: list[str] = []
-    for part in re.sub("[,;–—]", " ", normal(reply)).split():
+    last = ""
+    for part in re.sub("[,;–—]", " ", THUMBS.sub(" 👍 ", normal(reply))).split():
         word = part.strip(ENDS)
+        last = word.lower() or last
         if DECISION_ID.fullmatch(word.removeprefix("#")):
             numbers.append(word.removeprefix("#"))
         elif word and word not in files:
             words.append(word.lower())
-    if numbers and asked.id not in numbers:
+    if last in UNFINISHED or (numbers and asked.id not in numbers):
         return False
     said = " ".join(words)
     for phrase, instead in PHRASES:
@@ -594,10 +631,10 @@ def ask(root: Path, number: str) -> int:
     missing = _missing(line, wanted, wanted)
     if missing:  # not reached by any text known: never print a line the hook would refuse
         return _refused(f"one line can't hold {', '.join(missing)} as written", "write each name whole, on one line")
-    print("Put this line in your message to the owner, after the plain words and right above the last line")
-    print("(`Waiting for your answer: …?`):\n")
-    print(f"{line}\n")
-    print(f"The guard will look for these names in it: {', '.join(f'`{n}`' for n in wanted) or '(none)'}.")
+    print("Put these two lines in your message to the owner, after the plain words and right above the last line")
+    print("(`Waiting for your answer: …?`), and ask nothing else in that message:\n")
+    print(f"{line}\n{REPLY}\n")
+    print(f"The guard will look for these names in the first: {', '.join(f'`{n}`' for n in wanted) or '(none)'}.")
     if len(line) > LONG_LINE:
         print(f"It is {len(line)} characters long. Keep only the names and a few words on `- What changed:`.")
     if normal(asked.words):

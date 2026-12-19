@@ -136,7 +136,7 @@ It hands back with what it tried, the last error, and its pick for what to do ne
 | `.github/ISSUE_TEMPLATE/task.yml` | Goal, acceptance criteria, out of scope |
 | `.github/pull_request_template.md` | The required sections |
 | `make decision` | The next decision id and a file from the template |
-| `make decision-ask` | The line a question to the owner needs, from a drafted decision (2026-12-19, R075) |
+| `make decision-ask` | The lines a question to the owner needs, from a drafted decision (2026-12-19, R075, R078) |
 | A `pr-shape` check | Fails a PR with an empty required section |
 
 ## Addition (2026-12-15, R038): Renovate's pull requests fill the six sections
@@ -195,4 +195,4 @@ A message that stops for the owner's answer ends with the line `Waiting for your
 
 ## Addition (2026-12-19, R078): the whole reply, and only a plain yes
 
-The agent quotes the owner's whole reply, word for word, and asks a question that a plain yes settles in full. After a yes to a part, or a yes with a condition, it cuts the draft down to exactly that and asks again. `make plan-clarify` says the same for a feature's yeses. Section 05's addition has the rule.
+The agent quotes the owner's whole reply, word for word, and asks a question that a plain yes settles in full. After a yes to a part, or a yes with a condition, it cuts the draft down to exactly that and asks again. The question stands alone in its message and has two lines above the last one, as `make decision-ask` prints them: `For the record: …`, and `Reply "yes" to agree to all of it, or tell me what to change.` `make plan-clarify` says the same for a feature's yeses. Section 05's addition has the rule.

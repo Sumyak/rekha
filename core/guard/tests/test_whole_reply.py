@@ -78,6 +78,44 @@ PLAIN = [
     "- yes\n- yes",
     "  yes,\tto both \n",
     "yes 0002",
+    # review of R078: how busy people write it
+    "yess do it",
+    "yea go for it",
+    "kk",
+    "okie",
+    "alright, go ahead",
+    "sure thing",
+    "of course",
+    "sounds good",
+    "looks good to me, thanks",
+    "LGTM",
+    "agree",
+    "yes, confirmed",
+    "fine by me",
+    "ok with me",
+    "i am ok with both",
+    "im fine with that",
+    "thats fine, go ahead",
+    "you can go ahead",
+    "yes plz",
+    "ok thx",
+    "yes thank u",
+    "cool, go ahead",
+    "yes sir",
+    "yes, continue",
+    "yes carry on",
+    "yes do it now",
+    "ok go ahead…",
+    "yes 👍🏽",
+    "👍👍 yes",
+    "ok 🙏",
+    "yes ✅",
+    "bilkul",
+    "haan bhai kar do",
+    "han ji kar dijiye",
+    "theek hai",
+    "thik h, kar lo",
+    "haan theek",
 ]
 NOT_PLAIN = [
     "yes to the page, but do not merge",
@@ -127,6 +165,31 @@ NOT_PLAIN = [
     "both",
     "👍",
     "",
+    # review of R078: made only of words that were on the lists, and still not a yes to everything
+    "yes to this, that's all",
+    "yes, do this. thats it",
+    "ok do it with me",  # only while they watch
+    "ok me do it",
+    "that's ok, thanks",  # how people decline
+    "theek kar do",  # "put it right"
+    "sab theek karo",
+    "karo theek",
+    "that looks good",  # the page they were shown, maybe
+    "i'm ok, thanks",
+    "you can",
+    "yes 0002 -0003",
+    "k do it later",
+    "do it now and then ask",
+    "yes 👎🏽",
+    "please confirm",
+    "yes to the",  # sent too early
+    "yes, and",
+    "ok for…",
+    "ok, on it",  # they will
+    "ok cool it",
+    "yes, merge it",  # the page was asked about too
+    "yes to the page and the merge",  # true, and the guard can't know it: the question says what to type
+    "1 yes 2 yes",  # nor how many things there were
 ]
 
 
@@ -246,6 +309,20 @@ def test_the_editors_own_note_isnt_part_of_the_reply(tmp_path, capsys):
         assert merge(root, capsys, '"yes"', QUESTION, said) == ("allow", ""), note
 
 
+@pytest.mark.parametrize("reply", ["yes to this", "ok, do that", "yes to the above"])
+def test_a_yes_that_points_at_what_is_selected_isnt_a_plain_one(reply, tmp_path, capsys):
+    """Review of R078: the owner marks one line in the editor and types "yes to this". The note was dropped, and
+    with it the limit."""
+    open_file = text("<ide_opened_file>The user has plan.md open.</ide_opened_file>")
+    selected = text("<ide_selection>The user selected 1. The staff page</ide_selection>")
+    answer, err = merge(tmp_path, capsys, f'"{reply}"', QUESTION, blocks(open_file, selected, text(reply)))
+    assert answer == "block" and "isn't a plain yes" in err and "staff page" not in err, err
+    for n, items in enumerate(((selected, text("yes to both")), (open_file, text(reply)))):
+        root = tmp_path / str(n)
+        root.mkdir()
+        assert merge(root, capsys, f'"{items[1]["text"]}"', QUESTION, blocks(*items)) == ("allow", "")
+
+
 @pytest.mark.parametrize(
     "items",
     [
@@ -318,6 +395,8 @@ def test_a_comment_that_is_a_plain_yes_with_the_numbers_counts(body, tmp_path):
         "yes 0163, but not the merge 0171",
         "yes 0163 0171 but do not merge yet",
         "yes 0163, not 0171",
+        "yes 0163 -0171",
+        "yes 0163 ~~0171~~",
         "yes 0163 0171?",
         "yes 0163 0171 once the tests pass",
         "yes 0163 0171 <!-- not the merge -->",
@@ -352,6 +431,21 @@ def test_no_word_on_the_lists_limits_anything():
     limits = (
         "no not never none dont don't but except only just wait later yet now tomorrow until unless if when once after "
         "before partly some one two three first second other instead maybe hold stop off without what why how is "
-        "i you nahi mat lekin baad sirf"
+        "i you me that's thats nahi mat lekin baad sirf"
     )
     assert not set(limits.split()) & (approvals.GO | approvals.ADDS_NOTHING)
+
+
+def test_the_reply_the_question_offers_is_a_plain_yes(tmp_path, capsys):
+    """The owner is told what to type, so an honest yes isn't asked about twice (make decision-ask prints it)."""
+    root = repo(tmp_path)
+    record(root, "0002-page.md", decision("0002", "", CHANGED))
+    assert approvals.main(["--ask", "0002"], root=root, environ={}) == 0
+    out = capsys.readouterr().out
+    assert f"\n{approvals.REPLY}\n" in out
+    record_line = next(line for line in out.splitlines() if line.startswith("For the record: "))
+    offered = approvals.REPLY.split('"')[1]
+    question = agent_line(f"May I?\n\n{record_line}\n{approvals.REPLY}\n\nWaiting for your answer: may I do both?")
+    record(root, "0002-page.md", decision("0002", f'"{offered}"', CHANGED))
+    for reply, answer in ((offered, "allow"), (f"{offered}, but not the merge", "block")):
+        assert run(root, capsys, "Bash", said=[question, typed_line(reply)], command=MERGE)[0] == answer, reply

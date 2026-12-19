@@ -28,7 +28,8 @@ object a line; a fixture per supported version is in tests/fixtures/transcripts/
   (measured on 2.1.332), and the box's question is a `tool_use` block, not text: so neither counts here, and a
   yes has to be typed as a message;
 - in the editor's panel, a message's first `text` block may be the panel's own note, `<ide_opened_file>…` or
-  `<ide_selection>…` (measured on 2.1.3xx): it is left out. An image or a document is a block of its own, and
+  `<ide_selection>…` (measured on 2.1.3xx): it is left out. But a selection stays when the message points at
+  something ("yes to this"): what is marked may be the part they mean. An image or a document is a block of its own, and
   shows as `[image]` in the owner's message.
 
 owner_typed() returns the conversation as the owner and the agent said it: the owner's typed messages,
@@ -47,6 +48,7 @@ from typing import Any, Literal
 MAX_BYTES = 50_000_000  # a longer transcript is read from its end, where this session's latest lines are
 # What the editor's panel puts before the owner's text: a block of its own, one tag around all of it.
 EDITOR_NOTE = re.compile(r"<(ide_opened_file|ide_selection)>(?:(?!</?\1>).)*</\1>", re.DOTALL)
+POINTS = re.compile(r"\b(?:this|that|these|those|above)\b", re.IGNORECASE)
 MESSAGE_TYPES = ("user", "assistant")
 TERMINAL, APP = "terminal", "app"
 WRITTEN_BY_CLAUDE_CODE = ("isMeta", "isCompactSummary", "isVisibleInTranscriptOnly")
@@ -96,14 +98,17 @@ def _text(content: Any) -> str | None:
 
 def _typed_text(content: Any) -> str:
     """The whole of what the owner sent, of a content _text() could read. The editor's own note (which file is open,
-    what is selected) isn't theirs; anything else that isn't text is, and shows as `[image]`, so a message that holds
-    more than its words never reads as only its words."""
+    what is selected) isn't theirs, unless they point at the selection. Anything else that isn't text is, and shows
+    as `[image]`, so a message that holds more than its words never reads as only its words."""
     if isinstance(content, str):
         return content
-    blocks = list(content)
-    while len(blocks) > 1 and blocks[0].get("type") == "text" and EDITOR_NOTE.fullmatch(str(blocks[0].get("text"))):
-        del blocks[0]
-    return "\n".join(b["text"] if isinstance(b.get("text"), str) else f"[{b.get('type')}]" for b in blocks)
+    texts = [b["text"] if isinstance(b.get("text"), str) else f"[{b.get('type')}]" for b in content]
+    notes: list[str] = []
+    while len(texts) > 1 and EDITOR_NOTE.fullmatch(texts[0]):
+        notes.append(texts.pop(0))
+    typed = "\n".join(texts)
+    selected = [n for n in notes if n.startswith("<ide_selection>")] if POINTS.search(typed) else []
+    return "\n".join([*selected, typed])
 
 
 def _lines(path: Path) -> list[str]:

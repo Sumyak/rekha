@@ -138,4 +138,4 @@ It now starts with the draft and `make decision-ask`, says the question is plain
 
 ## Addition (2026-12-19, R078): the section "Asking the owner for a yes"
 
-It now says to quote the owner's **whole** reply, that only a plain yes counts, to ask again for exactly what was agreed after anything else, and that the owner's comment on the pull request holds `yes <id>` and nothing else. The health skill and AGENTS.md say it in short.
+It now says to quote the owner's **whole** reply, that only a plain yes counts, to ask again for exactly what was agreed after anything else, that the owner's comment on the pull request holds `yes <id>` and nothing else, that the question is the only one in its message, and that it carries both lines `make decision-ask` prints (the second tells the owner to reply "yes"). The health skill and AGENTS.md say it in short.
