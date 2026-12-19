@@ -42,7 +42,8 @@ NEVER_MENU = (
     "ask-gate",
     "rule-test",
 )
-NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+# One `_` between words: the frontend's router drops a `_` at the end of a name (`staff_` would lose its home page).
+NAME_RE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
 # The longest role, module or feature name. Every name is written into code lines (imports, routes, test titles); the
 # rendered files are laid out to pass ruff and prettier up to this length (tests/pack/test_long_names.py).
 CODE_NAME_MAX = 40
@@ -478,7 +479,7 @@ def suggest_name(text: str, kind: str) -> str:
         slug = f"{kind}_{slug}"
     if keyword.iskeyword(slug) or slug in RESERVED_MODULES:
         slug = f"{slug}_{kind}"
-    return slug
+    return slug[:CODE_NAME_MAX].rstrip("_")
 
 
 def name_problem(value: Any, path: str, kind: str) -> Problem | None:
@@ -497,8 +498,8 @@ def name_problem(value: Any, path: str, kind: str) -> Problem | None:
     return Problem(
         path,
         f"`{value}` {why}: {kind} names become code and folder names.",
-        f"Use a short name like `{suggest_name(value, kind)}`: lower-case letters, digits and _, "
-        "starting with a letter.",
+        f"Use a short name like `{suggest_name(value, kind)}`: lower-case letters and digits, starting with a letter, "
+        "with one _ between words.",
     )
 
 

@@ -515,7 +515,12 @@ def test_cli_next_prints_the_question_tool_shape(in_tmp, capsys):
     assert shown["done"] is False and [x["id"] for x in shown["questions"]] == ["A0"]
     assert shown["questions"][0]["open"] is True and shown["questions"][0]["header"] == "Name"
     for qid in ("A0", "A1", "A2"):
-        assert run(capsys, "interview", "answer", qid, '["staff"]' if qid == "A2" else "Some words")[0] == 0
+        assert (
+            run(
+                capsys, "interview", "answer", qid, '["staff"]' if qid == "A2" else "Some words", "--pack", "pack-mini"
+            )[0]
+            == 0
+        )
     code, out, _ = run(capsys, "interview", "next", "--pack", "pack-mini")
     shown = json.loads(out)
     b1 = shown["questions"][0]
@@ -540,9 +545,9 @@ def test_cli_answer_saves_json_or_plain_text(in_tmp, capsys):
 def test_cli_playback_and_confirm(in_tmp, capsys):
     data = json.loads(answers("low.json").read_text())
     for qid, value in data["answers"].items():
-        assert run(capsys, "interview", "answer", qid, json.dumps(value))[0] == 0
+        assert run(capsys, "interview", "answer", qid, json.dumps(value), "--pack", "pack-mini")[0] == 0
     run(capsys, "interview", "answer", "B3", json.dumps(data["nevers"]))
-    run(capsys, "interview", "answer", "modules", json.dumps(data["modules"]))
+    run(capsys, "interview", "answer", "modules", json.dumps(data["modules"]), "--pack", "pack-mini")
     code, out, _ = run(capsys, "interview", "playback", "--pack", "pack-mini")
     assert code == 0 and json.loads(out)["strictness"]["value"] == "low"
     code, out, err = run(capsys, "interview", "confirm", "--pack", "pack-mini", "--date", DAY)
@@ -1314,9 +1319,22 @@ def test_proposed_stays_marked_after_confirm_and_a_correction_makes_it_the_owner
 def test_cli_playback_text_marks_proposed(in_tmp, capsys):
     data = json.loads(answers("high.json").read_text())
     for qid in ("A0", "A1", "A2"):
-        assert run(capsys, "interview", "answer", qid, json.dumps(data["answers"][qid]))[0] == 0
+        assert run(capsys, "interview", "answer", qid, json.dumps(data["answers"][qid]), "--pack", "pack-mini")[0] == 0
     assert run(capsys, "interview", "answer", "B3", json.dumps(data["nevers"]), "--source", "default")[0] == 0
-    assert run(capsys, "interview", "answer", "modules", json.dumps(data["modules"]), "--source", "default")[0] == 0
+    assert (
+        run(
+            capsys,
+            "interview",
+            "answer",
+            "modules",
+            json.dumps(data["modules"]),
+            "--source",
+            "default",
+            "--pack",
+            "pack-mini",
+        )[0]
+        == 0
+    )
     code, out, _ = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
     assert code == 0 and "Nevers proposed by the agent (say if wrong)" in out and "Your nevers" not in out
 

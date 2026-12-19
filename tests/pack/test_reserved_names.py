@@ -100,3 +100,54 @@ def test_every_app_label_the_pack_installs_is_reserved(pack, rendered):
     third_party = [a for a in apps if not a.startswith("modules.")]
     labels = {a.split(".")[-1] if a != "procrastinate.contrib.django" else "procrastinate" for a in third_party}
     assert labels <= set(pack.reserved_modules), labels - set(pack.reserved_modules)
+
+
+@pytest.mark.parametrize(
+    "modules,name",
+    [
+        ({"layers": [["messages"]], "first": "messages", "first_feature": "send"}, "messages"),
+        ({"layers": [["stock"]], "first": "stock", "first_feature": "loader"}, "loader"),
+        ({"layers": [["stock"]], "first": "stock", "first_feature": "staff"}, "staff"),
+    ],
+)
+def test_the_interview_refuses_them_when_the_map_is_saved_not_after_the_owners_yes(
+    tmp_path, monkeypatch, capsys, modules, name
+):
+    """Review of try 3: the map was saved, played back and agreed to, and only `confirm` refused the name."""
+    from rekha.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    assert main(["interview", "answer", "A2", '["staff"]']) == 0
+    assert main(["interview", "answer", "modules", json.dumps(modules)]) != 0
+    err = capsys.readouterr().err
+    assert "modules wasn't saved" in err and f"`{name}`" in err and "Fix:" in err
+
+
+@pytest.mark.parametrize("name", ["route", "lazy", "loader", "component"])
+def test_a_feature_named_like_a_file_the_router_reads_its_own_way_is_refused(tmp_path, pack, name):
+    """`routes/loader.tsx` is not a page called loader to the router: the first build stopped on it."""
+    assert name in pack.reserved_features
+    with pytest.raises(ProfileError, match=f"`{name}`"):
+        render(profile_with(tmp_path, feature=name), tmp_path / "out")
+    assert name in load_tool("tools/scaffold/new_screen.py").RESERVED_SCREENS
+
+
+@pytest.mark.parametrize("name", ["staff_", "shop__owner"])
+def test_a_name_has_one_underscore_between_words(name):
+    """The router drops a `_` at a name's end: the role `staff_` had its home at /staff/home, which no menu opens."""
+    from rekha.profile import name_problem
+
+    problem = name_problem(name, "answers.A2[0]", "role")
+    assert problem and "one _ between words" in problem.fix
+    common = load_tool("tools/scaffold/scaffold_common.py")
+    with pytest.raises(common.ScaffoldError, match="one _ between words"):
+        common.check_name(name, "module", reserved=set())
+
+
+def test_a_suggested_name_is_never_longer_than_the_cap():
+    from rekha.profile import CODE_NAME_MAX, name_problem, suggest_name
+
+    long = "The Senior Regional Clinic Administrator Who Signs Everything"
+    assert name_problem(suggest_name(long, "role"), "x", "role") is None and len(suggest_name(long, "role")) <= (
+        CODE_NAME_MAX
+    )

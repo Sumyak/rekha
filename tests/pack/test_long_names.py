@@ -33,7 +33,7 @@ NAMES = {  # short, the samples', ordinary but longer than the samples', and the
     "max-role-only": ("role_" + "r" * (CODE_NAME_MAX - 5), "stock", "count_item"),
     "max-module-only": ("staff", "module_" + "m" * (CODE_NAME_MAX - 7), "count_item"),
     "max-feature-only": ("staff", "stock", "feature_" + "f" * (CODE_NAME_MAX - 8)),
-    "edge-14-and-16": ("clinic_admin_x", "pharmacy_orders_", "check_in_patient"),
+    "edge-14-and-16": ("clinic_admin_x", "pharmacy_orders2", "check_in_patient"),
 }
 
 
@@ -118,6 +118,33 @@ def test_a_render_with_every_part_of_the_product_passes_at_these_names(case, tmp
     assert not (problems := format_problems(repo)), "\n".join(problems)
 
 
+def wrapped_route_tree_problems(tree: str) -> list[str]:
+    """Lines of the route tree that the router plugin's own formatter (80 columns) would have broken, or left whole:
+    a route's `const ... = ....update({` and a `...Route: ...Route,` entry. The file is in .prettierignore, so the
+    format check above can't see it; `make verify`'s routes-drift step does, by running a build."""
+    import re
+
+    lines, found = tree.splitlines(), []
+    for i, line in enumerate(lines):
+        if re.match(r"const \w+Route = \w+RouteImport\.update|  \w+Route: \w+Route,$", line) and len(line) > 80:
+            found.append(f"too long for one line: {line}")
+        joined = f"{line} {lines[i + 1].strip()}" if i + 1 < len(lines) else line
+        if re.match(r"const \w+Route =$|  \w+Route:$", line) and len(joined) <= 80:
+            found.append(f"fits on one line: {joined}")
+    return found
+
+
+@pytest.mark.parametrize("length", [1, 18, 19, 20, 27, 28, 29, CODE_NAME_MAX])
+def test_the_route_tree_breaks_its_lines_where_the_routers_plugin_does(length, tmp_path):
+    """Review of try 3: a role of 20 characters (`clinic_administrator`) made the first `make verify` stop at
+    routes-drift, on a file nobody had touched. `test_render_install_verify_first_time` runs the real plugin."""
+    repo = render_variant(
+        tmp_path, sample_folder_name(f"tree-{length}"), lambda d: edit_names(d, "r" * length, "stock", "f" * length)
+    )
+    tree = (repo / "frontend/src/app/routeTree.gen.ts").read_text()
+    assert not (problems := wrapped_route_tree_problems(tree)), "\n".join(problems)
+
+
 def test_the_longest_name_is_what_the_interview_says_it_is():
     from rekha.profile import name_problem
 
@@ -144,14 +171,14 @@ def test_every_scaffold_writes_files_that_pass_the_format_and_lint_checks(case, 
     shutil.copytree(sample, repo, ignore=shutil.ignore_patterns(".venv", "__pycache__", "node_modules", "dist"))
     assert not (problems := format_problems(repo)), "\n".join(problems)  # the starting point is clean
     # the names a scaffold takes, at this length
-    tail = {"short": "x", "long": "_the_long_one", "max": "z" * 30}[case]
-    new_module = (module + tail)[:CODE_NAME_MAX]
-    new_feature = (feature + tail)[:CODE_NAME_MAX]
-    adapter = ("payment_provider_" + tail)[:CODE_NAME_MAX]
-    job = ("send_reminders_" + tail)[:CODE_NAME_MAX]
-    ai_job = ("summarise_order_" + tail)[:CODE_NAME_MAX]
-    screen = ("screen_" + tail + "_" + feature)[:CODE_NAME_MAX]
-    entity = ("entity_" + tail)[:CODE_NAME_MAX]
+    tail = {"short": "x", "long": "the_long_one", "max": "z" * 30}[case]
+    new_module = (module + tail)[:CODE_NAME_MAX].rstrip("_")
+    new_feature = (feature + tail)[:CODE_NAME_MAX].rstrip("_")
+    adapter = ("payment_provider_" + tail)[:CODE_NAME_MAX].rstrip("_")
+    job = ("send_reminders_" + tail)[:CODE_NAME_MAX].rstrip("_")
+    ai_job = ("summarise_order_" + tail)[:CODE_NAME_MAX].rstrip("_")
+    screen = ("screen_" + tail + "_" + feature)[:CODE_NAME_MAX].rstrip("_")
+    entity = ("entity_" + tail)[:CODE_NAME_MAX].rstrip("_")
     first_role = load("full-high.json")["answers"]["A2"][0]
     scaffold(repo, "new_module.py", new_module)
     lower = ("lower_" + tail)[:CODE_NAME_MAX]  # made after, so just below the first: the flows below call it
@@ -164,12 +191,19 @@ def test_every_scaffold_writes_files_that_pass_the_format_and_lint_checks(case, 
     scaffold(repo, "new_adapter.py", new_module, adapter)
     scaffold(repo, "new_job.py", new_module, job)
     scaffold(repo, "new_ai_job.py", ai_job)
-    flow = ("recount_" + tail)[:CODE_NAME_MAX]
+    flow = ("recount_" + tail)[:CODE_NAME_MAX].rstrip("_")
     scaffold(repo, "new_workflow.py", new_module, flow, "--kind", "transaction", "--steps", "accounts.create_user")
     later = ("after_" + tail)[:20]  # a later action's key is limited, so its feature name is shorter
     scaffold(repo, "new_workflow.py", new_module, later, "--kind", "later", "--steps", "accounts.create_user")
     scaffold(
-        repo, "new_workflow.py", new_module, "ext_" + later[:15], "--kind", "external", "--steps", f"{lower}.charge"
+        repo,
+        "new_workflow.py",
+        new_module,
+        "ext_" + later[:15].rstrip("_"),
+        "--kind",
+        "external",
+        "--steps",
+        f"{lower}.charge",
     )
     scaffold(repo, "new_screen.py", screen, "--roles", first_role, "--entity", entity, "--no-build")
     assert not (problems := format_problems(repo)), "\n".join(problems)

@@ -483,9 +483,13 @@ def _number_nevers(nevers: Any) -> list[dict[str, Any]]:
     return out
 
 
-def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owner") -> None:
+NAMES_CODE = ("A2", "modules")  # the answers whose names become code: checked against the pack's reserved names
+
+
+def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owner", pack: Pack | None = None) -> None:
     """Save one answer to the draft at once (temp file + rename). `qid` is a question id, or
-    `modules` for the module map (SQ1). B3's answer is the list of nevers; the script numbers them."""
+    `modules` for the module map (SQ1). B3's answer is the list of nevers; the script numbers them. With the
+    `pack`, a name its stack already uses is refused now, not at `confirm`, after the owner's yes."""
     if source not in SOURCES:
         raise InterviewError(f"Source {source!r} isn't one of {', '.join(SOURCES)}. Fix: use one of them.")
     draft_path = Path(draft_path)
@@ -508,6 +512,8 @@ def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owne
         if qid == "B1":
             draft["strictness"] = stored  # strictness always equals B1
     problems = validate_profile(draft, draft=True)
+    if not problems and pack is not None and qid in NAMES_CODE:
+        problems = pack_name_problems(draft, pack)
     if problems:
         lines = "\n".join(format_problem(p) for p in problems)
         raise InterviewError(f"{qid} wasn't saved:\n{lines}")

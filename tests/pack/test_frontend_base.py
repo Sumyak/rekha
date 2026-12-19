@@ -78,7 +78,8 @@ def test_theme_css_has_the_token_groups_design_md_names(repo):
 
 def test_the_dev_server_runs_one_port_above_django_and_proxies_to_it(repo):
     vite = (repo / "frontend/vite.config.ts").read_text()
-    assert '"/api"' in vite and '"/_allauth"' in vite and "strictPort: true" in vite
+    assert '"/api/"' in vite and '"/_allauth/"' in vite and "strictPort: true" in vite
+    assert '"/api":' not in vite  # it would also take a screen like /api-keys (Vite matches the start of the path)
     assert "FRONTEND_PORT_OFFSET = 1000" in (repo / "frontend/worktree.ts").read_text()
     assert "+ 1000" in (repo / "Makefile").read_text()
     assert load_tool("tools/setup.py").FRONTEND_PORT_OFFSET == 1000
