@@ -568,11 +568,12 @@ USES = re.compile(
     r"\b(?:call|import|use|send|message|query|connect|contact|talk|reach|request|charge|pay|go)(?:s|ing)?\b", re.I
 )
 # Names that so much code has that banning one would refuse ordinary code everywhere.
-COMMON = frozenset(
-    "send post get put patch delete call request requests_session client message messages create save update run "
+_COMMON_TEXT = (
+    "send post get put patch delete call request client message messages create save update run "
     "execute submit open close read write connect publish notify handle process api service gateway provider sdk url "
-    "http fetch query charge pay filter all add remove set find load start stop".split()
+    "http fetch query charge pay filter all add remove set find load start stop"
 )
+COMMON = frozenset(_COMMON_TEXT.split())
 WORDING = re.compile(r"\b(?:phrase|words?|wording|say|says|write|show|shows|display|promise|claim)\b", re.I)
 
 
