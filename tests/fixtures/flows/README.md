@@ -16,3 +16,5 @@ features). The generated `workflow.py` files are used as they are.
 
 A flow adds ways in to `orders` (the endpoint, the later actions), so the pending rule R-NEVER-3 is looked at
 again: its `- Entry points:` line names them, as the rule check's fix says (plan 08 T9).
+
+`tests/scenarios/refunds.py` (plan 08 T17, scenarios 4 and 6) builds its two refund flows from `billing/` too.
