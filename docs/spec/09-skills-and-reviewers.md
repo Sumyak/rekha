@@ -149,3 +149,11 @@ It now says what to do when the owner says stop after a yes, in any words, or pr
 - **`task`** (step 2) and **`add-screen`** say that a label needs no yes; section 03's addition has the line.
 - **The spec reviewer** doesn't call a screen's own words (a label, an error, a status) that the builder chose invented behaviour, nor ask for a decision about them. A text sent to people, or legal, consent or price text, with no owner's yes where `docs/facts.md` › Ask first lists it, is a finding.
 - **"Asking the owner for a yes"** says that an edited comment on the pull request doesn't count, the owner's or the one that asks: each time, a new one.
+
+## Addition (2026-12-19, R083): where agents meet the data safety page
+
+Only in a repo that holds sensitive data (`flags.has_sensitive_data`):
+
+- **`AGENTS.md`** ("When you do X, read Y"): before the first model or field that stores sensitive data, read `docs/data-safety.md`. Build what is decided. What isn't is the owner's choice, not a spec gap, so it is asked under both answers to C3: once, with a pick, and the answer is written there.
+- **`add-migration`**, step 1, says the same in a sentence.
+- **The security reviewer's** list has one more line: sensitive data stored while the page still says the point isn't decided, or built another way than it says; a key in the database or the repo; an outside service that isn't listed there. When the reviewer runs doesn't change, and Low has none.

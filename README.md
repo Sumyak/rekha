@@ -40,7 +40,7 @@ cd ~/my-product
 claude --plugin-dir ~/rekha
 ```
 
-**3. Type `/rekha:init`** and answer. It asks about 10 questions, shows you one page to check, and sets up the repo after your yes; that last part takes around 10 minutes. If you stop half way, do the last two lines of step 2 again and type `/rekha:init`: it carries on from your saved answers.
+**3. Type `/rekha:init`** and answer. It asks about 12 questions, shows you one page to check, and sets up the repo after your yes; that last part takes around 10 minutes. If you stop half way, do the last two lines of step 2 again and type `/rekha:init`: it carries on from your saved answers.
 
 **Afterwards,** open `claude` in that folder. It asks whether you trust the folder, with "No, exit" marked: press the down arrow to "Yes, I trust this folder", then Enter. Then say what to build first. `make dev` in a terminal there starts the app and prints its address. Rekha itself is no longer needed for that.
 

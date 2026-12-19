@@ -25,8 +25,8 @@ from rekha.profile import v0_defaults, validate_profile
 from tests.helpers import FIXTURES, load, with_answer
 
 qs = load_questions()
-# R069: the ~10 that shape the repo or its safety, R068's C3, then G1, the offer of 6 more
-CORE_IDS = ["A0", "A1", "A2", "B1", "B2", "B3", "B4", "C2", "C3", "E3", "E4", "G1"]
+# R069, R083: the ~12 that shape the repo or its safety, R068's C3, then G1, the offer of 6 more
+CORE_IDS = ["A0", "A1", "A2", "B1", "B2", "B6", "B3", "B4", "C2", "C3", "E3", "E4", "G1"]
 MORE_IDS = ["A3", "S1", "H1", "F1", "F2", "A4"]
 DAY = "2026-12-14"
 
@@ -72,8 +72,8 @@ def test_every_question_fits_the_question_tool():
         assert x.text.endswith("?") or x.text.endswith("."), x.id
 
 
-def test_thirty_questions():
-    assert len(qs) == 30 and len({x.id for x in qs}) == 30
+def test_thirty_one_questions():
+    assert len(qs) == 31 and len({x.id for x in qs}) == 31
 
 
 def test_core_ids():
@@ -91,9 +91,12 @@ def test_six_more_are_offered_at_the_end_not_asked():
 
 def test_dependencies():
     deps = {x.id: x.depends_on for x in qs if x.depends_on}
-    assert deps == {"B3": ["A1", "B1", "B2", "E3"], "C3": ["C2"], "G1": [i for i in CORE_IDS if i != "G1"]} | {
-        i: ["G1"] for i in MORE_IDS
-    }
+    assert deps == {
+        "B6": ["B2"],
+        "B3": ["A1", "B1", "B2", "E3"],
+        "C3": ["C2"],
+        "G1": [i for i in CORE_IDS if i != "G1"],
+    } | {i: ["G1"] for i in MORE_IDS}
 
 
 def test_open_questions():
@@ -154,7 +157,7 @@ def test_rounds_of_at_most_four_and_only_unlocked(pack):
 def rounds_for(tmp_path, pack, *, more: bool) -> list[list[str]]:
     draft = draft_of(tmp_path)
     data = json.loads(answers("high.json").read_text())
-    data["answers"] |= {"C3": "ask", "G1": more, "A4": []}
+    data["answers"] |= {"C3": "ask", "G1": more, "A4": [], "B6": "basics"}
     record_answer(draft, "modules", data["modules"])
     rounds = []
     while True:
@@ -170,8 +173,8 @@ def rounds_for(tmp_path, pack, *, more: bool) -> list[list[str]]:
 
 
 def test_the_whole_round_order(tmp_path, pack):
-    core = [["A0"], ["A1"], ["A2"], ["B1", "B2", "B4", "C2"], ["C3", "E3", "E4"], ["B3"], ["G1"]]  # B3 after E3
-    assert rounds_for(tmp_path / "skip", pack, more=False) == core  # the default: about 10 questions, then done
+    core = [["A0"], ["A1"], ["A2"], ["B1", "B2", "B4", "C2"], ["B6", "C3", "E3", "E4"], ["B3"], ["G1"]]  # B3 after E3
+    assert rounds_for(tmp_path / "skip", pack, more=False) == core  # the default: about 12 questions, then done
     assert rounds_for(tmp_path / "more", pack, more=True) == core + [["A3"], ["S1", "F2"], ["H1"], ["F1"], ["A4"]]
 
 
@@ -185,7 +188,7 @@ def test_f1_f2_are_asked_when_the_pack_has_a_ui(pack):
 
 def _all_asked(draft: dict, pack: Pack) -> set[str]:
     data = json.loads(answers("high.json").read_text())
-    data["answers"] |= {"C3": "ask", "G1": True, "A4": []}  # takes the 6 more
+    data["answers"] |= {"C3": "ask", "G1": True, "A4": [], "B6": "later"}  # takes the 6 more
     seen: set[str] = set()
     draft = json.loads(json.dumps(draft))
     while batch := next_questions(draft, pack):
@@ -375,6 +378,7 @@ def test_playback_has_every_part(tmp_path, pack):
         "standing",
         "go_aheads",
         "spec_gaps",
+        "data_safety",
         "page",
     }
     assert shown["product"]["what"].startswith("An ordering tool")
@@ -823,8 +827,8 @@ def test_the_proposal_takes_in_the_records_that_never_change(tmp_path, pack):
 def test_next_offers_the_proposal_for_the_critical_modules(tmp_path, pack):
     draft = draft_of(tmp_path)
     data = json.loads(answers("high.json").read_text())
-    data["answers"] |= {"C3": "ask", "G1": True}
-    for qid in ["A0", "A1", "A2", "B1", "B2", "B4", "C2", "C3", "E3", "E4", "G1", "A3", "S1", "F2"]:
+    data["answers"] |= {"C3": "ask", "G1": True, "B6": "later"}
+    for qid in ["A0", "A1", "A2", "B1", "B2", "B6", "B4", "C2", "C3", "E3", "E4", "G1", "A3", "S1", "F2"]:
         record_answer(draft, qid, data["answers"][qid])
     record_answer(draft, "B3", data["nevers"])
     record_answer(draft, "modules", data["modules"])
@@ -952,7 +956,7 @@ def test_a_refused_list_answer_shows_a_command_that_saves(tmp_path, qid, given):
 def test_every_option_the_owner_names_has_an_example():
     for x in qs:
         if "*" in x.values:
-            assert isinstance(x.example, list) and x.example, x.id
+            assert isinstance(x.example, str if x.id == "B6" else list) and x.example, x.id
 
 
 def test_a_refused_choice_quotes_the_labels_as_typed(tmp_path):
@@ -1434,3 +1438,64 @@ def test_the_go_aheads_text_promises_no_listing_that_does_not_exist(tmp_path, pa
     shown = playback(read_draft(draft), pack)
     text = shown["go_aheads"]["text"]
     assert "make health" not in text and "docs/decisions" in text and "nothing lists the new ones" in text
+
+
+# --- R083: how the sensitive data is protected --------------------------------------------------------------
+
+
+def test_data_safety_is_asked_only_when_there_is_sensitive_data(tmp_path, pack):
+    given = {"A0": "Shop", "A1": "x", "A2": ["staff"], "B1": "low", "B4": False, "C2": "person"}
+    draft = {"schema_version": 1, "answers": given | {"B2": ["personal"]}, "sources": {}}
+    assert ids(next_questions(draft, pack)) == ["B6", "C3", "E3", "E4"]  # right after the round that asks B2
+    none = draft | {"answers": given | {"B2": []}}
+    assert ids(next_questions(none, pack)) == ["C3", "E3", "E4"]
+    done = none | {"answers": none["answers"] | {"C3": "ask", "E3": False, "E4": False}, "nevers": []}
+    assert ids(next_questions(done, pack)) == ["G1"]  # a question that isn't asked holds nothing back
+
+
+def test_data_safety_recommends_the_basics_and_a_skip_leaves_it_open(tmp_path, pack):
+    """A skip can't agree to anything for the owner: it records "Decide later", not the recommendation."""
+    assert recommended(q("B6"), {}) == "The basics"
+    draft = short_draft(tmp_path)  # an old draft too: it has no answer to this question
+    shown = playback(read_draft(draft), pack)
+    assert shown["defaulted"]["B6"]["answer"] == "Decide later"
+    assert "left open" in shown["defaulted"]["B6"]["why"] and "recommendation" not in shown["defaulted"]["B6"]["why"]
+    assert [line for line in shown["page"] if "Data safety" in line] == ["- Data safety: Decide later"]
+    p = confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
+    assert (p.answers["B6"], p.sources["B6"]) == ("later", "default")
+
+
+@pytest.mark.parametrize(
+    "given,stored,line",
+    [
+        ("The basics (Recommended)", "basics", "Data safety: The basics"),
+        ("Decide later", "later", "Data safety: Decide later"),
+        (" decide later", "later", "Data safety: Decide later"),  # typed by hand, it is still that option
+        (
+            "Encrypt the ID number with our own key.\n\nDelete after 2 years.",
+            "Encrypt the ID number with our own key.\n\nDelete after 2 years.",
+            "Data safety (your words): Encrypt the ID number with our own key. Delete after 2 years.",
+        ),
+    ],
+)
+def test_data_safety_takes_an_option_or_the_owners_own_words(tmp_path, pack, given, stored, line):
+    draft = short_draft(tmp_path, B6=given)
+    assert read_draft(draft)["answers"]["B6"] == stored
+    shown = playback(read_draft(draft), pack)
+    assert [x for x in shown["page"] if "Data safety" in x] == [line] and "B6" not in shown["defaulted"]
+
+
+def test_own_words_need_the_words(tmp_path):
+    """Picking the option alone says nothing: the refusal asks for the words and shows the shape."""
+    message = _refusal(tmp_path, "B6", "In my own words")
+    assert "own words" in message and "JSON list" not in message
+    assert "like: rekha interview answer B6 " in message
+    for blank in ("", "  "):
+        assert "wasn't saved" in _refusal(tmp_path, "B6", blank)
+
+
+def test_no_sensitive_data_drops_an_earlier_data_safety_answer(tmp_path, pack):
+    draft = short_draft(tmp_path, B6="The basics", B2=["None"])
+    assert not [x for x in playback(read_draft(draft), pack)["page"] if "Data safety" in x]
+    p = confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
+    assert "B6" not in p.answers and "B6" not in p.sources

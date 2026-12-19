@@ -235,3 +235,9 @@ After the demo logins, `make dev` prints "Open the app: http://127.0.0.1:<port>"
 
 - **The app header** says "Signed in as Clinic administrator", not `clinic_administrator`. `roleName` in `frontend/src/shared/roles.ts` is the one place a role becomes words, and no page writes a role's code name as text (`tests/pack/test_product_name.py`).
 - **An owner's answer inside a sentence** gets a full stop only when it doesn't end in one, or in `?`, `!` or an ellipsis (the render's `sentence` filter): the first flow on each module's spec page, the product's name in AGENTS.md, a never in a check's fix. A never that a colon follows in a check's message drops its own full stop there (`clause`). `docs/rules.md` keeps each never word for word.
+
+## Addition (2026-12-19, R083): `docs/data-safety.md`
+
+Written only when the product holds sensitive data (B2), once, from the answer to B6 (section 03); then it is the team's. It holds the owner's answer word for word, then: what we hold and where, what is encrypted and how, who holds the keys and how they are changed, who can see what, how long it is kept, how it is deleted, which outside services receive it, what is not decided yet, and one line on legal texts (agents can draft them; the owner and a lawyer approve them).
+
+It says only what is true of a new repo. HTTPS is set in the production settings. What the host does (disk and backup encryption, the link to the database) reads "not checked yet" until somebody looked, and a point nobody decided reads "Not decided yet". A default is never shown as the owner's own choice.

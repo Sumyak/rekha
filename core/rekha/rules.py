@@ -139,10 +139,11 @@ def load_default_rules() -> tuple[RuleDef, ...]:
 
 
 def profile_flags(profile: Profile, pack: Pack) -> dict[str, bool]:
-    """The pack's flags, plus has_jobs and has_ai from the answers E4 and B4."""
+    """The pack's flags, plus has_jobs, has_ai and has_sensitive_data from the answers E4, B4 and B2."""
     return dict(pack.flags) | {
         "has_jobs": bool(profile.answers.get("E4", False)),
         "has_ai": bool(profile.answers.get("B4", False)),
+        "has_sensitive_data": bool(profile.answers.get("B2")),
     }
 
 

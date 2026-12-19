@@ -213,3 +213,17 @@ High's item "anything users receive (wording included)" made an agent ask for a 
 - **Nothing else got looser:** text sent to people, legal and consent text, and prices stay on the list.
 - **No code checks this line.** No path or command identifies a text, so the guard never asked for it; agents and the spec reviewer follow `docs/facts.md`.
 - **The facts file stays within 4,000 characters.** The longer item left no room in the longest file a profile can ask for, so a few lines say the same in fewer words ("Done means what you build is on when it ships: no new switch, nothing off by default.").
+
+## Addition (2026-12-19, R083): how the sensitive data is protected
+
+The core gains one question, **B6 Data safety: "How should the app protect the sensitive data it holds?"** The core is now 12 questions, 11 when B2 is None, then G1. B6 waits for B2 and comes at the top of the next round. It exists only when B2 names some sensitive data (`only_if_answer` in `core/interview.toml`); when B2 is changed to None, an answer given before is dropped.
+
+| Answer | Stored | What it means |
+|---|---|---|
+| The basics (recommended) | `basics` | HTTPS, disk and backup encryption switched on at the host and checked there, keys only in the host's settings, each role sees only what it needs, and a keeping and deletion rule the owner sets. No single field is encrypted by the app until the owner names one: such a field can't be searched or sorted in the usual way |
+| Decide later | `later` | Nothing is promised: agents ask once, with a pick, before the first sensitive data is stored |
+| In my own words | the words, as given | The owner's own plan, as flexible as they like. An option's label typed by hand is that option |
+
+- **A skip records "Decide later", not the recommendation** (`default` beside the options): a skip agrees to nothing for the owner. It shows under Defaulted. A draft or a profile from before this question gets the same, and stays valid.
+- **The playback** has one line: "Data safety: The basics", or "Data safety (your words): …".
+- **It changes** one page, `docs/data-safety.md` (section 04), and where agents meet it (section 09). No check, no library and no encryption code. Rekha doesn't say that the product meets a law.

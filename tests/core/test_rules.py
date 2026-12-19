@@ -167,15 +167,17 @@ def test_flags_drop_rules(pack):  # has_ui = false drops R-NAV…R-STATES (secti
     assert resolve_rules(profile_with("min-low.json"), bare)
 
 
-def test_jobs_and_ai_flags_come_from_e4_and_b4(pack):
-    flags = profile_flags(profile_with("min-low.json", E4=True, B4=False), pack)
+def test_jobs_ai_and_sensitive_data_flags_come_from_the_answers(pack):
+    flags = profile_flags(profile_with("min-low.json", E4=True, B4=False, B2=["payments"]), pack)
     assert flags == {
         "has_ui": True,
         "has_db": True,
         "has_api_contract": True,
         "has_jobs": True,
         "has_ai": False,
+        "has_sensitive_data": True,
     }
+    assert profile_flags(profile_with("min-low.json", B2=[]), pack)["has_sensitive_data"] is False
 
 
 def test_load_pack(pack):

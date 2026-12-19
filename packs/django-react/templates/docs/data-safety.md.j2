@@ -1,0 +1,88 @@
+{#- R083: how the sensitive data (B2) is protected. Seeded once from the owner's answer (B6: basics, later, or their
+    own words), then the team's. It may say only what is true of a new repo: a point nobody decided reads "Not
+    decided yet", and what the host does reads "not checked yet" until somebody looked. -#}
+{% set kinds = {"personal": "personal details", "health-children": "health or children's data", "payments": "payment details"} %}
+{% set basics, later = answers.B6 == "basics", answers.B6 == "later" %}
+{% set own = not basics and not later %}
+{% set open = "Not filled in yet: take it from the owner's words above. If they don't say, it isn't decided yet." if own else "Not decided yet." %}
+---
+last_verified: {{ created }}
+---
+# Data safety
+
+How {{ product_name | one_line | md_escape }} protects the sensitive data it holds. The owner decides; the team keeps this page true. Where nobody has decided, it says so: never fill a point with a guess.
+
+**Agents, before the first model or field that stores sensitive data:** what is decided here, build that way. What isn't is the owner's choice, not a spec gap: ask them once, in plain words, with your pick. Write their answer under its heading with the date, also when it is "later".
+
+## What the owner said
+
+"How should the app protect the sensitive data it holds?" ({{ created }}{{ "" if profile.sources.get("B6") == "owner" else "; the owner skipped this question, or wasn't asked, so this is the default" }})
+
+{% for line in ("The basics" if basics else "Decide later" if later else answers.B6 | md_escape).split("\n") %}
+{{ ("> " ~ line).rstrip() }}
+{% endfor %}
+
+## What we hold, and where
+
+Kinds: {% for kind in answers.B2 %}{{ kinds[kind] }}{{ "" if loop.last else ", " }}{% endfor %}.
+
+- **People who sign in** (`accounts`): their email address, not encrypted by the app, and their password as a one-way hash, never the password itself.
+
+Nothing else is stored yet: add each table and field here when it is built.
+
+## What is encrypted, and how
+
+- **Between people and the site:** HTTPS only, set in `backend/config/settings/production.py`. The link between the app and its database is the host's: not checked yet.
+{% if basics %}
+- **Disks and backups:** encryption switched on at the host. Not checked yet: look at the host, then write here what it said and the date.
+- **Single fields, encrypted by the app:** none. Only for data whose leak would hurt most: such a field can't be searched or sorted in the usual way, and if its key is lost, so is the data. The owner decides which, if any.
+{% else %}
+- **Everything else (disks, backups, single fields):** {{ open }}
+{% endif %}
+
+## Who holds the keys, and how they are changed
+
+{% if basics %}
+Keys are only in the host's settings, never in the database or this repo. Who can open those settings, and when and how a key is changed: not decided yet.
+{% else %}
+{{ open }}
+{% endif %}
+
+## Who can see what
+
+{% if basics %}
+Each role sees only what its work needs, checked on the server and not only on the screen. Write here what each role may see, as it is built.
+{% else %}
+{{ open }}
+{% endif %}
+
+## How long it is kept
+
+{{ "Not decided yet. The owner sets the rule." if basics else open }}
+
+## How it is deleted
+
+{{ "Not decided yet. The owner sets the rule: what happens when the time is up, when a person asks, and in the backups." if basics else open }}
+
+## Which outside services receive it
+
+None yet, as nothing is built. List each one here, the host included, with what it receives, before it gets any.
+
+## Not decided yet
+
+Take a line out once its answer is written above.
+
+{% if basics %}
+- Who can open the host's settings, and when and how a key is changed.
+- How long each kind of data is kept.
+- How it is deleted, in the backups too.
+- Whether any single field needs encrypting by the app.
+{% elif later %}
+- Everything above that says "Not decided yet". A good first pick: HTTPS, disk and backup encryption switched on at the host, keys only in the host's settings, each role sees only what it needs, and a rule for how long data is kept.
+{% else %}
+- What the owner's words don't answer: list each heading above they leave open.
+{% endif %}
+
+## Legal texts
+
+Privacy policy, consent and data protection law: agents can draft the texts; the owner and a lawyer approve them. Nothing on this page says that the product meets a law.

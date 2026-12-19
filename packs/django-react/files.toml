@@ -818,6 +818,14 @@ dest = "docs/glossary.md"
 kind = "seeded"
 role = "product"
 
+# R083: the owner's answer on protecting sensitive data (B6), and what is still open.
+[[file]]
+src = "templates/docs/data-safety.md.j2"
+dest = "docs/data-safety.md"
+kind = "seeded"
+role = "product"
+when = "flags.has_sensitive_data"
+
 [[file]]
 src = "templates/docs/deploy.md.j2"
 dest = "docs/deploy.md"

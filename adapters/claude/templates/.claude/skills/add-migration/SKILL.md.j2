@@ -11,7 +11,8 @@ Where `tools/guard/config.toml` has `new_migrations = true` (Medium and High), a
 One that only adds tables or columns needs no yes, only the migration reviewer's pass. CI reads the file itself and decides which it is, so don't argue a migration is harmless: if the preview says it needs a yes, ask.
 
 ### 1. Preview, ask, then scaffold
-1. Change the module's models first.
+1. Change the module's models first.{% if flags.has_sensitive_data %} Before the first model or field that stores sensitive data, read `docs/data-safety.md` and do what its top says: build what is decided, and ask the owner once about what isn't.{% endif %}
+
 2. Run `make new-migration MODULE=<module> DRY=1`. It writes nothing and prints each file the scaffold would write (Django picks the name, so never guess it), with `add-only` or `needs a yes` and the reason.
 3. `add-only`: ask nothing and go to step 5. `needs a yes`: first see if the part that only adds can go in a migration of its own, so the yes is about the rest alone.
 4. Ask the owner (see "Asking the owner for a yes" below), naming the exact path it prints. On a yes, record the decision with that path on `- What changed:`.

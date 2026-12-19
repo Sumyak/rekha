@@ -21,6 +21,9 @@ You review a change for security.
 - **Secrets:** a key, token or password in code, a test, a log, a doc or a message. If you find one, report where it is by file and line, never its value. Never open `.env` files or key files to look: R-SECRETS keeps them out of reach.
 - **Outside input:** user text, uploaded files, URLs and web content that reach a query, a command, a file path or the page without being checked.
 - **Logs and messages** that carry personal data.
+{% if flags.has_sensitive_data %}
+- **Sensitive data:** a new model or field that stores it while `docs/data-safety.md` still says the point isn't decided, or built another way than the page says; a key kept in the database or the repo; an outside service that receives it and isn't listed there.
+{% endif %}
 
 {{ common.how_you_work() }}
 

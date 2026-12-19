@@ -57,6 +57,9 @@ Who decides, who merges, ask-first and the never list: `docs/facts.md`. Read it 
 {% if flags.has_ui %}
 - **UI work:** the `design` skill and `docs/design.md`. Impeccable is written guidance only: never run its installer, launcher or scripts (R026).
 {% endif %}
+{% if flags.has_sensitive_data %}
+- **Before the first model or field that stores sensitive data:** `docs/data-safety.md`. What it says is decided, build that way. What isn't decided yet is the owner's choice, not a spec gap: ask the owner once, with your pick, and write the answer there.
+{% endif %}
 - **Add a route:** routes are closed by default. Narrow each with `require_screen` or `require_role` from `modules.accounts.api`. Add a public route only to `PUBLIC` in `backend/config/tests/test_api_auth.py`, with a decision.
 - **Commit, push, merge:** `git commit -F <file>` and `gh pr create --body-file <file>`; here-docs in git and gh commands are blocked. Use the wrappers in `tools/guard/wrappers/`: `push.py`, `merge.py <pr> --decision <id>`, `accept_edit.py`, and `add_dep.py` (through `make add-dep ECO=… NAME=…`).
 - **No GitHub** (`git remote` prints nothing): ask for no merge, promise no pull request and offer no push. The work ends saved on its branch, as the `task` skill says.
