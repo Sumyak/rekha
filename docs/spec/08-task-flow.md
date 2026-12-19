@@ -207,6 +207,6 @@ The agent stops at once, in whatever words the owner says it, and does what they
 
 ## Addition (2026-12-19, R082): the words on a screen are a pick
 
-Step 2 of the task skill, and `AGENTS.md` beside the ask-first rule, say it: labels, headings, buttons, help text and empty-state text are the task's words or the agent's pick, with no question, no yes and no decision file, under ask and under decide. A pick that isn't obvious is listed under **Picks made for you**. Text sent to people, and legal, consent or price text, follows `docs/facts.md` › Ask first as before. Section 03's addition has the line, with examples.
+Step 2 of the task skill, and `AGENTS.md` beside the ask-first rule, say it: labels, headings, buttons, and help, empty, error, loading and status text (an API's error message shown there too) are the task's words or the agent's pick, with no question, no yes and no decision file, under ask and under decide. A pick that isn't obvious is listed under **Picks made for you**. Text sent to people, and legal, consent or price text, follows `docs/facts.md` › Ask first as before. Section 03's addition has the line, with examples.
 
 On a pull request, an edited comment gives no yes: the owner posts a new one (section 05's addition).

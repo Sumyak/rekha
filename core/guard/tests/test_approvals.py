@@ -217,6 +217,13 @@ def test_a_comment_hidden_on_github_gives_no_yes_and_says_why(tmp_path):
     )
 
 
+def test_a_hidden_comment_gives_no_yes_even_where_its_times_say_nothing(tmp_path):
+    hidden = {**comment(OWNER_ID, "yes 0163 0171", TEN), "minimized": {"reason": "outdated"}}
+    assert status(base(tmp_path), GitHub(TWO, [ASKED, hidden]))["state"] == "failure"
+    shown = {**comment(OWNER_ID, "yes 0163 0171", TEN), "minimized": None}
+    assert status(base(tmp_path / "shown"), GitHub(TWO, [ASKED, shown]))["state"] == "success"
+
+
 @pytest.mark.parametrize("missing", ["created_at", "updated_at"])
 def test_a_comment_whose_times_github_left_out_gives_no_yes(missing, tmp_path):
     yes = comment(OWNER_ID, "yes 0163 0171", TEN)

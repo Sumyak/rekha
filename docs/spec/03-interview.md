@@ -56,7 +56,7 @@ Rules that follow an answer, not a level, apply at every level when the answer i
 
 | Item | Low | Medium | High |
 |---|---|---|---|
-| Ask-first list | Deleting anything, an outside service the owner hasn't named (2026-12-19, R071) | + a new migration that does more than add tables or columns (2026-12-19, R071; was: migrations that change existing data) | + new dependencies, anything users receive (wording, legal, consent and price text) but not other screen labels, headings, buttons, help or empty-state text (2026-12-19, R082; was: anything users receive (wording included)), sign-in and permissions, payments, production settings |
+| Ask-first list | Deleting anything, an outside service the owner hasn't named (2026-12-19, R071) | + a new migration that does more than add tables or columns (2026-12-19, R071; was: migrations that change existing data) | + new dependencies, anything users receive (wording, legal, consent and price text) but not a screen's other text (labels, headings, buttons, errors, status) (2026-12-19, R082; was: anything users receive (wording included)), sign-in and permissions, payments, production settings |
 | Unattended agents | Only in a container or VM, at health level 4 (section 10) | Same | Same, and ask-first items go through the async route (section 07) |
 | Production access for agents | Read-only, counts and ids | Read-only, counts and ids | None |
 | Dependency and code security | Warn on new packages, 1-day cooldown, weekly CVE audit | Block unknown packages, 3-day cooldown, audit every PR, Semgrep | A person approves new packages, 7-day cooldown, no source builds, nightly audit, security review on critical modules (section 05) |
@@ -196,7 +196,7 @@ The playback says what each `banned-api` never looks for and where, so the owner
 
 ## Addition (2026-12-19, R082): the words on a screen need no yes
 
-High's item "anything users receive (wording included)" made an agent ask for a typed yes to rename one menu label, and write a decision for it. The owner was asked whether a screen's labels and button text can go without one, and said "yes to al". The item now says "anything users receive (wording, legal, consent and price text), but not other screen labels, headings, buttons, help or empty-state text", in the playback and in `docs/facts.md` (one list, `core/levels.toml`). Low and Medium never listed any text, and still don't.
+High's item "anything users receive (wording included)" made an agent ask for a typed yes to rename one menu label, and write a decision for it. The owner was asked whether a screen's labels and button text can go without one, and said "yes to al". The item now says "anything users receive (wording, legal, consent and price text), but not a screen's other text (labels, headings, buttons, errors, status)", in the playback and in `docs/facts.md` (one list, `core/levels.toml`). Both put semicolons between the items: with the commas the playback had, "but not … labels" ran on into sign-in and payments. Low and Medium never listed any text, and still don't.
 
 **Where the line is:**
 
@@ -204,11 +204,12 @@ High's item "anything users receive (wording included)" made an agent ask for a 
 |---|---|
 | The WhatsApp message, SMS, email, notification or letter that says an order is ready | The menu label "Orders" renamed to "Deliveries" |
 | The consent sentence beside a tick box, or the terms page | The heading, the help line under a field, or a "Save" button |
-| A price on a screen, also on a button ("Pay £20") | "No deliveries yet", shown when a list is empty |
+| A price on a screen, also on a button ("Pay £20") | "No deliveries yet", "Loading", "Something went wrong", "Try again", or the API's error message a screen shows |
 
 - **A label is the task's, or a pick.** When the task gives the words, they are used. Otherwise the agent chooses, whatever C3 says, and lists the pick under "Picks made for you" (R068) when it isn't obvious. No question, no yes, no decision file.
 - **A text used in both places is a sent one:** a notification that a screen shows too.
 - **Words the owner fixed stay:** a never, or an owner decision that names a text, still holds.
-- **Nothing else got looser.** Only labels, headings, buttons, help text and empty-state text left the list. Any other text on a screen (an error message, a status) is read as it was before.
+- **Error, loading and status text need no yes either.** The owner was asked about labels and button text; that their answer covers all of a screen's own text is our reading of it, not their words. An error or a status that is sent to people (an SMS that a payment failed) is a sent text.
+- **Nothing else got looser:** text sent to people, legal and consent text, and prices stay on the list.
 - **No code checks this line.** No path or command identifies a text, so the guard never asked for it; agents and the spec reviewer follow `docs/facts.md`.
 - **The facts file stays within 4,000 characters.** The longer item left no room in the longest file a profile can ask for, so a few lines say the same in fewer words ("Done means what you build is on when it ships: no new switch, nothing off by default.").

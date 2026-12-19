@@ -496,6 +496,27 @@ def test_a_stop_after_an_edited_yes_isnt_answered_with_post_a_new_one(tmp_path, 
     assert "said stop in a later comment" in capsys.readouterr().out
 
 
+def test_an_edited_yes_after_a_stop_is_told_it_was_edited(tmp_path, capsys):
+    """The owner did say yes again after their stop, so "the owner said stop in a later comment" would be untrue."""
+    stop = (workflow.OWNER_ID, "stop", "2026-12-19T11:00:00Z")
+    again = (workflow.OWNER_ID, "yes 0163 0171", "2026-12-19T12:00:00Z", "2026-12-19T12:05:00Z")
+    found = judged(tmp_path, BOTH, stop, again)
+    assert found["state"] == "failure" and found["description"].startswith("your comment was edited"), found
+    out = capsys.readouterr().out
+    assert "edited or hidden" in out and "said stop" not in out, out
+
+
+@pytest.mark.parametrize("missing", [("created_at",), ("updated_at",), ("created_at", "updated_at")])
+def test_a_stop_whose_times_github_left_out_still_takes_the_yes_back(missing, tmp_path):
+    """Nobody can tell whether it came before the yes: the stricter side, as for a yes without times."""
+    asking = workflow.comment(workflow.AGENT_ID, f"0163: `{PAGE}`\n0171: `merge.py`", "2026-12-19T09:00:00Z")
+    stop = workflow.comment(workflow.OWNER_ID, "stop", "2026-12-19T09:30:00Z")
+    for key in missing:
+        del stop[key]
+    gh = workflow.GitHub(TWO, [asking, workflow.comment(*BOTH), stop])
+    assert workflow.status(workflow.base(tmp_path), gh)["state"] == "failure"
+
+
 def test_a_huge_paste_is_read_in_time():
     """The hook has ten seconds; a paste of blank lines or of cut image marks took longer."""
     asked = approvals.read("0002", decision("0002", '"yes"', CHANGED))

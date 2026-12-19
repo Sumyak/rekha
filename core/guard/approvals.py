@@ -249,10 +249,10 @@ class Comment:
 
     @property
     def edited(self) -> bool:
-        """Whether it may hold words its author didn't write: GitHub changed it after it was posted, or didn't say
-        when. GitHub's documentation doesn't say what moves updated_at. Measured (R082): an edit by anyone and
+        """Whether it may hold words its author didn't write: GitHub changed it after it was posted, hid it, or didn't
+        say when. GitHub's documentation doesn't say what moves updated_at. Measured (R082): an edit by anyone and
         hiding the comment do, a reaction doesn't. An edit within the second it was posted can't be seen."""
-        return not self.created_at or self.updated_at != self.created_at
+        return self.hidden or not self.created_at or self.updated_at != self.created_at
 
 
 @dataclass(frozen=True)
@@ -584,12 +584,13 @@ def _owners_yes(asked: Asked, where: Comments) -> list[Comment]:
 def _stopped(asked: Asked, where: Comments, yes: Comment) -> bool:
     """Whether a later comment of the owner's takes `yes` back (R079). One that names decisions they said yes to is
     about those alone ("no 0171"); one that names none, about all of them. A number only an edited comment says yes
-    to isn't one they agreed to. A stop counts from its last edit."""
+    to isn't one they agreed to. A stop counts from its last edit, and one whose times GitHub left out is later."""
     owners = [c for c in where.comments or () if c.author_id == where.owner_id]
     number = re.compile(r"(?<!\d)\d{4,}(?!\d)")
     agreed = {n for c in owners if YES.match(c.body) and not c.edited for n in number.findall(c.body)}
     for c in owners:
-        if c is yes or max(c.created_at, c.updated_at) < yes.created_at or not says_stop(c.body, asked, needed(asked)):
+        earlier = c.created_at and c.updated_at and max(c.created_at, c.updated_at) < yes.created_at
+        if c is yes or earlier or not says_stop(c.body, asked, needed(asked)):
             continue
         about = agreed & set(number.findall(c.body))
         if not about or asked.id in about:
@@ -624,11 +625,10 @@ def _comment_missing(asked: Asked, where: Comments) -> list[str] | None:
 
 def _edited_yes(asked: Asked, where: Comments) -> list[Comment]:
     """The owner's comments that would be a plain yes to `asked` and weren't taken back, had GitHub not changed them
-    after they were posted. Empty when an unedited comment says yes too: then something else is in the way."""
-    yes = [c for c in _owners_yes(asked, where) if plain_yes(c.body, asked, needed(asked))]
-    if not all(c.edited for c in yes):
-        return []
-    return [c for c in yes if not _stopped(asked, where, c)]
+    after they were posted. Empty when an unedited yes stands too: then something else is in the way."""
+    plain = [c for c in _owners_yes(asked, where) if plain_yes(c.body, asked, needed(asked))]
+    yes = [c for c in plain if not _stopped(asked, where, c)]
+    return yes if all(c.edited for c in yes) else []
 
 
 def comment_yes(asked: Asked, where: Comments) -> bool:

@@ -599,7 +599,7 @@ def test_task_says_a_critical_module_is_one_command_never_a_hand_edit():
 
 # --- R082: the words on a screen need no yes --------------------------------------------------------------------
 
-SCREEN_WORDS = ("labels", "headings", "buttons", "help text", "empty-state text")
+SCREEN_WORDS = ("labels", "headings", "buttons", "help", "empty", "error", "loading", "status text", "API's error message")
 
 
 def screen_words(t):

@@ -264,7 +264,8 @@ def test_agents_md_says_the_words_on_a_screen_need_no_yes(rendered):
         text = (rendered(profile) / "AGENTS.md").read_text()
         line = next(x for x in text.splitlines() if "An action on facts › Ask first" in x)
         said = line[line.index("Words on a screen") :]
-        for words in ("labels", "headings", "buttons", "help", "empty-state"):
+        for words in ("labels", "headings", "buttons", "help", "empty", "error", "loading", "status text"):
             assert words in said, words
         assert "the task's" in said and "your pick" in said and "no yes" in said
-        assert "legal, consent and price text isn't that" in said  # facts › Ask first keeps it, on a button too
+        # facts › Ask first keeps these, on a button too; an email has a heading and a button as well
+        assert "text sent to people, and legal, consent or price text, isn't that" in said

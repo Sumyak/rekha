@@ -147,5 +147,5 @@ It now says what to do when the owner says stop after a yes, in any words, or pr
 ## Addition (2026-12-19, R082): screen words, and edited comments
 
 - **`task`** (step 2) and **`add-screen`** say that a label needs no yes; section 03's addition has the line.
-- **The spec reviewer** doesn't call a label the builder chose invented behaviour, nor ask for a decision about it. A text sent to people, or legal, consent or price text, with no owner's yes where `docs/facts.md` › Ask first lists it, is a finding.
+- **The spec reviewer** doesn't call a screen's own words (a label, an error, a status) that the builder chose invented behaviour, nor ask for a decision about them. A text sent to people, or legal, consent or price text, with no owner's yes where `docs/facts.md` › Ask first lists it, is a finding.
 - **"Asking the owner for a yes"** says that an edited comment on the pull request doesn't count, the owner's or the one that asks: each time, a new one.

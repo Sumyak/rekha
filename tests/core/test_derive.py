@@ -12,8 +12,8 @@ MEDIUM = LOW + ["a new migration that does more than add tables or columns"]  # 
 HIGH = MEDIUM + [
     "new dependencies",
     # R082: was "anything users receive (wording included)", which read as a screen's labels too
-    "anything users receive (wording, legal, consent and price text), but not other screen labels, headings, buttons, "
-    "help or empty-state text",
+    "anything users receive (wording, legal, consent and price text), but not a screen's other text (labels, headings, "
+    "buttons, errors, status)",
     "sign-in and permissions",
     "payments",
     "production settings",

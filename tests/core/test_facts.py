@@ -473,10 +473,10 @@ def test_ask_first_draws_the_line_between_sent_text_and_the_words_on_a_screen():
     """R082: an agent asked for a typed yes to rename one menu label. Below High no text was ever on the list."""
     [high] = sections(facts())["Ask first"]
     [item] = [part for part in high.split("; ") if "users receive" in part]
-    sent, screen = item.split(", but not other screen ")  # "other": a price on a button is price text
+    sent, screen = item.split(", but not a screen's other text ")  # "other": a price on a button is price text
     for text_ in ("anything users receive", "wording", "legal", "consent", "price"):
         assert text_ in sent, text_
-    for text_ in ("labels", "headings", "buttons", "help", "empty-state"):
+    for text_ in ("labels", "headings", "buttons", "errors", "status"):  # examples: no room for all of them
         assert text_ in screen and text_ not in sent, text_
     for profile in ("min-low", "mid-medium"):
         assert "users receive" not in " ".join(sections(facts(profile))["Ask first"])

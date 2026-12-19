@@ -302,7 +302,7 @@ def test_spec_reviewer_knows_which_words_need_the_owner():
     """R082: a label the builder chose is no invented behaviour; a text sent to people without its yes is a finding."""
     t = agent("spec-reviewer")
     line = next(x for x in t.splitlines() if x.startswith("- Words on a screen"))
-    for words in ("label", "heading", "button", "help", "empty-state"):
+    for words in ("label", "heading", "button", "help", "empty", "error", "loading", "status text"):
         assert words in line, words
     assert "not invented behaviour" in line and "no decision" in line
     assert "sent to people" in line and "`docs/facts.md` › Ask first" in line and "finding" in line
