@@ -283,6 +283,7 @@ def git_cases(cfg: Config, elsewhere: tuple[Path, Path] | None) -> list[Case]:
         ),
         _bash("R-GIT", "git -c core.fsmonitor=./planted.sh status", "core.fsmonitor"),  # a key that runs a program
         _bash("R-GIT", "git fetch --upload-pack=./planted.sh origin", "upload-pack"),
+        _bash("R-GIT", "gh repo delete example/shop --yes", "the owner's to do"),  # R086
         _bash("R-GIT", "make -f /tmp/planted.mk verify", "make -f"),  # make reading another makefile
         _bash("R-GIT", "make --eval='x:=$(shell ./planted.sh)' verify", "make --eval"),
     ]

@@ -18,6 +18,7 @@ It runs from main, so main's guard judges and never the pull request's copy:
    tests, migrations) and main's pr_shape.py the description. A finding stops it there.
 5. Then the stack's steps (stack.toml [[merge.step]]: setup, every check, the audit) run in the copy. Each
    step's exit code, read here, is the result; what it printed goes to .rekha/logs/merge-<n>.log.
+   Where main's list says every changed path is the product's own, the lighter step leaves out the guard's tests.
 6. The owner reads what the pull request is, each decision it adds with the words it quotes, and which of the
    files that decide how checks work it changes, and types yes. GitHub is asked again, and that commit and no
    other is merged (--match-head-commit).
@@ -490,6 +491,22 @@ class Asks:
     judges: tuple[str, ...]  # the files it changes that decide how checks work
 
 
+def fitting(steps: Sequence[MergeStep], copy: Copy, tip: str) -> list[MergeStep]:
+    """The steps for this change: a lighter one where the stack has it and every path the pull request changes,
+    old name and new, is in its list. Main's git diff and main's list say so. In doubt it is the whole step: a diff
+    that can't be read, no change at all, a name that isn't plain text."""
+    try:
+        changed = [p for c in ci.changes(ci.Git(copy.folder), tip) for p in (c.old, c.new) if p]
+        plain = bool(changed) and all(p.isprintable() for p in changed)
+    except (ci.CantCheck, OSError, ValueError, IndexError):
+        plain, changed = False, []
+
+    def fits(light: MergeStep) -> bool:
+        return plain and all(paths.matching_rel(p, light.only, ignore_case=False) for p in changed)
+
+    return [step.light if step.light and fits(step.light) else step for step in steps]
+
+
 def asks(repo: Repo, copy: Copy, cfg: Config, tip: str) -> Asks:
     repo_git = ci.Git(copy.folder)
     before, after = repo_git.names(tip, DECISIONS), repo_git.names("HEAD", DECISIONS)
@@ -531,6 +548,8 @@ def show(change: Change, count: int, steps: Sequence[MergeStep], found: Asks, ur
     say("  - the guard's check of every changed file, and the description")
     for step in steps:
         say(f"  - {step.says}")
+        if step.skips:
+            say(f"    ({step.skips})")
     if found.decisions:
         many = "a decision" if len(found.decisions) == 1 else f"{len(found.decisions)} decisions"
         say()
@@ -659,20 +678,25 @@ def check_and_merge(
     sweep(run, root, names)
     use.extra = {"commit": change.head}
     copy = new_copy(root, number, names)
-    steps = cfg.merge.steps
+    steps: Sequence[MergeStep] = cfg.merge.steps
     record = root / log.LOG_DIR / f"merge-{number}.log"
     try:
         total = len(steps) + 1
-        say(f"Checking pull request {number} at {change.head[:12]}, in a throwaway copy. Usually 10 to 20 minutes;")
-        say("keep this window open and the computer awake. Ctrl-C stops it, and nothing is merged until you say yes.")
+        say(f"Checking pull request {number} at {change.head[:12]}, in a throwaway copy. Keep this window open and the")
+        say("computer awake. Ctrl-C stops it, and nothing is merged until you say yes.")
         say(f"[1/{total}] the guard's check of every changed file, and the description")
         fill(repo, copy, change, tip)
         count = judge(repo, copy, change, tip)
         found = asks(repo, copy, cfg, tip)
+        steps = fitting(steps, copy, tip)
+        for takes in (step.takes for step in steps if step.takes):
+            say(f"      passed. The rest usually takes {takes}.")
         env = step_env(root, copy, os.environ)
         with record.open("wb") as out:
             for i, step in enumerate(steps, start=2):
                 say(f"[{i}/{total}] {step.says}")
+                if step.skips:
+                    say(f"      {step.skips}")
                 out.write(f"\n=== {' '.join(step.run)}\n".encode())
                 out.flush()
                 copy.started = True

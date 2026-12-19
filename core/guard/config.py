@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -119,6 +119,10 @@ class MergeStep:
 
     says: str  # what the owner reads while it runs
     run: tuple[str, ...]
+    takes: str = ""  # how long a laptop needs, in words ("10 to 20 minutes")
+    skips: str = ""  # for a lighter step: what it leaves out and why, in the owner's words
+    only: tuple[str, ...] = ()  # for a lighter step: it stands in only when every changed path is one of these
+    light: MergeStep | None = None  # what runs in its place then
 
 
 @dataclass(frozen=True)
@@ -279,6 +283,16 @@ class _Reader:
         if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
             raise self._bad(name, "a list of tables")
         return value
+
+
+def _merge_step(s: _Reader, item: dict[str, Any], name: str) -> MergeStep:
+    def text(key: str) -> str:
+        return s.text(key, item, name=f"{name}.{key}")
+
+    argv = s.strs("run", item, name=f"{name}.run")
+    if not argv:
+        raise s._bad(f"{name}.run", "a command, as a list of words")
+    return MergeStep(text("says"), argv, text("takes"), text("skips"), s.strs("only", item, name=f"{name}.only"))
 
 
 def _by_source(
@@ -487,10 +501,14 @@ def load_config(root: Path) -> Config:
         raise c._bad("merge.github_checks", "true or false")
     steps = []
     for item in s.items("step", s.table("merge"), name="merge.step"):
-        says, argv = s.text("says", item, name="merge.step.says"), s.strs("run", item, name="merge.step.run")
-        if not argv:
-            raise s._bad("merge.step.run", "a command, as a list of words")
-        steps.append(MergeStep(says, argv))
+        step = _merge_step(s, item, "merge.step")
+        light = s.table("light", item)
+        if light:
+            lighter = _merge_step(s, light, "merge.step.light")
+            if not lighter.only or not all("/" in glob for glob in lighter.only) or not lighter.skips:
+                raise s._bad("merge.step.light", "a step with `skips`, and `only` as paths with a folder")
+            step = replace(step, light=lighter)
+        steps.append(step)
     merge_config = MergeConfig("R-MERGE" in rules or not github_checks, required, github_checks, tuple(steps))
 
     fmt_table = s.table("format")

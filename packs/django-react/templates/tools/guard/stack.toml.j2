@@ -147,7 +147,21 @@ run = ["make", "setup"]
 
 [[merge.step]]
 says = "every check and test, the browser's too (make verify-full)"
+takes = "10 to 20 minutes"
 run = ["make", "verify-full"]
+
+# The guard's own tests are most of that time, and nothing in these folders can change their result: they read the
+# guard (tools/guard), .rekha/roles.toml, the test settings and the installed packages. This runs in its place when
+# every path the pull request changes is in `only`; for any other path, or a diff that can't be read, the whole runs.
+[merge.step.light]
+only = [
+    "backend/modules/**", "backend/config/**", "backend/tests/**", "backend/seed.py",
+    "frontend/**", "docs/**", "architecture/**",
+]
+says = "every check and test of the product, the browser's too"
+skips = "the guard's own tests: skipped, this change doesn't touch the guard"
+takes = "2 to 5 minutes"
+run = ["uv", "run", "python", "tools/verify.py", "--full", "--without", "guard-tests"]
 {% if "pr" in derived.dep.audit.split("+") %}
 
 [[merge.step]]

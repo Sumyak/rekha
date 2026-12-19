@@ -190,11 +190,11 @@ def hub(tmp_path: Path) -> Hub:
     return make(tmp_path)
 
 
-def make(tmp_path: Path, level: str = "high", **merge_table: Any) -> Hub:
+def make(tmp_path: Path, level: str = "high", steps: Any = None, **merge_table: Any) -> Hub:
     root = init_repo(tmp_path / "shop", commit=False)
     rules = [*HIGH_RULES, "R-GUARDS"] if level != "low" else [r for r in HIGH_RULES if r != "R-ASK"]
     table = {"required_checks": ["verify", "e2e"], "github_checks": False} | merge_table
-    stack = stack_data(guard={"files": GUARDED}, merge={"step": STEPS})
+    stack = stack_data(guard={"files": GUARDED}, merge={"step": steps or STEPS})
     stack["stop"]["service"] = {
         "name": "Docker",
         "probe": ["docker", "info"],
@@ -307,6 +307,93 @@ def test_anything_but_yes_merges_nothing(typed, hub, tmp_path, capsys):
 @pytest.mark.parametrize("typed", ["yes", "YES", " Yes "])
 def test_yes_in_any_letter_case_is_yes(typed, hub):
     assert run(hub, typed) == 0 and len(hub.merged) == 1
+
+
+# --- the guard's own tests, only where the change can touch them -------------------------------------------------
+
+FULL = ("make", "verify-full")
+LIGHT = ("python", "verify.py", "--without", "guard-tests")
+LIGHT_STEP = {
+    "only": ["backend/modules/**", "docs/**"],
+    "says": "every check but the guard's own tests",
+    "skips": "the guard's own tests: skipped, this change doesn't touch the guard",
+    "takes": "3 to 6 minutes",
+    "run": list(LIGHT),
+}
+
+
+def with_light(tmp_path: Path) -> Hub:
+    return make(tmp_path, steps=[STEPS[0], STEPS[1] | {"takes": "10 to 20 minutes", "light": LIGHT_STEP}])
+
+
+def test_an_ordinary_change_skips_the_guards_own_tests_and_says_so(tmp_path, capsys):
+    hub = with_light(tmp_path)
+    hub.open(branch(hub, {"backend/modules/prices.py": "PRICE = 2\n", "docs/product.md": "Prices.\n"}))
+    steps = Steps(hub=hub)
+    assert run(hub, steps=steps) == 0
+    assert steps.ran == [("make", "setup"), LIGHT]
+    out = capsys.readouterr().out
+    checking, summary = out.split("Pull request 12, by")
+    for part in (checking, summary):
+        assert "every check but the guard's own tests" in part
+        assert "the guard's own tests: skipped, this change doesn't touch the guard" in part
+    assert "3 to 6 minutes" in checking and "10 to 20" not in out
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "tools/guard/tests/test_hook.py",
+        "tools/guard/stack.toml",
+        "tools/new.py",
+        "Tools/guard/hook.py",
+        ".rekha/roles.toml",
+        ".python-version",
+        "uv.lock",
+        "pyproject.toml",
+        "conftest.py",
+        "backend/json.py",
+        "backend/modules é/x.py",
+    ],
+)
+def test_they_run_for_any_other_path_beside_an_ordinary_one(rel, tmp_path, capsys, monkeypatch):
+    hub = with_light(tmp_path)
+    monkeypatch.setattr(owner_merge, "judge", lambda *a: 2)  # what main's guard says of it is tested elsewhere
+    hub.open(branch(hub, {"backend/modules/prices.py": "PRICE = 2\n", rel: "x = 1\n"}))
+    steps = Steps(hub=hub)
+    assert run(hub, steps=steps) == 0
+    assert steps.ran == [("make", "setup"), FULL]
+    out = capsys.readouterr().out
+    assert "skipped" not in out and "10 to 20 minutes" in out
+
+
+def test_they_run_when_a_file_leaves_the_guard_for_an_ordinary_folder(tmp_path, monkeypatch):
+    hub = with_light(tmp_path)
+    text = "".join(f"LINE_{n} = {n}\n" for n in range(30))
+    commit(hub.root, {"tools/guard/data.py": text})
+    git(hub.root, "push", "-q", "origin", "main")
+    monkeypatch.setattr(owner_merge, "judge", lambda *a: 1)
+    hub.open(branch(hub, {"tools/guard/data.py": None, "backend/modules/data.py": text}))
+    steps = Steps(hub=hub)
+    assert run(hub, steps=steps) == 0 and steps.ran[1] == FULL
+
+
+@pytest.mark.parametrize("way", ["no diff", "nothing changed", "a path that isn't text"])
+def test_they_run_when_the_diff_cant_be_read(way, tmp_path, monkeypatch):
+    hub = with_light(tmp_path)
+    hub.open(branch(hub, {"backend/modules/prices.py": "PRICE = 2\n"}))
+
+    def changes(*a: Any) -> Any:
+        if way == "no diff":
+            raise owner_merge.ci.CantCheck("git diff failed", "run it again")
+        return [] if way == "nothing changed" else [owner_merge.ci.Change("A", None, "backend/modules/\udcff.py")]
+
+    real = owner_merge.asks
+    monkeypatch.setattr(owner_merge, "judge", lambda *a: 1)
+    monkeypatch.setattr(owner_merge, "asks", lambda *a: owner_merge.Asks((), ()))
+    monkeypatch.setattr(owner_merge.ci, "changes", changes)
+    steps = Steps(hub=hub)
+    assert real is not owner_merge.asks and run(hub, steps=steps) == 0 and steps.ran[1] == FULL
 
 
 # --- what the yes covers --------------------------------------------------------------------------------------

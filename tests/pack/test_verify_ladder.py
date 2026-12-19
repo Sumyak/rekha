@@ -392,6 +392,21 @@ def test_a_when_changed_step_always_runs_in_full_and_in_ci(tmp_path):
     assert "GUARD-ran" in verify(repo, "--only", "guard").stdout  # asked for by name: it runs
 
 
+def test_without_leaves_one_step_out_aloud_and_claims_no_full_run(tmp_path):
+    """R086: `make merge` leaves the guard's own tests out of a change that can't touch them; `make verify-full`
+    never does, and a run that left something out isn't recorded as a full one."""
+    repo = slow_guard_repo(tmp_path)
+    done = verify(repo, "--full", "--without", "guard")
+    assert done.returncode == 0 and "APP-ran" in done.stdout and "GUARD-ran" not in done.stdout, done.stderr
+    assert "skipped  guard  (left out with --without)" in done.stdout
+    assert "passed  full without guard" in done.stdout
+    assert not (repo / ".rekha/logs/verify.jsonl").exists()
+    assert "GUARD-ran" in verify(repo, "--full").stdout
+    for wrong in (["--full", "--without", "nope"], ["--without", "guard"], ["--fast", "--without", "guard"]):
+        refused = verify(repo, *wrong)
+        assert refused.returncode == 2 and "Fix:" in refused.stderr and "ran" not in refused.stdout, wrong
+
+
 def _commit_all(repo, message="c"):
     subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
     subprocess.run(

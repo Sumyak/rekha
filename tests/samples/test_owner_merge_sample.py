@@ -212,6 +212,12 @@ def copy_project(repo: Path, folder: str) -> str:
     ).stdout.strip()
 
 
+def ran(repo: Path, number: int) -> set[str]:
+    """The steps of the ladder that passed in the last `make merge` of this pull request."""
+    text = (repo / f".rekha/logs/merge-{number}.log").read_text()
+    return set(re.findall(r"^ok +(\S+)", text, re.MULTILINE))
+
+
 def step_merge(sample: Sample) -> int:
     shop = Shop(sample)
     repo = shop.repo
@@ -270,6 +276,9 @@ def step_merge(sample: Sample) -> int:
     assert code == 0 and "yes, write down that we open at eight" in screen and "| Makefile" in screen, screen
     merged = shop.git("rev-list", "--parents", "-n1", "refs/heads/main", at=origin).split()
     assert merged[1:] == [before, asked_for]
+    # it changed the Makefile, so the guard's own tests ran too
+    assert "10 to 20 minutes" in screen and "skipped" not in screen, screen
+    assert "guard-tests" in ran(repo, 14), screen
     # the next one is behind main now; once it holds main it is merged too
     shop.git("pull", "-q", "--ff-only", "origin", "main")
     code, screen = shop.merge(15)
@@ -281,6 +290,9 @@ def step_merge(sample: Sample) -> int:
     shop.git("switch", "-q", "main")
     code, screen = shop.merge(15)
     assert code == 0 and "It adds" not in screen and "Merged pull request 15" in screen, screen
+    # an ordinary change: every step but the guard's own tests, and the owner is told
+    assert screen.count("the guard's own tests: skipped, this change doesn't touch the guard") == 2, screen
+    assert ran(repo, 14) - ran(repo, 15) == {"guard-tests"} and "e2e" in ran(repo, 15)
     merged = shop.git("rev-list", "--parents", "-n1", "refs/heads/main", at=origin).split()
     assert merged[2] == newer != plain
     return 0

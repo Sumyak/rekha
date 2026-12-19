@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from guard import paths
 from rekha.render import render
 from tests.render.planned import planned, profile_data, text
 
@@ -64,6 +65,21 @@ def test_it_runs_what_ci_would_and_the_nightly_tests(name, audit):
     assert runs[:2] == [["make", "setup"], ["make", "verify-full"]]
     assert (["uv", "run", "python", "tools/checks/dep_audit.py"] in runs) is audit and all(s["says"] for s in steps)
     assert "merge" not in tomllib.loads(text(planned(profile_data(name)), "tools/guard/stack.toml"))
+
+
+def test_the_guards_own_tests_are_left_out_only_of_a_change_to_the_product():
+    """Their result can't depend on these folders: nothing outside tools/guard, the settings of the test run and
+    .rekha/roles.toml is read by them. The list is what may change, so anything not thought of runs them."""
+    files = unchecked()
+    light = tomllib.loads(text(files, "tools/guard/stack.toml"))["merge"]["step"][1]["light"]
+    assert light["run"] == ["uv", "run", "python", "tools/verify.py", "--full", "--without", "guard-tests"]
+    ladder = {s["id"] for s in tomllib.loads(text(files, "tools/verify_steps.toml"))["step"]}
+    assert "guard-tests" in ladder and "guard" in light["skips"] and "skipped" in light["skips"]
+    covered = {d for d in files if paths.matching_rel(d, light["only"], ignore_case=False)}
+    assert {"backend/config/urls.py", "docs/product.md", "frontend/src/main.tsx"} <= covered
+    wrong = [d for d in covered if d.split("/")[0] not in ("backend", "frontend", "docs", "architecture")]
+    assert wrong == [] and "backend/conftest.py" not in covered
+    assert all("/" in glob for glob in light["only"])
 
 
 @pytest.mark.parametrize("c2", ["person", "agent", "agent-low-risk"])

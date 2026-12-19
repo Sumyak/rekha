@@ -243,6 +243,14 @@ _REF_MUTATION = re.compile(r"\b(createCommitOnBranch|updateRefs?|createRef|delet
 # An account with write access can change or delete anyone's comment, and the comment keeps its author: an agent
 # could write the owner's yes there, or take their stop away (R059, R079).
 _COMMENT_MUTATION = re.compile(r"\b(updateIssueComment|deleteIssueComment)\b", re.IGNORECASE)
+# R086: the repository itself. Deleting, archiving, renaming, moving or publishing it can't be taken back with git.
+_REPO_ACTIONS = frozenset({"delete", "archive", "unarchive", "rename", "transfer"})
+_REPO_ADDRESS = re.compile(r"(?:repos/[^/]+/[^/]+(?:/transfer)?|repositories/[^/]+)")  # every write there is a setting
+_REPO_MUTATION = re.compile(r"\b(delete|archive|unarchive|update|rename|transfer)Repository\b", re.IGNORECASE)
+THE_OWNERS = "deleting, archiving, renaming, moving or changing who sees the repository is the owner's to do"
+FIX_REPO = (
+    "tell the owner what you think it needs and why; they do it by hand, on the repository's Settings page on GitHub"
+)
 FIX_COMMENT = (
     "write a new comment (gh pr comment <number> --body …), or change your own last one (gh pr comment --edit-last), "
     "but never one that asks the owner for a yes: an edited question doesn't count"
@@ -1149,9 +1157,16 @@ class _Checker:
             return
         if gh.group == "repo" and gh.action == "sync" and (len(gh.positionals) > 2 or gh.has("--force")):
             raise _Block("`gh repo sync` onto a GitHub repo moves its branch with no pull request", FIX_PUSH)
+        if gh.group == "repo":
+            if gh.action is None or (gh.action == "edit" and gh.dynamic):
+                raise _Block("what `gh repo` does is known only at run time", FIX_RUNTIME)
+            if gh.action in _REPO_ACTIONS or (gh.action == "edit" and gh.has("--visibility")):
+                raise _Block(f"`gh repo {gh.action}`: {THE_OWNERS}", FIX_REPO)
         if gh.group == "alias" and gh.action in ("set", "import"):
             words = gh.positionals[2:]
             text = " ".join(w or "" for w in words)
+            if re.search(r"\brepo\s", text):
+                raise _Block(f"a gh alias for `gh repo`: {THE_OWNERS}", FIX_REPO)
             shell = gh.has("-s", "--shell") or text.lstrip().startswith("!")
             if gh.action == "import" or shell or None in words or re.search(r"\bapi\b", text):
                 raise _Block("a gh alias that runs gh api or a shell can't be checked when it runs", FIX_RUNTIME)
@@ -1173,7 +1188,11 @@ class _Checker:
                 raise _Block("changing a branch through the GitHub GraphQL API", FIX_PUSH)
             if _COMMENT_MUTATION.search(query):
                 raise _Block("changing a comment through the GitHub API: it may be the owner's", FIX_COMMENT)
+            if _REPO_MUTATION.search(query):
+                raise _Block(f"changing the repository through the GitHub API: {THE_OWNERS}", FIX_REPO)
             return
+        if _REPO_ADDRESS.fullmatch(api.endpoint) and api.method != "HEAD":
+            raise _Block(f"changing the repository through the GitHub API: {THE_OWNERS}", FIX_REPO)
         if re.search(r"(^|/)git/refs(/|$)", api.endpoint):
             raise _Block("changing a branch through the GitHub API", FIX_PUSH)
         if re.search(r"(^|/)issues/comments/[^/]+$", api.endpoint):

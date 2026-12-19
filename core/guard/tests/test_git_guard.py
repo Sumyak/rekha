@@ -154,6 +154,66 @@ def test_merge_guard_off_when_agents_may_merge(tmp_path, capsys):
     assert run_hook(root, "git push --force", root, capsys)[0] == 2  # R-GIT still holds
 
 
+@pytest.mark.parametrize("merge", [None, {"required_checks": ["verify"], "github_checks": False}])
+@pytest.mark.parametrize("rules", [HIGH_RULES, [r for r in HIGH_RULES if r != "R-MERGE"]], ids=["person", "agent"])
+def test_the_repository_itself_is_the_owners_whoever_merges(rules, merge, tmp_path, capsys):
+    """R086: deleting, archiving, renaming, moving or publishing the repository is nobody's but the owner's, by
+    hand, in every mode. Reading it stays open."""
+    root = write_config(init_repo(tmp_path / "repo"), config_data(rules=rules, **({"merge": merge} if merge else {})))
+    git(root, "switch", "-q", "-c", "task-1")
+    for command in (
+        "gh repo delete acme/shop --yes",
+        "gh repo delete --yes",
+        "gh repo archive acme/shop -y",
+        "gh repo unarchive acme/shop -y",
+        "gh repo rename new-shop --yes",
+        "gh repo edit --visibility public --accept-visibility-change-consequences",
+        "gh repo edit acme/shop --visibility=private",
+        "gh repo edit $WHAT",
+        "gh repo $WHAT acme/shop",
+        "gh --hostname github.com repo delete acme/shop",
+        "cd /tmp && gh repo delete acme/shop --yes",
+        "echo acme/shop | xargs gh repo delete --yes",
+        "bash -c 'gh repo delete acme/shop --yes'",
+        "gh api -X DELETE repos/acme/shop",
+        "gh api --method=delete /repos/acme/shop/",
+        "gh api repos/acme/shop -XDELETE",
+        "gh api https://api.github.com/repos/acme/shop -X DELETE",
+        "gh api repos/{owner}/{repo} -X DELETE",
+        "gh api repos/acme/%73hop -X DELETE",
+        "gh api -X DELETE repositories/1234",
+        "gh api -X $HOW repos/acme/shop",
+        "gh api -X PATCH repos/acme/shop -F private=false",
+        "gh api -X PATCH repos/acme/shop -f visibility=public",
+        "gh api -X PATCH repos/acme/shop -f name=new-shop",
+        "gh api -X PATCH repos/acme/shop -F archived=true",
+        "gh api -X PATCH repos/acme/shop --input settings.json",
+        "gh api repos/acme/shop/transfer -f new_owner=someone",
+        "gh api graphql -f query='mutation { updateRepository(input: {repositoryId: \"x\"}) { clientMutationId } }'",
+        "gh api graphql -f query='mutation { archiveRepository(input: {repositoryId: \"x\"}) { clientMutationId } }'",
+        "gh alias set bye 'repo delete'",
+    ):
+        code, err = run_hook(root, command, root, capsys)
+        assert code == 2 and "Fix:" in err, command
+        if "$" not in command:
+            assert "R-GIT" in err and "the owner's" in err and "by hand" in err, err
+    for command in (
+        "gh repo view",
+        "gh repo view acme/shop --json visibility,name",
+        "gh repo list acme",
+        "gh repo clone acme/other ../other",
+        "gh api repos/acme/shop",
+        "gh api -X GET repos/acme/shop",
+        "gh api --method HEAD repos/acme/shop",
+        "gh api repos/acme/shop --jq .visibility",
+        "gh api repos/acme/shop/issues -f title=x",
+        "gh api repositories/1234",
+        'gh api graphql -f query=\'query { repository(owner: "acme", name: "shop") { isArchived } }\'',
+        "grep -rn 'gh repo delete' docs",
+    ):
+        assert run_hook(root, command, root, capsys) == (0, ""), command
+
+
 def test_git_guard_off_when_the_rule_isnt_in_force(tmp_path, capsys):
     root = write_config(init_repo(tmp_path / "repo"), config_data(rules=["R-SECRETS"]))
     assert run_hook(root, "git push --force", root, capsys)[0] == 0

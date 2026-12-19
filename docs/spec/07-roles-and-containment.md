@@ -177,7 +177,8 @@ The builder's allow list adds `Bash(git worktree add *)` beside `Bash(git switch
 |---|---|---|
 | `gh pr merge`, a merge or an approval through `gh api`, a push to `main`, in a spelling the hook reads | The hook stops it | The hook stops it |
 | The same from a program the agent wrote, a tool with no hook, or a browser | Not stopped | Not stopped either: with no branch protection, write access is enough |
-| Deleting the repository, making it public, adding people | Not stopped by the hook or by GitHub. Claude Code asks before such a command, unless the session runs without asking (R035) | GitHub stops it: no admin rights |
+| Deleting, archiving, renaming or transferring the repository, or changing who sees it | The hook stops it, in a spelling it reads | GitHub stops it too: no admin rights |
+| Adding people | Not stopped by the hook or by GitHub. Claude Code asks before such a command, unless the session runs without asking (R035) | GitHub stops it |
 | Switching branch protection, rulesets or the Actions settings | The hook stops it, in a spelling it reads | GitHub stops it too |
 | The owner's other repositories | Reachable | Not reachable |
 | Who merged, in GitHub's history | Always the owner | The account that did it |

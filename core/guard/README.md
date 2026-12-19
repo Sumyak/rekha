@@ -363,7 +363,8 @@ git switch main && git pull --ff-only && make merge PR=12
 `wrappers/owner_merge.py` says what it does, in order, at its top. In short: `main`'s copy of the guard reads the
 pull request's whole diff and description before any of its code runs; then its exact commit, in a throwaway copy,
 goes through `make setup`, `make verify-full` and, from Medium up, the packages' audit (`stack.toml`
-`[[merge.step]]`); then the owner reads each decision it adds, with the words it quotes, and the files it changes
+`[[merge.step]]`; the guard's own tests are left out, and said to be, when every changed path is in the product's
+folders listed there); then the owner reads each decision it adds, with the words it quotes, and the files it changes
 that decide how checks work, and types `yes`. That yes stands for the approval a comment gives elsewhere
 (`rekha/approvals`). Anything that fails or can't be read, and any answer but `yes`, merges nothing.
 
