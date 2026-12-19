@@ -2,7 +2,8 @@
 owner's yes. The yes is spoken (R034): plan 04's hook blocks the item until a decision on the branch quotes the
 owner and names it, and CI (tools/guard/ci.py) fails a pull request that changes a listed file without one
 (R052). This runner builds the planted examples: a write to each listed path (R-ASK: the production settings
-at High), a new migration (Medium and up), and each listed command. See guardlib.py. Written by Rekha;
+at High), a new migration that does more than add tables or columns (Medium and up; one that only adds needs
+no yes, tools/guard/migrations.py says which), and each listed command. See guardlib.py. Written by Rekha;
 standard library only."""
 
 from __future__ import annotations
@@ -13,6 +14,14 @@ from typing import Any
 import checklib
 import guardlib
 
+# A new migration that fills a column, so it needs the owner's yes.
+MIGRATION = """from django.db import migrations
+
+
+class Migration(migrations.Migration):
+    dependencies = []
+    operations = [migrations.RunPython(migrations.RunPython.noop)]
+"""
 HOOK_ONLY = (
     "the guard's hook (tools/guard/hook.py) blocks a change to what is on the ask-first list until a decision names it"
 )
@@ -45,9 +54,14 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
     for glob in instance["paths"]:
         rel = guardlib.example_path(glob, tag)
         calls[rel] = guardlib.write_call(rel)
+    if instance["new_paths"] and guardlib.why_not_add_only(root, guardlib.settings(root)[1], MIGRATION) is None:
+        raise checklib.DataError(
+            "the planted new migration fills a column, but tools/guard/migrations.py says it only adds tables or "
+            "columns, so it would need no yes. Fix: restore that file with `git checkout`, or re-render the repo."
+        )
     for glob in instance["new_paths"]:
         rel = guardlib.example_path(glob, tag)
-        calls[rel] = guardlib.write_call(rel)
+        calls[rel] = guardlib.write_call(rel, MIGRATION)
     for command in instance["commands"]:
         calls[command] = guardlib.bash_call(f"{command} planted")
     return calls

@@ -3,7 +3,7 @@
 
     At most 40 lines and 4,000 characters for any profile. Owner text that could run long is a pointer, never a
     shortened text: a never past 300 characters (as shown here, escapes counted) names its entry in docs/rules.md
-    (OQ6), and a list of critical modules past 120 characters names architecture/layers.toml. The 120 is what
+    (OQ6), and a list of critical modules past 70 characters names architecture/layers.toml. The 70 is what
     is left of the 4,000 once the name, five nevers of 300 characters and the longest wording of every answer
     are in (tests/core/test_facts.py builds that file); a longer line here needs a shorter one somewhere.
 
@@ -59,15 +59,14 @@ Production. Done means switched on: its flag rollout plan has started.{{ ai }}
 ## Level
 {% if not modules.critical %}
 {{ level_names[strictness] }}. No critical modules.
-{% elif critical | length > 120 %}
+{% elif critical | length > 70 %}
 {{ level_names[strictness] }}. Critical modules (extra review): the `critical` list in `architecture/layers.toml`.
 {% else %}
 {{ level_names[strictness] }}. Critical modules (extra review): {{ critical }}.
 {% endif %}
 
 ## Ask first
-{% set gated = (["a new migration"] if strictness in ("medium", "high") else []) + (derived.ask_first | map("one_line") | list) %}
-Never without the owner's yes, recorded as a decision: {{ gated | join("; ") }}.
+Never without the owner's yes, recorded as a decision: {{ derived.ask_first | map("one_line") | join("; ") }}.
 
 ## Reviewers
 {% for name in derived.reviewers %}

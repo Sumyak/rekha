@@ -16,6 +16,7 @@ library only."""
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import tomllib
@@ -45,6 +46,23 @@ def _read(root: Path, rel: str) -> dict[str, Any]:
 def settings(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """(config.toml, stack.toml) as the guard reads them."""
     return _read(root, CONFIG), _read(root, STACK)
+
+
+def why_not_add_only(root: Path, stack: dict[str, Any], text: str) -> str | None:
+    """Why a new migration holding `text` waits for the owner's yes, or None when it only adds tables or
+    columns: the guard's own reader (tools/guard/migrations.py), which the hook and CI use, loaded from its
+    file, so what a check or a preview says can't differ from what they do. One it can't load is a reason."""
+    path = root / GUARD / "migrations.py"
+    name = "rekha_guard_migrations"
+    spec = importlib.util.spec_from_file_location(name, path) if path.is_file() else None
+    if spec is None or spec.loader is None:
+        return f"{GUARD}/migrations.py, which reads migrations, is missing"
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    given = stack.get("migrations", {})
+    return module.why_not_add_only(
+        given.get("add_only", ""), text.encode("utf-8"), tuple(given.get("new_table_defaults", []))
+    )
 
 
 def in_force(config: dict[str, Any], rule: str) -> bool:
@@ -119,8 +137,8 @@ def tag_for(instance: dict[str, Any], n: int) -> str:
 # a scratch repo for R-MIGR), as Claude Code sends them.
 
 
-def write_call(rel: str) -> dict[str, Any]:
-    return {"tool_name": "Write", "tool_input": {"file_path": rel, "content": "planted\n"}}
+def write_call(rel: str, content: str = "planted\n") -> dict[str, Any]:
+    return {"tool_name": "Write", "tool_input": {"file_path": rel, "content": content}}
 
 
 def edit_call(rel: str) -> dict[str, Any]:

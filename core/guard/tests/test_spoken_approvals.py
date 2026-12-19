@@ -6,6 +6,7 @@ click, whatever a decision says."""
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,9 @@ import pytest
 
 from guard import approvals, decisions, hook, paths, transcript
 from guard.tests.helpers import (
+    ADD_ONLY,
+    ADD_ONLY_MIGRATIONS,
+    DATA_MIGRATION,
     agent_line,
     config_data,
     git,
@@ -329,6 +333,135 @@ def test_a_new_migration_needs_a_yes_that_names_it(tmp_path, capsys):
     assert run(root, capsys, **edit(PROD))[0] == "allow"  # production settings ask only at High
 
 
+def add_only_repo(tmp_path: Path, **ask: Any) -> Path:
+    """repo() at Medium, with the stack's add-only migrations (R071.2)."""
+    root = repo(tmp_path, "medium", **ask)
+    config = tomllib.loads((root / "tools/guard/config.toml").read_text())
+    return write_config(root, config, stack_data(migrations=ADD_ONLY_MIGRATIONS))
+
+
+def test_an_add_only_migration_needs_no_yes(tmp_path, capsys):
+    """R071.2: a new migration that only adds tables or columns asks nothing; anything else asks, and says why."""
+    root = add_only_repo(tmp_path)
+    assert run(root, capsys, "Write", file_path=NEW_MIGRATION, content=ADD_ONLY, said=[])[0] == "allow"
+    answer, err = run(root, capsys, "Write", file_path=NEW_MIGRATION, content=DATA_MIGRATION, said=[])
+    assert answer == "block" and err.startswith(f"R-ASK broken in {NEW_MIGRATION}: a new file at ")
+    assert "`migrations.RunPython`" in err and "line 8" in err, err
+
+
+def test_only_a_whole_file_the_guard_can_read_is_add_only(tmp_path, capsys):
+    """What a shell command writes, an edit that makes a file, and a Write with no text are not read as add-only."""
+    root = add_only_repo(tmp_path)
+    (root / "draft.txt").write_text(ADD_ONLY)
+    calls: list[tuple[str, dict[str, Any]]] = [
+        ("Bash", {"command": f"cp draft.txt {NEW_MIGRATION}"}),
+        ("Bash", {"command": f"echo x > {NEW_MIGRATION}"}),
+        ("Edit", {"file_path": NEW_MIGRATION, "old_string": "", "new_string": ADD_ONLY}),
+        ("Write", {"file_path": NEW_MIGRATION}),
+        ("Write", {"file_path": NEW_MIGRATION, "content": [ADD_ONLY]}),
+        ("Write", {"file_path": NEW_MIGRATION, "content": ADD_ONLY + "# \ud800\n"}),
+    ]
+    for tool, given in calls:
+        answer, err = run(root, capsys, tool, said=[], **given)
+        assert answer == "block" and err.startswith("R-ASK broken in "), (tool, given, err)
+
+
+def test_an_add_only_migration_that_grows_past_add_only_needs_the_yes(tmp_path, capsys):
+    """One written without a yes isn't a way in for the rest: the change that makes it more than add-only asks."""
+    root = add_only_repo(tmp_path)
+    new = root / NEW_MIGRATION
+    new.write_text(ADD_ONLY)
+    last = "    ]\n"
+    assert ADD_ONLY.count(last) == 1
+    data: dict[str, Any] = {"old_string": last, "new_string": "        migrations.RunPython(forwards),\n    ]\n"}
+    calls: list[tuple[str, dict[str, Any]]] = [
+        ("Edit", data),
+        ("MultiEdit", {"edits": [{"old_string": "note", "new_string": "remark"}, data]}),
+        ("Write", {"content": DATA_MIGRATION}),
+    ]
+    for tool, given in calls:
+        answer, err = run(root, capsys, tool, file_path=NEW_MIGRATION, said=[], **given)
+        assert answer == "block" and "a change to the new migration" in err and "RunPython" in err, (tool, err)
+    for command in (f"cp draft.txt {NEW_MIGRATION}", f"sed -i '' s/a/b/ {NEW_MIGRATION}", f"echo x >> {NEW_MIGRATION}"):
+        answer, err = run(root, capsys, "Bash", command=command, said=[])
+        assert answer == "block" and "a change to the new migration" in err, (command, err)
+    smaller: dict[str, Any] = {"old_string": "note", "new_string": "remark", "replace_all": True}
+    assert run(root, capsys, "Edit", file_path=NEW_MIGRATION, said=[], **smaller)[0] == "allow"
+    assert run(root, capsys, "Write", file_path=NEW_MIGRATION, content=ADD_ONLY, said=[])[0] == "allow"
+    assert run(root, capsys, "Bash", command=f"rm {NEW_MIGRATION}", said=[])[0] == "allow"
+    note = f"cat > notes.txt <<'EOF'\nabout {NEW_MIGRATION}\nEOF"
+    assert run(root, capsys, "Bash", command=note, said=[])[0] == "allow"  # names it, writes another file
+    record(root, "0002-totals.md", decision("0002", '"fill the note in too"', f"{NEW_MIGRATION} fills the note"))
+    assert run(root, capsys, "Edit", file_path=NEW_MIGRATION, **data)[0] == "allow"
+
+
+def test_an_add_only_migration_through_a_link_asks(tmp_path, capsys):
+    root = add_only_repo(tmp_path)
+    (root / "ln").symlink_to("backend/modules/orders/migrations")
+    answer, err = run(root, capsys, "Write", file_path="ln/0003_new.py", content=ADD_ONLY, said=[])
+    assert answer == "block" and "R-ASK" in err, err
+
+
+def test_a_committed_migration_stays_closed_to_an_add_only_rewrite(tmp_path, capsys):
+    root = add_only_repo(tmp_path)
+    old = "backend/modules/orders/migrations/0001_initial.py"
+    answer, err = run(root, capsys, "Write", file_path=old, content=ADD_ONLY, said=[])
+    assert answer == "block" and err.startswith(f"R-MIGR broken in {old}: "), err
+
+
+def test_every_file_django_or_python_loads_from_a_migrations_folder_asks(tmp_path, capsys):
+    """Not only 0001_x.py: any name, the folder's own __init__.py, and compiled code."""
+    root = add_only_repo(tmp_path)
+    here = "backend/modules/orders/migrations"
+    for name in ("fill.py", "__init__.py", "0003_new/__init__.py", "0003_new.pyc", "0003_new.so"):
+        answer, err = run(root, capsys, "Write", file_path=f"{here}/{name}", content="import os\n", said=[])
+        assert answer == "block" and err.startswith(f"R-ASK broken in {here}/{name}: "), (name, err)
+    answer, err = run(root, capsys, "Write", file_path=f"{here}/0003_new.pyc", content=ADD_ONLY, said=[])
+    assert answer == "block" and "R-ASK" in err, err
+    assert run(root, capsys, "Write", file_path=f"{here}/fill.py", content=ADD_ONLY, said=[])[0] == "allow"
+
+
+def test_a_new_modules_empty_init_asks_nothing_until_it_holds_code(tmp_path, capsys):
+    root = add_only_repo(tmp_path)
+    init = "backend/modules/billing/migrations/__init__.py"
+    assert run(root, capsys, "Write", file_path=init, content="", said=[])[0] == "allow"
+    (root / init).parent.mkdir(parents=True)
+    (root / init).write_text("")
+    assert run(root, capsys, "Write", file_path=init, content="", said=[])[0] == "allow"
+    answer, err = run(root, capsys, "Write", file_path=init, content="import os\n", said=[])
+    assert answer == "block" and err.startswith(f"R-ASK broken in {init}: "), err
+
+
+def test_ordinary_work_in_a_migrations_folder_is_not_stopped(tmp_path, capsys):
+    root = add_only_repo(tmp_path)
+    here = "backend/modules/orders/migrations"
+    (root / here / "__pycache__").mkdir()
+    (root / here / "__pycache__/0001_initial.cpython-313.pyc").write_bytes(b"x")
+    for command in (
+        "mkdir -p backend/modules/billing/migrations",
+        f"rm -rf {here}/__pycache__",
+        f"ls {here}/*.py",
+        "python3 - <<'EOF'\nimport glob\nprint(glob.glob('backend/modules/*/migrations/*.py'))\nEOF",
+        f"cat {here}/0001_initial.py > /dev/null",
+    ):
+        assert run(root, capsys, "Bash", command=command, said=[])[0] == "allow", command
+
+
+def test_the_hook_sees_a_table_the_module_already_had(tmp_path, capsys):
+    root = add_only_repo(tmp_path)
+    (root / "backend/modules/orders/migrations/0002_draft.py").write_text(ADD_ONLY)
+    answer, err = run(root, capsys, "Write", file_path=NEW_MIGRATION, content=ADD_ONLY, said=[])
+    assert answer == "block" and "already had" in err, err
+
+
+def test_an_owners_never_about_migrations_still_asks_for_an_add_only_one(tmp_path, capsys):
+    """R071.2 lifts Rekha's own ask, not one of the owner's nevers."""
+    never = {"rule": "R-NEVER-3", "paths": ["backend/modules/*/migrations/**"], "commands": []}
+    root = add_only_repo(tmp_path, never=[never])
+    answer, err = run(root, capsys, "Write", file_path=NEW_MIGRATION, content=ADD_ONLY, said=[])
+    assert answer == "block" and err.startswith(f"R-NEVER-3 broken in {NEW_MIGRATION}: "), err
+
+
 def test_an_owners_never_takes_a_spoken_yes_too(tmp_path, capsys):
     root = repo(tmp_path, never=[NEVER])
     answer, err = run(root, capsys, "Bash", command="make send-mail TO=team")
@@ -458,6 +591,42 @@ def test_a_prompt_nobody_typed_does_not_count(tmp_path, capsys):
         assert run(root, capsys, said=[agent_line(ASK), line], **edit(PROD))[0] == "block", unknown
     no_chain = {k: v for k, v in typed_line(WORDS).items() if k != "isSidechain"}
     assert run(root, capsys, said=[agent_line(ASK), no_chain], **edit(PROD))[0] == "block"
+
+
+PRINT = "this session was started with claude -p, where the guard can't tell who typed the yes"
+
+
+def test_a_yes_given_through_claude_p_is_refused_and_the_message_says_why(tmp_path, capsys):
+    """2026-12-19, try 3: an agent spent ten turns on its decision file, since nothing said that the session
+    was the cause. The yes still doesn't count."""
+    root = cache_repo(tmp_path)
+    for said in (
+        [print_mode_line("raise the cache timeout"), agent_line(ASK), print_mode_line(WORDS)],
+        [print_mode_line("raise the cache timeout"), agent_line(ASK), print_mode_line("yes, all of it")],
+        [typed_line("raise the cache timeout"), agent_line(ASK), print_mode_line(WORDS)],  # resumed with -p
+    ):
+        answer, err = run(root, capsys, said=said, **edit(PROD))
+        assert answer == "block" and PRINT in err, err
+        assert "isn't the cause" in err and "without -p" in err and "type their yes again" not in err
+    command = "python3 tools/guard/wrappers/accept_edit.py backend/config/settings/production.py --decision 0002"
+    said = [agent_line(f"{ASK} {command}"), print_mode_line(WORDS)]
+    answer, err = run(root, capsys, "Bash", said=said, command=command)
+    assert answer == "block" and PRINT in err and "their own terminal" in err
+
+
+def test_claude_p_is_named_only_when_it_is_the_cause(tmp_path, capsys):
+    root = cache_repo(tmp_path)
+    for said in (
+        [typed_line("raise the cache timeout"), agent_line(ASK)],  # not answered yet
+        [print_mode_line("list the modules"), typed_line("raise it"), agent_line(ASK), typed_line("hm, later")],
+        [typed_line(WORDS), agent_line(ASK)],  # said before the question
+        [agent_line(ASK), system_line(WORDS, "task-notification")],
+        [agent_line(ASK), {**print_mode_line(WORDS), "isSidechain": True}],
+        [agent_line(ASK), print_mode_line(WORDS, session="another")],
+        [agent_line(ASK), tool_result_line(WORDS)],
+    ):
+        answer, err = run(root, capsys, said=said, **edit(PROD))
+        assert answer == "block" and "claude -p" not in err, err
 
 
 def test_words_only_in_a_tool_result_do_not_count(tmp_path, capsys):

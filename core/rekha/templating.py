@@ -33,6 +33,7 @@ def make_env(loader: BaseLoader | None = None) -> SandboxedEnvironment:
         slug=slug,
         rules_json=rules_json,
         never_block=never_block,
+        waiting_nevers=waiting_nevers,
     )
     return env
 
@@ -96,6 +97,16 @@ md_escape = _TOOL.md_escape
 def never_block(rules: list[dict[str, Any]]) -> str:
     """docs/facts.md's `## Never` section, from its heading to the end of the file (tools/rules.py)."""
     return _TOOL.never_block(rules)
+
+
+def waiting_nevers(profile: dict[str, Any]) -> list[dict[str, str]]:
+    """The profile's nevers that wait for code, each with its id and fingerprint (tools/rules.py): what decision
+    0001 records, so an unchanged one is switched on with no new yes (R071.1)."""
+    return [
+        {"id": never["id"], "fingerprint": _TOOL.fingerprint(never)}
+        for never in profile["nevers"]
+        if _TOOL.targets_of(never["capability"], never.get("params") or {})
+    ]
 
 
 def md_code(value: Any) -> str:

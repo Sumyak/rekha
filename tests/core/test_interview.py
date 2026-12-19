@@ -873,10 +873,11 @@ def test_the_page_names_a_new_migration_where_the_guard_asks_for_one(tmp_path, p
     """Review: docs/facts.md › Ask first names "a new migration" at Medium and High (the guard asks for one);
     the playback's "Always asked first" must tell the owner the same list."""
     high = playback(read_draft(short_draft(tmp_path / "high")), pack)
-    assert high["ask_first"][0] == "a new migration"
-    assert any(line.startswith("Always asked first: a new migration, ") for line in high["page"])
+    more = "a new migration that does more than add tables or columns"  # R071.2: one that only adds asks nothing
+    assert more in high["ask_first"]
+    assert any(line.startswith("Always asked first: ") and f"{more}, " in line for line in high["page"])
     low = playback(read_draft(short_draft(tmp_path / "low", B1="low")), pack)
-    assert "a new migration" not in low["ask_first"]
+    assert not [item for item in low["ask_first"] if "migration" in item]
 
 
 def test_a_yes_to_the_six_more_means_the_critical_modules_are_asked_not_proposed(tmp_path, pack):

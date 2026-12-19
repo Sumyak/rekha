@@ -64,7 +64,7 @@ last_verified: {{ created }}
 Every rule this repo keeps, one entry each: what it says, the kind of check that holds it, the planted violation that proves the check works, and why it exists. `make health`, the reviewers and the R-RULES check read this file.
 
 - **Add or change a rule** with the add-check skill: the owner's yes, then `make decision`, then the check, its planted test and the entry here.
-- **Pending** means the check waits for code that doesn't exist yet. When that code lands, `make rule-activate RULE=<id> TARGET=<what it waits for> DECISION=<id>` turns it on, with the owner's decision; nothing turns it back.
+- **Pending** means the check waits for code that doesn't exist yet. When that code lands, `make rule-activate RULE=<id> TARGET=<what it waits for> DECISION=<id>` turns it on, with the owner's decision; leave `DECISION` out for a never the owner gave in the interview, unchanged since (decision 0001 is the yes). Nothing turns it back.
 - **Prose only** means no check fits, so the reviewers read it on every change.
 
 ## The owner's rules

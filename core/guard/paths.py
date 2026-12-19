@@ -1263,7 +1263,8 @@ def _git_writes(cmd: Command, folder: Path, *, own_pathspecs: bool = False) -> l
         for raw in pos[:-1]:
             out.extend(Target(raw, p, write=True, delete=True) for p in expand(raw, call.cwd))
         if pos:
-            out.extend(Target(pos[-1], p, write=True) for p in expand(pos[-1], call.cwd))
+            # `git mv -f a.py b.py` puts a.py's text in b.py's place (without -f git refuses when b.py is there)
+            out.extend(Target(pos[-1], p, write=True, replace=True) for p in expand(pos[-1], call.cwd))
             dest = lexical(pos[-1], call.cwd)
             if dest.is_dir():  # `git mv -f a/x.py dir/` writes dir/x.py
                 out.extend(Target(raw, dest / Path(raw).name, write=True, replace=True) for raw in pos[:-1])

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from rekha import CORE, __version__
-from rekha.derive import always_asked, derive
+from rekha.derive import derive
 from rekha.fsutil import atomic_write_text
 from rekha.pack import Pack
 from rekha.preflight import has_commit
@@ -798,7 +798,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         ],
         "decides": label_of(question("C1"), answers["C1"]) if "C1" in answers else None,
         "merges": label_of(question("C2"), answers["C2"]) if "C2" in answers else None,
-        "ask_first": always_asked(profile.strictness, derive(profile, flags=flags).ask_first),
+        "ask_first": derive(profile, flags=flags).ask_first,
         "stack": {"pack": pack.name, "versions": dict(pack.versions)},
         "derived": dataclasses.asdict(derive(profile, flags=flags)),
         "defaulted": defaulted,

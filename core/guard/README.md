@@ -23,9 +23,10 @@ the guard checks the decision. No permission popup.
      wrapper (`merge.py`, `prompt_live.py`), the file (`accept_edit.py`) or the package
      (`make add-dep`). So a yes for something else, and the setup decision every repo starts with, run
      nothing;
-   - a file or command on the ask-first list (a new migration from Medium up, the production settings at
-     High, the owner's own "ask first" rules): the hook lets it through when a decision added on this
-     branch quotes the owner and names that file or command on its own.
+   - a file or command on the ask-first list (from Medium up a new migration that does more than add
+     tables or columns, the production settings at High, the owner's own "ask first" rules): the hook lets
+     it through when a decision added on this branch quotes the owner and names that file or command on
+     its own.
 
    Either way the hook also checks, in the session's transcript, that the owner typed those words in
    answer to the question that named it (R056, below). So ask in chat naming the file or command and
@@ -127,12 +128,28 @@ The hook sees one call at a time and trusts the decisions on the branch. CI (`ci
 branch's copy) checks the pull request as a whole:
 
 - **Ask-first files (R-ASK and the owner's ask-first "nevers").** For each listed file the pull request
-  adds, changes, deletes or renames (a new migration from Medium up, the production settings at High), a
+  adds, changes, deletes or renames (from Medium up a new migration that does more than add tables or
+  columns, the production settings at High), a
   decision the pull request adds must quote the owner and name that file on its `- What changed:` item,
   read with the hook's own code (`decisions.py`). A decision written, used and then deleted, one already
   merged, or one for another file fails, with a Fix line.
+- **Migrations that only add tables or columns (R071).** They need no yes. `migrations.py` reads the file,
+  never runs it, and passes only what it knows: `CreateModel`, and `AddField` with a column that is safe on
+  the rows already there (its docstring has the exact list). The hook, CI, the planted examples and
+  `make new-migration DRY=1` all use it, so they can't disagree; CI's reading of the file is the gate. CI
+  also wants `migration-reviewer: PASS` on a line of its own in the pull request's Reviews section.
+  `stack.toml` `[migrations] globs` lists every file a `migrations/` folder can run, so a module of any name,
+  code in its `__init__.py` (an empty one is fine) and a compiled file ask too, and so do a link where such a
+  folder would be and a `.gitattributes` that makes git write the file out differently.
+- **Switching on a never the owner gave in the interview (R071).** It needs no new yes: decision 0001 has a
+  fingerprint of each one that waits for code. `interview.py` says whether a never is covered, from the base
+  branch's profile and 0001 only; the pull request may then change the profile's `activated` rows, the rule
+  list, the planted test and the manifest exactly as `make rule-activate` writes them. Default rules, nevers
+  the agent proposed and nevers changed since still need a decision. Naming 0001 passes nothing else.
 - **The guard's files (R-GUARDS, Medium and up).** Which files they are comes from `stack.toml`
-  `[guard] files`, the same list as `.github/CODEOWNERS`; `ci.py` keeps none of its own.
+  `[guard] files`, the same list as `.github/CODEOWNERS`; `ci.py` keeps none of its own. The yes for a change
+  to one is a decision the same pull request adds and names in its Decision section. One already merged was
+  the yes for an earlier change, whatever it names; only a bot's standing grants (below) stay open.
 
 ## Renovate's action pins: one standing decision (R052)
 
@@ -217,6 +234,45 @@ owner's real yes from text that only looks like one:
 Approve only what you agreed to: the popup shows the file and the change. Claude Code also asks, on its
 own, for any command that isn't on the agent's allow list (a raw `git push`, say); that is Claude Code's
 default, not a guard rule.
+
+## Tests: a draft is yours, a committed test isn't (R-TESTS)
+
+A test file that was never in any commit is a draft, such as a temporary screenshot spec: delete, move or
+overwrite it yourself, with the edit tools or a plain command (`rm`, `git rm`, `mv`). Don't ask the owner to. `guard/drafts.py` decides, and needs all of:
+
+- the file is there, a plain file: no link, and no second name on disk;
+- its path is in no commit git still knows: HEAD, any branch or remote branch, any worktree, the stash, or the
+  reflog (a commit taken back with `git reset` still counts);
+- no committed test is missing from the working folder: the file could be that test under a new name. The
+  message names the missing one; put it back first (`git restore`);
+- it isn't the planted test of an owner's never (`make rule-activate` writes those);
+- git can say. No commit yet, no git, a repo inside this one, more than 25 such files in one call, or a command
+  the guard can't read: blocked as before.
+
+A skip marker is refused in every test file, a draft too: a new test that fails would turn green, and a repo with
+no pull requests has no CI to see it. Deleting a new test because it fails is the one thing the guard can't tell
+from deleting a temporary one; the `tdd` skill forbids it, and the reviewers compare the tests with the task. Git doesn't know who wrote a file, so a test a person left uncommitted in the same folder reads as a
+draft too: look before you delete one you don't recognise.
+
+## Stopping: green checks, or a question to the owner (R-DONE)
+
+When the agent stops, the Stop hook runs the fast check (`stack.toml` `[stop] command`) and keeps it working
+while that is red, 3 tries a turn. Three things besides:
+
+- **A turn may end red to ask the owner.** The last line of the agent's message is
+  `Waiting for your answer: <a question>?`. The hook still runs the checks, and Claude Code shows the owner
+  that they are red and that the work isn't finished. Such a stop isn't one of the 3 tries, and the next stop
+  needs green again. It is a fixed line on purpose: a question mark alone ("All done. Anything else?") hands
+  work in, and so does the line with a question that asks for nothing ("anything else?", "should I go on?").
+- **A service that is down isn't a failing test** (`[stop.service]`: Docker). The agent is told once, with no
+  try counted; after that the turn may end, and the owner is told what to start. The words in the output aren't
+  enough: the step must not have started, and the service's own probe must fail. After a red run in the same
+  turn, the message also says that the checks failed the last time they could all run.
+- **The message leads with the step that failed**, then the end of what that step printed, without the lines
+  `[stop] noise` names.
+
+What bounds a question asked for nothing: the owner reads "the checks are red" under it each time, pre-push runs
+the same check, and CI and the merge need green.
 
 ## Bypass mode (R035)
 
@@ -327,6 +383,9 @@ third place in v0.1, behind the same function):
   refused), in the repo of the folder the command runs in. What the command gives the wrapper that the
   decision names (the package, the file) must be in your question too. A decision whose owner's words are
   empty quotes is no yes.
+  In a session started with `claude -p` no yes counts: Claude Code writes such a prompt without saying who
+  typed it. The refusal says so. The decision file isn't the cause: the owner starts `claude` in the folder
+  themselves and says yes there, or runs the command in their own terminal.
 - **On the pull request (R059).** The owner comments from their own GitHub account: `yes` and each
   decision's number (`yes 0163 0171`); their words without the number approve nothing. The approvals workflow
   (`.github/workflows/approvals.yml`, Medium and up) runs `approvals.py` from the base branch on every

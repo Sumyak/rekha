@@ -124,7 +124,7 @@ def test_every_pack_skill_has_a_judgment_section_with_tests_and_the_spec():
 def test_migration_skill_carries_the_never_edit_rule_and_the_ask_first_wording():
     t = skill_text("add-migration", VARIANTS["full-high"])
     assert "never edit" in t.lower() and "reversible" in t.lower()
-    assert "migrations that change existing data" in skill_text("add-migration", VARIANTS["mid-medium"])
+    assert "changes existing data" in skill_text("add-migration", VARIANTS["mid-medium"])
 
 
 def test_add_migration_asks_before_the_scaffold_where_a_new_migration_is_ask_first():
@@ -136,6 +136,28 @@ def test_add_migration_asks_before_the_scaffold_where_a_new_migration_is_ask_fir
         ask = t.index("`new_migrations = true`")
         assert ask < t.index("`make new-migration MODULE="), variant
         assert "can't see" in t and "after the scaffold" in t.lower(), variant
+
+
+def test_add_migration_says_an_add_only_one_needs_no_yes():
+    """R071.2: DRY=1 says which; the proof is the reviewer's PASS line in the PR, and CI reads the file itself."""
+    for variant in ("mid-medium", "full-high"):
+        t = skill_text("add-migration", VARIANTS[variant])
+        assert "`add-only`" in t and "`needs a yes`" in t and "no yes" in t, variant
+        assert "`migration-reviewer: PASS`" in t and "Reviews section" in t, variant
+        assert t.index("DRY=1") < t.index("`add-only`") < t.index("Ask the owner"), variant
+        assert "in a migration of its own" in t, variant  # don't mix what needs a yes into one that doesn't
+
+
+def test_add_adapter_points_at_facts_for_a_service_the_owner_hasnt_named():
+    for variant in VARIANTS:
+        t = skill_text("add-adapter", VARIANTS[variant])
+        assert "`docs/facts.md` › Ask first" in t and "have not named" in t, variant
+
+
+def test_the_task_skill_says_where_the_migration_reviewers_pass_goes():
+    for variant in ("mid-medium", "full-high"):
+        t = skill_text("task", VARIANTS[variant])
+        assert "`migration-reviewer: PASS`" in t and "more than add tables or columns" in t, variant
 
 
 def test_ai_job_skill_sends_going_live_through_the_wrapper_and_never_calls_a_provider():
@@ -490,6 +512,9 @@ def test_add_check_covers_pending_activation_and_the_fingerprint():
     act = t[t.index("## Activating a pending rule") : t.index("## An exception, not a rule")]
     assert "`make rule-activate RULE=R-NEVER-<n> TARGET=<target> DECISION=<id>`" in act
     assert "names the rule, the target and `.rekha/profile.json`" in act
+    # R071.1: none of that for a never the owner gave in the interview, unchanged since
+    assert "`make rule-activate RULE=R-NEVER-<n> TARGET=<target>`" in act and "no new yes" in act
+    assert "0001" in act and "proposed" in act and "changed since" in act
     assert "default rule" in act and "R-APPEND" not in act
     assert "none apply yet (checked:" in act and "Not applicable:" in act
     assert "blocked" in act and "allowed" in act and "boundary" in act and "retried" in act

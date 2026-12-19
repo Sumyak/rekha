@@ -195,6 +195,11 @@ The first module's "Who uses it" line says its origin: named in the interview, t
 - **`make context MODULE=<m>`** is named where an agent reads it before its first edit: AGENTS.md's command list, every product module's `AGENTS.md` ("Before changing `<m>`: `make context MODULE=<m>`", plan 08 T6), and the task skill's step 2.
 - **An unbuilt target** (`make plan`, `make plan-done`, `make new-workflow`) says it isn't available before it asks for any argument.
 
+## Addition (2026-12-19, R071): what the two commands say
+
+- **`make new-migration MODULE=<m> DRY=1`** prints `add-only` or `needs a yes` and the reason after each file (section 05 has the conditions), from the text Django would write. The scaffold prints the same after it writes. At Low a new migration isn't on the ask-first list, so it says `more than add-only` instead.
+- **`make rule-activate RULE=<id> TARGET=<target>`** takes `DECISION=<id>` only where a new yes is needed. Without it, it cites 0001 for a never the owner gave in the interview, unchanged since, and refuses anything else with the reason.
+
 ## Addition (2026-12-19, try 3): every file the render and the scaffolds write passes the repo's own format and lint checks
 
 A fresh render, and `make new-module`, `new-feature`, `new-screen`, `new-adapter`, `new-job`, `new-ai-job` and `new-workflow`, write files that `ruff format`, `ruff check` and `prettier --check` accept, at every name length the interview accepts. A role, module or feature name is at most 40 characters, with one `_` between words (the same limits for a scaffold's names). Nothing is formatted after the write: the templates are laid out so that no line depends on how long a name is.

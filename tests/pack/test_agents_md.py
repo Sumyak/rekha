@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from guard.rules import stop_check
 from tests.helpers import load
 from tests.pack.conftest import make_targets
 
@@ -97,6 +98,13 @@ def test_ask_first_part_says_how_a_yes_is_given(repo):
     assert "ask in chat" in text and "make decision NAME=" in text and "The owner's words:" in text
     assert "--decision <id>" in text and "DECISION=<id>" in text and "What changed:" in text
     assert "isn't the owner's" in text and "click" in text and "tools/guard/README.md" in text
+
+
+def test_any_message_that_waits_for_the_owner_ends_with_the_line_the_stop_hook_reads(repo):
+    """Not only a yes: a product question, or a stop after failed fixes, waits for the owner too."""
+    rule = next(line for line in parts(agents_md(repo))["Setup facts"] if line.startswith("- **How to ask:**"))
+    assert f"`{stop_check.ASKING} <your question>?`" in rule and "last line" in rule
+    assert "any message that waits" in rule and "checks are red" in rule
 
 
 def test_when_you_do_x_read_y_points_the_agent_to_its_tools(repo):

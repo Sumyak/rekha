@@ -264,7 +264,7 @@ def test_a_long_list_of_critical_modules_is_a_pointer():
 def test_ask_first_lists_the_levels_items():
     low, high = " ".join(sections(facts("min-low"))["Ask first"]), " ".join(sections(facts())["Ask first"])
     assert "Deleting anything" in low and "payments" not in low
-    for item in ("Deleting anything", "migrations that change existing data", "new dependencies", "payments"):
+    for item in ("Deleting anything", "a new migration", "new dependencies", "payments"):
         assert item in high, item
 
 
@@ -474,17 +474,27 @@ def test_ask_first_names_a_new_migration_where_the_guard_asks_for_one():
     medium = " ".join(sections(facts("mid-medium"))["Ask first"])
     high = " ".join(sections(facts())["Ask first"])
     assert "a new migration" not in low
-    assert "a new migration" in medium and "a new migration" in high
+    more = "a new migration that does more than add tables or columns"  # R071.2
+    assert more in medium and more in high
+
+
+@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
+@pytest.mark.parametrize("gaps", ["ask", "decide"])
+def test_ask_first_names_an_outside_service_the_owner_hasnt_named(profile, gaps):
+    """The T12 review's pick: the add-adapter skill asks before it, so the list says so, at every level and
+    whatever agents do with gaps."""
+    asks = " ".join(sections(facts(profile, C3=gaps))["Ask first"])
+    assert "an outside service the owner hasn't named" in asks
 
 
 @pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
 def test_the_playback_shows_the_owner_the_same_ask_first_list(profile):
     """Review: the interview's playback ("Always asked first") and this file's Ask first are one list
-    (rekha.derive.always_asked), so the owner is told at the interview what agents are told here."""
-    from rekha.derive import always_asked, derive
+    (core/levels.toml, by rekha.derive), so the owner is told at the interview what agents are told here."""
+    from rekha.derive import derive
     from rekha.profile import Profile
 
     data = profile_data(profile)
-    listed = always_asked(data["strictness"], derive(Profile.from_dict(data)).ask_first)
+    listed = derive(Profile.from_dict(data)).ask_first
     [line] = sections(text(planned(data), FACTS))["Ask first"]
     assert line == "Never without the owner's yes, recorded as a decision: " + "; ".join(listed) + "."

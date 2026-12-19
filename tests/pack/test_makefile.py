@@ -163,6 +163,8 @@ def test_new_arguments_are_passed_on(rendered):
     assert done.returncode == 0 and "--critical" in done.stdout and '--decision "0171"' in done.stdout, done.stdout
     done = run(repo, "make", "-n", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0163")
     assert 'tools/rules.py activate --rule "R-NEVER-3" --target "orders" --decision "0163"' in done.stdout
+    done = run(repo, "make", "-n", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders")  # R071.1: no decision needed
+    assert done.returncode == 0 and "--decision" not in done.stdout, done.stdout + done.stderr
 
 
 def test_a_target_missing_its_argument_says_how(rendered, tmp_path):

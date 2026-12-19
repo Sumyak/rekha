@@ -1196,6 +1196,16 @@ def test_protect_check_maps_403_upgrade_to_not_available_on_plan(tmp_path: Path,
     assert "not-available-on-plan" in capsys.readouterr().out
 
 
+def test_protect_apply_says_what_still_runs_when_the_plan_has_no_protection(tmp_path: Path, capsys: Any):
+    """Only what the repo really has: the pre-push hook and the checks on a pull request, no nightly run."""
+    fake = protect_fake(http(200, CLASSIC_ON), http(200, []))
+    fake.answers[("gh", "api", "--method")] = (1, "", "gh: Upgrade to GitHub Pro to enable this feature. (HTTP 403)")
+    assert protect.main(["--apply"], root=github_repo(tmp_path), run=fake) == 0
+    out = capsys.readouterr().out
+    assert "not-available-on-plan" in out and "pre-push" in out and "pull request" in out
+    assert "nightly" not in out
+
+
 def test_protect_apply_refuses_as_the_agent_identity(tmp_path: Path, capsys: Any, monkeypatch: pytest.MonkeyPatch):
     root = github_repo(tmp_path)
     as_agent = protect_fake(http(200, CLASSIC_ON), http(200, []), user=AGENT)

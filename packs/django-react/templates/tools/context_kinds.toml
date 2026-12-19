@@ -22,7 +22,7 @@ says = "make api; routes are closed by default"
 name = "a migration"
 files = ["backend/modules/*/migrations/[0-9]*.py"]
 rules = ["R-MIGR", "R-APPEND"]
-says = "make new-migration; ask first when it changes existing data"
+says = "make new-migration; ask first when DRY=1 says it needs a yes"
 
 [[kind]]
 name = "an adapters.py or a gateway file"

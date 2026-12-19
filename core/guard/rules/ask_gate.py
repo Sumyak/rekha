@@ -1,6 +1,10 @@
 """R-ASK (section 05) and the owner's `ask-gate` nevers: ask-first items wait for the owner's yes.
-Medium and up: a new migration file. High: also the production settings. A never adds its own paths
-and commands.
+Medium and up: a new migration file, unless it only adds tables or columns (R071.2). High: also the
+production settings. A never adds its own paths and commands.
+
+Whether a migration only adds is guard/migrations.py's to say, from the text of the Write call. One that
+arrives any other way (a shell command) isn't read here, so it waits for the yes, and so does a change that
+makes an unmerged add-only one do more. CI reads the file itself (ci.py), which is the gate.
 
 The yes is spoken, not clicked (R034): the agent asks in chat, records the owner's words as a decision
 that names the file or command (make decision), and tries again. A decision on this branch that does
@@ -30,7 +34,7 @@ import re
 import shlex
 from pathlib import Path
 
-from guard import approvals, paths, transcript
+from guard import approvals, migrations, paths, transcript
 from guard.config import AskItem, Config
 from guard.decisions import DECISION_ID, FIX_SPOKEN, Grants, names, was_replaced
 from guard.message import broken
@@ -65,7 +69,14 @@ def _click(item: AskItem, cfg: Config, what: str) -> Decision:
 
 
 def _spoken(
-    item: AskItem, where: str, what: str, named: str, took_back: str | None, top: Path, grants: Grants
+    item: AskItem,
+    where: str,
+    what: str,
+    named: str,
+    took_back: str | None,
+    top: Path,
+    grants: Grants,
+    more: str = "",
 ) -> Decision:
     if took_back is not None:  # a decision named it, and a newer one replaced that decision (R041)
         replaced, fix = was_replaced(took_back, grants.replaced(top))
@@ -75,7 +86,7 @@ def _spoken(
         item.rule,
         where,
         None,
-        f"{what} is on the ask-first list, and no decision on this branch grants it",
+        f"{what} is on the ask-first list, and no decision on this branch grants it{more}",
         FIX_SPOKEN.format(what=named),
     )
     return Decision("block", item.rule, message)
@@ -88,7 +99,7 @@ def _unsaid(rule: str, where: str, what: str, numbers: list[str], why: str) -> D
         where,
         None,
         f"{what}: {said} names it, but the guard can't see the owner say it in this session ({why})",
-        transcript.FIX,
+        transcript.FIX_PRINT_MODE if why == transcript.PRINT_MODE else transcript.FIX,
     )
     return Decision("block", rule, message)
 
@@ -126,20 +137,93 @@ def _runs(cmd: Command, words: list[str]) -> bool:
     return all(any(arg == word for arg in rest) for word in words[1:])
 
 
+def _not_add_only(item: AskItem, path: Path, text: str | None) -> str | None:
+    """Why the new file at `path` (in a migrations folder) holding `text` needs the yes (R071.2); None when it only
+    adds tables or columns, or is the folder's own empty `__init__.py`. "" when the stack knows no add-only
+    migrations; `text` is None when the guard can't tell what it holds."""
+    if not item.add_only:
+        return ""
+    if text is None:
+        return "; the guard can only read one written whole, with the Write tool, at its real path"
+    data = text.encode("utf-8", errors="surrogatepass")
+    if migrations.needs_nothing(path.as_posix(), data):
+        return None
+    if path.suffix != ".py":
+        return "; the guard can't read compiled code"
+    why = migrations.why_not_add_only(item.add_only, data, item.new_table_defaults, _beside(path))
+    return None if why is None else f"; it does more than add tables or columns: {why}"
+
+
+def _beside(path: Path) -> list[bytes]:
+    """What the folder's other Python files hold: the module's migrations so far."""
+    found: list[bytes] = []
+    try:
+        for other in sorted(path.parent.glob("*.py")):
+            if other.name != path.name and other.is_file():
+                found.append(other.read_bytes())
+    except OSError:
+        pass  # CI reads them from the commit
+    return found
+
+
+def _written(call: ToolCall, before: str | None) -> str | None:
+    """The whole text a file tool's call leaves in its file; None when the guard can't tell. `before`: the
+    file's text now, None for a file that isn't there."""
+    if call.tool == "Write":
+        text = call.input.get("content")
+        return text if isinstance(text, str) else None
+    edits = call.input.get("edits") if call.tool == "MultiEdit" else [call.input] if call.tool == "Edit" else None
+    if before is None or not isinstance(edits, list) or not edits:
+        return None
+    for one in edits:
+        old, new = (one.get("old_string"), one.get("new_string")) if isinstance(one, dict) else (None, None)
+        if not isinstance(old, str) or not isinstance(new, str) or not old or old not in before:
+            return None
+        before = before.replace(old, new) if one.get("replace_all") is True else before.replace(old, new, 1)
+    return before
+
+
+def _outgrown(call: ToolCall, cfg: Config, item: AskItem, target: paths.Target, file: paths.Touched) -> str | None:
+    """Why a change to a new migration that needed no yes so far (it only adds tables or columns) needs one
+    now; None when it doesn't: the file still only adds, goes away, is merged (R-MIGR's), or was more than
+    add-only before. Otherwise an add-only file written without a yes would be the way in for anything."""
+    if not item.add_only or target.delete or target.guess or target.tracked or not file.path.is_file():
+        return None
+    try:
+        before = file.path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if _not_add_only(item, file.path, before) is not None:
+        return None
+    why = _not_add_only(item, file.path, _written(call, before))
+    if why is None:
+        return None
+    try:
+        return None if paths.on_main(file.top, file.rel, cfg.protected_branches) else why
+    except paths.GitUnavailable:
+        return why
+
+
 def _path_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> Decision | None:
     """A change to a listed path, or to a file inside a folder the call deletes, moves or restores
     from history (`rm -rf backend/config`, `git restore --source=… backend/config`)."""
     for target in paths.write_targets(call):
         for file in paths.touched(target, cfg.root):
+            more = ""
             if item.paths and paths.hit_inside(target, file, item.paths):
                 what = f"a change to {file.rel}"
-            elif (
-                item.new_paths
-                and not target.delete
-                and paths.hit_inside(target, file, item.new_paths)
-                and not file.path.exists()
-            ):
-                what = f"a new file at {file.rel}"
+            elif item.new_paths and not target.delete and paths.hit_inside(target, file, item.new_paths):
+                new = not file.path.exists()
+                if new and target.guess and "*" in file.rel:
+                    continue  # a pattern in text the guard can't parse: no file Django loads has that name
+                if new:
+                    why = _not_add_only(item, file.path, _written(call, None) if _real(file) == file.rel else None)
+                else:
+                    why = _outgrown(call, cfg, item, target, file)
+                if why is None:
+                    continue
+                what = f"a new file at {file.rel}" if new else f"a change to the new migration {file.rel}"
+                more = why
             else:
                 continue
             if item.click:
@@ -152,7 +236,7 @@ def _path_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> Dec
             except paths.GitUnavailable as e:
                 return _git_down(item, file.rel, e)
             if not found:
-                return _spoken(item, file.rel, what, named, took_back, file.top, grants)
+                return _spoken(item, file.rel, what, named, took_back, file.top, grants, more)
             ok, why = _said(call, found, named)
             if not ok:
                 return _unsaid(item.rule, file.rel, what, [n for n, _ in found], why)

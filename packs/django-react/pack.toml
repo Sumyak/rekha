@@ -205,7 +205,7 @@ check = "tools/checks/run.py ai-gate: every job in backend/modules/ai/live.toml 
 
 [capabilities.ask-gate]
 planted = "planted/guarded.py.j2"
-check = "plan 04's hook blocks a change to what is on the ask-first list (a new migration at Medium and up; at High also the production settings and make add-dep; a never's own paths and commands) until a decision on the branch quotes the owner and names it (R034), and tools/guard/ci.py fails a pull request that changes a listed file without one (R052); tools/checks/ask_gate.py plants each one, and the planted test sends them through the hook, where no decision grants them, and expects the block"
+check = "plan 04's hook blocks a change to what is on the ask-first list (a new migration that does more than add tables or columns, at Medium and up; at High also the production settings and make add-dep; a never's own paths and commands) until a decision on the branch quotes the owner and names it (R034), and tools/guard/ci.py fails a pull request that changes a listed file without one (R052); tools/checks/ask_gate.py plants each one, and the planted test sends them through the hook, where no decision grants them, and expects the block"
 
 [capabilities.log-shape]
 template = "checks/log_shape.toml.j2"
