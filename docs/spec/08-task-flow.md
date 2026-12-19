@@ -184,3 +184,7 @@ A message that stops for the owner's answer ends with the line `Waiting for your
 ## Addition (2026-12-19, try 3): a decision's id is the next one over every branch
 
 `make decision` takes one more than the highest id found on origin/main, on every local branch, on every remote branch the clone has fetched and in every checked-out worktree's `docs/decisions/` folder (a file written there and not yet committed counts). Two branches cut from the same main therefore no longer both take 0006. Where two ids still clash (two clones that never saw each other's branches), `make decision`'s check names the later one for renumbering, as before.
+
+## Addition (2026-12-19, try 4): the change in a repo without GitHub
+
+`make context CHANGED=1` measures the change from where the branch left origin/main. Without origin/main it took HEAD, so once the work was committed the report said "nothing changed" and the reviewers had nothing to read. It now measures from where the branch left the local `main` (the header says `main, no origin/main`). On `main` itself, and in a repo with no `main`, only uncommitted work is the change, as before. A local `main` that shares no commit with the branch is reported as "not known", never as "nothing changed". `make verify` compares with origin/main, then the local `main`, already.

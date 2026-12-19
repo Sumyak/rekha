@@ -94,7 +94,7 @@ backend/
     ai/                    *(if B4)* the only caller of AI providers; prompts/<job>/v<N>.md; eval cases
     <module>/              shape below
   tests/rules/ · tests/architecture/
-  seed.py                  made-up demo data; a fixture restores it after browser tests
+  seed.py                  made-up demo data; the browser tests make their own copy in their own database (section 05)
 frontend/
   src/
     app/routes/            TanStack Router file routes; routeTree.gen.ts committed and checked
@@ -230,3 +230,8 @@ After the demo logins, `make dev` prints "Open the app: http://127.0.0.1:<port>"
 - the shell is set for production.
 
  The `long-names` sample profile (a role, module and first feature of 20, 13 and 25 characters) is rendered and format-checked by `tests/pack/test_long_names.py`.
+
+## Addition (2026-12-19, try 4): a role is shown in words, and a sentence ends once
+
+- **The app header** says "Signed in as Clinic administrator", not `clinic_administrator`. `roleName` in `frontend/src/shared/roles.ts` is the one place a role becomes words, and no page writes a role's code name as text (`tests/pack/test_product_name.py`).
+- **An owner's answer inside a sentence** gets a full stop only when it doesn't end in one, or in `?`, `!` or an ellipsis (the render's `sentence` filter): the first flow on each module's spec page, the product's name in AGENTS.md, a never in a check's fix. A never that a colon follows in a check's message drops its own full stop there (`clause`). `docs/rules.md` keeps each never word for word.

@@ -475,5 +475,18 @@ The owner's agent and a reviewer (or two `make verify-full`) may run the checks 
 
 - **The planted examples** were written into the working tree, at the same paths by every run: one run deleted the other's, a copy of the tree failed halfway (`shutil.Error ... _planted_r_lock_1`), and a lint beside them met a file nobody wrote. `expect_broken` now always plants in a copy of the repo (`in_copy`), with the installed packages linked in, and never in the working tree. The copy leaves out names that start `_planted_`, `planted_` or `rekha_planted_`, and is tried again, a few times, when a file vanishes between being listed and being read; any other copy error stops the test.
 - **The test database** had one name per folder (and per shard). Each test run now takes the first name no other run holds (`backend/config/free_database.py`, a Postgres advisory lock that ends with the run): the usual one, then `_2`, `_3`.
-- **The browser tests** use the folder's own servers, ports and demo logins, so they take turns: the second run prints `waiting  e2e: ...` and goes on after the first (`alone = true` in `tools/verify_steps.toml`).
+- **The browser tests** share one database and one pair of ports in a folder (their own since try 4, below), so they take turns: the second run prints `waiting  e2e: ...` and goes on after the first (`alone = true` in `tools/verify_steps.toml`).
 - **Starting the database** takes turns the same way.
+
+## Addition (2026-12-19, try 4): the browser tests have their own database and servers
+
+A patient a browser test made up stayed in the list the owner opens with `make dev`: the tests used that database, and `restore()` in `backend/seed.py` only puts the demo logins back.
+
+- **Their own database**, `<this folder's database>_e2e`, in the folder's one Postgres (`tools/worktree_env.py --browser-tests`). Every run starts with it empty (`backend/config/browser_database.py`, which the Playwright config runs before it starts Django), then migrates it and makes the demo logins. Only a name with that ending is ever dropped, and never in production. The database `make dev` uses is neither read nor written, so nothing typed in by hand is touched.
+- **Their own servers**, on the folder's web port + 2000 (Django) and + 3000 (the page). A `make dev` that is running is left alone, and never used; a server already on those ports stops the run with Playwright's own message.
+- **Between spec files** the demo logins are put back, as before. A row one spec adds is there for the next spec of the same run, and gone at the next run.
+- Screenshots taken by a browser spec (`frontend/e2e/screenshot.ts`) come from that database too. A person, or an agent, who clicks through `make dev` by hand still writes to the folder's own demo data.
+
+## Addition (2026-12-19, try 4): R-ROLES reads the auth that really guards a route
+
+`backend/tests/rules/test_api_roles.py` read each route's own `auth=` only, so a route closed by its router (or by the API's default) read as "open to anyone". It now reads the operations the API serves, where Django Ninja has already settled it: the route's own auth, else its mount's, its router's, a parent router's, else the API's. A route that sets `auth=None` under a closed router is still open, and so is one whose router, or the place it is mounted, sets `auth=None`: each fails unless it is on the public list. The file proves both directions with real requests to an API made up for the test.

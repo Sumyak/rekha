@@ -6,6 +6,7 @@ from collections.abc import Iterator
 import psycopg
 import pytest
 from django.conf import settings
+from psycopg import sql
 
 from config import browser_database
 
@@ -21,7 +22,7 @@ def made(ours) -> Iterator[dict[str, object]]:
     browser_database.start_empty(ours)
     yield ours
     with browser_database.server(ours) as server:
-        server.execute(psycopg.sql.SQL("DROP DATABASE {} WITH (FORCE)").format(psycopg.sql.Identifier(ours["NAME"])))
+        server.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(str(ours["NAME"]))))
 
 
 def tables(database: dict[str, object]) -> list[str]:

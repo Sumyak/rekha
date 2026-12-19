@@ -30,10 +30,14 @@ function read(...options: string[]): Worktree {
   const script = fileURLToPath(new URL("../tools/worktree_env.py", import.meta.url));
   let out: string;
   try {
-    out = execFileSync("uv", ["run", "--no-project", "--python", "{{ versions.python }}", "python", script, ...options], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    out = execFileSync(
+      "uv",
+      ["run", "--no-project", "--python", "{{ versions.python }}", "python", script, ...options],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
   } catch (error) {
     throw new Error(
       `Could not read this worktree's ports from tools/worktree_env.py (${String(error)}). ` +

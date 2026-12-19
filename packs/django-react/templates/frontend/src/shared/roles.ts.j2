@@ -14,7 +14,7 @@ export const roles = [
 export type Role = (typeof roles)[number];
 
 /** A role as a person reads it: `shop_owner` is "Shop owner". Every place that shows one uses this. */
-export function roleName(role: Role): string {
+export function roleName(role: string): string {
   const words = role.replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

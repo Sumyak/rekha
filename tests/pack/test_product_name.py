@@ -133,7 +133,7 @@ def test_the_header_names_the_role_in_a_persons_words(repo):
     """Try 4: "Signed in as clinic_administrator". The code name is for the code; a person reads words."""
     source = (repo / HEADER).read_text()
     assert "Signed in as" in source and "{roleName(me.role)}" in source and "{me.role}</" not in source
-    assert "export function roleName(role: Role): string" in (repo / "frontend/src/shared/roles.ts").read_text()
+    assert "export function roleName(role: string): string" in (repo / "frontend/src/shared/roles.ts").read_text()
 
 
 def test_no_screen_shows_a_roles_code_name(repo):
