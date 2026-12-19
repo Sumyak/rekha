@@ -198,7 +198,9 @@ HARMLESS = re.compile(
 CLAUSE = re.compile(r"[.,!?;:()\n…]+|\s[-–—]+\s|\b(?:so|but|and|then|because|par|please|pls|plz)\b")
 # "no i want to see it first": the no is an answer, and "no footer" is a wish for the page
 NO_AND_MORE = re.compile(r"\bno (?=(?:i|i'm|im|we|you|it|its|it's|this|that|the|let|leave|not|don'?t)\b)")
-DESCRIBED = frozenset("to it i we you they the a an that not don't dont doesn't doesnt didn't didnt says say".split())
+# a clause that ends "to wait", "the stop" or "why did it stop" speaks of the page or of what happened
+BEFORE_A_NOUN = "to it i we you they the a an that not don't dont doesn't doesnt didn't didnt says say"
+DESCRIBED = frozenset(BEFORE_A_NOUN.split())
 # What the owner answers to (quoted in a comment or pasted), and the mark transcript.py leaves for an attachment.
 NOT_TYPED = re.compile(r"^[^\S\n]*>.*$|\[(?:image|document)\b[^\]\n]{0,99}\]", re.MULTILINE | re.IGNORECASE)
 WORD = re.compile(r"[\w'-]+")
