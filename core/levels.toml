@@ -27,7 +27,8 @@ dep_text = "Block unknown packages, 3-day cooldown, audit every PR, Semgrep"
 [level.high]
 ask_first_adds = [
   "new dependencies",
-  "anything users receive (wording included)",
+  # R082: the words on a screen are the agent's pick; before, "wording included" read as a menu label too.
+  "anything users receive (wording, legal, consent and price text), but not other screen labels, headings, buttons, help or empty-state text",
   "sign-in and permissions",
   "payments",
   "production settings",

@@ -56,7 +56,7 @@ Rules that follow an answer, not a level, apply at every level when the answer i
 
 | Item | Low | Medium | High |
 |---|---|---|---|
-| Ask-first list | Deleting anything, an outside service the owner hasn't named (2026-12-19, R071) | + a new migration that does more than add tables or columns (2026-12-19, R071; was: migrations that change existing data) | + new dependencies, anything users receive (wording included), sign-in and permissions, payments, production settings |
+| Ask-first list | Deleting anything, an outside service the owner hasn't named (2026-12-19, R071) | + a new migration that does more than add tables or columns (2026-12-19, R071; was: migrations that change existing data) | + new dependencies, anything users receive (wording, legal, consent and price text) but not other screen labels, headings, buttons, help or empty-state text (2026-12-19, R082; was: anything users receive (wording included)), sign-in and permissions, payments, production settings |
 | Unattended agents | Only in a container or VM, at health level 4 (section 10) | Same | Same, and ask-first items go through the async route (section 07) |
 | Production access for agents | Read-only, counts and ids | Read-only, counts and ids | None |
 | Dependency and code security | Warn on new packages, 1-day cooldown, weekly CVE audit | Block unknown packages, 3-day cooldown, audit every PR, Semgrep | A person approves new packages, 7-day cooldown, no source builds, nightly audit, security review on critical modules (section 05) |
@@ -181,3 +181,22 @@ B3 (the nevers) waits for E3 (does one app serve many organisations?), so the co
 ## Addition (2026-12-19, try 4): the agent is told the taken names before it proposes the module map
 
 The init agent proposed a module called `ai`, which the save then refused: the pack writes that module itself. `rekha interview next` now carries `names_taken` until the module map is saved: `modules` (what the pack's stack and Rekha's own modules use) and `first_feature` (the files and folders every module has, the frontend's own routes and, in a pack with screens, the users' code names). The save refuses a name from the same function (`names_taken` in `core/rekha/profile.py`), so the two can't differ. The init skill reads it before it proposes.
+
+## Addition (2026-12-19, R082): the words on a screen need no yes
+
+High's item "anything users receive (wording included)" made an agent ask for a typed yes to rename one menu label, and write a decision for it. The owner was asked whether a screen's labels and button text can go without one, and said "yes to al". The item now says "anything users receive (wording, legal, consent and price text), but not other screen labels, headings, buttons, help or empty-state text", in the playback and in `docs/facts.md` (one list, `core/levels.toml`). Low and Medium never listed any text, and still don't.
+
+**Where the line is:**
+
+| Needs the owner's yes (High) | Needs no yes, at any level |
+|---|---|
+| The WhatsApp message, SMS, email, notification or letter that says an order is ready | The menu label "Orders" renamed to "Deliveries" |
+| The consent sentence beside a tick box, or the terms page | The heading, the help line under a field, or a "Save" button |
+| A price on a screen, also on a button ("Pay £20") | "No deliveries yet", shown when a list is empty |
+
+- **A label is the task's, or a pick.** When the task gives the words, they are used. Otherwise the agent chooses, whatever C3 says, and lists the pick under "Picks made for you" (R068) when it isn't obvious. No question, no yes, no decision file.
+- **A text used in both places is a sent one:** a notification that a screen shows too.
+- **Words the owner fixed stay:** a never, or an owner decision that names a text, still holds.
+- **Nothing else got looser.** Only labels, headings, buttons, help text and empty-state text left the list. Any other text on a screen (an error message, a status) is read as it was before.
+- **No code checks this line.** No path or command identifies a text, so the guard never asked for it; agents and the spec reviewer follow `docs/facts.md`.
+- **The facts file stays within 4,000 characters.** The longer item left no room in the longest file a profile can ask for, so a few lines say the same in fewer words ("Done means what you build is on when it ships: no new switch, nothing off by default.").

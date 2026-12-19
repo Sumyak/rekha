@@ -930,7 +930,8 @@ def _go_aheads(level: Any, merges: Any) -> dict[str, Any] | None:
     if level == "high":
         parts.append(
             "For anything on your ask-first list, the pull request also waits for one comment from you on GitHub, "
-            "`yes` and the decision's number. Your chat yes lets the agent keep working meanwhile."
+            "`yes` and the decision's number (an edited comment doesn't count: post a new one). "
+            "Your chat yes lets the agent keep working meanwhile."
         )
     return {"title": "Your go-aheads", "text": " ".join(parts)}
 

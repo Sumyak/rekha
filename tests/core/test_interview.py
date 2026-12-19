@@ -748,6 +748,7 @@ def test_playback_at_high_says_the_pull_request_waits_for_one_comment(tmp_path, 
     record_answer(draft, "C2", merges)
     text = playback(read_draft(draft), pack)["go_aheads"]["text"]
     assert "the pull request also waits for one comment from you on GitHub, `yes` and the decision's number" in text
+    assert "an edited comment doesn't count: post a new one" in text  # R082
     assert "Your chat yes lets the agent keep working meanwhile" in text
     assert ("no longer waits for your review" in text) is (merges == "agent")
 

@@ -473,6 +473,29 @@ def test_a_comment_edited_into_a_stop_counts_from_when_it_was_edited(tmp_path):
     assert judged(tmp_path, early, BOTH)["state"] == "failure"
 
 
+def test_an_edited_comment_still_takes_a_yes_back(tmp_path):
+    """R082: an edit gives no yes, and takes one away as before: the stricter side."""
+    for n, said in enumerate(("stop", "yes 0163 0171, but wait")):
+        early = (workflow.OWNER_ID, said, "2026-12-19T10:30:00Z", "2026-12-19T11:00:00Z")
+        assert judged(tmp_path / str(n), BOTH, early)["state"] == "failure", said
+
+
+def test_a_yes_written_into_an_edited_comment_doesnt_narrow_a_stop(tmp_path):
+    """A stop that names a decision the owner agreed to is about that one alone. A number an edit wrote into their
+    comment is none they agreed to, so the stop is about everything."""
+    yes = (workflow.OWNER_ID, "yes 0163", "2026-12-19T10:00:00Z")
+    edited = (workflow.OWNER_ID, "yes 0171", "2026-12-19T10:10:00Z", "2026-12-19T12:00:00Z")
+    stop = (workflow.OWNER_ID, "stop, see 0171", "2026-12-19T11:00:00Z")
+    assert judged(tmp_path, yes, edited, stop)["description"].endswith("yes 0163 0171")
+
+
+def test_a_stop_after_an_edited_yes_isnt_answered_with_post_a_new_one(tmp_path, capsys):
+    edited = (workflow.OWNER_ID, "yes 0163 0171", "2026-12-19T10:00:00Z", "2026-12-19T10:05:00Z")
+    found = judged(tmp_path, edited, (workflow.OWNER_ID, "stop", "2026-12-19T11:00:00Z"))
+    assert found["state"] == "failure" and "edited" not in found["description"], found
+    assert "said stop in a later comment" in capsys.readouterr().out
+
+
 def test_a_huge_paste_is_read_in_time():
     """The hook has ten seconds; a paste of blank lines or of cut image marks took longer."""
     asked = approvals.read("0002", decision("0002", '"yes"', CHANGED))

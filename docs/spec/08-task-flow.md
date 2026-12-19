@@ -204,3 +204,9 @@ The agent quotes the owner's whole reply, word for word, and asks a question tha
 ## Addition (2026-12-19, R079): the owner says stop after a yes
 
 The agent stops at once, in whatever words the owner says it, and does what they ask. The yes no longer counts: before doing the step after all, it asks again and gets a new yes. The guard refuses the call after the stops it can read; the agent obeys the others too. Work already done stays done. Section 05's addition has the rule.
+
+## Addition (2026-12-19, R082): the words on a screen are a pick
+
+Step 2 of the task skill, and `AGENTS.md` beside the ask-first rule, say it: labels, headings, buttons, help text and empty-state text are the task's words or the agent's pick, with no question, no yes and no decision file, under ask and under decide. A pick that isn't obvious is listed under **Picks made for you**. Text sent to people, and legal, consent or price text, follows `docs/facts.md` › Ask first as before. Section 03's addition has the line, with examples.
+
+On a pull request, an edited comment gives no yes: the owner posts a new one (section 05's addition).

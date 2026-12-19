@@ -102,6 +102,7 @@ def test_the_owners_pr_comment_is_taught_where_the_status_is_required(skill, var
     t = approval(text(skill, variant))
     assert "required approvals check" in t and "`yes <id>`" in t, skill
     assert "their own GitHub account" in t and "never write it yourself" in t, skill
+    assert "An edited comment doesn't count, theirs or the one that asks them" in t, skill  # R082
 
 
 def test_edits_to_the_guards_own_files_still_wait_for_a_click():

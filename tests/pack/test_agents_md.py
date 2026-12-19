@@ -256,3 +256,14 @@ def test_agents_md_scaffold_list_says_how_a_module_becomes_critical(repo):
     """Plan 08 T16: a critical module is one command; the scaffold list names its two arguments."""
     line = next(x for x in parts(agents_md(repo))["Commands"] if "Scaffolds:" in x)
     assert "`make new-module` (`CRITICAL=1 DECISION=<id>` for a critical module)" in line
+
+
+def test_agents_md_says_the_words_on_a_screen_need_no_yes(rendered):
+    """R082: said beside the ask-first rule, the same at every level; the list itself is in docs/facts.md."""
+    for profile in ("min-low", "full-high"):
+        text = (rendered(profile) / "AGENTS.md").read_text()
+        line = next(x for x in text.splitlines() if "An action on facts › Ask first" in x)
+        said = line[line.index("Words on a screen") :]
+        for words in ("labels", "headings", "buttons", "help", "empty-state"):
+            assert words in said, words
+        assert "the task's" in said and "your pick" in said and "no yes" in said
