@@ -649,3 +649,35 @@ def test_a_local_main_with_another_history_says_the_commits_cant_be_seen(git_rep
     out = done.stdout
     assert done.returncode == 1 and "nothing changed" not in out and "Only uncommitted changes can be seen" in out
     assert "shares with main" in out
+
+
+def test_with_no_main_at_all_a_committed_change_is_never_called_nothing(git_repo):
+    """A clone of one task branch: no main, no origin/main. The branch's commits can't be seen, so it says so."""
+    root = without_origin(git_repo)
+    append(root, "backend/modules/payments/api.py", "\n\ndef void(payment_id: str) -> None:\n    return None\n")
+    commit(root, "a commit on the branch")
+    git(root, "branch", "-D", "main")
+    done = trees.context(root, "--changed")
+    assert done.returncode == 1, done.stdout
+    assert "nothing changed" not in done.stdout and "Only uncommitted changes can be seen" in done.stdout
+    assert "there is no main here" in done.stdout and "Fix:" in done.stdout
+    append(root, "backend/modules/orders/queries.py", "# not committed\n")
+    out = changed(root)  # the report of what can be seen says it isn't the whole change
+    assert "queries.py" in block(out, "CHANGED FILES (1)") and "Only uncommitted changes can be seen" in out
+
+
+def test_a_detached_head_is_measured_from_the_local_main_with_its_commits_and_its_uncommitted_work(git_repo):
+    root = without_origin(git_repo)
+    append(root, "backend/modules/payments/api.py", "\n\ndef void(payment_id: str) -> None:\n    return None\n")
+    commit(root, "a commit on the branch")
+    git(root, "checkout", "-q", "main")
+    edit(root, "backend/modules/core/clock.py", "def now():\n    return 1\n")
+    commit(root, "on main")
+    git(root, "checkout", "-q", "agent/task-7")
+    git(root, "merge", "-q", "--no-edit", "main")  # main merged in: its own change isn't the branch's
+    git(root, "checkout", "-q", "--detach")
+    append(root, "backend/modules/orders/queries.py", "# not committed\n")
+    out = changed(root)
+    assert "(main, no origin/main)" in out.splitlines()[0]
+    files = block(out, "CHANGED FILES (2)")
+    assert "backend/modules/payments/api.py" in files and "backend/modules/orders/queries.py" in files

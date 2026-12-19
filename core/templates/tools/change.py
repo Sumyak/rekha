@@ -6,8 +6,8 @@ removed and renamed, and a fingerprint of the change's content (plan 08 T5).
     base(root) -> Base(sha, label, problem)    the merge base with origin/main; with no origin/main (a repo without
                                                GitHub) the merge base with the local main, or HEAD on main itself
                                                and when there is no main at all. `problem` says when git can't find
-                                               where the branch left main (a shallow clone), so only uncommitted
-                                               work is seen
+                                               where the branch left main (a shallow clone, no main), so only
+                                               uncommitted work is seen
 
 Everything that differs from that base is a change: committed, staged, unstaged and
 untracked (ignored files aside). Deleted and renamed paths are kept, so a removed public function can still be
@@ -65,9 +65,9 @@ def branch(root: Path) -> str:
 def base(root: Path) -> Base:
     """Where the change starts: the merge base with origin/main, else with the local main (a repo without GitHub
     has no origin/main, and its branch's commits are the change all the same), else HEAD, else nothing. On the
-    local main itself there is no branch to compare, so it is HEAD. With a main that shares no commit with the
-    branch (a shallow clone, or another history), it is HEAD too, and `problem` says that the branch's own commits
-    aren't counted: "nothing changed" would be a guess."""
+    local main itself there is no branch to compare, so it is HEAD. With no main at all (a clone of one branch), or
+    one that shares no commit with the branch (a shallow clone, or another history), it is HEAD too, and `problem`
+    says that the branch's own commits aren't counted: "nothing changed" would be a guess."""
     now = head(root)
     if not now:
         return Base("", "nothing committed")
@@ -77,7 +77,15 @@ def base(root: Path) -> Base:
 
     if there("refs/remotes/origin/main"):
         ref, main, label = "refs/remotes/origin/main", "origin/main", "origin/main"
-    elif there("refs/heads/main") and branch(root) != "main":
+    elif not there("refs/heads/main"):
+        return Base(
+            now,
+            "HEAD (no origin/main)",
+            "Only uncommitted changes can be seen: there is no main here to compare with. The branch's own commits "
+            "aren't counted. Fix: git fetch origin main:refs/remotes/origin/main (or, without GitHub, git branch main "
+            "<the commit the branch was cut from>), then run this again.",
+        )
+    elif branch(root) != "main":
         ref, main, label = "refs/heads/main", "main", "main, no origin/main"
     else:
         return Base(now, "HEAD (no origin/main)")

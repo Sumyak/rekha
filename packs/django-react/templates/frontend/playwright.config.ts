@@ -7,6 +7,8 @@ import { browserTests } from "./worktree.ts";
 // `make dev` that is running is left alone. The database starts empty at every run (backend/config/
 // browser_database.py), before Django connects to it; e2e/global-setup.ts then fills it.
 const { env, webPort, frontendPort } = browserTests();
+// Both servers end with this process, also when it is stopped half way and can't end them itself.
+const whileThisRuns = `uv run python ../tools/run_while.py ${process.pid}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -26,7 +28,7 @@ export default defineConfig({
     {
       command:
         "uv run python -m config.browser_database && " +
-        `uv run python manage.py runserver 127.0.0.1:${webPort} --noreload`,
+        `${whileThisRuns} uv run python manage.py runserver 127.0.0.1:${webPort} --noreload`,
       cwd: "../backend",
       url: `http://127.0.0.1:${webPort}/api/health`,
       env,
@@ -34,7 +36,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `pnpm exec vite --port ${frontendPort} --strictPort`,
+      command: `${whileThisRuns} pnpm exec vite --port ${frontendPort} --strictPort`,
       url: `http://127.0.0.1:${frontendPort}`,
       env,
       reuseExistingServer: false,

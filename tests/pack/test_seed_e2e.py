@@ -92,6 +92,15 @@ def test_the_browser_tests_never_use_the_database_or_the_servers_of_make_dev(any
     assert "reuseExistingServer: true" not in config and config.count("reuseExistingServer: false") == 2
     assert config.index("config.browser_database") < config.index("manage.py runserver")
     assert (any_repo / "backend/config/browser_database.py").is_file()
+    # an interrupted run leaves neither server on its port
+    assert (
+        config.count("${whileThisRuns} ") == 2
+        and "../tools/run_while.py ${process.pid}`" in config
+        and (any_repo / "tools/run_while.py").is_file()
+    )
+    # what a lint tells the writer of a browser test to use is the tests' own, never `make dev`'s
+    for check in (any_repo / "tools/checks").glob("*.toml"):
+        assert "the browser tests use worktree()" not in check.read_text(), check.name
     # `make dev` and Vite keep the folder's own values
     assert "browser" not in (any_repo / "Makefile").read_text().split("\ndev:", 1)[1].split("\n\n", 1)[0]
     assert "worktree()" in (any_repo / "frontend/vite.config.ts").read_text()

@@ -35,6 +35,8 @@ SLUG_LIMIT = 40
 # backend/config/browser_database.py empties a database with this ending, and no other.
 BROWSER_TESTS_ENDING = "_e2e"
 BROWSER_TESTS_PORT_OFFSET = 2000
+# A shell may be set up for another environment; the browser tests migrate and write, so they never follow it there.
+BROWSER_TESTS_SETTINGS = "config.settings.local"
 POSTGRES_NAME_LIMIT = 63  # bytes: Postgres cuts a longer name without an error
 
 
@@ -97,7 +99,8 @@ def current(folder_name: str | None = None) -> dict[str, str]:
 
 def browser_tests(values: Mapping[str, str]) -> dict[str, str]:
     """`values` (from `current`) for the browser tests: their own database, which every run empties, and their own
-    ports, so a `make dev` that is running is left alone. The Postgres is the same one."""
+    ports, so a `make dev` that is running is left alone. The Postgres is the same one. The settings are always the
+    local ones, whatever the shell says: they read this database and no DATABASE_URL."""
     name = values["APP_DB_NAME"]
     if len((name + BROWSER_TESTS_ENDING).encode("utf-8")) > POSTGRES_NAME_LIMIT:
         digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
@@ -109,7 +112,12 @@ def browser_tests(values: Mapping[str, str]) -> dict[str, str]:
             f"APP_WEB_PORT is {values['APP_WEB_PORT']}, and the browser tests use the ports {BROWSER_TESTS_PORT_OFFSET}"
             f" and {BROWSER_TESTS_PORT_OFFSET + 1000} above it, which don't exist. Fix: set it to {highest} or lower."
         )
-    return {**values, "APP_DB_NAME": name + BROWSER_TESTS_ENDING, "APP_WEB_PORT": str(port)}
+    return {
+        **values,
+        "APP_DB_NAME": name + BROWSER_TESTS_ENDING,
+        "APP_WEB_PORT": str(port),
+        "DJANGO_SETTINGS_MODULE": BROWSER_TESTS_SETTINGS,
+    }
 
 
 ROOT = Path(__file__).resolve().parents[1]

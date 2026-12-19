@@ -62,7 +62,7 @@ fix = {{ fix | toml_str }}
 {% endfor %}
 {{ instance(id, "frontend", "import.meta.env", "`import.meta.env` read outside src/lib/config.ts", "add a field to src/lib/config.ts and import it from there", allowed=["frontend/src/lib/config.ts"])-}}
 {{ instance(id, "frontend", "VariableDeclarator[init.type='MetaProperty'] > ObjectPattern > Property[key.name='env']", "`env` taken out of `import.meta` outside src/lib/config.ts", "add a field to src/lib/config.ts and import it from there", kind="selector", allowed=["frontend/src/lib/config.ts"], example="const { env } = import.meta;\n\nexport const planted: unknown = env;")-}}
-{% set process_fix = "the page reads src/lib/config.ts; Node scripts and the browser tests use worktree() from frontend/worktree.ts" %}
+{% set process_fix = "the page reads src/lib/config.ts; the browser tests use browserTests() from frontend/worktree.ts, and other Node scripts worktree()" %}
 {{ instance(id, "frontend", "process.env", "`process.env` read outside frontend/worktree.ts", process_fix, allowed=["frontend/worktree.ts"])-}}
 {{ instance(id, "frontend", ":matches(VariableDeclarator[init.name='process'] > ObjectPattern > Property[key.name='env'], ImportDeclaration[source.value=/^(node:)?process$/] > ImportSpecifier[imported.name='env'])", "`env` taken out of `process` outside frontend/worktree.ts", process_fix, kind="selector", allowed=["frontend/worktree.ts"], example="import { env } from \"node:process\";\n\nexport const planted: unknown = env;")-}}
 {% elif id == "R-TODO" %}

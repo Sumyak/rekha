@@ -93,6 +93,20 @@ def check_signed_out(method: str, path: str, operation: Any) -> None:
         assert status == 401, f"{name} answered a signed-out request with {status}, not 401"
 
 
+def check_public_ids(of: NinjaAPI) -> None:
+    """PUBLIC names operation ids, so an id on it must be one route's: a second route could pass as public by it."""
+    named = [operation.operation_id for operation in {id(o): o for _, _, o in operations(of)}.values()]
+    twice = sorted(name for name in PUBLIC if named.count(name) > 1)
+    assert not twice, (
+        f"more than one route has the operation id of a public route: {', '.join(twice)}. "
+        "Fix: give each route an operation_id of its own."
+    )
+
+
+def test_a_public_route_is_the_only_one_with_its_id():
+    check_public_ids(api)
+
+
 def test_every_route_answers_each_role_as_its_auth_says(clients):
     for method, path, operation in operations():
         check_each_role(clients, method, path, operation)
@@ -167,3 +181,13 @@ def test_an_open_route_is_caught_and_a_closed_one_is_not_whoever_sets_its_auth(
                 check_signed_out(method, path, operation)
         else:
             check_signed_out(method, path, operation)
+
+
+def test_an_open_route_cant_pass_under_a_public_routes_id():
+    copied, name = NinjaAPI(urls_namespace="copied"), next(iter(PUBLIC))
+    for part in ("one", "two"):
+        router = Router()
+        router.get("/open", operation_id=name, auth=None)(lambda request: {"ok": True})
+        copied.add_router(f"/{part}", router)
+    with pytest.raises(AssertionError, match="more than one route"):
+        check_public_ids(copied)

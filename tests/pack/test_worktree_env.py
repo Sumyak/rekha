@@ -153,6 +153,17 @@ def test_the_browser_tests_get_their_own_database_and_ports(capsys, monkeypatch)
     assert theirs.items() <= printed.items()
 
 
+def test_the_browser_tests_always_run_on_the_local_settings(capsys, monkeypatch):
+    """A shell set up for another environment (DJANGO_SETTINGS_MODULE, DATABASE_URL) would otherwise send the
+    migration, the demo logins and what the tests type to that environment's database."""
+    monkeypatch.setenv("DJANGO_SETTINGS_MODULE", "config.settings.production")
+    tool = load_tool("tools/worktree_env.py")
+    assert tool.main(["--browser-tests"]) == 0
+    assert "DJANGO_SETTINGS_MODULE=config.settings.local" in capsys.readouterr().out.splitlines()
+    assert tool.main([]) == 0
+    assert "DJANGO_SETTINGS_MODULE" not in capsys.readouterr().out  # `make` leaves the shell's own alone
+
+
 def test_no_worktrees_dev_ports_are_anothers_browser_test_ports():
     """Django's port, the page's (+1000), and the browser tests' own two: four ranges that never meet."""
     tool = load_tool("tools/worktree_env.py")
