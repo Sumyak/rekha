@@ -267,3 +267,4 @@ def test_agents_md_says_the_words_on_a_screen_need_no_yes(rendered):
         for words in ("labels", "headings", "buttons", "help", "empty-state"):
             assert words in said, words
         assert "the task's" in said and "your pick" in said and "no yes" in said
+        assert "legal, consent and price text isn't that" in said  # facts › Ask first keeps it, on a button too
