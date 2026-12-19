@@ -23,7 +23,10 @@ object a line; a fixture per supported version is in tests/fixtures/transcripts/
   editor's panel the two can't be told apart from the file: what stops a forged line there is the hook,
   which blocks a command that joins a session, and the block on writes to the transcript folder);
 - `message.content`: text, or a list of blocks; only `text` blocks are read, and a line with a
-  `tool_result` block is a tool's output, never the owner's.
+  `tool_result` block is a tool's output, never the owner's. An answer the owner picks or types in Claude's
+  question box (the AskUserQuestion tool) is written as such a line, with no origin and no promptSource
+  (measured on 2.1.332), and the box's question is a `tool_use` block, not text: so neither counts here, and a
+  yes has to be typed as a message.
 
 owner_typed() returns the conversation as the owner and the agent said it: the owner's typed messages,
 and between them the agent's text, one turn each. Anything it can't read, or a line in a shape it
@@ -42,16 +45,18 @@ MESSAGE_TYPES = ("user", "assistant")
 TERMINAL, APP = "terminal", "app"
 WRITTEN_BY_CLAUDE_CODE = ("isMeta", "isCompactSummary", "isVisibleInTranscriptOnly")
 FIX = (
-    "ask the owner to type their yes again in this conversation, in answer to your question that names "
-    "the decision's operation and paths; or ask them to run the command in their own terminal"
+    "check that `- The owner's words:` quotes the owner's reply word for word, with nothing after the quotes; if "
+    "it does, ask the owner to type their yes again in this conversation, in answer to your question that names "
+    "the decision's operation and paths (an answer picked in Claude's question box doesn't count: it isn't a typed "
+    "message); or ask them to run the command in their own terminal"
 )
 # A prompt given to `claude -p` is written without saying who typed it, so a yes there can't count (R056).
 PRINT_MODE = "this session was started with claude -p, where the guard can't tell who typed the yes"
-FIX_PRINT_MODE = (
-    "leave the decision file as it is, it isn't the cause; ask the owner to start claude in this folder "
-    "themselves, without -p, and to say yes there in answer to the same question; or, for a command, to run it "
-    "in their own terminal"
+FIX_PRINT_START = (
+    "ask the owner to start claude in this folder themselves, without -p, and to say yes there in answer to the "
+    "same question; or, for a command, to run it in their own terminal"
 )
+FIX_PRINT_MODE = f"leave the decision file as it is, it isn't the cause; {FIX_PRINT_START}"
 
 
 class Unreadable(Exception):
@@ -60,7 +65,7 @@ class Unreadable(Exception):
 
 @dataclass(frozen=True)
 class Said:
-    who: Literal["owner", "agent"]
+    who: Literal["owner", "agent", "print"]  # "print": with_print_prompts() only, never owner_typed()
     text: str
 
 
@@ -126,6 +131,19 @@ def _joined(said: list[Said]) -> list[Said]:
 
 def owner_typed(path: Path | str | None, session: str) -> list[Said]:
     """The owner's typed messages and the agent's turns between them, in order, for `session` only."""
+    return _conversation(path, session, prompts=False)
+
+
+def with_print_prompts(path: Path | str | None, session: str) -> list[Said]:
+    """owner_typed() with the prompts `claude -p` was given in their places, as "print". Only for saying why a
+    yes didn't count: nothing here makes one count. [] when it can't be read."""
+    try:
+        return _conversation(path, session, prompts=True)
+    except Unreadable:
+        return []
+
+
+def _conversation(path: Path | str | None, session: str, *, prompts: bool) -> list[Said]:
     if not path or not session or session == "unknown":
         raise Unreadable("the hook's input names no transcript or no session")
     path = Path(path)
@@ -168,37 +186,14 @@ def owner_typed(path: Path | str | None, session: str) -> list[Said]:
         if how is not None:
             out.append(Said("owner", text))
             hows.append(how)
-        else:
-            hows.append(None)
+            continue
+        hows.append(None)
+        if prompts and "origin" not in d and d.get("promptSource") == "sdk" and message.get("role") == "user":
+            out.append(Said("print", text))
     if not seen:
         raise Unreadable("this session isn't in the transcript (yet)")
     if TERMINAL in hows:  # a terminal session: a line sent in through the SDK's input isn't the owner's
         owners = iter(h for h in hows if h is not None)
-        out = [said for said in out if said.who == "agent" or next(owners) == TERMINAL]
+        out = [said for said in out if said.who != "owner" or next(owners) == TERMINAL]
         out = _joined(out)
     return out
-
-
-def print_prompts(path: Path | str | None, session: str) -> tuple[list[str], bool]:
-    """(the prompts `claude -p` was given in `session`, whether any prompt there was typed by the owner). Only
-    for saying why a yes didn't count: nothing here makes one count. ([], False) when it can't be read."""
-    prompts: list[str] = []
-    typed = False
-    try:
-        lines = [json.loads(line) for line in _lines(Path(path))] if path else []
-        for d in lines:
-            if not isinstance(d, dict) or d.get("type") != "user" or d.get("sessionId") != session:
-                continue
-            message = d.get("message")
-            if d.get("isSidechain") is not False or any(d.get(key) for key in WRITTEN_BY_CLAUDE_CODE):
-                continue
-            text = _text(message.get("content")) if isinstance(message, dict) else None
-            if text is None or not isinstance(message, dict):
-                continue
-            if _typed_how(d, message) is not None:
-                typed = True
-            elif "origin" not in d and d.get("promptSource") == "sdk":
-                prompts.append(text)
-    except (Unreadable, ValueError):
-        return [], False
-    return prompts, typed

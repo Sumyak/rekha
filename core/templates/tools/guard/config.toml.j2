@@ -5,7 +5,7 @@
 [{% for item in items %}{{ item | toml_str }}{{ ", " if not loop.last }}{% endfor %}]
 {%- endmacro %}
 # What tools/guard checks in this repo, from .rekha/profile.json. Written by Rekha (owned): change it
-# only with a decision (python tools/guard/wrappers/accept_edit.py <path> --decision NNNN).
+# only with a decision (python3 tools/guard/wrappers/accept_edit.py <path> --decision NNNN).
 # The stack's paths and commands are in tools/guard/stack.toml.
 schema_version = 1
 level = {{ strictness | toml_str }}

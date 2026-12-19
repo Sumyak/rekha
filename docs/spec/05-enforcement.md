@@ -478,6 +478,18 @@ The owner's agent and a reviewer (or two `make verify-full`) may run the checks 
 - **The browser tests** share one database and one pair of ports in a folder (their own since try 4, below), so they take turns: the second run prints `waiting  e2e: ...` and goes on after the first (`alone = true` in `tools/verify_steps.toml`).
 - **Starting the database** takes turns the same way.
 
+## Addition (2026-12-19, try 4, R075): the question and the decision name the same things
+
+In two rehearsals of one task the owner's yes would have been refused: the agent asked first, wrote the decision afterwards, and named things differently in the two. What a yes needs is unchanged (R056, R059): the owner's own typed next message, after a question naming everything the decision names.
+
+- **Draft first, then ask.** `make decision-ask ID=<id>` (`approvals.py --ask`) reads the drafted decision and prints one line, `For the record: …`, with its whole `- What changed:` text, and under it the names the guard will look for. It finds them with the functions that judge the yes, so the two can't differ. It writes nothing and grants nothing; a decision whose owner's words are empty is no yes.
+- **A wrapper's exact path is its name.** In an approval, a question or comment that says `tools/guard/wrappers/merge.py` names `merge.py`, for the guard's own wrappers only (the list is in `approvals.py`). `other/merge.py`, `x/tools/guard/wrappers/merge.py` and every other file have no second name, a decision that names the path isn't met by the bare name, and a file itself called `merge.py` is never read this way: not the one the call is about, nor one a command gives a wrapper (`accept_edit.py`), nor, in CI, one the pull request changes. The guard compares names, not what the question says will be done with them: as before, a yes to a question that names `merge.py` covers running it. The rest of the guard matches names as before.
+- **Words after the closing quote.** Exactly one form is read: `"yes to both" (asked: "…")`, in double quotes, is `yes to both`. With anything else after the quote the whole line is read as the owner's words, as before, so it matches nothing they typed. No list of limiting words is kept: one would always miss some ("partly", "hold off on the package"). Empty quotes are still no words.
+- **The refusal names what was missing:** each name the question (or the comment) lacked, and the way on: print the line, ask again with it, have the owner type their yes again. In a `claude -p` session, where no yes counts, it names a mismatch too instead of saying the decision isn't the cause.
+- **Claude's question box is not a typed yes.** An answer picked there (AskUserQuestion) is written to the transcript as a tool's result, with nothing that says a person typed it, so it has never counted. The refusal now says so.
+- **An older `python3`.** The wrappers need Python 3.11, and macOS's own is 3.9. A wrapper started by an older one asks `uv` for an installed 3.11 or newer (no download, no project or config read, no `uv` or Python that lies in the repo, whatever the search path, a link or a variable says) and replaces itself with it: same script, same arguments, isolated mode. It tries once, and says what to install when there is none. The command's spelling doesn't change, so the hook's parser and the allow and deny rules don't either.
+- **`push.py` pushes and nothing else.** Its message says no pull request is open by it.
+
 ## Addition (2026-12-19, try 4): the browser tests have their own database and servers
 
 A patient a browser test made up stayed in the list the owner opens with `make dev`: the tests used that database, and `restore()` in `backend/seed.py` only puts the demo logins back.
