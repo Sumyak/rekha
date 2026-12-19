@@ -489,6 +489,26 @@ def test_a_yes_written_into_an_edited_comment_doesnt_narrow_a_stop(tmp_path):
     assert judged(tmp_path, yes, edited, stop)["description"].endswith("yes 0163 0171")
 
 
+def test_a_yes_after_a_stop_doesnt_narrow_that_stop(tmp_path):
+    """R085: "stop, see 0171" took back the yes to 0163, the only one there was. A yes to 0171 after it is for 0171
+    alone: the owner never said 0163 may go on."""
+    yes = (workflow.OWNER_ID, "yes 0163", "2026-12-19T10:00:00Z")
+    stop = (workflow.OWNER_ID, "stop, see 0171", "2026-12-19T11:00:00Z")
+    other = (workflow.OWNER_ID, "yes 0171", "2026-12-19T12:00:00Z")
+    found = judged(tmp_path / "a", yes, stop, other)
+    assert found["state"] == "failure" and found["description"].endswith("comment: yes 0163"), found
+    again = (workflow.OWNER_ID, "yes 0163", "2026-12-19T13:00:00Z")
+    assert judged(tmp_path / "b", yes, stop, other, again)["state"] == "success"
+
+
+def test_a_stop_for_one_decision_stays_about_that_one(tmp_path):
+    """The number was agreed to before the stop, so the other yes stands, whatever is said yes to later."""
+    stop = (workflow.OWNER_ID, "no 0171", "2026-12-19T11:00:00Z")
+    assert judged(tmp_path / "a", BOTH, stop)["description"].endswith("comment: yes 0171")
+    again = (workflow.OWNER_ID, "yes 0171", "2026-12-19T12:00:00Z")
+    assert judged(tmp_path / "b", BOTH, stop, again)["state"] == "success"
+
+
 def test_a_stop_after_an_edited_yes_isnt_answered_with_post_a_new_one(tmp_path, capsys):
     edited = (workflow.OWNER_ID, "yes 0163 0171", "2026-12-19T10:00:00Z", "2026-12-19T10:05:00Z")
     found = judged(tmp_path, edited, (workflow.OWNER_ID, "stop", "2026-12-19T11:00:00Z"))

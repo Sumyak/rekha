@@ -584,15 +584,17 @@ def _owners_yes(asked: Asked, where: Comments) -> list[Comment]:
 def _stopped(asked: Asked, where: Comments, yes: Comment) -> bool:
     """Whether a later comment of the owner's takes `yes` back (R079). One that names decisions they said yes to is
     about those alone ("no 0171"); one that names none, about all of them. A number only an edited comment says yes
-    to isn't one they agreed to. A stop counts from its last edit, and one whose times GitHub left out is later."""
+    to, or one posted after the stop (R085), isn't one they had agreed to. A stop counts from its last edit, and one
+    whose times GitHub left out is later."""
     owners = [c for c in where.comments or () if c.author_id == where.owner_id]
     number = re.compile(r"(?<!\d)\d{4,}(?!\d)")
-    agreed = {n for c in owners if YES.match(c.body) and not c.edited for n in number.findall(c.body)}
+    agreed = [(y.created_at, set(number.findall(y.body))) for y in owners if YES.match(y.body) and not y.edited]
     for c in owners:
         earlier = c.created_at and c.updated_at and max(c.created_at, c.updated_at) < yes.created_at
         if c is yes or earlier or not says_stop(c.body, asked, needed(asked)):
             continue
-        about = agreed & set(number.findall(c.body))
+        before = set[str]().union(*(numbers for at, numbers in agreed if at < c.created_at))
+        about = before & set(number.findall(c.body))
         if not about or asked.id in about:
             return True
     return False
