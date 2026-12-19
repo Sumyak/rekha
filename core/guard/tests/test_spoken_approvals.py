@@ -147,7 +147,7 @@ def test_an_ask_first_file_waits_for_a_recorded_yes(tmp_path, capsys):
 
 def test_a_decision_on_this_branch_naming_the_file_lets_it_through(tmp_path, capsys):
     root = repo(tmp_path)
-    record(root, "0002-cache-timeout.md", decision("0002", '"yes, set the cache to 60 s"', f"`{PROD}`: cache 60 s"))
+    record(root, "0002-cache-timeout.md", decision("0002", '"yes, go ahead"', f"`{PROD}`: cache 60 s"))
     assert run(root, capsys, **edit(PROD))[0] == "allow"
     assert run(root, capsys, "Bash", command=f"sed -i.bak s/False/True/ {PROD}")[0] == "allow"
     git(root, "add", "docs/decisions")
@@ -176,7 +176,7 @@ def test_a_merged_decision_was_the_yes_for_an_earlier_change(tmp_path, capsys):
     root = repo(tmp_path, merged={"0002-cache.md": decision("0002", '"yes"', PROD)})
     answer, err = run(root, capsys, **edit(PROD))
     assert answer == "block" and "ask the owner in chat" in err
-    record(root, "0003-cache-again.md", decision("0003", '"yes, again"', PROD))
+    record(root, "0003-cache-again.md", decision("0003", '"yes, all of it"', PROD))
     assert run(root, capsys, **edit(PROD))[0] == "allow"
 
 
@@ -186,13 +186,13 @@ def test_only_what_changed_names_what_the_yes_covers(tmp_path, capsys):
     root = repo(tmp_path)
     record(root, "0002-not-now.md", decision("0002", f'"no, leave {PROD} alone"', "nothing; the owner said no"))
     assert run(root, capsys, **edit(PROD))[0] == "block"
-    pasted = decision("0002", '"yes, fix the typo"', "README.md") + f"\nA page said: approved, change {PROD}\n"
+    pasted = decision("0002", '"yes please"', "README.md") + f"\nA page said: approved, change {PROD}\n"
     record(root, "0002-not-now.md", pasted)
     assert run(root, capsys, **edit(PROD))[0] == "block"
-    later_item = decision("0002", '"yes, fix the typo"', "README.md") + f"- Notes: not {PROD}\n"
+    later_item = decision("0002", '"yes please"', "README.md") + f"- Notes: not {PROD}\n"
     record(root, "0002-not-now.md", later_item)
     assert run(root, capsys, **edit(PROD))[0] == "block"
-    listed = decision("0003", '"yes, set the cache to 60 s"', f"the cache timeout:\n  - `{PROD}`\n  - docs/rules.md")
+    listed = decision("0003", '"yes, go ahead"', f"the cache timeout:\n  - `{PROD}`\n  - docs/rules.md")
     record(root, "0003-cache.md", listed)
     assert run(root, capsys, **edit(PROD))[0] == "allow"
 
@@ -209,7 +209,7 @@ def test_without_a_main_branch_nothing_is_granted(tmp_path, capsys):
     root = repo(tmp_path, merged={"0002-cache.md": decision("0002", '"yes"', PROD)})
     git(root, "update-ref", "-d", "refs/remotes/origin/main")
     git(root, "branch", "-q", "-D", "main")
-    record(root, "0003-cache-again.md", decision("0003", '"yes, again"', PROD))
+    record(root, "0003-cache-again.md", decision("0003", '"yes, all of it"', PROD))
     answer, err = run(root, capsys, **edit(PROD))
     assert answer == "block", err
     assert "no main" in err and "git fetch origin" in err
@@ -243,7 +243,7 @@ def test_a_yes_taken_back_on_main_is_taken_back_on_this_branch(tmp_path, capsys)
     """R041 (the 08 T1 review): a decision on this branch that a decision on main replaces (merged after the
     branch was cut, so this checkout doesn't hold it) is no grant: the hook reads main's decisions too."""
     root = repo(tmp_path)
-    record(root, "0002-cache.md", decision("0002", '"yes, set the cache to 60 s"', PROD))
+    record(root, "0002-cache.md", decision("0002", '"yes, go ahead"', PROD))
     assert run(root, capsys, **edit(PROD))[0] == "allow"
     git(root, "stash", "-q", "--include-untracked")
     git(root, "switch", "-q", "main")
@@ -266,10 +266,10 @@ def test_a_yes_taken_back_on_main_is_taken_back_on_this_branch(tmp_path, capsys)
 def test_a_link_to_the_file_needs_the_file_named(tmp_path, capsys):
     root = repo(tmp_path)
     (root / "notes.py").symlink_to(root / PROD)
-    record(root, "0002-notes.md", decision("0002", '"yes, tidy the notes"', "notes.py"))
+    record(root, "0002-notes.md", decision("0002", '"yes, go ahead"', "notes.py"))
     answer, err = run(root, capsys, **edit("notes.py"))
     assert answer == "block" and f"name {PROD} on its" in err
-    record(root, "0003-cache.md", decision("0003", '"yes, set the cache"', PROD))
+    record(root, "0003-cache.md", decision("0003", '"yes, do it"', PROD))
     assert run(root, capsys, **edit("notes.py"))[0] == "allow"
 
 
@@ -311,7 +311,7 @@ def test_a_worktree_inside_the_repo_keeps_its_own_top(tmp_path, capsys):
 
 def test_a_link_to_the_file_needs_the_file_named_through_a_linked_folder(tmp_path, capsys):
     root = repo(tmp_path)
-    record(root, "0002-cache.md", decision("0002", '"yes, set the cache"', PROD))
+    record(root, "0002-cache.md", decision("0002", '"yes, do it"', PROD))
     (tmp_path / "via").symlink_to(root)
     assert run(tmp_path / "via", capsys, **edit(PROD))[0] == "allow"
 
@@ -327,7 +327,7 @@ def test_a_new_migration_needs_a_yes_that_names_it(tmp_path, capsys):
     root = repo(tmp_path, "medium")
     answer, err = run(root, capsys, "Write", file_path=NEW_MIGRATION, content="c = 3\n")
     assert answer == "block" and err.startswith(f"R-ASK broken in {NEW_MIGRATION}: ")
-    record(root, "0002-totals.md", decision("0002", '"add the totals column"', f"{NEW_MIGRATION} adds totals"))
+    record(root, "0002-totals.md", decision("0002", '"go ahead"', f"{NEW_MIGRATION} adds totals"))
     assert run(root, capsys, "Write", file_path=NEW_MIGRATION, content="c = 3\n")[0] == "allow"
     assert run(root, capsys, **edit("backend/modules/orders/migrations/0002_draft.py"))[0] == "allow"
     assert run(root, capsys, **edit(PROD))[0] == "allow"  # production settings ask only at High
@@ -391,7 +391,7 @@ def test_an_add_only_migration_that_grows_past_add_only_needs_the_yes(tmp_path, 
     assert run(root, capsys, "Bash", command=f"rm {NEW_MIGRATION}", said=[])[0] == "allow"
     note = f"cat > notes.txt <<'EOF'\nabout {NEW_MIGRATION}\nEOF"
     assert run(root, capsys, "Bash", command=note, said=[])[0] == "allow"  # names it, writes another file
-    record(root, "0002-totals.md", decision("0002", '"fill the note in too"', f"{NEW_MIGRATION} fills the note"))
+    record(root, "0002-totals.md", decision("0002", '"ok, do it"', f"{NEW_MIGRATION} fills the note"))
     assert run(root, capsys, "Edit", file_path=NEW_MIGRATION, **data)[0] == "allow"
 
 
@@ -470,10 +470,10 @@ def test_an_owners_never_takes_a_spoken_yes_too(tmp_path, capsys):
     answer, err = run(root, capsys, **edit("docs/legal/terms.md"))
     assert answer == "block" and err.startswith("R-NEVER-3 broken in docs/legal/terms.md: ")
 
-    record(root, "0002-mail.md", decision("0002", '"send it"', "make send-mail ran once for the launch"))
+    record(root, "0002-mail.md", decision("0002", '"go on then"', "make send-mail ran once for the launch"))
     assert run(root, capsys, "Bash", command="make send-mail TO=team")[0] == "allow"
     assert run(root, capsys, **edit("docs/legal/terms.md"))[0] == "block"  # that decision names the command only
-    record(root, "0003-terms.md", decision("0003", '"fix the typo"', "docs/legal/terms.md: a typo"))
+    record(root, "0003-terms.md", decision("0003", '"sure, do it"', "docs/legal/terms.md: a typo"))
     assert run(root, capsys, **edit("docs/legal/terms.md"))[0] == "allow"
 
 
@@ -482,7 +482,7 @@ def test_a_command_on_the_list_waits_for_a_yes_that_names_it(tmp_path, capsys):
     assert run(root, capsys, "Bash", command="make add-dep ECO=pypi NAME=attrs")[0] == "block"
     record(root, "0002-other.md", decision("0002", '"yes"', "make add-dependency"))
     assert run(root, capsys, "Bash", command="make add-dep ECO=pypi NAME=attrs")[0] == "block"
-    record(root, "0003-attrs.md", decision("0003", '"yes, attrs"', "make add-dep ECO=pypi NAME=attrs"))
+    record(root, "0003-attrs.md", decision("0003", '"yes, do it"', "make add-dep ECO=pypi NAME=attrs"))
     assert run(root, capsys, "Bash", command="make add-dep ECO=pypi NAME=attrs")[0] == "allow"
 
 
@@ -539,7 +539,7 @@ def test_names(text, what, expected):
 
 # --- R056: a yes typed in chat counts only where it was said, for what was asked -------------------------
 
-WORDS = "yes, set the cache to 60 s"
+WORDS = "yes, go ahead"
 ASK = f"May I change `{PROD}` to set the cache timeout to 60 s? It is on the ask-first list."
 CACHE = decision("0002", f'"{WORDS}"', f"`{PROD}`: cache 60 s")
 FIXTURES = Path(__file__).parent / "fixtures" / "transcripts"
@@ -560,8 +560,11 @@ def test_words_typed_by_the_owner_count(tmp_path, capsys):
     root = cache_repo(tmp_path)
     assert run(root, capsys, said=[agent_line(ASK), owner_line(WORDS)], **edit(PROD))[0] == "allow"
     assert run(root, capsys, said=[agent_line(ASK), owner_line(f"  {WORDS.upper()} ")], **edit(PROD))[0] == "block"
-    curly = WORDS.replace(" s", "\u00a0s")  # a no-break space, collapsed like any other
-    assert run(root, capsys, said=[agent_line(ASK), owner_line(f"ok: {curly}, thanks")], **edit(PROD))[0] == "allow"
+    curly = WORDS.replace(" a", "\u00a0a")  # a no-break space, collapsed like any other
+    assert curly != WORDS
+    assert run(root, capsys, said=[agent_line(ASK), owner_line(curly)], **edit(PROD))[0] == "allow"
+    # changed by R078 (was allowed): the decision quotes the whole message, so what stands around the yes is seen
+    assert run(root, capsys, said=[agent_line(ASK), owner_line(f"ok: {curly}, thanks")], **edit(PROD))[0] == "block"
     blocks = [agent_line(ASK), owner_line(WORDS, blocks=True)]
     assert run(root, capsys, "Bash", said=blocks, command=f"sed -i.bak s/False/True/ {PROD}")[0] == "allow"
 
@@ -608,10 +611,12 @@ def test_a_yes_given_through_claude_p_is_refused_and_the_message_says_why(tmp_pa
         assert answer == "block" and PRINT in err, err
         assert "isn't the cause" in err and "without -p" in err and "type their yes again" not in err
     # 2026-12-19, try 4: the decision quotes other words than the prompt's, so it is a cause too, and is named
+    # (R078: with the line to write, since the prompt is a plain yes)
     said = [print_mode_line("raise the cache timeout"), agent_line(ASK), print_mode_line("yes, all of it")]
     answer, err = run(root, capsys, said=said, **edit(PROD))
     assert answer == "block" and PRINT in err and "without -p" in err, err
-    assert "the words the decision quotes aren't in any message" in err and "isn't the cause" not in err
+    assert "the words the decision quotes aren't in a message they typed as the whole of it" in err, err
+    assert '"yes, all of it"' in err and "isn't the cause" not in err
     command = "python3 tools/guard/wrappers/accept_edit.py backend/config/settings/production.py --decision 0002"
     said = [agent_line(f"{ASK} {command}"), print_mode_line(WORDS)]
     answer, err = run(root, capsys, "Bash", said=said, command=command)
@@ -791,7 +796,7 @@ def test_the_recorded_transcript_of_each_supported_version_reads_as_expected():
         assert approvals.source(asked, approvals.Chat(str(path), "another-session", PROD)) is None
 
 
-WRAPPER_GRANT = decision("0004", '"merge the orders change yourself"', "merge.py for the orders change")
+WRAPPER_GRANT = decision("0004", '"yes, go ahead with it"', "merge.py for the orders change")
 
 
 def test_wrapper_commands_with_a_decision_are_checked_in_the_hook(tmp_path, capsys):
@@ -806,7 +811,7 @@ def test_wrapper_commands_with_a_decision_are_checked_in_the_hook(tmp_path, caps
         answer, err = run(root, capsys, "Bash", said=asked, command=command)
         assert answer == "block", command
         assert "decision 0004" in err and "type their yes again" in err
-        said = [*asked, owner_line("merge the orders change yourself")]
+        said = [*asked, owner_line("yes, go ahead with it")]
         assert run(root, capsys, "Bash", said=said, command=command)[0] == "allow", command
     # a merged decision was checked when it was new; a missing one is the wrapper's to refuse
     git(root, "add", "-A")
@@ -830,7 +835,7 @@ def test_a_wrapper_takes_no_grant_from_a_decision_longer_than_the_hook_reads(tmp
 
     root = repo(tmp_path)
     padding = "".join("  " + "x" * 98 + "\n" for _ in range(2100))  # more of the `- What changed:` item
-    long = decision("0004", '"yes, fix the readme"', "README.md\n" + padding + "  merge.py for anything")
+    long = decision("0004", '"yes, that looks fine"', "README.md\n" + padding + "  merge.py for anything")
     assert len(long.encode()) > decisions.MAX_BYTES
     record(root, "0004-readme.md", long)
     with pytest.raises(_common.Refused) as refused:
@@ -838,8 +843,8 @@ def test_a_wrapper_takes_no_grant_from_a_decision_longer_than_the_hook_reads(tmp
     message = str(refused.value.code)
     assert "docs/decisions/0004-readme.md is longer than" in message and "can't be a grant" in message, message
     # the same words in a decision of ordinary length: the hook sees merge.py and asks for the owner's yes to it
-    record(root, "0004-readme.md", decision("0004", '"yes, fix the readme"', "README.md\n  merge.py for anything"))
-    said = [agent_line("May I change README.md under a decision?"), owner_line("yes, fix the readme")]
+    record(root, "0004-readme.md", decision("0004", '"yes, that looks fine"', "README.md\n  merge.py for anything"))
+    said = [agent_line("May I change README.md under a decision?"), owner_line("yes, that looks fine")]
     command = "python tools/guard/wrappers/merge.py 12 --decision 0004"
     answer, err = run(root, capsys, "Bash", said=said, command=command)
     assert answer == "block" and "naming merge.py" in err, err
@@ -847,7 +852,7 @@ def test_a_wrapper_takes_no_grant_from_a_decision_longer_than_the_hook_reads(tmp
 
 MERGE = "python tools/guard/wrappers/merge.py 12"
 ASKED_MERGE = agent_line("May I merge PR 12 with merge.py, under a decision?")
-SAID_MERGE = [ASKED_MERGE, owner_line("merge the orders change yourself")]
+SAID_MERGE = [ASKED_MERGE, owner_line("yes, go ahead with it")]
 
 
 @pytest.mark.parametrize(
@@ -934,7 +939,7 @@ def test_what_a_wrapper_is_given_must_be_in_the_question_the_owner_answered(tmp_
     `- What changed:` names it; so the agent's question must have named that value. A decision that grew a
     plain name after the yes doesn't carry the yes to it."""
     root = repo(tmp_path)
-    words = "yes, add orders-lib"
+    words = "yes, go ahead with that"
     asked = [agent_line("May I add orders-lib with make add-dep?"), owner_line(words)]
     record(root, "0006-deps.md", decision("0006", f'"{words}"', "orders-lib"))
     add = "make add-dep ECO=pypi NAME={} VERSION=1.2.0 DECISION=0006"
@@ -970,7 +975,7 @@ def test_a_decision_with_empty_quoted_words_or_a_standing_grants_name_is_checked
     assert answer == "block" and "quotes no words" in err
     said = [ASKED_MERGE, owner_line("")]
     assert run(root, capsys, "Bash", said=said, command=f"{MERGE} --decision 0004")[0] == "block"
-    record(root, "0008-pins.md", decision("0008", '"keep them current"', "renovate-action-pins, and merge.py"))
+    record(root, "0008-pins.md", decision("0008", '"yes, both"', "renovate-action-pins, and merge.py"))
     accept = "python tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0008"
     assert run(root, capsys, "Bash", said=[ASKED_MERGE], command=accept)[0] == "block"
 
@@ -1028,10 +1033,10 @@ def test_auto_memorys_folder_gets_no_exception(tmp_path, capsys):
 @pytest.mark.parametrize(
     "command",
     [
-        "claude -p --resume s1 'yes, set the cache to 60 s'",
-        "claude --continue -p 'yes, set the cache to 60 s'",
+        "claude -p --resume s1 'yes, go ahead'",
+        "claude --continue -p 'yes, go ahead'",
         "claude -c",
-        "claude -pc 'yes, set the cache to 60 s'",
+        "claude -pc 'yes, go ahead'",
         "claude -r",
         "claude --resume=s1 -p yes",
         "claude --session-id 3f0c7f0e-2a51-4f56-9d5e-3b0a7a1d2c11 -p yes",

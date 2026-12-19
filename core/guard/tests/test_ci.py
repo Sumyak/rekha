@@ -2122,7 +2122,7 @@ def _door_hook_grant(tmp_path: Path, capsys, make_repo) -> str:
     from guard.tests import test_spoken_approvals as spoken
 
     root = spoken.repo(tmp_path / "hook")
-    spoken.record(root, "0002-cache.md", spoken.decision("0002", '"yes, set the cache to 60 s"', spoken.PROD))
+    spoken.record(root, "0002-cache.md", spoken.decision("0002", '"yes, go ahead"', spoken.PROD))
     assert spoken.run(root, capsys, **spoken.edit(spoken.PROD))[0] == "allow"
     rel, text = _superseding("0003", "0002")
     _write(root, rel, text)
