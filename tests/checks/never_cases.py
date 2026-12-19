@@ -62,6 +62,15 @@ BACKEND = [
         ['URL = "https://api.example.com/v1/refunds"\n', 'URL = "https://api.example.com/v1/chargeback"\n'],
     ),
     Case(
+        "a URL from the service's docs, its blanks not filled in",
+        "https://{region}.example.com/{version}/{phone_id}/messages",
+        [
+            'URL = "https://eu.example.com/v20.0/1234/messages"\n',
+            'def url(n):\n    return "https://eu.example.com/v20.0/" + n + "/messages"\n',
+        ],
+        ['URL = "https://eu.example.com/v20.0/1234/media"\n'],
+    ),
+    Case(
         "a wildcard host", "*.example.com", ['URL = "https://eu.api.example.com/x"\n'], ['U = "https://example.org"\n']
     ),
     Case("a host in capitals", "Graph.Example.COM", ['URL = "https://graph.example.com/x"\n']),
@@ -201,6 +210,15 @@ FRONTEND = [
             'const B = "https://api.example.com";\nexport { B };\n',
         ],
         ['export const a = "https://api.example.com" + "/v1/refunds";\n'],
+    ),
+    Case(
+        "a URL from the service's docs, its blanks not filled in",
+        "https://graph.example.com/v20.0/:phoneId/messages",
+        [
+            'export const a = "https://graph.example.com/v21.0/1234/messages";\n',
+            'export const a = (n: string) => "https://graph.example.com/v20.0/" + n + "/messages";\n',
+        ],
+        ['export const a = "https://graph.example.com/v20.0/1234/media";\n'],
     ),
     Case(
         "a package",

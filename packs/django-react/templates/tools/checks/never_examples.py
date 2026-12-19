@@ -29,8 +29,11 @@ def address(text: str) -> tuple[str, str] | None:
         text = words[0]
     elif " " in text or "@" in text:
         return None
-    text = re.sub(r"//[{<][^{}<>/]*[}>]\.", "//", text)  # https://{region}.example.com: any of them
-    parts = urlsplit(text if "//" in text else f"//{text}")
+    text = re.sub(r"//[{<\[][^{}<>\[\]/:]*[}>\]]\.", "//", text)  # https://{region}.example.com: any of them
+    try:
+        parts = urlsplit(text if "//" in text else f"//{text}")
+    except ValueError:  # a lone `[`
+        return None
     host = parts.netloc.rsplit("@", 1)[-1].lower().removeprefix("*.").strip(".")
     name = host.partition(":")[0]
     labels = name.split(".")

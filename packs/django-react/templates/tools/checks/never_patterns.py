@@ -85,7 +85,7 @@ def clean(pattern: str) -> str:
     plain = text.replace("\\.", ".")
     if plain != text and (NAME.fullmatch(plain) or ADDRESS.fullmatch(plain)):
         text = plain
-    text = re.sub(r"//(?:\{[^{}\s]*\}|<[^<>\s]*>)\.", "//*.", text)  # https://{region}.example.com
+    text = re.sub(r"//(?:\{[^{}\s]*\}|<[^<>\s]*>|\[[^\[\]\s:]*\])\.", "//*.", text)  # https://{region}.example.com
     if (url := re.search(r"https?://[^\s'\"`<>]+", text, re.IGNORECASE)) is not None:
         return url.group(0)
     if line := IMPORT.fullmatch(text):

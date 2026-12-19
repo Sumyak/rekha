@@ -87,6 +87,12 @@ REFUSED = {
 }
 
 
+@pytest.mark.parametrize("pattern", ["https://[region/x", "//]x[", 'https://graph.example.com/a"b', "{% raw %}", "a\\"])
+def test_an_odd_pattern_is_taken_or_refused_and_never_breaks_the_interview(pattern):
+    """urlsplit raises on a lone bracket: the agent saw a traceback."""
+    assert len(never_problems([banned(pattern)], PACK)) in (0, 1)
+
+
 @pytest.mark.parametrize("given", REFUSED)
 def test_a_never_its_check_cant_keep_is_refused_with_the_fix(given):
     item, fix = REFUSED[given]
