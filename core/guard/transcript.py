@@ -32,6 +32,19 @@ object a line; a fixture per supported version is in tests/fixtures/transcripts/
   something ("yes to this"): what is marked may be the part they mean. An image or a document is a block of its own, and
   shows as `[image]` in the owner's message.
 
+What the owner does while the agent works can take a yes back and never give one (R079), so it is kept apart, in
+`Said.meanwhile`:
+
+- a message typed then is no user line. Claude Code hands it over before the agent's next step as an `attachment`
+  line whose `attachment` has `type` "queued_command", `commandMode` "prompt" and the text in `prompt` (a string, or
+  blocks as above), with `origin.kind` "human" in the editor's panel (measured on 2.1.2xx and 2.1.3xx). Reports of
+  background tasks come the same way with commandMode "task-notification", and other sessions' messages with
+  `isMeta`. Until it is handed over there is only a `queue-operation` line, mostly without the text: not read;
+- in the terminal, a message that waited until the turn ended is a user line with promptSource "queued", and a
+  suggested one the owner sent has "suggestion_accepted" (read in the program of 2.1.337, not recorded);
+- Esc is a user line of one text block, `[Request interrupted by user]` or `… for tool use]`, with neither origin nor
+  promptSource (measured on 2.1.3xx). It is kept as ESC.
+
 owner_typed() returns the conversation as the owner and the agent said it: the owner's typed messages,
 and between them the agent's text, one turn each. Anything it can't read, or a line in a shape it
 doesn't know, raises Unreadable: the go-ahead doesn't count (fail closed). Standard library only.
@@ -41,7 +54,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -51,6 +64,9 @@ EDITOR_NOTE = re.compile(r"<(ide_opened_file|ide_selection)>(?:(?!</?\1>).)*</\1
 POINTS = re.compile(r"\b(?:this|that|these|those|above)\b", re.IGNORECASE)
 MESSAGE_TYPES = ("user", "assistant")
 TERMINAL, APP = "terminal", "app"
+SENT_LATER = ("queued", "suggestion_accepted")  # the owner's in the terminal, though not typed in answer
+INTERRUPTED = "[Request interrupted by user"
+ESC = "[Esc]"  # in Said.meanwhile: the owner pressed Esc
 WRITTEN_BY_CLAUDE_CODE = ("isMeta", "isCompactSummary", "isVisibleInTranscriptOnly")
 FIX = (
     "check that `- The owner's words:` quotes the owner's whole reply, word for word, with nothing after the "
@@ -75,6 +91,8 @@ class Unreadable(Exception):
 class Said:
     who: Literal["owner", "agent", "print"]  # "print": with_print_prompts() only, never owner_typed()
     text: str
+    # what the owner sent without it being an answer, after this began and before the next, and ESC (R079)
+    meanwhile: tuple[str, ...] = ()
 
 
 def _text(content: Any) -> str | None:
@@ -141,15 +159,35 @@ def _typed_how(d: dict[str, Any], message: dict[str, Any]) -> str | None:
     return None
 
 
-def _joined(said: list[Said]) -> list[Said]:
-    """`said` with neighbouring agent turns joined (after a line between them stopped counting)."""
-    out: list[Said] = []
-    for s in said:
-        if s.who == "agent" and out and out[-1].who == "agent":
-            out[-1] = Said("agent", f"{out[-1].text}\n{s.text}")
-        else:
-            out.append(s)
-    return out
+def _sent_meanwhile(d: dict[str, Any]) -> str | None:
+    """What the owner sent while the agent worked, or ESC, when the line `d` is one of those; else None."""
+    if d.get("type") == "attachment":
+        queued = d.get("attachment")
+        if not isinstance(queued, dict) or queued.get("type") != "queued_command":
+            return None
+        if queued.get("commandMode") != "prompt" or queued.get("isMeta"):
+            return None  # whatever its origin says: this can only take a yes back
+        return _typed_text(queued.get("prompt")) if _text(queued.get("prompt")) is not None else None
+    if d.get("type") != "user" or "origin" in d:
+        return None
+    content = d["message"].get("content")
+    if d.get("promptSource") in SENT_LATER:
+        return _typed_text(content)
+    return ESC if "promptSource" not in d and (_text(content) or "").startswith(INTERRUPTED) else None
+
+
+def _add(out: list[Said], *sent: str) -> None:
+    """Keep `sent` with the last of `out`. Before the first there is no yes to take back."""
+    if out:
+        out[-1] = replace(out[-1], meanwhile=(*out[-1].meanwhile, *sent))
+
+
+def _say(out: list[Said], s: Said) -> None:
+    """Add `s` to `out`: the agent's text goes on with the turn it is in."""
+    if s.who == "agent" and out and out[-1].who == "agent":
+        out[-1] = Said("agent", f"{out[-1].text}\n{s.text}", (*out[-1].meanwhile, *s.meanwhile))
+    else:
+        out.append(s)
 
 
 def owner_typed(path: Path | str | None, session: str) -> list[Said]:
@@ -182,9 +220,13 @@ def _conversation(path: Path | str | None, session: str, *, prompts: bool) -> li
             raise Unreadable("a transcript line isn't JSON") from None
         if not isinstance(d, dict):
             raise Unreadable("a transcript line isn't a JSON object")
-        if d.get("type") not in MESSAGE_TYPES:
+        if d.get("type") not in (*MESSAGE_TYPES, "attachment"):
             continue
         if d.get("sessionId") != session:
+            continue
+        if d["type"] == "attachment":
+            if d.get("isSidechain") is False and (sent := _sent_meanwhile(d)) is not None:
+                _add(out, sent)
             continue
         seen = True
         message = d.get("message")
@@ -200,10 +242,7 @@ def _conversation(path: Path | str | None, session: str, *, prompts: bool) -> li
         if d["type"] == "assistant":
             if not text.strip():
                 continue  # a tool call or thinking, no words
-            if out and out[-1].who == "agent":
-                out[-1] = Said("agent", f"{out[-1].text}\n{text}")
-            else:
-                out.append(Said("agent", text))
+            _say(out, Said("agent", text))
             continue
         how = _typed_how(d, message)
         if how is not None:
@@ -211,12 +250,18 @@ def _conversation(path: Path | str | None, session: str, *, prompts: bool) -> li
             hows.append(how)
             continue
         hows.append(None)
+        if (sent := _sent_meanwhile(d)) is not None:
+            _add(out, sent)
         if prompts and "origin" not in d and d.get("promptSource") == "sdk" and message.get("role") == "user":
             out.append(Said("print", _typed_text(message.get("content"))))
     if not seen:
         raise Unreadable("this session isn't in the transcript (yet)")
-    if TERMINAL in hows:  # a terminal session: a line sent in through the SDK's input isn't the owner's
+    if TERMINAL in hows:  # a terminal session: a line sent in through the SDK's input gives no yes
         owners = iter(h for h in hows if h is not None)
-        out = [said for said in out if said.who != "owner" or next(owners) == TERMINAL]
-        out = _joined(out)
+        every, out = out, []
+        for s in every:
+            if s.who == "owner" and next(owners) != TERMINAL:
+                _add(out, s.text, *s.meanwhile)
+            else:
+                _say(out, s)
     return out

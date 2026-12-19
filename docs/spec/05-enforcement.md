@@ -525,4 +525,32 @@ The guard looked for the decision's quoted words inside the owner's message. "ye
   - whether the question was clear, or had two sides ("shall I do this or that?" answered "yes");
   - whether "both", "that" or "all three" is everything, when more was asked;
   - a yes typed in jest, or "ok" meaning only "I have read it";
-  - what the owner says in a later message. A yes stays good for the session, and a comment until it is deleted or edited.
+  - what the owner says in a later message. A yes stays good for the session, and a comment until it is deleted or edited. (No longer so: R079, the next addition.)
+
+## Addition (2026-12-19, R079): a later stop takes the yes back
+
+A plain yes stayed good for the whole session: "wait, don't merge", typed after it, changed nothing. Now a yes counts only while it is the owner's newest answer. Still nothing is stored: the conversation is read again at every call.
+
+- **The newest answer wins.** When a later question of the agent's names everything the decision names, and the owner's next message isn't a plain yes, the earlier yes is gone.
+- **A later stop.** Any later message of the owner's that says stop takes every earlier yes back, until a new plain yes to a new question. The words are in `approvals.py`, beside the lists for a yes, in two groups:
+  - `wait`, `stop`, `hold`, `hang`, `pause`, `ruko` speak to whoever is at work, so they count wherever they stand in the message;
+  - `no`, `nope`, `not`, `don't`, `shouldn't`, `never`, `cancel`, `undo`, `abort`, `mat`, `nahi` are also how an owner describes a page. They count when the message starts with one (after "ok", "actually", "please" and the like), or has five words or fewer, or speaks of going on ("merge", "go ahead", "push") or of a name in the decision.
+
+  "No problem", "no rush", "don't worry", "don't forget" and "koi baat nahi" are left out first. A stop that only quotes the agent's line (`> …`) isn't the owner's.
+- **Where that line is drawn, and why.** Counting these words anywhere would ask again after "the button should not be blue" and "the orders that have not been paid", which owners type all day. Counting them only at the start would miss "the title is wrong, so please do not go ahead yet". A stop misread costs one more question, after the first yes already worked; a stop missed may merge. So a short or a leading one counts even where it is harmless: "don't use red", "make it blue, not green", and a "no" to another question ask once more. Counted over the owner's messages on one computer (about 1,900, counts only, with a merge as the decision), one in nine reads as a stop, real stops included. The list is only an extra net: with a word it doesn't know ("leave it", "tomorrow") the yes stays, as before, and the agent obeys it (section 09).
+- **Anything else** ("also make the title blue") takes nothing back.
+- **Typed while the agent works.** This is the likeliest moment for a stop, and it is no prompt line. Measured on the transcripts of one computer (2.1.2xx and 2.1.3xx, the editor's panel; structure only):
+  - about 800 such messages, every one an `attachment` line of the main conversation whose `attachment` has `type` `"queued_command"`, `commandMode` `"prompt"`, `origin.kind` `"human"`, and the text blocks in `prompt`. It is written when Claude Code hands the message over, before the agent's next step;
+  - a background task's report has the same `type` with `commandMode` `"task-notification"`, and another session's message has `isMeta`: neither is the owner's;
+  - until it is handed over there is only a `queue-operation` line, nearly always without its text.
+
+  No message typed this way was found for the terminal. The 2.1.337 program writes `promptSource` `"queued"` on one that waited until the turn ended, and `"suggestion_accepted"` on a suggested one the owner sent: both are read, and so is an attachment with no origin. All of these can take a yes back and none can give one, and so can a message typed in the editor's panel in a session begun in the terminal (R056 gives no yes there).
+- **Esc alone** is a `user` line with one text block, `[Request interrupted by user]` or `[Request interrupted by user for tool use]`, and neither `origin` nor `promptSource`. It already stopped the call that was running. Of 54 in main conversations, the owner's own message came next 46 times, and a background task's report 7 times: that report sets the agent going again with no word from the owner. So after Esc the yes doesn't count until the owner has typed something, and then that message decides: "also make the title blue" lets the yes stand, "wait" takes it back. Esc alone doesn't take it back for good, since it is also how people break in to add something.
+- **The refusal** says in plain words that the owner said stop after their yes (or answered a newer question, or pressed Esc), and that the agent must stop and ask again. It never repeats their message.
+- **In a comment on the pull request** the same words count. A later comment of the owner's that says stop takes the yes back for the decisions it names ("no 0171" leaves 0163), or for all when it names none, and the workflow's log says so. A new `yes 0163 0171` after it counts. Comments are ordered by when they were last edited.
+- **What is done stays done.** Only later calls are refused. Merged decisions, decision 0001 and standing grants aren't looked at.
+- **What it can't catch:**
+  - a stop in other words, and one in another language than English or a little Hindi;
+  - a message typed while the agent is already writing the call, or beside another call of the same step: Claude Code hasn't handed it over yet. Esc stops a call at once;
+  - a transcript that lags: the hook reads again while a yes is missing, not to look for a stop;
+  - a stop said anywhere but this chat or the pull request.
