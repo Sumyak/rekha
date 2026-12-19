@@ -133,9 +133,9 @@ def frontend(pattern: str) -> dict[str, str]:
     if len(parts) == 1 and re.fullmatch(r"[A-Za-z_$][\w$]*", text):
         out["import"] = f'import planted from "{text if text.islower() else text.lower()}";\n\nexport {{ planted }};\n'
         out["function"] = f'import {{ {text} }} from "../planted";\n\nexport const planted: unknown = {text};\n'
-    elif all(re.fullmatch(r"[A-Za-z_$][\w$]*", p) for p in parts) and not text.startswith("import."):
-        out["use"] = f"export const planted: unknown = {text};\n"
-    elif text.startswith("import.meta."):
+    elif all(re.fullmatch(r"[A-Za-z_$][\w$]*", p) for p in parts) and (
+        not text.startswith("import.") or text.startswith("import.meta.")
+    ):
         out["use"] = f"export const planted: unknown = {text};\n"
     if npm := _npm(text):
         out["import"] = f'import planted from "{npm}";\n\nexport {{ planted }};\n'

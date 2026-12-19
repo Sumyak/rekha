@@ -35,11 +35,12 @@ QUOTES = {'"': '"', "'": "'", "`": "`", "“": "”", "‘": "’"}
 
 # Endings that make `a.b` a web address for certain. One that is missing still counts, after `//` or as the whole
 # string. tools/rules.py has the same list (a Rekha test keeps them equal).
-ENDINGS = frozenset(
+_ENDINGS_TEXT = (
     "com org net edu gov mil int io co ai app dev cloud info biz me tv in uk us eu de fr au ca jp cn br sg ae za nz "
     "nl es it ch se no pl ie xyz tech online site store shop icu gg sh ly cc so la ph vn th kr tw hk pk lk bd np ng "
-    "ke gh example invalid localhost internal lan".split()
+    "ke gh example invalid localhost internal lan"
 )
+ENDINGS = frozenset(_ENDINGS_TEXT.split())
 CODE_ROOTS = {"modules", "django", "self", "settings", "os"}  # `modules.ai` is a module, not an address
 LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 ADDRESS = re.compile(
@@ -219,9 +220,9 @@ class _Strings:
             base = self.text(node.func.value)
             if base is not None and node.func.attr == "format":
                 return self._filled(r"\{[^{}]*\}", base, node.args if not node.keywords else [])
-            if base is not None and node.func.attr == "join" and len(node.args) == 1:
-                if isinstance(node.args[0], ast.List | ast.Tuple):
-                    return base.join(self._or_unknown(e) for e in node.args[0].elts)
+            pieces = node.args[0] if node.func.attr == "join" and len(node.args) == 1 else None
+            if base is not None and isinstance(pieces, ast.List | ast.Tuple):
+                return base.join(self._or_unknown(e) for e in pieces.elts)
         return None
 
     def _filled(self, hole: str, template: str, given: list[ast.expr]) -> str:
@@ -242,11 +243,11 @@ class _Strings:
             for child in [*node.args[1:], *(k.value for k in node.keywords)]:
                 self._visit(child)  # a test's patch("requests.post") names it and calls nothing
             return
-        if isinstance(node, ast.expr) and not isinstance(node, ast.Name | ast.Attribute):
-            if (text := self.text(node)) is not None:
-                self.found.append((node.lineno, text))
-                self._pieces(node)
-                return
+        whole = isinstance(node, ast.expr) and not isinstance(node, ast.Name | ast.Attribute)
+        if whole and (text := self.text(node)) is not None:
+            self.found.append((node.lineno, text))
+            self._pieces(node)
+            return
         for child in ast.iter_child_nodes(node):
             self._visit(child)
 
@@ -317,7 +318,8 @@ class _Names:
                     if item.optional_vars is not None:
                         self._keep(item.optional_vars, item.context_expr)
             elif isinstance(node, ast.arg) and node.annotation is not None:
-                if (of := self.chain(node.annotation)) and _is_class(of):
+                of = self.chain(node.annotation)
+                if of and _is_class(of):
                     self.made[node.arg] = of
         self.called = {id(n.func) for n in nodes if isinstance(n, ast.Call)}
         self.uses = [n for n in nodes if isinstance(n, ast.Name | ast.Attribute)]
@@ -374,10 +376,8 @@ class _Names:
 def _setting_lines(tree: ast.Module, setting: str) -> set[int]:
     found: set[int] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and node.value == setting:
-            found.add(node.lineno)
-        elif isinstance(node, ast.Name | ast.Attribute) and _last(node) == setting:
-            found.add(node.lineno)
+        if (node.value if isinstance(node, ast.Constant) else _last(node)) == setting:
+            found.add(getattr(node, "lineno", 0))
         elif isinstance(node, ast.Import | ast.ImportFrom):
             module = getattr(node, "module", None) or ""
             if any(setting in a.name.split(".") for a in node.names) or module.split(".")[0] == setting:

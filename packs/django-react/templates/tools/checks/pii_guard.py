@@ -347,9 +347,10 @@ def personal(node: ast.AST, fields: list[str], kept: Kept | None = None, text_on
         return None
     if isinstance(node, ast.Name) and (found := _is_field(node.id, fields)):
         return found
-    if isinstance(node, ast.Attribute):
-        if found := _is_field(node.attr, fields) or _is_field(f"{_last(node.value)}.{node.attr}", fields):
-            return found  # user.email; patient.name, where the rule is about a patient's
+    if isinstance(node, ast.Attribute) and (found := _is_field(node.attr, fields)):
+        return found
+    if isinstance(node, ast.Attribute) and (found := _is_field(f"{_last(node.value)}.{node.attr}", fields)):
+        return found  # patient.name, where the rule is about a patient's name
     key = node.slice if isinstance(node, ast.Subscript) else None
     if isinstance(key, ast.Constant) and isinstance(key.value, str) and (found := _is_field(key.value, fields)):
         return found

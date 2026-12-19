@@ -334,11 +334,12 @@ def data_file(capability: str) -> str:
 
 # Endings that make `a.b` a web address for certain, not a name in code (tools/checks/never_patterns.py has the same
 # list and reads a pattern the same way; a Rekha test keeps the two equal).
-WEB_ENDINGS = frozenset(
+_WEB_ENDINGS_TEXT = (
     "com org net edu gov mil int io co ai app dev cloud info biz me tv in uk us eu de fr au ca jp cn br sg ae za nz "
     "nl es it ch se no pl ie xyz tech online site store shop icu gg sh ly cc so la ph vn th kr tw hk pk lk bd np ng "
-    "ke gh example invalid localhost internal lan".split()
+    "ke gh example invalid localhost internal lan"
 )
+WEB_ENDINGS = frozenset(_WEB_ENDINGS_TEXT.split())
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 _WEB = re.compile(
     rf"(?:(?P<slashes>(?:[a-z][a-z0-9+.-]*:)?//(?:[^/@\s]*@)?)?(?P<wild>(?:\*\.|\.)?)"
