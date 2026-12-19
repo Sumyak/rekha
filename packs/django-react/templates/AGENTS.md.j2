@@ -8,7 +8,7 @@
 
 ## What this is
 
-The product is called {{ product_name | one_line | md_escape }}.
+The product is called {{ product_name | one_line | md_escape | sentence }}
 
 {% for line in product[:2] %}
 {{ line | one_line | md_escape }}

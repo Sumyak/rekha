@@ -71,7 +71,7 @@ fix = "log or send an id (the row's pk), never the person's details; mask what m
 {% else %}
 # the never as the profile had it when this was written (make rules prints it; plan 08 T3)
 profile = {{ item.rule.fingerprint | toml_str }}
-message = {{ ("the owner's rule: " ~ (item.rule.text | one_line)) | toml_str }}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line | clause)) | toml_str }}
 fix = "keep it out: log or send an id, never the person's details"
 {% endif %}
 {% endfor %}

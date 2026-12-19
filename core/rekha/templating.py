@@ -30,6 +30,8 @@ def make_env(loader: BaseLoader | None = None) -> SandboxedEnvironment:
         md_escape=md_escape,
         md_code=md_code,
         one_line=one_line,
+        sentence=sentence,
+        clause=clause,
         slug=slug,
         rules_json=rules_json,
         never_block=never_block,
@@ -92,6 +94,22 @@ _TOOL = rules_tool()
 _LINE_BREAKS = _TOOL.LINE_BREAKS
 one_line = _TOOL.one_line
 md_escape = _TOOL.md_escape
+
+
+# How a sentence ends, with the quote mark that may close it. An ellipsis and the full stops of other scripts count.
+_ENDED = re.compile(r"""[.?!…。！？।]["'”’»]*\Z""")
+
+
+def sentence(value: Any) -> str:
+    """Owner text as a sentence more text follows: with a full stop, unless it ends like one already."""
+    text = str(value).rstrip()
+    return text if _ENDED.search(text) else text + "."
+
+
+def clause(value: Any) -> str:
+    """Owner text a colon or a bracket follows: without the one full stop it may end in ("the rule: what broke it")."""
+    text = str(value).rstrip()
+    return text[:-1].rstrip() if text.endswith(".") and not text.endswith("..") else text
 
 
 def never_block(rules: list[dict[str, Any]]) -> str:
