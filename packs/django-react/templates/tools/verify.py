@@ -504,7 +504,7 @@ def main(argv: list[str] | None = None) -> int:
     dirty_at_start = uncommitted() if args.only is None else False
     started = time.monotonic()
     db_ready = False
-    ok = True
+    ok, ended = True, "FAILED"
     for step, why in chosen:
         if why is not None:
             print(f"skipped  {step['id']}  ({why})", flush=True)
@@ -512,7 +512,7 @@ def main(argv: list[str] | None = None) -> int:
         if step.get("db") and not db_ready:
             db_up, said = ensure_db()
             if not db_up:
-                ok = False
+                ok, ended = False, "NOT FINISHED"  # no test failed
                 again = {"fast": "make verify-fast", "verify": "make verify", "full": "make verify-full"}[name]
                 print(not_run_message(step["id"], said, again), flush=True)
                 break
@@ -535,7 +535,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         break
     total = time.monotonic() - started
-    print(f"{'passed' if ok else 'FAILED'}  {name}  {total:.1f}s", flush=True)
+    print(f"{'passed' if ok else ended}  {name}  {total:.1f}s", flush=True)
     if args.only is None:
         log_run(name, total, ok, dirty_at_start or uncommitted())
     return 0 if ok else 1

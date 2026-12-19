@@ -498,6 +498,7 @@ def test_a_database_that_cannot_start_is_not_reported_as_a_failing_test(tmp_path
     assert done.returncode == 1 and "TESTS-ran" not in out
     assert "NOT RUN  unit: Docker isn't running" in out and "not a failing test" in out
     assert "Docker Desktop" in out and "`make verify-fast`" in out and "see above" not in out
+    assert "NOT FINISHED  fast" in out and "FAILED" not in out  # the last line doesn't take it back
     assert "Docker isn't running. Fix: Start Docker." in out  # setup's own words are still shown
 
 
