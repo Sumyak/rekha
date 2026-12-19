@@ -182,6 +182,18 @@ B3 (the nevers) waits for E3 (does one app serve many organisations?), so the co
 
 The init agent proposed a module called `ai`, which the save then refused: the pack writes that module itself. `rekha interview next` now carries `names_taken` until the module map is saved: `modules` (what the pack's stack and Rekha's own modules use) and `first_feature` (the files and folders every module has, the frontend's own routes and, in a pack with screens, the users' code names). The save refuses a name from the same function (`names_taken` in `core/rekha/profile.py`), so the two can't differ. The init skill reads it before it proposes.
 
+## Addition (2026-12-19, R080): a never whose check can't keep it isn't saved as checked
+
+Saving the nevers (`rekha interview answer B3`), changing one (`rekha interview never`) and `rekha interview confirm` now try each never's check on examples that break it. When it catches none, or the pattern can't be what code holds, nothing is saved and the agent is told at once which never, why, and what to give instead. Refused, for example:
+
+- `banned-api`: a package's install name where code imports another, a file's path, several things in one, a regular expression, words for people ("the message provider", a brand), an address with other words beside it, a letter that only looks like the right one, a name that code everywhere uses (`send`, `client`), an allowed place that is a folder without `/**` or that allows everything;
+- `immutable-path`, `generated-path`, `ask-gate`: a folder without `/**`, a path with `./`, quotes, braces or a leading `/`, a command described in words;
+- `pii-guard`: a whole sentence, a place that isn't `logs`, `fixtures` or `prompts`, and a detail that can't be told from a made-up one in test data (only emails, phone numbers, ID and card numbers can).
+
+The choice left is always the same: name it as code has it, or save it as `prose-only` with the reason. What needs the installed repo (the frontend's half, ruff) is proved there by the planted test.
+
+The playback says what each `banned-api` never looks for and where, so the owner sees a wrong reading: "(banned-api: looks in the backend and the frontend for the web address `graph.example.com`, allowed in backend/modules/messaging/**)". In the JSON it is `looks_for`. Under it stands what that check can't see ("What it can't see: an address that isn't in the code …"; `cant_see` in the JSON), so the owner doesn't take the rule for more than it is. A never for a service's package says that a call to its web address needs one more never, and the other way round, until a never with the same sentence looks for it. `rekha interview answer B3` prints both lines as soon as it has saved, so the agent adds the missing one before the playback. The init skill proposes both for a rule about a service. A profile already in a repo stays valid: only the interview asks this.
+
 ## Addition (2026-12-19, R082): the words on a screen need no yes
 
 High's item "anything users receive (wording included)" made an agent ask for a typed yes to rename one menu label, and write a decision for it. The owner was asked whether a screen's labels and button text can go without one, and said "yes to al". The item now says "anything users receive (wording, legal, consent and price text), but not other screen labels, headings, buttons, help or empty-state text", in the playback and in `docs/facts.md` (one list, `core/levels.toml`). Low and Medium never listed any text, and still don't.

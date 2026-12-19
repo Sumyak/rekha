@@ -155,9 +155,12 @@ def _interview(args: argparse.Namespace) -> int:
     if args.action == "answer":
         value = interview.typed_value(args.qid, args.value)  # JSON, or plain words for open questions
         # The users' names and the module map are checked against the names the stack already uses, now.
-        pack = load_pack(rekha.ROOT, _pack_name(args)) if args.qid in interview.NAMES_CODE else None
+        pack = load_pack(rekha.ROOT, _pack_name(args)) if args.qid in interview.PACK_CHECKED else None
         interview.record_answer(draft_path, args.qid, value, source=args.source, pack=pack)
         print(f"Saved {args.qid} to {draft_path}")
+        if args.qid == "B3" and pack is not None:
+            for line in interview.how_checked(interview.read_draft(draft_path)["nevers"], pack):
+                print(line)
         return OK
 
     if args.action == "never":

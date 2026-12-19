@@ -52,7 +52,7 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
     tag = guardlib.tag_for(instance, n)
     calls: dict[str, dict[str, Any]] = {}
     for glob in instance["paths"]:
-        rel = guardlib.example_path(glob, tag)
+        rel = guardlib.example_in(glob, tag, root)
         calls[rel] = guardlib.write_call(rel)
     if instance["new_paths"] and guardlib.why_not_add_only(root, guardlib.settings(root)[1], MIGRATION) is None:
         raise checklib.DataError(

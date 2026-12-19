@@ -86,7 +86,7 @@ Each "never" maps to one capability from a fixed menu, with parameters stored in
 
 | Kind of "never" | Capability | Parameters | Example |
 |---|---|---|---|
-| Never call or use X outside Y | `banned-api` | pattern; allowed paths | "Never call the payment provider outside `payments`" |
+| Never call or use X outside Y | `banned-api` (how a pattern is read: the R080 addition below) | pattern; allowed paths | "Never call the payment provider outside `payments`" |
 | Never import across a line | `boundary` | from; to | "The reporting module never imports billing internals" |
 | Never change or delete a record | `immutable-record` | table | "Signed agreements never change" |
 | Never edit certain files | `immutable-path`, `generated-path` | glob | "Never edit applied migrations" |
@@ -562,6 +562,36 @@ A plain yes stayed good for the whole session: "wait, don't merge", typed after 
 ## Addition (2026-12-19, plan 06 T2-T4): `make health` proves the rules again
 
 `make health` takes each rule's proof from a run, never from a file being there: `planted` from the planted tests' own results, `guard-planted` from the planted tool calls sent through `.claude/hooks`, `wired` from the ways in its table test names, run with `tools/verify.py --evidence`. A test that was skipped, deselected or never collected proves nothing. R-GUARDS needs both of its proofs. Section 10's addition of the same date lists what each level holds.
+
+## Addition (2026-12-19, R080): a never's check is proved on what the owner means
+
+A never that gave a web address as its pattern (`graph.example.com`) was read as a dotted Python name. The check looked for `import graph`, so a real call to the address passed, while the playback had said the rule was on. The planted test passed too: it wrote `graph.example.com` as a Python name, from the same misreading.
+
+**How the pattern of an owner's never is read** (`tools/checks/never_patterns.py`; Rekha's own rules keep their kinds). Quotes round it, `()`, `.*` and `\.` are taken off first. When it can be two things, both are looked for.
+
+| Pattern | Found in |
+|---|---|
+| A web address: `graph.example.com`, `*.example.com`, `https://api.example.com/v1`, `10.0.0.5`, `pay.internal:8443` | Every string the code could build a call from: plain, f-string or template, joined with `+`, `join`, `format` or `%`, through a name set once in the same file; settings too. Subdomains count, letter case doesn't, and in a path a version (`/v1`) stands for every version and a blank (`{id}`, `:id`, `PHONE_ID`, `*`, a number) for whatever fills it. In Python also where it is borrowed from the allowed place: a constant, a setting or an HTTP client (`httpx.Client(base_url=…)`) imported from a file there, also through other files. A link to it counts; the page's own text, comments and docstrings don't. Looked for in the backend **and** the frontend, wherever it is allowed |
+| A name: `paysdk`, `requests.post`, `send_receipt`, `PayClient`, `objects.raw` | Imports (any letter case, aliases, `import_module`), calls, and methods on what was imported or made in the same file |
+| A package no Python name can be: `pay-client`, `@pay/client` | Frontend imports |
+| A setting: `PAY_API_KEY` | That name or that whole string, outside `backend/config/` and the frontend's config file, where a variable becomes a setting (R-ENV) |
+| Words: `guaranteed results` | Strings and the page's text, letter case and line breaks ignored |
+| Anything else | That exact text, comments aside |
+
+**The proof is written apart from the check.** `tools/checks/never_examples.py` writes the planted examples from what the pattern means: HTTP calls for an address (written out, with a part filled in at run time, joined from pieces, kept in a setting), an import for a package, a call for a function, code that reads a setting. It may not use the check's reading of the pattern, and each example must be caught. The other kinds prove every parameter, not only the first: `pii-guard` each pattern and kind, `scoped-data` each model, and a path that is a folder a file inside it.
+
+**`pii-guard` reads words as code names.** "Patient names" is `patient_name`, `patient.name` and the fields that hold a person's name; before, only the words themselves were looked for. A bare `name`, or the name of a thing (`file_name`, `task.name`), isn't taken for a person's: `names` alone is looked for with a person before it (`member.name`, `patient_name`). Words that say which detail (`patient names`) aren't looked for as words, so a prompt may say "never write patient names"; words that are the secret itself (`Secret Shopper`) are.
+
+**What this doesn't catch**, so a never isn't more than it is:
+- an address that isn't in the code: read from an environment variable or the database, or put together at run time from pieces the file doesn't spell out or from a name it sets twice or adds to (`+=`), from pieces kept in a dictionary or in two files; in the frontend, a constant taken from an allowed file there;
+- a client the allowed module hands over from a function, or an SDK's client it keeps, then used elsewhere: the module's `api.py` must not hand one out;
+- the same service under another address, its IP number, or an SDK the never doesn't name: an address and a package are two nevers, one for each;
+- an object whose class the file doesn't show, when only the class is named, and a class made in the frontend then used through another name;
+- files that aren't Python, TypeScript or JavaScript (a shell script, a workflow), files outside `backend/` and `frontend/`, and migrations, which no rule check reads.
+
+The playback says the likely ones to the owner (section 03).
+
+**A repo rendered before this** gets it with its next render: the two new files and, for an address, a second entry for the other half of the repo. The profile and each never's fingerprint stay as they are (the fingerprint covers what the owner said, not how the check reads it), so the first decision, its records of who said what and what `make rule-activate` accepts don't change. A never its check can't prove then fails its own planted test, which says what to give instead; changing it is a decision, as before.
 
 ## Addition (2026-12-19, R082): an edited comment gives no yes
 
