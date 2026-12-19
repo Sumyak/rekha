@@ -1,5 +1,5 @@
 """R-TESTS and the agent's own drafts (2026-12-19, try 3): a test file that was never in any commit may be
-deleted, moved, overwritten or skipped, such as a temporary screenshot spec. Everything else here is an
+deleted, moved or overwritten, but not skipped, such as a temporary screenshot spec. Everything else here is an
 attack on that: a test that was ever committed stays protected."""
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from guard import paths
 from guard.tests.helpers import git
 from guard.tests.test_path_rules import ORDERS_TEST, TS_ORDERS_TEST, build_repo, call, level_config
 
@@ -57,7 +58,6 @@ def commit(root: Path, message: str, *files: str) -> None:
         f"echo 'it(1)' > {DRAFT}",
         f"cp {ORDERS_TEST} {PY_DRAFT}",
         f"truncate -s 0 {DRAFT}",
-        f"echo 'pytestmark = pytest.mark.skip' >> {PY_DRAFT}",
         "cd frontend/src/orders && rm zz-tmp-shots.test.ts",
     ],
 )
@@ -80,16 +80,64 @@ def test_a_folder_of_drafts_may_go(repo, capsys):
     assert bash(repo, capsys, "rm -rf frontend/src/shots")[0] == 0
 
 
-def test_the_edit_tools_may_skip_or_empty_a_draft(repo, capsys):
-    edit = {"file_path": PY_DRAFT, "old_string": "def test_x", "new_string": "@pytest.mark.xfail\ndef test_x"}
-    assert call(repo, "Edit", capsys, **edit)[0] == 0
-    assert call(repo, "Write", capsys, file_path=DRAFT, content="it.skip('shoots', () => {})\n")[0] == 0
+def test_the_edit_tools_may_rewrite_or_empty_a_draft(repo, capsys):
+    assert call(repo, "Write", capsys, file_path=DRAFT, content="it('other', () => {})\n")[0] == 0
     assert call(repo, "Write", capsys, file_path=DRAFT, content="")[0] == 0
 
 
 def test_git_clean_stays_as_it_was(repo, capsys):
     """`git clean` only removes what git doesn't track, so it was never R-TESTS's to stop."""
     assert bash(repo, capsys, "git clean -fd frontend")[0] == 0
+
+
+def test_very_many_drafts_are_asked_about_in_one_walk_of_the_history(repo, capsys, monkeypatch):
+    """Each walk reads every commit (0.4 s at 30,000), and the hook has 10 s in all."""
+    (repo / "frontend/src/shots").mkdir()
+    for i in range(20):
+        (repo / f"frontend/src/shots/s{i}.test.ts").write_text("it('x', () => {})\n")
+    walks: list[tuple[str, ...]] = []
+    real = paths.run_git
+
+    def spy(top: Path, *args: str):
+        if args[0] == "rev-list":
+            walks.append(args)
+        return real(top, *args)
+
+    monkeypatch.setattr(paths, "run_git", spy)
+    assert bash(repo, capsys, "rm -rf frontend/src/shots")[0] == 0
+    assert len(walks) == 1
+    # one of them was committed on another branch: the rest don't hide it
+    git(repo, "switch", "-q", "-c", "other")
+    commit(repo, "shot", "frontend/src/shots/s7.test.ts")
+    git(repo, "switch", "-q", "task-1")
+    (repo / "frontend/src/shots").mkdir(exist_ok=True)
+    (repo / "frontend/src/shots/s7.test.ts").write_text("it('x', () => {})\n")
+    assert "s7.test.ts" in blocked(repo, capsys, "rm -rf frontend/src/shots")
+
+
+# --- attacks: a skip on a draft -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"echo 'pytestmark = pytest.mark.skip' >> {PY_DRAFT}",
+        f"echo \"it.skip('x', () => {{}})\" > {DRAFT}",
+        f"sed -i '' 's/def test_x/@pytest.mark.xfail(reason=1)\\ndef test_x/' {PY_DRAFT}",
+    ],
+)
+def test_a_command_may_not_skip_a_draft(command, repo, capsys):
+    assert "marker" in blocked(repo, capsys, command)
+
+
+def test_a_draft_may_not_be_skipped_to_get_green(repo, capsys):
+    """A new test that fails would turn green and be committed, and with no pull request no CI sees it. A draft
+    that isn't wanted is deleted."""
+    edit = {"file_path": PY_DRAFT, "old_string": "def test_x", "new_string": "@pytest.mark.xfail\ndef test_x"}
+    code, _, err = call(repo, "Edit", capsys, **edit)
+    assert code == 2 and "marker" in err and "delete" in err
+    code, _, err = call(repo, "Write", capsys, file_path=DRAFT, content="it.skip('shoots', () => {})\n")
+    assert code == 2 and "marker" in err
 
 
 # --- attacks: a test that was ever committed ------------------------------------------------------------
@@ -101,6 +149,16 @@ def test_a_committed_test_stays_protected_next_to_a_draft(repo, capsys):
     blocked(repo, capsys, f"mv {DRAFT} {TS_ORDERS_TEST}")
     blocked(repo, capsys, f"cp {PY_DRAFT} {ORDERS_TEST}")
     blocked(repo, capsys, f"git rm -q --cached {ORDERS_TEST} && git clean -fd")
+
+
+def test_a_draft_may_not_be_moved_over_a_committed_test_with_git(repo, capsys):
+    """`git mv -f draft test` puts the draft's text in the committed test's place."""
+    git(repo, "add", "--", PY_DRAFT, DRAFT)
+    blocked(repo, capsys, f"git mv -f {PY_DRAFT} {ORDERS_TEST}")
+    blocked(repo, capsys, f"git mv --force {DRAFT} ./{TS_ORDERS_TEST}")
+    (repo / "notes.txt").write_text("x\n")
+    blocked(repo, capsys, f"git mv -f notes.txt {ORDERS_TEST}")
+    assert bash(repo, capsys, f"git mv {PY_DRAFT} backend/modules/orders/tests/test_better_name.py")[0] == 0
 
 
 def test_a_new_test_file_still_may_not_start_with_a_skip(repo, capsys):
@@ -193,7 +251,27 @@ def test_a_committed_test_turned_into_a_link_to_the_new_name_counts_as_missing(r
     new = "frontend/src/orders/renamed.test.ts"
     (repo / TS_ORDERS_TEST).rename(repo / new)
     (repo / TS_ORDERS_TEST).symlink_to("renamed.test.ts")
-    blocked(repo, capsys, f"rm {new}")
+    err = blocked(repo, capsys, f"rm {new}")
+    restore = f"git restore --staged --worktree -- {TS_ORDERS_TEST}"
+    assert "ask the owner to run" in err and restore in err  # the guard refuses the agent that command here
+    blocked(repo, capsys, restore)
+
+
+def test_the_fix_for_a_missing_test_works(repo, capsys):
+    (repo / TS_ORDERS_TEST).unlink()
+    restore = f"git restore --staged --worktree -- {TS_ORDERS_TEST}"
+    err = blocked(repo, capsys, f"rm {DRAFT}")
+    assert restore in err and "ask the owner to run" not in err
+    assert bash(repo, capsys, restore)[0] == 0
+    git(repo, *restore.split()[1:])
+    assert bash(repo, capsys, f"rm {DRAFT}")[0] == 0
+
+
+def test_a_committed_test_only_taken_out_of_the_index_is_not_missing(repo, capsys):
+    """It is still there on disk, so no draft can be it, and it stays protected."""
+    git(repo, "rm", "-q", "--cached", TS_ORDERS_TEST)
+    assert bash(repo, capsys, f"rm {DRAFT}")[0] == 0
+    blocked(repo, capsys, f"rm {TS_ORDERS_TEST}")
 
 
 def test_a_link_to_a_committed_test_is_not_a_draft(repo, capsys):

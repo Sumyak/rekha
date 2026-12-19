@@ -8,27 +8,35 @@ test to assert less, or renaming it so it isn't collected, is not seen here: tha
 reviewer's part.
 
 A draft is the agent's own: a test file already there that was never in any commit (guard/drafts.py says
-which), such as a temporary screenshot spec. It may be deleted, moved, overwritten or skipped, by the edit
-tools or a command the guard can read. A new file may still not start with a marker, and CI refuses a
-skip that reaches a pull request, whoever wrote the test."""
+which), such as a temporary screenshot spec. It may be deleted, moved or overwritten, by the edit tools or a
+command the guard can read. It may not be skipped: a new test that fails would turn green, be committed, and
+in a repo with no pull requests no CI would see it. Deleting a new test because it fails isn't seen here
+either: the tdd skill and the reviewer have that."""
 
 from __future__ import annotations
 
 import re
+import shlex
 from typing import Any
 
 from guard import paths
 from guard.config import Config
-from guard.drafts import Drafts, Why
+from guard.drafts import COMMITTED, Drafts, Why
 from guard.message import broken
 from guard.model import Decision, ToolCall
 
 RULE = "R-TESTS"
 FIX_MARKER = "make the test pass, or leave it failing and say why in your report; never skip it to get green"
+FIX_MARKER_DRAFT = f"{FIX_MARKER}. A temporary test of your own that was never committed: delete it instead"
 FIX_DELETE = "keep the test; if it is truly obsolete, say why in the PR's Tests section and let the owner delete it"
 FIX_MISSING = (
     "put the committed test back first (git restore --staged --worktree -- {missing}); then this file, if it was "
     "never committed, is yours to delete"
+)
+FIX_TAKEN = (
+    "ask the owner to run `git restore --staged --worktree -- {missing}` in their own terminal (something else is "
+    "at that path, so the guard won't let you replace it); then this file, if it was never committed, is yours to "
+    "delete"
 )
 FIX_REPLACE = "change tests with the Edit tool, so the change can be checked for skipped or deleted tests"
 
@@ -85,14 +93,28 @@ def _block(rel: str, what: str, fix: str, why: Why, *, guess: bool = False) -> D
     if why.text:
         what = f"{what} ({why.text})"
     if why.missing:
-        fix = FIX_MISSING.format(missing=why.missing)
+        fix = (FIX_TAKEN if why.taken else FIX_MISSING).format(missing=shlex.quote(why.missing))
     if guess:
         fix = f"{fix}; {paths.GUESS_FIX}"
     return Decision("block", RULE, broken(RULE, rel, None, what, fix))
 
 
+def _marked(call: ToolCall, target: paths.Target) -> tuple[str, str] | None:
+    """(what is wrong, the fix) when the call puts a marker in a test file, a draft's too; None when not."""
+    if call.tool in paths.WRITE_TOOLS:
+        if _added(call) > 0:
+            return "the edit adds a skip, xfail, only or todo marker to a test", FIX_MARKER_DRAFT
+        return None
+    text = call.input.get("command")
+    if not target.delete and isinstance(text, str) and count(text) > 0:
+        what = "the command writes to a test file and its text holds a skip, xfail, only or todo marker"
+        return what, f"{FIX_REPLACE}; {FIX_MARKER_DRAFT}"
+    return None
+
+
 def _broken(call: ToolCall, target: paths.Target, file: paths.Touched) -> tuple[str, str] | None:
-    """(what is wrong, the fix) when the call takes tests away from the test file `file`; None when not."""
+    """(what is wrong, the fix) when the call takes tests away from the test file `file`, which only a draft
+    allows; None when not."""
     exists = file.path.exists() or file.path.is_symlink()
     if target.delete:
         if not exists:
@@ -103,23 +125,17 @@ def _broken(call: ToolCall, target: paths.Target, file: paths.Touched) -> tuple[
     if call.tool in paths.WRITE_TOOLS:
         if exists and _emptied(call):
             return "a test file is emptied, which deletes its tests", FIX_DELETE
-        if _added(call) > 0:
-            return "the edit adds a skip, xfail, only or todo marker to a test", FIX_MARKER
         return None
     if target.replace and exists and not file.path.is_dir():
         what = "a command replaces this test file whole, so the guard can't see which tests it drops or skips"
         return what, FIX_REPLACE
-    text = call.input.get("command")
-    if isinstance(text, str) and count(text) > 0:
-        what = "the command writes to a test file and its text holds a skip, xfail, only or todo marker"
-        return what, f"{FIX_MARKER}; {FIX_REPLACE}"
     return None
 
 
 def check(call: ToolCall, cfg: Config) -> Decision | None:
     if not cfg.tests.enabled or not cfg.tests.globs:
         return None
-    drafts = Drafts(cfg)
+    broken_files: list[tuple[paths.Target, paths.Touched, tuple[str, str], bool]] = []
     for target in paths.write_targets(call):
         files = paths.touched(target, cfg.root)
         # a guess, or a folder too big to walk to its end, may take more than the files named here
@@ -128,9 +144,15 @@ def check(call: ToolCall, cfg: Config) -> Decision | None:
             if not file.hit(cfg.tests.globs):
                 continue
             found = _broken(call, target, file)
-            if found is None:
-                continue
-            why = drafts.why_not(file.path) if certain else Why()
-            if why is not None:
-                return _block(file.rel, *found, why, guess=target.guess)
+            if found is not None:
+                broken_files.append((target, file, found, certain))
+            elif (marked := _marked(call, target)) is not None:
+                return _block(file.rel, *marked, COMMITTED, guess=target.guess)
+    drafts = Drafts(cfg, [file.path for _, file, _, certain in broken_files if certain])
+    for target, file, found, certain in broken_files:
+        why = drafts.why_not(file.path) if certain else COMMITTED
+        if why is not None:
+            return _block(file.rel, *found, why, guess=target.guess)
+        if (marked := _marked(call, target)) is not None:
+            return _block(file.rel, *marked, COMMITTED, guess=target.guess)
     return None
