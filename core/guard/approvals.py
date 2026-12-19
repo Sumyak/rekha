@@ -172,6 +172,13 @@ def _names_all(said: str, wanted: Sequence[str]) -> bool:
     return all(names(said, name) for name in wanted)
 
 
+def _through_print_mode(asked: Asked, chat: Chat) -> bool:
+    """Whether `claude -p` is why no yes is seen: the decision's words came in through it, or the session has
+    no other prompts. It only words the refusal."""
+    prompts, typed = transcript.print_prompts(chat.path, chat.session)
+    return any(_words_in(asked.words, p) for p in prompts) or (bool(prompts) and not typed)
+
+
 def chat_yes(
     asked: Asked,
     chat: Chat,
@@ -181,6 +188,7 @@ def chat_yes(
     clock: Callable[[], float] = time.monotonic,
 ) -> tuple[bool, str]:
     """(said, why not). Read again for up to `wait_s` seconds while the yes isn't there yet."""
+    unsaid = "the owner's words aren't in a message they typed in this session"
     deadline = clock() + (WAIT_S if wait_s is None else wait_s)
     wanted = needed(asked, chat.operation, chat.also)
     while True:
@@ -189,7 +197,7 @@ def chat_yes(
         except transcript.Unreadable as e:
             why = f"the session's transcript can't be read ({e})"
         else:
-            why = "the owner's words aren't in a message they typed in this session"
+            why = unsaid
             if not normal(asked.words):
                 return False, f"decision {asked.id} quotes no words of the owner's"
             for i, item in enumerate(said):
@@ -203,7 +211,7 @@ def chat_yes(
                     f"{', '.join(wanted) or 'what is asked'}"
                 )
         if clock() >= deadline:
-            return False, why
+            return False, transcript.PRINT_MODE if why == unsaid and _through_print_mode(asked, chat) else why
         sleep(POLL_S)
 
 

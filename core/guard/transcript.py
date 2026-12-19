@@ -45,6 +45,13 @@ FIX = (
     "ask the owner to type their yes again in this conversation, in answer to your question that names "
     "the decision's operation and paths; or ask them to run the command in their own terminal"
 )
+# A prompt given to `claude -p` is written without saying who typed it, so a yes there can't count (R056).
+PRINT_MODE = "this session was started with claude -p, where the guard can't tell who typed the yes"
+FIX_PRINT_MODE = (
+    "leave the decision file as it is, it isn't the cause; ask the owner to start claude in this folder "
+    "themselves, without -p, and to say yes there in answer to the same question; or, for a command, to run it "
+    "in their own terminal"
+)
 
 
 class Unreadable(Exception):
@@ -170,3 +177,28 @@ def owner_typed(path: Path | str | None, session: str) -> list[Said]:
         out = [said for said in out if said.who == "agent" or next(owners) == TERMINAL]
         out = _joined(out)
     return out
+
+
+def print_prompts(path: Path | str | None, session: str) -> tuple[list[str], bool]:
+    """(the prompts `claude -p` was given in `session`, whether any prompt there was typed by the owner). Only
+    for saying why a yes didn't count: nothing here makes one count. ([], False) when it can't be read."""
+    prompts: list[str] = []
+    typed = False
+    try:
+        lines = [json.loads(line) for line in _lines(Path(path))] if path else []
+        for d in lines:
+            if not isinstance(d, dict) or d.get("type") != "user" or d.get("sessionId") != session:
+                continue
+            message = d.get("message")
+            if d.get("isSidechain") is not False or any(d.get(key) for key in WRITTEN_BY_CLAUDE_CODE):
+                continue
+            text = _text(message.get("content")) if isinstance(message, dict) else None
+            if text is None or not isinstance(message, dict):
+                continue
+            if _typed_how(d, message) is not None:
+                typed = True
+            elif "origin" not in d and d.get("promptSource") == "sdk":
+                prompts.append(text)
+    except (Unreadable, ValueError):
+        return [], False
+    return prompts, typed

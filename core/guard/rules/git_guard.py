@@ -59,6 +59,10 @@ FIX_MAKE = (
     "what a target does, change the Makefile with the owner's decision"
 )
 
+FIX_MAKE_VALUE = (
+    "write each value out, one plain make line per value (make <target> NAME=<value>), with no loop and no variable"
+)
+
 # git's own commands. A name not here may be an alias, which is read from the repo's settings.
 _KNOWN = frozenset(
     {
@@ -630,7 +634,7 @@ class _Checker:
             raise _Block("make gets more arguments at run time (xargs)", FIX_MAKE)
         for i, arg in enumerate(cmd.argv[1:], start=1):
             if i in cmd.unknown:
-                raise _Block("an argument to make is known only at run time", FIX_MAKE)
+                raise _Block("an argument to make is known only at run time", FIX_MAKE_VALUE)
             if arg.startswith("--"):
                 name = arg.partition("=")[0]
                 if len(name) > 2 and any(o.startswith(name) for o in _MAKE_LONG):  # make takes any start

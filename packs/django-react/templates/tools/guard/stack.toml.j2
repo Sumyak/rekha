@@ -66,7 +66,8 @@ def test_{slug}_is_caught():
 """
 
 [tests]
-# R-TESTS: where tests live. No skip, xfail, only or todo marker is added to these, and none is deleted.
+# R-TESTS: where tests live. No skip, xfail, only or todo marker is added to these, and none that was ever
+# committed is deleted (a draft that never was is the agent's own to delete: tools/guard/drafts.py).
 globs = ["backend/**/tests/**/*.py", "backend/**/test_*.py", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/e2e/**/*.spec.ts", "tools/**/tests/**/*.py"]
 # What decides which tests run (CI, tools/guard/ci.py): a PR that changes one of these files, or one of
 # these keys inside a file shared with other settings, names it in its Tests section. At any depth:
@@ -140,6 +141,16 @@ npm = ["pnpm", "--dir", "frontend", "add", "--save-exact", "{name}@{version}"]
 [stop]
 # R-DONE: what the Stop hook runs before the agent says it is done.
 command = ["make", "verify-fast"]
+# Lines left out of what it shows the agent: ESLint says this of every generated file it is handed.
+noise = ["File ignored because of a matching ignore pattern"]
+
+[stop.service]
+# What the database steps need. When one of them never started and said `says`, and `probe` fails too, the Stop
+# hook reports the service, not failing tests, and counts no try.
+name = "Docker"
+probe = ["docker", "info"]
+says = "Docker isn't running"
+fix = "open Docker Desktop and wait until it says it is running"
 
 [format]
 # The format hook: one file, right after the agent writes it (never blocks; pre-commit formats too).

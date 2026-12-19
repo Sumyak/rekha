@@ -83,6 +83,10 @@ from guard.wrappers._common import (  # noqa: E402
 
 TIMEOUT_S = 30
 PLAN = "not-available-on-plan"
+NOT_ENFORCED = (
+    f"{PLAN}. The pre-push hook and the checks on each pull request still run, but GitHub won't stop a merge "
+    "while they are red"
+)
 ADMIN_ROLE = 5  # the repository admin role's id in a ruleset's bypass list (facts G3)
 WRITE_ROLE = 4  # the repository write role's id: the agent's account, when an agent merges (facts G3)
 ACTIONS_APP = 15368  # the GitHub Actions app's id (facts G4): required checks are pinned to it
@@ -634,7 +638,7 @@ def apply(run: Runner, root: Path, cfg: Config, branch: str, env: Mapping[str, s
         if result.returncode == 0:
             print(f"{method} {endpoint}: done")
         elif "upgrade" in (result.stderr + result.stdout).lower():
-            print(f"{method} {endpoint}: {PLAN} (pre-push and the nightly run are the floor)")
+            print(f"{method} {endpoint}: {NOT_ENFORCED}")
         else:
             failed.append(f"{method} {endpoint}")
             print(f"{method} {endpoint}: failed: {result.stderr.strip()[:300]}")

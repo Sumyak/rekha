@@ -99,7 +99,7 @@ def _unsaid(rule: str, where: str, what: str, numbers: list[str], why: str) -> D
         where,
         None,
         f"{what}: {said} names it, but the guard can't see the owner say it in this session ({why})",
-        transcript.FIX,
+        transcript.FIX_PRINT_MODE if why == transcript.PRINT_MODE else transcript.FIX,
     )
     return Decision("block", rule, message)
 

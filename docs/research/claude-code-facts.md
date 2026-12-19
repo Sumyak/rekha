@@ -33,7 +33,7 @@ differs from the spec, the docs win; the differences are listed at the end for t
 | F14 | Common input fields: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `hook_event_name` (plus `prompt_id`, `effort`, `agent_id`, `agent_type` when relevant). `PreToolUse` adds `tool_name`, `tool_input`, `tool_use_id`. | H |
 | F15 | `tool_input` fields: Bash `command`, `description`, `timeout`, `run_in_background`; Write `file_path`, `content`; Edit `file_path`, `old_string`, `new_string`, `replace_all`; Read `file_path`, `offset`, `limit`; Glob `pattern`, `path`; Grep `pattern`, `path`, `glob`, `output_mode`, `-i`, `multiline`. NotebookEdit's path field is `notebook_path` (P, "Match by input parameter"). | H, P |
 | F16 | `PostToolUse` input carries `tool_input` and `tool_response`. | H |
-| F17 | `Stop` input adds `stop_hook_active` ("true when Claude Code is already continuing as a result of a stop hook") and `last_assistant_message`. | H |
+| F17 | `Stop` input adds `stop_hook_active` ("true when Claude Code is already continuing as a result of a stop hook") and `last_assistant_message`. Measured on 2.1.337 with a hook that only logs its input: the field holds the text of the last message only, not the text said before a tool call; a subagent's end is a separate `SubagentStop` event, which a `Stop` hook doesn't get; and after a Stop hook's `additionalContext` the next `Stop` has `stop_hook_active` true. | H |
 
 ## Hook output and exit codes
 

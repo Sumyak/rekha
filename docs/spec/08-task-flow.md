@@ -176,3 +176,7 @@ In the try, an agent under C3 = decide read "at most 3 questions per task" as le
 
 - Ask first names a new migration **that does more than add tables or columns**. One that only adds is built, reviewed and merged with no question; the approval batch leaves it out.
 - The pull request's **Reviews** section then has the line `migration-reviewer: PASS`, once the reviewer gave it. CI fails without it (section 05).
+
+## Addition (2026-12-19, try 3): how a turn ends with a question
+
+A message that stops for the owner's answer ends with the line `Waiting for your answer: <the question>?`, under the batch of questions. The stop hook then lets the turn end with red checks and tells the owner they are red (section 05's addition of the same date). The agent keeps its draft in the repo and asks once. A finished task never ends with that line.

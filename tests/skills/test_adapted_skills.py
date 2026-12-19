@@ -126,3 +126,15 @@ def test_tdd_says_what_verify_fast_really_runs():
     line = next(x for x in raw("tdd").splitlines() if "`make verify-fast`" in x)
     assert "files that changed" not in line
     assert "module" in line and "frontend" in line
+
+
+def test_a_failing_new_test_is_not_deleted_to_get_green():
+    """The guard lets the agent delete a test that was never committed (R-TESTS), so the skill says which."""
+    assert "Never delete or weaken a new test because it fails" in rendered("tdd")
+
+
+def test_debugging_asks_with_the_line_that_ends_a_red_turn():
+    """After three failed fixes the checks are red, and the owner is asked."""
+    assert (
+        "`Waiting for your answer: <your question>?`" in rendered("debugging").split("## After three failed fixes")[1]
+    )
