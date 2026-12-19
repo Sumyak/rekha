@@ -19,7 +19,7 @@ from typing import Any
 from rekha import CORE, __version__
 from rekha.derive import derive
 from rekha.fsutil import atomic_write_text
-from rekha.nevers import looks_for, never_problems
+from rekha.nevers import cant_see, looks_for, never_problems
 from rekha.pack import Pack
 from rekha.preflight import has_commit
 from rekha.profile import (
@@ -661,6 +661,15 @@ def confirm(draft_path: Path, profile_path: Path, pack: Pack, *, created: str | 
     return Profile.from_dict(data)
 
 
+def how_checked(nevers: list[dict[str, Any]], pack: Pack) -> list[str]:
+    """What each never's check looks for and misses, for the agent, as soon as the nevers are saved (R080)."""
+    return [
+        f"{n['id']} {found}. It can't see: {cant_see(n, nevers, pack)}."
+        for n in nevers
+        if (found := looks_for(n, pack)) is not None
+    ]
+
+
 def change_never(
     profile_path: Path,
     rule: str,
@@ -769,7 +778,9 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
             "why": f"Rekha default, because {reason}",
         }
     rules = resolve_rules(profile, pack)
-    searched = {str(n.get("id")): looks_for(n, pack) for n in draft.get("nevers", []) if isinstance(n, dict)}
+    nevers = [n for n in draft.get("nevers", []) if isinstance(n, dict)]
+    searched = {str(n.get("id")): looks_for(n, pack) for n in nevers}
+    missed = {str(n.get("id")): cant_see(n, nevers, pack) for n in nevers}
     flags = profile_flags(profile, pack)
 
     def shown(qid: str) -> dict[str, Any]:
@@ -799,6 +810,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
                 "proposed": r.source == "never" and sources.get("B3") == "default",  # R073
                 "checks": [c.capability for c in r.checks],
                 "looks_for": searched.get(r.id),  # what its check searches for, for the owner to correct (R080)
+                "cant_see": missed.get(r.id),  # and what that misses
                 "state": r.state,
                 "reason": r.reason,
                 "missing": r.missing,
@@ -864,10 +876,10 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     standard = [rule for rule in data["rules"] if rule["source"] != "never"]
     if nevers or not proposed_nevers:
         lines.append("Your nevers, and how each is checked:" if nevers else "Your nevers: none")
-        lines += [_never_line(rule) for rule in nevers]
+        lines += [line for rule in nevers for line in _never_lines(rule)]
     if proposed_nevers:  # R073: the agent's own proposals are never shown as the owner's
         lines.append("Nevers proposed by the agent (say if wrong), and how each is checked:")
-        lines += [_never_line(rule) for rule in proposed_nevers]
+        lines += [line for rule in proposed_nevers for line in _never_lines(rule)]
     if standard:
         waiting = sum(rule["state"] == "pending" for rule in standard)
         later = f"; {waiting} of them wait for code that isn't written yet" if waiting else ""
@@ -894,12 +906,13 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     return lines
 
 
-def _never_line(rule: dict[str, Any]) -> str:
+def _never_lines(rule: dict[str, Any]) -> list[str]:
     how_checked = ", ".join(rule["checks"]) or "written down only"
     if rule["checks"] and rule.get("looks_for"):
         how_checked += f": {rule['looks_for']}"
     waits = f"; pending: {rule['missing']}" if rule["state"] == "pending" and rule.get("missing") else ""
-    return f"- {rule['id']}: {rule['text']} ({how_checked}{waits})"
+    misses = [f"  What it can't see: {rule['cant_see']}."] if rule["checks"] and rule.get("cant_see") else []
+    return [f"- {rule['id']}: {rule['text']} ({how_checked}{waits})", *misses]
 
 
 def _module_lines(modules: dict[str, Any], proposed: bool = False) -> list[str]:

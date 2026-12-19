@@ -229,19 +229,23 @@ def _owner_python(instance: dict[str, Any], files: list[str], root: Path) -> lis
     as_names = [{**instance, "kind": "name", "pattern": n} for n in reading.names if DOTTED["backend"].fullmatch(n)]
     for v in [*_ruff(as_names, files, root), *_builtins(as_names, files, root)] if as_names else []:
         places.add((v.path, v.line or 0))
+    elsewhere = never_patterns.Elsewhere(root, checklib.strings(instance.get("allowed"), "allowed"))
     for rel in files:
         text = (root / rel).read_text(encoding="utf-8", errors="replace")
-        places.update((rel, line) for line in owner_lines(instance["pattern"], text, rel))
+        places.update((rel, line) for line in owner_lines(instance["pattern"], text, rel, elsewhere))
     return [violation(instance, path, line) for path, line in sorted(places)]
 
 
-def owner_lines(pattern: str, text: str, path: str = "") -> list[int]:
+def owner_lines(
+    pattern: str, text: str, path: str = "", elsewhere: never_patterns.Elsewhere | None = None
+) -> list[int]:
     """The lines of a Python file that break an owner's never, but for what only ruff sees. A Python builtin
-    (`eval`) is left to `_builtins`, which tells a use of it from a method of that name."""
+    (`eval`) is left to `_builtins`, which tells a use of it from a method of that name. `elsewhere`: the repo's
+    other files, for an address taken from one."""
     reading = never_patterns.read(pattern)
     if reading.names and hasattr(builtins, reading.names[0]):
         return _builtin_lines({reading.names[0]}, text)
-    lines = set(never_patterns.python_lines(reading, text, path))
+    lines = set(never_patterns.python_lines(reading, text, path, elsewhere))
     if reading.text is not None:
         code = _without_comments(text)
         lines.update(code.count("\n", 0, m.start()) + 1 for m in re.finditer(re.escape(reading.text), code))
@@ -553,6 +557,13 @@ def never_problem(never: dict[str, Any], entries: list[dict[str, Any]]) -> tuple
                     "give the web address, the package as code imports it, or the function",
                 )
     return None
+
+
+def cant_see(never: dict[str, Any], same: list[dict[str, Any]]) -> str:
+    """What the check misses, for the same playback. `same`: the nevers with the same sentence, this one too."""
+    allowed = checklib.strings(never["params"].get("allowed"), "allowed")
+    patterns = [str(n["params"]["pattern"]) for n in same if n.get("capability") == CAPABILITY]
+    return never_patterns.cant_see(str(never["params"]["pattern"]), patterns, bool(allowed))
 
 
 def looks_for(never: dict[str, Any], entries: list[dict[str, Any]]) -> str:

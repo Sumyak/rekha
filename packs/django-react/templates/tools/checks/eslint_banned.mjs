@@ -116,7 +116,9 @@ function ownerVisitor({ names, modules, setting, address, words, text, homes }, 
       if (whole !== null && strings.some((regex) => regex.test(whole))) report(node);
     };
     for (const type of ["Literal", "TemplateLiteral", "BinaryExpression", "CallExpression"]) on(type, look);
-    on("JSXText", (node) => strings.some((regex) => regex.test(node.value)) && report(node));
+    // The page's text can break a rule about words; an address in it calls nothing.
+    const said = words ? new RegExp(words, "i") : null;
+    on("JSXText", (node) => said?.test(node.value) && report(node));
   }
   const sources = [...names, ...modules].map((name) => name.toLowerCase());
   const from = (source) => {

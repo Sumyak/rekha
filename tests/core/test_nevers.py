@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import pytest
@@ -16,7 +17,7 @@ from rekha.interview import (
     read_draft,
     record_answer,
 )
-from rekha.nevers import looks_for, never_problems
+from rekha.nevers import cant_see, looks_for, never_problems
 from rekha.pack import load_pack
 from rekha.profile import ProfileError
 from tests.checks.never_cases import ALLOWED, BACKEND, FRONTEND
@@ -55,6 +56,17 @@ REFUSED = {
     "a regular expression": (banned(r"graph\\.\\w+"), "Write it plainly"),
     "words for people": (banned("the message provider"), "Give the web address, the package"),
     "a brand": (banned("Examplesms", text="Never use Examplesms outside messaging"), "Give the web address"),
+    "a brand in another case": (
+        banned("Examplesms", text="Never use ExampleSMS outside messaging"),
+        "Give the web address",
+    ),
+    "an address and more": (banned("graph.example.com and messagesdk"), "Write only the address, `graph.example.com`"),
+    "an address with a note": (banned("graph.example.com (the API)"), "Write only the address, `graph.example.com`"),
+    "a letter that can't be seen": (banned("graph.example.com\u200b"), "Type it again"),
+    "a letter that looks like another": (banned("gr\u0430ph.example.com"), "Type it again"),
+    "a word most code uses": (banned("send"), "like `modules.messaging.api.send`"),
+    "a sign": (banned("."), "Give the web address"),
+    "only the start of an address": (banned("https://"), "Give the web address"),
     "an allowed folder": (banned("paysdk", "backend/modules/payments"), "`backend/modules/payments/**`"),
     "an allowed place nowhere": (banned("paysdk", "modules/payments/**"), "`backend/modules/<module>/**`"),
     "everything allowed": (banned("paysdk", "backend/**"), "Allow only the one place"),
@@ -147,6 +159,53 @@ def test_the_playback_says_what_the_check_looks_for(tmp_path):
 def test_a_pattern_that_can_be_two_things_is_played_back_as_both():
     assert "for the code name or web address `pay.gateway.zone`" in (looks_for(banned("pay.gateway.zone"), PACK) or "")
     assert "for the code name `paysdk`" in (looks_for(banned("`paysdk`"), PACK) or "")
+
+
+def test_the_playback_says_what_the_check_cant_see(tmp_path):
+    """The owner reads it: an address that isn't in the code, or a client the module hands out, isn't caught, so the
+    rule isn't more than it is."""
+    data = answers()
+    data["nevers"] = [given(banned("graph.example.com", "backend/modules/messaging/**"))]
+    page = playback(read_draft(drafted(tmp_path, data)), PACK)["page"]
+    at = next(i for i, line in enumerate(page) if line.startswith("- R-NEVER-1"))
+    assert page[at + 1].startswith("  What it can't see: ")
+    for told in ("environment variable", "the database", "hands", "package"):
+        assert told in page[at + 1], page[at + 1]
+
+
+def test_a_package_and_an_address_each_say_the_other_is_missing_unless_it_is_there():
+    address, package = banned("graph.example.com"), banned("messagesdk")
+    assert "web address" in (cant_see(package, [package], PACK) or "")
+    assert "web address" not in (cant_see(package, [package, address], PACK) or "")
+    assert "package" in (cant_see(address, [address], PACK) or "")
+    assert "package" not in (cant_see(address, [package, address], PACK) or "")
+    other = banned("messagesdk", text="Never use it at night")
+    assert "package" in (cant_see(address, [address, other], PACK) or "")  # another rule's package isn't this one's
+
+
+def test_a_service_named_in_small_letters_is_saved_with_what_it_misses(tmp_path, monkeypatch, capsys):
+    """`whatsapp` could be a package, so it is taken; the agent is told at once that a call to the address passes."""
+    from rekha.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    text = "Every WhatsApp message only through messaging"
+    item = given(banned("whatsapp", "backend/modules/messaging/**", text=text))
+    assert main(["interview", "answer", "B3", json.dumps([item])]) == 0
+    out = capsys.readouterr().out
+    assert "R-NEVER-1 looks in the backend for the code name `whatsapp`" in out
+    assert "It can't see: a call to the service's web address" in out
+
+
+def test_the_init_skills_example_gives_the_address_and_the_package():
+    """The agent copies what the example shows, so it shows both ways to a service, and both are taken."""
+    skill = (ROOT / "skills/init/SKILL.md").read_text()
+    example = re.search(r"rekha interview answer B3 '(\[.*?\])'\n", skill)
+    assert example is not None
+    nevers = [{"id": f"R-NEVER-{n}", **item} for n, item in enumerate(json.loads(example.group(1)), 1)]
+    assert never_problems(nevers, PACK) == []
+    address, package = nevers[:2]
+    assert address["text"] == package["text"]
+    assert "the web address" in (looks_for(address, PACK) or "") and "the code name" in (looks_for(package, PACK) or "")
 
 
 def test_confirm_refuses_a_draft_saved_before_the_check_was_asked(tmp_path):

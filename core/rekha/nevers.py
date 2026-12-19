@@ -3,7 +3,8 @@
 A never is played back to the owner as checked, so it may be saved with a kind of check only when that check has
 been shown to catch an example of what the owner means. For the kinds a pack's own check keeps (a banned API,
 personal data) the pack's check is run on its own planted examples (`prove` in pack.toml: a file with
-`never_problem(never, entries)` and, when it can say more than the kind, `looks_for(never, entries)`). For the
+`never_problem(never, entries)` and, when it can say more than the kind, `looks_for(never, entries)` and
+`cant_see(never, same)`). For the
 kinds the guard keeps (files, commands) the guard's own matcher is tried on a file or a command that breaks the
 rule. The rest wait for code or name modules, which the profile checks already.
 
@@ -64,6 +65,19 @@ def looks_for(never: dict[str, Any], pack: Pack) -> str | None:
     if check is None or not hasattr(check, "looks_for") or not isinstance(never.get("params"), dict):
         return None
     return check.looks_for(never, rules_tool().derived_instances(never))
+
+
+def cant_see(never: dict[str, Any], nevers: list[dict[str, Any]], pack: Pack) -> str | None:
+    """What the never's check misses, in plain words, when the pack's check says it. `nevers`: all of them, because
+    the one that looks for a service's package covers what the one for its address doesn't."""
+    check = pack_check(pack, str(never.get("capability")))
+    if check is None or not hasattr(check, "cant_see") or not isinstance(never.get("params"), dict):
+        return None
+
+    def sentence(n: dict[str, Any]) -> str:
+        return " ".join(str(n.get("text", "")).casefold().split()).rstrip(".")
+
+    return check.cant_see(never, [n for n in nevers if sentence(n) == sentence(never)])
 
 
 def never_problems(nevers: Any, pack: Pack) -> list[Problem]:

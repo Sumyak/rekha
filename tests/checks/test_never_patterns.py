@@ -327,3 +327,14 @@ def test_its_planted_tests_pass_and_the_clean_repo_breaks_nothing(messaging_repo
     assert done.returncode == 0 and "2 passed" in done.stdout, done.stdout[-3000:]
     clean = in_repo(messaging_repo, "uv", "run", "python", "tools/checks/run.py", "banned-api")
     assert clean.returncode == 0 and clean.stdout == "No rule broken.\n", clean.stdout + clean.stderr
+
+
+@pytest.mark.sample
+def test_page_text_that_names_the_service_calls_nothing(messaging_repo):
+    files = {
+        "frontend/src/shared/zz_words.tsx": "export const A = () => <p>They go out through graph.example.com.</p>;\n",
+        "frontend/src/shared/zz_call.tsx": f'export const A = () => <form action="https://graph.example.com/v1">x</form>;\n',
+    }
+    with planting(messaging_repo, files):
+        done = in_repo(messaging_repo, "uv", "run", "python", "tools/checks/run.py", "banned-api", *files)
+    assert caught(done, "R-NEVER-1") == {"frontend/src/shared/zz_call.tsx"}, done.stdout + done.stderr

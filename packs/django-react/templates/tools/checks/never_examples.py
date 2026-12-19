@@ -29,6 +29,7 @@ def address(text: str) -> tuple[str, str] | None:
         text = words[0]
     elif " " in text or "@" in text:
         return None
+    text = re.sub(r"//[{<][^{}<>/]*[}>]\.", "//", text)  # https://{region}.example.com: any of them
     parts = urlsplit(text if "//" in text else f"//{text}")
     host = parts.netloc.rsplit("@", 1)[-1].lower().removeprefix("*.").strip(".")
     name = host.partition(":")[0]
@@ -44,7 +45,14 @@ def address(text: str) -> tuple[str, str] | None:
             return None
         if text != text.lower() and last not in ("com", "org", "net", "io", "co", "in", "ai", "app", "dev"):
             return None  # `paysdk.Charge.create`
-    return host, parts.path.rstrip("/*")
+    return host, "/".join(_filled(part) for part in parts.path.rstrip("/*").split("/"))
+
+
+def _filled(part: str) -> str:
+    """A part of a path as a call has it: what the service's docs leave blank (`{id}`, `:id`, `PHONE_ID`, `*`) is
+    filled in, because that is the call the owner means."""
+    blank = part.startswith((":", "<", "{", "$", "[")) or "*" in part or ("_" in part and part == part.upper())
+    return "planted" if blank or (part.endswith("}") and "{" in part) else part
 
 
 def _dotted(text: str) -> list[str] | None:
@@ -72,7 +80,6 @@ def backend(pattern: str) -> dict[str, str]:
     if (at := address(text)) is not None:
         host, path = at
         half, rest = host[: len(host) // 2], host[len(host) // 2 :]
-        path = path.replace("*", "planted")
         out["call"] = (
             "import httpx\n\n\ndef planted(body):\n"
             f'    return httpx.post("https://{host}{path or "/v1/messages"}", json=body)\n'
@@ -124,7 +131,6 @@ def frontend(pattern: str) -> dict[str, str]:
     if (at := address(text)) is not None:
         host, path = at
         half, rest = host[: len(host) // 2], host[len(host) // 2 :]
-        path = path.replace("*", "planted")
         out["call"] = f'export const planted = () => fetch("https://{host}{path or "/v1/messages"}");\n'
         out["built"] = f"export const planted = (n: string) => fetch(`https://{host}{path}/${{n}}/messages`);\n"
         out["joined"] = f'export const planted = "https://" + "{half}" + "{rest}{path}";\n'

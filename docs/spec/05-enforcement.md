@@ -571,7 +571,7 @@ A never that gave a web address as its pattern (`graph.example.com`) was read as
 
 | Pattern | Found in |
 |---|---|
-| A web address: `graph.example.com`, `*.example.com`, `https://api.example.com/v1`, `10.0.0.5`, `pay.internal:8443` | Every string the code could build a call from: plain, f-string or template, joined with `+`, `join`, `format` or `%`, through a name set once in the same file; settings too. Subdomains count, letter case doesn't, and a version in a path (`/v1`) stands for every version. Looked for in the backend **and** the frontend, wherever it is allowed |
+| A web address: `graph.example.com`, `*.example.com`, `https://api.example.com/v1`, `10.0.0.5`, `pay.internal:8443` | Every string the code could build a call from: plain, f-string or template, joined with `+`, `join`, `format` or `%`, through a name set once in the same file; settings too. Subdomains count, letter case doesn't, and in a path a version (`/v1`) stands for every version and a blank (`{id}`, `:id`, `PHONE_ID`, `*`, a number) for whatever fills it. In Python also where it is borrowed from the allowed place: a constant, a setting or an HTTP client (`httpx.Client(base_url=…)`) imported from a file there, also through other files. A link to it counts; the page's own text, comments and docstrings don't. Looked for in the backend **and** the frontend, wherever it is allowed |
 | A name: `paysdk`, `requests.post`, `send_receipt`, `PayClient`, `objects.raw` | Imports (any letter case, aliases, `import_module`), calls, and methods on what was imported or made in the same file |
 | A package no Python name can be: `pay-client`, `@pay/client` | Frontend imports |
 | A setting: `PAY_API_KEY` | That name or that whole string, outside `backend/config/` and the frontend's config file, where a variable becomes a setting (R-ENV) |
@@ -580,13 +580,15 @@ A never that gave a web address as its pattern (`graph.example.com`) was read as
 
 **The proof is written apart from the check.** `tools/checks/never_examples.py` writes the planted examples from what the pattern means: HTTP calls for an address (written out, with a part filled in at run time, joined from pieces, kept in a setting), an import for a package, a call for a function, code that reads a setting. It may not use the check's reading of the pattern, and each example must be caught. The other kinds prove every parameter, not only the first: `pii-guard` each pattern and kind, `scoped-data` each model, and a path that is a folder a file inside it.
 
-**`pii-guard` reads words as code names.** "Patient names" is `patient_name`, `patient.name` and the fields that hold a person's name; before, only the words themselves were looked for.
+**`pii-guard` reads words as code names.** "Patient names" is `patient_name`, `patient.name` and the fields that hold a person's name; before, only the words themselves were looked for. A bare `name`, or the name of a thing (`file_name`, `task.name`), isn't taken for a person's: `names` alone is looked for with a person before it (`member.name`, `patient_name`). Words that say which detail (`patient names`) aren't looked for as words, so a prompt may say "never write patient names"; words that are the secret itself (`Secret Shopper`) are.
 
 **What this doesn't catch**, so a never isn't more than it is:
-- an address that isn't in the code: read from an environment variable or the database, or put together at run time from pieces the file doesn't spell out or from a name it sets twice or adds to (`+=`), or built from a constant another file holds (that file is refused itself, unless it is in the allowed place);
-- a client handed over by the allowed module, then used elsewhere: the module's `api.py` must not hand one out;
+- an address that isn't in the code: read from an environment variable or the database, or put together at run time from pieces the file doesn't spell out or from a name it sets twice or adds to (`+=`), from pieces kept in a dictionary or in two files; in the frontend, a constant taken from an allowed file there;
+- a client the allowed module hands over from a function, or an SDK's client it keeps, then used elsewhere: the module's `api.py` must not hand one out;
 - the same service under another address, its IP number, or an SDK the never doesn't name: an address and a package are two nevers, one for each;
 - an object whose class the file doesn't show, when only the class is named, and a class made in the frontend then used through another name;
-- files that aren't Python, TypeScript or JavaScript (a shell script, a workflow).
+- files that aren't Python, TypeScript or JavaScript (a shell script, a workflow), files outside `backend/` and `frontend/`, and migrations, which no rule check reads.
+
+The playback says the likely ones to the owner (section 03).
 
 **A repo rendered before this** gets it with its next render: the two new files and, for an address, a second entry for the other half of the repo. The profile and each never's fingerprint stay as they are (the fingerprint covers what the owner said, not how the check reads it), so the first decision, its records of who said what and what `make rule-activate` accepts don't change. A never its check can't prove then fails its own planted test, which says what to give instead; changing it is a decision, as before.

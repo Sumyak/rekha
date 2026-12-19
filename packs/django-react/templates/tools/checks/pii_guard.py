@@ -237,6 +237,16 @@ CALLED: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 }
 
 
+# Whose name is a person's. A bare `name` is most often a file's, a setting's or a task's, so for an owner who says only
+# "names", a name counts with one of these before it: `member.name`, `patient_name`.
+PEOPLE = (
+    "user", "person", "customer", "client", "patient", "member", "contact", "guest", "visitor", "student", "teacher",
+    "parent", "child", "guardian", "staff", "employee", "doctor", "driver", "buyer", "seller", "owner", "recipient",
+    "sender", "subscriber", "applicant", "resident", "passenger", "author", "profile", "candidate", "participant",
+    "donor", "caller", "nurse", "relative",
+)  # fmt: skip
+
+
 def _one(word: str) -> str:
     """The singular of an English word: `names` -> `name`, `addresses` -> `address`, `allergies` -> `allergy`."""
     for ending, instead in (("sses", "ss"), ("ies", "y"), ("ss", "ss"), ("us", "us"), ("is", "is"), ("s", "")):
@@ -256,6 +266,9 @@ def said(words_for_it: list[str]) -> tuple[list[str], list[str]]:
             continue
         whole = "_".join(parts)
         parts[-1] = _one(parts[-1])
+        if parts == ["name"]:
+            fields += [*NAMES, *(f"{who}{dot}name" for who in PEOPLE for dot in "._")]
+            continue
         fields += ["_".join(parts), whole]
         if len(parts) > 1:
             fields.append("_".join(parts[:-1]) + "." + parts[-1])
@@ -267,6 +280,14 @@ def said(words_for_it: list[str]) -> tuple[list[str], list[str]]:
     return list(dict.fromkeys(kinds)), list(dict.fromkeys(fields))
 
 
+def a_detail(text: str) -> bool:
+    """Whether an owner's words say which detail of a person (`patient names`) rather than being the secret itself
+    (`Secret Shopper`). A prompt that says "never write patient names" gives nobody's away."""
+    parts = re.findall(r"[a-z0-9]+", text.lower())
+    parts[-1:] = [_one(part) for part in parts[-1:]]
+    return "_".join(parts[-2:]) in CALLED or (bool(parts) and parts[-1] in CALLED)
+
+
 def looked_for(instance: dict[str, Any]) -> tuple[list[str], list[str], list[str]]:
     """(kinds, fields, texts) of an instance; an owner's never also takes what its words mean in code."""
     kinds = checklib.strings(instance.get("kinds"), "kinds")
@@ -274,7 +295,9 @@ def looked_for(instance: dict[str, Any]) -> tuple[list[str], list[str], list[str
     texts = checklib.strings(instance.get("texts"), "texts")
     if str(instance.get("rule", "")).startswith("R-NEVER-"):
         more_kinds, more_fields = said(fields + texts)
-        kinds, fields = list(dict.fromkeys(kinds + more_kinds)), list(dict.fromkeys(fields + more_fields))
+        own = [f for f in fields if f not in ("name", "names")]
+        kinds, fields = list(dict.fromkeys(kinds + more_kinds)), list(dict.fromkeys(own + more_fields))
+        texts = [t for t in texts if not a_detail(t)]
     return kinds, fields, texts
 
 
@@ -681,7 +704,8 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
     kinds = checklib.strings(instance.get("kinds"), "kinds")
     fields = checklib.strings(instance.get("fields"), "fields")
     texts = checklib.strings(instance.get("texts"), "texts")
-    value = _made_up(kinds[0]) if kinds else texts[0] if texts else None
+    literal = looked_for(instance)[2]
+    value = _made_up(kinds[0]) if kinds else literal[0] if literal else None
     files: dict[str, str] = {}
 
     def code(field: str | None, sink: str) -> str:
@@ -689,7 +713,7 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
             return f"user.{field}" if sink != "format" else f'f"... {{user.{field}}}"'
         return repr(f"sent to {value}")
 
-    if "logs" in places:
+    if "logs" in places and (fields or value is not None):
         logged = code(fields[0] if fields else None, "plain")
         files[f"backend/modules/core/{tag}_log.py"] = (
             "import logging\n\nlogger = logging.getLogger(__name__)\n\n\n"
@@ -708,7 +732,7 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
                 f'from modules.ai import api\n\n\ndef planted(user):\n    return api.run("planted", user.{fields[0]})\n'
             )
     if str(instance["rule"]).startswith("R-NEVER-"):
-        files |= _owners(tag, places, kinds, fields + texts)
+        files |= _owners(tag, places, kinds, fields + texts, (root / "backend/modules/ai/api.py").is_file())
     read = globs(instance)
     for path in files:
         is_code = path.endswith(".py") and not checklib.matches(path, NOT_CODE)
@@ -723,19 +747,23 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
     return files
 
 
-def _owners(tag: str, places: list[str], kinds: list[str], given: list[str]) -> dict[str, str]:
+def _owners(tag: str, places: list[str], kinds: list[str], given: list[str], ai: bool = False) -> dict[str, str]:
     """An example for each thing an owner's never names, not only the first (R080): the field a Django model would
     keep it in, logged; and a real-looking value of each kind in a test file. Written from the words, not from
     `said()`, the check's own reading of them."""
     files: dict[str, str] = {}
-    for at, word in enumerate(given if "logs" in places else []):
+    for at, word in enumerate(given):
         field = re.sub(r"[^a-z0-9]+", "_", word.lower()).strip("_")
         if not field.isidentifier():
             continue
         singular = field[:-2] if field.endswith("sses") else field[:-1] if re.search(r"[^siu]s$", field) else field
         owner, _, last = singular.rpartition("_")
         uses = [f"user.{field}", f"user.{singular}"] + ([f"{owner}.{last}"] if owner else [])
-        for way, use in enumerate(dict.fromkeys(uses)):
+        if "prompts" in places and ai:
+            files[f"backend/modules/ai/{tag}_said_{at}.py"] = (
+                f'from modules.ai import api\n\n\ndef planted(user):\n    return api.run("planted", user.{singular})\n'
+            )
+        for way, use in enumerate(dict.fromkeys(uses) if "logs" in places else []):
             files[f"backend/modules/core/{tag}_said_{at}_{way}.py"] = (
                 "import logging\n\nlogger = logging.getLogger(__name__)\n\n\n"
                 f'def planted({use.split(".")[0]}):\n    logger.info("planted %s", {use})\n'

@@ -7,7 +7,9 @@ is a web address, and a Python name too) both are looked for.
     an address   graph.example.com, https://api.example.com/v1, *.example.com, 10.0.0.5: in every string the
                  code could build a call from (plain, f-string, joined with + or join, kept in a name in the same
                  file), settings included; docstrings and comments aside. Its subdomains count, letter case
-                 doesn't, and /v1 in a path stands for every version of it
+                 doesn't, and in a path /v1 stands for every version of it, and a blank the way a service's docs
+                 write one ({id}, :id, PHONE_ID, *) for whatever fills it. Outside the allowed places, also where
+                 the address is taken from a constant (or an HTTP client) of a file in them
     a name       paysdk, requests.post, send_receipt, PayClient, objects.raw: imported, called, or used on
                  what was imported, whatever it is called there; a method on an object made in the same file too
     a setting    PAY_API_KEY: as a name, or as a whole string. backend/config/ is left alone: it is where a
@@ -24,7 +26,9 @@ from __future__ import annotations
 
 import ast
 import re
+import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 
 import checklib
 
@@ -54,6 +58,8 @@ READS_SETTING = re.compile(r"""(?:os\.)?(?:environ(?:\.get)?|getenv|env)\s*[\[(]
 IMPORT = re.compile(r"from\s+([\w.]+)\s+import\s+(\w+)|import\s+([\w.]+)", re.ASCII)
 WORDS = re.compile(r"[^\W\d_][\w'’-]*(?:\s+[\w'’-]+)+[.!?]?")
 PACKAGE = re.compile(r"@[\w.-]+/[\w./-]+|[a-z0-9]+(?:[.-][a-z0-9]+)*-[a-z0-9]+(?:[.-][a-z0-9]+)*", re.ASCII)
+# A part of a path that the service's docs leave for the caller to fill in, or an example of it.
+BLANK = re.compile(r".*[{}\[\]<>$*].*|:\w+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|ID|\d+")
 SECOND_LEVEL = {"co", "com", "org", "net", "gov", "ac", "edu"}  # `co.uk`: not a site of its own
 
 
@@ -79,6 +85,7 @@ def clean(pattern: str) -> str:
     plain = text.replace("\\.", ".")
     if plain != text and (NAME.fullmatch(plain) or ADDRESS.fullmatch(plain)):
         text = plain
+    text = re.sub(r"//(?:\{[^{}\s]*\}|<[^<>\s]*>)\.", "//*.", text)  # https://{region}.example.com
     if (url := re.search(r"https?://[^\s'\"`<>]+", text, re.IGNORECASE)) is not None:
         return url.group(0)
     if line := IMPORT.fullmatch(text):
@@ -126,7 +133,7 @@ def _path(segments: list[str]) -> str:
     if not segments:
         return r"(?![\w-])"
     first, *rest = segments
-    part = re.escape(first).replace(r"\*", "[^/]*")
+    part = "[^/]*" if BLANK.fullmatch(first) else re.escape(first)
     if re.fullmatch(r"v\d+(?:\.\d+)*", first, re.IGNORECASE):
         part = r"v\d+(?:\.\d+)*"
     return rf"(?:/{part}{_path(rest)}|/?(?:$|[\s\x00?#])|/[^/\s]*\x00)"
@@ -276,6 +283,143 @@ def _last(node: ast.AST) -> str:
     return node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else ""
 
 
+# --- Python: an address another file holds --------------------------------------------------------------------------
+
+HTTP_LIBRARIES = ("httpx", "requests", "aiohttp", "urllib3", "http")
+# Calls that give back the text they are given, or a default: env.str("X", "https://…"), URL("https://…").
+GIVES_BACK = {"get", "getenv", "str", "env", "url", "URL", "strip", "rstrip", "removesuffix", "urljoin", "cast"}
+SETTINGS = "django.conf.settings."
+
+
+def _imports(tree: ast.Module, path: str) -> list[tuple[int, str, str]]:
+    """(line, the name in this file, the whole dotted name) of each import, relative ones worked out from `path`."""
+    here = path.removeprefix("backend/").removesuffix(".py").split("/")
+    found: list[tuple[int, str, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                found.append(
+                    (node.lineno, a.asname or a.name.split(".")[0], a.name if a.asname else a.name.split(".")[0])
+                )
+        elif isinstance(node, ast.ImportFrom):
+            source = [*(here[: -node.level] if node.level else []), *(node.module.split(".") if node.module else [])]
+            found += [(a.lineno, a.asname or a.name, ".".join([*source, a.name])) for a in node.names]
+    return found
+
+
+class Elsewhere:
+    """The text other files keep under the names a file imports, when the file that holds it is one where the never is
+    allowed: borrowing the address from there is using it here. (Anywhere else, that file breaks the rule itself.)"""
+
+    def __init__(self, root: Path, allowed: list[str]):
+        self.root, self.allowed = root, allowed
+        self.files: dict[str, tuple[dict[str, list[str]], list[tuple[int, str, str]]] | None] = {}
+
+    def lines(self, tree: ast.Module, path: str, looked: list[re.Pattern[str]]) -> set[int]:
+        def holds(dotted: str) -> bool:
+            return any(r.search(text) for text in self.texts(dotted) for r in looked)
+
+        imports = _imports(tree, path)
+        local = {name: dotted for _, name, dotted in imports if name != "*"}
+        found = {line for line, name, dotted in imports if name != "*" and holds(dotted)}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and (whole := _plain_chain(node)) is not None:
+                first, _, rest = whole.partition(".")
+                if first in local and holds(f"{local[first]}.{rest}"):
+                    found.add(node.lineno)
+        return found
+
+    def texts(self, dotted: str, depth: int = 0) -> list[str]:
+        """What `modules.messaging.api.BASE_URL` holds, followed through the files that hand it on."""
+        if depth > 5:
+            return []
+        if dotted.startswith(SETTINGS):  # any of the settings files can set it
+            name, folder = dotted.removeprefix(SETTINGS), self.root / "backend/config/settings"
+            files = [p.relative_to(self.root).as_posix() for p in sorted(folder.glob("*.py"))]
+            return [t for rel in files for t in self._held(rel, name, depth)]
+        parts = dotted.split(".")
+        for at in range(len(parts) - 1, 0, -1):
+            stem = "backend/" + "/".join(parts[:at])
+            for rel in (f"{stem}.py", f"{stem}/__init__.py"):
+                if (self.root / rel).is_file():
+                    return self._held(rel, ".".join(parts[at:]), depth)
+        return []
+
+    def _held(self, rel: str, name: str, depth: int) -> list[str]:
+        if (read := self._read(rel)) is None:
+            return []
+        kept, imports = read
+        if name in kept:
+            return kept[name] if checklib.matches(rel, self.allowed) else []
+        first, _, rest = name.partition(".")
+        out: list[str] = []
+        for _, local, dotted in imports:
+            if local == first:
+                out += self.texts(f"{dotted}.{rest}" if rest else dotted, depth + 1)
+            elif local == "*":
+                out += self.texts(f"{dotted.removesuffix('*')}{name}", depth + 1)
+        return out
+
+    def _read(self, rel: str) -> tuple[dict[str, list[str]], list[tuple[int, str, str]]] | None:
+        if rel not in self.files:
+            self.files[rel] = None  # a file that can't be read, or one that is asked for while it is read
+            tree = checklib.parse((self.root / rel).read_text(encoding="utf-8", errors="replace"))
+            if tree is not None:
+                self.files[rel] = ({}, _imports(tree, rel))
+                self.files[rel] = (self._constants(tree, rel), _imports(tree, rel))
+        return self.files[rel]
+
+    def _constants(self, tree: ast.Module, rel: str) -> dict[str, list[str]]:
+        """Each name the file (or a class in it) sets outside functions, to every text it can be."""
+        strings, names = _Strings(tree), _Names(tree)
+        local = {name: dotted for _, name, dotted in _imports(tree, rel)}
+        kept: dict[str, list[str]] = {}
+
+        def can_be(node: ast.AST | None) -> list[str]:
+            if node is None:
+                return []
+            if (text := strings.text(node)) is not None:
+                return [text]
+            if isinstance(node, ast.IfExp):
+                return can_be(node.body) + can_be(node.orelse)
+            if isinstance(node, ast.BoolOp | ast.List | ast.Tuple | ast.Set | ast.Dict):
+                return [t for value in (node.elts if hasattr(node, "elts") else node.values) for t in can_be(value)]  # pyright: ignore[reportAttributeAccessIssue]
+            if isinstance(node, ast.Name | ast.Attribute):
+                whole = _plain_chain(node) or ""
+                first, _, rest = whole.partition(".")
+                borrowed = self.texts(f"{local[first]}.{rest}".rstrip(".")) if first in local else []
+                return kept.get(whole, []) + borrowed
+            if isinstance(node, ast.Call):
+                client = (names.chain(node.func) or "").split(".")[0] in HTTP_LIBRARIES
+                if client or _last(node.func) in GIVES_BACK:
+                    return [t for value in [*node.args, *(k.value for k in node.keywords)] for t in can_be(value)]
+            return []
+
+        def walk(body: list[ast.stmt], inside: str) -> None:
+            for node in body:
+                if isinstance(node, ast.ClassDef):
+                    walk(node.body, f"{inside}{node.name}.")
+                elif isinstance(node, ast.Assign | ast.AnnAssign):
+                    for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+                        if isinstance(target, ast.Name):
+                            kept.setdefault(inside + target.id, []).extend(can_be(node.value))
+                elif isinstance(node, ast.If | ast.Try):
+                    walk([*node.body, *node.orelse, *getattr(node, "finalbody", [])], inside)
+                    walk([s for h in getattr(node, "handlers", []) for s in h.body], inside)
+
+        walk(tree.body, "")
+        return kept
+
+
+def _plain_chain(node: ast.AST) -> str | None:
+    """`api.GRAPH_URL` as written, or None when it doesn't start at a plain name."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute) and (start := _plain_chain(node.value)) is not None:
+        return f"{start}.{node.attr}"
+    return None
+
+
 # --- Python: the names a file uses ----------------------------------------------------------------------------------
 
 
@@ -389,9 +533,9 @@ def _setting_lines(tree: ast.Module, setting: str) -> set[int]:
 SETTING_HOMES = ("backend/config/**", "frontend/src/lib/config.ts", "frontend/worktree.ts")
 
 
-def python_lines(reading: Reading, text: str, path: str = "") -> list[int]:
+def python_lines(reading: Reading, text: str, path: str = "", elsewhere: Elsewhere | None = None) -> list[int]:
     """The lines of a Python file that use what the pattern means (its exact `text` aside, which the check looks
-    for as it looks for any text)."""
+    for as it looks for any text). `elsewhere`: the repo's other files, for an address borrowed from one."""
     tree = checklib.parse(text)
     if tree is None:
         return []
@@ -399,6 +543,8 @@ def python_lines(reading: Reading, text: str, path: str = "") -> list[int]:
     looked = [re.compile(r, re.IGNORECASE) for r in (reading.address, reading.words) if r]
     if looked:
         found.update(line for line, built in _Strings(tree).found if any(r.search(built) for r in looked))
+    if reading.address and elsewhere is not None:
+        found |= elsewhere.lines(tree, path, looked)
     if reading.names:
         names = _Names(tree)
         late = checklib.named_calls(tree, checklib.IMPORTERS)  # import_module("paysdk")
@@ -421,6 +567,12 @@ FILE = re.compile(r"(?:\./|/)?(?:backend|frontend|modules|src)/\S+|\S+/\S+\.(?:p
 USES = re.compile(
     r"\b(?:call|import|use|send|message|query|connect|contact|talk|reach|request|charge|pay|go)(?:s|ing)?\b", re.I
 )
+# Names that so much code has that banning one would refuse ordinary code everywhere.
+COMMON = frozenset(
+    "send post get put patch delete call request requests_session client message messages create save update run "
+    "execute submit open close read write connect publish notify handle process api service gateway provider sdk url "
+    "http fetch query charge pay filter all add remove set find load start stop".split()
+)
 WORDING = re.compile(r"\b(?:phrase|words?|wording|say|says|write|show|shows|display|promise|claim)\b", re.I)
 
 
@@ -433,6 +585,25 @@ def problem(pattern: str, sides: list[str], rule: str) -> tuple[str, str] | None
         return "it is empty", give
     if reading.sure:
         return None
+    odd = next((c for c in text if unicodedata.category(c) in ("Cc", "Cf", "Co", "Cn")), "")
+    if not odd and re.search(r"\S[.。．｡]\S", text) and " " not in text:
+        odd = next((c for c in text if not c.isascii()), "")
+    if odd:
+        return f"it holds a character that code doesn't (U+{ord(odd):04X})", "type it again in plain letters"
+    if text.casefold() in COMMON and re.fullmatch(r"[a-z]+", text):
+        return (
+            f"`{text}` is a name that code everywhere uses, so ordinary code would be refused",
+            f"write what it belongs to, like `modules.messaging.api.{text}`, or give the web address",
+        )
+    if not reading.names and not WORDING.search(rule):
+        if len(re.findall(r"\w", text.partition("//")[2] if "//" in text else text)) < 2:
+            return "it names nothing that could be looked for", give
+        held = [w for w in (word.strip("()[]{}<>\"'`,;:") for word in text.split()) if (a := _address(w)) and a[2]]
+        if held:
+            return (
+                "it holds more than the web address, and code holds only that",
+                f"write only the address, `{held[0]}`, and save one more never for anything else it names",
+            )
     if FILE.fullmatch(text):
         dotted = re.sub(r"^(?:\./|/)?(?:backend/)?|\.py$", "", text).strip("/").replace("/", ".")
         name = f"give the name code imports, like `{dotted}`" if text.endswith(".py") else "give what code imports"
@@ -449,12 +620,33 @@ def problem(pattern: str, sides: list[str], rule: str) -> tuple[str, str] | None
     if reading.words and USES.search(rule) and not WORDING.search(rule):
         return "those are words for people, and the code that uses it doesn't hold them", give
     bare = "." not in text and "_" not in text and re.search(r"[A-Z]", text)
-    if (reading.names or reading.setting) and bare and re.search(rf"\b{re.escape(text)}\b", rule):
+    if (reading.names or reading.setting) and bare and re.search(rf"\b{re.escape(text)}\b", rule, re.IGNORECASE):
         return (
             "it is what people call it, and code reaches it by an address or a package",
             f"{give}; for a class, write its package too, like `sdk.{text}`",
         )
     return None
+
+
+def cant_see(pattern: str, same: list[str], lent: bool) -> str:
+    """What the check misses, in plain words, so the owner doesn't take the rule for more than it is. `same`: the
+    patterns of the nevers with the same sentence, this one's too; `lent`: whether a place is allowed."""
+    reading, others = read(pattern), [read(p) for p in same]
+    if reading.words:
+        return "the same thing said in other words"
+    if reading.setting:
+        return "the same value under another name"
+    missed: list[str] = []
+    if reading.sure:
+        missed.append("an address that isn't in the code (it comes from an environment variable or the database)")
+        if not any(o.names and not o.sure or o.modules for o in others):
+            missed.append("a call through the service's own package (that needs one more never, for the package)")
+    elif not any(o.sure for o in others):
+        missed.append("a call to the service's web address (that needs one more never, for the address)")
+    if lent:
+        missed.append("a ready-made connection that the allowed place hands to other code")
+    missed.append("scripts outside backend/ and frontend/")
+    return "; ".join(missed)
 
 
 def looks_for(pattern: str) -> str:
