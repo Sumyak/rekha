@@ -238,6 +238,22 @@ After the demo logins, `make dev` prints "Open the app: http://127.0.0.1:<port>"
 
 ## Addition (2026-12-19, R083): `docs/data-safety.md`
 
+*(Widened by R084, below.)*
+
 Written only when the product holds sensitive data (B2), once, from the answer to B6 (section 03); then it is the team's. It holds the owner's answer word for word, then: what we hold and where, what is encrypted and how, who holds the keys and how they are changed, who can see what, how long it is kept, how it is deleted, which outside services receive it, what is not decided yet, and one line on legal texts (agents can draft them; the owner and a lawyer approve them).
 
 It says only what is true of a new repo. HTTPS is set in the production settings. What the host does (disk and backup encryption, the link to the database) reads "not checked yet" until somebody looked, and a point nobody decided reads "Not decided yet". A default is never shown as the owner's own choice.
+
+## Addition (2026-12-19, R084): the data safety page, per level
+
+`docs/data-safety.md` follows the level picked in B6 (section 03). Two headings are new at every level:
+
+- **What this protects, and what it doesn't,** in plain words. At the basics, a copy of the database that gets out can be read. With the extra locks it shows scrambled text in the locked fields, and someone who takes over the running app, or staff with access to the keys, can still read everything. At neither level may anyone tell a customer that the team can't read their data. Where only the customer holds the key, the page says what stops working, and that a break-in which changes the site itself can still take the key.
+- **Using the data to improve the product:** not decided by default, and until the owner decides, the data isn't used that way. If yes: from a separate copy without names, contact details and ID numbers; free text is checked too; rare combinations can still point to a person; the customer's contract and the consent text say so first. Building doesn't wait for it.
+
+Nothing is claimed as done: what the two higher levels add reads "to build with the first such field". Each of them gets short notes for the agent that builds it:
+
+- **Extra locks:** one module locks and unlocks, and nothing else touches a key; a well-known library, never encryption of one's own; a data key per organisation (one, in a product for a single organisation), locked by a master key in the key service; the key's version stored with the value; opening many people's details at once is logged; development and tests use a made-up local key; the keys are backed up before the first real data. Our addition: even a locked data key stays out of the database, since an old backup would otherwise bring a deleted key back, and deleting an organisation's keys is meant to make its locked fields unreadable in the backups too.
+- **Only the customer:** ask which data before building, and say what stops working on it. Our addition: a key the customer only lends to the running app isn't this level, as the app can then read the data.
+
+With the owner's own words, the page suggests the basics for what they leave open.

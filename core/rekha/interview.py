@@ -30,6 +30,7 @@ from rekha.profile import (
     answer_is_list,
     dump_profile,
     format_problem,
+    no_deciding_later,
     pack_name_problems,
     proposed_critical,
     read_json_object,
@@ -71,7 +72,8 @@ class Question:
     why: str | None = None
     only_if: str | None = None
     only_if_answer: str | None = None
-    default: Any = None  # what not answering records (an open question's value, B6's "later"); None = no default
+    ask_if: list[dict[str, Any]] = field(default_factory=list)  # asked only when one of these holds; [] = always
+    default: Any = None  # what not answering records (an open question's value, B6's "basics"); None = no default
     proposed: str | None = None  # an open question Rekha proposes an answer for (H1), said in words
     example: Any = None  # for a list in the owner's own words: a value a refusal shows after "like:"
     descriptions: list[str] = field(default_factory=list)  # one line per option, for the question tool
@@ -100,6 +102,7 @@ def _questions() -> tuple[Question, ...]:
                 why=row.get("why"),
                 only_if=row.get("only_if"),
                 only_if_answer=row.get("only_if_answer"),
+                ask_if=list(row.get("ask_if", [])),
                 default=row.get("default"),
                 proposed=row.get("proposed"),
                 example=row.get("example"),
@@ -124,9 +127,14 @@ def question(qid: str) -> Question:
 # --- recommendations and defaults --------------------------------------------------------------
 
 
+def _holds(when: dict[str, Any], answers: dict[str, Any]) -> bool:
+    """Every answer named is this value or, for a list of several (B2), has it in it."""
+    return all(v in given if isinstance(given := answers.get(k), list) else given == v for k, v in when.items())
+
+
 def _matching_rule(q: Question, answers: dict[str, Any]) -> dict[str, Any] | None:
     for rule in q.recommend_if:
-        if all(answers.get(k) == v for k, v in rule["when"].items()):
+        if _holds(rule["when"], answers):
             return rule
     return None
 
@@ -194,8 +202,10 @@ def in_play(q: Question, flags: dict[str, bool], answers: dict[str, Any]) -> boo
 
 def asked(q: Question, flags: dict[str, bool], answers: dict[str, Any] | None = None) -> bool:
     """Asked in v0: the core, detailed questions that are core for this pack, and the 6 more when the owner
-    said yes to G1 (R069)."""
+    said yes to G1 (R069). B6 only where it matters (`ask_if`, R084)."""
     if not in_play(q, flags, answers or {}):
+        return False
+    if q.ask_if and not any(_holds(when, answers or {}) for when in q.ask_if):
         return False
     if q.tier == "more":
         return (answers or {}).get("G1") is True
@@ -234,13 +244,13 @@ def next_questions(draft: dict[str, Any], pack: Pack) -> list[Question]:
     flags = dict(pack.flags)
     given = draft.get("answers", {})
     questions = _questions()
-    not_in_play = {q.id for q in questions if not in_play(q, flags, given)}  # a question that isn't there never blocks
+    not_asked = {q.id for q in questions if not asked(q, flags, given)}  # a question that isn't asked never blocks
     waiting = [
         q
         for q in questions
         if asked(q, flags, given)
         and not _answered(draft, q.id)
-        and all(_answered(draft, d) or d in not_in_play for d in q.depends_on)
+        and all(_answered(draft, d) or d in not_asked for d in q.depends_on)
     ]
     if not waiting:
         return []
@@ -470,7 +480,7 @@ def read_draft(path: Path) -> dict[str, Any]:
         )
     data.setdefault("answers", {})
     data.setdefault("sources", {})
-    return data
+    return no_deciding_later(data)
 
 
 def _write_draft(path: Path, draft: dict[str, Any]) -> None:
@@ -526,6 +536,7 @@ def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owne
         draft["sources"][qid] = source
         if qid == "B1":
             draft["strictness"] = stored  # strictness always equals B1
+        no_deciding_later(draft)
     problems = validate_profile(draft, draft=True)
     if not problems and pack is not None and qid in NAMES_CODE:
         problems = pack_name_problems(draft, pack)
@@ -758,6 +769,7 @@ def _provisional(draft: dict[str, Any], pack: Pack) -> Profile:
 
 def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
     """The one-page playback (sections 02 and 03): read it back, then ask what's wrong or missing."""
+    draft = no_deciding_later(copy.deepcopy(draft))  # a confirmed profile is played back as it was saved
     profile = _provisional(draft, pack)
     given = draft.get("answers", {})
     sources = draft.get("sources", {})
@@ -779,7 +791,12 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         if q.id in proposed and q.id not in given:
             reason = f"it wasn't asked, so Rekha proposes {q.proposed or 'it'}"
         elif q.options and q.default is not None and q.id not in given:
-            reason = "not answered, so it is left open"
+            skipped = asked(q, dict(pack.flags), given)
+            reason = (
+                "the question was skipped, and everyone gets at least this"
+                if skipped
+                else "it wasn't asked, as no earlier answer calls for more"
+            )
         elif q.tier == "more" and not asked(q, dict(pack.flags), given):
             reason = "you skipped the 6 more questions"
         elif not asked(q, dict(pack.flags), given):
@@ -791,6 +808,8 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
             "answer": label_of(q, answers[q.id]),
             "why": f"Rekha default, because {reason}",
         }
+        if q.ask_if:  # the owner may never have seen this question, so the page says what the answer means (R084)
+            defaulted[q.id]["means"] = _means(q, answers)
     rules = resolve_rules(profile, pack)
     nevers = [n for n in draft.get("nevers", []) if isinstance(n, dict)]
     searched = {str(n.get("id")): looks_for(n, pack) for n in nevers}
@@ -844,6 +863,16 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
     }
     data["page"] = playback_page(data)
     return data
+
+
+def _means(q: Question, answers: dict[str, Any]) -> str:
+    """What a defaulted choice means in a line, and what Rekha suggests where that is another option."""
+    label = label_of(q, answers[q.id])
+    if label not in q.options:
+        return ""  # words of the owner's own say what they mean
+    means = q.descriptions[q.options.index(label)].rstrip(".")
+    better = recommended(q, answers)
+    return means if better in (None, label) else f'{means}. Rekha suggests "{better}" here'
 
 
 # Answers the repo doesn't follow as they are given: the page says what it really does, rather than read as
@@ -917,7 +946,10 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     lines.append(f"Stack: the {data['stack']['pack']} pack")
     if data["defaulted"]:
         lines.append("Defaulted (say if any is wrong):")
-        lines += [f"- {row['header']}: {_plain(row['answer'])}" for row in data["defaulted"].values()]
+        lines += [
+            f"- {row['header']}: {_plain(row['answer'])}" + (f" ({row['means']})" if row.get("means") else "")
+            for row in data["defaulted"].values()
+        ]
     if data["fixed"]:
         lines.append("Fixed in this version (v0 builds only these; they can't be changed yet):")
         lines += [f"- {row['header']}: {REALLY.get(q) or _plain(row['answer'])}" for q, row in data["fixed"].items()]

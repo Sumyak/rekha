@@ -148,6 +148,16 @@ def proposed_critical(nevers: list[Any], modules: dict[str, Any], records: Any =
     return [m for m in names if m in named]
 
 
+def no_deciding_later(data: dict[str, Any]) -> dict[str, Any]:
+    """B6 once had "Decide later" (R083). Everyone now gets the basics (R084), so that answer, typed or saved
+    then, is a skip: the basics, as a default. Left alone it would read as the owner's own words. Changes `data`."""
+    said = data.get("answers", {}).get("B6")
+    if isinstance(said, str) and said.strip().casefold() in ("later", "decide later"):
+        data["answers"]["B6"] = "basics"
+        data.setdefault("sources", {})["B6"] = "default"
+    return data
+
+
 @dataclass(frozen=True)
 class Problem:
     path: str
@@ -204,6 +214,7 @@ class Profile:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Profile:
         """Build from data that `validate_profile` accepted; applies the limit defaults."""
+        data = no_deciding_later(copy.deepcopy(data))
         return cls(
             schema_version=data["schema_version"],
             rekha_version=data["rekha_version"],

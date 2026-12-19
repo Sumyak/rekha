@@ -157,3 +157,7 @@ Only in a repo that holds sensitive data (`flags.has_sensitive_data`):
 - **`AGENTS.md`** ("When you do X, read Y"): before the first model or field that stores sensitive data, read `docs/data-safety.md`. Build what is decided. What isn't is the owner's choice, not a spec gap, so it is asked under both answers to C3: once, with a pick, and the answer is written there.
 - **`add-migration`**, step 1, says the same in a sentence.
 - **The security reviewer's** list has one more line: sensitive data stored while the page still says the point isn't decided, or built another way than it says; a key in the database or the repo; an outside service that isn't listed there. When the reviewer runs doesn't change, and Low has none.
+
+## Addition (2026-12-19, R084): the data safety levels
+
+The three places above don't change: they point at the page, and the page follows the level. The security reviewer's "built another way than the page says" covers the build notes of the extra locks, and "a key kept in the database or the repo" holds at every level. The init skill doesn't ask B6 when `rekha interview next` doesn't return it, never suggests "Only the customer can open it", and never says that the team can't read data under the extra locks.

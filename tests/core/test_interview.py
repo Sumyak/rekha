@@ -21,11 +21,11 @@ from rekha.interview import (
     replay,
 )
 from rekha.pack import Pack, load_pack
-from rekha.profile import v0_defaults, validate_profile
+from rekha.profile import load_profile, v0_defaults, validate_profile
 from tests.helpers import FIXTURES, load, with_answer
 
 qs = load_questions()
-# R069, R083: the ~12 that shape the repo or its safety, R068's C3, then G1, the offer of 6 more
+# R069, R083, R084: the ~12 that shape the repo or its safety, R068's C3, then G1, the offer of 6 more
 CORE_IDS = ["A0", "A1", "A2", "B1", "B2", "B6", "B3", "B4", "C2", "C3", "E3", "E4", "G1"]
 MORE_IDS = ["A3", "S1", "H1", "F1", "F2", "A4"]
 DAY = "2026-12-14"
@@ -92,7 +92,7 @@ def test_six_more_are_offered_at_the_end_not_asked():
 def test_dependencies():
     deps = {x.id: x.depends_on for x in qs if x.depends_on}
     assert deps == {
-        "B6": ["B2"],
+        "B6": ["B1", "B2"],
         "B3": ["A1", "B1", "B2", "E3"],
         "C3": ["C2"],
         "G1": [i for i in CORE_IDS if i != "G1"],
@@ -188,7 +188,7 @@ def test_f1_f2_are_asked_when_the_pack_has_a_ui(pack):
 
 def _all_asked(draft: dict, pack: Pack) -> set[str]:
     data = json.loads(answers("high.json").read_text())
-    data["answers"] |= {"C3": "ask", "G1": True, "A4": [], "B6": "later"}  # takes the 6 more
+    data["answers"] |= {"C3": "ask", "G1": True, "A4": [], "B6": "locked"}  # takes the 6 more
     seen: set[str] = set()
     draft = json.loads(json.dumps(draft))
     while batch := next_questions(draft, pack):
@@ -827,7 +827,7 @@ def test_the_proposal_takes_in_the_records_that_never_change(tmp_path, pack):
 def test_next_offers_the_proposal_for_the_critical_modules(tmp_path, pack):
     draft = draft_of(tmp_path)
     data = json.loads(answers("high.json").read_text())
-    data["answers"] |= {"C3": "ask", "G1": True, "B6": "later"}
+    data["answers"] |= {"C3": "ask", "G1": True, "B6": "locked"}
     for qid in ["A0", "A1", "A2", "B1", "B2", "B6", "B4", "C2", "C3", "E3", "E4", "G1", "A3", "S1", "F2"]:
         record_answer(draft, qid, data["answers"][qid])
     record_answer(draft, "B3", data["nevers"])
@@ -1440,37 +1440,109 @@ def test_the_go_aheads_text_promises_no_listing_that_does_not_exist(tmp_path, pa
     assert "make health" not in text and "docs/decisions" in text and "nothing lists the new ones" in text
 
 
-# --- R083: how the sensitive data is protected --------------------------------------------------------------
+# --- R083, R084: how the sensitive data is protected, in levels ----------------------------------------------
+
+LEVELS = ["The basics", "The basics plus extra locks", "Only the customer can open it", "In my own words"]
 
 
-def test_data_safety_is_asked_only_when_there_is_sensitive_data(tmp_path, pack):
-    given = {"A0": "Shop", "A1": "x", "A2": ["staff"], "B1": "low", "B4": False, "C2": "person"}
-    draft = {"schema_version": 1, "answers": given | {"B2": ["personal"]}, "sources": {}}
-    assert ids(next_questions(draft, pack)) == ["B6", "C3", "E3", "E4"]  # right after the round that asks B2
-    none = draft | {"answers": given | {"B2": []}}
-    assert ids(next_questions(none, pack)) == ["C3", "E3", "E4"]
-    done = none | {"answers": none["answers"] | {"C3": "ask", "E3": False, "E4": False}, "nevers": []}
+@pytest.mark.parametrize(
+    "risk,data,is_asked,first",
+    [
+        ("low", [], False, None),
+        ("high", [], False, None),
+        ("low", ["personal"], False, "The basics"),  # a simple shop: nothing here calls for a question
+        ("medium", ["personal"], False, "The basics"),
+        ("high", ["personal"], True, "The basics"),
+        ("low", ["payments"], True, "The basics"),
+        ("medium", ["personal", "health-children"], True, "The basics"),
+        ("high", ["health-children"], True, "The basics plus extra locks"),
+        ("high", ["personal", "payments"], True, "The basics plus extra locks"),
+    ],
+)
+def test_who_is_asked_about_data_safety_and_what_is_recommended(pack, risk, data, is_asked, first):
+    given = {"A0": "Shop", "A1": "x", "A2": ["staff"], "B1": risk, "B2": data, "B4": False, "C2": "person"}
+    draft = {"schema_version": 1, "answers": given, "sources": {}}
+    batch = next_questions(draft, pack)
+    assert ids(batch) == (["B6"] if is_asked else []) + ["C3", "E3", "E4"]  # right after the round that asks B1, B2
+    if is_asked:
+        options = iv.question_tool_json(batch)["questions"][0]["options"]
+        assert options[0]["label"] == f"{first} (Recommended)"
+    if first:
+        assert recommended(q("B6"), given) == first
+    done = draft | {"answers": given | {"C3": "ask", "E3": False, "E4": False, "B6": "basics"}, "nevers": []}
+    if not is_asked:
+        del done["answers"]["B6"]
     assert ids(next_questions(done, pack)) == ["G1"]  # a question that isn't asked holds nothing back
 
 
-def test_data_safety_recommends_the_basics_and_a_skip_leaves_it_open(tmp_path, pack):
-    """A skip can't agree to anything for the owner: it records "Decide later", not the recommendation."""
-    assert recommended(q("B6"), {}) == "The basics"
-    draft = short_draft(tmp_path)  # an old draft too: it has no answer to this question
+def test_data_safety_waits_for_the_risk_and_the_data(pack):
+    given = {"A0": "Shop", "A1": "x", "A2": ["staff"], "B4": False, "C2": "person", "B2": ["payments"]}
+    assert "B6" not in ids(next_questions({"schema_version": 1, "answers": given, "sources": {}}, pack))
+
+
+def test_only_the_customer_is_never_recommended_and_says_what_it_costs():
+    b6 = q("B6")
+    assert b6.options == LEVELS and b6.values == ["basics", "locked", "customer-keys", "*"]
+    assert {b6.recommend, *(rule["recommend"] for rule in b6.recommend_if)} == set(LEVELS[:2])
+    cost = b6.descriptions[2].lower()
+    for word in ("search", "ai", "reports", "support", "lost key", "lost data"):
+        assert word in cost, word
+
+
+def test_the_data_safety_question_puts_nobody_off():
+    """It is asked of people who write no code: short, and none of the trade's words."""
+    b6 = q("B6")
+    said = [b6.text, *b6.options, *b6.descriptions, b6.why, *(rule["why"] for rule in b6.recommend_if)]
+    for text in said:
+        assert text and len(text) <= 230, (len(text), text)
+        for word in ("envelope", "kms", "blind index", "encrypt", "key service", "fingerprint", "complian"):
+            assert word not in text.lower(), (word, text)
+
+
+def test_a_skip_gives_the_basics_and_says_what_they_are(tmp_path, pack):
+    """The owner, 19 Dec 2026: the first level is for everybody. So a skip records it, marked as a default."""
+    draft = short_draft(tmp_path)  # high stakes and personal details: asked, and not answered
     shown = playback(read_draft(draft), pack)
-    assert shown["defaulted"]["B6"]["answer"] == "Decide later"
-    assert "left open" in shown["defaulted"]["B6"]["why"] and "recommendation" not in shown["defaulted"]["B6"]["why"]
-    assert [line for line in shown["page"] if "Data safety" in line] == ["- Data safety: Decide later"]
+    assert shown["defaulted"]["B6"]["answer"] == "The basics" and "skipped" in shown["defaulted"]["B6"]["why"]
+    [line] = [line for line in shown["page"] if "Data safety" in line]
+    assert line.startswith("- Data safety: The basics (") and "each role sees only" in line and "suggests" not in line
     p = confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
-    assert (p.answers["B6"], p.sources["B6"]) == ("later", "default")
+    assert (p.answers["B6"], p.sources["B6"]) == ("basics", "default")
+
+
+def test_a_skip_where_more_is_recommended_says_so(tmp_path, pack):
+    """The extra locks are work the owner didn't agree to, so a skip doesn't record them; the page mentions them."""
+    draft = short_draft(tmp_path, B2=["Health or children's data"])
+    [line] = [line for line in playback(read_draft(draft), pack)["page"] if "Data safety" in line]
+    assert "The basics (" in line and 'Rekha suggests "The basics plus extra locks" here' in line
+    p = confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
+    assert (p.answers["B6"], p.sources["B6"]) == ("basics", "default")
+
+
+def test_words_saved_as_a_default_show_as_they_are(tmp_path, pack):
+    draft = short_draft(tmp_path)
+    record_answer(draft, "B6", "Encrypt the ID number", source="default")
+    assert "- Data safety: Encrypt the ID number" in playback(read_draft(draft), pack)["page"]
+
+
+def test_a_simple_product_isnt_asked_and_the_owner_can_still_change_it(tmp_path, pack):
+    draft = short_draft(tmp_path, B1="low")
+    shown = playback(read_draft(draft), pack)
+    assert "wasn't asked" in shown["defaulted"]["B6"]["why"] and "skipped" not in shown["defaulted"]["B6"]["why"]
+    assert len([line for line in shown["page"] if "Data safety" in line]) == 1
+    record_answer(draft, "B6", "The basics plus extra locks")
+    shown = playback(read_draft(draft), pack)
+    assert "B6" not in shown["defaulted"] and "Data safety: The basics plus extra locks" in shown["page"]
+    p = confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
+    assert (p.answers["B6"], p.sources["B6"]) == ("locked", "owner")
 
 
 @pytest.mark.parametrize(
     "given,stored,line",
     [
         ("The basics (Recommended)", "basics", "Data safety: The basics"),
-        ("Decide later", "later", "Data safety: Decide later"),
-        (" decide later", "later", "Data safety: Decide later"),  # typed by hand, it is still that option
+        (" the basics PLUS extra locks", "locked", "Data safety: The basics plus extra locks"),  # typed by hand
+        ("Only the customer can open it", "customer-keys", "Data safety: Only the customer can open it"),
         (
             "Encrypt the ID number with our own key.\n\nDelete after 2 years.",
             "Encrypt the ID number with our own key.\n\nDelete after 2 years.",
@@ -1492,6 +1564,29 @@ def test_own_words_need_the_words(tmp_path):
     assert "like: rekha interview answer B6 " in message
     for blank in ("", "  "):
         assert "wasn't saved" in _refusal(tmp_path, "B6", blank)
+
+
+def test_decide_later_is_gone_and_reads_as_a_skip(tmp_path, pack):
+    """R083's "Decide later": said now, or saved in a draft or a profile from then, it is the basics as a default,
+    never the owner's own words "later"."""
+    draft = draft_of(tmp_path)
+    for said in ("later", " Decide later"):
+        short_draft(tmp_path, B6=said)
+        saved = json.loads(draft.read_text())
+        assert (saved["answers"]["B6"], saved["sources"]["B6"]) == ("basics", "default")
+    old = json.loads(draft.read_text())
+    old["answers"]["B6"], old["sources"]["B6"] = "later", "owner"
+    draft.write_text(json.dumps(old))
+    read = read_draft(draft)
+    assert (read["answers"]["B6"], read["sources"]["B6"]) == ("basics", "default")
+    confirm(draft, tmp_path / "profile.json", pack, created=DAY)
+    profile = json.loads((tmp_path / "profile.json").read_text())
+    profile["answers"]["B6"], profile["sources"]["B6"] = "later", "owner"
+    (tmp_path / "profile.json").write_text(json.dumps(profile))
+    p = load_profile(tmp_path / "profile.json")
+    assert (p.answers["B6"], p.sources["B6"]) == ("basics", "default")
+    [line] = [x for x in playback(profile, pack)["page"] if "Data safety" in x]  # a confirmed profile played back
+    assert line.startswith("- Data safety: The basics (")
 
 
 def test_no_sensitive_data_drops_an_earlier_data_safety_answer(tmp_path, pack):

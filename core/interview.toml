@@ -6,7 +6,8 @@
 #   descriptions  one short line per option, for the question tool (the recommended one shows `why` instead)
 #                 ("*" = the owner names it: answer with the value itself, e.g. a list, or B6's own words)
 #   recommend     the recommended option's label; `why` is one line on why it matters
-#   recommend_if  [{ when = { <id> = <value> }, recommend = <label>, why = ... }], first match wins
+#   recommend_if  [{ when = { <id> = <value> }, recommend = <label>, why = ... }], first match wins; for an answer
+#                 that is a list (B2), the value is one it holds
 #   open          no options: the owner describes it (B3 comes with the init skill's proposals).
 #                 A0, the product's name, is one line of at most 60 characters (profile.py checks)
 #   default       an open question's value when it isn't asked (detailed questions, and the 6 more but A3); for a
@@ -21,10 +22,11 @@
 #   core_if       a detailed question that is core when this pack flag is true
 #   only_if       the question exists only when this pack flag is true (section 06)
 #   only_if_answer  the question exists only when this answer is yes, or names something (B6: some sensitive data)
+#   ask_if        [{ <id> = <value> }], as in recommend_if: asked only when one of them holds, else its default (B6)
 #   derives       what the answer changes (rules, files), for the playback and Rekha's tests
 schema_version = 1
 
-# --- core: the ~12 that shape the repo or its safety (R069, R083), then the offer of 6 more ---------------
+# --- core: the ~12 that shape the repo or its safety (R069, R083, R084), then the offer of 6 more ---------------
 
 [[question]]
 id = "A0"
@@ -84,17 +86,22 @@ derives = { rules = ["R-PII"], flags = ["has_sensitive_data"] }
 id = "B6"
 header = "Data safety"
 text = "How should the app protect the sensitive data it holds?"
-options = ["The basics", "Decide later", "In my own words"]
-descriptions = ["HTTPS, encryption at your host, keys kept apart, least access per role, and a deletion rule you set.", "Nothing is promised yet: agents ask you once, with a suggestion, before they store the first of it.", "Say it your way, your own encryption plan included: agents build what you say and ask about the rest."]
-values = ["basics", "later", "*"]
+options = ["The basics", "The basics plus extra locks", "Only the customer can open it", "In my own words"]
+descriptions = ["Safe connections, disks and backups scrambled once you turn that on at your host, and each role sees only its part.", "The app also scrambles the few most private details, so a stolen database doesn't show them. More work to build.", "For a small part: your team can't read it, so no search, AI, reports or support. A lost key means lost data.", "Say it your way: agents build what you say and ask about the rest."]
+values = ["basics", "locked", "customer-keys", "*"]
 example = "Encrypt ID numbers with our own key; delete everything two years after the last order"
 recommend = "The basics"
-why = "Fits most products, nothing technical to decide: data is scrambled on its way (HTTPS) and, once switched on there, on your host's disks and backups; its keys stay out of the code and the database; each role sees only what it needs; you set how long it is kept."
-default = "later"  # a skip agrees to nothing for the owner
+why = "Fits most products, with nothing extra to build: safe connections, disks and backups scrambled once you turn that on at your host, and each role sees only its part."
+recommend_if = [
+  { when = { B1 = "high", B2 = "health-children" }, recommend = "The basics plus extra locks", why = "A leak of health or children's data hurts people: the app also scrambles the most private details, like names, ID numbers and notes, so a stolen copy of the database doesn't show them. More to build, and harder to search." },
+  { when = { B1 = "high", B2 = "payments" }, recommend = "The basics plus extra locks", why = "A leak of payment data costs people money: the app also scrambles the most private details, like names and account numbers, so a stolen copy of the database doesn't show them. More to build, and harder to search." },
+]
+default = "basics"  # everyone gets the basics; a skip doesn't agree to the work of more
 tier = "core"
 only_if_answer = "B2"
-depends_on = ["B2"]
-derives = { files = ["docs/data-safety.md"], note = "R083: the page agents read before they store the first sensitive data" }
+ask_if = [{ B2 = "health-children" }, { B2 = "payments" }, { B1 = "high" }]
+depends_on = ["B1", "B2"]
+derives = { files = ["docs/data-safety.md"], note = "R083, R084: the page agents read before they store the first sensitive data" }
 
 [[question]]
 id = "B3"
