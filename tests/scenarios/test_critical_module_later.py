@@ -15,6 +15,7 @@ import tomllib
 
 import pytest
 
+from tests.checks.helpers import in_repo
 from tests.pack.growth import PROFILE
 from tests.scenarios.walk import VERIFY_S, Shop, said
 
@@ -60,6 +61,9 @@ def test_a_critical_module_added_after_init_leaves_nothing_to_repair(open_shop, 
     [level] = [line for line in repo.read("docs/facts.md").splitlines() if "Critical modules (extra review)" in line]
     assert all(f"`{m}`" in level for m in critical), level
     assert "named in `docs/facts.md` › Level" in repo.read(".claude/agents/safety-reviewer.md")
+    _, entry = repo.read("docs/rules.md").split("### R-PURE: ")
+    assert "(modules `orders`, `payments`, `refunds`)" in entry.split("\n### ")[0], entry
+    assert "\n- Critical: yes." in repo.read("docs/spec/refunds.md")
 
     # The checks hold it to a critical module's rules from its first feature on.
     repo.make("new-feature", "MODULE=refunds", "NAME=pay_back", "ENDPOINT=no")
@@ -84,6 +88,8 @@ def test_a_critical_module_added_after_init_leaves_nothing_to_repair(open_shop, 
     # And it would have said so: the layer map with the old list, as a hand edit that forgot the module leaves it.
     with repo.changed("architecture/layers.toml"):
         repo.swap("architecture/layers.toml", '"payments", "refunds"]\npublic', '"payments"]\npublic')
-        done = repo.run(*argv, timeout=VERIFY_S)
-        report = json.loads(done.stdout)
-        assert report["level"] < 3, report
+        report = json.loads(repo.run(*argv, timeout=VERIFY_S).stdout)
+        failed = {f["id"]: f["what"] for f in report["findings"] if f["status"] == "fail"}
+        assert report["level"] < 3 and "fails at its `unit-py` step" in failed["verify.passes"], failed
+        done = in_repo(repo.path, "uv", "run", "pytest", "backend/tests/architecture/test_layers_match.py", "-q")
+        assert done.returncode == 1 and "critical" in done.stdout, said(done)
