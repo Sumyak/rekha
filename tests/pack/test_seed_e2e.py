@@ -3,6 +3,7 @@ Playwright specs themselves are templates, run by the `sample` tests (which need
 
 import json
 import re
+import sys
 
 import pytest
 
@@ -143,7 +144,9 @@ test("a row this test makes up", () => {
 def in_dev_database(repo, code: str) -> str:
     """Run `code` on the database `make dev` uses, as a person's own work in the app would."""
     env = dict(
-        line.split("=", 1) for line in run(repo, "python3", "tools/worktree_env.py").stdout.splitlines() if "=" in line
+        line.split("=", 1)
+        for line in run(repo, sys.executable, "tools/worktree_env.py").stdout.splitlines()
+        if "=" in line
     )
     done = run(repo / "backend", "uv", "run", "python", "-c", code, env=env)
     assert done.returncode == 0, done.stdout + done.stderr
