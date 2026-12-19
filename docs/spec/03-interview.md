@@ -181,3 +181,15 @@ B3 (the nevers) waits for E3 (does one app serve many organisations?), so the co
 ## Addition (2026-12-19, try 4): the agent is told the taken names before it proposes the module map
 
 The init agent proposed a module called `ai`, which the save then refused: the pack writes that module itself. `rekha interview next` now carries `names_taken` until the module map is saved: `modules` (what the pack's stack and Rekha's own modules use) and `first_feature` (the files and folders every module has, the frontend's own routes and, in a pack with screens, the users' code names). The save refuses a name from the same function (`names_taken` in `core/rekha/profile.py`), so the two can't differ. The init skill reads it before it proposes.
+
+## Addition (2026-12-19, R080): a never whose check can't keep it isn't saved as checked
+
+Saving the nevers (`rekha interview answer B3`), changing one (`rekha interview never`) and `rekha interview confirm` now try each never's check on examples that break it. When it catches none, or the pattern can't be what code holds, nothing is saved and the agent is told at once which never, why, and what to give instead. Refused, for example:
+
+- `banned-api`: a package's install name where code imports another, a file's path, several things in one, a regular expression, words for people ("the message provider", a brand), an allowed place that is a folder without `/**` or that allows everything;
+- `immutable-path`, `generated-path`, `ask-gate`: a folder without `/**`, a path with `./`, quotes, braces or a leading `/`, a command described in words;
+- `pii-guard`: a whole sentence, a place that isn't `logs`, `fixtures` or `prompts`, and a detail that can't be told from a made-up one in test data (only emails, phone numbers, ID and card numbers can).
+
+The choice left is always the same: name it as code has it, or save it as `prose-only` with the reason. What needs the installed repo (the frontend's half, ruff) is proved there by the planted test.
+
+The playback says what each `banned-api` never looks for and where, so the owner sees a wrong reading: "(banned-api: looks in the backend and the frontend for the web address `graph.example.com`, allowed in backend/modules/messaging/**)". In the JSON it is `looks_for`. A profile already in a repo stays valid: only the interview asks this.

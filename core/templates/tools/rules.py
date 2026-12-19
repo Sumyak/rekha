@@ -332,17 +332,53 @@ def data_file(capability: str) -> str:
     return GUARD_CONFIG if capability in GUARD_TABLES else f"tools/checks/{capability.replace('-', '_')}.toml"
 
 
+# Endings that make `a.b` a web address for certain, not a name in code (tools/checks/never_patterns.py has the same
+# list and reads a pattern the same way; a Rekha test keeps the two equal).
+WEB_ENDINGS = frozenset(
+    "com org net edu gov mil int io co ai app dev cloud info biz me tv in uk us eu de fr au ca jp cn br sg ae za nz "
+    "nl es it ch se no pl ie xyz tech online site store shop icu gg sh ly cc so la ph vn th kr tw hk pk lk bd np ng "
+    "ke gh example invalid localhost internal lan".split()
+)
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+_WEB = re.compile(
+    rf"(?:(?P<slashes>(?:[a-z][a-z0-9+.-]*:)?//(?:[^/@\s]*@)?)?(?P<wild>(?:\*\.|\.)?)"
+    rf"(?P<host>{_LABEL}(?:\.{_LABEL})*)\.?(?P<port>:(?:\d+|\*))?(?:[/?#]\S*)?)",
+    re.IGNORECASE,
+)
+
+
+def web_address(pattern: str) -> bool:
+    """Whether what a never bans is a web address for certain (`graph.example.com`, `https://api.example.com/v1`):
+    either half of the repo can call one, so both are checked, wherever it is allowed (R080)."""
+    text = one_line(pattern).replace("\\.", ".")
+    while len(text) > 1 and text[0] in "\"'`“‘" and text[-1] in "\"'`”’":
+        text = text[1:-1].strip()
+    if re.search(r"https?://[^\s'\"`<>]", text, re.IGNORECASE):
+        return True
+    found = _WEB.fullmatch(text)
+    if found is None:
+        return False
+    host = found["host"].lower()
+    if found["slashes"] or found["port"] or re.fullmatch(r"\d+(?:\.\d+){3}", host):
+        return True
+    labels = host.split(".")
+    in_code = labels[0] in ("modules", "django", "self", "settings", "os")
+    return len(labels) > 1 and not in_code and bool(labels[-1] in WEB_ENDINGS or found["wild"])
+
+
 def derived_instances(never: dict[str, Any]) -> list[dict[str, Any]]:
     """The derived keys of each entry the never's check data holds, from its params alone, as the render writes
-    them. A banned-api never has one entry per side of the repo its allowed paths name (both when none does)."""
+    them. A banned-api never has one entry per side of the repo its allowed paths name (both when none does, or
+    when the pattern is a web address: either half can call one)."""
     capability, params = never["capability"], never.get("params") or {}
     if capability == "banned-api":
         allowed = params.get("allowed") or []
         allowed = [allowed] if isinstance(allowed, str) else list(allowed)
         backend = [g for g in allowed if g.startswith("backend/")]
         frontend = [g for g in allowed if g.startswith("frontend/")]
-        sides = ([("backend", backend)] if backend or not frontend else []) + (
-            [("frontend", frontend)] if frontend or not backend else []
+        both = web_address(str(params.get("pattern", "")))
+        sides = ([("backend", backend)] if backend or not frontend or both else []) + (
+            [("frontend", frontend)] if frontend or not backend or both else []
         )
         return [{"side": s, "pattern": one_line(params.get("pattern", "")), "allowed": a} for s, a in sides]
     if capability == "boundary":

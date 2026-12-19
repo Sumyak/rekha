@@ -366,9 +366,12 @@ def test_every_planted_example_lands_inside_its_rules_places(rendered):
     for profile in ("full-high", "min-low"):
         repo = rendered(profile)
         for n, instance in enumerate(instances(repo), 1):
-            [(path, _)] = runner.planted(instance, n, repo).items()
-            assert runner.files_for(instance, [path]) == [path], (instance["rule"], path)
-            assert not (repo / path).exists(), path
+            planted = runner.planted(instance, n, repo)
+            # one example for a rule of Rekha's; for an owner's never, one for each thing its pattern means (R080)
+            assert len(planted) == 1 or (planted and runner.of_owner(instance)), (instance["rule"], list(planted))
+            for path in planted:
+                assert runner.files_for(instance, [path]) == [path], (instance["rule"], path)
+                assert not (repo / path).exists(), path
 
 
 # --- in an installed repo (Docker isn't needed, but Node and the installs are) ----------------------------------

@@ -148,7 +148,8 @@ check = "tools/checks/run.py boundary: import-linter contracts built from archit
 [capabilities.banned-api]
 template = "checks/banned_api.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py banned-api: ruff's banned-api rule for Python names, ESLint for the frontend, a comment scan for TODOs"
+prove = "templates/tools/checks/banned_api.py"
+check = "tools/checks/run.py banned-api: ruff's banned-api rule for Python names, ESLint for the frontend, a comment scan for TODOs; an owner's never is read as what it names (a package, a function, a web address in the strings that build it, a setting, words)"
 
 # T9 (plan 03): the hook rules' planted tests. The hook is plan 04's; each planted example is a tool call sent
 # through it (harness.expect_guarded), built by tools/checks/<capability>.py from tools/guard/'s settings.
@@ -196,6 +197,7 @@ check = "tools/checks/run.py guard-owners: .github/CODEOWNERS (and any other COD
 [capabilities.pii-guard]
 template = "checks/pii_guard.toml.j2"
 planted = "planted/rule.py.j2"
+prove = "templates/tools/checks/pii_guard.py"
 check = "tools/checks/run.py pii-guard: a scan of tests, fixtures, seed data and prompts for real-looking email, phone, id and card values, and of backend code for personal fields reaching a log line, an error or a prompt; modules/core/logging.py masks emails and phone numbers in every log line"
 
 [capabilities.ai-gate]

@@ -385,17 +385,17 @@ def unwritten(rule_id: str, target: str, root: Path = checklib.ROOT) -> str | No
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
     """R-TENANT: a model that isn't scoped, a second manager that isn't, and raw SQL, in the first module
-    that isn't accounts or core. An owner's rule: its first model, written again without the scope."""
+    that isn't accounts or core. An owner's rule: each of its models, written again without the scope."""
     validate(instance)
     tag = f"_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     named = checklib.strings(instance.get("models"), "models")
     if named:
-        app, name = named[0].split(".")
         return {
-            f"{MODULES}/{app}/{tag}.py": (
+            f"{MODULES}/{app}/{tag}{f'_{at}' if at else ''}.py": (
                 f"from django.db import models\n\n\nclass {name}(models.Model):\n"
                 f'    class Meta:\n        app_label = "{app}"\n'
             )
+            for at, (app, name) in enumerate(ref.split(".") for ref in named)
         }
     folder = root / MODULES
     modules = sorted(

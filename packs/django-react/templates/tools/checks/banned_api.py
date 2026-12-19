@@ -12,6 +12,9 @@ Each [[instance]] in tools/checks/banned_api.toml bans one pattern on one side:
              selector  an ESLint selector (frontend)
              todo      a TODO, FIXME or XXX comment without a task id or a date, as TODO(ABC-12) or
                        TODO(2027-01-31)
+             owner     what an owner means by the pattern (R080; the default for an owner's never, R-NEVER-n):
+                       a package, a function, a class, a web address, a setting, words or text, and both where
+                       it can be two; tools/checks/never_patterns.py says how each is read and looked for
     pattern  what is banned, as the kind reads it
     allowed  globs where it is allowed; only_in: globs it applies to (empty: the whole side)
     example  code that breaks it, written by the planted test (needed for regex and selector)
@@ -20,9 +23,10 @@ Each [[instance]] in tools/checks/banned_api.toml bans one pattern on one side:
 Backend names go to ruff's banned-api rule, one ruff run per set of instances that share their
 places, so one rule's exception never lifts another's; a name imported by its text
 (`importlib.import_module("stripe")`) and a use of a Python builtin (`eval`, `print`), which no import
-leads to, are read here. Backend text, regex and TODO comments are read
-with Python's tokenizer. The frontend goes to ESLint, through tools/checks/eslint_banned.mjs. Written
-by Rekha; standard library only, plus the tools it runs.
+leads to, are read here. Backend text, regex and TODO comments are read with Python's tokenizer. The
+frontend goes to ESLint, through tools/checks/eslint_banned.mjs. The planted example of an owner's never comes
+from tools/checks/never_examples.py, which doesn't share the check's reading of the pattern. Written by Rekha;
+standard library only, plus the tools it runs.
 """
 
 from __future__ import annotations
@@ -42,6 +46,8 @@ from pathlib import Path
 from typing import Any
 
 import checklib
+import never_examples
+import never_patterns
 from report import Violation
 
 CAPABILITY = "banned-api"
@@ -52,8 +58,8 @@ SIDES = {
 # Where a planted example goes when the instance has no only_in (the side's own code).
 PLANT_IN = {"backend": "backend/**/*.py", "frontend": "frontend/src/**/*.tsx"}
 KINDS = {
-    "backend": ("name", "text", "regex", "todo"),
-    "frontend": ("name", "module", "text", "regex", "selector", "todo"),
+    "backend": ("name", "text", "regex", "todo", "owner"),
+    "frontend": ("name", "module", "text", "regex", "selector", "todo", "owner"),
 }
 # A dotted name, as each side writes one (JavaScript names may hold `$`).
 DOTTED = {
@@ -65,9 +71,16 @@ TRACKED = re.compile(r"\(([^()]*?(#\d+|\b[A-Z][A-Z0-9]*-\d+\b|\b\d{4}-\d{2}-\d{2
 CHUNK = 400  # files per tool run
 
 
+def of_owner(instance: dict[str, Any]) -> bool:
+    """Whether the rule is one of the owner's nevers: its pattern is theirs, not one Rekha wrote to be read one way."""
+    return str(instance.get("rule", "")).startswith("R-NEVER-")
+
+
 def kind(instance: dict[str, Any]) -> str:
     if "kind" in instance:
         return str(instance["kind"])
+    if of_owner(instance):
+        return "owner"
     dotted = DOTTED.get(instance.get("side", ""), DOTTED["backend"])
     return "name" if dotted.fullmatch(str(instance.get("pattern", ""))) else "text"
 
@@ -133,7 +146,9 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     found: list[Violation] = []
     by_place: dict[tuple[tuple[str, ...], tuple[str, ...]], list[dict[str, Any]]] = {}
     for instance in instances:
-        if instance["side"] == "backend" and kind(instance) == "name":
+        if instance["side"] == "backend" and kind(instance) == "owner":
+            found += _owner_python(instance, files_for(instance, universe), root)
+        elif instance["side"] == "backend" and kind(instance) == "name":
             place = (
                 tuple(checklib.strings(instance.get("allowed"), "allowed")),
                 tuple(checklib.strings(instance.get("only_in"), "only_in")),
@@ -206,6 +221,33 @@ def _named_as_text(group: list[dict[str, Any]], files: list[str], root: Path) ->
     return found
 
 
+def _owner_python(instance: dict[str, Any], files: list[str], root: Path) -> list[Violation]:
+    """An owner's never in Python: what never_patterns.py reads in the pattern, looked for in each way it can be
+    meant, and ruff's own look at the name."""
+    reading = never_patterns.read(instance["pattern"])
+    places: set[tuple[str, int]] = set()
+    as_names = [{**instance, "kind": "name", "pattern": n} for n in reading.names if DOTTED["backend"].fullmatch(n)]
+    for v in [*_ruff(as_names, files, root), *_builtins(as_names, files, root)] if as_names else []:
+        places.add((v.path, v.line or 0))
+    for rel in files:
+        text = (root / rel).read_text(encoding="utf-8", errors="replace")
+        places.update((rel, line) for line in owner_lines(instance["pattern"], text, rel))
+    return [violation(instance, path, line) for path, line in sorted(places)]
+
+
+def owner_lines(pattern: str, text: str, path: str = "") -> list[int]:
+    """The lines of a Python file that break an owner's never, but for what only ruff sees. A Python builtin
+    (`eval`) is left to `_builtins`, which tells a use of it from a method of that name."""
+    reading = never_patterns.read(pattern)
+    if reading.names and hasattr(builtins, reading.names[0]):
+        return _builtin_lines({reading.names[0]}, text)
+    lines = set(never_patterns.python_lines(reading, text, path))
+    if reading.text is not None:
+        code = _without_comments(text)
+        lines.update(code.count("\n", 0, m.start()) + 1 for m in re.finditer(re.escape(reading.text), code))
+    return sorted(lines)
+
+
 def is_builtin(instance: dict[str, Any]) -> bool:
     return instance["side"] == "backend" and kind(instance) == "name" and hasattr(builtins, instance["pattern"])
 
@@ -229,26 +271,30 @@ def _builtins(group: list[dict[str, Any]], files: list[str], root: Path) -> list
     """A banned Python builtin (`eval`, `print`, `open`): nothing imports it, so ruff's rule has nothing
     to follow. Its use is read here: the bare name, or `builtins.eval`. A file that defines its own
     `eval` is left alone."""
-    banned = {i["pattern"]: i for i in group if is_builtin(i)}
     found: list[Violation] = []
-    for rel in files if banned else []:
-        text = (root / rel).read_text(encoding="utf-8", errors="replace")
-        if not any(name in text for name in banned):
-            continue
-        tree = checklib.parse(text)
-        if tree is None:
-            continue
-        own = _bound(tree)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
-                name = node.id
-            elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "builtins":
-                name = node.attr
-            else:
-                continue
-            if name in banned and name not in own:
-                found.append(violation(banned[name], rel, node.lineno))
+    for instance in group:
+        for rel in files if is_builtin(instance) else []:
+            text = (root / rel).read_text(encoding="utf-8", errors="replace")
+            found += [violation(instance, rel, line) for line in _builtin_lines({instance["pattern"]}, text)]
     return sorted(found, key=lambda v: (v.path, v.line or 0))
+
+
+def _builtin_lines(names: set[str], text: str) -> list[int]:
+    """The lines of a file that use one of the Python builtins `names`."""
+    if not any(name in text for name in names) or (tree := checklib.parse(text)) is None:
+        return []
+    own = _bound(tree)
+    found: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            name = node.id
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "builtins":
+            name = node.attr
+        else:
+            continue
+        if name in names and name not in own:
+            found.add(node.lineno)
+    return sorted(found)
 
 
 # --- Python text, regex and TODO comments ------------------------------------------------------------------
@@ -295,6 +341,23 @@ def _python_text(instance: dict[str, Any], files: list[str], root: Path) -> list
 # --- the frontend, through ESLint ----------------------------------------------------------------------------
 
 
+def _for_eslint(instance: dict[str, Any]) -> dict[str, Any]:
+    """What eslint_banned.mjs is asked: the kind and the pattern, and for an owner's never what the pattern can be."""
+    asked: dict[str, Any] = {"kind": kind(instance), "pattern": instance["pattern"]}
+    if asked["kind"] == "owner":
+        r = never_patterns.read(instance["pattern"])
+        asked["reading"] = {
+            "names": [n for n in r.names if not r.modules],
+            "modules": list(r.modules),
+            "setting": r.setting,
+            "address": r.address,
+            "words": r.words,
+            "text": r.text,
+            "homes": [p.removeprefix("frontend/") for p in never_patterns.SETTING_HOMES if p.startswith("frontend/")],
+        }
+    return asked
+
+
 def _eslint(work: list[tuple[dict[str, Any], list[str]]], root: Path) -> list[Violation]:
     """Every frontend instance in one Node run of eslint_banned.mjs, which parses each file once."""
     if not work:
@@ -306,7 +369,7 @@ def _eslint(work: list[tuple[dict[str, Any], list[str]]], root: Path) -> list[Vi
     request = {
         "frontend": str(frontend),
         "checks": [
-            {"id": n, "kind": kind(i), "pattern": i["pattern"], "files": [f.removeprefix("frontend/") for f in files]}
+            {"id": n, **_for_eslint(i), "files": [f.removeprefix("frontend/") for f in files]}
             for n, (i, files) in enumerate(work)
         ],
     }
@@ -334,7 +397,9 @@ def _eslint(work: list[tuple[dict[str, Any], list[str]]], root: Path) -> list[Vi
                 f"{checklib.data_path(CAPABILITY)}: {instance['rule']}: the pattern {instance['pattern']!r} "
                 f"doesn't work ({item['error']}). Fix: correct it."
             )
-        found.append(violation(instance, f"frontend/{item['file']}", item["line"]))
+        hit = violation(instance, f"frontend/{item['file']}", item["line"])
+        if kind(instance) != "owner" or hit not in found:  # one line can break a never in two ways
+            found.append(hit)
     return found
 
 
@@ -377,6 +442,24 @@ def example(instance: dict[str, Any]) -> str:
     return f"PLANTED = {quoted}\n" if backend else f"export const planted = {quoted};\n"
 
 
+def owner_examples(instance: dict[str, Any]) -> dict[str, str]:
+    """{label: code} that breaks an owner's never, from what its pattern means (never_examples.py). A `kind` set by
+    hand reads the pattern in one way only, so it is held to the first example, not to every way."""
+    pattern = instance["pattern"]
+    if instance["side"] == "backend" and hasattr(builtins, pattern):
+        return {"use": f"PLANTED = {pattern}\n"}
+    found = getattr(never_examples, instance["side"])(pattern)
+    if "kind" in instance and instance["kind"] != "owner":
+        found = dict(list(found.items())[:1])
+    if not found:
+        raise checklib.DataError(
+            f"{instance['rule']}: no code can be written that uses {pattern!r} in the {instance['side']}, so nothing "
+            "shows that the check would catch it. Fix: give the rule the web address, the package as code imports "
+            "it, or the function."
+        )
+    return found
+
+
 def example_path(instance: dict[str, Any], tag: str) -> str:
     """A new file inside the instance's places and outside its allowed ones, made from its first
     only_in glob (or the side's code): `**` becomes the folder `_<tag>`, a `*` in a name becomes `planted`."""
@@ -410,13 +493,71 @@ def example_path(instance: dict[str, Any], tag: str) -> str:
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
-    """The planted test's example for this instance: {path: text}."""
+    """The planted test's examples for this instance: {path: text}. One, or for an owner's never one for each thing
+    its pattern means."""
     validate(instance)
     tag = f"planted_{instance['rule'].lower().replace('-', '_')}_{n}"
-    path = example_path(instance, tag)
-    if not files_for(instance, [path]) or checklib.matches(path, checklib.NOT_CHECKED):
-        raise checklib.DataError(
-            f"{instance['rule']}: the planted example's path {path} isn't one the rule looks at. "
-            "Fix: give the instance an `example_path` inside its only_in and outside its allowed globs."
-        )
-    return {path: example(instance)}
+    if of_owner(instance) and not isinstance(instance.get("example"), str):
+        examples = owner_examples(instance)
+        texts = {f"{tag}_{label}" if at else tag: text for at, (label, text) in enumerate(examples.items())}
+    else:
+        texts = {tag: example(instance)}
+    if isinstance(instance.get("example_path"), str):
+        texts = dict(list(texts.items())[:1])
+    found: dict[str, str] = {}
+    for name, text in texts.items():
+        path = example_path(instance, name)
+        if not files_for(instance, [path]) or checklib.matches(path, checklib.NOT_CHECKED):
+            raise checklib.DataError(
+                f"{instance['rule']}: the planted example's path {path} isn't one the rule looks at. "
+                "Fix: give the instance an `example_path` inside its only_in and outside its allowed globs."
+            )
+        found[path] = text
+    return found
+
+
+# --- at the interview (Rekha runs these two; R080) --------------------------------------------------------------
+
+
+def never_problem(never: dict[str, Any], entries: list[dict[str, Any]]) -> tuple[str, str] | None:
+    """(what, fix) when the check can't keep an owner's never, so the interview never saves one as on that checks
+    nothing. `entries`: the side, pattern and allowed places the render would give it. Each example of what the
+    pattern means must be caught outside the allowed places and left alone inside them. The frontend's half of
+    that needs ESLint, so it is proved by the planted test in the repo."""
+    pattern, allowed = str(never["params"]["pattern"]), checklib.strings(never["params"].get("allowed"), "allowed")
+    for glob in allowed:
+        if not glob.startswith(("backend/", "frontend/")):
+            return (
+                f"the allowed place `{glob}` isn't in backend/ or frontend/",
+                "write it like `backend/modules/<module>/**`",
+            )
+        if not re.search(r"[*?]|\.\w+$", glob):
+            return f"the allowed place `{glob}` names a folder, not what is in it", f"write `{glob.rstrip('/')}/**`"
+    if found := never_patterns.problem(pattern, [e["side"] for e in entries], str(never.get("text", ""))):
+        return found[0], found[1]
+    for entry in entries:
+        instance = {"rule": str(never.get("id", "R-NEVER-0")), "message": "-", "fix": "-", **entry}
+        try:
+            examples = planted(instance, 1)
+        except checklib.DataError as e:
+            if "isn't one the rule looks at" in str(e):
+                return "every place it looks at is allowed, so it checks nothing", "allow only the one place"
+            return (
+                f"no code can be written that uses it in the {entry['side']}, so nothing shows the check works",
+                "give the web address, the package as code imports it, or the function",
+            )
+        for path, text in examples.items() if entry["side"] == "backend" else []:
+            if not owner_lines(pattern, text, path):
+                return (
+                    f"the check doesn't catch code that does it, like `{text.strip().splitlines()[-1].strip()}`",
+                    "give the web address, the package as code imports it, or the function",
+                )
+    return None
+
+
+def looks_for(never: dict[str, Any], entries: list[dict[str, Any]]) -> str:
+    """What the check looks for and where, in plain words, for the interview's playback."""
+    sides = " and ".join(f"the {side}" for side in SIDES if any(e["side"] == side for e in entries))
+    allowed = checklib.strings(never["params"].get("allowed"), "allowed")
+    where = f", allowed in {', '.join(allowed)}" if allowed else ""
+    return f"looks in {sides} for {never_patterns.looks_for(str(never['params']['pattern']))}{where}"

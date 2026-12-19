@@ -19,6 +19,7 @@ from typing import Any
 from rekha import CORE, __version__
 from rekha.derive import derive
 from rekha.fsutil import atomic_write_text
+from rekha.nevers import looks_for, never_problems
 from rekha.pack import Pack
 from rekha.preflight import has_commit
 from rekha.profile import (
@@ -484,12 +485,14 @@ def _number_nevers(nevers: Any) -> list[dict[str, Any]]:
 
 
 NAMES_CODE = ("A2", "modules")  # the answers whose names become code: checked against the pack's reserved names
+PACK_CHECKED = (*NAMES_CODE, "B3")  # and the nevers: a check that can't keep one is refused at once (R080)
 
 
 def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owner", pack: Pack | None = None) -> None:
     """Save one answer to the draft at once (temp file + rename). `qid` is a question id, or
     `modules` for the module map (SQ1). B3's answer is the list of nevers; the script numbers them. With the
-    `pack`, a name its stack already uses is refused now, not at `confirm`, after the owner's yes."""
+    `pack`, a name its stack already uses is refused now, not at `confirm`, after the owner's yes; so is a never
+    whose check wouldn't catch what it names (R080)."""
     if source not in SOURCES:
         raise InterviewError(f"Source {source!r} isn't one of {', '.join(SOURCES)}. Fix: use one of them.")
     draft_path = Path(draft_path)
@@ -514,6 +517,8 @@ def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owne
     problems = validate_profile(draft, draft=True)
     if not problems and pack is not None and qid in NAMES_CODE:
         problems = pack_name_problems(draft, pack)
+    if not problems and pack is not None and qid == "B3":
+        problems = never_problems(draft["nevers"], pack)
     if problems:
         lines = "\n".join(format_problem(p) for p in problems)
         raise InterviewError(f"{qid} wasn't saved:\n{lines}")
@@ -647,7 +652,7 @@ def confirm(draft_path: Path, profile_path: Path, pack: Pack, *, created: str | 
     if done.missing or "modules" not in draft:
         raise InterviewError(_missing_message(done.missing, "modules" in draft))
     data = _profile_data(draft, done, pack, _created(created))
-    problems = validate_profile(data) or pack_name_problems(data, pack)
+    problems = validate_profile(data) or pack_name_problems(data, pack) or never_problems(data["nevers"], pack)
     if problems:
         raise ProfileError(problems)
     atomic_write_text(profile_path, dump_profile(data))
@@ -708,7 +713,9 @@ def change_never(
     changed = {k: ([*nevers[:i], new, *nevers[i + 1 :]] if k == "nevers" else v) for k, v in data.items()}
     problems = validate_profile(changed)
     if not problems and pack is not None:
-        problems = pack_name_problems(changed, pack)
+        problems = pack_name_problems(changed, pack) or [
+            p for p in never_problems(changed["nevers"], pack) if f"[{i}]" in p.path
+        ]
     if problems:
         raise ProfileError(problems)
     if new != old:
@@ -762,6 +769,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
             "why": f"Rekha default, because {reason}",
         }
     rules = resolve_rules(profile, pack)
+    searched = {str(n.get("id")): looks_for(n, pack) for n in draft.get("nevers", []) if isinstance(n, dict)}
     flags = profile_flags(profile, pack)
 
     def shown(qid: str) -> dict[str, Any]:
@@ -790,6 +798,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
                 "source": r.source,
                 "proposed": r.source == "never" and sources.get("B3") == "default",  # R073
                 "checks": [c.capability for c in r.checks],
+                "looks_for": searched.get(r.id),  # what its check searches for, for the owner to correct (R080)
                 "state": r.state,
                 "reason": r.reason,
                 "missing": r.missing,
@@ -887,6 +896,8 @@ def playback_page(data: dict[str, Any]) -> list[str]:
 
 def _never_line(rule: dict[str, Any]) -> str:
     how_checked = ", ".join(rule["checks"]) or "written down only"
+    if rule["checks"] and rule.get("looks_for"):
+        how_checked += f": {rule['looks_for']}"
     waits = f"; pending: {rule['missing']}" if rule["state"] == "pending" and rule.get("missing") else ""
     return f"- {rule['id']}: {rule['text']} ({how_checked}{waits})"
 
@@ -992,7 +1003,7 @@ def replay(answers_path: Path, out_dir: Path, pack: Pack, *, created: str | date
     for qid in sorted(given, key=lambda k: (order.get(k, len(order)), k)):
         record_answer(draft_path, qid, given[qid], source=sources.get(qid, "owner"))
     if "nevers" in data:
-        record_answer(draft_path, "B3", data["nevers"], source=sources.get("B3", "owner"))
+        record_answer(draft_path, "B3", data["nevers"], source=sources.get("B3", "owner"), pack=pack)
     if "modules" in data:
         record_answer(draft_path, "modules", data["modules"], source=sources.get("modules", "owner"))
     return confirm(draft_path, profile_path, pack, created=created)

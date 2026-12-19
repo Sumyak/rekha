@@ -36,8 +36,15 @@ def make_env(loader: BaseLoader | None = None) -> SandboxedEnvironment:
         rules_json=rules_json,
         never_block=never_block,
         waiting_nevers=waiting_nevers,
+        banned_entries=banned_entries,
     )
     return env
+
+
+def banned_entries(params: dict[str, Any]) -> list[dict[str, Any]]:
+    """The side, pattern and allowed places of each entry a banned-api never has in the check's data, from the
+    repo's own `tools/rules.py`, which compares the file to the same."""
+    return rules_tool().derived_instances({"capability": "banned-api", "params": params})
 
 
 def rules_json(rules: list[dict[str, Any]]) -> str:
