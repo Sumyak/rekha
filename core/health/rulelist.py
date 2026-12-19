@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any, NoReturn
 
 from health import gitread, proof
-from health.model import Finding
+from health.model import Finding, Status
 from health.proof import Proof, Triple
 from health.repo import Repo, RepoFileError
 
@@ -137,28 +137,14 @@ def guard_broken(repo: Repo, why: str) -> tuple[str, str, str]:
 _BROKEN = re.compile(r"^(R-[A-Z0-9-]+) broken in (.+?): (.*)$")
 
 
-def tool_findings(repo: Repo, id_: str, area: str, level: int, *argv: str) -> list[Finding]:
-    """One of the repo's checkers, run: each problem it prints (section 05's shape) as a finding with its own fix."""
+def tool_findings(repo: Repo, id_: str, area: str, level: int, *argv: str, stopped: Status = "fail") -> list[Finding]:
+    """One of the repo's checkers, run: each problem it prints (section 05's shape) as a finding with its own fix.
+    One that ended without naming a problem is `stopped`: the checkers of level 3 use programs that may not be
+    installed here, which is "couldn't be checked", not a failure."""
     done, where = repo.script(*argv, timeout=TOOL_S), argv[0]
     if done.returncode == 0:
         return []
-    out: list[Finding] = []
-    for block in re.split(r"\n(?=R-[A-Z0-9-]+ broken in )", done.stdout.strip()):
-        text = " ".join(block.split())
-        head, _, fix = text.partition(" Fix: ")
-        if m := _BROKEN.match(head):
-            fix = fix.split(" Why: docs/rules.md")[0].rstrip(".")
-            out.append(
-                Finding(
-                    id_,
-                    area,
-                    level,
-                    "fail",
-                    f"{m.group(1)}: {m.group(3).rstrip('.')}",
-                    m.group(2),
-                    fix or "undo the change",
-                )
-            )
+    out = read_findings(done.stdout, id_, area, level)
     if out:
         return out
     said = " ".join((done.stderr.strip() or done.stdout.strip()).split())
@@ -169,9 +155,21 @@ def tool_findings(repo: Repo, id_: str, area: str, level: int, *argv: str) -> li
             id_,
             area,
             level,
-            "fail",
+            stopped,
             f"the check itself stopped: {why}",
             where,
             fix.rstrip(".") or put_back(repo, where),
         )
     ]
+
+
+def read_findings(text: str, id_: str, area: str, level: int) -> list[Finding]:
+    """The problems a checker printed, each in section 05's shape, as findings."""
+    out: list[Finding] = []
+    for block in re.split(r"\n(?=R-[A-Z0-9-]+ broken in )", text.strip()):
+        head, _, fix = " ".join(block.split()).partition(" Fix: ")
+        if m := _BROKEN.match(head):
+            fix = fix.split(" Why: docs/rules.md")[0].rstrip(".")
+            what = f"{m.group(1)}: {m.group(3).rstrip('.')}"
+            out.append(Finding(id_, area, level, "fail", what, m.group(2), fix or "undo the change"))
+    return out

@@ -4,15 +4,21 @@
     make later RETRY=<id>            it waits again, and runs now
     make later RETRY=<id> CHECKED=1  the same, for one whose outcome was unknown: you checked, it didn't happen
     make later DONE=<id>             it happened (you checked the provider): mark it done
+
+`later_actions --json` is the same list for `make health`: {"person": [{"id", "name", "key", "status", "last_error"}],
+"waiting_over_a_day": <how many>}.
 Written by Rekha.
 """
 
+import json
+from datetime import timedelta
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db.models import Count
 
 from modules.core import later
+from modules.core.clock import now
 from modules.core.models import ORGANISATIONS, LaterAction
 
 
@@ -22,6 +28,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--retry", type=int, metavar="ID", help="put the action back to waiting, and run it")
         parser.add_argument("--done", type=int, metavar="ID", help="mark the action done: it happened")
+        parser.add_argument("--json", action="store_true", help="the list as JSON, for `make health`; changes nothing")
         parser.add_argument("--checked", action="store_true", help="with --retry: the provider was checked")
 
     def handle(self, *args: Any, **options: Any) -> None:
@@ -37,10 +44,18 @@ class Command(BaseCommand):
             elif done is not None:
                 later.mark_done(done)
                 self.stdout.write(f"Later action {done} is marked done.")
+            elif options.get("json"):
+                self.stdout.write(json.dumps(self.for_health()))
             else:
                 self.show()
         except ValueError as error:
             raise CommandError(str(error)) from error
+
+    def for_health(self) -> dict[str, Any]:
+        fields = ("id", "name", "key", "status", "last_error")
+        late = LaterAction.objects.filter(status=later.WAITING, created_at__lt=now() - timedelta(days=1))
+        person = [{f: getattr(row, f) for f in fields} for row in later.waiting_on_a_person()]
+        return {"person": person, "waiting_over_a_day": late.count()}
 
     def show(self) -> None:
         counts = {r["status"]: r["n"] for r in LaterAction.objects.values("status").annotate(n=Count("pk")).order_by()}

@@ -105,7 +105,8 @@ def test_when_an_agent_merges_renovates_library_and_postgres_updates_merge_unatt
     repo = render_variant(tmp_path, f"c2-{merges}", edit, profile="full-high")
     rules = json.loads((repo / "renovate.json").read_text())["packageRules"]
     # action pins; Compose images pinned (plan 08 T11); every digest's cooldown (T11); then the three grants
-    assert [r.get("automerge") for r in rules] == [None, None, None, True, True, True]
+    on = [r for r in rules if r.get("enabled", True)]  # the overrides' rule only switches Renovate off for a file
+    assert [r.get("automerge") for r in on] == [None, None, None, True, True, True]
     assert "nobody: Renovate merges it" in next((repo / "docs/decisions").glob("0003-*.md")).read_text()
 
 

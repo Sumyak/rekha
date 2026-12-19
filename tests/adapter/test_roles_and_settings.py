@@ -386,6 +386,25 @@ def test_settings_deny_every_way_to_delete_the_owners_local_database(rendered, c
             assert not any(fnmatch.fnmatchcase(harmless, rule) for rule in deny), (name, harmless)
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "make health SEEN=1",
+        "make SEEN=1 health",
+        "SEEN=1 make health",
+        "export SEEN=1 && make health",
+        "uv run python -I tools/health/run.py --seen",
+    ],
+)
+def test_settings_deny_the_owners_own_mark_on_health(rendered, command):
+    """R056: `Bash(make *)` is allowed, so `make health SEEN=1` (the owner read what it lists) needs its own deny."""
+    for name in ("min-low", "full-high"):
+        deny = [r[5:-1] for r in settings_of(rendered(name))["permissions"]["deny"] if r.startswith("Bash(")]
+        assert any(fnmatch.fnmatchcase(command, rule) for rule in deny), (name, command)
+        for harmless in ("make health", "make health ONLY=dep-audit", "uv run python -I tools/health/run.py --json"):
+            assert not any(fnmatch.fnmatchcase(harmless, rule) for rule in deny), (name, harmless)
+
+
 def test_settings_deny_raw_risky_commands(rendered):
     for name in ("min-low", "full-high"):
         deny = settings_of(rendered(name))["permissions"]["deny"]

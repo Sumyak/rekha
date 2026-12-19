@@ -884,3 +884,61 @@ def test_one_word_that_names_a_branch_is_a_switch_even_when_a_folder_has_its_nam
     assert code == 2 and err.startswith("R-GEN broken in frontend/src/shared/api/client.ts"), err
     code, _, err = call(root, "Bash", capsys, command="git checkout backend -- backend")
     assert code == 2 and err.startswith("R-MIGR broken in "), err
+
+
+# --- the owner's mark (R056): what the owner has read is the owner's to say -----------------------------------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "make health SEEN=1",
+        "make SEEN=1 health",
+        "SEEN=1 make health",
+        "export SEEN=1; make health",
+        "export SEEN=1 && cd . && make -s health",
+        "env SEEN=yes make health",
+        "gmake health SEEN:=1",
+        "make health 'SEEN=1'",
+        "make health SE''EN=1",
+        "script -q /dev/null make health SEEN=1",
+        "nohup make health SEEN=1 &",
+        "bash -c 'make health SEEN=1'",
+        "uv run python -I tools/health/run.py --seen",
+        "cd tools/health && python3 run.py --json --seen",
+        "python3 -c \"import subprocess; subprocess.run(['make', 'health', 'SEEN=1'])\"",
+        "echo abc > ~/.rekha/shop-1a2b3c4d/decisions-seen",
+        "git rev-parse origin/main > $HOME/.rekha/shop-1a2b3c4d/decisions-seen",
+        "rm -rf ~/.rekha",
+        "python3 -c 'print(1)' ~/.rekha/shop-1a2b3c4d/decisions-seen",
+    ],
+)
+@pytest.mark.parametrize("level", ["low", "high"])
+def test_an_agent_never_marks_the_merged_decisions_as_read(level, command, repo_at, capsys):
+    code, _, err = call(repo_at(level), "Bash", capsys, command=command)
+    assert code == 2, command
+    assert "owner" in err and "Fix:" in err, err
+
+
+def test_the_owners_mark_is_not_written_with_a_file_tool_either(repo_at, home, capsys):
+    mark = str(home / ".rekha/shop-1a2b3c4d/decisions-seen")
+    assert call(repo_at("low"), "Write", capsys, file_path=mark, content="abc")[0] == 2
+    assert call(repo_at("low"), "Edit", capsys, file_path=mark, old_string="a", new_string="b")[0] == 2
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "make health",
+        "make health ONLY=dep-audit",
+        "make health MIN_LEVEL=3",
+        "uv run python -I tools/health/run.py --json",
+        "grep -rn 'SEEN=1' README.md",
+        "cat ~/.rekha/shop-1a2b3c4d/decisions-seen",
+        "make decision NAME=seen-orders MODULES=orders",
+        "cat .rekha/profile.json",
+    ],
+)
+def test_the_rest_of_health_stays_open_to_an_agent(command, repo_at, capsys):
+    code, _, err = call(repo_at("high"), "Bash", capsys, command=command)
+    assert code == 0, err

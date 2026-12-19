@@ -477,6 +477,30 @@ def test_audit_writes_its_log(tmp_path, rendered):
     assert ".rekha/logs/" in (repo / ".gitignore").read_text()  # the report and the log stay local
 
 
+def test_the_audit_takes_no_settings_from_the_repo_and_logs_what_it_read(tmp_path, rendered, monkeypatch):
+    """OSV-Scanner reads an osv-scanner.toml beside a lockfile by itself, and one there switched off every advisory of
+    a package with no exception recorded. (tests/health tries it with the real scanner.)"""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    for name in ("uv.lock", "pnpm-lock.yaml"):
+        (repo / name).write_text(f"{name}\n")
+    asked = tmp_path / "asked.json"
+    scanner = tmp_path / "osv-scanner"
+    scanner.write_text(
+        f"#!{sys.executable}\nimport json, sys\nfrom pathlib import Path\nargs = sys.argv[1:]\n"
+        f"Path({str(asked)!r}).write_text(json.dumps([args, Path(args[args.index('--config') + 1]).read_text()]))\n"
+        "print('{\"results\": []}')\n"
+    )
+    scanner.chmod(0o755)
+    audit = load_from(repo, "tools/checks/dep_audit.py")
+    monkeypatch.setattr(audit.scanners, "install", lambda name, root: scanner)
+    assert audit.run(repo) == []
+    args, settings = json.loads(asked.read_text())
+    assert settings == "" and not Path(args[args.index("--config") + 1]).is_relative_to(repo)
+    log = json.loads((repo / ".rekha/logs/audit.json").read_text())
+    assert log["lockfiles"] == {n: audit.sha256(repo / n) for n in ("uv.lock", "pnpm-lock.yaml")}
+    assert all(log["lockfiles"].values())
+
+
 def test_audit_without_lockfiles_or_network_says_what_to_do(tmp_path, rendered):
     repo = copy_of(rendered("min-low"), tmp_path)
     done = run_audit(repo)

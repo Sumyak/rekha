@@ -1176,6 +1176,13 @@ src = "templates/.github/workflows/verify.yml.j2"
 dest = ".github/workflows/verify.yml"
 kind = "owned"
 
+# The nightly run (section 10), on GitHub: tools/health/nightly.py with the same actions as verify.yml.
+[[file]]
+src = "templates/.github/workflows/nightly.yml.j2"
+dest = ".github/workflows/nightly.yml"
+kind = "owned"
+built_by = "plan 06 T6"
+
 # R059, R061: the owner's comment on a pull request as the rekha/approvals status (required at High).
 [[file]]
 src = "templates/.github/workflows/approvals.yml.j2"

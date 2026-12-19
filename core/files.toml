@@ -110,9 +110,3 @@ src = "health"
 dest = "tools/health"
 kind = "owned"
 built_by = "plan 06 T1"
-
-[[file]]
-src = "templates/.github/workflows/nightly.yml.j2"
-dest = ".github/workflows/nightly.yml"
-kind = "owned"
-built_by = "plan 06 T6"

@@ -44,8 +44,8 @@ def test_the_readme_starts_an_owner_in_a_folder_the_setup_accepts():
     assert "Node" in text and "24 or newer" in text and "pnpm" not in text
 
 
-def test_the_owners_documents_promise_no_nightly_run_or_weekly_cleanup():
-    """Nothing scheduled is rendered yet (plan 06 T6)."""
+def test_the_owners_documents_promise_no_weekly_cleanup():
+    """The nightly run (plan 06 T6) doesn't read these lists: the sweep and the weekly cleanup are v0.1."""
     for path in (
         "packs/django-react/templates/docs/handoffs/learned.md.j2",
         "packs/django-react/templates/docs/cleanup.md.j2",
@@ -53,3 +53,22 @@ def test_the_owners_documents_promise_no_nightly_run_or_weekly_cleanup():
     ):
         text = (ROOT / path).read_text(encoding="utf-8")
         assert "nightly" not in text and "weekly" not in text, path
+
+
+def test_the_nightly_run_is_promised_for_github_only():
+    """Plan 06 T6. Without GitHub nothing runs at night, and every text that names the run says so."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "there is no nightly job" not in readme
+    [line] = [s for s in readme.splitlines() if "every night" in s]
+    assert "On GitHub" in line and "Without GitHub" in line
+    deploy = (ROOT / "packs/django-react/templates/docs/deploy.md.j2").read_text(encoding="utf-8")
+    part = deploy[deploy.index("## The nightly run") :].split("\n## ", 1)[0]
+    for said in (
+        "rekha-nightly",
+        "tools/health/nightly.py",
+        "--weekly",
+        "Without GitHub no issue",
+        "nothing runs at night",
+        "Docker",
+    ):
+        assert said in part, said

@@ -268,8 +268,10 @@ def test_exit_codes(repo, capsys):
     capsys.readouterr()
 
 
-def test_options_reach_the_checks(repo):
-    """`--reuse-verify` (T4) and `--seen` (T5's mark) are the checks' to read; the runner only passes them on."""
+def test_options_reach_the_checks(repo, monkeypatch):
+    """`--reuse-verify` (T4) and `--seen` (T5's mark) are the checks' to read; the runner only passes them on. The
+    owner's mark is the owner's, so the test says no agent is around it."""
+    monkeypatch.setattr(Repo, "by_agent", lambda self: False)
     seen: list[tuple[bool, bool]] = []
     reg = Registry()
     reg.check("verify.opts", "verify", 2)(lambda repo: seen.append((repo.reuse_verify, repo.seen)) or [])

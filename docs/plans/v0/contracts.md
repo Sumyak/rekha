@@ -41,7 +41,7 @@ A skipped entry is silent in a render, so three tests keep one from being skippe
 | core | `docs/facts.md` | owned | always | plan 08 T2 |
 | core | `docs/plans/README.md` | seeded | always | **T10** |
 | core | `tools/health/` (tree) | owned | always | plan 06 T1 |
-| core | `.github/workflows/nightly.yml` | owned | always | plan 06 T6 |
+| pack | `.github/workflows/nightly.yml` | owned | always | plan 06 T6 (moved here from core: it installs the stack's own tools, with `verify.yml`'s actions) |
 | pack | `tools/context_stack.py` | owned | always | **T0** (`ways_in`; T4 adds the rest) |
 | pack | `tools/context_kinds.toml` | owned | always | plan 08 T4 |
 | pack | `tools/scaffold/new_workflow.py` | owned, 755 | always | plan 08 T8 |

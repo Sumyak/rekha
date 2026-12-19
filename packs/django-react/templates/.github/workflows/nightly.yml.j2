@@ -1,0 +1,66 @@
+{#- .github/workflows/nightly.yml: the nightly job (section 10, steps 1 and 2) and, on Mondays, `make health`.
+    Section 07's rules for workflows: no secrets, actions pinned to full commits (the pull request workflow's),
+    and one right beyond reading: issues, where it tells what it found. GitHub runs a schedule only from the
+    default branch. -#}
+# Written by Rekha (owned): the nightly run. Every night it runs every check on main
+# (`make verify-full`){% if "nightly" in derived.dep.audit.split("+") %} and the audit of the locked packages (R-CVE){% endif %}; on Mondays also{% if derived.dep.audit == "weekly" %} the audit of the locked packages (R-CVE) and{% endif %} `make health`.
+# What isn't right becomes an issue labelled `rekha-nightly`: one for each of these, told again on the same issue
+# while it stays, and closed when the check passes. An issue names the check and how to run it again, never what the
+# check printed: that stays in this run's log, which in a public repo everybody can read too. Only a run on main
+# writes issues. Changing this file needs the owner's recorded decision.
+#
+# It can't see whether it runs at all: GitHub switches a schedule off when Actions is off, and in a public repo
+# after 60 days without a commit. The Actions page shows the last run, and its "Run workflow" button starts one.
+name: nightly
+
+on:
+  schedule:
+    - cron: "23 2 * * 0,2-6"
+    - cron: "23 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: nightly
+
+jobs:
+  nightly:
+    name: nightly
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Check out main, with its history (health reads it)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (2026-12-03)
+        with:
+          version: "{{ versions.uv }}"
+          require-checksums: true
+          enable-cache: false
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 (2026-12-02)
+        with:
+          node-version: "{{ versions.node }}"
+          package-manager-cache: false
+      - name: Install pnpm (the version package.json names)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (2026-11-03)
+      - name: Set up (locked installs, the scanners, the browser, the database)
+        run: make setup
+      # The token is for the issues alone, and all it can do is write them. nightly.py doesn't hand it to the checks.
+      - name: The nightly run (Mondays and by hand, the weekly part too)
+        id: nightly
+        env:
+          GH_TOKEN: ${{ '{{' }} github.token {{ '}}' }}
+        run: uv run python tools/health/nightly.py ${{ '{{' }} (github.event_name == 'workflow_dispatch' || github.event.schedule == '23 2 * * 1') && '--weekly' || '' {{ '}}' }}
+      # Standard library only, so it needs nothing the failed setup would have installed.
+      - name: Say so when the run couldn't start
+        if: failure() && steps.nightly.outcome == 'skipped'
+        env:
+          GH_TOKEN: ${{ '{{' }} github.token {{ '}}' }}
+        run: python3 tools/health/nightly.py --not-started

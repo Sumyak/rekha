@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -233,7 +234,7 @@ def test_without_the_repos_tools_the_proofs_are_unknown_not_failed(copy):
 def test_a_folder_only_half_set_up_is_told_to_finish_not_that_its_checks_are_broken(ready):
     """`uv run`, which starts health, makes the Python in a fresh clone; the frontend's packages come with the
     setup, and the rules on the frontend fail without them."""
-    (ready / "frontend/node_modules").rmdir()
+    shutil.rmtree(ready / "frontend/node_modules")
     [f] = run(ready, "rules.planted-still-caught")
     assert f.status == "unknown" and "make setup" in f.fix
 
