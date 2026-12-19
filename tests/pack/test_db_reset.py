@@ -26,6 +26,8 @@ def tool(monkeypatch):
     """The script in an owner's own terminal: these tests themselves may be run by an agent, or through make."""
     for name in (*AGENT_ENV, *SHELL_ENV):
         monkeypatch.delenv(name, raising=False)
+    for name in ("worktree_env", "pack_tool_tools_db_reset_py"):  # another test may have loaded a rendered repo's own
+        monkeypatch.delitem(sys.modules, name, raising=False)
     module = load_tool("tools/db_reset.py")
     monkeypatch.setattr(
         module, "parents", lambda: ["make", "-zsh", "/Applications/Terminal.app/Contents/MacOS/Terminal"]
