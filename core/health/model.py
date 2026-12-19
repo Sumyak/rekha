@@ -13,8 +13,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
-Status = Literal["fail", "na", "pending", "info"]
-STATUSES: tuple[str, ...] = ("fail", "pending", "info", "na")  # worst first
+# `unknown`: health couldn't check it (Docker is off, GitHub didn't answer). Not a failure, and never a pass.
+Status = Literal["fail", "unknown", "pending", "info", "na"]
+STATUSES: tuple[str, ...] = ("fail", "unknown", "pending", "info", "na")  # worst first
 # The areas, in the order the report lists them, with the name it prints.
 AREA_NAMES: dict[str, str] = {
     "guards": "Guards",
@@ -35,7 +36,8 @@ RUNNER_AREA = "health"
 LEVEL_NAMES: dict[int, str] = {0: "not guarded yet", 1: "Guarded", 2: "Verified", 3: "Current"}
 TOP_LEVEL = 3  # v0 checks levels 1-3; level 4 is v0.1
 
-Outcome = Literal["passed", "fail", "na", "crashed"]
+Outcome = Literal["passed", "fail", "unknown", "na", "crashed"]
+NOT_PASSED = ("fail", "unknown", "crashed")  # any of these at a level, and the level isn't reached
 
 
 def check_level(level: object) -> None:
@@ -81,7 +83,8 @@ class Finding:
 @dataclass(frozen=True)
 class CheckResult:
     """How one check ended: `passed` (nothing failed; it may still list pending or info lines), `fail`,
-    `na` (every finding it returned was "not applicable") or `crashed`."""
+    `unknown` (nothing failed, and part of it couldn't be checked), `na` (every finding it returned was "not
+    applicable") or `crashed`."""
 
     id: str
     area: str
@@ -90,7 +93,7 @@ class CheckResult:
 
 
 def worst_first(findings: list[Finding]) -> list[Finding]:
-    """`fail`, then `pending`, then `info`, then `na`; in each, the lowest level first and a finding with no
+    """`fail`, then `unknown`, `pending`, `info` and `na`; in each, the lowest level first and a finding with no
     level last. The sort is stable: within one group and level, findings keep the order the checks ran in."""
     return sorted(findings, key=lambda f: (STATUSES.index(f.status), f.level if f.level is not None else 99))
 
@@ -110,18 +113,18 @@ class Report:
 
     @property
     def failed(self) -> bool:
-        return self.load_failed or any(r.outcome in ("fail", "crashed") for r in self.results)
+        return self.load_failed or any(r.outcome in NOT_PASSED for r in self.results)
 
 
 def level_of(report: Report) -> int:
-    """The highest N (up to 3) such that no check of level N or below failed or crashed, no failure is marked
-    with a level of N or below, and each level up to N had at least one applicable check. `na`, `pending`
-    and `info` never lower it. A level nothing checked isn't claimed: an empty run is level 0, not 3."""
+    """The highest N (up to 3) such that no check of level N or below failed, crashed or couldn't be done, no
+    such finding is marked with a level of N or below, and each level up to N had at least one applicable check.
+    `na`, `pending` and `info` never lower it. A level nothing checked isn't claimed: an empty run is level 0, not 3."""
     if report.load_failed:
         return 0  # a check that never loaded can't be known to pass, whatever its level
     # A failure counts at its check's level and at its own: a check with no level may mark one for a level.
-    broken = {r.level for r in report.results if r.outcome in ("fail", "crashed")}
-    broken |= {f.level for f in report.findings if f.status == "fail"}
+    broken = {r.level for r in report.results if r.outcome in NOT_PASSED}
+    broken |= {f.level for f in report.findings if f.status in ("fail", "unknown")}
     reached = 0
     for n in range(1, TOP_LEVEL + 1):
         if n in broken:
@@ -134,7 +137,7 @@ def level_of(report: Report) -> int:
 
 def area_scores(report: Report) -> dict[str, tuple[int, int]]:
     """(passed, applicable) per area, in the areas' order. A check that was not applicable doesn't count;
-    one that crashed counts as applicable and not passed."""
+    one that crashed or couldn't be done counts as applicable and not passed."""
     scores: dict[str, tuple[int, int]] = {}
     for area in AREAS:
         mine = [r for r in report.results if r.area == area]

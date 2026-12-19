@@ -526,3 +526,7 @@ The guard looked for the decision's quoted words inside the owner's message. "ye
   - whether "both", "that" or "all three" is everything, when more was asked;
   - a yes typed in jest, or "ok" meaning only "I have read it";
   - what the owner says in a later message. A yes stays good for the session, and a comment until it is deleted or edited.
+
+## Addition (2026-12-19, plan 06 T2-T4): `make health` proves the rules again
+
+`make health` takes each rule's proof from a run, never from a file being there: `planted` from the planted tests' own results, `guard-planted` from the planted tool calls sent through `.claude/hooks`, `wired` from the ways in its table test names, run with `tools/verify.py --evidence`. A test that was skipped, deselected or never collected proves nothing. R-GUARDS needs both of its proofs. Section 10's addition of the same date lists what each level holds.
