@@ -544,6 +544,10 @@ def waiting_models(
     return found
 
 
+# Which yes an activation needs (R071.1), for the messages that name the command.
+ACTIVATE_YES = "the owner's decision first; no DECISION for a never they gave in the interview, unchanged since"
+
+
 def planted_test(capability: str, rule_id: str) -> tuple[str, str]:
     """A never's planted test, (path, text): the fixed three lines the render writes (planted/rule.py.j2) and
     `make rule-activate` writes when it switches the never on."""

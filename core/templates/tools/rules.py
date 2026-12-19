@@ -9,8 +9,9 @@
                              fingerprint, or a key its params give), when an `activated` row isn't carried out by
                              the rule list, or when a rule active on main went back to pending here (the `rules`
                              verify step)
-    tools/rules.py activate --rule R --target T --decision NNNN
-                             make a pending rule active for one target (`make rule-activate`, plan 08 T9)
+    tools/rules.py activate --rule R --target T [--decision NNNN]
+                             make a pending rule active for one target (`make rule-activate`, plan 08 T9); no
+                             decision for a "never" the owner gave in the interview, unchanged since
 
 A rule's state has one home: the profile. A rule that waits for code (a module's table test, a model) lists
 its targets in `waiting`; a target with an `activated` row in the profile is written. The rule is active when
@@ -18,8 +19,10 @@ nothing waits, or when at least one of its targets is activated; the checks then
 target still waits.
 
 `activate` is the one way from pending to active, all or nothing, in this order: the target is really written
-(the model exists, or the module's table test is one pytest runs); the decision is current, quotes the owner
-and names the rule, the target and the profile on its `- What changed:` line; the `activated` row goes into
+(the model exists, or the module's table test is one pytest runs); the owner's yes is there: the decision is
+current, quotes the owner and names the rule, the target and the profile on its `- What changed:` line, or, for a
+never the owner gave in the interview and nobody changed since, it is the setup decision, 0001, and nothing new is
+asked (R071.1; tools/guard/interview.py says which, for this and for CI); the `activated` row goes into
 the profile; the rule's planted test is written and its `- Planted violation:` line in docs/rules.md names it
 (a never's fixed three lines are written here; a default rule's instance and planted test are the pack's own
 files, so `rekha render` writes them, and refuses to start without `rekha` on PATH); `make rules` runs; the use
@@ -1159,13 +1162,46 @@ def _what_it_waits_for(root: Path, rule: str) -> tuple[str, list[str], bool]:
     return capability, targets, False
 
 
+def why_not_interview(root: Path, rule: str, target: str) -> str | None:
+    """Why the owner's yes in the interview (decision 0001) doesn't cover switching `rule` on for `target`, or
+    None when it does: tools/guard/interview.py's answer for this checkout and for each main, so a branch can't
+    make a never the owner's by editing the profile or 0001. CI reads the base branch's own files."""
+    from guard import interview, paths
+    from guard.decisions import DECISION_FILE
+    from guard.decisions import replaced as taken_back
+
+    try:
+        gone = taken_back(root, paths.main_refs(root, ("main",)))
+    except paths.GitUnavailable as e:
+        return f"git can't say what is merged ({e})"
+    found = [
+        p for p in sorted((root / DECISIONS).glob("*.md"))
+        if (m := DECISION_FILE.fullmatch(p.name)) and m.group(1) == interview.SETUP
+    ]  # fmt: skip
+    ok = len(found) == 1 and not found[0].is_symlink() and found[0].is_file() and interview.SETUP not in gone
+    setup = found[0].read_text(encoding="utf-8", errors="replace") if ok else None
+    mains, unread = main_profiles(root)
+    if unread:
+        return f"{unread[0].removeprefix('refs/heads/').removeprefix('refs/remotes/')}'s {PROFILE} can't be read"
+    for ref, _ in mains if ok else []:
+        rel = found[0].relative_to(root).as_posix()
+        same = _git(root, "diff", "--quiet", ref, "--", rel)
+        if same is None or same.returncode != 0:
+            return f"decision {interview.SETUP} isn't as main has it"
+    for data in [_read_json(root / PROFILE, PROFILE), *(data for _, data in mains)]:
+        why = interview.why_not_covered(data, setup, rule, target)
+        if why is not None:
+            return why
+    return None
+
+
 def activate(root: Path, rule: str, target: str, decision: str | None) -> list[str]:
     """`make rule-activate`: the six steps, all or nothing. Returns what it says; raises RulesError for a refusal,
     with nothing written."""
     if not rule or not target:
         raise RulesError(
-            "this needs the rule and what it now applies to. Fix: make rule-activate RULE=R-NEVER-3 TARGET=orders "
-            "DECISION=0163."
+            "this needs the rule and what it now applies to. Fix: make rule-activate RULE=R-NEVER-3 TARGET=orders, "
+            "with DECISION=<id> unless the owner gave the rule in the interview."
         )
     capability, targets, is_never = _what_it_waits_for(root, rule)
     _, activated = _profile(root)
@@ -1202,16 +1238,27 @@ def activate(root: Path, rule: str, target: str, decision: str | None) -> list[s
             "on it from the moment it is active), then run this again."
         )
 
-    # 2. the owner's decision: current, quoting them, naming the rule, the target and the profile
+    # 2. the owner's yes: in the interview, or a decision that is current, quotes them and names the rule, the
+    # target and the profile
+    from guard.interview import SETUP
     from guard.wrappers._common import Refused, require_decision
 
-    try:
-        require_decision(root, decision, [rule, target, PROFILE], require_all=True)
-    except Refused as e:
-        raise RulesError(f"{e.message}. Fix: {e.fix}.") from None
-    newer = replaced(root).get(str(decision))
-    if newer:
-        raise RulesError(f"decision {decision} was replaced by {newer}. Fix: cite {newer}, or ask the owner.")
+    if not decision or decision == SETUP:
+        why = why_not_interview(root, rule, target)
+        if why is not None:
+            raise RulesError(
+                f"switching {rule} on for {target} needs the owner's yes: {why}. Fix: {FIX_DECISION}, and run this "
+                "again with DECISION=<id>."
+            )
+        decision = SETUP
+    else:
+        try:
+            require_decision(root, decision, [rule, target, PROFILE], require_all=True)
+        except Refused as e:
+            raise RulesError(f"{e.message}. Fix: {e.fix}.") from None
+        newer = replaced(root).get(str(decision))
+        if newer:
+            raise RulesError(f"decision {decision} was replaced by {newer}. Fix: cite {newer}, or ask the owner.")
 
     # what steps 4 and 5 need, before anything is written
     rules_md = root / RULES_MD
@@ -1329,7 +1376,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     act = sub.add_parser("activate", help="make a pending rule active (make rule-activate)")
     act.add_argument("--rule")
     act.add_argument("--target")
-    act.add_argument("--decision")
+    act.add_argument("--decision", help="not needed for a never the owner gave in the interview")
     args = parser.parse_args(argv)
     if args.command == "activate":
         given = ["--rule", args.rule or "", "--target", args.target or "", "--decision", args.decision or ""]
@@ -1343,7 +1390,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             log_use(root, given, args.decision, "stopped")
             print("tools/rules.py activate: stopped, and nothing was changed. Fix: run it again.", file=sys.stderr)
             return 130
-        log_use(root, given, args.decision, "activated")
+        log_use(root, given, args.decision or "0001", "activated")
         print("\n".join(said))
         return 0
     try:

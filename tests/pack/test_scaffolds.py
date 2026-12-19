@@ -326,13 +326,25 @@ def test_scaffold_then_verify_passes(name, copy):
         # The preview names the exact file and writes nothing; the scaffold then writes that file (try 2).
         done = run(repo, "make", "new-migration", "MODULE=billing", "DRY=1")
         assert done.returncode == 0, done.stdout + done.stderr
-        [previewed] = re.findall(r"^would write (\S+)$", done.stdout, re.M)
+        # R071.2: a real new table, as this Django writes it, only adds
+        [previewed] = re.findall(r"^would write (\S+): add-only$", done.stdout, re.M)
         assert not list((repo / "backend/modules/billing/migrations").glob("0001_*.py"))
         done = run(repo, "make", "new-migration", "MODULE=billing")
         assert done.returncode == 0, done.stdout + done.stderr
         assert [
             p.relative_to(repo).as_posix() for p in (repo / "backend/modules/billing/migrations").glob("0001_*.py")
         ] == [previewed]
+        assert f"wrote {previewed}: add-only\n" in done.stdout, done.stdout
+        # a nullable column on the table that is there now only adds; one with an index on it locks it
+        for column, verdict in (
+            ("note = models.TextField(null=True)", r"add-only$"),
+            ("code = models.SlugField(default='x')", r"(needs a yes|more than add-only) \(.+\)$"),
+        ):
+            before = models.read_text()
+            models.write_text(before + f"    {column}\n")
+            done = run(repo, "make", "new-migration", "MODULE=billing", "DRY=1")
+            models.write_text(before)
+            assert re.search(r"^would write \S+/0002_\w+\.py: " + verdict, done.stdout, re.M), done.stdout
         done = run(repo, "make", "verify", timeout=900)
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1500:]
     finally:

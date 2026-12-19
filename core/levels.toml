@@ -5,7 +5,8 @@ schema_version = 1
 order = ["low", "medium", "high"]
 
 [level.low]
-ask_first_adds = ["Deleting anything"]
+# The outside service: what the add-adapter skill asks, so the list says it too (the T12 review's picks, R071).
+ask_first_adds = ["Deleting anything", "an outside service the owner hasn't named"]
 unattended = "Only in a container or VM, at health level 4"
 prod_access = "none"
 prod_access_text = "Not available yet"
@@ -14,7 +15,8 @@ dep = { gate = "warn", cooldown_days = 1, audit = "weekly", semgrep = false, sou
 dep_text = "Warn on new packages, 1-day cooldown, weekly CVE audit"
 
 [level.medium]
-ask_first_adds = ["migrations that change existing data"]
+# R071.2: one that only adds needs no yes; tools/guard/migrations.py says which, for the hook and CI (R-ASK).
+ask_first_adds = ["a new migration that does more than add tables or columns"]
 unattended = "Only in a container or VM, at health level 4"
 prod_access = "none"
 prod_access_text = "Not available yet"

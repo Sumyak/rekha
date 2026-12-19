@@ -274,7 +274,21 @@ def test_ask_gate_plants_every_ask_the_rule_has(tmp_path, rendered):
     files = {c["tool_input"]["file_path"] for c in planted.values() if "file_path" in c["tool_input"]}
     assert "backend/config/settings/production.py" in files
     [new] = [f for f in files if "migrations" in f]
+    call = next(c for c in planted.values() if c["tool_input"].get("file_path") == new)
+    assert "RunPython" in call["tool_input"]["content"]  # an add-only one needs no yes (R071.2)
     assert re.fullmatch(r"backend/modules/[a-z_0-9]+/migrations/[0-9][^/]*\.py", new) and not (repo / new).exists()
+
+
+def test_ask_gate_plants_a_migration_the_guards_own_reader_says_needs_a_yes(tmp_path, rendered):
+    """The example is checked with the reader the hook and CI use (tools/guard/migrations.py), so it can't turn
+    into one that passes without a yes and prove nothing."""
+    repo = guarded(tmp_path, rendered)
+    stack = repo / "tools/guard/stack.toml"
+    stack.write_text(stack.read_text().replace("[migrations]\n", '[migrations]\nadd_only = "django"\n'))
+    (repo / "tools/guard/migrations.py").write_text("def why_not_add_only(kind, data, safe=()):\n    return None\n")
+    harness = load_from(repo, HARNESS)
+    with pytest.raises(Exception, match="only adds tables or columns"):
+        harness.planted_ask_gate("R-ASK")
 
 
 def test_ask_gate_never_plants_its_paths_and_commands_and_leaves_out_what_is_off(tmp_path, rendered):

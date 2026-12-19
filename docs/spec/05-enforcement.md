@@ -58,7 +58,7 @@ The pilot's lesson: one full suite every time grew to 20–40 minutes. So there 
 | R-TENANT *(if E3)* | Every query is scoped to one organisation | `scoped-data` | The default manager raises on unscoped queries; a cross-organisation leak test | 6, 8 |
 | R-APPEND *(if B5)* | Named records are never changed or deleted | `immutable-record` | Postgres triggers, with tests that try to break them | 8 |
 | R-STAGE *(if S1 = pilot)* | No new feature switches or "off by default" without the owner | `banned-api` / review | A check for new flag definitions; the reviewer asks | 6, 9 |
-| R-ASK (M) | Ask-first items wait for the owner | `ask-gate` | **M:** the hook blocks a new migration file until a decision on the branch quotes the owner and names it (R034, the addition below). **H:** also the production settings file, `make add-dep` (new packages, which takes the decision's id itself), the rest of the list where a path or command identifies it, and the async route for unattended agents (section 07). Dependency files themselves are never hand-edited (R-DEPS). At Low, and for items no path identifies (e.g. wording users receive), the list is prose plus review | 1, 9 |
+| R-ASK (M) | Ask-first items wait for the owner | `ask-gate` | **M:** the hook blocks a new migration file that does more than add tables or columns (R071, the 2026-12-19 addition) until a decision on the branch quotes the owner and names it (R034, the addition below). **H:** also the production settings file, `make add-dep` (new packages, which takes the decision's id itself), the rest of the list where a path or command identifies it, and the async route for unattended agents (section 07). Dependency files themselves are never hand-edited (R-DEPS). At Low, and for items no path identifies (e.g. wording users receive), the list is prose plus review | 1, 9 |
 | R-NAV *(if UI)* | Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen | `nav-map` | Manifest tests on `nav.ts`: every route file is in it and every entry has a route; one entry per canonical entity | 6 |
 | R-LINKS *(if UI)* | Links only through `links.ts` and typed routes; no raw paths | `banned-api` | TanStack Router's typed links (compile error); ESLint bans raw path strings and `href="/..."` | 4, 6 |
 | R-ROLES *(if UI)* | Each role sees exactly its menus and tabs, and the server agrees | `nav-map` | A committed menu snapshot per role (Playwright aria snapshot); Playwright clicks every menu item as each role (no 404, no error screen); each API tested as each role | 6 |
@@ -385,3 +385,47 @@ This replaces two lines of the R034 addition above. `prod_query.py` is no longer
 ## Addition (2026-12-17, the second hands-on try): made-up phone numbers in any country
 
 R-PII takes a phone number as made up when it holds 555 (the US), when it is one digit repeated after the country code (+91 99999 99999), or when it is in one of the UK's ranges set aside for drama (07700 900xxx, 020 7946 0xxx, 01632 960xxx). Its fix names those forms, so the advice fits a non-US product. The planted example is a North American number whose exchange starts with 0, which no one can have.
+
+## Addition (2026-12-19, R071): two yeses fewer
+
+Owner, 18 Dec: "yes your picks are good". Two things the guard asked for needed no new yes. Everything else on the ask-first list asks as before, and an approval is still never defaulted, inferred or capped (R070).
+
+### A migration that only adds tables or columns
+
+It needs no yes. Every other new migration does, as before, and so does one the reader can't make sense of.
+
+- **One reader.** `tools/guard/migrations.py` reads the file as text (Python's syntax tree) and never imports or runs it. The hook (R-ASK), CI, the planted examples and `make new-migration DRY=1` all ask it, so they can't disagree. It passes only what is on its list: an unknown operation, argument, import or statement is a reason to ask.
+- **Which files.** Everything a `migrations/` folder can run, anywhere under `backend/`: any `.py`, whatever its name (Django loads every module there, not only `0001_x.py`), the folder's `__init__.py`, and compiled files (`.pyc`, `__pycache__` included, and `.so`), which always ask. The folder's own `__init__.py` asks nothing while it is empty. A link, or a submodule, where a module or its `migrations/` folder would be asks too. Once merged, none of these files changes (R-MIGR). `MIGRATION_MODULES` stays unset in every settings file, which a backend test holds, so there is no other place to load them from.
+- **The gate is CI**, which reads the file at the pull request's head, by the settings of the base branch and of the pull request; both must say add-only. The hook reads a file written whole with the Write tool. One that arrives any other way (a shell command) waits for the yes, and so does a change that makes an unmerged add-only migration do more.
+- **The reviewer.** CI also wants `migration-reviewer: PASS` on a line of its own in the pull request's Reviews section (the last such verdict counts; `FAIL`, `NEEDS-OWNER`, "PASS or FAIL", a comment or an unticked box don't). An agent could write that line itself, so it is a reminder and a record, not the gate.
+- **An owner's never** that covers migrations still asks. So does Medium's and High's rule for a committed migration: it never changes (R-MIGR), whatever else the pull request adds.
+
+A file is add-only when all of this holds:
+
+1. It is plain UTF-8 under 1 MB: imports from a short fixed list (no `as`, no `*`), then one `class Migration(migrations.Migration)` with `initial`, `dependencies` and `operations`, each once, written out in full, and nothing else. A list some code builds, a helper, a decorator, an alias, `run_before`, `replaces` or `atomic` is not add-only.
+2. Every operation is `migrations.CreateModel` or `migrations.AddField`, with named arguments, or `AddIndex`, `AddConstraint` or `AlterUniqueTogether` on a table the same file made above (Django writes them apart from the table when a key to a later table comes between). `RunPython`, `RunSQL`, `SeparateDatabaseAndState`, an index or a constraint on a table that was there, `AlterField`, `RemoveField` and any other ask.
+3. **`CreateModel`**: name, fields and options only. Django's own field types with arguments on the list; bases only `models.Model`; no `managers`, `managed`, `proxy`, `swappable` or `required_db_*`. Options hold plain values, or Django's indexes and constraints built from plain values, `models.Q` and `models.F`. A callable default is `timezone.now`, `uuid.uuid4`, `dict`, `list` or one the stack lists (`stack.toml [migrations] new_table_defaults`): a new table has no rows, so the migration never calls it.
+4. **`AddField`**: the column is safe on the rows already there.
+   - It is nullable, or has a written-out default (`default` or `db_default`) that isn't None, or `dict` or `list`. No other callable default, and no `auto_now` or `auto_now_add`, even on a nullable column: each writes a made-up value into every old row.
+   - A foreign key is nullable and has no default.
+   - It isn't unique, a one-to-one key, a primary key or an auto field, and asks for no index of its own (`db_index=True`, a slug field), which would scan or lock the old table.
+   - A many-to-many field is a new table, so it is add-only.
+   - A column added to a table the same file made above is judged as part of that table.
+5. Names that reach SQL as written (tables, columns, indexes, constraints) are plain identifiers, and sizes are whole numbers.
+6. It makes no table or column the module already had, by the names in the folder's other migrations, renames followed. With a `db_table` or `db_column` of its own, such an "add" goes through, and the app reads the new, empty one while the old rows stay behind.
+7. In CI, no `.gitattributes` that reaches the file has `working-tree-encoding`, `filter`, `ident` or `export-subst`: with one, git writes other bytes to disk than the ones CI read, and text in a string can come out as code. Line endings are fine.
+
+Still asking, on purpose: an append-only table (its trigger is SQL), a table whose model has a custom manager, an index on a table that exists, and a default the database works out (`Now()`).
+
+### Switching on a never the owner gave in the interview
+
+`make rule-activate RULE=R-NEVER-<n> TARGET=<target>` with no `DECISION` asks nothing and cites decision 0001.
+
+- **What 0001 records.** When the owner gave the nevers (`sources.B3` is `owner`), 0001 has a line for each one that waits for code: `- Fingerprint of R-NEVER-<n>:` and the SHA-256 of its id, text, kind of check, parameters and reason.
+- **What is covered** (`tools/guard/interview.py`, for the tool and for CI): a never with exactly one such line, whose fingerprint is the same today, for a target it waits for, while 0001 is in force.
+- **What still needs a decision:** Rekha's default rules; nevers the agent proposed on the skip path (R073); a never added later, or whose text, kind of check, parameters or reason changed, before or after the first commit; a repo set up before this, whose 0001 has no such lines; a 0001 another decision replaces.
+- **CI (R-GUARDS).** The profile may change with no new decision only when `activated` rows added at the end, each citing 0001 and holding exactly `rule`, `target` and `decision`, are all that differs. The parsed files are compared, not the diff's text; a key written twice, a changed mode or a link is refused. Whether each row is covered is judged from the profile and the 0001 of the base (the merge base and the branch's tip), never from a file the pull request can change. The rule list, the never's planted test and the manifest then pass only when they hold exactly what the tool writes. A new row that cites 0001 for anything else is a finding, even beside a decision that names the profile.
+
+### A merged decision is no yes for a guard file
+
+A hole closed on the way. 0001 names `.rekha/profile.json`, so a pull request that cited it could change anything in the profile, the owner's GitHub id included, with no finding; and any merged decision that named a guard file opened that file for good. Now R-GUARDS, and R-GEN for a generated file with no known source, count only a decision the pull request adds, as R-ASK already did. One on the base branch, at the merge base or its tip, was the yes for an earlier change, and the finding says so. The standing grants (0002 to 0005) are checked on their own, from the base branch, and work as before. The wrappers are unchanged: a merged decision that names `merge.py` still lets an agent merge, and `accept_edit.py` still records under one, but CI then asks for a new one.

@@ -67,7 +67,7 @@ def scope(files: list[str] | None) -> list[str] | None:
 
 def run_checks(names: list[str], files: list[str] | None, root: Path, rule: str | None = None) -> list[Violation]:
     found: list[Violation] = []
-    # A model a rule waits for, now written: the rule is switched on with a decision, never silently (plan 08 T9).
+    # A model a rule waits for, now written: the rule is switched on under a decision, never silently (plan 08 T9).
     for rule_id, model, path, line in checklib.waiting_models(names, root, rule):
         found.append(
             Violation(
@@ -75,7 +75,7 @@ def run_checks(names: list[str], files: list[str] | None, root: Path, rule: str 
                 path,
                 line,
                 f"{rule_id} is waiting for `{model}`, and that model now exists",
-                f"`make rule-activate RULE={rule_id} TARGET={model} DECISION=<id>` (the owner's decision first)",
+                f"`make rule-activate RULE={rule_id} TARGET={model} DECISION=<id>` ({checklib.ACTIVATE_YES})",
             )
         )
     for capability in names:
