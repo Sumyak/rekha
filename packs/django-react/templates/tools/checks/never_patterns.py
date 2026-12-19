@@ -243,8 +243,8 @@ class _Strings:
             for child in [*node.args[1:], *(k.value for k in node.keywords)]:
                 self._visit(child)  # a test's patch("requests.post") names it and calls nothing
             return
-        whole = isinstance(node, ast.expr) and not isinstance(node, ast.Name | ast.Attribute)
-        if whole and (text := self.text(node)) is not None:
+        text = None if isinstance(node, ast.Name | ast.Attribute) else self.text(node)
+        if isinstance(node, ast.expr) and text is not None:
             self.found.append((node.lineno, text))
             self._pieces(node)
             return
