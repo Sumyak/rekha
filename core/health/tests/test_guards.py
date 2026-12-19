@@ -21,10 +21,20 @@ from health.tests import conftest, fakes
 from health.tests.fakes import commit, git, guard_says, script
 
 PROTECT = "tools/guard/wrappers/protect.py"
-ITEMS = (
-    "pr-required verify-required e2e-required approvals-required no-force-push up-to-date-branch code-owner-review "
-    "codeowners-valid no-direct-push agent-not-admin review-by-other owner-only-updates"
-).split()
+ITEMS = [
+    "pr-required",
+    "verify-required",
+    "e2e-required",
+    "approvals-required",
+    "no-force-push",
+    "up-to-date-branch",
+    "code-owner-review",
+    "codeowners-valid",
+    "no-direct-push",
+    "agent-not-admin",
+    "review-by-other",
+    "owner-only-updates",
+]
 PULL_REQUESTS_ONLY = (
     "An admin can't push to main directly: the update ruleset lets admins through on pull requests only."
 )
@@ -420,7 +430,7 @@ def on_github(root: Path, url: str = "https://github.com/example-owner/example-s
 def protection_says(
     root: Path, items: dict[str, str] | None = None, *, bypass: list[str] | None = None, admins: int = 1, **named: str
 ) -> None:
-    states = {name: "on" for name in ITEMS} | (items or {}) | {k.replace("_", "-"): v for k, v in named.items()}
+    states = dict.fromkeys(ITEMS, "on") | (items or {}) | {k.replace("_", "-"): v for k, v in named.items()}
     said = "One account holds admin rights: the owner." if admins == 1 else f"{admins} accounts hold admin rights, so "
     if admins > 1:
         said += "admins can update main, not only the owner."

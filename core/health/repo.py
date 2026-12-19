@@ -44,6 +44,9 @@ RUN_SCRIPT = (
     "sys.path.append(os.path.dirname(os.path.abspath(sys.argv[0]))); "
     "runpy.run_path(sys.argv[0], run_name='__main__')"
 )
+# Health runs apart from these (`python -I`), and so does what it runs: the repo's checks are tried, not a module
+# that a shell's PYTHONPATH puts before them.
+PYTHONS_OWN = ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTEST_ADDOPTS", "PYTEST_PLUGINS")
 RERENDER = "re-render the repo (`rekha render`), or restore the file from git (`git checkout -- {path}`)"
 
 
@@ -235,11 +238,12 @@ class Repo:
         cwd: Path | None = None,
     ) -> Completed:
         """Run a command in the repo's root (or `cwd`), with no input and in a session of its own. `env` is
-        added to health's own environment; a name with None is taken out. A program that
+        added to health's own environment, less what would put another module in the way of the repo's; a name with
+        None is taken out. A program that
         isn't there exits 127 and one that can't be run 126; one that runs past `timeout` seconds is stopped,
         with everything it started, and marked `timed_out`. None of these raises."""
         started = time.monotonic()
-        full = {**os.environ, **(env or {})}
+        full = {**os.environ, **dict.fromkeys(PYTHONS_OWN), **(env or {})}
         try:
             proc = subprocess.Popen(
                 argv,

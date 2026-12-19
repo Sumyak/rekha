@@ -308,3 +308,12 @@ def test_stopping_health_stops_the_command_it_was_running(copy):
         raise AssertionError("the command health was running was left behind")
     assert health.returncode not in (0, None), (out, err)
     assert "Traceback" not in err and "stopped" in err, err
+
+
+def test_what_health_runs_takes_no_module_from_the_shells_python_path(repo, tmp_path, monkeypatch):
+    """It is started with `python -I`; the commands it runs were not apart from PYTHONPATH."""
+    (tmp_path / "tomllib.py").write_text("raise SystemExit('a module from PYTHONPATH ran')\n")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setenv("PYTEST_ADDOPTS", "--deselect everything")
+    done = Repo(repo).run([sys.executable, "-c", "import os, tomllib; print(os.environ.get('PYTEST_ADDOPTS'))"], 30)
+    assert (done.returncode, done.stdout) == (0, "None\n"), done.stderr

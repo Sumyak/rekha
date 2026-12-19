@@ -313,20 +313,22 @@ def planted_still_caught(repo: Repo) -> list[Finding]:
     for rule, got in sorted(guard.rules.items()):
         if got.outcome == "failed" and rule not in asked:
             out.append(_unproven(repo, (rule, "the guard", "guard-planted"), got))
-    if not (repo.root / ".venv/bin/python").exists():  # the guard's half is known, the tests' isn't
+    try:
+        proof.python_of(repo)
+    except CantCheck as exc:  # the guard's half is known, the tests' isn't
         guard_only = {t: guard.rules.get(t[0]) for t in need if t[2] == "guard-planted"}
         out += [_unproven(repo, t, p) for t, p in sorted(guard_only.items()) if p is None or p.outcome != "passed"]
-        try:
-            proof.python_of(repo)
-        except CantCheck as exc:
-            return [*out, finding(id_, "unknown", exc.what, exc.where, exc.fix)]
+        return [*out, finding(id_, "unknown", exc.what, exc.where, exc.fix)]
     got_all, off = proofs(repo)
     if off is not None:
         out.append(finding(id_, "unknown", off.what, off.where, off.fix))
         need = {t for t in need if t[2] not in ("table", "wiring")}
     for triple in sorted(need):
         got = got_all.get(triple)
-        if got is None or got.outcome != "passed":
+        if got is not None and got.outcome == "no-tool":
+            what = f"{triple[0]} ({triple[1]}): a tool its check uses isn't here, so the check couldn't be tried"
+            out.append(finding(id_, "unknown", f"{what} ({got.detail})", "this folder", proof.SETUP))
+        elif got is None or got.outcome != "passed":
             out.append(_unproven(repo, triple, got))
     return out
 

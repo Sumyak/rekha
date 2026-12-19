@@ -23,7 +23,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from health import gitread, proof
+from health import gitread, proof, runlog
 from health.model import Finding, Status
 from health.registry import check
 from health.repo import PROFILE, CantCheck, Repo, RepoFileError
@@ -509,21 +509,15 @@ def hooks_answer(repo: Repo) -> list[Finding]:
 @check("guards.hooks-ran", AREA, 1)
 def hooks_ran(repo: Repo) -> list[Finding]:
     """The hooks work when they are called; whether Claude Code calls them shows only in their log."""
-    log = repo.root / ".rekha/logs/hooks.jsonl"
-    for line in log.read_text(encoding="utf-8", errors="replace").splitlines() if log.is_file() else []:
-        try:
-            session = str(json.loads(line)["session"])
-        except (ValueError, KeyError, TypeError):
-            continue
-        if not session.startswith("rekha-planted"):
-            return []
+    if runlog.from_sessions(repo):
+        return []
     return [
         finding(
             "guards.hooks-ran",
             "info",
             "the hooks work when they are called, but no Claude Code session has called them in this folder yet, so "
             "health can't say that Claude Code uses them",
-            ".rekha/logs/hooks.jsonl",
+            runlog.HOOKS,
             "open `claude` in this folder, accept the question whether you trust it, and ask it something; Claude Code "
             "leaves a repo's settings out until then",
         )

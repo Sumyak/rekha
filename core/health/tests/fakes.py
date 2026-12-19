@@ -17,9 +17,20 @@ from health import proof
 
 # What tools/guard/planted.py prints for a rule whose every case was caught.
 CAUGHT = "{rule} caught all 3 planted cases"
-GUARD_RULES = (
-    "R-SECRETS R-GIT R-MERGE R-TESTS R-GEN R-MIGR R-MAP R-ASK R-GUARDS R-DEPS R-DONE R-ROLESPLIT".split()
-)  # fmt: skip
+GUARD_RULES = [
+    "R-SECRETS",
+    "R-GIT",
+    "R-MERGE",
+    "R-TESTS",
+    "R-GEN",
+    "R-MIGR",
+    "R-MAP",
+    "R-ASK",
+    "R-GUARDS",
+    "R-DEPS",
+    "R-DONE",
+    "R-ROLESPLIT",
+]
 
 
 def script(path: Path, text: str) -> None:
@@ -30,7 +41,9 @@ def script(path: Path, text: str) -> None:
 
 def install(copy: Path, planted: dict[str, str] | None = None) -> None:
     """The repo's own Python, with a pytest that writes the results it is told to: every planted file passes unless
-    `planted` ({file name without .py: failed | skipped | missing}) says otherwise."""
+    `planted` ({file name without .py: failed | skipped | missing | no-tool}) says otherwise; and the frontend's
+    packages."""
+    (copy / "frontend/node_modules").mkdir(exist_ok=True)
     script(
         copy / ".venv/bin/python",
         f"""#!{sys.executable}
@@ -43,7 +56,9 @@ for path in sorted(Path({proof.PLANTED_DIR!r}).glob("r_*.py")):
     name, outcome = path.stem, told.get(path.stem, "passed")
     if outcome == "missing":
         continue
-    inner = {{"failed": '<failure message="the check let it through"/>', "skipped": '<skipped message="not today"/>'}}
+    inner = {{"failed": '<failure message="the check let it through"/>', "skipped": '<skipped message="not today"/>',
+        "no-tool": '<failure message="it should fail on the planted example.">\\nexit 2\\n--- stderr\\n'
+        "Semgrep isn't installed here (.rekha/venvs/semgrep is missing). Fix: run `make setup`.</failure>"}}
     cases.append(
         f'<testcase classname="backend.tests.rules.planted.{{name}}" name="test_{{name}}_is_caught">'
         + inner.get(outcome, "") + "</testcase>"

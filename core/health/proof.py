@@ -21,7 +21,7 @@ from pathlib import Path
 
 from health.repo import CantCheck, Repo, RepoFileError
 
-Outcome = str  # "passed" | "failed" | "skipped"
+Outcome = str  # "passed" | "failed" | "skipped" | "no-tool" (what its check uses isn't installed: nothing failed)
 Triple = tuple[str, str, str]  # (rule id, capability, proof type)
 
 HARNESS = "backend/tests/rules/harness.py"
@@ -130,10 +130,13 @@ def guard_planted(repo: Repo) -> GuardRun:
 
 
 def python_of(repo: Repo) -> str:
-    """The repo's own Python, with its packages, which `make setup` installs."""
+    """The repo's own Python, in a folder `make setup` has finished with. The Python alone doesn't show that: the
+    `uv run` that starts health makes one in a fresh clone, and the rules on the frontend then fail for want of
+    its packages, not because a check is broken."""
     path = repo.root / ".venv" / "bin" / "python"
-    if not path.exists():
-        raise CantCheck("this folder", "the repo's tools aren't installed here, so its tests can't be run", SETUP)
+    frontend = repo.root / "frontend"
+    if not path.exists() or (frontend / "package.json").is_file() and not (frontend / "node_modules").is_dir():
+        raise CantCheck("this folder", "the repo's tools aren't all installed here, so its tests can't be run", SETUP)
     return str(path)
 
 
@@ -191,7 +194,8 @@ def planted_tests(repo: Repo) -> dict[tuple[str, str], Proof]:
             if not cases:
                 proof = Proof("skipped", f"{rel} was never run")
             elif "failed" in outcomes:
-                proof = Proof("failed", _why(cases))
+                missing = _not_installed(cases)
+                proof = Proof("no-tool", missing) if missing else Proof("failed", _why(cases))
             elif "skipped" in outcomes:
                 proof = Proof("skipped", _why(cases))
             else:
@@ -200,6 +204,16 @@ def planted_tests(repo: Repo) -> dict[tuple[str, str], Proof]:
         return found
 
     return repo.once("planted-tests", work)
+
+
+def _not_installed(cases: list[ElementTree.Element]) -> str:
+    """The check's own line when it stopped (exit 2, the data error) because a tool it uses isn't installed."""
+    for case in cases:
+        for child in case:
+            said = (child.get("message") or "") + "\n" + (child.text or "")
+            if re.search(r"\bexit 2\n", said) and (m := re.search(r"^.*isn't installed.*$", said, re.M)):
+                return m.group().removeprefix("E ").strip()[:300]
+    return ""
 
 
 def _why(cases: list[ElementTree.Element]) -> str:

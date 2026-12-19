@@ -151,7 +151,7 @@ def test_a_rule_taken_out_of_its_checks_data_fails_by_name(ready):
     text = path.read_text()
     path.write_text(re.sub(r'\[\[instance\]\]\nrule = "R-CLOCK"\n(?:.+\n)*', "", text))
     assert path.read_text() != text
-    [f] = [f for f in run(ready, "rules.every-rule-has-a-check")]
+    [f] = run(ready, "rules.every-rule-has-a-check")
     assert "R-CLOCK (banned-api)" in f.what and f.where == "tools/checks/banned_api.toml"
 
 
@@ -168,7 +168,7 @@ def test_a_kind_of_check_nobody_runs_is_never_taken_for_proven(ready):
 @pytest.mark.parametrize("outcome, word", [("skipped", "skipped"), ("missing", "never run"), ("failed", "failed")])
 def test_skipped_or_missing_proof_fails_and_names_rule_capability_and_type(ready, outcome, word):
     install(ready, planted={"r_clock": outcome})
-    [f] = [f for f in run(ready, "rules.planted-still-caught")]
+    [f] = run(ready, "rules.planted-still-caught")
     assert (f.status, f.level) == ("fail", 2)
     assert "R-CLOCK (banned-api, planted)" in f.what and word in f.what
     assert f.where == "backend/tests/rules/planted/r_clock.py" and "R-CLOCK" not in f.where
@@ -179,7 +179,7 @@ def test_two_proofs_for_one_rule_do_not_cover_another(ready):
     planted = ready / "backend/tests/rules/planted"
     text = (planted / "r_env.py").read_text()
     (planted / "r_clock.py").write_text(text)  # R-ENV's test again, in R-CLOCK's file
-    found = [f for f in run(ready, "rules.planted-still-caught")]
+    found = run(ready, "rules.planted-still-caught")
     assert len(found) == 1 and "R-CLOCK (banned-api, planted)" in found[0].what
 
 
@@ -230,6 +230,21 @@ def test_without_the_repos_tools_the_proofs_are_unknown_not_failed(copy):
 # --- behaviour rules: the table, and at High the ways in -------------------------------------------------------------
 
 
+def test_a_folder_only_half_set_up_is_told_to_finish_not_that_its_checks_are_broken(ready):
+    """`uv run`, which starts health, makes the Python in a fresh clone; the frontend's packages come with the
+    setup, and the rules on the frontend fail without them."""
+    (ready / "frontend/node_modules").rmdir()
+    [f] = run(ready, "rules.planted-still-caught")
+    assert f.status == "unknown" and "make setup" in f.fix
+
+
+def test_a_tool_that_is_not_installed_is_said_not_called_a_broken_check(ready):
+    install(ready, planted={"r_sast": "no-tool"})
+    [f] = run(ready, "rules.planted-still-caught")
+    assert (f.status, f.level) == ("unknown", 2)
+    assert "R-SAST (sast)" in f.what and "Semgrep isn't installed" in f.what and "make setup" in f.fix
+
+
 def test_a_behaviour_rule_needs_its_table_test_to_have_run(ready):
     behaviour_rule(ready)
     assert run(ready, "rules.planted-still-caught") == []
@@ -277,7 +292,7 @@ def test_one_missing_entry_point_case_fails_the_wiring_proof_by_name(gap, named,
         evidence_says(ready, {"test_send_due_boundary": "failed"})
     else:
         (ready / "backend/modules/orders/tasks.py").write_text(JOBS + SECOND_JOB)
-    [f] = [f for f in run(ready, "rules.planted-still-caught")]
+    [f] = run(ready, "rules.planted-still-caught")
     assert f.what.startswith("R-NEVER-3 (rule-test, wiring): no passed ") and named in f.what, f.what
     assert f.status == "fail" and level_is_below_2(ready)
 
