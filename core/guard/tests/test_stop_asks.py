@@ -101,6 +101,8 @@ def test_a_turn_that_ends_in_a_question_may_end_red_and_the_owner_is_told(repo):
     assert decision.action == "allow" and decision.context == "" and decision.rule == "R-DONE"
     assert "red" in decision.message and "isn't finished" in decision.message and "unit-py" in decision.message
     assert machine.calls == [["make", "verify-fast"]]  # the checks did run: the owner hears what they say
+    # the owner doesn't fix steps: the ladder's words for the agent aren't for them
+    assert "Stopped here" not in decision.message and "run it again" not in decision.message
 
 
 def test_the_next_turn_must_be_green_again(repo):
@@ -135,6 +137,9 @@ def test_a_question_when_the_check_ran_out_of_time_tells_the_owner_so(repo):
         "**Waiting for your answer: may I add the new table?**",
         "waiting for your answer: may I add the new table?  ",
         "Waiting for your answer: what should the patient see next?",
+        "Waiting for your answer: should I stop the evening reminders?",
+        "Waiting for your answer: shall we finish the payments part before the reports?",
+        "Waiting for your answer: should I continue with the old price, or the new one?",
     ],
 )
 def test_the_line_that_marks_a_question(last, repo):
@@ -158,6 +163,9 @@ def test_the_line_that_marks_a_question(last, repo):
         "Waiting for your answer: what's next?",
         "Waiting for your answer: what should I do next?",
         "Waiting for your answer: should I continue with the rest?",
+        "Waiting for your answer: shall I stop here?",
+        "Waiting for your answer: should I go on now?",
+        "Waiting for your answer: may I carry on with it?",
         "Waiting for your answer: none, it is finished.",
         "Waiting for your answer: may I add the table?\n\nThe work is done.",
         "> Waiting for your answer: may I add the table?",
@@ -200,6 +208,17 @@ def test_docker_down_is_said_and_is_not_one_of_the_tries(output, repo):
     assert "Docker isn't running" in second.message and "open Docker Desktop" in second.message
     assert "isn't checked" in second.message
     assert "try 1 of 3" in stop(repo, Machine(), active=True).message  # none of that was counted
+
+
+def test_docker_stopped_after_a_red_run_does_not_hide_that_it_was_red(repo):
+    """An agent can quit Docker itself: the owner hears the last real result too."""
+    assert "try 1 of 3" in stop(repo, Machine()).message
+    down = Machine(NO_DATABASE, docker=1)
+    assert "failed" in stop(repo, down, active=True).context
+    last = stop(repo, down, active=True)
+    assert last.action == "allow" and "the last time they all could run, they failed" in last.message
+    clean = stop(repo, down, QUESTION)  # a new turn, with no red run in it
+    assert "they failed" not in clean.message
 
 
 def test_docker_down_with_a_question_ends_the_turn_at_once(repo):

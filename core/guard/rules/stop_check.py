@@ -41,7 +41,8 @@ ASKING = "Waiting for your answer:"
 # a question that asks for nothing the work waits on: the work is being handed in, or could simply go on
 EMPTY = re.compile(
     r"\b(?:any|some)thing else\b|\bwhat(?:'s| is) next\b|\bwhat (?:should|shall|do|can) (?:i|we) do (?:next|now)\b"
-    r"|\b(?:should|shall|can|may) (?:i|we) (?:continue|carry on|keep going|go on|finish|stop|wrap up)\b",
+    r"|\b(?:should|shall|can|may) (?:i|we) (?:continue|carry on|keep going|go on|finish|stop|wrap up)"
+    r"(?: (?:now|here|then|on|with|it|this|that|the|rest|work|task))*\s*\?",
     re.IGNORECASE,
 )
 FIX_ASK = (
@@ -225,22 +226,24 @@ def run(
     failure = check_output.read(result.stdout or "", cfg.stop.noise)
     state["passed"] = None
     service = cfg.stop.service
+    # the agent can stop a service itself, so a red run before it isn't forgotten
+    earlier = "; the last time they all could run, they failed" if blocks else ""
     if service is not None and _down(service, failure, top, runner):
         down = f"R-DONE: {service.name} isn't running, so {shown} couldn't run all its checks"
         if asking or state.get("service_down"):
             _save(state_path, state)
-            return Decision("allow", RULE, f"{down} and the work isn't checked yet. To fix it: {service.fix}.")
+            return Decision("allow", RULE, f"{down} and the work isn't checked yet{earlier}. To fix it: {service.fix}.")
         state["service_down"] = True
         _save(state_path, state)
         note = (
-            f"{down}. That isn't a failing test and isn't one of your tries. Go on with what doesn't need it. Then "
-            f"say which checks haven't run and ask the owner to {service.fix}, ending with the line `{ASKING} "
+            f"{down}{earlier}. That isn't a failing test and isn't one of your tries. Go on with what doesn't need "
+            f"it. Then say which checks haven't run and ask the owner to {service.fix}, ending with the line `{ASKING} "
             "<your question>?`."
         )
         return Decision("allow", RULE, "", context=note)
     if asking:
         _save(state_path, state)
-        at = f", at: {failure.step}" if failure.step else ""
+        at = f" at {failure.name}" if failure.name else ""
         return Decision("allow", RULE, f"R-DONE: the checks are red, so the work isn't finished ({shown}{at}). {asked}")
 
     blocks += 1

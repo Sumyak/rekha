@@ -20,12 +20,13 @@ _DONE = re.compile(r"^(?:ok|skipped)\s{2,}[\w.-]+")
 
 @dataclass(frozen=True)
 class Failure:
-    """`step`: the ladder's line naming the step that stopped the run ("" when there is none). `ran`: whether
-    that step started, so its failure is its own. `shown`: the end of what it printed."""
+    """`step`: the ladder's line naming the step that stopped the run ("" when there is none), `name`: that step.
+    `ran`: whether it started, so its failure is its own. `shown`: the end of what it printed."""
 
     step: str
     ran: bool
     shown: str
+    name: str = ""
 
 
 def _quiet(lines: list[str], noise: tuple[str, ...]) -> list[str]:
@@ -53,10 +54,11 @@ def read(output: str, noise: tuple[str, ...] = ()) -> Failure:
         if m is None:
             continue
         body = [*lines[:at], lines[at][: m.start()]]
-        began = f"running  {m.group(1) or m.group(2)}:"
+        name = m.group(1) or m.group(2)
+        began = f"running  {name}:"
         start = next((i + 1 for i in range(at - 1, -1, -1) if lines[i].startswith(began)), None)
         if start is not None:
-            return Failure(m.group(), True, _tail(body[start:]))
+            return Failure(m.group(), True, _tail(body[start:]), name)
         start = next((i + 1 for i in range(at - 1, -1, -1) if _DONE.match(lines[i])), 0)
-        return Failure(m.group(), m.group(1) is not None, _tail(body[start:]))  # an exit code: it ran
+        return Failure(m.group(), m.group(1) is not None, _tail(body[start:]), name)  # an exit code: it ran
     return Failure("", True, _tail(lines))
