@@ -30,8 +30,9 @@ Two places count, and v0.1's tracker comments will be a third behind the same fu
 Two spellings are read as one (2026-12-19, try 4). A wrapper's exact path from the repo's top
 (`tools/guard/wrappers/merge.py`) in a question names the `merge.py` a decision lists; the call itself (a
 path, a value given to a wrapper) is always compared as it is, so a file that happens to be called merge.py is
-never covered that way. And the words line may say what was asked after the quoted words (`"yes to both"
-(asked: "…")`): the first quoted text is the owner's words, unless what follows could change them.
+never covered that way (in CI, a file of that name the pull request changes). And the words line may say what
+was asked after the quoted words, in exactly this form: `"yes to both" (asked: "…")`. With anything else after
+the quote the whole line is the words, so it matches nothing the owner typed.
 
 `--ask NNNN` (make decision-ask) prints, before the owner is asked, the line that names everything the
 decision names: its `- What changed:` text, checked with the same needed() the hook uses. It only reads, and
@@ -108,16 +109,8 @@ WRAPPERS = frozenset(
     f"{name}.py"
     for name in ("accept_edit", "add_dep", "agent_session", "merge", "prod_query", "prompt_live", "protect", "push")
 )
-# What may follow the quoted words on their line: what was asked, quoted, and words that can't limit the yes.
-ASKED = re.compile(
-    r"""\b(?:asked|answering|in answer to|question)\b[\s:,]*(?:"[^"]*"|'(?:[^']|(?<=\w)'(?=\w))*'(?!\w))""",
-    re.IGNORECASE,
-)
-LIMITS = re.compile(
-    r"\b(?:no|not|nor|none|nothing|never|cannot|\w+n't|but|only|just|except|excluding|unless|until|without|if|"
-    r"instead|rather|later|wait|however|although|though|minus|apart|refused|declined)\b",
-    re.IGNORECASE,
-)
+# The one thing that may follow the quoted words on their line: what was asked, quoted, in brackets.
+ASKED = re.compile(r'"([^"]*)" \(asked: "[^"]*"\)')
 LONG_LINE = 600  # characters; past this the line still works, and a person won't read it
 FIX_COMMENT = "ask the owner to comment on the pull request: `yes` and each decision's number (yes {ids})"
 
@@ -156,11 +149,13 @@ class Comment:
 
 @dataclass(frozen=True)
 class Comments:
-    """The pull request's comments as the API lists them now (None: they couldn't be read), and the
-    owner's numeric GitHub id from the base branch's profile (None: it names none)."""
+    """The pull request's comments as the API lists them now (None: they couldn't be read), the
+    owner's numeric GitHub id from the base branch's profile (None: it names none), and the files the pull
+    request changes: one called merge.py is that file, never the wrapper."""
 
     comments: tuple[Comment, ...] | None
     owner_id: int | None
+    files: frozenset[str] = frozenset()
 
 
 def normal(value: str) -> str:
@@ -168,32 +163,13 @@ def normal(value: str) -> str:
     return " ".join(value.translate(QUOTES).split())
 
 
-def _first_quoted(line: str) -> str | None:
-    """The text of the quotes `line` opens with, when something follows them that only says more about it (what
-    was asked, the day). None when nothing follows, when where the quotes end can't be told (another quote in
-    what follows), or when what follows could change what was said ("but not the package")."""
-    plain = line.translate(QUOTES)  # one character for one, so places in it are places in `line`
-    mark = plain[:1]
-    if mark not in ('"', "'"):
-        return None
-    # an apostrophe inside a word ("don't") closes nothing
-    closing = re.compile('"' if mark == '"' else r"'(?!\w)").search(plain, 1)
-    if closing is None:
-        return None
-    after = plain[closing.end() :]
-    if not after or after[0].isalnum():
-        return None
-    rest = ASKED.sub(" ", after)
-    if '"' in rest or re.search(r"(?<!\w)'|'(?!\w)", rest) or LIMITS.search(rest):
-        return None
-    return line[1 : closing.start()].strip()
-
-
 def _unquoted(value: str) -> str:
+    """The words without the quotes around them, or around them and before what was asked. A line with anything
+    else after the quote is read whole, so it matches nothing the owner typed: what it adds may limit the yes."""
     value = value.strip()
-    first = _first_quoted(value)
-    if first is not None:
-        return first
+    asked = ASKED.fullmatch(value.translate(QUOTES))  # one character for one, so places in it are places in value
+    if asked is not None:
+        return value[asked.start(1) : asked.end(1)].strip()
     if len(value) >= 2 and PAIRS.get(value[0]) == value[-1]:
         value = value[1:-1].strip()
     return value
@@ -377,7 +353,7 @@ def _comment_missing(asked: Asked, where: Comments) -> list[str] | None:
             and re.search(rf"(?<!\d){re.escape(asked.id)}(?!\d)", q.body)
         ]
         for said in (c.body, *asking):  # one comment names them all; two halves don't add up
-            missing = _missing(said, wanted)
+            missing = _missing(said, wanted, where.files)
             if least is None or len(missing) < len(least):
                 least = missing
     return least
@@ -482,7 +458,8 @@ def _judge(repo: str, number: int, sha: str, pr: Any, *, root: Path, api: Api, g
         asked.append(decision)
     if not asked:
         return Verdict(sha, "success", "nothing to approve")
-    where = Comments(_comments(api(f"repos/{repo}/issues/{number}/comments?per_page=100")), owner_id(root))
+    changed = frozenset(text(item, key) for item in files for key in ("filename", "previous_filename"))
+    where = Comments(_comments(api(f"repos/{repo}/issues/{number}/comments?per_page=100")), owner_id(root), changed)
     if where.owner_id is None:
         return Verdict(sha, "failure", f"{PROFILE} on the base branch names no owner_github_id: not approved")
     if where.comments is None:

@@ -50,7 +50,7 @@ Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-re
 
 
 ## Stage
-{% set ai = " An AI prompt: once live after its recorded eval." if flags.has_ai else "" %}
+{% set ai = " AI prompts: on once live after a recorded eval." if flags.has_ai else "" %}
 {% if answers.S1 == "production" %}
 Production. Done means switched on: its flag rollout plan has started.{{ ai }}
 {% else %}

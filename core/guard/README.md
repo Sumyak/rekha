@@ -64,8 +64,8 @@ Rekha to. It records both accounts and the repository `origin` names, then write
 
 **An older `python3` (R075):** the wrappers need Python 3.11 or newer, and macOS's own `python3` is 3.9.
 There a wrapper asks `uv` for the newer one already installed (`make setup` installs it; nothing is
-downloaded) and starts itself again in it, with the same arguments and Python's isolated mode
-(`newer_python.py`). The command is typed the same, so the hook judges it the same.
+downloaded, and no `uv` or Python that lies in the repo is started) and starts itself again in it, with the
+same arguments and Python's isolated mode (`newer_python.py`). The command is typed the same, so the hook judges it the same.
 
 The log line (`.rekha/logs/wrappers.jsonl`) carries the branch and the commit. Merging is governed
 separately (R-MERGE, `merge.py`). `protect.py --apply` is the owner's command; agents are denied it.
@@ -397,11 +397,13 @@ third place in v0.1, behind the same function):
 
   **What counts as the same name (R075).** One of the guard's own wrappers may be asked about by its exact
   path: a question with `tools/guard/wrappers/merge.py` names `merge.py`. No other path does
-  (`other/merge.py`, `x/tools/guard/wrappers/merge.py`), and no other file has a second name.
+  (`other/merge.py`, `x/tools/guard/wrappers/merge.py`), and no other file has a second name. A file itself
+  called `merge.py` is never covered that way: not one the call is about, nor one a command gives a wrapper,
+  nor, in CI, one the pull request changes.
 
-  **Words after the closing quote (R075).** `"yes to both" (asked: "merge it and add it?")` is read as
-  `yes to both`. The rest of the line is never the owner's words; where it seems to limit the yes ("not",
-  "only", "except", "if" and the like) the whole line is read as the words, as before, so it is refused.
+  **Words after the closing quote (R075).** One form is read: `"yes to both" (asked: "merge it and add it?")`
+  is `yes to both`. With anything else after the quote the whole line is read as the words, as before, so it
+  matches nothing the owner typed and is refused.
 
   **An answer picked in Claude's question box** (the AskUserQuestion tool) reaches the transcript as a
   tool's result, not as a message the owner typed, so it is no yes: ask in a message and have them type it.

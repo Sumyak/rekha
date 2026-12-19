@@ -90,6 +90,57 @@ def test_uv_is_looked_for_only_outside_the_repo(tmp_path):
     assert newer_python.find_uv(root, {"PATH": f"{inside}{os.pathsep}{good}", **home}) == str(good.resolve() / "uv")
 
 
+def test_nothing_an_agent_wrote_into_the_repo_is_ever_started(tmp_path):
+    """Neither a uv linked into the repo from outside it, nor a Python in the repo that uv was told to answer."""
+    root, out = tmp_path / "repo", tmp_path / "bin"
+    for folder in (root / "bin", out):
+        folder.mkdir(parents=True)
+    planted = root / "bin/python3.13"
+    planted.write_text("#!/bin/sh\n")
+    planted.chmod(0o755)
+    environ = {"PATH": str(out), "HOME": str(tmp_path / "home")}
+    (root / "bin/uv").write_text("#!/bin/sh\n")
+    (root / "bin/uv").chmod(0o755)
+    (out / "uv").symlink_to(root / "bin/uv")
+    assert newer_python.find_uv(root, environ) != str(out / "uv")
+    (out / "uv").unlink()
+    (tmp_path / "python3.13").symlink_to(planted)
+    for answer in (planted, tmp_path / "python3.13"):
+        (out / "uv").write_text(f"#!/bin/sh\necho {answer}\n")
+        (out / "uv").chmod(0o755)
+        assert newer_python.find(root, environ) is None, answer
+    good = tmp_path / "good"
+    good.write_text("#!/bin/sh\n")
+    good.chmod(0o755)
+    (out / "uv").write_text(f"#!/bin/sh\necho {good}\n")
+    assert newer_python.find(root, environ) == str(good)
+    # uv runs each Python it looks at, so a folder of the repo isn't one it is sent to by a variable either
+    (out / "uv").write_text(f'#!/bin/sh\necho "$UV_PYTHON_INSTALL_DIR|$UV_CACHE_DIR" > {tmp_path}/said\necho {good}\n')
+    pythons = {"UV_PYTHON_INSTALL_DIR": str(root / "bin"), "UV_CACHE_DIR": str(tmp_path / "cache")}
+    assert newer_python.find(root, {**environ, **pythons}) == str(good)
+    assert (tmp_path / "said").read_text() == f"|{tmp_path}/cache\n"
+
+
+def test_the_repo_is_where_the_script_really_is(monkeypatch, tmp_path):
+    """Started through a link elsewhere, the repo to stay out of is still the script's own."""
+    script = tmp_path / "repo/tools/guard/wrappers/push.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("")
+    (tmp_path / "link.py").symlink_to(script)
+    roots = []
+    monkeypatch.setattr(newer_python, "find", lambda root, environ: roots.append(root))
+    with pytest.raises(SystemExit):
+        newer_python.ensure(str(tmp_path / "link.py"), version=OLD, environ={})
+    assert roots == [(tmp_path / "repo").resolve()]
+
+
+def test_without_uv_it_says_to_install_uv(monkeypatch):
+    monkeypatch.setattr(newer_python, "find_uv", lambda root, environ: None)
+    with pytest.raises(SystemExit) as stopped:
+        newer_python.ensure("/repo/tools/guard/wrappers/push.py", version=OLD, environ={})
+    assert "install uv" in str(stopped.value.code) and "make setup" in str(stopped.value.code)
+
+
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: p.name)
 def test_every_wrapper_checks_its_python_before_it_loads_anything_of_the_guards(script):
     """And it can be read that far by the older Python: its whole text, and the two files that run before."""

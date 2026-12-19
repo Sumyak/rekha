@@ -158,6 +158,35 @@ def test_the_call_itself_must_be_named_as_it_is(tmp_path, capsys):
     assert answer == "block" and "naming merge.py" in err
 
 
+def test_only_the_script_a_command_runs_is_left_out_of_what_it_gives(tmp_path, capsys):
+    """accept_edit.py given merge.py is about that file: a question about running merge.py isn't the yes for it."""
+    root = repo(tmp_path)
+    record(root, "0002-merge.md", decision("0002", '"yes"', f"`merge.py`; `{MERGE_PATH}`"))
+    said = [agent_line(f"May I use `{MERGE_PATH}`?"), typed_line("yes")]
+    assert run(root, capsys, "Bash", said=said, command=f"python3 {MERGE_PATH} 12 --decision 0002")[0] == "allow"
+    assert run(root, capsys, "Bash", said=said, command=f"{MERGE_PATH} 12 --decision 0002")[0] == "allow"
+    accept = f"python3 tools/guard/wrappers/accept_edit.py {MERGE_PATH} --decision 0002"
+    answer, err = run(root, capsys, "Bash", said=said, command=accept)
+    assert answer == "block" and "naming merge.py)" in err, err
+
+
+def test_a_comment_about_the_wrapper_is_no_yes_for_a_changed_file_of_its_name(tmp_path, capsys):
+    """In CI too: the pull request changes a merge.py at the repo's top, and the question named the wrapper."""
+    from guard.tests import test_approvals as workflow
+
+    root = workflow.base(tmp_path)
+    question = workflow.comment(workflow.AGENT_ID, f"0163 uses `{MERGE_PATH}`", "2026-12-19T09:00:00Z")
+    yes = workflow.comment(workflow.OWNER_ID, "yes 0163", "2026-12-19T10:00:00Z")
+    files = {"0163-merge.md": decision("0163", '"yes"', "`merge.py`")}
+    gh = workflow.GitHub(files, [question, yes])
+    assert workflow.status(root, gh)["state"] == "success"
+    for other in ({"filename": "merge.py"}, {"filename": "x.py", "previous_filename": "merge.py"}):
+        gh = workflow.GitHub(files, [question, yes])
+        gh.also = [other]
+        assert workflow.status(root, gh)["state"] == "failure", other
+        assert "named merge.py" in capsys.readouterr().out
+
+
 def test_a_comment_names_a_wrapper_by_its_path_too():
     def comments(shown: str) -> approvals.Comments:
         question = approvals.Comment(2002, f"0002 uses `{shown}`", "2026-12-19T09:00:00Z", "2026-12-19T09:00:00Z")
@@ -177,12 +206,8 @@ def test_a_comment_names_a_wrapper_by_its_path_too():
     [
         ('"yes to both"', "yes to both"),
         ('"yes to both" (asked: "both?")', "yes to both"),
-        ('"yes to both" (asked: add the package and the page)', "yes to both"),
         ("“yes to both” (asked: “the staff-only page, or not?”)", "yes to both"),
-        ("'yes, don't wait' (asked: 'now?')", "yes, don't wait"),
-        ("‘yes, don’t wait’ (it’s from this chat)", "yes, don’t wait"),
-        ('"yes to both", typed on 19 December', "yes to both"),
-        ('"yes to both" in answer to: "both?"', "yes to both"),
+        ("“yes, don’t wait” (asked: “now?”)", "yes, don’t wait"),
         # as before: one quoted text, whatever is in it
         ('"call it "Add parcel" please"', 'call it "Add parcel" please'),
         ('""Add parcel" is fine"', '"Add parcel" is fine'),
@@ -194,7 +219,7 @@ def test_a_comment_names_a_wrapper_by_its_path_too():
         ("“” (asked: “both?”)", ""),
     ],
 )
-def test_the_first_quoted_text_is_the_owners_words(line, words):
+def test_the_quoted_text_is_the_owners_words_alone_or_with_what_was_asked(line, words):
     assert asked_of(line, "x.py").words == words
 
 
@@ -208,13 +233,27 @@ def test_the_first_quoted_text_is_the_owners_words(line, words):
         '"yes" (asked: "both?") "no, wait"',
         '"yes" is what they didn\'t say',
         '"yes", unless the checks fail',
+        # no list of limiting words is complete, so nothing else may follow at all
+        '"yes" partly',
+        '"yes" hold off on deps',
+        '"yes" to the page',
+        '"yes" tomorrow',
+        '"yes", typed on 19 December',
+        '"yes" (asked: both, deps excluded)',
+        '"yes" (asked: "both?") for the page alone',
+        '"yes" (asked: "both?" skip deps)',
+        '"yes" (asked: "both?") (asked: "deps?")',
+        '"yes" (asked: "both?"), deps excluded',
+        '"yes" (their reply to another question)',
+        '"yes" in answer to: "both?"',
+        "'yes' (asked: 'both?')",
         "'the owners' yes, not mine' (asked: 'both?')",
         '"call it "Add parcel" now" (asked: "which name?")',  # where the quote ends can't be told
         '"yes',
         '"yes to "both (asked: x)',
     ],
 )
-def test_a_line_whose_tail_may_change_the_words_is_read_whole(line, tmp_path):
+def test_a_line_with_anything_else_after_the_quote_is_read_whole(line, tmp_path):
     """Read whole, it is in no message of the owner's, so the yes is refused: never half of what it says."""
     asked = asked_of(line, "x.py")
     assert asked.words != "yes" and asked.words.startswith(("y", "'", '"')), asked.words

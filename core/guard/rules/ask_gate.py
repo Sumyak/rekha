@@ -321,8 +321,15 @@ def _folders(cmd: Command, folder: Path) -> list[Path]:
 
 def _given(cmd: Command, changed: str, top: Path, folder: Path, numbers: list[str]) -> tuple[str, ...]:
     """What `cmd` gives the wrapper that the decision's `- What changed:` names: an argument, an option's
-    or a variable's value, a file by its path from the repo's top or by its name. A wrapper at its real path
-    (the script the command runs) isn't also given as a file of that name: the decision's own `merge.py` covers it."""
+    or a variable's value, a file by its path from the repo's top or by its name. The wrapper the command runs,
+    at its real path, isn't also given as a file of that name: the decision's own `merge.py` covers it. Only the
+    script: a wrapper's path given to another wrapper (accept_edit.py) is a file like any other."""
+
+    def from_top(value: str) -> str:
+        return paths.shown(paths.lexical(value, folder), top) if "/" in value or value.startswith(".") else ""
+
+    scripts = {f"{approvals.WRAPPER_FOLDER}/{name}" for name in approvals.WRAPPERS}
+    script = next((i for i, word in enumerate(cmd.argv) if from_top(word) in scripts), None)
     out: list[str] = []
     for i, word in enumerate(cmd.argv[1:], 1):
         if i in cmd.unknown:
@@ -331,11 +338,9 @@ def _given(cmd: Command, changed: str, top: Path, folder: Path, numbers: list[st
         value = m.group(1) if m else ("" if word.startswith("-") else word)
         if not value or value in numbers:
             continue
-        name = os.path.basename(value.rstrip("/"))
-        real = paths.shown(paths.lexical(value, folder), top) if "/" in value or value.startswith(".") else ""
-        forms = [value, real]
-        if name not in approvals.WRAPPERS or real != f"{approvals.WRAPPER_FOLDER}/{name}":
-            forms.append(name)
+        forms = [value, from_top(value)]
+        if i != script:
+            forms.append(os.path.basename(value.rstrip("/")))
         out.extend(form for form in forms if form and names(changed, form))
     return tuple(dict.fromkeys(out))
 
