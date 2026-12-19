@@ -477,3 +477,7 @@ The owner's agent and a reviewer (or two `make verify-full`) may run the checks 
 - **The test database** had one name per folder (and per shard). Each test run now takes the first name no other run holds (`backend/config/free_database.py`, a Postgres advisory lock that ends with the run): the usual one, then `_2`, `_3`.
 - **The browser tests** use the folder's own servers, ports and demo logins, so they take turns: the second run prints `waiting  e2e: ...` and goes on after the first (`alone = true` in `tools/verify_steps.toml`).
 - **Starting the database** takes turns the same way.
+
+## Addition (2026-12-19, plan 06 T2-T4): `make health` proves the rules again
+
+`make health` takes each rule's proof from a run, never from a file being there: `planted` from the planted tests' own results, `guard-planted` from the planted tool calls sent through `.claude/hooks`, `wired` from the ways in its table test names, run with `tools/verify.py --evidence`. A test that was skipped, deselected or never collected proves nothing. R-GUARDS needs both of its proofs. Section 10's addition of the same date lists what each level holds.

@@ -6,7 +6,9 @@ disable-model-invocation: true
 
 # /rekha:health: is the setup still true?
 
-**What it checks today:** `make health` runs the checks the repo has, and the repo has none built yet, so it reports "level 0, not guarded yet" with nothing under it. Say that plainly; never present it as a check that the hooks, the decisions, the docs or a nightly job are in order, and never send the owner here for any of those.
+**What it checks today:** level 1 (the guards are in place, unchanged, and stop what they must when health tries them) and level 2 (every rule is proven by a test that ran, and `make verify` passes in under 10 minutes).
+
+**What it doesn't check yet:** level 3 (docs still true, dependencies audited, expired exceptions, the picks an agent made for the owner, overdue cleanup rows), level 4 (unattended agents), and any nightly job: there is none. Say so plainly, and never send the owner here for any of those. It also can't see whether the owner has trusted the folder in Claude Code, which leaves the repo's hooks out until then: when the report says no session has called the hooks yet, say that first.
 
 The checks live in the repo, so they run without the plugin, in CI (and in the nightly job, once the repo has one). You run the repo's own copy, explain the result, and offer fixes. You add no checks of your own and use no judgment about the level: the script decides it.
 
@@ -30,24 +32,26 @@ Run `uv run python -I tools/health/run.py --json` from the repo root (the same a
 
 Exit codes: 0 means the report is whole; 1 means the level is below a minimum the caller asked for (you did not ask); 2 means a check crashed or the command was used wrongly. A crash is a finding to report, never a pass: show the message and stop. Only standard output holds the JSON; anything else is on standard error. If what it prints is not the JSON step 3 describes, that is a crash too.
 
+It runs `make verify`, so it can take more than ten minutes: run it in the background, tell the owner it takes a while, and wait for it. It needs Docker running and `make setup` done; without them it says what it couldn't check. `--only <id>` runs one check alone and gives no level.
+
 ### 3. Say the level and what it means
 
 The JSON has `schema_version`, `level`, `areas` (by name, each with `passed` and `applicable`) and `findings`. Say the level in plain words:
-- Level 1, Guarded: the hooks and deny rules are installed and unchanged; the server-side guards the profile calls for are on (or "not available on this plan", with the pre-push hook as the floor; there is no nightly run yet).
+- Level 1, Guarded: the hooks and deny rules are installed and unchanged; the server-side guards the profile calls for are on (or "not available on this plan", with the pre-push hook as the floor; there is no nightly run yet). With no GitHub repo there is no server side: the level then speaks for this computer only, and say that with it.
 - Level 2, Verified: `make verify` passes within its time budget, every planted violation is still caught, and no rule matches zero files.
-- Level 3, Current: docs are within their `last_verified` limit, the API client is fresh, dependencies are audited, no exception has expired, and AGENTS.md is short and true.
+- Level 3, Current: docs, the API client, dependencies and exceptions are up to date. No check for it is built yet, so no repo reaches it today: say "not checked yet", never that something is behind.
 - Level 0, not guarded yet: level 1 is not reached.
 - Level 4 (ready for unattended agents) is not checked in v0: say so, and that unattended agents are not offered yet.
 
-If `level` is 0 and `areas` is empty, no check has run: say that plainly (the repo has none built yet), never "healthy".
+If `level` is 0 and `areas` is empty, no check has run: say that plainly (an older Rekha made this repo, before health had checks), never "healthy".
 
-A level is reached only when nothing fails at it or below it and at least one check ran at it. So when the level is below 3 and no failing finding explains it, nothing checked the next level: say that the next level is not checked yet, not that something is broken, and not that the repo has reached it.
+A level is reached only when nothing fails at it or below it and at least one check ran at it. An `unknown` finding holds its level back too: nothing is known to be wrong there, and nothing was shown to be right. Say what couldn't be checked and how to make it checkable, never that it failed or that it is fine. When the level is below 3 and neither a failing nor an `unknown` finding explains it, nothing checked the next level: say that the next level is not checked yet, not that something is broken, and not that the repo has reached it.
 
 Then the areas as "name passed of applicable" (for example Guards 7 of 8), leaving out areas with nothing applicable. Say what moved since last time if the owner knows.
 
 ### 4. List the findings, worst first
 
-Order: `fail`, then `pending`, then `info`, then `na`; inside each, the lowest level first. Each finding has `what`, `where` and a `fix`. Say each in one plain line: what is wrong, where, and the fix. Group `info` and `na` into a short sentence unless the owner asks. `pending` means something waits for a target not built yet: say what it waits for. Do not drop or soften a failing finding, and never call a repo healthy when the level says otherwise.
+Order: `fail`, then `unknown` (couldn't be checked), then `pending`, then `info`, then `na`; inside each, the lowest level first. Each finding has `what`, `where` and a `fix`. Say each in one plain line: what is wrong, where, and the fix. Group `info` and `na` into a short sentence unless the owner asks, with two exceptions, always said: what an admin can still do on GitHub (`guards.admin-bypass`), and what isn't on a server at all (`guards.server-side`). Two findings with the same text are one line. `pending` means something waits for a target not built yet: say what it waits for. Do not drop or soften a failing finding, and never call a repo healthy when the level says otherwise.
 
 ### 5. Compare the Rekha version
 
@@ -55,7 +59,7 @@ Run `rekha --version` and compare it with `rekha_version` in `.rekha/profile.jso
 
 ### 6. Offer fixes, one at a time
 
-For each failing finding, worst first, say the fix and ask whether to do it. Only then do it, one fix at a time, and run `make health` again after each to show what moved. Make every change the way the repo's own rules say (its AGENTS.md and its `task` skill): on a branch, with `make verify` and a pull request. Never commit to `main`.
+For each failing or `unknown` finding, worst first, say the fix and ask whether to do it. Only then do it, one fix at a time, and run that check again (`--only <id>`) after each; at the end, the whole of it once, to show what moved. Make every change the way the repo's own rules say (its AGENTS.md and its `task` skill): on a branch, with `make verify` and a pull request. Never commit to `main`.
 - A seeded file or your own code: fix it, small and reversible.
 - An owned file, or a guard setting: stop. Explain that it needs a decision; ask the owner; on their yes make the decision with `make decision NAME=<short-name> MODULES=repo`, quoting their words, make the change under it, and record each owned file you changed with `uv run python tools/guard/wrappers/accept_edit.py <path> --decision <id>`. Never edit around the guard.
 - Something only the owner can do (turning on branch protection, a GitHub login, a secret in the host, marking decisions as read): say what, where, and leave it on their list.

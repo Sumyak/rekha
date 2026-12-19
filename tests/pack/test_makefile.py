@@ -104,7 +104,7 @@ def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
     # built in plan 08 T10: it runs tools/plan.py, which says there is no plan yet
     done = run(repo, "make", "--no-print-directory", "plan-resume")
     assert done.returncode == 0 and "No active plan" in done.stdout, done.stdout + done.stderr
-    # built in plan 06 T1: it runs tools/health/run.py, which says the level (none yet, with no checks built)
+    # built in plan 06 T1: it runs tools/health/run.py, which says the level (0: nothing is installed here)
     done = run(repo, "make", "--no-print-directory", "health")
     assert done.returncode == 0 and "isn't available" not in done.stderr, done.stderr
     assert "Level 4: not checked in v0" in done.stdout, done.stdout

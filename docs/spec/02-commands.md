@@ -186,3 +186,11 @@ Preflight no longer lists pnpm: `make setup` installs the pinned pnpm itself, an
 - **Preflight** also runs `docker info`: Docker installed but not running is listed with its fix ("open Docker Desktop, wait until it says it is running, then run /rekha:init again"), as a missing Docker is.
 - **`/rekha:health` and the init report** say plainly what health checks today: no check is built yet, so it reports "level 0, not guarded yet" and nothing more. The owner is not sent there for the hooks, the decisions or a nightly job. Rendered documents that said `make health` lists something it can't yet (waiting actions, overdue cleanup rows) now say so.
 - **A command handed to the owner** names the branch it must be run on, and the folder (task skill, report skill, AGENTS.md, the init skill's push and protection commands, the handoff note's next step).
+
+## Addition (2026-12-19, plan 06 T2-T4): what `/rekha:health` checks today
+
+This replaces "what health checks today" in the addition above: health now has checks for levels 1 and 2 (section 10's addition of the same date says which).
+
+- **The skill** says what is checked (the guards; every rule proven; `make verify`), what isn't (level 3, level 4, a nightly job), and that health can't see whether the owner has trusted the folder in Claude Code. It runs in the background, since it runs `make verify`. A new status, `unknown`, is said as "couldn't be checked": never as a failure, never as fine.
+- **The init report** names `/rekha:health` as the way to see later whether the guards are still on and the checks still pass, and says what it doesn't check. It gives no level, since init doesn't run health.
+- **Preflight** says the same of a folder that already has a setup. AGENTS.md lists `make health` among the commands.

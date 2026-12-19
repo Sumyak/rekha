@@ -119,3 +119,26 @@ Once a week, after the nightly job:
 ## Decided
 
 - Watchdog alerts go to a GitHub issue by default; email or chat if E8 names one (R022).
+
+## Addition (2026-12-19, plan 06 T2-T4): levels 1 and 2 are built
+
+`make health` checks levels 1 and 2. Nothing checks level 3 yet (docs, dependencies, exceptions, the decisions and agents' picks since the owner last looked, overdue cleanup rows), so no repo reaches it; the report says "no check for it is built yet". Level 4 is not in v0, and there is no nightly job.
+
+**Level 1, Guarded.** All of these must hold:
+
+- **Rekha's files are as it wrote them**, links and modes included, or a decision on record covers the change. The manifest itself isn't taken at its word: its history on the branch must account for every entry, by a render or by a decision.
+- **The hooks are the ones that run.** `.claude/settings.json` names Rekha's hooks for every tool they must see, nothing switches hooks off (the repo's settings, the local ones, or the person's own), and git's hooks are installed where git looks. A decision that recorded an edit doesn't excuse a hook that no longer runs.
+- **They stop what they must.** The guard's planted tool calls go through the repo's own hook scripts, in a throwaway copy of the repo.
+- **The guard's settings** have every active rule, the deny rules cover the secrets list, and `CLAUDE.md` sends each session to `AGENTS.md` and `docs/facts.md`.
+- **GitHub's side**, read with `protect.py --check`: every protection the profile calls for, required checks that have really run, CODEOWNERS, and an agent account without admin rights. What an admin can still do is said every time.
+
+**Level 2, Verified.** Every rule in force has its capability, its proof, and a planted violation that was caught in a run now; a behaviour rule's tests ran at each way in; no rule's paths match nothing. `make verify` passes, in under 10 minutes. Prose-only rules and pending ones are listed every time.
+
+**Not part of a level:** verify runs a quarter slower than the ten before, and hooks that are slow or stop more than one call in five.
+
+**What these mean:**
+
+- **`unknown`, "Couldn't be checked",** is a status of its own (agent pick): Docker is off, `gh` isn't signed in, the folder isn't set up. It isn't a failure, and it holds the level back as one does. A `make verify` that ends "NOT FINISHED" is this, not a failed level.
+- **No GitHub repo, or a protection the GitHub plan doesn't have,** is "Not applicable": level 1 can be reached, and the report says what that leaves (the hooks on this computer). There is no nightly run behind them, whatever "Health levels" above says, until that job is built.
+- **`make verify`** is run by health itself. With `--reuse-verify` the newest logged run at this commit answers instead, if it was `verify` or `full`, passed, and the files were clean then and are now. An exit code alone is no pass: the run must be in verify's own log.
+- **Not seen from here:** whether the owner has trusted the folder in Claude Code (until then it leaves the repo's hooks out). Health says when no real session has called the hooks yet. And the logs in `.rekha/logs` are the computer's own: they can speed an answer up, so a check that decides something for others (CI) doesn't use `--reuse-verify`.
