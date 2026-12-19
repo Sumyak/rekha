@@ -36,17 +36,17 @@ def in_rekha() -> bool:
     return (_PARENT / "rekha" / "render.py").is_file()
 
 
-def _render(out: Path) -> None:
-    """Render the fixture profile with the pack's exact pins, as `interview confirm` writes it."""
+def render(out: Path, name: str = PROFILE) -> None:
+    """Render a fixture profile with the pack's exact pins, as `interview confirm` writes it."""
     root = _PARENT.parent
     pack = importlib.import_module("rekha.pack")
-    render = importlib.import_module("rekha.render")
-    data = json.loads((root / "tests/fixtures/profiles" / f"{PROFILE}.json").read_text(encoding="utf-8"))
+    renderer = importlib.import_module("rekha.render")
+    data = json.loads((root / "tests/fixtures/profiles" / f"{name}.json").read_text(encoding="utf-8"))
     data["versions"] = dict(pack.load_pack(root, "django-react").versions)
     profile = out / ".rekha" / "profile.json"
     profile.parent.mkdir(parents=True)
     profile.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    render.render(profile, out)
+    renderer.render(profile, out)
 
 
 def _copy_this_repo(out: Path) -> None:
@@ -85,7 +85,7 @@ def repo(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     out = tmp_path_factory.mktemp("health") / "repo"
     out.mkdir()
     if in_rekha():
-        _render(out)
+        render(out)
     else:
         _copy_this_repo(out)
     _chmod_tree(out, writable=False)

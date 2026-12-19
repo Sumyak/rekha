@@ -354,6 +354,16 @@ def test_health_claims_no_level_that_nothing_checked():
     assert "not the json" in low or "isn't the json" in low  # output that isn't the report is a crash
 
 
+def test_health_says_what_is_not_checked_and_what_could_not_be():
+    """Plan 06 T2-T4: levels 1 and 2 are checked; the skill used to say nothing was."""
+    today = HEALTH[HEALTH.index("**What it checks today:**") : HEALTH.index("\nRules:")]
+    assert "level 1" in today and "level 2" in today and "none built" not in HEALTH
+    doesnt = today[today.index("**What it doesn't check yet:**") :]
+    for gap in ("level 3", "level 4", "nightly job", "trusted the folder"):
+        assert gap in doesnt, gap
+    assert "`unknown`" in HEALTH and "couldn't be checked" in HEALTH and "in the background" in HEALTH
+
+
 def test_health_leaves_the_owners_mark_and_the_render_alone():
     assert "`--seen`" in HEALTH and "`SEEN=1`" in HEALTH
     assert "offer to re-render" not in HEALTH
@@ -481,6 +491,7 @@ def test_init_report_says_plainly_what_local_only_means_for_merging():
 def test_commands_for_the_owner_name_their_branch_and_health_is_not_oversold():
     """2026-12-19, try 3: items 14 and 15."""
     assert "names the branch to run it on" in INIT
-    assert "level 0, not guarded yet" in INIT[INIT.index("### 11. Report") :]
+    report = INIT[INIT.index("### 11. Report") :]
+    assert "what it doesn't check yet" in report and "Do not say which level the repo has" in report
     assert "What it checks today" in HEALTH and "never send the owner here" in HEALTH
     assert "make health` lists" not in INIT

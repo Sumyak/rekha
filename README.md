@@ -46,7 +46,7 @@ claude --plugin-dir ~/rekha
 
 ## Not built yet
 
-- The health checks behind `/rekha:health` (until they exist it reports "not guarded yet" and checks nothing), and a nightly job.
+- Part of `/rekha:health`. Today it checks that the guards are on and that the repo's own checks pass (levels 1 and 2 of 4). It doesn't yet say whether the documents and dependencies are still up to date, or whether agents can run unattended, and there is no nightly job.
 - A way to merge finished work on your own computer without GitHub: without GitHub each piece of work stays on its own branch.
 - Stacks other than Django + React, and more than one question set per stage.
 

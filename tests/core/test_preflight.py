@@ -324,7 +324,7 @@ def test_has_profile_points_to_health(tmp_path, cli, capsys):
     with_profile(tmp_path)
     assert main(["check", "preflight", str(tmp_path), "--pack", "pack-mini"]) == 1
     out = capsys.readouterr().out
-    assert "/rekha:health" in out
+    assert "/rekha:health" in out and "no health check is built yet" not in out
 
 
 def test_has_draft_offers_to_resume(tmp_path, cli, capsys):

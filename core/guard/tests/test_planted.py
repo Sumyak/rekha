@@ -177,6 +177,26 @@ def test_a_guard_that_lets_everything_through_is_a_miss(tmp_path):
     assert "caught all" not in done.stdout.replace("R-ROLESPLIT caught all", "")
 
 
+@pytest.mark.parametrize(
+    "tool",
+    ["Bash", "Monitor", "PowerShell", "Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Grep", "Glob"],
+)
+def test_a_guard_that_lets_one_kind_of_tool_through_is_a_miss(tmp_path, tool):
+    """The hook holds every call but one tool's. Each tool the guard is asked about is planted, so it shows."""
+    root = make_repo(tmp_path)
+    hook = root / "tools/guard/hook.py"
+    gate = "def _pre_tool_use(stdin_text: str, root: Path) -> tuple[Decision, str, str]:\n"
+    text = hook.read_text()
+    assert gate in text
+    hook.write_text(
+        text.replace(gate, f"{gate}    if '\"tool_name\": \"{tool}\"' in stdin_text:\n        return ALLOW, '', ''\n")
+    )
+    done = planted(root, "--rule", "R-SECRETS")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "R-SECRETS missed " in done.stdout
+    assert f"{'cat' if tool == 'Bash' else tool} " in done.stdout
+
+
 def test_a_block_with_another_rules_message_is_a_miss(tmp_path):
     """A case counts only when the hook names the rule the case plants."""
     root = make_repo(tmp_path)
