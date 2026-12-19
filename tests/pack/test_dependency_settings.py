@@ -73,6 +73,30 @@ def test_dependency_files_are_owned_and_docs_are_seeded(repo):
     assert kinds["CLAUDE.md"] == kinds["docs/facts.md"] == "owned"
 
 
+def _overrides(repo) -> dict[str, str]:
+    text = (repo / "pnpm-workspace.yaml").read_text()
+    block = re.search(r"^overrides:\n((?:  .*\n?)+)", text, re.M)
+    assert block, text
+    return dict(re.findall(r'^  "?([^":]+)"?: "?([\d.]+)"?$', block[1], re.M))
+
+
+@pytest.mark.parametrize("profile", ["min-low", "full-high"])
+def test_what_the_api_generator_pins_is_moved_to_the_release_that_fixes_it(rendered, profile):
+    """Its newest release pins versions with known holes, so a fresh repo failed its own audit. An override names
+    the one bad version and stays in its major: it falls silent by itself when the generator moves on."""
+    moved = _overrides(rendered(profile))
+    assert set(moved) == {"cross-spawn@7.0.6", "js-yaml@4.2.0", "semver@7.8.4"}
+    for name, to in moved.items():
+        old, new = ([int(n) for n in v.split(".")] for v in (name.rsplit("@", 1)[1], to))
+        assert old[0] == new[0] and old < new, name
+
+
+def test_renovate_leaves_the_overrides_alone(repo):
+    """They are in an owned file that decision 0004 doesn't cover, and a raise could leave their major."""
+    rules = json.loads((repo / "renovate.json").read_text())["packageRules"]
+    assert {"matchManagers": ["npm"], "matchFileNames": ["pnpm-workspace.yaml"], "enabled": False} in rules
+
+
 # --- the Postgres image (plan 08 T11, R048; its standing grant is R058, G4) --------------------------------------
 
 

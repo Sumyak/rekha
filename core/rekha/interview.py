@@ -831,9 +831,12 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
     return data
 
 
-# Answers the profile keeps for a later version, with nothing in v0's repo behind them: the page says so, rather
-# than read as something the owner is about to get.
-NOT_BUILT = {"E8": "none yet (nothing in the repo runs by itself yet, so nothing can alert you)"}
+# Answers the repo doesn't follow as they are given: the page says what it really does, rather than read as
+# something the owner is about to get. The alerts' other routes and the watchdog are v0.1.
+REALLY = {
+    "E8": "on GitHub, the nightly run opens an issue when something isn't right; without GitHub nothing runs at night, "
+    "so nothing alerts you"
+}
 
 
 def _said(value: Any, empty: str = "not said yet") -> str:
@@ -899,7 +902,7 @@ def playback_page(data: dict[str, Any]) -> list[str]:
         lines += [f"- {row['header']}: {_plain(row['answer'])}" for row in data["defaulted"].values()]
     if data["fixed"]:
         lines.append("Fixed in this version (v0 builds only these; they can't be changed yet):")
-        lines += [f"- {row['header']}: {NOT_BUILT.get(q) or _plain(row['answer'])}" for q, row in data["fixed"].items()]
+        lines += [f"- {row['header']}: {REALLY.get(q) or _plain(row['answer'])}" for q, row in data["fixed"].items()]
     for block in (data.get("standing"), data.get("go_aheads")):
         if block:
             lines.append(f"{block['title']}: {block['text']}")

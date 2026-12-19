@@ -19,6 +19,7 @@ own commands (`make setup`, `make verify`, `make e2e`, ...), and always remove w
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
@@ -157,8 +158,10 @@ def free_ports() -> tuple[int, int]:
 
 
 def _write_profile(sample: Sample) -> Path:
-    """The fixture profile as `interview confirm` would write it: the pack's exact pins copied in (SQ2)."""
+    """The fixture profile as `interview confirm` would write it: today's date, and the pack's exact pins copied in
+    (SQ2)."""
     data = json.loads(sample.profile_path.read_text())
+    data["created"] = datetime.date.today().isoformat()  # an older one is a repo whose docs go stale
     data["versions"] = dict(load_pack(rekha.ROOT, data.get("pack", "django-react")).versions)
     target = sample.repo / ".rekha" / "profile.json"
     target.parent.mkdir(parents=True, exist_ok=True)

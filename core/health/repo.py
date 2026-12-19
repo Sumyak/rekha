@@ -131,7 +131,8 @@ class Repo:
         self.root = Path(root)
         self.today = today or datetime.date.today()
         self.reuse_verify = reuse_verify  # T4: may answer `verify.passes` from the verify log
-        self.seen = seen  # T5: the owner marks the merged decisions listed as read
+        self.seen = seen  # T5: the owner marks the merged decisions and agents' picks listed as read
+        self.listed: set[str] = set()  # which of the two this run listed to the end (health/since.py)
         self._tools: dict[str, ModuleType] = {}
         self._once: dict[str, Any] = {}
 
@@ -147,6 +148,15 @@ class Repo:
         if not ok:
             raise value
         return value
+
+    def by_agent(self) -> bool:
+        """Whether a coding agent started this run (tools/db_reset.py, the one home of how to tell)."""
+
+        def work() -> bool:
+            tool = self.tool("tools/db_reset.py")
+            return tool.run_by_an_agent(os.environ, tool.parents())
+
+        return self.once("by-agent", work)
 
     @cached_property
     def profile(self) -> dict[str, Any]:

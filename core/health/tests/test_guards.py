@@ -156,7 +156,7 @@ def test_clean_render_reaches_level_1_without_a_remote(guarded):
     said = as_text(got)
     assert said.startswith("Level 1: Guarded\n")
     assert "only this computer's hooks" in said  # what that level rests on here
-    assert "nightly" not in said.casefold()
+    assert "nothing checks it at night" in said and "nightly" not in said.casefold()  # the nightly run needs GitHub
 
 
 def test_the_hooks_are_tried_for_real(guarded):
@@ -511,8 +511,9 @@ def test_server_side_states(gh_state, status, guarded, tmp_path, monkeypatch):
     if gh_state == "off":
         assert got[0].level == 1 and "protect.py --apply" in got[0].fix and "owner" in got[0].fix
         assert "without a pull request" in got[0].what
-    if status:
-        assert "nightly" not in f"{got[0].what} {got[0].fix}".casefold()
+    if status:  # the nightly run (plan 06 T6) is named where it is part of what is left, and only there
+        assert ("the nightly run" in got[0].what) is (gh_state == "not-available-on-plan")
+        assert "nightly" not in got[0].fix.casefold()
     if status == "na":
         assert "pre-push" in got[0].what
 

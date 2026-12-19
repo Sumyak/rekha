@@ -13,8 +13,9 @@ Two halves:
       tools/checks/dep_audit.py            (also `make health ONLY=dep-audit`, from the workflows)
   installs the pinned OSV-Scanner if it isn't there (scanners.py), scans both lockfiles, keeps its
   report in .rekha/logs/audit/osv-scanner.json, triages it, and writes .rekha/logs/audit.json
-  ({"ts", "findings"}). Exit 0: nothing to triage; 1: findings (printed as section 05 writes them);
-  2: it couldn't run (no network, no lockfile), with the reason.
+  ({"ts", "findings", "lockfiles": the sha256 of each one scanned}). Exit 0: nothing to triage; 1:
+  findings (printed as section 05 writes them); 2: it couldn't run (no network, no lockfile), with
+  the reason.
 - The check (`tools/checks/run.py dep-audit`, offline, in `make verify`) reads the exceptions
   (.rekha/exceptions.toml): each R-CVE entry has a reason, the day it was written, an expiry at most
   90 days later and a decision, and no entry names a rule that takes none. Given a recorded report,
@@ -28,9 +29,11 @@ Written by Rekha; standard library only, plus OSV-Scanner.
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -234,7 +237,9 @@ def _instances(root: Path) -> list[dict[str, Any]]:
 
 
 def scan(root: Path, lockfiles: list[str]) -> str:
-    """OSV-Scanner's JSON report on the lockfiles (needs the network)."""
+    """OSV-Scanner's JSON report on the lockfiles (needs the network). Its settings are an empty file: an
+    osv-scanner.toml beside a lockfile, which it reads by itself, could switch off a package or an advisory with no
+    exception recorded."""
     missing = [lock for lock in lockfiles if not (root / lock).is_file()]
     if missing:
         raise AuditError(f"{', '.join(missing)} isn't there, so it can't be audited. Fix: run `make setup`.")
@@ -242,23 +247,37 @@ def scan(root: Path, lockfiles: list[str]) -> str:
         binary = scanners.install("osv-scanner", root)
     except scanners.ScannerError as e:
         raise AuditError(str(e)) from None
-    argv = [str(binary), "scan", "source", "--format", "json"]
-    for lock in lockfiles:
-        argv += ["-L", lock]
-    done = subprocess.run(argv, cwd=root, text=True, capture_output=True, check=False, timeout=TIMEOUT_S)
+    with tempfile.TemporaryDirectory() as tmp:
+        settings = Path(tmp) / "osv-scanner.toml"
+        settings.write_text("", encoding="utf-8")
+        argv = [str(binary), "scan", "source", "--format", "json", "--config", str(settings)]
+        for lock in lockfiles:
+            argv += ["-L", lock]
+        done = subprocess.run(argv, cwd=root, text=True, capture_output=True, check=False, timeout=TIMEOUT_S)
     if done.returncode not in (0, 1) or not done.stdout.lstrip().startswith("{"):
+        why = (done.stderr.strip().splitlines() or ["it printed nothing"])[-1]  # the lines before say what it read
         raise AuditError(
-            f"OSV-Scanner couldn't audit the lockfiles (exit {done.returncode}): {done.stderr.strip()[-800:]}. "
+            f"OSV-Scanner couldn't audit the lockfiles (exit {done.returncode}): {why[-800:].rstrip('.')}. "
             "Fix: the audit needs the network (osv.dev); connect and run it again."
         )
     return done.stdout
 
 
+def sha256(path: Path) -> str | None:
+    """What a lockfile holds, as a hash; None when it isn't there."""
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 def run(root: Path = checklib.ROOT, report_text: str | None = None) -> list[Finding]:
     """The audit: scan (or read `report_text`, a recorded report), keep the report, triage it, and log
-    {"ts", "findings"} in .rekha/logs/audit.json."""
+    {"ts", "findings", "lockfiles"} in .rekha/logs/audit.json. `lockfiles` says what was scanned, so a recorded
+    report names none: it never stands in for an audit (`make health`, offline)."""
     instances = _instances(root)
     lockfiles = sorted({lock for i in instances for lock in checklib.strings(i["lockfiles"], "lockfiles")})
+    scanned = {} if report_text is not None else {lock: sha256(root / lock) for lock in lockfiles}
     text = scan(root, lockfiles) if report_text is None else report_text
     kept = root / REPORT
     kept.parent.mkdir(parents=True, exist_ok=True)
@@ -267,7 +286,8 @@ def run(root: Path = checklib.ROOT, report_text: str | None = None) -> list[Find
     log = root / LOG
     log.parent.mkdir(parents=True, exist_ok=True)
     stamp = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
-    log.write_text(json.dumps({"ts": stamp, "findings": len(findings)}) + "\n", encoding="utf-8")
+    said = {"ts": stamp, "findings": len(findings), "lockfiles": scanned}
+    log.write_text(json.dumps(said) + "\n", encoding="utf-8")
     return findings
 
 

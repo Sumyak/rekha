@@ -593,6 +593,28 @@ The playback says the likely ones to the owner (section 03).
 
 **A repo rendered before this** gets it with its next render: the two new files and, for an address, a second entry for the other half of the repo. The profile and each never's fingerprint stay as they are (the fingerprint covers what the owner said, not how the check reads it), so the first decision, its records of who said what and what `make rule-activate` accepts don't change. A never its check can't prove then fails its own planted test, which says what to give instead; changing it is a decision, as before.
 
+## Addition (2026-12-19, plan 06 T5): only the owner marks decisions as read
+
+`make health SEEN=1` records that the owner has read the merged decisions and agents' picks. An agent that could set it would hide its own choices, so it is stopped in three places, at every level:
+
+- **The settings deny it** in each way the command is usually written, since `make` itself is allowed.
+- **The hook (R-ASK) reads the command,** so a variable set before `make`, `env`, `export`, a shell inside a shell, the script called by its path and a program written on the command line are refused too, as is writing to the mark's own folder, `~/.rekha/`. Reading it is allowed.
+- **Health itself refuses** `--seen` when an agent runs it, and runs nothing.
+
+As with every hook rule, a program the agent writes to a file and then runs isn't read (R035).
+
+## Addition (2026-12-19, plan 06 T5): three pins that came with known holes
+
+The newest release of the API client's generator pins `cross-spawn`, `js-yaml` and `semver` at versions with published advisories, so a fresh repo failed its own audit (R-CVE): no pull request could pass at Medium and up, and level 3 couldn't be reached. `pnpm-workspace.yaml` now moves each of those exact versions to the release that fixes it, in the same major. When the generator pins a newer one, the line matches nothing and can be taken out.
+
+Renovate leaves these lines alone: the file is Rekha's, decision 0004 doesn't cover it, and a raise could leave the major the generator was written for. A new hole in one of the three shows up in the audit, as for any package.
+
+## Addition (2026-12-19, plan 06 T6): the nightly workflow
+
+- **`nightly.yml` uses the actions `verify.yml` uses,** pinned the same way, so Renovate moves both. The standing decision 0002 and `[action_pins]` cover it (R052); each file's move is recorded with `accept_edit.py`.
+- **Health's own tests still have no verify step** (R077, item 5). Run in a rendered repo for the first time, 62 of 363 fail there: they expect the repo Rekha's tests render, with a payments module and every area in use. A step needs tests that bring their own small repo instead of copying the team's.
+- **The nightly workflow's token** can read the code and write issues. It is the only workflow with a right to write beyond the owner's-yes status (R059).
+
 ## Addition (2026-12-19, R082): an edited comment gives no yes
 
 An edited comment on a pull request counted as its current text (R059). GitHub lets any account with write access edit anyone's comment there, and the author stays the same ([roles](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization)). So the agent's account could write `yes 0163` into a comment of the owner's that said something else. The hook blocks that only in the agent's own session (R079). The owner was asked whether an edited comment should stop counting, so that they post a new one, and said "yes to al".

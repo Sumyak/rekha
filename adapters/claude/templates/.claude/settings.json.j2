@@ -65,6 +65,9 @@
   "Bash(*make*db-reset*)", "Bash(*db_reset.py*)", "Bash(*docker*down*-v*)", "Bash(*docker*rm*-v*)",
   "Bash(*docker*volume*rm*)", "Bash(*docker*volume*prune*)", "Bash(*docker*system*prune*)",
 ] %}{% set _ = deny.append(rule) %}{% endfor %}
+{#- R056: what the owner has read (the decisions merged, agents' picks) is the owner's to say; the hook reads every
+    spelling, and tools/health/run.py refuses an agent too -#}
+{% for rule in ["Bash(*make*SEEN=*)", "Bash(*SEEN=*make*)", "Bash(*health*run.py*--seen*)"] %}{% set _ = deny.append(rule) %}{% endfor %}
 {% if "R-DEPS" in ids %}
 {% set raw = [
   "Bash(uv add*)", "Bash(uv remove*)", "Bash(uv pip install*)", "Bash(pip install*)", "Bash(pip3 install*)",

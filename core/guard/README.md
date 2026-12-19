@@ -174,14 +174,14 @@ branch's copy) checks the pull request as a whole:
 
 ## Renovate's action pins: one standing decision (R052)
 
-Renovate keeps the GitHub Actions in the pull request workflow pinned to full commits and moves them to
-newer releases. The workflow is one of Rekha's owned files, so each move has to be recorded. Every repo
+Renovate keeps the GitHub Actions in the workflows pinned to full commits and moves them to newer
+releases. The workflows are Rekha's owned files, so each move has to be recorded. Every repo
 starts with `docs/decisions/0002-renovate-action-pins.md`, the owner's standing yes for exactly that:
 
 1. Renovate opens its pull request. Its Decision section names 0002.
 2. CI fails once, with the fix: on Renovate's branch, run
-   `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, then commit
-   `.rekha/manifest.json` and push. The wrapper records the move only on a `renovate/` branch and only
+   `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, and the same
+   for `nightly.yml` and `approvals.yml` when they changed, then commit `.rekha/manifest.json` and push. The wrapper records the move only on a `renovate/` branch and only
    when the file differs from the recorded version by moved pins alone (`pins.py`: the same action on
    each `uses:` line, a new full commit, a new version comment).
 3. CI passes when the pull request is Renovate's own (`renovate[bot]`, a `renovate/` branch of this repo),

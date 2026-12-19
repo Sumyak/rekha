@@ -88,8 +88,8 @@ from guard.wrappers._common import (  # noqa: E402
 TIMEOUT_S = 30
 PLAN = "not-available-on-plan"
 NOT_ENFORCED = (
-    f"{PLAN}. The pre-push hook and the checks on each pull request still run, but GitHub won't stop a merge "
-    "while they are red"
+    f"{PLAN}. The pre-push hook, the checks on each pull request and the nightly run still run, but GitHub won't "
+    "stop a merge while they are red"
 )
 ADMIN_ROLE = 5  # the repository admin role's id in a ruleset's bypass list (facts G3)
 WRITE_ROLE = 4  # the repository write role's id: the agent's account, when an agent merges (facts G3)

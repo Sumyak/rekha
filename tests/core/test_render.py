@@ -715,9 +715,9 @@ REGISTERED = {
         "docs/facts.md": "plan 08 T2",
         "docs/plans/README.md": "plan 08 T10",
         "tools/health": "plan 06 T1",
-        ".github/workflows/nightly.yml": "plan 06 T6",
     },
     "packs/django-react": {
+        ".github/workflows/nightly.yml": "plan 06 T6",
         "tools/context_kinds.toml": "plan 08 T4",
         "tools/scaffold/new_workflow.py": "plan 08 T8",
         "backend/modules/core/later.py": "plan 08 T7",
@@ -756,6 +756,8 @@ BUILT: set[str] = {
     "docs/facts.md",
     # plan 06 T1: the runner (its checks are T2-T5's)
     "tools/health",
+    # plan 06 T6: the nightly run
+    ".github/workflows/nightly.yml",
     # plan 08 T10: feature plans
     "tools/plan.py",
     "docs/plans/README.md",

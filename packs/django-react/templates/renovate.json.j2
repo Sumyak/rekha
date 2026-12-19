@@ -39,7 +39,7 @@ Dependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision
 {% elif own %}
 {{ own }}
 {% else %}
-A move of the GitHub Actions pinned in .github/workflows/verify.yml is under the owner's standing decision 0002, and covers the pins only. Record it on this branch with `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, then commit .rekha/manifest.json and push; CI checks that nothing else moved.
+A move of the GitHub Actions pinned in .github/workflows is under the owner's standing decision 0002, and covers the pins only. Record it on this branch with `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, the same for nightly.yml{% if strictness != "low" %} and approvals.yml{% endif %} when this pull request changes it, then commit .rekha/manifest.json and push; CI checks that nothing else moved.
 {% endif %}
 
 ## What changed
@@ -109,6 +109,11 @@ None
       "additionalBranchPrefix": "npm-",
       "automerge": {{ unattended }},
       "prBodyTemplate": {{ body("A version bump of npm packages package.json and frontend/package.json already list is under the owner's standing decision 0004, and covers those versions and pnpm-lock.yaml only; a new package goes through make add-dep.") | trim | tojson }}
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["pnpm-workspace.yaml"],
+      "enabled": false
     },
     {
       "matchManagers": ["docker-compose"],
