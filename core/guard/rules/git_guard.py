@@ -244,7 +244,8 @@ _REF_MUTATION = re.compile(r"\b(createCommitOnBranch|updateRefs?|createRef|delet
 # could write the owner's yes there, or take their stop away (R059, R079).
 _COMMENT_MUTATION = re.compile(r"\b(updateIssueComment|deleteIssueComment)\b", re.IGNORECASE)
 FIX_COMMENT = (
-    "write a new comment (gh pr comment <number> --body …), or change your own last one (gh pr comment --edit-last)"
+    "write a new comment (gh pr comment <number> --body …), or change your own last one (gh pr comment --edit-last), "
+    "but never one that asks the owner for a yes: an edited question doesn't count"
 )
 
 

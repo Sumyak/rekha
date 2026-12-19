@@ -577,3 +577,10 @@ def test_add_module_step_2_shows_the_critical_command_and_step_1_raises_a_never_
     one, two = t[t.index("### 1.") : t.index("### 2.")], t[t.index("### 2.") : t.index("### 3.")]
     assert "`make new-module NAME=<name> CRITICAL=1 DECISION=<id>`" in two
     assert "`docs/facts.md` › Never" in one and "names the module" in one and "raise" in one
+
+
+def test_add_screen_asks_no_yes_for_a_label():
+    """R082: where the label is written, the skill says whose words it has."""
+    t = recipe("add-screen")
+    route = next(line for line in t.splitlines() if line.startswith("- **The route:**"))
+    assert "the task's" in route and "your pick" in route and "needs no yes" in route

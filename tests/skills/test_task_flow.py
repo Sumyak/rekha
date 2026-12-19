@@ -595,3 +595,42 @@ def test_task_says_a_critical_module_is_one_command_never_a_hand_edit():
     s = step(task(), 6)
     assert "`make new-module NAME=<name> CRITICAL=1 DECISION=<id>`" in s
     assert "never by editing `answers.H1` or `architecture/layers.toml`" in s
+
+
+# --- R082: the words on a screen need no yes --------------------------------------------------------------------
+
+SCREEN_WORDS = (
+    "labels",
+    "headings",
+    "buttons",
+    "help",
+    "empty",
+    "error",
+    "loading",
+    "status text",
+    "API's error message",
+)
+
+
+def screen_words(t):
+    [line] = [line for line in t.splitlines() if line.startswith("- **Words on a screen")]
+    return line
+
+
+def test_the_words_on_a_screen_are_a_pick_and_never_an_approval():
+    """In the hands-on tries the agent asked for a typed yes to rename one menu label, and wrote a decision for it."""
+    line = screen_words(step2(task()))
+    for words in SCREEN_WORDS:
+        assert words in line, words
+    assert "the task's own words" in line and "**Picks made for you**" in line
+    assert "no question" in line and "no yes" in line and "no decision file" in line
+    assert screen_words(step2(task("mid-medium"))) == line
+
+
+def test_text_sent_to_people_still_follows_ask_first():
+    line = screen_words(step2(task()))
+    for words in ("WhatsApp", "SMS", "email", "notification", "letter", "legal", "consent", "price"):
+        assert words in line, words
+    assert "`docs/facts.md` › Ask first" in line
+    assert "also when a screen shows it too" in line  # one text in both places is a sent one
+    assert "owner decision" in line and "never" in line  # a text the owner fixed stays theirs

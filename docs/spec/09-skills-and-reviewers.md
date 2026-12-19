@@ -143,3 +143,9 @@ It now says to quote the owner's **whole** reply, that only a plain yes counts, 
 ## Addition (2026-12-19, R079): the section "Asking the owner for a yes"
 
 It now says what to do when the owner says stop after a yes, in any words, or presses Esc: stop at once, and ask again before doing the step. It says which stops the guard may miss, so the agent doesn't lean on it. The `task` skill lists it under "When you stop and hand back", and AGENTS.md says it in short.
+
+## Addition (2026-12-19, R082): screen words, and edited comments
+
+- **`task`** (step 2) and **`add-screen`** say that a label needs no yes; section 03's addition has the line.
+- **The spec reviewer** doesn't call a screen's own words (a label, an error, a status) that the builder chose invented behaviour, nor ask for a decision about them. A text sent to people, or legal, consent or price text, with no owner's yes where `docs/facts.md` › Ask first lists it, is a finding.
+- **"Asking the owner for a yes"** says that an edited comment on the pull request doesn't count, the owner's or the one that asks: each time, a new one.

@@ -7,8 +7,8 @@
 #
 # Every decision a pull request adds is an owner's yes the agent recorded. The owner confirms it with one
 # comment on the pull request from their own GitHub account: `yes` and each decision's number
-# (`yes 0163 0171`). This workflow reads the comments afresh on every run (an edited comment counts as its
-# current text, a deleted one withdraws its yes), checks the author's numeric id against the base branch's
+# (`yes 0163 0171`). This workflow reads the comments afresh on every run (an edited one gives no yes: post
+# a new one; a deleted one withdraws its yes), checks the author's numeric id against the base branch's
 # .rekha/profile.json, and posts `rekha/approvals` on the pull request's head commit.
 {% if strictness == "high" %}
 # At High that status is required: the pull request waits for the owner's comment.

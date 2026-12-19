@@ -751,8 +751,19 @@ def test_playback_at_high_says_the_pull_request_waits_for_one_comment(tmp_path, 
     record_answer(draft, "C2", merges)
     text = playback(read_draft(draft), pack)["go_aheads"]["text"]
     assert "the pull request also waits for one comment from you on GitHub, `yes` and the decision's number" in text
+    assert "an edited comment doesn't count: post a new one" in text  # R082
     assert "Your chat yes lets the agent keep working meanwhile" in text
     assert ("no longer waits for your review" in text) is (merges == "agent")
+
+
+def test_playback_at_high_keeps_the_ask_first_items_apart(tmp_path, pack):
+    """R082: one item holds a "but not …" with commas, so between commas the owner would read that sign-in and
+    payments aren't asked first."""
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    record_answer(draft, "B1", "high")
+    [line] = [x for x in playback(read_draft(draft), pack)["page"] if x.startswith("Always asked first: ")]
+    assert "(labels, headings, buttons, errors, status); sign-in and permissions; payments; production settings" in line
 
 
 @pytest.mark.parametrize(
@@ -878,7 +889,7 @@ def test_the_page_names_a_new_migration_where_the_guard_asks_for_one(tmp_path, p
     high = playback(read_draft(short_draft(tmp_path / "high")), pack)
     more = "a new migration that does more than add tables or columns"  # R071.2: one that only adds asks nothing
     assert more in high["ask_first"]
-    assert any(line.startswith("Always asked first: ") and f"{more}, " in line for line in high["page"])
+    assert any(line.startswith("Always asked first: ") and f"{more}; " in line for line in high["page"])
     low = playback(read_draft(short_draft(tmp_path / "low", B1="low")), pack)
     assert not [item for item in low["ask_first"] if "migration" in item]
 

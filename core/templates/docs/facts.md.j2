@@ -24,14 +24,14 @@
 {% set gaps = answers.C3 | default("decide" if answers.C2 == "agent" else "ask") %}
 {% set sources = {"github-issues": "GitHub issues", "linear": "Linear", "clickup": "ClickUp", "chat": "chat"} %}
 {% set reports = {
-  "plain": "plain words, no file paths (`For the record:` aside), no code and no jargon",
+  "plain": "plain words, no file paths (`For the record:` aside), code or jargon",
   "technical": "technical: file paths, commands and counts are welcome",
 } %}
 {% set merge_wrapper = "`python3 tools/guard/wrappers/merge.py <pr> --decision <id>`, with the owner's grant (a decision that names `merge.py`); never the raw merge command" %}
 {% set merging = {
   "person": "A person merges every PR. Agents never merge, and never approve their own PR.",
   "agent": "An agent merges after every check and review passes, only with " ~ merge_wrapper ~ ".",
-  "agent-low-risk": "An agent merges a low-risk PR after every check and review passes, only with " ~ merge_wrapper ~ "; a person merges the rest.",
+  "agent-low-risk": "An agent merges a low-risk PR once its checks and reviews pass, only with " ~ merge_wrapper ~ "; a person merges the rest.",
 } %}
 {% set level_names = {"low": "Low", "medium": "Medium", "high": "High"} %}
 {% set critical = modules.critical | map("one_line") | map("md_code") | join(", ") %}
@@ -43,7 +43,7 @@ Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-re
 
 ## Decides
 - {{ deciders[answers.C1] }} {{ spec_gaps[gaps] }} Work comes from {{ sources[answers.D1] }}. Reports: {{ reports[answers.C4] }}.
-- When instructions disagree: a rule in `docs/rules.md` or a fact here beats a skill or an `AGENTS.md` line; a current decision beats an older spec line; anything else, ask the owner, with your pick.
+- When instructions disagree: a rule in `docs/rules.md` or a fact here beats a skill or an `AGENTS.md` line; a current decision beats an older spec line; anything else, ask the owner.
 
 ## Merge
 {{ merging[answers.C2] }}{% if not (profile.get("identities") or {}).get("repository") %} No GitHub repository is recorded.{% endif %}
@@ -54,7 +54,7 @@ Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-re
 {% if answers.S1 == "production" %}
 Production. Done means switched on: its flag rollout plan has started.{{ ai }}
 {% else %}
-{{ answers.S1 | capitalize }}. Done means switched on: what you build is on when it ships, no new switch, no "off until someone turns it on".{{ ai }}
+{{ answers.S1 | capitalize }}. Done means what you build is on when it ships: no new switch, nothing off by default.{{ ai }}
 {% endif %}
 
 ## Level
@@ -75,12 +75,12 @@ Never without the owner's yes, recorded as a decision: {{ derived.ask_first | ma
 {% endfor %}
 
 ## Limits
-{% if gaps == "decide" %}No questions on spec gaps (Decides); approvals are asked whatever the count.{% else %}Questions: at most {{ limits.question_budget }} questions per task, each with your pick; past that, your pick (Defaulted in the PR). Approvals are never counted.{% endif %} CI: hand back after {{ limits.ci_rounds }} rounds of fixes. Size: about 400 changed lines per PR (generated aside), else split it.{% if flags.has_ui %} Screenshots: {{ (desktop ~ ", then " ~ phone) if answers.F2 | default("both") == "desktop" else (phone ~ ", then " ~ desktop) }}, always both.{% endif %}
+{% if gaps == "decide" %}No questions on spec gaps (Decides); approvals are asked whatever the count.{% else %}Questions: at most {{ limits.question_budget }} questions per task, each with your pick; past that, your pick (Defaulted in the PR). Approvals are never counted.{% endif %} CI: hand back after {{ limits.ci_rounds }} rounds of fixes. Size: about 400 changed lines per PR (generated aside), or split it.{% if flags.has_ui %} Screenshots: {{ (desktop ~ ", then " ~ phone) if answers.F2 | default("both") == "desktop" else (phone ~ ", then " ~ desktop) }}, always both.{% endif %}
 
 
 ## Production data
 {% if derived.prod_access == "none" %}
-Not available yet: no agent reads production data in this repo. Ask the owner for anything that needs it.
+Not available yet: no agent reads it. Ask the owner instead.
 {% else %}
 {{ derived.prod_access | capitalize }}.
 {% endif %}

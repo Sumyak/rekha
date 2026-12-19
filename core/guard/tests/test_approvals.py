@@ -172,13 +172,76 @@ def test_one_comment_may_approve_several_named_decisions(tmp_path):
     assert status(root, GitHub(short, [asked, late]))["state"] == "failure"
 
 
-def test_an_edited_comment_counts_as_its_current_text(tmp_path):
+EDITED = "your comment was edited, so it doesn't count: post a new one: yes"
+ASKED = comment(AGENT_ID, ASKING, "2026-12-15T09:00:00Z")
+TEN, LATER = "2026-12-15T10:00:00Z", "2026-12-15T10:05:00Z"
+
+
+def test_an_edited_comment_gives_no_yes(tmp_path, capsys):
+    """R082 (was: it counted as its current text): GitHub lets every account with write access, the agent's too,
+    edit the owner's comment, and the comment keeps the owner as its author."""
     root = base(tmp_path)
-    asked = comment(AGENT_ID, ASKING, "2026-12-15T09:00:00Z")
-    edited = comment(OWNER_ID, "no, wait", "2026-12-15T10:00:00Z", "2026-12-15T10:05:00Z")
-    assert status(root, GitHub(TWO, [asked, edited]))["state"] == "failure"
-    edited = comment(OWNER_ID, "yes 0163 0171", "2026-12-15T10:00:00Z", "2026-12-15T10:05:00Z")
-    assert status(root, GitHub(TWO, [asked, edited]))["state"] == "success"
+    edited = comment(OWNER_ID, "yes 0163 0171", TEN, LATER)  # it may have said "looks nice" before
+    body = status(root, GitHub(TWO, [ASKED, edited]))
+    assert body["state"] == "failure" and body["description"] == f"{EDITED} 0163 0171"
+    out = capsys.readouterr().out
+    assert "0163: " in out and "edited" in out and "more than a plain yes" not in out and "said stop" not in out, out
+    # the fix the owner is given works
+    new = comment(OWNER_ID, "yes 0163 0171", "2026-12-15T11:00:00Z")
+    assert status(root, GitHub(TWO, [ASKED, edited, new]))["state"] == "success"
+    # one edited comment doesn't touch a yes that stands in another
+    body = status(
+        root, GitHub(TWO, [ASKED, comment(OWNER_ID, "yes 0163", TEN), comment(OWNER_ID, "yes 0171", TEN, LATER)])
+    )
+    assert body["state"] == "failure" and body["description"] == f"{EDITED} 0171"
+
+
+def test_an_edited_comment_that_says_no_yes_is_told_as_before(tmp_path):
+    root = base(tmp_path)
+    edited = comment(OWNER_ID, "no, wait", TEN, LATER)
+    body = status(root, GitHub(TWO, [ASKED, edited]))
+    assert body["state"] == "failure" and "edited" not in body["description"]
+    # somebody else's edited comment is nobody's yes
+    body = status(root, GitHub(TWO, [ASKED, comment(AGENT_ID, "yes 0163 0171", TEN, LATER)]))
+    assert body["state"] == "failure" and "edited" not in body["description"]
+
+
+def test_a_comment_hidden_on_github_gives_no_yes_and_says_why(tmp_path):
+    """Hiding a comment moves its updated_at as an edit does (measured, R082), so the owner isn't told only that
+    they edited it."""
+    hidden = {**comment(OWNER_ID, "yes 0163 0171", TEN, LATER), "minimized": {"reason": "outdated"}}
+    body = status(base(tmp_path), GitHub(TWO, [ASKED, hidden]))
+    assert body["state"] == "failure"
+    assert (
+        body["description"] == "your comment was hidden or edited, so it doesn't count: post a new one: yes 0163 0171"
+    )
+
+
+def test_a_hidden_comment_gives_no_yes_even_where_its_times_say_nothing(tmp_path):
+    hidden = {**comment(OWNER_ID, "yes 0163 0171", TEN), "minimized": {"reason": "outdated"}}
+    assert status(base(tmp_path), GitHub(TWO, [ASKED, hidden]))["state"] == "failure"
+    shown = {**comment(OWNER_ID, "yes 0163 0171", TEN), "minimized": None}
+    assert status(base(tmp_path / "shown"), GitHub(TWO, [ASKED, shown]))["state"] == "success"
+
+
+@pytest.mark.parametrize("missing", ["created_at", "updated_at"])
+def test_a_comment_whose_times_github_left_out_gives_no_yes(missing, tmp_path):
+    yes = comment(OWNER_ID, "yes 0163 0171", TEN)
+    del yes[missing]
+    assert status(base(tmp_path), GitHub(TWO, [ASKED, yes]))["state"] == "failure"
+
+
+def test_an_edited_question_asks_nothing(tmp_path, capsys):
+    """R082: an edit just before the yes would carry it to names the owner never saw."""
+    root = base(tmp_path)
+    question = comment(AGENT_ID, ASKING, "2026-12-15T09:00:00Z", "2026-12-15T09:59:59Z")
+    yes = comment(OWNER_ID, "yes 0163 0171", TEN)
+    assert status(root, GitHub(TWO, [question, yes]))["state"] == "failure"
+    out = capsys.readouterr().out
+    assert "no comment before it named" in out and "new comment" in out and "edited" in out, out
+    # a yes that names everything itself needs no question
+    full = comment(OWNER_ID, f"yes 0163 {PROD}", TEN)
+    assert status(root, GitHub({"0163-cache.md": CACHE}, [question, full]))["state"] == "success"
 
 
 def test_a_deleted_comment_withdraws_the_yes(tmp_path):
@@ -219,9 +282,12 @@ def test_a_decision_whose_what_changed_grew_after_the_comment_loses_it(tmp_path)
     # the agent editing its question after the owner's yes doesn't carry the yes over
     re_asked = comment(AGENT_ID, ASKING + " and docs/rules.md for 0163", "2026-12-15T09:00:00Z", "2026-12-15T11:00:00Z")
     assert status(root, GitHub(grown, [re_asked, yes]))["state"] == "failure"
-    # asked again, and the owner says yes again
-    again = comment(OWNER_ID, "yes 0163 0171", "2026-12-15T12:00:00Z")
-    assert status(root, GitHub(grown, [re_asked, yes, again]))["state"] == "success"
+    # nor does a new yes after the edit (R082; it did before): only an unedited question asks
+    again = comment(OWNER_ID, "yes 0163 0171", "2026-12-15T13:00:00Z")
+    assert status(root, GitHub(grown, [re_asked, yes, again]))["state"] == "failure"
+    # asked again in a new comment, and the owner says yes again
+    new = comment(AGENT_ID, ASKING + " and docs/rules.md for 0163", "2026-12-15T12:00:00Z")
+    assert status(root, GitHub(grown, [re_asked, yes, new, again]))["state"] == "success"
 
 
 @pytest.mark.parametrize("down", ["pulls/7/files", "issues/7/comments", "contents/", f"pulls/{PR}"])

@@ -319,7 +319,7 @@ def test_who_decides_says_where_to_ask_not_that_you_ask(c3):
 
 def test_production_data_says_no_agent_reads_it():
     assert sections(facts())["Production data"] == [
-        "Not available yet: no agent reads production data in this repo. Ask the owner for anything that needs it."
+        "Not available yet: no agent reads it. Ask the owner instead."  # R082: shorter, for the cap
     ]
 
 
@@ -467,6 +467,19 @@ def test_decides_carries_the_ask_or_decide_answer(answers, said):
         data["answers"].pop("C3", None)
     decides = " ".join(sections(text(planned(data), FACTS))["Decides"])
     assert said in decides and "before you build" not in decides
+
+
+def test_ask_first_draws_the_line_between_sent_text_and_the_words_on_a_screen():
+    """R082: an agent asked for a typed yes to rename one menu label. Below High no text was ever on the list."""
+    [high] = sections(facts())["Ask first"]
+    [item] = [part for part in high.split("; ") if "users receive" in part]
+    sent, screen = item.split(", but not a screen's other text ")  # "other": a price on a button is price text
+    for text_ in ("anything users receive", "wording", "legal", "consent", "price"):
+        assert text_ in sent, text_
+    for text_ in ("labels", "headings", "buttons", "errors", "status"):  # examples: no room for all of them
+        assert text_ in screen and text_ not in sent, text_
+    for profile in ("min-low", "mid-medium"):
+        assert "users receive" not in " ".join(sections(facts(profile))["Ask first"])
 
 
 def test_ask_first_names_a_new_migration_where_the_guard_asks_for_one():

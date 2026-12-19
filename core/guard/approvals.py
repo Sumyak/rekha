@@ -21,15 +21,16 @@ Two places count, and v0.1's tracker comments will be a third behind the same fu
   (says_stop()), one typed while the agent was working included; by an answer that is no plain yes to a newer
   question naming everything; and by Esc, until the owner says something.
 - **a comment on the pull request** (R059, where = Comments): CI asks it with the pull request's comments,
-  read afresh through GitHub's API on every run (an edited comment counts as its current text; a deleted one
-  is gone, and its yes with it; a yes edited after a stop stays taken back). It counts when its author's
+  read afresh through GitHub's API on every run (a deleted one is gone, and its yes with it). An edited
+  comment gives no yes (R082, Comment.edited): GitHub lets any account with write access edit another's
+  comment, and the author stays the same, so the owner posts a new one. It counts when its author's
   numeric id is the owner's (`identities.owner_github_id` in the base branch's profile, never the pull
   request's copy), and it starts with `yes`, names the decision's id (`yes 0163 0171`: one comment may approve
   several) and is a plain yes. The owner's words in passing approve nothing: the number is what ties a comment
   to a decision. Like chat, it is bound to what was asked: every name on the decision's `- What changed:` is
-  in that comment or in an earlier one that names the decision, last edited before it. A later comment of the
-  owner's that says stop takes it back, for the decisions it names or else for all (R079). A failing API, or
-  an owner id that isn't there, is not approved.
+  in that comment or in an earlier one that names the decision and was never edited. A later comment of the
+  owner's that says stop, an edited one too, takes it back, for the decisions it names or else for all (R079).
+  A failing API, or an owner id that isn't there, is not approved.
 
 Two spellings are read as one (2026-12-19, try 4). A wrapper's exact path from the repo's top
 (`tools/guard/wrappers/merge.py`) in a question names the `merge.py` a decision lists; the call itself (a
@@ -244,6 +245,14 @@ class Comment:
     body: str
     created_at: str
     updated_at: str
+    hidden: bool = False
+
+    @property
+    def edited(self) -> bool:
+        """Whether it may hold words its author didn't write: GitHub changed it after it was posted, hid it, or didn't
+        say when. GitHub's documentation doesn't say what moves updated_at. Measured (R082): an edit by anyone and
+        hiding the comment do, a reaction doesn't. An edit within the second it was posted can't be seen."""
+        return self.hidden or not self.created_at or self.updated_at != self.created_at
 
 
 @dataclass(frozen=True)
@@ -574,13 +583,14 @@ def _owners_yes(asked: Asked, where: Comments) -> list[Comment]:
 
 def _stopped(asked: Asked, where: Comments, yes: Comment) -> bool:
     """Whether a later comment of the owner's takes `yes` back (R079). One that names decisions they said yes to is
-    about those alone ("no 0171"); one that names none, about all of them. The yes counts from when it was written
-    and a stop from its last edit: editing an old yes never brings it back, a new comment does."""
+    about those alone ("no 0171"); one that names none, about all of them. A number only an edited comment says yes
+    to isn't one they agreed to. A stop counts from its last edit, and one whose times GitHub left out is later."""
     owners = [c for c in where.comments or () if c.author_id == where.owner_id]
     number = re.compile(r"(?<!\d)\d{4,}(?!\d)")
-    agreed = {n for c in owners if YES.match(c.body) for n in number.findall(c.body)}
+    agreed = {n for c in owners if YES.match(c.body) and not c.edited for n in number.findall(c.body)}
     for c in owners:
-        if c is yes or c.updated_at < yes.created_at or not says_stop(c.body, asked, needed(asked)):
+        earlier = c.created_at and c.updated_at and max(c.created_at, c.updated_at) < yes.created_at
+        if c is yes or earlier or not says_stop(c.body, asked, needed(asked)):
             continue
         about = agreed & set(number.findall(c.body))
         if not about or asked.id in about:
@@ -590,20 +600,20 @@ def _stopped(asked: Asked, where: Comments, yes: Comment) -> bool:
 
 def _comment_missing(asked: Asked, where: Comments) -> list[str] | None:
     """The names no question before the owner's yes has ([] : it is a yes). None when the owner didn't say a plain
-    yes, or took it back, or it can't be told."""
+    yes, or it was edited, or they took it back, or it can't be told."""
     if where.comments is None or where.owner_id is None:
         return None
     wanted = needed(asked)
     least: list[str] | None = None
     for c in _owners_yes(asked, where):
-        if not plain_yes(c.body, asked, wanted) or _stopped(asked, where, c):
+        if c.edited or not plain_yes(c.body, asked, wanted) or _stopped(asked, where, c):
             continue
         asking = [
             q.body
             for q in where.comments
             if q is not c
+            and not q.edited  # the owner may have read it as it was before
             and q.created_at < c.created_at
-            and q.updated_at < c.updated_at
             and re.search(rf"(?<!\d){re.escape(asked.id)}(?!\d)", q.body)
         ]
         for said in (c.body, *asking):  # one comment names them all; two halves don't add up
@@ -611,6 +621,14 @@ def _comment_missing(asked: Asked, where: Comments) -> list[str] | None:
             if least is None or len(missing) < len(least):
                 least = missing
     return least
+
+
+def _edited_yes(asked: Asked, where: Comments) -> list[Comment]:
+    """The owner's comments that would be a plain yes to `asked` and weren't taken back, had GitHub not changed them
+    after they were posted. Empty when an unedited yes stands too: then something else is in the way."""
+    plain = [c for c in _owners_yes(asked, where) if plain_yes(c.body, asked, needed(asked))]
+    yes = [c for c in plain if not _stopped(asked, where, c)]
+    return yes if all(c.edited for c in yes) else []
 
 
 def comment_yes(asked: Asked, where: Comments) -> bool:
@@ -650,7 +668,8 @@ def _comments(items: list[Any] | None) -> tuple[Comment, ...] | None:
                 author if isinstance(author, int) and not isinstance(author, bool) else None,
                 text(item, "body"),
                 text(item, "created_at"),
-                text(item, "updated_at") or text(item, "created_at"),
+                text(item, "updated_at"),
+                field(item, "minimized") is not None,
             )
         )
     return tuple(out)
@@ -687,6 +706,33 @@ def judge(repo: str, number: int, *, root: Path, api: Api, get: Get) -> Verdict:
     return verdict
 
 
+def _why_not(asked: Asked, where: Comments) -> str:
+    """What is wrong with the owner's yes to `asked`, with the fix, for the workflow's log ("": they said none)."""
+    if left := _comment_missing(asked, where):
+        return (
+            f"{asked.id}: the owner's yes is there, but no comment before it named {', '.join(left)} (an edited one "
+            f"doesn't count). Fix: name them in a new comment that says {asked.id}, then ask the owner to comment yes "
+            f"{asked.id} again"
+        )
+    said = _owners_yes(asked, where)
+    if not said:
+        return ""
+    if _edited_yes(asked, where):
+        return (
+            f"{asked.id}: the owner's comment was edited or hidden after it was posted, so it doesn't count: anyone "
+            f"with write access can edit it. Fix: ask them for a new comment with nothing but `yes {asked.id}`"
+        )
+    if any(plain_yes(c.body, asked, needed(asked)) for c in said):
+        return (
+            f"{asked.id}: the owner said stop in a later comment, so their yes no longer counts. Fix: do what it says, "
+            f"and if they still want this, ask them for a new comment with nothing but `yes {asked.id}`"
+        )
+    return (
+        f"{asked.id}: the owner's comment says more than a plain yes, so it approves nothing. Fix: change the "
+        f"decision to exactly what they agreed to, then ask them for a comment with nothing but `yes {asked.id}`"
+    )
+
+
 def _judge(repo: str, number: int, sha: str, pr: Any, *, root: Path, api: Api, get: Get) -> Verdict:
     files = api(f"repos/{repo}/pulls/{number}/files?per_page=100")
     if files is None:
@@ -720,21 +766,13 @@ def _judge(repo: str, number: int, sha: str, pr: Any, *, root: Path, api: Api, g
         return Verdict(sha, "failure", "the pull request's comments couldn't be read: not approved")
     missing = [a for a in asked if source(a, where) != "comment"]
     if missing:
-        notes = tuple(
-            f"{a.id}: the owner's yes is there, but no comment before it named {', '.join(left)}. Fix: name them in a "
-            f"comment that says {a.id}, then ask the owner to comment yes {a.id} again"
-            for a in missing
-            if (left := _comment_missing(a, where))
-        ) + tuple(
-            f"{a.id}: the owner said stop in a later comment, so their yes no longer counts. Fix: do what it says, and "
-            f"if they still want this, ask them for a new comment with nothing but `yes {a.id}`"
-            if any(plain_yes(c.body, a, needed(a)) for c in _owners_yes(a, where))
-            else f"{a.id}: the owner's comment says more than a plain yes, so it approves nothing. Fix: change the "
-            f"decision to exactly what they agreed to, then ask them for a comment with nothing but `yes {a.id}`"
-            for a in missing
-            if _comment_missing(a, where) is None and _owners_yes(a, where)
-        )
-        description = f"waiting for the owner's comment: yes {' '.join(a.id for a in missing)}"
+        edited = [c for a in missing for c in _edited_yes(a, where)]
+        ids = " ".join(a.id for a in missing)
+        description = f"waiting for the owner's comment: yes {ids}"
+        if edited:
+            how = "hidden or edited" if any(c.hidden for c in edited) else "edited"
+            description = f"your comment was {how}, so it doesn't count: post a new one: yes {ids}"
+        notes = tuple(note for a in missing if (note := _why_not(a, where)))
         return Verdict(sha, "failure", description, notes)
     return Verdict(sha, "success", f"the owner approved {' '.join(a.id for a in asked)}")
 

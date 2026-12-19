@@ -296,3 +296,13 @@ def test_spec_reviewer_reads_replaced_decisions_from_what_it_can_see():
     t = agent("spec-reviewer")
     line = next(line for line in t.splitlines() if "replaced" in line)
     assert "`make context` shows" not in line and "snapshot" in line
+
+
+def test_spec_reviewer_knows_which_words_need_the_owner():
+    """R082: a label the builder chose is no invented behaviour; a text sent to people without its yes is a finding."""
+    t = agent("spec-reviewer")
+    line = next(x for x in t.splitlines() if x.startswith("- Words on a screen"))
+    for words in ("label", "heading", "button", "help", "empty", "error", "loading", "status text"):
+        assert words in line, words
+    assert "not invented behaviour" in line and "no decision" in line
+    assert "sent to people" in line and "`docs/facts.md` › Ask first" in line and "finding" in line

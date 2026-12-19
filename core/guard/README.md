@@ -460,11 +460,14 @@ third place in v0.1, behind the same function):
   and posts `rekha/approvals` on the head commit. A comment counts only when its author's numeric id is
   `identities.owner_github_id` in the **base branch's** profile; the agent's account never counts. The names
   on `- What changed:` must be in the owner's comment or in an earlier comment that names the decision,
-  last edited before the owner's. An edited comment counts as its current text; a deleted one withdraws the
-  yes; a failing API, or no owner id, is not approved. A later comment of the owner's that says stop takes it back, read
-  as in chat (R079): "no 0171" for that decision alone, "stop" for all of them. A new `yes 0171` after it counts. Editing the old yes
-  doesn't bring it back. `gh api` calls that change or delete a comment are blocked (R-GIT): GitHub would let your account
-  do that to the owner's.
+  never edited. A deleted comment withdraws its yes; a failing API, or no owner id, is not approved.
+  - **An edited comment gives no yes (R082).** GitHub lets any account with write access, yours too, edit the
+    owner's comment, and its author stays the owner. The status says "your comment was edited, so it doesn't
+    count: post a new one": ask them for a new one. Never edit a comment that asks the owner for a yes: write a
+    new one. Hiding a comment on GitHub counts as an edit, since it moves the same time; a reaction doesn't.
+  - A later comment of the owner's that says stop takes the yes back, an edited one too, read as in chat (R079):
+    "no 0171" for that decision alone, "stop" for all of them. A new `yes 0171` after it counts.
+  - `gh api` calls that change or delete a comment are blocked (R-GIT).
 - **How much is needed (R061).** High: `rekha/approvals` is a required check, from the GitHub Actions app
   only (`protect.py --apply`), so a pull request that adds a decision waits for the owner's comment; the
   chat yes lets you keep working meanwhile. Medium: a bound chat yes is enough, and a comment still counts.
