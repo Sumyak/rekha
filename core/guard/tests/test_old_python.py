@@ -6,6 +6,7 @@ hook judges, stays the same."""
 from __future__ import annotations
 
 import ast
+import contextlib
 import os
 import shutil
 import subprocess
@@ -45,10 +46,8 @@ def start(
     environ = {"PATH": "/usr/bin", **(env or {})}
     monkeypatch.setattr(newer_python, "find", lambda root, environ: found)
     monkeypatch.setattr(sys, "argv", list(argv))
-    try:
+    with contextlib.suppress(Ran):
         newer_python.ensure("/repo/tools/guard/wrappers/push.py", version=version, environ=environ, execve=execve)
-    except Ran:
-        pass
     return calls, environ
 
 
