@@ -24,8 +24,8 @@ Two places count, and v0.1's tracker comments will be a third behind the same fu
   comments, read afresh through GitHub's API on every run (an edited comment counts as its current
   text; a deleted one is gone, and its yes with it; a yes edited after a stop stays taken back). It
   counts when its author's numeric id is the owner's (`identities.owner_github_id` in the base
-  branch's profile, never the pull request's copy), and it starts with `yes`, names the decision's id (`yes 0163 0171`: one comment may approve
-  several) and is a plain yes. The owner's words in passing approve nothing: the number is what ties a comment to a
+  branch's profile, never the pull request's copy), and it starts with `yes`, names the
+  decision's id (`yes 0163 0171`: one comment may approve several) and is a plain yes. The owner's words in passing approve nothing: the number is what ties a comment to a
   decision. Like chat, it is bound to what was asked: every name on the decision's `- What changed:` is
   in that comment or in an earlier one that names the decision, last edited before it. A later comment of the
   owner's that says stop takes it back, for the decisions it names or else for all (R079). A failing API,
