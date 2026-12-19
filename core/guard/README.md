@@ -239,6 +239,7 @@ overwrite it yourself, with the edit tools or a plain command (`rm`, `git rm`, `
   reflog (a commit taken back with `git reset` still counts);
 - no committed test is missing from the working folder: the file could be that test under a new name. The
   message names the missing one; put it back first (`git restore`);
+- it isn't the planted test of an owner's never (`make rule-activate` writes those);
 - git can say. No commit yet, no git, a repo inside this one, more than 25 such files in one call, or a command
   the guard can't read: blocked as before.
 

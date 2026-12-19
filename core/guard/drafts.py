@@ -6,6 +6,8 @@ A draft is a plain file (no link, and no second name on disk: writing through on
 shares) whose path is in no commit git still knows: HEAD, every branch and remote branch, every
 worktree, the stash, and the reflog (a commit taken back with `git reset` still counts). And no
 committed test may be missing from the working folder: the file could be that test under a new name.
+The planted test of an owner's never, which `make rule-activate` writes, is no draft either.
+
 History is read once for all the files of a call: each read walks every commit, and the hook's time is
 short.
 
@@ -81,6 +83,11 @@ class Drafts:
         if top is None or paths.repo_top(real.parent) != top:
             return Why(NO_GIT)  # no repo, or a repo inside this one with a history of its own
         rel = real.relative_to(top).as_posix()
+        planted = self.cfg.planted_never
+        if planted is not None:
+            glob = planted.path.replace("{slug}", "*")
+            if paths.matching_rel(rel, (glob,), ignore_case=paths.ignores_case(top)):
+                return Why("`make rule-activate` wrote it: it proves one of the owner's nevers")
         if paths.in_ref(top, rel, "HEAD"):
             return COMMITTED
         missing = self._missing(top)

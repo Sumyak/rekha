@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from guard import paths
-from guard.tests.helpers import git
+from guard.tests.helpers import git, stack_data, write_config
 from guard.tests.test_path_rules import ORDERS_TEST, TS_ORDERS_TEST, build_repo, call, level_config
 
 DRAFT = "frontend/src/orders/zz-tmp-shots.test.ts"
@@ -215,6 +215,19 @@ def test_history_is_read_past_the_reflog(repo, capsys):
     for rel in (other, side):
         (repo / rel).write_text(PY_TEXT)
         blocked(repo, capsys, f"rm {rel}")
+
+
+def test_the_planted_test_of_a_never_is_not_a_draft(repo, capsys):
+    """`make rule-activate` writes it, uncommitted: it proves one of the owner's nevers."""
+    planted = "backend/tests/rules/planted/r_never_3.py"
+    template = {"path": "backend/tests/rules/planted/{slug}.py", "text": "{rule}\n"}
+    write_config(repo, level_config("low"), stack_data(planted_never=template))
+    (repo / planted).parent.mkdir(parents=True)
+    (repo / planted).write_text(PY_TEXT)
+    for command in (f"rm {planted}", f"echo > {planted}", "rm -rf backend/tests/rules"):
+        assert "make rule-activate" in blocked(repo, capsys, command)
+    assert call(repo, "Write", capsys, file_path=planted, content="")[0] == 2
+    assert bash(repo, capsys, f"rm {PY_DRAFT}")[0] == 0
 
 
 def test_a_call_that_touches_very_many_tests_is_not_read_as_drafts(repo, capsys):

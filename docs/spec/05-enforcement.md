@@ -432,6 +432,7 @@ In a hands-on try the guard refused to let an agent delete a screenshot spec it 
   - a plain file that is there now: not a link, and with no second name on disk;
   - its path is in no commit git still knows: HEAD, every branch and remote branch, every worktree, the stash and the reflog. So a commit taken back with `git reset` doesn't make its tests drafts;
   - no test in HEAD is missing from the working folder or turned into a link. Otherwise the file could be that test under a new name, staged or not. (A test only taken out of the index is still there, so it isn't missing.)
+- **Not a draft:** the planted test of an owner's never, which `make rule-activate` writes before anything is committed.
 - **When git can't say, it is no draft:** no commit yet, no git, a repo inside this one, more than 25 such files in one call, or a command the guard reads only as a guess (inline code, `xargs rm`).
 - **Unchanged:** a committed test can't be deleted, emptied, replaced whole or given a skip, on any branch. No test file, new or old, draft or not, can be given a skip: a failing new test would turn green, and a repo with no pull requests has no CI to see it. CI refuses a pull request that adds a skip or deletes a test already on main, whatever the hook let through.
 - **Closed on the way:** `git mv -f <any file> <committed test>` replaced the committed test's text and wasn't seen as replacing it.
