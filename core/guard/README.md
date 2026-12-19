@@ -231,9 +231,8 @@ default, not a guard rule.
 
 ## Tests: a draft is yours, a committed test isn't (R-TESTS)
 
-A test file that was never in any commit is a draft, such as a temporary screenshot spec: delete, move,
-overwrite or skip it yourself, with the edit tools or a plain command (`rm`, `git rm`, `mv`). Don't ask the
-owner to. `guard/drafts.py` decides, and needs all of:
+A test file that was never in any commit is a draft, such as a temporary screenshot spec: delete, move or
+overwrite it yourself, with the edit tools or a plain command (`rm`, `git rm`, `mv`). Don't ask the owner to. `guard/drafts.py` decides, and needs all of:
 
 - the file is there, a plain file: no link, and no second name on disk;
 - its path is in no commit git still knows: HEAD, any branch or remote branch, any worktree, the stash, or the
@@ -243,8 +242,9 @@ owner to. `guard/drafts.py` decides, and needs all of:
 - git can say. No commit yet, no git, a repo inside this one, more than 25 such files in one call, or a command
   the guard can't read: blocked as before.
 
-A new file may still not start with a skip, and CI refuses a skip that reaches a pull request, whoever wrote
-the test. Git doesn't know who wrote a file, so a test a person left uncommitted in the same folder reads as a
+A skip marker is refused in every test file, a draft too: a new test that fails would turn green, and a repo with
+no pull requests has no CI to see it. Deleting a new test because it fails is the one thing the guard can't tell
+from deleting a temporary one; the `tdd` skill forbids it, and the reviewers compare the tests with the task. Git doesn't know who wrote a file, so a test a person left uncommitted in the same folder reads as a
 draft too: look before you delete one you don't recognise.
 
 ## Stopping: green checks, or a question to the owner (R-DONE)
@@ -259,7 +259,8 @@ while that is red, 3 tries a turn. Three things besides:
   work in, and so does the line with a question that asks for nothing ("anything else?", "should I go on?").
 - **A service that is down isn't a failing test** (`[stop.service]`: Docker). The agent is told once, with no
   try counted; after that the turn may end, and the owner is told what to start. The words in the output aren't
-  enough: the step must not have started, and the service's own probe must fail.
+  enough: the step must not have started, and the service's own probe must fail. After a red run in the same
+  turn, the message also says that the checks failed the last time they could all run.
 - **The message leads with the step that failed**, then the end of what that step printed, without the lines
   `[stop] noise` names.
 

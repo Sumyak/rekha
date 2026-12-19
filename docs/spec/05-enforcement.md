@@ -426,26 +426,29 @@ Still asking, on purpose: an append-only table (its trigger is SQL), a table who
 
 ## Addition (2026-12-19, try 3): a draft test is the agent's own
 
-In a hands-on try the guard refused to let an agent delete a screenshot spec it had written minutes before and never committed, so the owner, who doesn't read code, was told to delete it by hand. R-TESTS now leaves a draft to the agent: it may delete, move, overwrite or skip a test file that was never in any commit.
+In a hands-on try the guard refused to let an agent delete a screenshot spec it had written minutes before and never committed, so the owner, who doesn't read code, was told to delete it by hand. R-TESTS now leaves a draft to the agent: it may delete, move or overwrite a test file that was never in any commit. It may not skip one.
 
 - **A draft,** as `tools/guard/drafts.py` reads it, is all of:
   - a plain file that is there now: not a link, and with no second name on disk;
   - its path is in no commit git still knows: HEAD, every branch and remote branch, every worktree, the stash and the reflog. So a commit taken back with `git reset` doesn't make its tests drafts;
-  - no test in HEAD is missing from the working folder or turned into a link. Otherwise the file could be that test under a new name, staged or not.
+  - no test in HEAD is missing from the working folder or turned into a link. Otherwise the file could be that test under a new name, staged or not. (A test only taken out of the index is still there, so it isn't missing.)
 - **When git can't say, it is no draft:** no commit yet, no git, a repo inside this one, more than 25 such files in one call, or a command the guard reads only as a guess (inline code, `xargs rm`).
-- **Unchanged:** a committed test can't be deleted, emptied, replaced whole or given a skip, on any branch. A new test file can't start with a skip. CI refuses a pull request that adds a skip or deletes a test already on main, whatever the hook let through.
-- **Known limit:** git doesn't know who wrote a file, so a test a person left uncommitted in the same folder reads as a draft too.
+- **Unchanged:** a committed test can't be deleted, emptied, replaced whole or given a skip, on any branch. No test file, new or old, draft or not, can be given a skip: a failing new test would turn green, and a repo with no pull requests has no CI to see it. CI refuses a pull request that adds a skip or deletes a test already on main, whatever the hook let through.
+- **Closed on the way:** `git mv -f <any file> <committed test>` replaced the committed test's text and wasn't seen as replacing it.
+- **Known limits:**
+  - Git doesn't know who wrote a file, so a test a person left uncommitted in the same folder reads as a draft too.
+  - The guard can't tell a temporary test from a new test that fails. The old rule stopped an agent deleting the second; now only the `tdd` and `task` skills and the reviewers do. A test that was committed, or that a plan names as evidence, is not affected.
 
 ## Addition (2026-12-19, try 3): a turn may end red to ask the owner
 
 In the same try the Stop hook demanded green checks from a turn that ended by asking the owner for a yes. Agents moved their drafts out of the repo to be able to ask, and the owner got one question up to four times. R-DONE still never lets work be handed in red; what changes:
 
-- **A question ends the turn.** The hook lets the agent stop with red checks when the last line of its message (the Stop input's `last_assistant_message`) is `Waiting for your answer: <a question>?`. The skills tell the agent to end a question that way, and the block's own message says it too.
-  - It is a fixed line, not any question mark, so "All done. Anything else?" doesn't count. Nor does the line with a question that asks for nothing: under three words, "anything else", "what's next", "should I continue".
+- **A question ends the turn.** The hook lets the agent stop with red checks when the last line of its message (the Stop input's `last_assistant_message`) is `Waiting for your answer: <a question>?`. AGENTS.md says it for any message that waits for the owner, the `task` and `debugging` skills too, and so does the block's own message.
+  - It is a fixed line, not any question mark, so "All done. Anything else?" doesn't count. Nor does the line with a question that asks for nothing: under three words, "anything else", "what's next", "should I continue". A question that names what would go on or stop ("should I stop the evening reminders?") counts.
   - **The owner sees it is red.** The checks still run, and the hook shows the owner (Claude Code's `systemMessage`) that they are red, at which step, and that the work isn't finished.
   - **The next stop needs green again.** A question is neither one of the 3 tries nor a reset of them.
   - When the check runs out of time, the owner is told it couldn't finish.
-- **Docker not running is reported as that.** `stack.toml` `[stop.service]` names the service, the words the ladder prints, the service's own probe (`docker info`) and the fix. When the step that stopped the run never started and said those words, and the probe fails too, the agent is told once, with no try counted. If it stops again while the service is still down, the turn ends and the owner is told what to start and that the work isn't checked. A check that ran and failed is red whatever it printed.
+- **Docker not running is reported as that.** `stack.toml` `[stop.service]` names the service, the words the ladder prints, the service's own probe (`docker info`) and the fix. When the step that stopped the run never started and said those words, and the probe fails too, the agent is told once, with no try counted. If it stops again while the service is still down, the turn ends and the owner is told what to start and that the work isn't checked. A check that ran and failed is red whatever it printed. When the checks had already failed in the same turn, both messages say so: an agent can quit Docker itself.
 - **The message leads with the failure:** the ladder's line for the step that stopped the run, then the end of that step's output, with error output in the place it was printed. Lines holding a text from `[stop] noise` are left out (ESLint's "File ignored because of a matching ignore pattern").
 - **Known limit:** the hook can't judge whether a question is worth asking. An agent that ends a turn with a made-up one leaves red checks behind, with the owner told so; pre-push, CI and the merge still refuse them.
 
