@@ -651,6 +651,49 @@ def test_an_agent_account_with_admin_rights_fails_level_1(guarded):
 CI = "guards.ci-runs"
 
 
+def checks_dont_run(repo: Path, **changes: object) -> None:
+    """R086: what `rekha identities --no-github-checks` writes."""
+    path = repo / ".rekha/profile.json"
+    data = json.loads(path.read_text())
+    data["identities"] = {
+        "owner_github_login": "shop-owner",
+        "owner_github_id": 4242,
+        "repository": "github.com/example-owner/example-shop",
+        "github_checks": False,
+    } | changes
+    path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def test_where_githubs_checks_dont_run_health_says_who_runs_them(guarded):
+    on_github(guarded)
+    checks_dont_run(guarded)
+    protection_says(guarded, dict.fromkeys(ITEMS, "not-available-on-plan"))
+    [ci] = found(guarded, CI)
+    assert ci.status == "na" and "make merge" in ci.what and "docs/deploy.md" in ci.fix  # the nightly run's home
+    assert "enabled=false" in ci.fix  # the red marks, and how they stop
+    [server] = found(guarded, SERVER)
+    assert server.status == "na" and "make merge" in server.what and "GitHub won't stop" in server.what
+    assert "checks on each pull request" not in server.what
+
+
+def test_one_account_is_allowed_there_and_what_it_costs_is_said(guarded):
+    on_github(guarded)
+    checks_dont_run(guarded)
+    protection_says(guarded, agent_not_admin="unknown")
+    [f] = found(guarded, "guards.agent-not-admin")
+    assert f.status == "info" and "signed in as you" in f.what and "free" in f.fix
+    assert failing(guarded, "guards.agent-not-admin") == []
+    checks_dont_run(guarded, agent_github_login="shop-agent")  # with two accounts it is checked as anywhere
+    protection_says(guarded, agent_not_admin="off")
+    [f] = found(guarded, "guards.agent-not-admin")
+    assert f.status == "fail"
+
+
+def test_off_github_nothing_is_said_about_its_checks(guarded):
+    checks_dont_run(guarded)
+    assert {f.status for f in found(guarded, SERVER)} == {"unknown"}  # recorded, but this folder has no link to it
+
+
 def test_required_ci_that_never_ran_is_said_plainly_with_the_fix(guarded, tmp_path, monkeypatch):
     asked = gh(tmp_path, monkeypatch, {"total_count": 0, "workflow_runs": []})
     on_github(guarded)

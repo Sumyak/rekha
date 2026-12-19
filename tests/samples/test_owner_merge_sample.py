@@ -1,0 +1,301 @@
+"""`make merge PR=<n>` end to end (R086): a repo where GitHub's checks don't run is rendered and set up, and the
+owner's one command runs for real: the guard, `make setup`, every check, the typed yes. A bare folder stands in
+for GitHub and a small program for `gh`; no GitHub repository is read or changed. Needs Docker, the network (the
+packages and the audit of them) and about half an hour.
+
+The command refuses anything a coding agent started, and whoever runs this test may be one. So this sample's main
+holds one changed line, in the fake repository only: `tools/db_reset.py` there knows no agent by its program's
+name. The refusal itself is tested first, with that line as it ships."""
+
+from __future__ import annotations
+
+import json
+import os
+import pty
+import re
+import select
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from tests.helpers import load
+from tests.samples.run_sample import Sample, run_sample
+
+NAME = "example/shop"
+OWNER = "shop-owner"
+PROGRAMS = re.compile(r"^AGENT_PROGRAM = .*$", re.MULTILINE)
+PROJECT = "com.docker.compose.project"
+QUESTION = "(anything else stops): "
+GIVE_UP_S = 2400
+# The pull requests here are broken on purpose, so this repo's own commit hooks don't run on them.
+NO_HOOKS = ("-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null")
+BODY = """\
+## Decision
+
+{decision}
+
+## What changed
+
+The bakery's notes say when the shop opens.
+
+## Tests
+
+`make verify-full` passed: every check and test.
+
+## Checked as a user
+
+Nothing a person sees changes.
+
+## Reviews
+
+spec-reviewer: no findings.
+
+## Defaulted
+
+None
+
+## Picks made for you
+
+None
+"""
+GH = """\
+import json, pathlib, subprocess, sys
+hub = pathlib.Path({hub!r})
+def git(*args):
+    argv = ["git", "-C", str(hub / "origin.git"), *args]
+    return subprocess.run(argv, check=True, capture_output=True, text=True).stdout.strip()
+args = sys.argv[1:]
+with open(hub / "calls", "a") as f:
+    f.write(json.dumps(args) + "\\n")
+repo = {{"full_name": {name!r}}}
+if args[:3] == ["api", "--hostname", "github.com"]:
+    asked = args[3]
+    if asked == "user":
+        print(json.dumps({{"login": {owner!r}}}))
+    elif asked == "repos/{name}/git/ref/heads/main":
+        print(json.dumps({{"object": {{"sha": git("rev-parse", "refs/heads/main")}}}}))
+    elif asked.startswith("repos/{name}/pulls/"):
+        number = asked.rsplit("/", 1)[1]
+        pr = json.loads((hub / (number + ".json")).read_text())
+        pr["head"] = {{"ref": pr.pop("branch"), "sha": git("rev-parse", "refs/pull/" + number + "/head"), "repo": repo}}
+        print(json.dumps(pr | {{"base": {{"ref": "main", "repo": repo}}}}))
+    else:
+        sys.exit("HTTP 404: " + asked)
+elif args[:2] == ["pr", "merge"] and "--match-head-commit" in args:
+    head = args[args.index("--match-head-commit") + 1]
+    if head != git("rev-parse", "refs/pull/" + args[2] + "/head"):
+        sys.exit("head commit is not the one that was asked for")
+    main = git("rev-parse", "refs/heads/main")
+    new = git("commit-tree", head + "^{{tree}}", "-p", main, "-p", head, "-m", "Merge pull request #" + args[2])
+    git("update-ref", "refs/heads/main", new, main)
+else:
+    sys.exit("this gh knows nothing of: " + " ".join(args))
+"""
+
+
+class Shop:
+    """The sample as the owner has it: the repo on main, GitHub (a folder), and a terminal."""
+
+    def __init__(self, sample: Sample):
+        self.sample, self.repo = sample, sample.repo
+        self.hub = sample.work / "hub"
+        self.tmp = sample.work / "tmp"
+        self.bin = sample.work / "bin"
+        for folder in (self.hub, self.tmp, self.bin):
+            folder.mkdir()
+        (self.hub / "gh.py").write_text(GH.format(hub=str(self.hub), name=NAME, owner=OWNER))
+        (self.bin / "gh").write_text(f'#!/bin/sh\nexec "{sys.executable}" "{self.hub}/gh.py" "$@"\n')
+        (self.bin / "gh").chmod(0o755)
+
+    def git(self, *args: str, at: Path | None = None) -> str:
+        argv = ["git", "-C", str(at or self.repo), *NO_HOOKS, *args]
+        return subprocess.run(argv, check=True, capture_output=True, text=True, env=self.sample.env).stdout.strip()
+
+    def tool(self, *args: str) -> None:
+        done = subprocess.run([sys.executable, *args], cwd=self.repo, capture_output=True, text=True, check=False)
+        assert done.returncode == 0, done.stdout + done.stderr
+
+    def main(self) -> str:
+        return self.git("rev-parse", "refs/heads/main", at=self.hub / "origin.git")
+
+    def open(self, number: int, title: str, decision: str = "No decision: agent defaults only.") -> str:
+        """The changes in the folder, as a pull request from a branch of their own; the folder is on main again."""
+        self.git("switch", "-q", "-c", f"task-{number}")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", title)
+        self.git("push", "-q", "origin", f"HEAD:refs/heads/task-{number}", f"HEAD:refs/pull/{number}/head")
+        sha = self.git("rev-parse", "HEAD")
+        self.git("switch", "-q", "main")
+        pr = {
+            "number": number,
+            "state": "open",
+            "draft": False,
+            "merged": False,
+            "mergeable": True,
+            "title": title,
+            "body": BODY.format(decision=decision),
+            "user": {"login": OWNER},
+            "branch": f"task-{number}",
+        }
+        (self.hub / f"{number}.json").write_text(json.dumps(pr))
+        return sha
+
+    def ours(self) -> list[str]:
+        """Docker's containers, networks and volumes of any throwaway copy in this sample's temp folder."""
+        found = []
+        for kind in (["ps", "--all"], ["network", "ls"], ["volume", "ls"]):
+            shown = subprocess.run(
+                ["docker", *kind, "--format", f'{{{{.Label "{PROJECT}"}}}}'],
+                capture_output=True, text=True, check=True,
+            ).stdout  # fmt: skip
+            found += [line for line in shown.split() if line in self.projects]
+        return found
+
+    projects: frozenset[str] = frozenset()
+
+    def merge(self, number: int, *, says: str = "yes", stop_when_docker_runs: bool = False, **env: str):
+        """`make merge PR=<n>` in a terminal of its own, as the owner types it. Returns its exit code and screen."""
+        tell = {"PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "TMPDIR": str(self.tmp), **env}
+        full = {k: v for k, v in self.sample.env.items() if k not in AGENTS} | tell
+        pid, terminal = pty.fork()
+        if pid == 0:
+            try:
+                os.chdir(self.repo)
+                os.execvpe("make", ["make", "merge", f"PR={number}"], full)
+            finally:
+                os._exit(127)
+        screen, began, answered, stopped = "", time.monotonic(), False, False
+        try:
+            while True:
+                if select.select([terminal], [], [], 1)[0]:
+                    try:
+                        got = os.read(terminal, 65536)
+                    except OSError:  # Linux: the other end closed
+                        got = b""
+                    if not got:
+                        break
+                    screen += got.decode(errors="replace")
+                self.projects |= {copy_project(self.repo, p.name) for p in self.tmp.glob("rekha-merge-*-pr*")}
+                if not answered and screen.endswith(QUESTION):
+                    answered = True
+                    os.write(terminal, f"{says}\n".encode())
+                if stop_when_docker_runs and not stopped and self.ours():
+                    stopped = True
+                    os.write(terminal, b"\x03")  # Ctrl-C, as the terminal sends it
+                assert time.monotonic() - began < GIVE_UP_S, screen
+        except BaseException:
+            os.kill(pid, signal.SIGTERM)
+            raise
+        finally:
+            code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+            os.close(terminal)
+            self.sample.log.write(f"\n$ make merge PR={number}  (exit {code})\n{screen}\n")
+            self.sample.log.flush()
+        assert list(self.tmp.glob("rekha-merge-*")) == [] and self.ours() == [], screen
+        assert self.git("branch", "--show-current") == "main" and self.git("status", "--porcelain") == ""
+        return code, screen.replace("\r\n", "\n")
+
+
+AGENTS = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "REKHA_AGENT_LOGIN", "CODEX_SANDBOX", "CURSOR_AGENT")
+
+
+def copy_project(repo: Path, folder: str) -> str:
+    """The Docker project the copy in this folder uses, as its own Makefile works it out."""
+    code = "import sys; sys.path.insert(0, 'tools'); import worktree_env as w\n"
+    code += f"print(w.derive({folder!r}).compose_project)"
+    return subprocess.run(
+        [sys.executable, "-c", code], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def step_merge(sample: Sample) -> int:
+    shop = Shop(sample)
+    repo = shop.repo
+    origin = shop.hub / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    shop.git("remote", "add", "origin", str(origin))
+    shop.git("add", "-A")
+    shop.git("commit", "-q", "-m", "What make setup wrote: the lockfiles and the API client")
+    shop.git("push", "-q", "origin", "main")
+
+    # an agent, by what Claude Code puts in its commands' environment
+    code, screen = shop.merge(1, CLAUDECODE="1")
+    assert code != 0 and "only the owner merges here" in screen and "make verify-full" in screen, screen
+
+    # the sample's one changed line (see the top of this file)
+    reset = repo / "tools" / "db_reset.py"
+    changed, times = PROGRAMS.subn('AGENT_PROGRAM = re.compile(r"(?!)")', reset.read_text())
+    assert times == 1
+    reset.write_text(changed)
+    shop.git("commit", "-q", "-am", "The sample's stand-in for an owner's own terminal")
+    shop.git("push", "-q", "origin", "main")
+
+    readme = repo / "docs" / "product.md"
+    text = readme.read_text()
+    (repo / "Makefile").write_text((repo / "Makefile").read_text() + "\n# The shop opens at eight.\n")
+    shop.open(12, "A note in the Makefile, and nobody was asked")
+    broken = repo / "backend" / "opening.py"
+    broken.write_text("import os\n\nOPENS_AT = 8\n")
+    shop.open(13, "Opening hours, with a mistake in them")
+    (repo / "Makefile").write_text((repo / "Makefile").read_text() + "\n# The shop opens at eight.\n")
+    shop.tool("tools/decision.py", "new", "opening-hours", "--modules", "repo")
+    decision = next((repo / "docs" / "decisions").glob("*-opening-hours.md"))
+    asked = decision.read_text().replace(
+        "- The owner's words: ", '- The owner\'s words: "yes, write down that we open at eight"'
+    )
+    decision.write_text(asked.replace("- What changed: ", "- What changed: `Makefile`, a note of when the shop opens"))
+    number = decision.name[:4]
+    shop.tool("tools/guard/wrappers/accept_edit.py", "Makefile", "--decision", number)
+    asked_for = shop.open(14, "Write down when the shop opens", number)
+    readme.write_text(text + "\nThe shop opens at eight.\n")
+    plain = shop.open(15, "Say when the shop opens")
+    before = shop.main()
+
+    # main's guard stops it before anything of the pull request's runs
+    code, screen = shop.merge(12)
+    assert code != 0 and "Makefile" in screen and "[2/" not in screen and "not merged" in screen, screen
+    # a check that fails
+    code, screen = shop.merge(13)
+    assert code != 0 and "opening.py" in screen and "not merged" in screen and QUESTION not in screen, screen
+    # Ctrl-C while its database runs
+    code, screen = shop.merge(14, stop_when_docker_runs=True)
+    assert code != 0 and "Nothing was merged, and the throwaway copy is gone." in screen, screen
+    assert shop.main() == before and shop.projects
+    # everything passes, and the owner's yes covers a decision
+    code, screen = shop.merge(14)
+    assert code == 0 and "yes, write down that we open at eight" in screen and "| Makefile" in screen, screen
+    merged = shop.git("rev-list", "--parents", "-n1", "refs/heads/main", at=origin).split()
+    assert merged[1:] == [before, asked_for]
+    # the next one is behind main now; once it holds main it is merged too
+    shop.git("pull", "-q", "--ff-only", "origin", "main")
+    code, screen = shop.merge(15)
+    assert code != 0 and "doesn't hold main's latest changes" in screen, screen
+    shop.git("switch", "-q", "task-15")
+    shop.git("merge", "-q", "--no-edit", "main")
+    newer = shop.git("rev-parse", "HEAD")
+    shop.git("push", "-q", "origin", "HEAD:refs/heads/task-15", "HEAD:refs/pull/15/head")
+    shop.git("switch", "-q", "main")
+    code, screen = shop.merge(15)
+    assert code == 0 and "It adds" not in screen and "Merged pull request 15" in screen, screen
+    merged = shop.git("rev-list", "--parents", "-n1", "refs/heads/main", at=origin).split()
+    assert merged[2] == newer != plain
+    return 0
+
+
+@pytest.mark.sample
+def test_the_owner_merges_from_their_own_terminal(tmp_path):
+    data = load("mid-medium.json")
+    data["identities"] = {
+        "owner_github_login": OWNER,
+        "owner_github_id": 4242,
+        "repository": f"github.com/{NAME}",
+        "github_checks": False,
+    }
+    profile = tmp_path / "owner-merge.json"
+    profile.write_text(json.dumps(data))
+    r = run_sample(profile, tmp_path / "work", steps=("render", "setup", "merge"), registry={"merge": step_merge})
+    assert r.ok, f"{r.failed_step}: see {r.log_path}\n{r.detail}"

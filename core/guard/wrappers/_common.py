@@ -64,6 +64,9 @@ REKHA_IDENTITIES = (
 FIX_RENDER = (
     f"ask the owner to run {REKHA_RENDER} in this folder (~/rekha: where they cloned Rekha), then run this again"
 )
+# Where GitHub's checks don't run (R086) the owner merges with one command, in a terminal of their own. It starts
+# from main, so main's Makefile and guard run it and never the pull request's.
+MERGE_COMMAND = "git switch main && git pull --ff-only && make merge PR={pr}"
 FIX_REPORT = "tell the owner the wrapper failed and paste them this message; don't work around it with the raw command"
 
 
@@ -91,6 +94,10 @@ class Parser(argparse.ArgumentParser):
             refuse(f"{self.prog}: this needs the owner's grant: a decision id (--decision NNNN)", FIX_GRANT)
         usage = self.format_usage().strip().removeprefix("usage: ")
         refuse(f"{self.prog}: {message}", f"run it as: {usage}")
+
+
+def owners_merge(pr: str = "<number>") -> str:
+    return f"this one command for their own terminal: {MERGE_COMMAND.format(pr=pr)}"
 
 
 # --- the repo, its settings and the owner's grants ---------------------------------------------------

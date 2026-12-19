@@ -9,8 +9,8 @@ but itself (a guard that can't import its helper must still block)."""
 from __future__ import annotations
 
 
-def broken(rule_id: str, path: str, line: int | None, what: str, fix: str) -> str:
+def broken(rule_id: str, path: str, line: int | None, what: str, fix: str, *, why: str | None = None) -> str:
     where = f"{path}:{line}" if line else path
     what = what.rstrip(".")
     fix = fix.rstrip(".")
-    return f"{rule_id} broken in {where}: {what}.\nFix: {fix}. Why: docs/rules.md#{rule_id.lower()}"
+    return f"{rule_id} broken in {where}: {what}.\nFix: {fix}. Why: {why or f'docs/rules.md#{rule_id.lower()}'}"

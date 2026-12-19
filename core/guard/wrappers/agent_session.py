@@ -56,6 +56,7 @@ from guard.wrappers._common import (  # noqa: E402
     Runner,
     Use,
     call,
+    config,
     git,
     identities,
     json_out,
@@ -203,7 +204,10 @@ def main(
 
         login = identities(use.root).get("agent_github_login")
         if not login:
-            refuse(".rekha/profile.json names no agent_github_login, so there's no agent identity to start", FIX_LOGIN)
+            fix = FIX_LOGIN
+            if not config(use.root).merge.github_checks:  # the one kind of repo where one account is allowed (R086)
+                fix = f"start claude itself in this folder, with your own account; or, safer, {FIX_LOGIN}"
+            refuse(".rekha/profile.json names no agent_github_login, so there's no agent identity to start", fix)
         host = remote_host(run, use.root)
 
         owner_gh = without_credentials(env)  # gh's own stored logins, not a token from the environment

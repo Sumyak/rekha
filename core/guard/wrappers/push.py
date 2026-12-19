@@ -41,6 +41,7 @@ from guard.wrappers._common import (  # noqa: E402
     call,
     config,
     git,
+    owners_merge,
     refuse,
     shorten,
 )
@@ -59,6 +60,11 @@ FIX_IDENTITIES = (
     f"tools/guard/config.toml) by running {REKHA_IDENTITIES}; then run push.py again"
 )
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+NEXT = "Next: gh pr create --base main --body-file <file>."
+NEXT_UNCHECKED = (  # R086: nothing runs on GitHub there, so an agent that waits for a check waits for ever
+    "Next: gh pr create --base main --body-file <file>. GitHub's checks don't run on this repository, so don't wait "
+    f"for them: run make verify-full, put its summary in the pull request, and give the owner {owners_merge()}"
+)
 
 # The URL forms git pushes over that name a repository: https://[user@]host[:port]/owner/name[.git],
 # ssh://[user@]host[:port]/owner/name[.git] and the scp-like [user@]host:owner/name[.git].
@@ -232,7 +238,7 @@ def main(
             )
         print(
             f"pushed {branch} ({sha[:12]}) to {cfg.repository}. "
-            "No pull request is open by this. Next: gh pr create --base main --body-file <file>."
+            f"No pull request is open by this. {NEXT if cfg.merge.github_checks else NEXT_UNCHECKED}"
         )
     return 0
 

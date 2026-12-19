@@ -632,3 +632,38 @@ An edited comment on a pull request counted as its current text (R059). GitHub l
   - an edit within the same second the comment was posted: both times are in whole seconds;
   - a stop of the owner's that another account with write access deletes, or edits into something else;
   - anything written with the owner's own login.
+
+## Addition (2026-12-20, R086): `make merge`, where GitHub's checks don't run
+
+The owner won't pay for GitHub. On a private repository of a free account whose Actions are blocked, every run fails at once with a red mark, and branch protection isn't offered. So nothing checked a pull request before it was merged: not the tests, not `ci.py`, not the owner's yes. This is the way to merge there. It works only where `identities.github_checks` is false in the profile (section 02). Everywhere else moment 6 stands as it is, and `make merge` refuses and points to the pull request's page.
+
+**One command, in the owner's own terminal:** `git switch main && git pull --ff-only && make merge PR=12` (`tools/guard/wrappers/owner_merge.py`). In order:
+
+1. **Who and where.** It refuses a coding agent (by `make db-reset`'s test: the variables agents set, and the programs that started it) and anything that isn't a terminal. `gh` must be signed in as the owner. The folder must be on `main`, at the commit GitHub's `main` is at, with nothing changed in `tools/`, `.rekha/`, `.github/` or the Makefile: what judges is `main`'s.
+2. **The pull request** must be open, no draft, into `main`, from this repository (never a fork: its code would run here), without conflicts, and hold `main`'s newest commit. So what is checked is what `main` becomes.
+3. **`main`'s guard reads it first.** `main`'s `ci.py` (decisions against guard files, deleted and skipped tests, migrations, and the rest) and `main`'s `pr_shape.py` run before any of the pull request's code does. This is the principle of `approvals.yml` (R059): a pull request never brings its own judge.
+4. **Then the checks,** on that exact commit: `make setup` (locked versions only), `make verify-full`, and from Medium up the audit of the packages. `verify.yml` runs `verify` and `e2e`; this adds the slow tests. The result is each command's exit code, read by `main`'s script; what it printed is only shown. The stack lists the steps (`[[merge.step]]` in `stack.toml`).
+5. **The owner's yes.** It shows the title, what passed, each decision the pull request adds with what it covers and the owner's words it quotes, and the files it changes that decide how checks work. Text from the pull request is cleaned of control characters and stands behind a bar, so it can't pass for the command's own. The typed `yes`, and nothing else, is the approval that `rekha/approvals` takes from a comment elsewhere.
+6. **The merge.** GitHub is asked again; if the pull request or `main` moved, it stops. It merges that commit and no other (`--match-head-commit`).
+
+**Anything that fails, can't be read or isn't a yes merges nothing,** and says what to do next. A refusal the agent must solve comes with the line to paste to it.
+
+**Nothing stays behind.** The checks run in a throwaway copy with its own database, ports and Docker project. All of it goes at the end, also after a failure or Ctrl-C. What an outright kill leaves is cleared by the next run. The end of the last output stays in `.rekha/logs/merge-<n>.log`. The copy is a clone that borrows the folder's git objects, not a git worktree: `make setup` installs git hooks, and a worktree shares them with the owner's folder.
+
+**Agents never merge there,** whatever C2 says (the simplest honest choice: nothing on GitHub could prove a merge of theirs was checked). The hook refuses `make merge`, its script and the raw merges, in each spelling it can read; so do the settings' deny rules, `merge.py` and the script. The hook also refuses an agent's change to the repository's Actions settings.
+
+**The yes covers the same as elsewhere.** The hook's own asking (R-ASK, R-GUARDS) and the decision files don't change.
+
+**What it can't protect from:**
+
+- **The pull request's code runs on the owner's computer, as the owner,** with the same trust as `make dev` on that branch. It can read their files and use what their login can. It gets no token and no signed-in `gh`, by name; code that goes looking can find the owner's.
+- **A pull request written to deceive can still show "passed".** Its tests, its Makefile and its tools produce the exit codes. What `main`'s guard found before any of it ran can't be changed by it, and at Medium and High a change to those files needs a decision; at Low it is only named. Code that rewrites programs or the repo's folder on the owner's computer while it runs isn't stopped either.
+- **The owner can be talked past it.** GitHub's own merge button works, and nothing there stops it.
+- **Two merges in the same second.** GitHub is asked right before the merge; it has no way to say "only if `main` is still here".
+- **One account** loses more: section 07's addition of this date.
+
+**Red marks.** The workflows stay rendered, so that going back needs no new files. The owner switches Actions off for the repository with one free call, `gh api --method PUT repos/<owner>/<name>/actions/permissions -F enabled=false` ([REST](https://docs.github.com/en/rest/actions/permissions)), and back on with `enabled=true`. `tools/guard/README.md` has the way back.
+
+**Renovate's pull requests** that merge by themselves elsewhere (R058) wait for a check that never comes. The owner merges them with `make merge`, as any other.
+
+`protect.py --apply` refuses there: a required check that never runs would block every merge.

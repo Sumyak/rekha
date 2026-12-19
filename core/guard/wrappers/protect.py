@@ -607,6 +607,13 @@ def apply(run: Runner, root: Path, cfg: Config, branch: str, env: Mapping[str, s
     fix_owner = "run protect.py --apply yourself, as the owner, outside make agent (gh auth switch to your login)"
     if env.get(AGENT_ENV):
         refuse("this is an agent session (make agent), and the agent's identity never changes protection", fix_owner)
+    if not cfg.merge.github_checks:
+        refuse(
+            "GitHub's automatic checks don't run on this repository, and main's protection would wait for them, so "
+            "nothing could ever be merged",
+            f"merge with `make merge PR=<number>`. When the checks run again: {REKHA_IDENTITIES}; merge that change, "
+            "then run this again",
+        )
     ids = identities(root)
     agent, owner = ids.get("agent_github_login"), ids.get("owner_github_login")
     if not agent or not owner:

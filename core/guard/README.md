@@ -63,6 +63,20 @@ Rekha to. It records both accounts and the repository `origin` names, then write
 ~/rekha/bin/rekha render --profile .rekha/profile.json
 ```
 
+**When GitHub's checks don't run (R086):** GitHub Actions can be unavailable, for example on a private
+repository whose account has no working billing. Then every pull request gets a red mark that means nothing, and
+nothing has checked it. The owner records it by adding `--no-github-checks` to the first command above (the
+agent's own account may then be left out; a second one stays the safer choice, see `make merge` below), renders,
+and switches the checks off so that the red marks stop:
+
+```
+gh api --method PUT repos/<owner>/<name>/actions/permissions -F enabled=false
+```
+
+It costs nothing, and each can be taken back. To go back once the checks can run: the same call with
+`enabled=true`, then the two `rekha` commands without `--no-github-checks` and with `--agent-login <login>`. The
+render changes the guard's own files, so it goes in a pull request with a decision, like any other.
+
 **An older `python3` (R075):** the wrappers need Python 3.11 or newer, and macOS's own `python3` is 3.9.
 There a wrapper asks `uv` for the newer one already installed (`make setup` installs it; nothing is
 downloaded, and no `uv` or Python that lies in the repo is started) and starts itself again in it, with the
@@ -336,6 +350,41 @@ noted):
 
 macOS needs nothing installed; Linux and WSL2 need `bubblewrap` and `socat`. With or without the
 sandbox, an agent that runs unattended runs only in a container or a VM (R025).
+
+## The owner merges with `make merge` where GitHub's checks don't run (R086)
+
+`config.toml` `[merge] github_checks = false`. Nothing on GitHub has checked a pull request there, and no setting
+on GitHub stops a merge. So the owner's own computer does both, with one command in their own terminal:
+
+```
+git switch main && git pull --ff-only && make merge PR=12
+```
+
+`wrappers/owner_merge.py` says what it does, in order, at its top. In short: `main`'s copy of the guard reads the
+pull request's whole diff and description before any of its code runs; then its exact commit, in a throwaway copy,
+goes through `make setup`, `make verify-full` and, from Medium up, the packages' audit (`stack.toml`
+`[[merge.step]]`); then the owner reads each decision it adds, with the words it quotes, and the files it changes
+that decide how checks work, and types `yes`. That yes stands for the approval a comment gives elsewhere
+(`rekha/approvals`). Anything that fails or can't be read, and any answer but `yes`, merges nothing.
+
+- **Agents never merge there**, whatever C2 says: the hook refuses `make merge`, its script and the raw merges
+  in every spelling it can read, `merge.py` refuses, and the script itself refuses a coding agent (its variables,
+  and the programs that started it) and anything that isn't a terminal. An agent runs `make verify-full`, puts the
+  summary in the pull request and hands the owner the command.
+- **One GitHub account is enough, and a second is safer.** With one, an agent that is signed in as the owner has
+  the owner's rights. The hook stops `gh pr merge`, merges and approvals through `gh api`, and a push to `main`.
+  It can't stop a program the agent wrote that calls GitHub, another tool with no hook, or a browser. A free
+  machine account for the agent doesn't stop every one of those either on a free private repository, where GitHub
+  protects no branch, but the merge then carries the agent's name and not the owner's, and the agent can't change
+  the repository's settings.
+- **What the command can't see through.** The pull request's code runs on the owner's computer as the owner, as it
+  does with `make dev` on its branch: it can read their files. It gets no token and no signed-in `gh`, and it can't
+  change what `main`'s guard found or the exit codes `main` reads. But its own Makefile, tests and tools produce
+  those exit codes, so code written to deceive can end with "passed". The owner is told when it changes such
+  files, and at Medium and High they need a decision.
+- **It judges what `main` becomes:** it refuses a branch that is behind `main`, and looks once more at both right
+  before the merge. Two people merging in the same second can still cross.
+- `protect.py --apply` refuses: a required check that never runs would block every merge.
 
 ## Branches up to date before merging (R047)
 

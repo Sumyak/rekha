@@ -47,7 +47,7 @@ can = ["merge", "deploy", "set_prompt_live"]
 tools = {{ toml_list(role_tools["releaser"]) }}
 deny_read = {{ toml_list(secrets) }}
 network = "sandbox-default"
-task_source = "owner"  # {{ "a person merges (C2)" if answers.C2 == "person" else "agents may merge after checks and reviews (C2), only through tools/guard/wrappers/merge.py" }}
+task_source = "owner"  # {{ "a person merges (C2)" if answers.C2 == "person" else "only the owner merges: GitHub's checks don't run here (R086)" if (profile.get("identities") or {}).get("github_checks") is false else "agents may merge after checks and reviews (C2), only through tools/guard/wrappers/merge.py" }}
 {% if "chat_bot" in role_tools %}
 
 [role.chat_bot]

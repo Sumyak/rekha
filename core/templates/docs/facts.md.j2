@@ -33,6 +33,8 @@
   "agent": "An agent merges after every check and review passes, only with " ~ merge_wrapper ~ ".",
   "agent-low-risk": "An agent merges a low-risk PR once its checks and reviews pass, only with " ~ merge_wrapper ~ "; a person merges the rest.",
 } %}
+{#- R086: GitHub's checks don't run there, so C2's answer gives way. No longer than the longest text above. -#}
+{% set unchecked = "The owner merges every PR, with `make merge PR=<n>`; agents never merge. GitHub's checks don't run here, so don't wait for them: run `make verify-full`, put its summary in the PR, and hand the owner that command." %}
 {% set level_names = {"low": "Low", "medium": "Medium", "high": "High"} %}
 {% set critical = modules.critical | map("one_line") | map("md_code") | join(", ") %}
 {% set phone, desktop = "390 px (phone)", "1280 px (desktop)" %}
@@ -46,7 +48,7 @@ Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-re
 - When instructions disagree: a rule in `docs/rules.md` or a fact here beats a skill or an `AGENTS.md` line; a current decision beats an older spec line; anything else, ask the owner.
 
 ## Merge
-{{ merging[answers.C2] }}{% if not (profile.get("identities") or {}).get("repository") %} No GitHub repository is recorded.{% endif %}
+{{ unchecked if (profile.get("identities") or {}).get("github_checks") is false else merging[answers.C2] }}{% if not (profile.get("identities") or {}).get("repository") %} No GitHub repository is recorded.{% endif %}
 
 
 ## Stage

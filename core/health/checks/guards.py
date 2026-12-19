@@ -181,6 +181,11 @@ def why_unread(repo: Repo) -> str:
     return repo.once("why-unread", work)
 
 
+def unchecked(repo: Repo) -> bool:
+    """GitHub's automatic checks don't run on this repository, and the owner merges with `make merge` (R086)."""
+    return (repo.profile.get("identities") or {}).get("github_checks") is False
+
+
 def on_github(repo: Repo, id_: str) -> Finding | None:
     """The finding that ends a check which needs GitHub when this repo isn't there, or can't be seen there."""
     at = remote(repo)
@@ -198,6 +203,17 @@ def ci_runs(repo: Repo) -> list[Finding]:
     ended = on_github(repo, id_)
     if ended is not None:
         return [ended] if ended.status == "na" else []  # `guards.server-side` says the rest
+    if unchecked(repo):
+        what = (
+            "run by `make merge`: GitHub's automatic checks don't run on this repository, so the owner's own computer "
+            "runs them on each pull request, before the merge"
+        )
+        fix = (
+            "nothing to do. If pull requests still get red marks, switch GitHub's checks off: `gh api --method PUT "
+            f"repos/{remote(repo).name}/actions/permissions -F enabled=false`. docs/deploy.md says how a computer runs "
+            "the nightly checks"
+        )
+        return [finding(id_, "na", what, ".github/workflows", fix)]
     if strictness(repo) == "low":
         return []
     try:
@@ -900,6 +916,16 @@ def server_side(repo: Repo) -> list[Finding]:
     ended = on_github(repo, id_)
     if ended is not None:
         return [ended]
+    if unchecked(repo):
+        what = (
+            "nothing on GitHub guards main here: GitHub won't stop a push or a merge. `make merge` is the gate, with "
+            "the pre-push hook and the agent's hooks on this computer, and a person can step past all three"
+        )
+        fix = (
+            "nothing while GitHub's checks don't run. Once they can: tools/guard/README.md says how to switch back, "
+            f"and then {OWNER_APPLIES}"
+        )
+        return [finding(id_, "na", what, where, fix)]
     data = protection(repo)
     states = {k: v for k, v in data["items"].items() if k != "agent-not-admin"}  # a check of its own
     out: list[Finding] = []
@@ -958,6 +984,18 @@ def agent_not_admin(repo: Repo) -> list[Finding]:
     ended = on_github(repo, id_)
     if ended is not None:
         return [ended]
+    if unchecked(repo) and not (repo.profile.get("identities") or {}).get("agent_github_login"):
+        what = (
+            "the agent has no GitHub account of its own, so an agent signed in as you can do there what you can, "
+            "merging included. The agent's hooks stop the usual ways (`gh pr merge`, the API, a push to main), not "
+            "a program it wrote, another tool or a browser"
+        )
+        fix = (
+            "a second account for the agent is safer and free: GitHub allows one machine account beside your own. "
+            "tools/guard/README.md says how to record it. If you keep one account, look now and then at what was "
+            "merged that you don't remember"
+        )
+        return [finding(id_, "info", what, where, fix)]
     state = protection(repo)["items"].get("agent-not-admin")
     if state == "on":
         return []

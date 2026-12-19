@@ -137,6 +137,7 @@ It hands back with what it tried, the last error, and its pick for what to do ne
 | `.github/pull_request_template.md` | The required sections |
 | `make decision` | The next decision id and a file from the template |
 | `make decision-ask` | The lines a question to the owner needs, from a drafted decision (2026-12-19, R075, R078) |
+| `make merge` | The owner's own command: checks a PR on their computer and merges it, only where GitHub's checks don't run (2026-12-20, R086) |
 | A `pr-shape` check | Fails a PR with an empty required section |
 
 ## Addition (2026-12-15, R038): Renovate's pull requests fill the six sections
@@ -210,3 +211,7 @@ The agent stops at once, in whatever words the owner says it, and does what they
 Step 2 of the task skill, and `AGENTS.md` beside the ask-first rule, say it: labels, headings, buttons, and help, empty, error, loading and status text (an API's error message shown there too) are the task's words or the agent's pick, with no question, no yes and no decision file, under ask and under decide. A pick that isn't obvious is listed under **Picks made for you**. Text sent to people, and legal, consent or price text, follows `docs/facts.md` › Ask first as before. Section 03's addition has the line, with examples.
 
 On a pull request, an edited comment gives no yes: the owner posts a new one (section 05's addition).
+
+## Addition (2026-12-20, R086): a pull request where GitHub's checks don't run
+
+`docs/facts.md` › Merge says when that is. The agent doesn't wait for the checks and doesn't try to turn a red mark green. It runs `make verify-full` on the commit it pushes, puts the summary under **Tests**, and hands the owner one command with the number filled in: `git switch main && git pull --ff-only && make merge PR=<number>`. No comment on the pull request is asked for: the owner's typed yes in that command is the approval. When `origin/main` moved, the agent takes it into the branch first, since the command refuses a branch that is behind. If the command refuses for another reason, the owner pastes what it printed and the agent fixes that. Agents don't merge there, whatever C2 says.

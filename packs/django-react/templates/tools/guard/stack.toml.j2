@@ -138,6 +138,24 @@ files = ["pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "
 pypi = ["uv", "add", "{name}=={version}"]
 npm = ["pnpm", "--dir", "frontend", "add", "--save-exact", "{name}@{version}"]
 
+{% if (profile.get("identities") or {}).get("github_checks") is false %}
+# R086: what the owner's `make merge` (tools/guard/wrappers/owner_merge.py) runs on the pull request's commit, in a
+# throwaway copy, in this order, after main's guard has read the diff. Each must end with exit code 0.
+[[merge.step]]
+says = "installing what it needs (make setup)"
+run = ["make", "setup"]
+
+[[merge.step]]
+says = "every check and test, the browser's too (make verify-full)"
+run = ["make", "verify-full"]
+{% if "pr" in derived.dep.audit.split("+") %}
+
+[[merge.step]]
+says = "known security problems in the packages it uses"
+run = ["uv", "run", "python", "tools/checks/dep_audit.py"]
+{% endif %}
+
+{% endif %}
 [stop]
 # R-DONE: what the Stop hook runs before the agent says it is done.
 command = ["make", "verify-fast"]

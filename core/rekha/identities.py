@@ -1,4 +1,4 @@
-"""`rekha identities`: write the profile's four identity fields and nothing else (plan 08 T0; SQ18, R054).
+"""`rekha identities`: write the profile's identity fields and nothing else (plan 08 T0; SQ18, R054).
 
 The four are the owner's GitHub login and numeric id, the agent account's login, and the project's
 repository as `<host>/<owner>/<name>`. All four are given every time and the block is replaced whole.
@@ -7,6 +7,11 @@ tools/guard/config.toml as `repository` on the next `rekha render`), protect.py 
 owner's and the agent's logins, the approvals check the owner's id. `--from-origin` takes the repository
 from the folder's `origin` remote, reduced to `<host>/<owner>/<name>`: a user or token in the URL is never
 written or shown.
+
+One more fact about the repository lives beside them (R086): `github_checks: false`, when GitHub's automatic
+checks don't run there (`--no-github-checks`). The owner then merges with `make merge`, whose typed yes is the
+approval, so the agent's own account may be left out, there and nowhere else. The profile never says
+`github_checks: true`: without the flag it is written exactly as before.
 """
 
 from __future__ import annotations
@@ -21,6 +26,8 @@ from rekha.fsutil import atomic_write_text
 from rekha.profile import KEY_ORDER, ProfileError, read_json_object, validate_profile
 
 FIELDS = ("owner_github_login", "owner_github_id", "agent_github_login", "repository")
+AGENT = "agent_github_login"
+CHECKS = "github_checks"
 # The schema's pattern for `identities.repository`: <host>/<owner>/<name>, no scheme, no user, no `.git`.
 REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}/[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}")
 # https://[user[:token]@]host[:port]/owner/name[.git], ssh://[user@]host[:port]/owner/name[.git],
@@ -77,11 +84,14 @@ def _with_identities(data: dict[str, Any], identities: dict[str, Any]) -> dict[s
 
 
 def write(profile: Path, identities: dict[str, Any]) -> dict[str, Any]:
-    """Set the four identity fields in `profile` and write it, only if the whole profile stays valid
-    (the schema refuses a repository that isn't `<host>/<owner>/<name>`, naming the field)."""
-    if set(identities) != set(FIELDS):
-        raise ValueError(f"identities takes exactly {', '.join(FIELDS)}")
-    found = {key: identities[key] for key in FIELDS}
+    """Set the identity fields in `profile` and write it, only if the whole profile stays valid (the schema
+    refuses a repository that isn't `<host>/<owner>/<name>`, naming the field). `github_checks` is only ever
+    False, and only then may the agent's login be left out (R086)."""
+    off = identities.get(CHECKS) is False
+    wanted = {*FIELDS, CHECKS} - ({AGENT} - set(identities)) if off else set(FIELDS)
+    if set(identities) != wanted:
+        raise ValueError(f"identities takes exactly {', '.join(FIELDS)} (and {CHECKS}: False, R086)")
+    found = {key: identities[key] for key in (*FIELDS, CHECKS) if key in identities}
     data = read_json_object(profile, what="profile")
     changed = _with_identities(data, found)
     problems = validate_profile(changed)

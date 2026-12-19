@@ -166,3 +166,22 @@ The owner's pick on the G review. Every workflow in the repository posts as the 
 ## Addition (2026-12-17, the second hands-on try): a branch and a worktree per task
 
 The builder's allow list adds `Bash(git worktree add *)` beside `Bash(git switch *)`, the two commands the task skill gives for a task's branch (`git switch -c <task-id>`) and, for tasks side by side, its worktree. Since the builder may now run it unasked, the guard's git rules check it as they check `git switch`: `git worktree add -B <protected branch>` is blocked (it resets the branch, like `git switch -C main`), and the new folder must sit beside the repo's top, never inside it or elsewhere. A checkout of the agent's own branch anywhere else would write files the Edit tool asks about (`.claude/`, `tools/guard/`) or that other programs load. A folder or option known only at run time is blocked. The rest is unchanged: no commit on `main`, no force push.
+
+## Addition (2026-12-20, R086): one GitHub account, where GitHub's checks don't run
+
+"Agents push as their own GitHub identity" gives two reasons: an agent with the owner's token could switch branch protection off, and GitHub lets nobody approve their own pull request. On a private repository of a free account with no checks, there is no protection to switch off and no approval on GitHub to give: the owner's typed yes in `make merge` is the approval (section 05). So there, and only there, the second account is recommended and not required. Where the checks run it stays required.
+
+**What is lost with one account.** An agent that is signed in as the owner has every right the owner has, in every repository of theirs:
+
+| | One account | An own account for the agent |
+|---|---|---|
+| `gh pr merge`, a merge or an approval through `gh api`, a push to `main`, in a spelling the hook reads | The hook stops it | The hook stops it |
+| The same from a program the agent wrote, a tool with no hook, or a browser | Not stopped | Not stopped either: with no branch protection, write access is enough |
+| Deleting the repository, making it public, adding people | Not stopped by the hook or by GitHub. Claude Code asks before such a command, unless the session runs without asking (R035) | GitHub stops it: no admin rights |
+| Switching branch protection, rulesets or the Actions settings | The hook stops it, in a spelling it reads | GitHub stops it too |
+| The owner's other repositories | Reachable | Not reachable |
+| Who merged, in GitHub's history | Always the owner | The account that did it |
+
+- **The recommendation:** a machine account. GitHub's terms allow one person one free personal account and, beside it, one free machine account, which a person sets up and answers for, and which is used only for automated tasks ([terms, B.3](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)). It needs an email address of its own.
+- **`make agent` needs that account,** since handing the session the agent's token is all it does. With one account the owner starts `claude` itself, and `make agent` says so.
+- **`make health` says it each time** (`agent-not-admin`, as information), so the choice isn't forgotten.

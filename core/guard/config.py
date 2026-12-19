@@ -114,9 +114,19 @@ class StopConfig:
 
 
 @dataclass(frozen=True)
+class MergeStep:
+    """One thing `make merge` runs on the pull request's commit (stack.toml [[merge.step]], R086)."""
+
+    says: str  # what the owner reads while it runs
+    run: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class MergeConfig:
-    enabled: bool  # R-MERGE: agents never merge
+    enabled: bool  # agents never merge: R-MERGE, or a repository where GitHub's checks don't run (R086)
     required_checks: tuple[str, ...]  # every one must pass before merge.py merges (spec 05 moment 6)
+    github_checks: bool = True  # whether GitHub's automatic checks run there (R086)
+    steps: tuple[MergeStep, ...] = ()  # what `make merge` runs where they don't
 
 
 # The kinds of standing grant a stack may give a bot (R052, R058): one table each in stack.toml.
@@ -472,7 +482,16 @@ def load_config(root: Path) -> Config:
             raise c._bad("merge.required_checks", "a list naming at least one check")
     else:  # an older config.toml: one check
         required = (c.text("required_check", merge, default="verify", name="merge.required_check"),)
-    merge_config = MergeConfig("R-MERGE" in rules, required)
+    github_checks = merge.get("github_checks", True)
+    if not isinstance(github_checks, bool):
+        raise c._bad("merge.github_checks", "true or false")
+    steps = []
+    for item in s.items("step", s.table("merge"), name="merge.step"):
+        says, argv = s.text("says", item, name="merge.step.says"), s.strs("run", item, name="merge.step.run")
+        if not argv:
+            raise s._bad("merge.step.run", "a command, as a list of words")
+        steps.append(MergeStep(says, argv))
+    merge_config = MergeConfig("R-MERGE" in rules or not github_checks, required, github_checks, tuple(steps))
 
     fmt_table = s.table("format")
     fmt = {ext: s.strs(ext, fmt_table, name=f"format.{ext}") for ext in fmt_table}

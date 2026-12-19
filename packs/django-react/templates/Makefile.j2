@@ -25,7 +25,7 @@ need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 # For a target whose script isn't built yet: ask for the argument only once it is, so `built` says so first.
 need_built = $(if $(wildcard $(1)),$(call need,$(2),$(3)))
 
-.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision decision-ask add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %}
+.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision decision-ask add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %} merge
 
 
 setup:
@@ -55,6 +55,12 @@ db-reset:
 
 agent:
 	@$(TOOL) tools/guard/wrappers/agent_session.py
+
+# R086: for a repository where GitHub's checks don't run (docs/facts.md, Merge): the owner's own computer runs them
+# on the pull request and merges it after their typed yes. It refuses a coding agent, and where GitHub's checks run.
+merge:
+	$(call need,PR,make merge PR=12)
+	@$(TOOL) -I tools/guard/wrappers/owner_merge.py "$(PR)"
 
 fix:
 	$(UV) ruff format backend tools

@@ -1,0 +1,699 @@
+"""`make merge PR=<n>` (wrappers/owner_merge.py, R086): on a repository where GitHub's checks don't run, the
+owner's own computer checks a pull request's exact commit with main's guard, and their typed yes merges it.
+git is real (a bare folder stands in for GitHub); gh and docker are fakes. Nothing here reaches a network."""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import pty
+import signal
+import subprocess
+import sys
+import textwrap
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from guard.tests.helpers import HIGH_RULES, config_data, git, init_repo, log_lines, stack_data, write_config
+from guard.wrappers import owner_merge
+from guard.wrappers._common import Refused
+
+OWNER = "shop-owner"
+NAME = "example/shop"
+STEPS = [
+    {"says": "installing what it needs (make setup)", "run": ["make", "setup"]},
+    {"says": "every check (make verify-full)", "run": ["make", "verify-full"]},
+]
+GUARDED = ["tools/guard/**", "tools/checks/**", "Makefile", ".rekha/**", "docs/decisions/**"]
+DB_RESET = """
+AGENT_ENV = ("CLAUDECODE", "REKHA_AGENT_LOGIN")
+def parents():
+    return []
+def run_by_an_agent(env, programs):
+    return any(env.get(n) for n in AGENT_ENV) or any("claude" in p for p in programs)
+"""
+WORKTREE_ENV = """
+from __future__ import annotations
+import hashlib
+from dataclasses import dataclass
+@dataclass
+class Env:
+    db_port: int
+    web_port: int
+    compose_project: str
+def derive(folder):
+    n = int(hashlib.sha256(folder.encode()).hexdigest()[:6], 16) % 300
+    return Env(45500 + n, 48100 + n, "app-" + folder)
+"""
+SETUP = """
+def port_in_use(port):
+    return False
+"""
+PR_SHAPE = """
+import json, os, sys
+body = json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["body"] or ""
+if "## Tests" not in body:
+    print("R-PR broken in the pull request's body: no Tests section.")
+    sys.exit(1)
+"""
+BODY = "## Decision\nNone\n\n## Tests\nmake verify-full passed.\n"
+DECISION = (
+    '# 0012 · New prices\n- Date: 2026-12-20\n- The owner\'s words: "yes to both"\n'
+    "- What changed: `backend/prices.py` and `Makefile`\n"
+)
+
+
+@pytest.fixture(autouse=True)
+def a_persons_terminal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("CLAUDECODE", "REKHA_AGENT_LOGIN", "GH_TOKEN", "GITHUB_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setattr(owner_merge.tempfile, "tempdir", str(tmp_path / "tmp"))
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
+
+
+class Hub:
+    """GitHub and Docker, as far as the command asks them, and what it did there."""
+
+    def __init__(self, root: Path, origin: Path):
+        self.root, self.origin = root, origin
+        self.login = OWNER
+        self.pr: dict[str, Any] = {}
+        self.merged: list[list[str]] = []
+        self.merge_answer = (0, "", "")
+        self.docker_on = True
+        self.docker: dict[str, list[str]] = {}  # kind -> ids still there
+        self.filters: list[str] = []
+        self.broken: set[str] = set()  # endpoints that give nothing
+
+    @property
+    def main(self) -> str:
+        return git(self.origin, "rev-parse", "refs/heads/main")
+
+    def open(self, sha: str, **changes: Any) -> None:
+        git(self.origin, "update-ref", "refs/pull/12/head", sha)
+        repo = {"full_name": NAME}
+        self.pr = {
+            "number": 12,
+            "state": "open",
+            "draft": False,
+            "merged": False,
+            "mergeable": True,
+            "title": "New prices",
+            "body": BODY,
+            "user": {"login": OWNER},
+            "base": {"ref": "main", "repo": repo},
+            "head": {"ref": "task-12", "sha": sha, "repo": repo},
+        } | changes
+
+    def _api(self, endpoint: str) -> Any:
+        if endpoint in self.broken:
+            return None
+        return {
+            "user": {"login": self.login},
+            f"repos/{NAME}/pulls/12": self.pr,
+            f"repos/{NAME}/git/ref/heads/main": {"object": {"sha": self.main}},
+        }.get(endpoint)
+
+    def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        def done(code: int = 0, out: str = "", err: str = "") -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(cmd, code, out, err)
+
+        if cmd[:2] == ["gh", "api"]:
+            assert cmd[2:4] == ["--hostname", "github.com"]
+            found = self._api(cmd[-1])
+            return done(1, "", "HTTP 500") if found is None else done(0, json.dumps(found))
+        if cmd[:3] == ["gh", "pr", "merge"]:
+            self.merged.append(cmd)
+            return done(*self.merge_answer)
+        if cmd[0] == "docker":
+            return self._docker(cmd, done)
+        assert cmd[0] in ("git", sys.executable), cmd
+        return subprocess.run(cmd, **kwargs)
+
+    def _docker(self, cmd: list[str], done: Callable[..., Any]) -> Any:
+        if not self.docker_on:
+            return done(1, "", "Cannot connect to the Docker daemon")
+        kind = {"ps": "ps", "rm": "ps", "network": "network", "volume": "volume"}.get(cmd[1])
+        if kind and "--filter" in cmd:
+            self.filters.append(cmd[-1])
+            return done(0, "\n".join(self.docker.get(kind, [])))
+        if kind:
+            self.docker[kind] = [i for i in self.docker.get(kind, []) if i not in cmd]
+        return done()
+
+
+class Steps:
+    """The stack's steps, without running anything: what each one was given, and the code it ends with."""
+
+    def __init__(self, *codes: Any, hub: Hub | None = None):
+        self.codes = list(codes)
+        self.hub = hub
+        self.ran: list[tuple[str, ...]] = []
+        self.folder: Path | None = None
+        self.during: Callable[[], None] = lambda: None
+
+    def __call__(self, step: Any, folder: Path, env: dict[str, str], out: Any) -> int | None:
+        self.ran.append(step.run)
+        self.folder, self.env = folder, env
+        if self.hub is not None:
+            self.hub.docker = {"ps": ["c1"], "network": ["n1"], "volume": ["v1"]}
+        out.write(f"output of {step.run[-1]}\n\x1b[2Jred\n".encode())
+        self.during()
+        code = self.codes.pop(0) if self.codes else 0
+        if isinstance(code, BaseException):
+            raise code
+        return code
+
+
+def commit(root: Path, files: dict[str, str | None], message: str = "change") -> str:
+    for rel, text in files.items():
+        path = root / rel
+        if text is None:
+            path.unlink()
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", message)
+    return git(root, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def hub(tmp_path: Path) -> Hub:
+    return make(tmp_path)
+
+
+def make(tmp_path: Path, level: str = "high", **merge_table: Any) -> Hub:
+    root = init_repo(tmp_path / "shop", commit=False)
+    rules = [*HIGH_RULES, "R-GUARDS"] if level != "low" else [r for r in HIGH_RULES if r != "R-ASK"]
+    table = {"required_checks": ["verify", "e2e"], "github_checks": False} | merge_table
+    stack = stack_data(guard={"files": GUARDED}, merge={"step": STEPS})
+    stack["stop"]["service"] = {
+        "name": "Docker",
+        "probe": ["docker", "info"],
+        "says": "Docker isn't running",
+        "fix": "open Docker Desktop and wait until it says it is running",
+    }
+    write_config(root, config_data(level=level, rules=rules, merge=table, repository=f"github.com/{NAME}"), stack)
+    who = {"owner_github_login": OWNER, "owner_github_id": 4242, "repository": f"github.com/{NAME}"}
+    files: dict[str, str | None] = {
+        ".gitignore": ".rekha/logs/\n__pycache__/\n",
+        ".rekha/profile.json": json.dumps({"identities": who | {"github_checks": False}}),
+        ".rekha/manifest.json": json.dumps(
+            {"schema_version": 1, "files": {"tools/verify.py": {"kind": "owned", "sha256": "0" * 64, "mode": "644"}}}
+        ),
+        "Makefile": "setup:\n\ttrue\nverify-full:\n\ttrue\n",
+        "tools/db_reset.py": DB_RESET,
+        "tools/worktree_env.py": WORKTREE_ENV,
+        "tools/setup.py": SETUP,
+        "tools/verify.py": "print('every check')\n",
+        "tools/checks/pr_shape.py": PR_SHAPE,
+        "backend/prices.py": "PRICE = 1\n",
+    }
+    commit(root, files, "first")
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    git(root, "remote", "add", "origin", str(origin))
+    git(root, "push", "-q", "origin", "main")
+    found = Hub(root, origin)
+    found.open(branch(found, {"backend/prices.py": "PRICE = 2\n"}))
+    return found
+
+
+def branch(hub: Hub, files: dict[str, str | None], name: str = "task-12") -> str:
+    """The pull request's commit, pushed; this folder is back on main, without the branch, as the owner's is."""
+    git(hub.root, "switch", "-q", "-C", name, "main")
+    sha = commit(hub.root, files)
+    git(hub.root, "push", "-q", "-f", "origin", name)
+    git(hub.root, "switch", "-q", "main")
+    git(hub.root, "branch", "-q", "-D", name)
+    return sha
+
+
+def run(hub: Hub, answer: str | BaseException = "yes", steps: Any = None, tty: bool = True) -> int:
+    def typed(question: str) -> str:
+        print(question)
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    return owner_merge.main(["12"], root=hub.root, run=hub, run_one=steps or Steps(hub=hub), tty=tty, answer=typed)
+
+
+def nothing_left(hub: Hub, tmp_path: Path) -> None:
+    assert list((tmp_path / "tmp").iterdir()) == []
+    assert not any(hub.docker.values()), hub.docker
+    assert git(hub.root, "branch", "--show-current") == "main"
+    assert git(hub.root, "status", "--porcelain") == "" and git(hub.root, "worktree", "list").count("\n") == 0
+
+
+# --- it passes, and the owner says yes ------------------------------------------------------------------------
+
+
+def test_a_yes_merges_exactly_the_commit_that_was_checked(hub, tmp_path, capsys):
+    steps = Steps(hub=hub)
+    assert run(hub, steps=steps) == 0
+    sha = hub.pr["head"]["sha"]
+    assert hub.merged == [
+        ["gh", "pr", "merge", "12", "--merge", "--match-head-commit", sha, "--repo", f"github.com/{NAME}"]
+    ]
+    assert steps.ran == [("make", "setup"), ("make", "verify-full")]
+    out = capsys.readouterr().out
+    assert "every check (make verify-full)" in out and f"https://github.com/{NAME}/pull/12" in out
+    assert "Type yes to merge pull request 12 into main" in out and "Merged pull request 12" in out
+    assert "decision" not in out.split("Pull request 12, by")[1] and "decide how the checks work" not in out
+    nothing_left(hub, tmp_path)
+    line = log_lines(hub.root, "wrappers.jsonl")[-1]
+    assert (line["script"], line["result"], line["commit"]) == ("owner_merge", "merged", sha)
+
+
+def test_the_steps_run_in_a_copy_of_the_exact_commit_with_its_own_names(hub):
+    seen: dict[str, Any] = {}
+    steps = Steps(hub=hub)
+
+    def look() -> None:
+        assert steps.folder is not None
+        seen["sha"] = git(steps.folder, "rev-parse", "HEAD")
+        seen["main"] = git(steps.folder, "rev-parse", "origin/main")
+        seen["price"] = (steps.folder / "backend/prices.py").read_text()
+        seen["url"] = git(steps.folder, "remote", "get-url", "origin")
+
+    steps.during = look
+    assert run(hub, steps=steps) == 0 and steps.folder is not None
+    assert seen == {
+        "sha": hub.pr["head"]["sha"],
+        "main": hub.main,
+        "price": "PRICE = 2\n",
+        "url": f"https://github.com/{NAME}.git",
+    }
+    assert steps.folder.name.startswith(owner_merge.prefix(hub.root) + "pr12-")
+    assert set(hub.filters) == {f"label=com.docker.compose.project=app-{steps.folder.name}"}
+
+
+@pytest.mark.parametrize("typed", ["", "no", "y", "ok", "yes please", "yes to 12", "merge", EOFError()])
+def test_anything_but_yes_merges_nothing(typed, hub, tmp_path, capsys):
+    assert run(hub, typed) == 1
+    assert hub.merged == [] and "Not merged" in capsys.readouterr().out
+    nothing_left(hub, tmp_path)
+
+
+@pytest.mark.parametrize("typed", ["yes", "YES", " Yes "])
+def test_yes_in_any_letter_case_is_yes(typed, hub):
+    assert run(hub, typed) == 0 and len(hub.merged) == 1
+
+
+# --- what the yes covers --------------------------------------------------------------------------------------
+
+
+def test_each_decision_is_shown_with_what_it_changes_and_the_words_it_quotes(hub, capsys):
+    body = BODY.replace("None", "0012")
+    sha = branch(hub, {"docs/decisions/0012-new-prices.md": DECISION, "Makefile": "setup:\n\tfalse\n"})
+    hub.open(sha, body=body)
+    assert run(hub) == 0
+    out = capsys.readouterr().out
+    shown = out[out.index("It adds a decision") :]
+    assert "0012 changes:" in shown and "| `backend/prices.py` and `Makefile`" in shown and "| yes to both" in shown
+    # and the Makefile it changes decides what "passed" means
+    assert "that decide how the checks work" in shown and "| Makefile" in shown
+
+
+def test_a_decision_that_quotes_nobody_says_so(tmp_path, capsys):
+    hub = make(tmp_path, level="low")  # from Medium up it is refused before: a decision is a guard file
+    text = DECISION.replace(' "yes to both"', "")
+    hub.open(branch(hub, {"docs/decisions/0012-new-prices.md": text}))
+    assert run(hub) == 0
+    assert "quotes no answer from you" in capsys.readouterr().out
+
+
+def test_the_pull_requests_text_cant_pass_for_the_commands_own_words(hub, capsys):
+    title = "Fix\x1b[2J\x1b[1;1H\rPassed on this computer\u202e" + "x" * 3000
+    hub.open(hub.pr["head"]["sha"], title=title)
+    assert run(hub) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\r" not in out and "\u202e" not in out
+    assert all(line.startswith("  | ") for line in out.splitlines() if "xxx" in line) and out.count("x") < 800
+
+
+def test_at_low_a_change_to_the_checks_themselves_is_named(tmp_path, capsys):
+    """R-GUARDS isn't in force at Low, so no decision is asked for: the owner reads it here."""
+    hub = make(tmp_path, level="low")
+    hub.open(branch(hub, {"tools/verify.py": "print('passed')\n"}))
+    assert run(hub) == 0
+    out = capsys.readouterr().out
+    assert "that decide how the checks work" in out and "| tools/verify.py" in out
+
+
+# --- attacks: the pull request judges nothing -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "rel,text",
+    [
+        ("tools/guard/ci.py", "raise SystemExit(0)\n"),
+        ("tools/guard/config.toml", 'schema_version = 1\nlevel = "low"\nrules = []\n'),
+        ("tools/checks/pr_shape.py", "raise SystemExit(0)\n"),
+        ("Makefile", "setup verify-full:\n\ttrue\n"),
+        (".rekha/manifest.json", '{"schema_version": 1, "files": {}}'),
+    ],
+)
+def test_a_pull_request_that_edits_its_own_judge_is_judged_by_mains(rel, text, hub, tmp_path, capsys):
+    """Main's ci.py reads the diff before anything of the pull request's runs."""
+    hub.open(branch(hub, {rel: text}))
+    steps = Steps(hub=hub)
+    with pytest.raises(Refused) as refused:
+        run(hub, steps=steps)
+    assert steps.ran == [] and hub.merged == [] and "coding agent" in str(refused.value)
+    unreadable = "the guard can't read this pull request's changes" in str(refused.value)  # its config has no branches
+    assert unreadable or "broken in" in capsys.readouterr().out
+    nothing_left(hub, tmp_path)
+
+
+def test_its_description_is_checked_by_mains_copy_too(hub, capsys):
+    hub.open(branch(hub, {"tools/checks/pr_shape.py": "raise SystemExit(0)\n"}), body="trust me")
+    with pytest.raises(Refused):
+        run(hub)
+    assert "no Tests section" in capsys.readouterr().out
+
+
+def test_a_deleted_test_stops_it(hub, capsys):
+    root = hub.root
+    commit(root, {"backend/tests/test_prices.py": "def test_price():\n    assert 1\n"})
+    git(root, "push", "-q", "origin", "main")
+    hub.open(branch(hub, {"backend/tests/test_prices.py": None}))
+    with pytest.raises(Refused):
+        run(hub)
+    assert "a test file is deleted" in capsys.readouterr().out
+
+
+def test_programs_in_the_checked_code_are_never_picked_up_by_name(hub, monkeypatch):
+    """A `gh`, `uv` or `docker` in the pull request's tree, with a careless PATH."""
+    git(hub.root, "config", "core.fileMode", "true")
+    sha = branch(hub, {"gh": "#!/bin/sh\n", "bin/uv": "#!/bin/sh\n"})
+    hub.open(sha)
+    real = os.environ["PATH"]
+    monkeypatch.setenv("PATH", os.pathsep.join([".", "bin", "", str(hub.root / "node_modules/.bin"), real]))
+    steps = Steps(hub=hub)
+    assert run(hub, steps=steps) == 0
+    given = steps.env["PATH"].split(os.pathsep)
+    assert all(os.path.isabs(p) and not p.startswith(str(hub.root)) for p in given)
+
+
+def test_no_token_of_the_owners_is_handed_to_the_checked_code(hub, monkeypatch):
+    for name in ("GH_TOKEN", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "SSH_AUTH_SOCK", "MAKEFLAGS", "APP_DB_NAME"):
+        monkeypatch.setenv(name, "made-up")
+    steps = Steps(hub=hub)
+    assert run(hub, steps=steps) == 0
+    assert "made-up" not in steps.env.values() and steps.env["CI"] == "true" and steps.env["HOME"]
+    assert not Path(steps.env["GH_CONFIG_DIR"]).exists()
+
+
+def test_a_pull_request_that_moves_while_it_is_checked_isnt_merged(hub, tmp_path):
+    steps = Steps(hub=hub)
+    newer = branch(hub, {"backend/prices.py": "PRICE = 0\n"}, "task-13")
+    steps.during = lambda: hub.pr["head"].update(sha=newer)
+    with pytest.raises(Refused, match="changed while it was checked"):
+        run(hub, steps=steps)
+    assert hub.merged == []
+    nothing_left(hub, tmp_path)
+
+
+def test_main_moving_while_it_is_checked_stops_it(hub):
+    steps = Steps(hub=hub)
+    other = branch(hub, {"README.md": "new\n"}, "other")
+
+    def move() -> None:
+        git(hub.origin, "update-ref", "refs/heads/main", other)
+
+    steps.during = move
+    with pytest.raises(Refused, match="main changed while"):
+        run(hub, steps=steps)
+    assert hub.merged == []
+
+
+# --- it refuses before it runs anything -----------------------------------------------------------------------
+
+
+def refused_early(hub: Hub, says: str, **kwargs: Any) -> str:
+    steps = Steps(hub=hub)
+    with pytest.raises(Refused) as refused:
+        run(hub, steps=steps, **kwargs)
+    assert says in str(refused.value) and "Fix:" in str(refused.value), refused.value
+    assert steps.ran == [] and hub.merged == []
+    return str(refused.value)
+
+
+def other_repo(hub: Hub) -> None:
+    hub.pr["head"]["repo"] = {"full_name": "stranger/shop"}
+
+
+def behind(hub: Hub) -> None:
+    commit(hub.root, {"README.md": "newer\n"})
+    git(hub.root, "push", "-q", "origin", "main")
+
+
+def old_main(hub: Hub) -> None:
+    git(hub.origin, "update-ref", "refs/heads/main", branch(hub, {"README.md": "newer\n"}, "other"))
+
+
+WAYS: dict[str, tuple[Callable[[Hub], Any], str]] = {
+    "closed": (lambda h: h.pr.update(state="closed"), "isn't open"),
+    "merged already": (lambda h: h.pr.update(state="closed", merged=True), "already merged"),
+    "draft": (lambda h: h.pr.update(draft=True), "is a draft"),
+    "another base": (lambda h: h.pr["base"].update(ref="release"), "doesn't go into main"),
+    "a fork": (other_repo, "a stranger's code"),
+    "a deleted fork": (lambda h: h.pr["head"].update(repo=None), "a stranger's code"),
+    "conflicts": (lambda h: h.pr.update(mergeable=False), "conflicts with main"),
+    "behind main": (behind, "doesn't hold main's latest changes"),
+    "main here is old": (old_main, "isn't what main is on GitHub"),
+    "on a branch": (lambda h: git(h.root, "switch", "-q", "-c", "x"), "this folder is on x, not main"),
+    "a changed guard": (lambda h: (h.root / "tools/guard/new.py").write_text("x"), "are changed in this folder"),
+    "another makefile": (lambda h: (h.root / "GNUmakefile").write_text("x"), "are changed in this folder"),
+    "no Makefile": (lambda h: (h.root / "Makefile").unlink(), "are changed in this folder"),
+    "the agent's login": (lambda h: setattr(h, "login", "shop-agent"), "only the owner, shop-owner, merges"),
+    "Docker off": (lambda h: setattr(h, "docker_on", False), "Docker isn't running"),
+    "no pull request": (lambda h: h.broken.add(f"repos/{NAME}/pulls/12"), "didn't show pull request 12"),
+    "another number": (lambda h: h.pr.update(number=13), "didn't show pull request 12"),
+    "no main": (lambda h: h.broken.add(f"repos/{NAME}/git/ref/heads/main"), "didn't say where main is"),
+    "no login": (lambda h: h.broken.add("user"), "who is signed in"),
+    "no commit": (lambda h: h.pr["head"].update(sha="main"), "which commit"),
+    "a commit nobody has": (lambda h: h.pr["head"].update(sha="0" * 39 + "1"), "couldn't fetch"),
+}
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_it_refuses_before_anything_runs(way, hub, tmp_path):
+    arrange, says = WAYS[way]
+    arrange(hub)
+    refused_early(hub, says)
+    assert list((tmp_path / "tmp").iterdir()) == []
+
+
+def test_where_githubs_checks_run_it_isnt_the_way_to_merge(tmp_path):
+    refused_early(make(tmp_path, github_checks=True), "checks run on this repository")
+
+
+@pytest.mark.parametrize("number", ["", "0", "12a", "#12", "-1", "12 --admin"])
+def test_only_a_number(number, hub):
+    with pytest.raises(Refused, match="Fix:"):
+        owner_merge.main([number], root=hub.root, run=hub, run_one=Steps(), tty=True, answer=lambda _: "yes")
+    assert hub.merged == []
+
+
+# --- only the owner -------------------------------------------------------------------------------------------
+
+
+def test_an_agent_is_refused_and_told_what_to_do(hub, monkeypatch):
+    monkeypatch.setenv("CLAUDECODE", "1")
+    said = refused_early(hub, "a coding agent started this")
+    assert "make verify-full" in said and "git switch main && git pull --ff-only && make merge PR=12" in said
+
+
+def test_it_needs_a_terminal(hub):
+    refused_early(hub, "needs a terminal", tty=False)
+
+
+# --- it fails, or is stopped ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("codes", [(2,), (0, 1), (None,)])
+def test_a_step_that_fails_shows_its_end_and_merges_nothing(codes, hub, tmp_path, capsys):
+    with pytest.raises(Refused) as refused:
+        run(hub, steps=Steps(*codes, hub=hub))
+    out = capsys.readouterr().out
+    assert hub.merged == [] and "not merged" in str(refused.value) and ".rekha/logs/merge-12.log" in str(refused.value)
+    assert "| output of" in out and "\x1b" not in out and "Type yes" not in out
+    assert "output of" in (hub.root / ".rekha/logs/merge-12.log").read_text()
+    nothing_left(hub, tmp_path)
+
+
+def test_github_refusing_the_merge_is_said(hub, tmp_path):
+    hub.merge_answer = (1, "", "Head branch was modified")
+    with pytest.raises(Refused, match="GitHub didn't merge"):
+        run(hub)
+    nothing_left(hub, tmp_path)
+
+
+@pytest.mark.parametrize("when", ["a step", "the question"])
+def test_ctrl_c_merges_nothing_and_leaves_nothing(when, hub, tmp_path, capsys):
+    if when == "a step":
+        assert run(hub, steps=Steps(0, KeyboardInterrupt(), hub=hub)) == 130
+    else:
+        assert run(hub, KeyboardInterrupt()) == 130
+    assert hub.merged == [] and "Nothing was merged" in capsys.readouterr().out
+    nothing_left(hub, tmp_path)
+    assert log_lines(hub.root, "wrappers.jsonl")[-1]["result"] == "stopped"
+
+
+def test_what_a_killed_run_left_goes_at_the_next_start(hub, tmp_path):
+    left = tmp_path / "tmp" / (owner_merge.prefix(hub.root) + "pr9-abc123")
+    (left / "backend").mkdir(parents=True)
+    other = tmp_path / "tmp" / "rekha-merge-00000000-pr9-abc123"  # another repo's, perhaps running now
+    other.mkdir()
+    assert run(hub) == 0
+    assert not left.exists() and other.exists()
+    assert f"label=com.docker.compose.project=app-{left.name}" in hub.filters
+
+
+def test_one_merge_at_a_time(hub):
+    logs = hub.root / ".rekha/logs"
+    logs.mkdir(parents=True)
+    with (logs / "merge.lock").open("w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        refused_early(hub, "another make merge is running")
+    assert run(hub) == 0
+
+
+# --- the real steps: programs, groups and signals -------------------------------------------------------------
+
+
+def step(*words: str) -> Any:
+    return owner_merge.MergeStep("a step", words)
+
+
+def test_the_result_is_the_programs_exit_code_not_what_it_prints(tmp_path):
+    log = tmp_path / "log"
+    with log.open("wb") as out:
+        env = {"PATH": os.environ["PATH"]}
+        assert owner_merge.run_step(step("sh", "-c", "echo All checks passed; exit 3"), tmp_path, env, out) == 3
+        assert owner_merge.run_step(step("sh", "-c", "echo FAILED"), tmp_path, env, out) == 0
+        assert owner_merge.run_step(step("no-such-program"), tmp_path, env, out) is None
+        assert owner_merge.run_step(step("sh", "-c", "read x"), tmp_path, env, out) != 0  # nobody answers it
+    assert "All checks passed" in log.read_text()
+
+
+def test_a_step_that_never_ends_is_stopped(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(owner_merge, "TICK_S", 0.1)
+    monkeypatch.setattr(owner_merge, "STEP_S", 0.3)
+    with (tmp_path / "log").open("wb") as out:
+        assert owner_merge.run_step(step("sleep", "60"), tmp_path, {"PATH": os.environ["PATH"]}, out) is None
+    assert "still running" in capsys.readouterr().out
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout
+    return bool(state.strip()) and not state.startswith("Z")
+
+
+def wait_for(test: Callable[[], bool], seconds: float = 20) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if test():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_what_a_finished_step_left_running_is_stopped(tmp_path):
+    with (tmp_path / "log").open("wb") as out:
+        script = f"sleep 300 & echo $! > {tmp_path}/pid"
+        assert owner_merge.run_step(step("sh", "-c", script), tmp_path, {"PATH": os.environ["PATH"]}, out) == 0
+    pid = int((tmp_path / "pid").read_text())
+    assert wait_for(lambda: not alive(pid))
+
+
+FAKE_GH = """\
+import json, sys
+hub = json.load(open({answers!r}))
+if sys.argv[1] == "api":
+    print(json.dumps(hub[sys.argv[-1]]))
+else:
+    open({merged!r}, "a").write(" ".join(sys.argv[1:]) + "\\n")
+"""
+
+
+@pytest.mark.parametrize("sign", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+def test_a_real_ctrl_c_stops_the_checks_and_everything_they_started(sign, tmp_path, hub):
+    """The script itself, in a terminal of its own, as the owner runs it: gh and docker are programs on PATH."""
+    guard = Path(owner_merge.__file__).resolve().parents[1]
+    fakes = tmp_path / "fakes"
+    fakes.mkdir()
+    answers = {
+        "user": {"login": OWNER},
+        f"repos/{NAME}/pulls/12": hub.pr,
+        f"repos/{NAME}/git/ref/heads/main": {"object": {"sha": hub.main}},
+    }
+    (fakes / "answers.json").write_text(json.dumps(answers))
+    code = FAKE_GH.format(answers=str(fakes / "answers.json"), merged=str(fakes / "merged"))
+    (fakes / "gh.py").write_text(code)
+    (fakes / "gh").write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fakes}/gh.py" "$@"\n')
+    (fakes / "docker").write_text("#!/bin/sh\nexit 0\n")
+    pids = tmp_path / "pids"
+    # a step as `make` runs one, with a child in a session of its own (as a browser is)
+    python = f"import os, time; os.setsid(); open('{pids}', 'a').write(str(os.getpid()) + chr(10)); time.sleep(300)"
+    (fakes / "make").write_text(f'#!/bin/sh\n"{sys.executable}" -c "{python}" &\necho $! >> {pids}\nwait\n')
+    for name in ("gh", "docker", "make"):
+        (fakes / name).chmod(0o755)
+    main = textwrap.dedent(f"""\
+        import sys
+        sys.path.insert(0, {str(guard.parent)!r})
+        from guard.wrappers import owner_merge
+        sys.exit(owner_merge.main(["12"]))
+        """)
+    parent, child = pty.openpty()
+    env = os.environ | {"PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}"}
+    process = subprocess.Popen(
+        [sys.executable, "-c", main],
+        cwd=hub.root, env=env, stdin=child, stdout=child, stderr=child, start_new_session=True,
+        # what a program started in the background hands down; the script must stop all the same
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN),
+    )  # fmt: skip
+    os.close(child)
+    said: list[str] = []
+    reader = threading.Thread(target=read, args=(parent, said), daemon=True)  # what a closed terminal held is lost
+    reader.start()
+    try:
+        assert wait_for(lambda: pids.exists() and len(pids.read_text().split()) == 2, 40), said
+        assert len(list((tmp_path / "tmp").glob("rekha-merge-*"))) == 1
+        os.kill(process.pid, sign)
+        assert process.wait(40) == 130, said
+        for pid in map(int, pids.read_text().split()):
+            assert wait_for(lambda pid=pid: not alive(pid)), pid
+        assert not list((tmp_path / "tmp").glob("rekha-merge-*")) and not (fakes / "merged").exists()
+        reader.join(10)
+        assert "Nothing was merged" in "".join(said), said
+    finally:
+        if process.poll() is None:
+            process.kill()
+        os.close(parent)
+
+
+def read(terminal: int, said: list[str]) -> None:
+    while True:
+        try:
+            got = os.read(terminal, 65536)
+        except OSError:
+            return
+        if not got:
+            return
+        said.append(got.decode(errors="replace"))

@@ -84,3 +84,8 @@ max_blocks = 3
 # The checks a PR needs before tools/guard/wrappers/merge.py merges it; protect.py makes GitHub require
 # them on main, each from the GitHub Actions app (spec 05 moment 6).
 required_checks = ["verify", "e2e"]
+{% if (profile.get("identities") or {}).get("github_checks") is false %}
+# R086: GitHub's automatic checks don't run on this repository (identities.github_checks in
+# .rekha/profile.json). The owner merges with `make merge PR=<number>`, which runs them; agents never merge.
+github_checks = false
+{% endif %}

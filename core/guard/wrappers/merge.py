@@ -5,7 +5,8 @@ Rendered only where agents may merge (C2 isn't "a person"). It refuses unless th
 quotes the owner's words and names merge.py on `- What changed:`, the pull request is open, not a
 draft and has no conflicts, every required check (tools/guard/config.toml [merge] required_checks:
 verify and e2e) passed, and no other check failed or is still running. It merges only the commit those
-checks ran on (--match-head-commit), never with --admin.
+checks ran on (--match-head-commit), never with --admin. Where GitHub's checks don't run (R086) it refuses at
+once, whoever may merge elsewhere: there is nothing for it to read, and the owner merges with `make merge`.
 Every use is logged (section 07).
 """
 
@@ -26,7 +27,18 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
 
     newer_python.ensure(__file__)  # `python3` may be older than the guard needs
 
-from guard.wrappers._common import Parser, Runner, Use, call, config, json_out, refuse, require_decision, script_names  # noqa: E402
+from guard.wrappers._common import (  # noqa: E402
+    Parser,
+    Runner,
+    Use,
+    call,
+    config,
+    json_out,
+    owners_merge,
+    refuse,
+    require_decision,
+    script_names,
+)
 
 TIMEOUT_S = 60
 PR = re.compile(r"[1-9][0-9]{0,9}")
@@ -46,8 +58,16 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None, run: Ru
         use.decision_id = args.decision
         if not PR.fullmatch(args.pr):
             refuse(f"`{args.pr}` isn't a pull request number", "pass the number only, like 12")
+        merging = config(use.root).merge
+        if not merging.github_checks:
+            refuse(
+                "GitHub's automatic checks don't run on this repository, so no check can show that this pull request "
+                "is ready: agents don't merge here",
+                "run make verify-full, put its summary in the pull request, and give the owner "
+                + owners_merge(args.pr),
+            )
         require_decision(use.root, args.decision, script_names("merge"))
-        required = config(use.root).merge.required_checks
+        required = merging.required_checks
 
         view = call(
             run,
