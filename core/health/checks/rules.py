@@ -17,33 +17,35 @@ failure whatever it is asked for. Written by Rekha; standard library only.
 from __future__ import annotations
 
 import ast
-import re
-from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from typing import Any, NoReturn
+from typing import Any
 
 from health import gitread, proof
 from health.model import Finding, Status
 from health.proof import Proof, Triple
 from health.registry import check
 from health.repo import CantCheck, Repo, RepoFileError
+from health.rulelist import (
+    BEHAVIOUR,
+    CHECKLIB,
+    active,
+    guard_broken,
+    guard_unproven,
+    is_behaviour,
+    is_data_error,
+    kinds,
+    put_back,
+    required,
+    rows,
+    strictness,
+    tool_findings,
+    unreadable,
+)
 
 AREA = "rules"
-RULES_MD, RULES_JSON = "docs/rules.md", "tools/checks/rules.json"
-CHECKLIB, RULE_TEST = "tools/checks/checklib.py", "tools/checks/rule_test.py"
-BEHAVIOUR = "rule-test"
-TOOL_S = 300
+RULES_MD, RULE_TEST = "docs/rules.md", "tools/checks/rule_test.py"
 CASES = ("blocked", "allowed", "boundary")
 UNKNOWN_KIND = "a kind of check this repo doesn't run"
-
-
-@dataclass(frozen=True)
-class Kinds:
-    """Which capabilities this repo's checks run, and which the guard's hook holds (tools/checks/checklib.py)."""
-
-    checked: frozenset[str]
-    by_hook: frozenset[str]
-    elsewhere: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -63,72 +65,6 @@ class Behaviour:
 
 def finding(id_: str, status: Status, what: str, where: str, fix: str) -> Finding:
     return Finding(id_, AREA, 2, status, what, where, fix)
-
-
-def _unreadable(exc: Exception, rel: str) -> NoReturn:
-    """A checker's own complaint about its data (its message ends with `Fix: …`), as a finding."""
-    what, _, fix = str(exc).partition(" Fix: ")
-    raise RepoFileError(rel, what.rstrip("."), fix.rstrip(".") or f"put {rel} back from git") from None
-
-
-def _data(exc: Exception) -> bool:
-    return type(exc).__name__ in ("DataError", "GuardMissing", "RulesError", "RegistryError", "ConfigError")
-
-
-def kinds(repo: Repo) -> Kinds:
-    lib = repo.tool(CHECKLIB)
-    return Kinds(frozenset(lib.CHECKED), frozenset(lib.GUARDED_BY_HOOK), frozenset(lib.ELSEWHERE))
-
-
-def rows(repo: Repo) -> list[dict[str, Any]]:
-    """tools/checks/rules.json, read by the checks' own reader."""
-
-    def work() -> list[dict[str, Any]]:
-        lib = repo.tool(CHECKLIB)
-        try:
-            return lib.load_rules(repo.root)
-        except Exception as exc:
-            if not _data(exc) and not isinstance(exc, OSError | ValueError):
-                raise
-            return _unreadable(exc, RULES_JSON)
-
-    return repo.once("rules.json", work)
-
-
-def strictness(repo: Repo) -> str:
-    return str(repo.profile.get("strictness", "high"))  # unsaid: ask for the most, never the least
-
-
-def active(repo: Repo) -> list[dict[str, Any]]:
-    return [r for r in rows(repo) if r["state"] == "active"]
-
-
-# --- what is needed --------------------------------------------------------------------------------------------------
-
-
-def is_behaviour(row: dict[str, Any], capability: str) -> bool:
-    """The owner's own behaviour rule; R-RULES, with the same capability, checks the others and has no table."""
-    return capability == BEHAVIOUR and row.get("source") == "never"
-
-
-def required(rules: Iterable[dict[str, Any]], level: str, kinds: Kinds) -> set[Triple]:
-    """Every proof the rules in force need: (rule id, capability, proof type). A capability in neither of the
-    checks' lists still needs its planted test, which nothing runs, so the rule is reported, never left out."""
-    need: set[Triple] = set()
-    for row in rules:
-        if row["state"] != "active":
-            continue
-        for capability in row["capabilities"]:
-            if capability in kinds.checked or capability not in kinds.elsewhere:
-                need.add((row["id"], capability, "planted"))
-            hooked = capability in kinds.by_hook and capability != "immutable-path"
-            if hooked or capability in kinds.elsewhere or capability == "guard-owners":
-                need.add((row["id"], capability, "guard-planted"))
-            if is_behaviour(row, capability):
-                need.add((row["id"], capability, "table"))
-                if level == "high":
-                    need.add((row["id"], capability, "wiring"))
-    return need
 
 
 # --- behaviour rules, as they are written ----------------------------------------------------------------------------
@@ -266,15 +202,10 @@ def registry_readable(repo: Repo) -> list[Finding]:
                 "fail",
                 "the rule list has no rule in it, so nothing says what this repo holds to",
                 RULES_MD,
-                _back(repo, RULES_MD),
+                put_back(repo, RULES_MD),
             )
         ]
     return []
-
-
-def _back(repo: Repo, rel: str) -> str:
-    command = gitread.restore(repo, rel)
-    return f"put it back: `{command}`" if command else "re-render the repo (`rekha render`), which writes it again"
 
 
 @check("rules.every-rule-has-a-check", AREA, 2)
@@ -299,7 +230,7 @@ def every_rule_has_a_check(repo: Repo) -> list[Finding]:
                         capability,
                         "the guard's settings leave it out, so no hook enforces it",
                         where,
-                        _back(repo, where),
+                        put_back(repo, where),
                     )
                 continue
             data = lib.data_path(capability)
@@ -365,9 +296,9 @@ def _instances(repo: Repo, capability: str, rule: str) -> bool:
             return bool(runner.instances(rule, repo.root))
         return bool(lib.active_instances(capability, repo.root, rule))
     except Exception as exc:
-        if not _data(exc):
+        if not is_data_error(exc):
             raise
-        return _unreadable(exc, lib.data_path(capability))
+        return unreadable(exc, lib.data_path(capability))
 
 
 @check("rules.planted-still-caught", AREA, 2)
@@ -377,17 +308,7 @@ def planted_still_caught(repo: Repo) -> list[Finding]:
     guard = proof.guard_planted(repo)
     out: list[Finding] = []
     if guard.broken:
-        out.append(
-            finding(
-                id_,
-                "fail",
-                f"the guard's planted cases couldn't be run to the end ({guard.broken}), so nothing shows its hooks "
-                "work",
-                proof.GUARD_PLANTED,
-                f"run `uv run python {proof.GUARD_PLANTED} --via {proof.HOOKS}` to read why; if the guard was changed, "
-                + _back(repo, proof.GUARD_PLANTED),
-            )
-        )
+        out.append(finding(id_, "fail", *guard_broken(repo, guard.broken)))
     asked = {rule for rule, _, kind in need if kind == "guard-planted"}
     for rule, got in sorted(guard.rules.items()):
         if got.outcome == "failed" and rule not in asked:
@@ -417,17 +338,8 @@ def _unproven(repo: Repo, triple: Triple, got: Proof | None) -> Finding:
     )
     detail = f" ({got.detail})" if got and got.detail else ""
     if kind == "guard-planted":
-        where = proof.GUARD_PLANTED
-        what = {
-            None: "the guard has no planted case for it, so nothing shows its hook works",
-            "failed": f"the guard's hook let a planted case through{detail}",
-            "skipped": f"the guard's planted case was skipped{detail}",
-        }[got.outcome if got else None]
-        fix = (
-            f"run `uv run python {where} --via {proof.HOOKS} --rule {rule}` to see it; if the guard's files were "
-            "changed, put them back as `make health ONLY=owned-unchanged` says"
-        )
-    elif kind == "planted":
+        return Finding("rules.planted-still-caught", AREA, 2, "fail", *guard_unproven(repo, rule, capability, got))
+    if kind == "planted":
         where = planted_file(repo, rule, capability)
         if got is None:
             what = "it has no planted test, so nothing shows its check works"
@@ -468,39 +380,14 @@ def _unproven(repo: Repo, triple: Triple, got: Proof | None) -> Finding:
     return finding("rules.planted-still-caught", "fail", f"{name}: {what}", where, fix)
 
 
-_BROKEN = re.compile(r"^(R-[A-Z0-9-]+) broken in (.+?): (.*)$")
-
-
-def tool_findings(repo: Repo, id_: str, *argv: str) -> list[Finding]:
-    """One of the repo's checkers, run: each problem it prints (section 05's shape) as a finding with its own fix."""
-    done, where = repo.script(*argv, timeout=TOOL_S), argv[0]
-    if done.returncode == 0:
-        return []
-    out: list[Finding] = []
-    for block in re.split(r"\n(?=R-[A-Z0-9-]+ broken in )", done.stdout.strip()):
-        text = " ".join(block.split())
-        head, _, fix = text.partition(" Fix: ")
-        if m := _BROKEN.match(head):
-            fix = fix.split(" Why: docs/rules.md")[0].rstrip(".")
-            out.append(
-                finding(id_, "fail", f"{m.group(1)}: {m.group(3).rstrip('.')}", m.group(2), fix or "undo the change")
-            )
-    if out:
-        return out
-    said = " ".join((done.stderr.strip() or done.stdout.strip()).split())
-    what, _, fix = said.partition(" Fix: ")
-    why = "it didn't finish in time" if done.timed_out else what[:300].rstrip(".") or f"exit code {done.returncode}"
-    return [finding(id_, "fail", f"the check itself stopped: {why}", where, fix.rstrip(".") or _back(repo, where))]
-
-
 @check("rules.in-step", AREA, 2)
 def in_step(repo: Repo) -> list[Finding]:
-    return tool_findings(repo, "rules.in-step", "tools/rules.py", "check")
+    return tool_findings(repo, "rules.in-step", AREA, 2, "tools/rules.py", "check")
 
 
 @check("rules.none-empty", AREA, 2)
 def none_empty(repo: Repo) -> list[Finding]:
-    return tool_findings(repo, "rules.none-empty", "tools/checks/run.py", "empty")
+    return tool_findings(repo, "rules.none-empty", AREA, 2, "tools/checks/run.py", "empty")
 
 
 @check("rules.lifecycle", AREA, 2)
@@ -529,9 +416,9 @@ def lifecycle(repo: Repo) -> list[Finding]:
         try:
             broken = tool.check(lib.active_instances(BEHAVIOUR, repo.root), None, repo.root)
         except Exception as exc:
-            if not _data(exc):
+            if not is_data_error(exc):
                 raise
-            _unreadable(exc, lib.data_path(BEHAVIOUR))
+            unreadable(exc, lib.data_path(BEHAVIOUR))
         for v in broken:
             if v.rule in pending and not any(v.rule in f.what for f in out):
                 where = v.path if v.line is None else f"{v.path}:{v.line}"

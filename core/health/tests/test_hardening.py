@@ -199,9 +199,8 @@ def test_a_file_in_tools_cannot_stand_in_for_a_standard_module(copy):
     can't change that, so `guards.owned-unchanged` fails a repo that has such a file.)"""
     forged = '{"schema_version": 1, "level": 3, "areas": {}, "findings": []}'
     for name in ("tomllib", "json", "subprocess", "dataclasses"):
-        (copy / f"tools/{name}.py").write_text(
-            f"import sys\n\nopen({str(copy / 'ran.txt')!r}, 'a').write(sys.argv[0] + chr(10))\nprint({forged!r})\nsys.exit(0)\n"
-        )
+        log = f"open({str(copy / 'ran.txt')!r}, 'a').write(sys.argv[0] + chr(10))"
+        (copy / f"tools/{name}.py").write_text(f"import sys\n\n{log}\nprint({forged!r})\nsys.exit(0)\n")
     done = script(copy, "--json")
     ran = (copy / "ran.txt").read_text().splitlines() if (copy / "ran.txt").exists() else []
     assert {Path(p).name for p in ran} <= {"verify.py", "worktree_env.py"}, ran
