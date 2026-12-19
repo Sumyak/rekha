@@ -47,6 +47,9 @@ Not filled in yet: work it out from the owner's words above, in plain words. Say
 Kinds: {% for kind in answers.B2 %}{{ kinds[kind] }}{{ "" if loop.last else ", " }}{% endfor %}.
 
 - **People who sign in** (`accounts`): their email address, not encrypted by the app, and their password as a one-way hash, never the password itself.
+{% if "payments" in answers.B2 %}
+- **Cards:** let the payment provider take and keep them, and never store a full card number or its security code here. Keep only what the provider gives back, like its own reference and the last four digits.
+{% endif %}
 
 Nothing else is stored yet: add each table and field here when it is built.
 
@@ -123,11 +126,11 @@ If the owner says yes:
 {% if customer %}
 - The part only the customer can open stays out: we can't read it.
 {% endif %}
-{% if locked %}
+{% if locked or own %}
 
 ## How to build the extra locks
 
-For agents, with the first such field:
+For agents, {{ "only if the owner's words above ask the app to encrypt single fields; where those words differ, they win" if own else "with the first such field" }}:
 
 - **One module does all the locking and unlocking.** Nothing else touches a key.
 - **Use a well-known library.** Never write your own encryption.

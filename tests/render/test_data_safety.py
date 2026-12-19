@@ -65,7 +65,8 @@ def test_the_page_has_every_heading_and_is_the_teams(b6):
     page = text(out, PAGE)
     said = parts(page)
     assert [h for h in said if h not in BUILD.values()] == HEADINGS and all(said.values())
-    assert [h for h in said if h in BUILD.values()] == ([BUILD[b6]] if b6 in BUILD else [])
+    notes = {**BUILD, WORDS: BUILD["locked"]}  # own words may ask for locks too, so the notes are there
+    assert [h for h in said if h in BUILD.values()] == ([notes[b6]] if b6 in notes else [])
     assert page.startswith("---\nlast_verified: ") and out[PAGE].kind == "seeded"
     assert "email" in said["What we hold, and where"]  # every new repo has the sign-in table already
     assert "lawyer" in said["Legal texts"] and "approve" in said["Legal texts"]
@@ -163,8 +164,21 @@ def test_the_owners_own_words_stand_word_for_word():
         "> Encrypt the ID number, with a key only we hold.\n>\n"
         "> \\- Delete it after 2 years\n> \\# not a heading \\<b>\n"
     ) in page
-    assert list(parts(page)) == HEADINGS
+    assert [h for h in parts(page) if h != BUILD["locked"]] == HEADINGS
     assert "don't answer" in parts(page)[OPEN] and "the basics" in parts(page)[OPEN]  # everyone should have those
+
+
+def test_own_words_get_the_lock_notes_only_for_when_they_ask_for_locks():
+    own, locked = (parts(text(files(b6), PAGE))[BUILD["locked"]] for b6 in (WORDS, "locked"))
+    assert flat(own).startswith("For agents, only if the owner's words above ask the app to encrypt single fields")
+    assert own.partition("\n\n")[2] == locked.partition("\n\n")[2]
+
+
+@pytest.mark.parametrize("b6", LEVELS)
+def test_card_numbers_stay_with_the_payment_provider(b6):
+    line = "never store a full card number"
+    assert line in flat(parts(text(files(b6, B2=["payments"]), PAGE))["What we hold, and where"])
+    assert line not in flat(text(files(b6, B2=["personal"]), PAGE))
 
 
 @pytest.mark.parametrize("dest", POINTERS)
