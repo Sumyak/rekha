@@ -135,3 +135,7 @@ The section still states no decision facts (R033): which levels require the comm
 ## Addition (2026-12-19, try 4, R075): the section "Asking the owner for a yes"
 
 It now starts with the draft and `make decision-ask`, says the question is plain words first with the `For the record: …` line just above the last, says an answer picked in the question box doesn't count, and says to put nothing after the closing quote. "Skills run commands with `python3` (3.11 or newer)" above now means the wrappers only: they start themselves again in a newer Python, and everything else runs through `make`.
+
+## Addition (2026-12-19, R078): the section "Asking the owner for a yes"
+
+It now says to quote the owner's **whole** reply, that only a plain yes counts, to ask again for exactly what was agreed after anything else, and that the owner's comment on the pull request holds `yes <id>` and nothing else. The health skill and AGENTS.md say it in short.

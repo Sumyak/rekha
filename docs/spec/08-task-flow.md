@@ -192,3 +192,7 @@ A message that stops for the owner's answer ends with the line `Waiting for your
 - **The question:** plain words first, with no paths or commands; then the `For the record: …` line; then `Waiting for your answer: <the question>?`. That one line is let off the ban on paths in reports (`docs/facts.md` › Decides).
 - **No GitHub** (`git remote` prints nothing; `docs/facts.md` › Merge says when no repository is recorded): the task ends committed on its branch. The agent asks for no yes for merging, promises no pull request and offers no push, and tells the owner the branch's name and how to see it (`git switch <name>`, then `make dev`).
 - **Open handoff notes** are listed by `make context`; no file tells an agent to run a script with a bare `python3` except the guard's wrappers, which find a newer Python themselves.
+
+## Addition (2026-12-19, R078): the whole reply, and only a plain yes
+
+The agent quotes the owner's whole reply, word for word, and asks a question that a plain yes settles in full. After a yes to a part, or a yes with a condition, it cuts the draft down to exactly that and asks again. `make plan-clarify` says the same for a feature's yeses. Section 05's addition has the rule.

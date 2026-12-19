@@ -150,5 +150,5 @@ The id comes from `make decision`, which takes the next free number.
 
 A go-ahead for a risky step is a decision file too. The guard reads two of its lines:
 
-- `- The owner's words:` must hold the owner's words, typed by them in the chat.
+- `- The owner's words:` must hold the owner's whole reply, typed by them in the chat, on one line (R078, section 05).
 - `- What changed:` names each file (its path from the repo's top) or command the yes covers. The item is that line and the indented lines under it; the guard looks nowhere else in the file.

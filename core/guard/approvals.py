@@ -6,11 +6,12 @@
 
 Two places count, and v0.1's tracker comments will be a third behind the same function:
 
-- **chat** (R056, where = Chat): the hook asks it with the session's transcript. The decision's
-  `- The owner's words:` text appears whole in a message the owner typed in this session
+- **chat** (R056, R078, where = Chat): the hook asks it with the session's transcript. The decision's
+  `- The owner's words:` text is the whole of a message the owner typed in this session
   (transcript.owner_typed: never a tool's output, a file, a subagent's report, a scheduled or
   cross-session message, nor another session's words), compared after collapsing spaces and
-  straightening quotes. That message is the owner's next message after the agent's turn that names
+  straightening quotes, and that message is a plain yes (plain_yes()). It is the owner's next message after the
+  agent's turn that names
   what is asked: the operation the hook is letting through and every name on the decision's
   `- What changed:` item (a path, a file, a package, anything in backticks). So a yes to an earlier
   or a different question doesn't count, and a decision whose `- What changed:` grew after the yes
@@ -21,8 +22,8 @@ Two places count, and v0.1's tracker comments will be a third behind the same fu
   comments, read afresh through GitHub's API on every run (an edited comment counts as its current
   text; a deleted one is gone, and its yes with it). It counts when its author's numeric id is the
   owner's (`identities.owner_github_id` in the base branch's profile, never the pull request's copy),
-  and it starts with `yes` and names the decision's id (`yes 0163 0171`: one comment may approve
-  several). The owner's words in passing approve nothing: the number is what ties a comment to a
+  and it starts with `yes`, names the decision's id (`yes 0163 0171`: one comment may approve
+  several) and is a plain yes. The owner's words in passing approve nothing: the number is what ties a comment to a
   decision. Like chat, it is bound to what was asked: every name on the decision's `- What changed:` is
   in that comment or in an earlier one that names the decision, last edited before it. A failing API,
   or an owner id that isn't there, is not approved.
@@ -111,6 +112,22 @@ WRAPPERS = frozenset(
 )
 # The one thing that may follow the quoted words on their line: what was asked, quoted, in brackets.
 ASKED = re.compile(r'"([^"]*)" \(asked: "[^"]*"\)')
+# plain_yes()'s words (R078). GO: one of these is the yes. ADDS_NOTHING: may stand beside it. Neither list may
+# hold a word that can limit, refuse, choose or ask, alone or beside the others ("one", "now", "just", "I", "you").
+GO = frozenset("yes yep yeah yup ok okay sure approved agreed proceed go do haan haanji karo kardo theek thik".split())
+ADDS_NOTHING = frozenset(
+    "please pls thanks to for with and the it that this of them all both everything above ahead on then "
+    "absolutely definitely fine good great perfect looks sounds me that's lgtm ji hai kar sab dono 👍".split()
+)
+# Phrases read as a whole, since a word in them alone could be a limit or a question ("y do that", "do I agree").
+PHRASES = (
+    (re.compile(r"^y$"), "yes"),
+    (re.compile(r"\ball (?:of )?(?:the |these |them )?(?:two|three|four|five|six|[2-9])\b"), "all"),
+    (re.compile(r"^(?:yes )?i (?:approve|agree)\b"), "agreed"),
+    (re.compile(r"\bthank you\b"), "thanks"),
+    (re.compile(r"^(?:yes|ok|okay) you (?:can|may)\b"), "yes"),
+)
+ENDS = ".,!:-()*_`\"'"  # taken off a word's ends: they change nothing. A `?` stays, and a question is no yes
 LONG_LINE = 600  # characters; past this the line still works, and a person won't read it
 FIX_COMMENT = "ask the owner to comment on the pull request: `yes` and each decision's number (yes {ids})"
 
@@ -200,11 +217,6 @@ def needed(asked: Asked, operation: str = "", also: Sequence[str] = ()) -> list[
     return list(dict.fromkeys([*first, *named(asked.changed)]))
 
 
-def _words_in(words: str, said: str) -> bool:
-    w = normal(words)
-    return bool(w) and re.search(rf"(?<!\w){re.escape(w)}(?!\w)", normal(said)) is not None
-
-
 def _missing(said: str, wanted: Sequence[str], exact: Collection[str] = ()) -> list[str]:
     """The names among `wanted` that `said` doesn't name. A wrapper is named by its exact path too, unless the
     name is one of `exact`: the call itself, which is about the file of that name."""
@@ -216,8 +228,33 @@ def _missing(said: str, wanted: Sequence[str], exact: Collection[str] = ()) -> l
     ]
 
 
-def _names_all(said: str, wanted: Sequence[str], exact: Collection[str] = ()) -> bool:
-    return not _missing(said, wanted, exact)
+def plain_yes(reply: str, asked: Asked, wanted: Sequence[str]) -> bool:
+    """Whether the owner's whole reply is a yes to everything that was asked (R078): a word of GO, and beside it
+    nothing but words that add nothing, decision numbers (this decision's among them), and the names of files when
+    the reply names every one in `wanted`. The code can't understand "yes to the page, not the merge", and a list
+    of the words that limit a yes would always miss one ("yes to the page" has none). So the list is of the words
+    that don't, and a reply with any other word is asked about again: that costs one question, never a wrong yes.
+
+    What it can't judge: whether the question was clear, whether "both" is everything when three things were
+    asked, a yes meant as a joke, and what the owner says in a later message."""
+    files = {n for n in (n.strip(ENDS) for n in wanted) if " " not in n and any(mark in n for mark in "/._@")}
+    if any(not names(normal(reply), n) for n in wanted):
+        files = set()
+    words: list[str] = []
+    numbers: list[str] = []
+    for part in re.sub("[,;–—]", " ", normal(reply)).split():
+        word = part.strip(ENDS)
+        if DECISION_ID.fullmatch(word.removeprefix("#")):
+            numbers.append(word.removeprefix("#"))
+        elif word and word not in files:
+            words.append(word.lower())
+    if numbers and asked.id not in numbers:
+        return False
+    said = " ".join(words)
+    for phrase, instead in PHRASES:
+        said = phrase.sub(instead, said)
+    left = set(said.split())
+    return bool(left & GO) and left <= GO | ADDS_NOTHING
 
 
 @dataclass(frozen=True)
@@ -229,7 +266,10 @@ class Answer:
     fix: str = ""
 
 
-UNSAID = "the owner's words aren't in a message they typed in this session"
+UNSAID = "the owner's words aren't in a message they typed in this session, as the whole of it"
+IN_PART = "the words the decision quotes aren't in a message they typed as the whole of it"
+LIMITED = "the owner's reply isn't a plain yes, so it may not cover everything you asked"
+NOT_NEXT = "the owner's words are there, but not as their next message after a question of yours"
 
 
 def _fix_names(asked: Asked) -> str:
@@ -240,51 +280,71 @@ def _fix_names(asked: Asked) -> str:
     )
 
 
-def _answered(said: Sequence[transcript.Said], who: str, asked: Asked, chat: Chat) -> tuple[bool, str | None, bool]:
-    """(yes, why not, whether names are what is missing) from the messages of `who`: the last one that holds the
-    owner's words, and the agent's turn right before it. (False, None, False) when none holds them."""
+def _limited(asked: Asked) -> Answer:
+    return Answer(
+        False,
+        LIMITED,
+        "cut `- What changed:` down to exactly what they agreed to, ask again for that alone with the line "
+        f"`make decision-ask ID={asked.id}` prints, and have the owner type a plain yes (`yes`, `yes to both`, `ok go "
+        "ahead`) with nothing else in the message; on a no, delete the draft. The guard can't read a part, a condition "
+        "or a question as a yes",
+    )
+
+
+def _in_part(reply: str) -> Answer:
+    """`reply` is a plain yes, so showing it gives nothing away and nothing up: it is the owner's own, whole."""
+    line = f'- The owner\'s words: "{normal(reply)}"'
+    return Answer(False, IN_PART, f"quote their whole reply, word for word: write the line as `{line}`")
+
+
+def _judged(said: Sequence[transcript.Said], who: str, asked: Asked, chat: Chat) -> Answer:
+    """The yes among the messages of `who`: one that is the decision's words, whole, right after an agent's turn
+    naming everything, and a plain yes. Without it, why not: UNSAID when nothing better can be said."""
     wanted = needed(asked, chat.operation, chat.also)
     exact = {chat.operation, *chat.also}
-    why, lacks = None, False
+    words = normal(asked.words)
+    answer: Answer | None = None
     for i, item in enumerate(said):
-        if item.who != who or not _words_in(asked.words, item.text):
+        if item.who != who or normal(item.text) != words:
             continue
         before = said[i - 1] if i > 0 else None
         if before is None or before.who != "agent":
-            why, lacks = "the owner's words are there, but not as their next message after a question of yours", False
-            continue
-        missing = _missing(before.text, wanted, exact)
-        if not missing:
-            return True, "", False
-        left = ", ".join(missing)
-        why, lacks = (
-            f"the owner's words are there, but the question before them left out names: ask naming {left}",
-            True,
-        )
-    return False, why, lacks
+            answer = Answer(False, NOT_NEXT, "ask again, and have the owner type their yes in their very next message")
+        elif missing := _missing(before.text, wanted, exact):
+            left = ", ".join(missing)
+            why = f"the owner's words are there, but the question before them left out names: ask naming {left}"
+            answer = Answer(False, why, _fix_names(asked))
+        elif not plain_yes(item.text, asked, wanted):
+            answer = _limited(asked)
+        else:
+            return Answer(True)
+    # the owner's last reply to a question that named everything: what the decision should have quoted
+    for question, item in zip(reversed(said[:-1]), reversed(said[1:]), strict=True):
+        if item.who == who and question.who == "agent" and not _missing(question.text, wanted, exact):
+            if plain_yes(item.text, asked, wanted):
+                return _in_part(item.text)
+            return answer or _limited(asked)
+    return answer or Answer(False, UNSAID, transcript.FIX)
 
 
 def _through_print_mode(asked: Asked, chat: Chat) -> Answer | None:
     """The refusal when `claude -p` is why no yes is seen: the decision's words came in through it, or the
     session has no other prompts. It says too what would refuse the same yes typed in a terminal."""
     said = transcript.with_print_prompts(chat.path, chat.session)
-    prompts = [s.text for s in said if s.who == "print"]
-    if not prompts:
+    if not any(s.who == "print" for s in said):
         return None
-    yes, why, lacks = _answered(said, "print", asked, chat)
-    if why is None and any(s.who == "owner" for s in said):
-        return None  # the owner typed here too, and the words are in no prompt: -p isn't why
-    if yes:
+    answer = _judged(said, "print", asked, chat)
+    if answer.said:
         return Answer(False, transcript.PRINT_MODE, transcript.FIX_PRINT_MODE)
-    if why is None:
-        why = "the words the decision quotes aren't in any message of this session"
-        fix = "quote the owner's reply word for word on `- The owner's words:`, with nothing after the quotes"
-    else:
-        fix = _fix_names(asked) if lacks else "ask again, and have the owner answer in their very next message"
+    if answer.why == UNSAID:
+        if any(s.who == "owner" for s in said):
+            return None  # the owner typed here too, and the words are no prompt: -p isn't why
+        fix = "quote the owner's whole reply, word for word, on `- The owner's words:`, with nothing after the quotes"
+        answer = Answer(False, "the words the decision quotes aren't any message of this session, whole", fix)
     return Answer(
         False,
-        f"{transcript.PRINT_MODE}; and a yes typed in a terminal would be refused too: {why}",
-        f"the decision and the question don't match, so first: {fix}. Then {transcript.FIX_PRINT_START}",
+        f"{transcript.PRINT_MODE}; and a yes typed in a terminal would be refused too: {answer.why}",
+        f"the decision and the conversation don't match, so first: {answer.fix}. Then {transcript.FIX_PRINT_START}",
     )
 
 
@@ -306,10 +366,9 @@ def chat_answer(
         else:
             if not normal(asked.words):
                 return Answer(False, f"decision {asked.id} quotes no words of the owner's", transcript.FIX)
-            yes, why, lacks = _answered(said, "owner", asked, chat)
-            if yes:
-                return Answer(True)
-            answer = Answer(False, why or UNSAID, _fix_names(asked) if lacks else transcript.FIX)
+            answer = _judged(said, "owner", asked, chat)
+            if answer.said:
+                return answer
         if clock() >= deadline:
             return (answer.why == UNSAID and _through_print_mode(asked, chat)) or answer
         sleep(POLL_S)
@@ -334,15 +393,20 @@ def _says_yes(body: str, asked: Asked) -> bool:
     return YES.match(body) is not None and re.search(rf"(?<!\d){re.escape(asked.id)}(?!\d)", body) is not None
 
 
+def _owners_yes(asked: Asked, where: Comments) -> list[Comment]:
+    """The owner's comments that say yes to this decision, whatever else they say."""
+    return [c for c in where.comments or () if c.author_id == where.owner_id and _says_yes(c.body, asked)]
+
+
 def _comment_missing(asked: Asked, where: Comments) -> list[str] | None:
-    """The names no question before the owner's yes has ([] : it is a yes). None when the owner didn't say yes,
-    or it can't be told."""
+    """The names no question before the owner's yes has ([] : it is a yes). None when the owner didn't say a plain
+    yes, or it can't be told."""
     if where.comments is None or where.owner_id is None:
         return None
     wanted = needed(asked)
     least: list[str] | None = None
-    for c in where.comments:
-        if c.author_id != where.owner_id or not _says_yes(c.body, asked):
+    for c in _owners_yes(asked, where):
+        if not plain_yes(c.body, asked, wanted):
             continue
         asking = [
             q.body
@@ -471,6 +535,11 @@ def _judge(repo: str, number: int, sha: str, pr: Any, *, root: Path, api: Api, g
             f"comment that says {a.id}, then ask the owner to comment yes {a.id} again"
             for a in missing
             if (left := _comment_missing(a, where))
+        ) + tuple(
+            f"{a.id}: the owner's comment says more than a plain yes, so it approves nothing. Fix: change the decision "
+            f"to exactly what they agreed to, then ask them for a comment with nothing but `yes {a.id}`"
+            for a in missing
+            if _comment_missing(a, where) is None and _owners_yes(a, where)
         )
         description = f"waiting for the owner's comment: yes {' '.join(a.id for a in missing)}"
         return Verdict(sha, "failure", description, notes)
@@ -531,7 +600,8 @@ def ask(root: Path, number: str) -> int:
         print(f"It is {len(line)} characters long. Keep only the names and a few words on `- What changed:`.")
     if normal(asked.words):
         print("The owner's words are filled in already. A yes given before this message doesn't cover new names.")
-    print("This grants nothing: the owner types their yes, then quote it word for word on `- The owner's words:`.")
+    print("This grants nothing: the owner types their yes, then quote their whole reply, word for word, on")
+    print("`- The owner's words:`. Only a plain yes counts: after a yes to a part, or with a condition, ask again.")
     return 0
 
 

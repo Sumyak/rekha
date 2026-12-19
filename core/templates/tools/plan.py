@@ -960,11 +960,12 @@ def clarify(root: Path, name: str, pr: str | None, today: datetime.date) -> int:
             say(f"{k}. {r.cells[3]} ({r.cells[0]}) My pick: {r.cells[4]}. Files: {r.cells[5]}")
             status[r.line] = "asked"
         say(
-            "\nA yes covers only the files named. On a yes: quote the owner's words, word for word, on the draft's "
-            "`- The owner's words:`, then set each row to `granted <decision id>`."
+            "\nA yes covers only the files named. On a plain yes: quote the owner's whole reply, word for word, on the "
+            "draft's `- The owner's words:`, then set each row to `granted <decision id>`. On a yes to some, or with a "
+            "condition: cut the draft down to exactly that and ask again for it."
         )
         if level.lower() == "high":
-            say("At High the PR also waits for the owner's one comment on it, `yes <id>`, from their own account.")
+            say("At High the PR also waits for the owner's one comment on it, only `yes <id>`, from their own account.")
     lines = list(plan.lines)
     for line_no, value in status.items():
         cells = plan.lines[line_no - 1].strip().strip("|").split("|")
