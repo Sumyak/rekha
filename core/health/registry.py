@@ -7,8 +7,9 @@
 One check that crashes is reported as failed ("check crashed", with the exception's last line) and every
 other check still runs. A check that ends the program (a tool's `sys.exit()`) crashed too: nothing a check
 does can end the run early, least of all with exit 0. A file a check couldn't read (RepoFileError) is that
-check's failure, not a crash. A failure always has a level: a check with no level that returns a failure
-without one crashed, or `MIN_LEVEL=3` would pass with a failure on the page.
+check's failure, not a crash; what it couldn't check (CantCheck) is `unknown`. A failure always has a level: a
+check with no level that returns a failure without one crashed, or `MIN_LEVEL=3` would pass with a failure on
+the page.
 
 Written by Rekha; standard library only.
 """
@@ -22,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from health.model import AREAS, RUNNER_AREA, CheckResult, Finding, Outcome, Report, check_level, worst_first
-from health.repo import Repo, RepoFileError
+from health.repo import CantCheck, Repo, RepoFileError
 
 CheckFn = Callable[[Repo], list[Finding]]
 
@@ -114,6 +115,8 @@ def _crashed(c: Check, why: str) -> Finding:
 def _outcome(findings: list[Finding]) -> Outcome:
     if any(f.status == "fail" for f in findings):
         return "fail"
+    if any(f.status == "unknown" for f in findings):
+        return "unknown"
     if findings and all(f.status == "na" for f in findings):
         return "na"
     return "passed"
@@ -141,10 +144,11 @@ def run_checks(repo: Repo, only: str | None = None, *, registry: Registry = REGI
             if not isinstance(got, list) or not all(isinstance(f, Finding) for f in got):
                 raise TypeError(f"returned {type(got).__name__}, not a list of findings")
             got = [f if f.level is not None or c.level is None else replace(f, level=c.level) for f in got]
-            if any(f.status == "fail" and f.level is None for f in got):
+            if any(f.status in ("fail", "unknown") and f.level is None for f in got):
                 raise TypeError("a failure needs a level: the check has none and neither has its finding")
         except RepoFileError as exc:
-            got = [Finding(c.id, c.area, c.level, "fail", exc.what, exc.where, exc.fix)]
+            status = "unknown" if isinstance(exc, CantCheck) else "fail"
+            got = [Finding(c.id, c.area, c.level, status, exc.what, exc.where, exc.fix)]
             if c.level is None:  # no level to count it at: the check crashed, with the file's own fix
                 findings.append(Finding(c.id, c.area, None, "fail", f"check crashed: {exc.what}", exc.where, exc.fix))
                 results.append(CheckResult(c.id, c.area, c.level, "crashed"))

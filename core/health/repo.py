@@ -4,13 +4,14 @@ commands run in it.
     find_root(start) -> Path     walks up to the folder with .rekha/profile.json; in a git worktree, that
                                  worktree's own root. It stops at the first folder that is a git checkout.
     Repo(root)                   .profile, .manifest, .rules, .guard_config, .exceptions, .today,
-                                 .run(argv, timeout) -> Completed, .tool(path) -> a module from the repo's tools/
+                                 .run(argv, timeout) -> Completed, .tool(path) -> a module from the repo's
+                                 tools/, .once(key, work) -> work shared by two checks, done once
 
 A command gets no input, runs in a session of its own, and is stopped with everything it started when its
 time is up; a program that is missing or can't be run is an exit code (127, 126), never an exception.
 
 A file that is missing or can't be read raises RepoFileError(where, what, fix); the runner reports it as
-that check's failure, never as a crash.
+that check's failure, never as a crash. CantCheck, the same with `unknown`, is for what isn't available.
 
 Written by Rekha; standard library only.
 """
@@ -27,6 +28,7 @@ import subprocess
 import sys
 import time
 import tomllib
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -49,6 +51,11 @@ class RepoFileError(Exception):
         self.where = where
         self.what = what
         self.fix = fix
+
+
+class CantCheck(RepoFileError):
+    """Something a check needs isn't available (Docker is off, GitHub didn't answer), so it can't say whether the
+    thing is right: the finding is `unknown`, never a failure and never a pass."""
 
 
 @dataclass(frozen=True)
@@ -115,6 +122,20 @@ class Repo:
         self.reuse_verify = reuse_verify  # T4: may answer `verify.passes` from the verify log
         self.seen = seen  # T5: the owner marks the merged decisions listed as read
         self._tools: dict[str, ModuleType] = {}
+        self._once: dict[str, Any] = {}
+
+    def once(self, key: str, work: Callable[[], Any]) -> Any:
+        """`work()`, done the first time a check asks for `key` and kept for the others (a run of the guard's
+        planted cases, GitHub's answer). What it raises is raised for each of them."""
+        if key not in self._once:
+            try:
+                self._once[key] = (True, work())
+            except (RepoFileError, OSError) as exc:
+                self._once[key] = (False, exc)
+        ok, value = self._once[key]
+        if not ok:
+            raise value
+        return value
 
     @cached_property
     def profile(self) -> dict[str, Any]:
@@ -180,22 +201,31 @@ class Repo:
         self._tools[rel] = module
         return module
 
-    def run(self, argv: list[str], timeout: float) -> Completed:
-        """Run a command in the repo's root, with no input and in a session of its own. A program that
+    def run(
+        self,
+        argv: list[str],
+        timeout: float,
+        *,
+        env: Mapping[str, str | None] | None = None,
+        cwd: Path | None = None,
+    ) -> Completed:
+        """Run a command in the repo's root (or `cwd`), with no input and in a session of its own. `env` is
+        added to health's own environment; a name with None is taken out. A program that
         isn't there exits 127 and one that can't be run 126; one that runs past `timeout` seconds is stopped,
         with everything it started, and marked `timed_out`. None of these raises."""
         started = time.monotonic()
+        full = {**os.environ, **(env or {})}
         try:
             proc = subprocess.Popen(
                 argv,
-                cwd=self.root,
+                cwd=cwd or self.root,
                 stdin=subprocess.DEVNULL,  # a program that asks a question gets no answer, at once
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
                 encoding="utf-8",
                 errors="replace",  # output that isn't UTF-8 is still read
-                env=os.environ.copy(),
+                env={k: v for k, v in full.items() if v is not None},
                 start_new_session=True,  # so the whole group can be stopped, not only the first program
             )
         except FileNotFoundError:
