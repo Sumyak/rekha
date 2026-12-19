@@ -240,6 +240,12 @@ _SHELL_CHARS = re.compile(r"[;&|$`'\"<>(){}\\\n\r#]")
 _GH_AUTH = frozenset({"token", "switch", "login", "logout", "refresh", "setup-git"})
 _FORCE = ("force", "force-with-lease", "force-if-includes")
 _REF_MUTATION = re.compile(r"\b(createCommitOnBranch|updateRefs?|createRef|deleteRef)\b", re.IGNORECASE)
+# An account with write access can change or delete anyone's comment, and the comment keeps its author: an agent
+# could write the owner's yes there, or take their stop away (R059, R079).
+_COMMENT_MUTATION = re.compile(r"\b(updateIssueComment|deleteIssueComment)\b", re.IGNORECASE)
+FIX_COMMENT = (
+    "write a new comment (gh pr comment <number> --body …), or change your own last one (gh pr comment --edit-last)"
+)
 
 
 @dataclass(frozen=True)
@@ -1164,9 +1170,13 @@ class _Checker:
                 )
             if _REF_MUTATION.search(query):
                 raise _Block("changing a branch through the GitHub GraphQL API", FIX_PUSH)
+            if _COMMENT_MUTATION.search(query):
+                raise _Block("changing a comment through the GitHub API: it may be the owner's", FIX_COMMENT)
             return
         if re.search(r"(^|/)git/refs(/|$)", api.endpoint):
             raise _Block("changing a branch through the GitHub API", FIX_PUSH)
+        if re.search(r"(^|/)issues/comments/[^/]+$", api.endpoint):
+            raise _Block("changing a comment through the GitHub API: it may be the owner's", FIX_COMMENT)
         if re.search(r"(^|/)contents(/|$)", api.endpoint):
             raise _Block("writing a file to a branch through the GitHub API", FIX_BRANCH)
 

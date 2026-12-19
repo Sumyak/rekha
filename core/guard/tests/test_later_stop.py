@@ -3,6 +3,7 @@ session: "wait, don't merge", typed after it, changed nothing, whether the agent
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +80,41 @@ STOPS = [
     "nahin bhai, rehne do abhi ke liye please",
     "👎",
     "🛑 🛑",
+    # review of R079: quick, without punctuation, in the middle of something else
+    "guys wait",
+    "one sec wait",
+    "title is wrong wait",
+    "the title is wrong stop",
+    "the title is wrong so stop",
+    "changed my mind please stop",
+    "no i want to see it first",
+    "no this is wrong",
+    "no need to merge yet, i will check it first",
+    "i want you to stop",
+    "i would like you to hold the merge, my partner reads it tonight",
+    "put this on hold",
+    "i am not ok with this",
+    "i dont want this anymore",
+    "stop working on this",
+    "halt",
+    "leave it",
+    "leave it for now",
+    "skip it for now",
+    "scrap that",
+    "postpone the merge please",
+    "I changed my mind",
+    "I take my yes back",
+    "dont put it live",
+    "Hi, I am in a meeting. Dont do anything more until I am back",
+    "its broken on my phone dont merge",
+    "I opened it on my phone. The table is cut off on the right side. Stop and fix that first.",
+    "The list is right. The colours are right. Do not do it yet. I show it to the staff tonight.",
+    "abhi nahi",
+    "aaj nahi, baad me",
+    "isko abhi merge nahi karna hai",
+    "kaam rok do",
+    "abhi rehne do",
+    "band karo ye sab",
 ]
 GOES_ON = [
     "also make the title blue",
@@ -102,17 +138,54 @@ GOES_ON = [
     "use matt colours, and a holding page for nobody",
     "the link should not go to the old address any more",
     "",
+    # review of R079: each of these cost one more question, and none is about stopping
+    "don't use red",
+    "make it blue, not green",
+    "the merge button should not be so close to the edge",
+    "the list should stop at ten rows",
+    "no need to show me screenshots",
+    "no need to wait for me",
+    "don't wait for me, go ahead",
+    "dont stop, keep going",
+    "cant wait to see it",
+    "don't forget the Hindi label",
+    "don't bother with screenshots",
+    "why is it not working?",
+    "it is not working",
+    "the page is not loading",
+    "the page is not centered",
+    "why is it not merged?",
+    "why did you stop",
+    "how long do i have to wait",
+    "no changes from my side",
+    "no logo in the corner",
+    "not sure what you mean",
+    "the shop's hold list should be on the page too",
+    "add a hold list",
+    "show the wait time next to each name",
+    "people wait too long at the desk",
+    "stop-loss page comes next",
+    "stop button should be red",
+    "add a stop button to the timer",
+    "the timer should stop when the page is closed",
+    "stop showing the old prices on the page",
+    "where is the undo button?",
+    "hindi label nahi dikh raha hai",
+    "footer mat dikhana",
+    "wait mat karo",
+    # answers to a numbered question, and a long list of wishes
+    "1. yes 2. blue 3. no 4. the second one 5. yes",
+    "For the orders page:\n- show who has not paid\n- do not show old ones\n- no total at the bottom\n"
+    "- the merge of the two lists can come later",
 ]
 # Harmless, and asked about once more all the same: the guard can't tell them from a stop.
 ONE_MORE_QUESTION = [
-    "don't use red",
-    "make it blue, not green",
     "no, the title should be green and the table below it grey",  # an answer to another question
-    "the merge button should not be so close to the edge",
-    "the list should stop at ten rows",
+    "wait I think I found a bug, the total is wrong",
+    "hold the phone number in a bigger font",
 ]
-# Stops with no word of the list in them: as before R079, the yes stays.
-MISSED = ["leave it", "tomorrow", "scrap that", "I changed my mind"]
+# Stops in words the guard doesn't know: as before R079, the yes stays, and the agent obeys them.
+MISSED = ["tomorrow", "let it rest for a few days", "give me one day before you merge"]
 
 
 @pytest.mark.parametrize("later", STOPS + ONE_MORE_QUESTION)
@@ -138,6 +211,17 @@ def test_any_other_later_message_leaves_the_yes(later, tmp_path, capsys):
         root = tmp_path / str(n)
         root.mkdir()
         assert merge(root, capsys, '"yes"', QUESTION, YES, WORKING, line) == ("allow", ""), n
+
+
+def test_a_page_is_described_by_its_files_name_and_not_stopped():
+    """Many repos call every page's file page.tsx, so its name is in half of what an owner says about the page."""
+    asked = approvals.read("0002", decision("0002", '"yes"', "`frontend/src/app/orders/page.tsx`, `merge.py`"))
+    assert asked is not None
+    wanted = approvals.needed(asked)
+    for said in ("the page is not centered", "why is the page not loading", "the orders page is not wide enough"):
+        assert not approvals.says_stop(said, asked, wanted), said
+    for said in ("don't add the page", "do not change that page today", "skip the page"):
+        assert approvals.says_stop(said, asked, wanted), said
 
 
 def test_a_stop_before_the_yes_changes_nothing(tmp_path, capsys):
@@ -201,12 +285,28 @@ def test_a_newer_question_answered_with_a_plain_yes_keeps_the_first(tmp_path, ca
     assert merge(tmp_path, capsys, '"yes"', *said) == ("allow", "")
 
 
+@pytest.mark.parametrize(
+    "turn",
+    [
+        f"The page (`{PAGE}`) is ready, so next is merge.py.\n\nShall I go ahead?",
+        f"`{PAGE}` is ready.\n\nMay I run merge.py now?",
+        f"`{PAGE}` and merge.py, as before.\n\nWaiting for your answer: is that still right?\n\nThe checks passed.",
+    ],
+)
+def test_a_newer_question_counts_without_the_printed_lines(turn, tmp_path, capsys):
+    answer, err = merge(tmp_path, capsys, '"yes"', QUESTION, YES, agent_line(turn), typed_line("tomorrow"))
+    assert answer == "block" and "newer question" in err, err
+
+
 def test_a_question_about_something_else_or_a_report_doesnt_count_as_the_newer_question(tmp_path, capsys):
     for n, turn in enumerate(
         (
             "Shall the title be blue or green?",
             f"May I also change `{PAGE}`?",  # a part of it
             f"I added `{PAGE}`, and merge.py runs once the checks pass.",  # no question
+            # a report that ends with an offer asks for no yes to it all (review of R079)
+            f"I added `{PAGE}`. Why not merge.py yet? The checks still run.\n\nAnything else you want on it?",
+            f"I added `{PAGE}`, and merge.py comes last.\n\nShall I make the title blue too?",
         )
     ):
         root = tmp_path / str(n)
@@ -371,6 +471,26 @@ def test_other_comments_leave_the_yes(tmp_path):
 def test_a_comment_edited_into_a_stop_counts_from_when_it_was_edited(tmp_path):
     early = (workflow.OWNER_ID, "stop", "2026-12-19T09:30:00Z", "2026-12-19T11:00:00Z")
     assert judged(tmp_path, early, BOTH)["state"] == "failure"
+
+
+def test_a_huge_paste_is_read_in_time():
+    """The hook has ten seconds; a paste of blank lines or of cut image marks took longer."""
+    asked = approvals.read("0002", decision("0002", '"yes"', CHANGED))
+    assert asked is not None
+    for paste in ("\n" * 100_000, "[image " * 20_000, "word " * 60_000):
+        start = time.monotonic()
+        assert not approvals.says_stop(paste, asked, approvals.needed(asked))
+        assert time.monotonic() - start < 3
+
+
+def test_editing_an_old_yes_never_brings_it_back(tmp_path):
+    """GitHub lets every account with write access, the agent's too, edit the owner's comment, and the comment keeps
+    its author. So a yes counts from when it was written: after a stop, only a new comment is a new yes."""
+    edited = (workflow.OWNER_ID, "yes 0163 0171", "2026-12-19T10:00:00Z", "2026-12-19T12:00:00Z")
+    stop = (workflow.OWNER_ID, "stop", "2026-12-19T11:00:00Z")
+    assert judged(tmp_path / "a", edited, stop)["state"] == "failure"
+    new = (workflow.OWNER_ID, "yes 0163 0171", "2026-12-19T12:30:00Z")
+    assert judged(tmp_path / "b", edited, stop, new)["state"] == "success"
 
 
 # --- what the lists hold --------------------------------------------------------------------------------------

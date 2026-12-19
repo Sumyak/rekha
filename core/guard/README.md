@@ -413,12 +413,13 @@ third place in v0.1, behind the same function):
 
   **A later stop takes the yes back (R079).** A yes counts only while it is the owner's newest answer. The hook
   refuses the call, and says why, when after the yes:
-  - the owner **said stop**. `wait`, `stop`, `hold`, `hang`, `pause` and `ruko` count wherever they stand. `no`, `not`,
-    `don't`, `never`, `cancel`, `undo`, `mat` and `nahi` are also how people describe a page, so they count when the
-    message starts with one, has five words or fewer, or speaks of going on ("merge", "go ahead") or of a name in the
-    decision. "no problem", "no rush" and "the button should not be blue" take nothing back. The lists are in
-    `approvals.py`, beside the lists for a yes;
-  - they answered **a newer question of yours that names everything** the decision names with anything but a plain yes;
+  - the owner **said stop**. The hook reads the message clause by clause. A clause is a stop when it begins or ends with
+    `wait`, `stop`, `hold`, `hang`, `pause` or `halt`; when it is only a refusal ("no", "not yet", "leave it for now",
+    "abhi nahi"); or when it refuses going on or a name in the decision ("don't merge", "do not go ahead"). "no problem",
+    "why is it not working?", "add a hold list" and "don't use red" take nothing back. The lists are in `approvals.py`,
+    beside the lists for a yes;
+  - they answered **a newer question of yours that names everything** the decision names with anything but a plain yes
+    (a report that ends "Anything else?" is no such question);
   - they **pressed Esc** and have typed nothing since. Their next message decides.
 
   A message typed while you work counts for this too, though it never gives a yes. Every other message ("also make the
@@ -461,7 +462,9 @@ third place in v0.1, behind the same function):
   on `- What changed:` must be in the owner's comment or in an earlier comment that names the decision,
   last edited before the owner's. An edited comment counts as its current text; a deleted one withdraws the
   yes; a failing API, or no owner id, is not approved. A later comment of the owner's that says stop takes it back, read
-  as in chat (R079): "no 0171" for that decision alone, "stop" for all of them. A new `yes 0171` after it counts.
+  as in chat (R079): "no 0171" for that decision alone, "stop" for all of them. A new `yes 0171` after it counts. Editing the old yes
+  doesn't bring it back. `gh api` calls that change or delete a comment are blocked (R-GIT): GitHub would let your account
+  do that to the owner's.
 - **How much is needed (R061).** High: `rekha/approvals` is a required check, from the GitHub Actions app
   only (`protect.py --apply`), so a pull request that adds a decision waits for the owner's comment; the
   chat yes lets you keep working meanwhile. Medium: a bound chat yes is enough, and a comment still counts.
@@ -493,9 +496,9 @@ third place in v0.1, behind the same function):
 - **`require_decision(..., require_all=True)`**: a decision must name every value (a rule's activation, a
   critical module's decision); the wrappers keep "any one of them".
 - **Known limits.** The guard can't judge whether the question was clear, whether "both" or "that" is
-  everything when more was asked, or a later stop in words it doesn't know ("leave it", "tomorrow"): you obey that one.
+  everything when more was asked, or a later stop in words it doesn't know ("tomorrow", "give me one day"): you obey that one.
   It doesn't see a message the owner typed until Claude Code hands it to you, so one typed while you were already
-  writing the call comes too late for it; Esc stops a call at once. A short "yes" is bound to the question right before it, and
+  writing the call, or while a subagent works, comes too late for it; Esc stops a call at once. A short "yes" is bound to the question right before it, and
   that question is your own text: `make health` is where the owner sees what each yes was used for. Text the owner pastes counts as
   theirs (the transcript doesn't mark pasted blocks). At Medium, CI can't see a transcript, so its check is
   of the decision's shape. Unattended sessions (v0.1) must mark their prompt so it is never read as the
