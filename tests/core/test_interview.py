@@ -348,6 +348,9 @@ def test_detailed_questions_are_defaulted_and_listed(tmp_path, pack):
     assert "E8" in shown["fixed"] and "E8" not in shown["defaulted"]  # v0 refuses another answer to E8
     assert "B5" not in shown["defaulted"] and "A1" not in shown["defaulted"]
     assert shown["fixed"]["E8"]["answer"] == "A GitHub issue"
+    # nothing in v0's repo runs by itself, so nothing alerts anybody: the page never says a GitHub issue will come
+    alerts = [line for line in shown["page"] if line.startswith("- Alerts:")]
+    assert alerts == ["- Alerts: none yet (nothing in the repo runs by itself yet, so nothing can alert you)"]
 
 
 def test_playback_has_every_part(tmp_path, pack):

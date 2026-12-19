@@ -810,6 +810,11 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
     return data
 
 
+# Answers the profile keeps for a later version, with nothing in v0's repo behind them: the page says so, rather
+# than read as something the owner is about to get.
+NOT_BUILT = {"E8": "none yet (nothing in the repo runs by itself yet, so nothing can alert you)"}
+
+
 def _said(value: Any, empty: str = "not said yet") -> str:
     if isinstance(value, list):
         return ", ".join(str(v) for v in value) if value else empty
@@ -872,7 +877,7 @@ def playback_page(data: dict[str, Any]) -> list[str]:
         lines += [f"- {row['header']}: {_plain(row['answer'])}" for row in data["defaulted"].values()]
     if data["fixed"]:
         lines.append("Fixed in this version (v0 builds only these; they can't be changed yet):")
-        lines += [f"- {row['header']}: {_plain(row['answer'])}" for row in data["fixed"].values()]
+        lines += [f"- {row['header']}: {NOT_BUILT.get(q) or _plain(row['answer'])}" for q, row in data["fixed"].items()]
     for block in (data.get("standing"), data.get("go_aheads")):
         if block:
             lines.append(f"{block['title']}: {block['text']}")
