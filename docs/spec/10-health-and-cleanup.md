@@ -171,3 +171,37 @@ The review tried to get level 1 or 2 from repos whose guard was off or whose che
 - a forged line in verify's log, with `--reuse-verify`;
 - fewer tests through a file that is the team's own (`frontend/vitest.config.ts`, a test deleted before it was ever committed);
 - a Claude Code started with its own settings (`--settings`), or settings an organisation sends from its server.
+
+## Addition (2026-12-19, plan 06 T5): level 3 is built
+
+This replaces "Nothing checks level 3 yet" in the first addition of this date.
+
+**Level 3, Current.** Levels 1 and 2 hold, and all of these too:
+
+- **The rulebook:** AGENTS.md is under its line limit and every path it names exists; `docs/facts.md` is there, within its limits and with its ten headings (R050). Whether a fact is still true, no check can say.
+- **The docs:** each page in the product, spec, glossary, deploy and rules docs has a `last_verified` date that is no older than `doc_fresh_days` in the profile (90 without one). No date, a date that can't be read and one still to come all fail.
+- **The app's API client** is what the backend's API makes now.
+- **Installed packages** are the ones `pyproject.toml` and `frontend/package.json` pin, and Python and Node are the profile's.
+- **The files are the profile's:** no profile changed since the last render.
+- **Security:** every known hole in a locked package is fixed or has an exception that still counts; no exception is past its date, unfounded or left for a rule that takes none; the cooldown and the lockfiles hold; the outside skills are byte for byte what was pinned, with nothing added to their folders.
+- **Containment:** no role in `.rekha/roles.toml` reads untrusted text and can also reach production data and act on it; an agent's session holds no production address or login; no `.env` file is in git, and no secret is in a file git holds or would take.
+- **The development setup:** no two working copies of the repo on this computer share their ports or database.
+
+**Listed, and never part of a level:** lessons and parked questions that wait, feature plans whose done items may not hold any more, later actions that need a person (in this computer's own database, never production's), the decisions merged since the owner last looked, and what agents chose where the spec didn't say (R068).
+
+**What these mean:**
+
+- **An audit that couldn't run** is "couldn't be checked". Without a network, the last audit answers for 7 days, if no lockfile changed after it, and today's exceptions are what count.
+- **The owner's mark.** `make health SEEN=1` says "I have read what this lists". It is a commit of main, kept outside the repo (`~/.rekha/`), so that a decision with a low number that is merged late is still listed, and every working copy shares it. It moves only after a whole report was printed. Without one, or when that commit left main's history, the last 14 days are listed and the report says why. Agents can't set it (section 05).
+
+**Not built, and said so here:**
+
+- The reader of production's later actions. Production reads are off (R062, R064), so nothing can be listed from there.
+- Overdue rows of `docs/cleanup.md`, the TODO rule, and the sweep: v0.1. `docs/cleanup.md` says that nothing checks it yet.
+- The box's isolation, and wrapper scripts used rather than raw commands: level 4.
+
+**What level 3 can't see:**
+
+- a page whose `last_verified` date was moved without anyone reading the page;
+- a hole nobody has reported yet, or one in a program that is in no lockfile (Docker images, the computer itself);
+- variables of a session that isn't running: in the owner's own terminal it says so, and an agent's session is what can answer.

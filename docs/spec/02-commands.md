@@ -199,3 +199,11 @@ This replaces "what health checks today" in the addition above: health now has c
 - **The skill** says what is checked (the guards; every rule proven; `make verify`), what isn't (level 3, level 4, a nightly job), and that health can't see whether the owner has trusted the folder in Claude Code. It runs in the background, since it runs `make verify`. A new status, `unknown`, is said as "couldn't be checked": never as a failure, never as fine.
 - **The init report** names `/rekha:health` as the way to see later whether the guards are still on and the checks still pass, and says what it doesn't check. It gives no level, since init doesn't run health.
 - **Preflight** says the same of a folder that already has a setup. AGENTS.md lists `make health` among the commands.
+
+## Addition (2026-12-19, plan 06 T5): `/rekha:health` covers level 3
+
+This replaces what the addition above says isn't checked. Section 10's addition of the same date says what level 3 holds.
+
+- **The skill** names levels 1 to 3 as checked. It always says what agents decided for the owner (merged decisions and picks), and that `make health SEEN=1`, typed by the owner in their own terminal, takes what they have read off the list. The guard refuses that command to agents (section 05).
+- **The init report and AGENTS.md** say that `make health` also covers the documents and the packages.
+- **Not checked, and said:** level 4, overdue rows in `docs/cleanup.md`, anything in production.

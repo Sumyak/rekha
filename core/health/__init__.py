@@ -5,6 +5,7 @@ every finding says what's wrong, where, and the fix. No AI, standard library onl
     model.py     a finding, a check's result, the report; the level and the area scores
     registry.py  @check(id, area, level) and the runner
     repo.py      the repo being checked: its root, its files, and commands run in it
+    since.py     what was merged into main since the owner last looked, and the owner's mark
     output.py    the text and JSON reports
     checks/      the checks, one file per area; each file registers its own
 

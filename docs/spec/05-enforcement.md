@@ -530,3 +530,13 @@ The guard looked for the decision's quoted words inside the owner's message. "ye
 ## Addition (2026-12-19, plan 06 T2-T4): `make health` proves the rules again
 
 `make health` takes each rule's proof from a run, never from a file being there: `planted` from the planted tests' own results, `guard-planted` from the planted tool calls sent through `.claude/hooks`, `wired` from the ways in its table test names, run with `tools/verify.py --evidence`. A test that was skipped, deselected or never collected proves nothing. R-GUARDS needs both of its proofs. Section 10's addition of the same date lists what each level holds.
+
+## Addition (2026-12-19, plan 06 T5): only the owner marks decisions as read
+
+`make health SEEN=1` records that the owner has read the merged decisions and agents' picks. An agent that could set it would hide its own choices, so it is stopped in three places, at every level:
+
+- **The settings deny it** in each way the command is usually written, since `make` itself is allowed.
+- **The hook (R-ASK) reads the command,** so a variable set before `make`, `env`, `export`, a shell inside a shell, the script called by its path and a program written on the command line are refused too, as is writing to the mark's own folder, `~/.rekha/`. Reading it is allowed.
+- **Health itself refuses** `--seen` when an agent runs it, and runs nothing.
+
+As with every hook rule, a program the agent writes to a file and then runs isn't read (R035).

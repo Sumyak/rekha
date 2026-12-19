@@ -355,11 +355,13 @@ def test_health_claims_no_level_that_nothing_checked():
 
 
 def test_health_says_what_is_not_checked_and_what_could_not_be():
-    """Plan 06 T2-T4: levels 1 and 2 are checked; the skill used to say nothing was."""
+    """Plan 06 T2-T5: levels 1 to 3 are checked; the skill used to say nothing was, then that level 3 wasn't."""
     today = HEALTH[HEALTH.index("**What it checks today:**") : HEALTH.index("\nRules:")]
-    assert "level 1" in today and "level 2" in today and "none built" not in HEALTH
+    assert "none built" not in HEALTH and "No check for it is built" not in HEALTH
     doesnt = today[today.index("**What it doesn't check yet:**") :]
-    for gap in ("level 3", "level 4", "nightly job", "trusted the folder"):
+    does = today[: today.index("**What it doesn't check yet:**")]
+    assert all(level in does for level in ("level 1", "level 2", "level 3")) and "level 3" not in doesnt
+    for gap in ("level 4", "docs/cleanup.md", "nightly job", "trusted the folder"):
         assert gap in doesnt, gap
     assert "`unknown`" in HEALTH and "couldn't be checked" in HEALTH and "in the background" in HEALTH
 

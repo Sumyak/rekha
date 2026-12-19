@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -39,17 +40,39 @@ def script(path: Path, text: str) -> None:
     path.chmod(0o755)
 
 
-def install(copy: Path, planted: dict[str, str] | None = None) -> None:
+def install(
+    copy: Path,
+    planted: dict[str, str] | None = None,
+    *,
+    versions: dict[str, str | None] | None = None,
+    later: str = "",
+) -> None:
     """The repo's own Python, with a pytest that writes the results it is told to: every planted file passes unless
     `planted` ({file name without .py: failed | skipped | missing | no-tool}) says otherwise; and the frontend's
-    packages."""
-    (copy / "frontend/node_modules").mkdir(exist_ok=True)
+    packages. Everything is installed at its pin but what `versions` says ({name: version, or None for "not there"};
+    `python` is the Python's own). `later` is what `manage.py later_actions` prints; nothing: it fails."""
+    told, have = versions or {}, {"python": "3.13.1", "packages": {}}
+    pins = re.findall(r'"([A-Za-z0-9._-]+)(?:\[[^]]*\])?==([^";]+)"', (copy / "pyproject.toml").read_text())
+    have["python"] = told.get("python") or have["python"]
+    have["packages"] = {n: v for n, pin in pins if (v := told.get(n, pin)) is not None}
+    frontend = json.loads((copy / "frontend/package.json").read_text())
+    for name, pin in {**frontend["dependencies"], **frontend["devDependencies"]}.items():
+        home = copy / "frontend/node_modules" / name
+        home.mkdir(parents=True, exist_ok=True)
+        if (version := told.get(name, pin)) is not None:
+            (home / "package.json").write_text(json.dumps({"name": name, "version": version}))
     script(
         copy / ".venv/bin/python",
         f"""#!{sys.executable}
 import json, sys
 from pathlib import Path
 told = json.loads({json.dumps(json.dumps(planted or {}))})
+if "-c" in sys.argv:
+    print({json.dumps(have)!r})
+    sys.exit(0)
+if "later_actions" in sys.argv:
+    print({later!r})
+    sys.exit(0 if {later!r} else 1)
 junit = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--junitxml="))
 cases = []
 for path in sorted(Path({proof.PLANTED_DIR!r}).glob("r_*.py")):
@@ -121,3 +144,38 @@ def commit(copy: Path, message: str = "a change") -> str:
     made = git(copy, "commit-tree", git(copy, "write-tree").strip(), *parent, "-m", message).strip()
     git(copy, "update-ref", "HEAD", made)
     return made
+
+
+def node(folder: Path, version: str = "v24.1.0") -> None:
+    """A `node` that says this version, in a folder to put first on PATH."""
+    script(folder / "node", f"#!/bin/sh\necho {version}\n")
+
+
+def checks_say(copy: Path, **said: tuple[int, str]) -> None:
+    """tools/checks/run.py answers (exit code, what it prints) for a check (`dep_cooldown=(1, "…")`), and 0 for the
+    others. Code 2 is said on standard error, as the real one does."""
+    script(
+        copy / "tools/checks/run.py",
+        f"""import sys
+code, text = {said!r}.get(sys.argv[1].replace("-", "_"), (0, "No rule broken."))
+print(text, file=sys.stderr if code == 2 else sys.stdout)
+sys.exit(code)
+""",
+    )
+
+
+def audit_says(copy: Path, report: str | None = None) -> None:
+    """The audit's scanner answers with this report, or (None) can't reach the network. The rest is the real one."""
+    path = copy / "tools/checks/dep_audit.py"
+    start = 'if __name__ == "__main__":'
+    body = (
+        f"    return {report!r}"
+        if report is not None
+        else '    raise AuditError("osv.dev didn\'t answer. Fix: connect.")'
+    )
+    text = path.read_text(encoding="utf-8").split("# a test's scanner", 1)[0].split(start)[0].rstrip("\n")
+    path.write_text(
+        f"{text}\n\n\n# a test's scanner\ndef scan(root, lockfiles):\n{body}\n\n\n"
+        f"{start}\n    raise SystemExit(main())\n",
+        encoding="utf-8",
+    )

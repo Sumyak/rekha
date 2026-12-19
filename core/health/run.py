@@ -6,7 +6,8 @@
     --only ID        run one check (its full id, or the part after the dot when only one check has it)
     --min-level N    exit 1 when the level is below N (1-3)
     --reuse-verify   the verify check may answer from the last verify run at this commit
-    --seen           the owner marks the merged decisions listed as read
+    --seen           the owner marks the merged decisions and agents' picks this run lists as read (an agent is
+                     refused, and so is --only beside it: the mark covers all that a whole report lists)
 
 Exit 0; 1 when the level is below --min-level (with --only: when that check failed); 2 when a check crashed
 or the command was used wrongly (--only gives no level, so --only with --min-level is refused). No AI; it
@@ -42,10 +43,11 @@ if __package__ in (None, ""):
     _SPEC.loader.exec_module(_HEALTH)
     sys.path.append(str(_HERE.parent))
 
+from health import since  # noqa: E402
 from health.model import TOP_LEVEL, level_of  # noqa: E402
 from health.output import as_json, as_text, plain  # noqa: E402
 from health.registry import REGISTRY, Registry, UsageError, load_checks, run_checks  # noqa: E402
-from health.repo import NotARepo, Repo, find_root  # noqa: E402
+from health.repo import NotARepo, Repo, RepoFileError, find_root  # noqa: E402
 
 
 def parser() -> argparse.ArgumentParser:
@@ -55,7 +57,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--only", metavar="ID", help="run one check")
     p.add_argument("--min-level", type=int, metavar="N", help="exit 1 when the level is below N")
     p.add_argument("--reuse-verify", action="store_true", help="answer the verify check from its log when it can")
-    p.add_argument("--seen", action="store_true", help="mark the merged decisions listed as read (the owner)")
+    p.add_argument("--seen", action="store_true", help="mark the merged decisions and picks listed as read (the owner)")
     return p
 
 
@@ -89,6 +91,9 @@ def main(
         print(plain(f"make health: {exc}."), file=stderr)
         return 2
     repo = Repo(root, reuse_verify=args.reuse_verify, seen=args.seen)
+    if args.seen and (why := _not_the_owner(repo, args.only)):
+        print(plain(f"make health: {why}"), file=stderr)
+        return 2
     try:
         with contextlib.redirect_stdout(stderr):  # what a check or a tool prints never lands in the report
             if registry is None:
@@ -99,6 +104,8 @@ def main(
         print(plain(f"make health: {exc}."), file=stderr)
         return 2
     stdout.write(as_json(report) if args.json else as_text(report))
+    if args.seen:
+        print(plain(f"make health: {_marked(repo)}"), file=stderr)
     if report.crashed_ids or report.load_failed:
         return 2
     if args.only is not None:
@@ -106,6 +113,35 @@ def main(
     if args.min_level is not None and level_of(report) < args.min_level:
         return 1
     return 0
+
+
+def _not_the_owner(repo: Repo, only: str | None) -> str:
+    """Why this run may not move the owner's mark, or nothing."""
+    if only is not None:
+        return (
+            "SEEN=1 marks the decisions and the agents' picks a whole report lists, and ONLY runs one check. "
+            "Fix: run `make health SEEN=1` on its own."
+        )
+    try:
+        agent = repo.by_agent()
+    except (RepoFileError, OSError, ImportError) as exc:
+        return f"it can't tell whether a coding agent started this ({exc}), so nothing was marked as read."
+    if agent:
+        return (
+            "only the owner says what they have read, and a coding agent started this. Nothing ran and nothing was "
+            "marked. Fix: ask the owner to run `make health SEEN=1` themselves in a terminal, in this folder."
+        )
+    return ""
+
+
+def _marked(repo: Repo) -> str:
+    try:
+        tip = since.mark(repo)
+    except OSError as exc:
+        return f"your mark couldn't be written ({exc}), so the same ones are listed next time."
+    if tip is None:
+        return "nothing was marked as read: this run couldn't list both the merged decisions and the agents' picks."
+    return f"marked as read, up to commit {tip[:10]}. The next run lists only what is merged after it."
 
 
 def _stopped(signum: int, frame: object) -> None:

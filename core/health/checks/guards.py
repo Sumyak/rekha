@@ -254,7 +254,7 @@ def owned_unchanged(repo: Repo) -> list[Finding]:
         changed.append(finding(id_, "unknown", what, "this folder's git history", fix))
     if f := _not_rendered(repo):
         changed.append(f)
-    states = gitread.manifest_states(repo)
+    states = repo.once("manifest-states", lambda: gitread.manifest_states(repo))
     for rel, right in sorted(_undecided(repo, states).items()):
         if rel not in said:
             changed.append(_by_hand(repo, rel, right, states))

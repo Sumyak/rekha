@@ -8,6 +8,7 @@ the row locks and claims are the real ones; a worker that dies loses its connect
 from __future__ import annotations
 
 import importlib
+import json
 import subprocess
 import sys
 import threading
@@ -950,6 +951,20 @@ def test_done_and_retry_commands_settle_a_needs_person_action(capsys):
     assert "No later action is waiting for a person" in capsys.readouterr().out
     core_later.run(retried.pk)
     assert fresh(retried).status == "done"
+
+
+def test_the_list_as_json_is_what_make_health_reads(capsys, clock):
+    """Ids and short codes only, and nothing changed: the payload stays in the database."""
+    refund = declare("orders.cancel_order.refund", nothing)
+    stuck, waits = exhausted(refund, "order:1"), record(refund, key="order:2", order_id=2)
+    LaterAction.objects.filter(pk=waits.pk).update(created_at=now() - timedelta(hours=25))
+    record(refund, key="order:3", order_id=3)
+    capsys.readouterr()
+    call_command("later_actions", json=True)
+    row = {"id": stuck.pk, "name": stuck.name, "key": "order:1", "status": "needs_person"}
+    said = json.loads(capsys.readouterr().out)
+    assert said == {"person": [{**row, "last_error": "ConnectionError"}], "waiting_over_a_day": 1}
+    assert fresh(waits).status == "waiting"
 
 
 @pytest.mark.parametrize("status", ["waiting", "done", "failed"])

@@ -15,6 +15,11 @@ file it is given: `ln -s` and a write through the link, code in `-c`); and a `cl
 session (`--resume`, `--continue` and the like), since the prompt it is given lands in that session's
 transcript as a prompt, and with `--input-format stream-json` as a human's.
 
+And the owner's mark (R056): `make health SEEN=1` says the owner has read the decisions merged and the picks
+agents made, so an agent that could say it would hide them. Blocked at every level, whatever a decision says:
+that command in any spelling, `tools/health/run.py --seen`, and a write or delete in `~/.rekha`, where the
+mark is kept. tools/health/run.py refuses an agent too, whatever started it.
+
 Accepted limits (the hook reads one call's text; CI's tools/guard/ci.py, which diffs the whole PR, is
 the backstop for each): `git reset --hard`, `git stash pop` or `apply`, `git clean`, a
 `git checkout <branch>` switch, `git merge`, `git rebase`, `git cherry-pick`, `git revert`,
@@ -45,6 +50,7 @@ from guard.shell import Command, Unparseable, inline_code, may_run, mentions, pr
 FIX_LOGS = "leave .rekha/logs alone; to finish, make the fast check pass or report the failure to the owner"
 FIX_GIT = "put git on the PATH the agent's shell uses, or tell the owner and paste them this message"
 TRANSCRIPTS = "R-ASK"  # the rule whose yes the transcript holds (R056)
+OWNERS_MARK = "R-ASK"  # what the owner has read is the owner's word too
 FIX_TRANSCRIPT = (
     "leave Claude Code's transcripts alone: they are where the owner's typed yes is read, so nothing but "
     "Claude Code writes there"
@@ -70,6 +76,17 @@ PACKAGE_RUNNERS = frozenset({"npx", "bunx", "pnpm", "yarn", "bun", "npm"})
 JOINS = ("--resume", "--continue", "--session-id", "--fork-session", "--from-pr", "--teleport")
 JOINS_SHORT = "rc"  # -r, -c, and inside a cluster (-pc)
 JOINS_IN_CODE = ("resume", "continue", "session-id", "session_id", "from-pr", "teleport", "stream-json")
+
+MAKE = frozenset({"make", "gmake"})
+SEEN, SEEN_FLAG, HEALTH = "SEEN", "--seen", "health"
+MARKS = ".rekha"  # in the home folder: what the owner has read, for each repo
+FIX_SEEN = (
+    "leave SEEN out (`make health`); when the owner has read what it lists, they run `make health SEEN=1` "
+    "themselves in a terminal"
+)
+FIX_MARK = (
+    "leave the .rekha folder in the owner's home folder alone: only the owner's own `make health SEEN=1` writes there"
+)
 
 
 def transcript_folders(call: ToolCall) -> list[Path]:
@@ -204,6 +221,59 @@ def _transcripts(call: ToolCall) -> Decision | None:
     return _named(call, folders)
 
 
+def _marks_seen(cmd: Command) -> bool:
+    """`make … SEEN=1`, also behind another program (`script`, `nohup`), or health's own script with `--seen`."""
+    words = cmd.argv
+    if _only_reads(cmd):
+        return False
+    makes = any(program(w) in MAKE for w in words)
+    if makes and (SEEN in cmd.env or any(_sets_seen(w) for w in words)):
+        return True
+    if any(w == SEEN_FLAG for w in words) and any(HEALTH in w.lower() or program(w) == "run.py" for w in words):
+        return True
+    code = inline_code(cmd)
+    return code is not None and _says_seen(code)
+
+
+def _sets_seen(word: str) -> bool:
+    name, eq, _ = word.partition("=")
+    return bool(eq) and name.rstrip(":+?! ").split()[-1:] == [SEEN]
+
+
+def _says_seen(text: str) -> bool:
+    return HEALTH in text.lower() and (SEEN_FLAG in text or SEEN in text)
+
+
+def _owners_mark(call: ToolCall) -> Decision | None:
+    text = call.input.get("command")
+    if call.tool == "Bash" and isinstance(text, str):
+        what = "only the owner says which decisions and picks they have read, and this would say it for them"
+        shown = " ".join(text.split())[:80]
+        try:
+            commands = paths.bind(split_commands(text))
+        except Unparseable:
+            if _says_seen(text):
+                return Decision("block", OWNERS_MARK, broken(OWNERS_MARK, shown, None, what, FIX_SEEN))
+            commands = []
+        exported = any(
+            program(c.argv[0]) in ("export", "declare", "typeset") and any(map(_sets_seen, c.argv))
+            for c in commands
+            if c.argv
+        )
+        if any(_marks_seen(c) or (exported and any(program(w) in MAKE for w in c.argv)) for c in commands):
+            return Decision("block", OWNERS_MARK, broken(OWNERS_MARK, shown, None, what, FIX_SEEN))
+    folders = [Path(os.path.normpath(Path.home() / MARKS)), Path(os.path.realpath(Path.home() / MARKS))]
+    what = "this folder holds the owner's own mark of what they have read"
+    for target in paths.write_targets(call):
+        if not target.unknown and _inside(target.path, folders):
+            return Decision("block", OWNERS_MARK, broken(OWNERS_MARK, target.raw, None, what, FIX_MARK))
+    if call.tool == "Bash":
+        for target in paths.bash_read_targets(call, skip=_only_reads):
+            if _inside(target.path, folders):
+                return Decision("block", OWNERS_MARK, broken(OWNERS_MARK, target.raw, None, what, FIX_MARK))
+    return None
+
+
 def _block(rule: PathRule, shown: str, what: str, fix: str | None = None, *, guess: bool = False) -> Decision:
     fix = fix or rule.fix
     if guess:
@@ -220,6 +290,9 @@ def check(call: ToolCall, cfg: Config) -> Decision | None:
     transcripts = _transcripts(call)
     if transcripts is not None:
         return transcripts
+    mark = _owners_mark(call)
+    if mark is not None:
+        return mark
     if not (cfg.generated or cfg.immutable or cfg.stop.enabled):
         return None
     refs: dict[Path, str | None] = {}
