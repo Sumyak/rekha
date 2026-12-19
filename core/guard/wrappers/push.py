@@ -28,6 +28,9 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
     if sys.path and Path(sys.path[0] or ".").resolve() == _HERE:
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
+    from guard import newer_python
+
+    newer_python.ensure(__file__)  # `python3` may be older than the guard needs
 
 from guard import branches  # noqa: E402
 from guard.wrappers._common import Parser, Runner, Use, call, config, git, refuse, shorten  # noqa: E402

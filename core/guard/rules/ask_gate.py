@@ -92,29 +92,29 @@ def _spoken(
     return Decision("block", item.rule, message)
 
 
-def _unsaid(rule: str, where: str, what: str, numbers: list[str], why: str) -> Decision:
+def _unsaid(rule: str, where: str, what: str, numbers: list[str], answer: approvals.Answer) -> Decision:
     said = "decision " + ", ".join(numbers) if len(numbers) == 1 else "decisions " + ", ".join(numbers)
     message = broken(
         rule,
         where,
         None,
-        f"{what}: {said} names it, but the guard can't see the owner say it in this session ({why})",
-        transcript.FIX_PRINT_MODE if why == transcript.PRINT_MODE else transcript.FIX,
+        f"{what}: {said} names it, but the guard can't see the owner say it in this session ({answer.why})",
+        answer.fix,
     )
     return Decision("block", rule, message)
 
 
-def _said(call: ToolCall, found: list[tuple[str, str]], operation: str) -> tuple[bool, str]:
+def _said(call: ToolCall, found: list[tuple[str, str]], operation: str) -> approvals.Answer:
     """Whether the owner said yes, in this session, to one of the decisions `found` (R056)."""
-    why = "no decision to ask about"
+    answer = approvals.Answer(False, "no decision to ask about", transcript.FIX)
     for number, text in found:
         asked = approvals.read(number, text)
         if asked is None:
             continue
-        ok, why = approvals.chat_yes(asked, approvals.Chat(call.transcript or None, call.session, operation))
-        if ok:
-            return True, ""
-    return False, why
+        answer = approvals.chat_answer(asked, approvals.Chat(call.transcript or None, call.session, operation))
+        if answer.said:
+            return answer
+    return answer
 
 
 def _git_down(item: AskItem, where: str, e: paths.GitUnavailable) -> Decision:
@@ -237,9 +237,9 @@ def _path_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> Dec
                 return _git_down(item, file.rel, e)
             if not found:
                 return _spoken(item, file.rel, what, named, took_back, file.top, grants, more)
-            ok, why = _said(call, found, named)
-            if not ok:
-                return _unsaid(item.rule, file.rel, what, [n for n, _ in found], why)
+            answer = _said(call, found, named)
+            if not answer.said:
+                return _unsaid(item.rule, file.rel, what, [n for n, _ in found], answer)
     return None
 
 
@@ -267,9 +267,9 @@ def _command_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> 
             return _git_down(item, WHERE, e)
         if not found:
             return _spoken(item, WHERE, f"`{command}`", command, took_back, top, grants)
-        ok, why = _said(call, found, command)
-        if not ok:
-            return _unsaid(item.rule, WHERE, f"`{command}`", [n for n, _ in found], why)
+        answer = _said(call, found, command)
+        if not answer.said:
+            return _unsaid(item.rule, WHERE, f"`{command}`", [n for n, _ in found], answer)
     return None
 
 
@@ -321,7 +321,8 @@ def _folders(cmd: Command, folder: Path) -> list[Path]:
 
 def _given(cmd: Command, changed: str, top: Path, folder: Path, numbers: list[str]) -> tuple[str, ...]:
     """What `cmd` gives the wrapper that the decision's `- What changed:` names: an argument, an option's
-    or a variable's value, a file by its path from the repo's top or by its name."""
+    or a variable's value, a file by its path from the repo's top or by its name. A wrapper at its real path
+    (the script the command runs) isn't also given as a file of that name: the decision's own `merge.py` covers it."""
     out: list[str] = []
     for i, word in enumerate(cmd.argv[1:], 1):
         if i in cmd.unknown:
@@ -330,9 +331,11 @@ def _given(cmd: Command, changed: str, top: Path, folder: Path, numbers: list[st
         value = m.group(1) if m else ("" if word.startswith("-") else word)
         if not value or value in numbers:
             continue
-        forms = [value, os.path.basename(value.rstrip("/"))]
-        if "/" in value or value.startswith("."):
-            forms.append(paths.shown(paths.lexical(value, folder), top))
+        name = os.path.basename(value.rstrip("/"))
+        real = paths.shown(paths.lexical(value, folder), top) if "/" in value or value.startswith(".") else ""
+        forms = [value, real]
+        if name not in approvals.WRAPPERS or real != f"{approvals.WRAPPER_FOLDER}/{name}":
+            forms.append(name)
         out.extend(form for form in forms if form and names(changed, form))
     return tuple(dict.fromkeys(out))
 
@@ -385,9 +388,9 @@ def _wrapper_decisions(call: ToolCall, cfg: Config, grants: Grants) -> Decision 
         if also is None and cmd is not None:
             also = _given(cmd, asked.changed, top, folder, [number])
         chat = approvals.Chat(call.transcript or None, call.session, also=also or ())
-        ok, why = approvals.chat_yes(asked, chat)
-        if not ok:
-            return _unsaid(rule, WHERE, f"a command run under decision {number}", [number], why)
+        answer = approvals.chat_answer(asked, chat)
+        if not answer.said:
+            return _unsaid(rule, WHERE, f"a command run under decision {number}", [number], answer)
     return None
 
 

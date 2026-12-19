@@ -38,7 +38,6 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +46,11 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
     if sys.path and Path(sys.path[0] or ".").resolve() == _HERE:
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
+    from guard import newer_python
+
+    newer_python.ensure(__file__)  # `python3` may be older than the guard needs
+
+from datetime import UTC, date, datetime, timedelta  # noqa: E402 - UTC is 3.11's own, so after the check above
 
 from guard.config import Config  # noqa: E402
 from guard.wrappers._common import (  # noqa: E402

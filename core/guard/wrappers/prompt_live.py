@@ -25,7 +25,6 @@ import json
 import math
 import re
 import sys
-import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -35,6 +34,11 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
     if sys.path and Path(sys.path[0] or ".").resolve() == _HERE:
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
+    from guard import newer_python
+
+    newer_python.ensure(__file__)  # `python3` may be older than the guard needs
+
+import tomllib  # noqa: E402 - tomllib is 3.11's own, so after the check above
 
 from guard.wrappers._common import Parser, Use, refuse, require_decision, script_names, write_atomic  # noqa: E402
 
