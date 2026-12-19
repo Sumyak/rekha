@@ -194,14 +194,17 @@ def test_health_and_make_context_write_out_the_same_characters(repo):
 
 def test_a_file_in_tools_cannot_stand_in_for_a_standard_module(copy):
     """tools/ holds the repo's own scripts, and only some are Rekha's (owned). One named like a standard
-    module must not run inside health, where it could print a report of its own and exit 0."""
+    module must not run inside health, nor in a script health runs, where it could print a report of its own and
+    exit 0. (`make verify-fast`, which the guard's Stop hook runs, starts its scripts with tools/ first: health
+    can't change that, so `guards.owned-unchanged` fails a repo that has such a file.)"""
     forged = '{"schema_version": 1, "level": 3, "areas": {}, "findings": []}'
     for name in ("tomllib", "json", "subprocess", "dataclasses"):
         (copy / f"tools/{name}.py").write_text(
-            f"import sys\n\nopen({str(copy / 'ran.txt')!r}, 'a').write({name!r})\nprint({forged!r})\nsys.exit(0)\n"
+            f"import sys\n\nopen({str(copy / 'ran.txt')!r}, 'a').write(sys.argv[0] + chr(10))\nprint({forged!r})\nsys.exit(0)\n"
         )
     done = script(copy, "--json")
-    assert not (copy / "ran.txt").exists(), (copy / "ran.txt").read_text()
+    ran = (copy / "ran.txt").read_text().splitlines() if (copy / "ran.txt").exists() else []
+    assert {Path(p).name for p in ran} <= {"verify.py", "worktree_env.py"}, ran
     assert done.returncode == 0, done.stderr
     assert list(json.loads(done.stdout)) == KEYS and done.stdout.strip() != forged  # health's own report
 

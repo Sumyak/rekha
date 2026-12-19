@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import importlib
 import pkgutil
+import sys
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -139,6 +140,7 @@ def run_checks(repo: Repo, only: str | None = None, *, registry: Registry = REGI
                 )
             )
     for c in registry.select(only):
+        path = list(sys.path)
         try:
             got = c.fn(repo)
             if not isinstance(got, list) or not all(isinstance(f, Finding) for f in got):
@@ -157,6 +159,8 @@ def run_checks(repo: Repo, only: str | None = None, *, registry: Registry = REGI
             findings.append(_crashed(c, _last_line(exc)))
             results.append(CheckResult(c.id, c.area, c.level, "crashed"))
             continue
+        finally:
+            sys.path[:] = path  # a repo tool may have put its folder first, and the next check imports too
         findings.extend(got)
         results.append(CheckResult(c.id, c.area, c.level, _outcome(got)))
     return Report(

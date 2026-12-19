@@ -5,7 +5,8 @@ commands run in it.
                                  worktree's own root. It stops at the first folder that is a git checkout.
     Repo(root)                   .profile, .manifest, .rules, .guard_config, .exceptions, .today,
                                  .run(argv, timeout) -> Completed, .tool(path) -> a module from the repo's
-                                 tools/, .once(key, work) -> work shared by two checks, done once
+                                 tools/, .once(key, work) -> work shared by two checks, done once,
+                                 .script(path, *args, timeout=) -> one of the repo's own scripts, run
 
 A command gets no input, runs in a session of its own, and is stopped with everything it started when its
 time is up; a program that is missing or can't be run is an exit code (127, 126), never an exception.
@@ -36,6 +37,13 @@ from types import ModuleType
 from typing import Any
 
 PROFILE = ".rekha/profile.json"
+# Runs a script as `python script.py` does, with its folder last on the path instead of first: a file beside it
+# named like a standard module (tools/json.py) is never loaded in that module's place.
+RUN_SCRIPT = (
+    "import os, runpy, sys; sys.argv = sys.argv[1:]; "
+    "sys.path.append(os.path.dirname(os.path.abspath(sys.argv[0]))); "
+    "runpy.run_path(sys.argv[0], run_name='__main__')"
+)
 RERENDER = "re-render the repo (`rekha render`), or restore the file from git (`git checkout -- {path}`)"
 
 
@@ -188,7 +196,10 @@ class Repo:
             raise RepoFileError(rel, f"{rel} can't be loaded", RERENDER.format(path=rel))
         module = importlib.util.module_from_spec(spec)
         folder = str(path.parent)
-        sys.path.insert(0, folder)
+        # after the standard library and before installed packages: a file there named like a standard module
+        # never stands in for it, and its own neighbours win over a package of the same name
+        at = next((n for n, p in enumerate(sys.path) if Path(p).name == "site-packages"), len(sys.path))
+        sys.path.insert(at, folder)
         try:
             sys.modules[name] = module
             spec.loader.exec_module(module)
@@ -200,6 +211,20 @@ class Repo:
                 sys.path.remove(folder)
         self._tools[rel] = module
         return module
+
+    def script(
+        self,
+        rel: str,
+        *args: str,
+        timeout: float,
+        env: Mapping[str, str | None] | None = None,
+        cwd: Path | None = None,
+    ) -> Completed:
+        """Run one of the repo's own scripts (or, with `cwd`, a copy's) and say what it printed."""
+        at = cwd or self.root
+        if not (at / rel).is_file():
+            raise RepoFileError(rel, f"{rel} is missing", RERENDER.format(path=rel))
+        return self.run([sys.executable, "-I", "-c", RUN_SCRIPT, str(at / rel), *args], timeout, env=env, cwd=cwd)
 
     def run(
         self,
