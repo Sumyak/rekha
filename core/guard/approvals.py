@@ -114,11 +114,13 @@ WRAPPERS = frozenset(
 ASKED = re.compile(r'"([^"]*)" \(asked: "[^"]*"\)')
 # plain_yes()'s words (R078). GO: one of these is the yes. ADDS_NOTHING: may stand beside it. Neither list may
 # hold a word that can limit, refuse, choose or ask, alone or beside the others ("one", "now", "just", "I", "you").
-GO = frozenset("yes yep yeah yup ok okay sure approved agreed proceed go do haan haanji karo kardo theek thik".split())
-ADDS_NOTHING = frozenset(
+SAYS_YES = "yes yep yeah yup ok okay sure approved agreed proceed go do haan haanji karo kardo theek thik"
+BESIDE_IT = (
     "please pls thanks to for with and the it that this of them all both everything above ahead on then "
-    "absolutely definitely fine good great perfect looks sounds me that's lgtm ji hai kar sab dono 👍".split()
+    "absolutely definitely fine good great perfect looks sounds me that's lgtm ji hai kar sab dono 👍"
 )
+GO = frozenset(SAYS_YES.split())
+ADDS_NOTHING = frozenset(BESIDE_IT.split())
 # Phrases read as a whole, since a word in them alone could be a limit or a question ("y do that", "do I agree").
 PHRASES = (
     (re.compile(r"^y$"), "yes"),
