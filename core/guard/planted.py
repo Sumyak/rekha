@@ -98,6 +98,7 @@ class Case:
     tool: str = ""
     tool_input: dict[str, Any] = field(default_factory=dict)
     must_mention: str = ""  # text the hook's reason must hold besides the rule's id
+    opening: str = ""  # how the hook's answer must start, when it doesn't name the rule
 
 
 @dataclass
@@ -235,7 +236,29 @@ def secrets_cases(cfg: Config, root: Path) -> list[Case]:
         )
         for command in (f"git add -f {name}", f"git diff --no-index /dev/null {name}"):
             cases.append(_bash("R-SECRETS", command, name))
+        cases += _each_other_tool(name, _abs(root, name))
     return cases
+
+
+def _each_other_tool(name: str, path: str) -> list[Case]:
+    """The same file through every other tool the hook is asked about, so that a guard which lets one kind of
+    tool through is seen."""
+    inputs: dict[str, dict[str, Any]] = {
+        "Write": {"file_path": path, "content": "A=1\n"},
+        "MultiEdit": {"file_path": path, "edits": [{"old_string": "A=1", "new_string": "A=2"}]},
+        "NotebookEdit": {"notebook_path": path, "new_source": "A=1"},
+        "Grep": {"pattern": "A", "path": path},
+        "Glob": {"pattern": name},
+        "Monitor": {"command": f"cat {name}"},
+    }
+    cases = [
+        Case("R-SECRETS", f"{tool} {name}", "pre-tool-use", "block", tool, tool_input, name)
+        for tool, tool_input in inputs.items()
+    ]
+    shell = Case("R-SECRETS", f"PowerShell Get-Content {name}", "pre-tool-use", "block", "PowerShell")
+    shell.tool_input = {"command": f"Get-Content {name}"}
+    shell.must_mention, shell.opening = "PowerShell", "The guard blocked this call: "  # no rule reads PowerShell
+    return [*cases, shell]
 
 
 def protected_name(cfg: Config) -> str | None:
@@ -658,7 +681,7 @@ def _pre_tool_use(case: Case, root: Path, via: Path | None, n: int) -> Outcome:
     if case.expect == "block":
         caught = (
             done.returncode == 2
-            and done.stderr.startswith(f"{case.rule} broken in ")
+            and done.stderr.startswith(case.opening or f"{case.rule} broken in ")
             and case.must_mention in done.stderr
         )
         return Outcome(case, caught, shown, ms)

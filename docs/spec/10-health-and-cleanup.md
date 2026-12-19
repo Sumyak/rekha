@@ -156,6 +156,7 @@ The review tried to get level 1 or 2 from repos whose guard was off or whose che
 - **The settings Claude Code really reads** (source: [its settings docs](../research/sources.md)): in a worktree the local settings are the main folder's, and an organisation's managed settings count, with `allowManagedHooksOnly`, which leaves the repo's hooks out. A settings file that can't be read is "couldn't be checked". A setting that steps past git's hooks (`SKIP`, git config by environment) fails, and its value is never shown.
 - **Git's hooks are exactly what pre-commit installs,** with the repo's own Python and config, not only a file that names pre-commit.
 - **Nothing is loaded in place of Rekha's files:** a `GNUmakefile`, a package folder or a compiled module beside one of the guard's modules, a cached copy that wasn't made from its source.
+- **The planted tool calls go through every tool the hook is asked about,** so a guard that lets one kind of tool through (searches, notebooks, a background command) is seen even when a decision covers the change.
 
 **Level 2**
 
@@ -165,7 +166,7 @@ The review tried to get level 1 or 2 from repos whose guard was off or whose che
 **What health still can't see** (it guards against a careless or misled agent, not against someone who sets out to fool it on a computer they control):
 
 - someone who writes a new `rekha_version` into the profile together with a changed guard and manifest, or rewrites the branch's history;
-- a decision written without the owner having said yes (R035: the pull request is where the owner sees it);
+- a decision written without the owner having said yes (R035: the pull request is where the owner sees it), and what a decided change to the guard lets through that no planted call tries;
 - health's own files, replaced: it can't vouch for itself, so CI and the pull request's review are what cover `tools/health`;
 - a forged line in verify's log, with `--reuse-verify`;
 - fewer tests through a file that is the team's own (`frontend/vitest.config.ts`, a test deleted before it was ever committed);
