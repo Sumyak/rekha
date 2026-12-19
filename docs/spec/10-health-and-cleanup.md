@@ -126,7 +126,7 @@ Once a week, after the nightly job:
 
 **Level 1, Guarded.** All of these must hold:
 
-- **Rekha's files are as it wrote them**, links and modes included, or a decision on record covers the change. The manifest itself isn't taken at its word: its history on the branch must account for every entry, by a render or by a decision.
+- **Rekha's files are as it wrote them**, links and modes included, or a decision on record covers the change. The manifest itself isn't taken at its word: its history on the branch must account for every entry, by a render or by a decision (a render shows as a change to the profile; rendering again with a newer Rekha and the same profile can't be told from a hand edit, so the upgrade command, when it is built, must write the new `rekha_version` into the profile).
 - **The hooks are the ones that run.** `.claude/settings.json` names Rekha's hooks for every tool they must see, nothing switches hooks off (the repo's settings, the local ones, or the person's own), and git's hooks are installed where git looks. A decision that recorded an edit doesn't excuse a hook that no longer runs.
 - **They stop what they must.** The guard's planted tool calls go through the repo's own hook scripts, in a throwaway copy of the repo.
 - **The guard's settings** have every active rule, the deny rules cover the secrets list, and `CLAUDE.md` sends each session to `AGENTS.md` and `docs/facts.md`.

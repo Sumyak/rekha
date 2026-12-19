@@ -315,7 +315,8 @@ def _undecided_fix(rel: str, number: str) -> str:
 
 def _by_hand(repo: Repo, rel: str, right: gitread.State, states: list[gitread.State]) -> Finding:
     what = (
-        f"{MANIFEST}'s record of this file was changed by hand, with no decision, so the file only looks unchanged"
+        f"{MANIFEST}'s record of this file was rewritten, with no decision and no change to the profile, so the "
+        "file only looks unchanged"
         if rel in states[-1].files
         else f"this file of Rekha's was taken off {MANIFEST}, with no decision, so a change to it would go unseen"
     )
