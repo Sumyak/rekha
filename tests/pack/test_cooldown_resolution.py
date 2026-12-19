@@ -233,9 +233,9 @@ def frontend(tmp_path):
                 timeout=120,
             )
             lock = repo / "pnpm-lock.yaml"
-            locked = (
-                sorted(set(re.findall(r"^  ([a-z-]+@[\d.]+):", lock.read_text(), flags=re.M))) if lock.exists() else []
-            )
+            # from `packages:` on: the workspace's overrides stand before it, in the same form
+            text = lock.read_text().partition("\npackages:\n")[2] if lock.exists() else ""
+            locked = sorted(set(re.findall(r"^  ([a-z-]+@[\d.]+):", text, flags=re.M)))
             return done.returncode, done.stdout + done.stderr, locked
 
         return pnpm

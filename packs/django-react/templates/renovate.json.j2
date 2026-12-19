@@ -111,6 +111,11 @@ None
       "prBodyTemplate": {{ body("A version bump of npm packages package.json and frontend/package.json already list is under the owner's standing decision 0004, and covers those versions and pnpm-lock.yaml only; a new package goes through make add-dep.") | trim | tojson }}
     },
     {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["pnpm-workspace.yaml"],
+      "enabled": false
+    },
+    {
       "matchManagers": ["docker-compose"],
       "matchPackageNames": ["postgres"],
       "matchUpdateTypes": ["digest"],

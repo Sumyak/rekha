@@ -540,3 +540,9 @@ The guard looked for the decision's quoted words inside the owner's message. "ye
 - **Health itself refuses** `--seen` when an agent runs it, and runs nothing.
 
 As with every hook rule, a program the agent writes to a file and then runs isn't read (R035).
+
+## Addition (2026-12-19, plan 06 T5): three pins that came with known holes
+
+The newest release of the API client's generator pins `cross-spawn`, `js-yaml` and `semver` at versions with published advisories, so a fresh repo failed its own audit (R-CVE): no pull request could pass at Medium and up, and level 3 couldn't be reached. `pnpm-workspace.yaml` now moves each of those exact versions to the release that fixes it, in the same major. When the generator pins a newer one, the line matches nothing and can be taken out.
+
+Renovate leaves these lines alone: the file is Rekha's, decision 0004 doesn't cover it, and a raise could leave the major the generator was written for. A new hole in one of the three shows up in the audit, as for any package.
