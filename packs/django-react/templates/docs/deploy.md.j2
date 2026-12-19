@@ -11,6 +11,12 @@ No host is chosen yet, so no pipeline is written. The live site is one service o
 **When a release adds a later action.** Release the worker first, or the two together. A worker that doesn't have an action's handler yet can't run it, so it leaves the action to a person (`no_handler`): `make later` lists it, and its retry (`--retry <id>`) runs it once the new worker is up. Nothing is lost; releasing the worker first means nobody has to do that. An action another worker is running is left to that worker; one a dead worker had already called a provider for is `outcome_unknown` instead, so check the provider before retrying it.
 {% endif %}
 
+## The nightly run
+
+On GitHub, `.github/workflows/nightly.yml` runs every check on `main` each night (`make verify-full`){% if "nightly" in derived.dep.audit.split("+") %} and the audit of the packages{% endif %}, and on Mondays {% if derived.dep.audit == "weekly" %}the audit of the packages and {% endif %}`make health` too. What isn't right becomes an issue labelled `rekha-nightly`, one for each of these; it closes when the same check passes again. It needs GitHub Actions switched on, and in a private repo it uses the plan's minutes. Nothing notices when it stops running: look at the repo's Actions page now and then.
+
+**When GitHub Actions can't run it,** or without GitHub, a computer that is on at night can: let its scheduler (`cron`, `launchd`, the Task Scheduler) run `uv run python tools/health/nightly.py` in an up-to-date folder of this repo on `main`, and the same with `--weekly` once a week. It needs Docker running and `make setup` done there, and for the issues `gh` signed in. Without GitHub no issue is opened: it prints the result and ends with exit code 1 when something isn't right, so have the scheduler keep the output. Until somebody sets that up, nothing runs at night in a repo that isn't on GitHub.
+
 The owner sets every value in the host's settings. Never put a value in this repo, in a doc, or in a PR. Names only:
 
 ## Required in production

@@ -46,7 +46,8 @@ claude --plugin-dir ~/rekha
 
 ## Not built yet
 
-- Part of `/rekha:health`. Today it checks that the guards are on, that the repo's own checks pass, and that the documents and packages are still up to date (levels 1 to 3 of 4). It doesn't yet say whether agents can run unattended, and there is no nightly job.
+- Part of `/rekha:health`. Today it checks that the guards are on, that the repo's own checks pass, and that the documents and packages are still up to date (levels 1 to 3 of 4). It doesn't yet say whether agents can run unattended.
+- Parts of the nightly run. On GitHub, every check runs every night and `make health` every Monday, and what isn't right becomes a GitHub issue. Nothing yet notices when the nightly run itself stops, and nothing cleans up. Without GitHub, nothing runs at night.
 - A way to merge finished work on your own computer without GitHub: without GitHub each piece of work stays on its own branch.
 - Stacks other than Django + React, and more than one question set per stage.
 

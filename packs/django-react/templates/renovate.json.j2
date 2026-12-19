@@ -39,7 +39,7 @@ Dependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision
 {% elif own %}
 {{ own }}
 {% else %}
-A move of the GitHub Actions pinned in .github/workflows/verify.yml is under the owner's standing decision 0002, and covers the pins only. Record it on this branch with `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, then commit .rekha/manifest.json and push; CI checks that nothing else moved.
+A move of the GitHub Actions pinned in .github/workflows is under the owner's standing decision 0002, and covers the pins only. Record it on this branch with `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, the same for nightly.yml{% if strictness != "low" %} and approvals.yml{% endif %} when this pull request changes it, then commit .rekha/manifest.json and push; CI checks that nothing else moved.
 {% endif %}
 
 ## What changed

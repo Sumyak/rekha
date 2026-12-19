@@ -92,6 +92,7 @@ class Remote:
     kind: str  # "none" | "github" | "unread"
     what: str = ""
     fix: str = ""
+    name: str = ""  # `owner/repo`, when it is on GitHub
 
 
 def remote(repo: Repo) -> Remote:
@@ -109,8 +110,8 @@ def remote(repo: Repo) -> Remote:
                 f"run `git remote add origin https://github.com/{recorded}.git`",
             )
         return Remote("none")
-    if _GITHUB.match(hosted.get("origin", "")):
-        return Remote("github")
+    if at := _GITHUB.match(hosted.get("origin", "")):
+        return Remote("github", name=at.group(1))
     other = next((name for name, url in hosted.items() if _GITHUB.match(url)), None)
     if other and "origin" not in urls:
         return Remote(
@@ -133,8 +134,8 @@ def not_on_github(id_: str) -> Finding:
     return finding(
         id_,
         "na",
-        "this repo isn't on GitHub, so no server holds main: only this computer's hooks do (the agent's, and the "
-        "pre-push hook), and a person can step past them",
+        "this repo isn't on GitHub, so no server holds main and nothing checks it at night: only this computer's hooks "
+        "do (the agent's, and the pre-push hook), and a person can step past them",
         "git remotes",
         "nothing to do while it stays on this computer. Once it is on GitHub, the owner switches the protection on "
         f"with `{APPLY}`",
@@ -920,7 +921,8 @@ def server_side(repo: Repo) -> list[Finding]:
     if absent:
         what = (
             f"this repo's GitHub plan doesn't offer {', '.join(map(_label, absent))}. That leaves the pre-push hook on "
-            "this computer and the checks on each pull request, and GitHub won't stop a merge while they are red"
+            "this computer, the checks on each pull request and the nightly run. GitHub won't stop a merge while they "
+            "are red"
         )
         fix = f"nothing on this plan. On a paid plan, or with a public repo, {OWNER_APPLIES}"
         out.append(finding(id_, "na", what, where, fix))

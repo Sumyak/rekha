@@ -546,3 +546,9 @@ As with every hook rule, a program the agent writes to a file and then runs isn'
 The newest release of the API client's generator pins `cross-spawn`, `js-yaml` and `semver` at versions with published advisories, so a fresh repo failed its own audit (R-CVE): no pull request could pass at Medium and up, and level 3 couldn't be reached. `pnpm-workspace.yaml` now moves each of those exact versions to the release that fixes it, in the same major. When the generator pins a newer one, the line matches nothing and can be taken out.
 
 Renovate leaves these lines alone: the file is Rekha's, decision 0004 doesn't cover it, and a raise could leave the major the generator was written for. A new hole in one of the three shows up in the audit, as for any package.
+
+## Addition (2026-12-19, plan 06 T6): the nightly workflow
+
+- **`nightly.yml` uses the actions `verify.yml` uses,** pinned the same way, so Renovate moves both. The standing decision 0002 and `[action_pins]` cover it (R052); each file's move is recorded with `accept_edit.py`.
+- **Health's own tests still have no verify step** (R077, item 5). Run in a rendered repo for the first time, 62 of 363 fail there: they expect the repo Rekha's tests render, with a payments module and every area in use. A step needs tests that bring their own small repo instead of copying the team's.
+- **The nightly workflow's token** can read the code and write issues. It is the only workflow with a right to write beyond the owner's-yes status (R059).

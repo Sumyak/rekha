@@ -205,3 +205,36 @@ This replaces "Nothing checks level 3 yet" in the first addition of this date.
 - a page whose `last_verified` date was moved without anyone reading the page;
 - a hole nobody has reported yet, or one in a program that is in no lockfile (Docker images, the computer itself);
 - variables of a session that isn't running: in the owner's own terminal it says so, and an agent's session is what can answer.
+
+## Addition (2026-12-19, plan 06 T6): the nightly run is built, in part
+
+This replaces "there is no nightly job" in the first addition of this date and "There is no nightly run behind them" in it. Steps 1 and 2 of "The nightly job" above are built, and `make health` weekly. Steps 3 to 5 (the watchdog, the re-checks, the cleanup sweep), the weekly cleanup and level 4 are v0.1: nothing in the repo stands in for them.
+
+**What runs.** `.github/workflows/nightly.yml` runs `tools/health/nightly.py` every night at 02:23 UTC, on main:
+
+| Issue | What | When |
+|---|---|---|
+| `nightly-verify` | `make verify-full` | Every night |
+| `nightly-audit` | The audit of the locked packages (R-CVE) | Every night at High, Mondays at Low. At Medium each pull request does it, and Monday's `make health` |
+| `weekly-health` | `make health MIN_LEVEL=3`, the outside skills' drift included | Mondays |
+| `nightly-setup` | The run couldn't start: its setup failed | When that happens |
+
+The workflow's "Run workflow" button runs all of it.
+
+**One issue for each.** It has the label `rekha-nightly` and says in plain words what is wrong and the one thing to do, then the end of the log. While it stays, the same issue gets a dated comment; when the same check passes, it gets "Fixed" and closes. Whatever looks like a secret is taken out first: this run's own secret variables, named values, addresses with a password, known kinds of keys, long random runs. It removes too much rather than too little. In a public repo the issues are public too.
+
+**What these mean:**
+
+- **A run that couldn't finish** (Docker, a download, the time limit) is told as that: neither a failure nor a pass. It never closes an issue.
+- **GitHub that couldn't be told** ends the run with an error, also on a night when all passed: an open issue may be out of date then.
+- **The workflow can write issues and nothing else.** That right is taken away from the checks it runs, since they run the repo's own code.
+- **Monday's health gives no level.** GitHub shows its protection of main only to an admin, and the workflow isn't one. What it can't see there is said, not filed each week; a protection that is seen to be off would be filed. The level is for the owner's own `make health`.
+- **An agent's run** of the script prints the result and writes nothing on GitHub.
+
+**A repo without GitHub has no nightly run.** The file is there and nothing starts it. `docs/deploy.md` says how a computer's own scheduler can run the same script; it then prints the result and ends with exit code 1 when something isn't right, and opens no issue.
+
+**What it can't see:**
+
+- that it stopped running. Actions switched off, a plan out of minutes, or a public repo without a commit for 60 days end it in silence. That is the watchdog's, in v0.1; until then the Actions page shows the last run;
+- a job GitHub itself stops (its time limit, a lost machine): no issue is opened, and GitHub marks the run red;
+- a secret that looks like an ordinary word and stands alone in a log.

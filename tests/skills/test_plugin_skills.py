@@ -361,7 +361,7 @@ def test_health_says_what_is_not_checked_and_what_could_not_be():
     doesnt = today[today.index("**What it doesn't check yet:**") :]
     does = today[: today.index("**What it doesn't check yet:**")]
     assert all(level in does for level in ("level 1", "level 2", "level 3")) and "level 3" not in doesnt
-    for gap in ("level 4", "docs/cleanup.md", "nightly job", "trusted the folder"):
+    for gap in ("level 4", "docs/cleanup.md", "whether the nightly run really ran", "trusted the folder"):
         assert gap in doesnt, gap
     assert "`unknown`" in HEALTH and "couldn't be checked" in HEALTH and "in the background" in HEALTH
 
@@ -477,11 +477,18 @@ def test_init_asks_for_one_yes_not_two():
     assert '"nothing" in answer to that question' in s and "do not ask for a second one" in s
 
 
-def test_init_and_health_promise_no_nightly_run_that_is_not_rendered():
+def test_the_nightly_run_is_promised_for_github_only():
+    """Plan 06 T6: nightly.yml is rendered now, and GitHub is what runs it. It finds a red main; it stops nothing, so
+    it is never called the floor."""
     for name in NAMES:
         text = TEXT[name]
         assert "nightly run are the floor" not in text and "nightly run as the floor" not in text, name
-    assert "no nightly run" in INIT and "do not promise a nightly run" in INIT
+        assert "no nightly run yet" not in text and "no nightly run in the repo yet" not in text, name
+    assert "Without GitHub nothing runs at night" in HEALTH
+    local = INIT[INIT.index("### 9. The remote") : INIT.index("On GitHub, the remote is there since step 8")]
+    assert "nothing runs at night" in local
+    report = INIT[INIT.index("### 11. Report") :]
+    assert "nightly run" in report and "If the repo is local only" in report and "nothing runs at night" in report
 
 
 def test_init_report_says_plainly_what_local_only_means_for_merging():
