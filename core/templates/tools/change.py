@@ -3,11 +3,13 @@ removed and renamed, and a fingerprint of the change's content (plan 08 T5).
 
     changes(root) -> list[Change(status, path, old_path)]
     fingerprint(root, changes) -> "sha256:<hex>"
-    base(root) -> Base(sha, label, problem)    the merge base with origin/main, or HEAD when there is no
-                                               origin/main; `problem` says when git can't find where the branch
-                                               left main (a shallow clone), so only uncommitted work is seen
+    base(root) -> Base(sha, label, problem)    the merge base with origin/main; with no origin/main (a repo without
+                                               GitHub) the merge base with the local main, or HEAD on main itself
+                                               and when there is no main at all. `problem` says when git can't find
+                                               where the branch left main (a shallow clone), so only uncommitted
+                                               work is seen
 
-Everything that differs from `git merge-base origin/main HEAD` is a change: committed, staged, unstaged and
+Everything that differs from that base is a change: committed, staged, unstaged and
 untracked (ignored files aside). Deleted and renamed paths are kept, so a removed public function can still be
 looked up in the old version. The fingerprint hashes each changed path with its status, its old path and the
 content on disk now (or "deleted"), so an edit made after a report, with the same HEAD, gives a new value.
@@ -32,7 +34,8 @@ class Change(NamedTuple):
 
 class Base(NamedTuple):
     sha: str  # "" when there is no commit to compare with
-    # "origin/main", "HEAD (no origin/main)", "HEAD (no commit shared with origin/main)" or "nothing committed"
+    # "origin/main", "main, no origin/main", "HEAD (no origin/main)", "HEAD (no commit shared with origin/main)" (or
+    # "with main") or "nothing committed"
     label: str
     problem: str = ""  # why the committed part of the change can't be seen, with the fix; "" when it can
 
@@ -60,28 +63,39 @@ def branch(root: Path) -> str:
 
 
 def base(root: Path) -> Base:
-    """Where the change starts: the merge base with origin/main, else HEAD, else nothing. With an origin/main
-    that shares no commit with the branch (a shallow clone, or another history), it is HEAD too, and `problem`
-    says that the branch's own commits aren't counted: "nothing changed" would be a guess."""
+    """Where the change starts: the merge base with origin/main, else with the local main (a repo without GitHub
+    has no origin/main, and its branch's commits are the change all the same), else HEAD, else nothing. On the
+    local main itself there is no branch to compare, so it is HEAD. With a main that shares no commit with the
+    branch (a shallow clone, or another history), it is HEAD too, and `problem` says that the branch's own commits
+    aren't counted: "nothing changed" would be a guess."""
     now = head(root)
-    if _git(root, "rev-parse", "-q", "--verify", "refs/remotes/origin/main^{commit}") is not None and now:
-        out = _git(root, "merge-base", "refs/remotes/origin/main", "HEAD")
-        if out and out.strip():
-            return Base(out.decode().strip(), "origin/main")
-        shallow = (_git(root, "rev-parse", "--is-shallow-repository") or b"").strip() == b"true"
-        why = (
-            "this clone is shallow, so git can't find where the branch left origin/main"
-            if shallow
-            else "git finds no commit this branch shares with origin/main"
-        )
-        fix = "git fetch --unshallow origin" if shallow else "git fetch origin, and check the branch was cut from main"
-        return Base(
-            now,
-            "HEAD (no commit shared with origin/main)",
-            f"Only uncommitted changes can be seen: {why}. The branch's own commits aren't counted. "
-            f"Fix: {fix}, then run this again.",
-        )
-    return Base(now, "HEAD (no origin/main)") if now else Base("", "nothing committed")
+    if not now:
+        return Base("", "nothing committed")
+
+    def there(ref: str) -> bool:
+        return _git(root, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}") is not None
+
+    if there("refs/remotes/origin/main"):
+        ref, main, label = "refs/remotes/origin/main", "origin/main", "origin/main"
+    elif there("refs/heads/main") and branch(root) != "main":
+        ref, main, label = "refs/heads/main", "main", "main, no origin/main"
+    else:
+        return Base(now, "HEAD (no origin/main)")
+    out = _git(root, "merge-base", ref, "HEAD")
+    if out and out.strip():
+        return Base(out.decode().strip(), label)
+    if (_git(root, "rev-parse", "--is-shallow-repository") or b"").strip() == b"true":
+        why = f"this clone is shallow, so git can't find where the branch left {main}"
+        fix = "git fetch --unshallow origin"
+    else:
+        why = f"git finds no commit this branch shares with {main}"
+        fix = ("git fetch origin, and " if main == "origin/main" else "") + "check the branch was cut from main"
+    return Base(
+        now,
+        f"HEAD (no commit shared with {main})",
+        f"Only uncommitted changes can be seen: {why}. The branch's own commits aren't counted. "
+        f"Fix: {fix}, then run this again.",
+    )
 
 
 def changes(root: Path, since: Base | None = None) -> list[Change]:
