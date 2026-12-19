@@ -31,9 +31,10 @@ the guard checks the decision. No permission popup.
    Either way the hook also checks, in the session's transcript, that the owner typed those words in
    answer to the question that named it (R056, below). So draft first (R075):
    `make decision …` with everything the yes will cover on `- What changed:` and the owner's words left
-   empty, which grants nothing; `make decision-ask ID=<id>` prints one line, `For the record: …`, naming
-   all of it; ask in chat in plain words, with that line just above the last one; then quote
-   their typed reply word for word, with nothing after the closing quote.
+   empty, which grants nothing; `make decision-ask ID=<id>` prints two lines: `For the record: …`, naming
+   all of it, and `Reply "yes" …`, the answer to type; ask in chat in plain words and with no other
+   question, with those two lines just above the last one; then quote
+   their whole typed reply, word for word, with nothing after the closing quote (R078).
 5. The decision is committed with the work, so the pull request shows the owner's words next to the
    change.
 
@@ -381,19 +382,34 @@ A decision records the owner's words; `guard/approvals.py` checks that the owner
 function, `approvals.source(decision, where)`, answers for both places a yes counts (tracker comments are a
 third place in v0.1, behind the same function):
 
-- **In chat (R056).** Where the hook lets a call through on a decision (an ask-first file or command, and a
+- **In chat (R056, R078).** Where the hook lets a call through on a decision (an ask-first file or command, and a
   Bash command that passes a new decision to a wrapper: `--decision NNNN`, `DECISION=NNNN`), it reads the
   session's transcript (`transcript_path`, through `guard/transcript.py`, the one place that knows its
   shape) and needs all of:
-  - the decision's `- The owner's words:` text, whole, in a message the owner typed **in this session**.
+  - the decision's `- The owner's words:` text is **the whole of a message** the owner typed **in this session**.
     Not a tool's output, a file, a web page, a subagent's report, a scheduled or cross-session message, nor
-    another session's words. Compared after collapsing spaces and straightening quotes;
+    another session's words. Compared after collapsing spaces (a line break is one) and straightening quotes;
+  - that message is **a plain yes** (below);
   - that message is the owner's **next message after your turn that names what is asked**: the call (the
     file or command) and every name on the decision's `- What changed:` (paths, files, packages, anything in
     backticks). A yes to an earlier or a different question doesn't count;
   - **a decision that grows loses its yes.** If `- What changed:` names something your question didn't,
     ask again for the whole list. Nothing is stored: the texts are compared each time. The refusal lists
     the names the question lacked, and says to print the line (`make decision-ask`) and ask again (R075).
+
+  **Quote the whole reply; only a plain yes counts (R078).** Quoting a part of "yes to the page, but do not
+  merge" would hide the rest, so the two texts must be the same. And the code can't understand such a reply, so it
+  takes only a plain yes: `yes`, `yes to both`, `ok go ahead`, `sure, do it`, `haan kar do`. That is a word that says
+  yes, with nothing beside it but words that add nothing (both lists are in `approvals.py`), decision numbers (with
+  this decision's among them), and the files asked about when it names them all. Everything else is asked about again:
+  a part, a condition, a question, an attached image, and also a harmless "yes, set it to 60 s". A list of limiting
+  words would always miss one ("yes to the page" holds none). An honest "yes to the package and the page" is asked about
+  again too, since the guard can't tell whether that is everything: so ask one question, that a plain yes settles in
+  full, with the `Reply "yes" …` line under it (`make decision-ask` prints it). When
+  the reply isn't one, cut `- What changed:` down to what was agreed and ask again for that alone. When it is one and
+  the decision quotes it wrong, the refusal prints the line to write. The note the editor's panel puts before a message
+  (the file that is open, the text that is selected) isn't part of the reply; but a selection is when the reply points
+  at something ("yes to this"), since it may mean only what is marked.
 
   **What counts as the same name (R075).** One of the guard's own wrappers may be asked about by its exact
   path: a question with `tools/guard/wrappers/merge.py` names `merge.py`. No other path does
@@ -422,7 +438,8 @@ third place in v0.1, behind the same function):
   was missing too. The owner starts `claude` in the folder themselves and says yes there, or runs the command
   in their own terminal.
 - **On the pull request (R059).** The owner comments from their own GitHub account: `yes` and each
-  decision's number (`yes 0163 0171`); their words without the number approve nothing. The approvals workflow
+  decision's number (`yes 0163 0171`); their words without the number approve nothing. The comment must be a plain yes
+  too (R078): "yes 0163, but not the merge" approves nothing, and the workflow's log says why. The approvals workflow
   (`.github/workflows/approvals.yml`, Medium and up) runs `approvals.py` from the base branch on every
   comment (created, edited, deleted) and every new head commit, reads the comments afresh through the API,
   and posts `rekha/approvals` on the head commit. A comment counts only when its author's numeric id is
@@ -460,8 +477,10 @@ third place in v0.1, behind the same function):
   CI's R052 check still needs every ask-first file to cite a decision that names it.
 - **`require_decision(..., require_all=True)`**: a decision must name every value (a rule's activation, a
   critical module's decision); the wrappers keep "any one of them".
-- **Known limits.** A short "yes" is bound to the question right before it, and that question is your own
-  text: `make health` is where the owner sees what each yes was used for. Text the owner pastes counts as
+- **Known limits.** The guard can't judge whether the question was clear, whether "both" or "that" is
+  everything when more was asked, or what the owner says in a later message: to take a yes back they say so and you
+  stop, and on a pull request they delete the comment. A short "yes" is bound to the question right before it, and
+  that question is your own text: `make health` is where the owner sees what each yes was used for. Text the owner pastes counts as
   theirs (the transcript doesn't mark pasted blocks). At Medium, CI can't see a transcript, so its check is
   of the decision's shape. Unattended sessions (v0.1) must mark their prompt so it is never read as the
   owner's. The transcript's shape isn't documented by Claude Code: each supported version has a recorded

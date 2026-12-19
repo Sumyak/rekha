@@ -26,7 +26,11 @@ object a line; a fixture per supported version is in tests/fixtures/transcripts/
   `tool_result` block is a tool's output, never the owner's. An answer the owner picks or types in Claude's
   question box (the AskUserQuestion tool) is written as such a line, with no origin and no promptSource
   (measured on 2.1.332), and the box's question is a `tool_use` block, not text: so neither counts here, and a
-  yes has to be typed as a message.
+  yes has to be typed as a message;
+- in the editor's panel, a message's first `text` block may be the panel's own note, `<ide_opened_file>…` or
+  `<ide_selection>…` (measured on 2.1.3xx): it is left out. But a selection stays when the message points at
+  something ("yes to this"): what is marked may be the part they mean. An image or a document is a block of its own, and
+  shows as `[image]` in the owner's message.
 
 owner_typed() returns the conversation as the owner and the agent said it: the owner's typed messages,
 and between them the agent's text, one turn each. Anything it can't read, or a line in a shape it
@@ -36,19 +40,23 @@ doesn't know, raises Unreadable: the go-ahead doesn't count (fail closed). Stand
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 MAX_BYTES = 50_000_000  # a longer transcript is read from its end, where this session's latest lines are
+# What the editor's panel puts before the owner's text: a block of its own, one tag around all of it.
+EDITOR_NOTE = re.compile(r"<(ide_opened_file|ide_selection)>(?:(?!</?\1>).)*</\1>", re.DOTALL)
+POINTS = re.compile(r"\b(?:this|that|these|those|above)\b", re.IGNORECASE)
 MESSAGE_TYPES = ("user", "assistant")
 TERMINAL, APP = "terminal", "app"
 WRITTEN_BY_CLAUDE_CODE = ("isMeta", "isCompactSummary", "isVisibleInTranscriptOnly")
 FIX = (
-    "check that `- The owner's words:` quotes the owner's reply word for word, with nothing after the quotes; if "
-    "it does, ask the owner to type their yes again in this conversation, in answer to your question that names "
-    "the decision's operation and paths (an answer picked in Claude's question box doesn't count: it isn't a typed "
-    "message); or ask them to run the command in their own terminal"
+    "check that `- The owner's words:` quotes the owner's whole reply, word for word, with nothing after the "
+    "quotes; if it does, ask the owner to type their yes again in this conversation, in answer to your question that "
+    "names the decision's operation and paths (an answer picked in Claude's question box doesn't count: it isn't a "
+    "typed message); or ask them to run the command in their own terminal"
 )
 # A prompt given to `claude -p` is written without saying who typed it, so a yes there can't count (R056).
 PRINT_MODE = "this session was started with claude -p, where the guard can't tell who typed the yes"
@@ -86,6 +94,21 @@ def _text(content: Any) -> str | None:
         if kind == "text" and isinstance(block.get("text"), str):
             parts.append(block["text"])
     return "\n".join(parts)
+
+
+def _typed_text(content: Any) -> str:
+    """The whole of what the owner sent, of a content _text() could read. The editor's own note (which file is open,
+    what is selected) isn't theirs, unless they point at the selection. Anything else that isn't text is, and shows
+    as `[image]`, so a message that holds more than its words never reads as only its words."""
+    if isinstance(content, str):
+        return content
+    texts = [b["text"] if isinstance(b.get("text"), str) else f"[{b.get('type')}]" for b in content]
+    notes: list[str] = []
+    while len(texts) > 1 and EDITOR_NOTE.fullmatch(texts[0]):
+        notes.append(texts.pop(0))
+    typed = "\n".join(texts)
+    selected = [n for n in notes if n.startswith("<ide_selection>")] if POINTS.search(typed) else []
+    return "\n".join([*selected, typed])
 
 
 def _lines(path: Path) -> list[str]:
@@ -184,12 +207,12 @@ def _conversation(path: Path | str | None, session: str, *, prompts: bool) -> li
             continue
         how = _typed_how(d, message)
         if how is not None:
-            out.append(Said("owner", text))
+            out.append(Said("owner", _typed_text(message.get("content"))))
             hows.append(how)
             continue
         hows.append(None)
         if prompts and "origin" not in d and d.get("promptSource") == "sdk" and message.get("role") == "user":
-            out.append(Said("print", text))
+            out.append(Said("print", _typed_text(message.get("content"))))
     if not seen:
         raise Unreadable("this session isn't in the transcript (yet)")
     if TERMINAL in hows:  # a terminal session: a line sent in through the SDK's input isn't the owner's

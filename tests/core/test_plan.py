@@ -713,6 +713,8 @@ def test_clarify_under_ask_puts_the_five_in_one_batch_and_asks_the_approval_sepa
     assert "migration" not in batch  # the approval is never one of the questions
     ask = out.split("Approvals", 1)[1]
     assert "A new migration: the cancelled-at column" in ask and "0004_cancelled_at.py" in ask
+    # R078: one reply to the questions and the approval together could never be a plain yes
+    assert "in one message with no other question in it" in " ".join(ask.split())
     assert {m: (r / f"docs/spec/{m}.md").read_text() for m in ("orders", "payments")} == before
     assert "agent default" not in (r / PLAN).read_text()
     assert statuses(r) == {f"Q{n}": "asked" for n in range(1, 7)}
