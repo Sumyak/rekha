@@ -558,3 +558,7 @@ A plain yes stayed good for the whole session: "wait, don't merge", typed after 
   - a yes the owner went back behind with Claude Code's rewind: the file still has it, so they say stop as well;
   - a transcript that lags: the hook reads again while a yes is missing, not to look for a stop;
   - a stop said anywhere but this chat or the pull request.
+
+## Addition (2026-12-19, plan 06 T2-T4): `make health` proves the rules again
+
+`make health` takes each rule's proof from a run, never from a file being there: `planted` from the planted tests' own results, `guard-planted` from the planted tool calls sent through `.claude/hooks`, `wired` from the ways in its table test names, run with `tools/verify.py --evidence`. A test that was skipped, deselected or never collected proves nothing. R-GUARDS needs both of its proofs. Section 10's addition of the same date lists what each level holds.

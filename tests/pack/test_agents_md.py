@@ -211,6 +211,11 @@ def test_each_command_is_its_own_line_and_context_comes_before_the_first_edit(re
     )
 
 
+def test_agents_md_names_make_health_and_whose_the_mark_is(repo):
+    [line] = [s for s in parts(agents_md(repo))["Commands"] if s.startswith("- `make health`")]
+    assert "needs Docker" in line and "`SEEN=1` is the owner's" in line
+
+
 def test_agents_md_commands_gain_the_plan_and_rule_commands(repo):
     text = "\n".join(parts(agents_md(repo))["Commands"])
     for cmd in (
