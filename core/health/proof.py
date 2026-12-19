@@ -84,11 +84,18 @@ def scratch(repo: Repo) -> Iterator[Path]:
     """A copy of the repo, as the planted tests make one (the installed packages linked), with one commit on main:
     what is in the working folder now counts as merged there."""
     harness = repo.tool(HARNESS)
-    with tempfile.TemporaryDirectory(prefix="rekha-health-") as tmp, harness.in_copy({}) as copy:
-        none = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
-        env: dict[str, str | None] = {**none, "GIT_DIR": None, "GIT_WORK_TREE": None, "GIT_INDEX_FILE": None}
-        settings = ["-c", "user.name=health", "-c", "user.email=health@example.com", "-c", f"core.hooksPath={tmp}"]
-        for args in (["init", "-q", "-b", _main(repo)], ["add", "-A"], ["commit", "-q", "-m", "a copy for health"]):
+    with harness.in_copy({}) as copy:
+        # a git with no settings but these and an empty template, so nothing of this computer's runs in the copy
+        env: dict[str, str | None] = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+        env |= dict.fromkeys(
+            ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS")
+        )
+        settings = ["-c", "user.name=health", "-c", "user.email=health@example.com"]
+        for args in (
+            ["init", "-q", "--template=", "-b", _main(repo)],
+            ["add", "-A"],
+            ["commit", "-q", "-m", "a copy for health"],
+        ):
             done = repo.run(["git", *settings, *args], COPY_S, env=env, cwd=copy)
             if done.returncode != 0:
                 raise CantCheck(

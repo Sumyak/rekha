@@ -115,5 +115,9 @@ def commit(copy: Path, message: str = "a change") -> str:
     if not (copy / ".git").exists():
         git(copy, "init", "-q", "-b", "main")
     git(copy, "add", "-A")
-    git(copy, "commit", "-q", "--no-verify", "--allow-empty", "-m", message)
-    return git(copy, "rev-parse", "HEAD").strip()
+    # Made without `git commit`, so no hook in the copy (a test's own stand-in) is run or stepped past.
+    branch = git(copy, "symbolic-ref", "HEAD").strip()
+    parent = [f"-p{rev}" for rev in git(copy, "for-each-ref", "--format=%(objectname)", branch).split()]
+    made = git(copy, "commit-tree", git(copy, "write-tree").strip(), *parent, "-m", message).strip()
+    git(copy, "update-ref", "HEAD", made)
+    return made

@@ -323,7 +323,7 @@ def test_hooks_switched_off_outside_the_repos_settings_fail(guarded, own_home):
     assert "your own Claude Code settings" in f.where
 
 
-@pytest.mark.parametrize("broken", ["gone", "not executable", "another program's", "hooksPath elsewhere", "no repo"])
+@pytest.mark.parametrize("broken", ["gone", "not executable", "another program's", "another folder", "no repo"])
 def test_git_hooks_that_would_not_run_fail(broken, guarded, tmp_path):
     hook = guarded / ".git/hooks/pre-push"
     if broken == "gone":
@@ -332,15 +332,16 @@ def test_git_hooks_that_would_not_run_fail(broken, guarded, tmp_path):
         hook.chmod(0o644)
     elif broken == "another program's":
         script(hook, "#!/bin/sh\nexit 0\n")
-    elif broken == "hooksPath elsewhere":
-        git(guarded, "config", "core.hooksPath", str(tmp_path / "none"))
+    elif broken == "another folder":
+        with (guarded / ".git/config").open("a") as f:
+            f.write(f"[core]\n\thooksPath = {tmp_path / 'none'}\n")
     else:
         (guarded / ".git").rename(tmp_path / "git-away")
     got = failing(guarded, "guards.hooks-installed")
     assert got and all(f.status == "fail" for f in got)
     assert "make setup" in got[0].fix or "chmod" in got[0].fix
-    if broken == "hooksPath elsewhere":
-        assert "git config --unset core.hooksPath" in got[0].fix
+    if broken == "another folder":
+        assert str(tmp_path / "none") in got[0].what and "--get-regexp hookspath" in got[0].fix
 
 
 def test_a_worktree_has_the_main_folders_hooks(guarded, tmp_path):
@@ -689,3 +690,22 @@ def test_low_has_no_code_owners_and_still_reaches_level_1(tmp_path):
     got = report(root, real=True)
     assert level_of(got) == 1, [(f.id, f.what) for f in got.findings if f.status in ("fail", "unknown")]
     assert [f.status for f in got.findings if f.id == "guards.codeowners"] == ["na"]
+
+
+def test_the_level_line_says_what_the_level_does_not_cover(guarded, own_home):
+    """An owner reads the top lines: a level with hooks no session has called, and no server holding main, says so
+    there and not only in the lists below."""
+    said = as_text(report(guarded)).splitlines()
+    [covers] = [x for x in said if x.startswith("This level doesn't cover")]
+    assert said.index(covers) < said.index("")
+    assert "no Claude Code session" in covers and "GitHub" in covers
+    log = guarded / ".rekha/logs/hooks.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text('{"hook": "stop", "ms": 5, "decision": "allow", "session": "s1"}\n')
+    [covers] = [x for x in as_text(report(guarded)).splitlines() if x.startswith("This level doesn't cover")]
+    assert "Claude Code" not in covers and "GitHub" in covers
+
+
+def test_level_0_claims_nothing_so_it_takes_nothing_back(guarded):
+    (guarded / ".claude/hooks/stop.sh").unlink()
+    assert "This level doesn't cover" not in as_text(report(guarded))

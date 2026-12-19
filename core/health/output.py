@@ -1,7 +1,8 @@
 """The report, as text for a person and as JSON (the overview's shape) for the skills and the samples.
 
-Text: the level and its name, "Level 4: not checked in v0", why the next level isn't reached, one line per
-area (`Guards 7/8`), then the findings worst first, each as `what — where. Fix: …`, under a heading per kind.
+Text: the level and its name, "Level 4: not checked in v0", why the next level isn't reached, what the level
+doesn't cover here, one line per area (`Guards 7/8`), then the findings worst first, each as `what — where.
+Fix: …`, under a heading per kind.
 
 A finding quotes the repo: a file's name, a line of a document, a command's output. So every printed line
 goes through `plain`, which writes out any character that could start a line, move the cursor or reorder
@@ -25,6 +26,12 @@ HEADINGS = {
     "pending": "Pending",
     "info": "For your information",
     "na": "Not applicable",
+}
+
+# Findings that leave the level as it is and still say what it doesn't cover: an owner reads the top lines first.
+NOT_COVERED = {
+    "guards.hooks-ran": "Claude Code's own use of the hooks (no Claude Code session has called them here yet)",
+    "guards.server-side": "what GitHub lets through (nothing there holds main, or not all of it)",
 }
 
 # What a printed line may not hold: control characters (a newline, a tab, an escape), the line and paragraph
@@ -80,6 +87,11 @@ def next_level(report: Report, level: int) -> str:
     return "no check for it is built yet"
 
 
+def not_covered(report: Report) -> list[str]:
+    there = {f.id for f in report.findings if f.status in ("info", "na")}
+    return [text for id_, text in NOT_COVERED.items() if id_ in there]
+
+
 def as_text(report: Report) -> str:
     level = level_or_none(report)
     if level is None:
@@ -89,6 +101,8 @@ def as_text(report: Report) -> str:
     lines.append("Level 4: not checked in v0")
     if level is not None and level < TOP_LEVEL:
         lines.append(f"Level {level + 1} ({LEVEL_NAMES[level + 1]}): {next_level(report, level + 1)}.")
+    if level and (gaps := not_covered(report)):
+        lines.append(f"This level doesn't cover: {'; '.join(gaps)}. See below.")
     scores = area_scores(report)
     if not report.results and not report.findings:
         lines += ["", "No checks ran."]

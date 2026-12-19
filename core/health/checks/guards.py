@@ -463,10 +463,12 @@ def _git_hooks(repo: Repo) -> list[Finding]:
         what = "this folder isn't a git repo of its own, so no git hook checks a commit or a push"
         return [finding(id_, "fail", what, "this folder", "run `git init -b main` here, then `make setup`")]
     folder = repo.root / said.splitlines()[1]
-    elsewhere = (gitread.git(repo, "config", "--get", "core.hooksPath") or "").strip()
+    set_to = (gitread.git(repo, "config", "--get-regexp", "^core.hookspath$") or "").split(maxsplit=1)
+    elsewhere = set_to[1].strip() if len(set_to) == 2 else ""
     if elsewhere:
         setup = (
-            "run `git config --unset core.hooksPath` (add `--global` if it is still set after that), then `make setup`"
+            "run `git config --show-origin --get-regexp hookspath`: it names the file with the setting that sends git "
+            "to another folder. Take that line out of it, then run `make setup`"
         )
     for stage in GIT_HOOKS:
         path = folder / stage
