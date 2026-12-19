@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from health import nightly, report_issue
-from health.report_issue import FilingError, redact
+from health.report_issue import FilingError
 from health.tests import fakes
 
 ON_GITHUB = "https://github.com/acme/shop.git"
@@ -142,55 +142,6 @@ def test_two_open_issues_for_one_key_are_both_closed(fake_gh):
     assert len(report_issue.resolve("nightly-verify", gh=fake_gh)) == 2 and not fake_gh.open()
 
 
-# Put together here, so that the repo's own secret scan (R-SECRETS) finds no key in this file.
-_KEY = "PRIVATE" + " KEY-----"
-SECRETS = {
-    "a password in an address": ("DB at postgres://app:hunter2pass@db.example.com/app", "hunter2pass"),
-    "a named value": ("SECRET_KEY=abc-not-so-random", "abc-not-so-random"),
-    "a named value in JSON": ('{"api_key": "s3cr3t value"}', "s3cr3t value"),
-    "an option": ("run --access-token opensesame now", "opensesame"),
-    "a header": ("Authorization: Bearer abcdef.ghijkl", "abcdef.ghijkl"),
-    "GitHub's": ("fatal: ghp_" + "a1B2" * 9, "a1B2a1B2"),
-    "an AI provider's": ("got sk-ant-api03-" + "x" * 20, "x" * 20),
-    "Amazon's": ("AKIA" + "ABCDEFGH12345678", "ABCDEFGH12345678"),
-    "a signed web token": ("eyJ" + "hbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl", "c2lnbmF0dXJl"),
-    "a key file": (f"-----BEGIN RSA {_KEY}\nMIIE\nabcd\n-----END RSA {_KEY}", "MIIE"),
-    "a key file cut off": (f"-----BEGIN {_KEY}\nMIIE\nabcd", "abcd"),
-    "a long random run": ("saw 9fQ2" + "Zk7Lm3Xc" * 5, "Zk7Lm3Xc"),
-    "a long hex run": ("saw " + "9f86d081" * 5, "9f86d081"),
-}
-
-
-@pytest.mark.parametrize("text, secret", SECRETS.values(), ids=SECRETS)
-def test_issue_body_has_no_secret_looking_text(text, secret, fake_gh):
-    report_issue.file("nightly-verify", f"failed: {text}", f"The log:\n{text}", gh=fake_gh)
-    report_issue.file("nightly-verify", "t", text, gh=fake_gh)
-    report_issue.resolve("nightly-verify", text, gh=fake_gh)
-    [issue] = fake_gh.issues
-    everything = "\n".join([issue["title"], issue["body"], *issue["comments"]])
-    assert secret not in everything and everything.count("[removed]") >= 4
-
-
-def test_this_runs_own_secrets_are_taken_out_wherever_they_stand():
-    env = {"MAIL_PASSWORD": "plain words", "HOME": "/home/me", "SMALL_TOKEN": "abc"}
-    assert redact("said plain words at /home/me, abc", env) == "said [removed] at /home/me, abc"
-
-
-@pytest.mark.parametrize(
-    "kept",
-    [
-        "FAILED tests/test_token.py::test_the_password_is_hashed_and_never_shown_to_anybody",
-        "backend/modules/orders/tests/test_api_key.py:12: assert 3 == 4",
-        "https://github.com/acme/shop/actions/runs/123456789012",
-        "Commit 1a1914ccb9 of 2026-12-19 on `main`.",
-        "cross-spawn 7.0.6 GHSA-ghv9-86vm-4v8m CVE-2026-137199",
-        "a-long-name-with-dashes-and-nothing-secret-in-it-at-all",
-    ],
-)
-def test_what_the_agent_needs_to_read_stays(kept):
-    assert redact(kept, {}) == kept
-
-
 def test_a_long_body_is_cut_to_what_github_takes(fake_gh):
     report_issue.file("nightly-verify", "t", "word " * 20_000, gh=fake_gh)
     assert len(fake_gh.issues[0]["body"]) < 65_000
@@ -208,6 +159,101 @@ def test_an_answer_that_is_no_list_is_not_taken_for_no_issue(fake_gh):
     """Read as "none open", it would open a new issue every night."""
     with pytest.raises(FilingError, match="can't be read"):
         report_issue.file("k", "t", "b", gh=lambda args, text: subprocess.CompletedProcess(args, 0, "<html>", ""))
+
+
+# --- what may stand in an issue: in a public repo, everybody reads it ------------------------------------------------
+
+# Put together here, so that the repo's own secret scan (R-SECRETS) finds no key in this file.
+_KEY = "PRIVATE" + " KEY-----"
+SECRETS = {
+    "a password in an address": ("DB at postgres://app:hunter2pass@db.example.com/app", "hunter2pass"),
+    "a named value": ("SECRET_KEY=abc-not-so-random", "abc-not-so-random"),
+    "a named value in JSON": ('{"api_key": "s3cr3t value"}', "s3cr3t value"),
+    "an option": ("run --access-token opensesame now", "opensesame"),
+    "a header": ("Authorization: Bearer abcdef.ghijkl", "abcdef.ghijkl"),
+    "GitHub's": ("fatal: ghp_" + "a1B2" * 9, "a1B2a1B2"),
+    "an AI provider's": ("got sk-ant-api03-" + "x" * 20, "x" * 20),
+    "Amazon's": ("AKIA" + "ABCDEFGH12345678", "ABCDEFGH12345678"),
+    "a signed web token": ("eyJ" + "hbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl", "c2lnbmF0dXJl"),
+    "a key file": (f"-----BEGIN RSA {_KEY}\nMIIE\nabcd\n-----END RSA {_KEY}", "MIIE"),
+    "a key file cut off": (f"-----BEGIN {_KEY}\nMIIE\nabcd", "abcd"),
+    "a long random run": ("saw 9fQ2" + "Zk7Lm3Xc" * 5, "Zk7Lm3Xc"),
+    "a long hex run": ("saw " + "9f86d081" * 5, "9f86d081"),
+    # What a filter of patterns let through when it was tried (the reason no log goes into an issue)
+    "a password in an assertion": ("E   assert 'quiet-orange-boat' == 'x'", "quiet-orange-boat"),
+    "a password with a slash in an address": ("postgres://app:pa/ss@w0rd@db.example.com/app", "ss@w0rd"),
+    "a name with colour codes in it": ("\x1b[31mPASS\x1b[0mWORD=hunter2pass", "hunter2pass"),
+    "a token over two lines": ("ghp_a1B2a1B2a1\nB2a1B2a1B2a1B2a1B2", "B2a1B2a1B2a1"),
+    "a key with slashes": ("AccountKey=ab12CD34ab12/ab12CD34+ab12CD34==", "ab12CD34"),
+    "an email address": ("assert 'somebody@example.com' in sent", "somebody@example.com"),
+    "a phone number": ("to=+91 98765 43210", "98765 43210"),
+    "a person": ("Customer(name='Asha Example')", "Asha Example"),
+    "a folder of this computer": ("/home/somebody/private/shop.py:3", "somebody"),
+    "a mention": ("@everyone look", "@everyone"),
+}
+
+
+@pytest.mark.parametrize("text, secret", SECRETS.values(), ids=SECRETS)
+def test_nothing_a_check_printed_goes_to_github(text, secret, night, capsys):
+    """Each of the three checks prints it, on both outputs, and health quotes it in a finding; and a check breaks with
+    it in its error. None of it is in a title, a body, a comment or a command."""
+    night.pace("pr+nightly")
+    BUILT["leak"] = (1, f"{text}\nFAILED   e2e  9.1s  (exit 1). Stopped here\n{text}")
+    night.verify("leak")
+    night.audit(1, f"R-CVE broken in {text}: left-pad 1.0.0. Fix: {text}")
+    night.health({**OLD_DOC, "what": text, "where": text, "fix": text})
+    for _ in range(2):  # the issue, then the comment on it
+        assert night.run("--weekly") == 1
+    night.health(raw=text)
+    night.audit(2, text)
+    BUILT["leak"] = (1, text)
+    night.verify("leak")
+    night.run("--weekly")
+
+    def breaks(*_: object) -> None:
+        raise RuntimeError(text)
+
+    night.patch.setattr(nightly, "audit", breaks)
+    night.run()
+    assert len(night.gh.issues) == 3 and sum(len(i["comments"]) for i in night.gh.issues) == 8
+    assert secret not in json.dumps([night.gh.issues, night.gh.asked], ensure_ascii=False)
+    assert secret.splitlines()[0] in capsys.readouterr().out  # the run's own log has it
+
+
+def test_a_step_is_named_only_when_it_is_one(night):
+    """A test can print a line that looks like verify.py's own."""
+    BUILT["posing"] = (1, "FAILED   quiet-orange-boat  1.0s  (exit 1)\nFAILED   e2e  9.1s  (exit 1). Stopped here")
+    night.verify("posing")
+    night.run()
+    BUILT["posing"] = (1, "FAILED   quiet-orange-boat  1.0s  (exit 1)")
+    night.verify("posing")
+    night.run()
+    [issue] = night.gh.issues
+    assert "`e2e` fails" in issue["title"] and "couldn't finish" in issue["comments"][0]
+    assert "quiet-orange-boat" not in json.dumps(issue)
+
+
+def test_a_finding_whose_id_is_no_check_is_no_report(night):
+    night.health({**OLD_DOC, "id": "quiet orange boat"})
+    assert night.run("--weekly") == 1
+    assert "couldn't be made" in night.gh.open("weekly-health")[0]["title"]
+    assert "quiet orange boat" not in json.dumps(night.gh.issues)
+
+
+def test_an_issue_says_where_to_look_and_how_to_run_it_again(night):
+    night.patch.setenv("GITHUB_SERVER_URL", "https://github.com")
+    night.patch.setenv("GITHUB_REPOSITORY", "acme/shop")
+    night.patch.setenv("GITHUB_RUN_ID", "77")
+    night.pace("pr+nightly")
+    night.verify("red")
+    night.audit(1, "R-CVE broken in x: left-pad 1.0.0. Fix: move it.")
+    night.health(OLD_DOC)
+    night.run("--weekly")
+    again = ("tools/verify.py --only e2e", "make health ONLY=dep-audit", "`freshness.docs`")
+    assert len(night.gh.issues) == 3
+    for issue, how in zip(night.gh.issues, again, strict=True):
+        assert how in issue["body"] and "https://github.com/acme/shop/actions/runs/77" in issue["body"]
+        assert re.search(r"Commit [0-9a-f]+ of \d{4}-\d\d-\d\d\.", issue["body"])
 
 
 # --- the run ---------------------------------------------------------------------------------------------------------
@@ -285,7 +331,7 @@ def test_a_red_night_opens_one_issue_and_a_green_one_closes_it(night):
     assert night.run() == 1 and night.run() == 1
     [issue] = night.gh.open("nightly-verify")
     assert "`e2e`" in issue["title"] and len(issue["comments"]) == 1
-    assert "ask your agent to fix it" in issue["body"] and "FAILED   e2e" in issue["body"]  # plain words, then the log
+    assert "ask your agent to fix it" in issue["body"]
     assert "closes by itself" in issue["body"]
     night.verify("fine")
     assert night.run() == 0 and not night.gh.open()
@@ -326,7 +372,7 @@ def test_a_hole_is_told_apart_from_an_audit_that_could_not_run(night):
     night.audit(1, "R-CVE broken in .rekha/logs/audit/osv-scanner.json: left-pad 1.0.0. Fix: move it.")
     assert night.run() == 1
     [issue] = night.gh.open("nightly-audit")
-    assert "has a known hole" in issue["title"] and "left-pad" in issue["body"]
+    assert "has a known hole" in issue["title"] and "which names each package" in issue["body"]
     for code in (2, 1):  # exit 1 without a finding is a crash
         night.audit(code, "osv.dev didn't answer")
         assert night.run() == 1
@@ -339,8 +385,7 @@ def test_weekly_health_runs_only_weekly_and_lists_what_holds_the_level(night):
     assert night.run("--weekly") == 1
     [issue] = night.gh.open("weekly-health")
     assert issue["title"] == "Weekly health: 1 thing to put right and 1 that couldn't be checked"
-    assert "- this page is 120 days old — docs/product.md. Fix: read it again." in issue["body"]
-    assert "(could not be checked) the audit couldn't run" in issue["body"]
+    assert "- `freshness.docs`\n- `security.dep-audit` (could not be checked)" in issue["body"]
     night.health()
     assert night.run("--weekly") == 0 and not night.gh.open()
 
@@ -408,33 +453,6 @@ def test_the_step_is_verifys_and_not_one_of_pytests_lines(night):
     assert night.gh.open()[0]["title"] == "Nightly checks: `unit-py` fails"
 
 
-def test_the_log_ends_with_what_failed(night):
-    """`make` and the tools write on both outputs: what failed stands last, not under fifty warnings."""
-    fakes.script(
-        night.root.parent / "bin/make",
-        "#!/bin/sh\necho 'FAILED   e2e  1.0s  (exit 1)'\nfor i in $(seq 70); do echo warning $i >&2; done\nexit 1\n",
-    )
-    night.run()
-    assert "warning 70\nFAILED   e2e" in night.gh.open()[0]["body"]
-
-
-def test_a_log_can_not_break_out_of_its_box_in_the_issue(night):
-    text = "FAILED   e2e  1.0s  (exit 1)\n````\n@everyone\n````"
-    BUILT["fence"] = (1, text)
-    night.verify("fence")
-    night.run()
-    body = night.gh.open()[0]["body"]
-    assert "`````text\n" in body and "\n`````\n" in body
-
-
-def test_a_finding_pings_nobody_and_hides_nothing(night):
-    """A finding quotes the repo's own files: an @name in one isn't a mention, a tag isn't a tag."""
-    night.health({**OLD_DOC, "what": "@owner wrote <!-- this --> in `a@b <c>`"})
-    night.run("--weekly")
-    body = night.gh.open("weekly-health")[0]["body"]
-    assert "&#64;owner wrote &lt;!-- this --> in `a@b <c>`" in body
-
-
 def test_a_setup_that_failed_is_told_and_the_next_run_closes_it(night):
     assert night.run("--not-started") == 1 and night.ran() == []
     assert "couldn't start" in night.gh.open("nightly-setup")[0]["title"]
@@ -492,6 +510,21 @@ def test_an_agents_run_writes_nothing_on_github(night, gh_program, monkeypatch, 
     monkeypatch.setenv("GITHUB_ACTIONS", "true")  # the workflow's own run, whatever started GitHub's runner
     assert nightly.main([], cwd=night.root) == 1
     assert "issue create" in gh_program.read_text()
+
+
+def test_only_mains_run_writes_issues(night, gh_program, capsys):
+    """The issues are about main. "Run workflow" can be pressed for any branch: a green one closed main's issue."""
+    fakes.git(night.root, "checkout", "-q", "-b", "a-feature")
+    night.verify("red")
+    for actions in ("", "true"):
+        night.patch.setenv("GITHUB_ACTIONS", actions)
+        assert nightly.main([], cwd=night.root) == 1
+        night.verify("fine")
+        assert nightly.main([], cwd=night.root) == 0
+        assert "this isn't main" in capsys.readouterr().out and gh_program.read_text() == ""
+        night.verify("red")
+    fakes.git(night.root, "checkout", "-q", "main")
+    assert nightly.main([], cwd=night.root) == 1 and "issue create" in gh_program.read_text()
 
 
 def test_the_script_runs_as_a_file(night, gh_program):

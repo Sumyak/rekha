@@ -1,8 +1,8 @@
 """Level 3, security: the locked packages were audited for known vulnerabilities, no exception outlived its date,
 new releases still wait out the cooldown, and the outside skills are the bytes that were pinned.
 
-The audit needs the network. Without it, the last one's log answers for a week, if nothing it looked at has changed
-since. Written by Rekha; standard library only.
+The audit needs the network. Without it, the last one's log answers for a week, for the very lockfiles it read.
+Written by Rekha; standard library only.
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
-from pathlib import Path
 from typing import Any
 
 from health import gitread, rulelist
@@ -110,11 +109,11 @@ def _from_the_log(repo: Repo, id_: str, why: str) -> list[Finding]:
     try:
         log = json.loads((repo.root / tool.LOG).read_text(encoding="utf-8"))
         when = datetime.datetime.fromisoformat(log["ts"])
-        at = when.timestamp()
     except (OSError, ValueError, KeyError, TypeError):
         raise cant("no earlier audit is on record") from None
-    said = when.date().isoformat()
-    age = (repo.today - when.date()).days
+    day = when.astimezone().date()  # the log is in UTC, and today is this computer's day
+    said = day.isoformat()
+    age = (repo.today - day).days
     if age < 0:
         raise cant(f"the last one on record is dated {said}, a day still to come")
     if age > LOG_DAYS:
@@ -122,9 +121,11 @@ def _from_the_log(repo: Repo, id_: str, why: str) -> list[Finding]:
     if when.tzinfo is None:
         raise cant("the last one's record doesn't say when it was")
     locks = {lock for i in tool.checklib.load_instances("dep-audit", repo.root) for lock in i["lockfiles"]}
-    newer = sorted(lock for lock in locks if not _older(repo.root / lock, at))
-    if newer:
-        raise cant(f"{', '.join(newer)} changed after the last one ({said})")
+    read = log.get("lockfiles") if isinstance(log.get("lockfiles"), dict) else {}
+    # by what they hold: a file's date says nothing (a copy put back keeps an old one, a branch switch sets a new one)
+    other = sorted(lock for lock in locks if not read.get(lock) or read[lock] != tool.sha256(repo.root / lock))
+    if other:
+        raise cant(f"{', '.join(other)} changed after the last one ({said}), or wasn't in it")
     try:
         text = (repo.root / tool.REPORT).read_text(encoding="utf-8")
         there = tool.read_report(text, tool.REPORT, repo.root)
@@ -141,13 +142,6 @@ def _from_the_log(repo: Repo, id_: str, why: str) -> list[Finding]:
         raise cant(f"the last one's record ({said}) and what it found don't agree")
     what = f"the packages couldn't be audited now ({why}), so this is the answer of {said}: nothing known was left"
     return [_finding(id_, "info", what, tool.LOG, f"{again}; this answer counts for {LOG_DAYS} days")]
-
-
-def _older(path: Path, at: float) -> bool:
-    try:
-        return path.stat().st_mtime <= at
-    except OSError:
-        return False
 
 
 def _first(text: str) -> str:
@@ -272,9 +266,11 @@ def _pin(entry: dict[str, Any]) -> str:
 
 
 def _repinned(repo: Repo, id_: str, files: dict[str, Any]) -> list[Finding]:
-    """A manifest edited to fit: an entry whose hash moved though its commit didn't, or one that is gone while the
-    file stayed. The manifest's history on this branch tells."""
+    """A manifest edited to fit: an entry whose hash moved though its commit didn't, one pinned to another commit by
+    no other version of Rekha (which commit is whose is written in Rekha, and nothing here can look it up), or one
+    that is gone while the file stayed. The manifest's history on this branch tells."""
     out: list[Finding] = []
+    version = repo.profile.get("rekha_version")
     told: set[str] = set()
     for state in repo.once("manifest-states", lambda: gitread.manifest_states(repo)):
         for rel, entry in state.files.items():
@@ -282,10 +278,9 @@ def _repinned(repo: Repo, id_: str, files: dict[str, Any]) -> list[Finding]:
                 continue
             now = files.get(rel)
             gone = not isinstance(now, dict) or now.get("kind") != "vendored"
-            moved = (
-                isinstance(now, dict)
-                and now.get("commit") == entry.get("commit")
-                and now.get("sha256") != entry.get("sha256")
+            same = isinstance(now, dict) and now.get("commit") == entry.get("commit")
+            moved = isinstance(now, dict) and (
+                now.get("sha256") != entry.get("sha256") if same else state.profile.get("rekha_version") == version
             )
             if (gone and (repo.root / rel).is_file()) or (not gone and moved):
                 told.add(rel)

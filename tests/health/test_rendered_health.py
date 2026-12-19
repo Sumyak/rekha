@@ -85,7 +85,8 @@ def a_red_night(sample: Sample) -> None:
     assert all(args[-2:] == ["--repo", "acme/shop"] for args, _ in issues)
     assert "Nightly checks: `format-py` fails" in by_key["<!-- rekha:nightly-verify -->"][0]
     told = by_key["<!-- rekha:weekly-health -->"][1]
-    assert "`format-py`" in told and "can't be seen from a workflow" in told
+    assert "- `verify.passes`\n" in told and "can't be seen from a workflow" in told
+    assert "format-py" in done.stdout and "format-py" not in told  # what a check says stays in the run's own log
 
 
 def step_health(sample: Sample) -> int:
@@ -118,6 +119,15 @@ def step_health(sample: Sample) -> int:
     # a hook that answers yes to everything
     with changed(repo / ".claude/hooks/pre-tool-use.sh", lambda text: "#!/usr/bin/env bash\nexit 0\n"):
         assert "guards.hooks-answer" in bad(health(sample, "--only", "guards.hooks-answer"), "fail")
+
+    # a package with known holes in the lockfile, and a settings file beside it that tells the scanner to skip it
+    quiet = repo / "osv-scanner.toml"
+    quiet.write_text('[[PackageOverrides]]\nname = "js-yaml"\nignore = true\nreason = "later"\n', encoding="utf-8")
+    try:
+        with changed(repo / "pnpm-lock.yaml", lambda text: re.sub(r"js-yaml@4\.\d+\.\d+", "js-yaml@4.2.0", text)):
+            assert "js-yaml 4.2.0" in bad(health(sample, "--only", "dep-audit"), "fail")["security.dep-audit"]["what"]
+    finally:
+        quiet.unlink()
 
     # what the API makes changed, and nobody ran `make api`
     with changed(repo / "backend/config/api.py", lambda text: text.replace("Is the app up?", "Is the app awake?")):

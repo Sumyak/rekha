@@ -5,7 +5,9 @@
 # Written by Rekha (owned): the nightly run. Every night it runs every check on main
 # (`make verify-full`){% if "nightly" in derived.dep.audit.split("+") %} and the audit of the locked packages (R-CVE){% endif %}; on Mondays also{% if derived.dep.audit == "weekly" %} the audit of the locked packages (R-CVE) and{% endif %} `make health`.
 # What isn't right becomes an issue labelled `rekha-nightly`: one for each of these, told again on the same issue
-# while it stays, and closed when the check passes. Changing this file needs the owner's recorded decision.
+# while it stays, and closed when the check passes. An issue names the check and how to run it again, never what the
+# check printed: that stays in this run's log, which in a public repo everybody can read too. Only a run on main
+# writes issues. Changing this file needs the owner's recorded decision.
 #
 # It can't see whether it runs at all: GitHub switches a schedule off when Actions is off, and in a public repo
 # after 60 days without a commit. The Actions page shows the last run, and its "Run workflow" button starts one.
@@ -50,7 +52,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (2026-11-03)
       - name: Set up (locked installs, the scanners, the browser, the database)
         run: make setup
-      # The token is for the issues alone: nightly.py takes it away from the checks it runs.
+      # The token is for the issues alone, and all it can do is write them. nightly.py doesn't hand it to the checks.
       - name: The nightly run (Mondays and by hand, the weekly part too)
         id: nightly
         env:

@@ -14,6 +14,10 @@ Exit 0 when everything passed; 1 when something failed, couldn't finish, or coul
 isn't on GitHub gets the same run and the same exit code, and the result is only printed. .github/workflows/nightly.yml
 runs it; docs/deploy.md says how to run it from a computer of your own. Nothing here fixes anything.
 
+An issue says which check it was and how to run it again, in words written here. Nothing a check printed goes into
+one: in a public repo everybody reads it, and no filter finds every password, name or number in a log. The log stays
+where the run was.
+
 Written by Rekha; standard library only.
 """
 
@@ -46,7 +50,7 @@ if __package__ in (None, ""):
     _SPEC.loader.exec_module(_HEALTH)
     sys.path.append(str(_HERE.parent))
 
-from health import gitread, report_issue  # noqa: E402
+from health import gitread, report_issue, since  # noqa: E402
 from health.checks import guards  # noqa: E402
 from health.model import TOP_LEVEL, Finding  # noqa: E402
 from health.output import line, plain  # noqa: E402
@@ -54,12 +58,14 @@ from health.repo import Completed, NotARepo, Repo, RepoFileError, find_root  # n
 
 VERIFY, AUDIT, HEALTH, SETUP = "nightly-verify", "nightly-audit", "weekly-health", "nightly-setup"
 VERIFY_S, AUDIT_S, HEALTH_S = 3600, 900, 3600
-TAIL_LINES, TAIL_CHARS = 60, 8000
+STEPS_FILE = "tools/verify_steps.toml"
 PACE_FILE = "tools/checks/dep_audit.toml"
-# The checks run the repo's own code, which has no business with a token that can write issues.
+# The checks run the repo's own code, which has no business with a token that can write issues. It isn't handed to them;
+# on one machine, a program that goes looking for it could still find it.
 NO_TOKEN = {"GH_TOKEN": None, "GITHUB_TOKEN": None}
 # GitHub shows these only to an admin, and the workflow's token isn't one: the owner's own `make health` checks them.
 OWNER_SEES = ("guards.server-side", "guards.agent-not-admin")
+_CHECK = re.compile(r"[a-z][a-z0-9-]*(?:\.[a-z0-9_-]+)+")  # a check's id, and nothing else, goes into an issue
 OWNERS_PART = (
     "GitHub's protection of main can't be seen from a workflow, so this says nothing about it, and gives no level: "
     "`make health` on your own computer does both."
@@ -71,8 +77,7 @@ class Outcome:
     key: str
     state: str  # passed | failed | unfinished (it couldn't be checked: neither a pass nor a failure)
     title: str
-    said: str  # plain words: what is wrong and the one thing to do, or what passed
-    log: str = ""
+    said: str  # plain words: what is wrong and the one thing to do, or what passed. Never a check's own output
 
 
 # --- the three checks ------------------------------------------------------------------------------------------------
@@ -83,16 +88,16 @@ def verify_full(repo: Repo) -> Outcome:
     print(done.stdout + done.stderr, flush=True)
     if done.returncode == 0:
         return Outcome(VERIFY, "passed", "", "Every check passed (`make verify-full`).")
-    failed = re.search(r"^FAILED\s+(\S+)\s+[\d.]+s\s+\(exit ", done.stdout, re.MULTILINE)
-    if failed and not done.timed_out:
+    step = _failed_step(repo, done.stdout)
+    if step and not done.timed_out:
         return Outcome(
             VERIFY,
             "failed",
-            f"Nightly checks: `{failed[1]}` fails",
-            f"The nightly run of every check (`make verify-full`) failed at the step `{failed[1]}`.\n\n"
+            f"Nightly checks: `{step}` fails",
+            f"The nightly run of every check (`make verify-full`) failed at the step `{step}`.\n\n"
             "**What to do:** ask your agent to fix it, starting from this issue. "
-            "`make verify-full` runs the same checks on your computer.",
-            _tail(done.stdout, done.stderr),
+            f"`uv run python tools/verify.py --only {step}` runs that step on your computer, and `make verify-full` "
+            "runs them all.",
         )
     why = f"it was stopped after {VERIFY_S // 60} minutes" if done.timed_out else "it ended before all checks had run"
     return Outcome(
@@ -100,10 +105,20 @@ def verify_full(repo: Repo) -> Outcome:
         "unfinished",
         "Nightly checks: the run couldn't finish",
         f"The nightly run of every check (`make verify-full`) couldn't finish: {why}. So it isn't known whether the "
-        "code still passes.\n\n**What to do:** ask your agent to read the end of the log below and make the run "
-        "finish again.",
-        _tail(done.stdout, done.stderr),
+        "code still passes.\n\n**What to do:** ask your agent to run `make verify-full` on your computer, or to read "
+        "this run's log, and make it finish again.",
     )
+
+
+def _failed_step(repo: Repo, said: str) -> str | None:
+    """The step verify.py says failed. Only a name from its own list is taken: a test can print such a line too."""
+    try:
+        steps = tomllib.loads((repo.root / STEPS_FILE).read_text(encoding="utf-8"))["step"]
+        names = {str(s["id"]) for s in steps}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    failed = re.findall(r"^FAILED\s+(\S+)\s+[\d.]+s\s+\(exit ", said, re.MULTILINE)
+    return next((name for name in reversed(failed) if name in names), None)
 
 
 def audit_tonight(pace: str | None, weekly: bool) -> bool:
@@ -134,10 +149,9 @@ def audit(repo: Repo) -> Outcome:
             AUDIT,
             "failed",
             "Security: a package this app uses has a known hole",
-            "The audit found a known security hole in a package this app uses. The list is below.\n\n**What to do:** "
-            "ask your agent to move each package to a release that fixes it. If there is none yet, it can ask you "
-            "for an exception that ends within 90 days.",
-            _tail(done.stdout, done.stderr),
+            "The audit found a known security hole in a package this app uses.\n\n**What to do:** ask your agent to "
+            "run `make health ONLY=dep-audit`, which names each package, and to move it to a release that fixes it. If "
+            "there is none yet, it can ask you for an exception that ends within 90 days.",
         )
     return Outcome(
         AUDIT,
@@ -145,8 +159,7 @@ def audit(repo: Repo) -> Outcome:
         "Security: the packages couldn't be audited",
         "The audit for known security holes couldn't run, so it isn't known whether a package has one.\n\n"
         "**What to do:** nothing if the next run closes this issue (the advisory service may have been down). If it "
-        "stays open for a few days, ask your agent to look into it.",
-        _tail(done.stderr, done.stdout),
+        "stays open for a few days, ask your agent to run `make health ONLY=dep-audit` and read why.",
     )
 
 
@@ -160,29 +173,32 @@ def weekly_health(repo: Repo, *, workflow: bool) -> Outcome:
         report = json.loads(done.stdout)
         level = int(report["level"])
         held = [f for f in report["findings"] if f["status"] in ("fail", "unknown") and f["level"]]
-        told = [(f["id"], f["status"], _said(f)) for f in held]
+        told = [(str(f["id"]), f["status"]) for f in held]
+        for f in held:
+            print(_said(f), flush=True)
     except (ValueError, KeyError, TypeError, AttributeError):
-        return _no_report(done)
-    for _, _, said in told:
-        print(said, flush=True)
+        return _no_report()
     if done.returncode not in (0, 1) or (level < TOP_LEVEL and not told):
-        return _no_report(done)
-    unseen = workflow and any(status == "unknown" and id_ in OWNER_SEES for id_, status, _ in told)
-    rest = [(st, said) for id_, st, said in told if not (workflow and st == "unknown" and id_ in OWNER_SEES)]
+        return _no_report()
+    if not all(_CHECK.fullmatch(id_) for id_, _ in told):
+        return _no_report()
+    rest = [(id_, st) for id_, st in told if not (workflow and st == "unknown" and id_ in OWNER_SEES)]
+    unseen = len(rest) < len(told)
     if not rest:
         good = f"Every health check that can run here passed. {OWNERS_PART}" if unseen else f"Level {TOP_LEVEL} holds."
         return Outcome(HEALTH, "passed", "", good)
-    failing = sum(status == "fail" for status, _ in rest)
+    failing = sum(status == "fail" for _, status in rest)
     unknown = len(rest) - failing
     counts = [f"{failing} thing{'' if failing == 1 else 's'} to put right"] if failing else []
     counts += [f"{unknown} that couldn't be checked"] if unknown else []
     found = " and ".join(counts)
     lines = "\n".join(
-        f"- {'' if status == 'fail' else '(could not be checked) '}{_in_an_issue(said)}" for status, said in rest
+        f"- `{id_}`{'' if status == 'fail' else ' (could not be checked)'}" for id_, status in dict.fromkeys(rest)
     )
     said = (
-        f"The weekly `make health` found {found}, worst first:\n\n{lines}\n\n**What to do:** ask your agent to go "
-        "through this list. `make health` shows it again on your computer."
+        f"The weekly `make health` found {found}, in these checks, worst first:\n\n{lines}\n\n**What to do:** ask your "
+        "agent to go through this list. On your computer, `make health` says what is wrong with each and how to put it "
+        "right, and `make health ONLY=<one of these>` runs one of them."
     )
     title = f"Weekly health: {found}"
     return Outcome(HEALTH, "failed" if failing else "unfinished", title, f"{said} {OWNERS_PART}" if unseen else said)
@@ -192,20 +208,13 @@ def _said(f: dict[str, Any]) -> str:
     return plain(line(Finding(f["id"], f["area"], f["level"], f["status"], f["what"], f["where"], f["fix"])))
 
 
-def _in_an_issue(text: str) -> str:
-    """A finding quotes the repo's files: outside backticks, an @name there mentions nobody and a tag is text."""
-    put = {"@": "&#64;", "<": "&lt;"}
-    return re.sub(r"`[^`]*`|[@<]", lambda m: put.get(m.group(), m.group()), text)
-
-
-def _no_report(done: Completed) -> Outcome:
+def _no_report() -> Outcome:
     return Outcome(
         HEALTH,
         "unfinished",
         "Weekly health: the report couldn't be made",
         "The weekly `make health` ended without a whole report, so it isn't known whether the setup still holds.\n\n"
         "**What to do:** ask your agent to run `make health` and read why.",
-        _tail(done.stderr, done.stdout),
     )
 
 
@@ -224,28 +233,17 @@ def _broke(key: str, exc: Exception) -> Outcome:
         f"The nightly run's part `{key}` broke off, so what it checks isn't known.\n\n"
         "**What to do:** ask your agent to run `uv run python tools/health/nightly.py` and read why."
     )
-    return Outcome(key, "unfinished", f"Nightly run: `{key}` broke off", said, f"{type(exc).__name__}: {exc}")
-
-
-def _tail(last: str, first: str = "") -> str:
-    """The end of `first` and then `last`: the output that says what failed goes last."""
-    text = f"{first.strip()}\n{last.rstrip()}".strip()
-    return "\n".join(text.splitlines()[-TAIL_LINES:])[-TAIL_CHARS:]
+    print(f"nightly: {key} broke off: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+    return Outcome(key, "unfinished", f"Nightly run: `{key}` broke off", said)
 
 
 # --- telling it ------------------------------------------------------------------------------------------------------
 
 
 def body_of(outcome: Outcome, at: str, run_url: str) -> str:
-    parts = [outcome.said, *(f"- {s}" for s in (at, run_url) if s)]
-    text = "\n\n".join([parts[0], "\n".join(parts[1:])]).rstrip()
-    if outcome.log:
-        longest = max((len(m) for m in re.findall(r"`{3,}", outcome.log)), default=2)
-        fence = "`" * (longest + 1)
-        text += (
-            f"\n\n<details><summary>The end of the log</summary>\n\n{fence}text\n{outcome.log}\n{fence}\n\n</details>"
-        )
-    return text + "\n\nThis issue closes by itself when the same check passes again."
+    facts = "\n".join(f"- {s}" for s in (at, run_url) if s)
+    closes = "This issue closes by itself when the same check passes again."
+    return "\n\n".join(s for s in (outcome.said, facts, closes) if s)
 
 
 def tell(outcome: Outcome, gh: report_issue.Gh, repo: Repo, at: str, run_url: str) -> str:
@@ -258,13 +256,12 @@ def tell(outcome: Outcome, gh: report_issue.Gh, repo: Repo, at: str, run_url: st
 
 def _run_url() -> str:
     server, repo, run = (os.environ.get(f"GITHUB_{n}", "") for n in ("SERVER_URL", "REPOSITORY", "RUN_ID"))
-    return f"The run: {server}/{repo}/actions/runs/{run}" if server and repo and run else ""
+    return f"The run, with its log: {server}/{repo}/actions/runs/{run}" if server and repo and run else ""
 
 
 def _commit(repo: Repo) -> str:
     said = (gitread.git(repo, "log", "-1", "--format=%h %cs") or "").split()
-    branch = (gitread.git(repo, "branch", "--show-current") or "").strip()
-    return f"Commit {said[0]} of {said[1]}{f' on `{branch}`' if branch else ''}." if len(said) == 2 else ""
+    return f"Commit {said[0]} of {said[1]}." if len(said) == 2 else ""
 
 
 def _gh(repo: Repo, workflow: bool) -> tuple[report_issue.Gh | None, str, bool]:
@@ -276,6 +273,10 @@ def _gh(repo: Repo, workflow: bool) -> tuple[report_issue.Gh | None, str, bool]:
         return None, f"no issue was opened: {at.what}. Fix: {at.fix}", True
     if not workflow and repo.by_agent():
         return None, "a coding agent started this run, so nothing was written on GitHub", False
+    main = since.main_branch(repo)
+    if (gitread.git(repo, "branch", "--show-current") or "").strip() != main:
+        # "Run workflow" can be pressed for any branch: a green one would close main's issue, a red one open it.
+        return None, f"this isn't {main}, which the issues are about, so nothing was written on GitHub", False
     return report_issue.gh_for(at.name), "", False
 
 

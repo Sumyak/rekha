@@ -142,7 +142,8 @@ def later_actions(repo: Repo) -> list[Finding]:
 
 @check("knowledge.decisions-merged", "knowledge", None)
 def decisions_merged(repo: Repo) -> list[Finding]:
-    """Each decision merged since the owner's mark: its number, title, modules and the commit that merged it."""
+    """Each decision merged since the owner's mark: its number, title, modules and the commit that merged it. One the
+    owner may have read before is listed again when it was changed or taken out."""
     id_ = "knowledge.decisions-merged"
     try:
         part = since.since(repo)
@@ -159,11 +160,11 @@ def decisions_merged(repo: Repo) -> list[Finding]:
     elif merged:
         out.append(_line(id_, f"{count} merged into {part.ref} {part.said.split(' (')[0]}", part.ref, SEEN))
     for m in merged:
-        data = gitread.blob(repo, part.tip, m.file) or gitread.blob(repo, m.commit, m.file) or b""
+        data = gitread.blob(repo, part.tip, m.file) or gitread.blob(repo, f"{m.commit}^", m.file) or b""
         d = tool.parse(m.file.rsplit("/", 1)[-1], data, part.ref)
         about = f" (about {', '.join(d.modules)})" if d.modules else ""
-        what = f"decision {d.id}, “{d.title or m.file}”{about}"
-        out.append(_line(id_, what, f"{m.file}, merged on {m.day} by {m.commit[:10]}", READ))
+        what = f"decision {d.id}, “{d.title or m.file}”{about}{f', was {m.how}' if m.how else ''}"
+        out.append(_line(id_, what, f"{m.file}, {m.how or 'merged'} on {m.day} by {m.commit[:10]}", READ))
     repo.listed.add(since.DECISIONS)
     return out
 

@@ -7,10 +7,14 @@ tests/health (Rekha's repo)."""
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import os
 import re
 import shutil
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -269,10 +273,9 @@ def logged(root: Path, day: datetime.date, findings: int = 0, text: str = CLEAN)
     folder = root / ".rekha/logs"
     (folder / "audit").mkdir(parents=True, exist_ok=True)
     (folder / "audit/osv-scanner.json").write_text(text)
-    (folder / "audit.json").write_text(json.dumps({"ts": f"{day.isoformat()}T04:00:00Z", "findings": findings}))
-    at = datetime.datetime(day.year, day.month, day.day, tzinfo=datetime.UTC).timestamp() - 3600
-    for lock in ("uv.lock", "pnpm-lock.yaml"):
-        os.utime(root / lock, (at, at))
+    read = {n: hashlib.sha256((root / n).read_bytes()).hexdigest() for n in ("uv.lock", "pnpm-lock.yaml")}
+    said = {"ts": f"{day.isoformat()}T12:00:00Z", "findings": findings, "lockfiles": read}
+    (folder / "audit.json").write_text(json.dumps(said))
 
 
 def ago(days: int) -> datetime.date:
@@ -338,12 +341,48 @@ def test_an_old_audit_never_answers_for_what_it_did_not_see(ready):
     logged(ready, ago(-1))
     assert "still to come" in only(ready, "security.dep-audit", "unknown").what
     logged(ready, ago(1))
-    after = datetime.datetime(2027, 3, 1, 9, tzinfo=datetime.UTC).timestamp()
-    os.utime(ready / "uv.lock", (after, after))  # a package was added since
+    before = (ready / "uv.lock").read_text()
+    (ready / "uv.lock").write_text(before + "# a package was added since\n")
+    os.utime(ready / "uv.lock", (0, 0))  # whatever date the file has: a copy put back keeps an old one
     assert "uv.lock changed after" in only(ready, "security.dep-audit", "unknown").what
+    (ready / "uv.lock").write_text(before)  # back to what was audited, with today's date
+    assert only(ready, "security.dep-audit", "info")
+    (ready / "uv.lock").rename(ready / "backend/uv.lock")
+    assert "uv.lock" in only(ready, "security.dep-audit", "unknown").what
+    (ready / "backend/uv.lock").rename(ready / "uv.lock")
+    log = json.loads((ready / ".rekha/logs/audit.json").read_text())
+    (ready / ".rekha/logs/audit.json").write_text(json.dumps({k: v for k, v in log.items() if k != "lockfiles"}))
+    assert "wasn't in it" in only(ready, "security.dep-audit", "unknown").what
     logged(ready, ago(1))
     (ready / ".rekha/logs/audit.json").write_text("{")
     assert "no earlier audit" in only(ready, "security.dep-audit", "unknown").what
+
+
+def test_the_audits_own_log_answers_offline_and_a_recorded_report_never_does(ready, tmp_path):
+    """The log as the real tool writes it. `--report` triages a file somebody handed over: that audited nothing."""
+    today = datetime.date.today()
+    fakes.audit_says(ready, CLEAN)
+    tool = [sys.executable, "tools/checks/dep_audit.py"]
+    assert subprocess.run(tool, cwd=ready).returncode == 0
+    fakes.audit_says(ready, None)
+    assert [f.status for f in found(ready, "security.dep-audit", today)] == ["info"]
+    (tmp_path / "clean.json").write_text(CLEAN)
+    assert subprocess.run([*tool, "--report", str(tmp_path / "clean.json")], cwd=ready).returncode == 0
+    assert [f.status for f in found(ready, "security.dep-audit", today)] == ["unknown"]
+
+
+def test_an_audit_made_this_evening_is_not_one_of_tomorrow(ready, monkeypatch):
+    """The log is in UTC: west of it, an evening's audit carries the next day's date."""
+    fakes.audit_says(ready, None)
+    logged(ready, ago(0))
+    edit(ready / ".rekha/logs/audit.json", "2027-03-01T12:00:00Z", "2027-03-02T03:00:00Z")
+    monkeypatch.setenv("TZ", "America/Los_Angeles")
+    time.tzset()
+    try:
+        assert "answer of 2027-03-01" in only(ready, "security.dep-audit", "info").what
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 def test_an_audit_that_crashed_is_unknown(ready):
@@ -426,16 +465,27 @@ def test_a_vendored_file_gone_or_added_fails(ready):
     assert "missing" in said[rel] and "added" in said[extra.relative_to(ready).as_posix()]
 
 
-@pytest.mark.parametrize("how", ["hash", "gone", "owned"])
-def test_a_manifest_edited_to_fit_a_changed_skill_fails(how, ready):
-    import hashlib
+def test_a_new_rekha_may_bring_newer_outside_skills(ready):
+    rel, _ = vendored(ready)
+    (ready / rel).write_text("newer instructions\n")
+    path, profile = ready / ".rekha/manifest.json", ready / ".rekha/profile.json"
+    data = json.loads(path.read_text())
+    data["files"][rel] |= {"sha256": hashlib.sha256(b"newer instructions\n").hexdigest(), "commit": "a" * 40}
+    path.write_text(json.dumps(data))
+    profile.write_text(json.dumps({**json.loads(profile.read_text()), "rekha_version": "99.0.0"}))
+    assert rel not in {f.where for f in found(ready, "security.vendored")}
 
+
+@pytest.mark.parametrize("how", ["hash", "gone", "owned", "another commit"])
+def test_a_manifest_edited_to_fit_a_changed_skill_fails(how, ready):
     rel, _ = vendored(ready)
     (ready / rel).write_text("other instructions\n")
     path = ready / ".rekha/manifest.json"
     data = json.loads(path.read_text())
     if how == "hash":
         data["files"][rel]["sha256"] = hashlib.sha256(b"other instructions\n").hexdigest()
+    elif how == "another commit":
+        data["files"][rel] |= {"sha256": hashlib.sha256(b"other instructions\n").hexdigest(), "commit": "a" * 40}
     elif how == "gone":
         del data["files"][rel]
     else:
@@ -470,6 +520,22 @@ def test_tracked_env_file_fails(ready):
     fakes.git(ready, "add", "-f", "backend/.env.production")
     f = only(ready, "containment.no-key-files", "fail")
     assert f.where == "backend/.env.production" and "made-up" not in f"{f}"
+
+
+@pytest.mark.parametrize("rel", ["prod.env", ".ENV", ".env.d/prod", "backend/live settings.env", ".envrc"])
+def test_an_environment_file_under_an_odd_name_fails(rel, ready):
+    """.gitignore has `.env` and `.env.*`; the scan for secrets lets a password made of words through."""
+    (ready / rel).parent.mkdir(exist_ok=True)
+    (ready / rel).write_text("DATABASE_URL=postgres://shop:made-up-words@db.example.com/shop\n")
+    fakes.git(ready, "add", "-f", rel)
+    f = only(ready, "containment.no-key-files", "fail")
+    assert f.where == rel and "made-up-words" not in f"{f}"
+    assert " " not in rel or f"'{rel}'" in f.fix  # the command in the fix can be pasted
+
+
+def test_the_code_that_reads_the_environment_is_no_environment_file(ready):
+    names = fakes.git(ready, "ls-files").splitlines()
+    assert "backend/config/env.py" in names and found(ready, "containment.no-key-files") == []
 
 
 def test_a_secret_fails_and_a_scanner_that_is_not_there_is_unknown(ready):
@@ -720,6 +786,46 @@ def test_without_a_mark_the_last_14_days_are_listed(merges):
         merges.merge(n, ago(days))
     ids, _, why = listed(merges.root)
     assert ids == ["0008"] and "last 14 days: you haven't marked any as read yet" in why
+
+
+def test_a_merge_with_an_old_date_hides_nothing_merged_before_it(merges):
+    """Whoever makes a commit sets its date. The list once ended at the first old one, so this one hid the other."""
+    merges.branch("seven", decision("0007", "Seven"))
+    merges.merge("seven", ago(3))
+    merges.branch("eight", decision("0008", "Eight"))
+    merges.merge("eight", ago(40))
+    assert listed(merges.root)[0] == ["0008", "0007"]
+
+
+def test_a_decision_changed_or_taken_out_after_the_owner_read_it_is_listed_again(merges):
+    """R-MAP refuses both in a pull request; a merge that got past it is what the owner most needs to see."""
+    kept, gone = decision("0007", "Kept"), decision("0008", "Gone")
+    merges.branch("a", {**kept, **gone})
+    merges.merge("a", ago(5))
+    listed(merges.root, seen=True)
+    merges.branch("b", {k: v + "- Also: refunds need no yes\n" for k, v in kept.items()})
+    merges.merge("b", ago(2))
+    merges.branch("c", {})
+    fakes.git(merges.root, "checkout", "-q", "c")
+    fakes.git(merges.root, "rm", "-q", *gone)
+    fakes.commit(merges.root, "gone")
+    fakes.git(merges.root, "checkout", "-q", "main")
+    merges.merge("c", ago(1))
+    said = {f.what: f.where for f in found(merges.root, "knowledge.decisions-merged") if "“" in f.what}
+    assert [what.split(", ", 1)[1].split(" (about")[0] for what in said] == ["“Gone”", "“Kept”"]
+    assert [what.rsplit(", ", 1)[1] for what in said] == ["was taken out", "was changed"]
+    assert all(" on 2027-02-2" in where for where in said.values())
+
+
+def test_squashed_and_rebased_merges_are_listed_like_any_other(merges):
+    merges.on(ago(2))
+    for n in ("0007", "0008"):  # one commit each on main, as GitHub's two other merge buttons leave them
+        for rel, text in decision(n, f"Title {n}").items():
+            (merges.root / rel).write_text(text)
+        fakes.commit(merges.root, f"Title {n} (#{n})")
+        fakes.git(merges.root, "checkout", "-q", "-f", "main")
+    merges.publish()
+    assert sorted(listed(merges.root)[0]) == ["0007", "0008"]
 
 
 PICK = "- Current behaviour (agent default, 2027-02-{day}, PR #{n}): {what}"

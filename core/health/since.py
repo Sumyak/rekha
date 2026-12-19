@@ -2,7 +2,7 @@
 didn't say.
 
     since(repo) -> Since             the part of main's history to list, and why that part
-    decisions(repo, part)            [Merged]: each decision file that part added, with the commit that merged it
+    decisions(repo, part)            [Merged]: each decision file that part added, changed or took out, with the commit
     picks(repo, part)                [(file, label, text)]: the agent-default lines on the spec pages now and not before
     mark(repo) -> str | None         writes the owner's mark: the newest commit listed
 
@@ -18,7 +18,7 @@ import datetime
 import hashlib
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from health import gitread
@@ -48,6 +48,7 @@ class Merged:
     file: str
     commit: str
     day: str
+    how: str = ""  # "" for a new one | "changed" | "taken out"
 
 
 def path(repo: Repo) -> Path:
@@ -62,9 +63,13 @@ def since(repo: Repo) -> Since:
     return repo.once("since", lambda: _since(repo))
 
 
-def _since(repo: Repo) -> Since:
+def main_branch(repo: Repo) -> str:
     branches = repo.guard_config.get("protected_branches")
-    main = str(branches[0]) if isinstance(branches, list) and branches else "main"
+    return str(branches[0]) if isinstance(branches, list) and branches else "main"
+
+
+def _since(repo: Repo) -> Since:
+    main = main_branch(repo)
     refs = {f"origin/{main}": f"refs/remotes/origin/{main}", main: f"refs/heads/{main}"}
     tips = {
         n: (gitread.git(repo, "rev-parse", "-q", "--verify", f"{r}^{{commit}}") or "").strip() for n, r in refs.items()
@@ -89,7 +94,11 @@ def _since(repo: Repo) -> Since:
             return Since(name, tip, said, f"since you marked them read (up to {said[:10]}, {days[said].isoformat()})")
         why = f"the commit you marked as read isn't in {name}'s history any more, so older ones may be missing here"
     cut = repo.today - datetime.timedelta(days=DAYS)
-    start = next((sha for sha, day in days.items() if day < cut), None)
+    # From the oldest commit that is young enough: a merge with an old date (its maker's clock sets it) hides nothing
+    # merged before it.
+    shas = list(days)
+    young = max((n for n, day in enumerate(days.values()) if day >= cut), default=-1)
+    start = shas[young + 1] if young + 1 < len(shas) else None
     return Since(name, tip, start, f"in the last {DAYS} days", why)
 
 
@@ -98,19 +107,30 @@ def decisions(repo: Repo, part: Since) -> list[Merged]:
     text = gitread.git(
         repo,
         *("-c", "log.showRoot=true", "-c", "core.quotePath=true", "log", "--first-parent", "-m", "--no-renames"),
-        *("--diff-filter=A", "--name-only", "--format=%x01%H %ct", span, "--", f"{FOLDER}/"),
+        *("--name-status", "--format=%x01%H %ct", span, "--", f"{FOLDER}/"),
     )
     if text is None:
         raise CantCheck("git", "git couldn't list what was merged", "run `git log` to read why")
     tool = repo.tool("tools/decision.py")
-    out: dict[str, Merged] = {}
-    for block in text.split("\x01")[1:]:
-        head, *files = block.splitlines()
+    newest: dict[str, tuple[str, Merged]] = {}
+    added: dict[str, Merged] = {}
+    for block in text.split("\x01")[1:]:  # newest first
+        head, *lines = block.splitlines()
         sha, at = head.split(" ")
-        for file in filter(None, files):
-            if tool.decision_id(file) is not None:  # newest first: a file added twice keeps its last merge
-                out.setdefault(file, Merged(file, sha, datetime.datetime.fromtimestamp(int(at)).date().isoformat()))
-    return list(out.values())
+        for status, _, file in (line.partition("\t") for line in lines if line):
+            if tool.decision_id(file) is None:
+                continue
+            one = Merged(file, sha, datetime.datetime.fromtimestamp(int(at)).date().isoformat())
+            newest.setdefault(file, (status, one))
+            if status == "A":
+                added.setdefault(file, one)  # a file added twice keeps its last merge
+    out = []
+    for file, (status, last) in newest.items():
+        if status == "D":
+            out.append(replace(last, how="taken out"))
+        else:
+            out.append(added.get(file) or replace(last, how="changed"))
+    return out
 
 
 def picks(repo: Repo, part: Since) -> list[tuple[str, str, str]]:

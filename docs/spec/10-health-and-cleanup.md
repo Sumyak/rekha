@@ -183,16 +183,16 @@ This replaces "Nothing checks level 3 yet" in the first addition of this date.
 - **The app's API client** is what the backend's API makes now.
 - **Installed packages** are the ones `pyproject.toml` and `frontend/package.json` pin, and Python and Node are the profile's.
 - **The files are the profile's:** no profile changed since the last render.
-- **Security:** every known hole in a locked package is fixed or has an exception that still counts; no exception is past its date, unfounded or left for a rule that takes none; the cooldown and the lockfiles hold; the outside skills are byte for byte what was pinned, with nothing added to their folders.
-- **Containment:** no role in `.rekha/roles.toml` reads untrusted text and can also reach production data and act on it; an agent's session holds no production address or login; no `.env` file is in git, and no secret is in a file git holds or would take.
+- **Security:** every known hole in a locked package is fixed or has an exception that still counts; no exception is past its date, unfounded or left for a rule that takes none; the cooldown and the lockfiles hold; the outside skills are byte for byte what was pinned, with nothing added to their folders, and only another version of Rekha pins another commit.
+- **Containment:** no role in `.rekha/roles.toml` reads untrusted text and can also reach production data and act on it; an agent's session holds no production address or login; no environment file is in git (`.env` and what begins with it, in any case and as a folder too, and `prod.env`), and no secret is in a file git holds or would take.
 - **The development setup:** no two working copies of the repo on this computer share their ports or database.
 
 **Listed, and never part of a level:** lessons and parked questions that wait, feature plans whose done items may not hold any more, later actions that need a person (in this computer's own database, never production's), the decisions merged since the owner last looked, and what agents chose where the spec didn't say (R068).
 
 **What these mean:**
 
-- **An audit that couldn't run** is "couldn't be checked". Without a network, the last audit answers for 7 days, if no lockfile changed after it, and today's exceptions are what count.
-- **The owner's mark.** `make health SEEN=1` says "I have read what this lists". It is a commit of main, kept outside the repo (`~/.rekha/`), so that a decision with a low number that is merged late is still listed, and every working copy shares it. It moves only after a whole report was printed. Without one, or when that commit left main's history, the last 14 days are listed and the report says why. Agents can't set it (section 05).
+- **An audit that couldn't run** is "couldn't be checked". Without a network, the last audit answers for 7 days, if the lockfiles hold exactly what it read (their dates say nothing), and today's exceptions are what count. A recorded report that somebody hands to the audit never counts as one. The scanner gets no settings from the repo: an `osv-scanner.toml` beside a lockfile, which it would read by itself, could switch off a package without an exception.
+- **The owner's mark.** `make health SEEN=1` says "I have read what this lists". A decision that was changed or taken out of main since is listed again, and says so. The mark is a commit of main, kept outside the repo (`~/.rekha/`), so that a decision with a low number that is merged late is still listed, and every working copy shares it. It moves only after a whole report was printed. Without one, or when that commit left main's history, the last 14 days are listed and the report says why. Agents can't set it (section 05).
 
 **Not built, and said so here:**
 
@@ -204,6 +204,7 @@ This replaces "Nothing checks level 3 yet" in the first addition of this date.
 
 - a page whose `last_verified` date was moved without anyone reading the page;
 - a hole nobody has reported yet, or one in a program that is in no lockfile (Docker images, the computer itself);
+- a secret in an older commit, or in a file git ignores; a password made of plain words, in a file that isn't an environment file;
 - variables of a session that isn't running: in the owner's own terminal it says so, and an agent's session is what can answer.
 
 ## Addition (2026-12-19, plan 06 T6): the nightly run is built, in part
@@ -221,13 +222,16 @@ This replaces "there is no nightly job" in the first addition of this date and "
 
 The workflow's "Run workflow" button runs all of it.
 
-**One issue for each.** It has the label `rekha-nightly` and says in plain words what is wrong and the one thing to do, then the end of the log. While it stays, the same issue gets a dated comment; when the same check passes, it gets "Fixed" and closes. Whatever looks like a secret is taken out first: this run's own secret variables, named values, addresses with a password, known kinds of keys, long random runs. It removes too much rather than too little. In a public repo the issues are public too.
+**One issue for each.** It has the label `rekha-nightly` and says in plain words what is wrong and the one thing to do: the failed step or the health checks by name, the command that runs it again, the commit, and a link to the run. While it stays, the same issue gets a dated comment; when the same check passes, it gets "Fixed" and closes.
+
+**Nothing a check printed goes into an issue:** no end of the log, no finding's words, no error. In a public repo the issues are public, and plan 06's "log tails, passed through the redacting patterns" didn't hold: of 18 made-up secrets and personal details, 16 came through the filter (a password in a failed assertion or split by colour codes, a token over two lines, an email address, a phone number, a name, a home folder). So the filter is gone. The log stays with the run: on GitHub's Actions page, which in a public repo is public too, as each pull request's is.
 
 **What these mean:**
 
 - **A run that couldn't finish** (Docker, a download, the time limit) is told as that: neither a failure nor a pass. It never closes an issue.
 - **GitHub that couldn't be told** ends the run with an error, also on a night when all passed: an open issue may be out of date then.
-- **The workflow can write issues and nothing else.** That right is taken away from the checks it runs, since they run the repo's own code.
+- **The workflow can write issues and nothing else.** The checks run the repo's own code and aren't handed that right. A program among them that goes looking on the same machine could still find it, and could write issues with it, nothing more.
+- **Only a run on main writes issues,** since they are about main. "Run workflow" pressed for another branch prints its result; it opens and closes nothing.
 - **Monday's health gives no level.** GitHub shows its protection of main only to an admin, and the workflow isn't one. What it can't see there is said, not filed each week; a protection that is seen to be off would be filed. The level is for the owner's own `make health`.
 - **An agent's run** of the script prints the result and writes nothing on GitHub.
 
@@ -237,4 +241,4 @@ The workflow's "Run workflow" button runs all of it.
 
 - that it stopped running. Actions switched off, a plan out of minutes, or a public repo without a commit for 60 days end it in silence. That is the watchdog's, in v0.1; until then the Actions page shows the last run;
 - a job GitHub itself stops (its time limit, a lost machine): no issue is opened, and GitHub marks the run red;
-- a secret that looks like an ordinary word and stands alone in a log.
+- a protection of main that was switched off: the owner's own `make health` sees that.

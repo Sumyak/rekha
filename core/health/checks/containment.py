@@ -8,6 +8,7 @@ an agent works in is isolated is level 4's, which v0 doesn't check. Written by R
 from __future__ import annotations
 
 import os
+import shlex
 
 from health import gitread, rulelist
 from health.model import Finding, Status
@@ -44,6 +45,13 @@ def role_split(repo: Repo) -> list[Finding]:
     ]
 
 
+def _environment_file(rel: str) -> bool:
+    """`.env`, `.env.production`, `.ENV`, `.env.d/prod`, `prod.env`: what .gitignore keeps out and what it misses. The
+    scan for secrets doesn't know a password that is made of words, so the name has to do."""
+    parts = rel.lower().split("/")
+    return any(p.startswith(".env") for p in parts) or parts[-1].endswith(".env")
+
+
 @check("containment.no-key-files", AREA, 3)
 def no_key_files(repo: Repo) -> list[Finding]:
     """No environment file is in git, and gitleaks finds no secret in the files git holds or would take."""
@@ -61,10 +69,11 @@ def no_key_files(repo: Repo) -> list[Finding]:
             "fail",
             "an environment file is in git, where every agent and everyone with the repo can read it",
             rel,
-            f"run `git rm --cached -- {rel}` and commit; replace any key it held: the history still has it",
+            f"run `git rm --cached -- {shlex.quote(rel)}` and commit; replace any key it held: the history still "
+            "has it",
         )
         for rel in filter(None, listed.split("\0"))
-        if rel.rsplit("/", 1)[-1].startswith(".env")
+        if _environment_file(rel)
     ]
     lib = repo.tool(rulelist.CHECKLIB)
     rel = "tools/checks/secret_scan.toml"
