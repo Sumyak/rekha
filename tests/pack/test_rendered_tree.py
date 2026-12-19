@@ -47,9 +47,9 @@ def test_toml_and_json_parse(any_repo):
 
 
 def test_every_make_target_expands(any_repo):
-    # plan 08 T0's targets take MODULES, KIND, STEPS, RULE, TARGET and DECISION too
+    # plan 08 T0's targets take MODULES, KIND, STEPS, RULE, TARGET and DECISION too; decision-ask takes ID
     vars_ = ["NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "RULE=R-X", "TARGET=x"]
-    vars_ += ["STEPS=x.y", "DECISION=0001"]
+    vars_ += ["STEPS=x.y", "DECISION=0001", "ID=0001"]
     for target in make_targets(any_repo):
         done = subprocess.run(["make", "-n", target, *vars_], cwd=any_repo, text=True, capture_output=True)
         assert done.returncode == 0, (target, done.stderr)

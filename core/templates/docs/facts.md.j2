@@ -75,7 +75,7 @@ Never without the owner's yes, recorded as a decision: {{ derived.ask_first | ma
 {% endfor %}
 
 ## Limits
-{% if gaps == "decide" %}No questions on spec gaps (Decides); approvals are asked whatever the count.{% else %}Questions: at most {{ limits.question_budget }} questions per task, each with your pick; past that, your pick (Defaulted in the PR). Approvals are never counted.{% endif %} CI: hand back after {{ limits.ci_rounds }} rounds of fixes. Size: about 400 changed lines a PR (generated aside), else split it.{% if flags.has_ui %} Screenshots: {{ (desktop ~ ", then " ~ phone) if answers.F2 | default("both") == "desktop" else (phone ~ ", then " ~ desktop) }}, always both.{% endif %}
+{% if gaps == "decide" %}No questions on spec gaps (Decides); approvals are asked whatever the count.{% else %}Questions: at most {{ limits.question_budget }} questions per task, each with your pick; past that, your pick (Defaulted in the PR). Approvals are never counted.{% endif %} CI: hand back after {{ limits.ci_rounds }} rounds of fixes. Size: about 400 changed lines per PR (generated aside), else split it.{% if flags.has_ui %} Screenshots: {{ (desktop ~ ", then " ~ phone) if answers.F2 | default("both") == "desktop" else (phone ~ ", then " ~ desktop) }}, always both.{% endif %}
 
 
 ## Production data
