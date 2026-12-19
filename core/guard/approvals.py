@@ -17,16 +17,19 @@ Two places count, and v0.1's tracker comments will be a third behind the same fu
   or a different question doesn't count, and a decision whose `- What changed:` grew after the yes
   loses it: nothing is stored, the texts are compared each time. A transcript that lags is read again
   for up to WAIT_S seconds; one that can't be read fails closed. A refusal says which names the question
-  left out.
-- **a comment on the pull request** (R059, where = Comments): CI asks it with the pull request's
-  comments, read afresh through GitHub's API on every run (an edited comment counts as its current
-  text; a deleted one is gone, and its yes with it). It counts when its author's numeric id is the
-  owner's (`identities.owner_github_id` in the base branch's profile, never the pull request's copy),
-  and it starts with `yes`, names the decision's id (`yes 0163 0171`: one comment may approve
-  several) and is a plain yes. The owner's words in passing approve nothing: the number is what ties a comment to a
-  decision. Like chat, it is bound to what was asked: every name on the decision's `- What changed:` is
-  in that comment or in an earlier one that names the decision, last edited before it. A failing API,
-  or an owner id that isn't there, is not approved.
+  left out. A yes is taken back (R079, _taken_back()) by a later message of the owner's that says stop
+  (says_stop()), one typed while the agent was working included; by an answer that is no plain yes to a newer
+  question naming everything; and by Esc, until the owner says something.
+- **a comment on the pull request** (R059, where = Comments): CI asks it with the pull request's comments,
+  read afresh through GitHub's API on every run (an edited comment counts as its current text; a deleted one
+  is gone, and its yes with it; a yes edited after a stop stays taken back). It counts when its author's
+  numeric id is the owner's (`identities.owner_github_id` in the base branch's profile, never the pull
+  request's copy), and it starts with `yes`, names the decision's id (`yes 0163 0171`: one comment may approve
+  several) and is a plain yes. The owner's words in passing approve nothing: the number is what ties a comment
+  to a decision. Like chat, it is bound to what was asked: every name on the decision's `- What changed:` is
+  in that comment or in an earlier one that names the decision, last edited before it. A later comment of the
+  owner's that says stop takes it back, for the decisions it names or else for all (R079). A failing API, or
+  an owner id that isn't there, is not approved.
 
 Two spellings are read as one (2026-12-19, try 4). A wrapper's exact path from the repo's top
 (`tools/guard/wrappers/merge.py`) in a question names the `merge.py` a decision lists; the call itself (a
@@ -160,6 +163,50 @@ UNFINISHED = {"to", "for", "with", "and", "the", "of"}  # "yes to the": sent too
 THUMBS = re.compile("[👍👌🙏✅\U0001f3fb-\U0001f3ff\ufe0f]+")  # with the skin tones a phone adds
 LEFT_OUT = re.compile(r"(?:^|\s)[-–—−]#?\d")  # "yes 0163 -0171"
 ENDS = ".…,!:-()*_`\"'"  # taken off a word's ends: they change nothing. A `?` stays, and a question is no yes
+# says_stop()'s words (R079). It reads a message clause by clause, since owners describe a page with the same words
+# ("the hold list is not wide enough"). Only an extra net: with a stop it misses, the yes stays as it was, and the
+# agent obeys it. HALT: a stop where a clause begins or ends with it. REFUSE: a stop with nothing but BESIDE_A_STOP
+# around it, or right before GOING_ON or a name of the decision. HALT_ANYWHERE: nobody describes a page with these.
+SAYS_HALT = "wait stop hold hang pause halt"
+SAYS_NO = (
+    "no nope not don't dont shouldn't never cancel undo abort leave skip scrap drop forget postpone mat nahi nahin"
+)
+BESIDE_A_STOP = (
+    "ok okay oh hmm hm umm um hey hi sorry actually just now yes well thanks guys sir bhai yaar arre abhi ab aaj zara "
+    "thoda haan isko i i'm im am we you u me can could want need think to let's lets let would rather do it this that "
+    "is be on with for maybe first go going ahead start touch change anything everything all more yet today later "
+    "anymore until till back kindly better ready right mind ek one min minute sec karo karna karni hai chahiye"
+)
+HALT = frozenset(SAYS_HALT.split())
+REFUSE = frozenset(SAYS_NO.split())
+BESIDE = frozenset(BESIDE_A_STOP.split())
+HALT_ANYWHERE = re.compile(
+    r"\b(?:ruko|ruk|roko|rok do|rehne do|band karo|hold (?:on|off)|hang on|changed? my mind|my (?:yes|approval))\b"
+    r"|[🛑✋👎]"
+)
+GOING_ON = (  # what a stop is about, beside the decision's names
+    r"(?:go(?:ing)? (?:ahead|on)|live|proceed|continue|publish|merg(?:e|es|ed|ing)|push(?:ed|ing)?|ship(?:ped|ping)?"
+    r"|deploy(?:ed|ing)?|(?:do|add|put|complete|finish) (?:it|this|that)|do any\w*|whole thing)"
+)
+HARMLESS = re.compile(
+    r"\b(?:no (?:prob(?:lem)?s?|rush|hurry|worries|worry|issues?)|not bad|why not|koi (?:baat|problem|dikkat) nahin?"
+    r"|(?:don'?t|do not) (?:worry|forget|bother)|(?:no need to|don'?t|do not|never) (?:wait|stop|hold|pause)|wait mat"
+    r"|not (?:been )?(?:merged|pushed|shipped|deployed|live)"
+    r"|(?:wait|stop|hold|pause|cancel|undo) (?:button|list|time|link|icon|label|column|status|screen)s?"
+    r"|stop (?!every|any|work|build|merg|go|do|push|deploy|chang)\w+ing)\b"  # "stop showing the old prices"
+)
+CLAUSE = re.compile(r"[.,!?;:()\n…]+|\s[-–—]+\s|\b(?:so|but|and|then|because|par|please|pls|plz)\b")
+# "no i want to see it first": the no is an answer, and "no footer" is a wish for the page
+NO_AND_MORE = re.compile(r"\bno (?=(?:i|i'm|im|we|you|it|its|it's|this|that|the|let|leave|not|don'?t)\b)")
+# a clause that ends "to wait", "the stop" or "why did it stop" speaks of the page or of what happened
+BEFORE_A_NOUN = "to it i we you they the a an that not don't dont doesn't doesnt didn't didnt says say"
+DESCRIBED = frozenset(BEFORE_A_NOUN.split())
+# What the owner answers to (quoted in a comment or pasted), and the mark transcript.py leaves for an attachment.
+NOT_TYPED = re.compile(r"^[^\S\n]*>.*$|\[(?:image|document)\b[^\]\n]{0,99}\]", re.MULTILINE | re.IGNORECASE)
+WORD = re.compile(r"[\w'-]+")
+# An agent's turn asks about a decision, and isn't a report that ends "Anything else?": the line every skill puts
+# under such a question, or a last line that asks about going on or about a name.
+WAITING = "waiting for your answer"
 # Printed with the question's line (--ask), so the owner knows what to type: the guard can't tell whether "yes to
 # the package and the page" names everything, so an honest answer like it would be asked about twice.
 REPLY = 'Reply "yes" to agree to all of it, or tell me what to change.'
@@ -271,7 +318,7 @@ def plain_yes(reply: str, asked: Asked, wanted: Sequence[str]) -> bool:
     that don't, and a reply with any other word is asked about again: that costs one question, never a wrong yes.
 
     What it can't judge: whether the question was clear, whether "both" is everything when three things were
-    asked, a yes meant as a joke, and what the owner says in a later message."""
+    asked, and a yes meant as a joke. What the owner says later is _taken_back()'s."""
     if LEFT_OUT.search(normal(reply)):
         return False
     files = {n for n in (n.strip(ENDS) for n in wanted) if " " not in n and any(mark in n for mark in "/._@")}
@@ -296,6 +343,51 @@ def plain_yes(reply: str, asked: Asked, wanted: Sequence[str]) -> bool:
     return bool(left & GO) and left <= GO | ADDS_NOTHING
 
 
+def _about(name: str) -> str:
+    """A pattern for `name` as people say it: merge.py is "merge", "merged" or "merging"; a path is its file."""
+    last = name.rstrip("/").rsplit("/", 1)[-1].lower()
+    stem = re.sub(r"(?<=\w\w\w)\.\w+$", "", last)  # not of a.py, which would be every "a"
+    said = f"{re.escape(stem[:-1])}(?:e|es|ed|ing)" if stem.endswith("e") else f"{re.escape(stem)}(?:s|ed|ing)?"
+    return rf"(?<!\w){said}(?!\w)"
+
+
+def _clauses(message: str) -> list[list[str]]:
+    """The words of each clause the owner typed, small, without what is harmless."""
+    own = NOT_TYPED.sub(" ", transcript.EDITOR_NOTE.sub(" ", message)).translate(QUOTES).lower()
+    own = re.sub(r"([^\W\d])\1{2,}", r"\1", re.sub(r"[^\S\n]+", " ", own))  # "noooo", "stoppp"
+    own = NO_AND_MORE.sub("no, ", HARMLESS.sub(" ~ ", own))
+    found = ([w for w in (w.strip("'-") for w in WORD.findall(part)) if w] for part in CLAUSE.split(own))
+    return [words for words in found if words]
+
+
+def says_stop(message: str, asked: Asked, wanted: Sequence[str]) -> bool:
+    """Whether a later message of the owner's takes back their yes to `asked` (R079). A wrong True costs one more
+    question; a wrong False leaves the yes, as before R079."""
+    own = normal(NOT_TYPED.sub(" ", transcript.EDITOR_NOTE.sub(" ", message))).lower()
+    if HALT_ANYWHERE.search(re.sub(r"([^\W\d])\1{2,}", r"\1", own)):
+        return True
+    no = "(?:" + "|".join(sorted(REFUSE)) + ")"
+    about = "(?:" + "|".join((GOING_ON, *(_about(name) for name in (asked.id, *wanted)))) + ")"
+    refuses = re.compile(
+        rf"(?<![\w'-]){no}(?: \S+){{0,3}}? {about}(?![\w-])"  # "do not go ahead", "not see it merged"
+        rf"|(?<![\w-])(?:{GOING_ON}|{re.escape(asked.id)})(?: \S+)? {no}(?![\w'-])"  # "merge mat karna"
+        rf"|{about} (?:should not|shouldn't|must not)\b"
+        rf"|(?<![\w'-])(?:{'|'.join(sorted(HALT))}) (?:the )?{GOING_ON}(?![\w-])"
+    )
+    clauses = _clauses(message)
+    for i, words in enumerate(clauses):
+        first = next((w for w in words if w not in BESIDE), "")
+        if first in HALT or (len(words) > 1 and words[-1] in HALT and words[-2] not in DESCRIBED):
+            return True
+        # a lone "no" deep in a message answers something else ("1. yes 2. no 3. blue")
+        alone = len(words) > 1 or i < 2 or i == len(clauses) - 1
+        if first in REFUSE and set(words) <= REFUSE | BESIDE and alone:
+            return True
+        if refuses.search(" ".join(words)):
+            return True
+    return False
+
+
 @dataclass(frozen=True)
 class Answer:
     """Whether the owner said yes; when not, why, and what to do about it."""
@@ -309,6 +401,9 @@ UNSAID = "the owner's words aren't in a message they typed in this session, as t
 IN_PART = "the words the decision quotes aren't in a message they typed as the whole of it"
 LIMITED = "the owner's reply isn't a plain yes, so it may not cover everything you asked"
 NOT_NEXT = "the owner's words are there, but not as their next message after a question of yours"
+STOPPED = "the owner said stop after their yes, so that yes no longer counts"
+PRESSED_ESC = "the owner pressed Esc after their yes and has typed nothing since, so that yes doesn't count now"
+NEWER = "the owner's answer to your newer question about the same things isn't a plain yes, so the earlier yes is gone"
 
 
 def _fix_names(asked: Asked) -> str:
@@ -328,6 +423,42 @@ def _limited(asked: Asked) -> Answer:
         "ahead`) with nothing else in the message; on a no, delete the draft. The guard can't read a part, a condition "
         "or a question as a yes",
     )
+
+
+def _asks(turn: str, wanted: Sequence[str]) -> bool:
+    """Whether the agent's turn asks for a yes: see WAITING."""
+    if WAITING in turn.lower():
+        return True
+    last = turn.rstrip().rsplit("\n", 1)[-1].lower()
+    about = "|".join((rf"\b{GOING_ON}\b", *(_about(name) for name in wanted)))
+    return last.rstrip(ENDS).endswith("?") and re.search(about, last) is not None
+
+
+def _taken_back(
+    said: Sequence[transcript.Said], i: int, asked: Asked, wanted: Sequence[str], exact: set[str]
+) -> Answer | None:
+    """The refusal when the yes `said[i]` was taken back by what its author did later (R079), else None."""
+    later = list(said[i].meanwhile)
+    newer = False
+    for question, item in zip(said[i:], said[i + 1 :], strict=False):
+        if item.who == said[i].who:
+            later.append(item.text)
+            asks = question.who == "agent" and _asks(question.text, wanted)
+            asks = asks and not _missing(question.text, wanted, exact)
+            newer = newer or (asks and not plain_yes(item.text, asked, wanted))
+        later += item.meanwhile
+    again = (
+        f"ask again in a message with the two lines `make decision-ask ID={asked.id}` prints before doing it, and have "
+        "the owner type a new yes"
+    )
+    if any(says_stop(message, asked, wanted) for message in later):
+        fix = f"stop what this decision covers and do what their message says. If it is still to be done, {again}"
+        return Answer(False, STOPPED, f"{fix}. If their message was about something else, say so in the question")
+    if newer:
+        return Answer(False, NEWER, f"cut `- What changed:` down to exactly what they agreed to; {again}")
+    if later and later[-1] == transcript.ESC:
+        return Answer(False, PRESSED_ESC, "stop, and ask them in a message whether to go on")
+    return None
 
 
 def _in_part(reply: str) -> Answer:
@@ -355,13 +486,17 @@ def _judged(said: Sequence[transcript.Said], who: str, asked: Asked, chat: Chat)
             answer = Answer(False, why, _fix_names(asked))
         elif not plain_yes(item.text, asked, wanted):
             answer = _limited(asked)
+        elif gone := _taken_back(said, i, asked, wanted, exact):
+            answer = gone
         else:
             return Answer(True)
     # the owner's last reply to a question that named everything: what the decision should have quoted
-    for question, item in zip(reversed(said[:-1]), reversed(said[1:]), strict=True):
+    for i in range(len(said) - 1, 0, -1):
+        question, item = said[i - 1], said[i]
         if item.who == who and question.who == "agent" and not _missing(question.text, wanted, exact):
             if plain_yes(item.text, asked, wanted):
-                return _in_part(item.text)
+                gone = _taken_back(said, i, asked, wanted, exact)
+                return (answer or gone) if gone else _in_part(item.text)
             return answer or _limited(asked)
     return answer or Answer(False, UNSAID, transcript.FIX)
 
@@ -437,15 +572,31 @@ def _owners_yes(asked: Asked, where: Comments) -> list[Comment]:
     return [c for c in where.comments or () if c.author_id == where.owner_id and _says_yes(c.body, asked)]
 
 
+def _stopped(asked: Asked, where: Comments, yes: Comment) -> bool:
+    """Whether a later comment of the owner's takes `yes` back (R079). One that names decisions they said yes to is
+    about those alone ("no 0171"); one that names none, about all of them. The yes counts from when it was written
+    and a stop from its last edit: editing an old yes never brings it back, a new comment does."""
+    owners = [c for c in where.comments or () if c.author_id == where.owner_id]
+    number = re.compile(r"(?<!\d)\d{4,}(?!\d)")
+    agreed = {n for c in owners if YES.match(c.body) for n in number.findall(c.body)}
+    for c in owners:
+        if c is yes or c.updated_at < yes.created_at or not says_stop(c.body, asked, needed(asked)):
+            continue
+        about = agreed & set(number.findall(c.body))
+        if not about or asked.id in about:
+            return True
+    return False
+
+
 def _comment_missing(asked: Asked, where: Comments) -> list[str] | None:
     """The names no question before the owner's yes has ([] : it is a yes). None when the owner didn't say a plain
-    yes, or it can't be told."""
+    yes, or took it back, or it can't be told."""
     if where.comments is None or where.owner_id is None:
         return None
     wanted = needed(asked)
     least: list[str] | None = None
     for c in _owners_yes(asked, where):
-        if not plain_yes(c.body, asked, wanted):
+        if not plain_yes(c.body, asked, wanted) or _stopped(asked, where, c):
             continue
         asking = [
             q.body
@@ -575,8 +726,11 @@ def _judge(repo: str, number: int, sha: str, pr: Any, *, root: Path, api: Api, g
             for a in missing
             if (left := _comment_missing(a, where))
         ) + tuple(
-            f"{a.id}: the owner's comment says more than a plain yes, so it approves nothing. Fix: change the decision "
-            f"to exactly what they agreed to, then ask them for a comment with nothing but `yes {a.id}`"
+            f"{a.id}: the owner said stop in a later comment, so their yes no longer counts. Fix: do what it says, and "
+            f"if they still want this, ask them for a new comment with nothing but `yes {a.id}`"
+            if any(plain_yes(c.body, a, needed(a)) for c in _owners_yes(a, where))
+            else f"{a.id}: the owner's comment says more than a plain yes, so it approves nothing. Fix: change the "
+            f"decision to exactly what they agreed to, then ask them for a comment with nothing but `yes {a.id}`"
             for a in missing
             if _comment_missing(a, where) is None and _owners_yes(a, where)
         )

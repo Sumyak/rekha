@@ -503,6 +503,40 @@ command = "gh api graphql -f query='query { viewer { login } }'"
 branch = "task-1"
 expect = "allow"
 
+# a comment keeps its author when another account changes it: the owner's yes or stop (R079)
+[[case]]
+command = "gh api -X PATCH repos/acme/shop/issues/comments/77 -f body='yes 0163'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh api -X DELETE /repos/acme/shop/issues/comments/77"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh api graphql -f query='mutation { updateIssueComment(input: {id: \"x\", body: \"yes 0163\"}) { clientMutationId } }'"
+branch = "task-1"
+expect = "block"
+rule = "R-GIT"
+
+[[case]]
+command = "gh api repos/acme/shop/issues/comments/77"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "gh api repos/acme/shop/issues/12/comments -f body='I ask about 0163'"
+branch = "task-1"
+expect = "allow"
+
+[[case]]
+command = "gh api repos/acme/shop/issues/comments/77/reactions -f content=eyes"
+branch = "task-1"
+expect = "allow"
+
 # --- what the guard can't see: blocked when it matters, never guessed ----------------------------------
 
 [[case]]
