@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Add a package after checking it is real and established (R-DEPS):
 
-    python tools/guard/wrappers/add_dep.py <pypi|npm> <name> [--decision NNNN]
+    python3 tools/guard/wrappers/add_dep.py <pypi|npm> <name> [--decision NNNN]
     make add-dep ECO=pypi NAME=<name> [DECISION=NNNN]
 
 The only guard file that uses the network, and only over HTTPS to the hosts in
@@ -55,6 +55,7 @@ from datetime import UTC, date, datetime, timedelta  # noqa: E402 - UTC is 3.11'
 from guard.config import Config  # noqa: E402
 from guard.wrappers._common import (  # noqa: E402
     FIX_GRANT,
+    FIX_RENDER,
     Parser,
     Runner,
     Use,
@@ -355,7 +356,7 @@ def main(
         if not template:
             refuse(
                 f"tools/guard/stack.toml has no [dep.add] {eco} command, so there's no locked way to add it",
-                "re-render the repo (rekha render), then run this again",
+                FIX_RENDER,
             )
 
         deadline = time.monotonic() + BUDGET_S

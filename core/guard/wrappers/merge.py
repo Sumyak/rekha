@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge a pull request with the owner's grant: python tools/guard/wrappers/merge.py <pr> --decision NNNN
+"""Merge a pull request with the owner's grant: python3 tools/guard/wrappers/merge.py <pr> --decision NNNN
 
 Rendered only where agents may merge (C2 isn't "a person"). It refuses unless the decision exists,
 quotes the owner's words and names merge.py on `- What changed:`, the pull request is open, not a

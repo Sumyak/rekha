@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Record a decided edit to a file Rekha owns (SQ10):
 
-    python tools/guard/wrappers/accept_edit.py <path> --decision NNNN
+    python3 tools/guard/wrappers/accept_edit.py <path> --decision NNNN
 
 For an `owned` entry in .rekha/manifest.json, it sets the entry's `sha256` and `mode` to the file as
 it is now and adds `"decision": "NNNN"`, so `health` stops reporting the edit. Seeded files are the

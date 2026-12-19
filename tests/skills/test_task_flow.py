@@ -415,7 +415,7 @@ def test_task_has_a_small_task_path_of_six_steps_and_a_way_to_the_full_one():
 def test_task_step_1_runs_plan_resume_or_looks_for_an_open_handoff():
     s = step(task(), 1)
     assert "`make plan-resume NAME=<name>`" in s and "Continue from" in s
-    assert "`python3 tools/plan.py handoffs`" in s and "open handoff note" in s
+    assert "`make context` lists them" in s and "open handoff note" in s
 
 
 def test_task_step_1_leaves_renovates_branches_alone():

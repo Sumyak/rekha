@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Set an AI job's prompt version live (R-AI):
 
-    python tools/guard/wrappers/prompt_live.py <job> <version> --decision NNNN
+    python3 tools/guard/wrappers/prompt_live.py <job> <version> --decision NNNN
 
 It refuses without the owner's grant, without the prompt file backend/modules/ai/prompts/<job>/v<N>.md,
 or without a passing eval record backend/modules/ai/evals/<job>/v<N>.json (overview's format):
@@ -40,7 +40,15 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
 
 import tomllib  # noqa: E402 - tomllib is 3.11's own, so after the check above
 
-from guard.wrappers._common import Parser, Use, refuse, require_decision, script_names, write_atomic  # noqa: E402
+from guard.wrappers._common import (  # noqa: E402
+    FIX_RENDER,
+    Parser,
+    Use,
+    refuse,
+    require_decision,
+    script_names,
+    write_atomic,
+)
 
 AI = "backend/modules/ai"
 LIVE = f"{AI}/live.toml"
@@ -145,7 +153,7 @@ def _toml(value: Any) -> str:
 def write_live(root: Path, job: str, version: int, settings: dict[str, Any]) -> None:
     path = root / LIVE
     if path.is_symlink() or not path.is_file():
-        refuse(f"{LIVE} is missing", "re-render the repo (rekha render), then run this again")
+        refuse(f"{LIVE} is missing", FIX_RENDER)
     text = path.read_text(encoding="utf-8")
     try:
         data = tomllib.loads(text)

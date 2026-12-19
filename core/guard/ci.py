@@ -1198,7 +1198,7 @@ def check_guards(d: Diff) -> list[str]:
             if pins.digest(data, form) != now.get("sha256") or ("mode" in now and mode != now.get("mode")):
                 what = f"an owned file changed, but its hash in {MANIFEST} didn't"
                 fix = (
-                    f"record the owner's yes: python tools/guard/wrappers/accept_edit.py {rel} --decision NNNN, "
+                    f"record the owner's yes: python3 tools/guard/wrappers/accept_edit.py {rel} --decision NNNN, "
                     f"commit {MANIFEST} too, and name NNNN in the PR's Decision section"
                 )
                 out.append(broken(rule, rel, None, what, fix))

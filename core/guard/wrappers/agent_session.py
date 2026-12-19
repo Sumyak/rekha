@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Start an agent session as the agent's own GitHub identity (make agent, SQ18, section 07):
 
-    python tools/guard/wrappers/agent_session.py [-- <claude options>]
+    python3 tools/guard/wrappers/agent_session.py [-- <claude options>]
 
 It reads the agent's login from .rekha/profile.json (`identities.agent_github_login`), takes that
 account's token from gh (`gh auth token --user <login>`; the account was added with `gh auth login`),
@@ -51,6 +51,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
 from guard.roles import ADDRESS, DATABASE, HOSTING, kept_from_agents  # noqa: E402
 from guard.wrappers._common import (  # noqa: E402
     AGENT_ENV,
+    REKHA_IDENTITIES,
     Parser,
     Runner,
     Use,
@@ -84,8 +85,8 @@ REMOVED = (
     "GH_REPO",
 )
 FIX_LOGIN = (
-    "add the agent's machine account to gh (gh auth login, signed in as that account), and put its login in "
-    ".rekha/profile.json under identities.agent_github_login (rekha init step 10)"
+    "add the agent's machine account to gh (gh auth login, signed in as that account), and record its login "
+    f"in .rekha/profile.json (identities.agent_github_login) by running {REKHA_IDENTITIES}"
 )
 FIX_RIGHTS = "give the agent's account write access only (repo Settings > Collaborators), then run make agent again"
 FIX_WORKFLOW = (

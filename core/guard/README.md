@@ -29,8 +29,11 @@ the guard checks the decision. No permission popup.
      its own.
 
    Either way the hook also checks, in the session's transcript, that the owner typed those words in
-   answer to the question that named it (R056, below). So ask in chat naming the file or command and
-   everything the decision will list on `- What changed:`, and record their reply word for word.
+   answer to the question that named it (R056, below). So draft first (R075):
+   `make decision …` with everything the yes will cover on `- What changed:` and the owner's words left
+   empty, which grants nothing; `make decision-ask ID=<id>` prints one line, `For the record: …`, naming
+   all of it; ask in chat in plain words, with that line just above the last one; then quote
+   their typed reply word for word, with nothing after the closing quote.
 5. The decision is committed with the work, so the pull request shows the owner's words next to the
    change.
 
@@ -40,12 +43,29 @@ on its own, and the push is logged. It refuses:
 - **another branch:** `--branch` stays, but only for the branch `HEAD` is on;
 - **another repository:** every push URL of `origin`, as git resolves it (`git remote get-url --push --all
   origin`, after `insteadOf` and `pushInsteadOf` rewrites), must be `repository` in `config.toml` (the
-  profile's `identities.repository`, which `rekha identities` writes). The `https://`, `ssh://` and
+  profile's `identities.repository`, which connecting the repo to GitHub writes, below). The `https://`, `ssh://` and
   `git@host:` forms and a `.git` ending count as one, in any letter case. With no `repository` it pushes
   nothing;
 - **a protected branch** (`branches.py`, the matcher the hook's git rules use too, so `release/*` means the
   same to both), a force or a delete, a tag or a submodule: it sends `<commit>:refs/heads/<branch>` with
   `--no-follow-tags` and `--recurse-submodules=no`, and nothing else.
+
+It opens no pull request: `gh pr create` does that, afterwards. A repo with no GitHub repository has
+nothing to push, open or merge: the work ends committed on its branch.
+
+**Connecting the repo to GitHub, later:** `rekha` is on the PATH only inside Claude Code with the plugin
+loaded, so the owner runs it by its path, in this repo's folder, with `~/rekha` the folder they cloned
+Rekha to. It records both accounts and the repository `origin` names, then writes them into the repo:
+
+```
+~/rekha/bin/rekha identities --profile .rekha/profile.json --owner-login <login> --owner-id <number> --agent-login <login> --from-origin
+~/rekha/bin/rekha render --profile .rekha/profile.json
+```
+
+**An older `python3` (R075):** the wrappers need Python 3.11 or newer, and macOS's own `python3` is 3.9.
+There a wrapper asks `uv` for the newer one already installed (`make setup` installs it; nothing is
+downloaded) and starts itself again in it, with the same arguments and Python's isolated mode
+(`newer_python.py`). The command is typed the same, so the hook judges it the same.
 
 The log line (`.rekha/logs/wrappers.jsonl`) carries the branch and the commit. Merging is governed
 separately (R-MERGE, `merge.py`). `protect.py --apply` is the owner's command; agents are denied it.
@@ -372,7 +392,19 @@ third place in v0.1, behind the same function):
     file or command) and every name on the decision's `- What changed:` (paths, files, packages, anything in
     backticks). A yes to an earlier or a different question doesn't count;
   - **a decision that grows loses its yes.** If `- What changed:` names something your question didn't,
-    ask again for the whole list. Nothing is stored: the texts are compared each time.
+    ask again for the whole list. Nothing is stored: the texts are compared each time. The refusal lists
+    the names the question lacked, and says to print the line (`make decision-ask`) and ask again (R075).
+
+  **What counts as the same name (R075).** One of the guard's own wrappers may be asked about by its exact
+  path: a question with `tools/guard/wrappers/merge.py` names `merge.py`. No other path does
+  (`other/merge.py`, `x/tools/guard/wrappers/merge.py`), and no other file has a second name.
+
+  **Words after the closing quote (R075).** `"yes to both" (asked: "merge it and add it?")` is read as
+  `yes to both`. The rest of the line is never the owner's words; where it seems to limit the yes ("not",
+  "only", "except", "if" and the like) the whole line is read as the words, as before, so it is refused.
+
+  **An answer picked in Claude's question box** (the AskUserQuestion tool) reaches the transcript as a
+  tool's result, not as a message the owner typed, so it is no yes: ask in a message and have them type it.
 
   A transcript that lags is read again for up to 2 seconds; one that can't be read, or a line in a shape the
   guard doesn't know, fails closed. A merged decision was checked when it was new (a bot's standing grant
@@ -384,8 +416,9 @@ third place in v0.1, behind the same function):
   decision names (the package, the file) must be in your question too. A decision whose owner's words are
   empty quotes is no yes.
   In a session started with `claude -p` no yes counts: Claude Code writes such a prompt without saying who
-  typed it. The refusal says so. The decision file isn't the cause: the owner starts `claude` in the folder
-  themselves and says yes there, or runs the command in their own terminal.
+  typed it. The refusal says so, and when the decision doesn't match the question either, it names what
+  was missing too. The owner starts `claude` in the folder themselves and says yes there, or runs the command
+  in their own terminal.
 - **On the pull request (R059).** The owner comments from their own GitHub account: `yes` and each
   decision's number (`yes 0163 0171`); their words without the number approve nothing. The approvals workflow
   (`.github/workflows/approvals.yml`, Medium and up) runs `approvals.py` from the base branch on every

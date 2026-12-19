@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """GitHub's own protection of main (section 05's server-side layer):
 
-    python tools/guard/wrappers/protect.py --check [--json]
-    python tools/guard/wrappers/protect.py --apply
+    python3 tools/guard/wrappers/protect.py --check [--json]
+    python3 tools/guard/wrappers/protect.py --apply
 
 The items:
 - `pr-required`: changes reach main only through a pull request;
@@ -72,6 +72,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
 from guard.config import Config  # noqa: E402
 from guard.wrappers._common import (  # noqa: E402
     AGENT_ENV,
+    REKHA_IDENTITIES,
     Parser,
     Refused,
     Runner,
@@ -611,7 +612,7 @@ def apply(run: Runner, root: Path, cfg: Config, branch: str, env: Mapping[str, s
     if not agent or not owner:
         refuse(
             ".rekha/profile.json doesn't name both GitHub identities (owner_github_login, agent_github_login)",
-            "add them (rekha init step 10, SQ18), then run this again",
+            f"record them by running {REKHA_IDENTITIES}; then run this again",
         )
     if not is_github(run, root):
         refuse("origin isn't a GitHub repo, so there's no GitHub protection to apply", "add the GitHub remote first")
@@ -649,7 +650,7 @@ def apply(run: Runner, root: Path, cfg: Config, branch: str, env: Mapping[str, s
         refuse(
             f"{len(failed)} call(s) failed: {', '.join(failed)}", "fix what gh said, then run protect.py --apply again"
         )
-    print("done. Check it with: python tools/guard/wrappers/protect.py --check")
+    print("done. Check it with: python3 tools/guard/wrappers/protect.py --check")
 
 
 def main(
