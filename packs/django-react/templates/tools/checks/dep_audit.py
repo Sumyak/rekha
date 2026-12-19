@@ -13,8 +13,9 @@ Two halves:
       tools/checks/dep_audit.py            (also `make health ONLY=dep-audit`, from the workflows)
   installs the pinned OSV-Scanner if it isn't there (scanners.py), scans both lockfiles, keeps its
   report in .rekha/logs/audit/osv-scanner.json, triages it, and writes .rekha/logs/audit.json
-  ({"ts", "findings", "lockfiles": the sha256 of each one scanned}). Exit 0: nothing to triage; 1: findings (printed as section 05 writes them);
-  2: it couldn't run (no network, no lockfile), with the reason.
+  ({"ts", "findings", "lockfiles": the sha256 of each one scanned}). Exit 0: nothing to triage; 1:
+  findings (printed as section 05 writes them); 2: it couldn't run (no network, no lockfile), with
+  the reason.
 - The check (`tools/checks/run.py dep-audit`, offline, in `make verify`) reads the exceptions
   (.rekha/exceptions.toml): each R-CVE entry has a reason, the day it was written, an expiry at most
   90 days later and a decision, and no entry names a rule that takes none. Given a recorded report,
