@@ -13,7 +13,7 @@ rule = {{ item.rule.id | toml_str }}
 models = {{ item.params.models | tojson }}
 # the never as the profile had it when this was written (make rules prints it; plan 08 T3)
 profile = {{ item.rule.fingerprint | toml_str }}
-message = {{ ("the owner's rule: " ~ (item.rule.text | one_line)) | toml_str }}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line | clause)) | toml_str }}
 {% else %}
 # Models that are shared by every organisation on purpose, as module.Model, each with a decision.
 exempt = []

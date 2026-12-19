@@ -129,6 +129,20 @@ def test_the_header_lets_a_long_name_wrap_and_keeps_the_sign_out_button_whole(re
     assert "whitespace-nowrap" in button and "shrink-0" in button
 
 
+def test_the_header_names_the_role_in_a_persons_words(repo):
+    """Try 4: "Signed in as clinic_administrator". The code name is for the code; a person reads words."""
+    source = (repo / HEADER).read_text()
+    assert "Signed in as" in source and "{roleName(me.role)}" in source and "{me.role}</" not in source
+    assert "export function roleName(role: string): string" in (repo / "frontend/src/shared/roles.ts").read_text()
+
+
+def test_no_screen_shows_a_roles_code_name(repo):
+    """A role written as a page's text (between tags) is always `roleName(...)`; a prop (`role={...}`) is code."""
+    for page in (repo / "frontend/src").rglob("*.tsx"):
+        shown = re.findall(r"(?<![=($])\{(?:\w+\.)*role\}", page.read_text())
+        assert not shown, (page.name, shown)
+
+
 def test_the_browser_test_checks_the_name_is_in_the_header(repo):
     spec = (repo / "frontend/e2e/sign-in.spec.ts").read_text()
     assert 'getByRole("banner")' in spec and "page.title()" in spec

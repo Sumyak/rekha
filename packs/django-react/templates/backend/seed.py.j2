@@ -7,7 +7,8 @@ and port.
 It is safe to run again (it brings the demo logins back to what they should be and adds nothing
 twice), and it refuses to run where real people sign in. Everything here is invented: the emails
 use the reserved domain example.test, which can never be a real address. The browser tests sign in
-with these logins and call `restore()` after each spec file, so they never leave the data wiped.
+with these logins on a database of their own (config/browser_database.py), and run this again after each
+spec file, so one that changes a login can't hurt the next.
 """
 
 import sys
@@ -60,7 +61,7 @@ def seed() -> list[str]:
 
 
 def restore() -> list[str]:
-    """Put the demo data back as it was made (what the browser tests call after each spec file)."""
+    """Put the demo logins back as they were made. It adds and mends; it never deletes a row."""
     return seed()
 
 

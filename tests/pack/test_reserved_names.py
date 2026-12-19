@@ -151,3 +151,55 @@ def test_a_suggested_name_is_never_longer_than_the_cap():
     assert name_problem(suggest_name(long, "role"), "x", "role") is None and len(suggest_name(long, "role")) <= (
         CODE_NAME_MAX
     )
+
+
+# --- the agent is told the names before it proposes the map (try 4: it proposed `ai`, which was then refused) ---------
+
+
+def next_round(monkeypatch, capsys) -> dict:
+    from rekha.cli import main
+
+    capsys.readouterr()
+    assert main(["interview", "next"]) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def test_next_lists_the_taken_names_until_the_map_is_saved(tmp_path, monkeypatch, capsys, pack):
+    from rekha.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    taken = next_round(monkeypatch, capsys)["names_taken"]
+    assert taken["modules"] == sorted(pack.reserved_modules) and "ai" in taken["modules"]
+    assert taken["first_feature"] == sorted(pack.reserved_features)
+    assert main(["interview", "answer", "A2", '["staff", "owner"]']) == 0
+    # a feature can't be called like a role either: the same refusal, so the same list
+    assert {"staff", "owner"} <= set(next_round(monkeypatch, capsys)["names_taken"]["first_feature"])
+    stock = {"layers": [["stock"]], "first": "stock", "first_feature": "count_item"}
+    assert main(["interview", "answer", "modules", json.dumps(stock)]) == 0
+    assert "names_taken" not in next_round(monkeypatch, capsys)
+
+
+def test_every_name_next_lists_is_refused_and_every_refused_name_is_listed(tmp_path, pack):
+    """One list: what `next` tells the agent is what the save refuses."""
+    from rekha.profile import RESERVED_MODULES, names_taken, pack_name_problems, validate_profile
+
+    data = {"answers": {"A2": ["staff"]}}
+    taken = names_taken(data, pack)
+    assert set(RESERVED_MODULES) <= set(taken["modules"])
+    for name in taken["modules"]:
+        draft = {**data, "modules": {"layers": [[name]], "first": name, "first_feature": "count_item"}}
+        assert pack_name_problems(draft, pack), name
+    for name in taken["first_feature"]:
+        draft = {**data, "modules": {"layers": [["stock"]], "first": "stock", "first_feature": name}}
+        assert pack_name_problems(draft, pack), name
+    for name in RESERVED_MODULES:  # refused with no pack at hand too
+        data = load("min-low.json") | {"modules": {"layers": [[name]], "first": name, "first_feature": "x"}}
+        assert any(f"`{name}`" in p.message for p in validate_profile(data))
+
+
+def test_the_init_skill_reads_the_taken_names_before_it_proposes_the_map():
+    import rekha
+
+    skill = (rekha.ROOT / "skills/init/SKILL.md").read_text()
+    step = next(line for line in skill.splitlines() if line.startswith("- The module map:"))
+    assert "`names_taken`" in step and step.index("names_taken") < step.index("Save the map before H1")

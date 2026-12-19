@@ -192,3 +192,7 @@ A message that stops for the owner's answer ends with the line `Waiting for your
 - **The question:** plain words first, with no paths or commands; then the `For the record: …` line; then `Waiting for your answer: <the question>?`. That one line is let off the ban on paths in reports (`docs/facts.md` › Decides).
 - **No GitHub** (`git remote` prints nothing; `docs/facts.md` › Merge says when no repository is recorded): the task ends committed on its branch. The agent asks for no yes for merging, promises no pull request and offers no push, and tells the owner the branch's name and how to see it (`git switch <name>`, then `make dev`).
 - **Open handoff notes** are listed by `make context`; no file tells an agent to run a script with a bare `python3` except the guard's wrappers, which find a newer Python themselves.
+
+## Addition (2026-12-19, try 4): the change in a repo without GitHub
+
+`make context CHANGED=1` measures the change from where the branch left origin/main. Without origin/main it took HEAD, so once the work was committed the report said "nothing changed" and the reviewers had nothing to read. It now measures from where the branch left the local `main` (the header says `main, no origin/main`). On `main` itself only uncommitted work is the change, as before. With no `main` at all (a clone of one branch), or a local `main` that shares no commit with the branch, the branch's commits can't be seen: the report says so, and is "not known", never "nothing changed". `make verify` compares with origin/main, then the local `main`, already.

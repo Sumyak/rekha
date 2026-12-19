@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test as base } from "@playwright/test";
 
 import type { Role } from "../src/shared/roles";
-import { worktree } from "../worktree.ts";
+import { browserTests } from "../worktree.ts";
 
 export { expect };
 
@@ -34,23 +34,24 @@ export const test = base.extend<Fixtures>({
       });
       expect(
         response.ok(),
-        `signing in as ${role} (is the seed data there? \`make dev\` makes it)`,
+        `signing in as ${role} (e2e/global-setup.ts makes the demo logins: did it run?)`,
       ).toBe(true);
     });
   },
 });
 
-/** Put the demo data back as seed.py made it. */
+/** Put the demo logins back as seed.py made them, in the browser tests' own database. */
 export function restoreSeed(): void {
   const root = fileURLToPath(new URL("../..", import.meta.url));
   execFileSync("uv", ["run", "python", "backend/seed.py"], {
     cwd: root,
-    env: worktree().childEnv,
+    env: browserTests().childEnv,
     stdio: "pipe",
   });
 }
 
-/** Call once at the top of a spec file: the demo data is restored after the file's tests, so a test that changes it can't hurt the next file. */
+/** Call once at the top of a spec file: the demo logins are put back after the file's tests, so a test that
+ * changes one can't hurt the next file. Rows a test adds stay until the next run, which starts empty. */
 export function useSeedRestore(): void {
   test.afterAll(() => {
     restoreSeed();

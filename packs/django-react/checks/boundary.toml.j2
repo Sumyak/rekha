@@ -27,6 +27,6 @@ fix = {{ fix | toml_str }}
 {% elif item.rule.source == "never" %}
 {% set source = item.params["from"] | one_line %}
 {% set target = item.params["to"] | one_line %}
-{{ instance(id, "never", "`" ~ source ~ "` imports `" ~ target ~ "`", "the owner's rule: " ~ (item.rule.text | one_line) ~ ". Remove the import, or ask the owner to change the rule", {"from": source, "to": target, "profile": item.rule.fingerprint}) -}}
+{{ instance(id, "never", "`" ~ source ~ "` imports `" ~ target ~ "`", "the owner's rule: " ~ (item.rule.text | one_line | sentence) ~ " Remove the import, or ask the owner to change the rule", {"from": source, "to": target, "profile": item.rule.fingerprint}) -}}
 {% endif %}
 {% endfor %}
