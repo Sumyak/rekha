@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
-import { roles } from "../shared/roles";
+import { roleName, roles } from "../shared/roles";
 import { server, signedInAs } from "../test/msw";
 import { homeScreenFor, screens, screensFor } from "./nav";
 import { createAppRouter } from "./router";
@@ -86,6 +86,7 @@ describe("signing in", () => {
       await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
       expect(await screen.findByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
       expect(router.state.location.pathname).toBe(homeScreenFor(role)?.to);
+      expect(screen.getByRole("banner")).toHaveTextContent(`Signed in as ${roleName(role)}`);
       document.body.innerHTML = "";
       server.resetHandlers();
     }

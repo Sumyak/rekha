@@ -514,8 +514,9 @@ def problems(root: Path, *, fast: bool) -> list[Problem]:
     for number, files in duplicates(root).items():
         what = f"id {number:04d} is used by {', '.join(files)}"
         fix = (
-            "the branch merged later renumbers its file: `python tools/decision.py new <short-name> --modules "
-            "<modules>`, move the text there, delete the old file, and update the places that cite the old id"
+            "the branch merged later renumbers its file: "
+            "`make decision NAME=<short-name> MODULES=<modules>`, move "
+            "the text there, delete the old file, and update the places that cite the old id"
         )
         out.append(Problem(f"{FOLDER}/{files[-1]}", None, what, fix))
     linked = set(links(root / FOLDER))

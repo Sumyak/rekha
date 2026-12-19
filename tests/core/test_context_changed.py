@@ -576,3 +576,108 @@ def test_the_report_names_a_file_and_never_prints_what_is_in_it(git_repo):
         assert "never-print-this" not in text and ".env" not in text.replace(".env\n", "")
     assert "backend/modules/reports/settings_local.py (new)" in out
     assert sorted(p.name for p in logs.iterdir()) == ["context-agent-task-7.json", "context-agent-task-7.txt"]
+
+
+# --- a repo without GitHub: no origin/main, so the change starts where the branch left the local main ----------------
+
+
+def without_origin(root: Path) -> Path:
+    git(root, "update-ref", "-d", "refs/remotes/origin/main")
+    return root
+
+
+def test_without_origin_main_a_committed_change_is_seen_against_the_local_main(git_repo):
+    """Try 4: the product lived on this computer only, and once the work was committed the report said
+    "nothing changed", so the reviewers were handed an empty change."""
+    root = without_origin(git_repo)
+    fork = git(root, "rev-parse", "--short=7", "main").strip()
+    git(root, "checkout", "-q", "main")  # main moves on after the branch was cut: not this branch's change
+    edit(root, "backend/modules/core/clock.py", "def now():\n    return 1\n")
+    commit(root, "on main")
+    git(root, "checkout", "-q", "agent/task-7")
+    append(root, "backend/modules/payments/api.py", "\n\ndef void(payment_id: str) -> None:\n    return None\n")
+    commit(root, "a commit on the branch")
+    append(root, "backend/modules/orders/queries.py", "# not committed\n")
+
+    out = changed(root)
+    assert out.startswith(f"Base: {fork} (main, no origin/main) · Head: ")
+    files = block(out, "CHANGED FILES (2)")
+    assert "backend/modules/payments/api.py" in files and "backend/modules/orders/queries.py" in files
+    assert "clock.py" not in out
+    assert "· verify\n" in out  # the level follows the committed api.py (shared code), no longer verify-fast
+    assert check(root).returncode == 0
+
+
+def test_origin_main_still_comes_before_the_local_main(git_repo):
+    root = git_repo
+    append(root, "backend/modules/orders/queries.py", "# one\n")
+    commit(root)
+    git(root, "branch", "-f", "main", "HEAD")  # the local main has the commit, origin/main doesn't
+    out = changed(root)
+    assert "(origin/main)" in out.splitlines()[0] and "queries.py" in block(out, "CHANGED FILES (1)")
+
+
+def test_on_main_itself_without_origin_only_uncommitted_work_is_the_change(git_repo):
+    root = without_origin(git_repo)
+    git(root, "checkout", "-q", "main")
+    append(root, "backend/modules/orders/queries.py", "# committed on main\n")
+    commit(root)
+    out = changed(root)
+    assert "(HEAD (no origin/main))" in out.splitlines()[0]
+    assert "nothing changed" in out
+    append(root, "backend/modules/orders/queries.py", "# not committed\n")
+    assert "queries.py" in block(changed(root), "CHANGED FILES (1)")
+
+
+def test_with_no_main_at_all_it_is_head_as_before(git_repo):
+    root = without_origin(git_repo)
+    git(root, "branch", "-D", "main")
+    append(root, "backend/modules/orders/queries.py", "# not committed\n")
+    out = changed(root)
+    assert "(HEAD (no origin/main))" in out.splitlines()[0]
+    assert "queries.py" in block(out, "CHANGED FILES (1)")
+
+
+def test_a_local_main_with_another_history_says_the_commits_cant_be_seen(git_repo):
+    """Never "nothing changed" when git can't find where the branch started."""
+    root = without_origin(git_repo)
+    git(root, "checkout", "-q", "--orphan", "other")
+    commit(root, "another history")
+    git(root, "branch", "-f", "main", "HEAD")
+    git(root, "checkout", "-q", "agent/task-7")
+    done = trees.context(root, "--changed")
+    out = done.stdout
+    assert done.returncode == 1 and "nothing changed" not in out and "Only uncommitted changes can be seen" in out
+    assert "shares with main" in out
+
+
+def test_with_no_main_at_all_a_committed_change_is_never_called_nothing(git_repo):
+    """A clone of one task branch: no main, no origin/main. The branch's commits can't be seen, so it says so."""
+    root = without_origin(git_repo)
+    append(root, "backend/modules/payments/api.py", "\n\ndef void(payment_id: str) -> None:\n    return None\n")
+    commit(root, "a commit on the branch")
+    git(root, "branch", "-D", "main")
+    done = trees.context(root, "--changed")
+    assert done.returncode == 1, done.stdout
+    assert "nothing changed" not in done.stdout and "Only uncommitted changes can be seen" in done.stdout
+    assert "there is no main here" in done.stdout and "Fix:" in done.stdout
+    append(root, "backend/modules/orders/queries.py", "# not committed\n")
+    out = changed(root)  # the report of what can be seen says it isn't the whole change
+    assert "queries.py" in block(out, "CHANGED FILES (1)") and "Only uncommitted changes can be seen" in out
+
+
+def test_a_detached_head_is_measured_from_the_local_main_with_its_commits_and_its_uncommitted_work(git_repo):
+    root = without_origin(git_repo)
+    append(root, "backend/modules/payments/api.py", "\n\ndef void(payment_id: str) -> None:\n    return None\n")
+    commit(root, "a commit on the branch")
+    git(root, "checkout", "-q", "main")
+    edit(root, "backend/modules/core/clock.py", "def now():\n    return 1\n")
+    commit(root, "on main")
+    git(root, "checkout", "-q", "agent/task-7")
+    git(root, "merge", "-q", "--no-edit", "main")  # main merged in: its own change isn't the branch's
+    git(root, "checkout", "-q", "--detach")
+    append(root, "backend/modules/orders/queries.py", "# not committed\n")
+    out = changed(root)
+    assert "(main, no origin/main)" in out.splitlines()[0]
+    files = block(out, "CHANGED FILES (2)")
+    assert "backend/modules/payments/api.py" in files and "backend/modules/orders/queries.py" in files

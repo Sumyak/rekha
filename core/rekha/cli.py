@@ -137,7 +137,7 @@ def _pack_name(args: argparse.Namespace, draft: dict[str, Any] | None = None) ->
 def _interview(args: argparse.Namespace) -> int:
     from rekha import interview
     from rekha.pack import load_pack
-    from rekha.profile import ProfileError, read_json_object, validate_profile
+    from rekha.profile import ProfileError, names_taken, read_json_object, validate_profile
 
     if args.answers is not None or args.out is not None:
         if args.action is not None or args.answers is None or args.out is None:
@@ -174,6 +174,8 @@ def _interview(args: argparse.Namespace) -> int:
     pack = load_pack(rekha.ROOT, _pack_name(args, draft))
     if args.action == "next":
         shown = interview.question_tool_json(interview.next_questions(draft, pack), interview.proposals(draft))
+        if "modules" not in draft:  # the agent proposes the module map: it needs to know what would be refused
+            shown["names_taken"] = names_taken(draft, pack)
         print(json.dumps(shown, indent=2, ensure_ascii=False))
     elif args.action == "playback":
         page = interview.playback(draft, pack)

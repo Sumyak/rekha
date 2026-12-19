@@ -602,12 +602,16 @@ def test_a_yes_given_through_claude_p_is_refused_and_the_message_says_why(tmp_pa
     root = cache_repo(tmp_path)
     for said in (
         [print_mode_line("raise the cache timeout"), agent_line(ASK), print_mode_line(WORDS)],
-        [print_mode_line("raise the cache timeout"), agent_line(ASK), print_mode_line("yes, all of it")],
         [typed_line("raise the cache timeout"), agent_line(ASK), print_mode_line(WORDS)],  # resumed with -p
     ):
         answer, err = run(root, capsys, said=said, **edit(PROD))
         assert answer == "block" and PRINT in err, err
         assert "isn't the cause" in err and "without -p" in err and "type their yes again" not in err
+    # 2026-12-19, try 4: the decision quotes other words than the prompt's, so it is a cause too, and is named
+    said = [print_mode_line("raise the cache timeout"), agent_line(ASK), print_mode_line("yes, all of it")]
+    answer, err = run(root, capsys, said=said, **edit(PROD))
+    assert answer == "block" and PRINT in err and "without -p" in err, err
+    assert "the words the decision quotes aren't in any message" in err and "isn't the cause" not in err
     command = "python3 tools/guard/wrappers/accept_edit.py backend/config/settings/production.py --decision 0002"
     said = [agent_line(f"{ASK} {command}"), print_mode_line(WORDS)]
     answer, err = run(root, capsys, "Bash", said=said, command=command)

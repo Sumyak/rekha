@@ -177,3 +177,7 @@ B3 (the nevers) waits for E3 (does one app serve many organisations?), so the co
 ## Addition (2026-12-19, try 3): the playback lists what v0 won't change apart
 
 "Defaulted (say if any is wrong)" invited changes that v0 then refused ("not supported in v0"). The playback now has a second list, **"Fixed in this version (v0 builds only these; they can't be changed yet)"** (`fixed` in the JSON), holding the defaulted answers v0 refuses another answer to. The list is computed from `v0_defaults()`, the same source the refusal uses, not written by hand; the answers that can still be changed stay under "Defaulted". "Records: No" (B5) is not shown as defaulted when a never has the `immutable-record` kind of check: that never already names the records.
+
+## Addition (2026-12-19, try 4): the agent is told the taken names before it proposes the module map
+
+The init agent proposed a module called `ai`, which the save then refused: the pack writes that module itself. `rekha interview next` now carries `names_taken` until the module map is saved: `modules` (what the pack's stack and Rekha's own modules use) and `first_feature` (the files and folders every module has, the frontend's own routes and, in a pack with screens, the users' code names). The save refuses a name from the same function (`names_taken` in `core/rekha/profile.py`), so the two can't differ. The init skill reads it before it proposes.

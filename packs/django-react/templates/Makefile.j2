@@ -25,7 +25,7 @@ need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 # For a target whose script isn't built yet: ask for the argument only once it is, so `built` says so first.
 need_built = $(if $(wildcard $(1)),$(call need,$(2),$(3)))
 
-.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %}
+.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision decision-ask add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %}
 
 
 setup:
@@ -95,6 +95,11 @@ screens:
 decision:
 	$(call need,NAME,make decision NAME=short-name-of-the-decision MODULES=orders)
 	@$(TOOL) tools/decision.py new "$(NAME)" $(if $(TITLE),--title "$(TITLE)") $(if $(MODULES),--modules "$(MODULES)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(RULES),--rules "$(RULES)") $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)")
+
+# The line a question to the owner needs, from a drafted decision. It only reads: it grants nothing.
+decision-ask:
+	$(call need,ID,make decision-ask ID=0007)
+	@$(TOOL) -I tools/guard/approvals.py --ask "$(ID)"
 
 add-dep:
 	$(call need,ECO,make add-dep ECO=pypi NAME=package)

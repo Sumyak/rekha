@@ -27,16 +27,16 @@ Written from the interview on {{ created }}; correct it as the module grows.
 } %}
 - Who uses it: {{ modules.first_roles | join(", ") }} ({{ from[modules.first_roles_from] }}).
 {% if answers.A3 is defined and answers.A3 %}
-- Starts the first flow: {{ answers.A3 | one_line | md_escape }}. Its first feature is `{{ modules.first_feature }}` (`backend/modules/{{ module }}/{{ modules.first_feature }}/`).
+- Starts the first flow: {{ answers.A3 | one_line | md_escape | sentence }} Its first feature is `{{ modules.first_feature }}` (`backend/modules/{{ module }}/{{ modules.first_feature }}/`).
 {% else %}
 - Starts the first flow, which the interview hasn't described yet. Its first feature is `{{ modules.first_feature }}` (`backend/modules/{{ module }}/{{ modules.first_feature }}/`).
 {% endif %}
 {% else %}
 - Who uses it: not said yet. The product's users are {{ roles | join(", ") }}.
 {% if module in modules.first_flow %}
-- Takes part in the first flow (confirmed in the interview), which starts in `{{ modules.first }}`{{ (": " ~ (answers.A3 | one_line | md_escape)) if answers.A3 is defined and answers.A3 else "" }}.
+- Takes part in the first flow (confirmed in the interview), which starts in `{{ modules.first }}`{{ (": " ~ (answers.A3 | one_line | md_escape | sentence)) if answers.A3 is defined and answers.A3 else "." }}
 {% elif module in modules.first_flow_hints %}
-- Possibly involved in the first flow (unconfirmed: the flow's words mention it), which starts in `{{ modules.first }}`: {{ answers.A3 | one_line | md_escape }}.
+- Possibly involved in the first flow (unconfirmed: the flow's words mention it), which starts in `{{ modules.first }}`: {{ answers.A3 | one_line | md_escape | sentence }}
 {% else %}
 - The first flow starts in `{{ modules.first }}`; this module's part in it is unknown.
 {% endif %}

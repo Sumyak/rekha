@@ -503,6 +503,19 @@ def name_problem(value: Any, path: str, kind: str) -> Problem | None:
     )
 
 
+def names_taken(data: dict[str, Any], pack: Pack) -> dict[str, list[str]]:
+    """The names the module map can't use: the one list `rekha interview next` tells the agent before it proposes
+    the map, and `pack_name_problems` refuses. In a pack with screens the first feature can't share a role's name
+    either: both become routes."""
+    answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
+    assert isinstance(answers, dict)
+    roles = _strs(answers.get("A2")) if pack.flags.get("has_ui") else []
+    return {
+        "modules": sorted({*pack.reserved_modules, *RESERVED_MODULES}),
+        "first_feature": sorted({*pack.reserved_features, *roles}),
+    }
+
+
 def pack_name_problems(data: dict[str, Any], pack: Pack) -> list[Problem]:
     """Module and first-feature names the pack's own stack already uses (its `reserved_*` lists):
     for Django, a module named like an installed app (`messages`) would share its label. In a pack
@@ -510,11 +523,12 @@ def pack_name_problems(data: dict[str, Any], pack: Pack) -> list[Problem]:
     modules = data.get("modules") if isinstance(data.get("modules"), dict) else {}
     assert isinstance(modules, dict)
     out: list[Problem] = []
+    taken = names_taken(data, pack)
     layers = modules.get("layers") if isinstance(modules.get("layers"), list) else []
     assert isinstance(layers, list)
     for li, layer in enumerate(layers):
         for mi, name in enumerate(_strs(layer)):
-            if name in pack.reserved_modules:
+            if name in taken["modules"]:
                 out.append(
                     Problem(
                         f"modules.layers[{li}][{mi}]",

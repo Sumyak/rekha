@@ -135,7 +135,8 @@ def _stop_group(proc: subprocess.Popen[str]) -> None:
 
 
 def free_ports() -> tuple[int, int]:
-    """A database port and a web port (with the frontend port, web + 1000, free too)."""
+    """A database port and a web port (with the frontend port, web + 1000, and the browser tests' own two, web +
+    2000 and web + 3000, free too)."""
 
     def free(port: int) -> bool:
         with socket.socket() as s:
@@ -145,7 +146,8 @@ def free_ports() -> tuple[int, int]:
     for start in (5900, 8500):
         while True:
             port = start + int(uuid.uuid4().int % 400)
-            if free(port) and (start == 5900 or free(port + 1000)) and port not in picked:
+            others = [] if start == 5900 else [port + 1000, port + 2000, port + 3000]
+            if all(free(p) for p in [port, *others]) and port not in picked:
                 picked.append(port)
                 break
     return picked[0], picked[1]

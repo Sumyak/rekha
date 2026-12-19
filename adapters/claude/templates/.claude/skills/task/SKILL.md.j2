@@ -8,7 +8,7 @@ description: "Use for any task in this repo: a feature, a bug, an urgent fix, a 
 
 # Task flow
 
-Follow this for every task. The setup facts it points to (who merges, the limits, the reviewers, the ask-first list) are in `docs/facts.md`. Other skills (`tdd`, `debugging`{% if flags.has_ui %}, `design`{% endif %}, `report`) are steps inside it, not separate workflows. This file is the team's own: edit it when the way you work changes. Every command here runs with `python3`, which needs Python 3.11 or newer.
+Follow this for every task. The setup facts it points to (who merges, the limits, the reviewers, the ask-first list) are in `docs/facts.md`. Other skills (`tdd`, `debugging`{% if flags.has_ui %}, `design`{% endif %}, `report`) are steps inside it, not separate workflows. This file is the team's own: edit it when the way you work changes. The wrappers (`push.py`, `merge.py` and the rest of `tools/guard/wrappers/`) need Python 3.11 or newer: where this computer's `python3` is older, they start themselves again in the newer one `make setup` installed, so type `python3` as written.
 
 ## Kinds of task
 
@@ -46,7 +46,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 
 ### 1. Pick it up
 - Say so on the task.
-- If the task names a plan, or `make context` lists one: `make plan-resume NAME=<name>` first. Fix or report anything it says now fails, then start from "Continue from". With no plan, look for an open handoff note for this task or branch: `python3 tools/plan.py handoffs` (`make context` lists them too).
+- If the task names a plan, or `make context` lists one: `make plan-resume NAME=<name>` first. Fix or report anything it says now fails, then start from "Continue from". With no plan, look for an open handoff note for this task or branch: `make context` lists them.
 - One branch per task, named after the task id: `git switch -c <task-id>`. Never commit on `main`.
 - To run tasks side by side, give each its own worktree beside this folder: `git worktree add ../<task-id> -b <task-id>` (the guard refuses a worktree anywhere else), then start that task's session in the new folder. The `Makefile` gives each worktree its own database and port.
 - A Renovate pull request needs nothing recorded. A version bump of a package already listed, and a Postgres digest update, merge on their own where an agent may merge; a GitHub Actions pin update, and every Renovate pull request where a person merges, waits for the owner. You never push a commit to a branch Renovate opened: one commit that isn't Renovate's ends the unattended merge. If CI refuses one, say so to the owner; don't repair it on the bot's branch.
@@ -124,7 +124,8 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 ### 9. Open the PR
 - First delete your own temporary test files: the ones that only looked at something, never one that checks what the task must do, even when it fails. The guard lets you, because they were never committed; never ask the owner to do it.
 - Commit with `git commit -F <file>`: write the message to a file first, and end it with the decision id, when there is one. Here-docs in git and gh commands are blocked.
-- Push the task branch with `python3 tools/guard/wrappers/push.py`: never `main`, never a force push. It needs no decision. `push.py` pushes the branch you are on and nothing else.
+- **No GitHub** (`git remote` prints nothing, or `docs/facts.md` › Merge says no repository is recorded): the task ends here, committed. Ask for no yes for merging, promise no pull request and offer no push: none of them can happen. Put what the PR would have said (the decision, the tests, the reviews, the picks made for you) in the report and the handoff note. Tell the owner it is saved on branch `<name>`, on this computer only, and how to see it: {% if flags.has_ui %}in a terminal in this folder, `git switch <name>`, then `make dev`, and open the address it prints{% else %}in a terminal in this folder, `git switch <name>`, then `make dev`{% endif %}. Nothing reaches `main` by itself. If they want GitHub, `tools/guard/README.md` says how they connect it; never give them a bare `rekha` command, which isn't on their PATH.
+- Push the task branch with `python3 tools/guard/wrappers/push.py`: never `main`, never a force push. It needs no decision. `push.py` pushes the branch you are on and nothing else: it opens no pull request.
 - Open the PR with `gh pr create --body-file <file>`, from the template. Write the body to a file first.
 - Every section of the PR is required; a check fails the PR if one is empty:
   - **Decision:** the id and the owner's words. With none (step 4), one line that says so, like "No decision: agent defaults only, listed under Picks made for you".
@@ -139,6 +140,7 @@ A task without acceptance criteria is not started. Draft them from the task: tur
 - A decision that grants an ask-first action passes the PR's approvals check only once the owner has commented on the pull request. Where the repo has that check, go on locally on the owner's yes in chat, open the PR, and ask the owner for that one comment, naming the decision.
 
 ### 10. Merge, then finish
+- Without GitHub there is nothing to merge: go to step 11.
 - Who merges is in `docs/facts.md` › Merge, with the exact command where an agent may. You never use the raw merge command, and you never approve your own PR.
 - Merged is not done. Done means:
   1. The deploy succeeded. Check the deploy status, not only the merge.
@@ -165,4 +167,4 @@ Stop and hand back when:
 
 Hand back with what you tried, the last error, and your pick for what to do next.
 
-**To end a turn with a question,** put `Waiting for your answer: <your question>?` on the last line of the message, with the batch of questions above it. The stop hook then lets the turn end even when the checks are red, and tells the owner that they are and that the work isn't finished. So leave your draft where it is and ask once. The line is only for an answer the work can't go on without: your next stop needs green checks again, and a finished task never ends with it. If Docker isn't running, the hook says so and counts no try: ask the owner to open it the same way.
+**To end a turn with a question,** put `Waiting for your answer: <your question>?` on the last line of the message, with the batch of questions above it in plain words, and right above it, when you ask for a yes, the `For the record: …` line. The stop hook then lets the turn end even when the checks are red, and tells the owner that they are and that the work isn't finished. So leave your draft where it is and ask once. The line is only for an answer the work can't go on without: your next stop needs green checks again, and a finished task never ends with it. If Docker isn't running, the hook says so and counts no try: ask the owner to open it the same way.

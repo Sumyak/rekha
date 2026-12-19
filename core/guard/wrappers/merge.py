@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge a pull request with the owner's grant: python tools/guard/wrappers/merge.py <pr> --decision NNNN
+"""Merge a pull request with the owner's grant: python3 tools/guard/wrappers/merge.py <pr> --decision NNNN
 
 Rendered only where agents may merge (C2 isn't "a person"). It refuses unless the decision exists,
 quotes the owner's words and names merge.py on `- What changed:`, the pull request is open, not a
@@ -22,6 +22,9 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
     if sys.path and Path(sys.path[0] or ".").resolve() == _HERE:
         sys.path.pop(0)
     sys.path.append(str(_HERE.parents[1]))
+    from guard import newer_python
+
+    newer_python.ensure(__file__)  # `python3` may be older than the guard needs
 
 from guard.wrappers._common import Parser, Runner, Use, call, config, json_out, refuse, require_decision, script_names  # noqa: E402
 

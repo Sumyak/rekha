@@ -53,6 +53,12 @@ dest = "tools/worktree_env.py"
 kind = "owned"
 mode = "755"
 
+[[file]]
+src = "templates/tools/run_while.py"
+dest = "tools/run_while.py"
+kind = "owned"
+mode = "755"
+
 # ---- T2: backend base ----------------------------------------------------------------------------
 # Backend code is the team's after init (seeded); dependency files are Rekha's (owned).
 

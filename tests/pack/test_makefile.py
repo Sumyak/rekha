@@ -13,6 +13,7 @@ BASE = [
     # plan 08 (registered in its T0): context, feature plans, flows, the rule lifecycle
     "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",
     "plan-clarify",  # plan 08 T10: the clarify step (R069)
+    "decision-ask",  # 2026-12-19, try 4: the line a question to the owner needs
 ]  # fmt: skip
 JOBS = ["worker", "new-job", "later"]  # with jobs on (E4)
 AI = ["new-ai-job"]  # with AI on (B4)
@@ -25,7 +26,7 @@ UNBUILT: dict[str, str] = {}
 # A value for every argument a target needs, so `make -n` expands each one.
 ARGS = [
     "NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
-    "DECISION=0001",
+    "DECISION=0001", "ID=0001",
 ]  # fmt: skip
 
 
@@ -301,3 +302,24 @@ def test_the_job_librarys_registration_lines_do_not_bury_the_demo_logins(rendere
     assert '"procrastinate.periodic"' in base and '"procrastinate.blueprints"' in base
     assert '"level": "WARNING"' in base
     assert "procrastinate" not in (rendered("min-low") / "backend/config/settings/base.py").read_text()
+
+
+def test_decision_ask_prints_the_line_for_the_question_and_grants_nothing(rendered):
+    """Draft, ask, then the owner's words: the line names everything the draft does."""
+    repo = rendered("full-high")
+    done = run(repo, "make", "--no-print-directory", "decision-ask")
+    assert done.returncode == 2 and "ID is missing" in done.stderr, done.stderr
+    draft = repo / "docs/decisions/0097-parcels.md"
+    draft.write_text(
+        "# 0097 · Parcels\n- Date: 2026-12-19\n- Modules: repo\n- The owner's words: \n- What changed:\n"
+        "  - the package `barcodes`, with `make add-dep ECO=pypi NAME=barcodes`\n  - `merge.py`, once checks pass\n"
+    )
+    try:
+        done = run(repo, "make", "--no-print-directory", "decision-ask", "ID=0097")
+        kept = draft.read_text()
+    finally:
+        draft.unlink()
+    assert done.returncode == 0, done.stderr
+    line = "For the record: the package `barcodes`, with `make add-dep ECO=pypi NAME=barcodes`; `merge.py`, once checks"
+    assert line in done.stdout and "grants nothing" in done.stdout, done.stdout
+    assert "- The owner's words: \n" in kept

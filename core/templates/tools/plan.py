@@ -618,7 +618,7 @@ def _pick(root: Path, name: str | None) -> Path | int:
     plans = active_plans(root)
     if name is None:
         if not plans:
-            say(f"No active plan in {ACTIVE}/. Open handoff notes: `python3 tools/plan.py handoffs`.")
+            say(f"No active plan in {ACTIVE}/. Open handoff notes: `make context`.")
             return 0
         if len(plans) > 1:
             names = ", ".join(p.stem for p in plans)
@@ -952,13 +952,16 @@ def clarify(root: Path, name: str, pr: str | None, today: datetime.date) -> int:
     if approvals:
         say()
         say("Approvals: the ask-first actions this feature needs, asked once, now, apart from any question.")
-        say("Never defaulted and never counted in the open points. Ask the owner in this chat, as one message:\n")
+        say("Never defaulted and never counted in the open points. First draft one decision for them all:")
+        say("`make decision NAME=<short-name> MODULES=repo`, with every file below on `- What changed:` and")
+        say("`- The owner's words:` empty. Then ask the owner in this chat, as one message, with the line")
+        say("`make decision-ask ID=<id>` prints just above the last one:\n")
         for k, r in enumerate(approvals, start=1):
             say(f"{k}. {r.cells[3]} ({r.cells[0]}) My pick: {r.cells[4]}. Files: {r.cells[5]}")
             status[r.line] = "asked"
         say(
-            "\nA yes covers only the files named. On a yes: one `make decision NAME=<short-name> MODULES=repo`, the "
-            "owner's words quoted, every file above on `- What changed:`; then set each row to `granted <decision id>`."
+            "\nA yes covers only the files named. On a yes: quote the owner's words, word for word, on the draft's "
+            "`- The owner's words:`, then set each row to `granted <decision id>`."
         )
         if level.lower() == "high":
             say("At High the PR also waits for the owner's one comment on it, `yes <id>`, from their own account.")

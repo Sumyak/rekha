@@ -365,7 +365,7 @@ def test_the_checks_and_their_data_are_as_recorded():
         + "\n  ".join(changed)
         + "\nFix: if the owner decided the change (a decision in docs/decisions/; the add-check skill for a "
         "check), record each file with "
-        "`python tools/guard/wrappers/accept_edit.py <path> --decision <id>`; "
+        "`python3 tools/guard/wrappers/accept_edit.py <path> --decision <id>`; "
         "if not, put it back with `git checkout -- <path>`."
     )
 

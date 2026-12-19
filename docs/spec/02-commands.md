@@ -187,6 +187,11 @@ Preflight no longer lists pnpm: `make setup` installs the pinned pnpm itself, an
 - **`/rekha:health` and the init report** say plainly what health checks today: no check is built yet, so it reports "level 0, not guarded yet" and nothing more. The owner is not sent there for the hooks, the decisions or a nightly job. Rendered documents that said `make health` lists something it can't yet (waiting actions, overdue cleanup rows) now say so.
 - **A command handed to the owner** names the branch it must be run on, and the folder (task skill, report skill, AGENTS.md, the init skill's push and protection commands, the handoff note's next step).
 
+## Addition (2026-12-19, try 4, R075): the trust prompt, and `rekha` outside Claude Code
+
+- **The trust prompt marks "No, exit".** Enter alone closes Claude. The README, the init report and `make setup` say: press the down arrow to "Yes, I trust this folder", then Enter.
+- **`rekha` is on the PATH only inside Claude Code** with the plugin loaded. A file or message in the repo that sends the owner to it gives its full path (`~/rekha/bin/rekha …`, the folder the README has them clone to) and every flag it needs; the steps to connect GitHub later are in `tools/guard/README.md`.
+
 ## Addition (2026-12-19, plan 06 T2-T4): what `/rekha:health` checks today
 
 This replaces "what health checks today" in the addition above: health now has checks for levels 1 and 2 (section 10's addition of the same date says which).

@@ -132,3 +132,63 @@ def test_a_tools_folder_make_or_path_cant_carry_is_never_half_used(tmp_path, mon
     assert capsys.readouterr().out.splitlines()[-1] == "REKHA_TOOLS_PATH="
     monkeypatch.setenv("REKHA_TOOLS_DIR", str(tmp_path / "plain"))
     assert tool.usable_tools_home()
+
+
+# --- the browser tests' own database and servers (try 4: their made-up rows stayed in the owner's demo data) ---------
+
+
+def test_the_browser_tests_get_their_own_database_and_ports(capsys, monkeypatch):
+    for name in ("APP_DB_NAME", "APP_DB_PORT", "APP_WEB_PORT", "COMPOSE_PROJECT_NAME"):
+        monkeypatch.delenv(name, raising=False)
+    tool = load_tool("tools/worktree_env.py")
+    mine = tool.current("shop")
+    theirs = tool.browser_tests(mine)
+    assert theirs["APP_DB_NAME"] == mine["APP_DB_NAME"] + "_e2e"
+    assert int(theirs["APP_WEB_PORT"]) == int(mine["APP_WEB_PORT"]) + 2000
+    # one Postgres for both: nothing more to start
+    assert theirs["APP_DB_PORT"] == mine["APP_DB_PORT"]
+    assert theirs["COMPOSE_PROJECT_NAME"] == mine["COMPOSE_PROJECT_NAME"]
+    assert tool.main(["--folder", "shop", "--browser-tests"]) == 0
+    printed = dict(line.split("=", 1) for line in capsys.readouterr().out.splitlines())
+    assert theirs.items() <= printed.items()
+
+
+def test_the_browser_tests_always_run_on_the_local_settings(capsys, monkeypatch):
+    """A shell set up for another environment (DJANGO_SETTINGS_MODULE, DATABASE_URL) would otherwise send the
+    migration, the demo logins and what the tests type to that environment's database."""
+    monkeypatch.setenv("DJANGO_SETTINGS_MODULE", "config.settings.production")
+    tool = load_tool("tools/worktree_env.py")
+    assert tool.main(["--browser-tests"]) == 0
+    assert "DJANGO_SETTINGS_MODULE=config.settings.local" in capsys.readouterr().out.splitlines()
+    assert tool.main([]) == 0
+    assert "DJANGO_SETTINGS_MODULE" not in capsys.readouterr().out  # `make` leaves the shell's own alone
+
+
+def test_no_worktrees_dev_ports_are_anothers_browser_test_ports():
+    """Django's port, the page's (+1000), and the browser tests' own two: four ranges that never meet."""
+    tool = load_tool("tools/worktree_env.py")
+    web = set(tool.WEB_PORTS)
+    ranges = [set(tool.DB_PORTS), web] + [{p + offset for p in web} for offset in (1000, 2000, 3000)]
+    assert tool.BROWSER_TESTS_PORT_OFFSET == 2000
+    assert len(set().union(*ranges)) == sum(len(r) for r in ranges)
+
+
+@pytest.mark.parametrize("name", ["x" * 63, "shop_" + "é" * 29, "a" * 60])
+def test_a_long_database_name_never_loses_the_ending_that_keeps_the_two_apart(name):
+    """Postgres cuts a name at 63 bytes: with the ending cut off, the browser tests' database, which is emptied
+    at every run, would be the one `make dev` uses."""
+    tool = load_tool("tools/worktree_env.py")
+    theirs = tool.browser_tests({"APP_DB_NAME": name, "APP_WEB_PORT": "8100"})["APP_DB_NAME"]
+    assert theirs.endswith("_e2e") and len(theirs.encode()) <= 63 and theirs != name
+    other = tool.browser_tests({"APP_DB_NAME": name[:-1] + "z", "APP_WEB_PORT": "8100"})["APP_DB_NAME"]
+    assert other != theirs  # two long names that start the same stay two
+
+
+def test_a_web_port_too_high_for_the_browser_tests_is_a_clear_error(monkeypatch, capsys):
+    tool = load_tool("tools/worktree_env.py")
+    monkeypatch.setenv("APP_WEB_PORT", "63000")
+    assert tool.main([]) == 0  # the app itself still runs there
+    capsys.readouterr()
+    assert tool.main(["--browser-tests"]) == 2
+    err = capsys.readouterr().err
+    assert "APP_WEB_PORT" in err and "62535" in err and "Fix:" in err

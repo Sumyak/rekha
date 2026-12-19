@@ -61,7 +61,7 @@ Run `rekha --version` and compare it with `rekha_version` in `.rekha/profile.jso
 
 For each failing or `unknown` finding, worst first, say the fix and ask whether to do it. Only then do it, one fix at a time, and run that check again (`--only <id>`) after each; at the end, the whole of it once, to show what moved. Make every change the way the repo's own rules say (its AGENTS.md and its `task` skill): on a branch, with `make verify` and a pull request. Never commit to `main`.
 - A seeded file or your own code: fix it, small and reversible.
-- An owned file, or a guard setting: stop. Explain that it needs a decision; ask the owner; on their yes make the decision with `make decision NAME=<short-name> MODULES=repo`, quoting their words, make the change under it, and record each owned file you changed with `uv run python tools/guard/wrappers/accept_edit.py <path> --decision <id>`. Never edit around the guard.
+- An owned file, or a guard setting: stop. Explain that it needs a decision: draft it with `make decision NAME=<short-name> MODULES=repo`, the owner's words left empty; ask the owner with the line `make decision-ask ID=<id>` prints in your message; on their typed yes quote their words in it, make the change under it, and record each owned file you changed with `uv run python tools/guard/wrappers/accept_edit.py <path> --decision <id>`. Never edit around the guard.
 - Something only the owner can do (turning on branch protection, a GitHub login, a secret in the host, marking decisions as read): say what, where, and leave it on their list.
 - A rule with no check ("prose only"): list it, with its reason, every time; do not invent a check.
 
