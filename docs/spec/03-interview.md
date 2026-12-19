@@ -165,3 +165,15 @@ In "Derived from B1", the row "Production access for agents" reads "Not availabl
 - **The ask-first list**, in the playback and in `docs/facts.md`, says "a new migration that does more than add tables or columns" at Medium and High (it replaces both "a new migration" and "migrations that change existing data": one that only adds needs no yes, section 05). At every level it also has "an outside service the owner hasn't named", which the add-adapter skill already asked. It is one list now, `core/levels.toml`.
 - **Decision 0001** records a fingerprint of each never that waits for code, when the owner gave the nevers. `make rule-activate` then switches an unchanged one on with no new yes (section 05). When the agent proposed them, 0001 says so, has no fingerprints, and calls them "the proposed never rules", not the owner's words.
 - **A never whose check the owner changes after the first render** (`rekha interview never`) no longer matches 0001, so switching it on asks. The playback comes before the render so that this is rare.
+
+## Addition (2026-12-19, try 3): a longest name
+
+A role, module or first-feature name is at most 40 characters (`CODE_NAME_MAX`): the refusal says the length and offers the name cut to 40. Longer names would make lines in the repo's own files too long for its own format check; see spec 04. Words are joined by one `_`, with none at the end: the frontend's router drops a last `_`, so the role `staff_` would lose its home page. A name the stack already uses (a module `messages`, a feature `loader`) is refused when the users or the module map are saved, not first at `confirm`, after the owner's yes.
+
+## Addition (2026-12-19, try 3): the nevers come after "many organisations"
+
+B3 (the nevers) waits for E3 (does one app serve many organisations?), so the commonest never for such a product, one that keeps one organisation's data from another (`scoped-data`), can be saved when it is proposed. A question the pack lacks (E3 exists only with a database) never holds back what waits for it. When a `scoped-data` never is saved before E3 was asked, the refusal says so ("it isn't known yet whether many organisations share the app (E3 hasn't been asked)") and tells the agent to ask E3 first, not "E3 is no".
+
+## Addition (2026-12-19, try 3): the playback lists what v0 won't change apart
+
+"Defaulted (say if any is wrong)" invited changes that v0 then refused ("not supported in v0"). The playback now has a second list, **"Fixed in this version (v0 builds only these; they can't be changed yet)"** (`fixed` in the JSON), holding the defaulted answers v0 refuses another answer to. The list is computed from `v0_defaults()`, the same source the refusal uses, not written by hand; the answers that can still be changed stay under "Defaulted". "Records: No" (B5) is not shown as defaulted when a never has the `immutable-record` kind of check: that never already names the records.

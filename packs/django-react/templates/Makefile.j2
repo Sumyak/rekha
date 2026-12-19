@@ -25,7 +25,7 @@ need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 # For a target whose script isn't built yet: ask for the argument only once it is, so `built` says so first.
 need_built = $(if $(wildcard $(1)),$(call need,$(2),$(3)))
 
-.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens decision add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %}
+.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %}
 
 
 setup:
@@ -35,7 +35,10 @@ dev:
 	@$(TOOL) tools/setup.py --dev
 	@$(UV) python backend/manage.py migrate --noinput
 	@$(UV) python backend/seed.py
-	@echo "Django on http://127.0.0.1:$(APP_WEB_PORT); the frontend dev server (if there is one) on port $(FRONTEND_PORT)."
+	@if [ -f frontend/package.json ]; then app=$(FRONTEND_PORT); else app=$(APP_WEB_PORT); fi; \
+	echo ""; echo "Open the app: http://127.0.0.1:$$app"; \
+	echo "(Django's own address, http://127.0.0.1:$(APP_WEB_PORT), serves the API and the admin, not the app: its start page is an error page.)"; \
+	echo ""
 	@trap 'kill 0' INT TERM EXIT; \
 	$(UV) python backend/manage.py runserver 127.0.0.1:$(APP_WEB_PORT) & \
 	if [ -f frontend/package.json ]; then pnpm --dir frontend dev --port $(FRONTEND_PORT) & fi; \
@@ -46,6 +49,9 @@ worker:
 	@$(TOOL) tools/setup.py --db-only
 	@$(UV) python backend/manage.py procrastinate worker
 {% endif %}
+
+db-reset:
+	@$(TOOL) tools/db_reset.py
 
 agent:
 	@$(TOOL) tools/guard/wrappers/agent_session.py

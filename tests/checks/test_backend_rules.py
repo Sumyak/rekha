@@ -1033,22 +1033,6 @@ def test_planted_doc_fresh_kinds_are_caught_in_a_copy(tmp_path, rendered, kind):
     assert after == before
 
 
-def test_plant_still_refuses_to_overwrite_a_working_file(tmp_path, rendered):
-    repo = copy_of(rendered("full-high"), tmp_path)
-    test = repo / "backend/tests/rules/test_zz_plant.py"
-    test.write_text(
-        "import pytest\nfrom tests.rules import harness\n\n\n"
-        "def test_refused():\n"
-        "    with pytest.raises(FileExistsError):\n"
-        "        with harness.plant({'docs/facts.md': 'x'}):\n"
-        "            pass\n"
-    )
-    facts = (repo / "docs/facts.md").read_bytes()
-    done = pytest_in(repo, "backend/tests/rules/test_zz_plant.py")
-    assert done.returncode == 0, done.stdout[-3000:]
-    assert (repo / "docs/facts.md").read_bytes() == facts
-
-
 # --- in installed repos (the sample tests) ---------------------------------------------------------------------------
 
 

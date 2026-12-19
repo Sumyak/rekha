@@ -2,13 +2,14 @@ import json
 import os
 import re
 import subprocess
+import sys
 
 from tests.pack.conftest import load_tool, make_targets, run
 
 BASE = [
     "setup", "dev", "agent", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "e2e", "verify-full",
-    "api", "health", "screens", "decision", "add-dep", "new-module", "new-feature", "new-screen", "new-adapter",
-    "new-migration",
+    "api", "health", "screens", "db-reset", "decision", "add-dep", "new-module", "new-feature", "new-screen",
+    "new-adapter", "new-migration",
     # plan 08 (registered in its T0): context, feature plans, flows, the rule lifecycle
     "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",
     "plan-clarify",  # plan 08 T10: the clarify step (R069)
@@ -69,7 +70,7 @@ def test_pack_versions_are_exact_pins(pack):
 
 
 def test_pack_manifest_basics(pack):
-    assert pack.requires == ["uv", "node", "pnpm", "docker", "gh"]
+    assert pack.requires == ["uv", "node", "docker", "gh"]  # not pnpm: `make setup` installs it (2026-12-19, try 3)
     assert pack.detect == ["backend/manage.py", "frontend/package.json"]
     assert pack.flags == {"has_ui": True, "has_db": True, "has_api_contract": True}
 
@@ -269,3 +270,34 @@ def test_nothing_sends_the_owner_or_an_agent_to_a_command_that_isnt_built(render
         if told.search(line) and "/tests/" not in rel
     ]
     assert found == []
+
+
+def test_make_dev_says_which_address_is_the_app_and_calls_djangos_a_detail(repo):
+    """2026-12-19, try 3: it printed Django's address first, a 404 page; the app is the frontend's address."""
+    from tests.pack.conftest import run
+
+    done = run(repo, "make", "-n", "dev")
+    assert done.returncode == 0, done.stderr
+    lines = done.stdout.splitlines()
+    first = next(i for i, ln in enumerate(lines) if ln.startswith("if [ -f frontend/package.json ]; then app="))
+    last = next(i for i, ln in enumerate(lines) if "Open the app" in ln and i >= first)
+    shown = run(repo, "sh", "-c", "\n".join(lines[first : last + 3]))
+    out = shown.stdout.splitlines()
+    ports = dict(
+        line.split("=", 1)
+        for line in run(repo, sys.executable, "tools/worktree_env.py").stdout.splitlines()
+        if "=" in line
+    )
+    web = int(ports["APP_WEB_PORT"])
+    open_line = next(ln for ln in out if ln.startswith("Open the app: "))
+    assert open_line == f"Open the app: http://127.0.0.1:{web + 1000}"  # the frontend's, where the app is
+    detail = next(ln for ln in out if "Django" in ln)
+    assert out.index(open_line) < out.index(detail) and f"http://127.0.0.1:{web}" in detail
+    assert "Django on http" not in done.stdout
+
+
+def test_the_job_librarys_registration_lines_do_not_bury_the_demo_logins(rendered):
+    base = (rendered("full-high") / "backend/config/settings/base.py").read_text()  # a product with jobs (E4)
+    assert '"procrastinate.periodic"' in base and '"procrastinate.blueprints"' in base
+    assert '"level": "WARNING"' in base
+    assert "procrastinate" not in (rendered("min-low") / "backend/config/settings/base.py").read_text()

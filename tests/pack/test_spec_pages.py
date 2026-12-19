@@ -201,3 +201,26 @@ def test_who_uses_the_first_module_says_where_the_roles_came_from(tmp_path):
     assert who_uses(tmp_path, "named", named) == (
         "- Who uses it: staff (named in the interview; the first screen is on their menus)."
     )
+
+
+def test_a_critical_module_says_who_it_came_from(tmp_path):
+    """R073, 2026-12-19 (try 3): "The owner named it a critical module" was written for a module the agent
+    proposed from the defaults."""
+    from tests.pack.conftest import render_variant, sample_folder_name
+
+    def edit(sources):
+        def go(data):
+            data["sources"] |= sources
+
+        return go
+
+    named = render_variant(tmp_path, sample_folder_name("named"), edit({}), profile="full-high")
+    assert "The owner named it a critical module" in section(page(named, "payments"), "What it does")
+    from_agent = render_variant(
+        tmp_path, sample_folder_name("agent"), edit({"H1": "default", "B3": "default"}), profile="full-high"
+    )
+    text = section(page(from_agent, "payments"), "What it does")
+    assert "- Critical: yes. The agent proposed it from the nevers it proposed" in text and "owner named" not in text
+    from_nevers = render_variant(tmp_path, sample_folder_name("nevers"), edit({"H1": "default"}), profile="full-high")
+    text = section(page(from_nevers, "payments"), "What it does")
+    assert "Proposed from the owner's nevers (the owner did not name it)" in text and "owner named" not in text

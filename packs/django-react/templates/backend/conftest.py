@@ -1,12 +1,25 @@
 """Shared pytest fixtures. Module-specific ones live in that module's `tests/conftest.py`."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+from django.conf import settings
 from django.test import Client
 
 DEMO_PASSWORD = "test-password-not-a-secret"
+
+
+@pytest.fixture(scope="session")
+def django_db_modify_db_settings(django_db_modify_db_settings_parallel_suffix: None) -> Iterator[None]:
+    """pytest-django asks this before it creates the test database: a run started while another one is going
+    in this folder gets a database of its own."""
+    from config.free_database import free_test_database
+
+    database = settings.DATABASES["default"]
+    with free_test_database(database) as name:
+        database.setdefault("TEST", {})["NAME"] = name
+        yield
 
 
 @pytest.fixture

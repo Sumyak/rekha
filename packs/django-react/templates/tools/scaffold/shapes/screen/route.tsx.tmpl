@@ -13,5 +13,7 @@ export const Route = createFileRoute("/@KEBAB@")({
 });
 
 function @PASCAL@Screen() {
-  return <@PASCAL@View title={screenById(SCREEN_ID)?.label ?? ""} {...use@PASCAL@()} />;
+  const state = use@PASCAL@();
+  const title = screenById(SCREEN_ID)?.label ?? "";
+  return <@PASCAL@View title={title} {...state} />;
 }

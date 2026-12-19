@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "rekha_version": "0.1.0",
+  "pack": "django-react",
+  "adapters": [
+    "claude"
+  ],
+  "answers": {
+    "A0": "Clinic Records",
+    "A1": "A record of what each patient was prescribed, for the clinic's administrators.",
+    "A2": [
+      "clinic_administrator"
+    ],
+    "A3": "The clinic administrator opens the day's list → uploads a prescription photo → saves it",
+    "S1": "prototype",
+    "B1": "low",
+    "B2": [],
+    "B4": false,
+    "C2": "person",
+    "E3": false,
+    "E4": false,
+    "H1": [],
+    "F1": "A plain list that works on a phone in the stock room",
+    "F2": "phone"
+  },
+  "sources": {
+    "A0": "owner",
+    "A1": "owner",
+    "A2": "owner",
+    "A3": "owner",
+    "B1": "owner",
+    "F1": "owner"
+  },
+  "strictness": "low",
+  "nevers": [
+    {
+      "id": "R-NEVER-1",
+      "text": "Never edit the clinic's imported price lists by hand",
+      "capability": "generated-path",
+      "params": {
+        "glob": "data/prices/**"
+      }
+    }
+  ],
+  "modules": {
+    "layers": [
+      [
+        "prescriptions"
+      ]
+    ],
+    "first": "prescriptions",
+    "first_feature": "upload_prescription_photo"
+  },
+  "versions": {
+    "python": "3.13",
+    "django": "5.2",
+    "node": "24",
+    "typescript": "6"
+  },
+  "created": "2026-12-14"
+}

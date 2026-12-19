@@ -26,8 +26,9 @@ export default defineConfig({
     port: frontendPort,
     strictPort: true,
     proxy: {
-      "/api": backend,
-      "/_allauth": backend,
+      // With the last slash: "/api" alone would also take a screen like /api-keys.
+      "/api/": backend,
+      "/_allauth/": backend,
     },
   },
   build: { outDir: "dist", sourcemap: true },

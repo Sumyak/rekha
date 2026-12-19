@@ -662,6 +662,12 @@ kind = "owned"
 mode = "755"
 
 [[file]]
+src = "templates/tools/db_reset.py"
+dest = "tools/db_reset.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
 src = "templates/tools/screens.py"
 dest = "tools/screens.py"
 kind = "owned"

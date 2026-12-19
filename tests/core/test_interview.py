@@ -22,7 +22,7 @@ from rekha.interview import (
 )
 from rekha.pack import Pack, load_pack
 from rekha.profile import v0_defaults, validate_profile
-from tests.helpers import FIXTURES, load
+from tests.helpers import FIXTURES, load, with_answer
 
 qs = load_questions()
 # R069: the ~10 that shape the repo or its safety, R068's C3, then G1, the offer of 6 more
@@ -91,7 +91,7 @@ def test_six_more_are_offered_at_the_end_not_asked():
 
 def test_dependencies():
     deps = {x.id: x.depends_on for x in qs if x.depends_on}
-    assert deps == {"B3": ["A1", "B1", "B2"], "C3": ["C2"], "G1": [i for i in CORE_IDS if i != "G1"]} | {
+    assert deps == {"B3": ["A1", "B1", "B2", "E3"], "C3": ["C2"], "G1": [i for i in CORE_IDS if i != "G1"]} | {
         i: ["G1"] for i in MORE_IDS
     }
 
@@ -170,7 +170,7 @@ def rounds_for(tmp_path, pack, *, more: bool) -> list[list[str]]:
 
 
 def test_the_whole_round_order(tmp_path, pack):
-    core = [["A0"], ["A1"], ["A2"], ["B1", "B2", "B4", "C2"], ["B3"], ["C3", "E3", "E4"], ["G1"]]
+    core = [["A0"], ["A1"], ["A2"], ["B1", "B2", "B4", "C2"], ["C3", "E3", "E4"], ["B3"], ["G1"]]  # B3 after E3
     assert rounds_for(tmp_path / "skip", pack, more=False) == core  # the default: about 10 questions, then done
     assert rounds_for(tmp_path / "more", pack, more=True) == core + [["A3"], ["S1", "F2"], ["H1"], ["F1"], ["A4"]]
 
@@ -345,8 +345,12 @@ def test_detailed_questions_are_defaulted_and_listed(tmp_path, pack):
     assert p.sources["E8"] == "default" and p.answers["E8"] == "github-issue"
     assert p.sources["B5"] == "owner"
     shown = playback(p.to_dict(), pack)
-    assert "E8" in shown["defaulted"] and "B5" not in shown["defaulted"] and "A1" not in shown["defaulted"]
-    assert shown["defaulted"]["E8"]["answer"] == "A GitHub issue"
+    assert "E8" in shown["fixed"] and "E8" not in shown["defaulted"]  # v0 refuses another answer to E8
+    assert "B5" not in shown["defaulted"] and "A1" not in shown["defaulted"]
+    assert shown["fixed"]["E8"]["answer"] == "A GitHub issue"
+    # nothing in v0's repo runs by itself, so nothing alerts anybody: the page never says a GitHub issue will come
+    alerts = [line for line in shown["page"] if line.startswith("- Alerts:")]
+    assert alerts == ["- Alerts: none yet (nothing in the repo runs by itself yet, so nothing can alert you)"]
 
 
 def test_playback_has_every_part(tmp_path, pack):
@@ -364,6 +368,7 @@ def test_playback_has_every_part(tmp_path, pack):
         "stack",
         "derived",
         "defaulted",
+        "fixed",
         "standing",
         "go_aheads",
         "spec_gaps",
@@ -379,14 +384,14 @@ def test_playback_has_every_part(tmp_path, pack):
     assert shown["derived"]["qa_agent"] == "off" and "safety-reviewer" in shown["derived"]["reviewers"]
     never = next(r for r in shown["rules"] if r["id"] == "R-NEVER-1")
     assert never["checks"] == ["banned-api"] and never["state"] == "active"
-    assert "E8" in shown["defaulted"] and "S1" not in shown["defaulted"]
+    assert "E8" in shown["fixed"] and "S1" not in shown["defaulted"] and "S1" not in shown["fixed"]
 
 
 def test_playback_before_confirm_lists_what_skip_will_default(tmp_path, pack):
     draft = draft_of(tmp_path)
     record_answer(draft, "A1", "An ordering tool for small shops")
     shown = playback(read_draft(draft), pack)
-    assert {"S1", "B1", "C2", "E8"} <= set(shown["defaulted"])
+    assert {"S1", "B1", "C2"} <= set(shown["defaulted"]) and "E8" in shown["fixed"]
     assert "A2" not in shown["defaulted"]  # an open question has no default
 
 
@@ -513,7 +518,12 @@ def test_cli_next_prints_the_question_tool_shape(in_tmp, capsys):
     assert shown["done"] is False and [x["id"] for x in shown["questions"]] == ["A0"]
     assert shown["questions"][0]["open"] is True and shown["questions"][0]["header"] == "Name"
     for qid in ("A0", "A1", "A2"):
-        assert run(capsys, "interview", "answer", qid, '["staff"]' if qid == "A2" else "Some words")[0] == 0
+        assert (
+            run(
+                capsys, "interview", "answer", qid, '["staff"]' if qid == "A2" else "Some words", "--pack", "pack-mini"
+            )[0]
+            == 0
+        )
     code, out, _ = run(capsys, "interview", "next", "--pack", "pack-mini")
     shown = json.loads(out)
     b1 = shown["questions"][0]
@@ -538,9 +548,9 @@ def test_cli_answer_saves_json_or_plain_text(in_tmp, capsys):
 def test_cli_playback_and_confirm(in_tmp, capsys):
     data = json.loads(answers("low.json").read_text())
     for qid, value in data["answers"].items():
-        assert run(capsys, "interview", "answer", qid, json.dumps(value))[0] == 0
+        assert run(capsys, "interview", "answer", qid, json.dumps(value), "--pack", "pack-mini")[0] == 0
     run(capsys, "interview", "answer", "B3", json.dumps(data["nevers"]))
-    run(capsys, "interview", "answer", "modules", json.dumps(data["modules"]))
+    run(capsys, "interview", "answer", "modules", json.dumps(data["modules"]), "--pack", "pack-mini")
     code, out, _ = run(capsys, "interview", "playback", "--pack", "pack-mini")
     assert code == 0 and json.loads(out)["strictness"]["value"] == "low"
     code, out, err = run(capsys, "interview", "confirm", "--pack", "pack-mini", "--date", DAY)
@@ -727,7 +737,7 @@ def test_playback_explains_go_aheads_when_an_agent_merges(tmp_path, pack, level)
     text = shown["text"]
     assert "the guard checks that you really typed them, in that conversation, in answer to that question" in text
     assert "a pull request that records a decision no longer waits for your review" in text
-    assert "make health" in text and "still wait for you" in text
+    assert "docs/decisions" in text and "still wait for you" in text
 
 
 @pytest.mark.parametrize("merges", ["person", "agent", "agent-low-risk"])
@@ -1313,8 +1323,99 @@ def test_proposed_stays_marked_after_confirm_and_a_correction_makes_it_the_owner
 def test_cli_playback_text_marks_proposed(in_tmp, capsys):
     data = json.loads(answers("high.json").read_text())
     for qid in ("A0", "A1", "A2"):
-        assert run(capsys, "interview", "answer", qid, json.dumps(data["answers"][qid]))[0] == 0
+        assert run(capsys, "interview", "answer", qid, json.dumps(data["answers"][qid]), "--pack", "pack-mini")[0] == 0
     assert run(capsys, "interview", "answer", "B3", json.dumps(data["nevers"]), "--source", "default")[0] == 0
-    assert run(capsys, "interview", "answer", "modules", json.dumps(data["modules"]), "--source", "default")[0] == 0
+    assert (
+        run(
+            capsys,
+            "interview",
+            "answer",
+            "modules",
+            json.dumps(data["modules"]),
+            "--source",
+            "default",
+            "--pack",
+            "pack-mini",
+        )[0]
+        == 0
+    )
     code, out, _ = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
     assert code == 0 and "Nevers proposed by the agent (say if wrong)" in out and "Your nevers" not in out
+
+
+def test_the_nevers_are_asked_after_many_organisations(tmp_path, pack):
+    """The commonest never for a product with many organisations keeps one's data from another, which is refused
+    until E3 is known: so B3 waits for E3 (2026-12-19, try 3)."""
+    draft = tmp_path / "draft.json"
+    fresh = {"schema_version": 1, "answers": {}, "sources": {}}
+    draft.write_text(json.dumps(fresh))
+    for qid, value in [
+        ("A0", "Shop"),
+        ("A1", "A stock list"),
+        ("A2", ["staff"]),
+        ("B1", "low"),
+        ("B2", []),
+        ("B4", False),
+    ]:
+        record_answer(draft, qid, value)
+    ids = lambda: [x.id for x in next_questions(json.loads(draft.read_text()), pack)]  # noqa: E731
+    assert "B3" not in ids() and "E3" in ids()
+    record_answer(draft, "E3", "Yes")
+    assert ids()[0] == "B3"
+
+
+def test_a_question_the_pack_lacks_does_not_hold_back_what_waits_for_it(tmp_path, pack):
+    no_db = dataclasses.replace(pack, flags=pack.flags | {"has_db": False})  # E3 exists only with a database
+    draft = {
+        "schema_version": 1,
+        "answers": {"A0": "Shop", "A1": "x", "A2": ["staff"], "B1": "low", "B2": [], "B4": False, "C2": "person"},
+        "sources": {},
+    }
+    assert [x.id for x in next_questions(draft, no_db)][:1] == ["B3"]
+
+
+def test_what_the_playback_calls_fixed_is_what_the_cli_refuses_to_change(tmp_path, pack):
+    """2026-12-19, try 3: "Defaulted (say if any is wrong)" invited changes v0 then refused. The fixed list is
+    computed from the same source as the refusal, so the two can't disagree."""
+    from rekha.profile import v0_defaults
+
+    shown = playback(read_draft(short_draft(tmp_path)), pack)
+    assert set(shown["fixed"]) == set(v0_defaults()) & set(shown["fixed"]) and shown["fixed"]
+    assert not set(shown["fixed"]) & set(shown["defaulted"])
+    for qid in shown["defaulted"]:  # every row left under "Defaulted" can be changed: the CLI takes another answer
+        assert qid not in v0_defaults(), qid
+    for qid in shown["fixed"]:  # and every fixed one is refused when another answer is given
+        other = next((v for v in q(qid).values if v != v0_defaults()[qid] and v != "*"), None)
+        if other is None:  # nothing else to pick
+            continue
+        problems = validate_profile(with_answer(qid, other))
+        assert any(p.path == f"answers.{qid}" and "not supported in v0" in p.message for p in problems), qid
+
+
+def test_the_page_lists_the_fixed_answers_apart(tmp_path, pack):
+    page = playback(read_draft(short_draft(tmp_path)), pack)["page"]
+    assert "Defaulted (say if any is wrong):" in page
+    at = page.index("Fixed in this version (v0 builds only these; they can't be changed yet):")
+    assert at > page.index("Defaulted (say if any is wrong):")
+    assert any(line.startswith("- Language") or line.startswith("- Sign-in") for line in page[at + 1 :]), page
+
+
+def test_records_no_is_not_defaulted_when_a_never_names_records(tmp_path, pack):
+    draft = short_draft(tmp_path)
+    nevers = json.loads(answers("high.json").read_text())["nevers"]
+    assert any(n["capability"] == "immutable-record" for n in nevers)
+    assert "B5" not in playback(read_draft(draft), pack)["defaulted"]
+    plain = draft_of(tmp_path / "plain")
+    for qid in ("A0", "A1", "A2", "B1", "B2", "B4", "C2", "E3", "E4"):
+        record_answer(plain, qid, json.loads(answers("high.json").read_text())["answers"][qid])
+    record_answer(plain, "B3", [n for n in nevers if n["capability"] != "immutable-record"])
+    record_answer(plain, "modules", json.loads(answers("high.json").read_text())["modules"])
+    assert "B5" in playback(read_draft(plain), pack)["defaulted"]  # no never names one: "Records: No" is true
+
+
+def test_the_go_aheads_text_promises_no_listing_that_does_not_exist(tmp_path, pack):
+    """2026-12-19, try 3: it said `make health` lists the merged decisions; health has no such check yet."""
+    draft = short_draft(tmp_path, C2="An agent, after checks and reviews")
+    shown = playback(read_draft(draft), pack)
+    text = shown["go_aheads"]["text"]
+    assert "make health" not in text and "docs/decisions" in text and "nothing lists the new ones" in text

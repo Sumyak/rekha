@@ -42,7 +42,11 @@ NEVER_MENU = (
     "ask-gate",
     "rule-test",
 )
-NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+# One `_` between words: the frontend's router drops a `_` at the end of a name (`staff_` would lose its home page).
+NAME_RE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
+# The longest role, module or feature name. Every name is written into code lines (imports, routes, test titles); the
+# rendered files are laid out to pass ruff and prettier up to this length (tests/pack/test_long_names.py).
+CODE_NAME_MAX = 40
 # Detailed questions a v0 profile may set to something other than the recommendation (SQ6).
 V0_SETTABLE = ("B5", "E7", "F3")
 KEY_ORDER = (
@@ -475,21 +479,27 @@ def suggest_name(text: str, kind: str) -> str:
         slug = f"{kind}_{slug}"
     if keyword.iskeyword(slug) or slug in RESERVED_MODULES:
         slug = f"{slug}_{kind}"
-    return slug
+    return slug[:CODE_NAME_MAX].rstrip("_")
 
 
 def name_problem(value: Any, path: str, kind: str) -> Problem | None:
     """Names become Python and TypeScript identifiers and folder names."""
     if not isinstance(value, str):
         return None
-    if NAME_RE.fullmatch(value) and not keyword.iskeyword(value):
+    if NAME_RE.fullmatch(value) and not keyword.iskeyword(value) and len(value) <= CODE_NAME_MAX:
         return None
+    if NAME_RE.fullmatch(value) and not keyword.iskeyword(value):
+        return Problem(
+            path,
+            f"`{value}` is {len(value)} characters; the most for a {kind} name is {CODE_NAME_MAX}.",
+            f"Use a shorter name, {CODE_NAME_MAX} characters or fewer, like `{value[:CODE_NAME_MAX].rstrip('_')}`.",
+        )
     why = "is a Python keyword" if keyword.iskeyword(value) else "isn't a valid name"
     return Problem(
         path,
         f"`{value}` {why}: {kind} names become code and folder names.",
-        f"Use a short name like `{suggest_name(value, kind)}`: lower-case letters, digits and _, "
-        "starting with a letter.",
+        f"Use a short name like `{suggest_name(value, kind)}`: lower-case letters and digits, starting with a letter, "
+        "with one _ between words.",
     )
 
 
@@ -721,13 +731,23 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
                 check_model(ref, f"nevers[{i}].params.models[{j}]")
             # A scoped-data rule is kept by the organisation guard, which is written only for E3.
             if answers.get("E3") is not True:
+                asked = "E3" in answers  # not asked yet is not the same as "no"
                 out.append(
                     Problem(
                         f"nevers[{i}].capability",
-                        "A `scoped-data` rule keeps one organisation's rows from another, but this product "
-                        "has no organisations (E3 is no), so there is nothing to scope the rows by.",
-                        "Answer yes to E3 if organisations share the app; or give this never another "
-                        "capability: `rule-test` for who may see what (a table test in its module), or "
+                        "A `scoped-data` rule keeps one organisation's rows from another, but "
+                        + (
+                            "this product has no organisations (E3 is no), so there is nothing to scope the rows by."
+                            if asked
+                            else "it isn't known yet whether many organisations share the app (E3 hasn't been asked)."
+                        ),
+                        (
+                            "Answer yes to E3 if organisations share the app; or give this never another "
+                            if asked
+                            else "Ask E3 first (many organisations share one app?) and save its answer; if it is yes, "
+                            "save this never again. Or give this never another "
+                        )
+                        + "capability: `rule-test` for who may see what (a table test in its module), or "
                         "`prose-only` with the reason.",
                     )
                 )

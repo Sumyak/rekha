@@ -31,7 +31,7 @@ Every pack must provide:
 | Item | Example (Django + React) |
 |---|---|
 | `detect` | `manage.py` and `package.json` exist |
-| `requires` | uv, node, pnpm, docker, gh |
+| `requires` | uv, node, docker, gh |
 | Capability flags | `has_ui`, `has_db`, `has_api_contract` (all true for the v0 pack); `has_jobs`, `has_ai` from E4 and B4 |
 | Its own questions | Sign-in options, job queue |
 | Command map | The `make` targets listed in section 04, each mapped to the stack's own commands |

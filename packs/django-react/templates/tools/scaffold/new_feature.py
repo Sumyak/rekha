@@ -67,8 +67,11 @@ def create(root: Path, module: str, name: str, *, endpoint: bool = True) -> list
         if endpoint or dest not in ROUTE_FILES
     ]
     if endpoint:
-        line = f'api.add_router("/{module}/{name}", "modules.{module}.{name}.endpoint.router")'
-        edit_block(root, API_FILE, ROUTERS_BEGIN, ROUTERS_END, lambda lines: [*lines, line])
+        args = (f'"/{module}/{name}"', f'"modules.{module}.{name}.endpoint.router"')
+        line = f"api.add_router({', '.join(args)})"
+        # One line when it fits ruff's 120; else one argument a line with a trailing comma, which ruff keeps.
+        added = [line] if len(line) <= 120 else ["api.add_router(", *[f"    {a}," for a in args], ")"]
+        edit_block(root, API_FILE, ROUTERS_BEGIN, ROUTERS_END, lambda lines: [*lines, *added])
     return written
 
 

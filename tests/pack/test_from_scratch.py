@@ -25,7 +25,7 @@ _results: list[SampleResult] = []
 
 
 @pytest.mark.sample
-@pytest.mark.parametrize("profile", ["min-low", "full-high"])
+@pytest.mark.parametrize("profile", ["min-low", "full-high", "long-names"])
 def test_render_install_verify_first_time(profile, tmp_path):
     # The install half of the sample run: the whole run (plan 07 T4) also has steps built in stage 5.
     r = run_sample(fixture(f"{profile}.json"), tmp_path, steps=INSTALL)

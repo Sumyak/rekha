@@ -105,38 +105,44 @@ def test_check_tools_are_stdlib_only(repo):
         assert mods <= set(sys.stdlib_module_names) | local | allowed, (path, mods)
 
 
-# --- plant -----------------------------------------------------------------------------------------------
+# --- planting -----------------------------------------------------------------------------------------------
 
 
-def test_plant_writes_then_removes_files_and_the_folders_it_made(tmp_path, rendered):
+def test_an_example_is_planted_in_a_copy_never_in_the_working_tree(tmp_path, rendered, monkeypatch):
+    """Two test runs in one folder (two `make verify-full`, or a reviewer's checks beside the main agent's) plant
+    the same paths. Written in the working tree, one run deleted the other's example halfway, and a lint or a
+    check going on at that moment failed on a file nobody wrote."""
     repo = copy_of(rendered("min-low"), tmp_path)
+    for installed in ("frontend/node_modules", ".venv", ".rekha/venvs"):  # what a check runs from
+        (repo / installed).mkdir(parents=True)
+        (repo / installed / "here.txt").write_text("installed")
     harness = load_from(repo, "backend/tests/rules/harness.py")
-    files = {"backend/_planted_x/deep/a.py": "x = 1\n", "backend/modules/stock/_planted_y.py": "y = 2\n"}
-    with harness.plant(files) as paths:
-        assert paths == list(files)
-        assert (repo / "backend/_planted_x/deep/a.py").read_text() == "x = 1\n"
-    assert not (repo / "backend/_planted_x").exists()
-    assert not (repo / "backend/modules/stock/_planted_y.py").exists()
-    assert (repo / "backend/modules/stock").is_dir()  # a folder that was there stays
-
-
-def test_plant_removes_files_even_when_the_body_raises(tmp_path, rendered):
-    repo = copy_of(rendered("min-low"), tmp_path)
-    harness = load_from(repo, "backend/tests/rules/harness.py")
-    with pytest.raises(RuntimeError), harness.plant({"backend/_planted_z/b.py": "z = 3\n"}):
-        raise RuntimeError("the check crashed")
-    assert not (repo / "backend/_planted_z").exists()
-
-
-def test_plant_refuses_to_overwrite_and_leaves_nothing_behind(tmp_path, rendered):
-    repo = copy_of(rendered("min-low"), tmp_path)
-    harness = load_from(repo, "backend/tests/rules/harness.py")
+    example = {"backend/_planted_x/deep/a.py": "x = 1\n", "backend/seed.py": "replaced = 1\n"}
     before = (repo / "backend/seed.py").read_text()
-    files = {"backend/_planted_w/c.py": "w = 4\n", "backend/seed.py": "overwritten\n"}
-    with pytest.raises(FileExistsError, match="backend/seed.py already exists"), harness.plant(files):
-        pass
-    assert (repo / "backend/seed.py").read_text() == before
-    assert not (repo / "backend/_planted_w").exists()
+    seen: list[Path] = []
+
+    def check(capability, rule_id, paths, root):
+        seen.append(root)
+        assert paths == list(example)
+        assert all((root / rel).read_text() == text for rel, text in example.items())
+        assert not (repo / "backend/_planted_x").exists() and (repo / "backend/seed.py").read_text() == before
+        for installed in ("frontend/node_modules", ".venv", ".rekha/venvs"):
+            assert (root / installed / "here.txt").read_text() == "installed"
+        out = "".join(f"{rule_id} broken in {rel}:1: bad.\n" for rel in paths)
+        return subprocess.CompletedProcess([], 1, out, "")
+
+    monkeypatch.setattr(harness, "run_check", check)
+    harness.expect_broken("banned-api", "R-X", example)
+    assert len(seen) == 1 and not seen[0].exists()  # the copy is gone
+    assert (repo / "frontend/node_modules/here.txt").is_file()  # and what it pointed at is not
+
+
+def test_the_copy_is_removed_even_when_the_check_crashes(tmp_path, rendered):
+    repo = copy_of(rendered("min-low"), tmp_path)
+    harness = load_from(repo, "backend/tests/rules/harness.py")
+    with pytest.raises(RuntimeError), harness.in_copy({"backend/_planted_z/b.py": "z = 3\n"}) as copy:
+        raise RuntimeError("the check crashed")
+    assert not copy.exists() and not (repo / "backend/_planted_z").exists()
 
 
 def test_planted_needs_the_rules_instance(tmp_path, rendered):

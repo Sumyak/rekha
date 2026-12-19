@@ -1,7 +1,7 @@
 schema_version = 1
 name = "django-react"
 detect = ["backend/manage.py", "frontend/package.json"]
-requires = ["uv", "node", "pnpm", "docker", "gh"]
+requires = ["uv", "node", "docker", "gh"]  # not pnpm: `make setup` installs the pinned pnpm itself
 flags = { has_ui = true, has_db = true, has_api_contract = true }
 
 # Names a product's module or first feature can't take. A module is a Django app labelled with its
@@ -16,9 +16,10 @@ reserved_modules = [
     "ninja", "procrastinate", "django",
 ]
 # "index" and "sign_in" are the frontend's own routes ("/" and "/sign-in"), and a feature's screen is
-# the route named after it.
+# the route named after it. "route", "lazy", "loader" and "component" are file names the router reads its own way.
 reserved_features = [
     "tests", "migrations", "api", "models", "adapters", "tasks", "admin", "apps", "views", "urls", "index", "sign_in",
+    "route", "lazy", "loader", "component",
 ]
 
 # Each make target -> the stack's own command. `make` runs these through the Makefile; the
@@ -39,6 +40,7 @@ verify-full = "tools/verify.py --full"
 api = "tools/api.py, which also writes role_screens.json from the screen map"
 health = "tools/health/run.py"
 screens = "tools/screens.py"
+db-reset = "tools/db_reset.py: delete this folder's own local database and start an empty one, after the person types its name in a terminal"
 decision = "tools/decision.py new"
 add-dep = "tools/guard/wrappers/add_dep.py"
 new-module = "tools/scaffold/new_module.py"

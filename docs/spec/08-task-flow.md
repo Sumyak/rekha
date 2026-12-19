@@ -180,3 +180,7 @@ In the try, an agent under C3 = decide read "at most 3 questions per task" as le
 ## Addition (2026-12-19, try 3): how a turn ends with a question
 
 A message that stops for the owner's answer ends with the line `Waiting for your answer: <the question>?`, under the batch of questions. The stop hook then lets the turn end with red checks and tells the owner they are red (section 05's addition of the same date). The agent keeps its draft in the repo and asks once. A finished task never ends with that line.
+
+## Addition (2026-12-19, try 3): a decision's id is the next one over every branch
+
+`make decision` takes one more than the highest id found on origin/main, on every local branch, on every remote branch the clone has fetched and in every checked-out worktree's `docs/decisions/` folder (a file written there and not yet committed counts). Two branches cut from the same main therefore no longer both take 0006. Where two ids still clash (two clones that never saw each other's branches), `make decision`'s check names the later one for renumbering, as before.

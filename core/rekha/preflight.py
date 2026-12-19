@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -16,7 +17,6 @@ INSTALL = {
     "git": "install git: https://git-scm.com/downloads",
     "uv": "curl -LsSf https://astral.sh/uv/install.sh | sh (see https://docs.astral.sh/uv/)",
     "node": "install Node 24 LTS: https://nodejs.org/en/download",
-    "pnpm": "corepack enable pnpm (comes with Node)",
     "docker": "install Docker: https://docs.docker.com/get-docker/",
     "gh": "install the GitHub CLI: https://cli.github.com/",
 }
@@ -101,6 +101,48 @@ def _state(folder: Path, which: Which, run: Run) -> str:
     return "not-empty"
 
 
+def node_problem(pack: Pack, which: Which, run: Run) -> str | None:
+    """Node is there but older than the pack's pin (`versions.node`, a major like "24"): what to do, in plain
+    words. `make setup` checks the same later, after the whole interview; this says it before the first question.
+    A node that can't be asked, or says nothing readable, is left to setup's own check."""
+    match = re.match(r"\d+", pack.versions.get("node", ""))
+    if match is None or which("node") is None:
+        return None
+    need = int(match.group())
+    try:
+        done = run(["node", "--version"], capture_output=True, text=True, timeout=GH_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = re.match(r"v?(\d+)\.", done.stdout.strip()) if done.returncode == 0 else None
+    if found is None or int(found.group(1)) >= need:
+        return None
+    return (
+        f"Node {done.stdout.strip().removeprefix('v')} is too old: this needs Node {need} or newer. "
+        f"Install Node {need} LTS from https://nodejs.org/en/download (on a Mac with Homebrew: `brew upgrade node`), "
+        "then open a new terminal window and run /rekha:init again"
+    )
+
+
+def docker_problem(which: Which, run: Run) -> str | None:
+    """Docker is installed but not running (`docker info` fails): what to do, in plain words. A docker that can't be
+    asked at all is left to `make setup`, which says the same when it needs the database."""
+    if which("docker") is None:
+        return None
+    try:
+        done = run(["docker", "info"], capture_output=True, text=True, timeout=GH_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return DOCKER_DOWN
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return DOCKER_DOWN if done.returncode != 0 else None
+
+
+DOCKER_DOWN = (
+    "Docker is installed but not running. Open Docker Desktop, wait until it says it is running, "
+    "then run /rekha:init again"
+)
+
+
 def preflight(folder: Path, pack: Pack, *, which: Which | None = None, run: Run | None = None) -> PreflightReport:
     which = which or shutil.which
     run = run or subprocess.run
@@ -108,6 +150,10 @@ def preflight(folder: Path, pack: Pack, *, which: Which | None = None, run: Run 
     tools = list(dict.fromkeys(CORE_REQUIRES + pack.requires))
     install = INSTALL | pack.install
     missing = [(tool, install.get(tool, f"install {tool}")) for tool in tools if which(tool) is None]
+    if "node" in tools and (old := node_problem(pack, which, run)):
+        missing.append(("node", old))
+    if "docker" in tools and (down := docker_problem(which, run)):
+        missing.append(("docker", down))
     gh_logged_in = False
     if which("gh") is not None:
         try:
@@ -125,7 +171,8 @@ def describe(report: PreflightReport) -> str:
     if report.state == "has-profile":
         lines.append(
             "Folder: has-profile. This folder already has a Rekha setup (.rekha/profile.json). "
-            "Run /rekha:health to check that it's still true."
+            "/rekha:health reports the level, but no health check is built yet, so today it says "
+            '"not guarded yet" and nothing more.'
         )
     elif report.state == "unfinished-setup":
         lines.append(
@@ -145,7 +192,7 @@ def describe(report: PreflightReport) -> str:
     else:
         lines.append(f"Folder: {report.state}.")
     if report.missing:
-        lines.append("Missing tools:")
+        lines.append("Tools to install or update:")
         lines += [f"- {tool}: {how}" for tool, how in report.missing]
     if not report.gh_logged_in:
         lines.append("gh: not logged in. Fix: run `gh auth login`.")

@@ -22,6 +22,8 @@ def gh_says(code: int):
     def run(cmd, **kwargs):
         if cmd[0] == "gh":
             return subprocess.CompletedProcess(cmd, code, "", "")
+        if cmd[0] in ("docker", "node"):  # the machine's own Docker and Node are not what these tests are about
+            return subprocess.CompletedProcess(cmd, 0, "v24.1.0\n" if cmd[0] == "node" else "", "")
         return REAL_RUN(cmd, **kwargs)
 
     return run
@@ -342,3 +344,85 @@ def test_preflight_cli_defaults_to_the_current_folder(tmp_path, cli, capsys, mon
     (tmp_path / "x.txt").write_text("x")
     assert main(["check", "preflight", "--pack", "pack-mini"]) == 1
     assert "not-empty" in capsys.readouterr().out
+
+
+# --- Node's version, and no pnpm (2026-12-19, try 3) ----------------------------------------------
+
+DJANGO_REACT = load_pack(rekha.ROOT, "django-react")
+
+
+def node_says(version: str, code: int = 0):
+    def run(cmd, **kwargs):
+        if cmd[0] == "node":
+            return subprocess.CompletedProcess(cmd, code, version + "\n", "")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    return run
+
+
+def test_pnpm_is_not_asked_for_because_make_setup_installs_it(tmp_path):
+    r = preflight(
+        tmp_path, DJANGO_REACT, which=lambda t: None if t == "pnpm" else every_tool(t), run=node_says("v24.1.0")
+    )
+    assert r.missing == [] and r.ok
+    nothing = preflight(tmp_path, DJANGO_REACT, which=lambda t: None, run=node_says("v24.1.0"))
+    assert [t for t, _ in nothing.missing] == ["git", "uv", "node", "docker", "gh"]
+    assert "pnpm" not in describe(nothing) and "corepack" not in describe(nothing)
+
+
+def test_a_node_older_than_the_pack_needs_is_reported_before_the_interview(tmp_path):
+    r = preflight(tmp_path, DJANGO_REACT, which=every_tool, run=node_says("v22.11.0"))
+    [(tool, how)] = r.missing
+    assert tool == "node" and "22.11.0" in how and "24" in how and "https://nodejs.org" in how
+    assert "brew upgrade node" in how and "run /rekha:init again" in how
+    assert not r.ok and "Node 22.11.0 is too old" in describe(r)
+
+
+@pytest.mark.parametrize("version", ["v24.0.0", "v24.24.0", "v25.1.0", "v26.0.1"])
+def test_a_new_enough_node_passes(tmp_path, version):
+    assert preflight(tmp_path, DJANGO_REACT, which=every_tool, run=node_says(version)).missing == []
+
+
+@pytest.mark.parametrize("code,out", [(0, "garbage"), (1, "")])
+def test_a_node_that_says_nothing_readable_is_left_to_setup(tmp_path, code, out):
+    assert preflight(tmp_path, DJANGO_REACT, which=every_tool, run=node_says(out, code)).missing == []
+
+
+def test_a_node_that_cannot_be_run_is_left_to_setup(tmp_path):
+    def broken(cmd, **kwargs):
+        raise OSError("no such file")
+
+    assert preflight(tmp_path, DJANGO_REACT, which=every_tool, run=broken).missing == []
+
+
+def docker_says(code: int):
+    def run(cmd, **kwargs):
+        if cmd[0] == "docker":
+            return subprocess.CompletedProcess(cmd, code, "", "Cannot connect to the Docker daemon")
+        return node_says("v24.1.0")(cmd, **kwargs)
+
+    return run
+
+
+def test_docker_that_is_installed_but_not_running_is_reported(tmp_path):
+    r = preflight(tmp_path, DJANGO_REACT, which=every_tool, run=docker_says(1))
+    [(tool, how)] = r.missing
+    assert tool == "docker" and "not running" in how and "Docker Desktop" in how and "run /rekha:init again" in how
+    assert not r.ok and "Docker is installed but not running" in describe(r)
+    assert preflight(tmp_path, DJANGO_REACT, which=every_tool, run=docker_says(0)).missing == []
+
+
+def test_docker_that_hangs_counts_as_not_running(tmp_path):
+    def slow(cmd, **kwargs):
+        if cmd[0] == "docker":
+            raise subprocess.TimeoutExpired(cmd, 20)
+        return node_says("v24.1.0")(cmd, **kwargs)
+
+    assert [t for t, _ in preflight(tmp_path, DJANGO_REACT, which=every_tool, run=slow).missing] == ["docker"]
+
+
+def test_missing_docker_is_still_the_install_message(tmp_path):
+    r = preflight(
+        tmp_path, DJANGO_REACT, which=lambda t: None if t == "docker" else every_tool(t), run=node_says("v24.1.0")
+    )
+    assert dict(r.missing)["docker"].startswith("install Docker")

@@ -32,6 +32,7 @@ from rekha.profile import (
     pack_name_problems,
     proposed_critical,
     read_json_object,
+    v0_defaults,
     validate_profile,
 )
 from rekha.rules import profile_flags, resolve_rules
@@ -226,10 +227,14 @@ def next_questions(draft: dict[str, Any], pack: Pack) -> list[Question]:
     """The next round: an open question alone (describe first), else up to 4 unlocked choices."""
     flags = dict(pack.flags)
     given = draft.get("answers", {})
+    questions = _questions()
+    not_in_play = {q.id for q in questions if not in_play(q, flags)}  # a question the pack lacks never blocks
     waiting = [
         q
-        for q in _questions()
-        if asked(q, flags, given) and not _answered(draft, q.id) and all(_answered(draft, d) for d in q.depends_on)
+        for q in questions
+        if asked(q, flags, given)
+        and not _answered(draft, q.id)
+        and all(_answered(draft, d) or d in not_in_play for d in q.depends_on)
     ]
     if not waiting:
         return []
@@ -478,9 +483,13 @@ def _number_nevers(nevers: Any) -> list[dict[str, Any]]:
     return out
 
 
-def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owner") -> None:
+NAMES_CODE = ("A2", "modules")  # the answers whose names become code: checked against the pack's reserved names
+
+
+def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owner", pack: Pack | None = None) -> None:
     """Save one answer to the draft at once (temp file + rename). `qid` is a question id, or
-    `modules` for the module map (SQ1). B3's answer is the list of nevers; the script numbers them."""
+    `modules` for the module map (SQ1). B3's answer is the list of nevers; the script numbers them. With the
+    `pack`, a name its stack already uses is refused now, not at `confirm`, after the owner's yes."""
     if source not in SOURCES:
         raise InterviewError(f"Source {source!r} isn't one of {', '.join(SOURCES)}. Fix: use one of them.")
     draft_path = Path(draft_path)
@@ -503,6 +512,8 @@ def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owne
         if qid == "B1":
             draft["strictness"] = stored  # strictness always equals B1
     problems = validate_profile(draft, draft=True)
+    if not problems and pack is not None and qid in NAMES_CODE:
+        problems = pack_name_problems(draft, pack)
     if problems:
         lines = "\n".join(format_problem(p) for p in problems)
         raise InterviewError(f"{qid} wasn't saved:\n{lines}")
@@ -725,9 +736,14 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
     answers = profile.answers
     proposed = proposals(draft)
     defaulted: dict[str, Any] = {}
+    fixed: dict[str, Any] = {}  # answers v0 refuses to change: what the CLI accepts decides, not a list here
+    fixed_ids = v0_defaults()
+    records_named = any(n.get("capability") == "immutable-record" for n in draft.get("nevers", []))
     for q in _questions():
         if q.id == "B3" or q.id not in answers:
             continue
+        if q.id == "B5" and records_named and not answers[q.id]:
+            continue  # a never already names the records that must not change: "Records: No" would contradict it
         if q.id in given and sources.get(q.id, "owner") != "default":
             continue
         if q.id not in given and q.id not in proposed and default_value(q, answers) is NO_VALUE:
@@ -740,7 +756,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
             reason = "v0 asks only the core questions"
         else:
             reason = "chosen as a default" if q.id in given else "not answered, so the recommendation is used"
-        defaulted[q.id] = {
+        (fixed if q.id in fixed_ids else defaulted)[q.id] = {
             "header": q.header,
             "answer": label_of(q, answers[q.id]),
             "why": f"Rekha default, because {reason}",
@@ -786,11 +802,17 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         "stack": {"pack": pack.name, "versions": dict(pack.versions)},
         "derived": dataclasses.asdict(derive(profile, flags=flags)),
         "defaulted": defaulted,
+        "fixed": fixed,
         "standing": _standing(pack, answers.get("C2")),
         "go_aheads": _go_aheads(answers.get("B1"), answers.get("C2")),
     }
     data["page"] = playback_page(data)
     return data
+
+
+# Answers the profile keeps for a later version, with nothing in v0's repo behind them: the page says so, rather
+# than read as something the owner is about to get.
+NOT_BUILT = {"E8": "none yet (nothing in the repo runs by itself yet, so nothing can alert you)"}
 
 
 def _said(value: Any, empty: str = "not said yet") -> str:
@@ -853,6 +875,9 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     if data["defaulted"]:
         lines.append("Defaulted (say if any is wrong):")
         lines += [f"- {row['header']}: {_plain(row['answer'])}" for row in data["defaulted"].values()]
+    if data["fixed"]:
+        lines.append("Fixed in this version (v0 builds only these; they can't be changed yet):")
+        lines += [f"- {row['header']}: {NOT_BUILT.get(q) or _plain(row['answer'])}" for q, row in data["fixed"].items()]
     for block in (data.get("standing"), data.get("go_aheads")):
         if block:
             lines.append(f"{block['title']}: {block['text']}")
@@ -898,8 +923,9 @@ def _go_aheads(level: Any, merges: Any) -> dict[str, Any] | None:
     if agent_merges:
         parts.append(
             "Because you chose that an agent merges, a pull request that records a decision no longer waits for "
-            "your review. `make health` lists every decision merged since you last looked, so you can read them "
-            "later. Changes to the agent's own rules (the guard, the checks, the workflows) still wait for you."
+            "your review. Every decision is written down as one file in the repo's docs/decisions folder, so you can "
+            "read them later; nothing lists the new ones for you yet. Changes to the agent's own rules (the guard, "
+            "the checks, the workflows) still wait for you."
         )
     if level == "high":
         parts.append(

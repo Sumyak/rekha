@@ -16,6 +16,7 @@ one line per run to .rekha/logs/verify.jsonl. Written by Rekha; standard library
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -25,6 +26,8 @@ import tempfile
 import time
 import tomllib
 import xml.etree.ElementTree as ElementTree
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -197,9 +200,47 @@ def base_env() -> dict[str, str]:
     return worktree_env.with_tools(env)  # the pinned pnpm `make setup` installed, first on PATH
 
 
-def ensure_db() -> bool:
-    done = subprocess.run([sys.executable, str(ROOT / "tools" / "setup.py"), "--db-only"], cwd=ROOT, check=False)
-    return done.returncode == 0
+@contextmanager
+def alone(what: str) -> Iterator[None]:
+    """One run at a time in this folder: a second one waits here, and says so. The lock goes with the process, so
+    a run that is stopped never leaves it behind."""
+    path = LOG_FILE.parent / f"{what}.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"waiting  {what}: another run in this folder is at it now; this one goes on after it.", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def ensure_db() -> tuple[bool, str]:
+    """Whether the database is up, and what the setup script said (shown as it came, and read for the reason)."""
+    with alone("database"):
+        done = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "setup.py"), "--db-only"],
+            cwd=ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    print(done.stdout, end="", flush=True)
+    print(done.stderr, end="", file=sys.stderr, flush=True)
+    return done.returncode == 0, done.stdout + done.stderr
+
+
+def not_run_message(step_id: str, said: str, command: str) -> str:
+    """Why a step that needs the database didn't run, in words that don't read as a failing test."""
+    if "Docker isn't running" in said:
+        return (
+            f"NOT RUN  {step_id}: Docker isn't running, so the database can't start. This is not a failing test. "
+            f"Fix: open Docker Desktop, wait until it says it is running, then run `{command}` again."
+        )
+    return (
+        f"NOT RUN  {step_id}: the database didn't start, so its tests didn't run. This is not a failing test. "
+        f"Fix: read the message above, then run `{command}` again."
+    )
 
 
 def run_command(argv: list[str], cwd: str, env: dict[str, str]) -> int:
@@ -398,8 +439,9 @@ def evidence(ids: list[str]) -> int:
         print("tools/verify_steps.toml has no `unit-py` step. Fix: re-render the repo.", file=sys.stderr)
         return 2
     env = base_env()
-    if unit.get("db") and not ensure_db():
-        print("evidence: the database isn't running (see above), so no test ran.", file=sys.stderr)
+    db_up, said = ensure_db() if unit.get("db") else (True, "")
+    if not db_up:
+        print(f"evidence: {not_run_message('unit-py', said, 'the same command')}", file=sys.stderr)
         for node_id in ids:
             print(f"{'not found':<10} {node_id}")
         return 1
@@ -481,24 +523,27 @@ def main(argv: list[str] | None = None) -> int:
     dirty_at_start = uncommitted() if args.only is None else False
     started = time.monotonic()
     db_ready = False
-    ok = True
+    ok, ended = True, "FAILED"
     for step, why in chosen:
         if why is not None:
             print(f"skipped  {step['id']}  ({why})", flush=True)
             continue
         if step.get("db") and not db_ready:
-            if not ensure_db():
-                ok = False
-                print(f"FAILED  {step['id']}: the database isn't running (see above).", flush=True)
+            db_up, said = ensure_db()
+            if not db_up:
+                ok, ended = False, "NOT FINISHED"  # no test failed
+                again = {"fast": "make verify-fast", "verify": "make verify", "full": "make verify-full"}[name]
+                print(not_run_message(step["id"], said, again), flush=True)
                 break
             db_ready = True
         cmd = command_for(step, name, files)
-        began = time.monotonic()
-        print(f"running  {step['id']}: {' '.join(cmd)}", flush=True)
-        if name == "full" and step.get("shard"):
-            code = run_sharded({**step, "run": cmd}, env)
-        else:
-            code = run_command(cmd, step.get("cwd", "."), env)
+        with alone(step["id"]) if step.get("alone") else nullcontext():
+            began = time.monotonic()
+            print(f"running  {step['id']}: {' '.join(cmd)}", flush=True)
+            if name == "full" and step.get("shard"):
+                code = run_sharded({**step, "run": cmd}, env)
+            else:
+                code = run_command(cmd, step.get("cwd", "."), env)
         took = time.monotonic() - began
         if code in step.get("ok_codes", [0]):
             print(f"ok       {step['id']}  {took:.1f}s", flush=True)
@@ -510,7 +555,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         break
     total = time.monotonic() - started
-    print(f"{'passed' if ok else 'FAILED'}  {name}  {total:.1f}s", flush=True)
+    print(f"{'passed' if ok else ended}  {name}  {total:.1f}s", flush=True)
     if args.only is None:
         log_run(name, total, ok, dirty_at_start or uncommitted())
     return 0 if ok else 1

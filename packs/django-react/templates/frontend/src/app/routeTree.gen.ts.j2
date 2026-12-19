@@ -1,6 +1,8 @@
 {#- The TanStack Router plugin writes this file (`make dev`, `vite build` and `make new-screen` all
     rewrite it). It is committed so the types work before the first build; a test checks that this
-    render equals what the plugin writes. Its order: "/" first, then by depth, then by path. -#}
+    render equals what the plugin writes. Its order: "/" first, then by depth, then by path. The plugin's
+    formatter breaks a line over 80 columns, so a long role or feature name changes the layout here too
+    (tests/pack/test_long_names.py pins where; its `sample` test asks the plugin itself). -#}
 {% set feature = modules.first_feature | replace("_", "-") %}
 {% set routes = [{"path": "/", "var": "Index", "file": "index"}] %}
 {% for name in [feature, "sign-in"] | sort %}
@@ -45,11 +47,20 @@ import { Route as {{ r.var }}RouteImport } from './routes/{{ r.file }}'
 {% endfor %}
 
 {% for r in routes %}
+{% if ("const " ~ r.var ~ "Route = " ~ r.var ~ "RouteImport.update({") | length <= 80 %}
 const {{ r.var }}Route = {{ r.var }}RouteImport.update({
   id: '{{ r.path }}',
   path: '{{ r.path }}',
   getParentRoute: () => rootRouteImport,
 } as any)
+{% else %}
+const {{ r.var }}Route =
+  {{ r.var }}RouteImport.update({
+    id: '{{ r.path }}',
+    path: '{{ r.path }}',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+{% endif %}
 {% endfor %}
 
 export interface FileRoutesByFullPath {
@@ -98,7 +109,12 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
 {% for r in routes %}
+{% if ("  " ~ r.var ~ "Route: " ~ r.var ~ "Route,") | length <= 80 %}
   {{ r.var }}Route: {{ r.var }}Route,
+{% else %}
+  {{ r.var }}Route:
+    {{ r.var }}Route,
+{% endif %}
 {% endfor %}
 }
 export const routeTree = rootRouteImport

@@ -5,7 +5,7 @@ last_verified: {{ created }}
 
 One file per decision the owner made: the date, the modules it is about, their words quoted exactly, and what changed because of it. Rules, spec additions, commits and PRs cite the id.
 
-- **A new decision:** `make decision NAME=refund-on-cancel MODULES=orders,payments` writes `NNNN-refund-on-cancel.md` with the next free id and its tag lines, and prints its path. Never type an id by hand. The id also counts the files already on `origin/main`. Optional: `FEATURE=orders/cancel_order`, `RULES=R-NEVER-7`, `SUPERSEDES=0098`, `TITLE="…"`.
+- **A new decision:** `make decision NAME=refund-on-cancel MODULES=orders,payments` writes `NNNN-refund-on-cancel.md` with the next free id and its tag lines, and prints its path. Never type an id by hand. The id also counts the decisions on every branch this clone has (fetched ones too) and in its worktrees. Optional: `FEATURE=orders/cancel_order`, `RULES=R-NEVER-7`, `SUPERSEDES=0098`, `TITLE="…"`.
 - **`MODULES`** names modules from `architecture/layers.toml`, or is the one word `repo` for a setup, process or grant decision: `make decision NAME=<short-name> MODULES=repo`. Without `MODULES` nothing is written, and the valid names are printed.
 - **Fill it in:** the owner's words in quotes, word for word; then what changed (a rule in `docs/rules.md`, a dated "Addition (NNNN)" on the spec page, the code).
 - **Two branches took the same id:** `python tools/decision.py check` fails. The branch merged later takes a new id with `make decision`, moves its text there and deletes the old file.

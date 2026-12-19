@@ -144,6 +144,24 @@ def origin_main_names(root: Path) -> list[str]:
     return [line.rsplit("/", 1)[-1] for line in result.stdout.splitlines() if decision_id(line) is not None]
 
 
+def known_names(root: Path) -> list[str]:
+    """Every decision file name this repository knows of, on any branch: origin/main, every local branch, every
+    remote branch it has fetched, and every checked-out worktree's folder (a decision written there and not yet
+    committed counts). Two branches cut from main each take the next id from here, so they never both take
+    0006. Without git, outside a repo or on any error the answer is just origin/main's."""
+    names = set(origin_main_names(root))
+    refs = _git(root, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")
+    for ref in (refs or b"").decode("utf-8", errors="replace").split():
+        listed = _git(root, "ls-tree", "--name-only", ref, f"{FOLDER}/")
+        if listed:
+            names |= {line.rsplit("/", 1)[-1] for line in listed.decode("utf-8", errors="replace").splitlines()}
+    trees = _git(root, "worktree", "list", "--porcelain")
+    for line in (trees or b"").decode("utf-8", errors="replace").splitlines():
+        if line.startswith("worktree "):
+            names |= set(local_names(Path(line.removeprefix("worktree ")) / FOLDER))
+    return sorted(n for n in names if decision_id(n) is not None)
+
+
 def next_id(decisions_dir: Path, also: Iterable[str] = ()) -> int:
     """One more than the highest id in the folder or in `also`; gaps are never refilled."""
     ids = [i for name in [*local_names(decisions_dir), *also] if (i := decision_id(name)) is not None]
@@ -275,7 +293,7 @@ def new_decision(
     modules, features, rules, supersedes = split(modules), split(features), split(rules), split(supersedes)
     check_tags(root, modules, features, rules, supersedes)
     folder = root / FOLDER
-    number = next_id(folder, also=origin_main_names(root))
+    number = next_id(folder, also=known_names(root))
     heading = " ".join((title or name.replace("-", " ").capitalize()).split())
     lines = [f"# {number:04d} · {heading}", f"- Date: {today.isoformat()}", f"- Modules: {', '.join(modules)}"]
     for tag, values in (("Features", features), ("Rules", rules), ("Supersedes", supersedes)):

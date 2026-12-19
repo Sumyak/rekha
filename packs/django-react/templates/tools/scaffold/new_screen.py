@@ -28,7 +28,8 @@ import screens  # noqa: E402
 ROUTES = Path("frontend/src/app/routes")
 FEATURES = Path("frontend/src/features")
 LINKS = Path("frontend/src/shared/links.ts")
-RESERVED_SCREENS = {"index", "sign_in"}  # "/" and "/sign-in" are the frontend's own routes
+# "/" and "/sign-in" are the frontend's own routes; the router reads the other four file names its own way
+RESERVED_SCREENS = {"index", "sign_in", "route", "lazy", "loader", "component"}
 WIDTH = 100  # .prettierrc's printWidth: lines are laid out the way Prettier will leave them
 
 FILES = [

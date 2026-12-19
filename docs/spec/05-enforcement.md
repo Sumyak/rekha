@@ -463,3 +463,17 @@ In the same try the Stop hook demanded green checks from a turn that ended by as
 
 - **A yes through `claude -p` still doesn't count** (R056): Claude Code writes such a prompt without saying who typed it. The refusal now names that cause ("this session was started with claude -p, where the guard can't tell who typed the yes") when the decision's words came in through `claude -p`, or the session has no other prompts. It says to leave the decision file alone, and that the owner starts `claude` in the folder themselves and says yes there, or runs the command in their own terminal.
 - **A shell loop over `make … NAME=$x` stays refused** (R-GIT). The guard reads a command as a flat list, where a variable's value outside the loop's own body, in a subshell or after a list that never ran isn't known, so judging even a loop over plain words needs a second reader for loops. The fix now says to write one plain `make` line per value.
+
+## Addition (2026-12-19, try 3): the Stop hook's output names the real failure
+
+- A fast run names each changed file, and eslint printed "File ignored because of a matching ignore pattern" for every generated one (`routeTree.gen.ts`, the API client), so the real failure was cut off. The lint step now runs eslint with `--no-warn-ignored`.
+- A step that needs the database and can't have it prints `NOT RUN  <step>: Docker isn't running, so the database can't start. This is not a failing test. Fix: open Docker Desktop, wait until it says it is running, then run `make verify-fast` again.` (or "the database didn't start" when it is something else), as its last lines, not "see above". The run still exits 1: nothing was checked.
+
+## Addition (2026-12-19, try 3): two runs at once in one folder don't disturb each other
+
+The owner's agent and a reviewer (or two `make verify-full`) may run the checks in one folder at the same time. Four things were shared, and each failed a run that had nothing wrong with it:
+
+- **The planted examples** were written into the working tree, at the same paths by every run: one run deleted the other's, a copy of the tree failed halfway (`shutil.Error ... _planted_r_lock_1`), and a lint beside them met a file nobody wrote. `expect_broken` now always plants in a copy of the repo (`in_copy`), with the installed packages linked in, and never in the working tree. The copy leaves out names that start `_planted_`, `planted_` or `rekha_planted_`, and is tried again, a few times, when a file vanishes between being listed and being read; any other copy error stops the test.
+- **The test database** had one name per folder (and per shard). Each test run now takes the first name no other run holds (`backend/config/free_database.py`, a Postgres advisory lock that ends with the run): the usual one, then `_2`, `_3`.
+- **The browser tests** use the folder's own servers, ports and demo logins, so they take turns: the second run prints `waiting  e2e: ...` and goes on after the first (`alone = true` in `tools/verify_steps.toml`).
+- **Starting the database** takes turns the same way.

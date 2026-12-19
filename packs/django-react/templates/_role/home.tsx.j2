@@ -3,8 +3,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Home } from "../shell/Home";
 import { requireScreen } from "../shell/guard";
 
+const SCREEN_ID = {{ (role ~ "-home") | tojson }};
+
 export const Route = createFileRoute("/{{ role }}/home")({
-  beforeLoad: ({ context }) => requireScreen(context.queryClient, {{ (role ~ "-home") | tojson }}),
+  beforeLoad: ({ context }) => requireScreen(context.queryClient, SCREEN_ID),
   component: HomeScreen,
 });
 

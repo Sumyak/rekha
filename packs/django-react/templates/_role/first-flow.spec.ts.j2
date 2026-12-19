@@ -11,14 +11,16 @@ import { screenshot } from "./screenshot";
 
 useSeedRestore();
 
-test("{{ role }} signs in with the keyboard and lands on their home screen", async ({ page }) => {
+const ROLE = {{ role | tojson }};
+
+test(`${ROLE} signs in with the keyboard and lands on their home screen`, async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/sign-in$/);
 
   await page.keyboard.press("Tab"); // the skip link comes first
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Email")).toBeFocused();
-  await page.keyboard.type(demoEmail({{ role | tojson }}));
+  await page.keyboard.type(demoEmail(ROLE));
   await page.keyboard.press("Tab");
   await page.keyboard.type(DEMO_PASSWORD);
   await page.keyboard.press("Enter");
@@ -45,8 +47,8 @@ test("{{ role }} signs in with the keyboard and lands on their home screen", asy
   await screenshot(page, "{{ role }}-home");
 });
 
-test("{{ role }} can sign out again", async ({ page, asRole }) => {
-  await asRole({{ role | tojson }});
+test(`${ROLE} can sign out again`, async ({ page, asRole }) => {
+  await asRole(ROLE);
   await page.goto("/");
   await expect(page).toHaveURL(/\/{{ role }}\/home$/);
   await page.getByRole("button", { name: "Sign out" }).click();

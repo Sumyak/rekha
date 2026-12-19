@@ -17,7 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SHAPES = Path(__file__).resolve().parent / "shapes"
-NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+NAME_RE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")  # the same names as Rekha's interview takes
+NAME_MAX = 40  # as Rekha's interview (profile.CODE_NAME_MAX): the files are laid out to pass the formatters up to here
 BACKEND = Path("backend")
 MODULES = BACKEND / "modules"
 LAYERS_FILE = Path("architecture") / "layers.toml"
@@ -35,6 +36,7 @@ RESERVED_MODULES = {
 }  # fmt: skip
 RESERVED_FEATURES = {
     "tests", "migrations", "api", "models", "adapters", "tasks", "admin", "apps", "views", "urls", "index", "sign_in",
+    "route", "lazy", "loader", "component",
 }  # fmt: skip
 
 
@@ -45,8 +47,12 @@ class ScaffoldError(Exception):
 def check_name(name: str, what: str, *, reserved: set[str]) -> str:
     if not NAME_RE.fullmatch(name):
         raise ScaffoldError(
-            f"{name!r} isn't a valid {what} name: use lower-case letters, digits and _, starting with a letter. "
-            f"Fix: choose a name like `order_items`."
+            f"{name!r} isn't a valid {what} name: use lower-case letters and digits, starting with a letter, "
+            f"with one _ between words. Fix: choose a name like `order_items`."
+        )
+    if len(name) > NAME_MAX:
+        raise ScaffoldError(
+            f"{name!r} is {len(name)} characters; the most for a {what} name is {NAME_MAX}. Fix: choose a shorter name."
         )
     if keyword.iskeyword(name):
         raise ScaffoldError(f"{name!r} is a Python keyword, so it can't be a {what} name. Fix: choose another name.")
