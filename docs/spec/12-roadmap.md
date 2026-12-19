@@ -69,6 +69,10 @@ The checks, planted violations, render and interview never wait. They are the pr
 | Adapters for Codex, Cursor and Gemini CLI | AGENTS.md already works for them. Add their hook and settings files, calling the same `tools/guard/` |
 | Detailed interview questions | The full set from section 03, for teams that want them |
 
+## After v0, as an add-on: a break-in test (2026-12-19, R083)
+
+`/rekha:pentest`, offered and never forced: agents try to break into the app on the owner's own computer, set up there with made-up data, and never into a live site. A local page shows the attempts as they happen, with the feel of a game: what was tried, what held and what was found, with the tokens used beside it. Results are kept, so runs can be compared. The owner picks how far it goes and sees first that going deeper costs more. Two notes of ours: a finding stays out of a public repo until it is fixed, and each hole becomes a failing test. Open for the owner when it is planned: the levels (Quick or Deep), and where results are stored.
+
 ## Later
 
 - **More stack packs.** Candidates: FastAPI + React, Node/TypeScript full stack, Rails. Each follows the pack contract (section 06).

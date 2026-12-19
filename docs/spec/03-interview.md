@@ -213,3 +213,38 @@ High's item "anything users receive (wording included)" made an agent ask for a 
 - **Nothing else got looser:** text sent to people, legal and consent text, and prices stay on the list.
 - **No code checks this line.** No path or command identifies a text, so the guard never asked for it; agents and the spec reviewer follow `docs/facts.md`.
 - **The facts file stays within 4,000 characters.** The longer item left no room in the longest file a profile can ask for, so a few lines say the same in fewer words ("Done means what you build is on when it ships: no new switch, nothing off by default.").
+
+## Addition (2026-12-19, R083): how the sensitive data is protected
+
+*(Who is asked, the answers and what a skip records are changed by R084, below.)*
+
+The core gains one question, **B6 Data safety: "How should the app protect the sensitive data it holds?"** The core is now 12 questions, 11 when B2 is None, then G1. B6 waits for B2 and comes at the top of the next round. It exists only when B2 names some sensitive data (`only_if_answer` in `core/interview.toml`); when B2 is changed to None, an answer given before is dropped.
+
+| Answer | Stored | What it means |
+|---|---|---|
+| The basics (recommended) | `basics` | HTTPS, disk and backup encryption switched on at the host and checked there, keys only in the host's settings, each role sees only what it needs, and a keeping and deletion rule the owner sets. No single field is encrypted by the app until the owner names one: such a field can't be searched or sorted in the usual way |
+| Decide later | `later` | Nothing is promised: agents ask once, with a pick, before the first sensitive data is stored |
+| In my own words | the words, as given | The owner's own plan, as flexible as they like. An option's label typed by hand is that option |
+
+- **A skip records "Decide later", not the recommendation** (`default` beside the options): a skip agrees to nothing for the owner. It shows under Defaulted. A draft or a profile from before this question gets the same, and stays valid.
+- **The playback** has one line: "Data safety: The basics", or "Data safety (your words): …".
+- **It changes** one page, `docs/data-safety.md` (section 04), and where agents meet it (section 09). No check, no library and no encryption code. Rekha doesn't say that the product meets a law.
+
+## Addition (2026-12-19, R084): data safety in three levels
+
+B6 keeps its words, "How should the app protect the sensitive data it holds?", and now offers three levels and the owner's own words. "Decide later" is gone: everyone gets the basics.
+
+| Answer | Stored | What it means |
+|---|---|---|
+| The basics | `basics` | As in R083: HTTPS, disk and backup encryption switched on at the host and checked there, keys only in the host's settings, each role sees only what it needs, and a keeping and deletion rule the owner sets |
+| The basics plus extra locks | `locked` | The app itself also encrypts the few fields whose leak hurts most (names, contact details, ID numbers, clinical or financial notes), with keys of its own for each customer organisation, held in a key service apart from the database. A locked value is found again by its exact value only, and the database shows which rows hold the same one. Whoever takes over the running app, and staff with access to the keys, can still read it |
+| Only the customer can open it | `customer-keys` | The customer holds the key, so the team can't read that part: no search, AI, reports or support on it, and a lost key means lost data. For a chosen part, rarely everything |
+| In my own words | the words, as given | As in R083 |
+
+- **Who is asked:** only where it matters (`ask_if` in `core/interview.toml`): B2 names health, children's or payment data, or B1 is High and B2 names any. Personal details alone, below High, aren't asked about. B6 therefore waits for B1 and B2. The core is 12 questions, 11 when B6 isn't asked, then G1.
+- **Recommended:** the basics; the extra locks when B1 is High and B2 names health, children's or payment data. "Only the customer can open it" is never recommended.
+- **Not asked, or skipped: the basics, marked as a default.** A skip doesn't agree to the work of the extra locks. The playback has one line under Defaulted that says what the basics are and, after a skip where the extra locks are recommended, that Rekha suggests them. The owner can still pick any answer there, asked or not.
+- **"Decide later", typed now or saved in a draft or a profile before this, is read as a skip:** the basics, as a default. Nothing was released with it, so there is no other conversion.
+- **The question stays short and plain:** no word of the trade in it (the key service, the fingerprint and the rest are in `docs/data-safety.md`, section 04), and each option's line fits in 120 characters.
+- **Using the data to improve the product** isn't asked: the page says it is not decided, and what must hold if the owner says yes.
+- Still no check, no library and no encryption code.

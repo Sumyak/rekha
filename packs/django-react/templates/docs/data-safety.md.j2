@@ -1,0 +1,180 @@
+{#- R083, R084: how the sensitive data (B2) is protected. Seeded once from the owner's answer (B6: basics, locked,
+    customer-keys, or their own words), then the team's. It may say only what is true of a new repo: a point nobody
+    decided reads "Not decided yet", what the host does reads "not checked yet" until somebody looked, and what
+    the two higher levels add reads "to build with the first such field". -#}
+{% set kinds = {"personal": "personal details", "health-children": "health or children's data", "payments": "payment details"} %}
+{% set level = answers.B6 %}
+{% set names = {"basics": "The basics", "locked": "The basics plus extra locks", "customer-keys": "Only the customer can open it"} %}
+{% set own, locked, customer = level not in names, level == "locked", level == "customer-keys" %}
+{% set many = answers.E3 %}
+{% set open = "Not filled in yet: take it from the owner's words above. If they don't say, it isn't decided yet." if own else "Not decided yet." %}
+---
+last_verified: {{ created }}
+---
+# Data safety
+
+How {{ product_name | one_line | md_escape }} protects the sensitive data it holds. The owner decides; the team keeps this page true. Where nobody has decided, it says so: never fill a point with a guess.
+
+**Agents, before the first model or field that stores sensitive data:** what is decided here, build that way. What isn't is the owner's choice, not a spec gap: ask them once, in plain words, with your pick. Write their answer under its heading with the date, also when they want to decide it another day.
+
+## What the owner said
+
+"How should the app protect the sensitive data it holds?" ({{ created }}{{ "" if profile.sources.get("B6") == "owner" else "; the owner skipped this question, or wasn't asked, so this is the default" }})
+
+{% for line in (answers.B6 | md_escape if own else names[level]).split("\n") %}
+{{ ("> " ~ line).rstrip() }}
+{% endfor %}
+
+## What this protects, and what it doesn't
+
+{% if own %}
+Not filled in yet: work it out from the owner's words above, in plain words. Say also what stays readable, and for whom.
+{% elif locked %}
+- **Protects from, once the points below are done:** someone listening in on the connection; a person who signs in and tries to see more than their role allows; and a copy of the database in the wrong hands. After a database leak, or on a stolen backup or disk, the locked fields are scrambled text. A leaked database still shows the fields that aren't locked.
+- **Doesn't protect from:** someone who takes over the running app, or anyone on the team with access to the keys. They can still read everything, the locked fields too. Never tell a customer that your team can't read their data.
+{% elif customer %}
+- **Protects from, once it is built:** everyone but the customer, for the part of the data the owner picks. A leak, a break-in at our servers and our own team get only scrambled text.
+- **What it costs, on that part:** no search, no AI, no reports and no support from us. A lost key means lost data: nobody can bring it back.
+- **Doesn't protect from:** a break-in that changes the site itself, so that it takes the key when the customer types it; or a customer's own computer being taken over.
+- **The rest of the data** has the basics only: someone who takes over the running app, and anyone on the team with access to the host, can still read it.
+{% else %}
+- **Protects from, once the points below are done:** someone listening in on the connection; a person who signs in and tries to see more than their role allows; and a disk or backup stolen from the host.
+- **Doesn't protect from:** a copy of the database that gets out another way (a leaked password, an export left lying around): all of it can be read. Someone who takes over the running app, and anyone on the team with access to the host, can still read the data too. Never tell a customer that your team can't read their data.
+{% endif %}
+
+## What we hold, and where
+
+Kinds: {% for kind in answers.B2 %}{{ kinds[kind] }}{{ "" if loop.last else ", " }}{% endfor %}.
+
+- **People who sign in** (`accounts`): their email address, not encrypted by the app, and their password as a one-way hash, never the password itself.
+{% if "payments" in answers.B2 %}
+- **Cards:** let the payment provider take and keep them, and never store a full card number or its security code here. Keep only what the provider gives back, like its own reference and the last four digits.
+{% endif %}
+
+Nothing else is stored yet: add each table and field here when it is built.
+
+## What is encrypted, and how
+
+- **Between people and the site:** HTTPS only, set in `backend/config/settings/production.py`. The link between the app and its database is the host's: not checked yet.
+{% if own %}
+- **Everything else (disks, backups, single fields):** {{ open }}
+{% else %}
+- **Disks and backups:** encryption switched on at the host. Not checked yet: look at the host, then write here what it said and the date.
+{% if locked %}
+- **The extra locks:** the app itself scrambles the few fields whose leak would hurt most, like names, contact details, ID numbers, and clinical or financial notes. Nothing is locked yet: to build with the first such field.
+- **Finding a locked field again:** only by its exact value, like a whole phone number. It can't be sorted or searched by a part of it. This works through a fingerprint of the value, made with a key, so a copy of the database still shows which rows hold the same value.
+{% else %}
+{% if customer %}
+- **The part only the customer can open:** scrambled on the customer's side, before it reaches us. Nothing is built yet: to build with the first such field.
+{% endif %}
+- **{{ "Other single" if customer else "Single" }} fields, encrypted by the app:** none. Only for data whose leak would hurt most: such a field can't be searched or sorted in the usual way, and if its key is lost, so is the data. The owner decides which, if any.
+{% endif %}
+{% endif %}
+
+## Who holds the keys, and how they are changed
+
+{% if own %}
+{{ open }}
+{% else %}
+{% if customer %}
+The customer holds the key to their part, and we never have it. So we can't read that part, can't reset the key and can't bring the data back. How the customer keeps a spare copy: not decided yet.
+
+{% elif locked %}
+The keys of the extra locks are held in a key service, apart from the database{{ ", with keys of its own for each organisation" if many }}. Not set up yet: to build with the first such field. Who can use them, and when they are changed: not decided yet.
+
+{% endif %}
+{{ "All other keys" if locked or customer else "Keys" }} are only in the host's settings, never in the database or this repo. Who can open those settings, and when and how a key is changed: not decided yet.
+{% endif %}
+
+## Who can see what
+
+{% if own %}
+{{ open }}
+{% else %}
+Each role sees only what its work needs, checked on the server and not only on the screen. Write here what each role may see, as it is built.{{ " The part only the customer can open: nobody on our side." if customer }}
+{% endif %}
+
+## How long it is kept
+
+{{ open if own else "Not decided yet. The owner sets the rule." }}
+
+## How it is deleted
+
+{{ open if own else "Not decided yet. The owner sets the rule: what happens when the time is up, when a person asks, and in the backups." }}
+{% if locked and many %}
+
+Deleting an organisation's keys, with every copy of them, makes its locked fields unreadable for good, old database backups included. Its other fields still have to be deleted.
+{% elif locked %}
+
+All locked fields share one set of keys, so deleting those would lose everybody's. One person's data is deleted row by row, and leaves the backups when those run out.
+{% endif %}
+
+## Which outside services receive it
+
+None yet, as nothing is built. List each one here, the host included, with what it receives, before it gets any.{{ " What we send them goes out unlocked: the extra locks cover only our own database and its copies." if locked }}
+
+## Using the data to improve the product
+
+Not decided yet{{ ", unless the owner's words above say it" if own }}. Until the owner decides, the data isn't used that way: not to study trends, and not to train or test AI models. Building the product doesn't wait for this.
+
+If the owner says yes:
+
+- Work from a separate copy with names, contact details and ID numbers taken out.
+- Free text, like notes and messages, can hold a name too: check it as well, or leave it out.
+- What is left can still point to one person when it is rare, like an unusual illness in a small town. Leave such rows out, or group them.
+- The customer's contract, and the consent text people agree to, must say so first.
+{% if customer %}
+- The part only the customer can open stays out: we can't read it.
+{% endif %}
+{% if locked or own %}
+
+## How to build the extra locks
+
+For agents, {{ "only if the owner's words above ask the app to encrypt single fields; where those words differ, they win" if own else "with the first such field" }}:
+
+- **One module does all the locking and unlocking.** Nothing else touches a key.
+- **Use a well-known library.** Never write your own encryption.
+- **Two layers of keys:** {{ "a data key for each organisation" if many else "one data key" }} that locks the fields, and a master key that locks the data key{{ "s" if many }} and never leaves the key service. Keep even a locked data key out of the database, or an old backup brings a deleted key back. Store the key's version with each value, so a key can be changed.
+- **Fingerprints** have a key of their own{{ ", one for each organisation" if many }}. Make one only for a field people look up by its exact value, and none where few values are possible (yes or no, a blood group): the repeats give those away.
+- **Opening many people's details at once is logged:** who, when and how many, never the details.
+- **Nothing here holds up building:** development and tests run with a made-up local key, never a real one.
+- **Back up the keys before the first real data,** apart from the database's backups: if a key is lost, so is the data.
+{% elif customer %}
+
+## Before you build a part only the customer can open
+
+For agents:
+
+- **First ask the owner which data,** with your pick: a small part, rarely everything. Say what stops working on it: search, AI, reports, support, and anything else our servers do with it, like reminders and exports.
+- **The key never reaches our servers.** The data is locked and opened on the customer's side. If the customer only lends our servers a key while the app runs, the app can read the data: that isn't this level, so tell the owner.
+- **Use a well-known library.** Never write your own encryption.
+- **The customer keeps a spare copy of the key,** and has tried it, before the first real data.
+- **Nothing here holds up building:** development and tests run with a made-up key, and the rest of the product doesn't wait for this part.
+{% endif %}
+
+## Not decided yet
+
+Take a line out once its answer is written above.
+
+{% if own %}
+- What the owner's words don't answer: list each heading above they leave open. A good pick for those is the basics: encryption switched on at the host for disks and backups, keys only in the host's settings, each role sees only what it needs, and a rule for how long data is kept.
+{% else %}
+{% if locked %}
+- Which fields get the extra locks, and whether the sign-in email is one of them.
+- Which key service, who can use the keys, and when they are changed.
+{% elif customer %}
+- Which data only the customer can open, and whether the owner accepts what stops working on it.
+- How the customer keeps a spare copy of the key.
+{% endif %}
+- Who can open the host's settings, and when and how a key is changed.
+- How long each kind of data is kept.
+- How it is deleted, in the backups too.
+{% if not locked %}
+- Whether any {{ "other " if customer }}single field needs encrypting by the app.
+{% endif %}
+{% endif %}
+- Whether the data may be used to improve the product.
+
+## Legal texts
+
+Privacy policy, consent and data protection law: agents can draft the texts; the owner and a lawyer approve them. Nothing on this page says that the product meets a law.

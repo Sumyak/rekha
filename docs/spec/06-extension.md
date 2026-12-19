@@ -32,7 +32,7 @@ Every pack must provide:
 |---|---|
 | `detect` | `manage.py` and `package.json` exist |
 | `requires` | uv, node, docker, gh |
-| Capability flags | `has_ui`, `has_db`, `has_api_contract` (all true for the v0 pack); `has_jobs`, `has_ai` from E4 and B4 |
+| Capability flags | `has_ui`, `has_db`, `has_api_contract` (all true for the v0 pack); `has_jobs`, `has_ai` from E4 and B4; `has_sensitive_data` from B2 (2026-12-19, R083) |
 | Its own questions | Sign-in options, job queue |
 | Command map | The `make` targets listed in section 04, each mapped to the stack's own commands |
 | Capability → check map | `boundary` → import-linter + eslint-plugin-boundaries; `banned-api` → ruff banned-api + ESLint restricted syntax; `immutable-record` → Postgres trigger |

@@ -18,6 +18,7 @@
       "personal",
       "health-children"
     ],
+    "B6": "basics",
     "B4": true,
     "C2": "person",
     "C3": "ask",
@@ -58,6 +59,7 @@
     "A2": "owner",
     "B1": "owner",
     "B2": "owner",
+    "B6": "default",
     "B3": "owner",
     "B4": "owner",
     "C2": "owner",

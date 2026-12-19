@@ -270,7 +270,9 @@ FLIPS: dict[str, Any] = {
     "A3": "Staff open the order list → mark one packed",
     "S1": "production",
     "B1": "medium",
-    "B2": [],
+    # another kind only: none at all takes the pointers to docs/data-safety.md with it (`flags`, test_data_safety.py)
+    "B2": ["payments"],
+    "B6": "locked",  # R083, R084: the answer lives in docs/data-safety.md alone
     "B3": None,  # the nevers: the last one is dropped (below)
     "C2": "agent",
     "C3": "decide",  # R068: the ask-or-decide answer lives in docs/facts.md › Decides alone (R070 1a)

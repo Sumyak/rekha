@@ -124,7 +124,7 @@ def test_init_never_asks_for_secrets():
 
 def test_init_skip_rules_are_stated():
     s = step(3)
-    for item in ("A0", "A1", "A2", "B1", "B2", "B3", "B4", "C2", "C3", "E3", "E4", "G1"):
+    for item in ("A0", "A1", "A2", "B1", "B2", "B3", "B4", "B6", "C2", "C3", "E3", "E4", "G1"):
         assert item in s, item
     assert "skip" in s.lower() and "name" in s.lower()
     assert "--source default" in s

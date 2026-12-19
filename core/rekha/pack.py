@@ -115,7 +115,8 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
     bad_flags = sorted(k for k in flags if k not in PACK_FLAGS)
     if bad_flags:
         raise PackError(
-            f"{path}: unknown flag {', '.join(bad_flags)} (has_jobs and has_ai come from the answers E4 and B4). "
+            f"{path}: unknown flag {', '.join(bad_flags)} (has_jobs, has_ai and has_sensitive_data come from "
+            "the answers E4, B4 and B2). "
             f"Fix: use only {', '.join(PACK_FLAGS)}."
         )
     if not all(isinstance(v, bool) for v in flags.values()):

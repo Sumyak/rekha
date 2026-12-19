@@ -4,12 +4,14 @@
 #   header        at most 12 characters (the question tool's limit)
 #   options       2-4 labels, recommended first; `values` are what the profile stores for each
 #   descriptions  one short line per option, for the question tool (the recommended one shows `why` instead)
-#                 ("*" = the owner names it: answer with the value itself, e.g. a list)
+#                 ("*" = the owner names it: answer with the value itself, e.g. a list, or B6's own words)
 #   recommend     the recommended option's label; `why` is one line on why it matters
-#   recommend_if  [{ when = { <id> = <value> }, recommend = <label>, why = ... }], first match wins
+#   recommend_if  [{ when = { <id> = <value> }, recommend = <label>, why = ... }], first match wins; for an answer
+#                 that is a list (B2), the value is one it holds
 #   open          no options: the owner describes it (B3 comes with the init skill's proposals).
 #                 A0, the product's name, is one line of at most 60 characters (profile.py checks)
-#   default       an open question's value when it isn't asked (detailed questions, and the 6 more but A3)
+#   default       an open question's value when it isn't asked (detailed questions, and the 6 more but A3); for a
+#                 question with options, what a skip records instead of the recommendation (B6)
 #   multi         several options may be picked; the stored value is a list
 #   example       for a list the owner gives in their own words (an option marked "*", A4, H1): a value a
 #                 refusal shows, after "like:", when it can't read what was given
@@ -19,10 +21,12 @@
 #   proposed      an open question Rekha proposes an answer for when it isn't asked (H1: from the nevers)
 #   core_if       a detailed question that is core when this pack flag is true
 #   only_if       the question exists only when this pack flag is true (section 06)
+#   only_if_answer  the question exists only when this answer is yes, or names something (B6: some sensitive data)
+#   ask_if        [{ <id> = <value> }], as in recommend_if: asked only when one of them holds, else its default (B6)
 #   derives       what the answer changes (rules, files), for the playback and Rekha's tests
 schema_version = 1
 
-# --- core: the ~10 that shape the repo or its safety (R069), then the offer of 6 more ---------------
+# --- core: the ~12 that shape the repo or its safety (R069, R083, R084), then the offer of 6 more ---------------
 
 [[question]]
 id = "A0"
@@ -76,7 +80,28 @@ recommend = "Personal details"
 why = "Keeps personal data out of logs, fixtures and prompts, and production data out of tests."
 tier = "core"
 depends_on = []
-derives = { rules = ["R-PII"] }
+derives = { rules = ["R-PII"], flags = ["has_sensitive_data"] }
+
+[[question]]
+id = "B6"
+header = "Data safety"
+text = "How should the app protect the sensitive data it holds?"
+options = ["The basics", "The basics plus extra locks", "Only the customer can open it", "In my own words"]
+descriptions = ["Safe connections, disks and backups scrambled once you turn that on at your host, and each role sees only its part.", "The app also scrambles the few most private details, so a stolen database doesn't show them. More work to build.", "For a small part: your team can't read it, so no search, AI, reports or support. A lost key means lost data.", "Say it your way: agents build what you say and ask about the rest."]
+values = ["basics", "locked", "customer-keys", "*"]
+example = "Encrypt ID numbers with our own key; delete everything two years after the last order"
+recommend = "The basics"
+why = "Fits most products, with nothing extra to build: safe connections, disks and backups scrambled once you turn that on at your host, and each role sees only its part."
+recommend_if = [
+  { when = { B1 = "high", B2 = "health-children" }, recommend = "The basics plus extra locks", why = "A leak of health or children's data hurts people: the app also scrambles the most private details, like names, ID numbers and notes, so a stolen copy of the database doesn't show them. More to build, and harder to search." },
+  { when = { B1 = "high", B2 = "payments" }, recommend = "The basics plus extra locks", why = "A leak of payment data costs people money: the app also scrambles the most private details, like names and account numbers, so a stolen copy of the database doesn't show them. More to build, and harder to search." },
+]
+default = "basics"  # everyone gets the basics; a skip doesn't agree to the work of more
+tier = "core"
+only_if_answer = "B2"
+ask_if = [{ B2 = "health-children" }, { B2 = "payments" }, { B1 = "high" }]
+depends_on = ["B1", "B2"]
+derives = { files = ["docs/data-safety.md"], note = "R083, R084: the page agents read before they store the first sensitive data" }
 
 [[question]]
 id = "B3"
@@ -169,7 +194,7 @@ values = [false, true]
 recommend = "Skip for now"
 why = "Each keeps a sensible default; agents ask about the first flow when they build it."
 tier = "core"
-depends_on = ["A0", "A1", "A2", "B1", "B2", "B3", "B4", "C2", "C3", "E3", "E4"]
+depends_on = ["A0", "A1", "A2", "B1", "B2", "B6", "B3", "B4", "C2", "C3", "E3", "E4"]
 derives = { note = "R069: asks A3, A4, F1, F2, S1 and H1 now instead of taking their defaults" }
 
 # --- more: asked only when the owner takes G1's offer; otherwise their defaults ---------------------
