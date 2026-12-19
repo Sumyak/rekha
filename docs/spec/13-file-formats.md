@@ -66,6 +66,7 @@ api = "pnpm --dir frontend openapi-ts"
 [capabilities.banned-api]        # capability → template and planted violation
 template = "checks/banned_api.toml.j2"
 planted = "planted/banned_api.py.j2"
+prove = "templates/tools/checks/banned_api.py"   # optional: the check the interview tries a never on (R080)
 ```
 
 ## `.rekha/manifest.json`: every file Rekha wrote

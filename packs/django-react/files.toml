@@ -894,6 +894,17 @@ src = "templates/tools/checks/banned_api.py"
 dest = "tools/checks/banned_api.py"
 kind = "owned"
 
+# R080: how an owner's never is read, and the planted examples, which don't share that reading
+[[file]]
+src = "templates/tools/checks/never_patterns.py"
+dest = "tools/checks/never_patterns.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/never_examples.py"
+dest = "tools/checks/never_examples.py"
+kind = "owned"
+
 [[file]]
 src = "templates/tools/checks/eslint_banned.mjs"
 dest = "tools/checks/eslint_banned.mjs"

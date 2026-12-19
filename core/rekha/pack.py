@@ -23,7 +23,7 @@ PACK_KEYS = {
     "reserved_features",
     "standing",
 }
-CAPABILITY_KEYS = {"template", "planted", "dest", "planted_dest", "check"}
+CAPABILITY_KEYS = {"template", "planted", "dest", "planted_dest", "check", "prove"}
 
 
 class PackError(Exception):
@@ -41,6 +41,7 @@ class PackCapability:
     dest: str | None = None
     planted_dest: str | None = None
     check: str | None = None
+    prove: str | None = None  # the check's own file, which the interview asks whether it can keep a never (R080)
 
 
 @dataclass(frozen=True)
@@ -141,7 +142,7 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
             )
         if not all(isinstance(v, str) for v in table.values()):
             raise PackError(f"{path}: [capabilities.{cap_id}] values must be text. Fix: quote them.")
-        for key in ("template", "planted"):
+        for key in ("template", "planted", "prove"):
             src = table.get(key)
             if src is not None and not (root / src).is_file():
                 raise PackError(

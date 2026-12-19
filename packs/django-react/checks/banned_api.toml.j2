@@ -105,28 +105,14 @@ fix = {{ fix | toml_str }}
 {{ instance(id, "frontend", ":matches(Identifier[name=/^VITE_FEATURE_/], Literal[value=/^VITE_FEATURE_/])", "a feature switch (VITE_FEATURE_*)", stage_fix, kind="selector", example="export const VITE_FEATURE_PLANTED = true;")-}}
 {{ instance(id, "frontend", ":matches(ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration)[source.value=/launchdarkly/]", "a feature-flag library (LaunchDarkly)", stage_fix, kind="selector", example="import { initialize } from \"launchdarkly-js-client-sdk\";\n\nexport { initialize };")-}}
 {% elif item.rule.source == "never" %}
-{% set allowed = item.params.allowed | default([], true) %}
-{% set allowed = [allowed] if allowed is string else allowed %}
-{% set backend_allowed = [] %}
-{% set frontend_allowed = [] %}
-{% for glob in allowed %}
-{% if glob.startswith("backend/") %}
-{% set _ = backend_allowed.append(glob) %}
-{% elif glob.startswith("frontend/") %}
-{% set _ = frontend_allowed.append(glob) %}
-{% endif %}
-{% endfor %}
-{% set sides = [] %}
-{% if backend_allowed or not frontend_allowed %}
-{% set _ = sides.append(("backend", backend_allowed)) %}
-{% endif %}
-{% if frontend_allowed or not backend_allowed %}
-{% set _ = sides.append(("frontend", frontend_allowed)) %}
-{% endif %}
-{% set pattern = item.params.pattern | one_line %}
-{% for side, side_allowed in sides %}
-{% set where = " outside " ~ (side_allowed | join(", ")) if side_allowed else "" %}
-{{ instance(id, side, pattern, "`" ~ pattern ~ "` used" ~ where, "the owner's rule: " ~ (item.rule.text | one_line | sentence) ~ " Move this" ~ (" into " ~ (side_allowed | join(" or ")) if side_allowed else " out") ~ ", or ask the owner to change the rule", allowed=side_allowed, profile=item.rule.fingerprint)-}}
+{#- One entry per side (tools/rules.py says which). An address is looked for on both, so the side with no allowed
+    place of its own names the other's. #}
+{% set entries = item.params | banned_entries %}
+{% set places = entries | map(attribute="allowed") | sum(start=[]) %}
+{% for entry in entries %}
+{% set to = entry.allowed or places %}
+{% set where = " outside " ~ (to | join(", ")) if to else "" %}
+{{ instance(id, entry.side, entry.pattern, "`" ~ entry.pattern ~ "` used" ~ where, "the owner's rule: " ~ (item.rule.text | one_line | sentence) ~ " Move this" ~ (" into " ~ (to | join(" or ")) if to else " out") ~ ", or ask the owner to change the rule", allowed=entry.allowed, profile=item.rule.fingerprint)-}}
 {% endfor %}
 {% endif %}
 {% endfor %}

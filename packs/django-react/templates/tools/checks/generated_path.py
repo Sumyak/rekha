@@ -30,6 +30,6 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
     tag = guardlib.tag_for(instance, n)
     calls: dict[str, dict[str, Any]] = {}
     for glob in instance["globs"]:
-        rel = guardlib.example_path(glob, tag)
+        rel = guardlib.example_in(glob, tag, root)
         calls[rel] = guardlib.write_call(rel)
     return calls
