@@ -200,3 +200,7 @@ A message that stops for the owner's answer ends with the line `Waiting for your
 ## Addition (2026-12-19, R078): the whole reply, and only a plain yes
 
 The agent quotes the owner's whole reply, word for word, and asks a question that a plain yes settles in full. After a yes to a part, or a yes with a condition, it cuts the draft down to exactly that and asks again. The question stands alone in its message and has two lines above the last one, as `make decision-ask` prints them: `For the record: …`, and `Reply "yes" to agree to all of it, or tell me what to change.` `make plan-clarify` says the same for a feature's yeses. Section 05's addition has the rule.
+
+## Addition (2026-12-19, R079): the owner says stop after a yes
+
+The agent stops at once, in whatever words the owner says it, and does what they ask. The yes no longer counts: before doing the step after all, it asks again and gets a new yes. The guard refuses the call after the stops it can read; the agent obeys the others too. Work already done stays done. Section 05's addition has the rule.

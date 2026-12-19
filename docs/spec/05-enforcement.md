@@ -525,7 +525,39 @@ The guard looked for the decision's quoted words inside the owner's message. "ye
   - whether the question was clear, or had two sides ("shall I do this or that?" answered "yes");
   - whether "both", "that" or "all three" is everything, when more was asked;
   - a yes typed in jest, or "ok" meaning only "I have read it";
-  - what the owner says in a later message. A yes stays good for the session, and a comment until it is deleted or edited.
+  - what the owner says in a later message. A yes stays good for the session, and a comment until it is deleted or edited. (No longer so: R079, the next addition.)
+
+## Addition (2026-12-19, R079): a later stop takes the yes back
+
+A plain yes stayed good for the whole session: "wait, don't merge", typed after it, changed nothing. Now a yes counts only while it is the owner's newest answer. Still nothing is stored: the conversation is read again at every call.
+
+- **The newest answer wins.** When a later question of the agent's names everything the decision names, and the owner's next message isn't a plain yes, the earlier yes is gone. A turn asks when it has the line `Waiting for your answer: …`, or when its last line is a question about going on or about one of the names. A report that names everything and ends "Anything else?" asks for no yes, so "thanks" or "make the title blue" after it takes nothing back.
+- **A later stop.** Any later message of the owner's that says stop takes every earlier yes back, until a new plain yes to a new question. The message is read clause by clause (a clause ends at a comma, a full stop, a line's end, "so", "but", "and", "please"). It is a stop when one clause:
+  - begins or ends with `wait`, `stop`, `hold`, `hang`, `pause` or `halt`: "can you wait with this one", "title is wrong stop". Words like "ok", "can you" and "i want you to" may come first;
+  - is a refusal and nothing more: `no`, `not`, `don't`, `never`, `cancel`, `undo`, `leave`, `skip`, `mat`, `nahi` and the like, with only words around them that point at nothing on the page: "not yet", "i dont want this anymore", "leave it for now". A lone "no" deep in a longer message answers something else ("1. yes 2. no 3. blue") and doesn't count;
+  - refuses going on, or a name in the decision: "do not go ahead", "I would not like to see it merged", "merge mat karna";
+  - or has words nobody describes a page with: "hold on", "ruko", "rehne do", "I changed my mind", "my yes".
+
+  Left out first: "no problem", "no rush", "don't forget …", "don't wait for me", "why is it not merged", "the wait time", "the stop button", "stop showing …". A stop that only quotes the agent's line (`> …`) isn't the owner's. The lists are in `approvals.py`, beside the lists for a yes.
+- **Where that line is drawn, and why.** A stop misread costs a needless question; a stop missed may merge, though the agent reads the message too and obeys it (section 09). The first version looked at the whole message: `wait` or `hold` anywhere, and "no" or "not" in any message of five words or near "merge" or a file's name. Its review found that this cancels a yes for "why is it not working?", "add a hold list", "no need to show me screenshots", and for nearly every remark about a page whose file is `page.tsx`. Counted the same way for both (counts only, about 4,300 owner messages on one computer, a merge as the decision): 11.6% read as a stop before, 6.5% now, real stops included. On 300 made-up messages written by someone who hadn't seen the rule: 65 of 180 ordinary ones were misread before and 20 now; 23 of 120 stops were missed before and 16 now (8 after a few words were added from them). What still costs a question: a "no" to another question, "wait, I found a bug", "hold the phone number in a bigger font".
+- **Anything else** ("also make the title blue") takes nothing back.
+- **Typed while the agent works.** This is the likeliest moment for a stop, and it is no prompt line. Measured on the transcripts of one computer (2.1.2xx and 2.1.3xx, the editor's panel; structure only):
+  - about 800 such messages, every one an `attachment` line of the main conversation whose `attachment` has `type` `"queued_command"`, `commandMode` `"prompt"`, `origin.kind` `"human"`, and the text blocks in `prompt`. It is written when Claude Code hands the message over, before the agent's next step;
+  - a background task's report has the same `type` with `commandMode` `"task-notification"`, and another session's message has `isMeta`: neither is the owner's;
+  - until it is handed over there is only a `queue-operation` line, nearly always without its text.
+
+  No message typed this way was found for the terminal. The 2.1.337 program writes `promptSource` `"queued"` on one that waited until the turn ended, and `"suggestion_accepted"` on a suggested one the owner sent: both are read, and so is an attachment with no origin. All of these can take a yes back and none can give one, and so can a message typed in the editor's panel in a session begun in the terminal (R056 gives no yes there).
+- **Esc alone** is a `user` line with one text block, `[Request interrupted by user]` or `[Request interrupted by user for tool use]`, and neither `origin` nor `promptSource`. It already stopped the call that was running. Of 54 in main conversations, the owner's own message came next 46 times, and a background task's report 7 times: that report sets the agent going again with no word from the owner. So after Esc the yes doesn't count until the owner has typed something, and then that message decides: "also make the title blue" lets the yes stand, "wait" takes it back. Esc alone doesn't take it back for good, since it is also how people break in to add something.
+- **The refusal** says in plain words that the owner said stop after their yes (or answered a newer question, or pressed Esc), and that the agent must stop and ask again. It never repeats their message.
+- **In a comment on the pull request** the same words count. A later comment of the owner's that says stop takes the yes back for the decisions it names ("no 0171" leaves 0163), or for all when it names none, and the workflow's log says so. A new comment `yes 0163 0171` after it counts. A stop counts from when it was last edited, a yes from when it was written: editing an old yes doesn't bring it back. GitHub lets any account with write access edit or delete anyone's comment on a pull request, and the comment keeps its author ([docs](https://docs.github.com/en/communities/moderating-comments-and-conversations/managing-disruptive-comments)). So the hook (R-GIT) blocks `gh api` calls that change or delete a comment that is already there.
+- **What is done stays done.** Only later calls are refused. Merged decisions, decision 0001 and standing grants aren't looked at.
+- **What it can't catch:**
+  - a stop in other words ("tomorrow", "give me one day before you merge"), and one in another language than English or a little Hindi;
+  - a message typed while the agent is already writing the call, or beside another call of the same step: Claude Code hasn't handed it over yet. The same while a subagent works: the main conversation gets the message when the subagent is done. Esc stops a call at once;
+  - an owner's comment that another account with write access edited or deleted outside the hook (the API names the author, not the editor);
+  - a yes the owner went back behind with Claude Code's rewind: the file still has it, so they say stop as well;
+  - a transcript that lags: the hook reads again while a yes is missing, not to look for a stop;
+  - a stop said anywhere but this chat or the pull request.
 
 ## Addition (2026-12-19, plan 06 T2-T4): `make health` proves the rules again
 

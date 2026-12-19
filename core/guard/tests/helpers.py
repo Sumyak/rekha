@@ -296,6 +296,31 @@ def subagent_line(text: str, session: str = "s1") -> dict[str, Any]:
     return {**owner_line(text, session), "isSidechain": True}
 
 
+def queued_line(text: str, session: str = "s1", *, kind: str | None = "human", **changes: Any) -> dict[str, Any]:
+    """A message sent while the agent was working, as Claude Code 2.1.3xx hands it over before the agent's next
+    step: an attachment, not a user line. `kind` "human": the owner typed it in the editor's panel (measured);
+    None: no origin, as the terminal's own lines have none. A background task's report has another commandMode."""
+    attachment: dict[str, Any] = {
+        "type": "queued_command",
+        "prompt": [{"type": "text", "text": text}],
+        "source_uuid": "q-1",
+        "timestamp": "2026-12-15T10:00:00.000Z",
+        "commandMode": "prompt",
+        **changes,
+    }
+    if kind is not None:
+        attachment["origin"] = {"kind": kind}
+    line = _line("attachment", session, {}, attachment=attachment)
+    del line["message"]
+    return line
+
+
+def esc_line(session: str = "s1", *, tool: bool = False) -> dict[str, Any]:
+    """What Claude Code writes when the owner presses Esc: a user line with no origin and no promptSource."""
+    text = f"[Request interrupted by user{' for tool use' if tool else ''}]"
+    return _line("user", session, {"role": "user", "content": [{"type": "text", "text": text}]})
+
+
 def write_transcript(path: Path, *lines: dict[str, Any]) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(line) + "\n" for line in lines))

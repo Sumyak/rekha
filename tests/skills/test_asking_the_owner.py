@@ -59,6 +59,16 @@ def test_the_decision_is_drafted_before_the_owner_is_asked(skill, variant):
 
 
 @pytest.mark.parametrize(("skill", "variant"), CASES)
+def test_a_later_stop_is_obeyed_and_asked_about_again(skill, variant):
+    """R079: the guard refuses the next call after a stop it can read; the agent obeys every stop."""
+    t = approval(skill_text(skill, VARIANTS[variant]))
+    part = t[t.index("**If the owner says stop after a yes") :][:700]
+    assert "stop at once" in part and "in any words" in part and "Esc" in part, skill
+    assert "ask again" in part and "new yes" in part, skill
+    assert "the owner says stop" in flat(skill_text("task", VARIANTS[variant])).split("When you stop and hand back")[1]
+
+
+@pytest.mark.parametrize(("skill", "variant"), CASES)
 def test_an_answer_picked_in_the_question_box_is_said_not_to_count(skill, variant):
     t = approval(skill_text(skill, VARIANTS[variant]))
     assert "AskUserQuestion" in t and "type" in t[t.index("AskUserQuestion") :][:250], skill
