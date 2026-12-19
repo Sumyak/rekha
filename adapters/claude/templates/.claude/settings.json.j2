@@ -59,6 +59,12 @@
 {#- R057: no production reads at any level until plan 09's production reader is in, whatever a decision
     says (prod_query.py refuses too) -#}
 {% set _ = deny.append("Bash(*" ~ wrappers ~ "prod_query.py*)") %}
+{#- the owner's local database: `make db-reset` is the owner's command (it refuses an agent too), and these are
+    the raw ways to lose the same data; `--volumes` holds `-v` -#}
+{% for rule in [
+  "Bash(*make*db-reset*)", "Bash(*db_reset.py*)", "Bash(*docker*down*-v*)", "Bash(*docker*rm*-v*)",
+  "Bash(*docker*volume*rm*)", "Bash(*docker*volume*prune*)", "Bash(*docker*system*prune*)",
+] %}{% set _ = deny.append(rule) %}{% endfor %}
 {% if "R-DEPS" in ids %}
 {% set raw = [
   "Bash(uv add*)", "Bash(uv remove*)", "Bash(uv pip install*)", "Bash(pip install*)", "Bash(pip3 install*)",

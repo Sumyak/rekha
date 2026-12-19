@@ -7,6 +7,7 @@ Claude Code runs an exec-form hook: `${CLAUDE_PROJECT_DIR}` replaced as plain te
 
 from __future__ import annotations
 
+import fnmatch
 import functools
 import json
 import os
@@ -361,6 +362,28 @@ def test_a_wrapper_without_a_decision_says_to_ask_the_owner_in_chat(rendered, tm
     assert result.returncode != 0
     for words in ("ask the owner in chat", "make decision NAME=", "--decision", "The owner's words"):
         assert words in result.stderr, (words, result.stderr)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "make db-reset",
+        "cd /x && make -s db-reset",
+        "python3 tools/db_reset.py",
+        "script -q /dev/null make db-reset",
+        "docker compose down -v",
+        "docker compose -p app-shop down --volumes",
+        "docker volume rm app-shop_db-data",
+        "docker system prune --volumes -f",
+    ],
+)
+def test_settings_deny_every_way_to_delete_the_owners_local_database(rendered, command):
+    """Review of try 3: `Bash(make *)` is allowed without a click, so `make db-reset` was too."""
+    for name in ("min-low", "full-high"):
+        deny = [r[5:-1] for r in settings_of(rendered(name))["permissions"]["deny"] if r.startswith("Bash(")]
+        assert any(fnmatch.fnmatchcase(command, rule) for rule in deny), (name, command)
+        for harmless in ("make verify", "make dev", "docker compose ps", "make decision NAME=x MODULES=repo"):
+            assert not any(fnmatch.fnmatchcase(harmless, rule) for rule in deny), (name, harmless)
 
 
 def test_settings_deny_raw_risky_commands(rendered):
