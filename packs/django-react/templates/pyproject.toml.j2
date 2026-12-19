@@ -43,7 +43,7 @@ testpaths = ["backend"]
 # The planted tests (backend/tests/rules/planted/r_<rule slug>.py) prove each rule check works.
 python_files = ["test_*.py", "tests/rules/planted/r_*.py"]
 addopts = "-p no:cacheprovider --strict-markers"
-markers = ["slow: slow tests, run by `make verify-full` and the nightly run only"]
+markers = ["slow: slow tests, run by `make verify-full` only"]
 
 [tool.ruff]
 line-length = 120

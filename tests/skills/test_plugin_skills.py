@@ -453,7 +453,16 @@ def test_init_confirms_only_on_a_clear_yes():
     """ "skip the rest", in answer to "What's wrong or missing?", was taken as the confirm, and the answers are fixed
     after it: anything that is not clearly a yes is asked once, plainly."""
     s = INIT
-    assert "Only a clear yes confirms" in s and "skip the rest" in s and "ask once, plainly" in s
+    assert "Only a clear yes" in s and "skip the rest" in s and "ask once, plainly" in s
+    assert "yes, but ..." in s  # a change that starts with a yes is a change
+
+
+def test_init_asks_for_one_yes_not_two():
+    """Review of try 3: the page ended in "What's wrong or missing?", whose natural good answer is "nothing", which
+    then counted as unclear: every content owner was asked twice. The one question now holds both."""
+    s = INIT
+    assert "If nothing is, say yes and I set it up. After that the answers can't be changed here." in s
+    assert '"nothing" in answer to that question' in s and "do not ask for a second one" in s
 
 
 def test_init_and_health_promise_no_nightly_run_that_is_not_rendered():

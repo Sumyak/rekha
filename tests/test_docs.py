@@ -33,3 +33,23 @@ def test_the_research_the_plans_cite_is_here():
     research = ROOT / "docs" / "research"
     for name in ("context-and-workflows.md", "no-two-truths.md", "prod-access.md", "claude-code-facts.md"):
         assert (research / name).is_file(), name
+
+
+def test_the_readme_starts_an_owner_in_a_folder_the_setup_accepts():
+    """Review of try 3: it cloned Rekha into the folder it then called empty (which /rekha:init refuses), and said
+    /rekha:health checks the setup, three lines above saying that isn't built."""
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "~/rekha\n" in text and "mkdir ~/my-product\ncd ~/my-product\nclaude --plugin-dir ~/rekha\n" in text
+    assert "--plugin-dir ./rekha" not in text and "checks that the setup is still true" not in text
+    assert "Node" in text and "24 or newer" in text and "pnpm" not in text
+
+
+def test_the_owners_documents_promise_no_nightly_run_or_weekly_cleanup():
+    """Nothing scheduled is rendered yet (plan 06 T6)."""
+    for path in (
+        "packs/django-react/templates/docs/handoffs/learned.md.j2",
+        "packs/django-react/templates/docs/cleanup.md.j2",
+        "packs/django-react/templates/pyproject.toml.j2",
+    ):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        assert "nightly" not in text and "weekly" not in text, path

@@ -197,10 +197,12 @@ The first module's "Who uses it" line says its origin: named in the interview, t
 
 ## Addition (2026-12-19, try 3): every file the render and the scaffolds write passes the repo's own format and lint checks
 
-A fresh render, and `make new-module`, `new-feature`, `new-screen`, `new-adapter`, `new-job`, `new-ai-job` and `new-workflow`, write files that `ruff format`, `ruff check` and `prettier --check` accept, at every name length the interview accepts. A role, module or feature name is at most 40 characters (the same limit for a scaffold's names). Nothing is formatted after the write: the templates are laid out so that no line depends on how long a name is.
+A fresh render, and `make new-module`, `new-feature`, `new-screen`, `new-adapter`, `new-job`, `new-ai-job` and `new-workflow`, write files that `ruff format`, `ruff check` and `prettier --check` accept, at every name length the interview accepts. A role, module or feature name is at most 40 characters, with one `_` between words (the same limits for a scaffold's names). Nothing is formatted after the write: the templates are laid out so that no line depends on how long a name is.
 
 - A long sentence in a docstring is split so the name sits on a short line of its own; a call or an import whose one-line form could pass the width is written one argument a line with a trailing comma (which ruff keeps), or on one line when it fits (the router line in `config/api.py`, and the one `make new-feature` adds).
 - A frontend line that holds a name is short at any length: the screen's view is imported as `View` in its own test, takes `props` and unpacks them inside, and the route builds its pieces on separate lines; the role's first-flow test names the role once, in a constant.
+- The committed route tree (`routeTree.gen.ts`) is the router plugin's own format, which prettier here ignores and `make verify`'s `routes-drift` step compares with a real build. It breaks a line over 80 columns, so the template does the same: before this, a role of 20 characters stopped the first `make verify`. `route`, `lazy`, `loader` and `component` are file names the router reads its own way, so no feature or screen may take them.
+- The development server passes `/api/` and `/_allauth/` on to Django, with the last slash: `/api` alone also took a screen named `api_keys`.
 - Because nothing is rewritten after the write, the manifest hashes are those of the bytes written, and a render is the same bytes whether or not the formatters are installed.
 - `tests/pack/test_long_names.py` renders short, sample, long and maximum-length names, and runs every scaffold with them, then runs ruff (format and check) and prettier over the result.
 
@@ -214,4 +216,12 @@ After the demo logins, `make dev` prints "Open the app: http://127.0.0.1:<port>"
 
 ## Addition (2026-12-19, try 3): `make db-reset`
 
-`make db-reset` (`tools/db_reset.py`) throws away this folder's own local database and starts an empty one; `make dev` then migrates and makes the demo logins. It touches only this folder's own Docker Compose project (its Postgres container and volume), never a host's database, and refuses where the shell is set for production. It says what it will delete, then asks the person to type the database's name, in a terminal: without one (an agent's shell) it refuses and says to ask the owner to run it, so an agent that tells the owner "reset your local database" now has a real command to name. The `long-names` sample profile (a role, module and first feature of 20, 13 and 25 characters) is rendered and format-checked by `tests/pack/test_long_names.py`.
+`make db-reset` (`tools/db_reset.py`) throws away this folder's own local database and starts an empty one; `make dev` then migrates and makes the demo logins. It touches only this folder's own Docker Compose project (its Postgres container and volume), never a host's database. It says what it will delete, then asks the person to type the database's name, in a terminal, so an agent that tells the owner "reset your local database" now has a real command to name. It deletes nothing, and says why and what to do, when:
+
+- an agent runs it: a coding agent's variables are in the shell, or one is among the programs that started it. A terminal alone proves nothing, since an agent can make one. `.claude/settings.json` also denies agents `make db-reset`, `tools/db_reset.py` and the raw ways to lose the same data (`docker compose down -v`, `docker volume rm` and `prune`, `docker system prune`). As with every deny rule, a script written to get round it can: the container an agent runs in is the boundary (section 07);
+- the shell names another Compose project or database (`COMPOSE_PROJECT_NAME`, `APP_DB_NAME`); a `COMPOSE_FILE` is left out;
+- Docker means another machine (`DOCKER_HOST`, a Docker context), or isn't running;
+- the container was made from another folder with the same name, which shares its name and so its data;
+- the shell is set for production.
+
+ The `long-names` sample profile (a role, module and first feature of 20, 13 and 25 characters) is rendered and format-checked by `tests/pack/test_long_names.py`.

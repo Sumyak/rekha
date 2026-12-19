@@ -177,7 +177,7 @@ Preflight no longer lists pnpm: `make setup` installs the pinned pnpm itself, an
 
 ## Addition (2026-12-19, try 3): only a clear yes confirms; say only what exists
 
-- **The confirm.** After "What's wrong or missing?" only a clear yes ("yes", "that's right", "go ahead") confirms. An answer that is not a change and not clearly a yes ("skip the rest") is asked about once, plainly, before `rekha interview confirm`: after it the answers can't be changed here.
+- **The confirm.** After "What's wrong or missing?" only a clear yes ("yes", "that's right", "go ahead") confirms. The one question holds the warning too ("What's wrong or missing? If nothing is, say yes and I set it up. After that the answers can't be changed here."), so a yes to it, or "nothing", is enough and is not asked for twice. An answer that is not a change and not clearly a yes ("skip the rest") is asked about once, plainly, before `rekha interview confirm`: after it the answers can't be changed here.
 - **No nightly run is promised.** The init skill, its report and the health skill no longer call "the pre-push hook and the nightly run" the safety net: no `nightly.yml` is rendered yet (plan 06 T6), so the pre-push hook is the only floor on this computer. The playback's go-aheads text no longer says `make health` lists the merged decisions (no such check exists yet): it says each decision is one file in `docs/decisions`.
 - **Local only, plainly.** The init report says that without GitHub each piece of work stays on its own branch and nothing reaches `main` by itself, whoever merges. A way to merge on this computer is an open question for the owner; none is offered or built.
 

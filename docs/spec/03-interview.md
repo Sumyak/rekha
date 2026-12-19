@@ -162,7 +162,7 @@ In "Derived from B1", the row "Production access for agents" reads "Not availabl
 
 ## Addition (2026-12-19, try 3): a longest name
 
-A role, module or first-feature name is at most 40 characters (`CODE_NAME_MAX`): the refusal says the length and offers the name cut to 40. Longer names would make lines in the repo's own files too long for its own format check; see spec 04.
+A role, module or first-feature name is at most 40 characters (`CODE_NAME_MAX`): the refusal says the length and offers the name cut to 40. Longer names would make lines in the repo's own files too long for its own format check; see spec 04. Words are joined by one `_`, with none at the end: the frontend's router drops a last `_`, so the role `staff_` would lose its home page. A name the stack already uses (a module `messages`, a feature `loader`) is refused when the users or the module map are saved, not first at `confirm`, after the owner's yes.
 
 ## Addition (2026-12-19, try 3): the nevers come after "many organisations"
 

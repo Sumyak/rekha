@@ -15,20 +15,38 @@ The name comes from *Lakshman Rekha*, the line you don't cross.
 
 Rekha is a Claude Code plugin. It's free and MIT-licensed; the agents use your own Claude plan.
 
-## Install it (from this folder)
+## Install it and start
 
-Needs [Claude Code](https://claude.com/claude-code), git, [uv](https://docs.astral.sh/uv/), Node 24 or newer, Docker and the GitHub CLI (`gh`, logged in). `/rekha:init` checks these first and says what to fix.
+You need:
+
+- [Claude Code](https://claude.com/claude-code), [git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/)
+- [Node](https://nodejs.org/en/download) 24 or newer
+- [Docker](https://docs.docker.com/get-docker/), open and running
+- the [GitHub CLI](https://cli.github.com/), logged in with `gh auth login` (you can start without it: the repo then stays on your computer)
+
+`/rekha:init` checks these first and says what to fix.
+
+**1. Get Rekha,** once, into your home folder. The address is behind the green **Code** button on this page. In a terminal:
 
 ```
-git clone <this repo's address> rekha
-claude --plugin-dir ./rekha        # run this in the EMPTY folder where your product will live: use ../rekha if rekha sits beside it
+git clone <the address you copied> ~/rekha
 ```
 
-Then type `/rekha:init` and answer. Later, `/rekha:health` checks that the setup is still true.
+**2. Make an empty folder for your product** and start Claude Code there with Rekha loaded. Use your product's name in place of `my-product`:
+
+```
+mkdir ~/my-product
+cd ~/my-product
+claude --plugin-dir ~/rekha
+```
+
+**3. Type `/rekha:init`** and answer. It asks about 10 questions, shows you one page to check, and sets up the repo after your yes; that last part takes around 10 minutes. If you stop half way, do the last two lines of step 2 again and type `/rekha:init`: it carries on from your saved answers.
+
+**Afterwards,** open `claude` in that folder, accept the prompt to trust it, and say what to build first. `make dev` in a terminal there starts the app and prints its address. Rekha itself is no longer needed for that.
 
 ## Not built yet
 
-- The nightly job and the health checks behind `/rekha:health` (it reports "not guarded yet" until they exist).
+- The health checks behind `/rekha:health` (until they exist it reports "not guarded yet" and checks nothing), and a nightly job.
 - A way to merge finished work on your own computer without GitHub: without GitHub each piece of work stays on its own branch.
 - Stacks other than Django + React, and more than one question set per stage.
 
