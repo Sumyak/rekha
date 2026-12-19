@@ -20,16 +20,16 @@ Two places count, and v0.1's tracker comments will be a third behind the same fu
   left out. A yes is taken back (R079, _taken_back()) by a later message of the owner's that says stop
   (says_stop()), one typed while the agent was working included; by an answer that is no plain yes to a newer
   question naming everything; and by Esc, until the owner says something.
-- **a comment on the pull request** (R059, where = Comments): CI asks it with the pull request's
-  comments, read afresh through GitHub's API on every run (an edited comment counts as its current
-  text; a deleted one is gone, and its yes with it; a yes edited after a stop stays taken back). It
-  counts when its author's numeric id is the owner's (`identities.owner_github_id` in the base
-  branch's profile, never the pull request's copy), and it starts with `yes`, names the
-  decision's id (`yes 0163 0171`: one comment may approve several) and is a plain yes. The owner's words in passing approve nothing: the number is what ties a comment to a
-  decision. Like chat, it is bound to what was asked: every name on the decision's `- What changed:` is
+- **a comment on the pull request** (R059, where = Comments): CI asks it with the pull request's comments,
+  read afresh through GitHub's API on every run (an edited comment counts as its current text; a deleted one
+  is gone, and its yes with it; a yes edited after a stop stays taken back). It counts when its author's
+  numeric id is the owner's (`identities.owner_github_id` in the base branch's profile, never the pull
+  request's copy), and it starts with `yes`, names the decision's id (`yes 0163 0171`: one comment may approve
+  several) and is a plain yes. The owner's words in passing approve nothing: the number is what ties a comment
+  to a decision. Like chat, it is bound to what was asked: every name on the decision's `- What changed:` is
   in that comment or in an earlier one that names the decision, last edited before it. A later comment of the
-  owner's that says stop takes it back, for the decisions it names or else for all (R079). A failing API,
-  or an owner id that isn't there, is not approved.
+  owner's that says stop takes it back, for the decisions it names or else for all (R079). A failing API, or
+  an owner id that isn't there, is not approved.
 
 Two spellings are read as one (2026-12-19, try 4). A wrapper's exact path from the repo's top
 (`tools/guard/wrappers/merge.py`) in a question names the `merge.py` a decision lists; the call itself (a
