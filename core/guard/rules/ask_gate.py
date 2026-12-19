@@ -137,16 +137,33 @@ def _runs(cmd: Command, words: list[str]) -> bool:
     return all(any(arg == word for arg in rest) for word in words[1:])
 
 
-def _not_add_only(item: AskItem, text: str | None) -> str | None:
-    """Why the new migration holding `text` needs the yes (R071.2); None when it only adds tables or columns.
-    "" when the stack knows no add-only migrations; `text` is None when the guard can't tell what it holds."""
+def _not_add_only(item: AskItem, path: Path, text: str | None) -> str | None:
+    """Why the new file at `path` (in a migrations folder) holding `text` needs the yes (R071.2); None when it only
+    adds tables or columns, or is the folder's own empty `__init__.py`. "" when the stack knows no add-only
+    migrations; `text` is None when the guard can't tell what it holds."""
     if not item.add_only:
         return ""
     if text is None:
         return "; the guard can only read one written whole, with the Write tool, at its real path"
     data = text.encode("utf-8", errors="surrogatepass")
-    why = migrations.why_not_add_only(item.add_only, data, item.new_table_defaults)
+    if migrations.needs_nothing(path.as_posix(), data):
+        return None
+    if path.suffix != ".py":
+        return "; the guard can't read compiled code"
+    why = migrations.why_not_add_only(item.add_only, data, item.new_table_defaults, _beside(path))
     return None if why is None else f"; it does more than add tables or columns: {why}"
+
+
+def _beside(path: Path) -> list[bytes]:
+    """What the folder's other Python files hold: the module's migrations so far."""
+    found: list[bytes] = []
+    try:
+        for other in sorted(path.parent.glob("*.py")):
+            if other.name != path.name and other.is_file():
+                found.append(other.read_bytes())
+    except OSError:
+        pass  # CI reads them from the commit
+    return found
 
 
 def _written(call: ToolCall, before: str | None) -> str | None:
@@ -176,9 +193,9 @@ def _outgrown(call: ToolCall, cfg: Config, item: AskItem, target: paths.Target, 
         before = file.path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return None
-    if _not_add_only(item, before) is not None:
+    if _not_add_only(item, file.path, before) is not None:
         return None
-    why = _not_add_only(item, _written(call, before))
+    why = _not_add_only(item, file.path, _written(call, before))
     if why is None:
         return None
     try:
@@ -197,8 +214,10 @@ def _path_ask(call: ToolCall, cfg: Config, item: AskItem, grants: Grants) -> Dec
                 what = f"a change to {file.rel}"
             elif item.new_paths and not target.delete and paths.hit_inside(target, file, item.new_paths):
                 new = not file.path.exists()
+                if new and target.guess and "*" in file.rel:
+                    continue  # a pattern in text the guard can't parse: no file Django loads has that name
                 if new:
-                    why = _not_add_only(item, _written(call, None) if _real(file) == file.rel else None)
+                    why = _not_add_only(item, file.path, _written(call, None) if _real(file) == file.rel else None)
                 else:
                     why = _outgrown(call, cfg, item, target, file)
                 if why is None:

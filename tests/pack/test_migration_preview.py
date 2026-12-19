@@ -199,6 +199,48 @@ def test_the_stack_says_which_migrations_are_add_only(rendered):
         assert (rendered(name) / "backend/modules/core/clock.py").is_file()
 
 
+def test_the_stack_lists_every_file_a_migrations_folder_can_run(rendered):
+    """Django loads any module in `migrations/`, not only 0001_x.py; Python runs the folder's __init__.py, a
+    compiled file and one in __pycache__ too. And R-MIGR's refusal still names the command to use."""
+    from guard import paths
+    from guard.config import load_config
+
+    for name in ("min-low", "full-high"):
+        cfg = load_config(rendered(name))
+        [migr] = [r for r in cfg.immutable if r.rule == "R-MIGR"]
+        assert "make new-migration MODULE=<module>" in migr.fix, migr.fix
+        listed = [migr.globs, *(item.new_paths for item in cfg.ask if item.new_paths)]
+        assert len(listed) == (1 if name == "min-low" else 2)
+        for globs in listed:
+            for rel in (
+                "backend/modules/orders/migrations/0002_note.py",
+                "backend/modules/orders/migrations/fill.py",
+                "backend/modules/orders/migrations/__init__.py",
+                "backend/modules/orders/migrations/0002_note/__init__.py",
+                "backend/modules/orders/migrations/0002_note.pyc",
+                "backend/modules/orders/migrations/__pycache__/0002_note.cpython-313.pyc",
+                "backend/modules/orders/migrations/0002_note.so",
+                "backend/modules/orders/parts/migrations/0001_initial.py",
+                "backend/extra/migrations/0001_initial.py",
+            ):
+                assert paths.matching_rel(rel, globs, ignore_case=False), (name, rel)
+            for rel in ("backend/modules/orders/migrations.md", "backend/modules/orders/migrations/README.md"):
+                assert not paths.matching_rel(rel, globs, ignore_case=False), (name, rel)
+
+
+def test_the_preview_knows_the_tables_the_module_already_had(tmp_path, monkeypatch, capsys):
+    """As the hook and CI do: they read the folder's other migrations too."""
+    monkeypatch.setattr("tests.pack.test_migration_preview.fake_repo", with_old_charge)
+    out, _ = _dry_run(tmp_path, monkeypatch, capsys, TWO_FILES.replace("0001_initial", "0002_again"))
+    assert "0002_again.py: needs a yes (a table this module already had (`charge`)" in out, out
+
+
+def with_old_charge(tmp_path: Path) -> Path:
+    (tmp_path / "backend/modules/billing/migrations").mkdir(parents=True)
+    (tmp_path / "backend/modules/billing/migrations/0001_initial.py").write_text(TABLE)
+    return tmp_path
+
+
 def test_the_makefile_passes_dry_through(rendered):
     text = (rendered("full-high") / "Makefile").read_text()
     block = text[text.index("new-migration:") :].split("\n\n", 1)[0]

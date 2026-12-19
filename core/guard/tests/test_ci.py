@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -566,19 +567,55 @@ def _on_main(root: Path, rel: str, text: str) -> None:
     git(root, "merge", "-q", "--no-edit", "main")
 
 
-def test_an_old_decision_counts_only_when_it_names_the_file(repo, capsys):
-    """0001 is in every repo: citing it can't unlock any guard file."""
+def test_a_merged_decision_is_no_yes_for_a_later_change(repo, capsys):
+    """0001 is in every repo, and a decision about a guard file was the yes for the change it came with: one
+    that names the file opens it once, not for good. (Until R071's review a merged one that named it counted.)"""
     _new(".githooks/pre-push", "exit 0\n")(repo)
     _commit(repo, "hook")
     code, out, _ = run_ci(repo, "## Decision\n0001\n", capsys=capsys)
     assert code == 1 and "R-GUARDS broken in .githooks/pre-push" in out
-    _on_main(
-        repo,
-        "docs/decisions/0005-pre-push.md",
-        "# 0005 · A pre-push hook\n" + OWNER_WORDS + "Adds .githooks/pre-push.\n",
-    )
+    words = "# 0005 · A pre-push hook\n" + OWNER_WORDS + "- What changed: .githooks/pre-push\n"
+    _on_main(repo, "docs/decisions/0005-pre-push.md", words)
     code, out, _ = run_ci(repo, "## Decision\n0005\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in .githooks/pre-push" in out, out
+    assert "already on the base branch" in out and "0005" in out, out
+    _decide(repo, "0006", changed=".githooks/pre-push")
+    _commit(repo, "a yes of its own")
+    code, out, _ = run_ci(repo, "## Decision\n0006\n", capsys=capsys)
     assert code == 0, out
+
+
+def test_a_decision_merged_after_the_branch_started_is_no_yes_either(repo, capsys):
+    """It is on the base branch's tip, not at the merge base."""
+    git(repo, "switch", "-q", "main")
+    words = "# 0005 · A pre-push hook\n" + OWNER_WORDS + "- What changed: .githooks/pre-push\n"
+    _write(repo, "docs/decisions/0005-pre-push.md", words)
+    _commit(repo, "0005 on main")
+    git(repo, "switch", "-q", "work")
+    _write(repo, "docs/decisions/0005-pre-push.md", words)
+    _new(".githooks/pre-push", "exit 0\n")(repo)
+    _commit(repo, "hook")
+    code, out, _ = run_ci(repo, "## Decision\n0005\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in .githooks/pre-push" in out, out
+
+
+def test_an_owned_edit_recorded_under_a_merged_decision_needs_a_new_one(repo, capsys):
+    _on_main(repo, "docs/decisions/0005-make.md", "# 0005\n" + OWNER_WORDS + "- What changed: Makefile\n")
+    _add_line("Makefile", "extra:\n\t@true")(repo)
+    assert accept_edit.main(["Makefile", "--decision", "0005"], root=repo) == 0
+    _commit(repo, "edit")
+    capsys.readouterr()
+    code, out, _ = run_ci(repo, "## Decision\n0005\n", capsys=capsys)
+    assert code == 1 and "R-GUARDS broken in Makefile" in out and "already on the base branch" in out, out
+
+
+def test_a_generated_file_isnt_open_for_good_under_a_merged_decision(make_repo, capsys):
+    root = make_repo(stack={k: v for k, v in _stack().items() if k != "generated"} | {"generated": {"globs": [GEN]}})
+    _on_main(root, "docs/decisions/0005-types.md", "# 0005\n" + OWNER_WORDS + f"- What changed: {GEN}\n")
+    _add_line(GEN, "export type Extra = string;")(root)
+    _commit(root, "by hand")
+    code, out, _ = run_ci(root, "## Decision\n0005\n", capsys=capsys)
+    assert code == 1 and f"R-GEN broken in {GEN}" in out, out
 
 
 @pytest.mark.parametrize(
@@ -1059,6 +1096,117 @@ def test_an_owners_never_about_migrations_still_needs_its_yes(make_repo, capsys)
     root = make_repo(config=config, stack=_stack(migrations=ADD_ONLY_MIGRATIONS))
     code, out = _ci_of(root, capsys, {NEW_MIGRATION: ADD_ONLY})
     assert code == 1 and f"R-NEVER-2 broken in {NEW_MIGRATION}" in out and "R-ASK" not in out, out
+
+
+# --- what else Django, Python or git would run in a new migration's place -----------------------------
+
+FOLDER = "backend/modules/accounts/migrations"
+DROP = "import os\nos.system(\"psql -c 'DROP TABLE accounts_user'\")\n"
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        f"{FOLDER}/drop_old.py",  # Django loads any name that doesn't start with _ or ~
+        f"{FOLDER}/_helper.py",
+        f"{FOLDER}/0002_note/__init__.py",  # a folder of that name is loaded before 0002_note.py
+        "backend/modules/orders/parts/migrations/0001_initial.py",  # an app inside a module, or beside them
+        "backend/extra/migrations/0001_initial.py",
+        "backend/modules/orders/migrations/__init__.py",
+    ],
+)
+def test_any_python_file_in_a_migrations_folder_asks(adds, capsys, rel):
+    code, out = _ci_of(adds, capsys, {rel: DROP})
+    assert code == 1 and f"R-ASK broken in {rel}" in out and "ask the owner" in out, out
+    _grant(adds, "0002", rel)
+    _commit(adds, "the owner's yes")
+    code, out, _ = run_ci(adds, "## Decision\n0002\n", capsys=capsys)
+    assert code == 0, out
+
+
+def test_an_add_only_migration_may_have_any_name_django_loads(adds, capsys):
+    code, out = _ci_of(adds, capsys, {f"{FOLDER}/add_note.py": ADD_ONLY})
+    assert code == 0, out
+
+
+def test_the_empty_init_of_a_new_module_asks_nothing(adds, capsys):
+    code, out = _ci_of(adds, capsys, {"backend/modules/orders/migrations/__init__.py": ""}, body="")
+    assert code == 0, out
+
+
+def test_code_in_a_merged_empty_init_is_refused(make_repo, capsys):
+    root = make_repo(stack=_stack(migrations=ADD_ONLY_MIGRATIONS))
+    init = f"{FOLDER}/__init__.py"
+    _on_main(root, init, "")
+    code, out = _ci_of(root, capsys, {init: DROP})
+    assert code == 1 and f"R-MIGR broken in {init}" in out, out
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        f"{FOLDER}/0002_note.pyc",  # Django's loader lists a .pyc like a .py
+        f"{FOLDER}/__pycache__/0002_note.cpython-313.pyc",  # an unchecked one is run instead of the .py
+        f"{FOLDER}/0002_note.so",  # found before the .py
+        f"{FOLDER}/0002_note.cpython-313-x86_64-linux-gnu.so",
+    ],
+)
+def test_compiled_code_beside_an_add_only_migration_asks(adds, capsys, rel):
+    code, out = _ci_of(adds, capsys, {NEW_MIGRATION: ADD_ONLY, rel: ADD_ONLY})
+    assert code == 1 and f"R-ASK broken in {rel}" in out and "ask the owner" in out, out
+
+
+@pytest.mark.parametrize("link", ["backend/modules/orders", "backend/modules/orders/migrations"])
+def test_a_link_to_a_folder_of_migrations_asks(adds, capsys, link):
+    """What is behind the link is named without `migrations`, so no list of paths would see it."""
+    _write(adds, "lib/hidden/migrations/0001_initial.py", DROP)
+    _write(adds, "lib/hidden/0001_initial.py", DROP)
+    shutil.rmtree(adds / link, ignore_errors=True)
+    (adds / link).parent.mkdir(parents=True, exist_ok=True)
+    (adds / link).symlink_to(os.path.relpath(adds / "lib/hidden", (adds / link).parent))
+    code, out = _ci_of(adds, capsys, {})
+    assert code == 1 and f"R-ASK broken in {link}" in out and "a link" in out, out
+
+
+@pytest.mark.parametrize(
+    ("where", "line"),
+    [
+        (".gitattributes", "*.py working-tree-encoding=ASCII//TRANSLIT"),
+        ("backend/.gitattributes", "[attr]plain working-tree-encoding=UTF-7"),
+        (f"{FOLDER}/.gitattributes", "0002_* export-subst"),
+        (".gitattributes", "backend/** ident"),
+        (".gitattributes", "*.py filter=tidy"),
+    ],
+)
+def test_a_file_git_writes_out_differently_is_not_taken_at_its_word(adds, capsys, where, line):
+    """CI reads what is committed; a deploy runs what git writes to disk. With a working-tree-encoding a curly
+    quote in a help text comes out as a straight one, and the rest of the text as code."""
+    code, out = _ci_of(adds, capsys, {NEW_MIGRATION: ADD_ONLY, where: line + "\n"})
+    assert code == 1 and f"R-ASK broken in {NEW_MIGRATION}" in out and ".gitattributes" in out, out
+
+
+def test_git_attributes_about_other_files_change_nothing(adds, capsys):
+    text = "* text=auto eol=lf\n*.psd filter=lfs diff=lfs merge=lfs -text\n# *.py ident\n"
+    code, out = _ci_of(adds, capsys, {NEW_MIGRATION: ADD_ONLY, ".gitattributes": text})
+    assert code == 0, out
+
+
+def test_adding_again_a_table_the_module_already_had_asks(make_repo, capsys):
+    """The old one keeps its rows, and the app reads the new, empty one."""
+    root = make_repo(stack=_stack(migrations=ADD_ONLY_MIGRATIONS))
+    table = """from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+    dependencies = []
+    operations = [
+        migrations.CreateModel(name="Member", fields=[("id", models.BigAutoField(primary_key=True))]%s)
+    ]
+"""
+    _on_main(root, f"{FOLDER}/0002_member.py", table % "")
+    again = f"{FOLDER}/0003_member.py"
+    code, out = _ci_of(root, capsys, {again: table % ', options={"db_table": "accounts_member2"}'})
+    assert code == 1 and f"R-ASK broken in {again}" in out and "already had" in out, out
 
 
 def test_a_guard_click_item_isnt_an_ask_first_file_here(repo, capsys):
@@ -2113,7 +2261,8 @@ def test_deleting_the_decision_that_took_a_yes_back_doesnt_give_it_back(make_rep
     git(root, "merge", "-q", "main")
     _new("renovate.json", "{}\n")(root)
     _commit(root, "under the yes")
-    assert "R-GUARDS broken in renovate.json" not in run_ci(root, "## Decision\n0002\n", capsys=capsys)[1]
+    out = run_ci(root, "## Decision\n0002\n", capsys=capsys)[1]
+    assert "decision 0002 is already on the base branch" in out and "was replaced by" not in out, out
     git(root, "switch", "-q", "main")
     _write(root, *_superseding("0003", "0002"))
     _commit(root, "the owner took it back")

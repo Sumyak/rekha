@@ -275,7 +275,7 @@ def test_clean_tree_has_no_violations_and_the_layer_map_test_passes(installed):
     done = boundary_check(repo)
     assert done.returncode == 0 and done.stdout == "No rule broken.\n", done.stdout + done.stderr
     done = in_repo(repo, "uv", "run", "pytest", "backend/tests/architecture", "-q", "-p", "no:cacheprovider")
-    assert done.returncode == 0 and "7 passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
+    assert done.returncode == 0 and "8 passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
 
 
 @pytest.mark.sample
@@ -284,7 +284,7 @@ def test_low_has_no_boundary_rules_but_keeps_the_layer_map_test(installed):
     done = boundary_check(repo)
     assert done.returncode == 0 and "No boundary rules at this repo's level" in done.stdout, done.stdout + done.stderr
     done = in_repo(repo, "uv", "run", "pytest", "backend/tests/architecture", "-q", "-p", "no:cacheprovider")
-    assert done.returncode == 0 and "7 passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
+    assert done.returncode == 0 and "8 passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
 
 
 @pytest.mark.sample
@@ -442,6 +442,6 @@ def test_new_module_scaffold_keeps_all_three_in_step(installed):
         with planting(repo, up):
             caught = boundary_check(repo, "--rule", "R-LAYERS", *up)
     assert check.returncode == 0, check.stdout + check.stderr
-    assert test.returncode == 0 and "7 passed" in test.stdout, test.stdout[-3000:]
+    assert test.returncode == 0 and "8 passed" in test.stdout, test.stdout[-3000:]
     assert broken(caught, "R-LAYERS") == ["backend/modules/billing/_planted_up.py:1"], caught.stdout + caught.stderr
     assert not (repo / "backend/modules/billing").exists()

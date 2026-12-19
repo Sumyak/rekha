@@ -92,6 +92,12 @@ DEFAULT_STACK: dict[str, Any] = {
 # R071.2: the stack's kind of add-only migrations, as the pack writes it, and one such migration.
 ADD_ONLY_MIGRATIONS: dict[str, Any] = {
     **DEFAULT_STACK["migrations"],
+    "globs": [
+        "backend/modules/*/migrations/[0-9]*.py",
+        "backend/**/migrations/**/*.py",
+        "backend/**/migrations/**/*.pyc",
+        "backend/**/migrations/**/*.so",
+    ],
     "add_only": "django",
     "new_table_defaults": ["modules.core.clock.now"],
 }

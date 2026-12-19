@@ -24,8 +24,9 @@ the guard checks the decision. No permission popup.
      (`make add-dep`). So a yes for something else, and the setup decision every repo starts with, run
      nothing;
    - a file or command on the ask-first list (from Medium up a new migration that does more than add
-     tables or columns, the production settings at High, the owner's own "ask first" rules): the hook lets it through when a decision added on this
-     branch quotes the owner and names that file or command on its own.
+     tables or columns, the production settings at High, the owner's own "ask first" rules): the hook lets
+     it through when a decision added on this branch quotes the owner and names that file or command on
+     its own.
 
    Either way the hook also checks, in the session's transcript, that the owner typed those words in
    answer to the question that named it (R056, below). So ask in chat naming the file or command and
@@ -137,13 +138,18 @@ branch's copy) checks the pull request as a whole:
   the rows already there (its docstring has the exact list). The hook, CI, the planted examples and
   `make new-migration DRY=1` all use it, so they can't disagree; CI's reading of the file is the gate. CI
   also wants `migration-reviewer: PASS` on a line of its own in the pull request's Reviews section.
+  `stack.toml` `[migrations] globs` lists every file a `migrations/` folder can run, so a module of any name,
+  code in its `__init__.py` (an empty one is fine) and a compiled file ask too, and so do a link where such a
+  folder would be and a `.gitattributes` that makes git write the file out differently.
 - **Switching on a never the owner gave in the interview (R071).** It needs no new yes: decision 0001 has a
   fingerprint of each one that waits for code. `interview.py` says whether a never is covered, from the base
   branch's profile and 0001 only; the pull request may then change the profile's `activated` rows, the rule
   list, the planted test and the manifest exactly as `make rule-activate` writes them. Default rules, nevers
   the agent proposed and nevers changed since still need a decision. Naming 0001 passes nothing else.
 - **The guard's files (R-GUARDS, Medium and up).** Which files they are comes from `stack.toml`
-  `[guard] files`, the same list as `.github/CODEOWNERS`; `ci.py` keeps none of its own.
+  `[guard] files`, the same list as `.github/CODEOWNERS`; `ci.py` keeps none of its own. The yes for a change
+  to one is a decision the same pull request adds and names in its Decision section. One already merged was
+  the yes for an earlier change, whatever it names; only a bot's standing grants (below) stay open.
 
 ## Renovate's action pins: one standing decision (R052)
 
