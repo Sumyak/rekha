@@ -4,7 +4,7 @@ The integration owner (the builder of 08 T0, until stage 6) is the only editor o
 
 ## Make targets
 
-Each is in the Makefile's `.PHONY` line, in `pack.toml [commands]` and in `tests/pack/test_makefile.py`'s `BASE` or `OPTIONAL`. AGENTS.md's command list gains them in 08 T12. A target whose script isn't there yet runs the `built` macro: it prints `make <target>: not built yet (plan NN T<n>).` and exits 2. Plan 07's `stubs` step proves none is left at the end.
+Each is in the Makefile's `.PHONY` line, in `pack.toml [commands]` and in `tests/pack/test_makefile.py`'s `BASE` or `OPTIONAL`. AGENTS.md's command list gains them in 08 T12. A target that runs one of these scripts goes through the `built` macro: when the script isn't there it prints "`make <target>` isn't available in this version of Rekha yet." and exits 2. Every script is built now, so that is only seen when a file has gone missing (deleted by hand, or a broken checkout). The macro stays: its plain sentence is kinder to an owner than Python's traceback for a missing file (stage 5, from the review of the sample steps). Plan 07's `stubs` step fails when a target's script is missing, so a sample can't pass with the message showing.
 
 | Target | Arguments | Runs | Built by |
 |---|---|---|---|
@@ -27,10 +27,7 @@ Arguments added to targets that already ran something:
 
 A `files.toml` entry may carry `built_by = "plan 0N T<n>"`. Until that task writes the source, the render skips the entry, so no lane edits a `files.toml`. `role` (`instruction` or `product`, for T2) is accepted on any entry.
 
-A skipped entry is silent in a render, so three tests keep one from being skipped for good:
-- **Say it when you build it.** `tests/core/test_render.py` has `BUILT`, the destinations whose source is written. The lane that writes a source adds its destination there in the same change. Until it does, `test_what_is_not_built_yet_is_exactly_what_is_listed` fails and names the file. It fails the other way too: a destination in `BUILT` whose source the render can't find (a wrong folder or name).
-- **The other spelling is an error.** `x.py.j2` written where `x.py` is registered (or the reverse) stops the render and names both.
-- **The end.** From the moment plan 07 builds the `stubs` sample step (stage 5), `test_nothing_is_left_to_build_once_the_stubs_step_is_built` fails while any registered file is unbuilt or any `built_by` key is left. Until then it is skipped, and says why.
+Every registered task has written its source, so no entry carries `built_by` any more: `test_every_registered_file_is_built` in `tests/core/test_render.py` keeps it so. The render still accepts the key, and still refuses the other spelling (`x.py.j2` written where `x.py` is registered, or the reverse), stopping and naming both.
 
 | Layer | Destination | Kind | When | Built by |
 |---|---|---|---|---|
@@ -73,7 +70,7 @@ The last one matters because nothing else sees it: `make rules` leaves a default
 ## Sample steps (plan 07's registry; its owner wires them)
 
 Plan 07 owns `tests/samples/run_sample.py`'s step registry, `evals.yml` and the plugin Makefile's `golden` target, all built on its own branch. T0 registers its steps by name only, and plan 07 wires them:
-- `plan08`: plan 08 T13, after `planted` in the fixed order. Plan 07 already lists it as "not built yet (plan 08 T13)".
+- `plan08`: plan 08 T13, after `planted` in the fixed order. Wired in stage 5.
 - No `prodread` (R064).
 
 A step change T0 needs goes to plan 07's owner.
@@ -126,5 +123,5 @@ A step change T0 needs goes to plan 07's owner.
 ## Stage 6 cleanup
 
 When every registered task has merged:
-- drop the `built_by` keys and the `built` macro (`stubs` proves no target still uses it), and empty `REGISTERED` and `BUILT` in `tests/core/test_render.py` (the end test above holds this);
+- drop the `built_by` keys (done in stage 5; the test named above holds it). The `built` macro stays, for the reason given under Make targets, and `stubs` fails if a target's script is missing;
 - the integration owner's role ends.

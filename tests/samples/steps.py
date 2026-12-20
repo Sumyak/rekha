@@ -8,6 +8,7 @@ shown once more, all together, in the two sample repos a release is judged by.""
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import shutil
@@ -44,6 +45,52 @@ def answer(sample: Sample, *question: str) -> Any:
 
 # --- planted: every rule in force catches what breaks it -------------------------------------------------------------
 
+# Every proof each sample's rules in force need ("<rule> <capability> <kind>"), and the rules that rest. Written out,
+# so a rule that falls out of force (set to pending, or its proof dropped from the list) fails the run by name.
+IN_FORCE: dict[str, set[str]] = {
+    "regulated-high": {
+        "R-A11Y a11y planted", "R-AI ai-gate planted", "R-AI boundary planted", "R-ASK ask-gate guard-planted",
+        "R-ASK ask-gate planted", "R-CLOCK banned-api planted", "R-COOLDOWN dep-cooldown planted",
+        "R-CVE dep-audit planted", "R-DEPS dep-gate guard-planted", "R-DONE stop-check guard-planted",
+        "R-ENV banned-api planted", "R-GEN generated-path guard-planted", "R-GEN generated-path planted",
+        "R-GIT git-guard guard-planted", "R-GUARDS guard-owners guard-planted", "R-GUARDS guard-owners planted",
+        "R-LAYERS boundary planted", "R-LINKS banned-api planted", "R-LOCK dep-lock planted",
+        "R-LOGS log-shape planted", "R-MAP doc-fresh planted", "R-MERGE merge-guard guard-planted",
+        "R-MIGR immutable-path planted", "R-NAV nav-map planted", "R-NEVER-1 banned-api planted",
+        "R-PII pii-guard planted", "R-PR pr-shape planted", "R-PURE banned-api planted", "R-ROLES nav-map planted",
+        "R-ROLESPLIT role-split guard-planted", "R-RULES rule-test planted", "R-SAST sast planted",
+        "R-SECRETS deny-read guard-planted", "R-SECRETS secret-scan planted", "R-STAGE banned-api planted",
+        "R-STATES ui-states planted", "R-TENANT scoped-data planted", "R-TESTS test-integrity guard-planted",
+        "R-TODO banned-api planted", "R-TOKENS design-tokens planted",
+    },
+    "prototype-low": {
+        "R-A11Y a11y planted", "R-COOLDOWN dep-cooldown planted", "R-CVE dep-audit planted",
+        "R-DEPS dep-gate guard-planted", "R-DONE stop-check guard-planted", "R-GEN generated-path guard-planted",
+        "R-GEN generated-path planted", "R-GIT git-guard guard-planted", "R-LINKS banned-api planted",
+        "R-LOCK dep-lock planted", "R-MAP doc-fresh planted", "R-MIGR immutable-path planted",
+        "R-NAV nav-map planted", "R-NEVER-1 banned-api planted", "R-PR pr-shape planted", "R-ROLES nav-map planted",
+        "R-ROLESPLIT role-split guard-planted", "R-RULES rule-test planted", "R-SAST sast planted",
+        "R-SECRETS deny-read guard-planted", "R-SECRETS secret-scan planted", "R-TESTS test-integrity guard-planted",
+        "R-TODO banned-api planted",
+    },
+}  # fmt: skip
+RESTING: dict[str, set[str]] = {
+    "regulated-high": {"R-APPEND", "R-NEVER-2", "R-NEVER-3"},  # wait for their model and module
+    "prototype-low": {"R-NEVER-2", "R-NEVER-3"},  # prose only; waits for its module
+}
+
+
+def in_force_problem(name: str, required: Sequence[Sequence[str]], resting: Mapping[str, str]) -> str:
+    """What differs from the lists above, by rule, in words; "" for nothing."""
+    if name not in IN_FORCE:
+        return f"there is no written list of the rules {name} must prove"
+    asked = {" ".join(t) for t in required}
+    said = [f"no longer in force: {p}" for p in sorted(IN_FORCE[name] - asked)]
+    said += [f"in force, and not on the list: {p}" for p in sorted(asked - IN_FORCE[name])]
+    said += [f"resting, and not on the list: {r} ({resting[r]})" for r in sorted(set(resting) - RESTING[name])]
+    said += [f"no longer resting: {r}" for r in sorted(RESTING[name] - set(resting))]
+    return "; ".join(said)
+
 
 def step_planted(sample: Sample) -> int:
     """Every proof the rules in force need, shown: the planted tests, the guard's planted tool calls sent through the
@@ -64,11 +111,15 @@ def step_planted(sample: Sample) -> int:
         sample.log.write(f"not in force: {rule}: {why}\n")
     required = [tuple(triple) for triple in asked["required"]]
     missing = unproven(required, shown)
-    sample.found.proven, sample.found.unproven = len(required) - len(missing), list(missing)
+    sample.found.proven = sorted(" ".join(t) for t in required if t not in missing)
+    sample.found.unproven, sample.found.resting = list(missing), sorted(asked["resting"])
+    differs = in_force_problem(sample.profile_path.parent.name, required, asked["resting"])
+    sample.log.write(f"rules in force: {differs or 'as listed'}\n")
     for (rule, capability, kind), why in missing.items():
         sample.log.write(f"unproven: {rule} ({capability}, {kind}): {why}\n")
     need(required, "no rule in force needs a proof, which can't be right")
     need(done.returncode == 0 or missing, "the guard's planted cases failed, and no rule says which")
+    need(not differs, f"the rules in force aren't the ones this sample must prove: {differs}")
     return 1 if missing else 0
 
 
@@ -146,14 +197,15 @@ def step_plan08(sample: Sample) -> int:
     did = sample.found.did
     (walks.flows_at_high if high else walks.flows_without_jobs)(repo, did)
     rule = walks.rule_at_high(repo, did) if high else walks.rule_at_low(repo, did)
-    walks.plan(repo, "orders" if high else "bookings", did)
+    module = "orders" if high else "bookings"
+    walks.plan(repo, module, did)
     repo.commit("Flows, a rule in force, and a feature with its plan")
     repo.green()
     did.append("make verify passes with all of it")
     rule.take_away_a_proof(did)
     layers = tomllib.loads(repo.read("architecture/layers.toml"))["layers"]
-    within_the_budget(copy, [m for layer in layers for m in layer], did)
-    sample.found.medians.update(timings(copy, "orders" if high else "bookings"))
+    within_the_budget(copy, [m for layer in layers for m in layer], did, walks.WROTE.format(module=module))
+    sample.found.medians.update(timings(copy, module))
     over = too_slow(sample.found.medians)
     for line in [*did, *(f"{k}: {v:.1f} s" for k, v in sample.found.medians.items())]:
         sample.log.write(f"plan08: {line}\n")
@@ -161,14 +213,38 @@ def step_plan08(sample: Sample) -> int:
     return 0
 
 
-def within_the_budget(repo: Sample, modules: Sequence[str], did: list[str]) -> None:
-    for word in ("", *(f"MODULE={m}" for m in modules), "CHANGED=1"):
-        done = repo.ask("make", "--no-print-directory", "context", *filter(None, [word]))
+def within_the_budget(repo: Sample, modules: Sequence[str], did: list[str], wrote: str) -> None:
+    """Each kind of `make context` fits its budget and says what it is for: the map names every module, a module's
+    context starts with that module, and the change's lists the changed files, with `wrote` (a file the step wrote
+    on this branch) among them. A report that prints nothing fits any budget, so size alone proves nothing."""
+    for word in ("", *(f"MODULE={m}" for m in modules), "CHANGED=1", "CHANGED=1 ALL=1"):
+        done = repo.ask("make", "--no-print-directory", "context", *word.split())
         need(done.returncode == 0, f"`make context {word}` failed: {done.stderr[-1500:]}")
-        lines, chars = CHANGED_BUDGET if word == "CHANGED=1" else CONTEXT_BUDGET
-        size = (len(done.stdout.splitlines()), len(done.stdout))
-        need(size[0] <= lines and size[1] <= chars, f"`make context {word}` is over its budget: {size}")
+        if word != "CHANGED=1 ALL=1":  # ALL=1 is the whole report, asked for on purpose
+            lines, chars = CHANGED_BUDGET if word == "CHANGED=1" else CONTEXT_BUDGET
+            size = (len(done.stdout.splitlines()), len(done.stdout))
+            need(size[0] <= lines and size[1] <= chars, f"`make context {word}` is over its budget: {size}")
+        missing = context_lacks(word, done.stdout, modules, wrote)
+        need(not missing, f"`make context {word}` doesn't say {missing}: {done.stdout[:600]!r}")
     did.append(f"make context fits its budget for {', '.join(modules)} and the change")
+
+
+def context_lacks(word: str, said: str, modules: Sequence[str], wrote: str) -> str:
+    """What a `make context` report should hold and doesn't; "" for nothing."""
+    if not word:
+        lacking = [m for m in modules if not re.search(rf"^{re.escape(m)}\s", said, re.M)]
+        return f"the modules {', '.join(lacking)}" if lacking else ""
+    if word.startswith("MODULE="):
+        module = word.removeprefix("MODULE=")
+        return "" if said.startswith(f"{module} · layer ") else f"which module it is about ({module})"
+    listed = re.search(r"^CHANGED FILES \(([1-9]\d*)", said, re.M)
+    if "Context: nothing changed" in said or not listed:
+        return "which files changed"
+    return (
+        ""
+        if word == "CHANGED=1" or re.search(rf"\s{re.escape(wrote)}(?: \(new\))?$", said, re.M)
+        else f"the file {wrote}"
+    )
 
 
 def timings(repo: Sample, module: str) -> dict[str, float]:
@@ -229,36 +305,133 @@ def step_health(sample: Sample) -> int:
 
 # --- stubs -----------------------------------------------------------------------------------------------------------
 
-PLACEHOLDERS = re.compile(r"not (?:built|installed|written|implemented) yet|isn't available in this version", re.I)
+# Words that say a command or a script comes later. Honest messages about the owner's own state ("the frontend isn't
+# installed yet", "uv.lock isn't there yet") or a limit ("not checked in v0") are none of these.
+PLACEHOLDERS = re.compile(
+    r"""\bnot\s+(?:been\s+)?(?:built|installed|written|implemented|available|supported|ready)\s+yet
+    |\b(?:is|are|was)n't\s+(?:been\s+)?(?:built|implemented|available|supported|ready)\s+yet
+    |\bnot\s+yet\s+(?:built|implemented|available|supported|ready)
+    |isn't\s+available\s+in\s+this\s+version
+    |\b(?:planned|coming|arrives?|scheduled|slated|due)\s+(?:for|in|with)\s+(?:v\d|version\b|a\s+(?:later|future|next)\b|the\s+next\b|later\b)
+    |\bcoming\s+soon\b
+    |\b(?:in|with)\s+a\s+(?:later|future)\s+(?:version|release)\b
+    |\bwill\s+be\s+(?:built|added|implemented|available)\s+(?:in|by|with|later)\b
+    |\bNotImplementedError\b""",
+    re.I | re.X,
+)
+# Files that say so and are right to: name, the words, and why.
+ALLOWED_LATER = {
+    "tools/guard/prodread/__init__.py": (
+        "isn't built yet",
+        "the production reader is v0.1 (R057, R064): no target runs it, and production reads are off until it is",
+    ),
+}
 # A value for every argument a target asks for, so `make -n` writes out each recipe.
 ARGUMENTS = (
     "NAME=x", "MODULE=x", "MODULES=x", "ROLES=a", "ECO=pypi", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
     "DECISION=0001", "ID=0001", "PR=12",
 )  # fmt: skip
-GUARDED = re.compile(r"if \[ -f (\S+) \]; then .*? else echo .*isn't available in this version")
+# The Makefile's `built` macro, as `make -n` writes it out: the command runs only when the script is there.
+GUARDED = re.compile(
+    r"if \[ -f (\S+) \]; then (.*?); else echo \"\\?`make [^`]*\\?` isn't available in this version of Rekha yet\.\" "
+    r">&2; exit 2; fi"
+)
 SCRIPT = re.compile(r"(?<![\w./-])((?:tools|backend)/[\w./-]+\.py)\b")
+RULE_LINE = re.compile(r"^([A-Za-z0-9][\w.-]*(?:[ \t]+[A-Za-z0-9][\w.-]*)*)[ \t]*:(?![=:])", re.M)
+NO_OP = re.compile(r"(?:true|echo|printf|exit\s+0)\b|:(?:\s|$)|$")
+# Calls that do nothing but say something or end the script.
+SAYING = {"print", "exit", "quit", "sys.exit", "SystemExit", "sys.stdout.write", "sys.stderr.write", "os._exit"}
 
 
 def step_stubs(sample: Sample) -> int:
-    """No command is a placeholder: each target's script is in the repo, and none of them says it comes later."""
-    makefile = (sample.repo / "Makefile").read_text(encoding="utf-8")
-    targets = " ".join(re.findall(r"^\.PHONY:(.*)$", makefile, re.M)).split()
-    need(targets, "the Makefile lists no targets")
+    """No command is a placeholder: each target, from the `.PHONY` line and from its rule line, runs something; each
+    script it runs is in the repo and does something; and no script under tools/ (or one a target runs) says that
+    something comes later, nor is empty."""
     bad: list[str] = []
-    for target in targets:
+    makefile = read(sample.repo / "Makefile")
+    have = {p.relative_to(sample.repo).as_posix() for p in sample.repo.rglob("*.py") if ".venv" not in p.parts}
+    for target in targets(makefile):
         done = sample.ask("make", "-n", "--no-print-directory", target, *ARGUMENTS)
         if done.returncode != 0:
             bad.append(f"`make {target}` can't be read: {done.stderr.strip()}")
             continue
-        scripts = sorted({*GUARDED.findall(done.stdout), *SCRIPT.findall(done.stdout)})
+        recipe, gone = resolved(done.stdout, have)
+        bad += [f"`make {target}` is a placeholder: {rel} isn't in the repo" for rel in gone]
+        commands = [] if done.stdout.startswith("make: Nothing to be done") else re.split(r"\n|;|&&|\|\|", recipe)
+        if not gone and no_op(commands):
+            bad.append(f"`make {target}` does nothing")
+        scripts = sorted({*SCRIPT.findall(recipe)} - set(gone))
         for rel in scripts:
             if not (sample.repo / rel).is_file():
                 bad.append(f"`make {target}` is a placeholder: {rel} isn't in the repo")
-        recipe = GUARDED.sub("", done.stdout)  # the guard's own words are about a script that is missing
-        texts = {"its recipe": recipe, **{r: read(sample.repo / r) for r in scripts}}
-        bad += [f"`make {target}`: {where} says `{m[0]}`" for where, text in texts.items() if (m := said_later(text))]
-    need(not bad, "\n".join(bad))
+                continue
+            if does_nothing(read(sample.repo / rel)):
+                bad.append(f"`make {target}`: {rel} does nothing")
+            if (m := said_later(words_of(read(sample.repo / rel)))) and ALLOWED_LATER.get(rel, ("",))[0] != m[0]:
+                bad.append(f"`make {target}`: {rel} says `{m[0]}`")
+        if m := said_later(recipe):
+            bad.append(f"`make {target}`: its recipe says `{m[0]}`")
+    scanned = {p for p in have if p.startswith("tools/")} | set(SCRIPT.findall(makefile))
+    for rel in sorted(p for p in scanned if (sample.repo / p).is_file()):
+        text = read(sample.repo / rel)
+        if not text.strip() and not rel.endswith("__init__.py"):
+            bad.append(f"{rel} is empty")
+        if (m := said_later(words_of(text))) and ALLOWED_LATER.get(rel, ("",))[0] != m[0]:
+            bad.append(f"{rel} says `{m[0]}`")
+    for line in sorted(set(bad)):
+        sample.log.write(f"stubs: {line}\n")
+    need(not bad, "\n".join(sorted(set(bad))))
     return 0
+
+
+def targets(makefile: str) -> list[str]:
+    """Every target: the `.PHONY` line's, and each rule line's (outside `define` blocks and recipes)."""
+    outside = re.sub(r"^define\b.*?^endef\b", "", makefile, flags=re.M | re.S)
+    named = " ".join(re.findall(r"^\.PHONY:(.*)$", outside, re.M)).split()
+    for line in RULE_LINE.findall(outside):
+        named += line.split()
+    return list(dict.fromkeys(named))
+
+
+def resolved(recipe: str, have: set[str] | frozenset[str]) -> tuple[str, list[str]]:
+    """The recipe as the shell runs it: the `built` macro's command where its script is there; the scripts that
+    aren't, whose sentence is left in place (it is the finding, never something to strip)."""
+    gone = [m.group(1) for m in GUARDED.finditer(recipe) if m.group(1) not in have]
+    return GUARDED.sub(lambda m: m.group(2) if m.group(1) in have else m.group(0), recipe), gone
+
+
+def no_op(commands: Sequence[str]) -> bool:
+    """True when every command only says something or succeeds: `true`, `:`, `echo`, `exit 0`, or nothing."""
+    return all(NO_OP.match(c.strip().lstrip("@-+").strip()) for c in commands)
+
+
+def does_nothing(text: str) -> bool:
+    """A script that calls nothing but its own functions and what only prints or ends it."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return False
+    own = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)}
+    called = {_dotted(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    return called <= own | SAYING
+
+
+def _dotted(node: ast.expr) -> str:
+    if isinstance(node, ast.Attribute):
+        return f"{_dotted(node.value)}.{node.attr}"
+    return node.id if isinstance(node, ast.Name) else "?"
+
+
+def words_of(text: str) -> str:
+    """A file's words with the line breaks taken out, and its strings joined as Python joins them, so a sentence
+    split over two lines or two string parts is read whole."""
+    try:
+        strings = [
+            n.value for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        ]
+    except SyntaxError:
+        strings = []
+    return " ".join([*text.split(), *(" ".join(s.split()) for s in strings)])
 
 
 def read(path: Path) -> str:

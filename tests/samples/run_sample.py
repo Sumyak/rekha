@@ -71,7 +71,8 @@ class Found:
     """What the steps learned, beside passing: the tests read it, and `python -m tests.samples.run_sample` prints it."""
 
     unproven: list[tuple[str, str, str]] = field(default_factory=list)  # (rule id, capability, proof type)
-    proven: int = 0  # how many of those were asked for and shown
+    proven: list[str] = field(default_factory=list)  # every proof asked for and shown: "<rule> <capability> <kind>"
+    resting: list[str] = field(default_factory=list)  # the rules not in force
     health_level: int | None = None
     did: list[str] = field(default_factory=list)  # what plan08's step showed, in words
     medians: dict[str, float] = field(default_factory=dict)  # seconds, of three runs each

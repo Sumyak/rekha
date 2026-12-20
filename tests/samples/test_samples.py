@@ -13,10 +13,11 @@ import json
 import os
 import re
 import subprocess
+import sys
 import urllib.request
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import yaml
@@ -188,6 +189,124 @@ def test_a_placeholder_is_named_by_its_target(tmp_path):
     assert "`make health`" not in r.detail
 
 
+SPOILS = {  # what is changed, how, and what the step must then say
+    "planned": ("tools/context.py", 'raise SystemExit("make context is planned for v0.1")\n',
+                "`make context`: tools/context.py says `planned for v0`"),
+    "not-available": ("tools/context.py", 'import sys\nsys.exit("make context " "is not available yet")\n',
+                      "`make context`: tools/context.py says `not available yet`"),
+    "empty": ("tools/plan.py", "", "tools/plan.py is empty"),
+    "does-nothing": ("tools/plan.py", '"""Plans."""\n\n\ndef main():\n    return 0\n\n\nraise SystemExit(main())\n',
+                     "`make plan-resume`: tools/plan.py does nothing"),
+    "helper": ("tools/change.py", "+# not built yet\n", "tools/change.py says `not built yet`"),
+    "no-op-recipe": ("Makefile", "context:@true", "`make context` does nothing"),
+    "not-phony": ("Makefile", "+\nlater-thing:\n\t@true\n", "`make later-thing` does nothing"),
+    "no-rule": ("Makefile", "phony-only", "`make later-thing` does nothing"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("case", SPOILS)
+def test_every_kind_of_placeholder_fails_the_stubs_step(case, tmp_path):
+    """Found by the review of the step: each of these passed it."""
+    rel, change, message = SPOILS[case]
+
+    def spoil(sample) -> int:
+        path = sample.repo / rel
+        text = path.read_text()
+        if change == "context:@true":
+            start = text.index("\ncontext:\n") + len("\ncontext:\n")
+            text = text[:start] + "\t@true\n" + text[text.index("\n\n", start) :]
+        elif change == "phony-only":
+            text = text.replace(" merge\n", " merge later-thing\n", 1)
+        else:
+            text = text + change[1:] if change.startswith("+") else change
+        path.write_text(text)
+        return 0
+
+    r = run_sample(profile("prototype-low"), tmp_path, steps=("render", "spoil", "stubs"), registry={"spoil": spoil})
+    assert not r.ok and r.failed_step == "stubs" and message in r.log_path.read_text(), r.detail
+
+
+def test_the_stubs_step_resolves_the_makefiles_own_guard_and_reads_honest_messages_as_such():
+    """`built` only stands in when the script is missing; then that is the finding, never its sentence."""
+    recipe = (
+        'if [ -f tools/plan.py ]; then uv run python tools/plan.py resume ; else echo "\\`make plan-resume\\` '
+        "isn't available in this version of Rekha yet.\" >&2; exit 2; fi"
+    )
+    assert steps.resolved(recipe, {"tools/plan.py"}) == ("uv run python tools/plan.py resume ", [])
+    assert steps.resolved(recipe, set())[1] == ["tools/plan.py"]
+    for honest in (
+        "The frontend isn't installed yet, so the route tree wasn't rewritten.",
+        "Branch protection isn't available on this plan, so nothing requires it.",
+        "None when it isn't written yet.",
+        "Level 4: not checked in v0",
+    ):
+        assert steps.said_later(honest) is None, honest
+    for later in ("comes in a later version", "coming soon", "raise NotImplementedError", "not yet implemented"):
+        assert steps.said_later(later) is not None, later
+    assert steps.no_op(["true", "@:", "echo hi", "exit 0", ""]) and not steps.no_op(["true", "uv run x"])
+
+
+def test_plain_context_and_an_empty_report_both_fail_the_plan08_step():
+    """Found by the review: `make context` that printed nothing passed the budget, which is all it was asked."""
+
+    class Repo:  # what the step asks of a sample: `ask`
+        def __init__(self, said):
+            self.said = said
+
+        def ask(self, *argv, **_):
+            word = " ".join(a for a in argv[3:] if "=" in a)
+            return subprocess.CompletedProcess(argv, 0, self.said(word), "")
+
+    good = {
+        "": "MODULE    LAYER\nreports   1 of 2\norders    2 of 2\n",
+        "MODULE=orders": "orders · layer 2 of 2 · may call: none\n",
+        "MODULE=reports": "reports · layer 1 of 2 · may call: orders\n",
+        "CHANGED=1": "Base: x\nContext: orders · verify\n\nCHANGED FILES (3)\n  orders: 3 files\n",
+        "CHANGED=1 ALL=1": "CHANGED FILES (3)\n  orders (3)  backend/modules/orders/cancel/logic.py (new)\n",
+    }
+    wrote = "backend/modules/orders/cancel/logic.py"
+    steps.within_the_budget(cast(Any, Repo(good.get)), ["reports", "orders"], [], wrote)
+    for word, bad in (
+        ("", ""),
+        ("", "MODULE    LAYER\nreports   1 of 2\n"),
+        ("MODULE=orders", ""),
+        ("MODULE=orders", "reports · layer 1 of 2\n"),
+        ("CHANGED=1", "Base: x\nContext: nothing changed\n\nNothing differs from main.\n"),
+        ("CHANGED=1", ""),
+        ("CHANGED=1 ALL=1", "CHANGED FILES (1)\n  other (1)  README.md\n"),
+    ):
+        said = {**good, word: bad}
+        with pytest.raises(RuntimeError, match="make context"):
+            steps.within_the_budget(cast(Any, Repo(said.get)), ["reports", "orders"], [], wrote)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_the_rules_each_sample_must_prove_are_written_out(name, tmp_path):
+    """The `planted` step compares with these lists, rule by rule, so a rule that falls out of force can't hide."""
+    from rekha.render import render
+
+    out = tmp_path / "repo"
+    (out / ".rekha").mkdir(parents=True)
+    (out / ".rekha/profile.json").write_bytes(profile(name).read_bytes())
+    render(out / ".rekha/profile.json", out)
+    done = subprocess.run(
+        [sys.executable, "-I", str(steps.IN_REPO), "in-force"], cwd=out, capture_output=True, text=True, check=True
+    )
+    asked = json.loads(done.stdout)
+    assert steps.in_force_problem(name, asked["required"], asked["resting"]) == ""
+    rules = json.loads((out / "tools/checks/rules.json").read_text())
+    for row in rules[:4]:
+        if row["state"] == "active":
+            row["state"], row["waiting"] = "pending", ["orders"]
+    (out / "tools/checks/rules.json").write_text(json.dumps(rules))
+    done = subprocess.run(
+        [sys.executable, "-I", str(steps.IN_REPO), "in-force"], cwd=out, capture_output=True, text=True, check=True
+    )
+    asked = json.loads(done.stdout)
+    said = steps.in_force_problem(name, asked["required"], asked["resting"])
+    assert "no longer in force" in said and rules[0]["id"] in said, said
+
+
 # --- the samples themselves -------------------------------------------------------------------------------------
 
 VERIFY_BUDGET_S = 600
@@ -215,7 +334,8 @@ def test_sample_repo(sample_run):
     left out, as here, where nothing differs from `main`. It takes one to two minutes; with them it is about 15 more."""
     found = whole(sample_run)
     assert list(sample_run.seconds_by_step) == FULL_RUN
-    assert found.unproven == [] and found.proven >= 20
+    name = "regulated-high" if "regulated-high" in sample_run.project else "prototype-low"
+    assert found.unproven == [] and found.proven == sorted(steps.IN_FORCE[name])
     assert found.health_level is not None and found.health_level >= 3
     assert sample_run.seconds_by_step["verify"] < VERIFY_BUDGET_S
     assert runner.leftovers(sample_run.project) == []

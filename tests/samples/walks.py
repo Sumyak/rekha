@@ -18,6 +18,7 @@ from tests.scenarios.reminders import Reminders
 from tests.scenarios.walk import Done, Shop
 
 RULE = "R-NEVER-3"  # the behaviour rule of both samples
+WROTE = "backend/modules/{module}/cancel/logic.py"  # written by `plan`, on the branch `make context CHANGED=1` reads
 LOW = FILLED / "prototype-low"
 
 
@@ -153,7 +154,7 @@ def plan(repo: Room, module: str, did: list[str]) -> None:
     """A plan says A1 passes. `make plan-resume` runs its test again, and doesn't believe the plan once it fails."""
     feature = f"backend/modules/{module}/cancel"
     repo.make("new-feature", f"MODULE={module}", "NAME=cancel", "ENDPOINT=no")
-    repo.write(f"{feature}/logic.py", cancel.LOGIC)
+    repo.write(WROTE.format(module=module), cancel.LOGIC)
     repo.write(f"{feature}/tests/test_logic.py", cancel.TEST.format(module=module))
     repo.make("plan", "NAME=cancel", f"MODULES={module}", f"FEATURES={module}/cancel")
     a1 = f"{feature}/tests/test_logic.py::test_until_it_ships"
