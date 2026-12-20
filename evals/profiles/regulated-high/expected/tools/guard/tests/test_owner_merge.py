@@ -938,17 +938,6 @@ def step(*words: str) -> Any:
     return owner_merge.MergeStep("a step", words)
 
 
-def test_the_result_is_the_programs_exit_code_not_what_it_prints(tmp_path):
-    log = tmp_path / "log"
-    with log.open("wb") as out:
-        env = {"PATH": os.environ["PATH"]}
-        assert owner_merge.run_step(step("sh", "-c", "echo All checks passed; exit 3"), tmp_path, env, out) == 3
-        assert owner_merge.run_step(step("sh", "-c", "echo FAILED"), tmp_path, env, out) == 0
-        assert owner_merge.run_step(step("no-such-program"), tmp_path, env, out) is None
-        assert owner_merge.run_step(step("sh", "-c", "read x"), tmp_path, env, out) != 0  # nobody answers it
-    assert "All checks passed" in log.read_text()
-
-
 @pytest.fixture
 def of_this_run(tmp_path: Path) -> Path:
     """A folder for a step, with a name no other run has, as a real copy's. Stopping a step also stops every
@@ -957,6 +946,17 @@ def of_this_run(tmp_path: Path) -> Path:
     folder = tmp_path / f"rekha-merge-0000-pr12-{secrets.token_hex(8)}"
     folder.mkdir()
     return folder
+
+
+def test_the_result_is_the_programs_exit_code_not_what_it_prints(of_this_run):
+    log = of_this_run / "log"
+    with log.open("wb") as out:
+        env = {"PATH": os.environ["PATH"]}
+        assert owner_merge.run_step(step("sh", "-c", "echo All checks passed; exit 3"), of_this_run, env, out) == 3
+        assert owner_merge.run_step(step("sh", "-c", "echo FAILED"), of_this_run, env, out) == 0
+        assert owner_merge.run_step(step("no-such-program"), of_this_run, env, out) is None
+        assert owner_merge.run_step(step("sh", "-c", "read x"), of_this_run, env, out) != 0  # nobody answers it
+    assert "All checks passed" in log.read_text()
 
 
 def test_a_step_that_never_ends_is_stopped(of_this_run, monkeypatch, capsys):

@@ -2,6 +2,8 @@
 
 Outside work this repo uses, with its license.
 
+Rekha writes this file. Your team's own notices go in `THIRD_PARTY_NOTICES.md`, beside it, which Rekha never touches.
+
 ## Impeccable (vendored, written guidance only)
 
 - Source: github.com/pbakaus/impeccable, by Paul Bakaus

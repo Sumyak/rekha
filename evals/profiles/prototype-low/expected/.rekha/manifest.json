@@ -642,7 +642,7 @@
     "NOTICE.md": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "57ba9b8996f9c43a674726c1f8c37521ca94d9467e73daf150ff515726df4602"
+      "sha256": "8a6f64ae425ea082c141887d7679b3909d0fa3b933301227f08ce46e899d2a34"
     },
     "architecture/layers.toml": {
       "kind": "seeded",
@@ -2246,7 +2246,7 @@
     "tools/guard/tests/test_owner_merge.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "dbc9aab6a218e5432b2455400647d6dd3d3acbeb5103e0fe44ed15074c8c0d7e"
+      "sha256": "3ae7a5f69afaca716ef4ec056703523a5f1019d78c099457484f51f62639f458"
     },
     "tools/guard/tests/test_owner_merge_hook.py": {
       "kind": "owned",
