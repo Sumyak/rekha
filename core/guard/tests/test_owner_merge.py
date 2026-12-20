@@ -9,6 +9,7 @@ import fcntl
 import json
 import os
 import pty
+import secrets
 import signal
 import subprocess
 import sys
@@ -948,12 +949,22 @@ def test_the_result_is_the_programs_exit_code_not_what_it_prints(tmp_path):
     assert "All checks passed" in log.read_text()
 
 
-def test_a_step_that_never_ends_is_stopped(tmp_path, monkeypatch, capsys):
+@pytest.fixture
+def of_this_run(tmp_path: Path) -> Path:
+    """A folder for a step, with a name no other run has, as a real copy's. Stopping a step also stops every
+    program that names its folder, and pytest gives the same test the same folder name in every run: two
+    `make verify` at once, in two worktrees, stopped one another's programs."""
+    folder = tmp_path / f"rekha-merge-0000-pr12-{secrets.token_hex(8)}"
+    folder.mkdir()
+    return folder
+
+
+def test_a_step_that_never_ends_is_stopped(of_this_run, monkeypatch, capsys):
     monkeypatch.setattr(owner_merge, "TICK_S", 0.1)
     monkeypatch.setattr(owner_merge, "LOOK_S", 0.05)
     monkeypatch.setattr(owner_merge, "STEP_S", 0.3)
-    with (tmp_path / "log").open("wb") as out:
-        assert owner_merge.run_step(step("sleep", "60"), tmp_path, {"PATH": os.environ["PATH"]}, out) is None
+    with (of_this_run / "log").open("wb") as out:
+        assert owner_merge.run_step(step("sleep", "60"), of_this_run, {"PATH": os.environ["PATH"]}, out) is None
     assert "still running" in capsys.readouterr().out
 
 
@@ -975,67 +986,66 @@ def wait_for(test: Callable[[], bool], seconds: float = 20) -> bool:
     return False
 
 
-def test_what_a_finished_step_left_running_is_stopped(tmp_path):
-    with (tmp_path / "log").open("wb") as out:
-        script = f"sleep 300 & echo $! > {tmp_path}/pid"
-        assert owner_merge.run_step(step("sh", "-c", script), tmp_path, {"PATH": os.environ["PATH"]}, out) == 0
-    pid = int((tmp_path / "pid").read_text())
+def test_what_a_finished_step_left_running_is_stopped(of_this_run):
+    with (of_this_run / "log").open("wb") as out:
+        script = f"sleep 300 & echo $! > {of_this_run}/pid"
+        assert owner_merge.run_step(step("sh", "-c", script), of_this_run, {"PATH": os.environ["PATH"]}, out) == 0
+    pid = int((of_this_run / "pid").read_text())
     assert wait_for(lambda: not alive(pid))
 
 
-def test_a_program_that_left_for_a_session_of_its_own_is_stopped_too(tmp_path):
+def test_a_program_that_left_for_a_session_of_its_own_is_stopped_too(of_this_run):
     """Its parent has gone by then, so only having seen it while the step ran finds it."""
-    (tmp_path / "away.py").write_text(
+    (of_this_run / "away.py").write_text(
         "import os, time\n"
         "if os.fork():\n    time.sleep(2.5)\n    os._exit(0)\n"
         "os.setsid()\n"
         "if os.fork():\n    time.sleep(2.5)\n    os._exit(0)\n"
-        f"open({str(tmp_path / 'pid')!r}, 'w').write(str(os.getpid()))\n"
+        f"open({str(of_this_run / 'pid')!r}, 'w').write(str(os.getpid()))\n"
         "time.sleep(300)\n"
     )
-    with (tmp_path / "log").open("wb") as out:
+    with (of_this_run / "log").open("wb") as out:
         env = {"PATH": os.environ["PATH"]}
-        assert owner_merge.run_step(step(sys.executable, str(tmp_path / "away.py")), tmp_path, env, out) == 0
-    pid = int((tmp_path / "pid").read_text())
+        assert owner_merge.run_step(step(sys.executable, str(of_this_run / "away.py")), of_this_run, env, out) == 0
+    pid = int((of_this_run / "pid").read_text())
     assert wait_for(lambda: not alive(pid), 5)
 
 
-def test_one_that_got_away_at_once_is_found_by_the_copys_name(tmp_path):
+def test_one_that_got_away_at_once_is_found_by_the_copys_name(of_this_run):
     """Gone from its parent and its group before the first look: only the copy's folder in its variables is left."""
-    copy = tmp_path / "rekha-merge-0000-pr12-abcdef"
-    copy.mkdir()
+    copy = of_this_run
     (copy / "away.py").write_text(
         "import os, time\nif os.fork():\n    os._exit(0)\nos.setsid()\nif os.fork():\n    os._exit(0)\n"
-        f"open({str(tmp_path / 'pid')!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)\n"
+        f"open({str(of_this_run / 'pid')!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)\n"
     )
     env = {"PATH": os.environ["PATH"], "GH_CONFIG_DIR": str(copy / ".git/no-gh-login")}
-    with (tmp_path / "log").open("wb") as out:
+    with (of_this_run / "log").open("wb") as out:
         assert owner_merge.run_step(step(sys.executable, "away.py"), copy, env, out) == 0
-    if wait_for(lambda: (tmp_path / "pid").exists(), 1):  # else it was stopped before it wrote its number
-        pid = int((tmp_path / "pid").read_text())
+    if wait_for(lambda: (of_this_run / "pid").exists(), 1):  # else it was stopped before it wrote its number
+        pid = int((of_this_run / "pid").read_text())
         assert wait_for(lambda: not alive(pid), 5)
 
 
-def test_a_second_ctrl_c_doesnt_leave_the_step_running(tmp_path, monkeypatch):
+def test_a_second_ctrl_c_doesnt_leave_the_step_running(of_this_run, monkeypatch):
     """A step that ignores Ctrl-C, and an owner who presses it again while it is being stopped."""
-    (tmp_path / "deaf.py").write_text(
+    (of_this_run / "deaf.py").write_text(
         "import os, signal, time\nsignal.signal(signal.SIGINT, signal.SIG_IGN)\n"
-        f"open({str(tmp_path / 'pid')!r}, 'w').write(str(os.getpid()))\ntime.sleep(300)\n"
+        f"open({str(of_this_run / 'pid')!r}, 'w').write(str(os.getpid()))\ntime.sleep(300)\n"
     )
 
     def twice() -> None:
-        assert wait_for(lambda: (tmp_path / "pid").exists())
+        assert wait_for(lambda: (of_this_run / "pid").exists())
         for _ in range(2):
             os.kill(os.getpid(), signal.SIGINT)
             time.sleep(0.7)
 
     presses = threading.Thread(target=twice, daemon=True)
-    with pytest.raises(KeyboardInterrupt), owner_merge.stops_like_ctrl_c(), (tmp_path / "log").open("wb") as out:
+    with pytest.raises(KeyboardInterrupt), owner_merge.stops_like_ctrl_c(), (of_this_run / "log").open("wb") as out:
         presses.start()
         env = {"PATH": os.environ["PATH"]}
-        owner_merge.run_step(step(sys.executable, str(tmp_path / "deaf.py")), tmp_path, env, out)
+        owner_merge.run_step(step(sys.executable, str(of_this_run / "deaf.py")), of_this_run, env, out)
     presses.join()
-    pid = int((tmp_path / "pid").read_text())
+    pid = int((of_this_run / "pid").read_text())
     assert wait_for(lambda: not alive(pid), 3)
 
 
