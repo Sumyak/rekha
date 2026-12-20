@@ -981,14 +981,15 @@ def _never_lines(rule: dict[str, Any]) -> list[str]:
 
 
 def _module_lines(modules: dict[str, Any], proposed: bool = False) -> list[str]:
-    """The module map in words: the layers, lowest first, then the first module, its first feature and the other
+    """The module map in words: the layers, top to bottom, then the first module, its first feature and the other
     modules the owner named as taking part in the first flow (`first_flow`)."""
     layers = [layer for layer in modules.get("layers", []) if isinstance(layer, list) and layer]
     if not layers:
         return []
     note = " (proposed by the agent, say if wrong)" if proposed else ""
+    order = "each may use only the ones below it" + ("; proposed by the agent, say if wrong" if proposed else "")
     lines = [
-        f"Modules, lowest layer first{note}: " + ", then ".join(_joined([str(m) for m in layer]) for layer in layers)
+        f"Modules, top to bottom ({order}): " + ", then ".join(_joined([str(m) for m in layer]) for layer in layers)
     ]
     if modules.get("first"):
         first = f"First module: {modules['first']}"
