@@ -1,0 +1,46 @@
+/* The design tokens. Styles use these names and nothing else (R-TOKENS): `bg-surface`,
+   `text-ink-muted`, `rounded-md`, `text-sm`. The default Tailwind palette is switched off on
+   purpose, so a colour that isn't named here can't be used.
+
+   Contrast, measured: ink on canvas 15.6:1, ink-muted on canvas 6.2:1, accent-ink on accent 9.6:1,
+   danger on surface 6.5:1, line-strong on surface 4.4:1 (the border of every form control). */
+@theme {
+  --color-*: initial;
+  --color-canvas: #f7f6f2;
+  --color-surface: #ffffff;
+  --color-ink: #1b1d21;
+  --color-ink-muted: #565b63;
+  --color-line: #d6d4cb;
+  --color-line-strong: #767b84;
+  --color-accent: #1c4a7c;
+  --color-accent-ink: #ffffff;
+  --color-accent-soft: #e4ecf5;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fdeceb;
+
+  --font-*: initial;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-*: initial;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 1.875rem;
+  --text-2xl--line-height: 2.25rem;
+
+  --spacing: 0.25rem;
+
+  --radius-*: initial;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-full: 9999px;
+}

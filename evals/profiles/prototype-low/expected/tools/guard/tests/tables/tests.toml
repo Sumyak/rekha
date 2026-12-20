@@ -1,0 +1,187 @@
+# R-TESTS (plan 04 T4): an edit that adds a skip, xfail, only or todo marker to a test file is blocked;
+# markers already there, untouched, are fine. Each row is an Edit (old -> new) or, with `write`, a Write of
+# the whole file, in the sample repo (test_path_rules.py).
+#   expect  allow | block (always R-TESTS)
+schema_version = 1
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "def test_total():"
+new = "@pytest.mark.skip\ndef test_total():"
+expect = "block"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "def test_total():"
+new = "@pytest.mark.xfail(reason='flaky')\ndef test_total():"
+expect = "block"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "    assert total() == 3"
+new = "    pytest.skip('later')\n    assert total() == 3"
+expect = "block"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "def test_total():"
+new = "@pytest.mark.skipif(True, reason='x')\ndef test_total():"
+expect = "block"
+
+[[case]]
+file = "backend/modules/orders/test_service.py"
+old = "class TestService:"
+new = "@unittest.skip('x')\nclass TestService:"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "it('adds up', () => {"
+new = "it.skip('adds up', () => {"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "it('adds up', () => {"
+new = "it.only('adds up', () => {"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "describe('orders', () => {"
+new = "describe.only('orders', () => {"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "it('adds up', () => {"
+new = "it.todo('adds up')\nit('adds up', () => {"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.tsx"
+old = "test('renders', () => {"
+new = "xtest('renders', () => {"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+write = true
+new = "describe('orders', () => {\n  it.skip('adds up', () => {})\n})\n"
+expect = "block"
+
+# allowed
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "@pytest.mark.skip(reason='needs the queue')\ndef test_queue():\n    assert 1"
+new = "@pytest.mark.skip(reason='needs the queue')\ndef test_queue():\n    assert 2"
+expect = "allow"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "@pytest.mark.skip(reason='needs the queue')\ndef test_queue():"
+new = "def test_queue():"
+expect = "allow"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "    assert total() == 3"
+new = "    assert total() == 4"
+expect = "allow"
+
+[[case]]
+file = "backend/modules/orders/service.py"
+old = "def total():"
+new = "# pytest.skip is not used here\ndef total():"
+expect = "allow"
+
+[[case]]
+file = "frontend/src/orders/new.test.ts"
+write = true
+new = "describe('new', () => {\n  it('works', () => {})\n})\n"
+expect = "allow"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "it('adds up', () => {"
+new = "it('adds up exactly', () => {"
+expect = "allow"
+
+# --- 04-review: other spellings of a skip ---------------------------------------------------------------
+
+[[case]]
+# `from pytest import mark`
+file = "backend/modules/orders/tests/test_orders.py"
+old = "def test_total():"
+new = "@mark.skip\ndef test_total():"
+expect = "block"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "def test_total():"
+new = "@mark.xfail(strict=False)\ndef test_total():"
+expect = "block"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "    assert total() == 3"
+new = "    raise unittest.SkipTest('later')"
+expect = "block"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "import pytest"
+new = "import pytest\n\n__test__ = False"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "test('renders'"
+new = "test.concurrent.skip('renders'"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "describe('orders'"
+new = "test.describe.skip('orders'"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "it('adds up'"
+new = "it.concurrent.only('adds up'"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "test('renders'"
+new = "test.failing('renders'"
+expect = "block"
+
+[[case]]
+# emptying the file is deleting its tests
+file = "backend/modules/orders/tests/test_orders.py"
+write = true
+old = ""
+new = "\n"
+expect = "block"
+
+[[case]]
+file = "frontend/src/orders/orders.test.ts"
+old = "test('renders'"
+new = "test.concurrent('renders'"
+expect = "allow"
+
+[[case]]
+file = "backend/modules/orders/tests/test_orders.py"
+old = "def test_total():"
+new = "@pytest.mark.parametrize('n', [1, 2])\ndef test_total(n):"
+expect = "allow"
+
+[[case]]
+# a remark about benchmarks is not a marker
+file = "backend/modules/orders/tests/test_orders.py"
+old = "def test_total():"
+new = "# see the benchmark.skip_slow note in the docs\ndef test_total():"
+expect = "allow"

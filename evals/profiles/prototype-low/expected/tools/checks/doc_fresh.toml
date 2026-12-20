@@ -1,0 +1,29 @@
+# The doc-fresh rule (section 05), one [[instance]] per kind: `agents`, every AGENTS.md stays under the line
+# limit, names only paths, modules and make targets that exist, and has its CLAUDE.md (docs past their
+# last_verified limit are reported); `render-fresh`, .rekha/profile.json is the profile the repo was rendered
+# from; `references`, every rule, decision and anchor an active doc cites exists.
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first); tools/checks/doc_fresh.py says what each key means. Run: tools/checks/run.py doc-fresh
+
+[[instance]]
+rule = "R-MAP"
+kind = "agents"
+max_lines = 100
+days = 90
+# Paths AGENTS.md names that a later part of Rekha's setup writes; each comes out of this list when
+# its file lands. Empty: docs/design.md is rendered with the skills (plan 05).
+allow_missing = []
+message = "AGENTS.md has drifted from the repo"
+fix = "correct AGENTS.md"
+
+[[instance]]
+rule = "R-MAP"
+kind = "render-fresh"
+message = "the repo doesn't follow its profile"
+fix = "render again from the profile"
+
+[[instance]]
+rule = "R-MAP"
+kind = "references"
+message = "a doc cites what isn't there"
+fix = "cite what exists"

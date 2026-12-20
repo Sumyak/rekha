@@ -1,0 +1,34 @@
+# The boundary rules: who may import what (section 05). Written by Rekha from .rekha/profile.json.
+# Change it with the add-check skill (the owner's decision first); the layer map itself is
+# architecture/layers.toml. Run: tools/checks/run.py boundary
+
+[[instance]]
+rule = "R-LAYERS"
+kind = "layers"
+message = "a module imports one in its own layer or a higher one"
+fix = "import only modules in lower layers of architecture/layers.toml; to tell a higher module something, publish an event (modules.core.api.notify)"
+
+[[instance]]
+rule = "R-LAYERS"
+kind = "public-api"
+message = "a module imports another module's internals, not its api.py"
+fix = "import from that module's api.py, adding what you need there"
+
+[[instance]]
+rule = "R-LAYERS"
+kind = "frontend"
+message = "a frontend import crosses shared -> features -> app"
+fix = "shared code imports only shared and lib, a feature only shared and lib (never another feature), app anything; move what two features share into src/shared"
+
+[[instance]]
+rule = "R-LAYERS"
+kind = "barrel"
+message = "a barrel file (index.ts) in frontend/src"
+fix = "import each file from where it is, and delete the barrel"
+
+[[instance]]
+rule = "R-AI"
+kind = "providers"
+packages = ["anthropic", "openai", "mistralai", "cohere", "groq", "together", "replicate", "ollama", "litellm", "langchain", "langchain_core", "langchain_community", "langchain_openai", "langchain_anthropic", "llama_index", "vertexai", "google.genai", "google.generativeai"]
+message = "an AI provider's package is imported outside the ai module"
+fix = "call the provider through modules.ai.api, so prompts, evals and limits stay in one place"

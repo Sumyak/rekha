@@ -1,0 +1,560 @@
+# The banned-api rules: what may not be used outside the places allowed (section 05).
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first); tools/checks/banned_api.py says what each key means. Run: tools/checks/run.py banned-api
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "datetime.datetime.now"
+allowed = ["backend/modules/core/**"]
+message = "`datetime.now()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "datetime.datetime.utcnow"
+allowed = ["backend/modules/core/**"]
+message = "`datetime.utcnow()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "datetime.datetime.today"
+allowed = ["backend/modules/core/**"]
+message = "`datetime.today()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "datetime.date.today"
+allowed = ["backend/modules/core/**"]
+message = "`date.today()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "time.time"
+allowed = ["backend/modules/core/**"]
+message = "`time.time()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "time.time_ns"
+allowed = ["backend/modules/core/**"]
+message = "`time.time_ns()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "django.utils.timezone.now"
+allowed = ["backend/modules/core/**"]
+message = "`timezone.now()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+kind = "regex"
+pattern = "\\b(?:localtime|localdate|gmtime)\\([ \\t]*\\)"
+allowed = ["backend/modules/core/**"]
+example = "from django.utils import timezone\n\nPLANTED = timezone.localdate()"
+message = "`localtime()`, `localdate()` or `gmtime()` with no argument reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "frontend"
+pattern = "Date.now"
+only_in = ["frontend/src/**/logic.ts"]
+message = "`Date.now()` reads the clock in logic.ts"
+fix = "pass the time in as an argument, so the logic stays pure and its tests fix the time"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "frontend"
+kind = "selector"
+pattern = "NewExpression[callee.name='Date'][arguments.length=0]"
+only_in = ["frontend/src/**/logic.ts"]
+example = "export const planted = new Date();"
+message = "`new Date()` reads the clock in logic.ts"
+fix = "pass the time in as an argument, so the logic stays pure and its tests fix the time"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "os.environ"
+allowed = ["backend/config/env.py"]
+message = "`os.environ` read outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "os.getenv"
+allowed = ["backend/config/env.py"]
+message = "`os.getenv` read outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "os.environb"
+allowed = ["backend/config/env.py"]
+message = "`os.environb` read outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "os.getenvb"
+allowed = ["backend/config/env.py"]
+message = "`os.getenvb` read outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "dotenv"
+allowed = ["backend/config/env.py"]
+message = "`dotenv` (a library that reads the environment) used outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "environ"
+allowed = ["backend/config/env.py"]
+message = "`environ` (a library that reads the environment) used outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "decouple"
+allowed = ["backend/config/env.py"]
+message = "`decouple` (a library that reads the environment) used outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+pattern = "import.meta.env"
+allowed = ["frontend/src/lib/config.ts"]
+message = "`import.meta.env` read outside src/lib/config.ts"
+fix = "add a field to src/lib/config.ts and import it from there"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+kind = "selector"
+pattern = "VariableDeclarator[init.type='MetaProperty'] > ObjectPattern > Property[key.name='env']"
+allowed = ["frontend/src/lib/config.ts"]
+example = "const { env } = import.meta;\n\nexport const planted: unknown = env;"
+message = "`env` taken out of `import.meta` outside src/lib/config.ts"
+fix = "add a field to src/lib/config.ts and import it from there"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+pattern = "process.env"
+allowed = ["frontend/worktree.ts"]
+message = "`process.env` read outside frontend/worktree.ts"
+fix = "the page reads src/lib/config.ts; the browser tests use browserTests() from frontend/worktree.ts, and other Node scripts worktree()"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(VariableDeclarator[init.name='process'] > ObjectPattern > Property[key.name='env'], ImportDeclaration[source.value=/^(node:)?process$/] > ImportSpecifier[imported.name='env'])"
+allowed = ["frontend/worktree.ts"]
+example = "import { env } from \"node:process\";\n\nexport const planted: unknown = env;"
+message = "`env` taken out of `process` outside frontend/worktree.ts"
+fix = "the page reads src/lib/config.ts; the browser tests use browserTests() from frontend/worktree.ts, and other Node scripts worktree()"
+
+[[instance]]
+rule = "R-STAGE"
+side = "backend"
+kind = "regex"
+pattern = "\\b(?!(?:ACCOUNT|SOCIALACCOUNT|HEADLESS|MFA|USERSESSIONS)_)(?:FEATURE_[A-Z0-9_]+|ENABLE_[A-Z0-9_]+|[A-Z][A-Z0-9_]*_ENABLED)\\b"
+only_in = ["backend/config/**/*.py"]
+example = "FEATURE_PLANTED = False"
+message = "a feature switch (FEATURE_*, ENABLE_* or *_ENABLED) in the settings"
+fix = "ship the change switched on; a switch or an \"off by default\" needs the owner's decision first"
+
+[[instance]]
+rule = "R-STAGE"
+side = "backend"
+pattern = "waffle"
+message = "a feature-flag library (`waffle`)"
+fix = "ship the change switched on; a switch or an \"off by default\" needs the owner's decision first"
+
+[[instance]]
+rule = "R-STAGE"
+side = "backend"
+pattern = "flags"
+message = "a feature-flag library (`flags`)"
+fix = "ship the change switched on; a switch or an \"off by default\" needs the owner's decision first"
+
+[[instance]]
+rule = "R-STAGE"
+side = "backend"
+pattern = "ldclient"
+message = "a feature-flag library (`ldclient`)"
+fix = "ship the change switched on; a switch or an \"off by default\" needs the owner's decision first"
+
+[[instance]]
+rule = "R-STAGE"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(Identifier[name=/^VITE_FEATURE_/], Literal[value=/^VITE_FEATURE_/])"
+example = "export const VITE_FEATURE_PLANTED = true;"
+message = "a feature switch (VITE_FEATURE_*)"
+fix = "ship the change switched on; a switch or an \"off by default\" needs the owner's decision first"
+
+[[instance]]
+rule = "R-STAGE"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration)[source.value=/launchdarkly/]"
+example = "import { initialize } from \"launchdarkly-js-client-sdk\";\n\nexport { initialize };"
+message = "a feature-flag library (LaunchDarkly)"
+fix = "ship the change switched on; a switch or an \"off by default\" needs the owner's decision first"
+
+[[instance]]
+rule = "R-LINKS"
+side = "frontend"
+kind = "selector"
+pattern = "JSXAttribute[name.name=/^(to|href)$/] :matches(Literal[value=/^\\x2F/], TemplateLiteral > TemplateElement:first-child[value.raw=/^\\x2F/])"
+only_in = ["frontend/src/**"]
+allowed = ["frontend/src/shared/links.ts", "frontend/src/app/nav.ts", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**"]
+example = "export const planted = <a href=\"/planted\">Planted</a>;"
+message = "a raw path in a link"
+fix = "use a helper from src/shared/links.ts (add one there if the page has none); nav.ts lists the screens"
+
+[[instance]]
+rule = "R-LINKS"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(Property[key.name=/^(to|href)$/], Property[key.value=/^(to|href)$/], AssignmentExpression[left.property.name=/^(to|href|location)$/], AssignmentExpression[left.name='location']) :matches(Literal[value=/^\\x2F/], TemplateLiteral > TemplateElement:first-child[value.raw=/^\\x2F/])"
+only_in = ["frontend/src/**"]
+allowed = ["frontend/src/shared/links.ts", "frontend/src/app/nav.ts", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**"]
+example = "export const planted = { to: \"/planted\" };"
+message = "a raw path written outside src/shared/links.ts"
+fix = "use a helper from src/shared/links.ts (add one there if the page has none); nav.ts lists the screens"
+
+[[instance]]
+rule = "R-LINKS"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(CallExpression[callee.property.name=/^(assign|replace)$/]:matches([callee.object.name='location'], [callee.object.property.name='location']), CallExpression[callee.property.name=/^(pushState|replaceState)$/], CallExpression[callee.property.name='open'][callee.object.name=/^(window|globalThis|self)$/]) > :matches(Literal[value=/^\\x2F/], TemplateLiteral[quasis.0.value.raw=/^\\x2F/])"
+only_in = ["frontend/src/**"]
+allowed = ["frontend/src/shared/links.ts", "frontend/src/app/nav.ts", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**"]
+example = "window.location.assign(\"/planted\");\n\nexport {};"
+message = "a raw path given to the browser's location or history"
+fix = "use a helper from src/shared/links.ts (add one there if the page has none); nav.ts lists the screens, and go there with the router (navigate or redirect)"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "django.db"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`django.db` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "django.apps"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`django.apps` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "django.contrib"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`django.contrib` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "django.conf"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`django.conf` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "django.core.cache"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`django.core.cache` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "django.core.mail"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`django.core.mail` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "django.utils.timezone"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`django.utils.timezone` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "requests"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`requests` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "httpx"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`httpx` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "urllib.request"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`urllib.request` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "urllib3"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`urllib3` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "aiohttp"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`aiohttp` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "http.client"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`http.client` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "smtplib"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`smtplib` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "socket"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`socket` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "os"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`os` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "dotenv"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`dotenv` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "environ"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`environ` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "decouple"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`decouple` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "datetime.datetime.now"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`datetime.datetime.now` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "datetime.datetime.utcnow"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`datetime.datetime.utcnow` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "datetime.datetime.today"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`datetime.datetime.today` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "datetime.date.today"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`datetime.date.today` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "time.time"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`time.time` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "time.time_ns"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`time.time_ns` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "modules.core.clock"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`modules.core.clock` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "modules.core.api.now"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`modules.core.api.now` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "modules.core.api.today"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+message = "`modules.core.api.today` used in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+kind = "regex"
+pattern = "\\b(?:localtime|localdate|gmtime)\\([ \\t]*\\)"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+example = "import time\n\nPLANTED = time.gmtime()"
+message = "`localtime()`, `localdate()` or `gmtime()` with no argument reads the clock in logic.py, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+kind = "regex"
+pattern = "^[ \\t]*(?:from[ \\t]+[\\w.]*\\b(?:models)[ \\t]+import\\b|import[ \\t]+(?:[\\w.]+(?:[ \\t]+as[ \\t]+\\w+)?[ \\t]*,[ \\t]*)*[\\w.]*\\b(?:models)\\b)"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+example = "from .models import Planted"
+message = "logic.py imports models, so it reaches the database"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+kind = "regex"
+pattern = "^[ \\t]*from[ \\t]+(?:\\.+|\\.*modules\\.\\w+)[ \\t]+import[ \\t]*(?:\\([^)]*|[^\\n(]*)\\b(?:models)\\b"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+example = "from . import models"
+message = "logic.py imports models, so it reaches the database"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+kind = "regex"
+pattern = "^[ \\t]*(?:from[ \\t]+[\\w.]*\\b(?:service|adapters|endpoint|tasks)[ \\t]+import\\b|import[ \\t]+(?:[\\w.]+(?:[ \\t]+as[ \\t]+\\w+)?[ \\t]*,[ \\t]*)*[\\w.]*\\b(?:service|adapters|endpoint|tasks)\\b)"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+example = "from .service import planted"
+message = "logic.py imports a service, adapters, an endpoint or tasks, which read and write"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+kind = "regex"
+pattern = "^[ \\t]*from[ \\t]+(?:\\.+|\\.*modules\\.\\w+)[ \\t]+import[ \\t]*(?:\\([^)]*|[^\\n(]*)\\b(?:service|adapters|endpoint|tasks)\\b"
+only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]
+example = "from . import service"
+message = "logic.py imports a service, adapters, an endpoint or tasks, which read and write"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-TODO"
+side = "backend"
+kind = "todo"
+pattern = "TODO|FIXME|XXX"
+message = "a TODO without a task id or a date"
+fix = "write it as TODO(ABC-12): ... or TODO(2027-01-31): ..., or do it now"
+
+[[instance]]
+rule = "R-TODO"
+side = "frontend"
+kind = "todo"
+pattern = "TODO|FIXME|XXX"
+message = "a TODO without a task id or a date"
+fix = "write it as TODO(ABC-12): ... or TODO(2027-01-31): ..., or do it now"
+
+[[instance]]
+rule = "R-NEVER-1"
+side = "backend"
+pattern = "payment_provider"
+allowed = ["backend/modules/payments/**"]
+profile = "e9616bb53c65e76dfb826ac133b5d245bcf11fa4dcbf0e41ce5c90a2ab8ce6ed"
+message = "`payment_provider` used outside backend/modules/payments/**"
+fix = "the owner's rule: Never call the payment provider outside payments. Move this into backend/modules/payments/**, or ask the owner to change the rule"

@@ -1,0 +1,279 @@
+[
+  {
+    "id": "R-SECRETS",
+    "slug": "r_secrets",
+    "text": "Never read `.env` files or print secrets",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "deny-read",
+      "secret-scan"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-GIT",
+    "slug": "r_git",
+    "text": "No force-push, no `--no-verify`, no commits to main",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "git-guard"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-TESTS",
+    "slug": "r_tests",
+    "text": "Never skip or delete a test to get green",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "test-integrity"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-GEN",
+    "slug": "r_gen",
+    "text": "Never edit generated files",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "generated-path"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-MIGR",
+    "slug": "r_migr",
+    "text": "Never edit a committed migration",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "immutable-path"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-DONE",
+    "slug": "r_done",
+    "text": "Never finish with failing checks",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "stop-check"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-NAV",
+    "slug": "r_nav",
+    "text": "Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "nav-map"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-LINKS",
+    "slug": "r_links",
+    "text": "Links only through `links.ts` and typed routes; no raw paths",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-ROLES",
+    "slug": "r_roles",
+    "text": "Each role sees exactly its menus and tabs, and the server agrees",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "nav-map"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-A11Y",
+    "slug": "r_a11y",
+    "text": "No serious accessibility failures",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "a11y"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-RULES",
+    "slug": "r_rules",
+    "text": "Every behaviour rule in `docs/rules.md` has its table test once what it applies to is built; at High, also a test through each real way in, for the blocked case, the allowed case and the boundary",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "rule-test"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-DEPS",
+    "slug": "r_deps",
+    "text": "Agents add only real, established packages",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "dep-gate"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-COOLDOWN",
+    "slug": "r_cooldown",
+    "text": "New releases wait before install",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "dep-cooldown"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-LOCK",
+    "slug": "r_lock",
+    "text": "Installs are locked and container images pinned by digest; package build code runs only when allowed",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "dep-lock"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-CVE",
+    "slug": "r_cve",
+    "text": "Known vulnerabilities are triaged, not ignored and not blindly bumped",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "dep-audit"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-SAST",
+    "slug": "r_sast",
+    "text": "Common AI-written flaws are caught",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "sast"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-ROLESPLIT",
+    "slug": "r_rolesplit",
+    "text": "No role holds untrusted text, production data or keys, and a way to act, all at once",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "role-split"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-PR",
+    "slug": "r_pr",
+    "text": "PRs have every required section filled",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "pr-shape"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-TODO",
+    "slug": "r_todo",
+    "text": "Every TODO has a task id or a date",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-MAP",
+    "slug": "r_map",
+    "text": "AGENTS.md stays short and true; docs, decisions and plans keep their shape, and every id they cite exists.",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "doc-fresh"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-NEVER-1",
+    "slug": "r_never_1",
+    "text": "Never call the slot-calendar service outside the bookings module",
+    "source": "never",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": "757e511b0567af1a48ff9f20b7505abc486ef6af6f4d59b3ca9f311767aa5cc0"
+  },
+  {
+    "id": "R-NEVER-2",
+    "slug": "r_never_2",
+    "text": "Never promise a collection time the shop hasn't confirmed",
+    "source": "never",
+    "state": "prose-only",
+    "capabilities": [],
+    "waiting": [],
+    "fingerprint": "a6183654e1b4da3aeced0844f067ee86805b347bf093dd74d521035ccf17a8e7"
+  },
+  {
+    "id": "R-NEVER-3",
+    "slug": "r_never_3",
+    "text": "Never take a booking for a time that has passed",
+    "source": "never",
+    "state": "pending",
+    "capabilities": [
+      "rule-test"
+    ],
+    "waiting": [
+      "bookings"
+    ],
+    "fingerprint": "db91bc6874759275a1667ca9514de427fdf57a5d1bdada5ef8ed9e03c890832a"
+  }
+]

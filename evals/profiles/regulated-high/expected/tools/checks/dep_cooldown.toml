@@ -1,0 +1,11 @@
+# The dep-cooldown rule: a release waits the level's cooldown before uv, pnpm or Renovate takes it
+# (section 05). Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the
+# owner's decision first); an urgent fix gets a per-package exception in .rekha/exceptions.toml.
+# Run: tools/checks/run.py dep-cooldown
+
+[[instance]]
+rule = "R-COOLDOWN"
+days = 7
+manifests = ["pyproject.toml", "pnpm-workspace.yaml", "renovate.json"]
+message = "a package can be installed before the cooldown is over"
+fix = "keep the cooldown at 7 days; an urgent fix gets a per-package exception in .rekha/exceptions.toml with a decision"

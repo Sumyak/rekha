@@ -1,0 +1,10 @@
+# The log-shape rule: an error logged inside an `except` block carries its traceback (section 05).
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first); tools/checks/log_shape.py says what each key means. Run: tools/checks/run.py log-shape
+
+[[instance]]
+rule = "R-LOGS"
+only_in = ["backend/**/*.py"]
+min_level = 30
+message = "an error is logged without its traceback"
+fix = "pass exc_info=True (or call logger.exception), so the log shows where it failed"

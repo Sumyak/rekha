@@ -1,0 +1,45 @@
+# Written by Rekha (owned): the git hooks. `make setup` installs them; changing this file needs the
+# owner's recorded decision.
+#
+# Before each commit, on the staged files (seconds): format and lint (`make fix` fixes most), the rule
+# checks with the layer boundaries, the secret scan, and the generated API client and routes are fresh.
+# Before each push: `make verify-fast`, under a minute, the run the agent's Stop hook makes too.
+# A hook that fails says what to fix; fix it, stage the fix and commit again.
+minimum_pre_commit_version: "4.7.0"
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      - id: format
+        name: format (make fix fixes it)
+        entry: uv run --no-project --python 3.13 python -P tools/verify.py --fast --only format --files
+        language: system
+        require_serial: true
+      - id: lint
+        name: lint
+        entry: uv run --no-project --python 3.13 python -P tools/verify.py --fast --only lint --files
+        language: system
+        require_serial: true
+      - id: checks
+        name: rule checks (tools/checks/run.py)
+        entry: uv run --no-project --python 3.13 python -P tools/verify.py --fast --only checks --files
+        language: system
+        require_serial: true
+      - id: secret-scan
+        name: secret scan (gitleaks, R-SECRETS)
+        entry: uv run --no-project --python 3.13 python -P tools/checks/run.py secret-scan
+        language: system
+        require_serial: true
+      - id: generated
+        name: generated API client and routes are fresh
+        entry: uv run --no-project --python 3.13 python -P tools/verify.py --fast --only api-drift --files
+        language: system
+        require_serial: true
+      - id: verify-fast
+        name: make verify-fast
+        entry: make verify-fast
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

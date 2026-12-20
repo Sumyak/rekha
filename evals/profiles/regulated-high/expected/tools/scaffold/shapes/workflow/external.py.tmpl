@@ -1,0 +1,19 @@
+"""@TITLE@: a flow across modules that calls an outside service (kind 3).
+
+Written by `make new-workflow`. The feature's service.py makes the change and, inside the same
+`transaction.atomic()`, calls the function below: it records a later action for each step, and the worker runs
+each once the change has committed. A step that calls an outside service (`outside=True`) passes the action's
+`key` on as the provider's idempotency key, so a call made again after a crash acts once. The key is the
+action's whole address, `<name>:<key>`, with the organisation in front where organisations share the app: pass
+it on as it is. A failure waits and tries again; `raise Permanent("code")` fails it at once; after the last try
+a person decides (`make later`). For a provider that takes no idempotency key, add `idempotent=False`: an unclear
+result then waits for a person, and nothing calls the provider again.
+"""
+
+@IMPORTS@
+@HANDLERS@
+
+@FUNCTION@
+    """Record the flow's later actions. Call it inside the `transaction.atomic()` block of the change they follow,
+    with a key made of that change's ids (`key=f"order:{order.id}"`): the same key again is the same action."""
+@RECORDS@

@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.pyright/
+*.egg-info/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+*.tsbuildinfo
+
+# Secrets and local settings: never committed (nothing here is read from .env files)
+.env
+.env.*
+.claude/settings.local.json
+
+# Rekha's local logs, and Semgrep's own environment (R-SAST; `make setup` makes it)
+.rekha/logs/
+.rekha/venvs/
+# The base branch's guard, which the pull request workflow checks out beside the change
+.rekha/base/
+
+# Editors and systems
+.DS_Store
+.idea/
+.vscode/
