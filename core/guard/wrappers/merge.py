@@ -6,7 +6,7 @@ quotes the owner's words and names merge.py on `- What changed:`, the pull reque
 draft and has no conflicts, every required check (tools/guard/config.toml [merge] required_checks:
 verify and e2e) passed, and no other check failed or is still running. It merges only the commit those
 checks ran on (--match-head-commit), never with --admin. Where GitHub's checks don't run (R086) it refuses at
-once, whoever may merge elsewhere: there is nothing for it to read, and the owner merges with `make merge`.
+once: there is nothing for it to read, and `make merge` is the one way to merge.
 Every use is logged (section 07).
 """
 
@@ -34,7 +34,7 @@ from guard.wrappers._common import (  # noqa: E402
     call,
     config,
     json_out,
-    owners_merge,
+    next_merge,
     refuse,
     require_decision,
     script_names,
@@ -62,9 +62,8 @@ def main(argv: Sequence[str] | None = None, *, root: Path | None = None, run: Ru
         if not merging.github_checks:
             refuse(
                 "GitHub's automatic checks don't run on this repository, so no check can show that this pull request "
-                "is ready: agents don't merge here",
-                "run make verify-full, put its summary in the pull request, and give the owner "
-                + owners_merge(args.pr),
+                "is ready: this doesn't merge here",
+                next_merge(merging.agents, args.pr),
             )
         require_decision(use.root, args.decision, script_names("merge"))
         required = merging.required_checks

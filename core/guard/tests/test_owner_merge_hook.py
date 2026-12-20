@@ -12,7 +12,7 @@ import pytest
 from guard import hook
 from guard.tests.helpers import HIGH_RULES, config_data, git, init_repo, payload, write_config
 from guard.wrappers import merge, protect, push
-from guard.wrappers._common import Refused
+from guard.wrappers._common import Refused, config
 
 NO_CHECKS = {"required_checks": ["verify", "e2e"], "github_checks": False}
 AGENTS_MERGE = [r for r in HIGH_RULES if r != "R-MERGE"]  # C2 isn't "a person"
@@ -195,5 +195,6 @@ def test_protect_wont_require_checks_that_never_run(tmp_path, monkeypatch):
         protect.main(["--apply"], root=repo(tmp_path), run=never)
 
 
-def test_a_push_says_what_comes_next_there():
-    assert "make verify-full" in push.NEXT_UNCHECKED and "make merge PR=<number>" in push.NEXT_UNCHECKED
+def test_a_push_says_what_comes_next_there(tmp_path):
+    said = push.next_step(config(repo(tmp_path)))
+    assert "make verify-full" in said and "give the owner" in said and "make merge PR=<number>" in said

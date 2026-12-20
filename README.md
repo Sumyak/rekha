@@ -22,7 +22,7 @@ You need:
 - [Claude Code](https://claude.com/claude-code), [git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/)
 - [Node](https://nodejs.org/en/download) 24 or newer
 - [Docker](https://docs.docker.com/get-docker/), open and running
-- the [GitHub CLI](https://cli.github.com/), logged in with `gh auth login` (you can start without it: the repo then stays on your computer). A free GitHub account is enough: where GitHub's automatic checks don't run (a private repo whose free minutes are used up, or an account whose billing is blocked), your own computer runs them, and one command there checks and merges each piece of work after your yes
+- the [GitHub CLI](https://cli.github.com/), logged in with `gh auth login` (you can start without it: the repo then stays on your computer). A free GitHub account is enough: where GitHub's automatic checks don't run (a private repo whose free minutes are used up, or an account whose billing is blocked), your own computer runs them, and one command there checks and merges each piece of work, by itself or after your yes, as you choose
 
 `/rekha:init` checks these first and says what to fix.
 

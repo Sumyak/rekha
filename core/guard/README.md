@@ -360,10 +360,10 @@ noted):
 macOS needs nothing installed; Linux and WSL2 need `bubblewrap` and `socat`. With or without the
 sandbox, an agent that runs unattended runs only in a container or a VM (R025).
 
-## The owner merges with `make merge` where GitHub's checks don't run (R086)
+## `make merge`, where GitHub's checks don't run (R086)
 
 `config.toml` `[merge] github_checks = false`. Nothing on GitHub has checked a pull request there, and no setting
-on GitHub stops a merge. So the owner's own computer does both, with one command in their own terminal:
+on GitHub stops a merge. So this computer does both, with one command:
 
 ```
 git switch main && git pull --ff-only && make merge PR=12
@@ -373,15 +373,34 @@ git switch main && git pull --ff-only && make merge PR=12
 pull request's whole diff and description before any of its code runs; then its exact commit, in a throwaway copy,
 goes through `make setup`, `make verify-full` and, from Medium up, the packages' audit (`stack.toml`
 `[[merge.step]]`; the guard's own tests are left out, and said to be, when every changed path is plainly
-the product's own, as listed there); then the owner reads each decision it adds, with the words it quotes, and every
-file it changes that isn't plainly the product's code, tests or docs, and types `yes`. That yes stands for the approval a comment gives elsewhere
-(`rekha/approvals`). Anything that fails or can't be read, and any answer but `yes`, merges nothing.
+the product's own, as listed there). Anything that fails or can't be read merges nothing.
 
-- **Agents never merge there**, whatever C2 says: the hook refuses `make merge`, its script and the raw merges
-  in every spelling it can read, also into `screen` or `tmux`; `merge.py` refuses, and the script itself refuses a
-  coding agent (its variables, and the programs that started it) and anything that isn't a terminal. This is a
-  fence, not a wall: in a terminal the agent opened itself, nothing shows who types. An agent runs `make verify-full`, puts the
-  summary in the pull request and hands the owner the command.
+**Who merges is the owner's choice** (C2 in `.rekha/profile.json`):
+
+| The owner chose | Who runs it | What waits for the owner |
+|---|---|---|
+| They approve every change (`person`) | The owner, in their own terminal. The hook, the settings and the script refuse an agent | Everything: they read each decision it adds, with the words it quotes, and every file it changes that isn't plainly the product's code, tests or docs, and type `yes`. Any other answer merges nothing |
+| Changes go in by themselves (`agent`) | An agent, in the background; it is asked nothing. The owner may too, as above | A decision: their plain yes in chat, which the hook looks up in the session before the command runs (`DECISIONS=0012 COMMIT=<sha>`, as the command prints it). The guard's own files, and any other unusual file no decision names: one command in their terminal, and `yes` |
+| Small ones go in by themselves (`agent-low-risk`) | The same | Every decision, and every file that isn't plainly the product's: their terminal |
+
+What sorts a change is `main`'s list (`stack.toml` `[merge]`) and `main`'s guard, never what the pull request says of
+itself. The raw ways (`gh pr merge`, the API, a push to `main`, the script itself) stay refused to an agent whoever
+merges.
+
+**To change who merges,** the owner says so to the agent: "from now on I want to approve every change", or "from now
+on let changes go in by themselves". The agent stops merging at once for the first; for the second it asks for a
+plain yes. Then it changes `answers.C2` (`person`, `agent` or `agent-low-risk`), runs `rekha render`, brings the
+entry "Agents never merge" of `docs/rules.md` in line (it is there only while the owner approves every change), and opens a pull request with a decision that quotes the owner. It
+changes the guard's own settings, so the owner lets that one in from their terminal. Until it is on `main`, the
+guard still goes by the old answer.
+
+- **An agent's merge has nobody reading along.** The reviews are asked of the agent (the task skill), and the pull
+  request must say what they found; nothing can prove they were done well, or at all. And the pull request's own
+  tests and code decide whether its checks pass, so a change that lies about itself in plain product code goes in. That is why
+  whatever may decide how the checks work is never plain.
+- **Refusing an agent is a fence, not a wall:** the script knows one by its variables and the programs that started
+  it, and the hook reads every spelling it can, also into `screen` or `tmux`. In a terminal the agent opened itself,
+  nothing shows who types.
 - **One GitHub account is enough, and a second is safer.** With one, an agent that is signed in as the owner has
   the owner's rights. The hook stops `gh pr merge`, merges and approvals through `gh api`, and a push to `main`.
   It can't stop a program the agent wrote that calls GitHub, another tool with no hook, or a browser. A free

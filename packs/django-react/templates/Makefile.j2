@@ -57,11 +57,12 @@ db-reset:
 agent:
 	@$(TOOL) tools/guard/wrappers/agent_session.py
 
-# R086: for a repository where GitHub's checks don't run (docs/facts.md, Merge): the owner's own computer runs them
-# on the pull request and merges it after their typed yes. It refuses a coding agent, and where GitHub's checks run.
+# R086: for a repository where GitHub's checks don't run (docs/facts.md, Merge): this computer runs them on the pull
+# request and merges it: after the owner's typed yes, or, where the owner chose that agents merge, with no question
+# when nothing in it waits for the owner. DECISIONS and COMMIT count only when the command itself names them.
 merge:
 	$(call need,PR,make merge PR=12)
-	@$(TOOL) -I tools/guard/wrappers/owner_merge.py "$(PR)"
+	@$(TOOL) -I tools/guard/wrappers/owner_merge.py "$(PR)"$(if $(filter command,$(origin DECISIONS)), --decisions "$(DECISIONS)")$(if $(filter command,$(origin COMMIT)), --commit "$(COMMIT)")
 
 fix:
 	$(UV) ruff format backend tools

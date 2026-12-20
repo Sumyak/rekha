@@ -130,12 +130,28 @@ class MergeStep:
 
 
 @dataclass(frozen=True)
+class Register:
+    """A file where something new is listed (stack.toml [[merge.registers]], R086): guard/registers.py tells a new
+    name there from any other change. One of `line` and `layers`."""
+
+    path: str
+    line: str = ""  # the whole of such a line, as a regular expression
+    layers: str = ""  # the key of a TOML list of lists of names
+
+
+AGENTS_MERGE = ("agent", "agent-low-risk")  # C2's answers that let agents merge
+
+
+@dataclass(frozen=True)
 class MergeConfig:
-    enabled: bool  # agents never merge: R-MERGE, or a repository where GitHub's checks don't run (R086)
+    enabled: bool  # the raw ways to merge are refused: R-MERGE, or where GitHub's checks don't run (R086)
     required_checks: tuple[str, ...]  # every one must pass before merge.py merges (spec 05 moment 6)
     github_checks: bool = True  # whether GitHub's automatic checks run there (R086)
     steps: tuple[MergeStep, ...] = ()  # what `make merge` runs where they don't
     ordinary: tuple[str, ...] = ()  # the product's own code, tests and docs: `make merge` names any other file
+    registers: tuple[Register, ...] = ()  # files where a new name alone needn't be named either
+    written_by: tuple[tuple[str, str], ...] = ()  # (file, the wrapper that writes it): a yes for that covers it
+    agents: str = ""  # C2 where an agent may run `make merge` too: "agent" or "agent-low-risk"; "" = only the owner
 
 
 # The kinds of standing grant a stack may give a bot (R052, R058): one table each in stack.toml.
@@ -507,7 +523,19 @@ def load_config(root: Path) -> Config:
     github_checks = merge.get("github_checks", True)
     if not isinstance(github_checks, bool):
         raise c._bad("merge.github_checks", "true or false")
+    agents = c.text("agents", merge, name="merge.agents")
+    if agents and agents not in AGENTS_MERGE:
+        raise c._bad("merge.agents", " or ".join(f'"{answer}"' for answer in AGENTS_MERGE))
+    if github_checks or "R-MERGE" in rules:
+        agents = ""  # there merge.py merges, or a person does
     ordinary = s.strs("ordinary", s.table("merge"), name="merge.ordinary")
+    registers = []
+    for item in s.items("registers", s.table("merge"), name="merge.registers"):
+        keys = ("path", "line", "layers")
+        register = Register(*(s.text(key, item, name=f"merge.registers.{key}") for key in keys))
+        if not register.path or bool(register.line) == bool(register.layers):
+            raise s._bad("merge.registers", "a `path` with one of `line` and `layers`")
+        registers.append(register)
     steps = []
     for item in s.items("step", s.table("merge"), name="merge.step"):
         step = _merge_step(s, item, "merge.step")
@@ -518,7 +546,20 @@ def load_config(root: Path) -> Config:
                 raise s._bad("merge.step.light", "a step with `skips`, and `only` as paths with a folder")
             step = replace(step, light=lighter)
         steps.append(step)
-    merge_config = MergeConfig("R-MERGE" in rules or not github_checks, required, github_checks, tuple(steps), ordinary)
+    wrappers = s.table("merge").get("written_by", {})
+    if not isinstance(wrappers, dict) or not all(isinstance(name, str) and name for name in wrappers.values()):
+        raise s._bad("merge.written_by", "a file and the name of the wrapper that writes it, on each line")
+    enabled = "R-MERGE" in rules or not github_checks
+    merge_config = MergeConfig(
+        enabled=enabled,
+        required_checks=required,
+        github_checks=github_checks,
+        steps=tuple(steps),
+        ordinary=ordinary,
+        registers=tuple(registers),
+        written_by=tuple(wrappers.items()),
+        agents=agents,
+    )
 
     fmt_table = s.table("format")
     fmt = {ext: s.strs(ext, fmt_table, name=f"format.{ext}") for ext in fmt_table}

@@ -36,7 +36,16 @@ from pathlib import Path
 
 from guard import approvals, migrations, paths, transcript
 from guard.config import AskItem, Config
-from guard.decisions import DECISION_ID, FIX_SPOKEN, Grants, names, was_replaced
+from guard.decisions import (
+    DECISION_ID,
+    FIX_SPOKEN,
+    MAX_BYTES,
+    Grants,
+    merged_files,
+    names,
+    replaced_in,
+    was_replaced,
+)
 from guard.message import broken
 from guard.model import Decision, ToolCall
 from guard.rules.common import WHERE
@@ -396,6 +405,38 @@ def _wrapper_decisions(call: ToolCall, cfg: Config, grants: Grants) -> Decision 
         answer = approvals.chat_answer(asked, chat)
         if not answer.said:
             return _unsaid(rule, WHERE, f"a command run under decision {number}", [number], answer)
+    return None
+
+
+def merge_unsaid(call: ToolCall, cfg: Config, cmd: Command, given: dict[str, str]) -> Decision | None:
+    """Why `make merge PR=… DECISIONS=… COMMIT=…` may not run (R086): the owner's yes to each decision, as that commit
+    has it, is in this session, as for any wrapper (R056). The decisions aren't in this folder, which is on main; the
+    script then merges that commit and no other, and only when these are all the decisions it adds."""
+    sha, rule = given["COMMIT"], "R-ASK"
+    folder = paths.folder_of(call.cwd, cmd)
+    if folder is None:
+        return _wrapper_block("`make merge` runs in a folder known only at run time")
+    top = paths.top_of(folder, cfg.root) or cfg.root
+
+    def block(what: str, fix: str) -> Decision:
+        return Decision("block", rule, broken(rule, WHERE, None, what, fix))
+
+    try:
+        files = merged_files(top, [sha])
+        replaced = replaced_in([*files, *merged_files(top, paths.main_refs(top, cfg.protected_branches))])
+    except paths.GitUnavailable as e:
+        return block(f"{e}, so the guard can't read the decisions in it", "run git fetch origin, then try again")
+    for number in dict.fromkeys(given["DECISIONS"].split(",")):
+        found = [data for name, data in files if name.split("-", 1)[0] == number]
+        asked = approvals.read(number, found[0][:MAX_BYTES].decode("utf-8", errors="replace")) if found else None
+        if len(found) != 1 or asked is None:
+            what = f"commit {sha[:12]} has no decision {number} that quotes the owner's words"
+            return block(what, "run make merge PR=<number> alone: it says which decisions the pull request adds")
+        if number in replaced:
+            return block(*was_replaced(number, replaced))
+        answer = approvals.chat_answer(asked, approvals.Chat(call.transcript or None, call.session))
+        if not answer.said:
+            return _unsaid(rule, WHERE, f"a merge under decision {number}", [number], answer)
     return None
 
 

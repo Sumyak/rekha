@@ -182,7 +182,7 @@ def why_unread(repo: Repo) -> str:
 
 
 def unchecked(repo: Repo) -> bool:
-    """GitHub's automatic checks don't run on this repository, and the owner merges with `make merge` (R086)."""
+    """GitHub's automatic checks don't run on this repository, and `make merge` is the way to merge (R086)."""
     return (repo.profile.get("identities") or {}).get("github_checks") is False
 
 
@@ -205,8 +205,8 @@ def ci_runs(repo: Repo) -> list[Finding]:
         return [ended] if ended.status == "na" else []  # `guards.server-side` says the rest
     if unchecked(repo):
         what = (
-            "run by `make merge`: GitHub's automatic checks don't run on this repository, so the owner's own computer "
-            "runs them on each pull request, before the merge"
+            "run by `make merge`: GitHub's automatic checks don't run on this repository, so this computer runs "
+            "them on each pull request, before the merge"
         )
         fix = (
             "nothing to do. If pull requests still get red marks, switch GitHub's checks off: `gh api --method PUT "

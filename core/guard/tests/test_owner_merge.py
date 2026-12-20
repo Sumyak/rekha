@@ -16,7 +16,7 @@ import textwrap
 import threading
 import time
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -180,7 +180,7 @@ class Steps:
         return code
 
 
-def commit(root: Path, files: dict[str, str | None], message: str = "change") -> str:
+def commit(root: Path, files: Mapping[str, str | None], message: str = "change") -> str:
     for rel, text in files.items():
         path = root / rel
         if text is None:
@@ -212,7 +212,7 @@ def make(tmp_path: Path, level: str = "high", steps: Any = None, **merge_table: 
     }
     write_config(root, config_data(level=level, rules=rules, merge=table, repository=f"github.com/{NAME}"), stack)
     who = {"owner_github_login": OWNER, "owner_github_id": 4242, "repository": f"github.com/{NAME}"}
-    files: dict[str, str | None] = {
+    files: Mapping[str, str | None] = {
         ".gitignore": ".rekha/logs/\n__pycache__/\n",
         ".rekha/profile.json": json.dumps({"identities": who | {"github_checks": False}}),
         ".rekha/manifest.json": json.dumps(
@@ -236,7 +236,7 @@ def make(tmp_path: Path, level: str = "high", steps: Any = None, **merge_table: 
     return found
 
 
-def branch(hub: Hub, files: dict[str, str | None], name: str = "task-12") -> str:
+def branch(hub: Hub, files: Mapping[str, str | None], name: str = "task-12") -> str:
     """The pull request's commit, pushed; this folder is back on main, without the branch, as the owner's is."""
     git(hub.root, "switch", "-q", "-C", name, "main")
     sha = commit(hub.root, files)

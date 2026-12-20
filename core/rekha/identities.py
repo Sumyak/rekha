@@ -9,9 +9,10 @@ from the folder's `origin` remote, reduced to `<host>/<owner>/<name>`: a user or
 written or shown.
 
 One more fact about the repository lives beside them (R086): `github_checks: false`, when GitHub's automatic
-checks don't run there (`--no-github-checks`). The owner then merges with `make merge`, whose typed yes is the
-approval, so the agent's own account may be left out, there and nowhere else. The profile never says
-`github_checks: true`: without the flag it is written exactly as before.
+checks don't run there (`--no-github-checks`). `make merge` then checks and merges, on the owner's typed yes or,
+where the owner chose that agents merge, without one; no approval is given on GitHub, so the agent's own account
+may be left out, there and nowhere else. The profile never says `github_checks: true`: without the flag it is
+written exactly as before.
 """
 
 from __future__ import annotations

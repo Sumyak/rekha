@@ -31,7 +31,7 @@
 | B2 | Data | What sensitive data will it hold? (several) | Personal details · Health or children's data · Payments · None | No personal data in logs, fixtures or prompts; production data never copied into tests |
 | B3 | Never | What must **never** happen? Rekha proposes 3–5 from A1, B1 and B2; you edit, remove or add. | (open, with proposals) | Each becomes a rule with a check and a planted-violation test; the owner confirms each check type |
 | B4 | AI | Will the product itself call AI models? | Yes · No | If yes: one module is the only caller of AI providers; prompts are versioned; test cases; evals run at live settings; the production eval is the gate |
-| C2 | Merge | Who merges PRs? | A person · An agent, after checks and reviews · An agent for low risk, a person for the rest | Branch protection settings; review requirements |
+| C2 | Merge | How do finished changes get into the product? | They go in by themselves, risky ones ask me · Small ones go in by themselves, I approve the rest · I approve every change | Branch protection settings; review requirements |
 | E3 | Orgs | Do many organisations share one app, each seeing only its own data? | No · Yes | If yes: scoped queries, enforced, plus a leak test |
 | E4 | Jobs | Any work that runs later or on a schedule? | Yes · No | A job queue and a worker |
 | H1 | Critical | Which modules hold your critical rules? Rekha proposes them from B3 (e.g. the ones that decide what users receive or flag risk). | (open, with proposals) | Those modules get stricter checks, not more layers: rules only in `logic.py`, a table test for every rule, the safety reviewer on every change (section 04). Full hexagonal is not offered: research found it costs agents more and fights Django |
@@ -50,7 +50,7 @@ Each level includes the one above it.
 | Medium | Module boundaries enforced; the migration, security and safety reviewers when their area changes (section 09); code owners on guard files; a hook asking before new migration files (that do more than add tables or columns: 2026-12-19, R071) |
 | High | The whole ask-first list enforced where a path or command identifies it (production settings, new packages via `make add-dep`), with the async route for unattended agents; no production access for agents; a person approves every new package; the security reviewer on every critical-module change |
 
-Rules that follow an answer, not a level, apply at every level when the answer is yes: R-AI (B4), R-APPEND (B5), R-TENANT (E3), R-PII (B2). **Merging:** a person merges by default at every level; C2 can relax it, and at High Rekha recommends keeping a person.
+Rules that follow an answer, not a level, apply at every level when the answer is yes: R-AI (B4), R-APPEND (B5), R-TENANT (E3), R-PII (B2). **Merging:** C2 decides, at every level. Rekha recommends that an agent merges after the checks and reviews, at High too; a skipped or missing answer is a person (2026-12-20, R086).
 
 ## Derived from B1 (shown in the playback, not asked)
 
@@ -248,3 +248,12 @@ B6 keeps its words, "How should the app protect the sensitive data it holds?", a
 - **The question stays short and plain:** no word of the trade in it (the key service, the fingerprint and the rest are in `docs/data-safety.md`, section 04), and each option's line fits in 120 characters.
 - **Using the data to improve the product** isn't asked: the page says it is not decided, and what must hold if the owner says yes.
 - Still no check, no library and no encryption code.
+
+## Addition (2026-12-20, R086): who merges is a choice, and automatic is what Rekha recommends
+
+The owner, asked to paste a merge command: "why me? automated?", then "try to make it as automated with security and guradrails as possible, fro a vibe coder", and "unless they want control". So:
+
+- **C2 is always asked, and never answered for the owner.** Its three answers say what the owner will notice, not who presses what: changes go in by themselves and risky ones ask; small ones go in by themselves and the owner approves the rest; the owner approves every change. The stored values stay `agent`, `agent-low-risk` and `person`.
+- **The recommendation is `agent` at every level,** where it was a person. Its line says what the owner gives up: they see most changes only after they are in, and the checks can miss something. It is one line for every level, since C2 comes in the same round as the risk (B1); the playback repeats it.
+- **Silence keeps control.** A skip, or a profile without the answer, is `person`, as before. The playback then says so, and that Rekha suggests the other.
+- **It can change later, both ways,** with the owner's words to the agent ("from now on I want to approve every change"; "from now on let changes go in by themselves"), which the playback shows. There is no command for it: section 05's addition of this date has the steps.

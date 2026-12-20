@@ -148,13 +148,30 @@ pypi = ["uv", "add", "{name}=={version}"]
 npm = ["pnpm", "--dir", "frontend", "add", "--save-exact", "{name}@{version}"]
 
 {% if (profile.get("identities") or {}).get("github_checks") is false %}
-# R086: what the owner's `make merge` (tools/guard/wrappers/owner_merge.py) runs on the pull request's commit, in a
+# R086: what `make merge` (tools/guard/wrappers/owner_merge.py) runs on the pull request's commit, in a
 # throwaway copy, in this order, after main's guard has read the diff. Each must end with exit code 0.
 [merge]
 # Plainly the product's own code, tests and docs. The owner is shown every other file a pull request changes (and of
 # these, Rekha's own, hidden files, links and settings of the test runs), because it may decide how the checks work.
-ordinary = [{% for glob in ordinary %}{{ glob | tojson }}{{ ", " if not loop.last }}{% endfor %}]
+# Where agents merge, such a file waits for the owner.
+ordinary = [{% for glob in ordinary + ["README.md"] %}{{ glob | tojson }}{{ ", " if not loop.last }}{% endfor %}]
 
+# Where a new module is listed. Main's guard/registers.py reads the change, so nothing but a new module's own line
+# counts as plain.
+[[merge.registers]]
+path = "architecture/layers.toml"
+layers = "layers"
+
+[[merge.registers]]
+path = "backend/config/settings/base.py"
+line = '    "modules\.[a-z][a-z0-9_]*",'
+
+{% if flags.has_ai %}
+# A file only a wrapper writes: the owner's decision for that wrapper covers it (tools/checks/ai_gate.py checks the file).
+[merge.written_by]
+"backend/modules/ai/live.toml" = "prompt_live.py"
+
+{% endif %}
 [[merge.step]]
 says = "installing what it needs (make setup)"
 run = ["make", "setup"]

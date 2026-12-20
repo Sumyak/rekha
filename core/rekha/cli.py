@@ -78,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     ids.add_argument(
         "--no-github-checks",
         action="store_true",
-        help="GitHub's automatic checks (Actions) don't run there: the owner merges with `make merge` (R086)",
+        help="GitHub's automatic checks (Actions) don't run there: `make merge` checks and merges (R086)",
     )
 
     ck = sub.add_parser("check", help="preflight and profile checks")
@@ -285,7 +285,9 @@ def _identities(args: argparse.Namespace) -> int:
     print(f"Wrote the identities in {profile}: {', '.join(f'{k} {v}' for k, v in found.items())}.")
     print(f"Run rekha render --profile {profile} next: CODEOWNERS and the guard's settings carry them.")
     if args.no_github_checks:
-        print("After it, the owner merges each pull request with `make merge PR=<number>`, in their own terminal.")
+        print(
+            "After it, `make merge PR=<number>` checks and merges each pull request: docs/facts.md, Merge, says whose."
+        )
     return OK
 
 

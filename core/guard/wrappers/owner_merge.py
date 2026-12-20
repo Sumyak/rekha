@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Check a pull request on the owner's computer and merge it: make merge PR=12 (R086).
+"""Check a pull request on this computer and merge it: make merge PR=12 (R086).
 
 For a repository where GitHub's automatic checks don't run (tools/guard/config.toml [merge] github_checks =
 false, from identities.github_checks in .rekha/profile.json). It does what CI and the approvals check do
-elsewhere, and only the owner runs it: their typed yes is the approval, so it refuses a coding agent and
-anything that isn't a terminal.
+elsewhere. The owner runs it in their terminal, and their typed yes is the approval. A coding agent, and anything
+that isn't a terminal, is never asked for that yes: it is refused, or, where the owner chose that agents merge (C2,
+[merge] agents), it merges what needs nobody and stops at the rest (guard/agent_merge.py says which is which).
 
 It runs from main, so main's guard judges and never the pull request's copy:
 1. This folder must be on main, exactly at GitHub's main, with nothing changed in the files that judge.
-2. gh must be signed in as the owner. The pull request must be open, not a draft, into main, from this
-   repository, with no conflicts, and its branch must hold main's latest commit: what is checked is then what
-   main becomes.
+2. gh must be signed in as the owner (in an agent's run, or as the agent). The pull request must be open, not a
+   draft, into main, from this repository, with no conflicts, and its branch must hold main's latest commit:
+   what is checked is then what main becomes.
 3. Its exact commit goes into a throwaway copy in the computer's temporary folder: a clone that borrows this
    folder's git objects. Not a git worktree: `make setup` installs git hooks, and a worktree shares the hooks
    of the owner's own folder.
@@ -23,6 +24,7 @@ It runs from main, so main's guard judges and never the pull request's copy:
 6. The owner reads what the pull request is, each decision it adds with the words it quotes, and every file it
    changes that isn't plainly the product's code, tests or docs, and types yes. GitHub is asked again, and that
    commit and no other is merged (--match-head-commit).
+   An agent's run asks nothing. What waits for the owner stops it after step 4, with the few lines to give them.
 
 The copy, its database, Docker network and volume go away at the end, with every program a step was seen to
 start: after a failure, an answer that isn't yes and Ctrl-C too. What a killed run left goes at the start of the
@@ -33,7 +35,9 @@ on that branch, with no token handed to it. It can't change the checks made in s
 a program main starts, but the Makefile, the tests and the tools in step 5 are its own. So step 6 names
 those it changes. A program that leaves its parent, its session and its variables behind at once isn't found: it can
 outlive its step and write to this terminal. And an agent can open a terminal of its own, where nothing
-shows that an agent did: refusing agents is a fence, not a wall. Standard library only.
+shows that an agent did: that is a fence, not a wall. Where an agent merges, nobody reads step 6, so whatever may
+decide how the checks work is the owner's; code that only lies in its own tests is for the reviews to catch.
+Standard library only.
 """
 
 from __future__ import annotations
@@ -71,9 +75,9 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
 
 import tomllib  # noqa: E402 - 3.11's own, so after the check above
 
-from guard import approvals, ci, log, paths, pins  # noqa: E402
+from guard import agent_merge, approvals, ci, log, paths, pins, registers  # noqa: E402
 from guard.config import Config, MergeStep  # noqa: E402
-from guard.decisions import DECISION_FILE, DECISIONS  # noqa: E402
+from guard.decisions import DECISION_FILE, DECISIONS, MAX_BYTES  # noqa: E402
 from guard.github import gh_api  # noqa: E402
 from guard.wrappers._common import (  # noqa: E402
     FIX_RENDER,
@@ -90,7 +94,7 @@ from guard.wrappers._common import (  # noqa: E402
     git,
     identities,
     json_out,
-    owners_merge,
+    next_merge,
     refuse,
     shorten,
 )
@@ -130,6 +134,8 @@ FIX_MAIN = "run this again from main as it is on GitHub: {command}"
 
 PARSER = Parser("owner_merge.py", "Check a pull request on this computer and merge it, with the owner's typed yes.")
 PARSER.add_argument("pr", help="the pull request number")
+PARSER.add_argument("--decisions", default="", help="an agent's run: the decisions the owner said yes to in chat")
+PARSER.add_argument("--commit", default="", help="an agent's run: the pull request's commit that holds them")
 
 
 def say(text: str = "") -> None:
@@ -198,18 +204,25 @@ def tool(root: Path, rel: str) -> ModuleType:
     return module
 
 
-def only_the_owner(root: Path, pr: str, tty: bool | None) -> None:
-    agent = tool(root, AGENT_CHECK)
-    if agent.run_by_an_agent(os.environ, agent.parents()):
+def for_an_agent(root: Path, cfg: Config, pr: str, tty: bool | None) -> bool:
+    """Whether this run is an agent's, which is never asked anything: a coding agent started it, or nobody can
+    type here. Refused where only the owner merges (C2 = a person)."""
+    check = tool(root, AGENT_CHECK)
+    agent = check.run_by_an_agent(os.environ, check.parents())
+    terminal = (sys.stdin.isatty() and sys.stdout.isatty()) if tty is None else tty
+    if cfg.merge.agents:
+        return agent or not terminal
+    if agent:
         refuse(
             "only the owner merges here, with a yes they type themselves, and a coding agent started this",
-            f"run make verify-full, put its summary in the pull request, and give the owner {owners_merge(pr)}",
+            next_merge("", pr),
         )
-    if not ((sys.stdin.isatty() and sys.stdout.isatty()) if tty is None else tty):
+    if not terminal:
         refuse(
             "it asks you to type yes, so it needs a terminal, and this isn't one",
             FIX_TERMINAL.format(pr=pr),
         )
+    return False
 
 
 @dataclass(frozen=True)
@@ -239,15 +252,22 @@ class Repo:
         return sha
 
 
-def signed_in_as_the_owner(repo: Repo) -> None:
-    owner = identities(repo.root).get("owner_github_login")
+def signed_in(repo: Repo, agent: bool) -> None:
+    """gh is the owner's here; in an agent's run it may be the agent's own account too."""
+    known = identities(repo.root)
+    owner, agents = known.get("owner_github_login"), known.get("agent_github_login") if agent else None
     if not owner:
         refuse(".rekha/profile.json doesn't name the owner's GitHub login", f"run {REKHA_NO_CHECKS}")
     user = repo.api("user")
     login = user.get("login") if isinstance(user, dict) else None
     if not isinstance(login, str):
         refuse("gh couldn't say who is signed in to GitHub here", "sign in with gh auth login, then run this again")
-    if login.casefold() != owner.casefold():
+    if login.casefold() not in {owner.casefold(), str(agents or owner).casefold()}:
+        if agents:
+            refuse(
+                f"gh is signed in as {shorten(login)}, and only {owner} or {agents} merges",
+                f"run gh auth switch --user {agents}, then run this again",
+            )
         refuse(
             f"gh is signed in as {shorten(login)}, and only the owner, {owner}, merges",
             f"run gh auth switch --user {owner}, then run this again",
@@ -587,7 +607,7 @@ def judge(repo: Repo, copy: Copy, change: Change, tip: str) -> int:
 class Asks:
     """What the owner's yes covers besides the code."""
 
-    decisions: tuple[tuple[str, str, str | None], ...]  # (id, what it changes, the owner's words it quotes)
+    decisions: tuple[agent_merge.Added, ...]
     files: tuple[str, ...]  # every file it changes that isn't plainly the product's own, new ones first
 
 
@@ -601,13 +621,14 @@ def ordinary(cfg: Config, repo_git: ci.Git, rels: Sequence[str], globs: Sequence
     the test runs, a link or another repository. Anything not thought of isn't in it, so it is shown."""
     tree = (line.partition("\t") for line in repo_git.text("ls-tree", "-r", "-z", "HEAD").split("\0"))
     odd = {name for meta, _, name in tree if meta and not meta.startswith("100")}
+    deep = tuple(glob for glob in globs if "/" in glob)  # one without a folder is that file at the top, no other
     return {
         rel
         for rel in rels
         if rel.isprintable()
         and rel not in odd
         and not any(part.startswith(".") for part in rel.split("/"))
-        and paths.matching_rel(rel, tuple(globs), ignore_case=False) is not None
+        and (rel in globs or paths.matching_rel(rel, deep, ignore_case=False) is not None)
         and paths.matching_rel(rel, cfg.tests.config, ignore_case=True) is None
     }
 
@@ -649,16 +670,16 @@ def unsaid(step: MergeStep, root: Path, folder: Path, printed: str) -> str | Non
 def asks(repo: Repo, copy: Copy, cfg: Config, tip: str) -> Asks:
     repo_git = ci.Git(copy.folder)
     before, after = repo_git.names(tip, DECISIONS), repo_git.names("HEAD", DECISIONS)
-    decisions: list[tuple[str, str, str | None]] = []
+    decisions: list[agent_merge.Added] = []
     quoted_here = set()
     for name in sorted(set(after) - set(before)):
         m = DECISION_FILE.fullmatch(name)
         if m is None:
             continue
-        text = (repo_git.blob("HEAD", f"{DECISIONS}/{name}") or b"").decode("utf-8", errors="replace")
+        text = (repo_git.blob("HEAD", f"{DECISIONS}/{name}") or b"")[:MAX_BYTES].decode("utf-8", errors="replace")
         read = approvals.read(m.group(1), text)
-        title = name.removesuffix(".md")
-        decisions.append((m.group(1), read.changed if read else title, read.words if read else None))
+        what, words = (read.changed, read.words) if read else (name.removesuffix(".md"), None)
+        decisions.append(agent_merge.Added(m.group(1), what, words))
         quoted_here.add(f"{DECISIONS}/{name}")
     listed = json_out((repo.root / MANIFEST).read_text(encoding="utf-8"))
     files = listed.get("files") if isinstance(listed, dict) else None
@@ -675,6 +696,9 @@ def asks(repo: Repo, copy: Copy, cfg: Config, tip: str) -> Asks:
             continue
         form = entry.get("hash") if isinstance(entry, dict) else None
         data = [repo_git.blob(rev, rel) for rev in (tip, "HEAD")]
+        lists = next((r for r in cfg.merge.registers if r.path == rel), None)
+        if lists and not owned and not guarded and registers.only_adds(lists, data[0], data[1]):
+            continue  # a new module's own line
         if form and None not in data and pins.digest(data[0] or b"", form) == pins.digest(data[1] or b"", form):
             continue  # only the version of a package already listed moved
         named.append((data[0] is not None, rel))
@@ -697,12 +721,12 @@ def show(change: Change, count: int, steps: Sequence[MergeStep], found: Asks, ur
         many = "a decision" if len(found.decisions) == 1 else f"{len(found.decisions)} decisions"
         say()
         say(f"It adds {many}. Your yes here is your yes to {'it' if len(found.decisions) == 1 else 'each of them'}:")
-        for number, what, words in found.decisions:
-            say(f"  {number} changes:")
-            say(quoted(what, "    "))
-            if words:
+        for one in found.decisions:
+            say(f"  {one.id} changes:")
+            say(quoted(one.changed, "    "))
+            if one.words:
                 say("    and says you answered:")
-                say(quoted(words, "    "))
+                say(quoted(one.words, "    "))
             else:
                 say("    and quotes no answer from you.")
     if found.files:
@@ -715,6 +739,53 @@ def show(change: Change, count: int, steps: Sequence[MergeStep], found: Asks, ur
         if len(found.files) > SHOWN:
             say(f"  and {len(found.files) - SHOWN} more: see them on its page")
     say()
+
+
+@dataclass(frozen=True)
+class Given:
+    """What an agent's command says the owner agreed to in chat. The hook read the owner's yes in the session before
+    it let the command run, for these decisions as this commit has them (rules/merge_guard.py)."""
+
+    decisions: frozenset[str] = frozenset()
+    commit: str = ""
+
+
+def needs_nobody(cfg: Config, change: Change, found: Asks, given: Given) -> None:
+    """An agent's run goes on only when nothing waits for the owner, or their yes in chat covers all of it."""
+    waiting = agent_merge.waits(cfg, found.decisions, found.files)
+    if waiting.nothing:
+        return
+    ids = sorted(d.id for d in waiting.decisions)
+    if not waiting.chat:
+        say()
+        say("Not merged. Give the owner these lines, as they are:")
+        say()
+        say(quoted(agent_merge.for_the_owner(change.number, change.title, waiting), "  "))
+        say()
+        say("To let it in, they open their own terminal in this project's folder and paste this line. It checks")
+        say("everything again and asks them to type yes:")
+        say()
+        say(MERGE_COMMAND.format(pr=change.number))
+        say()
+        fix = "give the owner the lines above"
+        if waiting.others and not waiting.guard and cfg.merge.agents != agent_merge.SMALL:
+            files = ", ".join(shorten(rel) for rel in waiting.others[: agent_merge.NAMED])
+            fix += (
+                f"; or ask them in chat: a decision that names {files} "
+                "(make decision NAME=<short-name> MODULES=repo) and their plain yes to it let you merge this yourself"
+            )
+        refuse(f"pull request {change.number} waits for the owner, so nothing was merged", fix)
+    if given.commit != change.head or given.decisions != frozenset(ids):
+        yes = f"{MERGE_COMMAND.format(pr=change.number)} DECISIONS={','.join(ids)} COMMIT={change.head}"
+        many = "decision" if len(ids) == 1 else "decisions"
+        refuse(
+            f"pull request {change.number} goes in on the owner's yes in chat to {many} {', '.join(ids)}, so nothing "
+            "was merged yet",
+            f"if they typed that yes in this session, run: {yes}. If not, switch to the pull request's branch, ask "
+            f"them with the lines make decision-ask ID={ids[0]} prints, quote their whole reply in the decision, push, "
+            f"and run make merge PR={change.number} on main again",
+        )
+    say(f"      the owner said yes in chat to {', '.join(ids)}")
 
 
 def agreed(number: str, answer: Callable[[str], str]) -> bool:
@@ -811,10 +882,18 @@ def undisturbed() -> Iterator[None]:
 
 
 def check_and_merge(
-    use: Use, repo: Repo, cfg: Config, number: str, run_one: Step, answer: Callable[[str], str], state: dict[str, bool]
+    use: Use,
+    repo: Repo,
+    cfg: Config,
+    number: str,
+    run_one: Step,
+    answer: Callable[[str], str] | None,
+    given: Given,
+    state: dict[str, bool],
 ) -> int:
+    """`answer` asks the owner; None in an agent's run, where nobody is asked."""
     root, run = repo.root, repo.run
-    signed_in_as_the_owner(repo)
+    signed_in(repo, answer is None)
     change, tip = read_pr(repo, number), repo.main()
     on_main(repo, tip)
     service = cfg.stop.service
@@ -823,19 +902,26 @@ def check_and_merge(
 
     names = tool(root, ENV_NAMES)
     sweep(run, root, names)
-    use.extra = {"commit": change.head}
+    use.extra = {"commit": change.head} | ({"by": "agent"} if answer is None else {})
     copy = new_copy(root, number, names)
     steps: Sequence[MergeStep] = cfg.merge.steps
     record = root / log.LOG_DIR / f"merge-{number}.log"
     url = f"https://{repo.host}/{repo.name}/pull/{number}"
     try:
         total = len(steps) + 1
-        say(f"Checking pull request {number} at {change.head[:12]}, in a throwaway copy. Keep this window open and the")
-        say("computer awake. Ctrl-C stops it, and nothing is merged until you say yes.")
+        at = f"Checking pull request {number} at {change.head[:12]}, in a throwaway copy."
+        if answer is None:
+            say(f"{at} It asks nothing:")
+            say("it merges when everything passes, or says what waits for the owner.")
+        else:
+            say(f"{at} Keep this window open and the")
+            say("computer awake. Ctrl-C stops it, and nothing is merged until you say yes.")
         say(f"[1/{total}] the guard's check of every changed file, and the description")
         fill(repo, copy, change, tip)
         count = judge(repo, copy, change, tip)
         found = asks(repo, copy, cfg, tip)
+        if answer is None:
+            needs_nobody(cfg, change, found, given)
         steps = fitting(steps, copy, cfg, tip)
         for takes in (step.takes for step in steps if step.takes):
             say(f"      passed. The rest usually takes {takes}.")
@@ -874,8 +960,9 @@ def check_and_merge(
                         "lines above. When it is fixed and pushed, run this again",
                     )
                 say(f"      passed in {_took(time.monotonic() - began)}")
-        show(change, count, steps, found, url)
-        if not agreed(number, answer):
+        if answer is not None:
+            show(change, count, steps, found, url)
+        if answer is not None and not agreed(number, answer):
             use.result = "declined"
             say("Not merged: you didn't type yes. The pull request is as it was.")
             return 1
@@ -939,14 +1026,16 @@ def main(
                     "merge on the pull request's page. If the checks no longer run, record it once: "
                     f"{REKHA_NO_CHECKS}; merge that one change on its page (this command can't check it yet)",
                 )
-            only_the_owner(use.root, args.pr, tty)
+            agent = for_an_agent(use.root, cfg, args.pr, tty)
+            given = Given(frozenset(filter(None, args.decisions.split(","))), args.commit)
             host, _, name = cfg.repository.partition("/")
             if not name or not cfg.merge.steps:
                 refuse("tools/guard names no repository or no checks for this, so nothing was run", FIX_RENDER)
             repo = Repo(use.root, run, host, name.removesuffix(".git"), MERGE_COMMAND.format(pr=args.pr))
             with one_at_a_time(use.root):
                 try:
-                    code = check_and_merge(use, repo, cfg, args.pr, run_one, answer, state)
+                    asked = None if agent else answer
+                    code = check_and_merge(use, repo, cfg, args.pr, run_one, asked, given, state)
                 except OSError as e:
                     if e.errno not in (errno.ENOSPC, errno.EDQUOT):
                         raise

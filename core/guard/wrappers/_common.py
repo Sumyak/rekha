@@ -103,6 +103,18 @@ def owners_merge(pr: str = "<number>") -> str:
     return f"this one command for their own terminal: {MERGE_COMMAND.format(pr=pr)}"
 
 
+def next_merge(agents: str, pr: str = "<number>") -> str:
+    """What an agent does once its pull request is ready, where GitHub's checks don't run (R086); `agents` is
+    config.toml's `[merge] agents`."""
+    ready = "run make verify-full, put its summary in the pull request, and"
+    if not agents:
+        return f"{ready} give the owner {owners_merge(pr)}"
+    return (
+        f"{ready} run this yourself, in the background (it takes minutes): {MERGE_COMMAND.format(pr=pr)}. It merges "
+        "what needs nobody, and otherwise prints the few lines to give the owner"
+    )
+
+
 # --- the repo, its settings and the owner's grants ---------------------------------------------------
 
 

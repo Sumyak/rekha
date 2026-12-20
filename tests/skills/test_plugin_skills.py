@@ -535,7 +535,7 @@ def test_init_switches_the_red_marks_off_and_skips_protection_there():
 def test_init_report_gives_the_owner_make_merge_there():
     report = step(11)
     assert "git switch main && git pull --ff-only && make merge PR=<number>" in report
-    assert "type yes" in report and "agents never merge" in report
+    assert "type yes" in report and "everyday work goes in without them" in report
     assert "nothing runs at night" in report.split("Where GitHub's checks don't run")[1]
 
 

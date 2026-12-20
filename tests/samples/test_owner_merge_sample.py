@@ -5,7 +5,8 @@ packages and the audit of them) and about half an hour.
 
 The command refuses anything a coding agent started, and whoever runs this test may be one. So this sample's main
 holds one changed line, in the fake repository only: `tools/db_reset.py` there knows no agent by its program's
-name. The refusal itself is tested first, with that line as it ships."""
+name. The refusal itself is tested first, with that line as it ships. At the end the owner changes their mind and
+lets agents merge (C2), the line is back as it ships, and an agent merges two pull requests with no terminal."""
 
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from rekha.render import render
 from tests.helpers import load
 from tests.samples.run_sample import Sample, run_sample
 
@@ -137,6 +139,10 @@ class Shop:
     def main(self) -> str:
         return self.git("rev-parse", "refs/heads/main", at=self.hub / "origin.git")
 
+    def main_holds(self, sha: str) -> bool:
+        """GitHub's main is now a merge of this commit."""
+        return self.git("rev-parse", "refs/heads/main^2", at=self.hub / "origin.git") == sha
+
     def open(self, number: int, title: str, decision: str = "No decision: agent defaults only.") -> str:
         """The changes in the folder, as a pull request from a branch of their own; the folder is on main again."""
         self.git("switch", "-q", "-c", f"task-{number}")
@@ -171,6 +177,21 @@ class Shop:
         return found
 
     projects: frozenset[str] = frozenset()
+
+    def agent_merges(self, *words: str) -> tuple[int, str]:
+        """`make merge …` as an agent's background command runs it: no terminal, and nobody to answer."""
+        env = {**self.sample.env, "PATH": self.path, "TMPDIR": str(self.tmp), "CLAUDECODE": "1"}
+        done = subprocess.run(
+            ["make", "merge", *words], cwd=self.repo, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, timeout=GIVE_UP_S, check=False,
+        )  # fmt: skip
+        self.sample.log.write(
+            f"\n$ make merge {' '.join(words)}  (an agent's, exit {done.returncode})\n{done.stdout}\n"
+        )
+        self.sample.log.flush()
+        assert list(self.tmp.glob("rekha-merge-*")) == [] and self.ours() == [], done.stdout
+        assert self.git("branch", "--show-current") == "main" and self.git("status", "--porcelain") == ""
+        return done.returncode, done.stdout
 
     def merge(self, number: int, *, says: str = "yes", stop_when_docker_runs: bool = False, **env: str):
         """`make merge PR=<n>` in a terminal of its own, as the owner types it. Returns its exit code and screen."""
@@ -258,7 +279,8 @@ def step_merge(sample: Sample) -> int:
 
     # the sample's one changed line (see the top of this file)
     reset = repo / "tools" / "db_reset.py"
-    changed, times = PROGRAMS.subn('AGENT_PROGRAM = re.compile(r"(?!)")', reset.read_text())
+    shipped = reset.read_text()
+    changed, times = PROGRAMS.subn('AGENT_PROGRAM = re.compile(r"(?!)")', shipped)
     assert times == 1
     reset.write_text(changed)
     shop.git("commit", "-q", "-am", "The sample's stand-in for an owner's own terminal")
@@ -323,6 +345,47 @@ def step_merge(sample: Sample) -> int:
     assert ran(repo, 14) - ran(repo, 15) == {"guard-tests"} and "e2e" in ran(repo, 15)
     merged = shop.git("rev-list", "--parents", "-n1", "refs/heads/main", at=origin).split()
     assert merged[2] == newer != plain
+
+    # the owner lets changes go in by themselves
+    shop.git("pull", "-q", "--ff-only", "origin", "main")
+    reset.write_text(shipped)
+    profile = repo / ".rekha" / "profile.json"
+    data = json.loads(profile.read_text())
+    data["answers"]["C2"] = "agent"
+    profile.write_text(json.dumps(data, indent=2) + "\n")
+    render(profile, repo)
+    rules = repo / "docs" / "rules.md"  # the team's own after init, so its entry for "Agents never merge" goes by hand
+    entry = re.compile(r'<a name="r-merge"></a>\n.*?(?=<a name=|\n## |\Z)', re.DOTALL)
+    rules.write_text(entry.sub("", rules.read_text()))
+    shop.git("commit", "-q", "-am", "The owner lets agents merge")
+    shop.git("push", "-q", "origin", "main")
+    # an everyday change, a new module: checked as for the owner, and merged with no question
+    shop.tool("tools/scaffold/new_module.py", "billing")
+    made = shop.open(17, "A module for the bills")
+    code, screen = shop.agent_merges("PR=17")
+    assert code == 0 and "Merged pull request 17" in screen and "yes" not in screen, screen
+    assert ran(repo, 17) == ran(repo, 15) and shop.main_holds(made), screen
+    # a decision: it waits for the owner's yes in chat, before the long checks; the command it prints carries that yes
+    shop.git("pull", "-q", "--ff-only", "origin", "main")
+    number = decided(shop, "bills-monthly", "yes, every month", "bills go out every month")
+    asked_for = shop.open(18, "Bills go out every month", number)
+    before = shop.main()
+    code, screen = shop.agent_merges("PR=18")
+    assert code != 0 and "[2/" not in screen and shop.main() == before, screen
+    [command] = set(re.findall(r"make merge (PR=18 DECISIONS=\S+ COMMIT=[0-9a-f]+)", screen))
+    assert command == f"PR=18 DECISIONS={number} COMMIT={asked_for}"
+    code, screen = shop.agent_merges(*command.split())
+    assert code == 0 and "Merged pull request 18" in screen and shop.main_holds(asked_for), screen
+    # the files that check the work are the owner's, whatever was said in chat
+    shop.git("pull", "-q", "--ff-only", "origin", "main")
+    (repo / "Makefile").write_text((repo / "Makefile").read_text() + "\n# The shop closes at six.\n")
+    number = decided(shop, "closing-hours", "yes, at six", "`Makefile`, a note of when the shop closes")
+    shop.tool("tools/guard/wrappers/accept_edit.py", "Makefile", "--decision", number)
+    asked_for, before = shop.open(19, "Write down when the shop closes", number), shop.main()
+    for words in (["PR=19"], ["PR=19", f"DECISIONS={number}", f"COMMIT={asked_for}"]):
+        code, screen = shop.agent_merges(*words)
+        assert code != 0 and "Pull request 19 needs you" in screen and shop.main() == before, screen
+        assert "\ngit switch main && git pull --ff-only && make merge PR=19\n" in screen, screen
     return 0
 
 

@@ -2,11 +2,15 @@
 branch protection or rulesets, through `gh` or the GitHub API. Server-side branch protection is the
 other half: this guard only gives fast feedback.
 
-Where GitHub's automatic checks don't run (R086, config.toml [merge] github_checks = false) no agent merges, whatever
-C2 says, and every spelling of the owner's `make merge` is refused too: the make target, its script
-(wrappers/owner_merge.py) by any path, a copy or a link of it, code that runs either, and a detached terminal
-(screen, tmux, at) told to. The script refuses agents itself as well. This is a fence, not a wall (spec 05, R086): it
-can't see into a script file the agent wrote, nor know what it types into a terminal it opened earlier."""
+Where GitHub's automatic checks don't run (R086, config.toml [merge] github_checks = false) these ways are closed
+whatever C2 says: `make merge` is the only door. When C2 = person it is the owner's, and every spelling of it is
+refused too: the make target, its script (wrappers/owner_merge.py) by any path, a copy or a link of it, code that runs
+either, and a detached terminal (screen, tmux, at) told to. When agents merge ([merge] agents), an agent runs it in
+one plain spelling, `make merge PR=12`, and the script stops at what waits for the owner. For the owner's yes in chat
+the command names the decisions and the commit that holds them (`DECISIONS=0012 COMMIT=<sha>`), and this hook reads
+the yes in the session's transcript first (ask_gate.merge_unsaid). Every other spelling stays refused: one that hides
+the agent, or opens a terminal, could type the owner's yes. This is a fence, not a wall (spec 05, R086): it can't see
+into a script file the agent wrote, nor know what it types into a terminal it opened earlier."""
 
 from __future__ import annotations
 
@@ -18,6 +22,7 @@ from guard.config import Config
 from guard.ghargs import ApiCall, GhCall, parse_api, parse_gh
 from guard.message import broken
 from guard.model import Decision, ToolCall
+from guard.rules.ask_gate import merge_unsaid
 from guard.rules.common import UNREADABLE_FIX, WHERE, NoCommand, bash_text, no_command
 from guard.shell import AWKS, Command, Unparseable, inline_code, may_run, mentions, program, split_commands
 
@@ -27,6 +32,13 @@ UNCHECKED = (  # R086: what to do where GitHub's checks don't run
     "leave it to the owner: run make verify-full, put its summary in the pull request, and give the owner this one "
     "command for their own terminal: git switch main && git pull --ff-only && make merge PR=<number>"
 )
+AGENTS = (  # and where agents merge there
+    "run make verify-full, put its summary in the pull request, then run this and nothing around it, in the background "
+    "(it takes minutes): git switch main && git pull --ff-only && make merge PR=<number>. It merges what needs nobody, "
+    "and otherwise prints the few lines to give the owner"
+)
+_GIVEN = {"PR": r"[1-9][0-9]{0,9}", "DECISIONS": r"[0-9]{4,}(?:,[0-9]{4,})*", "COMMIT": r"[0-9a-f]{40}|[0-9a-f]{64}"}
+_SHELLS_OWN = frozenset({"export", "declare", "typeset", "readonly", "local", "set", "alias", "source", ".", "eval"})
 MAKE = frozenset({"make", "gmake"})
 GOAL = "merge"
 SCRIPT = "owner_merge"
@@ -105,6 +117,27 @@ def _says_merge(text: str) -> bool:
     return SCRIPT in text.lower() or _MAKE_MERGE.search(text.replace("\\\n", " ")) is not None
 
 
+def _plainly(cmd: Command) -> dict[str, str] | None:
+    """What `make merge PR=12`, or that with DECISIONS= and COMMIT=, gives; None for any other spelling."""
+    if cmd.argv[:1] != ["make"] or cmd.env or cmd.unknown or cmd.open_args or cmd.argv.count(GOAL) != 1:
+        return None
+    given: dict[str, str] = {}
+    for word in cmd.argv[1:]:
+        name, _, value = word.partition("=")
+        if word == GOAL:
+            continue
+        if name not in _GIVEN or name in given or not re.fullmatch(_GIVEN[name], value):
+            return None
+        given[name] = value
+    return given if "PR" in given and ("DECISIONS" in given) == ("COMMIT" in given) else None
+
+
+def _changes_what_runs(cmd: Command) -> bool:
+    """Whether a command beside `make merge` changes what it finds: a variable set for what follows (PATH, MAKEFLAGS),
+    an alias, a file read into the shell."""
+    return not cmd.argv and bool(cmd.env) or bool(cmd.argv) and program(cmd.argv[0]) in _SHELLS_OWN
+
+
 def _api_reason(api: ApiCall) -> str | None:
     if not api.writes:
         return None
@@ -161,6 +194,8 @@ def check(call: ToolCall, cfg: Config) -> Decision | None:
     if not cfg.merge.enabled:
         return None
     unchecked = not cfg.merge.github_checks
+    agents = cfg.merge.agents
+    owners_only = AGENTS if agents else UNCHECKED
     # R-MERGE isn't a rule here when C2 lets agents merge: then the reason is in docs/facts.md (R086)
     why = f"docs/rules.md#{RULE.lower()}" if RULE in cfg.rules else "docs/facts.md#merge"
 
@@ -180,16 +215,27 @@ def check(call: ToolCall, cfg: Config) -> Decision | None:
             return block(f"the command can't be read with confidence ({e.reason}) and it may run gh", UNREADABLE_FIX)
         if unchecked and _says_merge(text):
             return block(
-                f"the command can't be read with confidence ({e.reason}) and it may run `make merge`", UNCHECKED
+                f"the command can't be read with confidence ({e.reason}) and it may run `make merge`", owners_only
             )
         return None
-    fix = UNCHECKED if unchecked else FIX
+    fix = owners_only if unchecked else FIX
     if unchecked and _says_merge(text) and any(program(c.argv[0]) in _TERMINALS for c in commands if c.argv):
-        return block("a detached terminal near the owner's `make merge`: only they run it, in their own", UNCHECKED)
-    for cmd in paths.bind(commands) if unchecked else ():
+        return block("a detached terminal near the owner's `make merge`: only they run it, in their own", owners_only)
+    bound = paths.bind(commands) if unchecked else []
+    for cmd in bound:
         owners = _owners_merge(cmd)
-        if owners:
-            return block(f"{owners}: only they merge, in their own terminal, and no agent runs it", UNCHECKED)
+        if not owners:
+            continue
+        given = _plainly(cmd) if agents else None
+        if not agents:
+            return block(f"{owners}: only they merge, in their own terminal, and no agent runs it", owners_only)
+        if given is None or any(_changes_what_runs(other) for other in bound if other is not cmd):
+            return block(f"{owners} in this spelling: an agent runs only `make merge PR=<number>` itself", owners_only)
+        if "COMMIT" in given and agents != "agent":
+            return block("a decision here waits for the owner, whatever they said in chat: C2 says so", owners_only)
+        unsaid = merge_unsaid(call, cfg, cmd, given) if "COMMIT" in given else None
+        if unsaid is not None:
+            return unsaid
     for cmd in commands:
         code = inline_code(cmd)
         if code is not None and mentions(code, {"gh"}):

@@ -5,6 +5,8 @@ Merge. A profile that doesn't say so renders exactly as before (the golden trees
 from __future__ import annotations
 
 import json
+import os
+import re
 import subprocess
 import tomllib
 from typing import Any
@@ -44,7 +46,7 @@ def test_only_the_files_that_need_the_fact_change():
     assert all(after[dest].kind == "owned" for dest in changed)
 
 
-def test_the_owner_gets_one_command(tmp_path):
+def test_there_is_one_command(tmp_path):
     data = profile_data("min-low") | {"identities": dict(ONE_ACCOUNT)}
     path = tmp_path / "repo/.rekha/profile.json"
     path.parent.mkdir(parents=True)
@@ -52,6 +54,13 @@ def test_the_owner_gets_one_command(tmp_path):
     render(path, tmp_path / "repo")
     dry = subprocess.run(["make", "-n", "merge", "PR=12"], cwd=tmp_path / "repo", capture_output=True, text=True)
     assert dry.returncode == 0 and '-I tools/guard/wrappers/owner_merge.py "12"' in dry.stdout, dry.stderr
+    yes = ["make", "-n", "merge", "PR=12", "DECISIONS=0012", "COMMIT=abc"]
+    given = subprocess.run(yes, cwd=tmp_path / "repo", capture_output=True, text=True).stdout
+    assert given.rstrip().endswith('owner_merge.py "12" --decisions "0012" --commit "abc"')
+    # a yes to a decision is only what the command itself says, which the hook reads: never a variable set before it
+    env = os.environ | {"DECISIONS": "0012", "COMMIT": "abc"}
+    quiet = subprocess.run(yes[:4], cwd=tmp_path / "repo", capture_output=True, text=True, env=env).stdout
+    assert quiet.rstrip().endswith('owner_merge.py "12"')
     bare = subprocess.run(["make", "merge"], cwd=tmp_path / "repo", capture_output=True, text=True)
     assert bare.returncode == 2 and "PR is missing. Fix: make merge PR=12" in bare.stderr
     # every repo has the target, so what the skills say about it holds; where the checks run the script refuses
@@ -90,7 +99,9 @@ def test_the_guards_own_tests_are_left_out_only_of_a_change_to_the_product():
 def test_no_file_that_sets_how_a_tool_runs_is_called_ordinary():
     """What `make merge` needn't name is listed; everything else Rekha knows of is named, a new name of it too."""
     files = unchecked()
-    ordinary = tomllib.loads(text(files, "tools/guard/stack.toml"))["merge"]["ordinary"]
+    listed = tomllib.loads(text(files, "tools/guard/stack.toml"))["merge"]["ordinary"]
+    assert [glob for glob in listed if "/" not in glob] == ["README.md"]  # that file at the top, and no other
+    ordinary = [glob for glob in listed if "/" in glob]
     plain = {d for d in files if paths.matching_rel(d, ordinary, ignore_case=False)}
     assert {d.split("/")[0] for d in plain} == {"backend", "frontend", "docs"}
     assert {"backend/modules/orders/api.py", "frontend/src/main.tsx", "docs/product.md"} <= plain
@@ -104,22 +115,47 @@ def test_no_file_that_sets_how_a_tool_runs_is_called_ordinary():
 
 
 @pytest.mark.parametrize("c2", ["person", "agent", "agent-low-risk"])
-def test_no_agent_merges_there_whoever_merges_elsewhere(c2):
+def test_make_merge_is_the_one_way_and_c2_says_whose(c2):
+    """The owner chose who merges (C2). Where GitHub's checks don't run it holds too: `make merge` runs them."""
     files = unchecked(C2=c2)
-    deny = json.loads(text(files, SETTINGS))["permissions"]["deny"]
-    for rule in ("Bash(make merge*)", "Bash(*python*owner_merge.py*)", "Bash(gh pr merge*)"):
+    permissions = json.loads(text(files, SETTINGS))["permissions"]
+    deny, theirs = permissions["deny"], c2 != "person"
+    for rule in ("Bash(*python*owner_merge.py*)", "Bash(gh pr merge*)", "Bash(*tools/guard/wrappers/merge.py*)"):
         assert rule in deny, rule
-    assert "Bash(*tools/guard/wrappers/merge.py*)" in deny and len(deny) == len(set(deny))
+    assert ("Bash(make merge*)" in deny) is not theirs and len(deny) == len(set(deny))
+    assert ("Bash(git pull --ff-only)" in permissions["allow"]) is theirs
+    table = tomllib.loads(text(files, "tools/guard/config.toml"))["merge"]
+    assert table.get("agents", "") == (c2 if theirs else "") and table["github_checks"] is False
     said = merge_section(files)
-    assert "make merge PR=<n>" in said and "never merge" in said and "merge.py" not in said
-    assert "make verify-full" in said and "don't wait" in said
+    assert "make merge PR=<n>" in said and "merge.py" not in said and "don't wait" in said
+    assert ("never merge" in said and "make verify-full" in said) is not theirs
+    releaser = next(line for line in text(files, ".rekha/roles.toml").splitlines() if "(C2" in line)
+    assert ("make merge" in releaser) is theirs
+
+
+@pytest.mark.parametrize("c2", ["agent", "agent-low-risk"])
+def test_where_githubs_checks_run_nothing_of_this_shows(c2):
+    files = planned(profile_data("full-high", C2=c2))
+    assert "agents" not in tomllib.loads(text(files, "tools/guard/config.toml"))["merge"]
+    assert "git pull" not in text(files, SETTINGS) + text(files, ".rekha/roles.toml")
 
 
 def test_the_facts_file_stays_inside_its_limits():
     """4,000 characters for any profile (R033): no longer here than the longest text another answer gives."""
-    texts = [merge_section(planned(profile_data("full-high", C2=c2))) for c2 in ("person", "agent-low-risk")]
+    choices = ("person", "agent", "agent-low-risk")
+    texts = [merge_section(planned(profile_data("full-high", C2=c2))) for c2 in choices]
     longest = max(len(t.removesuffix(" No GitHub repository is recorded.")) for t in texts)
-    assert len(merge_section(unchecked())) <= longest
+    assert [c2 for c2 in choices if len(merge_section(unchecked(C2=c2))) > longest] == []
+
+
+def test_a_new_modules_own_lines_are_where_main_looks_for_them():
+    """The files where a new module is listed are what their own comments and stack.toml say (guard/registers.py)."""
+    files = unchecked()
+    lists = tomllib.loads(text(files, "tools/guard/stack.toml"))["merge"]["registers"]
+    layers = tomllib.loads(text(files, lists[0]["path"]))[lists[0]["layers"]]
+    assert all(isinstance(name, str) for layer in layers for name in layer)
+    listed = [line for line in text(files, lists[1]["path"]).splitlines() if re.fullmatch(lists[1]["line"], line)]
+    assert {line.split(".")[1][:-2] for line in listed} == {name for layer in layers for name in layer}
 
 
 def test_the_files_written_once_hold_both_cases():

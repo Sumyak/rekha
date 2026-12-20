@@ -26,7 +26,7 @@ Rekha writes one role per job. Each role's permissions, keys and network are sep
 | **QA agent** | Acceptance criteria only | Seed data logins | Drive the app in a browser: it writes throwaway Playwright scripts in a scratch folder outside the repo and runs them | Change the repo; touch production |
 | **Chat or triage bot** | Yes: chat, issues, comments | **Nothing** | Append-only actions through code-checked outputs: add a comment, file a task, relay a request to the owner | Push, merge, read keys or production; change others' text |
 | **Production reader** *(if B1 allows it)* | No | A read-only database role: timeout, row cap, sensitive columns excluded | One query at a time; output is ids, counts and codes only | Sit in the same session as untrusted text |
-| **Releaser** | No | Merge and deploy rights | Merge, deploy, set an AI prompt live | Act without a recorded grant. A person by default; C2 decides (at High, Rekha recommends a person) |
+| **Releaser** | No | Merge and deploy rights | Merge, deploy, set an AI prompt live | Act without a recorded grant. C2 decides: a person unless the owner lets agents merge, which Rekha recommends (2026-12-20, R086) |
 
 **Builders can't avoid all untrusted text.** Coding means reading docs, search results and package files. So a builder never holds the second leg: no production keys, no user data, only dev keys and a capped AI key. And it can only push a branch: branch protection, CI and review stand between that branch and `main`. Its network is also limited when unattended (below).
 
@@ -169,7 +169,7 @@ The builder's allow list adds `Bash(git worktree add *)` beside `Bash(git switch
 
 ## Addition (2026-12-20, R086): one GitHub account, where GitHub's checks don't run
 
-"Agents push as their own GitHub identity" gives two reasons: an agent with the owner's token could switch branch protection off, and GitHub lets nobody approve their own pull request. On a private repository of a free account with no checks, there is no protection to switch off and no approval on GitHub to give: the owner's typed yes in `make merge` is the approval (section 05). So there, and only there, the second account is recommended and not required. Where the checks run it stays required.
+"Agents push as their own GitHub identity" gives two reasons: an agent with the owner's token could switch branch protection off, and GitHub lets nobody approve their own pull request. On a private repository of a free account with no checks, there is no protection to switch off and no approval on GitHub to give: `make merge` does the checking, and the owner's yes in it, or in chat where agents merge, is the approval (section 05). Where agents merge, `make merge` takes `gh` signed in as the owner or as the agent's own account. So there, and only there, the second account is recommended and not required. Where the checks run it stays required.
 
 **What is lost with one account.** An agent that is signed in as the owner has every right the owner has, in every repository of theirs:
 
