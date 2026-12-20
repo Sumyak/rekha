@@ -45,7 +45,7 @@ def write_profile(path: Path, name: str) -> Path:
 
 def built_later() -> set[str]:
     """Every destination a `files.toml` entry registers for a later task to write (`built_by`, plan 08 T0).
-    The render skips each until its source is there; plan 07's `stubs` step proves none is left in v0."""
+    The render skips each until its source is there. None is left in v0 (tests/core/test_render.py)."""
     import tomllib
 
     found: set[str] = set()
@@ -55,25 +55,6 @@ def built_later() -> set[str]:
             if entry.get("built_by"):
                 found.add(entry["dest"])
     return found
-
-
-def still_to_build() -> dict[str, str]:
-    """destination -> task, for every `built_by` entry whose source isn't written yet: what a render skips today."""
-    import tomllib
-
-    found: dict[str, str] = {}
-    for layer in ("core", f"packs/{PACK_NAME}", "adapters/claude"):
-        data = tomllib.loads((rekha.ROOT / layer / "files.toml").read_text(encoding="utf-8"))
-        for entry in [*data.get("file", []), *data.get("tree", [])]:
-            if entry.get("built_by") and not (rekha.ROOT / layer / entry["src"]).exists():
-                found[entry["dest"]] = entry["built_by"]
-    return found
-
-
-def rendered_or_built_later(repo: Path, path: str) -> bool:
-    """A verify step's `needs` path is there, or a later task registered in plan 08 T0 writes it."""
-    later = built_later()
-    return (repo / path).exists() or path in later or any(path.startswith(f"{d}/") for d in later)
 
 
 @pytest.fixture(scope="session")

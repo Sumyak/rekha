@@ -5,12 +5,14 @@ own commands (`make setup`, `make verify`, `make e2e`, ...), and always remove w
 
 - The run is a registry with a fixed order, `STEPS` (plan 07 T4): render, setup, verify, e2e, planted,
   plan08 (plan 08 T13), health, stubs. Each step is `fn(sample) -> exit code`. (Plan 09's `prodread`
-  step is v0.1 with the rest of plan 09, R064.)
+  step is v0.1 with the rest of plan 09, R064.) The last four are in tests/samples/steps.py.
 - `register(name, fn, after=...)` is how another plan adds its step; the integration owner makes the call
   here. A step that is registered and not built yet is `NotBuilt("plan NN T<n>")`: it prints "not built
   yet (plan NN T<n>)" and fails the run, so a gap can't pass quietly.
 - `EXTRA_STEPS` are steps a test can name that the run never takes: plan 04's `guard-planted` (the
   `planted` step runs the guard's planted cases too) and two that break a sample on purpose.
+- The steps after `e2e` try broken things. They do it in copies of the installed sample (`Sample.copy`): a run
+  fails at a step of `LEAVE_ALONE` that changed a file of the sample itself.
 - Each sample has its own Compose project name and database name, so samples (and a developer's own
   `make dev`) never touch each other. Containers and volumes are removed at the end, pass or fail.
 - Nothing is reused from other runs: a new folder, a new git history, no `node_modules` or `.venv`.
@@ -19,14 +21,18 @@ own commands (`make setup`, `make verify`, `make e2e`, ...), and always remove w
 
 from __future__ import annotations
 
+import copy
 import datetime
+import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -37,20 +43,38 @@ from typing import IO
 import rekha
 from rekha.pack import load_pack
 from rekha.render import render
+from tests.samples import steps as later_steps
 
 PROJECT_PREFIX = "rekha-sample-"
 # One sample's Compose project: the prefix, the profile's name and eight hex digits. Clean-up only
 # ever takes such a name, and matches it exactly, so it can't reach another run's sample (another
 # branch may be running its own at the same time) or anything else on the machine.
 ONE_SAMPLE = re.compile(re.escape(PROJECT_PREFIX) + r".+-[0-9a-f]{8}")
-TIMEOUTS = {"setup": 1800, "verify": 1200, "e2e": 1800}
+# When a command is given up, not how long it should take. `make verify` on the sample takes one to two minutes: its
+# own `main` is there, so the guard's own tests (about 15 minutes) are left out, as for anyone whose change doesn't
+# touch the guard. Half an hour lets them run should a step ever change the guard.
+TIMEOUTS = {"setup": 1800, "verify": 1800, "e2e": 1800}
 TAIL_LINES = 25
+LEAVE_ALONE = ("planted", "plan08", "health", "stubs")  # these steps change no file of the installed sample
+# What a copy of a sample doesn't take along: `make setup` installs it again in the copy.
+NOT_COPIED = (".venv", "venvs", "node_modules", "__pycache__", "logs", "dist", "test-results", "playwright-report")
 COMMIT_ENV = {
     "GIT_AUTHOR_NAME": "Rekha sample",
     "GIT_AUTHOR_EMAIL": "sample@example.invalid",
     "GIT_COMMITTER_NAME": "Rekha sample",
     "GIT_COMMITTER_EMAIL": "sample@example.invalid",
 }
+
+
+@dataclass
+class Found:
+    """What the steps learned, beside passing: the tests read it, and `python -m tests.samples.run_sample` prints it."""
+
+    unproven: list[tuple[str, str, str]] = field(default_factory=list)  # (rule id, capability, proof type)
+    proven: int = 0  # how many of those were asked for and shown
+    health_level: int | None = None
+    did: list[str] = field(default_factory=list)  # what plan08's step showed, in words
+    medians: dict[str, float] = field(default_factory=dict)  # seconds, of three runs each
 
 
 @dataclass
@@ -62,6 +86,7 @@ class SampleResult:
     seconds_by_step: dict[str, float] = field(default_factory=dict)
     project: str = ""
     detail: str = ""  # on a failure: the step and the last lines of its output
+    found: Found = field(default_factory=Found)
 
 
 class Sample:
@@ -84,23 +109,33 @@ class Sample:
             "APP_WEB_PORT": str(ports[1]),
         }
         self.step = ""
+        self.found = Found()
 
     def run(self, *argv: str, timeout: int = 900) -> int:
-        """Run a command in the repo, its output going to the log. A timeout counts as a failure (exit 124).
-
-        The command gets its own process group, and a timeout (or an interrupt) stops the whole group:
-        `make e2e` starts servers of its own, which would otherwise stay behind on the sample's ports."""
+        """Run a command in the repo, its output going to the log. A timeout counts as a failure (exit 124)."""
         self.log.write(f"$ {' '.join(argv)}\n")
         self.log.flush()
+        return self._go(argv, timeout, self.env, self.log, subprocess.STDOUT)
+
+    def ask(
+        self, *argv: str, timeout: int = 900, env: Mapping[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        """The same, for a command whose answer is read: what it printed is returned, and is in the log too."""
+        with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
+            code = self._go(argv, timeout, {**self.env, **(env or {})}, out, err)
+            for file in (out, err):
+                file.seek(0)
+            done = subprocess.CompletedProcess(argv, code, out.read(), err.read())
+        self.log.write(f"$ {' '.join(argv)}\n{done.stdout}{done.stderr}(exit {code})\n")
+        self.log.flush()
+        return done
+
+    def _go(self, argv: Sequence[str], timeout: int, env: Mapping[str, str], out: IO[str], err: IO[str] | int) -> int:
+        """The command gets its own process group, and a timeout (or an interrupt) stops the whole group:
+        `make e2e` starts servers of its own, which would otherwise stay behind on the sample's ports."""
         try:
             proc = subprocess.Popen(
-                argv,
-                cwd=self.repo,
-                env=self.env,
-                stdout=self.log,
-                stderr=subprocess.STDOUT,
-                text=True,
-                start_new_session=True,
+                argv, cwd=self.repo, env=env, stdout=out, stderr=err, text=True, start_new_session=True
             )
         except FileNotFoundError:
             self.log.write(f"\nCan't run `{argv[0]}`: it isn't installed.\n")
@@ -114,6 +149,36 @@ class Sample:
         except BaseException:  # an interrupt: don't leave the command running
             _stop_group(proc)
             raise
+
+    def copy(self, name: str) -> Sample:
+        """The installed sample as it is now, in a folder of its own, for a step that breaks things: its files and its
+        git history, `make setup` run in it, and what that wrote committed on `main`. It uses the sample's own
+        Postgres (every test run makes its own database there), so it needs no container or network of its own."""
+        twin = copy.copy(self)
+        twin.repo, twin.env = self.repo.with_name(f"{self.repo.name}-{name}"), dict(self.env)
+        shutil.copytree(self.repo, twin.repo, symlinks=True, ignore=shutil.ignore_patterns(*NOT_COPIED))
+        if twin.run("make", "setup", timeout=TIMEOUTS["setup"]) != 0:
+            raise RuntimeError(f"`make setup` failed in the copy for `{name}`.")
+        twin.commit_setup()
+        return twin
+
+    def commit_setup(self) -> None:
+        """What `make setup` wrote (the lockfiles, the API client), committed on `main`, as the init skill does."""
+        if self.run("git", "add", "-A") != 0:
+            raise RuntimeError("git couldn't add what `make setup` wrote.")
+        if self.run("git", "diff", "--cached", "--quiet") == 0:
+            return
+        if self.run("git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "Set up by Rekha") != 0:
+            raise RuntimeError("git couldn't commit what `make setup` wrote.")
+
+    def files(self) -> dict[str, str]:
+        """Every file git would commit, by its content: what a step that leaves the sample alone never changes."""
+        if not (self.repo / ".git").exists():
+            return {}
+        argv = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+        names = subprocess.run(argv, cwd=self.repo, capture_output=True, text=True, check=True).stdout.split("\0")
+        paths = {n: self.repo / n for n in names if n}
+        return {n: hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else "gone" for n, p in paths.items()}
 
 
 def _stop_group(proc: subprocess.Popen[str]) -> None:
@@ -264,10 +329,10 @@ register("render", step_render)
 register("setup", step_setup)
 register("verify", step_verify)
 register("e2e", step_e2e)
-register("planted", NotBuilt("plan 07 T4"))  # the rules' and the guard's planted violations, by rule id
-register("plan08", NotBuilt("plan 08 T13"))  # flows, the rule lifecycle, plans, `make context`
-register("health", NotBuilt("plan 07 T4"))  # `make health MIN_LEVEL=3`
-register("stubs", NotBuilt("plan 07 T4"))  # no Make target still says "not built yet"
+register("planted", later_steps.step_planted)  # the rules' and the guard's planted violations, by rule id
+register("plan08", later_steps.step_plan08)  # flows, the rule lifecycle, plans, `make context`
+register("health", later_steps.step_health)  # `make health MIN_LEVEL=3`
+register("stubs", later_steps.step_stubs)  # no Make target still says "not built yet"
 
 
 # --- clean-up --------------------------------------------------------------------------------
@@ -364,7 +429,11 @@ def run_sample(
                 log.flush()
                 began = time.monotonic()
                 try:
+                    before = sample.files() if name in LEAVE_ALONE else None
                     code = table[name](sample)
+                    if before is not None and (moved := sorted(dict(before.items() ^ sample.files().items()))):
+                        log.write(f"\nThe step `{name}` changed the installed sample: {', '.join(moved)}\n")
+                        code = code or 1
                 except Exception as e:  # a step that raises fails; the reason goes in the log
                     log.write(f"\n{type(e).__name__}: {e}\n")
                     code = 1
@@ -389,10 +458,12 @@ def run_sample(
         seconds_by_step=seconds_by_step,
         project=project,
         detail=detail,
+        found=sample.found,
     )
 
 
 if __name__ == "__main__":  # python -m tests.samples.run_sample <profile.json> <work folder> [step ...]
     result = run_sample(Path(sys.argv[1]), Path(sys.argv[2]), steps=tuple(sys.argv[3:]) or None)
     print(result.detail or f"ok in {result.seconds:.0f} s: {result.seconds_by_step}")
+    print(result.found)
     raise SystemExit(0 if result.ok else 1)
