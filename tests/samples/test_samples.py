@@ -509,3 +509,13 @@ def test_every_action_pin_is_its_release_and_at_least_7_days_old():
         assert released <= day - LONGEST_COOLDOWN, (
             f"{repo} {tag} was released {released.date()}, under 7 days before {day.date()}"
         )
+
+
+def test_a_sample_runs_as_an_owner_would_not_as_a_sub_make(tmp_path, monkeypatch):
+    """Under `make verify` the sample's own `make` printed "make[1]: Nothing to be done", which the stubs step
+    didn't read as nothing: the sample gets none of the outer `make`'s level and flags."""
+    for name, value in {"MAKELEVEL": "1", "MAKEFLAGS": "w", "MFLAGS": "-w", "VIRTUAL_ENV": "/somewhere"}.items():
+        monkeypatch.setenv(name, value)
+    with (tmp_path / "log").open("w") as log:
+        sample = runner.Sample(profile("prototype-low"), tmp_path, "rekha-sample-x-00000000", log)
+    assert not {"MAKELEVEL", "MAKEFLAGS", "MFLAGS", "VIRTUAL_ENV"} & set(sample.env)

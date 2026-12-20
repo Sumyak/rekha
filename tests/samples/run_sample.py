@@ -90,6 +90,9 @@ class SampleResult:
     found: Found = field(default_factory=Found)
 
 
+OUTSIDE_ENV = frozenset({"VIRTUAL_ENV", "MAKELEVEL", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES"})
+
+
 class Sample:
     """What a step gets: the repo folder, the environment for its commands, and a way to run one."""
 
@@ -100,7 +103,9 @@ class Sample:
         self.repo = work / project
         self.log = log
         ports = free_ports()
-        base = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}  # Rekha's environment isn't the sample's
+        # Rekha's environment isn't the sample's: not its virtualenv, nor the `make` it may run under (`make verify`),
+        # whose level and flags would make the sample's `make` speak as a sub-make ("make[1]: ...").
+        base = {k: v for k, v in os.environ.items() if k not in OUTSIDE_ENV}
         self.env = {
             **base,
             **COMMIT_ENV,

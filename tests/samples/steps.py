@@ -357,7 +357,8 @@ def step_stubs(sample: Sample) -> int:
             continue
         recipe, gone = resolved(done.stdout, have)
         bad += [f"`make {target}` is a placeholder: {rel} isn't in the repo" for rel in gone]
-        commands = [] if done.stdout.startswith("make: Nothing to be done") else re.split(r"\n|;|&&|\|\|", recipe)
+        nothing = re.match(r"make(?:\[\d+\])?: Nothing to be done", done.stdout)
+        commands = [] if nothing else re.split(r"\n|;|&&|\|\|", recipe)
         if not gone and no_op(commands):
             bad.append(f"`make {target}` does nothing")
         scripts = sorted({*SCRIPT.findall(recipe)} - set(gone))
