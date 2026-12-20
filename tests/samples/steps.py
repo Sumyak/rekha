@@ -306,11 +306,12 @@ def step_health(sample: Sample) -> int:
 # --- stubs -----------------------------------------------------------------------------------------------------------
 
 # Words that say a command or a script comes later. Honest messages about the owner's own state ("the frontend isn't
-# installed yet", "uv.lock isn't there yet") or a limit ("not checked in v0") are none of these.
+# installed yet", "Postgres is not ready yet", "uv.lock isn't there yet") or a limit ("not checked in v0") are none of
+# these, however they are spelled.
 PLACEHOLDERS = re.compile(
-    r"""\bnot\s+(?:been\s+)?(?:built|installed|written|implemented|available|supported|ready)\s+yet
-    |\b(?:is|are|was)n't\s+(?:been\s+)?(?:built|implemented|available|supported|ready)\s+yet
-    |\bnot\s+yet\s+(?:built|implemented|available|supported|ready)
+    r"""\bnot\s+(?:been\s+)?(?:built|implemented|available|supported)\s+yet
+    |\b(?:is|are|was)n't\s+(?:been\s+)?(?:built|implemented|available|supported)\s+yet
+    |\bnot\s+yet\s+(?:built|implemented|available|supported)
     |isn't\s+available\s+in\s+this\s+version
     |\b(?:planned|coming|arrives?|scheduled|slated|due)\s+(?:for|in|with)\s+(?:v\d|version\b|a\s+(?:later|future|next)\b|the\s+next\b|later\b)
     |\bcoming\s+soon\b
@@ -319,7 +320,8 @@ PLACEHOLDERS = re.compile(
     |\bNotImplementedError\b""",
     re.I | re.X,
 )
-# Files that say so and are right to: name, the words, and why.
+# Files that say so and are right to: name, the words, and why. Only those words, only in the scan of every file:
+# a target that runs one of these is a placeholder all the same.
 ALLOWED_LATER = {
     "tools/guard/prodread/__init__.py": (
         "isn't built yet",
@@ -338,7 +340,7 @@ GUARDED = re.compile(
 )
 SCRIPT = re.compile(r"(?<![\w./-])((?:tools|backend)/[\w./-]+\.py)\b")
 RULE_LINE = re.compile(r"^([A-Za-z0-9][\w.-]*(?:[ \t]+[A-Za-z0-9][\w.-]*)*)[ \t]*:(?![=:])", re.M)
-NO_OP = re.compile(r"(?:true|echo|printf|exit\s+0)\b|:(?:\s|$)|$")
+NO_OP = re.compile(r"(?:true|false|echo|printf|exit(?:\s+\d+)?)\b|:(?:\s|$)|$")
 # Calls that do nothing but say something or end the script.
 SAYING = {"print", "exit", "quit", "sys.exit", "SystemExit", "sys.stdout.write", "sys.stderr.write", "os._exit"}
 
@@ -368,7 +370,7 @@ def step_stubs(sample: Sample) -> int:
                 continue
             if does_nothing(read(sample.repo / rel)):
                 bad.append(f"`make {target}`: {rel} does nothing")
-            if (m := said_later(words_of(read(sample.repo / rel)))) and ALLOWED_LATER.get(rel, ("",))[0] != m[0]:
+            if m := said_later(words_of(read(sample.repo / rel))):
                 bad.append(f"`make {target}`: {rel} says `{m[0]}`")
         if m := said_later(recipe):
             bad.append(f"`make {target}`: its recipe says `{m[0]}`")
@@ -377,7 +379,7 @@ def step_stubs(sample: Sample) -> int:
         text = read(sample.repo / rel)
         if not text.strip() and not rel.endswith("__init__.py"):
             bad.append(f"{rel} is empty")
-        if (m := said_later(words_of(text))) and ALLOWED_LATER.get(rel, ("",))[0] != m[0]:
+        if m := said_later(words_of(text), allowed=ALLOWED_LATER.get(rel, ("",))[0]):
             bad.append(f"{rel} says `{m[0]}`")
     for line in sorted(set(bad)):
         sample.log.write(f"stubs: {line}\n")
@@ -402,7 +404,7 @@ def resolved(recipe: str, have: set[str] | frozenset[str]) -> tuple[str, list[st
 
 
 def no_op(commands: Sequence[str]) -> bool:
-    """True when every command only says something or succeeds: `true`, `:`, `echo`, `exit 0`, or nothing."""
+    """True when every command only says something or ends: `true`, `false`, `:`, `echo`, `exit`, or nothing."""
     return all(NO_OP.match(c.strip().lstrip("@-+").strip()) for c in commands)
 
 
@@ -439,8 +441,9 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
-def said_later(text: str) -> re.Match[str] | None:
-    return PLACEHOLDERS.search(text)
+def said_later(text: str, allowed: str = "") -> re.Match[str] | None:
+    """The first placeholder words in the text other than the allowed ones: every one is read, not just the first."""
+    return next((m for m in PLACEHOLDERS.finditer(text) if not allowed or m[0] != allowed), None)
 
 
 def lay_over(repo: Path, filled: Path) -> None:
