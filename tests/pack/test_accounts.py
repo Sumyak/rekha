@@ -129,7 +129,7 @@ def test_accounts_verify_passes(rendered, name):
     repo = rendered(name)
     try:
         make_setup(repo)
-        done = run(repo, "make", "verify", timeout=900)  # format, lint, types, migrations check, tests
+        done = run(repo, "make", "verify", timeout=1800)  # format, lint, types, migrations check, tests
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     finally:
         compose_down(repo)

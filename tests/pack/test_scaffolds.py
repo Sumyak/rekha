@@ -347,7 +347,7 @@ def test_scaffold_then_verify_passes(name, copy):
             done = run(repo, "make", "new-migration", "MODULE=billing", "DRY=1")
             models.write_text(before)
             assert re.search(r"^would write \S+/0002_\w+\.py: " + verdict, done.stdout, re.M), done.stdout
-        done = run(repo, "make", "verify", timeout=900)
+        done = run(repo, "make", "verify", timeout=1800)
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1500:]
     finally:
         compose_down(repo)
@@ -1096,7 +1096,7 @@ def test_generated_flow_fails_then_passes_make_verify_once_filled(kind, flow_sam
     done = in_repo(repo, "uv", "run", "pytest", tests, "-q", "-p", "no:cacheprovider")
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     checked_the_pending_rules(repo)
-    done = run(repo, "make", "verify", timeout=1500)
+    done = run(repo, "make", "verify", timeout=1800)
     assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
 
 

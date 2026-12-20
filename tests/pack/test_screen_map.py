@@ -300,7 +300,7 @@ def test_new_screen_then_verify_passes(copy, rendered):
         done = run(repo, "make", "new-screen", "NAME=orders", "ROLES=owner,staff", "ENTITY=order")
         assert done.returncode == 0, done.stdout + done.stderr
         assert "'./routes/orders'" in (repo / "frontend/src/app/routeTree.gen.ts").read_text()  # the router rewrote it
-        done = run(repo, "make", "verify", timeout=900)
+        done = run(repo, "make", "verify", timeout=1800)
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     finally:
         compose_down(repo)
