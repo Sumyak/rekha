@@ -438,6 +438,21 @@ def test_skills_name_only_things_the_rendered_repo_has():
             assert exists(path, patterns), (name, path)
 
 
+def test_init_gives_the_module_map_in_the_order_the_repo_reads_it():
+    """The skill and the playback said "lowest layer first", and the repo reads the same list top to bottom, so an
+    agent that did as told turned the product's architecture upside down."""
+    template = (ROOT / "packs/django-react/templates/architecture/layers.toml.j2").read_text()
+    assert "# The layer map, top to bottom" in template and "modules.layers +" in template  # copied in the order given
+    s = step(3)
+    assert "lowest layer first" not in INIT
+    assert "from top to bottom" in s and "may use only the modules in the layers after its own" in s
+    found = re.search(r"rekha interview answer modules '(\{.*\})'", s)
+    assert found
+    example = json.loads(found[1])
+    row = {name: at for at, layer in enumerate(example["layers"]) for name in layer}
+    assert example["first_flow"] and all(row[example["first"]] < row[other] for other in example["first_flow"])
+
+
 def test_skills_name_no_local_paths():
     for name in NAMES:
         assert "/Users/" not in TEXT[name]

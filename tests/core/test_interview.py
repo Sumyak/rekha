@@ -999,14 +999,14 @@ def test_the_page_shows_the_module_map_and_the_first_flows_modules(tmp_path, pac
     and the map itself, so the owner never saw the modules the skill proposed."""
     draft = short_draft(tmp_path)
     page = playback(read_draft(draft), pack)["page"]
-    assert "Modules, lowest layer first: reports, then orders and payments" in page
+    assert "Modules, top to bottom (each may use only the ones below it): reports, then orders and payments" in page
     assert "First module: orders, first feature place_order" in page
     data = json.loads(answers("high.json").read_text())
     record_answer(draft, "modules", data["modules"] | {"first_flow": ["payments"]})
     page = playback(read_draft(draft), pack)["page"]
     assert "First module: orders, first feature place_order; also in the first flow: payments" in page
     at = page.index("First module: orders, first feature place_order; also in the first flow: payments")
-    assert page[at - 1].startswith("Modules, lowest layer first") and page[at - 2].startswith("First flow:")
+    assert page[at - 1].startswith("Modules, top to bottom") and page[at - 2].startswith("First flow:")
 
 
 def test_the_page_groups_rekhas_standard_rules_and_lists_the_owners_nevers(tmp_path, pack):
@@ -1335,7 +1335,12 @@ def test_playback_shows_proposed_nevers_and_modules_as_the_agents(tmp_path, pack
     page = shown["page"]
     assert not any(line.startswith("Your nevers") for line in page)
     assert "Nevers proposed by the agent (say if wrong), and how each is checked:" in page
-    assert any(line.startswith("Modules, lowest layer first (proposed by the agent, say if wrong):") for line in page)
+    assert any(
+        line.startswith(
+            "Modules, top to bottom (each may use only the ones below it; proposed by the agent, say if wrong):"
+        )
+        for line in page
+    )
     assert any(
         line.startswith("First module: ") and line.endswith("(proposed by the agent, say if wrong)") for line in page
     )
@@ -1349,7 +1354,7 @@ def test_playback_keeps_the_owners_own_words(tmp_path, pack):
     assert shown["product"]["modules_proposed"] is False
     page = shown["page"]
     assert "Your nevers, and how each is checked:" in page
-    assert any(line.startswith("Modules, lowest layer first: ") for line in page)
+    assert any(line.startswith("Modules, top to bottom (each may use only the ones below it): ") for line in page)
     assert any(line.startswith("Critical modules (proposed from your nevers):") for line in page)
     assert not any("proposed by the agent" in line for line in page)
 
