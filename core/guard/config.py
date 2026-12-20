@@ -132,11 +132,21 @@ class MergeStep:
 @dataclass(frozen=True)
 class Register:
     """A file where something new is listed (stack.toml [[merge.registers]], R086): guard/registers.py tells a new
-    name there from any other change. One of `line` and `layers`."""
+    name there from any other change. One of `line`, `layers` and `value`."""
 
     path: str
     line: str = ""  # the whole of such a line, as a regular expression
     layers: str = ""  # the key of a TOML list of lists of names
+    value: str = ""  # how a line starts whose value alone may change
+    but: str = ""  # with `value` (the key is `except`): how the new value may not start
+
+
+@dataclass(frozen=True)
+class Shape:
+    """A file the scaffold writes from a shape (stack.toml [[merge.shapes]], R086): `@NAME@` in both is its name."""
+
+    path: str
+    shape: str
 
 
 AGENTS_MERGE = ("agent", "agent-low-risk")  # C2's answers that let agents merge
@@ -149,6 +159,8 @@ class MergeConfig:
     github_checks: bool = True  # whether GitHub's automatic checks run there (R086)
     steps: tuple[MergeStep, ...] = ()  # what `make merge` runs where they don't
     ordinary: tuple[str, ...] = ()  # the product's own code, tests and docs: `make merge` names any other file
+    instructions: tuple[str, ...] = ()  # names of files agents follow: always named, but as the scaffold writes them
+    shapes: tuple[Shape, ...] = ()
     registers: tuple[Register, ...] = ()  # files where a new name alone needn't be named either
     written_by: tuple[tuple[str, str], ...] = ()  # (file, the wrapper that writes it): a yes for that covers it
     agents: str = ""  # C2 where an agent may run `make merge` too: "agent" or "agent-low-risk"; "" = only the owner
@@ -531,11 +543,18 @@ def load_config(root: Path) -> Config:
     ordinary = s.strs("ordinary", s.table("merge"), name="merge.ordinary")
     registers = []
     for item in s.items("registers", s.table("merge"), name="merge.registers"):
-        keys = ("path", "line", "layers")
+        keys = ("path", "line", "layers", "value", "except")
         register = Register(*(s.text(key, item, name=f"merge.registers.{key}") for key in keys))
-        if not register.path or bool(register.line) == bool(register.layers):
-            raise s._bad("merge.registers", "a `path` with one of `line` and `layers`")
+        one = [how for how in (register.line, register.layers, register.value) if how]
+        if not register.path or len(one) != 1 or (register.but and not register.value):
+            raise s._bad("merge.registers", "a `path` with one of `line`, `layers` and `value`")
         registers.append(register)
+    shapes = []
+    for item in s.items("shapes", s.table("merge"), name="merge.shapes"):
+        shape = Shape(*(s.text(key, item, name=f"merge.shapes.{key}") for key in ("path", "shape")))
+        if shape.path.count("@NAME@") != 1 or not shape.shape:
+            raise s._bad("merge.shapes", "a `path` with one @NAME@, and its `shape`")
+        shapes.append(shape)
     steps = []
     for item in s.items("step", s.table("merge"), name="merge.step"):
         step = _merge_step(s, item, "merge.step")
@@ -556,6 +575,8 @@ def load_config(root: Path) -> Config:
         github_checks=github_checks,
         steps=tuple(steps),
         ordinary=ordinary,
+        instructions=s.strs("instructions", s.table("merge"), name="merge.instructions"),
+        shapes=tuple(shapes),
         registers=tuple(registers),
         written_by=tuple(wrappers.items()),
         agents=agents,

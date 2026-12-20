@@ -45,6 +45,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import fcntl
+import functools
 import hashlib
 import importlib.util
 import json
@@ -609,6 +610,7 @@ class Asks:
 
     decisions: tuple[agent_merge.Added, ...]
     files: tuple[str, ...]  # every file it changes that isn't plainly the product's own, new ones first
+    unknown: frozenset[str] = frozenset()  # those of them that are of no kind Rekha knows and can't change a check
 
 
 def touched(repo_git: ci.Git, tip: str) -> list[str]:
@@ -616,12 +618,20 @@ def touched(repo_git: ci.Git, tip: str) -> list[str]:
     return sorted({p for c in ci.changes(repo_git, tip) for p in (c.old, c.new) if p})
 
 
-def ordinary(cfg: Config, repo_git: ci.Git, rels: Sequence[str], globs: Sequence[str]) -> set[str]:
+def ordinary(cfg: Config, repo_git: ci.Git, rels: Sequence[str], globs: Sequence[str], tip: str) -> set[str]:
     """Those that are plainly the product's own code, tests or docs: listed, and not a hidden file, a setting of
-    the test runs, a link or another repository. Anything not thought of isn't in it, so it is shown."""
+    the test runs, what agents follow as instructions (but as main's scaffold writes it), a link or another
+    repository. Anything not thought of isn't in it, so it is shown."""
     tree = (line.partition("\t") for line in repo_git.text("ls-tree", "-r", "-z", "HEAD").split("\0"))
     odd = {name for meta, _, name in tree if meta and not meta.startswith("100")}
     deep = tuple(glob for glob in globs if "/" in glob)  # one without a folder is that file at the top, no other
+
+    def told(rel: str) -> bool:
+        if paths.matching_rel(rel, cfg.merge.instructions, ignore_case=True) is None:
+            return False
+        shape = functools.partial(repo_git.blob, tip)
+        return not registers.as_shaped(cfg.merge.shapes, rel, shape, repo_git.blob("HEAD", rel))
+
     return {
         rel
         for rel in rels
@@ -630,6 +640,7 @@ def ordinary(cfg: Config, repo_git: ci.Git, rels: Sequence[str], globs: Sequence
         and not any(part.startswith(".") for part in rel.split("/"))
         and (rel in globs or paths.matching_rel(rel, deep, ignore_case=False) is not None)
         and paths.matching_rel(rel, cfg.tests.config, ignore_case=True) is None
+        and not told(rel)
     }
 
 
@@ -642,7 +653,7 @@ def fitting(steps: Sequence[MergeStep], copy: Copy, cfg: Config, tip: str) -> li
     def fits(light: MergeStep) -> bool:
         try:
             changed = touched(repo_git, tip)
-            return bool(changed) and ordinary(cfg, repo_git, changed, light.only) == set(changed)
+            return bool(changed) and ordinary(cfg, repo_git, changed, light.only, tip) == set(changed)
         except (ci.CantCheck, OSError, ValueError, IndexError):
             return False
 
@@ -686,23 +697,34 @@ def asks(repo: Repo, copy: Copy, cfg: Config, tip: str) -> Asks:
     if not isinstance(files, dict):
         refuse(f"{MANIFEST} can't be read", "restore it from git, then run this again")
     changed = touched(repo_git, tip)
-    plain = ordinary(cfg, repo_git, changed, cfg.merge.ordinary)
+    plain = ordinary(cfg, repo_git, changed, cfg.merge.ordinary, tip)
+    harmless = ordinary(cfg, repo_git, changed, ["**/*"], tip)
     named: list[tuple[bool, str]] = []
+    unknown: set[str] = set()
     for rel in changed:
         entry = files.get(rel)
         owned = isinstance(entry, dict) and entry.get("kind") == "owned"
         guarded = paths.matching_rel(rel, cfg.guard_files, ignore_case=True) is not None
-        if rel in quoted_here or (rel in plain and not owned and not guarded):
+        lists = next((r for r in cfg.merge.registers if r.path.casefold() == rel.casefold()), None)
+        if rel in quoted_here or (rel in plain and not owned and not guarded and not lists):
             continue
         form = entry.get("hash") if isinstance(entry, dict) else None
         data = [repo_git.blob(rev, rel) for rev in (tip, "HEAD")]
-        lists = next((r for r in cfg.merge.registers if r.path == rel), None)
         if lists and not owned and not guarded and registers.only_adds(lists, data[0], data[1]):
-            continue  # a new module's own line
+            continue  # a new module's own line, the ways in of a rule
         if form and None not in data and pins.digest(data[0] or b"", form) == pins.digest(data[1] or b"", form):
             continue  # only the version of a package already listed moved
         named.append((data[0] is not None, rel))
-    return Asks(tuple(decisions), tuple(rel for _, rel in sorted(named)))
+        if rel in harmless and entry is None and not guarded and not lists and not agent_merge.can_tell_a_tool(rel):
+            unknown.add(rel)
+    return Asks(tuple(decisions), tuple(rel for _, rel in sorted(named)), frozenset(unknown))
+
+
+def some(files: Sequence[str]) -> None:
+    for rel in files[:SHOWN]:
+        say(quoted(rel, "  "))
+    if len(files) > SHOWN:
+        say(f"  and {len(files) - SHOWN} more: see them on its page")
 
 
 def show(change: Change, count: int, steps: Sequence[MergeStep], found: Asks, url: str) -> None:
@@ -729,15 +751,17 @@ def show(change: Change, count: int, steps: Sequence[MergeStep], found: Asks, ur
                 say(quoted(one.words, "    "))
             else:
                 say("    and quotes no answer from you.")
-    if found.files:
+    telling = [rel for rel in found.files if rel not in found.unknown]
+    if telling:
         say()
         say("It also changes these files, which aren't plainly the product's code, its tests or its docs. Any of")
         say('them may decide how the checks work, and then part of "passed" is its own word. Read them before you say')
         say("yes, or ask someone who can:")
-        for rel in found.files[:SHOWN]:
-            say(quoted(rel, "  "))
-        if len(found.files) > SHOWN:
-            say(f"  and {len(found.files) - SHOWN} more: see them on its page")
+        some(telling)
+    if found.unknown:
+        say()
+        say("It also changes these. Rekha doesn't know this kind of file, so have a look at them on its page:")
+        some([rel for rel in found.files if rel in found.unknown])
     say()
 
 
@@ -752,7 +776,7 @@ class Given:
 
 def needs_nobody(cfg: Config, change: Change, found: Asks, given: Given) -> None:
     """An agent's run goes on only when nothing waits for the owner, or their yes in chat covers all of it."""
-    waiting = agent_merge.waits(cfg, found.decisions, found.files)
+    waiting = agent_merge.waits(cfg, found.decisions, found.files, found.unknown)
     if waiting.nothing:
         return
     ids = sorted(d.id for d in waiting.decisions)

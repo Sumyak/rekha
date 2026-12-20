@@ -394,6 +394,12 @@ entry "Agents never merge" of `docs/rules.md` in line (it is there only while th
 changes the guard's own settings, so the owner lets that one in from their terminal. Until it is on `main`, the
 guard still goes by the old answer.
 
+- **What is plain, and what isn't.** Plain: the product's code, tests, docs, pictures and fonts; what `make new-module`
+  writes; a rule's `- Entry points:` line. Never plain: what agents follow as instructions (`AGENTS.md`, `CLAUDE.md`,
+  `SKILL.md` and the like, in any folder), any other line of `docs/rules.md`, the settings of a tool. A file of a kind
+  Rekha doesn't know is named too, and the owner is told only that.
+- **A lockfile that takes a package from a new place is refused** (`lock_places.py`, in `ci.py`, so before anything is
+  installed), unless a decision in the pull request names the place. Another project's file on the same host isn't seen.
 - **An agent's merge has nobody reading along.** The reviews are asked of the agent (the task skill), and the pull
   request must say what they found; nothing can prove they were done well, or at all. And the pull request's own
   tests and code decide whether its checks pass, so a change that lies about itself in plain product code goes in. That is why

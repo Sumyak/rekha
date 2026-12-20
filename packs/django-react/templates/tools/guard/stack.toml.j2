@@ -9,8 +9,17 @@
     "backend/config/*.py", "backend/config/tests/**/*.py", "backend/tests/**/*.py", "backend/seed.py",
     "frontend/src/**/*.ts", "frontend/src/**/*.tsx", "frontend/src/**/*.css", "frontend/src/**/*.svg",
     "frontend/src/**/*.png", "frontend/src/**/*.json", "frontend/public/**/*.*", "frontend/index.html",
-    "frontend/e2e/**/*.ts", "frontend/e2e/**/*.yml", "docs/**/*.md", "docs/**/*.png", "docs/**/*.svg",
+    "frontend/e2e/**/*.ts", "frontend/e2e/**/*.yml", "docs/**/*.md", "docs/**/*.html",
 ] %}
+{% for kind in ["png", "svg", "webp", "jpg", "jpeg", "gif", "ico", "avif", "woff", "woff2"] %}
+{% set _ = ordinary.append("docs/**/*." ~ kind) %}
+{% if kind not in ("png", "svg") %}{% set _ = ordinary.append("frontend/src/**/*." ~ kind) %}{% endif %}
+{% endfor %}
+{% for folder in ["templates", "tests"] %}
+{% for kind in ["txt", "csv", "png", "svg", "webp", "jpg", "jpeg", "gif", "ico", "avif"] %}
+{% set _ = ordinary.append("backend/modules/**/" ~ folder ~ "/**/*." ~ kind) %}
+{% endfor %}
+{% endfor %}
 # The django-react stack's paths and commands, read by tools/guard with tools/guard/config.toml.
 # Written by Rekha (owned): change it only with a decision
 # (python3 tools/guard/wrappers/accept_edit.py <path> --decision NNNN).
@@ -154,10 +163,23 @@ npm = ["pnpm", "--dir", "frontend", "add", "--save-exact", "{name}@{version}"]
 # Plainly the product's own code, tests and docs. The owner is shown every other file a pull request changes (and of
 # these, Rekha's own, hidden files, links and settings of the test runs), because it may decide how the checks work.
 # Where agents merge, such a file waits for the owner.
-ordinary = [{% for glob in ordinary + ["README.md"] %}{{ glob | tojson }}{{ ", " if not loop.last }}{% endfor %}]
+ordinary = [{% for glob in ordinary + ["README.md", "LICENSE", "CONTRIBUTING.md"] %}{{ glob | tojson }}{{ ", " if not loop.last }}{% endfor %}]
 
-# Where a new module is listed. Main's guard/registers.py reads the change, so nothing but a new module's own line
-# counts as plain.
+# What coding agents follow as instructions, by name, in any folder and letter case: never plain, also where a list
+# has it. The exception is a new module's file, to the letter as main's scaffold writes it.
+instructions = ["AGENT.md", "AGENTS.md", "AGENTS.*.md", "CLAUDE.md", "CLAUDE.*.md", "GEMINI.md", "GEMINI.*.md", "SKILL.md", "copilot-instructions.md", "*.instructions.md"]
+
+[[merge.shapes]]
+path = "backend/modules/@NAME@/AGENTS.md"
+shape = "tools/scaffold/shapes/module/AGENTS.md.tmpl"
+
+[[merge.shapes]]
+path = "backend/modules/@NAME@/CLAUDE.md"
+shape = "tools/scaffold/shapes/module/CLAUDE.md.tmpl"
+
+# Where a new module is listed, and the rules. Main's guard/registers.py reads the change, so nothing but a new
+# module's own line, or the ways in a rule is tested through, counts as plain. `none apply yet` lets a rule rest, and
+# so does a `- Not applicable:` line: both are named.
 [[merge.registers]]
 path = "architecture/layers.toml"
 layers = "layers"
@@ -165,6 +187,11 @@ layers = "layers"
 [[merge.registers]]
 path = "backend/config/settings/base.py"
 line = '    "modules\.[a-z][a-z0-9_]*",'
+
+[[merge.registers]]
+path = "docs/rules.md"
+value = "- Entry points: "
+except = "none apply"
 
 {% if flags.has_ai %}
 # A file only a wrapper writes: the owner's decision for that wrapper covers it (tools/checks/ai_gate.py checks the file).

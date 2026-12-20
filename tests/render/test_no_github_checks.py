@@ -100,16 +100,22 @@ def test_no_file_that_sets_how_a_tool_runs_is_called_ordinary():
     """What `make merge` needn't name is listed; everything else Rekha knows of is named, a new name of it too."""
     files = unchecked()
     listed = tomllib.loads(text(files, "tools/guard/stack.toml"))["merge"]["ordinary"]
-    assert [glob for glob in listed if "/" not in glob] == ["README.md"]  # that file at the top, and no other
+    assert [glob for glob in listed if "/" not in glob] == ["README.md", "LICENSE", "CONTRIBUTING.md"]  # at the top
     ordinary = [glob for glob in listed if "/" in glob]
     plain = {d for d in files if paths.matching_rel(d, ordinary, ignore_case=False)}
     assert {d.split("/")[0] for d in plain} == {"backend", "frontend", "docs"}
     assert {"backend/modules/orders/api.py", "frontend/src/main.tsx", "docs/product.md"} <= plain
     for rel in (
+        "frontend/src/a/photo.webp frontend/src/a/font.woff2 frontend/src/favicon.ico docs/a.jpeg docs/mock/a.html "
+        "backend/modules/orders/templates/orders/mail.txt backend/modules/orders/tests/data/rows.csv"
+    ).split():
+        assert paths.matching_rel(rel, ordinary, ignore_case=False), rel
+    for rel in (
         "backend/config/settings/test.py backend/conftest.py backend/manage.py backend/ruff.toml backend/pytest.ini "
         "frontend/package.json frontend/.npmrc frontend/vitest.config.ts frontend/vitest.config.mts "
         "frontend/playwright.config.ts frontend/eslint.config.js frontend/tsconfig.json frontend/worktree.ts "
-        "architecture/layers.toml uv.lock docker-compose.yml tools/argparse.py backend/modules/orders/ruff.toml"
+        "architecture/layers.toml uv.lock docker-compose.yml tools/argparse.py backend/modules/orders/ruff.toml "
+        "backend/modules/orders/rows.csv docs/x.js"
     ).split():
         assert paths.matching_rel(rel, ordinary, ignore_case=False) is None, rel
 

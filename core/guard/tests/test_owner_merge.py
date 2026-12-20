@@ -565,6 +565,15 @@ def test_the_products_code_tests_and_docs_arent_listed_one_by_one(hub):
         subprocess.run(["rm", "-r", str(hub.root.parent / "tmp/copy")], check=True)
 
 
+def test_the_owner_isnt_warned_of_a_file_that_cant_change_a_check(tmp_path, capsys):
+    hub = make(tmp_path, level="low")
+    hub.open(branch(hub, {"backend/modules/a/prices.pdf": "x\n"}))
+    assert run(hub) == 0
+    out = capsys.readouterr().out
+    assert "doesn't know this kind of file" in out and "| backend/modules/a/prices.pdf" in out
+    assert "may decide how the checks work" not in out
+
+
 def test_new_files_come_first_and_a_name_that_isnt_text_is_readable(tmp_path, capsys):
     hub = make(tmp_path, level="low")
     hub.open(branch(hub, {"tools/verify.py": "x = 2\n", "tools/zz.py": "x = 1\n"}))
