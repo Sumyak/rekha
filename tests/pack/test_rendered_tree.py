@@ -71,3 +71,18 @@ def test_multi_word_modules_are_registered_everywhere(odd):
         assert (odd / f"backend/modules/{name}/api.py").is_file() and (odd / f"docs/spec/{name}.md").is_file()
     api = (odd / "backend/config/api.py").read_text()
     assert 'api.add_router("/order_items/place_order", "modules.order_items.place_order.endpoint.router")' in api
+
+
+def test_every_repo_carries_the_notices_for_the_outside_work_in_it(any_repo):
+    """SQ15: NOTICE.md is always rendered (tdd and debugging are adapted in every repo, under the MIT License,
+    which asks for its text to travel with them), and it credits exactly the skills copied into this repo."""
+    assert (any_repo / "NOTICE.md").is_file()
+    notice = (any_repo / "NOTICE.md").read_text()
+    assert "Permission is hereby granted, free of charge" in notice
+    manifest = json.loads((any_repo / ".rekha/manifest.json").read_text())["files"]
+    assert manifest["NOTICE.md"]["kind"] == "owned"  # it names the commits Rekha copied, so Rekha keeps it right
+    copied = {p.split("/")[2] for p, f in manifest.items() if f["kind"] == "vendored"}
+    assert set(re.findall(r"^- Copied unchanged into `\.claude/skills/([^/`]+)/`", notice, re.M)) == copied
+    for path in re.findall(r"`(\.claude/skills/[^`<]+)`", notice):
+        assert (any_repo / path).exists(), f"NOTICE.md names {path}, which isn't in the repo"
+    assert "\n\n\n" not in notice and notice.endswith("```\n")

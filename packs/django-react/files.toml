@@ -869,7 +869,11 @@ kind = "seeded"
 role = "instruction"
 when = "flags.has_ai"
 
-# TODO(plan 05, T8): NOTICE.md.j2 is written by plan 05's branch; add its [[file]] entry when it lands.
+# Owned: it names the commits Rekha copied the outside skills from, so it changes when they do (SQ15: always rendered).
+[[file]]
+src = "templates/NOTICE.md.j2"
+dest = "NOTICE.md"
+kind = "owned"
 
 # ---- plan 03: the rule checks ----------------------------------------------------------------------
 # tools/checks holds a runner per capability; its data files (tools/checks/<capability>.toml) and the
