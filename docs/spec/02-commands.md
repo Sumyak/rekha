@@ -216,3 +216,13 @@ This replaces "No nightly run is promised" (try 3) and "a nightly job" among wha
 - **For a repo without GitHub** each of them that speaks of the run says that nothing runs at night there.
 - **It is never called the floor.** It finds a red main the next morning and stops nothing; the pre-push hook is the floor on a plan without branch protection.
 - **Alerts (E8)** go to a GitHub issue. Email and chat stay unbuilt, and the interview still refuses them.
+
+## Addition (2026-12-20, R086): when GitHub's automatic checks don't run
+
+A private repository on a free account can be left without GitHub Actions and without branch protection. Section 05's addition of this date has the way to merge there. In the setup:
+
+- **`rekha identities --no-github-checks`** records it as `identities.github_checks: false` in the profile, beside the accounts. Without the flag the field isn't written and everything is as before. The next render writes it into the repo; rendering again changes nothing more. Taking it back is the same command without the flag.
+- **With the flag, and only with it, `--agent-login` may be left out:** one GitHub account is enough there. An `--agent-login` that is the owner's own login is refused, so the profile never claims a second account that isn't there.
+- **Step 8 asks** whether GitHub's automatic checks run, only when the owner chose GitHub, in plain words. An owner who doesn't know looks at the Actions page of another private repository of theirs: runs that all end red within seconds, with a note about billing, mean no. Without an answer it stays as before: the checks run. It can be recorded later too (`tools/guard/README.md`).
+- **When they don't:** the second account is recommended, with what is lost without it, and isn't required. Step 9, after the push, offers the one command that switches Actions off for the repository, so that no pull request gets a red mark that means nothing. Step 10 is skipped: GitHub offers no protection there, and a required check that never runs would block every merge. The report gives the owner `make merge` with what it does. It says whose command that is: the owner's, or the agent's where C2 lets agents merge, and how to change that later.
+- **Where the checks run, nothing changes.** An owner without a second account still stays local there: that account is what lets branch protection hold (section 07).

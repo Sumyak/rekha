@@ -22,7 +22,7 @@ You need:
 - [Claude Code](https://claude.com/claude-code), [git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/)
 - [Node](https://nodejs.org/en/download) 24 or newer
 - [Docker](https://docs.docker.com/get-docker/), open and running
-- the [GitHub CLI](https://cli.github.com/), logged in with `gh auth login` (you can start without it: the repo then stays on your computer)
+- the [GitHub CLI](https://cli.github.com/), logged in with `gh auth login` (you can start without it: the repo then stays on your computer). A free GitHub account is enough: where GitHub's automatic checks don't run (a private repo whose free minutes are used up, or an account whose billing is blocked), your own computer runs them, and one command there checks and merges each piece of work, by itself or after your yes, as you choose
 
 `/rekha:init` checks these first and says what to fix.
 
@@ -47,7 +47,7 @@ claude --plugin-dir ~/rekha
 ## Not built yet
 
 - Part of `/rekha:health`. Today it checks that the guards are on, that the repo's own checks pass, and that the documents and packages are still up to date (levels 1 to 3 of 4). It doesn't yet say whether agents can run unattended.
-- Parts of the nightly run. On GitHub, every check runs every night and `make health` every Monday, and what isn't right becomes a GitHub issue. Nothing yet notices when the nightly run itself stops, and nothing cleans up. Without GitHub, nothing runs at night.
+- Parts of the nightly run. On GitHub, every check runs every night and `make health` every Monday, and what isn't right becomes a GitHub issue. Nothing yet notices when the nightly run itself stops, and nothing cleans up. Without GitHub, or where its checks don't run, nothing runs at night unless you set it up on a computer.
 - A way to merge finished work on your own computer without GitHub: without GitHub each piece of work stays on its own branch.
 - Stacks other than Django + React, and more than one question set per stage.
 

@@ -34,6 +34,8 @@ The diff runs from the merge base of REF and HEAD to HEAD, with renames found. P
   regenerate-and-compare half is `make verify` (tools/api.py --check, tools/routes.py --check).
 - R-MIGR, R-MAP's decisions (config.toml [immutable] decisions) and the owner's immutable "never"
   rules: a file that exists at the base changed, deleted or renamed.
+- R-LOCK (R086): uv.lock or pnpm-lock.yaml takes a package from a place the base's doesn't use
+  (guard/lock_places.py), and no decision this PR adds names that place.
 - R-ASK (and the owner's ask-gate "never" rules), the hook's backstop (R052): a file on the ask-first
   list changed (a listed path added, changed, deleted or renamed; a new file where new ones are listed,
   like a migration from Medium up) while no decision this PR adds quotes the owner and names that file
@@ -125,7 +127,7 @@ if __name__ == "__main__" and not __package__:
     sys.modules["guard"] = _GUARD
     _SPEC.loader.exec_module(_GUARD)
 
-from guard import interview, migrations, paths, pins  # noqa: E402
+from guard import interview, lock_places, migrations, paths, pins  # noqa: E402
 from guard.config import (  # noqa: E402
     CONFIG,
     STACK,
@@ -189,6 +191,11 @@ FIX_ASK = (
 FIX_REVIEWED = (
     "run the migration-reviewer on it and fix what it finds, then write its verdict on a line of its own in the "
     "PR's Reviews section: `migration-reviewer: PASS`"
+)
+FIX_PLACE = (
+    "take it out again: make add-dep locks a package from the places the project already uses. If it must come from "
+    "there, ask the owner in chat; if they say yes, record it with make decision NAME=<short-name> MODULES=repo, "
+    "quoting their words and naming {place} on its `- What changed:` line, and commit the decision in this PR"
 )
 FIX_SOURCES = (
     "regenerate it with its tool and name the decision that allowed it in the PR's Decision section, or "
@@ -735,6 +742,22 @@ def check_immutable(d: Diff) -> list[str]:
     return out
 
 
+def check_locks(d: Diff) -> list[str]:
+    """R-LOCK's other half (R086): a lockfile takes packages from no place the base branch's doesn't, unless a
+    decision this PR adds names it. Its hashes prove nothing there: the PR wrote them too."""
+    out: list[str] = []
+    for rel in sorted({c.new for c in d.changes if c.new}):
+        name = rel.rsplit("/", 1)[-1].casefold()
+        if name not in (lock_places.UV, lock_places.PNPM):
+            continue
+        for place in sorted(lock_places.added(name, d.blob(d.base, name), d.blob("HEAD", rel))):
+            if not d.granted(place):
+                shown = place[:200] if place.isprintable() else ascii(place)[:200]
+                what = f"packages would come from {shown}, which the base branch's {name} doesn't use"
+                out.append(broken("R-LOCK", rel, None, what, FIX_PLACE.format(place=shown)))
+    return out
+
+
 def check_ask(d: Diff) -> list[str]:
     """R-ASK's backstop: each ask-first file the PR changes is named by a decision it adds (R052), but a new
     migration that only adds tables or columns, once its reviewer passed it (R071.2)."""
@@ -1261,6 +1284,7 @@ CHECKS: tuple[Callable[[Diff], list[str]], ...] = (
     check_tests,
     check_generated,
     check_immutable,
+    check_locks,
     check_ask,
     check_guards,
 )
@@ -1300,7 +1324,7 @@ def run(
 
 PARSER = argparse.ArgumentParser(
     prog="ci.py",
-    description="Check a pull request's whole diff for R-TESTS, R-GEN, R-MIGR, R-ASK and R-GUARDS.",
+    description="Check a pull request's whole diff for R-TESTS, R-GEN, R-MIGR, R-LOCK, R-ASK and R-GUARDS.",
 )
 PARSER.add_argument(
     "--base",

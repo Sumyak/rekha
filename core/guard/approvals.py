@@ -113,7 +113,17 @@ YES = re.compile(r"\s*yes\b", re.IGNORECASE)
 WRAPPER_FOLDER = "tools/guard/wrappers"
 WRAPPERS = frozenset(
     f"{name}.py"
-    for name in ("accept_edit", "add_dep", "agent_session", "merge", "prod_query", "prompt_live", "protect", "push")
+    for name in (
+        "accept_edit",
+        "add_dep",
+        "agent_session",
+        "merge",
+        "owner_merge",
+        "prod_query",
+        "prompt_live",
+        "protect",
+        "push",
+    )
 )
 # The one thing that may follow the quoted words on their line: what was asked, quoted, in brackets.
 ASKED = re.compile(r'"([^"]*)" \(asked: "[^"]*"\)')

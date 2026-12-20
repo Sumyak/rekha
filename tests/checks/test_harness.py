@@ -543,7 +543,7 @@ def test_verify_runs_the_checks_and_the_empty_rule_check(repo):
     steps = {s["id"]: s for s in tomllib.loads((repo / "tools/verify_steps.toml").read_text())["step"]}
     for step_id, last in (("checks", "all"), ("empty-rules", "empty")):
         step = steps[step_id]
-        assert step["run"] == ["uv", "run", "python", "tools/checks/run.py", last]
+        assert step["run"] == ["uv", "run", "python", "-P", "tools/checks/run.py", last]
         assert step["levels"] == ["fast", "verify", "full"]
     assert steps["checks"]["per_file"] is True and steps["checks"]["targets"] == []
     order = list(steps)

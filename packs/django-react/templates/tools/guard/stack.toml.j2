@@ -2,6 +2,24 @@
     force are in tools/guard/config.toml, which Rekha's core writes from the profile. [guard] files is
     checks/_guard_paths.j2's list, which CODEOWNERS and guard_owners.toml take too (R052). -#}
 {% from "checks/_guard_paths.j2" import guarded %}
+{#- R086: plainly the product's own, by folder and kind of file: what `make merge` needn't name to the owner. A file
+    that can change how a tool runs (ruff.toml, .npmrc, package.json, a config) is of no kind in this list. -#}
+{% set ordinary = [
+    "backend/modules/**/*.py", "backend/modules/**/*.md", "backend/modules/**/*.json", "backend/modules/**/*.html",
+    "backend/config/*.py", "backend/config/tests/**/*.py", "backend/tests/**/*.py", "backend/seed.py",
+    "frontend/src/**/*.ts", "frontend/src/**/*.tsx", "frontend/src/**/*.css", "frontend/src/**/*.svg",
+    "frontend/src/**/*.png", "frontend/src/**/*.json", "frontend/public/**/*.*", "frontend/index.html",
+    "frontend/e2e/**/*.ts", "frontend/e2e/**/*.yml", "docs/**/*.md", "docs/**/*.html",
+] %}
+{% for kind in ["png", "svg", "webp", "jpg", "jpeg", "gif", "ico", "avif", "woff", "woff2"] %}
+{% set _ = ordinary.append("docs/**/*." ~ kind) %}
+{% if kind not in ("png", "svg") %}{% set _ = ordinary.append("frontend/src/**/*." ~ kind) %}{% endif %}
+{% endfor %}
+{% for folder in ["templates", "tests"] %}
+{% for kind in ["txt", "csv", "png", "svg", "webp", "jpg", "jpeg", "gif", "ico", "avif"] %}
+{% set _ = ordinary.append("backend/modules/**/" ~ folder ~ "/**/*." ~ kind) %}
+{% endfor %}
+{% endfor %}
 # The django-react stack's paths and commands, read by tools/guard with tools/guard/config.toml.
 # Written by Rekha (owned): change it only with a decision
 # (python3 tools/guard/wrappers/accept_edit.py <path> --decision NNNN).
@@ -138,6 +156,80 @@ files = ["pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "
 pypi = ["uv", "add", "{name}=={version}"]
 npm = ["pnpm", "--dir", "frontend", "add", "--save-exact", "{name}@{version}"]
 
+{% if (profile.get("identities") or {}).get("github_checks") is false %}
+# R086: what `make merge` (tools/guard/wrappers/owner_merge.py) runs on the pull request's commit, in a
+# throwaway copy, in this order, after main's guard has read the diff. Each must end with exit code 0.
+[merge]
+# Plainly the product's own code, tests and docs. The owner is shown every other file a pull request changes (and of
+# these, Rekha's own, hidden files, links and settings of the test runs), because it may decide how the checks work.
+# Where agents merge, such a file waits for the owner.
+ordinary = [{% for glob in ordinary + ["README.md", "LICENSE", "CONTRIBUTING.md"] %}{{ glob | tojson }}{{ ", " if not loop.last }}{% endfor %}]
+
+# What coding agents follow as instructions, by name, in any folder and letter case: never plain, also where a list
+# has it. The exception is a new module's file, to the letter as main's scaffold writes it.
+instructions = ["AGENT.md", "AGENTS.md", "AGENTS.*.md", "CLAUDE.md", "CLAUDE.*.md", "GEMINI.md", "GEMINI.*.md", "SKILL.md", "copilot-instructions.md", "*.instructions.md"]
+
+[[merge.shapes]]
+path = "backend/modules/@NAME@/AGENTS.md"
+shape = "tools/scaffold/shapes/module/AGENTS.md.tmpl"
+
+[[merge.shapes]]
+path = "backend/modules/@NAME@/CLAUDE.md"
+shape = "tools/scaffold/shapes/module/CLAUDE.md.tmpl"
+
+# Where a new module is listed, and the rules. Main's guard/registers.py reads the change, so nothing but a new
+# module's own line, or the ways in a rule is tested through, counts as plain. `none apply yet` lets a rule rest, and
+# so does a `- Not applicable:` line: both are named.
+[[merge.registers]]
+path = "architecture/layers.toml"
+layers = "layers"
+
+[[merge.registers]]
+path = "backend/config/settings/base.py"
+line = '    "modules\.[a-z][a-z0-9_]*",'
+
+[[merge.registers]]
+path = "docs/rules.md"
+value = "- Entry points: "
+except = "none apply"
+
+{% if flags.has_ai %}
+# A file only a wrapper writes: the owner's decision for that wrapper covers it (tools/checks/ai_gate.py checks the file).
+[merge.written_by]
+"backend/modules/ai/live.toml" = "prompt_live.py"
+
+{% endif %}
+[[merge.step]]
+says = "installing what it needs (make setup)"
+run = ["make", "setup"]
+
+[[merge.step]]
+says = "every check and test, the browser's too (make verify-full)"
+takes = "10 to 20 minutes"
+run = ["make", "verify-full"]
+# Exit code 0 isn't enough: its last line, and a line for each step that main's list and the pull request's both have.
+ends = "passed  full"
+ladder = "tools/verify_steps.toml"
+
+# The guard's own tests are most of that time, and nothing in these folders can change their result: they read the
+# guard (tools/guard), .rekha/roles.toml, the test settings and the installed packages. This runs in its place when
+# every path the pull request changes is in `only`; for any other path, or a diff that can't be read, the whole runs.
+[merge.step.light]
+only = [{% for glob in ordinary + ["backend/config/settings/*.py", "architecture/layers.toml"] %}{{ glob | tojson }}{{ ", " if not loop.last }}{% endfor %}]
+says = "every check and test of the product, the browser's too"
+skips = "the guard's own tests: skipped, this change doesn't touch the guard"
+takes = "2 to 5 minutes"
+run = ["uv", "run", "python", "-P", "tools/verify.py", "--full", "--without", "guard-tests"]
+ends = "passed  full without guard-tests"
+ladder = "tools/verify_steps.toml"
+{% if "pr" in derived.dep.audit.split("+") %}
+
+[[merge.step]]
+says = "known security problems in the packages it uses"
+run = ["uv", "run", "python", "-P", "tools/checks/dep_audit.py"]
+{% endif %}
+
+{% endif %}
 [stop]
 # R-DONE: what the Stop hook runs before the agent says it is done.
 command = ["make", "verify-fast"]

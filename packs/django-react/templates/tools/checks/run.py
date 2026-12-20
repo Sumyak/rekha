@@ -29,7 +29,7 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parent))
 import checklib  # noqa: E402
 from report import Violation, format_violation  # noqa: E402
 

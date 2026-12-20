@@ -115,3 +115,44 @@ def test_the_repository_is_given_one_way_only(tmp_path, capsys):
     assert main(["identities", "--profile", str(path), *both]) == 2
     assert "not allowed with" in capsys.readouterr().err
     assert path.read_text() == before
+
+
+# --- a repository where GitHub's checks don't run (R086) ----------------------------------------------------------
+
+REPOSITORY = ["--repository", "github.com/example/shop"]
+
+
+def test_the_owner_can_say_githubs_checks_dont_run(tmp_path, capsys):
+    path = profile_in(tmp_path)
+    args = ["identities", "--profile", str(path), *THE_OTHER_THREE, *REPOSITORY]
+    assert main([*args, "--no-github-checks"]) == 0
+    assert identities(path)["github_checks"] is False and identities(path)["agent_github_login"] == "shop-agent"
+    assert validate_profile(json.loads(path.read_text())) == []
+    assert "make merge" in capsys.readouterr().out
+    # and back, with one command: the same one without the flag leaves the profile as it was before R086
+    assert main(args) == 0
+    assert "github_checks" not in identities(path)
+
+
+def test_only_without_githubs_checks_can_the_owner_have_one_account(tmp_path, capsys):
+    """SQ18, R054: everywhere else the agent needs an account of its own, as before."""
+    path = profile_in(tmp_path)
+    before = path.read_bytes()
+    one = ["identities", "--profile", str(path), "--owner-login", "shop-owner", "--owner-id", "4242", *REPOSITORY]
+    assert main(one) == 2
+    assert "--agent-login" in capsys.readouterr().err and path.read_bytes() == before
+    assert main([*one, "--no-github-checks"]) == 0
+    assert identities(path) == {
+        "owner_github_login": "shop-owner",
+        "owner_github_id": 4242,
+        "repository": "github.com/example/shop",
+        "github_checks": False,
+    }
+    assert validate_profile(json.loads(path.read_text())) == []
+
+
+def test_the_agents_account_is_never_the_owners(tmp_path, capsys):
+    path = profile_in(tmp_path)
+    same = ["--owner-login", "shop-owner", "--owner-id", "4242", "--agent-login", "Shop-Owner", *REPOSITORY]
+    assert main(["identities", "--profile", str(path), *same, "--no-github-checks"]) == 2
+    assert "leave --agent-login out" in capsys.readouterr().err

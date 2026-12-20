@@ -504,3 +504,40 @@ def test_commands_for_the_owner_name_their_branch_and_health_is_not_oversold():
     assert "what it doesn't check yet" in report and "Do not say which level the repo has" in report
     assert "What it checks today" in HEALTH and "never send the owner here" in HEALTH
     assert "make health` lists" not in INIT
+
+
+# --- 2026-12-20, R086: GitHub without its automatic checks ---------------------------------------------
+
+
+def test_init_asks_whether_githubs_checks_run_only_for_github():
+    s = step(8)
+    assert "Do GitHub's automatic checks run on your account?" in s
+    places = ("On GitHub, the remote", "Do GitHub's automatic checks run", "Local only: skip all")
+    assert [s.index(p) for p in places] == sorted(s.index(p) for p in places)
+    assert "Without an answer, take it that they run" in s
+
+
+def test_init_needs_the_second_account_unless_the_checks_dont_run():
+    """Where the checks run the agents' own account stays required: branch protection holds only with it."""
+    s = step(8)
+    runs, without = s.split("**They run:**")[1].split("**They don't run:**")
+    assert "go on as local only" in runs
+    assert "recommend" in without and "not required" in without and "one free machine account" in without
+    assert "could merge" in without and "every other repository" in without  # what one account loses, said before
+    assert "--no-github-checks" in without and "leave `--agent-login` out" in without
+
+
+def test_init_switches_the_red_marks_off_and_skips_protection_there():
+    assert "actions/permissions -F enabled=false" in step(9)
+    assert "Where GitHub's checks don't run, skip this step" in step(10)
+
+
+def test_init_report_gives_the_owner_make_merge_there():
+    report = step(11)
+    assert "git switch main && git pull --ff-only && make merge PR=<number>" in report
+    assert "type yes" in report and "everyday work goes in without them" in report
+    assert "nothing runs at night" in report.split("Where GitHub's checks don't run")[1]
+
+
+def test_health_says_what_make_merge_stands_for():
+    assert "make merge" in HEALTH and "GitHub's checks don't run" in HEALTH

@@ -196,6 +196,7 @@ def test_no_qa_agent_role_in_v0(rendered, tmp_path):
     from rekha import context
 
     ns = {"answers": {}, "flags": {}, "strictness": "high", "derived": {"qa_agent": "on", "prod_access": "none"}}
+    ns["github_checks"] = True
     assert all("rekha-qa" in t or t in ("Read", "Grep", "Glob") for t in context.role_tools(ns)["qa_agent"])
 
 

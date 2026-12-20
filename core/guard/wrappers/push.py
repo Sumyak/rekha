@@ -33,6 +33,7 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
     newer_python.ensure(__file__)  # `python3` may be older than the guard needs
 
 from guard import branches  # noqa: E402
+from guard.config import Config  # noqa: E402
 from guard.wrappers._common import (  # noqa: E402
     REKHA_IDENTITIES,
     Parser,
@@ -41,6 +42,7 @@ from guard.wrappers._common import (  # noqa: E402
     call,
     config,
     git,
+    next_merge,
     refuse,
     shorten,
 )
@@ -59,6 +61,7 @@ FIX_IDENTITIES = (
     f"tools/guard/config.toml) by running {REKHA_IDENTITIES}; then run push.py again"
 )
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+NEXT = "Next: gh pr create --base main --body-file <file>."
 
 # The URL forms git pushes over that name a repository: https://[user@]host[:port]/owner/name[.git],
 # ssh://[user@]host[:port]/owner/name[.git] and the scp-like [user@]host:owner/name[.git].
@@ -136,6 +139,15 @@ def skipped_checks(env: Mapping[str, str]) -> str | None:
 
 PARSER = Parser("push.py", "Push the current task branch to origin (never main, never a force push).")
 PARSER.add_argument("--branch", help="the branch to push (default: the current one)")
+
+
+def next_step(cfg: Config) -> str:
+    if cfg.merge.github_checks:
+        return NEXT
+    # R086: nothing runs on GitHub there, so an agent that waits for a check waits for ever
+    return (
+        f"{NEXT} GitHub's checks don't run on this repository, so don't wait for them: {next_merge(cfg.merge.agents)}"
+    )
 
 
 def main(
@@ -230,10 +242,7 @@ def main(
             print(
                 f"note: {branch} doesn't track origin/{branch} (git branch --set-upstream-to=origin/{branch} sets it)"
             )
-        print(
-            f"pushed {branch} ({sha[:12]}) to {cfg.repository}. "
-            "No pull request is open by this. Next: gh pr create --base main --body-file <file>."
-        )
+        print(f"pushed {branch} ({sha[:12]}) to {cfg.repository}. No pull request is open by this. {next_step(cfg)}")
     return 0
 
 

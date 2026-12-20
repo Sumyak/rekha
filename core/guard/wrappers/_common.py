@@ -56,14 +56,20 @@ FIX_GRANT = (
 # How the owner runs Rekha's own commands: `rekha` is on the PATH only inside Claude Code with the plugin loaded,
 # and Rekha's README has them clone it to ~/rekha.
 REKHA_RENDER = "`~/rekha/bin/rekha render --profile .rekha/profile.json`"
-REKHA_IDENTITIES = (
-    "`~/rekha/bin/rekha identities --profile .rekha/profile.json --owner-login <login> --owner-id <number> "
-    f"--agent-login <login> --from-origin`, then {REKHA_RENDER}, both in this repo's folder, with ~/rekha the "
-    "folder they cloned Rekha to"
+_IDENTITIES = "~/rekha/bin/rekha identities --profile .rekha/profile.json --owner-login <login> --owner-id <number>"
+_THEN = f"then {REKHA_RENDER}, both in this repo's folder, with ~/rekha the folder they cloned Rekha to"
+REKHA_IDENTITIES = f"`{_IDENTITIES} --agent-login <login> --from-origin`, {_THEN}"
+# R086: the same for a repository where GitHub's automatic checks don't run; a second account is optional there.
+REKHA_NO_CHECKS = (
+    f"`{_IDENTITIES} --from-origin --no-github-checks` (add `--agent-login <login>` if the agent has an account of "
+    f"its own), {_THEN}"
 )
 FIX_RENDER = (
     f"ask the owner to run {REKHA_RENDER} in this folder (~/rekha: where they cloned Rekha), then run this again"
 )
+# Where GitHub's checks don't run (R086) the owner merges with one command, in a terminal of their own. It starts
+# from main, so main's Makefile and guard run it and never the pull request's.
+MERGE_COMMAND = "git switch main && git pull --ff-only && make merge PR={pr}"
 FIX_REPORT = "tell the owner the wrapper failed and paste them this message; don't work around it with the raw command"
 
 
@@ -91,6 +97,22 @@ class Parser(argparse.ArgumentParser):
             refuse(f"{self.prog}: this needs the owner's grant: a decision id (--decision NNNN)", FIX_GRANT)
         usage = self.format_usage().strip().removeprefix("usage: ")
         refuse(f"{self.prog}: {message}", f"run it as: {usage}")
+
+
+def owners_merge(pr: str = "<number>") -> str:
+    return f"this one command for their own terminal: {MERGE_COMMAND.format(pr=pr)}"
+
+
+def next_merge(agents: str, pr: str = "<number>") -> str:
+    """What an agent does once its pull request is ready, where GitHub's checks don't run (R086); `agents` is
+    config.toml's `[merge] agents`."""
+    ready = "run make verify-full, put its summary in the pull request, and"
+    if not agents:
+        return f"{ready} give the owner {owners_merge(pr)}"
+    return (
+        f"{ready} run this yourself, in the background (it takes minutes): {MERGE_COMMAND.format(pr=pr)}. It merges "
+        "what needs nobody, and otherwise prints the few lines to give the owner"
+    )
 
 
 # --- the repo, its settings and the owner's grants ---------------------------------------------------

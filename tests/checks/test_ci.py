@@ -213,8 +213,8 @@ def test_workflow_runs_make_targets_only(repo):
         if line.startswith("make "):
             assert re.fullmatch(r"make [a-z][a-z0-9-]*", line) and line.split()[1] in targets, line
         else:
-            assert re.fullmatch(r"uv run python tools/[a-z0-9_/]+\.py", line), line
-            assert (repo / line.split()[3]).is_file(), line
+            assert re.fullmatch(r"uv run python -P tools/[a-z0-9_/]+\.py", line), line
+            assert (repo / line.split()[-1]).is_file(), line
 
 
 def test_every_action_is_pinned_to_a_full_commit(repo):
@@ -265,14 +265,14 @@ def test_the_guard_runs_the_base_branchs_copy_before_any_of_the_prs_code(repo):
 
 
 def test_the_prs_shape_is_checked_on_pull_requests(repo):
-    [shape] = [s for s in steps(repo, "verify") if s.get("run") == "uv run python tools/checks/pr_shape.py"]
+    [shape] = [s for s in steps(repo, "verify") if s.get("run") == "uv run python -P tools/checks/pr_shape.py"]
     assert shape["if"] == "github.event_name == 'pull_request'"
     verify_runs = runs(repo, "verify")
     assert verify_runs.index("make setup") < verify_runs.index(shape["run"])  # uv run never locks for itself
 
 
 def test_audit_step_follows_the_level(tmp_path, rendered):
-    audit = "uv run python tools/checks/dep_audit.py"
+    audit = "uv run python -P tools/checks/dep_audit.py"
     assert audit not in runs(rendered("min-low"))  # Low: weekly, from the nightly workflow (plan 06)
     for repo in (medium(tmp_path), rendered("full-high")):
         verify_runs = runs(repo, "verify")
@@ -315,7 +315,7 @@ def test_pre_commit_checks_the_staged_files(repo):
     assert config["default_stages"] == ["pre-commit"]
     assert config["minimum_pre_commit_version"] == pack_versions()["pre_commit"]
     assert [r["repo"] for r in config["repos"]] == ["local"]  # nothing downloaded at commit time
-    tool = f"uv run --no-project --python {pack_versions()['python']} python"
+    tool = f"uv run --no-project --python {pack_versions()['python']} python -P"
     staged = {
         "format": f"{tool} tools/verify.py --fast --only format --files",
         "lint": f"{tool} tools/verify.py --fast --only lint --files",
@@ -435,8 +435,7 @@ def test_verify_checks_only_the_files_it_is_given(tmp_path):
 GUARDED = [
     "/.claude/",
     "/.rekha/",
-    "/tools/guard/",
-    "/tools/checks/",
+    "/tools/",
     "/.github/",
     "/.github/workflows/",
     "/.githooks/",
@@ -446,6 +445,17 @@ GUARDED = [
     "/.pre-commit-config.yaml",
     "/pnpm-workspace.yaml",
     "/renovate.json",
+    "/uv.toml",
+    "/.npmrc",
+    "/frontend/.npmrc",
+    "/.pnpmfile.cjs",
+    "/ruff.toml",
+    "/.ruff.toml",
+    "/pyrightconfig.json",
+    "/.semgrepignore",
+    "/.gitleaksignore",
+    "/pytest.ini",
+    "/conftest.py",
     "/docs/decisions/",
 ]
 
@@ -526,10 +536,10 @@ def test_a_filled_in_owner_passes_on_github(tmp_path):
     [
         ("/.claude/hooks/ @someone-else", "`.claude/hooks/"),  # a later line takes part of a folder
         ("* @someone-else", "`.claude/"),  # a catch-all at the end wins everywhere
-        ("*.py @someone-else", "`tools/checks/"),  # by extension, inside a guard folder
+        ("*.py @someone-else", "x.py`"),  # by extension, inside every guard folder
         ("/Makefile", "`Makefile`"),  # a line with no owner leaves the file with none
         ("/.github/ @rekha-test-owner @someone-else", "`.github/"),  # a second owner could approve alone
-        ("tools/ @someone-else", "`tools/guard/"),  # unanchored: a `tools` folder anywhere
+        ("tools/ @someone-else", "tools/x`"),  # unanchored: a `tools` folder anywhere
     ],
 )
 def test_a_later_line_that_takes_a_guard_file_away_is_caught(tmp_path, line, words):
@@ -569,13 +579,13 @@ def test_a_guard_line_must_cover_its_folder_under_either_reading(tmp_path):
     so it doesn't count as covering it."""
     repo = with_owner(tmp_path)
     path = repo / CODEOWNERS
-    path.write_text(path.read_text().replace(f"/tools/guard/ @{OWNER}", f"/tools/guar* @{OWNER}"))
+    path.write_text(path.read_text().replace(f"/tools/ @{OWNER}", f"/tool* @{OWNER}"))
     done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 1 and "`tools/guard/` has no code owner" in done.stdout, done.stdout + done.stderr
-    path.write_text(path.read_text().replace(f"/tools/guar* @{OWNER}", f"/tools/guard/** @{OWNER}"))
+    assert done.returncode == 1 and "`tools/` has no code owner" in done.stdout, done.stdout + done.stderr
+    path.write_text(path.read_text().replace(f"/tool* @{OWNER}", f"/tools/** @{OWNER}"))
     done = checks_with(repo, {}, "guard-owners")
     assert done.returncode == 0, done.stdout + done.stderr  # `/**` is everything inside, on any reading
-    path.write_text(path.read_text() + "/tools/* @someone-else\n")  # GitHub's own example: direct files only
+    path.write_text(path.read_text() + "/docs/* @someone-else\n")  # GitHub's own example: direct files only
     done = checks_with(repo, {}, "guard-owners")
     assert done.returncode == 0, done.stdout + done.stderr
 
@@ -584,10 +594,10 @@ def test_a_missing_or_misowned_guard_line_is_caught(tmp_path):
     repo = with_owner(tmp_path)
     path = repo / CODEOWNERS
     original = path.read_text()
-    path.write_text(original.replace("/tools/guard/ @rekha-test-owner\n", ""))
+    path.write_text(original.replace("/tools/ @rekha-test-owner\n", ""))
     done = checks_with(repo, {}, "guard-owners")
     assert done.returncode == 1 and broken(done, "R-GUARDS") == [CODEOWNERS], done.stdout + done.stderr
-    assert "`tools/guard/` has no code owner" in done.stdout
+    assert "`tools/` has no code owner" in done.stdout
     path.write_text(original.replace("/Makefile @rekha-test-owner", "/Makefile @someone-else"))
     done = checks_with(repo, {}, "guard-owners")
     assert done.returncode == 1 and "@someone-else" in done.stdout, done.stdout + done.stderr
@@ -604,9 +614,9 @@ def test_codeowners_missing_any_guard_path_fails(tmp_path_factory, guard):
     repo = OWNED.get("repo") or OWNED.setdefault("repo", with_owner(tmp_path_factory.mktemp("owned")))
     path = repo / CODEOWNERS
     original = path.read_text()
-    assert f"{guard} @{OWNER}\n" in original
+    assert f"\n{guard} @{OWNER}\n" in original
     try:
-        path.write_text(original.replace(f"{guard} @{OWNER}\n", ""))
+        path.write_text(original.replace(f"\n{guard} @{OWNER}\n", "\n"))
         done = checks_with(repo, {}, "guard-owners")
     finally:
         path.write_text(original)
@@ -638,13 +648,13 @@ def test_the_guard_list_covers_what_the_guards_ci_check_calls_a_guard_file(rende
     ("old", "new", "why"),
     [
         # GitHub splits a line at spaces and tabs only: with a no-break space this is one pattern, no owner
-        ("/tools/guard/ @rekha-test-owner", "/tools/guard/\u00a0@rekha-test-owner", "no-break space"),
-        ("/tools/guard/ @rekha-test-owner", "/tools/guard/\u2003@rekha-test-owner", "em space"),
+        ("/tools/ @rekha-test-owner", "/tools/\u00a0@rekha-test-owner", "no-break space"),
+        ("/tools/ @rekha-test-owner", "/tools/\u2003@rekha-test-owner", "em space"),
         # GitHub ends a line at a newline only: each of these is one comment line there
-        ("/tools/guard/ @rekha-test-owner", "# x\u2028/tools/guard/ @rekha-test-owner", "line separator"),
-        ("/tools/guard/ @rekha-test-owner", "# x\x0c/tools/guard/ @rekha-test-owner", "form feed"),
-        ("/tools/guard/ @rekha-test-owner", "# x\x85/tools/guard/ @rekha-test-owner", "next line"),
-        ("/tools/guard/ @rekha-test-owner", "# x\x1e/tools/guard/ @rekha-test-owner", "record separator"),
+        ("/tools/ @rekha-test-owner", "# x\u2028/tools/ @rekha-test-owner", "line separator"),
+        ("/tools/ @rekha-test-owner", "# x\x0c/tools/ @rekha-test-owner", "form feed"),
+        ("/tools/ @rekha-test-owner", "# x\x85/tools/ @rekha-test-owner", "next line"),
+        ("/tools/ @rekha-test-owner", "# x\x1e/tools/ @rekha-test-owner", "record separator"),
     ],
 )
 def test_codeowners_is_split_into_lines_and_words_as_github_splits_it(tmp_path, old, new, why):
@@ -655,7 +665,7 @@ def test_codeowners_is_split_into_lines_and_words_as_github_splits_it(tmp_path, 
     path.write_text(path.read_text().replace(old, new), encoding="utf-8")
     done = checks_with(repo, {}, "guard-owners")
     assert done.returncode == 1, (why, done.stdout + done.stderr)
-    assert "`tools/guard/` has no code owner" in done.stdout, (why, done.stdout)
+    assert "`tools/` has no code owner" in done.stdout, (why, done.stdout)
 
 
 def test_codeowners_with_windows_line_ends_and_tabs_is_read_the_same(tmp_path):
@@ -1339,7 +1349,7 @@ def test_ci_starts_the_database_through_make(repo):
         commands = [s["run"] for s in job["steps"] if "run" in s]
         assert "make setup" in commands, name
         first = commands.index("make setup")
-        assert all(c.startswith(("python3 -I", "uv run python tools/checks/")) for c in commands[:first]), name
+        assert all(c.startswith(("python3 -I", "uv run python -P tools/checks/")) for c in commands[:first]), name
 
 
 DIGEST_NEXT = "2c" * 32  # a made-up newer build of the same tag

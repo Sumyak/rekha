@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -114,9 +114,56 @@ class StopConfig:
 
 
 @dataclass(frozen=True)
+class MergeStep:
+    """One thing `make merge` runs on the pull request's commit (stack.toml [[merge.step]], R086)."""
+
+    says: str  # what the owner reads while it runs
+    run: tuple[str, ...]
+    takes: str = ""  # how long a laptop needs, in words ("10 to 20 minutes")
+    skips: str = ""  # for a lighter step: what it leaves out and why, in the owner's words
+    only: tuple[str, ...] = ()  # for a lighter step: it stands in only when every changed path is one of these
+    light: MergeStep | None = None  # what runs in its place then
+    # For a step that runs a list of checks: its last line, without the time it took, and the file with that list.
+    # Exit code 0 without that line, or without a line for each check main's list has, isn't a pass.
+    ends: str = ""
+    ladder: str = ""
+
+
+@dataclass(frozen=True)
+class Register:
+    """A file where something new is listed (stack.toml [[merge.registers]], R086): guard/registers.py tells a new
+    name there from any other change. One of `line`, `layers` and `value`."""
+
+    path: str
+    line: str = ""  # the whole of such a line, as a regular expression
+    layers: str = ""  # the key of a TOML list of lists of names
+    value: str = ""  # how a line starts whose value alone may change
+    but: str = ""  # with `value` (the key is `except`): how the new value may not start
+
+
+@dataclass(frozen=True)
+class Shape:
+    """A file the scaffold writes from a shape (stack.toml [[merge.shapes]], R086): `@NAME@` in both is its name."""
+
+    path: str
+    shape: str
+
+
+AGENTS_MERGE = ("agent", "agent-low-risk")  # C2's answers that let agents merge
+
+
+@dataclass(frozen=True)
 class MergeConfig:
-    enabled: bool  # R-MERGE: agents never merge
+    enabled: bool  # the raw ways to merge are refused: R-MERGE, or where GitHub's checks don't run (R086)
     required_checks: tuple[str, ...]  # every one must pass before merge.py merges (spec 05 moment 6)
+    github_checks: bool = True  # whether GitHub's automatic checks run there (R086)
+    steps: tuple[MergeStep, ...] = ()  # what `make merge` runs where they don't
+    ordinary: tuple[str, ...] = ()  # the product's own code, tests and docs: `make merge` names any other file
+    instructions: tuple[str, ...] = ()  # names of files agents follow: always named, but as the scaffold writes them
+    shapes: tuple[Shape, ...] = ()
+    registers: tuple[Register, ...] = ()  # files where a new name alone needn't be named either
+    written_by: tuple[tuple[str, str], ...] = ()  # (file, the wrapper that writes it): a yes for that covers it
+    agents: str = ""  # C2 where an agent may run `make merge` too: "agent" or "agent-low-risk"; "" = only the owner
 
 
 # The kinds of standing grant a stack may give a bot (R052, R058): one table each in stack.toml.
@@ -269,6 +316,19 @@ class _Reader:
         if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
             raise self._bad(name, "a list of tables")
         return value
+
+
+def _merge_step(s: _Reader, item: dict[str, Any], name: str) -> MergeStep:
+    def text(key: str) -> str:
+        return s.text(key, item, name=f"{name}.{key}")
+
+    argv = s.strs("run", item, name=f"{name}.run")
+    if not argv:
+        raise s._bad(f"{name}.run", "a command, as a list of words")
+    if bool(text("ends")) != bool(text("ladder")):
+        raise s._bad(f"{name}.ends", "given together with `ladder`")
+    only = s.strs("only", item, name=f"{name}.only")
+    return MergeStep(text("says"), argv, text("takes"), text("skips"), only, ends=text("ends"), ladder=text("ladder"))
 
 
 def _by_source(
@@ -472,7 +532,55 @@ def load_config(root: Path) -> Config:
             raise c._bad("merge.required_checks", "a list naming at least one check")
     else:  # an older config.toml: one check
         required = (c.text("required_check", merge, default="verify", name="merge.required_check"),)
-    merge_config = MergeConfig("R-MERGE" in rules, required)
+    github_checks = merge.get("github_checks", True)
+    if not isinstance(github_checks, bool):
+        raise c._bad("merge.github_checks", "true or false")
+    agents = c.text("agents", merge, name="merge.agents")
+    if agents and agents not in AGENTS_MERGE:
+        raise c._bad("merge.agents", " or ".join(f'"{answer}"' for answer in AGENTS_MERGE))
+    if github_checks or "R-MERGE" in rules:
+        agents = ""  # there merge.py merges, or a person does
+    ordinary = s.strs("ordinary", s.table("merge"), name="merge.ordinary")
+    registers = []
+    for item in s.items("registers", s.table("merge"), name="merge.registers"):
+        keys = ("path", "line", "layers", "value", "except")
+        register = Register(*(s.text(key, item, name=f"merge.registers.{key}") for key in keys))
+        one = [how for how in (register.line, register.layers, register.value) if how]
+        if not register.path or len(one) != 1 or (register.but and not register.value):
+            raise s._bad("merge.registers", "a `path` with one of `line`, `layers` and `value`")
+        registers.append(register)
+    shapes = []
+    for item in s.items("shapes", s.table("merge"), name="merge.shapes"):
+        shape = Shape(*(s.text(key, item, name=f"merge.shapes.{key}") for key in ("path", "shape")))
+        if shape.path.count("@NAME@") != 1 or not shape.shape:
+            raise s._bad("merge.shapes", "a `path` with one @NAME@, and its `shape`")
+        shapes.append(shape)
+    steps = []
+    for item in s.items("step", s.table("merge"), name="merge.step"):
+        step = _merge_step(s, item, "merge.step")
+        light = s.table("light", item)
+        if light:
+            lighter = _merge_step(s, light, "merge.step.light")
+            if not lighter.only or not all("/" in glob for glob in lighter.only) or not lighter.skips:
+                raise s._bad("merge.step.light", "a step with `skips`, and `only` as paths with a folder")
+            step = replace(step, light=lighter)
+        steps.append(step)
+    wrappers = s.table("merge").get("written_by", {})
+    if not isinstance(wrappers, dict) or not all(isinstance(name, str) and name for name in wrappers.values()):
+        raise s._bad("merge.written_by", "a file and the name of the wrapper that writes it, on each line")
+    enabled = "R-MERGE" in rules or not github_checks
+    merge_config = MergeConfig(
+        enabled=enabled,
+        required_checks=required,
+        github_checks=github_checks,
+        steps=tuple(steps),
+        ordinary=ordinary,
+        instructions=s.strs("instructions", s.table("merge"), name="merge.instructions"),
+        shapes=tuple(shapes),
+        registers=tuple(registers),
+        written_by=tuple(wrappers.items()),
+        agents=agents,
+    )
 
     fmt_table = s.table("format")
     fmt = {ext: s.strs(ext, fmt_table, name=f"format.{ext}") for ext in fmt_table}

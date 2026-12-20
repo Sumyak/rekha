@@ -74,6 +74,7 @@ class Question:
     only_if_answer: str | None = None
     ask_if: list[dict[str, Any]] = field(default_factory=list)  # asked only when one of these holds; [] = always
     default: Any = None  # what not answering records (an open question's value, B6's "basics"); None = no default
+    default_why: str | None = None  # why a skip records that (C2), for the playback
     proposed: str | None = None  # an open question Rekha proposes an answer for (H1), said in words
     example: Any = None  # for a list in the owner's own words: a value a refusal shows after "like:"
     descriptions: list[str] = field(default_factory=list)  # one line per option, for the question tool
@@ -104,6 +105,7 @@ def _questions() -> tuple[Question, ...]:
                 only_if_answer=row.get("only_if_answer"),
                 ask_if=list(row.get("ask_if", [])),
                 default=row.get("default"),
+                default_why=row.get("default_why"),
                 proposed=row.get("proposed"),
                 example=row.get("example"),
                 descriptions=list(row.get("descriptions", [])),
@@ -793,7 +795,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         elif q.options and q.default is not None and q.id not in given:
             skipped = asked(q, dict(pack.flags), given)
             reason = (
-                "the question was skipped, and everyone gets at least this"
+                f"the question was skipped, and {q.default_why or 'everyone gets at least this'}"
                 if skipped
                 else "it wasn't asked, as no earlier answer calls for more"
             )
@@ -808,7 +810,8 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
             "answer": label_of(q, answers[q.id]),
             "why": f"Rekha default, because {reason}",
         }
-        if q.ask_if:  # the owner may never have seen this question, so the page says what the answer means (R084)
+        # the owner may never have seen this question (R084), or is about to keep less than Rekha suggests (R086)
+        if q.ask_if or q.default_why:
             defaulted[q.id]["means"] = _means(q, answers)
     rules = resolve_rules(profile, pack)
     nevers = [n for n in draft.get("nevers", []) if isinstance(n, dict)]
@@ -883,6 +886,13 @@ REALLY = {
 }
 
 
+# C2 can change later, both ways (R086): the words to say, by whether agents merge now.
+SWITCH = {
+    True: 'You can change this any time: tell the agent "from now on I want to approve every change"',
+    False: 'You can change this any time: tell the agent "from now on let changes go in by themselves"',
+}
+
+
 def _said(value: Any, empty: str = "not said yet") -> str:
     if isinstance(value, list):
         return ", ".join(str(v) for v in value) if value else empty
@@ -938,7 +948,8 @@ def playback_page(data: dict[str, Any]) -> list[str]:
             "Read them in docs/rules.md once the repo is written."
         )
     if data["merges"]:
-        lines.append(f"Who merges: {data['merges']}")
+        person = data["merges"] == label_of(question("C2"), "person")
+        lines.append(f"Who merges: {data['merges']}. {SWITCH[not person]}")
     if data["spec_gaps"]:
         lines.append(f"When the spec doesn't say: {data['spec_gaps']['label']}")
     # as docs/facts.md joins them: an item may hold commas of its own (R082)
@@ -1003,7 +1014,8 @@ def _go_aheads(level: Any, merges: Any) -> dict[str, Any] | None:
             "Because you chose that an agent merges, a pull request that records a decision no longer waits for "
             "your review. Every decision is written down as one file in the repo's docs/decisions folder, so you can "
             "read them later; nothing lists the new ones for you yet. Changes to the agent's own rules (the guard, "
-            "the checks, the workflows) still wait for you."
+            "the checks, the workflows) still wait for you. You see every other change only after it is in, and the "
+            "checks and reviews can miss something."
         )
     if level == "high":
         parts.append(
@@ -1011,6 +1023,16 @@ def _go_aheads(level: Any, merges: Any) -> dict[str, Any] | None:
             "`yes` and the decision's number (an edited comment doesn't count: post a new one). "
             "Your chat yes lets the agent keep working meanwhile."
         )
+    parts.append(
+        "Where GitHub's own checks don't run (a private repository on GitHub's free plan), there is no comment to "
+        "write: "
+        + (
+            "your yes in chat lets it in, and for the files that check the work you paste one command into your own "
+            "terminal and type yes."
+            if agent_merges
+            else "you paste one command into your own terminal and type yes."
+        )
+    )
     return {"title": "Your go-aheads", "text": " ".join(parts)}
 
 

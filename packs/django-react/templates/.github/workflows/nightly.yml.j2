@@ -57,10 +57,10 @@ jobs:
         id: nightly
         env:
           GH_TOKEN: ${{ '{{' }} github.token {{ '}}' }}
-        run: uv run python tools/health/nightly.py ${{ '{{' }} (github.event_name == 'workflow_dispatch' || github.event.schedule == '23 2 * * 1') && '--weekly' || '' {{ '}}' }}
+        run: uv run python -P tools/health/nightly.py ${{ '{{' }} (github.event_name == 'workflow_dispatch' || github.event.schedule == '23 2 * * 1') && '--weekly' || '' {{ '}}' }}
       # Standard library only, so it needs nothing the failed setup would have installed.
       - name: Say so when the run couldn't start
         if: failure() && steps.nightly.outcome == 'skipped'
         env:
           GH_TOKEN: ${{ '{{' }} github.token {{ '}}' }}
-        run: python3 tools/health/nightly.py --not-started
+        run: python3 -P tools/health/nightly.py --not-started

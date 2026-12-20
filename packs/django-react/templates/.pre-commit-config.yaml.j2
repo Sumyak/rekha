@@ -1,6 +1,6 @@
 {#- .pre-commit-config.yaml: the commit and push moments (section 05, moments 4 and 5). Each hook is a
     command of the verify ladder or a rule check, run on the files git passes it. -#}
-{% set tool = "uv run --no-project --python " ~ versions.python ~ " python" %}
+{% set tool = "uv run --no-project --python " ~ versions.python ~ " python -P" %}
 # Written by Rekha (owned): the git hooks. `make setup` installs them; changing this file needs the
 # owner's recorded decision.
 #

@@ -5,6 +5,7 @@ at the first failure (sections 04 and 05).
     tools/verify.py --fast         changed files only; under a minute (hooks, pre-push)
     tools/verify.py                everything a PR needs (CI)
     tools/verify.py --full         verify plus browser and slow tests, tests in parallel shards
+    tools/verify.py --full --without guard-tests   all of --full but one step; `make merge` uses it (R086)
     tools/verify.py --only lint    one step or group by name, whatever the level
     tools/verify.py --fast --only lint --files A B   only these files (the pre-commit hook's staged files)
     tools/verify.py --evidence <test id> [<test id> ...]   run exactly these pytest ids (tools/plan.py calls it)
@@ -37,7 +38,7 @@ STEPS_FILE = ROOT / "tools" / "verify_steps.toml"
 LOG_FILE = ROOT / ".rekha" / "logs" / "verify.jsonl"
 MAX_SHARDS = 4
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parent))
 import worktree_env  # noqa: E402
 
 # --- reading the steps ------------------------------------------------------------------------
@@ -219,7 +220,7 @@ def ensure_db() -> tuple[bool, str]:
     """Whether the database is up, and what the setup script said (shown as it came, and read for the reason)."""
     with alone("database"):
         done = subprocess.run(
-            [sys.executable, str(ROOT / "tools" / "setup.py"), "--db-only"],
+            [sys.executable, "-P", str(ROOT / "tools" / "setup.py"), "--db-only"],
             cwd=ROOT,
             check=False,
             capture_output=True,
@@ -470,6 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     level.add_argument("--fast", action="store_true", help="changed files only")
     level.add_argument("--full", action="store_true", help="everything, plus browser and slow tests")
     parser.add_argument("--only", help="run one step id or group (lint, types, unit, e2e, ...) at any level")
+    parser.add_argument("--without", metavar="STEP", help="with --full: leave this one step out, and say so")
     parser.add_argument("--base", help="compare against this ref instead of the merge base with origin/main")
     parser.add_argument(
         "--files",
@@ -500,6 +502,9 @@ def main(argv: list[str] | None = None) -> int:
     name = "fast" if args.fast or args.files is not None else "full" if args.full else "verify"
 
     steps = load_steps()
+    if args.without is not None and (not args.full or args.only or args.without not in {s["id"] for s in steps}):
+        print("--without takes the id of one step, with --full only. Fix: --full --without <step id>.", file=sys.stderr)
+        return 2
     if args.files is not None:
         files: list[str] | None = sorted({f.replace("\\", "/").removeprefix("./") for f in args.files})
     else:
@@ -514,6 +519,7 @@ def main(argv: list[str] | None = None) -> int:
                 flush=True,
             )
     chosen = plan(steps, name, args.only, files, changed)
+    chosen = [(s, "left out with --without" if s["id"] == args.without else why) for s, why in chosen]
     if args.only is not None and not chosen:
         known = sorted({s["id"] for s in steps} | {s.get("group", "") for s in steps} - {""})
         print(f"No step or group called `{args.only}`. Fix: use one of {', '.join(known)}.", file=sys.stderr)
@@ -555,8 +561,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         break
     total = time.monotonic() - started
-    print(f"{'passed' if ok else ended}  {name}  {total:.1f}s", flush=True)
-    if args.only is None:
+    what = name if args.without is None else f"{name} without {args.without}"
+    print(f"{'passed' if ok else ended}  {what}  {total:.1f}s", flush=True)
+    if args.only is None and args.without is None:  # the log says what level ran, and this was less than it
         log_run(name, total, ok, dirty_at_start or uncommitted())
     return 0 if ok else 1
 

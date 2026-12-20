@@ -63,6 +63,29 @@ Rekha to. It records both accounts and the repository `origin` names, then write
 ~/rekha/bin/rekha render --profile .rekha/profile.json
 ```
 
+**When GitHub's checks don't run (R086):** GitHub Actions can be unavailable, for example on a private
+repository whose account has no working billing. Then every pull request gets a red mark that means nothing, and
+nothing has checked it. To switch a repository to `make merge` (below), the owner runs, in this repo's folder:
+
+```
+~/rekha/bin/rekha identities --profile .rekha/profile.json --owner-login <login> --owner-id <number> --from-origin --no-github-checks
+~/rekha/bin/rekha render --profile .rekha/profile.json
+```
+
+Add `--agent-login <login>` to the first when the agent has an account of its own: optional here, and the safer
+choice. The change (the profile and the files the render wrote) goes in a pull request with a decision, and the
+owner merges **this one with GitHub's own button**: `make merge` doesn't work until it is on `main`, so nothing
+but the guard on your computer has checked it. Run `make verify-full` on its branch first. Then switch GitHub's checks
+off, so that the red marks stop:
+
+```
+gh api --method PUT repos/<owner>/<name>/actions/permissions -F enabled=false
+```
+
+It costs nothing, and each can be taken back. To go back once the checks can run: the same call with
+`enabled=true`, then the two `rekha` commands without `--no-github-checks` and with `--agent-login <login>`. The
+render changes the guard's own files, so it goes in a pull request with a decision, like any other.
+
 **An older `python3` (R075):** the wrappers need Python 3.11 or newer, and macOS's own `python3` is 3.9.
 There a wrapper asks `uv` for the newer one already installed (`make setup` installs it; nothing is
 downloaded, and no `uv` or Python that lies in the repo is started) and starts itself again in it, with the
@@ -336,6 +359,68 @@ noted):
 
 macOS needs nothing installed; Linux and WSL2 need `bubblewrap` and `socat`. With or without the
 sandbox, an agent that runs unattended runs only in a container or a VM (R025).
+
+## `make merge`, where GitHub's checks don't run (R086)
+
+`config.toml` `[merge] github_checks = false`. Nothing on GitHub has checked a pull request there, and no setting
+on GitHub stops a merge. So this computer does both, with one command:
+
+```
+git switch main && git pull --ff-only && make merge PR=12
+```
+
+`wrappers/owner_merge.py` says what it does, in order, at its top. In short: `main`'s copy of the guard reads the
+pull request's whole diff and description before any of its code runs; then its exact commit, in a throwaway copy,
+goes through `make setup`, `make verify-full` and, from Medium up, the packages' audit (`stack.toml`
+`[[merge.step]]`; the guard's own tests are left out, and said to be, when every changed path is plainly
+the product's own, as listed there). Anything that fails or can't be read merges nothing.
+
+**Who merges is the owner's choice** (C2 in `.rekha/profile.json`):
+
+| The owner chose | Who runs it | What waits for the owner |
+|---|---|---|
+| They approve every change (`person`) | The owner, in their own terminal. The hook, the settings and the script refuse an agent | Everything: they read each decision it adds, with the words it quotes, and every file it changes that isn't plainly the product's code, tests or docs, and type `yes`. Any other answer merges nothing |
+| Changes go in by themselves (`agent`) | An agent, in the background; it is asked nothing. The owner may too, as above | A decision: their plain yes in chat, which the hook looks up in the session before the command runs (`DECISIONS=0012 COMMIT=<sha>`, as the command prints it). The guard's own files, and any other unusual file no decision names: one command in their terminal, and `yes` |
+| Small ones go in by themselves (`agent-low-risk`) | The same | Every decision, and every file that isn't plainly the product's: their terminal |
+
+What sorts a change is `main`'s list (`stack.toml` `[merge]`) and `main`'s guard, never what the pull request says of
+itself. The raw ways (`gh pr merge`, the API, a push to `main`, the script itself) stay refused to an agent whoever
+merges.
+
+**To change who merges,** the owner says so to the agent: "from now on I want to approve every change", or "from now
+on let changes go in by themselves". The agent stops merging at once for the first; for the second it asks for a
+plain yes. Then it changes `answers.C2` (`person`, `agent` or `agent-low-risk`), runs `rekha render`, brings the
+entry "Agents never merge" of `docs/rules.md` in line (it is there only while the owner approves every change), and opens a pull request with a decision that quotes the owner. It
+changes the guard's own settings, so the owner lets that one in from their terminal. Until it is on `main`, the
+guard still goes by the old answer.
+
+- **What is plain, and what isn't.** Plain: the product's code, tests, docs, pictures and fonts; what `make new-module`
+  writes; a rule's `- Entry points:` line. Never plain: what agents follow as instructions (`AGENTS.md`, `CLAUDE.md`,
+  `SKILL.md` and the like, in any folder), any other line of `docs/rules.md`, the settings of a tool. A file of a kind
+  Rekha doesn't know is named too, and the owner is told only that.
+- **A lockfile that takes a package from a new place is refused** (`lock_places.py`, in `ci.py`, so before anything is
+  installed), unless a decision in the pull request names the place. Another project's file on the same host isn't seen.
+- **An agent's merge has nobody reading along.** The reviews are asked of the agent (the task skill), and the pull
+  request must say what they found; nothing can prove they were done well, or at all. And the pull request's own
+  tests and code decide whether its checks pass, so a change that lies about itself in plain product code goes in. That is why
+  whatever may decide how the checks work is never plain.
+- **Refusing an agent is a fence, not a wall:** the script knows one by its variables and the programs that started
+  it, and the hook reads every spelling it can, also into `screen` or `tmux`. In a terminal the agent opened itself,
+  nothing shows who types.
+- **One GitHub account is enough, and a second is safer.** With one, an agent that is signed in as the owner has
+  the owner's rights. The hook stops `gh pr merge`, merges and approvals through `gh api`, and a push to `main`.
+  It can't stop a program the agent wrote that calls GitHub, another tool with no hook, or a browser. A free
+  machine account for the agent doesn't stop every one of those either on a free private repository, where GitHub
+  protects no branch, but the merge then carries the agent's name and not the owner's, and the agent can't change
+  the repository's settings.
+- **What the command can't see through.** The pull request's code runs on the owner's computer as the owner, as it
+  does with `make dev` on its branch: it can read their files. It gets no token and no signed-in `gh`, and it can't
+  change what `main`'s guard found or the exit codes `main` reads. But its own Makefile, tests and tools produce
+  those exit codes, so code written to deceive can end with "passed". The owner is told when it changes such
+  files, and at Medium and High they need a decision.
+- **It judges what `main` becomes:** it refuses a branch that is behind `main`, and looks once more at both right
+  before the merge. Two people merging in the same second can still cross.
+- `protect.py --apply` refuses: a required check that never runs would block every merge.
 
 ## Branches up to date before merging (R047)
 

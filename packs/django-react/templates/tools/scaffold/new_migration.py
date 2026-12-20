@@ -25,9 +25,10 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from scaffold_common import MODULES, ROOT, ScaffoldError, fail, module_names
+sys.path.append(str(Path(__file__).resolve().parent))
+from scaffold_common import MODULES, ROOT, ScaffoldError, fail, module_names  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 import worktree_env  # noqa: E402
 
 MIGRATION_PATH = re.compile(r"\S*migrations/[0-9]{4}_\w+\.py")

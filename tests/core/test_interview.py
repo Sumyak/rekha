@@ -129,9 +129,19 @@ def test_v0_defaults_are_the_recommendations():  # SQ6: every detailed question 
     }
 
 
-def test_c2_recommends_a_person_at_high():
-    assert recommended(q("C2"), {"B1": "high"}) == "A person"
-    assert recommended(q("C2"), {"B1": "low"}) == "A person"
+ALONE = "They go in by themselves, risky ones ask me"
+
+
+def test_c2_recommends_automatic_at_every_level_and_is_never_taken_for_the_owner():
+    """R086, the owner: "try to make it as automated with security and guradrails as possible, fro a vibe coder",
+    "unless they want control". The recommendation is an agent; silence is a person."""
+    c2 = q("C2")
+    assert c2.values == ["agent", "agent-low-risk", "person"]
+    assert c2.options == [ALONE, "Small ones go in by themselves, I approve the rest", "I approve every change"]
+    for level in ("low", "medium", "high"):
+        assert recommended(c2, {"B1": level}) == ALONE
+        assert iv.default_value(c2, {"B1": level}) == "person"
+    assert "only after they are in" in (c2.why or "") and "can miss" in (c2.why or "")  # what the owner gives up
 
 
 def test_recommend_if_reorders_the_options():
@@ -384,7 +394,7 @@ def test_playback_has_every_part(tmp_path, pack):
     assert shown["product"]["what"].startswith("An ordering tool")
     assert shown["stage"] == {"value": "pilot", "label": "Pilot with real users"}
     assert shown["strictness"]["value"] == "high"
-    assert shown["merges"] == "A person" and shown["decides"] == "You, in the session"
+    assert shown["merges"] == "I approve every change" and shown["decides"] == "You, in the session"
     assert "production settings" in shown["ask_first"]
     assert shown["stack"]["pack"] == "pack-mini" and shown["stack"]["versions"]["shelf-tool"] == "1.2.3"
     # PQ7 (plan 08 T2): the QA agent waits for v0.1, so the playback shows it off at High too (it was "on").
@@ -399,6 +409,10 @@ def test_playback_before_confirm_lists_what_skip_will_default(tmp_path, pack):
     record_answer(draft, "A1", "An ordering tool for small shops")
     shown = playback(read_draft(draft), pack)
     assert {"S1", "B1", "C2"} <= set(shown["defaulted"]) and "E8" in shown["fixed"]
+    assert shown["merges"] == "I approve every change"
+    assert "nobody loses control by saying nothing" in shown["defaulted"]["C2"]["why"]
+    [line] = [x for x in shown["page"] if x.startswith("- Merge: ")]
+    assert f'Rekha suggests "{ALONE}"' in line
     assert "A2" not in shown["defaulted"]  # an open question has no default
 
 
@@ -745,6 +759,7 @@ def test_playback_explains_go_aheads_when_an_agent_merges(tmp_path, pack, level)
     assert "the guard checks that you really typed them, in that conversation, in answer to that question" in text
     assert "a pull request that records a decision no longer waits for your review" in text
     assert "docs/decisions" in text and "still wait for you" in text
+    assert "You see every other change only after it is in" in text and "can miss something" in text
 
 
 @pytest.mark.parametrize("merges", ["person", "agent", "agent-low-risk"])
@@ -758,6 +773,20 @@ def test_playback_at_high_says_the_pull_request_waits_for_one_comment(tmp_path, 
     assert "an edited comment doesn't count: post a new one" in text  # R082
     assert "Your chat yes lets the agent keep working meanwhile" in text
     assert ("no longer waits for your review" in text) is (merges == "agent")
+    # R086: where GitHub's checks don't run there is no comment to wait for
+    free = text.split("Where GitHub's own checks don't run")[1]
+    assert "no comment" in free and "type yes" in free
+    assert ("your yes in chat lets it in" in free) is (merges == "agent")
+
+
+@pytest.mark.parametrize("merges", ["person", "agent", "agent-low-risk"])
+def test_playback_says_who_merges_and_that_it_can_change(tmp_path, pack, merges):
+    draft = draft_of(tmp_path)
+    answer_all(draft)
+    record_answer(draft, "C2", merges)
+    [line] = [x for x in playback(read_draft(draft), pack)["page"] if x.startswith("Who merges: ")]
+    said = "let changes go in by themselves" if merges == "person" else "I want to approve every change"
+    assert said in line and "any time" in line
 
 
 def test_playback_at_high_keeps_the_ask_first_items_apart(tmp_path, pack):
@@ -1434,7 +1463,7 @@ def test_records_no_is_not_defaulted_when_a_never_names_records(tmp_path, pack):
 
 def test_the_go_aheads_text_promises_no_listing_that_does_not_exist(tmp_path, pack):
     """2026-12-19, try 3: it said `make health` lists the merged decisions; health has no such check yet."""
-    draft = short_draft(tmp_path, C2="An agent, after checks and reviews")
+    draft = short_draft(tmp_path, C2=ALONE)
     shown = playback(read_draft(draft), pack)
     text = shown["go_aheads"]["text"]
     assert "make health" not in text and "docs/decisions" in text and "nothing lists the new ones" in text

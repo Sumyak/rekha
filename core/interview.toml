@@ -11,7 +11,8 @@
 #   open          no options: the owner describes it (B3 comes with the init skill's proposals).
 #                 A0, the product's name, is one line of at most 60 characters (profile.py checks)
 #   default       an open question's value when it isn't asked (detailed questions, and the 6 more but A3); for a
-#                 question with options, what a skip records instead of the recommendation (B6)
+#                 question with options, what a skip records instead of the recommendation (B6, C2); `default_why`
+#                 is the reason the playback gives, when it isn't that everyone gets at least this
 #   multi         several options may be picked; the stored value is a list
 #   example       for a list the owner gives in their own words (an option marked "*", A4, H1): a value a
 #                 refusal shows, after "like:", when it can't read what was given
@@ -128,15 +129,15 @@ derives = { rules = ["R-AI"], flags = ["has_ai"] }
 [[question]]
 id = "C2"
 header = "Merge"
-text = "Who merges PRs?"
-options = ["A person", "An agent, after checks and reviews", "An agent for low risk, a person for the rest"]
-descriptions = ["You merge every PR; agents never merge.", "An agent merges once the checks and reviews pass.", "An agent merges low-risk PRs; you merge the rest."]
-values = ["person", "agent", "agent-low-risk"]
-recommend = "A person"
-why = "A person merging is the safe default: agents never merge their own work."
-recommend_if = [
-  { when = { B1 = "high" }, recommend = "A person", why = "At High strictness Rekha recommends keeping a person: agents never merge." },
-]
+text = "How do finished changes get into the product?"
+options = ["They go in by themselves, risky ones ask me", "Small ones go in by themselves, I approve the rest", "I approve every change"]
+descriptions = ["An agent lets a change in once every check and review passes; you're asked before anything risky.", "An agent lets in what only changes the product; you let in anything that needed a decision.", "Nothing goes in until you say so; agents never merge."]
+values = ["agent", "agent-low-risk", "person"]
+recommend = "They go in by themselves, risky ones ask me"
+# Asked in B1's own round, so the same words for every risk level: they say what the owner gives up.
+why = "Every check and review passes first, and risky changes wait for your yes. You'd see the rest only after they are in, and checks can miss something. Change it any time by saying so."
+default = "person"  # nobody loses control by silence: only the owner's own answer lets agents merge
+default_why = "nobody loses control by saying nothing"
 tier = "core"
 depends_on = []
 derives = { rules = ["R-MERGE"], note = "Branch protection settings; review requirements" }

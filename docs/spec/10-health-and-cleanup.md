@@ -242,3 +242,13 @@ The workflow's "Run workflow" button runs all of it.
 - that it stopped running. Actions switched off, a plan out of minutes, or a public repo without a commit for 60 days end it in silence. That is the watchdog's, in v0.1; until then the Actions page shows the last run;
 - a job GitHub itself stops (its time limit, a lost machine): no issue is opened, and GitHub marks the run red;
 - a protection of main that was switched off: the owner's own `make health` sees that.
+
+## Addition (2026-12-20, R086): where GitHub's checks don't run
+
+With `identities.github_checks: false` in the profile:
+
+- **`ci-runs` is "Not applicable": run by `make merge`,** with the command that stops the red marks. It no longer looks for runs that can't be there.
+- **`server-side` is "Not applicable"** and says what that leaves: GitHub stops no push and no merge; `make merge`, the pre-push hook and the agent's hooks are the gate, and a person can step past all three.
+- **`agent-not-admin`** with no agent account recorded is information, with what one account can't stop (section 07). With one recorded it checks as before.
+- **The nightly run** doesn't happen on GitHub. `docs/deploy.md` has the way to run it from a computer's own scheduler.
+- **The pre-push hook** runs its local checks and says nothing of GitHub; `push.py`'s last line names what comes next in either case.

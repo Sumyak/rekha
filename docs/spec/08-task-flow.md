@@ -137,6 +137,7 @@ It hands back with what it tried, the last error, and its pick for what to do ne
 | `.github/pull_request_template.md` | The required sections |
 | `make decision` | The next decision id and a file from the template |
 | `make decision-ask` | The lines a question to the owner needs, from a drafted decision (2026-12-19, R075, R078) |
+| `make merge` | Checks a PR on this computer and merges it, only where GitHub's checks don't run: the owner's command, or an agent's too where C2 lets agents merge (2026-12-20, R086) |
 | A `pr-shape` check | Fails a PR with an empty required section |
 
 ## Addition (2026-12-15, R038): Renovate's pull requests fill the six sections
@@ -210,3 +211,11 @@ The agent stops at once, in whatever words the owner says it, and does what they
 Step 2 of the task skill, and `AGENTS.md` beside the ask-first rule, say it: labels, headings, buttons, and help, empty, error, loading and status text (an API's error message shown there too) are the task's words or the agent's pick, with no question, no yes and no decision file, under ask and under decide. A pick that isn't obvious is listed under **Picks made for you**. Text sent to people, and legal, consent or price text, follows `docs/facts.md` › Ask first as before. Section 03's addition has the line, with examples.
 
 On a pull request, an edited comment gives no yes: the owner posts a new one (section 05's addition).
+
+## Addition (2026-12-20, R086): a pull request where GitHub's checks don't run
+
+`docs/facts.md` › Merge says when that is. The agent doesn't wait for the checks and doesn't try to turn a red mark green. It runs `make verify-full` on the commit it pushes, puts the summary under **Tests**, and takes `main`'s latest changes into the branch, since a branch that is behind is refused. Then one command checks the pull request again and merges it: `git switch main && git pull --ff-only && make merge PR=<number>`. No comment on the pull request is asked for.
+
+- **The owner approves every change (C2 = person):** the agent hands them the command, with the number filled in. Their typed yes in it is the approval. If it refuses, the owner pastes what it printed and the agent fixes that.
+- **Agents merge:** the agent runs it itself, in the background, in the main folder, and reads what it printed. It merges; or it says which yes in chat is missing, and the agent asks for that one; or it prints a few lines for the owner with the command for their terminal, which the agent passes on as they are; or a check failed, and the agent fixes it.
+- **The owner changes their mind about who merges:** section 05's addition of this date. From the moment they say they want to approve every change, the agent merges nothing.

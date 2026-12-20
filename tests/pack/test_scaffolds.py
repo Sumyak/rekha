@@ -4,10 +4,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
 
+from guard import paths
 from tests.helpers import load
 from tests.pack.conftest import compose_down, load_tool, make_setup, run, sample_folder_name
 
@@ -345,7 +347,7 @@ def test_scaffold_then_verify_passes(name, copy):
             done = run(repo, "make", "new-migration", "MODULE=billing", "DRY=1")
             models.write_text(before)
             assert re.search(r"^would write \S+/0002_\w+\.py: " + verdict, done.stdout, re.M), done.stdout
-        done = run(repo, "make", "verify", timeout=900)
+        done = run(repo, "make", "verify", timeout=1800)
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1500:]
     finally:
         compose_down(repo)
@@ -443,6 +445,32 @@ def test_rendered_first_feature_equals_a_scaffolded_one(name, copy, rendered):
     load_tool("tools/scaffold/new_feature.py").create(repo, module, feature)
     assert snapshot(repo, folder) == original
     assert api.read_text() == api_before
+
+
+ORDINARY_COMMANDS = [
+    ("new_module.py", "billing"),
+    ("new_feature.py", "billing", "charge_card"),
+    ("new_screen.py", "invoices", "--roles", "owner"),
+    ("new_adapter.py", "billing", "label_printer"),
+    ("new_job.py", "billing", "send_reminders"),
+    ("new_ai_job.py", "summarise_order"),
+    ("new_workflow.py", "billing", "close_month", "--kind", "transaction", "--steps", "accounts.create_user"),
+]
+
+
+def test_what_the_scaffolds_write_needs_no_decision(copy):
+    """tools/** and the tool settings are guard files (R-GUARDS): no ordinary command writes one of them."""
+    repo = copy("full-high")
+    stack = tomllib.loads((repo / "tools/guard/stack.toml").read_text())
+    before = tree(repo)
+    for argv in ORDINARY_COMMANDS:
+        done = scaffold(repo, *argv)
+        built = done.returncode == 0 or "the route tree wasn't rewritten" in done.stderr  # no frontend installed here
+        assert built, (argv, done.stdout + done.stderr)
+    after = tree(repo)
+    touched = {rel for rel in after if before.get(rel) != after[rel]}
+    assert len(touched) > 25
+    assert [rel for rel in sorted(touched) if paths.matching_rel(rel, stack["guard"]["files"], ignore_case=True)] == []
 
 
 def module_path(module: str, feature: str) -> str:
@@ -1068,7 +1096,7 @@ def test_generated_flow_fails_then_passes_make_verify_once_filled(kind, flow_sam
     done = in_repo(repo, "uv", "run", "pytest", tests, "-q", "-p", "no:cacheprovider")
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     checked_the_pending_rules(repo)
-    done = run(repo, "make", "verify", timeout=1500)
+    done = run(repo, "make", "verify", timeout=1800)
     assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
 
 

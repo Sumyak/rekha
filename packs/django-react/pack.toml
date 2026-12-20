@@ -44,6 +44,7 @@ db-reset = "tools/db_reset.py: delete this folder's own local database and start
 decision = "tools/decision.py new"
 decision-ask = "tools/guard/approvals.py --ask: the line a question to the owner needs, from a drafted decision"
 add-dep = "tools/guard/wrappers/add_dep.py"
+merge = "tools/guard/wrappers/owner_merge.py: where GitHub's checks don't run: run them here on a pull request, then merge it, on the owner's typed yes or, where agents merge (C2), with no question when nothing in it waits for the owner"
 new-module = "tools/scaffold/new_module.py"
 new-feature = "tools/scaffold/new_feature.py"
 new-screen = "tools/scaffold/new_screen.py"

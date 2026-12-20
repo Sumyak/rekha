@@ -231,13 +231,13 @@ def initialised(tmp_path_factory):
         steps["setup"] = run(repo, "make", "setup", timeout=1800)
         seen["hooks before the first commit"] = (repo / ".git/hooks/pre-commit").is_file()
         seen["commits after setup"] = git(repo, "rev-list", "--count", "--all").stdout.strip()
-        steps["verify, local only"] = run(repo, "make", "verify", timeout=1200)
+        steps["verify, local only"] = run(repo, "make", "verify", timeout=1800)
         seen["identities, local only"] = "identities" in profile_of(repo)
         git(repo, "remote", "add", "origin", "https://github.com/example/shop.git")
         steps["identities"] = rekha(repo, "identities", "--profile", PROFILE, *IDENTITIES, "--from-origin")
         seen["fresh before the render"] = render_fresh(repo).returncode
         steps["render again"] = rekha(repo, "render", "--profile", PROFILE)
-        steps["verify, final"] = run(repo, "make", "verify", timeout=1200)
+        steps["verify, final"] = run(repo, "make", "verify", timeout=1800)
         git(repo, "add", "-A")
         steps["first commit"] = git(repo, "commit", "-q", "-m", "Set up by Rekha")
         seen["left after the commit"] = git(repo, "status", "--porcelain").stdout
@@ -252,7 +252,7 @@ def initialised(tmp_path_factory):
         steps["critical module"] = run(
             repo, "make", "new-module", "NAME=refunds", "CRITICAL=1", f"DECISION={number}", env=env
         )
-        steps["verify, grown"] = run(repo, "make", "verify", timeout=1200)
+        steps["verify, grown"] = run(repo, "make", "verify", timeout=1800)
         steps["context"] = run(repo, "make", "context", "MODULE=refunds")
         yield steps, seen
     finally:

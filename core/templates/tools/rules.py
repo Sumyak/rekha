@@ -1007,9 +1007,9 @@ SNAPSHOT_SKIP_PATHS = {".rekha/logs", ".rekha/venvs"}
 
 def _tools_on_path(root: Path) -> None:
     """The repo's own guard (tools/guard) and checks (tools/checks) importable, as their scripts import them."""
-    for folder in (root / "tools/checks", root / "tools"):
+    for folder in (root / "tools", root / "tools/checks"):
         if str(folder) not in sys.path:
-            sys.path.insert(0, str(folder))
+            sys.path.append(str(folder))
 
 
 def _snapshot(root: Path) -> tuple[dict[str, tuple[bytes, int]], set[str]]:
@@ -1415,6 +1415,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     act.add_argument("--target")
     act.add_argument("--decision", help="not needed for a never the owner gave in the interview")
     args = parser.parse_args(argv)
+    _tools_on_path(root)  # `python -P` leaves them off it
     if args.command == "activate":
         given = ["--rule", args.rule or "", "--target", args.target or "", "--decision", args.decision or ""]
         try:

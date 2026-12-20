@@ -606,7 +606,7 @@ def ways_in(root: Path, module: str) -> list[str]:
     """The module's entry points, as tools/context_stack.py names them (the one resolver, plan 08 T0)."""
     tools = str(Path(__file__).resolve().parents[1])
     if tools not in sys.path:
-        sys.path.insert(0, tools)
+        sys.path.append(tools)
     import context_stack  # tools/context_stack.py
 
     return context_stack.ways_in(root, module)

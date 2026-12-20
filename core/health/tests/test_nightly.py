@@ -559,8 +559,8 @@ def test_nightly_workflow_runs_the_script_after_setup_and_says_when_setup_failed
     text = _workflow(repo)
     steps = re.split(r"^      - name: ", text, flags=re.M)[1:]
     runs = [m[1] for s in steps if (m := re.search(r"^        run: (.+)$", s, re.M))]
-    assert runs[0] == "make setup" and runs[1].startswith("uv run python tools/health/nightly.py")
-    assert runs[2] == "python3 tools/health/nightly.py --not-started" and len(runs) == 3
+    assert runs[0] == "make setup" and runs[1].startswith("uv run python -P tools/health/nightly.py")
+    assert runs[2] == "python3 -P tools/health/nightly.py --not-started" and len(runs) == 3
     with_token = [s.split("\n")[0] for s in steps if "GH_TOKEN" in s]
     assert len(with_token) == 2 and all("nightly.py" in s for s in steps if "GH_TOKEN" in s)
     assert "if: failure() && steps.nightly.outcome == 'skipped'" in steps[-1]

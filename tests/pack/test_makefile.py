@@ -14,6 +14,7 @@ BASE = [
     "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",
     "plan-clarify",  # plan 08 T10: the clarify step (R069)
     "decision-ask",  # 2026-12-19, try 4: the line a question to the owner needs
+    "merge",  # R086: the owner's, where GitHub's checks don't run; it refuses everywhere else
 ]  # fmt: skip
 JOBS = ["worker", "new-job", "later"]  # with jobs on (E4)
 AI = ["new-ai-job"]  # with AI on (B4)
@@ -26,7 +27,7 @@ UNBUILT: dict[str, str] = {}
 # A value for every argument a target needs, so `make -n` expands each one.
 ARGS = [
     "NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
-    "DECISION=0001", "ID=0001",
+    "DECISION=0001", "ID=0001", "PR=12",
 ]  # fmt: skip
 
 

@@ -420,7 +420,7 @@ def runner(capability: str) -> ModuleType:
     """The capability's runner, tools/checks/<capability>.py, which has `check`, `targets` and `planted`."""
     folder = Path(__file__).resolve().parent
     if str(folder) not in sys.path:
-        sys.path.insert(0, str(folder))
+        sys.path.append(str(folder))
     if not (folder / f"{module_name(capability)}.py").is_file():
         raise DataError(
             f"There's no check for `{capability}` in {CHECKS} ({module_name(capability)}.py is missing). "

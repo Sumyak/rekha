@@ -138,11 +138,18 @@ A task without acceptance criteria is not started. Draft them from the task: tur
   - **Defaulted:** questions you answered with your recommendation, for the owner to overturn. "None" is fine.
   - **Picks made for you:** where the spec didn't say and you decided, each pick and its spec page line. "None" is fine.
 
-- A decision that grants an ask-first action passes the PR's approvals check only once the owner has commented on the pull request. Where the repo has that check, go on locally on the owner's yes in chat, open the PR, and ask the owner for that one comment, naming the decision.
+- **Where GitHub's checks don't run** (`docs/facts.md` › Merge says so): nothing on the PR will turn green, and a red mark there means nothing. Don't wait for it or try to fix it. Run `make verify-full` yourself, on the commit you push, and put its summary under **Tests**. Take main's latest changes into the branch first: a branch that is behind is refused. Then one command, with the number filled in, checks the PR again on this computer (a few minutes, up to 20 when the change touches the guard or a package; Docker open) and merges it: `git switch main && git pull --ff-only && make merge PR=<number>`. Whose it is, facts › Merge says:
+  - **An agent merges:** run it yourself, in the main folder (not a worktree), in the background, and read what it printed when it ends. It asks nobody anything. It merges, or it stops and says why:
+    - the owner's yes to a decision is missing from the command: it prints the command that carries it. Run that one only if the owner typed that yes in this session; else ask as below, quote their reply in the decision, push, and start again;
+    - it prints lines for the owner: pass them on as they are, with the command under them for the owner's own terminal. Never run that for them, and never reword a change so that it passes;
+    - a check failed: fix it, push, run it again.
+  - **The owner merges:** never run it. Hand them the command for their own terminal in this repo's folder, and say that it asks them to type yes. If it refuses, they paste you what it printed: fix that, push, and hand it to them again.
+- A decision that grants an ask-first action passes the PR's approvals check only once the owner has commented on the pull request. Where the repo has that check and GitHub's checks run, go on locally on the owner's yes in chat, open the PR, and ask the owner for that one comment, naming the decision.
 
 ### 10. Merge, then finish
 - Without GitHub there is nothing to merge: go to step 11.
 - Who merges is in `docs/facts.md` › Merge, with the exact command where an agent may. You never use the raw merge command, and you never approve your own PR.
+- **The owner may change who merges, any time.** "From now on I want to approve every change", in any words: stop merging at once, hand them each PR, and change the setting in a PR of its own: `answers.C2` in `.rekha/profile.json` (`person`), then `rekha render`, then the entry "Agents never merge" in `docs/rules.md` (there only while the owner approves each one), with a decision that quotes them. The other way (`agent`, or `agent-low-risk` for small changes only) is the same PR, but ask for their plain yes first, and merge nothing before it is on `main`.
 - Merged is not done. Done means:
   1. The deploy succeeded. Check the deploy status, not only the merge.
   2. It is switched on, as `docs/facts.md` › Stage says for this stage.

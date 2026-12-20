@@ -137,7 +137,13 @@ def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
         "flags": flags,
         "roles": list(answers.get("A2", [])),
         "role_tools": role_tools(
-            {"answers": answers, "flags": flags, "strictness": profile.strictness, "derived": derived}
+            {
+                "answers": answers,
+                "flags": flags,
+                "strictness": profile.strictness,
+                "derived": derived,
+                "github_checks": (profile.to_dict().get("identities") or {}).get("github_checks") is not False,  # R086
+            }
         ),
         "modules": {
             "layers": copy.deepcopy(profile.modules["layers"]),

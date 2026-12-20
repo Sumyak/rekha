@@ -2,7 +2,8 @@
 # bare tools. Nothing is read from environment files: the database name and ports come from
 # tools/worktree_env.py (from this folder's name) and are passed on as plain variables.
 
-TOOL := uv run --no-project --python {{ versions.python }} python
+# -P: a file beside a tool never stands in for a part of Python the tool imports (tools/argparse.py).
+TOOL := uv run --no-project --python {{ versions.python }} python -P
 UV := uv run
 WT_ENV := $(shell $(TOOL) tools/worktree_env.py)
 $(foreach line,$(WT_ENV),$(eval export $(line)))
@@ -25,7 +26,7 @@ need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 # For a target whose script isn't built yet: ask for the argument only once it is, so `built` says so first.
 need_built = $(if $(wildcard $(1)),$(call need,$(2),$(3)))
 
-.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision decision-ask add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %}
+.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}agent fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision decision-ask add-dep new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %} merge
 
 
 setup:
@@ -55,6 +56,13 @@ db-reset:
 
 agent:
 	@$(TOOL) tools/guard/wrappers/agent_session.py
+
+# R086: for a repository where GitHub's checks don't run (docs/facts.md, Merge): this computer runs them on the pull
+# request and merges it: after the owner's typed yes, or, where the owner chose that agents merge, with no question
+# when nothing in it waits for the owner. DECISIONS and COMMIT count only when the command itself names them.
+merge:
+	$(call need,PR,make merge PR=12)
+	@$(TOOL) -I tools/guard/wrappers/owner_merge.py "$(PR)"$(if $(filter command,$(origin DECISIONS)), --decisions "$(DECISIONS)")$(if $(filter command,$(origin COMMIT)), --commit "$(COMMIT)")
 
 fix:
 	$(UV) ruff format backend tools

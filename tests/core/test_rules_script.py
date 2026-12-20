@@ -21,8 +21,9 @@ RULES_JSON = "tools/checks/rules.json"
 
 
 def run_rules(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """As `make verify` runs it: -P leaves tools/ off the path, and -S Rekha's own packages (a repo has none)."""
     return subprocess.run(
-        [sys.executable, "tools/rules.py", *args], cwd=repo, text=True, capture_output=True, timeout=60
+        [sys.executable, "-P", "-S", "tools/rules.py", *args], cwd=repo, text=True, capture_output=True, timeout=60
     )
 
 
@@ -309,7 +310,7 @@ def names_all(rule: str) -> str:
 def activate(repo: Path, rule: str, target: str, decision: str | None, env: dict[str, str] | None = None):
     cited = [] if decision is None else ["--decision", decision]
     return subprocess.run(
-        [sys.executable, "tools/rules.py", "activate", "--rule", rule, "--target", target, *cited],
+        [sys.executable, "-P", "tools/rules.py", "activate", "--rule", rule, "--target", target, *cited],
         cwd=repo,
         text=True,
         capture_output=True,

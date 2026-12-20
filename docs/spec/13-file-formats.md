@@ -153,3 +153,7 @@ A go-ahead for a risky step is a decision file too. The guard reads two of its l
 
 - `- The owner's words:` must hold the owner's whole reply, typed by them in the chat, on one line (R078, section 05).
 - `- What changed:` names each file (its path from the repo's top) or command the yes covers. The item is that line and the indented lines under it; the guard looks nowhere else in the file.
+
+## Addition (2026-12-20, R086): `identities.github_checks`
+
+The profile's `identities` may hold `github_checks: false`: GitHub's automatic checks don't run on this repository (section 05). Absent means they do, so a profile from before reads as it did. Only then may `agent_github_login` be missing. `rekha identities` writes both. The render copies it into `tools/guard/config.toml` (`[merge] github_checks = false`, and `agents`, C2's answer, when it lets agents merge), and the stack's steps for `make merge` into `tools/guard/stack.toml`: `[[merge.step]]`, each with `says` (the words the owner sees) and `run` (the program and its arguments). `[merge] ordinary` lists the product's own files, `[[merge.registers]]` the files where a new module is listed (`path`, with `line`, a whole line as a regular expression, or `layers`, the key of a list of lists), and `[merge.written_by]` the files a wrapper writes, each with that wrapper's name.

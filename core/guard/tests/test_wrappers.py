@@ -21,7 +21,17 @@ import pytest
 
 from guard import roles
 from guard.tests.helpers import config_data, git, init_repo, log_lines, write_config
-from guard.wrappers import accept_edit, add_dep, agent_session, merge, prod_query, prompt_live, protect, push
+from guard.wrappers import (
+    accept_edit,
+    add_dep,
+    agent_session,
+    merge,
+    owner_merge,
+    prod_query,
+    prompt_live,
+    protect,
+    push,
+)
 from guard.wrappers._common import Refused
 
 AGENT = "orders-agent"
@@ -112,6 +122,7 @@ def wrapper_log(root: Path) -> list[dict[str, Any]]:
 REFUSING_RUNS: dict[str, tuple[Callable[..., int], list[str], str]] = {
     "push": (push.main, ["--branch", "main"], "high"),
     "merge": (merge.main, ["12", "--decision", "0099"], "high"),
+    "owner_merge": (owner_merge.main, ["12"], "high"),
     "add_dep": (add_dep.main, ["pypi", "not a name!"], "high"),
     "prompt_live": (prompt_live.main, ["summarise_order", "2", "--decision", "0099"], "high"),
     "accept_edit": (accept_edit.main, ["tools/decision.py", "--decision", "0099"], "high"),
@@ -127,7 +138,7 @@ def test_every_wrapper_logs_who_when_what(script: str, tmp_path: Path, monkeypat
     root = make_repo(tmp_path, level)
     fake = FakeRun({("gh", "api", "user"): (0, AGENT + "\n")})
     kwargs: dict[str, Any] = {"root": root}
-    if script in ("push", "merge", "protect", "agent_session", "add_dep"):
+    if script in ("push", "merge", "owner_merge", "protect", "agent_session", "add_dep"):
         kwargs["run"] = fake
     if script == "add_dep":
         kwargs["opener"] = Registry()
@@ -1895,9 +1906,15 @@ def test_agent_session_refuses_without_a_login_or_an_https_remote(tmp_path: Path
     profile = root / ".rekha" / "profile.json"
     profile.write_text(json.dumps({"schema_version": 1, "identities": {"owner_github_login": OWNER}}))
     fake = session_fake()
-    with pytest.raises(Refused, match="agent_github_login"):
+    with pytest.raises(Refused, match="agent_github_login") as refused:
         agent_session.main([], root=root, run=fake, env=OWNER_ENV)
     assert fake.others() == []
+    assert "start claude itself" not in refused.value.fix
+    # where GitHub's checks don't run one account is enough (R086), so there the way on is claude itself
+    write_config(root, config_data(merge={"required_checks": ["verify"], "github_checks": False}))
+    with pytest.raises(Refused, match="agent_github_login") as refused:
+        agent_session.main([], root=root, run=fake, env=OWNER_ENV)
+    assert "start claude itself" in refused.value.fix and fake.others() == []
 
 
 def test_launcher_leaves_a_production_address_out_and_says_so(tmp_path: Path, capsys: Any):

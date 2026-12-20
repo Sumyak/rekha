@@ -16,6 +16,7 @@ from tests.core.test_render import FIXTURES
 from tests.helpers import with_answers
 
 NS = {"answers": {}, "flags": {}, "strictness": "low", "derived": {"qa_agent": "off", "prod_access": "none"}}
+NS["github_checks"] = True
 REAL = (rekha.CORE / "role_tools.toml").read_text()
 
 
@@ -130,3 +131,11 @@ def test_the_builder_reads_issues_when_work_comes_from_github_issues(tmp_path):
     assert not [t for t in builder if t.startswith("Bash(gh issue") and "list" not in t and "view" not in t]
     elsewhere = context.role_tools(NS | {"answers": {"D1": "linear"}})["builder"]
     assert not [t for t in elsewhere if "gh issue" in t]
+
+
+def test_the_builder_brings_main_up_to_date_only_where_it_merges_on_this_computer():
+    """R086: `make merge` runs on main as it is on GitHub, so the agent that runs it may pull; nobody else may."""
+    pull = "Bash(git pull --ff-only)"
+    for checks, merges, may in ((False, "agent", True), (False, "person", False), (True, "agent", False)):
+        ns = NS | {"github_checks": checks, "answers": {"C2": merges}}
+        assert (pull in context.role_tools(ns)["builder"]) is may, (checks, merges)

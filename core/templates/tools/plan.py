@@ -691,7 +691,7 @@ def _run_evidence(root: Path, ids: list[str]) -> tuple[dict[str, str], list[str]
         return found, [f"{VERIFY} isn't there, so no test could run: every claimed test is not found."]
     try:
         done = subprocess.run(
-            [sys.executable, VERIFY, "--evidence", *ids], cwd=root, capture_output=True, text=True, check=False
+            [sys.executable, "-P", VERIFY, "--evidence", *ids], cwd=root, capture_output=True, text=True, check=False
         )
     except OSError as e:
         return found, [f"{VERIFY} couldn't run: {e}"]

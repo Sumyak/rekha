@@ -820,7 +820,7 @@ def _checks(name: str) -> Any:
 
     folder = str(TOOLS / "checks")
     if folder not in sys.path:
-        sys.path.insert(0, folder)
+        sys.path.append(folder)
     return importlib.import_module(name)
 
 

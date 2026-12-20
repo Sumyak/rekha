@@ -2,7 +2,8 @@
 # context shows them as `role_tools`, for the roles this profile writes; `.rekha/roles.toml` copies
 # them. The builder's become `.claude/settings.json`'s `permissions.allow` (Claude Code permission
 # rules); the others become the `tools:` of the review, QA and chat agents' files (plan 05).
-#   when   an expression over answers, flags, strictness and derived; no `when` = always written
+#   when   an expression over answers, flags, strictness, derived and github_checks (false where GitHub's
+#          checks don't run, R086); no `when` = always written
 #   tools  Claude Code tool names or permission rules. `Edit(...)` paths are gitignore patterns where
 #          `/x` is the project folder and `//x` an absolute path; Write, Grep and Glob path rules never
 #          match, so a file rule is an Edit rule (docs/research/claude-code-facts.md F32, F36)
@@ -31,9 +32,11 @@ tools = [
   "Bash(tools/guard/wrappers/prompt_live.py *)", "Bash(python3 tools/guard/wrappers/prompt_live.py *)",
   "Bash(gh pr create *)", "Bash(gh pr view *)", "Bash(gh pr list *)", "Bash(gh pr checks *)",
 ]
-# AGENTS.md sends the builder to GitHub issues for work (D1): it lists and reads them, and writes none.
+# AGENTS.md sends the builder to GitHub issues for work (D1): it lists and reads them, and writes none. Where GitHub's
+# checks don't run and agents merge (C2), `make merge` runs on main as it is on GitHub, so it brings main up to date.
 tools_if = [
   { when = "(answers.D1 | default('')) == 'github-issues'", tools = ["Bash(gh issue list *)", "Bash(gh issue view *)"] },
+  { when = "not github_checks and answers.C2 != 'person'", tools = ["Bash(git pull --ff-only)"] },
 ]
 
 [role.reviewer]

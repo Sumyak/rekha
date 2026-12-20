@@ -51,10 +51,18 @@
 ] %}
 {% for rule in git %}{% set _ = deny.append(rule) %}{% endfor %}
 {% endif %}
-{% if "R-MERGE" in ids %}
+{% set unchecked = (profile.get("identities") or {}).get("github_checks") is false %}
+{% if "R-MERGE" in ids or unchecked %}
 {#- a person merges: the builder's merge.py allow rule loses to this deny -#}
 {% set _ = deny.append("Bash(gh pr merge*)") %}
 {% set _ = deny.append("Bash(*" ~ wrappers ~ "merge.py*)") %}
+{% endif %}
+{% if unchecked %}
+{#- R086: GitHub's checks don't run, so `make merge` is the one way: the owner's alone when a person merges (C2), and
+    an agent's too otherwise, in the one spelling the hook takes. The script refuses the rest itself. Reading or
+    linting the script stays open. -#}
+{% if answers.C2 == "person" %}{% set _ = deny.append("Bash(make merge*)") %}{% endif %}
+{% for rule in ["Bash(*python*owner_merge.py*)", "Bash(./" ~ wrappers ~ "owner_merge.py*)"] %}{% set _ = deny.append(rule) %}{% endfor %}
 {% endif %}
 {#- R057: no production reads at any level until plan 09's production reader is in, whatever a decision
     says (prod_query.py refuses too) -#}

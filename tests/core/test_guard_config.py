@@ -181,3 +181,33 @@ def test_the_secrets_list_holds_database_and_hosting_logins(tmp_path, capsys):
         "tool_input": other,
     }
     assert hook.main("pre-tool-use", json.dumps(data), out) == 0
+
+
+# --- a repository where GitHub's checks don't run (R086) ----------------------------------------------------------
+
+OWNER = {"owner_github_login": "shop-owner", "owner_github_id": 4242, "repository": "github.com/example/shop"}
+
+
+def with_identities(tmp_path: Path, identities: dict, **answers) -> Path:
+    data = load("full-high.json") | {"pack": "pack-mini", "identities": identities}
+    data["answers"].update(answers)
+    out = tmp_path / "out"
+    render(write_json(tmp_path / "profile.json", data), out, rekha_root=FIXTURES)
+    (out / "tools/guard/stack.toml").write_text(to_toml(stack_data()))
+    return out
+
+
+def test_the_guard_knows_when_githubs_checks_dont_run_and_who_merges_then(tmp_path):
+    for c2 in ("person", "agent", "agent-low-risk"):
+        out = with_identities(tmp_path / c2, OWNER | {"github_checks": False}, C2=c2)
+        assert config_toml(out)["merge"]["github_checks"] is False
+        cfg = load_config(out)
+        assert cfg.merge.github_checks is False and cfg.merge.enabled, c2
+        assert cfg.merge.agents == ("" if c2 == "person" else c2)
+
+
+def test_a_profile_that_doesnt_say_so_renders_as_before(tmp_path):
+    out = with_identities(tmp_path, OWNER | {"agent_github_login": "shop-agent"}, C2="agent")
+    assert config_toml(out)["merge"] == {"required_checks": ["verify", "e2e"]}
+    cfg = load_config(out)
+    assert cfg.merge.github_checks is True and not cfg.merge.enabled and cfg.merge.agents == ""

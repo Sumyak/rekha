@@ -88,12 +88,12 @@ jobs:
         run: make setup
       - name: The pull request's sections are filled in (R-PR)
         if: github.event_name == 'pull_request'
-        run: uv run python tools/checks/pr_shape.py
+        run: uv run python -P tools/checks/pr_shape.py
       - name: Verify
         run: make verify
 {% if audit %}
       - name: Audit the locked packages for known vulnerabilities (R-CVE)
-        run: uv run python tools/checks/dep_audit.py
+        run: uv run python -P tools/checks/dep_audit.py
 {% endif %}
 
   e2e:
