@@ -750,9 +750,9 @@ def test_decisions_out_of_codeowners_is_right_only_when_an_agent_merges(guarded)
 
 
 def test_a_guard_file_without_an_owner_fails(guarded):
-    edit(guarded, ".github/CODEOWNERS", "/tools/guard/ @", "#/tools/guard/ @")
+    edit(guarded, ".github/CODEOWNERS", "/tools/ @", "#/tools/ @")
     got = failing(guarded, "guards.codeowners")
-    assert got and got[0].where.startswith(".github/CODEOWNERS") and "tools/guard/" in got[0].what
+    assert got and got[0].where.startswith(".github/CODEOWNERS") and "tools/" in got[0].what
 
 
 @pytest.mark.skipif(not conftest.in_rekha(), reason="renders Rekha's own fixture profiles")

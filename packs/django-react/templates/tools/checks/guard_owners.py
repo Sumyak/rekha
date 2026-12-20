@@ -246,11 +246,11 @@ def targets(instance: dict[str, Any]) -> list[str]:
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
-    """A CODEOWNERS at the root (GitHub reads it when .github/ has none) that leaves out tools/guard/
+    """A CODEOWNERS at the root (GitHub reads it when .github/ has none) that leaves out tools/
     (or the first guard path)."""
     validate(instance)
     guarded = checklib.strings(instance["guarded"], "guarded")
-    dropped = "/tools/guard/" if "/tools/guard/" in guarded else guarded[0]
+    dropped = "/tools/" if "/tools/" in guarded else guarded[0]
     owner = f"@{instance['owner']}" if instance["owner"] else instance["placeholder"]
     lines = [f"{g} {owner}" for g in guarded if g != dropped]
     return {"CODEOWNERS": f"# Planted: {dropped} is left out.\n" + "\n".join(lines) + "\n"}

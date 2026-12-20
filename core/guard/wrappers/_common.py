@@ -56,10 +56,13 @@ FIX_GRANT = (
 # How the owner runs Rekha's own commands: `rekha` is on the PATH only inside Claude Code with the plugin loaded,
 # and Rekha's README has them clone it to ~/rekha.
 REKHA_RENDER = "`~/rekha/bin/rekha render --profile .rekha/profile.json`"
-REKHA_IDENTITIES = (
-    "`~/rekha/bin/rekha identities --profile .rekha/profile.json --owner-login <login> --owner-id <number> "
-    f"--agent-login <login> --from-origin`, then {REKHA_RENDER}, both in this repo's folder, with ~/rekha the "
-    "folder they cloned Rekha to"
+_IDENTITIES = "~/rekha/bin/rekha identities --profile .rekha/profile.json --owner-login <login> --owner-id <number>"
+_THEN = f"then {REKHA_RENDER}, both in this repo's folder, with ~/rekha the folder they cloned Rekha to"
+REKHA_IDENTITIES = f"`{_IDENTITIES} --agent-login <login> --from-origin`, {_THEN}"
+# R086: the same for a repository where GitHub's automatic checks don't run; a second account is optional there.
+REKHA_NO_CHECKS = (
+    f"`{_IDENTITIES} --from-origin --no-github-checks` (add `--agent-login <login>` if the agent has an account of "
+    f"its own), {_THEN}"
 )
 FIX_RENDER = (
     f"ask the owner to run {REKHA_RENDER} in this folder (~/rekha: where they cloned Rekha), then run this again"

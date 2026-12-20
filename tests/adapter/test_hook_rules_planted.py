@@ -119,7 +119,7 @@ def test_planted_cases_are_a_verify_step_and_a_sample_step(rendered):
     for name in PROFILES:
         steps = tomllib.loads((rendered(name) / "tools/verify_steps.toml").read_text())["step"]
         (step,) = [s for s in steps if s["id"] == "guard-planted"]
-        assert step["run"] == ["uv", "run", "python", "tools/guard/planted.py"]
+        assert step["run"] == ["uv", "run", "python", "-P", "tools/guard/planted.py"]
         assert set(step["levels"]) == {"verify", "full"}  # not fast: it runs the Stop hook's own check
         stack = tomllib.loads((rendered(name) / "tools/guard/stack.toml").read_text())
         assert stack["planted"]["failing_file"].startswith("backend/")

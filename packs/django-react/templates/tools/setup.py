@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parent))
 import worktree_env  # noqa: E402
 
 HOW = {
@@ -309,7 +309,7 @@ def ensure_client(env: dict[str, str]) -> None:
     """The generated API client is committed once it exists; a fresh render has none, so make it now."""
     client = ROOT / "frontend" / "src" / "shared" / "api"
     if (ROOT / "frontend" / "package.json").exists() and not (client / "sdk.gen.ts").exists():
-        step(env, "generating the API client from the backend's schema", "uv", "run", "python", "tools/api.py")
+        step(env, "generating the API client from the backend's schema", "uv", "run", "python", "-P", "tools/api.py")
 
 
 def git_top(env: dict[str, str]) -> str | None:

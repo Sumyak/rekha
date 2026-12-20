@@ -1,7 +1,7 @@
 """Plan 03 T9: the Low and Medium variants, and every kind of "never" on the interview's menu.
 
 - `min-low`, `mid-medium` and `full-high` carry the rules their level asks for, and no others.
-- Medium is 3 days' cooldown, Semgrep on, source builds allowed, the 14 guard paths in CODEOWNERS, R-ASK on.
+- Medium is 3 days' cooldown, Semgrep on, source builds allowed, the guard paths in CODEOWNERS, R-ASK on.
 - Low says "1 day", not "1 days".
 - `all-nevers` has one never per menu row (nine kinds) and a prose-only one: each renders, is recorded, and
   (when its code exists) has a planted test in the shape its kind needs.
@@ -112,11 +112,10 @@ def test_low_has_no_semgrep_and_says_one_day(rendered):
 
 
 @pytest.mark.parametrize("profile", ["mid-medium", "full-high"])
-def test_codeowners_names_all_fourteen_guard_paths(rendered, profile):
+def test_codeowners_names_every_guard_path(rendered, profile):
     """Without the owner's login yet, the placeholder owns each path (init step 10 fills it in)."""
     repo = rendered(profile)
     lines = owner_lines((repo / CODEOWNERS).read_text())
-    assert len(GUARDED) == 14
     assert lines == [[p, "@REKHA_OWNER_TODO"] for p in GUARDED]
     [instance] = tomllib.loads((repo / "tools/checks/guard_owners.toml").read_text())["instance"]
     assert instance["guarded"] == GUARDED
@@ -142,7 +141,7 @@ def test_the_guard_list_is_written_once(rendered):
     ):
         text = template.read_text()
         assert "_guard_paths.j2" in text, template.name
-        assert "/tools/guard/" not in text and "tools/guard/**" not in text, f"{template.name} writes the list itself"
+        assert '"/tools/"' not in text and "tools/**" not in text, f"{template.name} writes the list itself"
     # The list itself: the partial also names /docs/decisions/ once more, as what leaves CODEOWNERS when an
     # agent merges (R056).
     listed = re.search(r"\{% set guarded = \[(.*?)\] %\}", partial.read_text(), re.S)

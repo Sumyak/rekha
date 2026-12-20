@@ -24,7 +24,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parent))
 import worktree_env  # noqa: E402
 
 # Set by coding agents in the shells they start; REKHA_AGENT_LOGIN by `make agent`.
@@ -150,7 +150,9 @@ def main(argv: list[str] | None = None, *, tty: bool | None = None) -> int:
     down = subprocess.run([*compose, "-p", project, "down", "--volumes"], cwd=ROOT, env=env, check=False)
     if down.returncode != 0:
         return refuse("`docker compose down --volumes` failed (see above). Is Docker running? Then try again.")
-    up = subprocess.run([sys.executable, str(ROOT / "tools" / "setup.py"), "--db-only"], cwd=ROOT, env=env, check=False)
+    up = subprocess.run(
+        [sys.executable, "-P", str(ROOT / "tools" / "setup.py"), "--db-only"], cwd=ROOT, env=env, check=False
+    )
     if up.returncode != 0:
         return refuse(
             "the old database is deleted, but the empty one didn't start (see above). Fix that, then run `make dev`: "

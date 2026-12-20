@@ -301,10 +301,10 @@ def test_plan_08_steps_are_registered(rendered):
     for name in ("min-low", "full-high"):
         steps = {s["id"]: s for s in steps_of(rendered(name))}
         assert steps["decisions"]["paths"] == ["docs/decisions/**"] and "fast" in steps["decisions"]["levels"]
-        assert steps["plans"]["run"] == ["uv", "run", "python", "tools/plan.py", "check"]
+        assert steps["plans"]["run"] == ["uv", "run", "python", "-P", "tools/plan.py", "check"]
         assert steps["plans"]["paths"] == ["docs/plans/**", "docs/handoffs/**"]  # T10: the handoff notes too
         assert steps["plans"]["needs"] == ["tools/plan.py"]
-        assert steps["rules"]["run"] == ["uv", "run", "python", "tools/rules.py", "check"]
+        assert steps["rules"]["run"] == ["uv", "run", "python", "-P", "tools/rules.py", "check"]
         # T3 review: the check also compares each never's check data and the manifest's records, so a fast run
         # where only a data file, the guard's config or the manifest changed runs it too.
         assert steps["rules"]["paths"] == [

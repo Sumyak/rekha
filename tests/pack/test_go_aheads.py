@@ -17,8 +17,7 @@ CODEOWNERS = ".github/CODEOWNERS"
 GUARD_PATHS = [
     "/.claude/",
     "/.rekha/",
-    "/tools/guard/",
-    "/tools/checks/",
+    "/tools/",
     "/.github/",
     "/.github/workflows/",
     "/.githooks/",
@@ -28,6 +27,17 @@ GUARD_PATHS = [
     "/.pre-commit-config.yaml",
     "/pnpm-workspace.yaml",
     "/renovate.json",
+    "/uv.toml",
+    "/.npmrc",
+    "/frontend/.npmrc",
+    "/.pnpmfile.cjs",
+    "/ruff.toml",
+    "/.ruff.toml",
+    "/pyrightconfig.json",
+    "/.semgrepignore",
+    "/.gitleaksignore",
+    "/pytest.ini",
+    "/conftest.py",
 ]
 DECISIONS = "/docs/decisions/"
 

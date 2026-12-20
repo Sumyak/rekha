@@ -1,12 +1,13 @@
 {#- The guard paths (section 05, R-GUARDS): the one list .github/CODEOWNERS, tools/checks/guard_owners.toml and
     tools/guard/stack.toml ([guard] files, as globs, which CI's tools/guard/ci.py reads) all take, so they can't
     drift (R052). Not rendered by itself: pack.toml names no capability for it. Rekha's tests
-    (tests/checks/test_ci.py's GUARDED) keep their own copy and require the renders to equal it. -#}
+    (tests/checks/test_ci.py's GUARDED) keep their own copy and require the renders to equal it.
+    From /uv.toml to /conftest.py: settings a tool reads by itself when somebody adds the file; Rekha writes none of them, and
+    each can switch checks off or change where packages come from. -#}
 {% set guarded = [
     "/.claude/",
     "/.rekha/",
-    "/tools/guard/",
-    "/tools/checks/",
+    "/tools/",
     "/.github/",
     "/.github/workflows/",
     "/.githooks/",
@@ -16,6 +17,17 @@
     "/.pre-commit-config.yaml",
     "/pnpm-workspace.yaml",
     "/renovate.json",
+    "/uv.toml",
+    "/.npmrc",
+    "/frontend/.npmrc",
+    "/.pnpmfile.cjs",
+    "/ruff.toml",
+    "/.ruff.toml",
+    "/pyrightconfig.json",
+    "/.semgrepignore",
+    "/.gitleaksignore",
+    "/pytest.ini",
+    "/conftest.py",
     "/docs/decisions/",
 ] %}
 {#- R056: at Medium and High, when the owner chose that an agent merges (C2 = agent), the decisions leave

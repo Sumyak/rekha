@@ -38,7 +38,7 @@ STEPS_FILE = ROOT / "tools" / "verify_steps.toml"
 LOG_FILE = ROOT / ".rekha" / "logs" / "verify.jsonl"
 MAX_SHARDS = 4
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parent))
 import worktree_env  # noqa: E402
 
 # --- reading the steps ------------------------------------------------------------------------
@@ -220,7 +220,7 @@ def ensure_db() -> tuple[bool, str]:
     """Whether the database is up, and what the setup script said (shown as it came, and read for the reason)."""
     with alone("database"):
         done = subprocess.run(
-            [sys.executable, str(ROOT / "tools" / "setup.py"), "--db-only"],
+            [sys.executable, "-P", str(ROOT / "tools" / "setup.py"), "--db-only"],
             cwd=ROOT,
             check=False,
             capture_output=True,

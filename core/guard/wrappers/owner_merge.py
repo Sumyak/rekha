@@ -18,23 +18,28 @@ It runs from main, so main's guard judges and never the pull request's copy:
    tests, migrations) and main's pr_shape.py the description. A finding stops it there.
 5. Then the stack's steps (stack.toml [[merge.step]]: setup, every check, the audit) run in the copy. Each
    step's exit code, read here, is the result; what it printed goes to .rekha/logs/merge-<n>.log.
+   For the checks, their own last line and a line for each of them must be there too (unsaid()).
    Where main's list says every changed path is the product's own, the lighter step leaves out the guard's tests.
-6. The owner reads what the pull request is, each decision it adds with the words it quotes, and which of the
-   files that decide how checks work it changes, and types yes. GitHub is asked again, and that commit and no
-   other is merged (--match-head-commit).
+6. The owner reads what the pull request is, each decision it adds with the words it quotes, and every file it
+   changes that isn't plainly the product's code, tests or docs, and types yes. GitHub is asked again, and that
+   commit and no other is merged (--match-head-commit).
 
-The copy, its database, Docker network and volume and every program it started go away at the end: after a
-failure, an answer that isn't yes and Ctrl-C too. What a killed run left goes at the start of the next one.
+The copy, its database, Docker network and volume go away at the end, with every program a step was seen to
+start: after a failure, an answer that isn't yes and Ctrl-C too. What a killed run left goes at the start of the
+next one.
 
 What it can't stop (spec 05, R086): the pull request's code runs here as the owner, as it does under `make dev`
 on that branch, with no token handed to it. It can't change the checks made in step 4 or fake an exit code of
 a program main starts, but the Makefile, the tests and the tools in step 5 are its own. So step 6 names
-those it changes. Standard library only.
+those it changes. A program that leaves its parent, its session and its variables behind at once isn't found: it can
+outlive its step and write to this terminal. And an agent can open a terminal of its own, where nothing
+shows that an agent did: refusing agents is a fence, not a wall. Standard library only.
 """
 
 from __future__ import annotations
 
 import contextlib
+import errno
 import fcntl
 import hashlib
 import importlib.util
@@ -47,8 +52,9 @@ import signal
 import subprocess
 import sys
 import tempfile
-import textwrap
 import time
+import tomllib
+import unicodedata
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -72,7 +78,7 @@ from guard.wrappers._common import (  # noqa: E402
     FIX_RENDER,
     MANIFEST,
     MERGE_COMMAND,
-    REKHA_IDENTITIES,
+    REKHA_NO_CHECKS,
     Parser,
     Refused,
     Runner,
@@ -95,10 +101,15 @@ TIMEOUT_S = 60
 FETCH_S = 600
 STEP_S = 3600  # one step; longer than this is stuck
 TICK_S = 60  # how often a running step says it is still running
+SHOWN = 40  # files named one by one
+LOOK_S = 1  # how often the programs a step starts are noted
 AGENT_CHECK = "tools/db_reset.py"  # the one home of "did a coding agent start this?", as `make db-reset` asks it
 ENV_NAMES = "tools/worktree_env.py"  # a folder's own database, ports and Docker project
 PORT_CHECK = "tools/setup.py"  # `make setup`'s own test of a port
 BODY_CHECK = "tools/checks/pr_shape.py"
+FIX_DISK = "free some space (the checks need about 5 GB for a while), then run this again"
+OFFLINE = re.compile(r"error connecting|internet connection|dial tcp|no such host|i/o timeout", re.IGNORECASE)
+RENOVATE = "renovate/"  # the branches of the bot that updates packages
 JUDGES = ("tools", ".rekha", ".github", "Makefile", "GNUmakefile", "makefile")  # what runs or is read from here
 PROJECT_LABEL = "com.docker.compose.project"
 OTHER_PORTS = (0, 1000, 2000, 3000)  # above the web port: the app's page, and the browser tests' two
@@ -108,6 +119,9 @@ KEPT_ENV = re.compile(
     r"|SSL_CERT_(?:FILE|DIR)|NODE_EXTRA_CA_CERTS|DOCKER_(?:HOST|CONTEXT|CONFIG)|XDG_(?:CACHE|DATA|CONFIG)_HOME"
     r"|REKHA_TOOLS_DIR|UV_(?:CACHE_DIR|PYTHON_INSTALL_DIR|NATIVE_TLS|SYSTEM_CERTS)|PNPM_HOME|PLAYWRIGHT_BROWSERS_PATH"
 )
+BLANK = "\u115f\u1160\u2800\u3164\uffa0"  # drawn as a space, though Unicode doesn't call them one
+# Letters and marks nothing is drawn for (variation selectors and the like): shown as their number.
+UNSEEN = re.compile("[\u034f\u17b4\u17b5\u180b-\u180f\ufe00-\ufe0f\U000e0100-\U000e01ef]")
 FIX_TERMINAL = f"open a terminal yourself, in this repo's folder, and run: {MERGE_COMMAND}"
 FIX_AGENT = "paste this to your coding agent: "
 FIX_GH = "check that gh works here (gh auth status) and the number is right, then run this again"
@@ -122,22 +136,49 @@ def say(text: str = "") -> None:
 
 
 def clean(text: str, limit: int = 600) -> str:
-    """Text the pull request wrote, as it may be shown in the owner's terminal: one line a paragraph, no
-    control or invisible characters (they could hide or rewrite what is above them), never endless."""
-    lines = [shorten_to(line, limit) for line in text.splitlines()]
-    return "\n".join(line for line in lines if line.strip())
+    """Text the pull request wrote, as it may be shown in the owner's terminal: one line a paragraph, never
+    endless. Spaces of every kind are one plain space, and a control or invisible character (it could hide or
+    rewrite what is above it) is its number: \\x1b."""
+
+    def shown(ch: str) -> str:
+        if ch.isspace() or ch in BLANK:
+            return " "
+        if unicodedata.category(ch)[0] != "C" and not UNSEEN.match(ch):
+            return ch
+        return ch.encode("unicode_escape", errors="backslashreplace").decode("ascii")
+
+    lines = ["".join(map(shown, line[: limit + 1])).rstrip() for line in text.splitlines()]
+    return "\n".join(line if len(line) <= limit else line[: limit - 1] + "…" for line in lines if line)
 
 
-def shorten_to(text: str, limit: int) -> str:
-    whole = "".join(shorten(text[i : i + 100]) for i in range(0, min(len(text), limit + 100), 100))
-    return whole if len(whole) <= limit else whole[: limit - 1] + "…"
+def columns() -> int:
+    """How wide the owner's terminal is, without its last column, where some terminals already wrap."""
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        wide = os.get_terminal_size(sys.stdout.fileno()).columns
+        if wide > 0:
+            return min(max(wide, 24), 100) - 1
+    return 79
+
+
+def wide(ch: str) -> int:
+    """The most columns a terminal gives it: two for what some of them draw as two (CJK, symbols, emoji)."""
+    return 2 if unicodedata.east_asian_width(ch) in "WFA" or unicodedata.category(ch) == "So" else 1
 
 
 def quoted(text: str, indent: str) -> str:
-    """Each line wrapped and behind a bar, so nothing in it can pass for this script's own words."""
+    """Each line wrapped to the terminal and behind a bar, so nothing in it can pass for this script's own words."""
     out: list[str] = []
-    for line in clean(text.strip("\n ")).splitlines() or ["(nothing)"]:
-        out += textwrap.wrap(line, 96, initial_indent=f"{indent}| ", subsequent_indent=f"{indent}| ")
+    room = columns() - len(indent) - 2
+    for line in clean(text.strip()).splitlines() or ["(nothing)"]:
+        while line:
+            fits, used = 0, 0
+            while fits < len(line) and used + wide(line[fits]) <= room:
+                used += wide(line[fits])
+                fits += 1
+            space = line.rfind(" ", 0, fits + 1)
+            cut = fits if fits == len(line) or not line[: max(space, 0)].strip() else space
+            out.append(f"{indent}| {line[:cut].rstrip()}")
+            line = line[cut:].lstrip()
     return "\n".join(out)
 
 
@@ -184,6 +225,8 @@ class Repo:
         """`gh api` on this repository, by its full name: never by what this folder's origin says."""
         path = f"repos/{self.name}/{endpoint}" if endpoint != "user" else endpoint
         done = call(self.run, ["gh", "api", "--hostname", self.host, path], cwd=self.root, timeout=TIMEOUT_S)
+        if done.returncode != 0 and OFFLINE.search(done.stderr or ""):
+            refuse("this computer can't reach GitHub, so nothing was merged", "check the network, then run this again")
         return json_out(done.stdout) if done.returncode == 0 else None
 
     def main(self) -> str:
@@ -198,7 +241,7 @@ class Repo:
 def signed_in_as_the_owner(repo: Repo) -> None:
     owner = identities(repo.root).get("owner_github_login")
     if not owner:
-        refuse(".rekha/profile.json doesn't name the owner's GitHub login", f"run {REKHA_IDENTITIES}")
+        refuse(".rekha/profile.json doesn't name the owner's GitHub login", f"run {REKHA_NO_CHECKS}")
     user = repo.api("user")
     login = user.get("login") if isinstance(user, dict) else None
     if not isinstance(login, str):
@@ -217,6 +260,14 @@ def on_main(repo: Repo, tip: str) -> None:
     if branch != MAIN:
         refuse(f"this folder is on {shorten(branch) or 'no branch'}, not main, and main's own checks must judge", fix)
     head = git(repo.run, repo.root, "rev-parse", "HEAD").stdout.strip()
+    known = git(repo.run, repo.root, "cat-file", "-e", f"{tip}^{{commit}}").returncode == 0
+    own = git(repo.run, repo.root, "rev-list", "--count", f"{tip if known else f'origin/{MAIN}'}..HEAD").stdout.strip()
+    if own.isdigit() and int(own):
+        refuse(
+            f"main in this folder has {own} commit{'s' if own != '1' else ''} that GitHub's main doesn't have",
+            f"{FIX_AGENT}\"main in my folder has commits that aren't on GitHub. Put them on a branch of their own, "
+            'push it and open a pull request; then set main back to origin/main, losing nothing". Then run this again',
+        )
     if head != tip:
         refuse(f"main in this folder isn't what main is on GitHub now ({tip[:12]})", fix)
     changed = git(repo.run, repo.root, "status", "--porcelain", "--untracked-files=all", "--", *JUDGES)
@@ -263,6 +314,12 @@ def read_pr(repo: Repo, number: str) -> Change:
         refuse(f"pull request {number} is a draft", "mark it ready for review on its page, then run this again")
     if _at(data, "base", "ref") != MAIN:
         refuse(f"pull request {number} doesn't go into main", "this merges only into main")
+    known_as = str(_at(data, "base", "repo", "full_name") or repo.name)
+    if known_as.casefold() != repo.name.casefold():
+        refuse(
+            f"this repository is {shorten(known_as)} on GitHub now, and the guard still calls it {repo.name}",
+            f"record its new name: {REKHA_NO_CHECKS}, and merge that change on its page",
+        )
     for side in ("base", "head"):
         if str(_at(data, side, "repo", "full_name")).casefold() != repo.name.casefold():
             refuse(
@@ -270,9 +327,9 @@ def read_pr(repo: Repo, number: str) -> Change:
                 "on this computer",
                 "don't merge it this way; ask your coding agent to make the change on a branch of this repository",
             )
-    if data.get("mergeable") is False:
-        refuse(f"pull request {number} has conflicts with main", update_branch(number))
     head, ref = _at(data, "head", "sha"), _at(data, "head", "ref")
+    if data.get("mergeable") is False:
+        refuse(f"pull request {number} has conflicts with main", update_branch(number, ref))
     if not isinstance(head, str) or not SHA.fullmatch(head) or not isinstance(ref, str):
         refuse(f"GitHub didn't say which commit pull request {number} is at", FIX_GH)
     body = data.get("body")
@@ -280,7 +337,12 @@ def read_pr(repo: Repo, number: str) -> Change:
     return Change(number, title, author, ref, body if isinstance(body, str) else "", head, data)
 
 
-def update_branch(number: str) -> str:
+def update_branch(number: str, branch: object) -> str:
+    if str(branch).startswith(RENOVATE):  # an agent's commit on it would end the standing yes for Renovate's own
+        return (
+            f"pull request {number} is Renovate's: on its page, tick the box in the description that asks Renovate to "
+            "rebase it, wait for its new commit (a few minutes to an hour), then run this again"
+        )
     return (
         f'{FIX_AGENT}"pull request {number} is behind main: merge origin/main into its branch, settle any conflict, '
         'run make verify-full and push it". Then run this again'
@@ -335,7 +397,7 @@ def fill(repo: Repo, copy: Copy, change: Change, tip: str) -> None:
         refuse(
             f"pull request {change.number} doesn't hold main's latest changes, so checking it wouldn't check what main "
             "becomes",
-            update_branch(change.number),
+            update_branch(change.number, change.branch),
         )
     quiet = ["-c", "core.hooksPath=/dev/null", "-c", "advice.detachedHead=false"]
     for args in (
@@ -369,33 +431,54 @@ def step_env(root: Path, copy: Copy, env: Mapping[str, str]) -> dict[str, str]:
 # --- running the steps ----------------------------------------------------------------------------------------
 
 
-def _children(pid: int) -> list[int]:
-    """Every process below `pid`, also one that made a session of its own (a browser, a web server)."""
+Family = dict[int, str]  # a process the step started: when it started, so that a number used again isn't it
+
+
+def _running() -> dict[int, tuple[int, int, str]]:
+    """Every process of this computer now: its parent, its group, when it started."""
     try:
-        table = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=10, check=False)
+        table = subprocess.run(
+            ["ps", "-axo", "pid=,ppid=,pgid=,lstart="], capture_output=True, text=True, timeout=10, check=False
+        )
     except (OSError, subprocess.SubprocessError):
-        return []
-    below: dict[int, list[int]] = {}
-    for line in table.stdout.splitlines():
-        words = line.split()
-        if len(words) == 2 and all(w.isdigit() for w in words):
-            below.setdefault(int(words[1]), []).append(int(words[0]))
-    found, todo = [], [pid]
-    while todo:
-        for child in below.get(todo.pop(), []):
-            found.append(child)
-            todo.append(child)
-    return found
+        return {}
+    rows = (line.split(None, 3) for line in table.stdout.splitlines())
+    return {int(r[0]): (int(r[1]), int(r[2]), r[3]) for r in rows if len(r) == 4 and "".join(r[:3]).isdigit()}
 
 
-def stop(process: subprocess.Popen[bytes]) -> None:
-    """End a step and everything it started: as Ctrl-C would, then harder. A step that ended by itself may have
-    left programs running in its group: they go too."""
-    if process.poll() is not None:
-        with contextlib.suppress(OSError):
-            os.killpg(process.pid, signal.SIGKILL)
-        return
-    family = _children(process.pid)
+def look(step: int, seen: Family) -> None:
+    """Add every process below the step, or below or in a group of one seen before, to `seen`: also one that made
+    a session of its own (a browser, a web server) and whose parent has gone since."""
+    now = _running()
+    own = {pid for pid, when in seen.items() if pid in now and now[pid][2] == when} | {step}
+    groups = {now[pid][1] for pid in own if pid in now} | {step}
+    while new := {p for p, (above, group, _) in now.items() if p not in own and (above in own or group in groups)}:
+        own |= new
+        groups |= {now[pid][1] for pid in new}
+    seen.update({pid: now[pid][2] for pid in own if pid in now and pid != step})
+
+
+def of_the_copy(folder: Path) -> Family:
+    """Programs whose command line or variables name the copy's folder: every step gets it in a variable, so this
+    finds one that left its parent and its group before anyone looked."""
+    every = ["ps", "-axEww" if sys.platform == "darwin" else "axeww", "-o", "pid=,command="]
+    try:
+        table = subprocess.run(every, capture_output=True, timeout=10, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    name, now = os.fsencode(folder.name), _running()
+    pids = {int(line.split(None, 1)[0]) for line in table.splitlines() if name in line}
+    above = os.getpid()
+    while above in now and above > 1:  # never this script or what started it
+        pids.discard(above)
+        above = now[above][0]
+    return {pid: now[pid][2] for pid in pids if pid in now}
+
+
+def stop(process: subprocess.Popen[bytes], folder: Path, seen: Family) -> None:
+    """End a step and everything it was seen to start: as Ctrl-C would, then harder. A step that ended by itself
+    may have left programs running: they go too."""
+    look(process.pid, seen)
     for sign, wait in ((signal.SIGINT, 10), (signal.SIGTERM, 5), (signal.SIGKILL, 5)):
         with contextlib.suppress(OSError):
             os.killpg(process.pid, sign)
@@ -404,9 +487,12 @@ def stop(process: subprocess.Popen[bytes]) -> None:
             break
     with contextlib.suppress(OSError):
         os.killpg(process.pid, signal.SIGKILL)
-    for pid in family:
-        with contextlib.suppress(OSError):
-            os.kill(pid, signal.SIGKILL)
+    seen |= of_the_copy(folder)
+    now = _running()
+    for pid, when in seen.items():
+        if pid in now and now[pid][2] == when:
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGKILL)
 
 
 def run_step(step: MergeStep, folder: Path, env: dict[str, str], out: IO[bytes]) -> int | None:
@@ -418,19 +504,25 @@ def run_step(step: MergeStep, folder: Path, env: dict[str, str], out: IO[bytes])
     except OSError as e:
         out.write(f"{step.run[0]} couldn't start: {e}\n".encode())
         return None
-    started = time.monotonic()
+    started = said = time.monotonic()
+    seen: Family = {}
     try:
         while True:
+            look(process.pid, seen)
             try:
-                return process.wait(TICK_S)
+                return process.wait(LOOK_S)
             except subprocess.TimeoutExpired:
-                minutes = int(time.monotonic() - started) // 60
-                if time.monotonic() - started > STEP_S:
+                now = time.monotonic()
+                if now - started > STEP_S:
                     out.write(b"stopped: it took over an hour\n")
                     return None
-                say(f"      still running, {minutes} minute{'s' if minutes != 1 else ''} so far")
+                if now - said >= TICK_S:
+                    said = now
+                    minutes = int(now - started) // 60
+                    say(f"      still running, {minutes} minute{'s' if minutes != 1 else ''} so far")
     finally:
-        stop(process)  # also after it ended: what it left running goes with it
+        with undisturbed():  # nor does a second Ctrl-C leave it running
+            stop(process, folder, seen)  # also after it ended: what it left running goes with it
 
 
 def _took(seconds: float) -> str:
@@ -439,6 +531,12 @@ def _took(seconds: float) -> str:
 
 
 Step = Callable[[MergeStep, Path, dict[str, str], IO[bytes]], int | None]
+
+
+def printed(path: Path, start: int) -> str:
+    with path.open("rb") as f:
+        f.seek(start)
+        return f.read().decode("utf-8", errors="replace")
 
 
 def tail(path: Path, lines: int = 25) -> str:
@@ -488,29 +586,69 @@ class Asks:
     """What the owner's yes covers besides the code."""
 
     decisions: tuple[tuple[str, str, str | None], ...]  # (id, what it changes, the owner's words it quotes)
-    judges: tuple[str, ...]  # the files it changes that decide how checks work
+    files: tuple[str, ...]  # every file it changes that isn't plainly the product's own, new ones first
 
 
-def fitting(steps: Sequence[MergeStep], copy: Copy, tip: str) -> list[MergeStep]:
-    """The steps for this change: a lighter one where the stack has it and every path the pull request changes,
-    old name and new, is in its list. Main's git diff and main's list say so. In doubt it is the whole step: a diff
-    that can't be read, no change at all, a name that isn't plain text."""
-    try:
-        changed = [p for c in ci.changes(ci.Git(copy.folder), tip) for p in (c.old, c.new) if p]
-        plain = bool(changed) and all(p.isprintable() for p in changed)
-    except (ci.CantCheck, OSError, ValueError, IndexError):
-        plain, changed = False, []
+def touched(repo_git: ci.Git, tip: str) -> list[str]:
+    """Every path the pull request changes, old name and new."""
+    return sorted({p for c in ci.changes(repo_git, tip) for p in (c.old, c.new) if p})
+
+
+def ordinary(cfg: Config, repo_git: ci.Git, rels: Sequence[str], globs: Sequence[str]) -> set[str]:
+    """Those that are plainly the product's own code, tests or docs: listed, and not a hidden file, a setting of
+    the test runs, a link or another repository. Anything not thought of isn't in it, so it is shown."""
+    tree = (line.partition("\t") for line in repo_git.text("ls-tree", "-r", "-z", "HEAD").split("\0"))
+    odd = {name for meta, _, name in tree if meta and not meta.startswith("100")}
+    return {
+        rel
+        for rel in rels
+        if rel.isprintable()
+        and rel not in odd
+        and not any(part.startswith(".") for part in rel.split("/"))
+        and paths.matching_rel(rel, tuple(globs), ignore_case=False) is not None
+        and paths.matching_rel(rel, cfg.tests.config, ignore_case=True) is None
+    }
+
+
+def fitting(steps: Sequence[MergeStep], copy: Copy, cfg: Config, tip: str) -> list[MergeStep]:
+    """The steps for this change: a lighter one where the stack has it and every path the pull request changes is
+    plainly one its list takes. Main's git diff and main's list say so. In doubt it is the whole step: a diff that
+    can't be read, no change at all, a name that isn't plain text."""
+    repo_git = ci.Git(copy.folder)
 
     def fits(light: MergeStep) -> bool:
-        return plain and all(paths.matching_rel(p, light.only, ignore_case=False) for p in changed)
+        try:
+            changed = touched(repo_git, tip)
+            return bool(changed) and ordinary(cfg, repo_git, changed, light.only) == set(changed)
+        except (ci.CantCheck, OSError, ValueError, IndexError):
+            return False
 
     return [step.light if step.light and fits(step.light) else step for step in steps]
+
+
+def unsaid(step: MergeStep, root: Path, folder: Path, printed: str) -> str | None:
+    """Why a step's exit code 0 is no pass: it didn't print its last line, or a check that main's list and the
+    pull request's both have is missing. A step that never ran its checks ends 0 too."""
+    if not step.ends:
+        return None
+    lines = printed.splitlines()
+    if not any(re.fullmatch(re.escape(step.ends) + r" +[\d.]+s\s*", line) for line in lines[-5:]):
+        return f"it never printed `{step.ends}`"
+    try:
+        mains, its = (tomllib.loads((top / step.ladder).read_text("utf-8"))["step"] for top in (root, folder))
+        expected = [s["id"] for s in mains if "full" in s["levels"] and s["id"] in {i["id"] for i in its}]
+    except (OSError, ValueError, KeyError, TypeError):
+        return f"{step.ladder} can't be read"
+    done = {words[1] for line in lines if len(words := line.split()) > 1 and words[0] in ("ok", "skipped")}
+    missing = [name for name in expected if name not in done]
+    return f"it says nothing of {', '.join(missing[:5])}" if missing or not expected else None
 
 
 def asks(repo: Repo, copy: Copy, cfg: Config, tip: str) -> Asks:
     repo_git = ci.Git(copy.folder)
     before, after = repo_git.names(tip, DECISIONS), repo_git.names("HEAD", DECISIONS)
     decisions: list[tuple[str, str, str | None]] = []
+    quoted_here = set()
     for name in sorted(set(after) - set(before)):
         m = DECISION_FILE.fullmatch(name)
         if m is None:
@@ -519,23 +657,26 @@ def asks(repo: Repo, copy: Copy, cfg: Config, tip: str) -> Asks:
         read = approvals.read(m.group(1), text)
         title = name.removesuffix(".md")
         decisions.append((m.group(1), read.changed if read else title, read.words if read else None))
+        quoted_here.add(f"{DECISIONS}/{name}")
     listed = json_out((repo.root / MANIFEST).read_text(encoding="utf-8"))
     files = listed.get("files") if isinstance(listed, dict) else None
     if not isinstance(files, dict):
         refuse(f"{MANIFEST} can't be read", "restore it from git, then run this again")
-    changed: list[str] = []
-    for rel in sorted({p for c in ci.changes(repo_git, tip) for p in (c.old, c.new) if p}):
+    changed = touched(repo_git, tip)
+    plain = ordinary(cfg, repo_git, changed, cfg.merge.ordinary)
+    named: list[tuple[bool, str]] = []
+    for rel in changed:
         entry = files.get(rel)
         owned = isinstance(entry, dict) and entry.get("kind") == "owned"
         guarded = paths.matching_rel(rel, cfg.guard_files, ignore_case=True) is not None
-        if rel == MANIFEST or rel.startswith(f"{DECISIONS}/") or not (owned or guarded):
+        if rel in quoted_here or (rel in plain and not owned and not guarded):
             continue
         form = entry.get("hash") if isinstance(entry, dict) else None
         data = [repo_git.blob(rev, rel) for rev in (tip, "HEAD")]
         if form and None not in data and pins.digest(data[0] or b"", form) == pins.digest(data[1] or b"", form):
             continue  # only the version of a package already listed moved
-        changed.append(rel)
-    return Asks(tuple(decisions), tuple(changed))
+        named.append((data[0] is not None, rel))
+    return Asks(tuple(decisions), tuple(rel for _, rel in sorted(named)))
 
 
 def show(change: Change, count: int, steps: Sequence[MergeStep], found: Asks, url: str) -> None:
@@ -562,14 +703,15 @@ def show(change: Change, count: int, steps: Sequence[MergeStep], found: Asks, ur
                 say(quoted(words, "    "))
             else:
                 say("    and quotes no answer from you.")
-    if found.judges:
+    if found.files:
         say()
-        say('It changes files that decide how the checks work, so part of "passed" is those files\' own word.')
-        say("Read them before you say yes, or ask someone who can:")
-        for rel in found.judges[:20]:
+        say("It also changes these files, which aren't plainly the product's code, its tests or its docs. Any of")
+        say('them may decide how the checks work, and then part of "passed" is its own word. Read them before you say')
+        say("yes, or ask someone who can:")
+        for rel in found.files[:SHOWN]:
             say(quoted(rel, "  "))
-        if len(found.judges) > 20:
-            say(f"  and {len(found.judges) - 20} more")
+        if len(found.files) > SHOWN:
+            say(f"  and {len(found.files) - SHOWN} more: see them on its page")
     say()
 
 
@@ -609,9 +751,12 @@ def docker_leftovers(run: Runner, root: Path, project: str) -> bool:
 
 def clear(run: Runner, root: Path, copy: Copy) -> None:
     if copy.started and not docker_leftovers(run, root, copy.project):
-        say(f"note: Docker kept something of the throwaway copy ({copy.project}). The next make merge clears it.")
+        say(f"note: Docker kept something of the throwaway copy, so it is still there: {copy.folder}")
+        say("The next make merge clears both, once Docker runs.")
         return  # the folder stays too: its name is how the next run finds what to clear
     shutil.rmtree(copy.folder, ignore_errors=True)
+    if copy.folder.exists():
+        say(f"note: the throwaway copy couldn't be removed. Delete this folder yourself: {copy.folder}")
 
 
 def sweep(run: Runner, root: Path, names: ModuleType) -> None:
@@ -680,6 +825,7 @@ def check_and_merge(
     copy = new_copy(root, number, names)
     steps: Sequence[MergeStep] = cfg.merge.steps
     record = root / log.LOG_DIR / f"merge-{number}.log"
+    url = f"https://{repo.host}/{repo.name}/pull/{number}"
     try:
         total = len(steps) + 1
         say(f"Checking pull request {number} at {change.head[:12]}, in a throwaway copy. Keep this window open and the")
@@ -688,7 +834,7 @@ def check_and_merge(
         fill(repo, copy, change, tip)
         count = judge(repo, copy, change, tip)
         found = asks(repo, copy, cfg, tip)
-        steps = fitting(steps, copy, tip)
+        steps = fitting(steps, copy, cfg, tip)
         for takes in (step.takes for step in steps if step.takes):
             say(f"      passed. The rest usually takes {takes}.")
         env = step_env(root, copy, os.environ)
@@ -701,12 +847,24 @@ def check_and_merge(
                 out.flush()
                 copy.started = True
                 began = time.monotonic()
+                start = out.tell()
                 code = run_one(step, copy.folder, env, out)
-                if code != 0:
-                    out.flush()
+                out.flush()
+                if code == 0 and (why := unsaid(step, root, copy.folder, printed(record, start))):
                     say()
                     say(quoted(tail(record), "    "))
                     say()
+                    refuse(
+                        f"not merged: {step.says} ended without a word of complaint, but {why}, so nothing shows "
+                        f"that the checks ran (all of it in {record.relative_to(root).as_posix()})",
+                        "read the files it changes with someone who can: one of them may switch the checks off",
+                    )
+                if code != 0:
+                    say()
+                    say(quoted(tail(record), "    "))
+                    say()
+                    if "No space left on device" in tail(record):
+                        refuse("not merged: this computer's disk is full, so the checks couldn't finish", FIX_DISK)
                     refuse(
                         f"not merged: {step.says} failed on pull request {number} (the end of it is above, all of "
                         f"it in {record.relative_to(root).as_posix()})",
@@ -714,7 +872,7 @@ def check_and_merge(
                         "lines above. When it is fixed and pushed, run this again",
                     )
                 say(f"      passed in {_took(time.monotonic() - began)}")
-        show(change, count, steps, found, f"https://{repo.host}/{repo.name}/pull/{number}")
+        show(change, count, steps, found, url)
         if not agreed(number, answer):
             use.result = "declined"
             say("Not merged: you didn't type yes. The pull request is as it was.")
@@ -722,16 +880,27 @@ def check_and_merge(
         if read_pr(repo, number).head != change.head:
             refuse(f"pull request {number} changed while it was checked, so nothing was merged", "run this again")
         if repo.main() != tip:
-            refuse("main changed while this was checked, so nothing was merged", update_branch(number))
+            refuse("main changed while this was checked, so nothing was merged", update_branch(number, change.branch))
         state["merging"] = True
-        done = call(
-            run,
-            ["gh", "pr", "merge", number, "--merge", "--match-head-commit", change.head]
-            + ["--repo", f"{repo.host}/{repo.name}"],
-            cwd=root,
-            timeout=TIMEOUT_S,
-        )
+        try:
+            done = call(
+                run,
+                ["gh", "pr", "merge", number, "--merge", "--match-head-commit", change.head]
+                + ["--repo", f"{repo.host}/{repo.name}"],
+                cwd=root,
+                timeout=TIMEOUT_S,
+            )
+        except Refused:
+            refuse(
+                f"GitHub didn't answer in time, so pull request {number} may already be merged",
+                f"look at its page first ({url}); run this again only if it is still open",
+            )
         state["merging"] = False
+        if done.returncode != 0 and "merge commits are not allowed" in done.stderr.lower():
+            refuse(
+                "merge commits are switched off on GitHub, and this merges with one",
+                f"on https://{repo.host}/{repo.name}/settings tick Allow merge commits, then run this again",
+            )
         if done.returncode != 0:
             refuse(f"GitHub didn't merge pull request {number}: {shorten(done.stderr)}", FIX_GH)
         use.result = "merged"
@@ -740,6 +909,7 @@ def check_and_merge(
     finally:
         with undisturbed():
             clear(run, root, copy)
+            state["left"] = copy.folder.exists()
 
 
 def main(
@@ -751,7 +921,7 @@ def main(
     tty: bool | None = None,
     answer: Callable[[str], str] = input,
 ) -> int:
-    state = {"merging": False}
+    state = {"merging": False, "left": False}
     code = 1
     try:
         with Use("owner_merge", argv, root) as use, stops_like_ctrl_c():
@@ -764,8 +934,8 @@ def main(
             if cfg.merge.github_checks:
                 refuse(
                     "GitHub's automatic checks run on this repository, so it merges there, once they pass",
-                    "merge on the pull request's page. If the checks no longer run, record it: "
-                    f"{REKHA_IDENTITIES}, with --no-github-checks",
+                    "merge on the pull request's page. If the checks no longer run, record it once: "
+                    f"{REKHA_NO_CHECKS}; merge that one change on its page (this command can't check it yet)",
                 )
             only_the_owner(use.root, args.pr, tty)
             host, _, name = cfg.repository.partition("/")
@@ -773,13 +943,18 @@ def main(
                 refuse("tools/guard names no repository or no checks for this, so nothing was run", FIX_RENDER)
             repo = Repo(use.root, run, host, name.removesuffix(".git"), MERGE_COMMAND.format(pr=args.pr))
             with one_at_a_time(use.root):
-                code = check_and_merge(use, repo, cfg, args.pr, run_one, answer, state)
+                try:
+                    code = check_and_merge(use, repo, cfg, args.pr, run_one, answer, state)
+                except OSError as e:
+                    if e.errno not in (errno.ENOSPC, errno.EDQUOT):
+                        raise
+                    refuse("this computer's disk is full, so nothing was merged", FIX_DISK)
     except KeyboardInterrupt:
         say()
         if state["merging"]:
             say("Stopped while GitHub was merging it: look at the pull request's page to see whether it is merged.")
         else:
-            say("Stopped. Nothing was merged, and the throwaway copy is gone.")
+            say("Stopped. Nothing was merged." + ("" if state["left"] else " The throwaway copy is gone."))
         return 130
     return code
 

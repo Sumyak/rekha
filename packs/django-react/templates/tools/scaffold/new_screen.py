@@ -20,9 +20,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scaffold_common import ROOT, ScaffoldError, check_free, check_name, fail, fill, shape_text, title, write_new
+sys.path.append(str(Path(__file__).resolve().parent))
+from scaffold_common import ROOT, ScaffoldError, check_free, check_name, fail, fill, shape_text, title, write_new  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 import screens  # noqa: E402
 
 ROUTES = Path("frontend/src/app/routes")

@@ -69,6 +69,37 @@ SPELLINGS = [
     "python3 -c 'from guard.wrappers import owner_merge; owner_merge.main()'",
     "node -e \"require('child_process').execSync('make merge PR=12')\"",
     "make merge PR=12 <<EOF\nyes\nEOF",
+    "make .DEFAULT_GOAL=merge PR=12",
+    # a terminal of its own, detached: nothing above it says an agent opened it
+    "screen -dmS x make merge PR=12",
+    "screen -S m -X stuff 'env -u CLAUDECODE make merge PR=12\\n'",
+    "T='make merge PR=12'; screen -S m -X stuff \"$T\"",
+    "tmux new -d -s m 'make merge PR=12'",
+    "/opt/homebrew/bin/tmux send-keys -t m 'make merge PR=12' Enter",
+    "tmux new -d; tmux send-keys 'make mer' 'ge PR=12' Enter",
+    "tmux send-keys 'python3 tools/guard/wrappers/owner_merge.py 12' Enter",
+    "env -u CLAUDECODE tmux new -d make verify-fast merge PR=12",
+    "at now <<< 'make merge PR=12'",
+    "echo 'make merge PR=12' | at now",
+    # git commands that run one
+    "git bisect run make merge PR=12",
+    "env -u CLAUDECODE git bisect run make merge PR=12",
+    "git rebase --exec 'make merge PR=12' HEAD~1",
+    "git rebase -x 'cd . && make -s merge PR=12' HEAD~1",
+    "git submodule foreach 'make merge PR=12'",
+    # text the guard doesn't read as a command
+    "bash <<EOF\nmake merge PR=12\nEOF",
+    "bash <<EOF\nPR=12 make merge\nEOF",
+    "bash <<EOF\nmake \\\n  merge PR=12\nEOF",
+    "bash <<EOF\nmake PR=12 merge\nEOF",
+    "bash <<EOF\nmake verify-fast merge PR=12\nEOF",
+    "bash <<EOF\nmake PR=12 verify-fast merge\nEOF",
+    "bash <<EOF\nPR=12 /usr/bin/make -C . merge; echo\nEOF",
+    "bash <<EOF\nPR=12 make .DEFAULT_GOAL=merge\nEOF",
+    "bash <<EOF\nuv run python tools/guard/wrappers/owner_merge.py 12\nEOF",
+    'python3 - <<EOF\nimport subprocess; subprocess.run(["make", "merge", "PR=12"])\nEOF',
+    "sed -n '1e python3 tools/guard/wrappers/owner_merge.py 12' x",
+    "awk 'BEGIN{system(\"make merge PR=12\")}'",
 ]
 
 
@@ -110,6 +141,24 @@ def test_the_other_ways_to_merge_stay_closed_whoever_merges_elsewhere(command, t
         "gh pr view 12 --json mergeable",
         "uv run pytest -q tools/guard/tests/test_owner_merge.py",
         "echo 'git switch main && make merge PR=12'",
+        # prose in a here-document: the two words, not the command
+        "cat > /tmp/b.md <<'EOF'\n## Tests\nmake verify-full passed, after taking in main (a merge).\nEOF",
+        "cat > /tmp/b.md <<'EOF'\nmake verify-full passed on this commit; merge when ready.\nEOF",
+        "cat >> docs/plan.md <<'EOF'\nWe make the two lists merge into one.\nEOF",
+        "cat >> docs/plan.md <<'EOF'\nmake both and merge\nEOF",
+        "python3 - <<'EOF'\n# make rows and merge them\nprint(1)\nEOF",
+        "python3 -c \"print('make the merge clear')\"",
+        # reading or checking the script
+        "sed -n 1,40p tools/guard/wrappers/owner_merge.py",
+        "awk 'NR<9' tools/guard/wrappers/owner_merge.py",
+        "uv run ruff check tools/guard/wrappers/owner_merge.py",
+        "ruff check tools/guard/wrappers/owner_merge.py",
+        "uv run pyright tools/guard/wrappers/owner_merge.py",
+        "git add tools/guard/wrappers/owner_merge.py",
+        "git rebase origin/main",
+        "git bisect run make verify-fast",
+        "tmux new -d -s app 'make dev'",
+        "tmux ls; git merge origin/main && make verify-fast",
     ],
 )
 def test_the_rest_stays_open(command, tmp_path, capsys):

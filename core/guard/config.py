@@ -123,6 +123,10 @@ class MergeStep:
     skips: str = ""  # for a lighter step: what it leaves out and why, in the owner's words
     only: tuple[str, ...] = ()  # for a lighter step: it stands in only when every changed path is one of these
     light: MergeStep | None = None  # what runs in its place then
+    # For a step that runs a list of checks: its last line, without the time it took, and the file with that list.
+    # Exit code 0 without that line, or without a line for each check main's list has, isn't a pass.
+    ends: str = ""
+    ladder: str = ""
 
 
 @dataclass(frozen=True)
@@ -131,6 +135,7 @@ class MergeConfig:
     required_checks: tuple[str, ...]  # every one must pass before merge.py merges (spec 05 moment 6)
     github_checks: bool = True  # whether GitHub's automatic checks run there (R086)
     steps: tuple[MergeStep, ...] = ()  # what `make merge` runs where they don't
+    ordinary: tuple[str, ...] = ()  # the product's own code, tests and docs: `make merge` names any other file
 
 
 # The kinds of standing grant a stack may give a bot (R052, R058): one table each in stack.toml.
@@ -292,7 +297,10 @@ def _merge_step(s: _Reader, item: dict[str, Any], name: str) -> MergeStep:
     argv = s.strs("run", item, name=f"{name}.run")
     if not argv:
         raise s._bad(f"{name}.run", "a command, as a list of words")
-    return MergeStep(text("says"), argv, text("takes"), text("skips"), s.strs("only", item, name=f"{name}.only"))
+    if bool(text("ends")) != bool(text("ladder")):
+        raise s._bad(f"{name}.ends", "given together with `ladder`")
+    only = s.strs("only", item, name=f"{name}.only")
+    return MergeStep(text("says"), argv, text("takes"), text("skips"), only, ends=text("ends"), ladder=text("ladder"))
 
 
 def _by_source(
@@ -499,6 +507,7 @@ def load_config(root: Path) -> Config:
     github_checks = merge.get("github_checks", True)
     if not isinstance(github_checks, bool):
         raise c._bad("merge.github_checks", "true or false")
+    ordinary = s.strs("ordinary", s.table("merge"), name="merge.ordinary")
     steps = []
     for item in s.items("step", s.table("merge"), name="merge.step"):
         step = _merge_step(s, item, "merge.step")
@@ -509,7 +518,7 @@ def load_config(root: Path) -> Config:
                 raise s._bad("merge.step.light", "a step with `skips`, and `only` as paths with a folder")
             step = replace(step, light=lighter)
         steps.append(step)
-    merge_config = MergeConfig("R-MERGE" in rules or not github_checks, required, github_checks, tuple(steps))
+    merge_config = MergeConfig("R-MERGE" in rules or not github_checks, required, github_checks, tuple(steps), ordinary)
 
     fmt_table = s.table("format")
     fmt = {ext: s.strs(ext, fmt_table, name=f"format.{ext}") for ext in fmt_table}

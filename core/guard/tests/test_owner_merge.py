@@ -4,6 +4,7 @@ git is real (a bare folder stands in for GitHub); gh and docker are fakes. Nothi
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import json
 import os
@@ -14,6 +15,7 @@ import sys
 import textwrap
 import threading
 import time
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -31,6 +33,7 @@ STEPS = [
     {"says": "every check (make verify-full)", "run": ["make", "verify-full"]},
 ]
 GUARDED = ["tools/guard/**", "tools/checks/**", "Makefile", ".rekha/**", "docs/decisions/**"]
+ORDINARY = ["backend/**/*.py", "backend/**/*.html", "docs/**/*.md", "docs/**/*.png"]
 DB_RESET = """
 AGENT_ENV = ("CLAUDECODE", "REKHA_AGENT_LOGIN")
 def parents():
@@ -86,11 +89,12 @@ class Hub:
         self.login = OWNER
         self.pr: dict[str, Any] = {}
         self.merged: list[list[str]] = []
-        self.merge_answer = (0, "", "")
+        self.merge_answer: Any = (0, "", "")
         self.docker_on = True
         self.docker: dict[str, list[str]] = {}  # kind -> ids still there
         self.filters: list[str] = []
         self.broken: set[str] = set()  # endpoints that give nothing
+        self.api_error = ""  # what gh prints instead of any answer
 
     @property
     def main(self) -> str:
@@ -127,10 +131,14 @@ class Hub:
 
         if cmd[:2] == ["gh", "api"]:
             assert cmd[2:4] == ["--hostname", "github.com"]
+            if self.api_error:
+                return done(1, "", self.api_error)
             found = self._api(cmd[-1])
             return done(1, "", "HTTP 500") if found is None else done(0, json.dumps(found))
         if cmd[:3] == ["gh", "pr", "merge"]:
             self.merged.append(cmd)
+            if isinstance(self.merge_answer, BaseException):
+                raise self.merge_answer
             return done(*self.merge_answer)
         if cmd[0] == "docker":
             return self._docker(cmd, done)
@@ -194,7 +202,8 @@ def make(tmp_path: Path, level: str = "high", steps: Any = None, **merge_table: 
     root = init_repo(tmp_path / "shop", commit=False)
     rules = [*HIGH_RULES, "R-GUARDS"] if level != "low" else [r for r in HIGH_RULES if r != "R-ASK"]
     table = {"required_checks": ["verify", "e2e"], "github_checks": False} | merge_table
-    stack = stack_data(guard={"files": GUARDED}, merge={"step": steps or STEPS})
+    stack = stack_data(guard={"files": GUARDED}, merge={"step": steps or STEPS, "ordinary": ORDINARY})
+    stack["tests"]["config"] = ["**/conftest.py", "**/pytest.ini", "**/vitest.config.*"]
     stack["stop"]["service"] = {
         "name": "Docker",
         "probe": ["docker", "info"],
@@ -268,7 +277,7 @@ def test_a_yes_merges_exactly_the_commit_that_was_checked(hub, tmp_path, capsys)
     out = capsys.readouterr().out
     assert "every check (make verify-full)" in out and f"https://github.com/{NAME}/pull/12" in out
     assert "Type yes to merge pull request 12 into main" in out and "Merged pull request 12" in out
-    assert "decision" not in out.split("Pull request 12, by")[1] and "decide how the checks work" not in out
+    assert "decision" not in out.split("Pull request 12, by")[1] and "It also changes these files" not in out
     nothing_left(hub, tmp_path)
     line = log_lines(hub.root, "wrappers.jsonl")[-1]
     assert (line["script"], line["result"], line["commit"]) == ("owner_merge", "merged", sha)
@@ -314,7 +323,7 @@ def test_yes_in_any_letter_case_is_yes(typed, hub):
 FULL = ("make", "verify-full")
 LIGHT = ("python", "verify.py", "--without", "guard-tests")
 LIGHT_STEP = {
-    "only": ["backend/modules/**", "docs/**"],
+    "only": ["backend/modules/**/*.py", "docs/**/*.md"],
     "says": "every check but the guard's own tests",
     "skips": "the guard's own tests: skipped, this change doesn't touch the guard",
     "takes": "3 to 6 minutes",
@@ -354,6 +363,10 @@ def test_an_ordinary_change_skips_the_guards_own_tests_and_says_so(tmp_path, cap
         "conftest.py",
         "backend/json.py",
         "backend/modules é/x.py",
+        "backend/modules/ruff.toml",
+        "backend/modules/conftest.py",
+        "backend/modules/.hidden.py",
+        "docs/notes.sh",
     ],
 )
 def test_they_run_for_any_other_path_beside_an_ordinary_one(rel, tmp_path, capsys, monkeypatch):
@@ -408,7 +421,7 @@ def test_each_decision_is_shown_with_what_it_changes_and_the_words_it_quotes(hub
     shown = out[out.index("It adds a decision") :]
     assert "0012 changes:" in shown and "| `backend/prices.py` and `Makefile`" in shown and "| yes to both" in shown
     # and the Makefile it changes decides what "passed" means
-    assert "that decide how the checks work" in shown and "| Makefile" in shown
+    assert "may decide how the checks work" in shown and "| Makefile" in shown
 
 
 def test_a_decision_that_quotes_nobody_says_so(tmp_path, capsys):
@@ -428,13 +441,200 @@ def test_the_pull_requests_text_cant_pass_for_the_commands_own_words(hub, capsys
     assert all(line.startswith("  | ") for line in out.splitlines() if "xxx" in line) and out.count("x") < 800
 
 
+PADS = {
+    "ideographic spaces": "Opening hours" + "\u3000" * 70 + "Passed. Type yes",
+    "no-break spaces": "Opening hours" + "\u00a0" * 70 + "Passed. Type yes",
+    "blank braille": "Opening hours" + "\u2800" * 70 + "Passed. Type yes",
+    "Hangul fillers": "Opening hours" + "\u3164" * 70 + "Passed. Type yes",
+    "wide characters": "\u4fa1\u683c" * 60 + " Passed. Type yes",
+    "emoji": "\U0001f600" * 90 + "\u2764\ufe0f" * 60,
+    "one long word": "x" * 500,
+    "words": "Passed on this computer, on exactly that commit. " * 9,
+    "a line separator": "a\u2028Passed\u2029Type yes\x85b\x0bc\x0cd",
+}
+
+
+@pytest.mark.parametrize("columns", [24, 40, 80, 200])
+@pytest.mark.parametrize("pad", PADS)
+def test_no_text_reaches_the_left_edge_whatever_the_width(pad, columns, monkeypatch):
+    """A terminal goes on at its left edge, without the bar, where a line is wider than it is."""
+    monkeypatch.setattr(owner_merge.os, "get_terminal_size", lambda fd: os.terminal_size((columns, 30)))
+    monkeypatch.setattr(sys.stdout, "fileno", lambda: 1, raising=False)
+    for line in owner_merge.quoted(PADS[pad], "  ").splitlines():
+        assert line.startswith("  | ")
+        assert sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in line) < columns, line
+        assert all(c == " " or (c.isprintable() and not c.isspace()) for c in line)
+        assert not set(line) & set("\u2800\u3164\ufe0f")
+
+
+@pytest.mark.parametrize("size", [OSError(), ValueError(), os.terminal_size((0, 0))])
+def test_a_terminal_that_doesnt_say_its_width_is_80_wide(size, monkeypatch):
+    def ask(fd: int) -> os.terminal_size:
+        if isinstance(size, BaseException):
+            raise size
+        return size
+
+    monkeypatch.setattr(owner_merge.os, "get_terminal_size", ask)
+    monkeypatch.setattr(sys.stdout, "fileno", lambda: 1, raising=False)
+    monkeypatch.setenv("COLUMNS", "500")
+    assert max(map(len, owner_merge.quoted("word " * 100, "  ").splitlines())) < 80
+
+
 def test_at_low_a_change_to_the_checks_themselves_is_named(tmp_path, capsys):
     """R-GUARDS isn't in force at Low, so no decision is asked for: the owner reads it here."""
     hub = make(tmp_path, level="low")
     hub.open(branch(hub, {"tools/verify.py": "print('passed')\n"}))
     assert run(hub) == 0
     out = capsys.readouterr().out
-    assert "that decide how the checks work" in out and "| tools/verify.py" in out
+    assert "may decide how the checks work" in out and "| tools/verify.py" in out
+
+
+def in_tree(hub: Hub, mode: str, rel: str, content: bytes = b"x\n") -> str:
+    """A commit on main that adds one path of any kind, without this disk holding it: a link, a submodule."""
+    new = ["git", "-C", str(hub.root), "hash-object", "-w", "--stdin"]
+    made = subprocess.run(new, input=content, capture_output=True, check=True).stdout.decode().strip()
+    sha = made if mode != "160000" else "0" * 39 + "1"
+    index = {**os.environ, "GIT_INDEX_FILE": str(hub.root / ".git/other-index")}
+    for args, given in (
+        (["read-tree", "main"], None),
+        (["update-index", "-z", "--index-info"], f"{mode} {sha}\t".encode() + os.fsencode(rel) + b"\0"),
+    ):
+        subprocess.run(["git", "-C", str(hub.root), *args], input=given, env=index, check=True, capture_output=True)
+    tree = subprocess.run(
+        ["git", "-C", str(hub.root), "write-tree", "--missing-ok"],
+        env=index,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    return git(hub.root, "commit-tree", tree, "-p", "main", "-m", "x")
+
+
+def named(hub: Hub, sha: str) -> tuple[str, ...]:
+    """What `asks` would show of the pull request at `sha`, whatever main's guard finds in it."""
+    copy = hub.root.parent / "tmp/copy"
+    subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", str(hub.root), str(copy)], check=True)
+    git(copy, "update-ref", "--no-deref", "HEAD", sha)
+    repo = owner_merge.Repo(hub.root, hub, "github.com", NAME, "x")
+    cfg = owner_merge.config(hub.root)
+    return owner_merge.asks(repo, owner_merge.Copy(copy, "p"), cfg, hub.main).files
+
+
+UNASKED = [
+    "tools/argparse.py",
+    "tools/tomllib/__init__.py",
+    "tools/worktree_env/__init__.py",
+    "uv.toml",
+    ".npmrc",
+    "frontend/.npmrc",
+    "ruff.toml",
+    "backend/ruff.toml",
+    "pyrightconfig.json",
+    ".semgrepignore",
+    "backend/.semgrepignore",
+    "pytest.ini",
+    "backend/pytest.ini",
+    "conftest.py",
+    "backend/tests/conftest.py",
+    "frontend/vitest.config.mts",
+    "MAKEFILE",
+    "Ma\u212aefile",
+    "tools/\u017fetup.py",
+    "docs/decisions/notes.sh",
+    "something/nobody/thought.of",
+]
+
+
+@pytest.mark.parametrize("rel", UNASKED)
+def test_a_new_file_nobody_thought_of_is_always_shown(rel, hub):
+    """The list is what needn't be shown, so `tools/argparse.py` (it would end every check with exit code 0) can't
+    come in unseen. docs/decisions/ is a guard folder: a file there that is no decision is shown too."""
+    assert named(hub, in_tree(hub, "100644", rel)) == (rel,)
+
+
+@pytest.mark.parametrize(
+    ("mode", "rel"), [("160000", "tools/sub"), ("160000", "backend/sub.py"), ("120000", "backend/link.py")]
+)
+def test_a_link_or_another_repository_is_shown_under_any_name(mode, rel, hub):
+    assert named(hub, in_tree(hub, mode, rel, b"/")) == (rel,)
+
+
+def test_the_products_code_tests_and_docs_arent_listed_one_by_one(hub):
+    for rel in ("backend/modules/a/logic.py", "backend/modules/a/tests/test_logic.py", "docs/product.md"):
+        assert named(hub, in_tree(hub, "100644", rel)) == (), rel
+        subprocess.run(["rm", "-r", str(hub.root.parent / "tmp/copy")], check=True)
+
+
+def test_new_files_come_first_and_a_name_that_isnt_text_is_readable(tmp_path, capsys):
+    hub = make(tmp_path, level="low")
+    hub.open(branch(hub, {"tools/verify.py": "x = 2\n", "tools/zz.py": "x = 1\n"}))
+    assert run(hub) == 0
+    out = capsys.readouterr().out
+    assert out.index("| tools/zz.py") < out.index("| tools/verify.py")
+    assert owner_merge.quoted("backend/\udcff\x1b[2J.txt", "  ") == "  | backend/\\udcff\\x1b[2J.txt"
+
+
+# --- exit code 0 isn't enough -----------------------------------------------------------------------------------
+
+LADDER = '[[step]]\nid = "{}"\nlevels = ["full"]\n'
+FULL_STEP = STEPS[1] | {"ends": "passed  full", "ladder": "tools/verify_steps.toml"}
+
+
+def ladder_repo(tmp_path: Path) -> Hub:
+    hub = make(tmp_path, level="low", steps=[STEPS[0], FULL_STEP])
+    two = LADDER.format("lint") + LADDER.format("unit") + '[[step]]\nid = "quick"\nlevels = ["fast"]\n'
+    commit(hub.root, {"tools/verify_steps.toml": two})
+    git(hub.root, "push", "-q", "origin", "main")
+    hub.open(branch(hub, {"backend/prices.py": "PRICE = 2\n"}))
+    return hub
+
+
+class Prints(Steps):
+    """The checks print this and end with `code`; every other step ends 0."""
+
+    def __init__(self, text: str, hub: Hub, code: int = 0):
+        super().__init__(hub=hub)
+        self.text, self.code = text, code
+
+    def __call__(self, step: Any, folder: Path, env: dict[str, str], out: Any) -> int | None:
+        out.write(self.text.encode() if step.run[-1] == "verify-full" else b"passed  full  9s\nok  unit\n")
+        return self.code if step.run[-1] == "verify-full" else 0
+
+
+GOOD = "ok       lint  1.2s\nskipped  unit  (it needs frontend)\npassed  full  3.1s\n"
+
+
+def test_the_checks_own_last_line_and_every_step_make_it_a_pass(tmp_path):
+    hub = ladder_repo(tmp_path)
+    assert run(hub, steps=Prints(GOOD, hub)) == 0 and len(hub.merged) == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        ("", "it never printed `passed  full`"),  # tools/argparse.py with raise SystemExit(0)
+        (GOOD.replace("passed  full ", "passed  full without unit "), "it never printed"),  # the lighter step's own
+        (GOOD.replace("passed  full ", "FAILED  full "), "it never printed"),
+        ("passed  full  0.0s\n", "it says nothing of lint, unit"),
+        (GOOD.replace("ok       lint", "FAILED   lint"), "it says nothing of lint"),
+    ],
+)
+def test_checks_that_end_well_without_having_run_are_no_pass(text, why, tmp_path):
+    hub = ladder_repo(tmp_path)
+    with pytest.raises(Refused) as refused:
+        run(hub, steps=Prints(text, hub))
+    assert why in str(refused.value) and hub.merged == []
+
+
+def test_a_step_the_pull_request_takes_out_isnt_waited_for(tmp_path, capsys):
+    """It needs a decision from Medium up, and the owner is shown the file at every level."""
+    hub = ladder_repo(tmp_path)
+    hub.open(branch(hub, {"tools/verify_steps.toml": LADDER.format("unit")}))
+    assert run(hub, steps=Prints("ok  unit  1s\npassed  full  1.0s\n", hub)) == 0
+    assert "| tools/verify_steps.toml" in capsys.readouterr().out
+    hub.open(branch(hub, {"tools/verify_steps.toml": "not toml ["}))
+    with pytest.raises(Refused, match="can't be read"):
+        run(hub, steps=Prints(GOOD, hub))
 
 
 # --- attacks: the pull request judges nothing -----------------------------------------------------------------
@@ -549,6 +749,10 @@ def old_main(hub: Hub) -> None:
     git(hub.origin, "update-ref", "refs/heads/main", branch(hub, {"README.md": "newer\n"}, "other"))
 
 
+def renamed(hub: Hub) -> None:
+    hub.pr["base"]["repo"] = hub.pr["head"]["repo"] = {"full_name": "example/store"}
+
+
 WAYS: dict[str, tuple[Callable[[Hub], Any], str]] = {
     "closed": (lambda h: h.pr.update(state="closed"), "isn't open"),
     "merged already": (lambda h: h.pr.update(state="closed", merged=True), "already merged"),
@@ -559,6 +763,9 @@ WAYS: dict[str, tuple[Callable[[Hub], Any], str]] = {
     "conflicts": (lambda h: h.pr.update(mergeable=False), "conflicts with main"),
     "behind main": (behind, "doesn't hold main's latest changes"),
     "main here is old": (old_main, "isn't what main is on GitHub"),
+    "main here has a commit of its own": (lambda h: commit(h.root, {"README.md": "mine\n"}), "1 commit that GitHub's"),
+    "renamed on GitHub": (renamed, "example/store on GitHub now"),
+    "no network": (lambda h: setattr(h, "api_error", "error connecting to api.github.com"), "can't reach GitHub"),
     "on a branch": (lambda h: git(h.root, "switch", "-q", "-c", "x"), "this folder is on x, not main"),
     "a changed guard": (lambda h: (h.root / "tools/guard/new.py").write_text("x"), "are changed in this folder"),
     "another makefile": (lambda h: (h.root / "GNUmakefile").write_text("x"), "are changed in this folder"),
@@ -627,6 +834,63 @@ def test_github_refusing_the_merge_is_said(hub, tmp_path):
     nothing_left(hub, tmp_path)
 
 
+def test_gh_not_answering_the_merge_says_it_may_be_merged(hub, tmp_path):
+    hub.merge_answer = subprocess.TimeoutExpired(["gh"], 60)
+    with pytest.raises(Refused) as refused:
+        run(hub)
+    said = str(refused.value)
+    assert "may already be merged" in said and f"look at its page first (https://github.com/{NAME}/pull/12)" in said
+    nothing_left(hub, tmp_path)
+
+
+def test_merge_commits_switched_off_on_github_is_said_with_the_box_to_tick(hub):
+    hub.merge_answer = (1, "", "GraphQL: Merge commits are not allowed on this repository. (mergePullRequest)")
+    with pytest.raises(Refused, match="tick Allow merge commits"):
+        run(hub)
+
+
+def test_a_renovate_branch_behind_main_is_renovates_to_rebase(hub):
+    """An agent's commit on it would end the owner's standing yes for Renovate's own pull requests."""
+    hub.pr["head"]["ref"] = "renovate/postgres"
+    behind(hub)
+    said = refused_early(hub, "doesn't hold main's latest changes")
+    assert "Renovate" in said and "tick the box" in said and "merge origin/main" not in said
+    hub.pr["mergeable"] = False
+    assert "tick the box" in refused_early(hub, "conflicts with main")
+
+
+def test_a_full_disk_is_said_in_plain_words(hub, tmp_path):
+    def full() -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    steps = Steps(hub=hub)
+    steps.during = full
+    with pytest.raises(Refused, match="disk is full"):
+        run(hub, steps=steps)
+    with pytest.raises(Refused, match="disk is full"):
+        run(hub, steps=Prints("tar: write error: No space left on device\n", hub, code=1))
+    nothing_left(hub, tmp_path)
+
+
+def test_a_copy_that_stays_is_never_called_gone(hub, tmp_path, capsys, monkeypatch):
+    """Docker stopped while it ran, then Ctrl-C: the folder's name is how the next run finds what to clear."""
+    steps = Steps(KeyboardInterrupt(), hub=hub)
+    steps.during = lambda: setattr(hub, "docker_on", False)
+    assert run(hub, steps=steps) == 130
+    out = capsys.readouterr().out
+    [left] = (tmp_path / "tmp").iterdir()
+    assert "Nothing was merged" in out and "copy is gone" not in out and str(left) in out
+    hub.docker_on = True
+    real = owner_merge.shutil.rmtree
+    monkeypatch.setattr(owner_merge.shutil, "rmtree", lambda at, **k: None if "-pr12-" in str(at) else real(at, **k))
+    assert run(hub, KeyboardInterrupt()) == 130
+    out = capsys.readouterr().out
+    assert "copy is gone" not in out and f"Delete this folder yourself: {left}" in out
+    monkeypatch.setattr(owner_merge.shutil, "rmtree", real)
+    assert run(hub) == 0
+    nothing_left(hub, tmp_path)
+
+
 @pytest.mark.parametrize("when", ["a step", "the question"])
 def test_ctrl_c_merges_nothing_and_leaves_nothing(when, hub, tmp_path, capsys):
     if when == "a step":
@@ -677,6 +941,7 @@ def test_the_result_is_the_programs_exit_code_not_what_it_prints(tmp_path):
 
 def test_a_step_that_never_ends_is_stopped(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(owner_merge, "TICK_S", 0.1)
+    monkeypatch.setattr(owner_merge, "LOOK_S", 0.05)
     monkeypatch.setattr(owner_merge, "STEP_S", 0.3)
     with (tmp_path / "log").open("wb") as out:
         assert owner_merge.run_step(step("sleep", "60"), tmp_path, {"PATH": os.environ["PATH"]}, out) is None
@@ -707,6 +972,62 @@ def test_what_a_finished_step_left_running_is_stopped(tmp_path):
         assert owner_merge.run_step(step("sh", "-c", script), tmp_path, {"PATH": os.environ["PATH"]}, out) == 0
     pid = int((tmp_path / "pid").read_text())
     assert wait_for(lambda: not alive(pid))
+
+
+def test_a_program_that_left_for_a_session_of_its_own_is_stopped_too(tmp_path):
+    """Its parent has gone by then, so only having seen it while the step ran finds it."""
+    (tmp_path / "away.py").write_text(
+        "import os, time\n"
+        "if os.fork():\n    time.sleep(2.5)\n    os._exit(0)\n"
+        "os.setsid()\n"
+        "if os.fork():\n    time.sleep(2.5)\n    os._exit(0)\n"
+        f"open({str(tmp_path / 'pid')!r}, 'w').write(str(os.getpid()))\n"
+        "time.sleep(300)\n"
+    )
+    with (tmp_path / "log").open("wb") as out:
+        env = {"PATH": os.environ["PATH"]}
+        assert owner_merge.run_step(step(sys.executable, str(tmp_path / "away.py")), tmp_path, env, out) == 0
+    pid = int((tmp_path / "pid").read_text())
+    assert wait_for(lambda: not alive(pid), 5)
+
+
+def test_one_that_got_away_at_once_is_found_by_the_copys_name(tmp_path):
+    """Gone from its parent and its group before the first look: only the copy's folder in its variables is left."""
+    copy = tmp_path / "rekha-merge-0000-pr12-abcdef"
+    copy.mkdir()
+    (copy / "away.py").write_text(
+        "import os, time\nif os.fork():\n    os._exit(0)\nos.setsid()\nif os.fork():\n    os._exit(0)\n"
+        f"open({str(tmp_path / 'pid')!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)\n"
+    )
+    env = {"PATH": os.environ["PATH"], "GH_CONFIG_DIR": str(copy / ".git/no-gh-login")}
+    with (tmp_path / "log").open("wb") as out:
+        assert owner_merge.run_step(step(sys.executable, "away.py"), copy, env, out) == 0
+    if wait_for(lambda: (tmp_path / "pid").exists(), 1):  # else it was stopped before it wrote its number
+        pid = int((tmp_path / "pid").read_text())
+        assert wait_for(lambda: not alive(pid), 5)
+
+
+def test_a_second_ctrl_c_doesnt_leave_the_step_running(tmp_path, monkeypatch):
+    """A step that ignores Ctrl-C, and an owner who presses it again while it is being stopped."""
+    (tmp_path / "deaf.py").write_text(
+        "import os, signal, time\nsignal.signal(signal.SIGINT, signal.SIG_IGN)\n"
+        f"open({str(tmp_path / 'pid')!r}, 'w').write(str(os.getpid()))\ntime.sleep(300)\n"
+    )
+
+    def twice() -> None:
+        assert wait_for(lambda: (tmp_path / "pid").exists())
+        for _ in range(2):
+            os.kill(os.getpid(), signal.SIGINT)
+            time.sleep(0.7)
+
+    presses = threading.Thread(target=twice, daemon=True)
+    with pytest.raises(KeyboardInterrupt), owner_merge.stops_like_ctrl_c(), (tmp_path / "log").open("wb") as out:
+        presses.start()
+        env = {"PATH": os.environ["PATH"]}
+        owner_merge.run_step(step(sys.executable, str(tmp_path / "deaf.py")), tmp_path, env, out)
+    presses.join()
+    pid = int((tmp_path / "pid").read_text())
+    assert wait_for(lambda: not alive(pid), 3)
 
 
 FAKE_GH = """\

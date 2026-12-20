@@ -85,14 +85,14 @@ paths = ["backend/**"]
 [[step]]
 id = "api-drift"
 group = "api-drift"
-run = ["uv", "run", "python", "tools/api.py", "--check"]
+run = ["uv", "run", "python", "-P", "tools/api.py", "--check"]
 levels = ["verify", "full"]
 paths = ["backend/**", "frontend/src/shared/api/**", "frontend/src/app/nav.ts", "frontend/src/shared/roles.ts"]
 
 [[step]]
 id = "routes-drift"
 group = "api-drift"
-run = ["uv", "run", "python", "tools/routes.py", "--check"]
+run = ["uv", "run", "python", "-P", "tools/routes.py", "--check"]
 levels = ["verify", "full"]
 paths = ["frontend/src/app/**", "frontend/vite.config.ts", "frontend/package.json"]
 
@@ -101,7 +101,7 @@ paths = ["frontend/src/app/**", "frontend/vite.config.ts", "frontend/package.jso
 [[step]]
 id = "decisions"
 group = "decisions"
-run = ["uv", "run", "python", "tools/decision.py", "check", "--fast"]
+run = ["uv", "run", "python", "-P", "tools/decision.py", "check", "--fast"]
 levels = ["fast", "verify", "full"]
 paths = ["docs/decisions/**"]
 
@@ -110,7 +110,7 @@ paths = ["docs/decisions/**"]
 [[step]]
 id = "decision-modules"
 group = "decisions"
-run = ["uv", "run", "python", "tools/decision.py", "check"]
+run = ["uv", "run", "python", "-P", "tools/decision.py", "check"]
 levels = ["verify", "full"]
 paths = ["docs/decisions/**", "architecture/layers.toml"]
 
@@ -119,7 +119,7 @@ paths = ["docs/decisions/**", "architecture/layers.toml"]
 [[step]]
 id = "plans"
 group = "decisions"
-run = ["uv", "run", "python", "tools/plan.py", "check"]
+run = ["uv", "run", "python", "-P", "tools/plan.py", "check"]
 levels = ["fast", "verify", "full"]
 paths = ["docs/plans/**", "docs/handoffs/**"]
 needs = ["tools/plan.py"]
@@ -129,7 +129,7 @@ needs = ["tools/plan.py"]
 [[step]]
 id = "rules"
 group = "decisions"
-run = ["uv", "run", "python", "tools/rules.py", "check"]
+run = ["uv", "run", "python", "-P", "tools/rules.py", "check"]
 levels = ["fast", "verify", "full"]
 paths = [".rekha/profile.json", ".rekha/manifest.json", "tools/checks/rules.json", "tools/checks/*.toml", "tools/guard/config.toml", "docs/facts.md"]
 
@@ -143,7 +143,7 @@ paths = [".rekha/profile.json", ".rekha/manifest.json", "tools/checks/rules.json
 [[step]]
 id = "checks"
 group = "checks"
-run = ["uv", "run", "python", "tools/checks/run.py", "all"]
+run = ["uv", "run", "python", "-P", "tools/checks/run.py", "all"]
 levels = ["fast", "verify", "full"]
 paths = ["**"]
 per_file = true
@@ -153,7 +153,7 @@ targets = []
 [[step]]
 id = "empty-rules"
 group = "checks"
-run = ["uv", "run", "python", "tools/checks/run.py", "empty"]
+run = ["uv", "run", "python", "-P", "tools/checks/run.py", "empty"]
 levels = ["fast", "verify", "full"]
 paths = ["backend/**", "frontend/**", "tools/checks/**", "architecture/**"]
 
@@ -162,7 +162,7 @@ paths = ["backend/**", "frontend/**", "tools/checks/**", "architecture/**"]
 [[step]]
 id = "menu-snapshots"
 group = "checks"
-run = ["uv", "run", "python", "tools/screens.py", "--check-role-screens"]
+run = ["uv", "run", "python", "-P", "tools/screens.py", "--check-role-screens"]
 levels = ["fast", "verify", "full"]
 paths = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "frontend/e2e/rules/__snapshots__/**", "backend/modules/accounts/role_screens.json"]
 
@@ -185,7 +185,7 @@ when_changed = ["verify"]
 [[step]]
 id = "guard-planted"
 group = "guards"
-run = ["uv", "run", "python", "tools/guard/planted.py"]
+run = ["uv", "run", "python", "-P", "tools/guard/planted.py"]
 levels = ["verify", "full"]
 paths = ["tools/guard/**", ".rekha/roles.toml", ".claude/**", "Makefile", "tools/verify.py", "tools/verify_steps.toml"]
 

@@ -35,8 +35,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from new_feature import create as create_feature
-from scaffold_common import (
+sys.path.append(str(Path(__file__).resolve().parent))
+from new_feature import create as create_feature  # noqa: E402
+from scaffold_common import (  # noqa: E402
     API_FILE,
     MODULES,
     RESERVED_FEATURES,
@@ -96,7 +97,7 @@ def _context_stack(root: Path) -> Any:
     """tools/context_stack.py, the one reader of a module's public names. By name: it sits one folder up."""
     tools = str(root / "tools")
     if tools not in sys.path:
-        sys.path.insert(0, tools)
+        sys.path.append(tools)
     return importlib.import_module("context_stack")
 
 

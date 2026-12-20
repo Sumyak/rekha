@@ -2,7 +2,8 @@
 # bare tools. Nothing is read from environment files: the database name and ports come from
 # tools/worktree_env.py (from this folder's name) and are passed on as plain variables.
 
-TOOL := uv run --no-project --python {{ versions.python }} python
+# -P: a file beside a tool never stands in for a part of Python the tool imports (tools/argparse.py).
+TOOL := uv run --no-project --python {{ versions.python }} python -P
 UV := uv run
 WT_ENV := $(shell $(TOOL) tools/worktree_env.py)
 $(foreach line,$(WT_ENV),$(eval export $(line)))

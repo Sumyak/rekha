@@ -43,7 +43,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from scaffold_common import (
+sys.path.append(str(Path(__file__).resolve().parent))
+from scaffold_common import (  # noqa: E402
     APPS_BEGIN,
     APPS_END,
     LAYERS_FILE,
@@ -537,7 +538,7 @@ def make_critical(
 def log_use(root: Path, argv: list[str], decision: str | None, result: str) -> None:
     """The use, in .rekha/logs/wrappers.jsonl, as the guard's wrappers log theirs."""
     if str(root / "tools") not in sys.path:
-        sys.path.insert(0, str(root / "tools"))
+        sys.path.append(str(root / "tools"))
     try:
         common = importlib.import_module("guard.wrappers._common")
     except ImportError as e:

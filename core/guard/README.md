@@ -65,9 +65,18 @@ Rekha to. It records both accounts and the repository `origin` names, then write
 
 **When GitHub's checks don't run (R086):** GitHub Actions can be unavailable, for example on a private
 repository whose account has no working billing. Then every pull request gets a red mark that means nothing, and
-nothing has checked it. The owner records it by adding `--no-github-checks` to the first command above (the
-agent's own account may then be left out; a second one stays the safer choice, see `make merge` below), renders,
-and switches the checks off so that the red marks stop:
+nothing has checked it. To switch a repository to `make merge` (below), the owner runs, in this repo's folder:
+
+```
+~/rekha/bin/rekha identities --profile .rekha/profile.json --owner-login <login> --owner-id <number> --from-origin --no-github-checks
+~/rekha/bin/rekha render --profile .rekha/profile.json
+```
+
+Add `--agent-login <login>` to the first when the agent has an account of its own: optional here, and the safer
+choice. The change (the profile and the files the render wrote) goes in a pull request with a decision, and the
+owner merges **this one with GitHub's own button**: `make merge` doesn't work until it is on `main`, so nothing
+but the guard on your computer has checked it. Run `make verify-full` on its branch first. Then switch GitHub's checks
+off, so that the red marks stop:
 
 ```
 gh api --method PUT repos/<owner>/<name>/actions/permissions -F enabled=false
@@ -363,14 +372,15 @@ git switch main && git pull --ff-only && make merge PR=12
 `wrappers/owner_merge.py` says what it does, in order, at its top. In short: `main`'s copy of the guard reads the
 pull request's whole diff and description before any of its code runs; then its exact commit, in a throwaway copy,
 goes through `make setup`, `make verify-full` and, from Medium up, the packages' audit (`stack.toml`
-`[[merge.step]]`; the guard's own tests are left out, and said to be, when every changed path is in the product's
-folders listed there); then the owner reads each decision it adds, with the words it quotes, and the files it changes
-that decide how checks work, and types `yes`. That yes stands for the approval a comment gives elsewhere
+`[[merge.step]]`; the guard's own tests are left out, and said to be, when every changed path is plainly
+the product's own, as listed there); then the owner reads each decision it adds, with the words it quotes, and every
+file it changes that isn't plainly the product's code, tests or docs, and types `yes`. That yes stands for the approval a comment gives elsewhere
 (`rekha/approvals`). Anything that fails or can't be read, and any answer but `yes`, merges nothing.
 
 - **Agents never merge there**, whatever C2 says: the hook refuses `make merge`, its script and the raw merges
-  in every spelling it can read, `merge.py` refuses, and the script itself refuses a coding agent (its variables,
-  and the programs that started it) and anything that isn't a terminal. An agent runs `make verify-full`, puts the
+  in every spelling it can read, also into `screen` or `tmux`; `merge.py` refuses, and the script itself refuses a
+  coding agent (its variables, and the programs that started it) and anything that isn't a terminal. This is a
+  fence, not a wall: in a terminal the agent opened itself, nothing shows who types. An agent runs `make verify-full`, puts the
   summary in the pull request and hands the owner the command.
 - **One GitHub account is enough, and a second is safer.** With one, an agent that is signed in as the owner has
   the owner's rights. The hook stops `gh pr merge`, merges and approvals through `gh api`, and a push to `main`.

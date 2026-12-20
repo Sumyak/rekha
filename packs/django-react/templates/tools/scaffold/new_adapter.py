@@ -12,7 +12,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from scaffold_common import (
+sys.path.append(str(Path(__file__).resolve().parent))
+from scaffold_common import (  # noqa: E402
     MODULES,
     ROOT,
     ScaffoldError,

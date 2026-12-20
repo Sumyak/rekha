@@ -724,7 +724,7 @@ def test_a_fast_run_leaves_the_module_names_to_make_verify(rendered, tmp_path, p
     assert fast and all("--fast" in s["run"] and {"verify", "full"} <= set(s["levels"]) for s in fast), steps
     assert whole and all(set(s["levels"]) == {"verify", "full"} for s in whole), steps
     for s in steps:
-        assert s["run"][:5] == ["uv", "run", "python", DECISION_TOOL, "check"] and s["group"] == "decisions", s
+        assert s["run"][:6] == ["uv", "run", "python", "-P", DECISION_TOOL, "check"] and s["group"] == "decisions", s
         assert "docs/decisions/**" in s["paths"], s
     assert all("architecture/layers.toml" in s["paths"] for s in whole), whole  # a module removed there
     (repo / "docs/decisions/0099-refunds.md").write_text(filled("0099", modules="refunds_not_built_yet"))
