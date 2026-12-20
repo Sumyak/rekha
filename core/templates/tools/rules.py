@@ -1415,6 +1415,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     act.add_argument("--target")
     act.add_argument("--decision", help="not needed for a never the owner gave in the interview")
     args = parser.parse_args(argv)
+    _tools_on_path(root)  # `python -P` leaves them off it
     if args.command == "activate":
         given = ["--rule", args.rule or "", "--target", args.target or "", "--decision", args.decision or ""]
         try:
