@@ -141,7 +141,7 @@ def test_the_guard_list_is_written_once(rendered):
     ):
         text = template.read_text()
         assert "_guard_paths.j2" in text, template.name
-        assert '"/tools/"' not in text and "tools/**" not in text, f"{template.name} writes the list itself"
+        assert '"/tools/"' not in text and '"tools/**"' not in text, f"{template.name} writes the list itself"
     # The list itself: the partial also names /docs/decisions/ once more, as what leaves CODEOWNERS when an
     # agent merges (R056).
     listed = re.search(r"\{% set guarded = \[(.*?)\] %\}", partial.read_text(), re.S)

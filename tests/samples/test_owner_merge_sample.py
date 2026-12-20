@@ -110,6 +110,21 @@ class Shop:
         (self.hub / "gh.py").write_text(GH.format(hub=str(self.hub), name=NAME, owner=OWNER))
         (self.bin / "gh").write_text(f'#!/bin/sh\nexec "{sys.executable}" "{self.hub}/gh.py" "$@"\n')
         (self.bin / "gh").chmod(0o755)
+        self.path = os.pathsep.join([str(self.bin), *self.without_gh(os.environ["PATH"])])
+
+    def without_gh(self, path: str) -> list[str]:
+        """PATH where no real gh is: a folder that holds one is replaced by links to everything else in it."""
+        folders = []
+        for n, folder in enumerate(filter(os.path.isabs, path.split(os.pathsep))):
+            if (Path(folder) / "gh").exists():
+                links = self.sample.work / f"bin-{n}"
+                links.mkdir()
+                for program in Path(folder).iterdir():
+                    if program.name != "gh":
+                        (links / program.name).symlink_to(program)
+                folder = str(links)
+            folders.append(folder)
+        return folders
 
     def git(self, *args: str, at: Path | None = None) -> str:
         argv = ["git", "-C", str(at or self.repo), *NO_HOOKS, *args]
@@ -159,7 +174,7 @@ class Shop:
 
     def merge(self, number: int, *, says: str = "yes", stop_when_docker_runs: bool = False, **env: str):
         """`make merge PR=<n>` in a terminal of its own, as the owner types it. Returns its exit code and screen."""
-        tell = {"PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "TMPDIR": str(self.tmp), **env}
+        tell = {"PATH": self.path, "TMPDIR": str(self.tmp), **env}
         full = {k: v for k, v in self.sample.env.items() if k not in AGENTS} | tell
         pid, terminal = pty.fork()
         if pid == 0:
@@ -218,6 +233,15 @@ def ran(repo: Path, number: int) -> set[str]:
     return set(re.findall(r"^ok +(\S+)", text, re.MULTILINE))
 
 
+def decided(shop: Shop, name: str, words: str, changed: str) -> str:
+    """A decision with the owner's words in it, in the folder; its number."""
+    shop.tool("tools/decision.py", "new", name, "--modules", "repo")
+    decision = next((shop.repo / "docs" / "decisions").glob(f"*-{name}.md"))
+    asked = decision.read_text().replace("- The owner's words: ", f'- The owner\'s words: "{words}"')
+    decision.write_text(asked.replace("- What changed: ", f"- What changed: {changed}"))
+    return decision.name[:4]
+
+
 def step_merge(sample: Sample) -> int:
     shop = Shop(sample)
     repo = shop.repo
@@ -247,14 +271,15 @@ def step_merge(sample: Sample) -> int:
     broken = repo / "backend" / "opening.py"
     broken.write_text("import os\n\nOPENS_AT = 8\n")
     shop.open(13, "Opening hours, with a mistake in them")
-    (repo / "Makefile").write_text((repo / "Makefile").read_text() + "\n# The shop opens at eight.\n")
-    shop.tool("tools/decision.py", "new", "opening-hours", "--modules", "repo")
-    decision = next((repo / "docs" / "decisions").glob("*-opening-hours.md"))
-    asked = decision.read_text().replace(
-        "- The owner's words: ", '- The owner\'s words: "yes, write down that we open at eight"'
+    # a file that would end every check at once, with exit code 0, if a tool took it for Python's own
+    number = decided(
+        shop, "argument-reading", "yes, read them our way", "`tools/argparse.py`, how tools read arguments"
     )
-    decision.write_text(asked.replace("- What changed: ", "- What changed: `Makefile`, a note of when the shop opens"))
-    number = decision.name[:4]
+    (repo / "tools" / "argparse.py").write_text("raise SystemExit(0)\n")
+    shop.open(16, "Read the arguments our way", number)
+    (repo / "Makefile").write_text((repo / "Makefile").read_text() + "\n# The shop opens at eight.\n")
+    words = "yes, write down that we open at eight"
+    number = decided(shop, "opening-hours", words, "`Makefile`, a note of when the shop opens")
     shop.tool("tools/guard/wrappers/accept_edit.py", "Makefile", "--decision", number)
     asked_for = shop.open(14, "Write down when the shop opens", number)
     readme.write_text(text + "\nThe shop opens at eight.\n")
@@ -267,9 +292,12 @@ def step_merge(sample: Sample) -> int:
     # a check that fails
     code, screen = shop.merge(13)
     assert code != 0 and "opening.py" in screen and "not merged" in screen and QUESTION not in screen, screen
+    # the planted argparse.py stands in for nothing: the setup really runs, as far as its database
+    code, screen = shop.merge(16, stop_when_docker_runs=True)
+    assert code != 0 and "[2/" in screen and "passed in 0 s" not in screen and shop.projects, screen
     # Ctrl-C while its database runs
     code, screen = shop.merge(14, stop_when_docker_runs=True)
-    assert code != 0 and "Nothing was merged, and the throwaway copy is gone." in screen, screen
+    assert code != 0 and "Nothing was merged. The throwaway copy is gone." in screen, screen
     assert shop.main() == before and shop.projects
     # everything passes, and the owner's yes covers a decision
     code, screen = shop.merge(14)

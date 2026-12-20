@@ -53,7 +53,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
 import unicodedata
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -69,6 +68,8 @@ if __name__ == "__main__" and not __package__:  # run as a file: make `guard` im
     from guard import newer_python
 
     newer_python.ensure(__file__)  # `python3` may be older than the guard needs
+
+import tomllib  # noqa: E402 - 3.11's own, so after the check above
 
 from guard import approvals, ci, log, paths, pins  # noqa: E402
 from guard.config import Config, MergeStep  # noqa: E402
@@ -107,7 +108,7 @@ AGENT_CHECK = "tools/db_reset.py"  # the one home of "did a coding agent start t
 ENV_NAMES = "tools/worktree_env.py"  # a folder's own database, ports and Docker project
 PORT_CHECK = "tools/setup.py"  # `make setup`'s own test of a port
 BODY_CHECK = "tools/checks/pr_shape.py"
-FIX_DISK = "free some space (the checks need about 5 GB for a while), then run this again"
+FIX_DISK = "free some space on it, then run this again"
 OFFLINE = re.compile(r"error connecting|internet connection|dial tcp|no such host|i/o timeout", re.IGNORECASE)
 RENOVATE = "renovate/"  # the branches of the bot that updates packages
 JUDGES = ("tools", ".rekha", ".github", "Makefile", "GNUmakefile", "makefile")  # what runs or is read from here
@@ -341,7 +342,7 @@ def update_branch(number: str, branch: object) -> str:
     if str(branch).startswith(RENOVATE):  # an agent's commit on it would end the standing yes for Renovate's own
         return (
             f"pull request {number} is Renovate's: on its page, tick the box in the description that asks Renovate to "
-            "rebase it, wait for its new commit (a few minutes to an hour), then run this again"
+            "rebase it, wait until its new commit is there, then run this again"
         )
     return (
         f'{FIX_AGENT}"pull request {number} is behind main: merge origin/main into its branch, settle any conflict, '
@@ -556,7 +557,8 @@ def judge(repo: Repo, copy: Copy, change: Change, tip: str) -> int:
     try:
         findings, count = ci.run(copy.folder, tip, change.body[: ci.MAX_BODY], change.raw, gh_api(clean_env()))
     except ci.CantCheck as e:
-        refuse(f"the guard can't read this pull request's changes: {shorten(e.what)}", fix)
+        say(quoted(e.what, "    "))
+        refuse("the guard can't read this pull request's changes (above)", fix)
     with tempfile.TemporaryDirectory(prefix="rekha-merge-event-") as folder:
         event = Path(folder) / "event.json"
         event.write_text(json.dumps({"pull_request": change.raw}), encoding="utf-8")

@@ -74,7 +74,8 @@ def test_the_right_name_resets_only_this_folders_project(tool, monkeypatch, caps
     down, start = calls
     compose = ["docker", "compose", "--project-directory", str(tool.ROOT), "-f", str(tool.ROOT / "docker-compose.yml")]
     assert down[0] == [*compose, "-p", env["COMPOSE_PROJECT_NAME"], "down", "--volumes"]
-    assert start[0][:2] == [sys.executable, str(tool.ROOT / "tools" / "setup.py")] and start[0][2] == "--db-only"
+    assert start[0][:2] == [sys.executable, "-P"]
+    assert start[0][2:4] == [str(tool.ROOT / "tools" / "setup.py"), "--db-only"]
     out = capsys.readouterr().out
     assert env["APP_DB_NAME"] in out and "Nothing else is touched" in out and "make dev" in out
 

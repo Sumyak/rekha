@@ -536,10 +536,10 @@ def test_a_filled_in_owner_passes_on_github(tmp_path):
     [
         ("/.claude/hooks/ @someone-else", "`.claude/hooks/"),  # a later line takes part of a folder
         ("* @someone-else", "`.claude/"),  # a catch-all at the end wins everywhere
-        ("*.py @someone-else", "`tools/checks/"),  # by extension, inside a guard folder
+        ("*.py @someone-else", "x.py`"),  # by extension, inside every guard folder
         ("/Makefile", "`Makefile`"),  # a line with no owner leaves the file with none
         ("/.github/ @rekha-test-owner @someone-else", "`.github/"),  # a second owner could approve alone
-        ("tools/ @someone-else", "`tools/guard/"),  # unanchored: a `tools` folder anywhere
+        ("tools/ @someone-else", "tools/x`"),  # unanchored: a `tools` folder anywhere
     ],
 )
 def test_a_later_line_that_takes_a_guard_file_away_is_caught(tmp_path, line, words):
@@ -614,9 +614,9 @@ def test_codeowners_missing_any_guard_path_fails(tmp_path_factory, guard):
     repo = OWNED.get("repo") or OWNED.setdefault("repo", with_owner(tmp_path_factory.mktemp("owned")))
     path = repo / CODEOWNERS
     original = path.read_text()
-    assert f"{guard} @{OWNER}\n" in original
+    assert f"\n{guard} @{OWNER}\n" in original
     try:
-        path.write_text(original.replace(f"{guard} @{OWNER}\n", ""))
+        path.write_text(original.replace(f"\n{guard} @{OWNER}\n", "\n"))
         done = checks_with(repo, {}, "guard-owners")
     finally:
         path.write_text(original)
