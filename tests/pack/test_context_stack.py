@@ -543,3 +543,32 @@ def test_the_impact_report_reads_the_pr_size_the_rendered_facts_file_states(rend
     spec.loader.exec_module(module)
     assert module.pr_limit(repo) == (400, "docs/facts.md › Limits")
     assert module.setup_line(repo) == "Setup facts: docs/facts.md (already loaded)"
+
+
+def test_who_imports_a_file_is_read_once_however_many_files_changed(tmp_path, monkeypatch):
+    """`make context CHANGED=1` asks this for every changed file. Reading every syntax tree again each time made
+    a change of 90 files take nearly 3 seconds in a repo with hardly any code in it."""
+    tool = load_tool("tools/context_stack.py")
+    folder = tmp_path / "backend/modules/orders"
+    folder.mkdir(parents=True)
+    for n in range(8):
+        (folder / f"part_{n}.py").write_text(
+            f"from modules.orders.part_{(n - 1) % 8} import work\nimport modules.orders.part_{(n - 2) % 8}\n"
+            f"from . import part_{(n - 3) % 8}\nJOB = 'modules.orders.part_{(n - 4) % 8}'\n"
+        )
+    walks = []
+    real = tool.ast.walk
+    monkeypatch.setattr(tool.ast, "walk", lambda node: walks.append(node) or real(node))
+    got = {n: tool.importers_of(tmp_path, f"modules.orders.part_{n}") for n in range(8)}
+    here = "backend/modules/orders"
+    assert [(u.path, u.line, u.sure) for u in got[2]] == [
+        (f"{here}/part_3.py", 1, True),
+        (f"{here}/part_4.py", 2, True),
+        (f"{here}/part_5.py", 3, True),
+        (f"{here}/part_6.py", 4, False),
+    ]
+    assert tool.importers_of(tmp_path, "modules.orders.part_9") == []
+    assert len(walks) == 8  # one for each file, not one for each file and question
+
+    (folder / "part_7.py").write_text("from modules.orders.part_2 import work\n\n# edited since\n")
+    assert f"{here}/part_7.py" in [u.path for u in tool.importers_of(tmp_path, "modules.orders.part_2")]

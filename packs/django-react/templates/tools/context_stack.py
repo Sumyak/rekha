@@ -724,30 +724,49 @@ def _dotted_text(node: ast.expr) -> str | None:
     return None
 
 
+_NAMED: dict[tuple[str, int, int], dict[str, set[tuple[int, bool]]]] = {}
+
+
+def _named_in(root: Path, path: Path) -> dict[str, set[tuple[int, bool]]]:
+    """Every dotted path the file imports or spells as a string: the lines it is on, and whether an import says so.
+    Kept as `_parse` keeps the tree: `make context CHANGED=1` asks `importers_of` once for each changed file."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return {}
+    key = (str(path), stat.st_mtime_ns, stat.st_size)
+    if key in _NAMED:
+        return _NAMED[key]
+    named: dict[str, set[tuple[int, bool]]] = {}
+    package = _package(root, path)
+    tree = _parse(path)
+    for node in ast.walk(tree) if tree is not None else ():
+        if isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                parts = package.split(".") if package else []
+                parts = parts[: len(parts) - (node.level - 1)] if node.level > 1 else parts
+                base = ".".join([*parts, *([node.module] if node.module else [])])
+            for dotted in (base, *(f"{base}.{a.name}" for a in node.names)):
+                named.setdefault(dotted, set()).add((node.lineno, True))
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                named.setdefault(alias.name, set()).add((node.lineno, True))
+        elif (text := _text(node)) is not None:
+            named.setdefault(text, set()).add((getattr(node, "lineno", 0), False))
+    _NAMED[key] = named
+    return named
+
+
 def importers_of(root: Path, dotted: str, files: list[Path] | None = None) -> list[Link]:
     """Files that import the module `dotted` (`modules.orders.place_order.service`) or a name from it."""
     root = Path(root)
-    found: set[Link] = set()
-    for path in files if files is not None else python_files(root):
-        tree = _parse(path)
-        if tree is None:
-            continue
-        rel = path.relative_to(root).as_posix()
-        package = _package(root, path)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom):
-                base = node.module or ""
-                if node.level:
-                    parts = package.split(".") if package else []
-                    parts = parts[: len(parts) - (node.level - 1)] if node.level > 1 else parts
-                    base = ".".join([*parts, *([node.module] if node.module else [])])
-                if base == dotted or any(f"{base}.{a.name}" == dotted for a in node.names):
-                    found.add(Link("", rel, node.lineno, True))
-            elif isinstance(node, ast.Import) and any(a.name == dotted for a in node.names):
-                found.add(Link("", rel, node.lineno, True))
-            elif (text := _text(node)) is not None and text == dotted:
-                found.add(Link("", rel, getattr(node, "lineno", 0), False))
-    return sorted(found, key=lambda link: (link.path, link.line))
+    found = [
+        Link("", path.relative_to(root).as_posix(), line, sure)
+        for path in (files if files is not None else python_files(root))
+        for line, sure in _named_in(root, path).get(dotted, ())
+    ]
+    return sorted(found, key=lambda link: (link.path, link.line, not link.sure))
 
 
 # --- events, tests, screens -------------------------------------------------------------------------------------------
