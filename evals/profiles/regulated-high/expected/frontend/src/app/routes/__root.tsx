@@ -1,0 +1,25 @@
+import { createRootRouteWithContext, Link } from "@tanstack/react-router";
+
+import { startLink } from "../../shared/links";
+import { EmptyState } from "../../shared/ui/EmptyState";
+import type { RouterContext } from "../context";
+import { Shell } from "../shell/Shell";
+
+export const Route = createRootRouteWithContext<RouterContext>()({
+  component: Shell,
+  notFoundComponent: () => (
+    <EmptyState
+      title="That page doesn't exist"
+      action={
+        <Link
+          {...startLink()}
+          className="inline-flex min-h-11 min-w-11 items-center text-base underline underline-offset-4"
+        >
+          Go to the start
+        </Link>
+      }
+    >
+      The link may be old. Start again from the menu.
+    </EmptyState>
+  ),
+});

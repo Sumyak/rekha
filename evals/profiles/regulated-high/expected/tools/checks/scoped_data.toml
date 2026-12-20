@@ -1,0 +1,11 @@
+# The scoped-data rules: every query is scoped to one organisation (section 05). The guard runs with
+# the code (ScopedModel in modules.core.api); backend/tests/rules/test_tenant_leak.py tests it.
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first). Run: tools/checks/run.py scoped-data
+
+[[instance]]
+rule = "R-TENANT"
+# Models that are shared by every organisation on purpose, as module.Model, each with a decision.
+exempt = []
+message = "one organisation's data can reach another"
+fix = "subclass ScopedModel (from modules.core.api), and read and write its rows inside scoped(organisation)"

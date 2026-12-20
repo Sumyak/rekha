@@ -1,0 +1,18 @@
+# The immutable-record rules: these records are never changed or deleted (section 05). The guard is a
+# Postgres trigger (AppendOnly in the model's migration); backend/tests/rules/test_append_only.py
+# tests it. Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the
+# owner's decision first). Run: tools/checks/run.py immutable-record
+
+[[instance]]
+rule = "R-APPEND"
+table = "orders.SignedAgreement"
+message = "named records are never changed or deleted"
+fix = "record the change as a new row that points to the one it corrects"
+
+[[instance]]
+rule = "R-NEVER-2"
+table = "orders.SignedAgreement"
+# the never as the profile had it when this was written (make rules prints it; plan 08 T3)
+profile = "46e6614d618fa259b501d17cb617c9069752f6c71d982b40d21ec4e46ac8b40c"
+message = "the owner's rule: Never change a signed agreement"
+fix = "record the change as a new row that points to the one it corrects"

@@ -1,0 +1,19 @@
+packages:
+  - frontend
+# R-COOLDOWN: a release must be 7 days old before pnpm will install it (minutes).
+minimumReleaseAge: 10080
+# Resolve dependencies as they stood when the newest exact pin was published (the pins are older than the
+# cooldown). pnpm's default takes the newest release old enough, and fails (ERR_PNPM_NO_MATURE_MATCHING_VERSION)
+# when that one needs a dependency published within the cooldown, instead of going back to an older one.
+resolutionMode: time-based
+# R-LOCK: install scripts run only for packages named here, as `name: true`. Empty: none needs one,
+# and an install stops if a package wants to run one. Adding a name is an ask-first item.
+allowBuilds: {}
+# R-CVE: the newest release of the API client's generator (@hey-api/openapi-ts) pins these three at versions
+# with known holes. Each line moves that one version to the release that fixes it, in the same major. Once the
+# generator pins a newer one, the line does nothing, pnpm says that it matched no dependency, and it can go.
+# Renovate leaves them alone: changing one needs a decision, as any change to this file does.
+overrides:
+  "cross-spawn@7.0.6": 7.1.2
+  "js-yaml@4.2.0": 4.3.2
+  "semver@7.8.4": 7.8.6

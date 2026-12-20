@@ -1,0 +1,72 @@
+[project]
+name = "app"
+version = "0.1.0"
+description = "The product's backend and its React frontend (see docs/product.md)."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "django==5.2.20",
+    "django-ninja==1.8.0",
+    "django-allauth==65.23.1",
+    "psycopg[binary]==3.3.9",
+    "gunicorn==27.0.1",
+    "whitenoise==6.12.0",
+    "procrastinate[django]==3.12.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-django==4.14.0",
+    "time-machine==3.6.0",
+    "ruff==0.17.6",
+    "pyright==1.1.414",
+    "django-stubs==5.2.9",
+    "pre-commit==4.7.0",
+    "import-linter==2.17",
+]
+
+[tool.uv]
+package = false
+# R-COOLDOWN: a release must be 7 days old before uv will install it.
+exclude-newer = "7 days"
+# R-LOCK at High: never build a Python package from source; one that has no wheel is an ask-first item.
+no-build = true
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+pythonpath = ["backend"]
+testpaths = ["backend"]
+# The planted tests (backend/tests/rules/planted/r_<rule slug>.py) prove each rule check works.
+python_files = ["test_*.py", "tests/rules/planted/r_*.py"]
+addopts = "-p no:cacheprovider --strict-markers"
+markers = ["slow: slow tests, run by `make verify-full` only"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["frontend", "node_modules", ".claude"]  # skills and agents: prose, and vendored bytes at a pinned commit
+force-exclude = true  # exclusions hold for files named on the command line too (a fast run names them)
+
+[tool.ruff.format]
+# A planted test is three lines, written the same way by the render and by the add-check skill.
+exclude = ["backend/tests/rules/planted/r_*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/migrations/*.py" = ["E501", "UP", "B", "I"]
+"**/tests/**" = ["B011"]
+"tools/**" = ["DTZ"]  # the tools are plain scripts, not app code: the clock rule is for backend/
+# A planted test keeps the exact three lines the add-check skill writes (see [tool.ruff.format]).
+"backend/tests/rules/planted/r_*.py" = ["I001", "E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["config", "modules", "seed"]
+
+[tool.pyright]
+include = ["backend", "tools"]
+exclude = ["**/migrations", "frontend", "**/node_modules"]
+extraPaths = ["backend"]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"

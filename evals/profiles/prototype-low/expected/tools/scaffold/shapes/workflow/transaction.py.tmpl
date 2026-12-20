@@ -1,0 +1,15 @@
+"""@TITLE@: a flow across modules, in one transaction (kind 1).
+
+Written by `make new-workflow`. The feature's service.py calls the function below, which calls each step
+through that module's api.py, in this order: every write commits together, or none does. Keep a step that
+can't be undone last. A step that calls an outside service is kind 3 (`make new-workflow ... KIND=external`),
+never a step here.
+"""
+
+@IMPORTS@
+
+
+@FUNCTION@
+    """Every step, in one transaction."""
+    with transaction.atomic():
+@CALLS@

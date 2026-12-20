@@ -1,0 +1,8 @@
+{
+  "name": "app-workspace",
+  "private": true,
+  "packageManager": "pnpm@12.27.0",
+  "engines": {
+    "node": ">=24"
+  }
+}

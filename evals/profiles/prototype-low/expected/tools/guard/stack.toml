@@ -1,0 +1,147 @@
+# The django-react stack's paths and commands, read by tools/guard with tools/guard/config.toml.
+# Written by Rekha (owned): change it only with a decision
+# (python3 tools/guard/wrappers/accept_edit.py <path> --decision NNNN).
+schema_version = 1
+
+[generated]
+# R-GEN: files written by a tool, never by hand. tools/api.py --check and tools/routes.py --check are
+# CI's drift half. Each role's menu snapshot is written from the screen map by tools/screens.py (the
+# checks plan adds the files; the glob holds before they exist).
+globs = ["frontend/src/shared/api/**", "frontend/src/app/routeTree.gen.ts", "backend/modules/accounts/role_screens.json", "frontend/e2e/rules/__snapshots__/**"]
+fix = "change what it is made from (the backend's endpoints, the route files or frontend/src/app/nav.ts), then run make api; the route tree is rebuilt by pnpm --dir frontend build"
+
+[generated.sources]
+# What each is made from. CI (tools/guard/ci.py) fails a PR that changes a generated file while none
+# of its sources changed; a generated file never counts as a source.
+"frontend/src/shared/api/**" = ["backend/**", "tools/api.py", "pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+"frontend/src/app/routeTree.gen.ts" = ["frontend/src/app/routes/**", "frontend/vite.config.ts", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+"backend/modules/accounts/role_screens.json" = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "tools/screens.py", "tools/api.py"]
+"frontend/e2e/rules/__snapshots__/**" = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "tools/screens.py", "tools/api.py"]
+
+[planted]
+# R-DONE's planted case (tools/guard/planted.py): this file, written for a moment, fails the Stop
+# hook's fast check (ruff format reports it), then is removed.
+failing_file = "backend/rekha_planted_r_done.py"
+failing_text = "x=1\n"
+
+[migrations]
+# R-MIGR: a migration already on origin/main never changes. At Medium and up a new one asks first (R-ASK),
+# unless it only adds tables or columns, as tools/guard/migrations.py reads it. Django loads any module in a
+# `migrations/` folder and Python runs its __init__.py and compiled files, so all of them are listed; the folder's
+# own empty __init__.py asks nothing.
+globs = [
+    "backend/modules/*/migrations/[0-9]*.py",
+    "backend/**/migrations/**/*.py",
+    "backend/**/migrations/**/*.pyc",
+    "backend/**/migrations/**/*.so",
+]
+fix = "add a new migration instead: make new-migration MODULE=<module>"
+# How it reads them, and this repo's own callables that are fine as a default in a new table (it has no rows,
+# so a migration never calls them).
+add_only = "django"
+new_table_defaults = ["modules.core.clock.now"]
+
+[planted_never]
+# The planted test `make rule-activate` writes for an owner's never (tools/checks/checklib.py planted_test). CI
+# takes this file, and no other text in it, in a pull request that switches one on with no new decision.
+path = "backend/tests/rules/planted/{slug}.py"
+text = """
+from tests.rules import harness
+def test_{slug}_is_caught():
+    harness.expect_broken("{capability}", "{rule}", harness.planted_{function}("{rule}"))
+"""
+
+[tests]
+# R-TESTS: where tests live. No skip, xfail, only or todo marker is added to these, and none that was ever
+# committed is deleted (a draft that never was is the agent's own to delete: tools/guard/drafts.py).
+globs = ["backend/**/tests/**/*.py", "backend/**/test_*.py", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/e2e/**/*.spec.ts", "tools/**/tests/**/*.py"]
+# What decides which tests run (CI, tools/guard/ci.py): a PR that changes one of these files, or one of
+# these keys inside a file shared with other settings, names it in its Tests section. At any depth:
+# pytest and vitest read the settings file nearest to the tests they run.
+config = ["**/conftest.py", "**/pytest.toml", "**/.pytest.toml", "**/pytest.ini", "**/.pytest.ini", "**/tox.ini", "**/setup.cfg", "**/vite.config.*", "**/vitest.config.*", "**/vitest.workspace.*", "**/playwright.config.*"]
+
+[tests.config_keys]
+"**/pyproject.toml" = ["tool.pytest"]
+"**/package.json" = ["scripts"]
+
+[production]
+# R-ASK at High: the production settings wait for the owner's yes.
+paths = ["backend/config/settings/production.py"]
+
+# The standing grants (R052, R058, R063): one kind of Renovate's changes each, under the owner's standing
+# decision whose `- What changed:` names `grant`, for Renovate's own pull requests (`author`, a branch
+# starting `branch_prefix`, from this repo). Never a yes for anything else; a bot pull request that mixes two
+# kinds is refused whole (tools/guard/ci.py).
+[action_pins]
+# R052 (decision 0002): the commits the GitHub Actions in these files are pinned to. On Renovate's branch,
+# python3 tools/guard/wrappers/accept_edit.py <file> --decision 0002 records each file's move in .rekha/manifest.json;
+# CI checks only pins moved. The owner merges each one (CODEOWNERS, R063).
+files = [".github/workflows/verify.yml", ".github/workflows/nightly.yml"]
+grant = "renovate-action-pins"
+author = "renovate[bot]"
+branch_prefix = "renovate/"
+
+[dependency_pins.python]
+# R058's follow-up, R063 (decision 0003): the version of a Python package these files already list. The
+# manifest's hash of them leaves versions out, so nothing is recorded; Renovate's pull request merges with
+# nobody there when CI finds only that kind changed and every commit is Renovate's. A new, renamed or removed
+# package is make add-dep's, with its decision. `lockfiles`: what else may change.
+files = ["pyproject.toml"]
+lockfiles = ["uv.lock"]
+grant = "renovate-python-versions"
+author = "renovate[bot]"
+branch_prefix = "renovate/"
+
+[dependency_pins.node]
+# R058's follow-up (decision 0004): the version of an npm package these files already list.
+files = ["package.json", "frontend/package.json"]
+lockfiles = ["pnpm-lock.yaml"]
+grant = "renovate-npm-versions"
+author = "renovate[bot]"
+branch_prefix = "renovate/"
+
+[image_digest]
+# R058 (decision 0005): the digest of the `image` in these files, its name, tag and settings unchanged, and
+# nothing else in the pull request. A new Postgres version, minor or major, is the owner's own decision.
+files = ["docker-compose.yml"]
+image = "postgres"
+grant = "renovate-postgres-digest"
+author = "renovate[bot]"
+branch_prefix = "renovate/"
+
+[guard]
+# R-GUARDS: the guard's files. From Medium up, CI (tools/guard/ci.py) fails a pull request that changes one
+# without a decision for it. The same list as .github/CODEOWNERS and tools/checks/guard_owners.toml (one
+# list, so the three can't drift); a folder is every file under it.
+files = [".claude/**", ".rekha/**", "tools/**", ".github/**", ".github/workflows/**", ".githooks/**", "Makefile", "GNUmakefile", "makefile", ".pre-commit-config.yaml", "pnpm-workspace.yaml", "renovate.json", "uv.toml", ".npmrc", "frontend/.npmrc", ".pnpmfile.cjs", "ruff.toml", ".ruff.toml", "pyrightconfig.json", ".semgrepignore", ".gitleaksignore", "pytest.ini", "conftest.py", "docs/decisions/**"]
+
+[dep]
+# R-DEPS: dependency files are never edited by hand; make add-dep checks the package, then runs the
+# locked add below at exactly the version it checked.
+files = ["pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+
+[dep.add]
+pypi = ["uv", "add", "{name}=={version}"]
+npm = ["pnpm", "--dir", "frontend", "add", "--save-exact", "{name}@{version}"]
+
+[stop]
+# R-DONE: what the Stop hook runs before the agent says it is done.
+command = ["make", "verify-fast"]
+# Lines left out of what it shows the agent: ESLint says this of every generated file it is handed.
+noise = ["File ignored because of a matching ignore pattern"]
+
+[stop.service]
+# What the database steps need. When one of them never started and said `says`, and `probe` fails too, the Stop
+# hook reports the service, not failing tests, and counts no try.
+name = "Docker"
+probe = ["docker", "info"]
+says = "Docker isn't running"
+fix = "open Docker Desktop and wait until it says it is running"
+
+[format]
+# The format hook: one file, right after the agent writes it (never blocks; pre-commit formats too).
+py = ["uv", "run", "--no-sync", "--quiet", "ruff", "format", "{path}"]
+ts = ["pnpm", "--dir", "frontend", "exec", "prettier", "--write", "{path}"]
+tsx = ["pnpm", "--dir", "frontend", "exec", "prettier", "--write", "{path}"]
+js = ["pnpm", "--dir", "frontend", "exec", "prettier", "--write", "{path}"]
+css = ["pnpm", "--dir", "frontend", "exec", "prettier", "--write", "{path}"]

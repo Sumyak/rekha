@@ -1,0 +1,226 @@
+# The verify ladder as data: tools/verify.py runs the steps for a level, in order, and stops at
+# the first failure. Rekha writes this file; to change a step, record a decision.
+#
+#   id       the step's name, printed with its time
+#   group    what `make lint`, `make typecheck`, `make test`, `make e2e` select
+#   run      the command, as an argv list (never a shell string)
+#   levels   fast | verify | full: which runs include the step
+#   paths    globs: in a fast run the step is skipped unless a changed file matches
+#   when_changed  levels (besides fast) where the step also runs only when a path that differs from main
+#            matches `paths` (a deleted or moved file counts); a CI job (CI=true), --full and --only run it
+#            always, and so does a repo where git can't say what changed (no `main` or `origin/main`)
+#   cwd      the folder to run in (default: the repo root)
+#   per_file in a fast run, append the changed files that match `paths`; otherwise append `targets`
+#   scope    "modules": in a fast run, append the test folders of the changed backend modules
+#   needs    paths that must exist; if one doesn't, the step is skipped, and the run says so
+#   db       the step needs the database running
+#   alone    two runs at once in one folder take turns at this step (it uses the folder's own servers and ports)
+#   shard    in a full run, split the test files over parallel shards, each with its own database
+#   ok_codes exit codes that count as a pass (pytest exits 5 when nothing was collected)
+
+[[step]]
+id = "format-py"
+group = "format"
+run = ["uv", "run", "ruff", "format", "--check"]
+levels = ["fast", "verify", "full"]
+paths = ["backend/**/*.py", "tools/**/*.py", "pyproject.toml"]
+per_file = true
+targets = ["backend", "tools"]
+
+[[step]]
+id = "format-ts"
+group = "format"
+# --ignore-unknown: a fast run and the commit hook name each changed file, and Prettier exits 2 for one
+# it has no parser for (a picture, a font).
+run = ["pnpm", "exec", "prettier", "--check", "--ignore-unknown"]
+levels = ["fast", "verify", "full"]
+paths = ["frontend/**"]
+cwd = "frontend"
+per_file = true
+targets = ["."]
+
+[[step]]
+id = "lint-py"
+group = "lint"
+run = ["uv", "run", "ruff", "check"]
+levels = ["fast", "verify", "full"]
+paths = ["backend/**/*.py", "tools/**/*.py", "pyproject.toml"]
+per_file = true
+targets = ["backend", "tools"]
+
+[[step]]
+id = "lint-ts"
+group = "lint"
+# --no-warn-ignored: a fast run names each changed file, and eslint prints "File ignored because of a matching
+# ignore pattern" for a generated one (routeTree.gen.ts, the API client), which buried the real failure.
+run = ["pnpm", "exec", "eslint", "--no-warn-ignored"]
+levels = ["fast", "verify", "full"]
+paths = ["frontend/**"]
+cwd = "frontend"
+per_file = true
+targets = ["."]
+
+[[step]]
+id = "types-py"
+group = "types"
+run = ["uv", "run", "pyright"]
+levels = ["fast", "verify", "full"]
+paths = ["backend/**/*.py", "tools/**/*.py", "pyproject.toml"]
+
+[[step]]
+id = "types-ts"
+group = "types"
+run = ["pnpm", "exec", "tsc", "--noEmit"]
+levels = ["fast", "verify", "full"]
+paths = ["frontend/**"]
+cwd = "frontend"
+
+[[step]]
+id = "migrations"
+group = "migrations"
+run = ["uv", "run", "python", "backend/manage.py", "makemigrations", "--check", "--dry-run"]
+levels = ["verify", "full"]
+paths = ["backend/**"]
+
+[[step]]
+id = "api-drift"
+group = "api-drift"
+run = ["uv", "run", "python", "-P", "tools/api.py", "--check"]
+levels = ["verify", "full"]
+paths = ["backend/**", "frontend/src/shared/api/**", "frontend/src/app/nav.ts", "frontend/src/shared/roles.ts"]
+
+[[step]]
+id = "routes-drift"
+group = "api-drift"
+run = ["uv", "run", "python", "-P", "tools/routes.py", "--check"]
+levels = ["verify", "full"]
+paths = ["frontend/src/app/**", "frontend/vite.config.ts", "frontend/package.json"]
+
+# Plan 08 T0: the decisions' shape runs in a fast run too, when a decision changed. Plan 08 T1: a fast run
+# leaves the module names out (`--fast`): a decision may name a module the same change adds later.
+[[step]]
+id = "decisions"
+group = "decisions"
+run = ["uv", "run", "python", "-P", "tools/decision.py", "check", "--fast"]
+levels = ["fast", "verify", "full"]
+paths = ["docs/decisions/**"]
+
+# Plan 08 T1: the whole check, at `make verify` and above: also that each current decision's modules are in
+# architecture/layers.toml (or under its `[renamed]` table).
+[[step]]
+id = "decision-modules"
+group = "decisions"
+run = ["uv", "run", "python", "-P", "tools/decision.py", "check"]
+levels = ["verify", "full"]
+paths = ["docs/decisions/**", "architecture/layers.toml"]
+
+# Plan 08 T10: the feature plans' shape, and the open handoff notes' four lines. Every level checks that each
+# `test:` a plan names is written (by parsing the file; nothing runs): a fast run when a plan or a note changed.
+[[step]]
+id = "plans"
+group = "decisions"
+run = ["uv", "run", "python", "-P", "tools/plan.py", "check"]
+levels = ["fast", "verify", "full"]
+paths = ["docs/plans/**", "docs/handoffs/**"]
+needs = ["tools/plan.py"]
+
+# Plan 08 T0 and T3: the rule list, the facts file's Never block and each never's check data (in a data file or the
+# guard's config) match the profile (`make rules` would change nothing).
+[[step]]
+id = "rules"
+group = "decisions"
+run = ["uv", "run", "python", "-P", "tools/rules.py", "check"]
+levels = ["fast", "verify", "full"]
+paths = [".rekha/profile.json", ".rekha/manifest.json", "tools/checks/rules.json", "tools/checks/*.toml", "tools/guard/config.toml", "docs/facts.md"]
+
+# The rule checks (section 05): every capability with a data file in tools/checks. A fast run checks
+# the changed files; a changed data file or layer map checks everything. The planted tests that
+# prove each check are in backend/tests/rules/planted and run with the unit tests.
+# T7: every changed file, since a lockfile, an exception or any file with a secret in it can break a
+# rule; each check looks only at the files it is about.
+[[step]]
+id = "checks"
+group = "checks"
+run = ["uv", "run", "python", "-P", "tools/checks/run.py", "all"]
+levels = ["fast", "verify", "full"]
+paths = ["**"]
+per_file = true
+targets = []
+
+# No empty rules: every rule's paths still name files, so a renamed folder can't switch one off.
+[[step]]
+id = "empty-rules"
+group = "checks"
+run = ["uv", "run", "python", "-P", "tools/checks/run.py", "empty"]
+levels = ["fast", "verify", "full"]
+paths = ["backend/**", "frontend/**", "tools/checks/**", "architecture/**"]
+
+# T6 (plan 03): the UI rules. Each role's menu snapshot (frontend/e2e/rules/__snapshots__) is written from the
+# screen map; the rule checks themselves run in `checks`, the vitest and Playwright halves in unit-ts and e2e.
+[[step]]
+id = "menu-snapshots"
+group = "checks"
+run = ["uv", "run", "python", "-P", "tools/screens.py", "--check-role-screens"]
+levels = ["fast", "verify", "full"]
+paths = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "frontend/e2e/rules/__snapshots__/**", "backend/modules/accounts/role_screens.json"]
+
+
+# The guard's own tests (hook rules, wrappers) and R-ROLESPLIT on .rekha/roles.toml. They need no database
+# and no Django, so pytest-django is switched off for them. About 2,400 tests, five minutes or more, so not in
+# the fast run, and in `make verify` only when the guard or the roles it reads changed against main: agents
+# can't change those files without the owner. `make verify-full` and CI run them every time.
+[[step]]
+id = "guard-tests"
+group = "guards"
+run = ["uv", "run", "pytest", "-q", "-p", "no:django", "tools/guard/tests"]
+levels = ["verify", "full"]
+paths = ["tools/guard/**", ".rekha/roles.toml"]
+when_changed = ["verify"]
+
+# Plan 04 T9: each hook rule in force proves itself. tools/guard/planted.py sends tool calls that break
+# it through the hook (and plants a failing file for the Stop hook's check), and fails when one gets
+# through. Not in the fast run: it runs that fast check itself.
+[[step]]
+id = "guard-planted"
+group = "guards"
+run = ["uv", "run", "python", "-P", "tools/guard/planted.py"]
+levels = ["verify", "full"]
+paths = ["tools/guard/**", ".rekha/roles.toml", ".claude/**", "Makefile", "tools/verify.py", "tools/verify_steps.toml"]
+
+[[step]]
+id = "unit-py"
+group = "unit"
+run = ["uv", "run", "pytest", "-q", "-m", "not slow"]
+levels = ["fast", "verify", "full"]
+paths = ["backend/**", "pyproject.toml"]
+scope = "modules"
+db = true
+shard = true
+ok_codes = [0, 5]
+
+[[step]]
+id = "unit-ts"
+group = "unit"
+run = ["pnpm", "exec", "vitest", "run"]
+levels = ["fast", "verify", "full"]
+paths = ["frontend/**"]
+cwd = "frontend"
+
+[[step]]
+id = "e2e"
+group = "e2e"
+run = ["pnpm", "exec", "playwright", "test"]
+levels = ["full"]
+paths = ["backend/**", "frontend/**"]
+cwd = "frontend"
+db = true
+alone = true
+
+[[step]]
+id = "slow"
+group = "slow"
+run = ["uv", "run", "pytest", "-q", "-m", "slow"]
+levels = ["full"]
+paths = ["backend/**"]
+db = true
+ok_codes = [0, 5]

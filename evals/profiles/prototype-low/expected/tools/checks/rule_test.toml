@@ -1,0 +1,21 @@
+# The rule-test rules: every behaviour rule in docs/rules.md has its table test, in its module
+# (section 05). Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the
+# owner's decision first); tools/checks/rule_test.py says what each key means. Run: tools/checks/run.py rule-test
+
+[[instance]]
+rule = "R-RULES"
+# the repo's strictness: at high, a behaviour rule is also tested through each way in (plan 08 T9)
+level = "low"
+kind = "registry"
+message = "a behaviour rule and its table test don't match"
+fix = "write the rule's table test: a test_<rule slug>_table function in its module's tests, parametrized over the rule's cases (the add-check skill says how)"
+
+[[instance]]
+rule = "R-NEVER-3"
+# the repo's strictness: at high, a behaviour rule is also tested through each way in (plan 08 T9)
+level = "low"
+module = "bookings"
+# the never as the profile had it when this was written (make rules prints it; plan 08 T3)
+profile = "db91bc6874759275a1667ca9514de427fdf57a5d1bdada5ef8ed9e03c890832a"
+message = "the owner's rule: Never take a booking for a time that has passed"
+fix = "write test_r_never_3_table in backend/modules/bookings/tests/, parametrized over the rule's cases"

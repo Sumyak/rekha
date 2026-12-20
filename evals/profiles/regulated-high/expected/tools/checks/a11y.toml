@@ -1,0 +1,16 @@
+# The a11y rule: no serious accessibility failures (section 05). Written by Rekha from .rekha/profile.json
+# (the accessibility level, answer F3). Change it with the add-check skill (the owner's decision first).
+# Run: tools/checks/run.py a11y
+
+[[instance]]
+rule = "R-A11Y"
+level = "aa"
+# The axe tags frontend/e2e/rules/a11y.spec.ts runs: WCAG 2.0 and 2.1 level A, and for the "aa" level AA too,
+# with 2.2 AA (target size). The first-flow spec uses the same tags.
+tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
+spec = "frontend/e2e/rules/a11y.spec.ts"
+keyboard = "frontend/e2e/rules/keyboard.spec.ts"
+button = "frontend/src/shared/ui/Button.tsx"
+html = "frontend/index.html"
+message = "an accessibility problem in the code"
+fix = "give it a text or label, a visible focus ring and a 44px target, and use the shared components"

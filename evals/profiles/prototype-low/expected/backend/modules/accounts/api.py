@@ -1,0 +1,102 @@
+"""The accounts module's public functions: the only file other modules import from `accounts`."""
+
+from typing import TYPE_CHECKING, Any
+
+from django.http import HttpRequest
+from ninja.errors import HttpError
+from ninja.security import SessionAuth
+
+from modules.accounts.roles import ROLE_SCREENS, Role
+
+if TYPE_CHECKING:
+    from modules.accounts.models import User
+
+__all__ = [
+    "ROLE_SCREENS",
+    "Role",
+    "create_user",
+    "current_user",
+    "ensure_user",
+    "require_role",
+    "require_screen",
+]
+
+
+class RoleAuth(SessionAuth):
+    """Ninja authentication: a signed-in user whose role is one of `roles`.
+
+    No session: 401. A session with the wrong role: 403 (not 404, so the mistake is plain). A
+    state-changing request must carry the CSRF token, as with every session cookie.
+    """
+
+    def __init__(self, roles: frozenset[Role]):
+        super().__init__()
+        self.roles = roles
+
+    def authenticate(self, request: HttpRequest, key: str | None) -> Any:
+        user = super().authenticate(request, key)
+        if user is None:
+            return None
+        if user.role not in self.roles:
+            raise HttpError(403, "This role can't do that.")
+        return user
+
+
+def require_role(*roles: Role) -> RoleAuth:
+    """Use as `auth=require_role(Role.X, Role.Y)` on a route (or a router)."""
+    if not roles:
+        raise ValueError("require_role needs at least one role. Fix: name the roles that may use the route.")
+    return RoleAuth(frozenset(roles))
+
+
+def require_screen(screen_id: str) -> RoleAuth:
+    """Use as `auth=require_screen("orders")` on the routes a screen calls: the roles that have the
+    screen in the screen map (`ROLE_SCREENS`, written from the frontend's nav.ts) get in, every other
+    role gets a 403. The server enforces the same map the menu shows."""
+    roles = frozenset(role for role, screens in ROLE_SCREENS.items() if screen_id in screens)
+    if not roles:
+        raise ValueError(
+            f"No role has the screen {screen_id!r}. Fix: use a screen id from frontend/src/app/nav.ts "
+            "(`make screens NAME=...` lists them), or add the screen with `make new-screen`."
+        )
+    return RoleAuth(roles)
+
+
+def current_user(request: HttpRequest) -> "User":
+    """The signed-in user, or a 401."""
+    user = request.user
+    if not user.is_authenticated:
+        raise HttpError(401, "Sign in first.")
+    return user  # type: ignore[return-value]
+
+
+def create_user(
+    email: str,
+    role: Role | str,
+    password: str | None = None,
+) -> "User":
+    """Make a user (used by the seed data and by tests). The role must be one of `Role`."""
+    from modules.accounts.models import User
+
+    return User.objects.create_user(email=email, role=str(role), password=password)
+
+
+def ensure_user(
+    email: str,
+    role: Role | str,
+    password: str,
+) -> "User":
+    """Make the user, or bring the existing one back to this role and password and sign-in allowed.
+    Used by the seed data, so running it again changes nothing that was already right."""
+    from modules.accounts.models import User
+
+    existing = User.objects.filter(email=email.strip().lower()).first()
+    if existing is None:
+        return create_user(email, role, password=password)
+    if str(role) not in {r.value for r in Role}:
+        raise ValueError(f"{role!r} isn't one of the roles ({', '.join(r.value for r in Role)}). Fix: use one of them.")
+    existing.role = str(role)
+    existing.is_active = True
+    existing.set_password(password)
+    existing.save()
+    return existing

@@ -1,0 +1,14 @@
+# The pii-guard rules: no personal data in logs, fixtures or prompts (section 05). Written by Rekha
+# from .rekha/profile.json. Change it with the add-check skill (the owner's decision first);
+# tools/checks/pii_guard.py says what each key means. Run: tools/checks/run.py pii-guard
+
+[[instance]]
+rule = "R-PII"
+places = ["logs", "fixtures", "prompts"]
+kinds = ["email", "phone", "id-number"]
+fields = ["first_name", "last_name", "full_name", "given_name", "family_name", "middle_name", "surname", "username", "customer_name", "contact_name", "address", "street", "postcode", "postal_code", "zip_code", "date_of_birth", "dob", "birth_date", "birthday", "diagnosis", "medication", "allergies", "guardian_name", "email", "email_address", "phone", "phone_number", "mobile", "telephone", "tel", "national_id", "id_number", "passport", "passport_number", "ssn", "tax_id"]
+code = ["backend/**/*.py"]
+fixtures = ["backend/**/fixtures/**", "backend/**/tests/**", "backend/**/test_*.py", "backend/**/conftest.py", "backend/seed.py", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**", "frontend/e2e/**"]
+prompts = ["backend/modules/ai/prompts/**", "backend/modules/ai/eval_cases/**", "backend/modules/ai/evals/**", "docs/research/**"]
+message = "personal data where it can leak"
+fix = "log or send an id (the row's pk), never the person's details; mask what must be shown (mask() in modules.core.api)"

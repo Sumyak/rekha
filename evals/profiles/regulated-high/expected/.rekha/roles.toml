@@ -1,0 +1,33 @@
+# What each agent role may read, hold and do (section 07). Written by Rekha (owned): change it only
+# with a decision. R-ROLESPLIT (tools/guard/roles.py, run by tools/guard/tests/test_role_split.py) fails
+# if any role reads untrusted text, holds production data or a key (anything but dev_db, ai_key_capped,
+# git_agent_identity, seed_logins), and can act beyond pushing a branch (anything but push_branch,
+# open_pr, comment, file_task).
+schema_version = 1
+
+[role.builder]
+reads_untrusted = true  # docs, search results, package files
+holds = ["dev_db", "ai_key_capped", "git_agent_identity"]
+can = ["push_branch", "open_pr"]
+tools = ["Edit(/**)", "Bash(make *)", "Bash(git status *)", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git switch *)", "Bash(git worktree add *)", "Bash(git fetch *)", "Bash(git add *)", "Bash(git commit *)", "Bash(tools/guard/wrappers/push.py *)", "Bash(python3 tools/guard/wrappers/push.py *)", "Bash(tools/guard/wrappers/accept_edit.py *)", "Bash(python3 tools/guard/wrappers/accept_edit.py *)", "Bash(tools/guard/wrappers/merge.py *)", "Bash(python3 tools/guard/wrappers/merge.py *)", "Bash(tools/guard/wrappers/prompt_live.py *)", "Bash(python3 tools/guard/wrappers/prompt_live.py *)", "Bash(gh pr create *)", "Bash(gh pr view *)", "Bash(gh pr list *)", "Bash(gh pr checks *)", "Bash(gh issue list *)", "Bash(gh issue view *)"]
+deny_read = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json", "~/.pgpass", "~/.pg_service.conf", "~/.netrc.gpg", "~/.railway/**", "~/.fly/**", "~/.render/**", "~/.supabase/**", "~/Library/Application Support/com.vercel.cli/**", "~/.local/share/com.vercel.cli/**", "~/.now/**"]
+network = "sandbox-default"
+task_source = "owner"
+
+[role.reviewer]
+reads_untrusted = true  # the diff
+holds = []
+can = []
+tools = ["Read", "Grep", "Glob"]
+deny_read = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json", "~/.pgpass", "~/.pg_service.conf", "~/.netrc.gpg", "~/.railway/**", "~/.fly/**", "~/.render/**", "~/.supabase/**", "~/Library/Application Support/com.vercel.cli/**", "~/.local/share/com.vercel.cli/**", "~/.now/**"]
+network = "none"
+task_source = "diff"
+
+[role.releaser]
+reads_untrusted = false
+holds = ["merge_rights", "deploy_rights"]
+can = ["merge", "deploy", "set_prompt_live"]
+tools = ["Read", "Grep", "Glob", "Bash(tools/guard/wrappers/merge.py *)", "Bash(python3 tools/guard/wrappers/merge.py *)", "Bash(tools/guard/wrappers/prompt_live.py *)", "Bash(python3 tools/guard/wrappers/prompt_live.py *)", "Bash(gh pr checks *)"]
+deny_read = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json", "~/.pgpass", "~/.pg_service.conf", "~/.netrc.gpg", "~/.railway/**", "~/.fly/**", "~/.render/**", "~/.supabase/**", "~/Library/Application Support/com.vercel.cli/**", "~/.local/share/com.vercel.cli/**", "~/.now/**"]
+network = "sandbox-default"
+task_source = "owner"  # a person merges (C2)

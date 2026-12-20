@@ -1,0 +1,38 @@
+# The guard-owners rule: CODEOWNERS makes the owner, and only the owner, the code owner of every guard
+# file (section 05). Written by Rekha from .rekha/profile.json: init step 10 records the owner's GitHub
+# login, and the next render writes it here and in .github/CODEOWNERS. Change it with the add-check skill
+# (the owner's decision first). Run: tools/checks/run.py guard-owners
+
+[[instance]]
+rule = "R-GUARDS"
+codeowners = ".github/CODEOWNERS"
+guarded = [
+    "/.claude/",
+    "/.rekha/",
+    "/tools/",
+    "/.github/",
+    "/.github/workflows/",
+    "/.githooks/",
+    "/Makefile",
+    "/GNUmakefile",
+    "/makefile",
+    "/.pre-commit-config.yaml",
+    "/pnpm-workspace.yaml",
+    "/renovate.json",
+    "/uv.toml",
+    "/.npmrc",
+    "/frontend/.npmrc",
+    "/.pnpmfile.cjs",
+    "/ruff.toml",
+    "/.ruff.toml",
+    "/pyrightconfig.json",
+    "/.semgrepignore",
+    "/.gitleaksignore",
+    "/pytest.ini",
+    "/conftest.py",
+    "/docs/decisions/"
+]
+owner = ""
+placeholder = "@REKHA_OWNER_TODO"
+message = "a guard file isn't the owner's alone to approve"
+fix = "in .github/CODEOWNERS, make the owner the only code owner of it, and keep any wider line above the guard lines (the last matching line wins); changing CODEOWNERS needs the owner's recorded decision"

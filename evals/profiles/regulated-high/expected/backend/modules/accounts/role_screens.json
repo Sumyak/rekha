@@ -1,0 +1,5 @@
+{
+  "owner": ["owner-home"],
+  "staff": ["staff-home", "place-order"],
+  "customer": ["customer-home", "place-order"]
+}

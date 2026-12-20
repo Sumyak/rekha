@@ -1,0 +1,16 @@
+# core
+
+Shared plumbing every module may use: the clock, the base class for outside services, events, the append-only guard and, where organisations share the app, organisation scoping. It sits at the bottom of the layer map and imports no other module.
+
+- Before changing `core`: `make context MODULE=core`. It prints the spec, the rules (pending ones too), the callers and the tests that apply here.
+- Import only from `modules.core.api`.
+- Ask for the time with `now()` and `today()`; never call `datetime.now()` elsewhere. Tests move the clock with `time_machine`.
+- An adapter needs a real class and a `fake()`; `Adapter.build()` picks the fake in tests and local runs.
+- Events are synchronous: a failing handler raises to whoever called `notify`. A module's subscribers live in `<module>/handlers.py`, which `apps.py` loads in every process.
+- Every log line passes through `logging.py`'s filter, which masks emails and phone numbers. Still log ids, never a person's details; `mask()` hides them where text must be shown.
+- A table whose rows never change or get deleted gets `AppendOnly("module.Model")` in its migration, after the table is made: a Postgres trigger then refuses every UPDATE, DELETE and TRUNCATE. A correction is a new row pointing to the old one.
+- `append_only.py`, `apps.py` and, where organisations share the app, the organisation guard (scoping.py) are Rekha's: a change needs the owner's recorded decision first, and `backend/tests/rules/test_registry.py` fails on an edit nobody recorded.
+- Where organisations share the app (the organisation rule in `docs/rules.md`, if this repo has one):
+  - Every model outside accounts and core subclasses `ScopedModel` (with `class Meta(ScopedModel.Meta)` if it has a Meta). Its queries run inside `with scoped(organisation):`; work across organisations goes in `with unscoped("why"):`, which is logged. `ScopedModel` names `accounts.Organisation` by label only.
+  - Inside the scope, finish the work: read the rows (`list(...)`), follow their keys, and never `yield` there. A query, or a key followed, after the block is refused. Deleting a user or an organisation needs a scope too, since it looks for their rows.
+  - A key from a scoped model to a shared table (a user, an organisation) is hidden: `related_name="+"`. Find the rows from the scoped side: `Order.objects.filter(buyer=user)`.

@@ -1,7 +1,7 @@
 """The v0 sample profiles (`evals/profiles/<name>/`) and `variant()`.
 
 Each sample is an answers file and the profile `rekha interview --answers … --date 2026-12-20` replays
-it to; `expected/` is its golden render (generated once, in stage 5). A variant is a sample (or one of
+it to; `expected/` is its golden render (written by `make golden`). A variant is a sample (or one of
 the fixture profiles in tests/fixtures/profiles) with some answers changed, replayed the same way and
 never stored: so there is no second golden tree and no third sample in CI."""
 

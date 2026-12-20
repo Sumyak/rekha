@@ -1,12 +1,11 @@
 """Layer 1: golden renders. A fresh render of each sample is compared, file by file and byte for byte,
 with its `evals/profiles/<name>/expected/` tree; `make golden` rewrites those trees.
 
-The trees themselves are generated once, in stage 5, after every plan's files exist (plan 07 T2). Until a
-sample has its tree, `test_render_matches_golden` is an expected failure for that sample (and only for the
-missing tree), and the comparison is proven here on small hand-made trees."""
+The comparison itself is proven here on small hand-made trees."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -30,9 +29,6 @@ def tree(root: Path, files: Mapping[str, str | bytes]) -> Path:
     return root
 
 
-GOLDEN_LATER = "the golden trees are generated once, in stage 5, after every plan's files exist (plan 07 T2)"
-
-
 @pytest.mark.parametrize("name", NAMES)
 def test_render_matches_golden(name, tmp_path, update_golden):
     out = render_to(tmp_path / "render", profile(name))
@@ -40,23 +36,141 @@ def test_render_matches_golden(name, tmp_path, update_golden):
     if update_golden:
         update_tree(out, golden)
     diff = compare_trees(out, golden)
-    if not golden.is_dir():
-        # Expected to fail only while this sample has no golden tree, and only after what can be checked is:
-        # the render wrote a tree with its manifest, and the missing tree is the one difference. A failure
-        # inside the render fails; once the tree exists the test is real, with no marker left to remove.
-        assert ".rekha/manifest.json" in diff.extra and not diff.missing and not diff.changed, diff.message()
-        pytest.xfail(GOLDEN_LATER)
     assert not diff, diff.message()
+
+
+OWN_PYTEST = "REKHA_GOLDEN_OWN_PYTEST"
+runs_its_own_pytest = pytest.mark.skipif(
+    os.environ.get(OWN_PYTEST) == "1", reason="already inside the golden test's own pytest"
+)
+
+
+# --- the golden trees, read as files -----------------------------------------------------------------------
+
+
+def golden_files(name: str) -> dict[str, Path]:
+    root = expected(name)
+    assert root.is_dir(), f"{name} has no golden tree: run `make golden`"
+    return {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_every_golden_file_is_in_the_golden_manifest(name):
+    """And the other way round, so a file can't drop out of one without the other."""
+    files = golden_files(name)
+    manifest = json.loads(files[".rekha/manifest.json"].read_text(encoding="utf-8"))["files"]
+    assert set(files) == set(manifest) | {".rekha/manifest.json", ".rekha/profile.json"}
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_golden_trees_have_no_lockfile_no_license_and_no_devcontainer(name):
+    """The install writes the lockfiles (SQ3), the license is the owner's to choose (SQ15), and the box is
+    v0.1 (SQ9). NOTICE.md, which credits the outside work in the repo, is always there (SQ15)."""
+    files = golden_files(name)
+    assert not {"LICENSE", "uv.lock", "pnpm-lock.yaml", "package-lock.json"} & set(files)
+    assert not [f for f in files if f.startswith(".devcontainer/")]
+    assert "NOTICE.md" in files
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_golden_trees_hold_the_facts_page_and_rekhas_own_claude_md(name):
+    files = golden_files(name)
+    manifest = json.loads(files[".rekha/manifest.json"].read_text(encoding="utf-8"))["files"]
+    assert "docs/facts.md" in files and manifest["CLAUDE.md"]["kind"] == "owned"
+
+
+@runs_its_own_pytest
+@pytest.mark.parametrize("name", NAMES)
+def test_git_keeps_every_golden_file(name):
+    """A rendered repo has a .gitignore of its own, and inside `expected/` git obeys it. A file it hides
+    would be missing for the next person, whose golden test would fail with nothing changed."""
+    files = golden_files(name)
+    done = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", str(expected(name))],
+        cwd=rekha.ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    prefix = expected(name).relative_to(rekha.ROOT).as_posix() + "/"
+    assert set(files) - {f.removeprefix(prefix) for f in done.stdout.split("\0")} == set()
+
+
+# The four home folders are made up, in the guard's and the health job's own tests, which every repo carries.
+A_MACHINE = re.compile(
+    rb"/Users/|/home/(?!(?:orders|owner|somebody|x)\b)[a-z]|/private/(?:tmp|var)/|/var/folders/|[A-Z]:\\Users"
+)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_golden_trees_name_no_machine(name):
+    """They are public, and a path from the computer that rendered them would differ on the next one."""
+    for rel, path in sorted(golden_files(name).items()):
+        for n, line in enumerate(path.read_bytes().splitlines(), 1):
+            assert not A_MACHINE.search(line), f"{rel}:{n} holds a path on someone's computer: {line[:120]!r}"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+@pytest.mark.parametrize("name", NAMES)
+def test_a_render_does_not_depend_on_the_machine(name, tmp_path, monkeypatch):
+    """Another umask, time zone, language and starting folder: the same files, with the same bytes."""
+    plain = render_to(tmp_path / "plain", profile(name))
+    for variable, value in {"TZ": "Pacific/Kiritimati", "LC_ALL": "C", "LANG": "C", "HOME": str(tmp_path)}.items():
+        monkeypatch.setenv(variable, value)
+    monkeypatch.chdir(tmp_path)
+    before = os.umask(0o077)
+    try:
+        other = render_to(tmp_path / "elsewhere" / "other", profile(name))
+    finally:
+        os.umask(before)
+    diff = compare_trees(other, plain)
+    assert not diff, diff.message()
+
+
+BANNED_WORDS = "REKHA_BANNED_WORDS"
+
+
+def holding(words: list[str], files: Mapping[str, Path]) -> list[str]:
+    """`<path>: word <n>` for each file whose text or path has one of `words`, in any case. The word itself
+    is never printed: the list is private, and a test's output may be public."""
+    found = []
+    for rel, path in sorted(files.items()):
+        text = f"{rel}\n{path.read_bytes().decode('utf-8', 'replace')}"
+        found += [
+            f"{rel}: word {n}"
+            for n, word in enumerate(words, 1)
+            if re.search(rf"(?<![^\W_]){re.escape(word)}(?![^\W_])", text, re.IGNORECASE)
+        ]
+    return found
+
+
+def test_a_banned_word_is_found_in_a_path_or_a_text_and_never_printed(tmp_path):
+    root = tree(tmp_path, {"a.md": "by ACME\n", "acme_notes.md": "x\n", "b.md": "acmeology\n", "c.png": b"\xff\0"})
+    found = holding(["other", "Acme"], {p.name: p for p in root.iterdir()})
+    assert found == ["a.md: word 2", "acme_notes.md: word 2"]
+
+
+@pytest.mark.skipif(
+    not os.environ.get(BANNED_WORDS),
+    reason=f"{BANNED_WORDS} isn't set: the maintainers' private list of names, separated by commas",
+)
+def test_no_banned_words():
+    """Golden trees, fixtures and templates name no real product or person from the maintainers' list."""
+    words = [w.strip() for w in os.environ[BANNED_WORDS].split(",") if w.strip()]
+    folders = ("evals", "tests", "core", "packs", "adapters", "skills")
+    files = {
+        p.relative_to(rekha.ROOT).as_posix(): p
+        for folder in folders
+        for p in (rekha.ROOT / folder).rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+    assert words and holding(words, files) == []
 
 
 # --- the golden test itself, in a pytest of its own ------------------------------------------------------
 # These run test_golden.py the way `make test` and `make golden` do, with every golden tree moved under
 # tmp_path by a small plugin, so they never read or write evals/profiles.
 
-OWN_PYTEST = "REKHA_GOLDEN_OWN_PYTEST"
-runs_its_own_pytest = pytest.mark.skipif(
-    os.environ.get(OWN_PYTEST) == "1", reason="already inside the golden test's own pytest"
-)
 GOLDEN_TEST = "tests/render/test_golden.py::test_render_matches_golden"
 PLUGIN = """
 from pathlib import Path
@@ -94,9 +208,9 @@ def own_pytest(tmp_path: Path, golden: Path, *args: str, render_fails: bool = Fa
 
 
 @runs_its_own_pytest
-def test_with_no_golden_tree_the_test_is_an_expected_failure_and_writes_nothing(tmp_path):
+def test_with_no_golden_tree_the_test_fails_says_how_to_make_it_and_writes_nothing(tmp_path):
     out = own_pytest(tmp_path, tmp_path / "golden", GOLDEN_TEST)
-    assert "2 xfailed" in out and "failed" not in out.replace("xfailed", ""), out
+    assert "2 failed" in out and "doesn't exist yet" in out and "make golden" in out, out
     assert not (tmp_path / "golden").exists()  # without --update-golden nothing is written
 
 

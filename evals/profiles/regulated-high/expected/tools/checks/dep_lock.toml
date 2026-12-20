@@ -1,0 +1,11 @@
+# The dep-lock rule: every install comes from a committed lockfile in step with its project, and
+# install scripts run only for the packages allowed (section 05). Written by Rekha from
+# .rekha/profile.json. Change it with the add-check skill (the owner's decision first).
+# Run: tools/checks/run.py dep-lock
+
+[[instance]]
+rule = "R-LOCK"
+source_builds = false
+manifests = ["pyproject.toml", "pnpm-workspace.yaml"]
+message = "an install isn't locked, or runs build code that wasn't allowed"
+fix = "add packages with `make add-dep`, which locks them, and commit both lockfiles"

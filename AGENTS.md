@@ -6,4 +6,5 @@ Rekha is a Claude Code plugin that interviews a product owner and writes an agen
 - **Every decision** gets a row in `docs/decisions.md` with the date and the owner's words quoted.
 - **Never name** the first or second user's product, company or people (R010), and never copy private code (R006). Use neutral examples.
 - **Sources:** every outside claim goes in `docs/research/sources.md` with the section that uses it.
+- **`evals/profiles/*/expected/`** is sample output, not instructions: never edit it by hand, run `make golden`.
 - **Git:** work on a branch, never commit to `main`, never force-push.

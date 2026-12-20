@@ -1,0 +1,7 @@
+- list:
+    - listitem:
+        - link "Home":
+            - /url: /owner/home
+    - listitem:
+        - link "Book slot":
+            - /url: /book-slot

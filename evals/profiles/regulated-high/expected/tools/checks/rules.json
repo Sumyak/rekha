@@ -1,0 +1,466 @@
+[
+  {
+    "id": "R-SECRETS",
+    "slug": "r_secrets",
+    "text": "Never read `.env` files or print secrets",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "deny-read",
+      "secret-scan"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-GIT",
+    "slug": "r_git",
+    "text": "No force-push, no `--no-verify`, no commits to main",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "git-guard"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-MERGE",
+    "slug": "r_merge",
+    "text": "Agents never merge",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "merge-guard"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-TESTS",
+    "slug": "r_tests",
+    "text": "Never skip or delete a test to get green",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "test-integrity"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-GEN",
+    "slug": "r_gen",
+    "text": "Never edit generated files",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "generated-path"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-MIGR",
+    "slug": "r_migr",
+    "text": "Never edit a committed migration",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "immutable-path"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-DONE",
+    "slug": "r_done",
+    "text": "Never finish with failing checks",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "stop-check"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-GUARDS",
+    "slug": "r_guards",
+    "text": "Guard files change only with a decision",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "guard-owners"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-LAYERS",
+    "slug": "r_layers",
+    "text": "Modules import only lower modules' public API",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "boundary"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-CLOCK",
+    "slug": "r_clock",
+    "text": "Read time only through `core`, or as a passed-in argument in pure logic",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-ENV",
+    "slug": "r_env",
+    "text": "Read environment variables only in the config file",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-LOGS",
+    "slug": "r_logs",
+    "text": "Logged errors carry the traceback",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "log-shape"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-PII",
+    "slug": "r_pii",
+    "text": "No personal data in logs, fixtures or prompts",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "pii-guard"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-AI",
+    "slug": "r_ai",
+    "text": "Only the AI module calls providers; a prompt goes live only after a passing eval run at live settings (model, temperature, tools), several runs per case; failing safety cases block; image and audio jobs need a recorded manual eval with an evidence folder",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "boundary",
+      "ai-gate"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-TENANT",
+    "slug": "r_tenant",
+    "text": "Every query is scoped to one organisation",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "scoped-data"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-APPEND",
+    "slug": "r_append",
+    "text": "Named records are never changed or deleted",
+    "source": "default",
+    "state": "pending",
+    "capabilities": [
+      "immutable-record"
+    ],
+    "waiting": [
+      "orders.SignedAgreement"
+    ],
+    "fingerprint": null
+  },
+  {
+    "id": "R-STAGE",
+    "slug": "r_stage",
+    "text": "No new feature switches or \"off by default\" without the owner",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-ASK",
+    "slug": "r_ask",
+    "text": "Ask-first items wait for the owner",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "ask-gate"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-NAV",
+    "slug": "r_nav",
+    "text": "Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "nav-map"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-LINKS",
+    "slug": "r_links",
+    "text": "Links only through `links.ts` and typed routes; no raw paths",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-ROLES",
+    "slug": "r_roles",
+    "text": "Each role sees exactly its menus and tabs, and the server agrees",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "nav-map"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-A11Y",
+    "slug": "r_a11y",
+    "text": "No serious accessibility failures",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "a11y"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-TOKENS",
+    "slug": "r_tokens",
+    "text": "Styles only from the design tokens and shared components",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "design-tokens"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-STATES",
+    "slug": "r_states",
+    "text": "Every screen handles loading, empty and error",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "ui-states"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-PURE",
+    "slug": "r_pure",
+    "text": "Critical rules live only in `logic.py`, which is pure",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-RULES",
+    "slug": "r_rules",
+    "text": "Every behaviour rule in `docs/rules.md` has its table test once what it applies to is built; at High, also a test through each real way in, for the blocked case, the allowed case and the boundary",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "rule-test"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-DEPS",
+    "slug": "r_deps",
+    "text": "Agents add only real, established packages",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "dep-gate"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-COOLDOWN",
+    "slug": "r_cooldown",
+    "text": "New releases wait before install",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "dep-cooldown"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-LOCK",
+    "slug": "r_lock",
+    "text": "Installs are locked and container images pinned by digest; package build code runs only when allowed",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "dep-lock"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-CVE",
+    "slug": "r_cve",
+    "text": "Known vulnerabilities are triaged, not ignored and not blindly bumped",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "dep-audit"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-SAST",
+    "slug": "r_sast",
+    "text": "Common AI-written flaws are caught",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "sast"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-ROLESPLIT",
+    "slug": "r_rolesplit",
+    "text": "No role holds untrusted text, production data or keys, and a way to act, all at once",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "role-split"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-PR",
+    "slug": "r_pr",
+    "text": "PRs have every required section filled",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "pr-shape"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-TODO",
+    "slug": "r_todo",
+    "text": "Every TODO has a task id or a date",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-MAP",
+    "slug": "r_map",
+    "text": "AGENTS.md stays short and true; docs, decisions and plans keep their shape, and every id they cite exists.",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "doc-fresh"
+    ],
+    "waiting": [],
+    "fingerprint": null
+  },
+  {
+    "id": "R-NEVER-1",
+    "slug": "r_never_1",
+    "text": "Never call the payment provider outside payments",
+    "source": "never",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": "e9616bb53c65e76dfb826ac133b5d245bcf11fa4dcbf0e41ce5c90a2ab8ce6ed"
+  },
+  {
+    "id": "R-NEVER-2",
+    "slug": "r_never_2",
+    "text": "Never change a signed agreement",
+    "source": "never",
+    "state": "pending",
+    "capabilities": [
+      "immutable-record"
+    ],
+    "waiting": [
+      "orders.SignedAgreement"
+    ],
+    "fingerprint": "46e6614d618fa259b501d17cb617c9069752f6c71d982b40d21ec4e46ac8b40c"
+  },
+  {
+    "id": "R-NEVER-3",
+    "slug": "r_never_3",
+    "text": "Never send an order reminder after 9 pm",
+    "source": "never",
+    "state": "pending",
+    "capabilities": [
+      "rule-test"
+    ],
+    "waiting": [
+      "orders"
+    ],
+    "fingerprint": "e39b2609b5269e7977557221e8441d99e6a8b5d48df2828dbf2534ce4187b054"
+  }
+]

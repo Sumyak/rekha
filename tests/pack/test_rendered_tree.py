@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.pack.conftest import SIX_ROLES, make_targets
+from rekha.render import render
+from tests.pack.conftest import SIX_ROLES, make_targets, write_profile
 
 
 @pytest.fixture(params=["min-low", "full-high", "odd"])
@@ -71,3 +72,30 @@ def test_multi_word_modules_are_registered_everywhere(odd):
         assert (odd / f"backend/modules/{name}/api.py").is_file() and (odd / f"docs/spec/{name}.md").is_file()
     api = (odd / "backend/config/api.py").read_text()
     assert 'api.add_router("/order_items/place_order", "modules.order_items.place_order.endpoint.router")' in api
+
+
+def test_every_repo_carries_the_notices_for_the_outside_work_in_it(any_repo):
+    """SQ15: NOTICE.md is always rendered (tdd and debugging are adapted in every repo, under the MIT License,
+    which asks for its text to travel with them), and it credits exactly the skills copied into this repo."""
+    assert (any_repo / "NOTICE.md").is_file()
+    notice = (any_repo / "NOTICE.md").read_text()
+    assert "Permission is hereby granted, free of charge" in notice
+    manifest = json.loads((any_repo / ".rekha/manifest.json").read_text())["files"]
+    assert manifest["NOTICE.md"]["kind"] == "owned"  # it names the commits Rekha copied, so Rekha keeps it right
+    copied = {p.split("/")[2] for p, f in manifest.items() if f["kind"] == "vendored"}
+    assert set(re.findall(r"^- Copied unchanged into `\.claude/skills/([^/`]+)/`", notice, re.M)) == copied
+    for path in re.findall(r"`(\.claude/skills/[^`<]+)`", notice):
+        assert (any_repo / path).exists(), f"NOTICE.md names {path}, which isn't in the repo"
+    assert "\n\n\n" not in notice and notice.endswith("```\n")
+
+
+def test_a_teams_own_notices_are_never_drift(tmp_path):
+    """NOTICE.md is Rekha's, and a line added to it is a hand edit. It says where a team writes its own instead."""
+    out = tmp_path / "repo"
+    path = write_profile(out / ".rekha" / "profile.json", "min-low")
+    render(path, out)
+    assert "`THIRD_PARTY_NOTICES.md`, beside it, which Rekha never touches" in (out / "NOTICE.md").read_text()
+    (out / "THIRD_PARTY_NOTICES.md").write_text("# Ours\n")
+    again = render(path, out)
+    assert again.drift == [] and again.removed == []
+    assert (out / "THIRD_PARTY_NOTICES.md").read_text() == "# Ours\n"

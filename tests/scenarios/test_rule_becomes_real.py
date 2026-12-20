@@ -19,108 +19,18 @@ import pytest
 
 from tests.checks.test_backend_rules import optional_lines, way
 from tests.pack.growth import PROFILE
+from tests.scenarios.reminders import Reminders
 from tests.scenarios.walk import Shop
 
 pytestmark = pytest.mark.sample
 
 RULES_JSON = "tools/checks/rules.json"
-LOGIC = '''"""Send reminder: the rule, as a pure function."""
-
-LAST_HOUR = 21
-
-
-def may_send(hour: int) -> bool:
-    """Whether a reminder may go out in this hour of the shop's day."""
-    return hour < LAST_HOUR
-'''
-TEST_LOGIC = '''"""Send reminder: the rule as a table."""
-
-import pytest
-
-from modules.{module}.send_reminder import logic
-
-
-@pytest.mark.parametrize(("hour", "allowed"), [(0, True), (20, True), (23, False)])
-def test_rules_table(hour: int, allowed: bool) -> None:
-    assert logic.may_send(hour) is allowed
-'''
-SERVICE = '''"""Send reminder: the use case, and the feature's entry point."""
-
-from zoneinfo import ZoneInfo
-
-from django.conf import settings
-
-from modules.core.api import now
-from modules.{module}.send_reminder import logic
-
-
-def send(item_id: int) -> bool:
-    """Send the reminder for `item_id`, unless it is too late in the day. Whether it went."""
-    return item_id > 0 and logic.may_send(now().astimezone(ZoneInfo(settings.TIME_ZONE)).hour)
-'''
-ENDPOINT = '''"""Send reminder: the HTTP side. Parse the request, call the service, return the answer. No logic here."""
-
-from django.http import HttpRequest
-from ninja import Router
-from ninja.errors import HttpError
-
-from modules.accounts.api import Role, require_role
-from modules.{module}.send_reminder import service
-
-router = Router(tags=["{module}"])
-
-
-@router.post("/{{item_id}}", auth=require_role(Role.STAFF))
-def send(request: HttpRequest, item_id: int) -> dict[str, bool]:
-    if not service.send(item_id):
-        raise HttpError(409, "Too late in the day to send a reminder.")
-    return {{"sent": True}}
-'''
 SECOND_ROUTE = """
 
 @router.get("/info/hours", auth=require_role(Role.STAFF))
 def hours(request: HttpRequest) -> dict[str, int]:
     return {"last": 21}
 """
-TABLE = '''"""{rule}: never send a reminder after 9 pm."""
-
-import pytest
-
-from modules.{module}.send_reminder import logic
-
-CASES = [
-    pytest.param(20, True, id="allowed-at-8pm"),
-    pytest.param(22, False, id="blocked-at-10pm"),
-    pytest.param(21, False, id="boundary-at-9pm"),
-]
-
-
-@pytest.mark.parametrize(("hour", "allowed"), CASES)
-def test_{slug}_table(hour: int, allowed: bool) -> None:
-    assert logic.may_send(hour) is allowed
-'''
-WIRED_HEAD = '''"""{rule} through the route itself: what a person gets when they press the button."""
-
-from datetime import datetime
-from zoneinfo import ZoneInfo
-
-import time_machine
-from django.conf import settings
-from tests.rules import harness
-
-
-def at(hour: int) -> datetime:
-    return datetime(2027, 3, 1, hour, tzinfo=ZoneInfo(settings.TIME_ZONE))
-'''
-WIRED_CASE = """
-
-@harness.wired("{rule}", entry="{entry}", case="{case}")
-def test_{slug}_wired_route_{case}(client_as):
-    with time_machine.travel(at({hour}), tick=False):
-        answer = client_as("staff").post("/api/{module}/send_reminder/7")
-    assert answer.status_code == {status}
-"""
-CASES = (("blocked", 22, 409), ("allowed", 20, 200), ("boundary", 21, 409))
 MODEL = '''
 
 class Receipt({base}):
@@ -150,21 +60,16 @@ def states(repo: Shop) -> dict[str, str]:
 def test_the_first_behaviour_rule_becomes_real(open_shop, profile, edit, module, rule):
     high = profile == "full-high"
     repo: Shop = open_shop("rule", profile, edit)
-    slug = rule.lower().replace("-", "_")
-    names = {"module": module, "rule": rule, "slug": slug}
     feature = f"backend/modules/{module}/send_reminder"
-    table, wired = (f"backend/modules/{module}/tests/{n}" for n in ("test_reminders.py", "test_reminders_wired.py"))
-    entry = f"endpoint:POST /api/{module}/send_reminder/{{item_id}}"
+    reminders = Reminders(repo, module, rule)
+    table, wired = reminders.table, reminders.wired
+    entry = reminders.entry
     second = f"endpoint:GET /api/{module}/send_reminder/info/hours"
     assert states(repo)[rule] == "pending" and states(repo)["R-APPEND"] == "pending"
 
     # An agent builds the route. The rule now has something to be about, and verify says so, with the command.
     repo.branch("reminders")
-    repo.make("new-feature", f"MODULE={module}", "NAME=send_reminder")
-    repo.write(f"{feature}/logic.py", LOGIC)
-    repo.write(f"{feature}/tests/test_logic.py", TEST_LOGIC.format(**names))
-    repo.write(f"{feature}/service.py", SERVICE.format(**names))
-    repo.write(f"{feature}/endpoint.py", ENDPOINT.format(**names))
+    reminders.build_route()
     repo.make("api")
     repo.red(
         "checks",
@@ -173,13 +78,9 @@ def test_the_first_behaviour_rule_becomes_real(open_shop, profile, edit, module,
     )
 
     # It writes the table test, and at High a test through the route for each case.
-    def cases(*wanted: str) -> str:
-        body = [WIRED_CASE.format(entry=entry, case=c, hour=h, status=s, **names) for c, h, s in CASES if c in wanted]
-        return WIRED_HEAD.format(**names) + "".join(body)
-
-    repo.write(table, TABLE.format(**names))
+    reminders.write_table()
     if high:
-        repo.write(wired, cases("blocked", "allowed", "boundary"))
+        reminders.write_wiring("blocked", "allowed", "boundary")
         optional_lines(repo.path, rule, entry_points=way(entry))
 
     # A decision that names only the profile switches nothing on, and nothing is written.
@@ -202,14 +103,14 @@ def test_the_first_behaviour_rule_becomes_real(open_shop, profile, edit, module,
     # What proves the rule is taken away: the rule stays on, and its check names what is missing.
     if high:
         with repo.changed(wired):
-            repo.write(wired, cases("blocked", "allowed"))
+            reminders.write_wiring("blocked", "allowed")
             repo.red(
                 "checks", f"{rule} broken in docs/rules.md", f"no `boundary` case for {entry.replace(':', ' ', 1)}"
             )
     else:
         with repo.changed(table):
             (repo.path / table).unlink()
-            repo.red("checks", f"{rule} is a rule without a test: no `test_{slug}_table`")
+            repo.red("checks", f"{rule} is a rule without a test: no `test_{reminders.slug}_table`")
 
     # A second route, added later. At High it needs its cases, or a line that says why the rule isn't about it.
     repo.write(f"{feature}/endpoint.py", repo.read(f"{feature}/endpoint.py") + SECOND_ROUTE)

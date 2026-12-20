@@ -1,0 +1,61 @@
+# The banned-api rules: what may not be used outside the places allowed (section 05).
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first); tools/checks/banned_api.py says what each key means. Run: tools/checks/run.py banned-api
+
+[[instance]]
+rule = "R-LINKS"
+side = "frontend"
+kind = "selector"
+pattern = "JSXAttribute[name.name=/^(to|href)$/] :matches(Literal[value=/^\\x2F/], TemplateLiteral > TemplateElement:first-child[value.raw=/^\\x2F/])"
+only_in = ["frontend/src/**"]
+allowed = ["frontend/src/shared/links.ts", "frontend/src/app/nav.ts", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**"]
+example = "export const planted = <a href=\"/planted\">Planted</a>;"
+message = "a raw path in a link"
+fix = "use a helper from src/shared/links.ts (add one there if the page has none); nav.ts lists the screens"
+
+[[instance]]
+rule = "R-LINKS"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(Property[key.name=/^(to|href)$/], Property[key.value=/^(to|href)$/], AssignmentExpression[left.property.name=/^(to|href|location)$/], AssignmentExpression[left.name='location']) :matches(Literal[value=/^\\x2F/], TemplateLiteral > TemplateElement:first-child[value.raw=/^\\x2F/])"
+only_in = ["frontend/src/**"]
+allowed = ["frontend/src/shared/links.ts", "frontend/src/app/nav.ts", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**"]
+example = "export const planted = { to: \"/planted\" };"
+message = "a raw path written outside src/shared/links.ts"
+fix = "use a helper from src/shared/links.ts (add one there if the page has none); nav.ts lists the screens"
+
+[[instance]]
+rule = "R-LINKS"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(CallExpression[callee.property.name=/^(assign|replace)$/]:matches([callee.object.name='location'], [callee.object.property.name='location']), CallExpression[callee.property.name=/^(pushState|replaceState)$/], CallExpression[callee.property.name='open'][callee.object.name=/^(window|globalThis|self)$/]) > :matches(Literal[value=/^\\x2F/], TemplateLiteral[quasis.0.value.raw=/^\\x2F/])"
+only_in = ["frontend/src/**"]
+allowed = ["frontend/src/shared/links.ts", "frontend/src/app/nav.ts", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**"]
+example = "window.location.assign(\"/planted\");\n\nexport {};"
+message = "a raw path given to the browser's location or history"
+fix = "use a helper from src/shared/links.ts (add one there if the page has none); nav.ts lists the screens, and go there with the router (navigate or redirect)"
+
+[[instance]]
+rule = "R-TODO"
+side = "backend"
+kind = "todo"
+pattern = "TODO|FIXME|XXX"
+message = "a TODO without a task id or a date"
+fix = "write it as TODO(ABC-12): ... or TODO(2027-01-31): ..., or do it now"
+
+[[instance]]
+rule = "R-TODO"
+side = "frontend"
+kind = "todo"
+pattern = "TODO|FIXME|XXX"
+message = "a TODO without a task id or a date"
+fix = "write it as TODO(ABC-12): ... or TODO(2027-01-31): ..., or do it now"
+
+[[instance]]
+rule = "R-NEVER-1"
+side = "backend"
+pattern = "slot_calendar"
+allowed = ["backend/modules/bookings/**"]
+profile = "757e511b0567af1a48ff9f20b7505abc486ef6af6f4d59b3ca9f311767aa5cc0"
+message = "`slot_calendar` used outside backend/modules/bookings/**"
+fix = "the owner's rule: Never call the slot-calendar service outside the bookings module. Move this into backend/modules/bookings/**, or ask the owner to change the rule"

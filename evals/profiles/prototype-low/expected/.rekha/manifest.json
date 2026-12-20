@@ -1,0 +1,2804 @@
+{
+  "files": {
+    ".claude/agents/spec-reviewer.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5b33a30e4c6f0220ed54194b8116dad6448f75d8f436d7140401f2eafde5f2af"
+    },
+    ".claude/hooks/post-tool-use.sh": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "254e4e9ca314f437c6aea73b11af4398ba5eaf0611c29735b2f24b0f1996db8b"
+    },
+    ".claude/hooks/pre-tool-use.sh": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "a6c84e6a3cc1a0968e9514215341650580ecf334b055577d71f4794bce5288f5"
+    },
+    ".claude/hooks/stop.sh": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "61513fcba43fa3744610e8192b7da2bb0a71140a994814f371b8b663c683c048"
+    },
+    ".claude/settings.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "28eba839a517f98368f66a6f3e5f3e9c3fc730e27d403fe05860cb3ce45b67bb"
+    },
+    ".claude/skills/add-adapter/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "23c707ce88822b31c70c44f33e8f4719e4c719d46291d27a0c7e0e12fb9ee867"
+    },
+    ".claude/skills/add-check/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9f37eb13f2f2414abed4d4e0e3e26566cf5f4c186b55a8c7c9291c14d6c4993a"
+    },
+    ".claude/skills/add-migration/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6236d3cc9c38c98e4d93582d4078d12c05fd23a5199c09c863b6edab2d84569b"
+    },
+    ".claude/skills/add-module/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a93deb8a166a77619b11809236ae55defdcb8e2c8739faf6b5728c426ebd13ff"
+    },
+    ".claude/skills/add-screen/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a769bc38c0b3c76c982153a7b7d9451397f7391ce0e7c5578cdfb9edd7c3e143"
+    },
+    ".claude/skills/add-workflow/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "dc58206df23b740385999a6eaf07b19c2e209b81f613099f0ecbe63312a79928"
+    },
+    ".claude/skills/debugging/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1b4e4a1fc921896a1312317794379c7539f6cf1f836805d3fc1c5e2b3ff955c3"
+    },
+    ".claude/skills/design/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c1ed24bc54efe73af5c20c6635260b2d066e5a464cde736467ac6f83b12b62e1"
+    },
+    ".claude/skills/impeccable/LICENSE": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "02bb8c3b4e70190e3986c0404ad2fd8d639b4f534252d82379cc1b502b6d1812",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/NOTICE.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "8c71f64b2cfcfedcb927ae7e3ef2220279f5c516611d3f5487b291add8cc1308",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/SKILL.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "3f44b2b16f252a44909002a9d75c2007bc3046ad0cd29edaefaa558214b87dfd",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/agents/impeccable-asset-producer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "381ce24761836e932444fa2d9642c5c7d343c8540ddbb9cb80ef6a6af279b3bc",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/agents/impeccable-documenter.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "7ee1d7ca89bff39beca45de80ec388dbaebe904a836f7f2c62de70d4ca707009",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/agents/impeccable-finish-reviewer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "2ac34bc0806f167f7b0103a93b21b322e3e20ac7c0764a1473628d2cac61c426",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/agents/impeccable-manual-edit-applier.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "4eb8794c0ece50432a70a50f9244aeabfc22469d80122eb2e41cb719a80962af",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/agents/impeccable-motion-reviewer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "4f64705713e7fcde30f18ada24eece89a424df25e3f7d29b2231a31bb958d50c",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/adapt.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "ea9dfb9576f5f6566d488e3f2b9b3770e974e2b4b05d6e69724898f1e16845dd",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/adapt.native.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "acbeecbcbf6558d438ed4aec6b85027d72587bf181b8ae12d4dfbe8dce62e9a5",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/android.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "43780abcf10ac12a569d98001ae38af2b337727a0f7ce66268246ac1d54b5d34",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/animate.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "bd1e64ee59375a1d5c0529bc35fd02987d0dbc1418b9da97337ca09fd199a3a4",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/audit.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "e51a0fb4fceadfb4286020a9ef61a07fe6c6ec91bec08ec58dbd8aac496967fb",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/audit.native.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "4104fa0fb99352eb0a0768622b1eeffe970e10435ae72bcaef13cf783534b14d",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/bolder.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "7c8a1bc801a49c2c2e51765bb663d5b8bc5b3cd0021876844a5ded9e07c780cc",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/clarify.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "6c382f8283756e8a693d832b750f7e4cbff1ca5bdcc3825b2b4ef4da9f21876a",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/colorize.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "d1fbd55074abb2251bdaa03749d34acc42c38e46e47549f18f5848df57d43c42",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/component-review.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "6996198844d6459392b816e7bfb7d256f07b6884614e88069ffab5544b4886df",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/craft-floor.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "a4d75df8d960659913eb7ff665c319bfdc3afa19623e5403454560002fed90ab",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/craft.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "9205e222bc6565b37fb504ceec93233c2d2a456802b69d16e6b1c44723907c4c",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/critique-rubric.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "ba070404e3f61c62b40c25a5d096b803825408de12a0fbb559b1587c89692866",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/critique.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "b44f5876ae50b6714a553d1343c249082981c40d1851f8d898bbdb406472fb8b",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/degraded/asset-producer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "153936d4487fd9bf495f50b96c0c4fee258144583192d7f040310fc08384a02d",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/degraded/documenter.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "5a175082e1357b20cbf25c965e18b520700aa441d9fdb76757cc43fc590b9305",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/degraded/finish-reviewer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "905e318d3664baae7ac01afa8d52446e8e9aff92ed549a582cd71f6569411ae9",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/degraded/manual-edit-applier.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "b154f8c87b6b9fb824ccb37691acf2e08f8aab5e554317736d11089b169fe179",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/degraded/motion-reviewer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "363003cd992724abdec08c30d54e79e33829d1938b5f875a7770be98d15e043f",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/delight.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "56500b1f9d2fcec8324d7f448d813048b5831a46d3feeb1055bd3eb17ec3660f",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/distill.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "a5702d46b5a17a38c555044439c2e76585848ee8c5a74b8470fa5de06aaa03f8",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/doctor.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "90d7ece9c5b92251aa743b4870cd63cff8f7d53b7afdebd2c3041b250b9f0fd1",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/document.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "128e9c4aa7fe727d0472c9911a55caea70f0d31419fd6a6d33f4558abef62992",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/extract.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "29044a3df6598786b2f9023af89aa6683b9745b7cd9a0c89386da2d0e50e0166",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/generate.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "c3b8edd1a54085ac5618a1901d1b99f91b834b5af912cbbe8e4af02fd0cf03b0",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/harden.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "98244db22d907a134cac0c94ffb829ba480ba61cfac67ae155ac2f46444da7c9",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/hooks.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "6cb747217b71272eccd292ed2723192d9d9d94c56901ca0773bc23f69bef9c2c",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/init.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "3c1796752131a680d6dc8ab4a19daca5b6b860057f071c07f6b73af1891212bc",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/ios.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "40c87038b5f75147a5952a96237acf312a327bf70c1bcd8e0a5f064625ae9668",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/layout.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "64802d14087fc96b38ef3881fef8098b36068d07f3b942031637b18eef3dd2af",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/live-setup.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "55b437e94bc847adee50315ce1ffe78267e11092cddc2a4dbba7ef15780cc423",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/live.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "049ce666304dd3de1e5760662734530144a86b0dc08d538c8e6bd6ffdbfed4ca",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/mode-operate.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "7a52dd7a94ee75f6ae89542c86a1b6e1d306812b16e0d9dbf12d4acad44d148b",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/mode-persuade.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "21e78c8a77badb3f83290cd4577ed3b24bd4dd3b57136d7da75733d4f3ee9ac0",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/mode-read.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "a569989e6a3d6453b4c45e9474e162a15cc54e11732ac6baa7990a6e7cccc0b5",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/new-work-comp.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "6fe21f324626a42545088b419aa0381f91cad89f370d9d6b1daa0e3ce354c38f",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/new-work-world.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "4225d3ca24e42f362354165f65d7602631e48732538d505d2eadfd6353722bdf",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/new-work.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "fff7969448c4b3df887a7ef526c1a23cce2542f4ec9fca78780a279fc957e5d9",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/onboard.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "9fa9e5cd55b00cc17ddf0d8053b8f238ad833d0d4527933257d9f1622833c8de",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/operate.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "66db3c97508195074f8dbaee1bf964dc69424c99d3d0ac2b65bc8ceac966e37f",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/optimize.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "7ecc07226fa99b198eba37ea57f3c3e2465a80cc65093f0098dc888f7ee27273",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/overdrive.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "3dcde0d10ba7098b8fc10557663ec10af3505d72cb78282e9a9168ade0ef1009",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/polish.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "904ca50027c9067b039b4ee7a6c31e2fa7d7df29c14b1b29ee433cc1372cc4c6",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/quieter.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "51592b206ae91048701d221391a1ecd9011c6a103ecf8f2c29d7c0896198ecf5",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/region-map.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "4ea8e05d0f88d24f182ad554da84317f90b9730e29fad262143ddf423a1f8645",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/routing.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "c6638f0adec12b106d12a9066140339f601c825185877251cedb3124c71e67c3",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/shape.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "e037e5165c316255fde107dadfbdd34aaf9064941c751a066bf57014d48e2317",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/typeset.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "1c6cf66f66276da34b52f059cf64bfbb1e4020bab27cc3fd11ce399e58edcb8f",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/visualize.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "1a17104f84a5631955e369a61dd5d82d466e2e8b39d2f4d1817959da64584328",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/report/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "623ac90966e58c4a50fa6cc062c14d1f2638c2a4276253d0a5ca418ec6a2c588"
+    },
+    ".claude/skills/task/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "f3baa25e7048366591d4a63846984e68bb7ec17c1d53e7ebccfbc6679eb83d92"
+    },
+    ".claude/skills/tdd/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0463fd66dca0d941b4b7408dd35bb4612e0c9a75a493d9fa937a69fbb1a0f5d4"
+    },
+    ".claude/skills/webapp-testing/LICENSE.txt": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362",
+      "source": "github.com/anthropics/skills"
+    },
+    ".claude/skills/webapp-testing/SKILL.md": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "51b7349e77ec63b7744a6f63647e7566a0b4d2e301121cc10e8c2113af6556a2",
+      "source": "github.com/anthropics/skills"
+    },
+    ".claude/skills/webapp-testing/examples/console_logging.py": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "ea46877289acb82da7e7ce59d0bc37c8977cd57e2a006d0c88d7a1c625bf95da",
+      "source": "github.com/anthropics/skills"
+    },
+    ".claude/skills/webapp-testing/examples/element_discovery.py": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "d63c89604a22f8845d724e95dda45db49b1bf57c25ce0a83afbb7b8da3d402f0",
+      "source": "github.com/anthropics/skills"
+    },
+    ".claude/skills/webapp-testing/examples/static_html_automation.py": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "9d533aafb875ee3ab8b8ebf8f5b9003ac8d999da3d09b285cce252e623140064",
+      "source": "github.com/anthropics/skills"
+    },
+    ".claude/skills/webapp-testing/scripts/with_server.py": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "755",
+      "sha256": "b0dcf4918935b795f4eda9821579b9902119235ff4447f687a30286e7d0925fd",
+      "source": "github.com/anthropics/skills"
+    },
+    ".github/ISSUE_TEMPLATE/task.yml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9eba6cdcb5036268b7d9ee30fe984a944ae837b8a6bb05fe0bbdb41934070438"
+    },
+    ".github/pull_request_template.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "3ab9684b3d6ea2707f900343b563b90f70715de98b97db63a280ae72af9b6222"
+    },
+    ".github/workflows/nightly.yml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "5d80887c1f823f9fcbb07333997c900fc2e4144337774d4e361e7454d1318c14"
+    },
+    ".github/workflows/verify.yml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "beae03669feca5216d87d70e22ec3fb8473224d9751c974a45d6a128686fec8a"
+    },
+    ".gitignore": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "72c0cb2b96f381a7d33e30971818662e22a8111ddf4807f2eb824609396270b5"
+    },
+    ".pre-commit-config.yaml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c483fcaaa4344ed9719b9374c419d3b2f58a41dd186eb127b454c7a78d69f7c5"
+    },
+    ".rekha/exceptions.toml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5745da7c956cbe73b06a49495af0f6fa0e70865e4f49fe15b80de3b3e4538265"
+    },
+    ".rekha/roles.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f5a77585d8a6d88b690e7a76168f60a5c4f0309a34796a6bec5a7a7718869145"
+    },
+    "AGENTS.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5a9b44c78daab354efb761199a88a913dd22d7302f9a6bc902bac72ea89ca5aa"
+    },
+    "CLAUDE.md": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2d6788d0e15829f15807910daa6982b0460f52e268072a172e7d0da9268bd20f"
+    },
+    "Makefile": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9c6920beb79315d9d2007de17e0c92df05bc7f0b8eda754b9ed3155a9b56fbc5"
+    },
+    "NOTICE.md": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8a6f64ae425ea082c141887d7679b3909d0fa3b933301227f08ce46e899d2a34"
+    },
+    "architecture/layers.toml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0665aac744b97622c225b88fed72747ed9317f16fe20838f641d9727d09794a5"
+    },
+    "backend/config/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/config/api.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "3ab05fbedeab98f69eee10281881ed2835b4d7e931bc146d7b5c78adcc8b9666"
+    },
+    "backend/config/asgi.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "b971410b98cab05dd69957c80cab5f5492afb39a5195668c4dd90c6f9e19e01c"
+    },
+    "backend/config/browser_database.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "95852c0385d5fc1b503f2121be559b8272d96660c3d9b21f81c7edbe0ed8e1f5"
+    },
+    "backend/config/env.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c628ed004bbf389e66e4c4a71004ab1b4b6f3936cf6961e17209a3de158fa804"
+    },
+    "backend/config/free_database.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5092bedd6513981bb183ea293903e561811c364d0d30307e24959972bd651ac4"
+    },
+    "backend/config/settings/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/config/settings/base.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "8dbb5733660fc7b7a8b1b6d5cec97a636a7bf55b4114e84395759888782caac0"
+    },
+    "backend/config/settings/local.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "dd2805f7752d0db8df1b1bc5fdef53c243177cd6681b67e4ca415bf9a0857b56"
+    },
+    "backend/config/settings/production.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d89ab2c74a041f28d530ff9d07dfc8e393194f6ab5ddfa01fbf0a44c27b3023c"
+    },
+    "backend/config/settings/test.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fa0c50185c7bf4bcb910e3048431cd490d08f08a1e8f6ccf28611cb8b24e79a8"
+    },
+    "backend/config/tests/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/config/tests/test_api_auth.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e0673f6dd1a52df1e953c1e73445f09366058ba0227c55c78a6fe7fa512edc30"
+    },
+    "backend/config/tests/test_browser_database.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "dcec03f2df1d80caaa65e5ec8b71f2f205f08177afd5b98011e96ec5b1428dc9"
+    },
+    "backend/config/tests/test_env.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "386c778dcbec766fd57d9d829002e5e4d3d89174b5a93e8e4caba5b331b5ce79"
+    },
+    "backend/config/tests/test_free_database.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6edf7ceb0d60932466e2e33aee589c51920755aa571570dd6c5a8939c9747215"
+    },
+    "backend/config/tests/test_openapi_export.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "ee28f700ed255d1da084568d09c30a1915761d3f2e6fd4b521b34f426cba23fe"
+    },
+    "backend/config/tests/test_settings.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "ab96af70511afbf6c217e3403968b33daf9f7b4b6ab46a8ad1089d29716c8ccd"
+    },
+    "backend/config/tests/test_urls.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d49ddd55f4178b94156ef130aa8c4ac43cc3c4d5cfef5bdbb469d39f3e4d0fb6"
+    },
+    "backend/config/urls.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "70f69ecb017958d539d276c4ca884c3081d5e7a2a4ff8ccfbe806b99dde0340b"
+    },
+    "backend/config/wsgi.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d5b1b017ee009c151e5bf7329b393fd790f22c77aa56739e2d4b8e1efe3b2f60"
+    },
+    "backend/conftest.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "f1e5463e33dee06eca4a5321211bf75a6b114a4f0a0792db6ad7b763378bd2d5"
+    },
+    "backend/manage.py": {
+      "kind": "seeded",
+      "mode": "755",
+      "sha256": "8098c9970e2f524af7d6ef1d22fe91f06bd8342505b6dfc93ca62fe2890691f2"
+    },
+    "backend/modules/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/accounts/AGENTS.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "793d4dee9da92bd233dbd3dd9546d52fcd20d4837cf0bc8a429b799f7a6d0764"
+    },
+    "backend/modules/accounts/CLAUDE.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    "backend/modules/accounts/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/accounts/adapters.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e31cec3923954f8356dd4832a341e390054f17792ac99c3984af6a08f205209c"
+    },
+    "backend/modules/accounts/api.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7d1954f013e911b9526f60b110ee67b4a16f3a7cda76285c0123a9cc08faea9d"
+    },
+    "backend/modules/accounts/migrations/0001_initial.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4f03ed5de16f149c95d837741d889fb6bc60885960790194df833d4edf3beb1a"
+    },
+    "backend/modules/accounts/migrations/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/accounts/models.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6658b6041c0244868702e4cae48453461589e413d6fe5e6b90993730eee220b7"
+    },
+    "backend/modules/accounts/role_screens.json": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6cc4efaba8fc9903158081d97744c3dbc53c6269969eae3b3539fc88404a7ccc"
+    },
+    "backend/modules/accounts/roles.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c8d8e39ad93baddbb7666e06831f8783585b95c16486bb7d7d3580f036d82d2d"
+    },
+    "backend/modules/accounts/signin/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/accounts/signin/endpoint.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5dd4a86a61330d3123ed038ed91f9d9b73432f990ffd6d4e43f25c8089e1ce37"
+    },
+    "backend/modules/accounts/signin/schemas.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1e4d286a05310fea4d697fef47ab268065eaf3637d8fb678c5a2c88d09e7ca45"
+    },
+    "backend/modules/accounts/signin/service.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "969e12373ae2c1a97ab0feb5a16a571fb15b29b3a4452cb8df14eb560fd96293"
+    },
+    "backend/modules/accounts/tests/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/accounts/tests/test_role_screens.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "afd0b320e7e9ab0640fe5dda3bd3050fb2004aa3988e6cb3afcf48854e980493"
+    },
+    "backend/modules/accounts/tests/test_roles.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6cb65372f243c95f10be28fda280eb6b556a2c0bcff867295b240842df28fa90"
+    },
+    "backend/modules/accounts/tests/test_signin.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "77af3a9ae0bdf0476ee4de65cc848cb0fb419d90adaa1afdb253b32ce1148b93"
+    },
+    "backend/modules/bookings/AGENTS.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0c9368ed2a5801661ae4536ad1aa38e162878dcf9adaad64452144871d6216e1"
+    },
+    "backend/modules/bookings/CLAUDE.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    "backend/modules/bookings/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/bookings/adapters.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "38614c75b17211de263797a42a30f992d535d29368db10ae38df724c03750eca"
+    },
+    "backend/modules/bookings/api.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "15c59c46b4bb68ef2324b1e28092d96dda5cb337d30217a8480cffe0efa728d4"
+    },
+    "backend/modules/bookings/book_slot/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/bookings/book_slot/endpoint.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1d4c0640c6dc975a8bf177e227b29d79deab52002d7b82b84d18f714755bbf97"
+    },
+    "backend/modules/bookings/book_slot/logic.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c522eaced6ca97b4e7b8069da278b511cd67ef364a3cc18943ae762cfd158cdb"
+    },
+    "backend/modules/bookings/book_slot/schemas.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "305b22c410a88427a8b11e40240a7437bfa3b56941a4ba18a1e98998e38a64e5"
+    },
+    "backend/modules/bookings/book_slot/service.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "45587d7a4c34e879a37c1f903c8abffff707de1caa2937474d4376acf9adb19a"
+    },
+    "backend/modules/bookings/book_slot/tests/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/bookings/book_slot/tests/test_logic.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "85858cdc1e87342ac10fc642b670b6eecb8dafceb24eb59d878a40e7f1fc8e17"
+    },
+    "backend/modules/bookings/migrations/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/bookings/models.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "cfe2cfa0cdc6a2132034bb22abec8e8ed9ba4fd942bd09d31fbfad60bbf1c390"
+    },
+    "backend/modules/bookings/tests/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/core/AGENTS.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "685649c44e67899bd02cda09bcb29dda72d9640abe83f44e0c0aa6a7b1c490e2"
+    },
+    "backend/modules/core/CLAUDE.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    "backend/modules/core/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/core/adapters.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9f829968c4f1ef6e6689edf6d840ce9f62b2177d8e06737f5694f09d2c6ff193"
+    },
+    "backend/modules/core/api.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5bad2f68c833f5fc8dbd30c10d1fa3eb2c1c85eef59d21f58bb6b880cd4b0b57"
+    },
+    "backend/modules/core/append_only.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "57075c9123f81c81940e6b943f9f6f459500072437c591a3fd42f38bcaaa0f54"
+    },
+    "backend/modules/core/apps.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a8aceb3364eef880c88c2cd33d260cd3e52ebff06f438c5dcb93d7f71ddef38d"
+    },
+    "backend/modules/core/clock.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "f2f2b7bcd793c93b63a28083889468eb2260950bbd5d7c45782870dc70bcc5ca"
+    },
+    "backend/modules/core/events.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "bf91325a290c07f74f7d07ee8db7fb204662a74f87c52f9ad900f64295c0673d"
+    },
+    "backend/modules/core/logging.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "8c48ba63e28479335648b2207c92a4b73164feb230c1fadf9802dc9e70856343"
+    },
+    "backend/modules/core/tests/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/core/tests/test_adapters.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "427bd30cf7d2becf234bd9ffdd4b9ecb9ace1d7a8631c6c7e40ce3b9b5d4e68f"
+    },
+    "backend/modules/core/tests/test_append_only.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "14321b11d59cd752538e9e5ca62edfe70971c29a6db52c4166405482bf03ad45"
+    },
+    "backend/modules/core/tests/test_clock.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "74ca4ac82d710be5fcdd9236b47fd2b33c0ee1b33c50b23060f474f5db15cb0b"
+    },
+    "backend/modules/core/tests/test_events.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "ea1d1993c45e09f2620140329dae59965985dda00cadfb2d79c32341e9621a71"
+    },
+    "backend/modules/core/tests/test_logging.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fedbbf3d14374c8ec01c4e03d4ca2d79c45f1fb7c0858eb26b1c8b4da3ed1c4d"
+    },
+    "backend/seed.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5acc6efd257f4de01d029415fa70f154d561121e9cd32966728d0eba6d3468e2"
+    },
+    "backend/tests/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/tests/architecture/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/tests/architecture/test_layers_match.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6f8e2c613aba77d813624be1d9813b0d4617378ce1a38de218b5df9a7e39f13f"
+    },
+    "backend/tests/rules/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/tests/rules/conftest.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f080b46b9c1f15bbee4e2e49ac82ce18d83bf99b0ec896ab484fe144ecaf2cc7"
+    },
+    "backend/tests/rules/harness.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f4451531a7d640320c4ffb0ff50e35c6b76bca294265ddc361259e74fd92c021"
+    },
+    "backend/tests/rules/planted/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/tests/rules/planted/r_a11y.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9298209a87f2e41cdc3c86503565f141b2e28bab0990867370c677dc428745b6"
+    },
+    "backend/tests/rules/planted/r_cooldown.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6c1df13b3ab1c20fe3d42771c4099d1c15daaffdec3f6d4c3f27a744c7d72262"
+    },
+    "backend/tests/rules/planted/r_cve.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b1940c04f38cc0d8f85fb73ead7d6de8d9f06839b6d92b7878978838d5ae80f1"
+    },
+    "backend/tests/rules/planted/r_gen.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2fa321c367275f2b7264e5c4ae6de101a004ae63f5d878dc10974f0dc56242ba"
+    },
+    "backend/tests/rules/planted/r_links.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ca86bd0b1caaa7f2719999fea5acfa44435ec743df6e2cf3eb45a6737277a4fd"
+    },
+    "backend/tests/rules/planted/r_lock.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "98c041b091aa408b9bfc001c06d42a3db301b99fbf174d8ef22c6d2c0c1f3123"
+    },
+    "backend/tests/rules/planted/r_map.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "abb57b25327b6a1278a7ac0c7cb6e5e5990e40fafe35cf9961e2224aa92c096c"
+    },
+    "backend/tests/rules/planted/r_migr.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "707097a94e738e06d64f4cb48674fff965a7405c7a6b7464ec8d50741995bee5"
+    },
+    "backend/tests/rules/planted/r_nav.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "aff44c22daa787d8914e6c93f56a97990e86d3d704029cfc8c6aaee5908e6ad2"
+    },
+    "backend/tests/rules/planted/r_never_1.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9419d4bf678524260a3dc199ac8a2722d7bf599910fc6c8aa9ecc41d98289b82"
+    },
+    "backend/tests/rules/planted/r_pr.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b6d4a2963758b613b57673b29a866ba894a9e20bf56090071ce318114ee84ab1"
+    },
+    "backend/tests/rules/planted/r_roles.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d70c665fcec9db15c512d51f5b5b0f1de80e685e8dd72031b2828b3d2d4ae1a2"
+    },
+    "backend/tests/rules/planted/r_rules.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d349f6d678cfe217f3c9f8e9c03a8baf21b88fc19f5eeccdcf87cfdc460660f1"
+    },
+    "backend/tests/rules/planted/r_sast.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "eb3b164d6b0bb16032d2bcf52c5f3885b721c8b281ce8a5e65f7bfca73f6999a"
+    },
+    "backend/tests/rules/planted/r_secrets_scan.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "533b51908854a798e76893422087d14e63cef323b31270ad2eceb50864391473"
+    },
+    "backend/tests/rules/planted/r_todo.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "31ec20c59aa0ccbc636fbf92db44fd92b002c0ae6799c57ba50057564b3174fd"
+    },
+    "backend/tests/rules/test_api_roles.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "570d0d968d37d33ea7d562590d0f097a6d3efdc0df6060cd2a4fff4717f52a67"
+    },
+    "backend/tests/rules/test_empty_rules.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f4b7b27cb7a0f36d5abb60d786e5aecfb79af327a7cfcca0df2564ddd5a2b55d"
+    },
+    "backend/tests/rules/test_registry.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d307d8aa702e4ee3ad39a5fd35862f198b5c51f73688c35cbdcb423ae51e2bac"
+    },
+    "backend/tests/test_seed.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "393887dc4972cd99b47ef9b62937f5f61cc2fa46dc434e9d9ec80661ae2e6264"
+    },
+    "docker-compose.yml": {
+      "hash": "image-digests",
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8b9b2990083da030b43d9ca3b743cb8aa151f75b53b1eb25cd104b88a55d1815"
+    },
+    "docs/cleanup.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "148f5ca0fc2f5d652cfa14ec497fdb81ca4a198abbc06851e01c1e4cae96cb33"
+    },
+    "docs/decisions/0001-initial-setup.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "726ab3322a03fa2fe654152f124de606c8ab974eb68c5bb4afec60388f45c282"
+    },
+    "docs/decisions/0002-renovate-action-pins.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c31d76681feb5fc1d23bd79b52202cdb45688e1760e78e933cf7aa7d000d3424"
+    },
+    "docs/decisions/0003-renovate-python-versions.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "ceef1fadf631b7983543729862a65058595919bd11c599bf2cc3cf4638430684"
+    },
+    "docs/decisions/0004-renovate-npm-versions.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "662b924b44fbe36698d75c1f03ba30e5e082916328587b5c8b0dc9e7ed1bb4ca"
+    },
+    "docs/decisions/0005-renovate-postgres-digest.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "80e8b962ccdc46e58ddb15703ecb4635990503bbb15c886fee6adbc2063d5add"
+    },
+    "docs/decisions/README.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c26a6530828888b23910f1b4d7710d22fa7d1566a986722dd7be8925b3eb6f40"
+    },
+    "docs/deploy.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "895ad9738ee5e3a9bb074d22fa2f57b554d64fa7b16962a2632aa7952409be06"
+    },
+    "docs/design.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7128135fb27b8341b23c76c07654b1a398f88e46e061ecea46dec1f7299b15a8"
+    },
+    "docs/facts.md": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c331878b5b608386965eed454ea3936cc6132c9a9d43897a6dad89e4f1c43cd5"
+    },
+    "docs/glossary.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e7930b8a7d81415e5651f4ffb6cdfdcb46deed9f3087dbd9545cebbbd55fe6cb"
+    },
+    "docs/handoffs/learned.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "32eeb7bbe1a504bd1cbcd0d347c64a8e3044d2f2365b06ca2c968ba5d2784c69"
+    },
+    "docs/parked.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a3042995cb81e5c98cfcfbfe555ad8a5b7c7b6e569b58017a623b694070ea816"
+    },
+    "docs/plans/README.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0618f09b120960fce9cfd4e0b4b0cdfabc18bb53eb99388bffb0752e5ff19c65"
+    },
+    "docs/plans/active/.gitkeep": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "docs/plans/done/.gitkeep": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "docs/product.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0f12694172ef69ef6c7487fd47076acf34ad243fd3fc0a82c7e3c42aad5cec99"
+    },
+    "docs/rules.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "2859670a840dc3479c980a2b3298a7a51f3266872bb8d29ed688daf7841d2825"
+    },
+    "docs/spec/bookings.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c0e1898ead9506705de1e45401c4aef7b2152016b38392e5c15bf83754c595ec"
+    },
+    "frontend/.prettierignore": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6a983b929900537c1f4cb1608a61af4a568a42b5bcf75a1d089a26e45dfac5d1"
+    },
+    "frontend/.prettierrc": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "ac5868af5fec64d1f0285340fd1b9f3536e387a9bd626d9e87ff6fb1098905b1"
+    },
+    "frontend/e2e/first-flow.customer.spec.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "643ee816cc29d68069c325af6042f7a0954e71360b35dab6cffd9ea6ac09c919"
+    },
+    "frontend/e2e/first-flow.owner.spec.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7c4ae085e1c5a104f848c6b3a637a65a7e942840088d3613f25ac03c5336261b"
+    },
+    "frontend/e2e/fixtures.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "59a20e5958b3474760e144a111e5064375581bcd3c832886bc8a19eda931eaa0"
+    },
+    "frontend/e2e/global-setup.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "835bba424ffcb01c2835f5f581a9a4330b04eb396770e2dfd19bcd2eca4c4730"
+    },
+    "frontend/e2e/rules/__snapshots__/menu.customer.aria.yml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5e6f220b135040c40d63ac385a69770f95f0413c3ad29b629571fc2102dea561"
+    },
+    "frontend/e2e/rules/__snapshots__/menu.owner.aria.yml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9bfeafc6044e5cfb2fc00636e467fa7d2942cb802bbfce980b6258d0ade0c4c6"
+    },
+    "frontend/e2e/rules/a11y.spec.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d41f33895451635c4cd935b957d77f49e86888ff2e860fad6917c25f7db20460"
+    },
+    "frontend/e2e/rules/keyboard.spec.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "53dba10c0f377d50004371905c4f35d46108d79b0e0da7c074c99d9cc0a8b6ef"
+    },
+    "frontend/e2e/rules/roles.spec.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "dc08b675ad92c88c622c41fe952556bda095a14772cfaff0f3c0997b2cd46c41"
+    },
+    "frontend/e2e/screenshot.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "b4d8d5cf0a754969efebaccb3bd4aa869398eb25f3dc89cd3d9d304e771ec72a"
+    },
+    "frontend/e2e/sign-in.spec.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7b1e97ab7aea7b326ff14f8845d3839d6ab6b0a31f65587984f230bd09aae7a4"
+    },
+    "frontend/eslint.config.js": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4cd09c2421c07eb9e58cd11eefdbd64f25cee6872cb1dafae29ec7cf2f096236"
+    },
+    "frontend/index.html": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "f7f3ab7754e369c04bdb7d8ef1fd8608916e4b2367cc765940d733d9b50f69e1"
+    },
+    "frontend/package.json": {
+      "hash": "npm-versions",
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "875575208b123b4dd7ebbb50c2165db66a40588f508a8af897f39d482be52660"
+    },
+    "frontend/playwright.config.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a6c01e3d00bc73cbd007f19cf061812b3720e1867b6ebce4dc49a77eee0600d5"
+    },
+    "frontend/src/app/context.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4fdb8ee353d96645184ec55e5b93ea691587406021eea81eab14392070c74485"
+    },
+    "frontend/src/app/nav.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "942996952cfb099121e152e0f2dbafe407400a58793d270e6431252a241d059d"
+    },
+    "frontend/src/app/nav.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e8fc0797a460d9630cb87de9d24b72210a8fdc474c422e11c8dc2d0191d1cec3"
+    },
+    "frontend/src/app/routeTree.gen.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "212bb0c52202bd1fbcc623d35a38c968e23a5656b15a2360434124fd8c14a41c"
+    },
+    "frontend/src/app/router.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "b5c82d65072673d6e9ca26d1146680cffba1e6335ba39ccf50b264f85f990bba"
+    },
+    "frontend/src/app/routes.test.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "431034ba111669f552d9dbcc94bd814ecae63d8fcd7c930053c28d364565d731"
+    },
+    "frontend/src/app/routes/__root.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "74a373a90d7666d5b94d50a31b76676a708f46865ce9ec4ce90c8799084fcc73"
+    },
+    "frontend/src/app/routes/book-slot.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "74f346be0e2986fe753b753a9d4f8d09d12a26b2ad5c9e7fe40139f1b4c943ed"
+    },
+    "frontend/src/app/routes/customer.home.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "307626b6b0ea3536e9979bdcc128ee41b9aaf47f5ee0cd6c58aac7e5161d5a34"
+    },
+    "frontend/src/app/routes/index.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0a8841d48d76f756dc2d55a4d165b711a6d33ade9494e3e12afbf9aa4039ae81"
+    },
+    "frontend/src/app/routes/owner.home.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5f3d7572ddacfc7f1d3affaa7d31832a643ee958d63ff87d4fe3814988202e96"
+    },
+    "frontend/src/app/routes/sign-in.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5ba8a57a502dcfccc385ce51db58d496a56630d93e36aa2b3dd5f0f106e5865c"
+    },
+    "frontend/src/app/shell/Breadcrumbs.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "aa870f163f5567323d768d7b49faf577c7bdd16a37f163124cb2920eda98805f"
+    },
+    "frontend/src/app/shell/Home.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "312270f63e8e5b87d859084c7fae67634d4276b08879ec73b5519ef34592229d"
+    },
+    "frontend/src/app/shell/Menu.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d97a837f1c19f5e67470c6484070d2412e65926b19f22c2c40558e6c3b9230b8"
+    },
+    "frontend/src/app/shell/Shell.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9d645af8b5f1d050acac27c0d1d842d44a0caa691eddd9121dc2365f4414c5fc"
+    },
+    "frontend/src/app/shell/Tabs.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "f7673fff6334e68f90e8c547c888d9c408d87ac0e3ec536d588a8427f816aaaa"
+    },
+    "frontend/src/app/shell/guard.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "28317ffa233f1e7aba169ecbb6be60afc7a965089b3ea6ac9ecda70be583df5f"
+    },
+    "frontend/src/app/shell/guard.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c0504dff1cc24271be3e3170ca3a3840e5692b41f0a85ca30f822766da4993f7"
+    },
+    "frontend/src/features/book_slot/View.test.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5811952d7043ff83923ff7d42b9a55c8ee00d9bf177efd63eb81e4d6f51afb90"
+    },
+    "frontend/src/features/book_slot/View.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "57469516d3ee80e6050d030ca41967a03b6dc8caaf6ce48259d33040079aaaaf"
+    },
+    "frontend/src/features/book_slot/logic.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0ef3ed9ba42fd79f986d58bd5d7b2b6c286e1b03d7446997d184d0cce1786cad"
+    },
+    "frontend/src/features/book_slot/logic.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5f975a449fd0d35a4a5a3185aff36f15c682badc38bcac8251b06b652d560aa9"
+    },
+    "frontend/src/features/book_slot/useBookSlot.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "20b791d978cc964c50017e2150eb51d110a679f7574846ba946f1399b1008012"
+    },
+    "frontend/src/lib/config.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fff2d7ae18593d45b7160df5a5875ab3b408ea1eb2a22f8994f479eea18769d7"
+    },
+    "frontend/src/main.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "ec69c1d866eead23367841b9009c43884dba1fa44110ba7ae56d7dc19e1c1d4a"
+    },
+    "frontend/src/shared/auth.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d6ae2cb6d4fbf19c9ee5a3f20a2edbc363ce1aec99202b0bc5baeaca2ee4ee51"
+    },
+    "frontend/src/shared/auth.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "2078e170cf076f0fee03bc9e2d0b040be6319c372d2fe769e1f16dadfcad34d5"
+    },
+    "frontend/src/shared/http.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "3ebadd98b4beaf7ed31c214dd623df61b5f62a01a3a8e5782dad6a52e6d8f63f"
+    },
+    "frontend/src/shared/links.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "400e6eebd5514369168c657130adbfc1ccc6270158b04ecc7fdcbd23cfdf217f"
+    },
+    "frontend/src/shared/roles.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "2b1ca3d108cefd525c7abe3921775ba65ad6d916b738ade1c0ca6d9c4f1d4c48"
+    },
+    "frontend/src/shared/roles.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "25114765eb17a142ba83137035fa1867c968f487130dfbbf86e996e9f09d7229"
+    },
+    "frontend/src/shared/ui/Button.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7c3c512f946e712bbcb4a814e1da248a71859ba1c3ba72403ef8d745b59ee791"
+    },
+    "frontend/src/shared/ui/Dialog.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "99b0a771ddca37d0a25131a30a1002955472ed1ce0acb75c461b04e2186438b3"
+    },
+    "frontend/src/shared/ui/EmptyState.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "da2c2c4c5c13c1732bd1eddafeb3d05d49d77eb756d4ad4cefbee0100d4d164a"
+    },
+    "frontend/src/shared/ui/ErrorState.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "bb30cc4bd84eee0dca351f5196a25583419fe844ed7bcb2b32b0b15db52f656d"
+    },
+    "frontend/src/shared/ui/Field.test.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "8acb2a477791d5d3eda43020e3af37e5ee4d712da9c0ae6ead7b062bb70d9404"
+    },
+    "frontend/src/shared/ui/Field.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "54be281344b067c51795c30679e5d9f094e12fcd0b9a0822b889cd300c28e759"
+    },
+    "frontend/src/shared/ui/Input.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "8f251f7a4b15f57719f609ab1717a40c9f4294fa7d196d60a1a0ddf365246c9d"
+    },
+    "frontend/src/shared/ui/Skeleton.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6c757e368bf69c9605f19fef86b7cd8abf18ce38e54918c3ed13e56faea9423e"
+    },
+    "frontend/src/shared/ui/Table.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "eafa03c0dee8aa5ac57132ba0a9d463c06a1d24e31ef99e18215c7e0cc24713e"
+    },
+    "frontend/src/shared/ui/cn.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fe01510b1a5ac8f05e43a33836d1a60f98718f25f9ddffd6bc0d97058ca19da0"
+    },
+    "frontend/src/styles/app.css": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c958a1d5d14264299d94c2f872d72e6aa4100e271dd880d27dd4c00979221806"
+    },
+    "frontend/src/styles/theme.css": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7ce176f01d743952bebdd31a9977c72d71e9823c3420207c5da94d10ea68bb8a"
+    },
+    "frontend/src/test/msw.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9f31858095e3bacee43a772e8252d474da6cc9985b4a40ba7a8043cf5c66fda2"
+    },
+    "frontend/src/test/setup.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fb1fdb7e6139d3d47c9cd5397a28dcbe3ea79b2453d9ecefd6202ebcc30f98f1"
+    },
+    "frontend/src/test/states.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4a201c36499e241df4539475cfd92dd2f7ab0e68734254dde42a44c257e647f1"
+    },
+    "frontend/src/vite-env.d.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "83e9301aef88b5266984ab1d8b08bba77c4233344dbc82ff9d531ce840cfbea7"
+    },
+    "frontend/tsconfig.json": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "011e4e56ee162b10576704588dc5f6e4c1cf4a2a83c07dab0db977345e4fd744"
+    },
+    "frontend/vite.config.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e2c8d7a5e4acd1c94c979b0dcddb529559e48ff09f181ffa814b33ea9828af52"
+    },
+    "frontend/vitest.config.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "db596fb387c3e26ab9200e5a851f5d48dae7645044372aea75a372b05456d9d9"
+    },
+    "frontend/worktree.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "23530a276f398f3e3731f45677d5d1096d92567f260f9bc72bfcf8183d9fd2eb"
+    },
+    "package.json": {
+      "hash": "npm-versions",
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "77680e2a1ae4b747a47fc064a59f1f155221831991726672c7027062ab2f8435"
+    },
+    "pnpm-workspace.yaml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "072b537b1f16162f0362c42ebca2700998f9cc1aabf8827ba7cf1e3f36c7f225"
+    },
+    "pyproject.toml": {
+      "hash": "python-versions",
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f6edcd11336e8377ba3b718107bcab85a2299a3cd880d8595ff7718652898b34"
+    },
+    "renovate.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "12608ca8be3106a725603d504e4506f2ff6f9d4fb1af2a4eaa582311f62abd21"
+    },
+    "tools/api.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "897cbfcc7e834fef9f21f5adabc2c317239c1569d775dde9e09431503cdc9dd0"
+    },
+    "tools/change.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c830deebd97af87af7fd37be48f385be3aa44dc093ffb46ac141cd5b95422433"
+    },
+    "tools/checks/a11y.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6e6a540da336c115c205661d4fc8f5e61c8e9d04ae3cc71d783eba779358e96b"
+    },
+    "tools/checks/a11y.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2e410398cccc3e2fe5586978a922390ec0d872b64e0df40850e1f5d520aba59a"
+    },
+    "tools/checks/ai_gate.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "89063175394065af611891dcd8fbdba4b90c5ac198803198417cf7dcf0ea99f8"
+    },
+    "tools/checks/ask_gate.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f4f1c17e1270e4579a7c4149c18707d92b1d983fc8ba39a1d84c4c4189b202dd"
+    },
+    "tools/checks/banned_api.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8fc54030ca3d68777699aaac257dc7ef64ffa1a8a839e870aad72efb252e259a"
+    },
+    "tools/checks/banned_api.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "4c43426df98448069cf5eb3a9842d1971d9ac716d86a5ebdad52d2b357416554"
+    },
+    "tools/checks/boundary.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "af6f1e7634634c0de3033a841687836ac31fd0d0372cb5876f2e81cc2b2ffdb5"
+    },
+    "tools/checks/checklib.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "fd9319973a75755e815e40e67567f406c738c641c2dabe6db198b9f9fda2061b"
+    },
+    "tools/checks/dep_audit.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "f6ef4451eb9ea1d1488ebcc0ea85a967518e9aab96a9314c9dcbfee4b0ce99b2"
+    },
+    "tools/checks/dep_audit.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6dbd6911332f331f695030de67df44b474c121b53720774751aaf775a89a9a1a"
+    },
+    "tools/checks/dep_cooldown.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "bb7d17d1e8c17c3d0fcdf6d9d997285f3bcc57d2bf27c0bae3647c911d435fed"
+    },
+    "tools/checks/dep_cooldown.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ca55ebab5ab24fd9d4ac5e3565a3e9c4b5f87cad94ab369b5a3fb5921339d9eb"
+    },
+    "tools/checks/dep_lock.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e07176f8acabf6242102fce8f72ed2b2711b23583c1cc56a8906846be98b57cd"
+    },
+    "tools/checks/dep_lock.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d1d2a9b0633bd6b68bdef1963630bef7f618b29b25ffdd5ba9142ba420a9bfec"
+    },
+    "tools/checks/deplib.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "44cd7ba9bd473c95e13b93f186a3e9f26bbfab8826aef0b35ac036cc9926d12d"
+    },
+    "tools/checks/design_tokens.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "fb7fc2c06dda6be21a55c377308f48f0f11c7923ae0c866aed3fdee2856d0ea7"
+    },
+    "tools/checks/doc_fresh.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "74e70f7a624c4f959cfeda401e398cdeb22e4de551b28d739c4d3be7c1ffef43"
+    },
+    "tools/checks/doc_fresh.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "444bc7b4bee904dd494dcf7df56de1a95e44a6ed974d370f1213297f305995e0"
+    },
+    "tools/checks/eslint_banned.mjs": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "13ecacced9fd0b034f92c7ef5a3dec07c3768c34310fcd507b21fa6faac6a3bc"
+    },
+    "tools/checks/eslint_boundaries.mjs": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "89b6ce30f2fcd95ef63bc41ae4e834513d26de402fe20363ec012430d2a8a23a"
+    },
+    "tools/checks/exceptions.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e1fe664e018ec83a4495d3ad8daf25f0bd92501a1198c4feae848f6fd6098871"
+    },
+    "tools/checks/generated_path.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "406339a7ea6ff9d7bf98503ea2446f0218fb83538fc107810533c1b68a60beaf"
+    },
+    "tools/checks/guard_owners.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2a34fa4621736705dbab2b20f8a2707842f096f4f278032955d60ea0fd261ad8"
+    },
+    "tools/checks/guardlib.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "542b4d5a84495e3931e6006c0c50a915d6359d0bf858011802c0ecfbc27391cc"
+    },
+    "tools/checks/immutable_path.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "aa5f84498be9596e40e1a87a249dfe054ab31b140b7c7ef1685411b1ce7d60fa"
+    },
+    "tools/checks/immutable_record.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "175444337c30bc58326b0ef6dc24dfc090f61f8be1bef784df2ba17b0064257b"
+    },
+    "tools/checks/log_shape.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "425688912e315d678bb9a3e470a14fdefaf2f40c8f1719836f1286f3f725be5f"
+    },
+    "tools/checks/nav_map.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a8710c0eb612b06179482ac9b3b7bfc89b3bb2f389167186c70e641f460bdf0f"
+    },
+    "tools/checks/nav_map.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "41fde0996af2b60445115476d1b97c712bc3dac1ac82a887bce4f3860033e61a"
+    },
+    "tools/checks/never_examples.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a596fde094a09a4f29d5a535850509a88f82a92b1343568e0346445a9613977a"
+    },
+    "tools/checks/never_patterns.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "dc89775ba6a148c5034231f592b9822cea49a29a35713eeb40c00a1512839d83"
+    },
+    "tools/checks/pii_guard.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ba8141c21f88a508e44acbe5583d17c83328b8e99b77a6e6a95aa1ee6b65ac0e"
+    },
+    "tools/checks/pr_shape.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "94c3a8b3811e8d400f3de91bced6c10586dedcebd5c8507807d497364c8cd402"
+    },
+    "tools/checks/pr_shape.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "770afa74e55cce03bbe8e4907cdf29767c040c0b3f555fa6e41b5c1d10ad9242"
+    },
+    "tools/checks/registry.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "36508a2be3aa43e830b2dcab7ba2e71ddd1a629b4cf0117964ad5dcc5b344cce"
+    },
+    "tools/checks/report.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "21c9832d6ca1cf5573c4f34c005f4cfe26b74c4890aa2f26d6f51ae3522a6b5a"
+    },
+    "tools/checks/rule_test.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "45ed7cf10b4ef5c39969faf9fa417ed7f0b009b422b16b91fdda6fa36455cf21"
+    },
+    "tools/checks/rule_test.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "436b36a6ee8c2043d8a95fd0e3927e190e510436a5dae25d9da9debc6cff6021"
+    },
+    "tools/checks/rules.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c6868a4a6f4700b2c54ceff5f640bff2debc5592e395893d39b345f2f22899c9"
+    },
+    "tools/checks/run.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "2d3a96ddfbf3a65a6c86681e30bc3b29a8d3f322912c1ae8918b53327837cd00"
+    },
+    "tools/checks/sast.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ef7429b11fe8aae9ed1611a668a6d1337994416da1610d2ea98fcbc8ed9b4322"
+    },
+    "tools/checks/sast.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ac2eb13d269bca4c86218bad4f858fe4f8818eb3bb52ec49b781c1627ed70af7"
+    },
+    "tools/checks/scanners.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "a053d5b3295aedd510a38f1042fcc05a4fc8c2e3e09c6d31f4a7ed4460dab02e"
+    },
+    "tools/checks/scanners/gitleaks.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "21c7e21e861a21a0ea7650d0879c03703efeaa7d8463498fabeae9ac2eb0b183"
+    },
+    "tools/checks/scanners/pins.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "588f7b76516b06bf41880b0c38f9bde0ba5cbfd22a8e1b441fee25b2261347ed"
+    },
+    "tools/checks/scoped_data.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e8437d12f1a611f0dd61afd3b376ee308e18304a514e7e18f3ea95cb6a06a07f"
+    },
+    "tools/checks/secret_scan.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b8bd4ed8aae499d17b9b039f19d7129a94fe6bb35a8c2374d239157c02355f7e"
+    },
+    "tools/checks/secret_scan.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "60a01d054fc802cbadd062e198b19e13aaaf4076b5a74f2a27e7f0b18f95dcb9"
+    },
+    "tools/checks/ui_facts.mjs": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "aac1886d9c6f7763e4be1ff681e8e5462d8a81534d0543af2ff1f09e1adfde8b"
+    },
+    "tools/checks/ui_states.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d21e9e5877c59e08a2762c52dc9de853e49471ad266b31a3871de6965f154a50"
+    },
+    "tools/checks/uilib.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "0cdccc10f47ecb717669a64440447a0057cb7037d3839704006217bc3d584eec"
+    },
+    "tools/context.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "64144d48e1bfbe087e0be6419445acfca9593349837494526fee845d29721878"
+    },
+    "tools/context_kinds.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "7f4d7c0cb20f3a4ca3379b17f3a64d9d23e2c979be776e7a0d37daa2488491e5"
+    },
+    "tools/context_stack.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f0d379c4970f20ae672e84169e1090f5e7a88ef9a69dfbb22e60b5bbc6c46d81"
+    },
+    "tools/db_reset.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "d3937a38c23939368f0ac5a702fa9b3876665f1e5ed5e5958a9dddc43360bae2"
+    },
+    "tools/decision.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "137361fb4d10941e874d25604cb44b00d01125f74e1993ad08a03ef2f437f9d5"
+    },
+    "tools/guard/README.md": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "335278044e532aa44553c64577fa0f013460074bac747cc00532fcc2429bf1f9"
+    },
+    "tools/guard/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8daf97008034bb048fdd2a08ea5b18cad0d2dfb3557a0da1b29350b89e0821cb"
+    },
+    "tools/guard/agent_merge.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "31d63ca3ad0fa19754909353ce910a367d54aa053036ca02f9296f79fa4674f5"
+    },
+    "tools/guard/approvals.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "acb8199330c25ad21e6484df0ae242e3f398a030127f8f1e93fadd53ebc24489"
+    },
+    "tools/guard/branches.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "5bdc6d2d3939ea12f04b50a4a6d26688285a107633cb37e0627b3062542ff179"
+    },
+    "tools/guard/check_output.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e1dfd01a866f7bf1b1d237fb1915aa9bf5b5be8f7e223695eae838da7cc36df6"
+    },
+    "tools/guard/ci.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "7e90efdedae98fe172c39723562ca3e9c788e25413cc282c856b0149900c0200"
+    },
+    "tools/guard/config.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d3663c63a0c75fd72a65df31d6673018aaa3589b7a1378a4e7b6d7be15aa0cd2"
+    },
+    "tools/guard/config.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e3fea8a21ebc16c8a6aea1b450c9ecae8619bceb21719010dac986a9d4b3c804"
+    },
+    "tools/guard/decisions.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "02ba656b8c480c6c89cbacc7a9149e00ea9c064a75c3bc980c27326b153f47e5"
+    },
+    "tools/guard/drafts.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "3f6bfe17a2ca3411bf8e180fc999181d3c253f5f8f0016b7addcc6e9354de9ea"
+    },
+    "tools/guard/ghargs.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "58a00ebbd6cf10d2bcdb597a12b159c36f694c2ebec0979b02c61ef1fb5baaa4"
+    },
+    "tools/guard/gitargs.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ca9a16fd5280f328e8596cb7cf8a7052735584722658a5514d6480fb20ae9946"
+    },
+    "tools/guard/github.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b7133bfbe41061570055aff5fa4dc3b740286a8bc49f1b8d332aa3bfdfb59a9a"
+    },
+    "tools/guard/hook.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "4fc5ed3e8a816cdefc5939b40a77642a0ecbcc5bea0f91e0595c7f4a3819dd38"
+    },
+    "tools/guard/interview.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "1f355faf8cb0b1ce958e18fa38ee628241452b41d2094f8c9c5a7b41a865762c"
+    },
+    "tools/guard/lock_places.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "bfc39eeb1cf7c9437a9dd703598d09e87edb8cabdacd4d22b6ae658c240ae5ca"
+    },
+    "tools/guard/log.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "3fccf3d607a29ac3819944f88dfad16c34da8c7fc1d22e40c8c8e43f292465e5"
+    },
+    "tools/guard/message.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "08cb91ef6d2ccd4b8cc351a9706b940d9f4ad63b4847a26b8453380086cc2ec2"
+    },
+    "tools/guard/migrations.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2d781e41c0419915dd852816b0379b44a884f4a535613f1875ca2bffb31bdccf"
+    },
+    "tools/guard/model.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d304e199c80d63974d2d98f884e2a9859d48a916dac2c52ac92e9cf15932ca67"
+    },
+    "tools/guard/newer_python.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9e979ed2402e090d9a19d942f818a033e5486070a7d6ef3ebdc7c86f80f40f2b"
+    },
+    "tools/guard/paths.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "4e972680adecd098de6d737d37b82047303ca71b4a1373dcc565e97a11772c8c"
+    },
+    "tools/guard/pins.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6185d1909fa23e25b3552c94ca4524c4ce9311452f22bed22d38fee4bd25cca0"
+    },
+    "tools/guard/planted.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "eb29ccaad5184a9437ebeca3704b92c6195a48c6c25d38bb230ea593acd55acf"
+    },
+    "tools/guard/post_tool.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6146e5a654fd43a5a834817b5faf8e37bc53dbb3b482d9419db11100545ef36d"
+    },
+    "tools/guard/prodread/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "30327cab71c143778ec5cea16317fbe5dad2d15a30b115fefa68af5a7dd502c1"
+    },
+    "tools/guard/prodread/cells.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "911dded06bbf2beed2012f83d960bc3f5df812f2ea7b5192fc720bfa9cf60aaf"
+    },
+    "tools/guard/prodread/sql.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "652289155c88e3c0837f44e1f6befbfc9172e716827ced8e99486f16ae5bcccb"
+    },
+    "tools/guard/registers.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f314a395aef43ccd2bf2326f34bdeec962430ebbf44b1b3332e3831ae082e73d"
+    },
+    "tools/guard/roles.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "79ea706f42aad7345057f822897635a8da8a14ea763c94d0cad76d53f9708c55"
+    },
+    "tools/guard/rules/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "993dda5c455f2e7f046dc761c3ff08fc8e6c75a5c621ff749b2e71659e987946"
+    },
+    "tools/guard/rules/ask_gate.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "abcac109585d9c997382e3d8448340591a60fbc8a7e79da6b13ea379e60ae7ae"
+    },
+    "tools/guard/rules/common.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f5f4c82a22afbd9914933c43e342e41e5c6bb78af4e2a26a5c916d16627dfffd"
+    },
+    "tools/guard/rules/deny_read.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f95a84545dd62f7aab993e901525170d66b1ee51af66447ace18c38764eb5125"
+    },
+    "tools/guard/rules/dep_gate.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f66ee6f3575e4d075f8d2cc7ee77545ef672965bc9fd6300118f7da583692346"
+    },
+    "tools/guard/rules/git_guard.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "dc24853e540d80f302340c01e4a3cdadc341b57f4f31e3419b4f6c92bc11e849"
+    },
+    "tools/guard/rules/merge_guard.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2fc7ee94062fb2ea6bb067f1e4ac5212dbb33b6495902f4b29e07d03fbf0411c"
+    },
+    "tools/guard/rules/path_rules.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2475c0205fd742ee0f449a5678870c1754a3dc0b12c85c2dc52c710492d6c095"
+    },
+    "tools/guard/rules/stop_check.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "7167ccfa31f2a74f756b4014c3076871e5211b29848a804e36454135ef2e1a00"
+    },
+    "tools/guard/rules/test_integrity.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "73e97a6c3a9e7de6e5d9754f4b2f9a7432685b0713d801c9ddd88ced1ebaf509"
+    },
+    "tools/guard/shell.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9d3dc8a50372f9e89e07b3367acab083727ea71f5b469818ea3054f534b24b50"
+    },
+    "tools/guard/stack.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "7c0ede4885af8150141f8e5d42b594e2fed24d8ebfe151bb95dab7120b86413b"
+    },
+    "tools/guard/tests/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "42ed97f7bb767b2de5ab1667c04e3858502eca1e421393c67754900a000b1b8c"
+    },
+    "tools/guard/tests/conftest.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f9736b1b91dff7cd09a7dc8ddcef1cf934f17d2203b77160a9ebda9926461142"
+    },
+    "tools/guard/tests/fixtures/transcripts/claude-code-2.1.329.jsonl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c4011a678b93f5f509f174d983e68e2914516f69be6e61b68f87c69dc4395a08"
+    },
+    "tools/guard/tests/fixtures/transcripts/claude-code-2.1.337-terminal.jsonl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "bfc80896143504040e8fde1121a3a26b0999d3e9088a81aba3e315cd7009affb"
+    },
+    "tools/guard/tests/helpers.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f8ba3777a1af02c45e17f26efdd61c68e6e3b3d28617ad907ba51ba131ff419a"
+    },
+    "tools/guard/tests/tables/deps.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "64aee5700b7ab70c1216228bce1e1dcc3b7ac83ec8a63e1c6552d62f5d33a8b3"
+    },
+    "tools/guard/tests/tables/git.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "0f8f4c39a1ba3550ee68b645dfc25926677612d5753c7941197ed986dacbd6f1"
+    },
+    "tools/guard/tests/tables/paths.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "514fa16bc56633573e4611d0b4f692b407398ef6230af22ab036954dde328998"
+    },
+    "tools/guard/tests/tables/shell.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "bf644075a20b1e439c1f0161e500deeb2f8ee7c13ffbafe194369eb97cd100c7"
+    },
+    "tools/guard/tests/tables/tests.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6f00e70412a95838591036d26473ae890b071606b839fc2e48f1040ff7f9ffc0"
+    },
+    "tools/guard/tests/test_action_pins.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "544d06906d4dcee14209434fcd6771d85b1a457b1e38f9060401f7f41d1bbf77"
+    },
+    "tools/guard/tests/test_activation.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "4913576b7b15c61678cbfc6b7085f09c277c858c01ea245d3b09b29f11811a71"
+    },
+    "tools/guard/tests/test_agent_merge.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a91e65acdcde60435edc76ae7952692935bd88fb011f71a08bee706b78de5944"
+    },
+    "tools/guard/tests/test_approvals.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "44ae9694853c6cd8db698ed4a9f95d5e4c6332d59fa10b778c425331f9cde312"
+    },
+    "tools/guard/tests/test_attacks.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d3bb309e87c4808db52b55dae71aa589b4e538a0b9d940ec78422cbaed30f895"
+    },
+    "tools/guard/tests/test_ci.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b4dbef841ae509153e4b887bed0ceae8a1815b1cb03eb6dd56a1edb9bdb0996c"
+    },
+    "tools/guard/tests/test_git_guard.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "0a5f1d62121e45c71d39e68fcdbec802b71e6a90d32cfeea1620de5973723772"
+    },
+    "tools/guard/tests/test_hook.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "de27818d5bac451ca064117ac185d0ca3970cfb8c407b9ca7238e3ad0753c6b8"
+    },
+    "tools/guard/tests/test_later_stop.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "7a10ba02c062b31889dcf1dd45c1a9522d010dd7c87b23299f0a08a91e755aac"
+    },
+    "tools/guard/tests/test_lock_places.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ce9e88f541026c726163fcedd622c3470789d7e12198f4dce085d51bda64df3a"
+    },
+    "tools/guard/tests/test_migrations.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "df160713fb5ef0fd9a44b22f46b6319d9154a40a4a1f50cde29a3442dd1fcb1c"
+    },
+    "tools/guard/tests/test_old_python.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "34ed1f7352a7b18dd164b56b157377d23343ae8224119aa5c7b9864267e62c4c"
+    },
+    "tools/guard/tests/test_own_tests.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9c3f1db6e4091da156c3df9ed4488eb0e9c49d6f18366ad73f8b02551bb12c40"
+    },
+    "tools/guard/tests/test_owner_merge.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "3ae7a5f69afaca716ef4ec056703523a5f1019d78c099457484f51f62639f458"
+    },
+    "tools/guard/tests/test_owner_merge_hook.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "47cbbc57f2c6aac618b274a61f3d07cbcfd3d40bfe4fef905e7580d32cfcfc0f"
+    },
+    "tools/guard/tests/test_path_rules.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "bc538c04c80bbadf7298425ff19468fa4025d9a6ae34619f5014c7d2119b9667"
+    },
+    "tools/guard/tests/test_planted.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9d92b6fe7f2d5c7d5e95c18fe0b6df818e3b1cb19bf33f0da8e9e22e91adfe30"
+    },
+    "tools/guard/tests/test_prodread_gate.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "add1b625950f449fcc3f698d4c4c458fefcad73474ee6e05460fa554d17e3fe3"
+    },
+    "tools/guard/tests/test_role_split.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8ac4a00e5c8483399f4ec29e894e34d9024361dff4370c9365804cd5b62c6b9d"
+    },
+    "tools/guard/tests/test_shell.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "0322549c6ea5d7d978f19e4b908dfc9632ea3845d953492839ad9d8307374281"
+    },
+    "tools/guard/tests/test_spoken_approvals.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "fb3db16d61a8e2570ff0e59f3d2d721b5c1cc579120ced7f6d5df80463d3ff50"
+    },
+    "tools/guard/tests/test_stop.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "695319d160632538a40d2369ec088e5803626f40475e3645f6b5aa8f6fab4f9e"
+    },
+    "tools/guard/tests/test_stop_asks.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "dce6c5189092f0b3e48e16b89409b57a95f5710eb036d44cce896f31c320467d"
+    },
+    "tools/guard/tests/test_whole_reply.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a4cc1fd536712984ea52a6c130d4b321e8663b49fcfbfc00415f7083aefc8657"
+    },
+    "tools/guard/tests/test_wrapper_attacks.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "32d2e5a5f5064eea24fd8a88abc171e5be0a78c7e5b84ffda5ba000a45792683"
+    },
+    "tools/guard/tests/test_wrappers.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c30011c01c50b09bf2ccf163f58d6c301b19f7d84bdb7268d794b5aa761afe1c"
+    },
+    "tools/guard/tests/test_yes_and_question.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "4ce51f3dd0378e7027da27e7fb1316615cd1aca90b1e1bd654d648ec92f44d54"
+    },
+    "tools/guard/transcript.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ddc2719cc021f7ef69f1058ee7fc81349e30b3384a94113934173b938e0b9398"
+    },
+    "tools/guard/wrappers/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6dd35f001ce62c8c9c46336ad6963e7ac6ccbb1b7dc2c2b5d55df179480d8bb2"
+    },
+    "tools/guard/wrappers/_common.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "10f593da44a68f284d9d3b8d5c73b5f9bd48a626ce0db4c176329e33623bb6fa"
+    },
+    "tools/guard/wrappers/accept_edit.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "b3b35674dc588931fb2c16ee9408b17c25f1d6175a913a495cb81703345435cf"
+    },
+    "tools/guard/wrappers/add_dep.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "a5394533c1637c49cf139867bc510b35806f924aa46ce5b956bc0e387e2f683e"
+    },
+    "tools/guard/wrappers/agent_session.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "6cd291739ce52119b4052074b3c314fc4bc2a0b1b0c1c3db518e33ffcfb2a635"
+    },
+    "tools/guard/wrappers/merge.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "cfdb5a9e926c81dad4db10ad5cafa6765651d220cf24225e1448afd7571b9283"
+    },
+    "tools/guard/wrappers/owner_merge.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "23586e40168241d40e268aba29f18c86ed57ef6a52691d0dbfad495fad3d5af0"
+    },
+    "tools/guard/wrappers/prod_query.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "147f0c1621cfa3ee344f9172f221585379a2875b3e18a3474ef9a471295dfcba"
+    },
+    "tools/guard/wrappers/prompt_live.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "f037f5946a32584d25f05462efa54aebb4e25d810ac2bafd1752fa7e7e7cdf75"
+    },
+    "tools/guard/wrappers/protect.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "a4a604e8b8976621e56b8eb01b0858743768af800268e52ea39ee99c93b43334"
+    },
+    "tools/guard/wrappers/push.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "4f5064bc16c93a72cf737fb8cd8e80629112c0c7830411e6f084d374d89ec954"
+    },
+    "tools/health/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "7ce7e2df96edd59585df08330ba05c06ae7c05493138df4509124ccecf99f765"
+    },
+    "tools/health/checks/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2e8bc4371e924c2b6ed4f3563c0d87adae6cf907d481a23f1f9c60d69a0d8360"
+    },
+    "tools/health/checks/containment.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "bd759abd8d9e85026d48191b55f6889f45b8c2352ecec823dc7431fb320aa441"
+    },
+    "tools/health/checks/dev_env.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "092edf67036812ccd801ab21e643ea8c3a296aeb685eb48976095ac7028b798c"
+    },
+    "tools/health/checks/freshness.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9b72a2cbffcbdcd08f066a432dc0060c1fa3dd3de38da537b70cd13dc19823c3"
+    },
+    "tools/health/checks/guards.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f9c656e3edc07fff2f2afef4b7ba407b7f5ec58f198fdc530f0586acd506da28"
+    },
+    "tools/health/checks/info.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "7780ff9265ed281752d90f866ea84566557f67e1da847402591d121249978343"
+    },
+    "tools/health/checks/rulebook.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "df9e57ac06bbc95a957dc03697b200ab64de59120a4105fd9d1239f311eeb96c"
+    },
+    "tools/health/checks/rules.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e46e5db53b066e90f4d10fc77d51b0d6bf6240460073c594ce5d388f71d484d4"
+    },
+    "tools/health/checks/security.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "73972cb8b0825748bf739f9405b72b8631ee45e0a97e56304e836671a1782b44"
+    },
+    "tools/health/checks/verify.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e69ca6d1447ec6bd60dca2cb5942be4a1901e89589acd9c31baafaa86fb3d8fe"
+    },
+    "tools/health/gitread.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "feb8a587199999b1fc2fc98204bd9c689576155852bd7b288ea5e47d04295c0f"
+    },
+    "tools/health/model.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d6fd06a86c0f05167704c48b847e201bee02ea4f7194cbdf0aa39e2f4c018530"
+    },
+    "tools/health/nightly.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "1551623616bfb759aa2c3b0751e7e4f6b9ae92e647a169b0ddfdd141d1a24b6a"
+    },
+    "tools/health/output.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9d848a6d5b8a0bff7b9fddd7352ef620bf955cb6b7466d48e3c90f2895e2db80"
+    },
+    "tools/health/proof.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "1886ac2fbe932667e429f4a8a424dcffa20dd68b15c98185421a9fcd21113839"
+    },
+    "tools/health/registry.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "34cf28703252eb3be67197ef4bcb9f1f0f84e30db7ef1ceb8a253c2cc3aa5a10"
+    },
+    "tools/health/repo.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e8c324b0ae7e4ae8451e47f82741150587c2ebb8a080125aa11c3cf23716221f"
+    },
+    "tools/health/report_issue.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8e50f9444af7dc4dc9dbe2879f9adfd21068f65b763a4b3cdad1dd45845f30c8"
+    },
+    "tools/health/rulelist.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "29f27a6da44e5b5ed49d827fd18bb99f6d76089ec8942146fdfe5d6541bd16ec"
+    },
+    "tools/health/run.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "cd4d78f757ab4a218b79a97a3f27a486df362f05eab8f6fcf1058bc470ba7ac9"
+    },
+    "tools/health/runlog.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "87213d27900d07b217d9ae6eafb005f8df01ce7a80ad488e0aa542018c90edec"
+    },
+    "tools/health/since.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b602b858931af7b29271756b3b710a1faf4fe95efdd861905642260813ee1d18"
+    },
+    "tools/health/tests/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a0c1b35656d29785fef6bc186d25c2d29926fc5bda3a0d000edb4b7cd1edd51e"
+    },
+    "tools/health/tests/conftest.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e3abb36f997e9042fcc1a41835e0d9f12ae07602f3ffd8a6cc3e1d96c95d1c29"
+    },
+    "tools/health/tests/fakes.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "384c89ded3fb509c5f88634d90f2808d9ecadfe87ee0d3d7d94207528411ada8"
+    },
+    "tools/health/tests/test_current.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "fd16ea3fdc26d20c7ea92b949b36542019095390d8959120b1647ce3d594110e"
+    },
+    "tools/health/tests/test_guards.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "92b1109cdece19e22797491db66bec5a7a275c05bebff06876d45ccb2c8f3b78"
+    },
+    "tools/health/tests/test_hardening.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "252e0e4285ce61ce29217e74d43372984bfcd0e8f31bde067a5e1ea8b95d525e"
+    },
+    "tools/health/tests/test_nightly.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "68c275d73888d2a421cb455114125c15f03cb0bd782b6df2feb25d0609c8473d"
+    },
+    "tools/health/tests/test_rules_area.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "dc2ae7545edb1bf95acfa75a389c2abd1e1f5b9911f826cd539345f4fe23d9ef"
+    },
+    "tools/health/tests/test_runner.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6a6ab570740ff156b2b36532fe19639a576b80eabca01c93cfeaa64375306da9"
+    },
+    "tools/health/tests/test_unknown.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "1d980095a054572720bd757cab8aea32dab79de241c6edb43980f1af95e77ce1"
+    },
+    "tools/health/tests/test_verify_area.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c5ccfffacdde1f74ec0f8e3dd555329f5842b5159c284e1de0861da3e3b17f4e"
+    },
+    "tools/plan.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "0883b325aec374419f5ecfbce3366a296656648f0bc82875a6c89d43914eddab"
+    },
+    "tools/routes.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "0bcb95c30e877567f405abebd35dba3f83117ea0bf251eb4d2c8c8df4b14dfd9"
+    },
+    "tools/rules.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "c6fe8e7f71d5f5036d2e67718a47bda151d0e22495691ba3b6e1399b5548a1d8"
+    },
+    "tools/run_while.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "a16479696f364098e2103a87d349410111436939ce8f6e4b1f443f9bb5434505"
+    },
+    "tools/scaffold/new_adapter.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "529b37805a6fbc26e701db3ea69642a6454dcf0adc551f43fe44da64a8fdf7a4"
+    },
+    "tools/scaffold/new_feature.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "99842dd31ab4ecca93cd7d82e72cf2ecc5470d87abdff8b6aae36c00542b541b"
+    },
+    "tools/scaffold/new_migration.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "f62fa8f89f479ef483ed6a8596456d75c45fc4d0f110713e62c04fbb29147ee1"
+    },
+    "tools/scaffold/new_module.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "e4ac58fcb51a4546db4b22dfe1ae7b9376d16e6c00ed03fc8171c6021a30e1d4"
+    },
+    "tools/scaffold/new_screen.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "c565607eaaa678fdbac1c412d8d52930625421e6d6a8697d5a8e115cb5bc7ce5"
+    },
+    "tools/scaffold/new_workflow.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "0a22d00bbdafe950a5b2c09431f55c437a2bd34a39db01180ca902d493f96d13"
+    },
+    "tools/scaffold/scaffold_common.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "63c8dfb66ec0c8a1f9a81900b56189e4cc736c45513b1bc6ad9ca5eac2c2d3df"
+    },
+    "tools/scaffold/shapes/adapter/adapter.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ac084a2038ac54103c847f0d1c24aa3a37c282d3a977c39cad340497ce76f4ec"
+    },
+    "tools/scaffold/shapes/adapter/test_adapter.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "3bff6982884cf227eb3ceea0a22254499896f00286afd66bdee3cfb6f6fe4085"
+    },
+    "tools/scaffold/shapes/ai_job/eval_cases.json.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b068176c2ddf8fb157f17fcd9d31a7db653f94c6046e4f69c760df96ae69c82c"
+    },
+    "tools/scaffold/shapes/ai_job/prompt.md.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8bea2cb22fbe983ff10f0380b08ff8cfee8170a7ab58fae3ddc2070222c7fb74"
+    },
+    "tools/scaffold/shapes/feature/__init__.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tools/scaffold/shapes/feature/endpoint.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "19dcf2aa0ebec5a79d22e29b065fe7b5b36fa192d6bd9c6af473d1c09c073f02"
+    },
+    "tools/scaffold/shapes/feature/logic.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2dafc87a04f4c4d115b76e7ed2352e66ffbc8a31262a8f8b77c6aaa6cf96ed2b"
+    },
+    "tools/scaffold/shapes/feature/schemas.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "aeb4ae7a83a98ba3df93bcde29ddeec22004a57cbce891ea1275607e3cf65bac"
+    },
+    "tools/scaffold/shapes/feature/service.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a2d5fe430a047c56576512f39a6ad98c228722c35189c8bfd194387cf7548715"
+    },
+    "tools/scaffold/shapes/feature/tests__init__.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tools/scaffold/shapes/feature/tests_test_logic.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e04b5b6dd79584ce0780b12322d84d476aedc0ff05b6fd90d26fc8ea4e428b22"
+    },
+    "tools/scaffold/shapes/job/job.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8f3115e4b8181a843a907e026790f24019c679ae477221c802c054536d2035c7"
+    },
+    "tools/scaffold/shapes/job/test_job.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "92ffdb9622516f95a3c075f6427fe3378ce1bdbccd71958694880655925d3268"
+    },
+    "tools/scaffold/shapes/module/AGENTS.md.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2780c9c4f54696f47369465e5aa2c0bf9ad9807c8ba073f8bde6fb6cdc3d0675"
+    },
+    "tools/scaffold/shapes/module/CLAUDE.md.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    "tools/scaffold/shapes/module/__init__.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tools/scaffold/shapes/module/adapters.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "39a8db900204882359efa211ebbae359f2053ce57f26766e2833db24ccc9b3f0"
+    },
+    "tools/scaffold/shapes/module/api.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f028ae8de1ea830391e667809bb7425054bf9ef564c23199a5f3c2a371d4cf07"
+    },
+    "tools/scaffold/shapes/module/migrations__init__.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tools/scaffold/shapes/module/models.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "88a1264943aa3159e527b0cc5cc85a0f12b1eb3161acd8ffecedea1ecee3076d"
+    },
+    "tools/scaffold/shapes/module/spec.md.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "aa0045c3739f785f80072da187cd9e6753b86c5b0dda09370afa6b8f072ad499"
+    },
+    "tools/scaffold/shapes/module/tasks.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a7afdd1aadfe0824a60acc01887531a406210de2f80cfa089f284188c21db3bf"
+    },
+    "tools/scaffold/shapes/module/tests__init__.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tools/scaffold/shapes/screen/View.test.tsx.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f15c1ba99e0efdb39ffc127821e515b99779a4b9a2939c7dcccd12d426861e0e"
+    },
+    "tools/scaffold/shapes/screen/View.tsx.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9addce4b9452f480478d46a608b9bff4cb43958be1ff5fc8a60027f282947810"
+    },
+    "tools/scaffold/shapes/screen/logic.test.ts.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "0ef3ed9ba42fd79f986d58bd5d7b2b6c286e1b03d7446997d184d0cce1786cad"
+    },
+    "tools/scaffold/shapes/screen/logic.ts.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "5f975a449fd0d35a4a5a3185aff36f15c682badc38bcac8251b06b652d560aa9"
+    },
+    "tools/scaffold/shapes/screen/route.tsx.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "7946332ddd216afd1ea2b0e03118fc329e52f62186ae9a2208e604e83cbefc56"
+    },
+    "tools/scaffold/shapes/screen/use.ts.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "186023ca927cf04536a4c0449550c76606358bff7f484816e864f9c6822c2273"
+    },
+    "tools/scaffold/shapes/workflow/external.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "91ca53f52587f0f98773b49b1596eebe1f47ec5d9e1120073e6b6e1b7d10648c"
+    },
+    "tools/scaffold/shapes/workflow/later.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6e38f2414f2ade9aee907e5697103c57c833b46ddc48e75ab75709bd21fdc418"
+    },
+    "tools/scaffold/shapes/workflow/test_external.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "4f29b39ac700a60669c330790fa61c65ff0c42980ea691872229e1d03c0f8b7e"
+    },
+    "tools/scaffold/shapes/workflow/test_later.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "371f8110f0b1cf9e490e854aff1cfc23e19e64d5ded139a67c776a93ecf868e2"
+    },
+    "tools/scaffold/shapes/workflow/test_transaction.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "3ccf6d2e8c4954b77e86645c0a62051482d4b6e862c7e3e1f6761c7e4708051a"
+    },
+    "tools/scaffold/shapes/workflow/transaction.py.tmpl": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "3d1e681732ef44772bf28217199448fedf257025294fea1b200284cc35fc6d2e"
+    },
+    "tools/screens.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "97481f6f2b63a8e1cf6c22b14ca00a64cd988252de88b641d188859a06a981b6"
+    },
+    "tools/setup.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "94de4cbe22524d5654087b179da24f4599abc1e8ce3974e657efed42bbd1998e"
+    },
+    "tools/verify.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "dbc24a513a8733ae0807924953c66fd3d272ef6ec835b55a57e561e73ad914aa"
+    },
+    "tools/verify_steps.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9f923da02acb35278534872204b5dcf5869935a4ca13eb7a9d9a5d70ce8356a7"
+    },
+    "tools/worktree_env.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "b9c8e21686cd9d7cf08f692748e8a01cff0a3c99c8b9acfa9f730d184bf9ae99"
+    }
+  },
+  "profile_sha256": "9601dcb29e54f261e81223d7b0d33c8ca463aa560f61ee9821b374dcf03eae2c",
+  "schema_version": 1
+}
