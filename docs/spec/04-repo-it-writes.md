@@ -66,7 +66,7 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 
 ```
 AGENTS.md                  short map (below); CLAUDE.md = @AGENTS.md
-LICENSE · NOTICE.md        NOTICE credits adapted and vendored outside skills
+LICENSE · NOTICE.md        NOTICE credits adapted and vendored outside skills; a team's own go in THIRD_PARTY_NOTICES.md
 Makefile                   the targets above
 docker-compose.yml         Postgres only; database name and port derived per worktree
 pyproject.toml · uv.lock   backend dependencies; ruff, pyright, import-linter config

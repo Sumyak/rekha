@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.pack.conftest import SIX_ROLES, make_targets
+from rekha.render import render
+from tests.pack.conftest import SIX_ROLES, make_targets, write_profile
 
 
 @pytest.fixture(params=["min-low", "full-high", "odd"])
@@ -86,3 +87,15 @@ def test_every_repo_carries_the_notices_for_the_outside_work_in_it(any_repo):
     for path in re.findall(r"`(\.claude/skills/[^`<]+)`", notice):
         assert (any_repo / path).exists(), f"NOTICE.md names {path}, which isn't in the repo"
     assert "\n\n\n" not in notice and notice.endswith("```\n")
+
+
+def test_a_teams_own_notices_are_never_drift(tmp_path):
+    """NOTICE.md is Rekha's, and a line added to it is a hand edit. It says where a team writes its own instead."""
+    out = tmp_path / "repo"
+    path = write_profile(out / ".rekha" / "profile.json", "min-low")
+    render(path, out)
+    assert "`THIRD_PARTY_NOTICES.md`, beside it, which Rekha never touches" in (out / "NOTICE.md").read_text()
+    (out / "THIRD_PARTY_NOTICES.md").write_text("# Ours\n")
+    again = render(path, out)
+    assert again.drift == [] and again.removed == []
+    assert (out / "THIRD_PARTY_NOTICES.md").read_text() == "# Ours\n"
