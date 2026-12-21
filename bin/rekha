@@ -8,8 +8,11 @@
 #   from CLAUDE_PLUGIN_ROOT (which Claude Code gives a plugin's hooks, not its commands; a session can set it);
 # - uv is taken from an absolute PATH entry only (`~/` is the home folder): a relative one is a folder of
 #   wherever this started;
-# - every UV_ variable is dropped and no uv settings file is read (--no-config), so neither can choose the Python,
-#   the environment, the cache or where packages come from: the plugin's own uv.lock and uv's defaults do;
+# - every UV_ variable is dropped, so none can choose the Python, the environment, the cache or where packages come
+#   from: the plugin's own uv.lock does. Two pass through, as they only choose which certificates to trust
+#   (UV_SYSTEM_CERTS, UV_NATIVE_TLS: a network that checks its own certificates needs them);
+# - the only uv settings file read is the owner's own (.config/uv/uv.toml in their account's home, from the
+#   account list, never $HOME or $XDG_CONFIG_HOME, which a session can set); without one, none is (--no-config);
 # - Python starts isolated (-I: nothing of the folder it starts in is imported), in UTF-8 whatever the terminal.
 uv=
 set -f
@@ -36,6 +39,7 @@ uv_names() {
     name=${line%%=*}
     case $name in
       *[!A-Za-z0-9_]*) ;;
+      UV_SYSTEM_CERTS | UV_NATIVE_TLS) ;;
       UV_*) echo "$name" ;;
     esac
   done
@@ -61,4 +65,15 @@ case $self in
   *) bin_dir=. ;;
 esac
 root=$(cd -P "$bin_dir/.." && pwd -P) || exit 1
-exec "$uv" run --no-config --quiet --project "$root" python -I -X utf8 -m rekha "$@"
+settings=--no-config
+user=$(id -un 2>/dev/null) || user=
+case $user in
+  "" | *[!A-Za-z0-9._-]* | -*) ;;
+  *)
+    home=$(eval "printf '%s' ~$user")
+    case $home in
+      /*) if [ -f "$home/.config/uv/uv.toml" ]; then settings=--config-file=$home/.config/uv/uv.toml; fi ;;
+    esac
+    ;;
+esac
+exec "$uv" run "$settings" --quiet --project "$root" python -I -X utf8 -m rekha "$@"

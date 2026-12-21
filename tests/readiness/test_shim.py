@@ -189,3 +189,46 @@ def test_a_path_entry_under_the_home_folder_written_with_a_tilde_is_searched(tmp
     env = {**os.environ, "HOME": str(tmp_path), "PATH": "~/ubin:/usr/bin:/bin", "XDG_CACHE_HOME": cache}
     done = subprocess.run([str(ROOT / "bin/rekha"), "--version"], env=env, capture_output=True, text=True, timeout=300)
     _ok(done)
+
+
+# --- the owner's own uv settings: a network that needs the system's certificates still works (22 Dec) ---------------
+
+
+def test_the_owners_own_uv_settings_and_certificate_choice_reach_uv(tmp_path):
+    """Found on the first user's computer: their network needs the system's certificates (`native-tls` in their own
+    uv.toml), and with every uv setting dropped a download failed ("invalid peer certificate"). The owner's own
+    uv.toml, found from their account (not $HOME or $XDG_CONFIG_HOME, which a session can set), is read; the two
+    variables that only choose which certificates to trust pass through; every other UV_ variable is still dropped."""
+    import pwd
+
+    fakebin = tmp_path / "fakebin"
+    fakebin.mkdir()
+    record = tmp_path / "uv-was-given.txt"
+    fake = fakebin / "uv"
+    fake.write_text(
+        f'#!/bin/sh\n{{ printf "%s\\n" "$@"; env | grep "^UV_" | sort; }} > "{record}"\nexit 0\n', encoding="utf-8"
+    )
+    fake.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{fakebin}:{os.environ['PATH']}",
+        "HOME": str(tmp_path / "steered-home"),
+        "XDG_CONFIG_HOME": str(tmp_path / "steered-cfg"),
+        "UV_SYSTEM_CERTS": "1",
+        "UV_NATIVE_TLS": "1",
+        "UV_PYTHON": str(tmp_path / "python"),
+        "UV_INDEX_URL": "http://127.0.0.1:9/simple",
+    }
+    done = subprocess.run(
+        [str(ROOT / "bin/rekha"), "--version"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stderr[-400:]
+    given = record.read_text(encoding="utf-8").splitlines()
+    assert "UV_SYSTEM_CERTS=1" in given and "UV_NATIVE_TLS=1" in given
+    assert not any(line.startswith(("UV_PYTHON=", "UV_INDEX_URL=")) for line in given)
+    owners = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".config/uv/uv.toml"
+    if owners.is_file():
+        assert f"--config-file={owners}" in given and "--no-config" not in given
+    else:
+        assert "--no-config" in given and not any(a.startswith("--config-file") for a in given)
+    assert "steered" not in "\n".join(given)
