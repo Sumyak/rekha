@@ -406,6 +406,46 @@ def test_settings_deny_the_owners_own_mark_on_health(rendered, command):
             assert not any(fnmatch.fnmatchcase(harmless, rule) for rule in deny), (name, harmless)
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "make nightly-on",
+        "make -s nightly-off",
+        "uv run python -P tools/health/schedule.py on",
+        "python3 tools/health/schedule.py off --root .",
+        "cd tools/health && python3 schedule.py on",
+        "cd tools/health && python3 schedule.py --weekly on",  # second review: the command last
+        "cd tools/health && python3 schedule.py  off",
+        "cd tools && python3 -m health.schedule on",
+        "cd tools && python3 -c 'from health.schedule import main; main([\"on\"])'",
+        "python3 -c 'import runpy; runpy.run_path(\"./schedule.py\")'",
+        "cp x.plist ~/Library/LaunchAgents/",
+        "launchctl bootstrap gui/501 ~/Library/LaunchAgents/x.plist",
+        "crontab -",
+        "echo '* * * * * x' | crontab -",
+    ],
+)
+def test_settings_deny_agents_this_computers_scheduler(rendered, command):
+    """R099: turning the night run on or off changes this computer's scheduler, outside the repo: the owner's, in a
+    terminal (schedule.py refuses an agent too). `make nightly-status` stays open."""
+    for name in ("min-low", "full-high"):
+        settings = settings_of(rendered(name))["permissions"]["deny"]
+        deny = [r[5:-1] for r in settings if r.startswith("Bash(")]
+        assert any(fnmatch.fnmatchcase(command, rule) for rule in deny), (name, command)
+        for harmless in (
+            "make nightly-status",
+            "make verify",
+            "make health",
+            "uv run pytest backend/modules/followups/tests/test_schedule.py",
+            "uv run python backend/modules/followups/schedule.py",
+            "uv run pytest tools/health/tests/test_schedule.py",
+            "python backend/x/schedule.py --json",  # ends in "on"
+            "python backend/x/schedule.py --dry-run --log-off",
+        ):
+            assert not any(fnmatch.fnmatchcase(harmless, rule) for rule in deny), (name, harmless)
+        assert "Edit(~/Library/LaunchAgents/**)" in settings
+
+
 def test_settings_deny_raw_risky_commands(rendered):
     for name in ("min-low", "full-high"):
         deny = settings_of(rendered(name))["permissions"]["deny"]

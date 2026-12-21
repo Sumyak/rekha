@@ -12,7 +12,7 @@ What isn't right becomes a GitHub issue, one for each of the three; it closes wh
 
 Exit 0 when everything passed; 1 when something failed, couldn't finish, or couldn't be told to GitHub. A repo that
 isn't on GitHub gets the same run and the same exit code, and the result is only printed. .github/workflows/nightly.yml
-runs it; docs/deploy.md says how to run it from a computer of your own. Nothing here fixes anything.
+runs it, and on a computer of your own `make nightly-on` (schedule.py) does. Nothing here fixes anything.
 
 An issue says which check it was and how to run it again, in words written here. Nothing a check printed goes into
 one: in a public repo everybody reads it, and no filter finds every password, name or number in a log. The log stays
@@ -274,10 +274,24 @@ def _gh(repo: Repo, workflow: bool) -> tuple[report_issue.Gh | None, str, bool]:
     if not workflow and repo.by_agent():
         return None, "a coding agent started this run, so nothing was written on GitHub", False
     main = since.main_branch(repo)
-    if (gitread.git(repo, "branch", "--show-current") or "").strip() != main:
+    if (gitread.git(repo, "branch", "--show-current") or "").strip() != main and not _at_main(repo, main):
         # "Run workflow" can be pressed for any branch: a green one would close main's issue, a red one open it.
         return None, f"this isn't {main}, which the issues are about, so nothing was written on GitHub", False
     return report_issue.gh_for(at.name), "", False
+
+
+def _at_main(repo: Repo, main: str) -> bool:
+    """A checkout with no branch at the very commit of main: this computer's night run (schedule.py) checks main out
+    so in a copy of its own, as main itself is the owner's folder's. GitHub's main when there is one, else this
+    one's."""
+    if (gitread.git(repo, "branch", "--show-current") or "").strip():
+        return False
+    head = (gitread.git(repo, "rev-parse", "-q", "--verify", "HEAD^{commit}") or "").strip()
+    for ref in (f"refs/remotes/origin/{main}", f"refs/heads/{main}"):
+        tip = (gitread.git(repo, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}") or "").strip()
+        if tip:
+            return bool(head) and head == tip
+    return False
 
 
 def main(argv: list[str] | None = None, *, cwd: Path | None = None, gh: report_issue.Gh | None = None) -> int:

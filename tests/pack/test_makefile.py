@@ -15,6 +15,7 @@ BASE = [
     "plan-clarify",  # plan 08 T10: the clarify step (R069)
     "decision-ask",  # 2026-12-19, try 4: the line a question to the owner needs
     "merge",  # R086: the owner's, where GitHub's checks don't run; it refuses everywhere else
+    "nightly-on", "nightly-off", "nightly-status",  # R099: the night run on this computer (on and off: the owner's)
 ]  # fmt: skip
 JOBS = ["worker", "new-job", "later"]  # with jobs on (E4)
 AI = ["new-ai-job"]  # with AI on (B4)

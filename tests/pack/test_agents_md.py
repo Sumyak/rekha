@@ -269,3 +269,10 @@ def test_agents_md_says_the_words_on_a_screen_need_no_yes(rendered):
         assert "the task's" in said and "your pick" in said and "no yes" in said
         # facts › Ask first keeps these, on a button too; an email has a heading and a button as well
         assert "text sent to people, and legal, consent or price text, isn't that" in said
+
+
+def test_agents_md_says_the_night_run_on_this_computer_is_the_owners(repo):
+    """R099: an agent offers `make nightly-on` and never runs it, nor the scheduler's own commands."""
+    [line] = [s for s in parts(agents_md(repo))["Commands"] if s.startswith("- `make health`")]
+    assert "`make nightly-on`" in line and "never yours" in line and "`crontab`" in line
+    assert "`make nightly-status`" in line

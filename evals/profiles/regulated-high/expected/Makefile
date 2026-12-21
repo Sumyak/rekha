@@ -26,7 +26,7 @@ need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 # For a target whose script isn't built yet: ask for the argument only once it is, so `built` says so first.
 need_built = $(if $(wildcard $(1)),$(call need,$(2),$(3)))
 
-.PHONY: setup dev worker agent fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision decision-ask add-dep new-module new-feature new-screen new-adapter new-migration new-job new-ai-job context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate later merge
+.PHONY: setup dev worker agent fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision decision-ask add-dep new-module new-feature new-screen new-adapter new-migration new-job new-ai-job context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate later merge nightly-on nightly-off nightly-status
 
 
 setup:
@@ -61,6 +61,17 @@ agent:
 merge:
 	$(call need,PR,make merge PR=12)
 	@$(TOOL) -I tools/guard/wrappers/owner_merge.py "$(PR)"$(if $(filter command,$(origin DECISIONS)), --decisions "$(DECISIONS)")$(if $(filter command,$(origin COMMIT)), --commit "$(COMMIT)")
+
+# R099: the night run on this computer, where GitHub doesn't run it (docs/deploy.md). On and off change this computer's
+# scheduler, so they are the owner's, in a terminal: the script refuses a coding agent. Status is anyone's.
+nightly-on:
+	@$(TOOL) tools/health/schedule.py on
+
+nightly-off:
+	@$(TOOL) tools/health/schedule.py off
+
+nightly-status:
+	@$(TOOL) tools/health/schedule.py status
 
 fix:
 	$(UV) ruff format backend tools

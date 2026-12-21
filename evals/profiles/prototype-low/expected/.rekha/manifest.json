@@ -23,7 +23,7 @@
     ".claude/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "28eba839a517f98368f66a6f3e5f3e9c3fc730e27d403fe05860cb3ce45b67bb"
+      "sha256": "ad478348aefb985ac66c4dab91a9e651fa4c6366c81757ba9d72ec24286ba0b1"
     },
     ".claude/skills/add-adapter/SKILL.md": {
       "kind": "seeded",
@@ -607,7 +607,7 @@
     ".gitignore": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "72c0cb2b96f381a7d33e30971818662e22a8111ddf4807f2eb824609396270b5"
+      "sha256": "afc585f028a37f26358930bca19a7a644c448087aa46efa55ab05670ad5fd414"
     },
     ".pre-commit-config.yaml": {
       "kind": "owned",
@@ -627,7 +627,7 @@
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "5a9b44c78daab354efb761199a88a913dd22d7302f9a6bc902bac72ea89ca5aa"
+      "sha256": "38691a0d3db876d8cf0f42d8a3ac88b4bfde5d95a6d4472b17ec7cac5a65529a"
     },
     "CLAUDE.md": {
       "kind": "owned",
@@ -637,7 +637,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "9c6920beb79315d9d2007de17e0c92df05bc7f0b8eda754b9ed3155a9b56fbc5"
+      "sha256": "d3468573a83f74b991db79dd5ba58bc68d7a507b89c1aa5d8b88b50fa34af243"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -1198,7 +1198,7 @@
     "docs/deploy.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "895ad9738ee5e3a9bb074d22fa2f57b554d64fa7b16962a2632aa7952409be06"
+      "sha256": "7ba3842d85b93a10bb6f4d93e5455521749a9a5bb4fbbd64579c1cc35d68e785"
     },
     "docs/design.md": {
       "kind": "seeded",
@@ -2413,6 +2413,11 @@
       "mode": "644",
       "sha256": "7780ff9265ed281752d90f866ea84566557f67e1da847402591d121249978343"
     },
+    "tools/health/checks/night.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "70c5e175405fc0be71218d15eaf7598366179b9a6aedf840c9de8e83ac564d2f"
+    },
     "tools/health/checks/rulebook.py": {
       "kind": "owned",
       "mode": "644",
@@ -2446,7 +2451,7 @@
     "tools/health/nightly.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "1551623616bfb759aa2c3b0751e7e4f6b9ae92e647a169b0ddfdd141d1a24b6a"
+      "sha256": "602a778e7e4dafd0b90dd4cfffe560b9b15b014d6817e6def9d71633fae1a51d"
     },
     "tools/health/output.py": {
       "kind": "owned",
@@ -2488,6 +2493,11 @@
       "mode": "644",
       "sha256": "87213d27900d07b217d9ae6eafb005f8df01ce7a80ad488e0aa542018c90edec"
     },
+    "tools/health/schedule.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "76aea11f453e02e9ec2beb09fc2bf6275c3d5a109c8bdf08f475a2804921cc7b"
+    },
     "tools/health/since.py": {
       "kind": "owned",
       "mode": "644",
@@ -2526,7 +2536,7 @@
     "tools/health/tests/test_nightly.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "68c275d73888d2a421cb455114125c15f03cb0bd782b6df2feb25d0609c8473d"
+      "sha256": "bccf213606c2a08c8fb7ee55cf0b59142ce8ef173e0d06d90c63ab5b8a174af3"
     },
     "tools/health/tests/test_rules_area.py": {
       "kind": "owned",
@@ -2537,6 +2547,11 @@
       "kind": "owned",
       "mode": "644",
       "sha256": "6a6ab570740ff156b2b36532fe19639a576b80eabca01c93cfeaa64375306da9"
+    },
+    "tools/health/tests/test_schedule.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "23a2b380b6a1dffdf9a9d1f094be6d4b844795c8b33857a49ed5c32909cc33c2"
     },
     "tools/health/tests/test_unknown.py": {
       "kind": "owned",
@@ -2561,7 +2576,7 @@
     "tools/rules.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "c6fe8e7f71d5f5036d2e67718a47bda151d0e22495691ba3b6e1399b5548a1d8"
+      "sha256": "ce7585da13a3636bef91a34a6a92c0de8d6145769fb13f8a48aa43f6abfb46c9"
     },
     "tools/run_while.py": {
       "kind": "owned",
@@ -2786,7 +2801,7 @@
     "tools/setup.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "94de4cbe22524d5654087b179da24f4599abc1e8ce3974e657efed42bbd1998e"
+      "sha256": "2c41ec97f2ac596b9b0a575ee041a69146fe76f467c107ed14e91cd834e0bdc7"
     },
     "tools/verify.py": {
       "kind": "owned",

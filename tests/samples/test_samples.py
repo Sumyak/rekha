@@ -216,7 +216,8 @@ def test_every_kind_of_placeholder_fails_the_stubs_step(case, tmp_path):
             start = text.index("\ncontext:\n") + len("\ncontext:\n")
             text = text[:start] + "\t@true\n" + text[text.index("\n\n", start) :]
         elif change == "phony-only":
-            text = text.replace(" merge\n", " merge later-thing\n", 1)
+            text = re.sub(r"^(\.PHONY:.*)$", r"\1 later-thing", text, count=1, flags=re.MULTILINE)
+            assert "later-thing" in text
         else:
             text = text + change[1:] if change.startswith("+") else change
         path.write_text(text)

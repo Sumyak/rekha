@@ -1000,9 +1000,10 @@ FIX_DECISION = (
     "ask the owner in chat (the rule, what it now applies to, and why), then record their yes with make decision, "
     "naming the rule, the target and .rekha/profile.json on its `- What changed:` line"
 )
-# Folders a snapshot leaves out: installed packages, caches and Rekha's logs (activate never writes there).
+# Folders a snapshot leaves out: installed packages, caches, Rekha's logs and the night run's copy (R099; activate
+# never writes there).
 SNAPSHOT_SKIP = {".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
-SNAPSHOT_SKIP_PATHS = {".rekha/logs", ".rekha/venvs"}
+SNAPSHOT_SKIP_PATHS = {".rekha/logs", ".rekha/venvs", ".rekha/nightly"}
 
 
 def _tools_on_path(root: Path) -> None:

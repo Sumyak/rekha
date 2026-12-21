@@ -98,6 +98,7 @@ def test_the_nightly_run_is_promised_for_github_only():
     assert "there is no nightly job" not in readme
     [line] = [s for s in readme.splitlines() if "every night" in s]
     assert "On GitHub" in line and "Without GitHub" in line
+    assert "`make nightly-on`" in line  # R099: there, the owner's own computer can run it
     deploy = (ROOT / "packs/django-react/templates/docs/deploy.md.j2").read_text(encoding="utf-8")
     part = deploy[deploy.index("## The nightly run") :].split("\n## ", 1)[0]
     for said in (
@@ -107,8 +108,36 @@ def test_the_nightly_run_is_promised_for_github_only():
         "Without GitHub no issue",
         "nothing runs at night",
         "Docker",
+        "`make nightly-on`",  # R099
+        "`make nightly-off`",
+        "`make nightly-status`",
+        "refuses an agent",
+        "unattended",  # R099 review: what reaches main runs each night as the owner, outside the agent's deny rules
+        "`gh` login and SSH keys",
+        "deny rules",
+        "node_modules",  # ignored files in the copy stay from one night to the next
+        "whatever is written into the night copy",
     ):
         assert said in part, said
+
+
+def test_the_night_run_on_this_computer_is_told_plainly_and_honestly():
+    """R099 review: the decision and the spec say what the night run does with the owner's power, and quote the owner
+    only for what they said about it (nothing: "none asked")."""
+    spec = (ROOT / "docs/spec/10-health-and-cleanup.md").read_text(encoding="utf-8")
+    part = spec[spec.index("## Addition (2026-12-21, R099)") :].split("\n## ", 1)[0]
+    assert "for a vibe coder" not in part  # said about R086's merge, not about this
+    [row] = [
+        s for s in (ROOT / "docs/decisions.md").read_text(encoding="utf-8").splitlines() if s.startswith("| R099 ")
+    ]
+    for text in (part, row):
+        for said in ("unattended", "`gh` login and SSH keys", "deny rules", "node_modules"):
+            assert said in text, said
+        # second review: the copy's own files run too, before the refresh resets them
+        assert "whatever is written into the night copy" in text
+    assert "any command naming `schedule.py`" not in part  # the rule names the night run's own script
+    for rule in ("health/schedule.py", "health.schedule", "schedule.py on", "schedule.py off"):
+        assert f"`{rule}`" in part, rule
 
 
 def test_every_relative_link_in_the_docs_goes_somewhere():

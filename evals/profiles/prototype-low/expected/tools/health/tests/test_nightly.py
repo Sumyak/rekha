@@ -527,6 +527,21 @@ def test_only_mains_run_writes_issues(night, gh_program, capsys):
     assert nightly.main([], cwd=night.root) == 1 and "issue create" in gh_program.read_text()
 
 
+def test_the_night_copy_at_mains_commit_writes_issues_and_one_elsewhere_does_not(night, gh_program, capsys):
+    """R099: this computer's night run checks main out detached, in a copy of its own (main is the owner's)."""
+    tip = fakes.git(night.root, "rev-parse", "HEAD").strip()
+    fakes.git(night.root, "checkout", "-q", "--detach", tip)
+    night.verify("red")
+    assert nightly.main([], cwd=night.root) == 1 and "issue create" in gh_program.read_text()
+    gh_program.write_text("")
+    (night.root / "elsewhere.txt").write_text("a commit main doesn't have\n")
+    fakes.git(night.root, "checkout", "-q", "-b", "side")
+    fakes.commit(night.root, "not main")
+    fakes.git(night.root, "checkout", "-q", "--detach", "side")
+    assert nightly.main([], cwd=night.root) == 1
+    assert "this isn't main" in capsys.readouterr().out and gh_program.read_text() == ""
+
+
 def test_the_script_runs_as_a_file(night, gh_program):
     """As the workflow and a scheduler call it, from another folder's Python path."""
     done = subprocess.run(

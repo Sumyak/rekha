@@ -5,6 +5,8 @@
     tools/setup.py --db-only   only make sure the database is running (what `make test` calls)
     tools/setup.py --dev       the database, and the ports `make dev` serves on are free
     tools/setup.py --no-db     everything except the database
+    tools/setup.py --no-hooks  everything except the git hooks (the night run's copy: git's hooks are shared by every
+                               folder of the repo, and stay as the owner's folder installed them)
 
 A lockfile is created only when there is none yet (so the first setup works from a fresh render);
 after that installs are always locked. A folder that isn't a git repo yet becomes one first (`git init -b
@@ -388,6 +390,7 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--db-only", action="store_true", help="only start the database")
     group.add_argument("--dev", action="store_true", help="start the database and check the dev ports are free")
     group.add_argument("--no-db", action="store_true", help="skip the database")
+    parser.add_argument("--no-hooks", action="store_true", help="leave git's hooks as they are (the night run's copy)")
     args = parser.parse_args(argv)
     try:
         env = {**os.environ, **worktree_env.current()}
@@ -408,7 +411,8 @@ def main(argv: list[str] | None = None) -> int:
             if (ROOT / "backend" / "manage.py").exists():
                 step(env, "applying migrations", "uv", "run", "python", "backend/manage.py", "migrate", "--noinput")
         ensure_client(env)
-        hooks(env)
+        if not args.no_hooks:
+            hooks(env)
     except SetupError as e:
         print(str(e), file=sys.stderr)
         return 1
