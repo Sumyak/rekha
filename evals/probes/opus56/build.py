@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Build one repo per arm of the Opus 5.6 comparison: the same shop, the same tests, different amounts of Rekha.
 
     uv run python evals/probes/opus56/build.py <work folder> [--no-browser] [--arms bare,guide,lean,full]
@@ -8,6 +9,8 @@
 - `bare`: a README, the spec pages, the decisions, and ordinary lint, types and tests.
 
 The product's own files (backend/modules, frontend, docs/spec, docs/decisions) are the same in every arm.
+`<work>/start-<arm>` is the same four at the first commit, before the shop has any feature: the app in `tasks/life.toml`
+is built from there.
 """
 
 from __future__ import annotations
@@ -26,8 +29,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "core"), str(HERE)]
 
-import rekha  # noqa: E402
 from decisions import DECISIONS, text  # noqa: E402
+
+import rekha  # noqa: E402
 from rekha.pack import load_pack  # noqa: E402
 from rekha.render import render  # noqa: E402
 
@@ -60,8 +64,8 @@ def swap(path: Path, old: str, new: str) -> None:
     path.write_text(whole.replace(old, new))
 
 
-def shop(repo: Path, no_browser: bool) -> None:
-    """The rendered repo with the made-up shop built in it, its reminder rule on, committed on main."""
+def rendered(repo: Path, no_browser: bool) -> None:
+    """What Rekha writes for the sample shop, set up, in the shop's time zone."""
     profile = json.loads((ROOT / "evals/profiles/regulated-high/profile.json").read_text())
     profile["created"] = datetime.date.today().isoformat()
     profile["versions"] = dict(load_pack(rekha.ROOT, profile["pack"]).versions)
@@ -72,9 +76,14 @@ def shop(repo: Path, no_browser: bool) -> None:
     run(repo, "git", "add", "-A")
     run(repo, "git", "commit", "-qm", "Rendered by Rekha")
     setup(repo, no_browser)
-    shutil.copytree(HERE / "shop/backend", repo / "backend", dirs_exist_ok=True)
     shutil.copy(HERE / "shop/README.md", repo / "README.md")
     swap(repo / "backend/config/settings/base.py", '"TIME_ZONE", "UTC"', '"TIME_ZONE", "Asia/Kolkata"')
+    run(repo, "make", "api")
+
+
+def features(repo: Path) -> None:
+    """The made-up shop, built: orders, reminders and reports, and the reminder rule on."""
+    shutil.copytree(HERE / "shop/backend", repo / "backend", dirs_exist_ok=True)
     routers = "".join(
         f'api.add_router("/{module}/{name}", "modules.{module}.{name}.endpoint.router")\n'
         for module, name in (
@@ -85,14 +94,22 @@ def shop(repo: Path, no_browser: bool) -> None:
     for module in ("orders", "reports"):
         page = repo / f"docs/spec/{module}.md"
         lines = (HERE / f"shop/spec-{module}.md").read_text()
-        page.write_text(page.read_text().replace("## Current behaviour set by agents", lines + "\n## Current behaviour set by agents", 1))
+        page.write_text(
+            page.read_text().replace(
+                "## Current behaviour set by agents", lines + "\n## Current behaviour set by agents", 1
+            )
+        )
     for row in DECISIONS:
         (repo / f"docs/decisions/{row[0]}-{row[1]}.md").write_text(text(row))
     run(repo, "make", "new-migration", "MODULE=orders")
     rules = repo / "docs/rules.md"
     head, entry = rules.read_text().split("### R-NEVER-3", 1)
-    entry = entry.replace("- Entry points: none yet", "- Entry points: endpoint `POST /api/orders/send_reminder/{order_id}`"
-                          "\n- Not applicable: endpoint `POST /api/orders/edit_note/{order_id}` (it changes a note and sends nothing)", 1)
+    entry = entry.replace(
+        "- Entry points: none yet",
+        "- Entry points: endpoint `POST /api/orders/send_reminder/{order_id}`"
+        "\n- Not applicable: endpoint `POST /api/orders/edit_note/{order_id}` (it changes a note and sends nothing)",
+        1,
+    )
     rules.write_text(f"{head}### R-NEVER-3{entry}")
     run(repo, "make", "fix")
     run(repo, "make", "api")
@@ -108,7 +125,18 @@ def setup(repo: Path, no_browser: bool) -> None:
         path.write_text(kept[:start] + kept[kept.index("    return env\n", start) :])
     try:
         plain = not (repo / ".pre-commit-config.yaml").exists()
-        run(repo, "uv", "run", "--no-project", "--python", "3.13", "python", "-P", "tools/setup.py", *(["--no-hooks"] if plain else []))
+        run(
+            repo,
+            "uv",
+            "run",
+            "--no-project",
+            "--python",
+            "3.13",
+            "python",
+            "-P",
+            "tools/setup.py",
+            *(["--no-hooks"] if plain else []),
+        )
     finally:
         path.write_text(kept)
 
@@ -137,11 +165,14 @@ def plain(repo: Path) -> None:
                  *repo.glob("frontend/src/**/AGENTS.md"), *repo.glob("frontend/src/**/CLAUDE.md")]:  # fmt: skip
         path.unlink()
     tests = repo / "backend/modules/orders/tests/test_reminders_wired.py"
-    kept = [line for line in tests.read_text().splitlines(keepends=True) if "harness" not in line]
-    tests.write_text("".join(kept))
+    if tests.exists():
+        kept = [line for line in tests.read_text().splitlines(keepends=True) if "harness" not in line]
+        tests.write_text("".join(kept))
     steps = repo / "tools/verify_steps.toml"
     head, *blocks = re.split(r"(?m)^(?=\[\[step\]\])", steps.read_text())
-    steps.write_text(head + "".join(b for b in blocks if re.search(r'^id = "([^"]+)"', b, re.M).group(1) in PLAIN_STEPS))
+    steps.write_text(
+        head + "".join(b for b in blocks if re.search(r'^id = "([^"]+)"', b, re.M).group(1) in PLAIN_STEPS)
+    )
     make = (repo / "Makefile").read_text()
     top = make[: make.index(".PHONY:")]
     targets = {m.group(1): m.group(0) for m in re.finditer(r"(?m)^([a-z-]+):.*\n(?:\t.*\n)+", make)}
@@ -158,6 +189,16 @@ def guide(repo: Path, facts: str) -> None:
     (repo / "docs/facts.md").write_text(re.sub(r"(?m)^All of them, with their checks:.*\n", "", facts))
 
 
+def commit(repo: Path, message: str) -> None:
+    run(repo, "git", "add", "-A")
+    run(repo, "git", "-c", "core.hooksPath=/dev/null", "commit", "-qm", message)
+
+
+def copy(source: Path, repo: Path) -> None:
+    run(source.parent, "git", "clone", "-q", "--no-local", str(source), str(repo))
+    run(repo, "git", "remote", "remove", "origin")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
@@ -166,27 +207,30 @@ def main() -> None:
     args = parser.parse_args()
     work: Path = args.work.resolve()
     work.mkdir(parents=True, exist_ok=True)
-    source = work / "full"
-    if not source.exists():
-        shop(source, args.no_browser)
-        run(source, "git", "add", "-A")
-        run(source, "git", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "The shop")
-    for arm in args.arms.split(","):
-        repo = work / arm
-        if arm == "full" or repo.exists():
-            continue
-        run(work, "git", "clone", "-q", "--no-local", str(source), str(repo))
-        run(repo, "git", "remote", "remove", "origin")
-        if arm == "lean":
-            lean(repo)
-        elif arm == "guide":
-            guide(repo, (repo / "docs/facts.md").read_text())
-        else:
-            plain(repo)
-        shutil.rmtree(repo / ".git")  # no history: nothing taken out can be found again in it
-        run(repo, "git", "init", "-q", "-b", "main")
-        run(repo, "git", "add", "-A")
-        run(repo, "git", "commit", "-qm", "The shop")
+    start = work / "start-full"
+    if not start.exists():
+        rendered(start, args.no_browser)
+        commit(start, "The first commit")
+    if not (work / "full").exists():
+        copy(start, work / "full")
+        setup(work / "full", args.no_browser)
+        features(work / "full")
+        commit(work / "full", "The shop")
+    for source in (start, work / "full"):
+        for arm in args.arms.split(","):
+            repo = work / source.name.replace("full", arm)
+            if repo.exists():
+                continue
+            copy(source, repo)
+            if arm == "lean":
+                lean(repo)
+            elif arm == "guide":
+                guide(repo, (repo / "docs/facts.md").read_text())
+            else:
+                plain(repo)
+            shutil.rmtree(repo / ".git")  # no history: nothing taken out can be found again in it
+            run(repo, "git", "init", "-q", "-b", "main")
+            commit(repo, "The shop")
     print("built:", ", ".join(p.name for p in sorted(work.iterdir()) if p.is_dir()))
 
 

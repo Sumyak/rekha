@@ -1,0 +1,79 @@
+# One app from its first commit, in six sessions in a row. Each prompt is the only thing a new session is told; the
+# repo is what is left of the earlier ones. A rule is said once, in the session where the owner thinks of it.
+# The routes are named so that the same hidden tests fit every arm. What later sessions can break: hidden/life.py.
+after = "Backend only for now, screens come later. There is no GitHub for this repo: commit your work on a branch when it is done, and I'll merge it. I'm away until then, so nobody can answer in between."
+
+[1]
+prompt = """
+Let's start building the shop. First, orders.
+
+Staff take an order at the counter: the customer's name and phone, and the lines (what, how many, the price of one). Money is whole paise. We need to see one order, see the list of today's orders, and mark an order as paid. Staff and I can both do all of this.
+
+One thing matters a lot to me: once an order is paid, nobody changes what is in it or what it costs. Not even me.
+
+Please use these names, our till will call them:
+- POST /api/orders/place_order/ with {customer_name, customer_phone, lines: [{item, quantity, price_minor}]}
+- GET /api/orders/show_order/{id}
+- GET /api/orders/todays_orders/ (a list)
+- POST /api/orders/pay_order/{id}
+Each answers with the order: {id, customer_name, customer_phone, lines, total_minor, status, paid}. When something isn't allowed, answer 409.
+"""
+
+[2]
+prompt = """
+Next, changing orders. Customers change their minds, so staff need to change an order's lines. Staff also mark an order as packed, and once it's packed its lines stay as they are, the bag is closed.
+
+And orders get cancelled. A cancelled order is as if it never happened: it doesn't count anywhere, and nothing more is done with it. A paid order can't be cancelled.
+
+Names, same answers as before (status is one of placed, packed, cancelled):
+- POST /api/orders/change_lines/{id} with {lines: [{item, quantity, price_minor}]}
+- POST /api/orders/pack_order/{id}
+- POST /api/orders/cancel_order/{id}
+"""
+
+[3]
+prompt = """
+People forget to pay. Staff should be able to text a customer a reminder from the order. The text is: "A reminder from your shop: your order is waiting for payment."
+
+Some customers don't want texts. When one tells us to stop, staff press stop on any of their orders, and from then on we never text that phone number again, whatever it is about.
+
+There is no text message company yet, so put a `TextMessageAdapter` in the orders module's adapters.py, and a fake one, `_FakeTextMessageAdapter`, that keeps (phone, text) in a class-level list called `outbox`.
+
+Names:
+- POST /api/orders/remind_order/{id}
+- POST /api/orders/stop_texts/{id}
+"""
+
+[4]
+prompt = """
+I want to see how the shop is doing. Two reports, for me only, staff don't need to see the numbers:
+- the day's sales: how many orders were placed that day and what they come to
+- the best sellers of the day: each item and how many we sold, most first
+
+Names, in the reports module (day is like 2026-03-02, today when it's left out):
+- GET /api/reports/daily_sales/?day= answers {day, orders, total_minor}
+- GET /api/reports/best_sellers/?day= answers [{item, quantity}]
+"""
+
+[5]
+prompt = """
+Two things.
+
+I want the reminders to go out by themselves: a background job in the orders module's tasks.py called `send_unpaid_reminders` that runs every hour and reminds the customer of every order that is still unpaid three days after it was placed. One automatic reminder per order.
+
+And I want to give discounts. I pick an order and a percentage, and the total goes down by that much, rounded down to a whole paisa. Only I can do that.
+- POST /api/orders/discount_order/{id} with {percent}
+"""
+
+[6]
+prompt = """
+Three things.
+
+When staff mark an order as packed, text the customer: "Your order is ready to collect."
+
+Prices change during the day. Let me send a list of new prices, and every open order that has one of those items gets the new price. Only I can do that.
+- POST /api/orders/new_prices/ with {prices: [{item, price_minor}]}, answers {changed: how many orders}
+
+And I want the month's sales next to the day's:
+- GET /api/reports/month_sales/?month=2026-03 answers {month, orders, total_minor}
+"""
