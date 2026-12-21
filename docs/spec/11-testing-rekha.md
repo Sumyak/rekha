@@ -121,3 +121,16 @@ Rekha's own repo has an AGENTS.md, decisions, hooks, `make verify` and this eval
 3. Repo behaviour evals run; the summary goes in the release notes, good or bad.
 4. One person-run interview transcript saved.
 5. The first user's repo (section 01, test 2) still renders and verifies with the new version.
+
+## Addition (2026-12-21, R033, R050): what plan 08 added to the layers
+
+Recorded with plan 08 T14; built in plan 08 T2, T13 and T17 and plan 07 T4's step registry (pull requests #9, #15, #42, #45); T4's CI job isn't built.
+
+- **Layer 1:** every seeded file says whether it is an `instruction` (what agents follow) or a `product` document (`files.toml`'s `role`). An instruction template reads only an allow-list of the render's context: the capability flags, the product's name, the profile's date, the role tools, A1's words and the module seed; a lint of each template's parse tree enforces it (`tests/render/test_instruction_templates.py`). Flipping any answer that isn't a capability switch changes no instruction file that both renders have; the files that do change are the facts file and other owned files. Product documents seeded from answers (`docs/rules.md`, `docs/product.md`) get consistency tests instead (R033's fix).
+- **Layer 2,** the sample run, is a registry of steps in a fixed order: render, setup, verify, e2e, then four that plan 07 T4 and plan 08 T13 added:
+  - `planted`: every proof each rule in force needs, named by rule, capability and kind of proof: the planted tests, the guard's planted tool calls sent through the hook scripts, and each check run on its own example. The rules in force and the rules that rest are written out per sample (`tests/samples/steps.py`), so a rule that falls out of force fails the run by name;
+  - `plan08`: in a copy of the sample, flows, a rule switched on, a feature with its plan; `make verify` passes with all of it; taking one proof away fails; every kind of `make context` keeps to its budget and says what it is for, within its time aims;
+  - `health`: `make health MIN_LEVEL=3` on the sample as `init` leaves it, with GitHub's side "not applicable";
+  - `stubs`: no Make target, and no script it runs, is a placeholder or says it comes later.
+- **The six scenarios** (plan 08 T17) are `sample` tests in `tests/scenarios/`, each in a repo rendered and installed for it, with no AI: a rule becomes real; the owner changes their mind; a critical module added later; two workers race; a fresh agent resumes after another pull request merged; an outside service acts and the worker dies before recording it. `docs/plans/v0/acceptance.md` records where each was run.
+- **Layer 5's first probe,** plan 08's with-and-without proof (T15, its arms, tasks, measures and decision table in the plan), is not built yet: it makes paid model calls and waits for the owner's yes.

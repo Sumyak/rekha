@@ -226,3 +226,13 @@ A private repository on a free account can be left without GitHub Actions and wi
 - **Step 8 asks** whether GitHub's automatic checks run, only when the owner chose GitHub, in plain words. An owner who doesn't know looks at the Actions page of another private repository of theirs: runs that all end red within seconds, with a note about billing, mean no. Without an answer it stays as before: the checks run. It can be recorded later too (`tools/guard/README.md`).
 - **When they don't:** the second account is recommended, with what is lost without it, and isn't required. Step 9, after the push, offers the one command that switches Actions off for the repository, so that no pull request gets a red mark that means nothing. Step 10 is skipped: GitHub offers no protection there, and a required check that never runs would block every merge. The report gives the owner `make merge` with what it does. It says whose command that is: the owner's, or the agent's where C2 lets agents merge, and how to change that later.
 - **Where the checks run, nothing changes.** An owner without a second account still stays local there: that account is what lets branch protection hold (section 07).
+
+## Addition (2026-12-21, R033): the facts file, and a rule added later
+
+Recorded with plan 08 T14; built in plan 08 T2, T3 and T16 (pull requests #15, #21, #25).
+
+- **What Rekha keeps in the user's repo** gains `docs/facts.md`, owned: every setup fact in one place, rendered from the profile (section 04's addition of this date). The root `CLAUDE.md` is owned too.
+- **Adding a rule later.** The `add-check` skill adds the never to `.rekha/profile.json` and runs `make rules`, which rebuilds `tools/checks/rules.json` and the `## Never` block of `docs/facts.md`. Nobody edits the facts file or the rule list by hand: the rules check fails on a hand edit.
+- **Init, in order.** Section 02's addition of 2026-12-18 has the steps; `rekha identities` and a second render come before the one commit.
+- **Health's rulebook area** checks that `docs/facts.md` is there, within 40 lines and 4,000 characters, with its ten headings (`rulebook.facts`); that the root `CLAUDE.md` is exactly `@AGENTS.md` and `@docs/facts.md` (`guards.claude-root`); and that each module's `CLAUDE.md` is exactly `@AGENTS.md` (`guards.claude-nested`).
+- **A hand-edited profile fails `render-fresh`.** The manifest records the profile's hash (the nevers, the activated rows and the module seed aside, which `make rules` and the never checks cover); a profile changed without a render fails `make verify` with the fix.

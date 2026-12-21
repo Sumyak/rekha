@@ -91,3 +91,25 @@ The checks, planted violations, render and interview never wait. They are the pr
 
 - How v0 is built and proven, and the onboarding loop (R023).
 - A read-only readiness score for existing repos in v0.1; full `adopt` in v1 (R024).
+
+## Addition (2026-12-21, R041 to R058): what plan 08 put in v0, and what it moved to v0.1
+
+Recorded with plan 08 T14.
+
+**v0 gains** (built, pull requests #12 to #28 and #42): the facts file and the owned root `CLAUDE.md` (R033); decision tags, derived supersession and immutable decisions (R041, R042); `make context` for a module or a feature, and `CHANGED=1` for a change, in three tiers (R049); flows across modules in three kinds, with the later-action record and stated recovery (R043, R044); a rule's life, pending to active, and at High rule tests through every way in (R046, R050); feature plans with evidence and a resume routine (R046, R050); auto memory off (R045); Postgres pinned by digest (R048); a critical module added later in one operation; the six acceptance scenarios. The review agents in v0 are four: the design reviewer and the QA agent moved to v0.1 (PQ7). Plan 09, the production reader, moved to v0.1 whole (R064); production reads are off in v0 (R057).
+
+**v0.1 gains:**
+
+- `rekha change` and the seed-changed gate (R033);
+- checks on flows, beyond the scaffold's refusals and the generated tests;
+- a look-up at the provider after an unknown outcome, instead of a person;
+- function-level gateways (v0's are file-level);
+- the automatic break-the-rule proof, CI-posted test evidence, transitive action pinning and duplication in `health` (R050);
+- the reminder to run `make context` as a hook, if the proof shows agents skip it (R046);
+- a short form for a long never, asked in the playback;
+- a symbol map;
+- the growth eval: a bare repo, Rekha, and Rekha with context, after 10, 50 and 100 features;
+- layered rulesets, so the owner skips review but never CI (R055);
+- the design reviewer and the QA agent (PQ7).
+
+Plan 08's with-and-without proof (T15) stays in v0, unbuilt: it makes paid model calls and waits for the owner's yes (`docs/plans/v0/acceptance.md`).
