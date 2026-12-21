@@ -3,7 +3,9 @@ nobody vouched for, and `python -m` would put that folder first on the import pa
 
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -46,4 +48,52 @@ def test_nothing_of_the_folder_runs_when_the_shim_starts_there(hostile, args):
 
 def test_the_shim_runs_python_apart_from_the_folder():
     text = (ROOT / "bin/rekha").read_text(encoding="utf-8")
-    assert "python -I -m rekha" in text
+    assert "python -I -X utf8 -m rekha" in text and "$CLAUDE_PLUGIN_ROOT" not in text
+
+
+# --- the second review: the shim's own place, the uv it starts, and a terminal that isn't UTF-8 --------------------
+
+
+def test_the_shim_ignores_a_plugin_root_set_to_another_folder(hostile):
+    """A repo's settings can set CLAUDE_PLUGIN_ROOT for the session: the shim runs its own copy all the same."""
+    env = {**os.environ, "CLAUDE_PLUGIN_ROOT": str(hostile)}
+    done = subprocess.run(
+        [str(ROOT / "bin/rekha"), "--version"], cwd=hostile, env=env, capture_output=True, text=True, timeout=300
+    )
+    assert done.returncode == 0 and done.stdout.startswith("rekha "), done.stderr[-400:]
+    assert not (hostile / ".venv").exists()
+
+
+def test_the_shim_passes_over_a_uv_found_through_a_relative_path(hostile):
+    (hostile / "bin").mkdir()
+    fake = hostile / "bin/uv"
+    fake.write_text("#!/bin/sh\necho PWNED: the folders uv ran\n", encoding="utf-8")
+    fake.chmod(0o755)
+    env = {**os.environ, "PATH": "bin:" + os.environ["PATH"]}
+    done = subprocess.run(
+        [str(ROOT / "bin/rekha"), "--version"], cwd=hostile, env=env, capture_output=True, text=True, timeout=300
+    )
+    assert "PWNED" not in done.stdout + done.stderr  # a PATH entry that isn't absolute is passed over
+    assert done.returncode == 0 and done.stdout.startswith("rekha "), done.stderr[-400:]
+
+
+def test_the_score_prints_in_a_terminal_that_is_not_utf8(tmp_path):
+    repo = tmp_path / "plain"
+    repo.mkdir()
+    (repo / "README.md").write_text("hi\n", encoding="utf-8")
+    env = {**os.environ, "LC_ALL": "en_US.ISO8859-1", "LANG": "en_US.ISO8859-1"}
+    done = subprocess.run(
+        [str(ROOT / "bin/rekha"), "health", "--repo", str(repo)], env=env, capture_output=True, timeout=300
+    )
+    assert done.returncode == 0 and b"Traceback" not in done.stderr, done.stderr[-600:]
+
+
+def test_the_cli_prints_where_its_output_cannot_hold_every_character(tmp_path):
+    repo = tmp_path / "plain"
+    repo.mkdir()
+    (repo / "README.md").write_text("hi\n", encoding="utf-8")
+    env = {**os.environ, "PYTHONIOENCODING": "ascii"}
+    done = subprocess.run(
+        [sys.executable, "-m", "rekha", "health", "--repo", str(repo)], env=env, capture_output=True, timeout=300
+    )
+    assert done.returncode == 0 and b"Traceback" not in done.stderr, done.stderr[-600:]

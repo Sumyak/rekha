@@ -405,6 +405,21 @@ def test_health_scores_a_repo_rekha_did_not_set_up_read_only():
     assert "`/rekha:adopt`" in part and "it is not built yet" in part
 
 
+def test_health_runs_a_repos_own_code_only_for_the_owners_rekha_repo():
+    """R100, second review: the normal path runs the repo's own code, so it is for a repo the owner says they set up
+    with Rekha; the profile is looked for as the CLI does (up to the git root); exit 2 on the score stops; and an
+    untrusted folder is scored from a session started elsewhere."""
+    step1 = HEALTH[HEALTH.index("### 1.") : HEALTH.index("### 2.")]
+    low1 = step1.lower()
+    assert "up to the repo's root" in low1 and "`.git`" in step1
+    assert "set up with rekha" in low1 and "ask" in low1 and "stop" in low1
+    part = HEALTH[HEALTH.index("## A repo Rekha didn't set up") :]
+    low = part.lower()
+    assert "do what it says" not in low and "show its message and stop" in low
+    assert "session started elsewhere" in low and "`rekha health --repo <path>`" in part
+    assert "safe path for a folder you don't trust" not in low
+
+
 # --- both ------------------------------------------------------------------------------------
 
 

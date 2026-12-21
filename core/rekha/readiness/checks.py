@@ -11,6 +11,7 @@ import json
 import posixpath
 import re
 import shlex
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -43,6 +44,18 @@ def finding(c: str, status: Status, what: str, where: str, fix: str, *, info: bo
     """A finding of check `c`, at its level; `info=True` for a line that is never part of a level."""
     found = next(x for x in CHECKS if x.id == c)
     return Finding(c, found.area, None if info else found.level, status, what, where, fix)
+
+
+def late(c: str, before: str) -> Finding:
+    """Check `c` ran out of the score's time inside its own work (each check asks the time at every file, line or
+    name it reads, so none runs on past the budget by more than one of those)."""
+    return finding(
+        c,
+        "unknown",
+        f"the score ran out of time before it {before}",
+        "the whole repo",
+        "score it again; if it runs out again, the repo is too big to score in one go",
+    )
 
 
 # --- the stacks, by their files --------------------------------------------------------------------------------------
@@ -137,23 +150,35 @@ def gitignore_lines(folder: Folder) -> list[str]:
     return (folder.text(".gitignore") or "").splitlines() if folder.has(".gitignore") else []
 
 
-def _ignored(patterns: list[str], name: str, *, folder: bool = False) -> bool:
-    """Whether root .gitignore lines ignore a file (or, with folder=True, a folder) of this name at the root: the last
-    line that matches wins. Only the root file is read; a folder's own .gitignore and global ones are not."""
-    result = False
-    for raw in patterns:
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        negated = line.startswith("!")
-        pattern = (line[1:] if negated else line).removeprefix("/").removeprefix("**/")
-        if pattern.endswith("/"):
-            if not folder:
+MAX_IGNORE_PATTERNS = 5_000  # different lines of .gitignore; past that, what it ignores is "couldn't be checked"
+
+
+class Ignored:
+    """The root .gitignore, read once: whether it ignores a file (or, with folder=True, a folder) of a name at the
+    root. The last line that matches wins, so of two same lines only the later is kept, and each name is worked out
+    once. Only the root file is read; a folder's own .gitignore and global ones are not. With more than
+    MAX_IGNORE_PATTERNS different lines `too_long` is set and nothing is matched: a check then says it couldn't tell."""
+
+    def __init__(self, lines: list[str]):
+        rules: dict[tuple[bool, bool, str], None] = {}
+        for raw in lines:
+            line = raw.strip()
+            if not line or line.startswith("#"):
                 continue
-            pattern = pattern.rstrip("/")
-        if fnmatch.fnmatchcase(name, pattern):
-            result = not negated
-    return result
+            negated = line.startswith("!")
+            pattern = (line[1:] if negated else line).removeprefix("/").removeprefix("**/")
+            key = (negated, pattern.endswith("/"), pattern.rstrip("/"))
+            rules.pop(key, None)
+            rules[key] = None
+        self.too_long = len(rules) > MAX_IGNORE_PATTERNS
+        self._rules = [] if self.too_long else [(n, d, re.compile(fnmatch.translate(p))) for n, d, p in rules]
+        self._known: dict[tuple[str, bool], bool] = {}
+
+    def __call__(self, name: str, *, folder: bool = False) -> bool:
+        if (name, folder) not in self._known:
+            hit = next((r for r in reversed(self._rules) if (folder or not r[1]) and r[2].match(name)), None)
+            self._known[(name, folder)] = hit is not None and not hit[0]
+        return self._known[(name, folder)]
 
 
 # --- level 1: guarded ------------------------------------------------------------------------------------------------
@@ -164,32 +189,65 @@ INSTRUCTIONS = (AGENTS, *CLAUDE_FILES)
 ADOPT = "(`/rekha:adopt` will write this; it is not built yet)"
 IMPORT = re.compile(r"(?<![\w`])@([^\s`]+)")
 MAX_IMPORT_DEPTH = 5  # Claude Code follows imports five deep
+MAX_IMPORTED = 200  # files brought in by imports, all together
+MAX_IMPORT_TEXT = 4 * 1024 * 1024  # characters read, all together
 
 
-def instructions_text(
-    folder: Folder, rel: str, depth: int = 0, seen: frozenset[str] = frozenset()
-) -> tuple[str, set[str]]:
+def instructions_text(folder: Folder, rel: str) -> tuple[str, set[str], str | None]:
     """The instructions a file gives once its `@path` imports are read in (as Claude Code does, five deep), without
-    the import lines themselves; and the files it brought in."""
-    text = (folder.text(rel) or "") if folder.has(rel) else ""
+    the import lines themselves; the files it brought in; and why the reading stopped short ("time", or "size" past
+    MAX_IMPORTED files or MAX_IMPORT_TEXT characters), or None. Each file is read once, nearest first, so files that
+    import each other are no more work than files read one by one."""
+    parts: list[str] = []
     brought: set[str] = set()
-    parts = [IMPORT.sub("", text)]
-    if depth < MAX_IMPORT_DEPTH:
+    queue = deque([(rel, 0)])
+    total = 0
+    while queue:
+        here, depth = queue.popleft()
+        if folder.out_of_time():
+            return "\n".join(parts), brought, "time"
+        text = (folder.text(here) or "") if folder.has(here) else ""
+        total += len(text)
+        if total > MAX_IMPORT_TEXT:
+            return "\n".join(parts), brought, "size"
+        parts.append(IMPORT.sub("", text))
+        if depth >= MAX_IMPORT_DEPTH:
+            continue
         for target in dict.fromkeys(IMPORT.findall(text)):
-            path = posixpath.normpath(posixpath.join(posixpath.dirname(rel), target))
-            if not safe_path(path) or path in seen or not folder.has(path):
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(here), target))
+            if path == rel or path in brought or not safe_path(path) or not folder.has(path):
                 continue
+            if len(brought) >= MAX_IMPORTED:
+                return "\n".join(parts), brought, "size"
             brought.add(path)
-            more, deeper = instructions_text(folder, path, depth + 1, seen | {rel})
-            parts.append(more)
-            brought |= deeper
-    return "\n".join(parts), brought
+            queue.append((path, depth + 1))
+    return "\n".join(parts), brought, None
+
+
+def _unread(c: str, why: str | None) -> Finding:
+    if why == "time":
+        return late(c, "read every file the instructions bring in")
+    return finding(
+        c,
+        "unknown",
+        f"the instructions bring in more than can be read here ({MAX_IMPORTED} files or "
+        f"{MAX_IMPORT_TEXT // 2**20} MiB of text), so what they say is unknown",
+        CLAUDE,
+        "check the `@` imports by hand: an import that brings in itself, or a great many files, is a mistake",
+    )
 
 
 @check("guards.instructions", "guards", 1)
 def instructions(folder: Folder) -> list[Finding]:
-    if any(instructions_text(folder, n)[0].strip() for n in INSTRUCTIONS if folder.has(n)):
-        return []
+    stopped = None
+    for name in INSTRUCTIONS:
+        if folder.has(name):
+            text, _, why = instructions_text(folder, name)
+            if text.strip():
+                return []
+            stopped = stopped or why
+    if stopped:
+        return [_unread("guards.instructions", stopped)]
     return [
         finding(
             "guards.instructions",
@@ -217,17 +275,23 @@ def claude_reads(folder: Folder) -> list[Finding]:
                 "add a CLAUDE.md that holds the one line `@AGENTS.md`",
             )
         ]
-    if not any(AGENTS in instructions_text(folder, n)[1] for n in claude):
-        return [
-            finding(
-                "guards.claude-reads",
-                "info",
-                "CLAUDE.md doesn't bring in AGENTS.md, so Claude Code reads only CLAUDE.md",
-                claude[0],
-                "put the line `@AGENTS.md` in CLAUDE.md, unless CLAUDE.md says everything itself",
-            )
-        ]
-    return []
+    stopped = None
+    for name in claude:
+        _, brought, why = instructions_text(folder, name)
+        if AGENTS in brought:
+            return []
+        stopped = stopped or why
+    if stopped:
+        return [_unread("guards.claude-reads", stopped)]
+    return [
+        finding(
+            "guards.claude-reads",
+            "info",
+            "CLAUDE.md doesn't bring in AGENTS.md, so Claude Code reads only CLAUDE.md",
+            claude[0],
+            "put the line `@AGENTS.md` in CLAUDE.md, unless CLAUDE.md says everything itself",
+        )
+    ]
 
 
 def _settings(folder: Folder, id_: str, so: str, fix: str) -> tuple[dict[str, object] | None, list[Finding]]:
@@ -354,21 +418,66 @@ ON = re.compile(r"""^(?:on|"on"|'on')[ \t]*:(.*)$""")
 
 
 def workflows(folder: Folder) -> list[str]:
-    return [r for r in folder.paths if r.startswith(WORKFLOWS) and r.endswith((".yml", ".yaml")) and r.count("/") == 2]
+    return [r for r in folder.starting(WORKFLOWS) if r.endswith((".yml", ".yaml")) and r.count("/") == 2]
 
 
-def events(text: str) -> set[str]:
-    """The events a GitHub workflow's top-level `on:` names, in any of its three forms. Nothing else is read."""
-    lines = text.splitlines()
+MAX_FLOW_LINES = 200  # lines one `on: { ... }` or `on: [ ... ]` may run over
+MAX_FLOW = 64 * 1024  # and characters
+MAX_CI_LINES = 20_000  # lines of another CI's file read
+
+
+def _flow_items(flow: str) -> set[str] | None:
+    """The top-level keys of a YAML flow mapping (`{push: {branches: [x]}, pull_request: {}}` is push and
+    pull_request), or the items of a flow sequence, up to where it closes; None when it doesn't close, or holds
+    something this reader can't take (an alias, a tag)."""
+    items: list[str] = []
+    part, depth, quote = "", 0, ""
+    for c in flow:
+        if quote:
+            quote = "" if c == quote else quote
+        elif c in "'\"":
+            quote = c
+        elif c in "[{":
+            depth += 1
+            if depth == 1:
+                continue
+        elif c in "]}":
+            depth -= 1
+            if depth == 0:
+                items.append(part)
+                break
+        elif c == "," and depth == 1:
+            items.append(part)
+            part = ""
+            continue
+        part += c
+    else:
+        return None
+    out: set[str] = set()
+    for item in (i.strip() for i in items):
+        name = item.split(":", 1)[0].strip() if flow.startswith("{") else item
+        if name[:1] in ("[", "{", "*", "&", "!"):
+            return None
+        if name.strip("'\""):
+            out.add(name.strip("'\""))
+    return out
+
+
+def events(text: str) -> set[str] | None:
+    """The events a GitHub workflow's top-level `on:` names, in any of its three forms (a flow form may run over
+    lines; an anchor is passed over). None when `on:` is there in a form this reader can't take (an alias, a tag, a
+    flow that doesn't close): which events start the workflow is then unknown. Nothing else is read."""
+    lines = text.removeprefix("\ufeff").splitlines()
     for n, raw in enumerate(lines):
         m = ON.match(raw)
         if not m:
             continue
-        rest = strip_comment(m.group(1)).strip()
-        if rest.startswith("["):
-            return {w.strip().strip("'\"") for w in rest.strip("[]").split(",") if w.strip()}
-        if rest.startswith("{"):
-            return set(re.findall(r"([\w-]+)['\"]?\s*:", rest))
+        rest = re.sub(r"^&\S*\s*", "", strip_comment(m.group(1)).strip())
+        if rest[:1] in ("*", "!", "|", ">"):
+            return None
+        if rest[:1] in ("[", "{"):
+            more = (strip_comment(line).strip() for line in lines[n + 1 : n + 1 + MAX_FLOW_LINES])
+            return _flow_items(" ".join([rest, *more])[:MAX_FLOW])
         if rest:
             return {rest.strip("'\"")}
         out: set[str] = set()
@@ -388,21 +497,43 @@ def events(text: str) -> set[str]:
                 out.add(item[2:].strip().strip("'\""))
             elif km := re.match(r"['\"]?([\w-]+)['\"]?\s*:", item):
                 out.add(km.group(1))
+            elif item.startswith(("*", "<<")):
+                return None
         return out
     return set()
 
 
-def pr_workflows(folder: Folder) -> list[str]:
+def pr_workflows(folder: Folder) -> tuple[list[str], list[str]]:
     """GitHub workflows whose `on:` has `pull_request` (`pull_request_target` runs the base branch's code, so it
-    tests no change), and any other CI's file (its triggers aren't read)."""
-    on_pr = [r for r in workflows(folder) if "pull_request" in events(folder.text(r) or "")]
-    return on_pr + [n for n in OTHER_CI if folder.has(n)]
+    tests no change), and any other CI's file (its triggers aren't read); then the workflows whose `on:` can't be
+    read here."""
+    on_pr: list[str] = []
+    unsure: list[str] = []
+    for rel in workflows(folder):
+        found = events(folder.text(rel) or "")
+        if found is None:
+            unsure.append(rel)
+        elif "pull_request" in found:
+            on_pr.append(rel)
+    return on_pr + [n for n in OTHER_CI if folder.has(n)], unsure
 
 
 @check("guards.ci", "guards", 1)
 def ci(folder: Folder) -> list[Finding]:
-    if pr_workflows(folder):
+    on_pr, unsure = pr_workflows(folder)
+    if on_pr:
         return []
+    if unsure:
+        return [
+            finding(
+                "guards.ci",
+                "unknown",
+                "a workflow's `on:` is written in a way this score can't read, so whether CI runs on pull requests "
+                "is unknown",
+                unsure[0],
+                "write its `on:` out in full (no `*alias`), or check by hand that it runs on pull requests",
+            )
+        ]
     what = (
         "CI runs, but not on pull requests, so a change reaches main unchecked"
         if workflows(folder)
@@ -479,10 +610,22 @@ def env_files(folder: Folder) -> list[Finding]:
     return out
 
 
+def _long_gitignore(c: str, what: str) -> Finding:
+    return finding(
+        c,
+        "unknown",
+        f".gitignore has more than {MAX_IGNORE_PATTERNS} different lines, so {what} is unknown",
+        ".gitignore",
+        "check it by hand, or cut .gitignore down (a pattern such as `*.log` stands for many lines)",
+    )
+
+
 @check("security.env-ignored", "security", 1)
 def env_ignored(folder: Folder) -> list[Finding]:
-    lines = gitignore_lines(folder)
-    if _ignored(lines, ".env") and _ignored(lines, ".env.local"):
+    ignored = Ignored(gitignore_lines(folder))
+    if ignored.too_long:
+        return [_long_gitignore("security.env-ignored", "whether it keeps .env files out")]
+    if ignored(".env") and ignored(".env.local"):
         return []
     return [
         finding(
@@ -613,87 +756,247 @@ def commands(text: str) -> list[str]:
         m = re.match(r"(?:-\s+)?run:\s*(.*)$", stripped)
         if m:
             rest = strip_comment(m.group(1)).strip()
-            if rest in ("|", ">", "|-", ">-", "|+", ">+"):
+            if re.fullmatch(r"[|>](?:[1-9]?[+-]?|[+-][1-9])", rest):  # `|`, `>-`, `|2`, `|+2`: a block follows
                 block_indent = indent
             else:
                 out.append(rest)
     return [c for c in out if c and not c.startswith("#")]
 
 
-# What runs tests (section 10's addition of R100): a test runner, a task runner's test target, a language's own.
-RUNNERS = {"pytest", "py.test", "vitest", "jest", "mocha", "ava", "tox", "nox", "rspec", "phpunit", "karma"}
+# What runs tests (section 10's addition of R100): a test runner, a task runner's test target, a language's own, a
+# script named for the tests. Each step is read as runs the tests (True), known not to (False: an install, a build,
+# lint), or can't tell (None: `./deploy.sh` may run them, and nobody can say so from here).
+MAX_COMMAND = 10_000  # characters in one command read; a longer one is "can't tell"
+RUNNERS = {"pytest", "py.test", "vitest", "jest", "mocha", "ava", "tox", "nox", "rspec", "phpunit", "pest", "karma"}
+RUNNERS |= {"unittest"}  # `python -m unittest`
 TEST_TARGETS = ("test", "tests", "verify", "check")
-WRAPPERS = (
-    ("uv", "run"),
-    ("poetry", "run"),
-    ("pdm", "run"),
-    ("pipenv", "run"),
-    ("hatch", "run"),
-    ("pnpm", "exec"),
-    ("pnpm", "dlx"),
-    ("yarn", "dlx"),
-    ("bundle", "exec"),
-    ("python", "-m"),
-    ("python3", "-m"),
-    ("npx",),
-    ("bunx",),
-    ("xvfb-run",),
-    ("sudo",),
+# Programs that run another program, and how many words (a service, an image) stand between them and it.
+WRAPPERS: tuple[tuple[tuple[str, ...], int], ...] = (
+    (("uv", "run"), 0),
+    (("poetry", "run"), 0),
+    (("pdm", "run"), 0),
+    (("pipenv", "run"), 0),
+    (("hatch", "run"), 0),
+    (("pnpm", "exec"), 0),
+    (("pnpm", "dlx"), 0),
+    (("npm", "exec"), 0),
+    (("yarn", "dlx"), 0),
+    (("yarn", "exec"), 0),
+    (("bundle", "exec"), 0),
+    (("npx",), 0),
+    (("bunx",), 0),
+    (("xvfb-run",), 0),
+    (("sudo",), 0),
+    (("env",), 0),
+    (("time",), 0),
+    (("nice",), 0),
+    (("timeout",), 1),
+    (("docker", "compose", "run"), 1),
+    (("docker", "compose", "exec"), 1),
+    (("docker-compose", "run"), 1),
+    (("docker-compose", "exec"), 1),
+    (("docker", "run"), 1),
+    (("docker", "exec"), 1),
 )
-LANGUAGE_TESTS = {
+# Options whose value is the next word (`uv run --group dev pytest`, `pnpm --filter web test`, `make -C api test`).
+VALUE_OPTIONS = {
+    "--group", "--only-group", "--with", "--extra", "--python", "-p", "--package", "--env-file", "--project",
+    "--directory", "--filter", "-F", "--dir", "-C", "--prefix", "-w", "--workspace", "-f", "--file", "-e", "--env",
+    "-v", "--volume", "--workdir", "-u", "--user", "--name", "--entrypoint", "--network", "--profile",
+    "--project-name", "--project-directory", "--config", "--cwd", "--from",
+}  # fmt: skip
+SHELLS = {"sh", "bash", "zsh", "dash"}
+INTERPRETERS = {"php", "node", "ruby", "perl", *SHELLS}
+PYTHON = re.compile(r"python[23]?(?:\.\d+)?")
+# A program and the first words after it that run tests; and those that are known not to.
+SUBCOMMANDS = {
     "go": ("test",),
     "cargo": ("test", "nextest"),
     "dotnet": ("test",),
     "deno": ("test",),
-    "bun": ("test",),
     "swift": ("test",),
     "mix": ("test",),
     "mvn": ("test", "verify"),
-    "./mvnw": ("test", "verify"),
+    "mvnw": ("test", "verify"),
     "gradle": ("test", "check"),
-    "./gradlew": ("test", "check"),
+    "gradlew": ("test", "check"),
     "playwright": ("test",),
     "cypress": ("run",),
+    "hatch": ("test",),
+    "rails": ("test", "spec"),
+    "rake": ("test", "spec"),
+    "manage.py": ("test",),
+    "artisan": ("test",),
 }
+NOT_SUBCOMMANDS = {
+    "go": ("build", "vet", "mod", "generate", "install", "fmt", "get"),
+    "cargo": ("build", "clippy", "fmt", "check", "install", "doc"),
+    "dotnet": ("build", "restore", "publish", "format", "tool"),
+    "uv": ("sync", "pip", "venv", "lock", "python", "tool", "build", "export"),
+    "poetry": ("install", "lock", "build", "check", "config"),
+    "pdm": ("install", "sync", "lock"),
+    "pipenv": ("install", "sync"),
+    "hatch": ("build", "env", "fmt", "version"),
+    "docker": ("build", "push", "pull", "login", "tag", "buildx"),
+    "manage.py": ("migrate", "makemigrations", "check", "collectstatic"),
+}
+PACKAGE_MANAGERS = {"npm", "pnpm", "yarn", "bun"}
+NOT_PACKAGE = {"install", "i", "ci", "add", "audit", "publish", "pack", "config", "version", "dedupe", "prune"}
+TASK_RUNNERS = {"turbo", "lerna", "nx"}
+TASK_WORDS = {"run", "run-many", "affected", "exec"}
+NOT_SCRIPT = re.compile(
+    r"(?:build|lint|format|fmt|typecheck|type-check|types|prepare|generate|codegen|install|audit|prettier|eslint|tsc"
+    r"|setup|deps|clean|docs)(?:[:_-].*)?"
+)
+NOT_TESTS = {
+    "echo", "printf", "test", "[", "cd", "pushd", "popd", "mkdir", "cp", "mv", "rm", "ls", "cat", "export", "set",
+    "source", ".", "touch", "chmod", "chown", "ln", "sleep", "true", "false", "exit", "git", "gh", "apt", "apt-get",
+    "brew", "curl", "wget", "tar", "unzip", "pip", "pip3", "pipx", "corepack", "nvm", "build", "ruff", "black",
+    "isort", "flake8", "mypy", "pyright", "pylint", "eslint", "prettier", "biome", "tsc", "stylelint", "shellcheck",
+    "jq", "tee", "grep", "sed", "awk", "which", "date", "pwd",
+}  # fmt: skip
+INLINE, NODE_TEST = "<inline code>", "<node --test>"  # what `python -c` and `node --test` stand for below
+TEST_SCRIPT = re.compile(r"(?:run[-_]?)?tests?(?:[-_.][\w.-]*)?")  # test.sh, run-tests.sh, test_all.py, tests
 
 
 def _target(word: str) -> bool:
     return word in TEST_TARGETS or word.startswith(("test:", "test-", "tests:"))
 
 
-def runs_tests(command: str) -> bool:
-    """Whether one shell line runs tests: each part between `&&`, `||`, `;` and `|` is read on its own, with its
-    variables and wrappers (`uv run`, `npx`, `python -m`) taken off. `echo test` and `test -f x` don't count."""
+def _base(word: str) -> str:
+    return word.rsplit("/", 1)[-1]
+
+
+def _options(words: list[str], at: int) -> int:
+    """The place after the options at `at` (and the values of those in VALUE_OPTIONS)."""
+    while at < len(words) and words[at].startswith("-") and words[at] != "-":
+        at += 2 if words[at] in VALUE_OPTIONS else 1
+    return at
+
+
+def _positional(words: list[str]) -> list[str]:
+    at, out = 0, []
+    while at < len(words):
+        at = _options(words, at)
+        if at < len(words):
+            out.append(words[at])
+            at += 1
+    return out
+
+
+def _unwrapped(words: list[str], wrapper: tuple[str, ...], skip: int) -> list[str] | None:
+    at = 0
+    for n, token in enumerate(wrapper):
+        at = _options(words, at) if n else at
+        if at >= len(words) or (_base(words[at]) if n == 0 else words[at]) != token:
+            return None
+        at += 1
+    for _ in range(skip):
+        at = _options(words, at)
+        if at >= len(words):
+            return None
+        at += 1
+    return words[_options(words, at) :]
+
+
+def _script_words(words: list[str]) -> tuple[list[str], bool, str | None]:
+    """An interpreter taken off: the script and its words, True when a script was named; or the command `-c` runs."""
+    first = _base(words[0])
+    at = 1
+    if PYTHON.fullmatch(first):
+        while at < len(words) and words[at].startswith("-") and words[at] not in ("-m", "-c"):
+            at += 2 if words[at] in ("-X", "-W") else 1
+        if at < len(words) and words[at] == "-m":
+            return words[at + 1 :], False, None
+        if at < len(words) and words[at] == "-c":
+            return [INLINE], False, None
+        return words[at:], True, None
+    if first in INTERPRETERS:
+        if first == "node" and "--test" in words:
+            return [NODE_TEST], False, None
+        while at < len(words) and words[at].startswith("-"):
+            if first in SHELLS and "c" in words[at].lstrip("-") and not words[at].startswith("--"):
+                return [], False, words[at + 1] if at + 1 < len(words) else ""
+            at += 1
+        return words[at:], True, None
+    return words, False, None
+
+
+def test_step(command: str, depth: int = 0) -> bool | None:
+    """Whether one shell line runs tests: True, False (known not to: an install, a build, lint, `echo test`), or
+    None (can't tell). Each part between `&&`, `||`, `;` and `|` is read on its own, with its variables, wrappers
+    (`uv run`, `npx`, `docker compose run web`) and interpreter (`python manage.py`, `bash scripts/test.sh`) taken
+    off; a program is known by its file's name (`vendor/bin/phpunit`). A line over MAX_COMMAND characters is None."""
+    if len(command) > MAX_COMMAND or depth > 3:
+        return None
+    verdicts = []
     for part in re.split(r"&&|\|\||;|\|", command):
         try:
             words = shlex.split(part)
         except ValueError:
             words = part.split()
+        verdicts.append(_part_runs_tests(words, depth))
+    if any(v is True for v in verdicts):
+        return True
+    return False if all(v is False for v in verdicts) else None
+
+
+def _part_runs_tests(words: list[str], depth: int) -> bool | None:
+    script = False
+    for _ in range(10):  # wrappers in wrappers, a few deep at most
         while words and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0]):
             words = words[1:]
-        changed = True
-        while changed and words:
-            changed = False
-            for wrapper in WRAPPERS:
-                if tuple(words[: len(wrapper)]) == wrapper:
-                    words = [w for w in words[len(wrapper) :]]
-                    while words and words[0].startswith("-"):
-                        words = words[1:]
-                    changed = True
         if not words:
+            return False
+        got = next((w for wrapper, skip in WRAPPERS if (w := _unwrapped(words, wrapper, skip)) is not None), None)
+        if got is not None:
+            words = got
             continue
-        first, rest = words[0], [w for w in words[1:] if not w.startswith("-")]
-        if first in RUNNERS:
+        rest, named, inner = _script_words(words)
+        if inner is not None:
+            return test_step(inner, depth + 1)
+        if rest is words:
+            break
+        words, script = rest, script or named
+    if not words:
+        return None
+    first, rest = _base(words[0]), _positional(words[1:])
+    if first in RUNNERS or words[0] == NODE_TEST:
+        return True
+    if first in SUBCOMMANDS and rest and rest[0] in SUBCOMMANDS[first]:
+        return True
+    if first in NOT_SUBCOMMANDS and rest and rest[0] in NOT_SUBCOMMANDS[first]:
+        return False
+    if first in ("make", "just", "task", "mage"):
+        if any(_target(w) for w in rest):
             return True
-        if first in LANGUAGE_TESTS and rest and rest[0] in LANGUAGE_TESTS[first]:
+        return False if rest and all(NOT_SCRIPT.fullmatch(w) for w in rest) else None
+    if first in PACKAGE_MANAGERS:
+        if rest[:1] == ["workspace"]:
+            rest = rest[2:]
+        elif rest[:1] == ["workspaces"]:
+            rest = rest[rest.index("run") :] if "run" in rest else rest[2:]
+        if not rest or rest[0] in NOT_PACKAGE:
+            return False
+        name = rest[1] if rest[0] in ("run", "run-script") and len(rest) > 1 else rest[0]
+        if name == "t" or _target(name):
             return True
-        if first in ("make", "just", "task", "mage") and any(_target(w) for w in rest):
+        return False if NOT_SCRIPT.fullmatch(name) else None
+    if first in TASK_RUNNERS:
+        targets = [w.rsplit(":", 1)[-1] for w in rest if w not in TASK_WORDS]
+        if any(_target(w) for w in targets):
             return True
-        if first in ("npm", "pnpm", "yarn", "bun") and rest:
-            script = rest[1] if rest[0] in ("run", "run-script") and len(rest) > 1 else rest[0]
-            if script == "t" or _target(script):
-                return True
-    return False
+        return False if targets and all(NOT_SCRIPT.fullmatch(w) for w in targets) else None
+    if first in NOT_TESTS and not script:
+        return False
+    if (script or "/" in words[0]) and TEST_SCRIPT.fullmatch(first):
+        return True
+    return None
+
+
+def runs_tests(command: str) -> bool:
+    """Whether one shell line is known to run tests (test_step is True)."""
+    return test_step(command) is True
 
 
 CALLS = re.compile(r"^\s*uses:\s*['\"]?([^'\"\s#]+)", re.MULTILINE)
@@ -701,13 +1004,19 @@ CALLS = re.compile(r"^\s*uses:\s*['\"]?([^'\"\s#]+)", re.MULTILINE)
 
 @check("verify.ci-tests", "verify", 2)
 def ci_tests(folder: Folder) -> list[Finding]:
-    elsewhere = False
-    for rel in pr_workflows(folder):
+    """A pull-request workflow (or a reusable one it calls in this repo, one level) has a step that runs the tests.
+    A step this score can't read, a workflow in another repo, or an `on:` it can't read is "couldn't tell", never
+    a fail: nobody can say from here that the tests don't run."""
+    on_pr, unsure = pr_workflows(folder)
+    elsewhere = cant_tell = False
+    for rel in on_pr:
+        if folder.out_of_time():
+            return [late("verify.ci-tests", "read every pull-request workflow")]
         text = folder.text(rel) or ""
         if not rel.startswith(WORKFLOWS):
-            lines = [strip_comment(s) for s in text.splitlines()]
-            if any(runs_tests(line) for line in lines):
+            if any(runs_tests(strip_comment(line)) for line in text.splitlines()[:MAX_CI_LINES]):
                 return []
+            cant_tell = True  # another CI's file isn't read step by step
             continue
         texts = [text]
         for called in CALLS.findall(text):  # a reusable workflow: one level, in this repo only
@@ -717,8 +1026,13 @@ def ci_tests(folder: Folder) -> list[Finding]:
                     texts.append(folder.text(path) or "")
             elif "/.github/workflows/" in called:
                 elsewhere = True
-        if any(runs_tests(line) for t in texts for line in commands(t)):
-            return []
+        for line in (line for t in texts for line in commands(t)):
+            if folder.out_of_time():
+                return [late("verify.ci-tests", "read every step of the pull-request workflows")]
+            verdict = test_step(line)
+            if verdict:
+                return []
+            cant_tell = cant_tell or verdict is None
     if elsewhere:
         return [
             finding(
@@ -727,6 +1041,27 @@ def ci_tests(folder: Folder) -> list[Finding]:
                 "the pull-request workflow calls a workflow in another repo, so whether it runs the tests is unknown",
                 WORKFLOWS,
                 "check that workflow by hand, or run the tests in a step of this repo's own",
+            )
+        ]
+    if cant_tell:
+        return [
+            finding(
+                "verify.ci-tests",
+                "unknown",
+                "a pull-request CI step runs something this score can't read (a script, a long line), so whether "
+                "it runs the tests is unknown",
+                on_pr[0],
+                "check by hand that a pull-request step runs the one test command (`run: make test` says so plainly)",
+            )
+        ]
+    if unsure:
+        return [
+            finding(
+                "verify.ci-tests",
+                "unknown",
+                "a workflow's `on:` can't be read here, so whether CI runs the tests on pull requests is unknown",
+                unsure[0],
+                "write its `on:` out in full (no `*alias`), or check by hand that it runs the tests on pull requests",
             )
         ]
     return [
@@ -815,17 +1150,20 @@ def paths(folder: Folder) -> list[Finding]:
     names = [n for n in INSTRUCTIONS if folder.has(n)]
     if not names:
         return [finding("rulebook.paths", "na", "there are no agent instructions", AGENTS, "see guards.instructions")]
-    folders = {"/".join(p.split("/")[:n]) for p in folder.paths for n in range(1, p.count("/") + 1)}
-    ignore = gitignore_lines(folder)
+    ignored = Ignored(gitignore_lines(folder))
+    if ignored.too_long:
+        return [_long_gitignore("rulebook.paths", "whether a path the instructions name is meant to be missing")]
     missing: list[tuple[str, str]] = []
     for name in names:
         tokens = list(dict.fromkeys(named_paths(folder.text(name) or "")))[:MAX_PATH_NAMES]
         for token in tokens:
+            if folder.out_of_time():
+                return [late("rulebook.paths", "looked up every path the instructions name")]
             path = token.rstrip("/")
             parts = path.split("/")
-            if GENERATED & set(parts) or _ignored(ignore, parts[0], folder=True) or _ignored(ignore, parts[-1]):
+            if GENERATED & set(parts) or ignored(parts[0], folder=True) or ignored(parts[-1]):
                 continue
-            if not folder.has(path) and path not in folders:
+            if not folder.has(path) and not folder.has_folder(path):
                 missing.append((name, token))
     out = [
         finding(

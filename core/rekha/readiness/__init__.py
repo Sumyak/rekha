@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import re
 import time
 from pathlib import Path
 
 from rekha.pack import Pack, load_pack
 from rekha.readiness.checks import CHECKS, PACK_PART, manifests
-from rekha.readiness.files import Folder, find_root
+from rekha.readiness.files import Folder, as_text, find_root
 from rekha.readiness.report import Finding, Report, Result, Stack, outcome, worst_first
 
 PROFILE, DRAFT = ".rekha/profile.json", ".rekha/profile.draft.json"
@@ -62,7 +63,16 @@ def _pack_findings(folder: Folder, packs: list[Pack]) -> tuple[list[Finding], li
                 findings.append(_late(id_, "verify", c.level))
                 results.append(Result(id_, "verify", c.level, "unknown"))
                 continue
-            if any(_holds(folder, pattern, text) for pattern, text in c.any_of):
+            held = False
+            for pattern, text in c.any_of:
+                held = _holds(folder, pattern, text)
+                if held is not False:
+                    break
+            if held is None:
+                findings.append(_late(id_, "verify", c.level))
+                results.append(Result(id_, "verify", c.level, "unknown"))
+                continue
+            if held:
                 results.append(Result(id_, "verify", c.level, "passed"))
                 continue
             f = Finding(id_, "verify", c.level, "fail", c.what, c.where, c.fix)
@@ -71,9 +81,17 @@ def _pack_findings(folder: Folder, packs: list[Pack]) -> tuple[list[Finding], li
     return findings, results
 
 
-def _holds(folder: Folder, pattern: str, text: str | None) -> bool:
-    for rel in folder.paths:
-        if fnmatch.fnmatchcase(rel, pattern) and (text is None or text in (folder.text(rel) or "")):
+def _holds(folder: Folder, pattern: str, text: str | None) -> bool | None:
+    """Whether a file the pattern names is in the repo (and holds `text`); None when time ran out first. Only the
+    paths that start as the pattern does are looked at, and the time is asked at each; a file's text isn't kept."""
+    if folder.out_of_time():
+        return None
+    if not any(c in pattern for c in "*?["):
+        return folder.has(pattern) and (text is None or text in (as_text(folder.data(pattern)) or ""))
+    for rel in folder.starting(re.split(r"[*?\[]", pattern, maxsplit=1)[0]):
+        if folder.out_of_time():
+            return None
+        if fnmatch.fnmatchcase(rel, pattern) and (text is None or text in (as_text(folder.data(rel)) or "")):
             return True
     return False
 

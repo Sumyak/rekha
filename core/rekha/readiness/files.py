@@ -15,10 +15,12 @@ and opening a FIFO would wait for ever. Nothing is written, not even git's index
 
 from __future__ import annotations
 
+import bisect
 import os
 import re
 import stat
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -46,16 +48,29 @@ class Tracked:
     skipped: int = 0  # entries whose path would leave the repo (git never writes one), never read
 
 
+# Characters macOS's file system leaves out of a name, so `.g\u200cit` is `.git` there (the list git's
+# is_hfs_dotgit skips: joiners, direction marks, the byte-order mark).
+HFS_IGNORED = dict.fromkeys([0x200C, 0x200D, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x206A, 0x2070), 0xFEFF])
+NTFS_SHORT = re.compile(r"git~\d+")  # a Windows short name such as `GIT~1` may be `.git` itself
+
+
+def is_dot_git(part: str) -> bool:
+    """Whether one part of a path is `.git` as git, Windows or macOS may read it: in any case; with dots or spaces
+    after it, or a `:stream` (`.git::$INDEX_ALLOCATION`), as Windows reads it; with characters macOS leaves out;
+    or a Windows short name `git~N`."""
+    name = part.translate(HFS_IGNORED).casefold().split(":", 1)[0]
+    return name.rstrip(". ") == ".git" or NTFS_SHORT.fullmatch(name) is not None
+
+
 def safe_path(rel: str) -> bool:
-    """Whether a path from the index stays inside the repo and out of `.git`, as git's verify_path asks: not empty,
-    not absolute, no empty, `.` or `..` part, and no part that is `.git` in any case (or as Windows would read it:
-    `.git.`, `git~1`). A backslash is a folder's end on Windows, so there it counts as one too."""
+    """Whether a path from the index stays inside the repo and out of `.git`: not empty, not absolute, no NUL, no
+    empty, `.` or `..` part, and no part that is_dot_git. That is what git's verify_path asks, with its Windows and
+    macOS forms on everywhere (a stricter reader than git is safe: it only skips a path). A backslash is a folder's
+    end on Windows, so there it counts as one too. Not covered: other Unicode forms neither file system folds
+    (a full-width g, U+FF47; a dotless i, U+0131), which are other names on disk too."""
     if not rel or rel.startswith("/") or "\0" in rel or (os.sep == "\\" and "\\" in rel):
         return False
-    for part in rel.split("/"):
-        if part in ("", ".", "..") or part.rstrip(". ").casefold() == ".git" or part.casefold() == "git~1":
-            return False
-    return True
+    return all(part not in ("", ".", "..") and not is_dot_git(part) for part in rel.split("/"))
 
 
 def find_root(start: Path) -> Path:
@@ -200,6 +215,8 @@ def tracked_files(root: Path) -> Tracked:
         return Tracked(True, error=str(exc))
     if git_dir is None:
         return Tracked(False)
+    if not os.path.isdir(git_dir):
+        return Tracked(True, error="`.git` names a folder that isn't there")
     index = git_dir / "index"
     if not os.path.lexists(index):
         return Tracked(True)  # a new repo: nothing added yet
@@ -276,6 +293,17 @@ class Folder:
 
     def has(self, rel: str) -> bool:
         return rel in self._set
+
+    def starting(self, prefix: str) -> Iterator[str]:
+        """The paths that start with `prefix`, found by halving (`paths` is sorted), not by reading every one."""
+        at = bisect.bisect_left(self.paths, prefix)
+        while at < len(self.paths) and self.paths[at].startswith(prefix):
+            yield self.paths[at]
+            at += 1
+
+    def has_folder(self, rel: str) -> bool:
+        """Whether a path is a folder of the repo: some file is under it."""
+        return next(self.starting(rel.rstrip("/") + "/"), None) is not None
 
     def _no_link_above(self, rel: str) -> bool:
         parts = rel.split("/")[:-1]

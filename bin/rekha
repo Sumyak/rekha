@@ -1,16 +1,34 @@
 #!/bin/sh
 # Thin shim: runs Rekha's Python CLI through uv. No logic lives here.
-if ! command -v uv >/dev/null 2>&1; then
+# It runs the plugin's own copy, found from this file's place (a link to it is followed). CLAUDE_PLUGIN_ROOT isn't
+# read: a repo's settings can set it for a session, and `rekha health --repo` is for repos nobody vouched for.
+# uv is looked for in absolute PATH entries only: a relative one (`bin`, `.`) is a folder of wherever this started.
+uv=
+set -f
+saved_ifs=$IFS
+IFS=:
+for dir in $PATH; do
+  case $dir in
+    /*) if [ -f "$dir/uv" ] && [ -x "$dir/uv" ]; then uv=$dir/uv; break; fi ;;
+  esac
+done
+IFS=$saved_ifs
+set +f
+if [ -z "$uv" ]; then
   echo "rekha needs uv, which isn't on PATH. Install it from https://docs.astral.sh/uv/ (for example: curl -LsSf https://astral.sh/uv/install.sh | sh), then try again." >&2
   exit 127
 fi
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
-  root=$CLAUDE_PLUGIN_ROOT
-else
-  case $0 in
-    */*) bin_dir=${0%/*} ;;
-    *) bin_dir=. ;;
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self") || exit 1
+  case $link in
+    /*) self=$link ;;
+    *) self=${self%/*}/$link ;;
   esac
-  root=$(cd "$bin_dir/.." && pwd -P) || exit 1
-fi
-exec uv run --quiet --project "$root" python -I -m rekha "$@"
+done
+case $self in
+  */*) bin_dir=${self%/*} ;;
+  *) bin_dir=. ;;
+esac
+root=$(cd "$bin_dir/.." && pwd -P) || exit 1
+exec "$uv" run --quiet --project "$root" python -I -X utf8 -m rekha "$@"
