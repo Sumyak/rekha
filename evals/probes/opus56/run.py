@@ -5,6 +5,7 @@
     uv run python evals/probes/opus56/run.py <work> all [--parallel 4] [--runs 1] [--only task,...]
     uv run python evals/probes/opus56/run.py <work> life <arm> [--sessions 6]  # one app, six sessions in a row
     uv run python evals/probes/opus56/run.py <work> share     # scores and patches into results/, no raw logs
+    uv run python evals/probes/opus56/run.py <work> rescore <task>-<arm>-<n> …   # today's hidden tests, no model
     uv run python evals/probes/opus56/run.py <work> grade <task> <arm> <patch or empty>   # no model: score a patch
 
 `<work>` is the folder `build.py` filled. Each run gets a fresh copy with a neutral folder name, its own database
@@ -74,8 +75,8 @@ def values(repo: Path) -> dict[str, str]:
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
 
-def fresh(work: Path, task: str, arm: str, no_browser: bool) -> Path:
-    """A new copy of the arm, the task's own files committed on main, its database up."""
+def new_folder(work: Path, arm: str) -> Path:
+    """A folder name no run had, whose database port no run had."""
     with (work / "ports.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         ports = work / "ports.json"
@@ -89,6 +90,12 @@ def fresh(work: Path, task: str, arm: str, no_browser: bool) -> Path:
             if port not in used:
                 break
         ports.write_text(json.dumps(sorted(used | {port})))
+    return repo
+
+
+def fresh(work: Path, task: str, arm: str, no_browser: bool) -> Path:
+    """A new copy of the arm, the task's own files committed on main, its database up."""
+    repo = new_folder(work, arm)
     sh(work, "git", "clone", "-q", "--no-local", str(work / arm), str(repo))
     git(repo, "remote", "remove", "origin")
     if task == "red":
@@ -375,6 +382,25 @@ def finish(repo: Path, row: dict[str, Any], out: Path, task: str) -> None:
     out.with_suffix(".ungraded").unlink()
 
 
+def rescore(work: Path, name: str) -> None:
+    """Run today's hidden tests on what a finished session left, in a clone of its own: a chain may still be running
+    in the folder itself. The first score is kept beside the new one."""
+    out = work / f"results/{name}.json"
+    row = json.loads(out.read_text())
+    arm = f"start-{row['arm']}" if row["task"] == "life" else row["arm"]
+    source = next((work / "runs").glob(f"*/{row['folder']}"))
+    repo = new_folder(work, arm)
+    sh(work, "git", "clone", "-q", "--no-local", str(source), str(repo))
+    git(repo, "checkout", "-q", "--detach", row["tip"])
+    setup(repo, True)
+    row["score"].setdefault("hidden_first", row["score"]["hidden"])
+    row["score"]["hidden"] = hidden(repo, f"life-{row['n']}" if row["task"] == "life" else row["task"])
+    row["passed"] = all(v in ("passed", "skipped") for v in row["score"]["hidden"].values())
+    out.write_text(json.dumps(row, indent=1, ensure_ascii=False))
+    teardown(repo)
+    print(line(row), [k for k, v in row["score"]["hidden"].items() if v not in ("passed", "skipped")], flush=True)
+
+
 def share(work: Path) -> None:
     """Copy the scores and patches beside this file, without this computer's folder names or the raw logs."""
     to = HERE / "results"
@@ -382,6 +408,7 @@ def share(work: Path) -> None:
     for path in sorted((work / "results").glob("*")):
         if path.suffix in (".json", ".patch", ".txt", ".ungraded"):
             text = path.read_text().replace(str(work), "WORK").replace(str(Path.home()), "~")
+            text = re.sub(r"/Users/[\w.-]*", "~", text)  # a command cut short in the middle of the home folder's name
             (to / path.name).write_text(text.replace(Path.home().name, "me") if len(Path.home().name) > 4 else text)
     print("shared:", len(list(to.iterdir())))
 
@@ -394,7 +421,7 @@ def line(row: dict[str, Any]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
-    parser.add_argument("what", choices=("go", "all", "life", "share", "grade"))
+    parser.add_argument("what", choices=("go", "all", "life", "share", "rescore", "grade"))
     parser.add_argument("rest", nargs="*")
     parser.add_argument("--claude", default="claude")
     parser.add_argument("--parallel", type=int, default=4)
@@ -412,6 +439,9 @@ def main() -> None:
         life(work, args.rest[0], args.sessions, claude, args.no_browser)
     elif args.what == "share":
         share(work)
+    elif args.what == "rescore":
+        for name in args.rest:
+            rescore(work, name)
     elif args.what == "grade":
         task, arm, *patch = args.rest
         repo = fresh(work, task, arm, args.no_browser)
