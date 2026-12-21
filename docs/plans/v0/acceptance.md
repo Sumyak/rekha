@@ -61,7 +61,7 @@ The `prototype-low` sample has the same shape: R-NEVER-1 (`banned-api`) caught, 
 
 **Pending.** The owner hasn't run `/rekha:init` for the first user's product yet, so nothing is recorded for "verify passed first time", the time the questions took, or what the owner marks "missed" or "not reached yet". No transcript is saved yet (`evals/transcripts/`).
 
-**A dry run** of the first user's answers on 21 Dec 2026, without the interview's chat: rendered, `make setup` and `make verify` all passed with no hand fixes. 3952 guard tests, 317 unit tests and 85 TypeScript tests passed; `make verify` took 1065 s. It found one bug: the setup listed the module map lowest layer first, while the repo reads it top to bottom, so an agent following the `init` skill would have turned the product's architecture upside down. Fixed in R087 (pull request #44).
+**A dry run** of the first user's answers on 21 Dec 2026, without the interview's chat: rendered, `make setup` and `make verify` all passed with no hand fixes. 3952 guard tests, 317 unit tests and 85 TypeScript tests passed; `make verify` took 1065 s (from the dry run's local output, not recorded in a pull request). It found one bug: the setup listed the module map lowest layer first, while the repo reads it top to bottom, so an agent following the `init` skill would have turned the product's architecture upside down. Fixed in R087 (pull request #44).
 
 ## Step 5: a second person runs the `task` skill (test 4)
 
@@ -137,7 +137,7 @@ Simulated in them: time (database timestamps moved back), the payment gateway (t
 | OQ10 | Plan 09's size | R093 (plan 09, v0.1) |
 | OQ11 | Columns that can never be listed | R094 (plan 09, v0.1) |
 | OQ12 | "Since the owner last looked" | R095 |
-| OQ13 | Where "the owner typed it" is read | R096 (as built, pasted text counts as typed: the row says so) |
+| OQ13 | Where "the owner typed it" is read | R096 (text marked as pasted doesn't count; known limit: today's transcripts mark no paste, so pasted text counts in practice) |
 | OQ14 | Who records a Renovate bump | Superseded by R060, as R063 narrows it |
 
 ## Not v0: what comes after

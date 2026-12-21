@@ -129,7 +129,7 @@ def test_a_planted_dead_link_is_caught(tmp_path):
 
 
 def test_every_decision_the_spec_and_plans_cite_is_recorded():
-    """An R-number in docs/spec/ or docs/plans/ must have its row in docs/decisions.md, with the owner's words."""
+    """An R-number in docs/spec/ or docs/plans/ must have its row in docs/decisions.md (only the row is checked, not its words; a range is checked at its two ends)."""
     have = recorded_decisions()
     missing: dict[str, list[str]] = {}
     for path in sorted([*(ROOT / "docs" / "spec").glob("*.md"), *(ROOT / "docs" / "plans").rglob("*.md")]):

@@ -124,7 +124,7 @@ Rekha's own repo has an AGENTS.md, decisions, hooks, `make verify` and this eval
 
 ## Addition (2026-12-21, R033, R050): what plan 08 added to the layers
 
-Recorded with plan 08 T14; built in plan 08 T2, T13 and T17 and plan 07 T4 (pull requests #15, #42, #45).
+Recorded with plan 08 T14; built in plan 08 T2, T13 and T17 and plan 07 T4's step registry (pull requests #9, #15, #42, #45); T4's CI job isn't built.
 
 - **Layer 1:** every seeded file says whether it is an `instruction` (what agents follow) or a `product` document (`files.toml`'s `role`). An instruction template reads only an allow-list of the render's context: the capability flags, the product's name, the profile's date, the role tools, A1's words and the module seed; a lint of each template's parse tree enforces it (`tests/render/test_instruction_templates.py`). Flipping any answer that isn't a capability switch changes no instruction file that both renders have; the files that do change are the facts file and other owned files. Product documents seeded from answers (`docs/rules.md`, `docs/product.md`) get consistency tests instead (R033's fix).
 - **Layer 2,** the sample run, is a registry of steps in a fixed order: render, setup, verify, e2e, then four that plan 07 T4 and plan 08 T13 added:
