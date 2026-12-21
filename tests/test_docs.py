@@ -116,6 +116,7 @@ def test_the_nightly_run_is_promised_for_github_only():
         "`gh` login and SSH keys",
         "deny rules",
         "node_modules",  # ignored files in the copy stay from one night to the next
+        "whatever is written into the night copy",
     ):
         assert said in part, said
 
@@ -132,6 +133,11 @@ def test_the_night_run_on_this_computer_is_told_plainly_and_honestly():
     for text in (part, row):
         for said in ("unattended", "`gh` login and SSH keys", "deny rules", "node_modules"):
             assert said in text, said
+        # second review: the copy's own files run too, before the refresh resets them
+        assert "whatever is written into the night copy" in text
+    assert "any command naming `schedule.py`" not in part  # the rule names the night run's own script
+    for rule in ("health/schedule.py", "health.schedule", "schedule.py on", "schedule.py off"):
+        assert f"`{rule}`" in part, rule
 
 
 def test_every_relative_link_in_the_docs_goes_somewhere():

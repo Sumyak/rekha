@@ -38,7 +38,7 @@
     ".claude/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "762174b06b41e6e601379b63b766ee62c7d4682a4dbe9359b429d84439c76947"
+      "sha256": "442135738f779ac983cf5242e8266a00c4891c1784b3adc4d690933f9aa8171f"
     },
     ".claude/skills/add-adapter/SKILL.md": {
       "kind": "seeded",
@@ -1543,7 +1543,7 @@
     "docs/deploy.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "25984a3c8344fe917330e203b7576ce58306bb2febbc0db32a353c0090fda1cb"
+      "sha256": "2ddec041dc0536a0a75c105a387c36674d41b5061019e97f0f5939b92c1ae0dd"
     },
     "docs/design.md": {
       "kind": "seeded",
@@ -2931,7 +2931,7 @@
     "tools/health/schedule.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "53a44e4f217b3ef43e1d9d5185effdf4bedf9ae3afd2e8de9a5c66a8caf12bbd"
+      "sha256": "76aea11f453e02e9ec2beb09fc2bf6275c3d5a109c8bdf08f475a2804921cc7b"
     },
     "tools/health/since.py": {
       "kind": "owned",
@@ -2986,7 +2986,7 @@
     "tools/health/tests/test_schedule.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "269244f5f38d7d1c60cc4991b0bab79594976b98e5b89460e5ef58016d202639"
+      "sha256": "23a2b380b6a1dffdf9a9d1f094be6d4b844795c8b33857a49ed5c32909cc33c2"
     },
     "tools/health/tests/test_unknown.py": {
       "kind": "owned",

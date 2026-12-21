@@ -20,9 +20,10 @@ night, when Monday's was missed) with `--weekly`. Docker that isn't running, or 
 neither a pass nor a failure (R081). The output goes to .rekha/nightly/logs (the last 7 are kept) and the result to
 .rekha/nightly/last.json, which `make nightly-status` and `make health` read.
 
-Whatever reaches main runs here each night, unattended, as the owner: with their `gh` login and SSH keys, and
-outside the agent's deny rules, which only a Claude Code session reads. What git ignores in the copy (.venv,
-node_modules) stays from one night to the next.
+Whatever reaches main, and whatever is written into the night copy, runs here each night, unattended, as the owner:
+with their `gh` login and SSH keys, and outside the agent's deny rules, which only a Claude Code session reads. The
+scheduler starts the copy's own copy of this script, which only then brings the copy back to main, and what git
+ignores in the copy (.venv, node_modules) stays from one night to the next.
 
 The scheduler's entry holds paths and the command, nothing else: the absolute path of `uv` (its PATH is short),
 found when the owner turns it on, and the PATH of that moment less any folder of the repo's own, so Docker and Node
@@ -210,15 +211,38 @@ def in_copy(place: Place, *args: str) -> subprocess.CompletedProcess[str]:
     """git in the night copy, and never above it: a copy that lost its .git file would otherwise be the owner's repo,
     found by walking up (GIT_CEILING_DIRECTORIES stops that walk at the night folder)."""
     env = {**clean_env(), "GIT_CEILING_DIRECTORIES": str(place.night)}
-    env.pop("GIT_DIR", None)
-    env.pop("GIT_WORK_TREE", None)
     return call(["git", *args], cwd=place.copy, timeout=GIT_S, env=env)
+
+
+# The variables that tell git which repo, index, objects or settings to use instead of the folder it runs in: set in
+# the owner's shell (or by a git hook that called `make`), they would point the copy's git at the owner's repo.
+GIT_PLACES = frozenset(
+    {
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_COUNT",
+        "GIT_CEILING_DIRECTORIES",
+        "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+        "GIT_PREFIX",
+    }
+)
 
 
 def clean_env() -> dict[str, str]:
     """This environment less the owner's folder's database and Docker project, which `make` exports into every
-    recipe: the copy's steps and its database work out their own."""
-    return {k: v for k, v in os.environ.items() if not k.startswith(("COMPOSE_", "APP_"))}
+    recipe, and less every variable that names a git repo, index or setting (GIT_PLACES): the copy's steps, its git
+    and its database work out their own."""
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("COMPOSE_", "APP_", "GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")) and k not in GIT_PLACES
+    }
 
 
 def plain_path(path: Path) -> Path:
@@ -277,15 +301,17 @@ def load(path: Path, name: str) -> Any:
     if spec is None or spec.loader is None or not path.is_file():
         raise ImportError(f"{path.name} is missing")
     module = importlib.util.module_from_spec(spec)
-    folder = str(path.parent)
+    folder, quiet = str(path.parent), sys.dont_write_bytecode
     sys.path.append(folder)
     sys.modules[name] = module
+    sys.dont_write_bytecode = True  # no __pycache__ left in the folder it was read from
     try:
         spec.loader.exec_module(module)
     except BaseException:
         sys.modules.pop(name, None)
         raise
     finally:
+        sys.dont_write_bytecode = quiet
         with contextlib.suppress(ValueError):
             sys.path.remove(folder)
     return module
@@ -355,8 +381,9 @@ def main_tip(place: Place, *, fetch: bool) -> tuple[str, str]:
 
 
 def healthy(place: Place) -> bool:
-    """The copy is a worktree of its own: git, run in it and stopped from walking above it, finds it and no other."""
-    if not (place.copy / ".git").is_file():
+    """The copy is a worktree of its own: a folder (never a link), where git, stopped from walking above it, finds it
+    and no other."""
+    if place.copy.is_symlink() or not (place.copy / ".git").is_file():
         return False
     done = in_copy(place, "rev-parse", "--show-toplevel")
     return done.returncode == 0 and Path(done.stdout.strip()).resolve() == place.copy
@@ -374,7 +401,9 @@ def forget_copy(place: Place) -> None:
                 continue
             if pointed.name == ".git" and pointed.parent.resolve() == place.copy:
                 shutil.rmtree(admin)
-    if place.copy.exists() and place.night in place.copy.parents:
+    if place.copy.is_symlink():  # a link is taken away itself, never followed
+        place.copy.unlink()
+    elif place.copy.exists() and place.night in place.copy.parents:
         shutil.rmtree(place.copy)
 
 
@@ -574,7 +603,12 @@ def turn_on(place: Place, now: datetime.datetime) -> None:
 def turn_off(place: Place) -> list[str]:
     uninstall(place)
     left: list[str] = []
-    if place.copy.is_dir():
+    if place.copy.is_symlink():
+        left.append(
+            f"{place.rel(place.copy)} was a link to {os.readlink(place.copy)}, not the night copy: the link was taken "
+            "away, and nothing was read or run through it"
+        )
+    if place.copy.is_symlink() or place.copy.is_dir():
         left += stop_database(place, remove=True)
         remove_copy(place)
     place.installed.unlink(missing_ok=True)
@@ -628,6 +662,8 @@ def step(argv: list[str], cwd: Path, log: Any, timeout: float) -> tuple[int, boo
     except BaseException:
         with contextlib.suppress(OSError):
             os.killpg(proc.pid, signal.SIGKILL)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=10)
         raise
 
 
@@ -673,9 +709,15 @@ def made_elsewhere(project: str, place: Place) -> str | None:
 def stop_database(place: Place, *, remove: bool = False, log: Any = None) -> list[str]:
     """The copy's Postgres, stopped after a run (so it doesn't run all day); with `remove`, taken out with its data,
     only when Docker says the copy made it. Only the copy's own project is ever named. Returns what was left, in
-    words; what went wrong goes in the log too."""
-    if not (place.copy / "docker-compose.yml").is_file():
+    words; what went wrong goes in the log too. Nothing is read from a copy that isn't a worktree of its own (a link,
+    or a folder git doesn't know): its files could be anyone's."""
+    if place.copy.is_symlink() or not (place.copy / "docker-compose.yml").is_file():
         return []
+    if not healthy(place):
+        said = "the night copy isn't a worktree of its own, so its database was left as it is"
+        if log is not None:
+            log.write(f"\n{said}\n")
+        return [said + ": `docker compose ls` lists what runs"] if remove else []
     try:
         values = copy_database(place)
     except NightError as exc:
@@ -994,6 +1036,13 @@ def main(
         return 2
     except NightError as exc:
         print(f"nightly-{args.command}: {exc}.", file=sys.stderr)
+        return 1
+    except OSError as exc:  # a file or folder it couldn't write or take away: said plainly, never a traceback
+        print(
+            f"nightly-{args.command}: a file couldn't be changed ({exc}). Fix that, then run `make nightly-"
+            f"{args.command}` again.",
+            file=sys.stderr,
+        )
         return 1
     if args.command == "on":
         wakes = (

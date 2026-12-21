@@ -414,6 +414,10 @@ def test_settings_deny_the_owners_own_mark_on_health(rendered, command):
         "uv run python -P tools/health/schedule.py on",
         "python3 tools/health/schedule.py off --root .",
         "cd tools/health && python3 schedule.py on",
+        "cd tools/health && python3 schedule.py --weekly on",  # second review: the command last
+        "cd tools/health && python3 schedule.py  off",
+        "cd tools && python3 -m health.schedule on",
+        "cd tools && python3 -c 'from health.schedule import main; main([\"on\"])'",
         "python3 -c 'import runpy; runpy.run_path(\"./schedule.py\")'",
         "cp x.plist ~/Library/LaunchAgents/",
         "launchctl bootstrap gui/501 ~/Library/LaunchAgents/x.plist",
@@ -435,6 +439,8 @@ def test_settings_deny_agents_this_computers_scheduler(rendered, command):
             "uv run pytest backend/modules/followups/tests/test_schedule.py",
             "uv run python backend/modules/followups/schedule.py",
             "uv run pytest tools/health/tests/test_schedule.py",
+            "python backend/x/schedule.py --json",  # ends in "on"
+            "python backend/x/schedule.py --dry-run --log-off",
         ):
             assert not any(fnmatch.fnmatchcase(harmless, rule) for rule in deny), (name, harmless)
         assert "Edit(~/Library/LaunchAgents/**)" in settings

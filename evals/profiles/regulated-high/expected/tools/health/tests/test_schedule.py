@@ -13,7 +13,9 @@ import json
 import os
 import plistlib
 import shutil
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -82,7 +84,9 @@ if name == "uv":
         print("nightly: nightly-setup: Nightly run: it couldn't start"); sys.exit(1)
     if "nightly.py" in " ".join(args):
         if told.get("nightly-term"):  # the computer logs out: launchd stops the run
-            import signal, time
+            import signal, subprocess, time
+            child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+            (state / "child.pid").write_text(str(child.pid))  # what the step started, to be stopped with it
             os.kill(int(told["nightly-term"]), signal.SIGTERM); time.sleep(60)
         code = told.get("nightly", 0)
         print("FAILED   e2e  9.1s  (exit 1). Stopped here" if code else "verify-full passed")
@@ -92,6 +96,21 @@ if name == "uv":
     sys.exit(0)
 sys.exit(0)
 """
+
+
+def gone(pid: int, wait: float = 10) -> bool:
+    """Whether the process ended (a dead one may wait a moment for its parent to collect it)."""
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        done = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, check=False)
+        if done.returncode != 0 or done.stdout.strip().startswith("Z"):
+            return True
+        time.sleep(0.1)
+    return False
 
 
 def pack_tool(name: str) -> Path:
@@ -116,7 +135,7 @@ class Computer:
     """A HOME, a PATH of stand-ins, and the owner's repo: a folder on a branch of its own, with work not yet
     committed, and a `main` that holds the night run's own script."""
 
-    def __init__(self, tmp: Path, monkeypatch: pytest.MonkeyPatch, platform: str = "darwin"):
+    def __init__(self, tmp: Path, monkeypatch: pytest.MonkeyPatch, platform: str = "darwin", repo_name: str = "shop"):
         self.tmp, self.patch = tmp, monkeypatch
         self.home, self.bin, self.state = tmp / "home", tmp / "bin", tmp / "state"
         for folder in (self.home, self.bin, self.state):
@@ -133,7 +152,7 @@ class Computer:
         monkeypatch.setattr(schedule, "by_agent", lambda here: False)
         for name in [k for k in os.environ if k.startswith(("COMPOSE_", "APP_"))]:
             monkeypatch.delenv(name)
-        self.root = self._owners_repo(tmp / "shop")
+        self.root = self._owners_repo(tmp / repo_name)
 
     def _owners_repo(self, root: Path) -> Path:
         (root / "tools/health").mkdir(parents=True)
@@ -618,6 +637,15 @@ def test_a_copy_that_lost_its_git_file_is_made_again_and_the_owner_is_untouched(
     assert fakes.git(computer.place.copy, "rev-parse", "HEAD").strip() == tip
 
 
+def test_git_in_a_copy_with_no_git_file_never_finds_the_owners_repo(computer):
+    """Second review: the ceiling, alone. Without it, git in the copy walks up to the owner's folder."""
+    assert computer.on() == 0
+    (computer.place.copy / ".git").unlink()
+    done = schedule.in_copy(computer.place, "rev-parse", "--show-toplevel")
+    assert done.returncode != 0 and str(computer.root) not in done.stdout, done.stdout
+    assert not schedule.healthy(computer.place)
+
+
 def test_the_owners_other_missing_worktrees_are_never_pruned(computer, tmp_path):
     """Should-fix 10: only the night copy's own entry is ever taken out."""
     gone = tmp_path / "an-old-worktree"
@@ -682,6 +710,8 @@ def test_a_run_stopped_by_the_scheduler_stops_what_it_started_and_says_so(comput
     assert datetime.datetime.now() - started < datetime.timedelta(seconds=30)
     last = json.loads(computer.place.last.read_text())
     assert last["result"] == "broke off" and "stopped" in last["said"]
+    child = int((computer.state / "child.pid").read_text())  # second review: what the step started is stopped
+    assert gone(child), f"process {child}, started by the stopped step, is still running"
 
 
 def test_a_missing_copy_is_said_at_once_and_truly(computer, capsys):
@@ -724,9 +754,91 @@ def test_a_crontab_is_kept_byte_for_byte(linux):
     assert (linux.state / "crontab").read_bytes() == table
 
 
-def test_a_folder_with_a_control_character_in_its_path_is_refused():
+def test_a_folder_with_a_control_character_in_its_path_is_refused(tmp_path, monkeypatch, capsys):
     with pytest.raises(schedule.NightError, match="character"):
         schedule.plain_path(Path("/a/shop\nb"))
+    odd = Computer(tmp_path, monkeypatch, repo_name="shop\nb")  # second review: through `make nightly-on` itself
+    assert odd.on() == 1
+    assert "character" in capsys.readouterr().err
+    assert not list((odd.home / "Library/LaunchAgents").glob("*.plist")) and not odd.asked("launchctl")
+    assert not odd.place.copy.exists()
+
+
+@pytest.mark.parametrize(
+    "variable",
+    ["GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"],
+)
+def test_the_owners_git_variables_never_reach_the_copys_git(computer, monkeypatch, variable):
+    """Second review: a variable git reads its folder from (set in the owner's shell, or by a hook) would have the
+    refresh rewrite the owner's index or tree."""
+    (computer.root / "owner-only.txt").write_text("x\n")
+    fakes.git(computer.root, "add", "owner-only.txt")
+    fakes.git(computer.root, "commit", "-q", "-m", "owner work")  # the owner's branch is not main
+    assert computer.on() == 0
+    before = computer.owners_side()
+    value = {
+        "GIT_INDEX_FILE": computer.root / ".git/index",
+        "GIT_DIR": computer.root / ".git",
+        "GIT_WORK_TREE": computer.root,
+        "GIT_OBJECT_DIRECTORY": computer.root / "nowhere",
+        "GIT_CONFIG_PARAMETERS": "'core.worktree'='" + str(computer.root) + "'",
+        "GIT_CONFIG_COUNT": "1",
+    }[variable]
+    monkeypatch.setenv(variable, str(value))
+    if variable == "GIT_CONFIG_COUNT":
+        monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.worktree")
+        monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(computer.root))
+    on, night = computer.on(), computer.night()
+    for name in (variable, "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"):
+        monkeypatch.delenv(name, raising=False)
+    assert computer.owners_side() == before
+    assert (computer.root / "README.md").read_text() == "the shop, half rewritten\n"
+    assert on == 0 and night == 0
+
+
+def test_the_cleaned_environment_holds_no_git_location(monkeypatch):
+    for name in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG_KEY_3"):
+        monkeypatch.setenv(name, "/somewhere")
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", "/somewhere")
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "kept")
+    env = schedule.clean_env()
+    assert not [k for k in env if k in schedule.GIT_PLACES or k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))]
+    assert "GIT_CEILING_DIRECTORIES" not in env and env["GIT_AUTHOR_NAME"] == "kept"
+
+
+def test_a_copy_that_is_a_link_is_never_followed(computer, capsys):
+    """Second review: .rekha/nightly/<copy> made a link to the owner's folder: nothing is loaded or run through it,
+    nothing crashes, and off takes away the link, never what it points to."""
+    assert computer.on() == 0
+    schedule.remove_copy(computer.place)
+    computer.place.copy.symlink_to(computer.root)
+    before = computer.owners_side()
+    computer.said.write_text("")
+    computer.night()
+    assert computer.owners_side() == before and (computer.root / "tools/health/schedule.py").is_file()
+    assert not list(computer.root.rglob("__pycache__"))
+    assert all(r["cwd"] != str(computer.root) for r in map(json.loads, computer.said.read_text().splitlines()))
+    if computer.place.copy.is_symlink():
+        computer.place.copy.unlink()
+    else:
+        schedule.remove_copy(computer.place)  # the run made the copy again, a folder of its own
+    computer.place.copy.symlink_to(computer.root)  # and off, with the link in place
+    computer.said.write_text("")
+    assert computer.off() == 0
+    out = capsys.readouterr()
+    assert "Traceback" not in out.err and not computer.place.copy.is_symlink() and not computer.place.copy.exists()
+    assert computer.owners_side() == before and (computer.root / "tools/health/schedule.py").is_file()
+    assert not list(computer.root.rglob("__pycache__")) and not computer.docker()
+
+
+def test_on_and_off_say_a_file_error_in_plain_words(computer, monkeypatch, capsys):
+    def broken(place, now):
+        raise PermissionError(13, "Permission denied", str(place.night))
+
+    monkeypatch.setattr(schedule, "turn_on", broken)
+    assert computer.on() == 1
+    err = capsys.readouterr().err
+    assert "Traceback" not in err and "Permission denied" in err and "nightly-on" in err
 
 
 def test_health_says_a_run_is_going_while_it_is(computer):
