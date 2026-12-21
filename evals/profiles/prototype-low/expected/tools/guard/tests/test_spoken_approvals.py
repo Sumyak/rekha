@@ -619,6 +619,16 @@ def test_a_message_marked_as_pasted_does_not_count(typed, where, tmp_path, capsy
     assert run(root, capsys, said=[agent_line(ASK), line], **edit(PROD))[0] == "block"
 
 
+@pytest.mark.parametrize("typed", [owner_line, typed_line])
+def test_a_paste_key_that_says_nothing_leaves_a_typed_message_as_it_is(typed, tmp_path, capsys):
+    """`"isPasted": false` or an empty `pastedContents` (the shape Claude Code's own history file writes on every
+    entry) marks no paste: a yes typed there still counts."""
+    root = cache_repo(tmp_path)
+    for empty in ({"isPasted": False}, {"pastedContents": {}}):
+        line = {**typed(WORDS), **empty}
+        assert run(root, capsys, said=[agent_line(ASK), line], **edit(PROD))[0] == "allow", empty
+
+
 PRINT = "this session was started with claude -p, where the guard can't tell who typed the yes"
 
 

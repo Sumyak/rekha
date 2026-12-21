@@ -569,3 +569,16 @@ def test_no_plain_yes_is_read_as_a_stop():
     assert asked is not None
     for reply in PLAIN:
         assert not approvals.says_stop(reply, asked, approvals.needed(asked)), reply
+
+
+@pytest.mark.parametrize("typed", [typed_line, owner_line])
+def test_a_stop_marked_as_pasted_still_takes_the_yes_back(typed, tmp_path, capsys):
+    """R097's review: a pasted line gives no yes (plan 08 OQ13), but a pasted stop is still the owner's stop."""
+    stop = typed("wait, don't merge")
+    stop["message"] = {**stop["message"], "isPasted": True}
+    (taken := tmp_path / "taken").mkdir()
+    assert merge(taken, capsys, '"yes"', QUESTION, YES, WORKING, stop)[0] == "block"
+    pasted_yes = typed("yes")
+    pasted_yes["message"] = {**pasted_yes["message"], "isPasted": True}
+    (given := tmp_path / "given").mkdir()
+    assert merge(given, capsys, '"yes"', QUESTION, pasted_yes)[0] == "block"

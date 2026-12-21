@@ -311,7 +311,7 @@ One function answers "did the owner say yes to this decision?": `approvals.sourc
 - **The playback's "Your go-aheads"** is shown when `C2 = agent` at Medium or High, and at High at every merge choice. It says that a typed yes is checked, what an agent merging changes, and, at High, that the pull request waits for one comment.
 - **Known limits:**
   - a short "yes" is bound to the agent's own question;
-  - pasted text counts as the owner's, since the transcript doesn't mark it (Claude Code 2.1.329 and 2.1.337); a line that is marked as pasted, under any key or block named for a paste, never counts (R097);
+  - pasted text counts as the owner's, since the transcript doesn't mark it (Claude Code 2.1.329 and 2.1.337); a line that is marked as pasted, under any key or block named for a paste, never gives a yes, though it can still take one back (R097);
   - at Medium, CI checks only the decision's shape;
   - unattended sessions (v0.1) must mark their prompt.
 - **Before it ships:** the live check (with G2's) tries each forgery of the status and records the result:
