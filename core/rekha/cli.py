@@ -233,7 +233,7 @@ def _interview(args: argparse.Namespace) -> int:
         # The users' names and the module map are checked against the names the stack already uses, now.
         pack = load_pack(rekha.ROOT, _pack_name(args)) if args.qid in interview.PACK_CHECKED else None
         interview.record_answer(draft_path, args.qid, value, source=args.source, pack=pack)
-        owned.record(Path.cwd())  # the owner's own interview, here: /rekha:health sends it on to /rekha:init
+        owned.record(Path.cwd())  # the owner's own interview, begun here (rekha.owned): it refused beside a profile
         print(f"Saved {args.qid} to {draft_path}")
         if args.qid == "B3" and pack is not None:
             for line in interview.how_checked(interview.read_draft(draft_path)["nevers"], pack):
@@ -298,7 +298,6 @@ def _never(args: argparse.Namespace) -> int:
 
 
 def _render(args: argparse.Namespace) -> int:
-    from rekha import owned
     from rekha.render import render
 
     profile: Path = args.profile
@@ -309,7 +308,6 @@ def _render(args: argparse.Namespace) -> int:
     else:
         out = Path(".")
     result = render(profile, out, overwrite_owned=args.overwrite_owned)
-    owned.record(out)  # the owner's repo, set up here: /rekha:health takes its normal path in it (rekha.owned)
     print(
         f"Rendered {len(result.written)} files into {out} "
         f"(kept {len(result.kept_seeded)} seeded, removed {len(result.removed)})."

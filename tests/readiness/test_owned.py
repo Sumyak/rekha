@@ -147,3 +147,39 @@ def test_an_interview_answer_records_its_folder(tmp_path, monkeypatch, capsys):
     assert main(["interview", "answer", "A1", "An ordering tool for small shops", "--pack", "pack-mini"]) == 0
     capsys.readouterr()
     assert owned.is_mine(tmp_path)
+
+
+def test_an_interview_beside_a_profile_records_nothing(tmp_path, monkeypatch, capsys):
+    """A repo that arrives with a profile can't be made the owner's by answering a question in it."""
+    import rekha
+    from tests.helpers import FIXTURES
+
+    monkeypatch.setattr(rekha, "ROOT", FIXTURES)
+    repo = rekha_folder(tmp_path)
+    monkeypatch.chdir(repo)
+    assert main(["interview", "answer", "A1", "An ordering tool for small shops", "--pack", "pack-mini"]) != 0
+    capsys.readouterr()
+    assert not owned.is_mine(repo)
+
+
+def test_a_test_run_never_writes_the_home_folders_record(tmp_path, monkeypatch):
+    """Programs a test starts inherit PYTEST_CURRENT_TEST: with the record still the home folder's, nothing is
+    written (it can only stop a record, never make one)."""
+    monkeypatch.undo()
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "a test")
+    target = owned.config_home() / owned.RECORD
+    before = target.read_bytes() if target.exists() else None
+    owned.record(rekha_folder(tmp_path))
+    assert (target.read_bytes() if target.exists() else None) == before
+    assert not owned.is_mine(tmp_path / "shop")
+
+
+def test_records_of_folders_that_are_gone_are_dropped(tmp_path):
+    gone = rekha_folder(tmp_path, name="gone")
+    owned.record(gone)
+    (gone / ".rekha/profile.json").unlink()
+    (gone / ".rekha").rmdir()
+    gone.rmdir()
+    owned.record(rekha_folder(tmp_path))
+    text = (owned.config_home() / owned.RECORD).read_text(encoding="utf-8")
+    assert str(gone) not in text.replace(os.path.realpath(tmp_path), str(tmp_path))

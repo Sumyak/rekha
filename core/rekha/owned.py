@@ -5,9 +5,11 @@
     refusal() -> str | None    why `rekha health --mine` won't record now (an agent, no terminal), or None
 
 /rekha:health's normal path runs a repo's own code (`tools/health`, `make verify`), and a `.rekha/profile.json`
-is easy to copy into any repo. So the path is taken only for a folder recorded here: by `rekha render` and
-`rekha interview answer` (the owner's own /rekha:init), or by `rekha health --mine <folder>`, which the owner
-types at their own terminal and which refuses a coding agent.
+is easy to copy into any repo. So the path is taken only for a folder recorded here: by `rekha interview answer`
+(the owner's own /rekha:init, which refuses once a profile is there, so a repo that arrives with one is never
+recorded this way), or by `rekha health --mine <folder>`, which the owner types at their own terminal and which
+refuses a coding agent. `rekha render` records nothing: a repo's own tools render previews into folders of their
+own, and an agent could run it in any folder.
 
 The record is kept outside every repo, in the user's own home folder as the system knows it (not `$HOME` or
 `$XDG_CONFIG_HOME`, which a session's settings can set), and only this module writes it. A rendered repo's settings
@@ -46,6 +48,9 @@ def config_home() -> Path:
     return user_home() / ".config" / "rekha"
 
 
+_real_config_home = config_home
+
+
 def _identity(folder: Path) -> dict[str, object]:
     real = os.path.realpath(folder)
     st = os.stat(real)
@@ -73,10 +78,20 @@ def is_mine(folder: Path) -> bool:
     return any(all(r.get(k) == v for k, v in me.items()) for r in _records())
 
 
+def _in_a_test_run() -> bool:
+    """pytest is running this (it sets PYTEST_CURRENT_TEST, which the programs a test starts inherit) and the
+    record is still the home folder's: a test's interview isn't the owner's. It can only stop a record being
+    made, never make one."""
+    return "PYTEST_CURRENT_TEST" in os.environ and config_home is _real_config_home
+
+
 def record(folder: Path) -> None:
-    """Keep the folder as the owner's. A record of the same path for another folder is replaced."""
+    """Keep the folder as the owner's. A record of the same path for another folder is replaced, and records of
+    folders that are gone are dropped."""
+    if _in_a_test_run():
+        return
     me = _identity(folder)
-    kept = [r for r in _records() if r.get("path") != me["path"]] + [me]
+    kept = [r for r in _records() if r.get("path") != me["path"] and os.path.isdir(str(r.get("path")))] + [me]
     home = config_home()
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     temporary = home / f".{RECORD}.{os.getpid()}"

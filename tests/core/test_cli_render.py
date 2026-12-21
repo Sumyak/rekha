@@ -148,10 +148,11 @@ def test_render_cli_on_a_profile_from_before_the_name_question(tmp_path, capsys)
     assert sorted(p.name for p in repo.iterdir()) == [".rekha"]
 
 
-def test_render_records_the_repo_as_the_owners(tmp_path, capsys):
-    """R100, third review: the repo `rekha render` writes is the owner's, on this computer (rekha.owned)."""
+def test_render_records_no_folder_as_the_owners(tmp_path, capsys):
+    """R100, third review: `rekha render` records nothing (rekha.owned): a repo's own tools render previews into
+    folders of their own, and an agent could run it in any folder. The owner's interview records the folder."""
     from rekha import owned
 
     repo = tmp_path / "repo"
     assert run(capsys, "render", "--profile", str(profile_in(repo)))[0] == 0
-    assert owned.is_mine(repo)
+    assert not owned.is_mine(repo)
