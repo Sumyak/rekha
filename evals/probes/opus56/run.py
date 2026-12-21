@@ -126,6 +126,7 @@ def ask(repo: Path, claude: list[str], prompt: str, log: Path, session: str, fir
                 raise RuntimeError(f"{CAP} sessions were started: that is the cap")
             lines.write(f"{log.stem} {time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
     began = time.time()
+    before = len(events(log)) if log.exists() else 0
     with log.open("a") as out:
         try:
             code = subprocess.run(
@@ -133,10 +134,15 @@ def ask(repo: Path, claude: list[str], prompt: str, log: Path, session: str, fir
             ).returncode
         except subprocess.TimeoutExpired:
             code = -9
-    results = [e for e in events(log) if e.get("type") == "result"]
-    last = results[-1] if results else {}
-    if last.get("is_error") or not results and code != -9:
-        raise RuntimeError(f"{log.stem} broke off: {last.get('result') or log.read_text()[-500:]}")
+    # A session with background agents gives several results: the cost adds up in the last, the report may be earlier.
+    results = [e for e in events(log)[before:] if e.get("type") == "result"]
+    wrong = next((e for e in results if e.get("is_error")), None)
+    if wrong or not results and code != -9:
+        raise RuntimeError(f"{log.stem} broke off: {wrong.get('result') if wrong else log.read_text()[-500:]}")
+    last = dict(results[-1]) if results else {}
+    last["result"] = "\n\n".join(str(e["result"]) for e in results if e.get("result"))
+    last["num_turns"] = max((e.get("num_turns") or 0 for e in results), default=0)
+    last["permission_denials"] = [d for e in results for d in e.get("permission_denials") or []]
     return {"exit": code, "wall_s": round(time.time() - began), "result": last}
 
 
