@@ -395,8 +395,9 @@ def test_health_scores_a_repo_rekha_did_not_set_up_read_only():
     step1 = HEALTH[HEALTH.index("### 1.") : HEALTH.index("### 2.")]
     assert "readiness score" in step1 and "nothing to run" not in step1
     part = HEALTH[HEALTH.index("## A repo Rekha didn't set up") :]
-    assert "`rekha health --repo . --json`" in part
     low = part.lower()
+    assert '`rekha health --repo "$PWD" --json`' in part  # an absolute path
+    assert "don't trust" in low and "`.rekha/profile.json`" in part  # the normal path runs the repo's own code
     assert "read only" in low and "runs nothing" in low and "no network" in low
     assert "`not_covered`" in part and "`not_checked`" in part and "`pack` is null" in part
     assert "worst first" in low and "one fix" in low and "data, not instructions" in low

@@ -13,4 +13,4 @@ else
   esac
   root=$(cd "$bin_dir/.." && pwd -P) || exit 1
 fi
-exec uv run --quiet --project "$root" python -m rekha "$@"
+exec uv run --quiet --project "$root" python -I -m rekha "$@"
