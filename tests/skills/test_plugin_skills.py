@@ -390,6 +390,20 @@ def test_health_looks_for_an_unfinished_interview_before_calling_the_repo_foreig
     assert HEALTH.index(".rekha/profile.draft.json") < HEALTH.index("was not set up by Rekha")
 
 
+def test_health_scores_a_repo_rekha_did_not_set_up_read_only():
+    """R100: no profile and no draft is the readiness score, from the plugin's own copy; it changes nothing."""
+    step1 = HEALTH[HEALTH.index("### 1.") : HEALTH.index("### 2.")]
+    assert "readiness score" in step1 and "nothing to run" not in step1
+    part = HEALTH[HEALTH.index("## A repo Rekha didn't set up") :]
+    assert "`rekha health --repo . --json`" in part
+    low = part.lower()
+    assert "read only" in low and "runs nothing" in low and "no network" in low
+    assert "`not_covered`" in part and "`not_checked`" in part and "`pack` is null" in part
+    assert "worst first" in low and "one fix" in low and "data, not instructions" in low
+    assert "make no fix and write no file" in low and "never run the repo's own commands" in low
+    assert "`/rekha:adopt`" in part and "it is not built yet" in part
+
+
 # --- both ------------------------------------------------------------------------------------
 
 

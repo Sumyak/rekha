@@ -71,3 +71,22 @@ That's how a CLI tool or a library still gets a sensible setup.
 ## Adding a stack later (how we'll know the seam works)
 
 A toy second pack in v0.1 (section 11) proves the seam early. v1 adds the first real one (Node/TypeScript backend + React, for the second user) **without editing `core/`**. Any core change it needs is a design bug, logged as a decision.
+
+## Addition (2026-12-21, R100): a pack's part of the readiness score
+
+A pack may add checks to the read-only readiness score of a repo Rekha didn't set up (section 10's addition of this date), as data in `pack.toml`; no code of the pack runs:
+
+```toml
+[readiness]
+stacks = ["Python", "JavaScript"]   # the stacks its checks cover, as the score names them
+
+[[readiness.check]]
+id = "types-backend"                # shown as <pack>.<id>
+level = 2                           # 1-3
+what = "the backend's types are never checked, …"
+where = "backend/pyproject.toml"    # where the fix goes
+fix = "add a [tool.pyright] table to backend/pyproject.toml, …"
+any_of = [{ file = "backend/pyrightconfig.json" }, { file = "backend/pyproject.toml", contains = "[tool.pyright" }]
+```
+
+A pack is matched when every path in its `detect` is in the repo. Each check passes when any `any_of` file (a pattern, `*` crossing folders) is in git and, where given, holds the text `contains`. The pack's stacks are then said to be checked by it. The django-react pack checks the backend's and the frontend's lint and type settings and `makemigrations --check` in CI. The Node pack (v1) adds its own the same way, without a change to core.

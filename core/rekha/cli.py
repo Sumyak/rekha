@@ -36,7 +36,7 @@ def _shared(p: argparse.ArgumentParser, *, suppress: bool) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rekha", description="Rekha: set up an agent-native repo.")
     parser.add_argument("--version", action="version", version=f"rekha {__version__}")
-    sub = parser.add_subparsers(dest="command", metavar="{interview,render,check,identities}")
+    sub = parser.add_subparsers(dest="command", metavar="{interview,render,check,identities,health}")
 
     iv = sub.add_parser("interview", help="the interview, as data (reads and writes .rekha/profile.draft.json)")
     iv.add_argument("--answers", type=Path, help="replay an answers file without the question tool")
@@ -81,6 +81,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="GitHub's automatic checks (Actions) don't run there: `make merge` checks and merges (R086)",
     )
 
+    hl = sub.add_parser(
+        "health",
+        help="the read-only readiness score of a repo Rekha didn't set up (a Rekha repo: its own `make health`)",
+    )
+    hl.add_argument("--repo", type=Path, default=Path("."), help="the repo (default: this folder)")
+    hl.add_argument("--json", action="store_true", help="print JSON")
+
     ck = sub.add_parser("check", help="preflight and profile checks")
     checks = ck.add_subparsers(dest="check", metavar="{preflight,profile}", required=True)
     pf = checks.add_parser("preflight", help="init step 1: the folder's state and the tools")
@@ -117,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
             return _render(args)
         if args.command == "identities":
             return _identities(args)
+        if args.command == "health":
+            return _health(args)
         return _check(args)
     except UsageError as e:
         print(f"rekha: {e}", file=sys.stderr)
@@ -131,6 +140,21 @@ def main(argv: list[str] | None = None) -> int:
     except (InterviewError, PackError, RenderError, ManifestError, RulesDataError, IdentitiesError, OSError) as e:
         print(f"rekha: {e}", file=sys.stderr)  # each says what to do; never a traceback
         return PROBLEMS
+
+
+def _health(args: argparse.Namespace) -> int:
+    """R100: reads the repo and prints its readiness; writes nothing and runs nothing of it."""
+    from rekha.readiness import rekha_setup, score
+    from rekha.readiness.files import find_root
+    from rekha.readiness.report import as_json, as_text
+
+    if not args.repo.is_dir():
+        raise UsageError(f"{args.repo} isn't a folder. Fix: give the repo's folder with --repo")
+    if why := rekha_setup(args.repo):
+        raise UsageError(f"{why}. The readiness score is for a repo Rekha didn't set up")
+    report = score(find_root(args.repo))
+    sys.stdout.write(as_json(report) if args.json else as_text(report))
+    return OK
 
 
 def _pack_name(args: argparse.Namespace, draft: dict[str, Any] | None = None) -> str:

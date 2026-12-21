@@ -1,0 +1,8 @@
+[project]
+name = "made-up-shop"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = ["django"]
+
+[tool.ruff]
+line-length = 120

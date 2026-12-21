@@ -279,3 +279,29 @@ This replaces "A repo without GitHub has no nightly run" in the plan 06 T6 addit
 - **What it runs as.** Whatever reaches `main`, and whatever is written into the night copy, runs on this computer every night, unattended, as the owner: with their `gh` login and SSH keys, and outside the agent's deny rules (only a Claude Code session reads `.claude/settings.json`), so a change merged to `main` is code the owner's computer runs that night. The scheduler starts the copy's own `tools/health/schedule.py`, which only then brings the copy back to `main`, and ignored files in the copy (`.venv`, `node_modules`) stay from one night to the next: so anything written into `.rekha/nightly/` (by an agent too, by its full path from another folder) runs that night as well.
 
 **What it can't see:** a computer that is never on at night (health says "it stopped running" after two days, and can't tell why); Docker Desktop that is never open at night ("couldn't run" each night); a login keychain or SSH agent the scheduler can't reach (the fetch fails, and the run says it used main as last fetched); an entry the owner removed by hand while `.rekha/nightly/installed.json` stays (status sees it; health only by the age of the last run). No real scheduler was used in the tests: they run against a HOME and stand-ins for `launchctl` and `crontab` of their own.
+
+## Addition (2026-12-21, R100): the readiness score, for a repo Rekha didn't set up
+
+`rekha health --repo <path>` (section 02's addition of this date) gives a repo Rekha didn't set up the same kind of answer as `make health`: one level, scores by area, and a worst-first list where each finding says what is wrong, where, and its one fix. It reads files and nothing else, so a level here says what is set up, not that it works. The plan is `docs/plans/v0.1/readiness.md`; all of it is the agents' picks (R100).
+
+**The levels, read from the files git holds.** The same rule as `make health`: a level is reached when nothing at it or below fails or couldn't be checked and a check at it passed.
+
+| Level | Here it means |
+|---|---|
+| 1 Guarded | An `AGENTS.md` or `CLAUDE.md`, and Claude Code reads it (an `AGENTS.md` alone it doesn't); `.claude/settings.json` denies reading `.env` files and has a PreToolUse hook; a commit-time check is committed (pre-commit, husky, lefthook, `.githooks/`); a CI runs on pull requests; no environment file in git, `.gitignore` keeps `.env` out, and no secret-looking value (a private key, a token of a known shape) is in a tracked file |
+| 2 Verified (wired) | One test command (a `test`, `verify` or `check` target, or a real `test` script in `package.json`); a pull-request CI step runs the tests; each manifest has its lockfile beside it or above it; the matching pack's checks |
+| 3 Current | `AGENTS.md` and `CLAUDE.md` under 100 lines, and every path they name in backticks exists; a README; a decision log; Renovate or Dependabot |
+| 4 | Not checked |
+
+**Always said at the top ("This score doesn't cover"):** whether the tests and checks pass and the hooks stop what they must (nothing is run); whether GitHub protects `main` (no network: the repo's Settings › Branches); whether the lockfiles match the manifests, and known holes in the packages; whether the docs are still true.
+
+**Stacks.** Core names a stack from its manifests (`package.json`, `pyproject.toml` with `[project]`, `go.mod`, `Cargo.toml`, `Gemfile`, `composer.json` and the like, at most two folders down, never in `node_modules`, `vendor`, `third_party`, `fixtures`, `testdata` or `examples`) and knows each manifest's lockfiles. Everything else stack-specific is a pack's (section 06's addition of this date). A stack no matching pack covers is named, with what that leaves unchecked: its lint and type settings, its test runner's settings, its module boundaries, and known holes in its packages. It doesn't lower the level.
+
+**What these mean:**
+
+- **`unknown`, "couldn't be checked":** git's index is in a form the reader can't take (split or sparse). Then whether an environment file or a secret in the folder is in git is unknown, and it holds level 1 back.
+- **Not a git repo:** the folder's own files are read as if they were committed (without `node_modules`, `.venv`, builds), and that is said as information.
+- **Not environment files here:** `.env.example`, `.sample`, `.template` and `.dist` copies, which hold names and no values (`make health` counts every `.env…`, as a Rekha repo needs none). Every other name `make health` counts is counted, `.envrc` and `prod.env` included.
+- **Kept quick:** the secret scan reads at most 20,000 files and 200 MiB, files of at most 1 MiB, and says when it stopped short. On Rekha's own repo the whole score takes under a second.
+
+**What it can't see:** anything only running the code would show; a secret of a shape it doesn't know, in an older commit, or in a file git ignores; a `.gitignore` rule in a sub-folder or a global ignore file (only the root `.gitignore` is read); which CI file really runs (a workflow's triggers are read, not its conditions or required checks); a test step whose command names none of the usual words.
