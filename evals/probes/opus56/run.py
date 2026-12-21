@@ -197,7 +197,10 @@ def left(repo: Path) -> tuple[str, dict[str, Any]]:
 
 def hidden(repo: Path, task: str) -> dict[str, str]:
     """The task's hidden tests on the tree checked out in `repo`: each one's name and outcome."""
-    if task.startswith("life-"):
+    if task == "life-extra":
+        tests = (HERE / "hidden/life.py").read_text().replace("SESSION = 0", "SESSION = 6", 1)
+        tests += (HERE / "hidden/extra.py").read_text()
+    elif task.startswith("life-"):
         tests = (
             (HERE / "hidden/life.py").read_text().replace("SESSION = 0", f"SESSION = {task.removeprefix('life-')}", 1)
         )
