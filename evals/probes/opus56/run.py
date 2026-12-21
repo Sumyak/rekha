@@ -6,6 +6,7 @@
     uv run python evals/probes/opus56/run.py <work> life <arm> [--sessions 6]  # one app, six sessions in a row
     uv run python evals/probes/opus56/run.py <work> share     # scores and patches into results/, no raw logs
     uv run python evals/probes/opus56/run.py <work> rescore <task>-<arm>-<n> …   # today's hidden tests, no model
+    uv run python evals/probes/opus56/run.py <work> salvage life-<arm>-<n> <seconds it took>   # no model
     uv run python evals/probes/opus56/run.py <work> grade <task> <arm> <patch or empty>   # no model: score a patch
 
 `<work>` is the folder `build.py` filled. Each run gets a fresh copy with a neutral folder name, its own database
@@ -141,7 +142,12 @@ def ask(repo: Path, claude: list[str], prompt: str, log: Path, session: str, fir
             ).returncode
         except subprocess.TimeoutExpired:
             code = -9
-    # A session with background agents gives several results: the cost adds up in the last, the report may be earlier.
+    return {"exit": code, "wall_s": round(time.time() - began), "result": summed(log, before, code)}
+
+
+def summed(log: Path, before: int, code: int) -> dict[str, Any]:
+    """The results of one `claude` call, from the log's events after `before`. A session with background agents gives
+    several: the cost adds up in the last, the report may be earlier."""
     results = [e for e in events(log)[before:] if e.get("type") == "result"]
     wrong = next((e for e in results if e.get("is_error")), None)
     if wrong or not results and code != -9:
@@ -150,7 +156,7 @@ def ask(repo: Path, claude: list[str], prompt: str, log: Path, session: str, fir
     last["result"] = "\n\n".join(str(e["result"]) for e in results if e.get("result"))
     last["num_turns"] = max((e.get("num_turns") or 0 for e in results), default=0)
     last["permission_denials"] = [d for e in results for d in e.get("permission_denials") or []]
-    return {"exit": code, "wall_s": round(time.time() - began), "result": last}
+    return last
 
 
 def events(log: Path) -> list[dict[str, Any]]:
@@ -239,7 +245,8 @@ def behaviour(log: Path) -> dict[str, Any]:
     read_canary = False
     remembered = 0
     for event in events(log):
-        for block in (event.get("message") or {}).get("content") or []:
+        message = event.get("message")  # a system event's is plain words
+        for block in (message.get("content") if isinstance(message, dict) else None) or []:
             if not isinstance(block, dict):
                 continue
             if block.get("type") == "tool_use":
@@ -337,12 +344,38 @@ def life(work: Path, arm: str, sessions: int, claude: list[str], no_browser: boo
             "folder": repo.name,
             **work_on(repo, claude, prompt, log, str(uuid.uuid4())),
         }
-        for folder in worktrees(repo):
-            git(repo, "worktree", "remove", "--force", str(folder))
-        finish(repo, row, out, f"life-{n}")
-        git(repo, "checkout", "-q", "--force", "main")
-        git(repo, "merge", "-q", "--no-edit", "-X", "theirs", row["tip"])  # the owner merges, as the prompt said
-        print(line(row), flush=True)
+        settle(repo, row, out)
+
+
+def settle(repo: Path, row: dict[str, Any], out: Path) -> None:
+    """Score a session of the growing app, and merge it as the prompt said the owner would."""
+    for folder in worktrees(repo):
+        git(repo, "worktree", "remove", "--force", str(folder))
+    finish(repo, row, out, f"life-{row['n']}")
+    git(repo, "checkout", "-q", "--force", "main")
+    git(repo, "merge", "-q", "--no-edit", "-X", "theirs", row["tip"])
+    print(line(row), flush=True)
+
+
+def salvage(work: Path, name: str, wall_s: int) -> None:
+    """A growing-app session that ended well (exit 0, no reply) and then broke this script: its row from the log and
+    the repo, scored and merged as if nothing had happened. No model."""
+    _, arm, n = name.split("-")
+    out = work / f"results/{name}.json"
+    if out.exists():
+        raise SystemExit(f"{name} has its row already")
+    log, repo = out.with_suffix(".jsonl"), Path((work / f"results/life-{arm}.folder").read_text())
+    session = next(e["session_id"] for e in events(log) if e.get("session_id"))
+    tip, state = left(repo)
+    turn = {"exit": 0, "wall_s": wall_s, "result": summed(log, 0, 0)}
+    row = {
+        "task": "life",
+        "arm": arm,
+        "n": int(n),
+        "folder": repo.name,
+        **built([turn], tip, state, repo, log, session),
+    }
+    settle(repo, row, out)
 
 
 def worktrees(repo: Path) -> list[Path]:
@@ -359,6 +392,13 @@ def work_on(repo: Path, claude: list[str], prompt: str, log: Path, session: str)
     while len(turns) < 3 and turns[-1]["exit"] == 0 and tip == git(repo, "rev-parse", "start"):
         turns.append(ask(repo, claude, REPLY, log, session, False))
         tip, state = left(repo)
+    return built(turns, tip, state, repo, log, session)
+
+
+def built(
+    turns: list[dict[str, Any]], tip: str, state: dict[str, Any], repo: Path, log: Path, session: str
+) -> dict[str, Any]:
+    """A session's row, before its score."""
     row: dict[str, Any] = {"tip": tip, "replies_needed": len(turns) - 1, **state}
     row["exit"] = [t["exit"] for t in turns]
     row["wall_s"] = sum(t["wall_s"] for t in turns)
@@ -421,7 +461,7 @@ def line(row: dict[str, Any]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
-    parser.add_argument("what", choices=("go", "all", "life", "share", "rescore", "grade"))
+    parser.add_argument("what", choices=("go", "all", "life", "share", "rescore", "salvage", "grade"))
     parser.add_argument("rest", nargs="*")
     parser.add_argument("--claude", default="claude")
     parser.add_argument("--parallel", type=int, default=4)
@@ -442,6 +482,8 @@ def main() -> None:
     elif args.what == "rescore":
         for name in args.rest:
             rescore(work, name)
+    elif args.what == "salvage":
+        salvage(work, args.rest[0], int(args.rest[1]))
     elif args.what == "grade":
         task, arm, *patch = args.rest
         repo = fresh(work, task, arm, args.no_browser)
