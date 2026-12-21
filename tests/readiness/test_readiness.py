@@ -321,11 +321,13 @@ def test_the_index_is_read_as_git_lists_it(tmp_path, version):
     from rekha.readiness.files import tracked_files
 
     repo = copy_fixture("decent-js", tmp_path / "decent-js")
-    (repo / "src/later.js").write_text("export const later = 1;\n", encoding="utf-8")
     (repo / "src/ünïcode name.js").write_text("export const u = 1;\n", encoding="utf-8")
     git(repo, "add", "src/ünïcode name.js")
-    git(repo, "add", "-N", "src/later.js")  # intent to add: an extended entry, so git writes version 3
+    if version == "3":
+        (repo / "src/later.js").write_text("export const later = 1;\n", encoding="utf-8")
+        git(repo, "add", "-N", "src/later.js")  # intent to add: an extended entry, so git writes version 3
     git(repo, "update-index", "--index-version", version)
+    assert int.from_bytes((repo / ".git/index").read_bytes()[4:8], "big") == int(version)
     assert sorted(tracked_files(repo).paths) == sorted(git(repo, "-c", "core.quotepath=off", "ls-files").splitlines())
 
 
@@ -424,10 +426,12 @@ def test_a_wrong_readiness_entry_is_refused(entry):
         parse_readiness({"readiness": {"stacks": ["Python"], "check": [entry]}}, Path("pack.toml"))
 
 
-@pytest.mark.parametrize("rel", ["prod.env", ".ENV", ".env.d/prod", "backend/live settings.env", ".envrc"])
+@pytest.mark.parametrize(
+    "rel", ["prod.env", ".ENV", ".env.d/prod", "backend/live settings.env", ".envs/.production/db"]
+)
 def test_an_environment_file_under_an_odd_name_is_found_as_make_health_finds_it(tmp_path, capsys, rel):
     repo = copy_fixture("bare-js", tmp_path / "bare-js")  # no .env of its own: `.ENV` is `.env` on a Mac
-    (repo / rel).parent.mkdir(exist_ok=True)
+    (repo / rel).parent.mkdir(parents=True, exist_ok=True)
     (repo / rel).write_text("SHOP_DB=postgres://shop:made-up-words@db.example.invalid/shop\n", encoding="utf-8")
     git(repo, "add", "-f", rel)
     code, report, _ = score(repo, capsys)

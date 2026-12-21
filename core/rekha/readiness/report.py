@@ -34,6 +34,8 @@ NOT_COVERED = (
     "whether GitHub protects main (no network is used: see the repo's Settings › Branches on GitHub)",
     "whether the lockfiles match the manifests, and known holes in the packages",
     "whether the docs are still true",
+    "secrets in older commits, in files git ignores, past the first 1 MiB of a file, or of a shape the scan "
+    "doesn't know",
 )
 
 
@@ -85,6 +87,7 @@ class Report:
     findings: list[Finding]
     results: list[Result]
     stacks: list[Stack]
+    notes: list[str] = field(default_factory=list)  # said at the top: a scan cut short, the time run out
 
 
 def outcome(findings: list[Finding]) -> str:
@@ -164,6 +167,7 @@ def as_text(report: Report) -> str:
         lines.append(f"Level {level + 1} ({LEVEL_NAMES[level + 1]}): {next_level(report, level + 1)}.")
     lines.append("Level 4 (ready for unattended agents): not checked.")
     lines.append(f"This score doesn't cover: {'; '.join(NOT_COVERED)}.")
+    lines += report.notes
     if report.stacks:
         lines += [_stack_line(s) for s in report.stacks]
     else:
@@ -194,6 +198,7 @@ def as_json(report: Report) -> str:
         "level": level_of(report),
         "areas": {a: {"passed": p, "applicable": n} for a, (p, n) in area_scores(report).items()},
         "not_covered": list(NOT_COVERED),
+        "notes": list(report.notes),
         "stacks": [
             {"name": s.name, "found": s.found, "pack": s.pack, "not_checked": s.not_checked} for s in report.stacks
         ],

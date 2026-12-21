@@ -14,7 +14,7 @@ import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from rekha.readiness.files import Folder
+from rekha.readiness.files import Folder, as_text, safe_path
 from rekha.readiness.report import Finding, Status, plain
 
 CheckFn = Callable[[Folder], list[Finding]]
@@ -111,15 +111,84 @@ def manifests(folder: Folder) -> list[tuple[StackKind, str]]:
     return out
 
 
+# --- reading a few kinds of file --------------------------------------------------------------------------------------
+
+
+def json_of(folder: Folder, rel: str) -> object:
+    """A JSON file's value, or None when it isn't there or can't be read (deeply nested JSON included)."""
+    try:
+        return json.loads(folder.text(rel) or "") if folder.has(rel) else None
+    except (ValueError, RecursionError):
+        return None
+
+
+def package_json(folder: Folder) -> dict[str, object]:
+    found = json_of(folder, "package.json")
+    return found if isinstance(found, dict) else {}
+
+
+def strip_comment(line: str) -> str:
+    """A YAML line without its comment: `#` at the start or after a space."""
+    m = re.search(r"(?:^|\s)#", line)
+    return line[: m.start()] if m else line
+
+
+def gitignore_lines(folder: Folder) -> list[str]:
+    return (folder.text(".gitignore") or "").splitlines() if folder.has(".gitignore") else []
+
+
+def _ignored(patterns: list[str], name: str, *, folder: bool = False) -> bool:
+    """Whether root .gitignore lines ignore a file (or, with folder=True, a folder) of this name at the root: the last
+    line that matches wins. Only the root file is read; a folder's own .gitignore and global ones are not."""
+    result = False
+    for raw in patterns:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        negated = line.startswith("!")
+        pattern = (line[1:] if negated else line).removeprefix("/").removeprefix("**/")
+        if pattern.endswith("/"):
+            if not folder:
+                continue
+            pattern = pattern.rstrip("/")
+        if fnmatch.fnmatchcase(name, pattern):
+            result = not negated
+    return result
+
+
 # --- level 1: guarded ------------------------------------------------------------------------------------------------
 
-AGENTS, CLAUDE, SETTINGS = "AGENTS.md", "CLAUDE.md", ".claude/settings.json"
+AGENTS, CLAUDE, CLAUDE_DIR, SETTINGS = "AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", ".claude/settings.json"
+CLAUDE_FILES = (CLAUDE, CLAUDE_DIR)  # the project's instructions, as Claude Code reads them
+INSTRUCTIONS = (AGENTS, *CLAUDE_FILES)
 ADOPT = "(`/rekha:adopt` will write this; it is not built yet)"
+IMPORT = re.compile(r"(?<![\w`])@([^\s`]+)")
+MAX_IMPORT_DEPTH = 5  # Claude Code follows imports five deep
+
+
+def instructions_text(
+    folder: Folder, rel: str, depth: int = 0, seen: frozenset[str] = frozenset()
+) -> tuple[str, set[str]]:
+    """The instructions a file gives once its `@path` imports are read in (as Claude Code does, five deep), without
+    the import lines themselves; and the files it brought in."""
+    text = (folder.text(rel) or "") if folder.has(rel) else ""
+    brought: set[str] = set()
+    parts = [IMPORT.sub("", text)]
+    if depth < MAX_IMPORT_DEPTH:
+        for target in dict.fromkeys(IMPORT.findall(text)):
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(rel), target))
+            if not safe_path(path) or path in seen or not folder.has(path):
+                continue
+            brought.add(path)
+            more, deeper = instructions_text(folder, path, depth + 1, seen | {rel})
+            parts.append(more)
+            brought |= deeper
+    return "\n".join(parts), brought
 
 
 @check("guards.instructions", "guards", 1)
 def instructions(folder: Folder) -> list[Finding]:
-    if any((folder.text(n) or "").strip() for n in (AGENTS, CLAUDE) if folder.has(n)):
+    if any(instructions_text(folder, n)[0].strip() for n in INSTRUCTIONS if folder.has(n)):
         return []
     return [
         finding(
@@ -137,7 +206,8 @@ def instructions(folder: Folder) -> list[Finding]:
 def claude_reads(folder: Folder) -> list[Finding]:
     if not folder.has(AGENTS):
         return [finding("guards.claude-reads", "na", "there is no AGENTS.md", AGENTS, "nothing to do")]
-    if not folder.has(CLAUDE):
+    claude = [n for n in CLAUDE_FILES if folder.has(n)]
+    if not claude:
         return [
             finding(
                 "guards.claude-reads",
@@ -147,13 +217,13 @@ def claude_reads(folder: Folder) -> list[Finding]:
                 "add a CLAUDE.md that holds the one line `@AGENTS.md`",
             )
         ]
-    if "AGENTS.md" not in (folder.text(CLAUDE) or ""):
+    if not any(AGENTS in instructions_text(folder, n)[1] for n in claude):
         return [
             finding(
                 "guards.claude-reads",
                 "info",
                 "CLAUDE.md doesn't bring in AGENTS.md, so Claude Code reads only CLAUDE.md",
-                CLAUDE,
+                claude[0],
                 "put the line `@AGENTS.md` in CLAUDE.md, unless CLAUDE.md says everything itself",
             )
         ]
@@ -163,15 +233,27 @@ def claude_reads(folder: Folder) -> list[Finding]:
 def _settings(folder: Folder, id_: str, so: str, fix: str) -> tuple[dict[str, object] | None, list[Finding]]:
     if not folder.has(SETTINGS):
         return None, [finding(id_, "fail", f"no Claude Code settings in git, so {so}", SETTINGS, fix)]
-    try:
-        data = json.loads(folder.text(SETTINGS) or "")
-    except ValueError:
-        data = None
+    data = json_of(folder, SETTINGS)
     if not isinstance(data, dict):
         return None, [
             finding(id_, "fail", "the Claude Code settings can't be read as JSON", SETTINGS, "correct the JSON")
         ]
     return data, []
+
+
+def _read_denied(rules: object) -> list[str]:
+    """The path patterns of `Read(…)` deny rules (a bare `Read` denies every file: `*`)."""
+    out = []
+    for rule in rules if isinstance(rules, list) else []:
+        if rule == "Read":
+            out.append("*")
+        elif isinstance(rule, str) and (m := re.fullmatch(r"Read\((.+)\)", rule.strip())):
+            out.append(m.group(1).strip().removeprefix("./").removeprefix("/").removeprefix("**/"))
+    return out
+
+
+def _covers(patterns: list[str], *names: str) -> bool:
+    return all(any(fnmatch.fnmatchcase(name, p) for p in patterns) for name in names)
 
 
 @check("guards.deny-secrets", "guards", 1)
@@ -185,14 +267,14 @@ def deny_secrets(folder: Folder) -> list[Finding]:
     if data is None:
         return out
     permissions = data.get("permissions")
-    deny = permissions.get("deny") if isinstance(permissions, dict) else None
-    if isinstance(deny, list) and any(isinstance(r, str) and ".env" in r for r in deny):
+    denied = _read_denied(permissions.get("deny") if isinstance(permissions, dict) else None)
+    if _covers(denied, ".env") and _covers(denied, ".env.local", ".env.production"):
         return []
     return [
         finding(
             "guards.deny-secrets",
             "fail",
-            "agents may read .env files: the settings deny no reading of them",
+            "agents may read .env files: the settings' Read deny rules don't cover both .env and .env.*",
             SETTINGS,
             'add "Read(./.env)" and "Read(./.env.*)" to permissions.deny',
         )
@@ -210,13 +292,18 @@ def agent_hooks(folder: Folder) -> list[Finding]:
     if data is None:
         return out
     hooks = data.get("hooks")
-    if isinstance(hooks, dict) and hooks.get("PreToolUse"):
+    entries = hooks.get("PreToolUse") if isinstance(hooks, dict) else None
+    commands: list[object] = []
+    for e in entries if isinstance(entries, list) else []:
+        inner = e.get("hooks") if isinstance(e, dict) else None
+        commands += [h.get("command") for h in (inner if isinstance(inner, list) else []) if isinstance(h, dict)]
+    if any(isinstance(c, str) and c.strip() for c in commands):
         return []
     return [
         finding(
             "guards.agent-hooks",
             "fail",
-            "no check runs before an agent's edit or command (no PreToolUse hook)",
+            "no check runs before an agent's edit or command (no PreToolUse hook with a command)",
             SETTINGS,
             f"add a PreToolUse hook that stops force-pushes, --no-verify and commits to main {ADOPT}",
         )
@@ -239,11 +326,15 @@ def commit_hooks(folder: Folder) -> list[Finding]:
         return []
     if any(r.startswith((".husky/", ".githooks/")) and not r.startswith(".husky/_/") for r in folder.paths):
         return []
+    package = package_json(folder)
+    husky = package.get("husky")
+    if (isinstance(husky, dict) and husky.get("hooks")) or package.get("simple-git-hooks"):
+        return []
     return [
         finding(
             "guards.commit-hooks",
             "fail",
-            "no check runs when a commit is made (no pre-commit, husky or lefthook setup in git)",
+            "no check runs when a commit is made (no pre-commit, husky, lefthook or simple-git-hooks setup in git)",
             ".pre-commit-config.yaml",
             "commit a pre-commit setup that formats, lints and scans for secrets",
         )
@@ -259,15 +350,52 @@ OTHER_CI = (
     "Jenkinsfile",
     ".buildkite/pipeline.yml",
 )
+ON = re.compile(r"""^(?:on|"on"|'on')[ \t]*:(.*)$""")
 
 
 def workflows(folder: Folder) -> list[str]:
     return [r for r in folder.paths if r.startswith(WORKFLOWS) and r.endswith((".yml", ".yaml")) and r.count("/") == 2]
 
 
+def events(text: str) -> set[str]:
+    """The events a GitHub workflow's top-level `on:` names, in any of its three forms. Nothing else is read."""
+    lines = text.splitlines()
+    for n, raw in enumerate(lines):
+        m = ON.match(raw)
+        if not m:
+            continue
+        rest = strip_comment(m.group(1)).strip()
+        if rest.startswith("["):
+            return {w.strip().strip("'\"") for w in rest.strip("[]").split(",") if w.strip()}
+        if rest.startswith("{"):
+            return set(re.findall(r"([\w-]+)['\"]?\s*:", rest))
+        if rest:
+            return {rest.strip("'\"")}
+        out: set[str] = set()
+        child: int | None = None
+        for line in lines[n + 1 :]:
+            body = strip_comment(line)
+            if not body.strip():
+                continue
+            indent = len(body) - len(body.lstrip())
+            if indent == 0:
+                break
+            child = indent if child is None else child
+            if indent != child:
+                continue
+            item = body.strip()
+            if item.startswith("- "):
+                out.add(item[2:].strip().strip("'\""))
+            elif km := re.match(r"['\"]?([\w-]+)['\"]?\s*:", item):
+                out.add(km.group(1))
+        return out
+    return set()
+
+
 def pr_workflows(folder: Folder) -> list[str]:
-    """GitHub workflows that run on pull requests, and any other CI's file (its triggers aren't read)."""
-    on_pr = [r for r in workflows(folder) if re.search(r"\bpull_request(_target)?\b", folder.text(r) or "")]
+    """GitHub workflows whose `on:` has `pull_request` (`pull_request_target` runs the base branch's code, so it
+    tests no change), and any other CI's file (its triggers aren't read)."""
+    on_pr = [r for r in workflows(folder) if "pull_request" in events(folder.text(r) or "")]
     return on_pr + [n for n in OTHER_CI if folder.has(n)]
 
 
@@ -291,13 +419,19 @@ def ci(folder: Folder) -> list[Finding]:
     ]
 
 
+EXAMPLES = (".example", ".sample", ".template", ".dist")
+DOCS = (".md", ".txt", ".rst", ".adoc")
+
+
 def environment_file(rel: str) -> bool:
-    """`.env`, `.env.production`, `.env.d/prod`, `prod.env` (as `make health` counts them), but not a copy kept as
-    an example (`.env.example`, `.env.sample`, `.env.template`, `.env.dist`), which holds names and no values."""
+    """`.env`, `.env.production`, `.env.d/prod`, `.envs/.production/db`, `prod.env` (as `make health` counts them), but
+    not a copy kept as an example (`.env.example`, `.sample`, `.template`, `.dist`), which holds names and no values,
+    nor a document (`.envs/README.md`), nor direnv's `.envrc` (information: `direnv`)."""
     parts = rel.lower().split("/")
-    if parts[-1].endswith((".example", ".sample", ".template", ".dist")):
+    name = parts[-1]
+    if name.endswith(EXAMPLES + DOCS) or name.startswith("readme") or name == ".envrc":
         return False
-    return any(p.startswith(".env") for p in parts) or parts[-1].endswith(".env")
+    return any(p.startswith(".env") for p in parts) or name.endswith(".env")
 
 
 def _cant_tell(folder: Folder, id_: str, what: str) -> Finding:
@@ -306,18 +440,21 @@ def _cant_tell(folder: Folder, id_: str, what: str) -> Finding:
         "unknown",
         f"git's list of files couldn't be read ({folder.tracked.error}), so {what}",
         ".git/index",
-        "check it by hand: this kind of index (split or sparse) can't be read by the score yet",
+        "check it by hand: this kind of index can't be read by the score",
     )
 
 
 @check("security.env-files", "security", 1)
 def env_files(folder: Folder) -> list[Finding]:
     found = [r for r in folder.paths if environment_file(r)]
+    direnv = [r for r in folder.paths if r.lower().split("/")[-1] == ".envrc"]
     if not folder.tracked.is_git:
         return []  # without git nothing is committed; .gitignore is checked on its own
-    if folder.tracked.error is not None and found:
-        return [_cant_tell(folder, "security.env-files", "whether an environment file is in git is unknown")]
-    return [
+    if folder.tracked.error is not None:
+        if found or direnv:
+            return [_cant_tell(folder, "security.env-files", "whether an environment file is in git is unknown")]
+        return []
+    out = [
         finding(
             "security.env-files",
             "fail",
@@ -328,28 +465,23 @@ def env_files(folder: Folder) -> list[Finding]:
         )
         for rel in found
     ]
-
-
-def _ignored(patterns: list[str], name: str) -> bool:
-    """Whether root .gitignore lines ignore a file of this name at the root: the last line that matches wins."""
-    result = False
-    for raw in patterns:
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        negated = line.startswith("!")
-        pattern = line[1:] if negated else line
-        pattern = pattern.removeprefix("/").removeprefix("**/")
-        if pattern.endswith("/"):
-            continue  # a folder pattern
-        if fnmatch.fnmatchcase(name, pattern):
-            result = not negated
-    return result
+    out += [
+        finding(
+            "security.env-files",
+            "info",
+            "direnv's settings are in git; they often set a key, which every agent would then read",
+            rel,
+            "keep keys out of it: have it load a file git ignores (`dotenv_if_exists .env.local`)",
+            info=True,
+        )
+        for rel in direnv
+    ]
+    return out
 
 
 @check("security.env-ignored", "security", 1)
 def env_ignored(folder: Folder) -> list[Finding]:
-    lines = (folder.text(".gitignore") or "").splitlines() if folder.has(".gitignore") else []
+    lines = gitignore_lines(folder)
     if _ignored(lines, ".env") and _ignored(lines, ".env.local"):
         return []
     return [
@@ -374,31 +506,36 @@ SECRETS = (
     ("an AI provider key", re.compile(r"\bsk-(?:ant-|proj-)[A-Za-z0-9_\-]{20,}")),
 )
 MAX_SCANNED = 20_000  # files read for secrets
-MAX_SCANNED_BYTES = 200 * 1024 * 1024  # and bytes, all together
+MAX_SCANNED_BYTES = 200 * 1024 * 1024  # and bytes, all together (each file's first MAX_READ bytes)
 
 
 @check("security.secrets", "security", 1)
 def secrets(folder: Folder) -> list[Finding]:
+    """Every tracked file's first MAX_READ bytes, read once and not kept; at most MAX_SCANNED files and
+    MAX_SCANNED_BYTES bytes. A scan cut short (by those or by the time) can't say there is none: `unknown`."""
     out: list[Finding] = []
     files = size = 0
     for rel in folder.paths:
-        if files >= MAX_SCANNED or size >= MAX_SCANNED_BYTES:
+        if files >= MAX_SCANNED or size >= MAX_SCANNED_BYTES or folder.out_of_time():
+            why = "time" if folder.out_of_time() else f"{files} files"
+            note = f"The secret scan stopped after {files} files (its limit of {why}), so the rest weren't read."
+            folder.notes.append(note)
             out.append(
                 finding(
                     "security.secrets",
-                    "info",
-                    f"only the first {files} files were scanned for secrets, to keep this quick",
+                    "unknown",
+                    f"the secret scan stopped after {files} files, so a key in the rest would go unseen",
                     "the files after them",
                     "run a full secret scanner (gitleaks) over the repo",
-                    info=True,
                 )
             )
             break
-        text = folder.text(rel)
-        if text is None:
+        data = folder.data(rel)
+        text = as_text(data)
+        if data is None or text is None:
             continue
         files += 1
-        size += len(text)
+        size += len(data)
         for n, line in enumerate(text.splitlines(), 1):
             kind = next((name for name, pattern in SECRETS if pattern.search(line)), None)
             if kind is not None:
@@ -425,6 +562,7 @@ TARGET = re.compile(r"(?m)^(test|tests|verify|check)\s*:(?!=)")
 JUST = re.compile(r"(?m)^(test|tests|verify|check)\b[^:\n]*:(?!=)")
 TASK = re.compile(r"(?m)^\s{2}(test|tests|verify|check):\s*$")
 NPM_PLACEHOLDER = "no test specified"
+PYTEST_CONFIG = re.compile(r"(?m)^\[(tool\.pytest(\.ini_options)?|tool:pytest|pytest)\]")
 
 
 @check("verify.test-command", "verify", 2)
@@ -438,15 +576,16 @@ def test_command(folder: Folder) -> list[Finding]:
     for name in ("Taskfile.yml", "Taskfile.yaml"):
         if folder.has(name) and TASK.search(folder.text(name) or ""):
             return []
-    if folder.has("package.json"):
-        try:
-            scripts = json.loads(folder.text("package.json") or "").get("scripts")
-        except (ValueError, AttributeError):
-            scripts = None
-        test = scripts.get("test") if isinstance(scripts, dict) else None
-        if isinstance(test, str) and test.strip() and NPM_PLACEHOLDER not in test:
-            return []
-    if folder.has("tox.ini") or folder.has("noxfile.py"):
+    scripts = package_json(folder).get("scripts")
+    test = scripts.get("test") if isinstance(scripts, dict) else None
+    if isinstance(test, str) and test.strip() and NPM_PLACEHOLDER not in test:
+        return []
+    # A stack whose own tool runs every test by one command: `go test ./...`, `cargo test`, pytest with its settings.
+    if folder.has("go.mod") or folder.has("Cargo.toml") or folder.has("tox.ini") or folder.has("noxfile.py"):
+        return []
+    if folder.has("pytest.ini") or any(
+        folder.has(n) and PYTEST_CONFIG.search(folder.text(n) or "") for n in ("pyproject.toml", "setup.cfg")
+    ):
         return []
     return [
         finding(
@@ -459,14 +598,8 @@ def test_command(folder: Folder) -> list[Finding]:
     ]
 
 
-RUNS_TESTS = re.compile(
-    r"\b(?:make\s+(?:test|tests|verify|check)|test|tests|verify|pytest|vitest|jest|mocha|playwright|tox|nox|rspec"
-    r"|phpunit)\b"
-)
-
-
 def commands(text: str) -> list[str]:
-    """The commands a GitHub workflow runs: each `run:` line, and the lines of a `run: |` block."""
+    """The commands a GitHub workflow runs: each `run:` line, and the lines of a `run: |` or `run: >` block."""
     out: list[str] = []
     block_indent: int | None = None
     for raw in text.splitlines():
@@ -479,7 +612,7 @@ def commands(text: str) -> list[str]:
             block_indent = None
         m = re.match(r"(?:-\s+)?run:\s*(.*)$", stripped)
         if m:
-            rest = m.group(1).strip()
+            rest = strip_comment(m.group(1)).strip()
             if rest in ("|", ">", "|-", ">-", "|+", ">+"):
                 block_indent = indent
             else:
@@ -487,13 +620,115 @@ def commands(text: str) -> list[str]:
     return [c for c in out if c and not c.startswith("#")]
 
 
+# What runs tests (section 10's addition of R100): a test runner, a task runner's test target, a language's own.
+RUNNERS = {"pytest", "py.test", "vitest", "jest", "mocha", "ava", "tox", "nox", "rspec", "phpunit", "karma"}
+TEST_TARGETS = ("test", "tests", "verify", "check")
+WRAPPERS = (
+    ("uv", "run"),
+    ("poetry", "run"),
+    ("pdm", "run"),
+    ("pipenv", "run"),
+    ("hatch", "run"),
+    ("pnpm", "exec"),
+    ("pnpm", "dlx"),
+    ("yarn", "dlx"),
+    ("bundle", "exec"),
+    ("python", "-m"),
+    ("python3", "-m"),
+    ("npx",),
+    ("bunx",),
+    ("xvfb-run",),
+    ("sudo",),
+)
+LANGUAGE_TESTS = {
+    "go": ("test",),
+    "cargo": ("test", "nextest"),
+    "dotnet": ("test",),
+    "deno": ("test",),
+    "bun": ("test",),
+    "swift": ("test",),
+    "mix": ("test",),
+    "mvn": ("test", "verify"),
+    "./mvnw": ("test", "verify"),
+    "gradle": ("test", "check"),
+    "./gradlew": ("test", "check"),
+    "playwright": ("test",),
+    "cypress": ("run",),
+}
+
+
+def _target(word: str) -> bool:
+    return word in TEST_TARGETS or word.startswith(("test:", "test-", "tests:"))
+
+
+def runs_tests(command: str) -> bool:
+    """Whether one shell line runs tests: each part between `&&`, `||`, `;` and `|` is read on its own, with its
+    variables and wrappers (`uv run`, `npx`, `python -m`) taken off. `echo test` and `test -f x` don't count."""
+    for part in re.split(r"&&|\|\||;|\|", command):
+        try:
+            words = shlex.split(part)
+        except ValueError:
+            words = part.split()
+        while words and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0]):
+            words = words[1:]
+        changed = True
+        while changed and words:
+            changed = False
+            for wrapper in WRAPPERS:
+                if tuple(words[: len(wrapper)]) == wrapper:
+                    words = [w for w in words[len(wrapper) :]]
+                    while words and words[0].startswith("-"):
+                        words = words[1:]
+                    changed = True
+        if not words:
+            continue
+        first, rest = words[0], [w for w in words[1:] if not w.startswith("-")]
+        if first in RUNNERS:
+            return True
+        if first in LANGUAGE_TESTS and rest and rest[0] in LANGUAGE_TESTS[first]:
+            return True
+        if first in ("make", "just", "task", "mage") and any(_target(w) for w in rest):
+            return True
+        if first in ("npm", "pnpm", "yarn", "bun") and rest:
+            script = rest[1] if rest[0] in ("run", "run-script") and len(rest) > 1 else rest[0]
+            if script == "t" or _target(script):
+                return True
+    return False
+
+
+CALLS = re.compile(r"^\s*uses:\s*['\"]?([^'\"\s#]+)", re.MULTILINE)
+
+
 @check("verify.ci-tests", "verify", 2)
 def ci_tests(folder: Folder) -> list[Finding]:
+    elsewhere = False
     for rel in pr_workflows(folder):
         text = folder.text(rel) or ""
-        lines = commands(text) if rel.startswith(WORKFLOWS) else [s for s in text.splitlines() if "#" not in s[:1]]
-        if any(RUNS_TESTS.search(line) for line in lines):
+        if not rel.startswith(WORKFLOWS):
+            lines = [strip_comment(s) for s in text.splitlines()]
+            if any(runs_tests(line) for line in lines):
+                return []
+            continue
+        texts = [text]
+        for called in CALLS.findall(text):  # a reusable workflow: one level, in this repo only
+            if called.startswith("./") and called.endswith((".yml", ".yaml")):
+                path = posixpath.normpath(called[2:])
+                if safe_path(path) and folder.has(path):
+                    texts.append(folder.text(path) or "")
+            elif "/.github/workflows/" in called:
+                elsewhere = True
+        if any(runs_tests(line) for t in texts for line in commands(t)):
             return []
+    if elsewhere:
+        return [
+            finding(
+                "verify.ci-tests",
+                "unknown",
+                "the pull-request workflow calls a workflow in another repo, so whether it runs the tests is unknown",
+                WORKFLOWS,
+                "check that workflow by hand, or run the tests in a step of this repo's own",
+            )
+        ]
     return [
         finding(
             "verify.ci-tests",
@@ -512,6 +747,8 @@ def lockfiles(folder: Folder) -> list[Finding]:
         locks = kind.locks.get(posixpath.basename(rel))
         if not locks:
             continue
+        if posixpath.basename(rel) == "go.mod" and not re.search(r"(?m)^\s*require\b", folder.text(rel) or ""):
+            continue  # a module that needs no other has nothing to lock
         here = posixpath.dirname(rel)
         folders = [here]
         while here:
@@ -536,13 +773,20 @@ def lockfiles(folder: Folder) -> list[Finding]:
 MAX_LINES = 100  # the instructions every session reads stay short (as `make health`'s rulebook check)
 PATHLIKE = re.compile(r"`([^`\s]+)`")
 EXTENSIONS = (".md", ".json", ".toml", ".yml", ".yaml", ".py", ".js", ".ts", ".tsx", ".jsx", ".sh", ".txt", ".cfg")
+# What a build or an install makes: named in instructions, never in git.
+GENERATED = {"dist", "build", "out", "target", "coverage", "node_modules", ".next", ".venv", "venv", "__pycache__"}
+MAX_PATH_NAMES = 500  # paths read from the instructions
+MAX_PATH_FINDINGS = 20  # and said one by one; the rest in one line
 
 
 @check("rulebook.short", "rulebook", 3)
 def short(folder: Folder) -> list[Finding]:
+    names = [n for n in INSTRUCTIONS if folder.has(n)]
+    if not names:
+        return [finding("rulebook.short", "na", "there are no agent instructions", AGENTS, "see guards.instructions")]
     out = []
-    for name in (AGENTS, CLAUDE):
-        lines = len((folder.text(name) or "").splitlines()) if folder.has(name) else 0
+    for name in names:
+        lines = len((folder.text(name) or "").splitlines())
         if lines > MAX_LINES:
             out.append(
                 finding(
@@ -553,8 +797,6 @@ def short(folder: Folder) -> list[Finding]:
                     f"cut it to under {MAX_LINES} lines: move detail into docs and leave a pointer",
                 )
             )
-    if not folder.has(AGENTS) and not folder.has(CLAUDE):
-        return [finding("rulebook.short", "na", "there are no agent instructions", AGENTS, "see guards.instructions")]
     return out
 
 
@@ -570,24 +812,41 @@ def named_paths(text: str) -> list[str]:
 
 @check("rulebook.paths", "rulebook", 3)
 def paths(folder: Folder) -> list[Finding]:
-    out = []
-    names = [n for n in (AGENTS, CLAUDE) if folder.has(n)]
+    names = [n for n in INSTRUCTIONS if folder.has(n)]
     if not names:
         return [finding("rulebook.paths", "na", "there are no agent instructions", AGENTS, "see guards.instructions")]
+    folders = {"/".join(p.split("/")[:n]) for p in folder.paths for n in range(1, p.count("/") + 1)}
+    ignore = gitignore_lines(folder)
+    missing: list[tuple[str, str]] = []
     for name in names:
-        for token in dict.fromkeys(named_paths(folder.text(name) or "")):
+        tokens = list(dict.fromkeys(named_paths(folder.text(name) or "")))[:MAX_PATH_NAMES]
+        for token in tokens:
             path = token.rstrip("/")
-            if folder.has(path) or any(r.startswith(path + "/") for r in folder.paths):
+            parts = path.split("/")
+            if GENERATED & set(parts) or _ignored(ignore, parts[0], folder=True) or _ignored(ignore, parts[-1]):
                 continue
-            out.append(
-                finding(
-                    "rulebook.paths",
-                    "fail",
-                    f"it names `{plain(token)}`, which isn't in the repo, so an agent is sent nowhere",
-                    name,
-                    "correct the path, or take the line out",
-                )
+            if not folder.has(path) and path not in folders:
+                missing.append((name, token))
+    out = [
+        finding(
+            "rulebook.paths",
+            "fail",
+            f"it names `{plain(token)}`, which isn't in the repo, so an agent is sent nowhere",
+            name,
+            "correct the path, or take the line out",
+        )
+        for name, token in missing[:MAX_PATH_FINDINGS]
+    ]
+    if len(missing) > MAX_PATH_FINDINGS:
+        out.append(
+            finding(
+                "rulebook.paths",
+                "fail",
+                f"and {len(missing) - MAX_PATH_FINDINGS} more paths it names aren't in the repo",
+                ", ".join(dict.fromkeys(n for n, _ in missing[MAX_PATH_FINDINGS:])),
+                "correct the paths, or take the lines out",
             )
+        )
     return out
 
 
@@ -606,17 +865,16 @@ def readme(folder: Folder) -> list[Finding]:
     ]
 
 
-DECISIONS = re.compile(
-    r"^(?:docs?/(?:decisions?|adrs?|architecture/decisions)(?:/|\.md$)|adrs?/|decisions?/|DECISIONS\.md$|"
-    r"docs/decisions\.md$)",
-    re.IGNORECASE,
-)
+DECISION_FOLDERS = {"adr", "adrs", "decisions", "decision-records", "decision-log", "architecture-decisions"}
+DECISION_FILES = {"decisions.md", "adr.md", "decision-log.md"}
 
 
 @check("knowledge.decisions", "knowledge", 3)
 def decisions(folder: Folder) -> list[Finding]:
-    if any(DECISIONS.match(r) for r in folder.paths):
-        return []
+    for rel in folder.paths:
+        parts = rel.lower().split("/")
+        if DECISION_FOLDERS & set(parts[:-1][:4]) or (len(parts) <= 2 and parts[-1] in DECISION_FILES):
+            return []
     return [
         finding(
             "knowledge.decisions",
@@ -633,9 +891,11 @@ UPDATE_BOTS = (
     "renovate.json5",
     ".renovaterc",
     ".renovaterc.json",
+    ".renovaterc.json5",
     ".github/renovate.json",
     ".github/renovate.json5",
     ".gitlab/renovate.json",
+    ".gitlab/renovate.json5",
     ".github/dependabot.yml",
     ".github/dependabot.yaml",
 )
@@ -643,7 +903,7 @@ UPDATE_BOTS = (
 
 @check("security.update-bot", "security", 3)
 def update_bot(folder: Folder) -> list[Finding]:
-    if any(folder.has(n) for n in UPDATE_BOTS):
+    if any(folder.has(n) for n in UPDATE_BOTS) or "renovate" in package_json(folder):
         return []
     return [
         finding(
@@ -672,5 +932,23 @@ def is_git(folder: Folder) -> list[Finding]:
             f"this folder isn't a git repo, so its files{short_note} were read as if they were committed",
             "the folder",
             "put it in git (`git init`), then score again",
+        )
+    ]
+
+
+@check("knowledge.index-paths", "knowledge", None)
+def index_paths(folder: Folder) -> list[Finding]:
+    """Information only: entries of the index that would leave the repo or reach into .git were skipped, unread."""
+    n = folder.tracked.skipped
+    if not n:
+        return []
+    return [
+        finding(
+            "knowledge.index-paths",
+            "info",
+            f"{n} entr{'y' if n == 1 else 'ies'} of git's index name a path outside the repo or inside .git, which git "
+            "never writes; they were skipped and never read",
+            ".git/index",
+            "find out what wrote this index; `git read-tree HEAD` rebuilds it from the last commit",
         )
     ]

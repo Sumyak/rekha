@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import time
 from pathlib import Path
 
 from rekha.pack import Pack, load_pack
@@ -19,6 +20,7 @@ from rekha.readiness.files import Folder, find_root
 from rekha.readiness.report import Finding, Report, Result, Stack, outcome, worst_first
 
 PROFILE, DRAFT = ".rekha/profile.json", ".rekha/profile.draft.json"
+TIME_BUDGET_S = 60.0  # past this, the checks not yet done are "couldn't be checked", and the top lines say so
 
 
 def rekha_setup(start: Path) -> str | None:
@@ -38,12 +40,28 @@ def rekha_setup(start: Path) -> str | None:
     return None
 
 
+def _late(id_: str, area: str, level: int) -> Finding:
+    return Finding(
+        id_,
+        area,
+        level,
+        "unknown",
+        f"the score ran out of time ({TIME_BUDGET_S:.0f} s) before this check",
+        "the whole repo",
+        "score it again; if it runs out again, the repo is too big to score in one go",
+    )
+
+
 def _pack_findings(folder: Folder, packs: list[Pack]) -> tuple[list[Finding], list[Result]]:
     findings: list[Finding] = []
     results: list[Result] = []
     for pack in packs:
         for c in pack.readiness:
             id_ = f"{pack.name}.{c.id}"
+            if folder.out_of_time():
+                findings.append(_late(id_, "verify", c.level))
+                results.append(Result(id_, "verify", c.level, "unknown"))
+                continue
             if any(_holds(folder, pattern, text) for pattern, text in c.any_of):
                 results.append(Result(id_, "verify", c.level, "passed"))
                 continue
@@ -74,16 +92,26 @@ def matching_packs(folder: Folder) -> list[Pack]:
 
 def score(root: Path) -> Report:
     folder = Folder(root)
+    folder.deadline = time.monotonic() + TIME_BUDGET_S
     findings: list[Finding] = []
     results: list[Result] = []
+    late = 0
     for c in CHECKS:
-        got = c.fn(folder)
+        if folder.out_of_time():
+            got = [] if c.level is None else [_late(c.id, c.area, c.level)]
+            late += bool(got)
+        else:
+            got = c.fn(folder)
         findings += got
         results.append(Result(c.id, c.area, c.level, outcome(got)))
     packs = matching_packs(folder)
     more, more_results = _pack_findings(folder, packs)
     findings += more
     results += more_results
+    late += sum(r.outcome == "unknown" for r in more_results)
+    if late:
+        checks = f"{late} check{'' if late == 1 else 's'}"
+        folder.notes.append(f"The score ran out of time ({TIME_BUDGET_S:.0f} s): {checks} couldn't be done.")
     stacks: dict[str, list[str]] = {}
     for kind, rel in manifests(folder):
         stacks.setdefault(kind.name, []).append(rel)
@@ -92,6 +120,7 @@ def score(root: Path) -> Report:
         folder=root.name or "/",
         findings=worst_first(findings),
         results=results,
+        notes=list(folder.notes),
         stacks=[
             Stack(name, sorted(found), covered.get(name), [] if name in covered else list(PACK_PART))
             for name, found in sorted(stacks.items())
