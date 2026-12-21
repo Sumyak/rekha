@@ -18,6 +18,10 @@ object a line; a fixture per supported version is in tests/fixtures/transcripts/
   Everything else isn't: prompts Claude Code starts on its own carry another kind (a background task's
   report, a scheduled task, another session's message), a prompt given to `claude -p` carries no origin
   and promptSource "sdk", and a tool's result carries neither;
+- text marked as pasted doesn't count as typed (the owner's answer to plan 08 OQ13). 2.1.329 and 2.1.337 mark no
+  paste, so there pasted text counts (a known limit). A line whose own keys, its message's or a content block's (with
+  a value that says something), or a block's type, name a paste is never the owner's typing: like a message sent
+  meanwhile, it can take a yes back and never give one;
 - a line sent in through the SDK's input (`--input-format stream-json`) is written with the origin it
   claims, so in a session that has a terminal-typed prompt only terminal-typed prompts count. (In the
   editor's panel the two can't be told apart from the file: what stops a forged line there is the hook,
@@ -147,8 +151,21 @@ def _lines(path: Path) -> list[str]:
     return [line for line in lines if line.strip()]
 
 
+def _marked_pasted(d: dict[str, Any], message: dict[str, Any]) -> bool:
+    """True when the line, its message or one of its content blocks says it was pasted (plan 08 OQ13): a key named
+    for a paste with a value that says something (`"isPasted": false` or `"pastedContents": {}` doesn't), or a block
+    whose type is named for one."""
+    blocks = message.get("content")
+    blocks = [b for b in blocks if isinstance(b, dict)] if isinstance(blocks, list) else []
+    marks = [*d.items(), *message.items(), *(kv for b in blocks for kv in b.items())]
+    return any("paste" in str(k).lower() and v for k, v in marks) or any(
+        "paste" in str(b.get("type")).lower() for b in blocks
+    )
+
+
 def _typed_how(d: dict[str, Any], message: dict[str, Any]) -> str | None:
-    """TERMINAL or APP when the user line `d` is a prompt the owner typed, else None."""
+    """TERMINAL or APP when the user line `d` is a prompt the owner typed, else None. A line marked as pasted is
+    the owner's but not typed: _conversation() keeps it as sent meanwhile, so it can take a yes back, never give one."""
     if message.get("role") != "user":
         return None
     origin = d.get("origin")
@@ -245,6 +262,10 @@ def _conversation(path: Path | str | None, session: str, *, prompts: bool) -> li
             _say(out, Said("agent", text))
             continue
         how = _typed_how(d, message)
+        if how is not None and _marked_pasted(d, message):
+            _add(out, _typed_text(message.get("content")))  # pasted: it can take a yes back, never give one
+            hows.append(None)
+            continue
         if how is not None:
             out.append(Said("owner", _typed_text(message.get("content"))))
             hows.append(how)

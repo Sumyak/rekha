@@ -588,7 +588,8 @@ third place in v0.1, behind the same function):
   It doesn't see a message the owner typed until Claude Code hands it to you, so one typed while you were already
   writing the call, or while a subagent works, comes too late for it; Esc stops a call at once. A short "yes" is bound to the question right before it, and
   that question is your own text: `make health` is where the owner sees what each yes was used for. Text the owner pastes counts as
-  theirs (the transcript doesn't mark pasted blocks). At Medium, CI can't see a transcript, so its check is
+  theirs (the transcript doesn't mark pasted blocks); a line marked as pasted, if a version marks one, never gives a yes,
+  though it can still take one back. At Medium, CI can't see a transcript, so its check is
   of the decision's shape. Unattended sessions (v0.1) must mark their prompt so it is never read as the
   owner's. The transcript's shape isn't documented by Claude Code: each supported version has a recorded
   fixture (`tests/fixtures/transcripts/`: a prompt typed in the terminal, and one typed in the editor's
