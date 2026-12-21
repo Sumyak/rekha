@@ -8,9 +8,11 @@ import copy
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -188,18 +190,43 @@ def git(cwd: Path, *args: str) -> str:
 # --- the same repo, made once and copied (speed: git's own start-up was most of these tests' time) ---------------
 
 _MADE: dict[str, tuple[Path, Any]] = {}
+# A run that was killed (a timeout, a stopped sample run) never reaches atexit: its folders go a day later.
+for _old in Path(tempfile.gettempdir()).glob("guard-tests-made-*"):
+    try:
+        if time.time() - _old.stat().st_mtime > 86_400:
+            shutil.rmtree(_old, ignore_errors=True)
+    except OSError:
+        pass
 # Made at import, before any test points the temporary folder elsewhere (test_owner_merge does), and removed at exit.
 _MADE_IN = Path(tempfile.mkdtemp(prefix="guard-tests-made-")).resolve()
 atexit.register(shutil.rmtree, _MADE_IN, True)
 _GIT_PATH_FILES = {"config", "gitdir", ".git", "commondir"}  # where git writes a folder's path: a remote, a worktree
+_A_PATH = re.compile(r"^\s*(?:gitdir:|url\s*=|worktree\s*=|pushurl\s*=)?\s*(/\S+)\s*$", re.M)
 
 
 def _moved(value: Any, made: Path, folder: Path) -> Any:
-    if isinstance(value, Path) and value.is_relative_to(made):
-        return folder / value.relative_to(made)
+    if isinstance(value, Path):
+        return folder / value.relative_to(made) if value.is_relative_to(made) else value
     if isinstance(value, tuple):
         return tuple(_moved(v, made, folder) for v in value)
-    return value
+    if value is None or isinstance(value, str | int | float | bool):
+        return value
+    # a list, a dict or an object would be the template's own, shared by every test that gets a copy
+    raise TypeError(f"made_once can hand back a Path, a tuple, text or a number, not {type(value).__name__}")
+
+
+def _kept_inside(made: Path) -> None:
+    """Fail when the build left something every copy would share: a link to an absolute path, or a git file that
+    names a folder outside the build (a remote or a worktree made elsewhere)."""
+    for path in (made, *made.rglob("*")):
+        if path.is_symlink() and Path(os.readlink(path)).is_absolute():
+            raise AssertionError(f"made_once: {path} links to an absolute path; every copy would share it")
+        if path.name in _GIT_PATH_FILES and path.is_file() and not path.is_symlink():
+            for named in _A_PATH.findall(path.read_text(errors="replace")):
+                if not Path(named).resolve().is_relative_to(made.resolve()):
+                    raise AssertionError(
+                        f"made_once: {path} names {named}, outside the build; every copy would share it"
+                    )
 
 
 def made_once(folder: Path, key: tuple[Any, ...], build: Callable[[Path], Any], *, beside: bool = False) -> Any:
@@ -214,10 +241,13 @@ def made_once(folder: Path, key: tuple[Any, ...], build: Callable[[Path], Any], 
     if name not in _MADE:
         made = Path(tempfile.mkdtemp(dir=_MADE_IN)) / folder.name  # a folder of its own: builds nest
         made.mkdir()
-        _MADE[name] = (made, build(made))
+        value = build(made)
+        _kept_inside(made)
+        _moved(value, made, made)  # a value no copy can have of its own fails now, at the first build
+        _MADE[name] = (made, value)
     made, value = _MADE[name]
     there = list(folder.iterdir()) if folder.is_dir() else []
-    if there and (not beside or any((folder / entry.name).exists() for entry in made.iterdir())):
+    if there and (not beside or any(os.path.lexists(folder / entry.name) for entry in made.iterdir())):
         return build(folder)
     shutil.copytree(made, folder, symlinks=True, dirs_exist_ok=True)
     old, new = str(made).encode(), str(folder).encode()

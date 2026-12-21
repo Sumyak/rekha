@@ -1,4 +1,4 @@
-"""helpers.made_once: a repo built once and copied must be the same repo, and each copy a repo of its own. The
+"""made_once: a repo built once and copied must be the same repo, and each copy a repo of its own. The
 guard's tests take it on trust, so a copy that shared anything with another would let one test pass on another's
 state."""
 
@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+
+import pytest
 
 from guard.tests.helpers import git, init_repo, made_once
 
@@ -97,3 +99,33 @@ def test_init_repo_in_a_folder_with_files_commits_only_its_readme(tmp_path: Path
     assert git(root, "ls-files") == "README.md"
     assert git(root, "status", "--porcelain") == "?? tools/"
     assert git(root, "config", "user.name") == "Agent"
+
+
+def test_a_build_that_leaves_something_shared_fails_at_once(tmp_path: Path):
+    """The review of the speed change: a value, a link or a git folder every copy would share is refused."""
+
+    def as_list(root: Path) -> list[Path]:
+        (root / "a").write_text("a\n")
+        return [root / "a"]
+
+    with pytest.raises(TypeError, match="list"):
+        made_once(tmp_path / "one", ("as-list",), as_list)
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+
+    def linked(root: Path) -> Path:
+        (root / "link").symlink_to(outside)
+        return root
+
+    with pytest.raises(AssertionError, match="absolute path"):
+        made_once(tmp_path / "two", ("linked",), linked)
+
+    def remote_elsewhere(root: Path) -> Path:
+        init_repo(root)
+        git(outside, "init", "-q", "--bare")
+        git(root, "remote", "add", "origin", str(outside))
+        return root
+
+    with pytest.raises(AssertionError, match="outside the build"):
+        made_once(tmp_path / "three", ("remote-elsewhere",), remote_elsewhere)
