@@ -21,6 +21,7 @@ from guard.tests.helpers import (
     config_data,
     git,
     init_repo,
+    made_once,
     owner_line,
     payload,
     print_mode_line,
@@ -57,21 +58,8 @@ def decision(number: str, words: str, changed: str) -> str:
 def repo(tmp_path: Path, level: str = "high", *, merged: dict[str, str] | None = None, **ask: Any) -> Path:
     """main (and origin/main): the production settings, a committed migration, the first decision and
     `merged`; then branch task-1 with an uncommitted draft migration."""
-    root = init_repo(tmp_path / "repo", commit=False)
-    files = {
-        PROD: "DEBUG = False\n",
-        "backend/modules/orders/migrations/0001_initial.py": "a = 1\n",
-        "docs/legal/terms.md": "terms\n",
-        "docs/decisions/0001-initial-setup.md": decision("0001", '"the setup"', "Rekha set up this repo"),
-        **{f"docs/decisions/{name}": text for name, text in (merged or {}).items()},
-    }
-    for rel, text in files.items():
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        (root / rel).write_text(text)
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "first")
-    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
-    git(root, "switch", "-q", "-c", "task-1")
+    on_main = tuple((merged or {}).items())
+    root = made_once(tmp_path / "repo", ("spoken_approvals.repo", on_main), lambda r: _main_then_task(r, on_main))
     (root / "backend/modules/orders/migrations/0002_draft.py").write_text("b = 2\n")
     asks = {
         "new_migrations": level != "low",
@@ -82,6 +70,25 @@ def repo(tmp_path: Path, level: str = "high", *, merged: dict[str, str] | None =
         **ask,
     }
     return write_config(root, config_data(level=level, ask=asks))
+
+
+def _main_then_task(root: Path, merged: tuple[tuple[str, str], ...]) -> Path:
+    init_repo(root, commit=False)
+    files = {
+        PROD: "DEBUG = False\n",
+        "backend/modules/orders/migrations/0001_initial.py": "a = 1\n",
+        "docs/legal/terms.md": "terms\n",
+        "docs/decisions/0001-initial-setup.md": decision("0001", '"the setup"', "Rekha set up this repo"),
+        **{f"docs/decisions/{name}": text for name, text in merged},
+    }
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "first")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(root, "switch", "-q", "-c", "task-1")
+    return root
 
 
 def record(root: Path, name: str, text: str) -> None:

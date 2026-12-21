@@ -2151,7 +2151,7 @@
     "tools/guard/tests/helpers.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f8ba3777a1af02c45e17f26efdd61c68e6e3b3d28617ad907ba51ba131ff419a"
+      "sha256": "c5c20a2b814e28d6a2b0e5000f133280ab4ec4770fa4e7956796e4ea5c34cc07"
     },
     "tools/guard/tests/tables/deps.toml": {
       "kind": "owned",
@@ -2181,17 +2181,17 @@
     "tools/guard/tests/test_action_pins.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "544d06906d4dcee14209434fcd6771d85b1a457b1e38f9060401f7f41d1bbf77"
+      "sha256": "694ed777a6b2df8b83dbc632ea0d9b14c88626b12cd1dd82251b5ea6e6d18cfd"
     },
     "tools/guard/tests/test_activation.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "4913576b7b15c61678cbfc6b7085f09c277c858c01ea245d3b09b29f11811a71"
+      "sha256": "616cba32c9b8f8b6ffc94953f54cbc41c4a41e0d1e5ea03f3fa0b9dd2ef7ea1e"
     },
     "tools/guard/tests/test_agent_merge.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "a91e65acdcde60435edc76ae7952692935bd88fb011f71a08bee706b78de5944"
+      "sha256": "6373d2b5e190f551a7fb7820af4befb02b9ec2bb85c336e6ecb99d6ccd248e6d"
     },
     "tools/guard/tests/test_approvals.py": {
       "kind": "owned",
@@ -2206,7 +2206,7 @@
     "tools/guard/tests/test_ci.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "b4dbef841ae509153e4b887bed0ceae8a1815b1cb03eb6dd56a1edb9bdb0996c"
+      "sha256": "768e6d27b0be2b565c38b9abced0ca19762ce56128b62ce39db5d27bb4f153ed"
     },
     "tools/guard/tests/test_git_guard.py": {
       "kind": "owned",
@@ -2228,6 +2228,11 @@
       "mode": "644",
       "sha256": "ce9e88f541026c726163fcedd622c3470789d7e12198f4dce085d51bda64df3a"
     },
+    "tools/guard/tests/test_made_once.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "eba87495ca701088e67dc32995df46c153123360b5d4b1f998102d4d60cc9cc0"
+    },
     "tools/guard/tests/test_migrations.py": {
       "kind": "owned",
       "mode": "644",
@@ -2246,7 +2251,7 @@
     "tools/guard/tests/test_owner_merge.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "3ae7a5f69afaca716ef4ec056703523a5f1019d78c099457484f51f62639f458"
+      "sha256": "cce9235d022a5ff7469851de5f6c85e380d203237c627f36a3c4bb2c560a580a"
     },
     "tools/guard/tests/test_owner_merge_hook.py": {
       "kind": "owned",
@@ -2256,12 +2261,12 @@
     "tools/guard/tests/test_path_rules.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "bc538c04c80bbadf7298425ff19468fa4025d9a6ae34619f5014c7d2119b9667"
+      "sha256": "4de3e47eaf48f52e4d2b5de14dc995d9b2dd52d89d469d70b929daec273a168a"
     },
     "tools/guard/tests/test_planted.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "9d92b6fe7f2d5c7d5e95c18fe0b6df818e3b1cb19bf33f0da8e9e22e91adfe30"
+      "sha256": "611083712c545f1dca4c6061795d7b61e7bc09bb02d205747f8344996e5336f1"
     },
     "tools/guard/tests/test_prodread_gate.py": {
       "kind": "owned",
@@ -2281,7 +2286,7 @@
     "tools/guard/tests/test_spoken_approvals.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "b9fa92b8e9625d26a16e33ce1e0a7f22b6e93abbb848860000f3e8531f60c391"
+      "sha256": "69096295290715a5b34672b2cbcd22fb2de4e3472c0812b8525187f0ca24acc3"
     },
     "tools/guard/tests/test_stop.py": {
       "kind": "owned",

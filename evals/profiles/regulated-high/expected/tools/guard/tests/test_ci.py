@@ -28,6 +28,7 @@ from guard.tests.helpers import (
     git,
     github_api,
     init_repo,
+    made_once,
     stack_data,
     write_config,
 )
@@ -123,35 +124,39 @@ def make_repo(tmp_path: Path) -> Callable[..., Path]:
     """A repo with a committed base on `main` and a branch `work` checked out."""
 
     def make(config: dict | None = None, stack: dict | None = None, *, manifest: bool = True) -> Path:
-        root = init_repo(tmp_path / "repo")
-        write_config(
-            root,
-            config if config is not None else _config(),
-            stack if stack is not None else _stack(),
-        )
-        _write(root, TEST_PY, "def test_total():\n    assert 1 + 1 == 2\n")
-        _write(root, TEST_TS, 'import { it } from "vitest";\nit("adds", () => {});\n')
-        _write(root, GEN, "export type Order = { id: number };\n")
-        _write(root, MIGRATION, "operations = []\n")
-        _write(root, SERVICE, "def place():\n    return 1\n")
-        _write(root, "Makefile", "verify:\n\t@echo ok\n")
-        _write(root, ".claude/skills/orders/SKILL.md", "# Orders\n")
-        _write(root, "docs/decisions/0001-start.md", "# 0001 · Start\n" + OWNER_WORDS)
-        if manifest:
-            _manifest(
-                root,
-                {
-                    "Makefile": "owned",
-                    "tools/guard/config.toml": "owned",
-                    "tools/guard/stack.toml": "owned",
-                    ".claude/skills/orders/SKILL.md": "seeded",
-                },
-            )
-        _commit(root, "base")
-        git(root, "switch", "-q", "-c", "work")
-        return root
+        config = config if config is not None else _config()
+        stack = stack if stack is not None else _stack()
+        key = ("ci.make_repo", config, stack, manifest)
+        return made_once(tmp_path / "repo", key, lambda root: _base_then_work(root, config, stack, manifest))
 
     return make
+
+
+def _base_then_work(root: Path, config: dict, stack: dict, manifest: bool) -> Path:
+    """make_repo's repo, made for real."""
+    init_repo(root)
+    write_config(root, config, stack)
+    _write(root, TEST_PY, "def test_total():\n    assert 1 + 1 == 2\n")
+    _write(root, TEST_TS, 'import { it } from "vitest";\nit("adds", () => {});\n')
+    _write(root, GEN, "export type Order = { id: number };\n")
+    _write(root, MIGRATION, "operations = []\n")
+    _write(root, SERVICE, "def place():\n    return 1\n")
+    _write(root, "Makefile", "verify:\n\t@echo ok\n")
+    _write(root, ".claude/skills/orders/SKILL.md", "# Orders\n")
+    _write(root, "docs/decisions/0001-start.md", "# 0001 · Start\n" + OWNER_WORDS)
+    if manifest:
+        _manifest(
+            root,
+            {
+                "Makefile": "owned",
+                "tools/guard/config.toml": "owned",
+                "tools/guard/stack.toml": "owned",
+                ".claude/skills/orders/SKILL.md": "seeded",
+            },
+        )
+    _commit(root, "base")
+    git(root, "switch", "-q", "-c", "work")
+    return root
 
 
 @pytest.fixture

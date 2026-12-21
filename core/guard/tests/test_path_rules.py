@@ -13,7 +13,16 @@ import pytest
 
 from guard import hook, paths
 from guard.config import load_config
-from guard.tests.helpers import DEFAULT_CONFIG, HIGH_RULES, config_data, git, init_repo, payload, write_config
+from guard.tests.helpers import (
+    DEFAULT_CONFIG,
+    HIGH_RULES,
+    config_data,
+    git,
+    init_repo,
+    made_once,
+    payload,
+    write_config,
+)
 
 TABLES = Path(__file__).parent / "tables"
 PATH_CASES = tomllib.loads((TABLES / "paths.toml").read_text())["case"]
@@ -77,6 +86,11 @@ def level_config(level: str, **changes: Any) -> dict[str, Any]:
 def build_repo(root: Path, config: dict[str, Any]) -> Path:
     """The sample repo: everything in COMMITTED on main (and origin/main), then branch task-1 with an
     uncommitted migration, a .env and a link to it."""
+    return write_config(made_once(root, ("path_rules.build_repo",), _sample), config)
+
+
+def _sample(root: Path) -> Path:
+    """build_repo's repo but its guard settings, made for real."""
     init_repo(root, commit=False)
     for rel, text in COMMITTED.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -88,7 +102,7 @@ def build_repo(root: Path, config: dict[str, Any]) -> Path:
     (root / "backend/modules/orders/migrations/0002_draft.py").write_text("b = 2\n")
     (root / ".env").write_text("TOKEN=made-up\n")
     (root / "link-to-env").symlink_to(".env")
-    return write_config(root, config)
+    return root
 
 
 @pytest.fixture(autouse=True)

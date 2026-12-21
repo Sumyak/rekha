@@ -3,11 +3,15 @@ Standard library only (these tests also run inside every rendered repo)."""
 
 from __future__ import annotations
 
+import atexit
 import copy
 import hashlib
 import json
 import os
+import shutil
 import subprocess
+import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -181,7 +185,52 @@ def git(cwd: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
-def init_repo(root: Path, branch: str = "main", commit: bool = True) -> Path:
+# --- the same repo, made once and copied (speed: git's own start-up was most of these tests' time) ---------------
+
+_MADE: dict[str, tuple[Path, Any]] = {}
+# Made at import, before any test points the temporary folder elsewhere (test_owner_merge does), and removed at exit.
+_MADE_IN = Path(tempfile.mkdtemp(prefix="guard-tests-made-")).resolve()
+atexit.register(shutil.rmtree, _MADE_IN, True)
+_GIT_PATH_FILES = {"config", "gitdir", ".git", "commondir"}  # where git writes a folder's path: a remote, a worktree
+
+
+def _moved(value: Any, made: Path, folder: Path) -> Any:
+    if isinstance(value, Path) and value.is_relative_to(made):
+        return folder / value.relative_to(made)
+    if isinstance(value, tuple):
+        return tuple(_moved(v, made, folder) for v in value)
+    return value
+
+
+def made_once(folder: Path, key: tuple[Any, ...], build: Callable[[Path], Any], *, beside: bool = False) -> Any:
+    """What `build(folder)` makes in `folder` (a test's tmp_path, or a repo's root), built for real the first
+    time this test session sees `key` and copied after: the same files, the same commits, the same branches.
+    `key` must hold everything `build` reads (its arguments, by value); a key that leaves one out would hand a
+    test another test's repo, so a builder's key is its name and all its arguments. Git's own files that name
+    the folder (a remote that is a folder, a worktree) are made to name the copy, and so is a path `build`
+    returns. The copy goes only into an empty folder, or with `beside` (a build that reads and writes only the
+    names it makes) into one that has none of those names; anywhere else it is built there for real."""
+    name = repr(key)
+    if name not in _MADE:
+        made = Path(tempfile.mkdtemp(dir=_MADE_IN)) / folder.name  # a folder of its own: builds nest
+        made.mkdir()
+        _MADE[name] = (made, build(made))
+    made, value = _MADE[name]
+    there = list(folder.iterdir()) if folder.is_dir() else []
+    if there and (not beside or any((folder / entry.name).exists() for entry in made.iterdir())):
+        return build(folder)
+    shutil.copytree(made, folder, symlinks=True, dirs_exist_ok=True)
+    old, new = str(made).encode(), str(folder).encode()
+    copied = [folder / entry.name for entry in made.iterdir()]
+    for path in [p for top in copied for p in (top, *(top.rglob("*") if top.is_dir() else ()))]:
+        if path.name in _GIT_PATH_FILES and path.is_file() and not path.is_symlink():
+            data = path.read_bytes()
+            if old in data:
+                path.write_bytes(data.replace(old, new))
+    return _moved(value, made, folder)
+
+
+def _init_repo(root: Path, branch: str, commit: bool) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     git(root, "init", "-q", "-b", branch)
     git(root, "config", "user.email", "agent@example.org")
@@ -192,6 +241,12 @@ def init_repo(root: Path, branch: str = "main", commit: bool = True) -> Path:
         git(root, "add", "README.md")
         git(root, "commit", "-q", "-m", "first")
     return root
+
+
+def init_repo(root: Path, branch: str = "main", commit: bool = True) -> Path:
+    if (root / ".git").exists():  # git init again in a repo: as it always was
+        return _init_repo(root, branch, commit)
+    return made_once(root, ("init_repo", branch, commit), lambda r: _init_repo(r, branch, commit), beside=True)
 
 
 def payload(

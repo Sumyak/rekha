@@ -21,6 +21,7 @@ from guard.tests.helpers import (
     git,
     init_repo,
     log_lines,
+    made_once,
     payload,
     stack_data,
     typed_line,
@@ -74,12 +75,21 @@ def an_agent(a_persons_terminal: None, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def shop(tmp_path: Path, agents: str = "agent", level: str = "high", **files: str) -> Hub:
     """test_owner_merge's shop, whose owner chose that agents merge."""
+    key = ("agent_merge.shop", agents, level, files)
+    root, origin, sha = made_once(tmp_path, key, lambda folder: _agents_shop(folder, agents, level), beside=True)
+    hub = Hub(root, origin)
+    hub.open(sha)
+    return hub
+
+
+def _agents_shop(tmp_path: Path, agents: str, level: str) -> tuple[Path, Path, str]:
+    """shop, made for real."""
     hub = make(tmp_path, level=level, agents=agents)
     write_config_again(hub, agents, level)
     commit(hub.root, {"architecture/layers.toml": LAYERS, "backend/config/settings/base.py": APPS})
     commit(hub.root, {"uv.lock": LOCK.format("5.2"), "docs/rules.md": RULES_MD, TEMPLATE: SHAPE})
     git(hub.root, "push", "-q", "origin", "main")
-    return hub
+    return hub.root, hub.origin, hub.pr["head"]["sha"]
 
 
 def write_config_again(hub: Hub, agents: str, level: str) -> None:
