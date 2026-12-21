@@ -1,13 +1,24 @@
 #!/bin/sh
 # Thin shim: runs Rekha's Python CLI through uv. No logic lives here.
-# It runs the plugin's own copy, found from this file's place (a link to it is followed). CLAUDE_PLUGIN_ROOT isn't
-# read: a repo's settings can set it for a session, and `rekha health --repo` is for repos nobody vouched for.
-# uv is looked for in absolute PATH entries only: a relative one (`bin`, `.`) is a folder of wherever this started.
+#
+# It narrows what the environment it is started in can steer, nothing more: a Claude Code session opened in a
+# folder takes that folder's settings, and they can set variables. So a folder nobody vouched for is scored from a
+# session started elsewhere (`rekha health --repo <path>`), and that is the real protection. Here:
+# - the plugin's own copy runs, found from this file's place (a link to it, or to its folder, is followed), never
+#   from CLAUDE_PLUGIN_ROOT (which Claude Code gives a plugin's hooks, not its commands; a session can set it);
+# - uv is taken from an absolute PATH entry only (`~/` is the home folder): a relative one is a folder of
+#   wherever this started;
+# - every UV_ variable is dropped and no uv settings file is read (--no-config), so neither can choose the Python,
+#   the environment, the cache or where packages come from: the plugin's own uv.lock and uv's defaults do;
+# - Python starts isolated (-I: nothing of the folder it starts in is imported), in UTF-8 whatever the terminal.
 uv=
 set -f
 saved_ifs=$IFS
 IFS=:
 for dir in $PATH; do
+  case $dir in
+    "~"/*) dir=$HOME/${dir#"~"/} ;;
+  esac
   case $dir in
     /*) if [ -f "$dir/uv" ] && [ -x "$dir/uv" ]; then uv=$dir/uv; break; fi ;;
   esac
@@ -18,17 +29,36 @@ if [ -z "$uv" ]; then
   echo "rekha needs uv, which isn't on PATH. Install it from https://docs.astral.sh/uv/ (for example: curl -LsSf https://astral.sh/uv/install.sh | sh), then try again." >&2
   exit 127
 fi
+uv_names() {
+  export -p | while IFS= read -r line; do
+    line=${line#declare -x }
+    line=${line#export }
+    name=${line%%=*}
+    case $name in
+      *[!A-Za-z0-9_]*) ;;
+      UV_*) echo "$name" ;;
+    esac
+  done
+}
+for name in $(uv_names); do
+  unset "$name"
+done
 self=$0
 while [ -L "$self" ]; do
   link=$(readlink "$self") || exit 1
   case $link in
     /*) self=$link ;;
-    *) self=${self%/*}/$link ;;
+    *)
+      case $self in
+        */*) self=${self%/*}/$link ;;
+        *) self=$link ;;
+      esac
+      ;;
   esac
 done
 case $self in
   */*) bin_dir=${self%/*} ;;
   *) bin_dir=. ;;
 esac
-root=$(cd "$bin_dir/.." && pwd -P) || exit 1
-exec "$uv" run --quiet --project "$root" python -I -X utf8 -m rekha "$@"
+root=$(cd -P "$bin_dir/.." && pwd -P) || exit 1
+exec "$uv" run --no-config --quiet --project "$root" python -I -X utf8 -m rekha "$@"

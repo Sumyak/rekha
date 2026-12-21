@@ -14,6 +14,7 @@ import rekha
 from rekha import __version__
 
 OK, PROBLEMS, USAGE, DRIFT = 0, 1, 2, 3
+NOT_RECORDED = 4  # health: a Rekha folder this computer has no record of the owner setting up (rekha.owned)
 
 
 class UsageError(Exception):
@@ -88,6 +89,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     hl.add_argument("--repo", type=Path, default=Path("."), help="the repo (default: this folder)")
     hl.add_argument("--json", action="store_true", help="print JSON")
+    hl.add_argument(
+        "--mine",
+        type=Path,
+        metavar="FOLDER",
+        help="record a Rekha folder as yours, set up by you (typed by the owner at a terminal; an agent is refused)",
+    )
 
     ck = sub.add_parser("check", help="preflight and profile checks")
     checks = ck.add_subparsers(dest="check", metavar="{preflight,profile}", required=True)
@@ -147,18 +154,54 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _health(args: argparse.Namespace) -> int:
-    """R100: reads the repo and prints its readiness; writes nothing and runs nothing of it."""
+    """R100: reads the repo and prints its readiness; writes nothing and runs nothing of it. A Rekha folder gets
+    which path it takes instead: its own `make health` (exit 2) only when this computer recorded it as the owner's,
+    else nothing of it is run (exit 4). `--mine` makes that record, for the owner at a terminal."""
+    from rekha import owned
     from rekha.readiness import rekha_setup, score
     from rekha.readiness.files import find_root
     from rekha.readiness.report import as_json, as_text
 
+    if args.mine is not None:
+        return _mine(args.mine)
     if not args.repo.is_dir():
         raise UsageError(f"{args.repo} isn't a folder. Fix: give the repo's folder with --repo")
-    if why := rekha_setup(args.repo):
-        raise UsageError(f"{why}. The readiness score is for a repo Rekha didn't set up")
+    if setup := rekha_setup(args.repo):
+        mine = owned.is_mine(setup.folder)
+        message = setup.message(mine)
+        if args.json:
+            data = {"kind": "rekha-setup", "setup": setup.setup, "mine": mine, "message": message}
+            _write(json.dumps(data, indent=2, ensure_ascii=False) + "\n", json_text=True)
+        print(f"rekha: {message}", file=sys.stderr)
+        return USAGE if mine else NOT_RECORDED
     report = score(find_root(args.repo))
-    sys.stdout.write(as_json(report) if args.json else as_text(report))
+    _write(as_json(report) if args.json else as_text(report), json_text=args.json)
     return OK
+
+
+def _mine(folder: Path) -> int:
+    from rekha import owned
+    from rekha.readiness import rekha_setup
+
+    if not folder.is_dir():
+        raise UsageError(f"{folder} isn't a folder. Fix: give the repo's folder")
+    setup = rekha_setup(folder)
+    if setup is None:
+        raise UsageError(f"{folder} has no Rekha profile or unfinished interview, so there is nothing to record")
+    if why := owned.refusal():
+        raise UsageError(f"{why}. Nothing was recorded. Fix: the owner types this command in their own terminal")
+    owned.record(setup.folder)
+    print(f"Recorded {setup.folder} as yours, set up with Rekha: /rekha:health now runs its own checks.")
+    return OK
+
+
+def _write(text: str, *, json_text: bool) -> None:
+    """Standard output, whatever it can hold: JSON goes as ASCII where it isn't UTF-8 (`\\u` escapes stay JSON;
+    the backslash replacement main() sets would not, past U+FFFF)."""
+    encoding = (getattr(sys.stdout, "encoding", None) or "").lower().replace("-", "").replace("_", "")
+    if json_text and encoding != "utf8":
+        text = json.dumps(json.loads(text), indent=2, ensure_ascii=True) + "\n"
+    sys.stdout.write(text)
 
 
 def _pack_name(args: argparse.Namespace, draft: dict[str, Any] | None = None) -> str:
@@ -168,7 +211,7 @@ def _pack_name(args: argparse.Namespace, draft: dict[str, Any] | None = None) ->
 
 
 def _interview(args: argparse.Namespace) -> int:
-    from rekha import interview
+    from rekha import interview, owned
     from rekha.pack import load_pack
     from rekha.profile import ProfileError, names_taken, read_json_object, validate_profile
 
@@ -190,6 +233,7 @@ def _interview(args: argparse.Namespace) -> int:
         # The users' names and the module map are checked against the names the stack already uses, now.
         pack = load_pack(rekha.ROOT, _pack_name(args)) if args.qid in interview.PACK_CHECKED else None
         interview.record_answer(draft_path, args.qid, value, source=args.source, pack=pack)
+        owned.record(Path.cwd())  # the owner's own interview, here: /rekha:health sends it on to /rekha:init
         print(f"Saved {args.qid} to {draft_path}")
         if args.qid == "B3" and pack is not None:
             for line in interview.how_checked(interview.read_draft(draft_path)["nevers"], pack):
@@ -254,6 +298,7 @@ def _never(args: argparse.Namespace) -> int:
 
 
 def _render(args: argparse.Namespace) -> int:
+    from rekha import owned
     from rekha.render import render
 
     profile: Path = args.profile
@@ -264,6 +309,7 @@ def _render(args: argparse.Namespace) -> int:
     else:
         out = Path(".")
     result = render(profile, out, overwrite_owned=args.overwrite_owned)
+    owned.record(out)  # the owner's repo, set up here: /rekha:health takes its normal path in it (rekha.owned)
     print(
         f"Rendered {len(result.written)} files into {out} "
         f"(kept {len(result.kept_seeded)} seeded, removed {len(result.removed)})."

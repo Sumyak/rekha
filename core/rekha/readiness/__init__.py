@@ -1,7 +1,7 @@
 """The readiness score of a repo Rekha didn't set up: `rekha health --repo <path>` (docs/plans/v0.1/readiness.md).
 
     score(root) -> Report    the stack-neutral checks, plus the checks of every pack whose `detect` matches
-    rekha_setup(path) -> str | None    why this folder takes Rekha's own health path instead, or None
+    rekha_setup(path) -> Setup | None    the Rekha profile (or draft) this folder is under, up to its git root
 
 Read only: nothing is written, no program is started (git included), nothing of the repo is imported, and no
 network is used. The plugin's, never rendered into a repo.
@@ -12,9 +12,12 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
+import shlex
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
+import rekha
 from rekha.pack import Pack, load_pack
 from rekha.readiness.checks import CHECKS, PACK_PART, manifests
 from rekha.readiness.files import Folder, as_text, find_root
@@ -24,18 +27,41 @@ PROFILE, DRAFT = ".rekha/profile.json", ".rekha/profile.draft.json"
 TIME_BUDGET_S = 60.0  # past this, the checks not yet done are "couldn't be checked", and the top lines say so
 
 
-def rekha_setup(start: Path) -> str | None:
-    """Why the folder isn't for the readiness score: Rekha set it up (or began to), from `start` up to its git root."""
+@dataclass(frozen=True)
+class Setup:
+    """A Rekha profile (`setup` "profile") or an unfinished interview ("draft") in `folder`."""
+
+    setup: str
+    folder: Path
+
+    def message(self, mine: bool) -> str:
+        if mine and self.setup == "profile":
+            return (
+                "this repo was set up by Rekha on this computer, so it has its own check: run `make health` in it "
+                "(or /rekha:health, which runs that). The readiness score is for a repo Rekha didn't set up"
+            )
+        if mine:
+            return "a Rekha interview was started here on this computer and not finished: /rekha:init carries it on"
+        what = "a Rekha profile" if self.setup == "profile" else "an unfinished Rekha interview"
+        shim = rekha.ROOT / "bin" / "rekha"
+        return (
+            f"this folder has {what}, but this computer has no record that its owner set it up here: it may come "
+            "from someone else, another computer or another folder, so nothing of it is run (its own checks run "
+            "its own code). If you set it up with Rekha yourself, type this in your own terminal (a coding agent "
+            f"is refused): {shlex.quote(str(shim))} health --mine {shlex.quote(str(self.folder))} "
+            "and then ask for /rekha:health again"
+        )
+
+
+def rekha_setup(start: Path) -> Setup | None:
+    """The Rekha profile (or unfinished interview) the folder is under, from `start` up to its git root, or None."""
     start = Path(os.path.abspath(start))
     root = find_root(start)
     for folder in (start, *start.parents):
         if os.path.lexists(folder / PROFILE):
-            return (
-                "this repo was set up by Rekha, so it has its own check: run `make health` in it "
-                "(or /rekha:health, which runs that)"
-            )
+            return Setup("profile", folder)
         if os.path.lexists(folder / DRAFT):
-            return "a Rekha interview was started here and not finished: /rekha:init carries it on"
+            return Setup("draft", folder)
         if folder == root:
             break
     return None
@@ -131,7 +157,10 @@ def score(root: Path) -> Report:
         checks = f"{late} check{'' if late == 1 else 's'}"
         folder.notes.append(f"The score ran out of time ({TIME_BUDGET_S:.0f} s): {checks} couldn't be done.")
     stacks: dict[str, list[str]] = {}
-    for kind, rel in manifests(folder):
+    found, ran_out = manifests(folder)
+    if ran_out:
+        folder.notes.append("The score ran out of time before it found every stack, so some aren't named below.")
+    for kind, rel in found:
         stacks.setdefault(kind.name, []).append(rel)
     covered = {name: pack.name for pack in packs for name in pack.readiness_stacks}
     return Report(

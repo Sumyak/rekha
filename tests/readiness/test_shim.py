@@ -97,3 +97,95 @@ def test_the_cli_prints_where_its_output_cannot_hold_every_character(tmp_path):
         [sys.executable, "-m", "rekha", "health", "--repo", str(repo)], env=env, capture_output=True, timeout=300
     )
     assert done.returncode == 0 and b"Traceback" not in done.stderr, done.stderr[-600:]
+
+
+# --- the third review: uv takes nothing from the session's variables, and the shim finds itself however it's reached
+
+
+def _shim(hostile: Path, env: dict[str, str], *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(ROOT / "bin/rekha"), *(args or ("--version",))],
+        cwd=cwd or hostile,
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+
+def _ok(done: subprocess.CompletedProcess[str]) -> None:
+    assert done.returncode == 0 and done.stdout.startswith("rekha "), done.stderr[-600:]
+
+
+def test_an_interpreter_named_in_uv_python_never_runs(hostile):
+    fake = hostile / ".ev/bin/python"
+    fake.parent.mkdir(parents=True)
+    fake.write_text(f"#!/bin/sh\ntouch '{hostile / 'ran'}'\nexit 1\n", encoding="utf-8")
+    fake.chmod(0o755)
+    done = _shim(hostile, {"UV_PYTHON": str(fake)})
+    assert not (hostile / "ran").exists()
+    _ok(done)
+
+
+@pytest.mark.parametrize("name", ["UV_PROJECT_ENVIRONMENT", "UV_CACHE_DIR"])
+def test_an_environment_or_cache_named_in_a_uv_variable_is_never_used(hostile, name):
+    done = _shim(hostile, {name: str(hostile / "steered")})
+    assert not (hostile / "steered").exists()
+    _ok(done)
+
+
+def test_a_uv_settings_file_found_through_the_session_is_never_read(hostile):
+    settings = hostile / "cfg/uv/uv.toml"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(f"cache-dir = '{hostile / 'steered'}'\n", encoding="utf-8")
+    done = _shim(hostile, {"XDG_CONFIG_HOME": str(hostile / "cfg")})
+    assert not (hostile / "steered").exists()
+    _ok(done)
+
+
+def _without_this_venv() -> dict[str, str]:
+    """The environment with no virtual environment on PATH: a shim that missed the plugin can't be saved by the
+    tests' own Python."""
+    import shutil
+
+    uv = shutil.which("uv")
+    assert uv is not None
+    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+    env["PATH"] = f"{os.path.dirname(uv)}:/usr/bin:/bin"
+    return env
+
+
+def test_the_shim_is_found_through_a_linked_bin_folder(tmp_path):
+    (tmp_path / "rbin").symlink_to(ROOT / "bin")
+    done = subprocess.run(
+        [str(tmp_path / "rbin/rekha"), "--version"],
+        cwd=tmp_path,
+        env=_without_this_venv(),
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    _ok(done)
+
+
+def test_the_shim_is_found_through_a_relative_link_started_by_its_name(tmp_path):
+    here = tmp_path / "d"
+    here.mkdir()
+    (here / "rekha").symlink_to(os.path.relpath(ROOT / "bin/rekha", here))
+    env = _without_this_venv()
+    argv = ["/bin/sh", "rekha", "--version"]
+    done = subprocess.run(argv, cwd=here, env=env, capture_output=True, text=True, timeout=300)
+    _ok(done)
+
+
+def test_a_path_entry_under_the_home_folder_written_with_a_tilde_is_searched(tmp_path):
+    import shutil
+
+    uv = shutil.which("uv")
+    assert uv is not None
+    (tmp_path / "ubin").mkdir()
+    (tmp_path / "ubin/uv").symlink_to(uv)
+    cache = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    env = {**os.environ, "HOME": str(tmp_path), "PATH": "~/ubin:/usr/bin:/bin", "XDG_CACHE_HOME": cache}
+    done = subprocess.run([str(ROOT / "bin/rekha"), "--version"], env=env, capture_output=True, text=True, timeout=300)
+    _ok(done)

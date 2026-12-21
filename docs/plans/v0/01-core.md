@@ -56,7 +56,7 @@ tests/core/test_*.py · tests/fixtures/pack-mini/ · tests/fixtures/profiles/{mi
 - Test: `tests/core/test_cli.py`, `tests/core/test_plugin_manifest.py`
 
 **Interfaces:**
-- Produces: `rekha.__version__ = "0.1.0"`; `rekha.cli.main(argv: list[str] | None = None) -> int`; `bin/rekha` (POSIX sh, runs `uv run --quiet --project <plugin root> python -m rekha "$@"`, plugin root from `CLAUDE_PLUGIN_ROOT` or the script's parent); Rekha's own `make setup|fix|lint|typecheck|test|verify`.
+- Produces: `rekha.__version__ = "0.1.0"`; `rekha.cli.main(argv: list[str] | None = None) -> int`; `bin/rekha` (POSIX sh, runs `uv run --quiet --project <plugin root> python -m rekha "$@"`, plugin root from `CLAUDE_PLUGIN_ROOT` or the script's parent); Rekha's own `make setup|fix|lint|typecheck|test|verify`. (Since changed: the shim no longer reads `CLAUDE_PLUGIN_ROOT`, and starts Python isolated; see section 02's addition of 2026-12-21, R100.)
 
 - [ ] **Step 1: Write the failing tests**
 

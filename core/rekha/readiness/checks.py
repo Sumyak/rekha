@@ -14,6 +14,7 @@ import shlex
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from rekha.readiness.files import Folder, as_text, safe_path
 from rekha.readiness.report import Finding, Status, plain
@@ -109,8 +110,9 @@ NOT_A_PROJECT = {"node_modules", "vendor", "third_party", "fixtures", "testdata"
 MAX_DEPTH = 2  # folders above a manifest that is still the project's own (packages/web/package.json)
 
 
-def manifests(folder: Folder) -> list[tuple[StackKind, str]]:
-    """(stack, path) for every manifest the project holds, by path."""
+def manifests(folder: Folder) -> tuple[list[tuple[StackKind, str]], bool]:
+    """(stack, path) for every manifest the project holds, by path; and True when the time ran out before every one
+    was read (a `pyproject.toml` is read to see whether it names packages)."""
     names = {m: kind for kind in STACKS for m in kind.manifests}
     out = []
     for rel in folder.paths:
@@ -118,10 +120,13 @@ def manifests(folder: Folder) -> list[tuple[StackKind, str]]:
         if len(parts) - 1 > MAX_DEPTH or NOT_A_PROJECT & set(parts[:-1]) or parts[-1] not in names:
             continue
         kind = names[parts[-1]]
-        if parts[-1] == "pyproject.toml" and not re.search(r"(?m)^\[(project|tool\.poetry)\]", folder.text(rel) or ""):
-            continue  # a pyproject.toml that only holds tools' settings names no packages
+        if parts[-1] == "pyproject.toml":
+            if folder.out_of_time():
+                return out, True
+            if not re.search(r"(?m)^\[(project|tool\.poetry)\]", folder.text(rel) or ""):
+                continue  # a pyproject.toml that only holds tools' settings names no packages
         out.append((kind, rel))
-    return out
+    return out, False
 
 
 # --- reading a few kinds of file --------------------------------------------------------------------------------------
@@ -466,7 +471,8 @@ def _flow_items(flow: str) -> set[str] | None:
 def events(text: str) -> set[str] | None:
     """The events a GitHub workflow's top-level `on:` names, in any of its three forms (a flow form may run over
     lines; an anchor is passed over). None when `on:` is there in a form this reader can't take (an alias, a tag, a
-    flow that doesn't close): which events start the workflow is then unknown. Nothing else is read."""
+    flow that doesn't close), or isn't there at all: which events start the workflow is then unknown. Nothing else
+    is read."""
     lines = text.removeprefix("\ufeff").splitlines()
     for n, raw in enumerate(lines):
         m = ON.match(raw)
@@ -500,29 +506,41 @@ def events(text: str) -> set[str] | None:
             elif item.startswith(("*", "<<")):
                 return None
         return out
-    return set()
+    return None  # no top-level `on:` (JSON, `true:`, an empty file): GitHub wouldn't run it as written here
 
 
-def pr_workflows(folder: Folder) -> tuple[list[str], list[str]]:
+class Workflows(NamedTuple):
+    on_pr: list[str]  # GitHub workflows run on pull requests, and any other CI's file
+    unsure: list[str]  # workflows whose `on:` can't be read here
+    late: bool  # the time ran out before every workflow was read
+
+
+def pr_workflows(folder: Folder) -> Workflows:
     """GitHub workflows whose `on:` has `pull_request` (`pull_request_target` runs the base branch's code, so it
-    tests no change), and any other CI's file (its triggers aren't read); then the workflows whose `on:` can't be
-    read here."""
+    tests no change), and any other CI's file (its triggers aren't read); the workflows whose `on:` can't be read
+    here; and whether the time ran out first (it is asked before each workflow is read)."""
     on_pr: list[str] = []
     unsure: list[str] = []
+    late = False
     for rel in workflows(folder):
+        if folder.out_of_time():
+            late = True
+            break
         found = events(folder.text(rel) or "")
         if found is None:
             unsure.append(rel)
         elif "pull_request" in found:
             on_pr.append(rel)
-    return on_pr + [n for n in OTHER_CI if folder.has(n)], unsure
+    return Workflows(on_pr + [n for n in OTHER_CI if folder.has(n)], unsure, late)
 
 
 @check("guards.ci", "guards", 1)
 def ci(folder: Folder) -> list[Finding]:
-    on_pr, unsure = pr_workflows(folder)
+    on_pr, unsure, ran_out = pr_workflows(folder)
     if on_pr:
         return []
+    if ran_out:
+        return [late("guards.ci", "read every workflow")]
     if unsure:
         return [
             finding(
@@ -856,7 +874,11 @@ NOT_TESTS = {
     "jq", "tee", "grep", "sed", "awk", "which", "date", "pwd",
 }  # fmt: skip
 INLINE, NODE_TEST = "<inline code>", "<node --test>"  # what `python -c` and `node --test` stand for below
-TEST_SCRIPT = re.compile(r"(?:run[-_]?)?tests?(?:[-_.][\w.-]*)?")  # test.sh, run-tests.sh, test_all.py, tests
+# A script named for the tests: test.sh, run-tests.sh, test_all.py, tests-e2e.sh, script/test. A name that merely
+# starts so (test-server.js, test_data_gen.py, test-report-upload.sh) is "can't tell".
+TEST_SCRIPT = re.compile(
+    r"(?:run[-_]?)?tests?(?:[-_](?:all|unit|e2e|ci|integration))?(?:\.(?:sh|bash|py|js|ts|mjs|ps1))?"
+)
 
 
 def _target(word: str) -> bool:
@@ -987,9 +1009,10 @@ def _part_runs_tests(words: list[str], depth: int) -> bool | None:
         if any(_target(w) for w in targets):
             return True
         return False if targets and all(NOT_SCRIPT.fullmatch(w) for w in targets) else None
-    if first in NOT_TESTS and not script:
+    named = script or "/" in words[0]  # a script by its path (`./test`), not a program found on PATH (`test`)
+    if first in NOT_TESTS and not named:
         return False
-    if (script or "/" in words[0]) and TEST_SCRIPT.fullmatch(first):
+    if named and TEST_SCRIPT.fullmatch(first):
         return True
     return None
 
@@ -1007,7 +1030,7 @@ def ci_tests(folder: Folder) -> list[Finding]:
     """A pull-request workflow (or a reusable one it calls in this repo, one level) has a step that runs the tests.
     A step this score can't read, a workflow in another repo, or an `on:` it can't read is "couldn't tell", never
     a fail: nobody can say from here that the tests don't run."""
-    on_pr, unsure = pr_workflows(folder)
+    on_pr, unsure, ran_out = pr_workflows(folder)
     elsewhere = cant_tell = False
     for rel in on_pr:
         if folder.out_of_time():
@@ -1033,6 +1056,8 @@ def ci_tests(folder: Folder) -> list[Finding]:
             if verdict:
                 return []
             cant_tell = cant_tell or verdict is None
+    if ran_out:
+        return [late("verify.ci-tests", "read every workflow")]
     if elsewhere:
         return [
             finding(
@@ -1078,7 +1103,12 @@ def ci_tests(folder: Folder) -> list[Finding]:
 @check("verify.lockfiles", "verify", 2)
 def lockfiles(folder: Folder) -> list[Finding]:
     out = []
-    for kind, rel in manifests(folder):
+    found, ran_out = manifests(folder)
+    if ran_out:
+        return [late("verify.lockfiles", "read every manifest")]
+    for kind, rel in found:
+        if folder.out_of_time():
+            return [late("verify.lockfiles", "looked for every manifest's lockfile")]
         locks = kind.locks.get(posixpath.basename(rel))
         if not locks:
             continue

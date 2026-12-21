@@ -365,8 +365,15 @@ def test_a_folder_that_is_not_a_git_repo_is_read_as_it_is(tmp_path, capsys):
 
 
 def test_a_rekha_repo_takes_the_normal_health_path(capsys):
+    """Only when this computer recorded it as the owner's (the third review: rekha.owned); else nothing runs."""
+    from rekha import owned
+
     rendered = ROOT / "evals/profiles/prototype-low/expected"
     before = snapshot(rendered)
+    code = main(["health", "--repo", str(rendered)])
+    out, err = capsys.readouterr()
+    assert code == 4 and out == "" and "health --mine" in err and "make health" not in err
+    owned.record(rendered)
     code = main(["health", "--repo", str(rendered)])
     out, err = capsys.readouterr()
     assert code == 2 and out == ""
@@ -375,8 +382,11 @@ def test_a_rekha_repo_takes_the_normal_health_path(capsys):
 
 
 def test_an_unfinished_interview_is_sent_to_init(tmp_path, capsys):
+    from rekha import owned
+
     (tmp_path / ".rekha").mkdir()
     (tmp_path / ".rekha/profile.draft.json").write_text("{}\n", encoding="utf-8")
+    owned.record(tmp_path)
     code = main(["health", "--repo", str(tmp_path)])
     out, err = capsys.readouterr()
     assert code == 2 and "/rekha:init" in err
