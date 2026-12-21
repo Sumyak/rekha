@@ -252,3 +252,11 @@ With `identities.github_checks: false` in the profile:
 - **`agent-not-admin`** with no agent account recorded is information, with what one account can't stop (section 07). With one recorded it checks as before.
 - **The nightly run** doesn't happen on GitHub. `docs/deploy.md` has the way to run it from a computer's own scheduler.
 - **The pre-push hook** runs its local checks and says nothing of GitHub; `push.py`'s last line names what comes next in either case.
+
+## Addition (2026-12-21, R045, R046): auto memory off, and the wiring gap at Medium
+
+Recorded with plan 08 T14; built in plan 08 T9 and T11 (pull requests #12, #14) and plan 06.
+
+- **Knowledge in the wrong place: auto memory is off.** Claude Code's auto memory keeps notes on one computer, outside the repo, where no other session or person sees them. Every rendered repo switches it off in `.claude/settings.json` (`autoMemoryEnabled: false`), at every level (R045). What a session learned goes in its handoff note or the "learned" list, as before.
+- **`rules.wiring-gap`, at Medium only,** lists each behaviour rule tested by its table alone, not through every way in, with the ways in that could skip it. It is information, never a failure: at Medium that is allowed (R046), and the fix is the wiring tests the `add-check` skill describes. At High the same gap fails `make verify` (section 05's addition of this date).
+- The other findings plan 08 added (the facts file's limits, the `CLAUDE.md` contracts, feature plans, later actions that need a person) are in this section's plan 06 additions.

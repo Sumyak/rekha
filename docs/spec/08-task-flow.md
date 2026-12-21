@@ -219,3 +219,33 @@ On a pull request, an edited comment gives no yes: the owner posts a new one (se
 - **The owner approves every change (C2 = person):** the agent hands them the command, with the number filled in. Their typed yes in it is the approval. If it refuses, the owner pastes what it printed and the agent fixes that.
 - **Agents merge:** the agent runs it itself, in the background, in the main folder, and reads what it printed. It merges; or it says which yes in chat is missing, and the agent asks for that one; or it prints a few lines for the owner with the command for their terminal, which the agent passes on as they are; or a check failed, and the agent fixes it.
 - **The owner changes their mind about who merges:** section 05's addition of this date. From the moment they say they want to approve every change, the agent merges nothing.
+
+## Addition (2026-12-21, R041, R046, R049, R050): two paths, and one home per kind of information
+
+Recorded with plan 08 T14; built in plan 08 T4, T5, T10 and T12 (pull requests #18, #23, #28). The `task` skill holds all of it.
+
+- **Two paths.** *A small task* is one pull request in one module that touches no rule, flow or critical module. Its steps up to the verify level: read the task; `make context MODULE=<module>`; the module's spec page and the code it names; tests first, seen failing, then build; `make context CHANGED=1` once; the verify level it prints. The other steps (the branch, the four cases for an open point, a decision when one is needed, the check as a user, review to learn) apply as written; there is no plan. If `CHANGED=1` shows a second module, a rule, a flow or a critical module, the task switches to *the full path*, which is every step.
+- **Step 1:** if the task names a plan, or `make context` lists one, `make plan-resume NAME=<name>` first; fix or report what it says now fails, and start from "Continue from". With no plan, an open handoff note for the task or branch (`make context` lists them).
+- **Step 2** replaces "the last ~20 decisions": `make context` when the task names no module (it lists them), then `make context MODULE=<m> [FEATURE=<f>]` for each module to be touched, before the first edit there; then the spec page and `AGENTS.md` it names; then the code path. A rule marked PENDING under Must read is activated if the change adds a way in it applies to (`add-check`), or its `- Entry points:` line says it doesn't apply. The impact list is what `make context CHANGED=1` prints; the agent adds only what it can't know.
+- **When two current decisions disagree,** or `make context` prints "Unresolved": ask the owner, with a pick, and add a line to `docs/parked.md` while waiting. Neither the newer file nor the code wins by default. Which instruction wins otherwise is one line in `docs/facts.md` › Decides: a rule in `docs/rules.md` or a fact in `docs/facts.md` beats a skill or an `AGENTS.md` line; a current decision beats an older spec line; anything else, ask the owner.
+- **Step 3:** a feature of more than one pull request gets a plan file (`make plan`, then `make plan-clarify` for its open points and approvals) and the owner agrees the slices. A one-PR task has none.
+- **Step 4:** `make decision NAME=<name> MODULES=<module or repo>`, with `SUPERSEDES=<id>` when it changes an earlier decision.
+- **Step 6:** a feature that spans modules uses the `add-workflow` skill.
+- **Step 7's ladder** is what `make context CHANGED=1` prints under VERIFY WITH, with the reason: `make verify-full` for a change over the size limit in `docs/facts.md` › Limits (generated files left out); `make verify` when shared code (`backend/modules/core/`, any `api.py`, `architecture/`, `tools/`, `backend/config/`, `frontend/src/shared/`, the routes and navigation, `.github/` and the repo's own configuration and lockfiles), a migration or a critical module changed; `make verify-fast` otherwise. An urgent fix runs `make verify-fast` only, and the PR and the report say so.
+- **Step 8:** right before the reviewers, `make context CHECK=1`; each reviewer gets the snapshot's path and that one freshness line.
+- **Step 9:** the PR's "What changed" carries the `Context:` line and, with a plan, `Plan: <file>, slice n of m`; the slice's PR updates the plan's row, evidence, `Next step` and `Last verified commit`.
+- **Step 12:** a handoff note starts with four lines (`- Task:`, `- Branch:`, `- Status:`, `- Next step:`) and, with a plan, `Plan: <file>`; it never restates the plan.
+
+**One home per kind of information,** a new part (`docs/plans/README.md` in the repo holds the same table):
+
+| Kind of information | Its one home |
+|---|---|
+| A setup fact | `docs/facts.md` |
+| A rule, and whether it is active | `.rekha/profile.json` for the owner's nevers; `docs/rules.md` for its entry; `tools/checks/rules.json` is rebuilt from them |
+| What the product does | `docs/spec/<module>.md` |
+| Why, and the owner's words | `docs/decisions/` |
+| What applies to a module; the impact of a change | Nowhere: `make context` computes it |
+| A multi-PR feature's acceptance state, slices and next step | `docs/plans/active/<name>.md` |
+| A one-PR task's goal and acceptance | The task |
+| What one session did and learned; an interrupted one-PR task's next step | `docs/handoffs/` (it points to the plan, never restates it) |
+| A trap | The module's `AGENTS.md` |

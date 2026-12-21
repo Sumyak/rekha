@@ -161,3 +161,16 @@ Only in a repo that holds sensitive data (`flags.has_sensitive_data`):
 ## Addition (2026-12-19, R084): the data safety levels
 
 The three places above don't change: they point at the page, and the page follows the level. The security reviewer's "built another way than the page says" covers the build notes of the extra locks, and "a key kept in the database or the repo" holds at every level. The init skill doesn't ask B6 when `rekha interview next` doesn't return it, never suggests "Only the customer can open it", and never says that the team can't read data under the extra locks.
+
+## Addition (2026-12-21, R043, R046, R049, PQ7): the skills and reviewers plan 08 changed
+
+Recorded with plan 08 T14; built in plan 08 T2 and T12 (pull requests #15, #28).
+
+- **The skills table gains `add-workflow`,** when one action has to change several modules, or something must happen after it commits. Eight numbered steps: pick the kind; name the owner module, above every module it calls (R043); order the steps, the ones that can't be undone last; find out what "give up" means for this flow, and write it on the spec page; `make new-workflow`; fill in the generated tests and see them fail; build, with the service calling the workflow; the spec page. The later and outside kinds are rendered only with background jobs on.
+- **`add-check`** is one operation from start to finish: a decision with `MODULES=` and `RULES=`; the never into `.rekha/profile.json`; `make rules`, which rebuilds the rule list and the facts file's Never block (never edited by hand); a rule whose target isn't built yet written as pending; activation as its own section (the table test, at High one wiring test per way in and case, then `make rule-activate`); the gateway never, said to be file-level; `accept_edit.py` only for files really edited by hand.
+- **`add-module`:** a critical module only with `make new-module NAME=<name> CRITICAL=1 DECISION=<id>`, never by editing `answers.H1` or `architecture/layers.toml`.
+- **`tdd`:** a rule change starts from the failing table test, and at High the failing wiring tests too, one per way in.
+- **`add-adapter` and `add-job`:** a method that changes something outside takes an idempotency key; a job is safe to run twice and reaches the outside only through the gateway file of the rule that guards it.
+- **No skill or message shows `make decision` without `MODULES=`** (R042).
+- **Reviewers are given the snapshot.** Each review agent is told: the builder gives you the path of the context snapshot and one freshness line from `make context CHECK=1`; if the line says stale, or its base, head or change value isn't the snapshot's header, say so and stop. `spec-reviewer` also flags a change that follows a replaced decision, and judges any `none apply yet` line the change wrote. `safety-reviewer`, for a `workflow.py`: each step calls one lower `api.py` function, an outside step passes its key, and what happens after the last try is the owner's choice on the spec page.
+- **Four review agents in v0:** `spec-reviewer`, `safety-reviewer`, `migration-reviewer` and `security-reviewer`. The design reviewer and the QA agent are v0.1 (PQ7): the design reviewer's template stays in the plugin and is never rendered, and the QA agent isn't built. The `design` skill and the UI checks stay.

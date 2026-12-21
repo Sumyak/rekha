@@ -1,11 +1,48 @@
-"""Rekha's own documents (plan 08 T0; T14 adds link checking)."""
+"""Rekha's own documents (plan 08 T0; T14 adds link checking and cited decisions)."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLANS = ROOT / "docs" / "plans" / "v0"
+DECISIONS = ROOT / "docs" / "decisions.md"
+
+# A Markdown link or image, `[text](target)` with an optional title. `make verify` checks format, lint, types and
+# tests, not whether a link goes anywhere: this does, for every relative link.
+LINK = re.compile(r"\[[^\]]*\]\(<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\)")
+FENCE = re.compile(r"^\s*(```|~~~)")
+CODE_SPAN = re.compile(r"`[^`]*`")
+CITED = re.compile(r"(?<![\w-])(R\d{3})(?!\d)")  # R033, never R-NEVER-1 or PR #45
+ROW = re.compile(r"^\| (R\d{3}) \|", re.M)
+
+
+def prose_lines(path: Path):
+    """(line number, text) outside fenced code, with code spans removed: an example there is no link."""
+    fenced = False
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if FENCE.match(line):
+            fenced = not fenced
+            continue
+        if not fenced:
+            yield n, CODE_SPAN.sub("", line)
+
+
+def dead_links(path: Path) -> list[str]:
+    """Each relative link in `path` whose file or folder isn't there, as `<line>: <target>`."""
+    out = []
+    for n, line in prose_lines(path):
+        for target in LINK.findall(line):
+            if re.match(r"[A-Za-z][\w+.-]*:", target) or target.startswith("#"):
+                continue  # a web address, mailto:, or an anchor on the same page
+            if not (path.parent / target.split("#", 1)[0]).exists():
+                out.append(f"{n}: {target}")
+    return out
+
+
+def recorded_decisions() -> set[str]:
+    return set(ROW.findall(DECISIONS.read_text(encoding="utf-8")))
 
 
 def test_plans_and_review_notes_are_on_the_integration_branch():
@@ -72,3 +109,41 @@ def test_the_nightly_run_is_promised_for_github_only():
         "Docker",
     ):
         assert said in part, said
+
+
+def test_every_relative_link_in_the_docs_goes_somewhere():
+    for path in sorted([*(ROOT / "docs").rglob("*.md"), ROOT / "README.md", ROOT / "AGENTS.md"]):
+        dead = dead_links(path)
+        assert not dead, f"{path.relative_to(ROOT)} links to what isn't there: {dead}"
+
+
+def test_a_planted_dead_link_is_caught(tmp_path):
+    (tmp_path / "there.md").write_text("here\n")
+    page = tmp_path / "page.md"
+    page.write_text(
+        "[fine](there.md) [fine too](there.md#a) [web](https://example.com) [anchor](#top)\n"
+        "`[an example](gone.md)`\n```\n[in a fence](gone.md)\n```\n"
+        'See [the plan](plans/gone.md) and ![a picture](img/gone.png "title").\n'
+    )
+    assert dead_links(page) == ["6: plans/gone.md", "6: img/gone.png"]
+
+
+def test_every_decision_the_spec_and_plans_cite_is_recorded():
+    """An R-number in docs/spec/ or docs/plans/ must have its row in docs/decisions.md, with the owner's words."""
+    have = recorded_decisions()
+    missing: dict[str, list[str]] = {}
+    for path in sorted([*(ROOT / "docs" / "spec").glob("*.md"), *(ROOT / "docs" / "plans").rglob("*.md")]):
+        for rid in sorted(set(CITED.findall(path.read_text(encoding="utf-8"))) - have):
+            missing.setdefault(rid, []).append(path.relative_to(ROOT).as_posix())
+    assert not missing, f"cited, with no row in docs/decisions.md: {missing}"
+
+
+def test_a_cited_decision_without_a_row_is_caught():
+    assert {"R001", "R087"} <= recorded_decisions()
+    assert CITED.findall("R033, R041–R050 and R-NEVER-1, PR #45, XR123") == ["R033", "R041", "R050"]
+    assert "R999" not in recorded_decisions()
+
+
+def test_each_decision_row_is_recorded_once():
+    rows = ROW.findall(DECISIONS.read_text(encoding="utf-8"))
+    assert len(rows) == len(set(rows)), sorted({r for r in rows if rows.count(r) > 1})
