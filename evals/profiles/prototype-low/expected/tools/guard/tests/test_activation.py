@@ -15,7 +15,7 @@ import pytest
 
 from guard import ci, interview
 from guard.config import load_config
-from guard.tests.helpers import HIGH_RULES, config_data, git, init_repo, stack_data, write_config
+from guard.tests.helpers import HIGH_RULES, config_data, git, init_repo, made_once, stack_data, write_config
 
 PROFILE = ".rekha/profile.json"
 MANIFEST = ".rekha/manifest.json"
@@ -94,26 +94,30 @@ def make(tmp_path: Path) -> Callable[..., Path]:
     """A repo Rekha set up, committed on main, with the branch `work` checked out."""
 
     def build(data: dict[str, Any] | None = None, setup: str | None = None, **config: Any) -> Path:
-        root = init_repo(tmp_path / "repo")
-        given = config_data(level="high", rules=[*HIGH_RULES, "R-GUARDS", "R-MAP"], **config)
-        given["ask"] = {**given["ask"], "paths": [".rekha/**", "tools/guard/**"]}
-        given["immutable"] = {"decisions": ["docs/decisions/[0-9]*.md"]}
-        planted = {"path": "backend/tests/rules/planted/{slug}.py", "text": "caught('{rule}', '{capability}', run_{function})\n"}  # noqa: E501  # fmt: skip
-        write_config(root, given, stack_data(guard={"files": GUARD_LIST}, planted_never=planted))
-        data = profile() if data is None else data
-        _write(root, PROFILE, _json(data))
-        _write(root, SETUP, setup_text() if setup is None else setup)
-        _write(root, RULES, _json(rows(data)))
-        files = {
-            r: {"kind": "owned", "mode": "644", "sha256": _sha(root, r)} for r in (RULES, "tools/guard/stack.toml")
-        }
-        files["docs/rules.md"] = {"kind": "seeded"}
-        _write(root, MANIFEST, _json({"schema_version": 1, "files": files}))
-        _commit(root, "base")
-        git(root, "switch", "-q", "-c", "work")
-        return root
+        key = ("activation.make", data, setup, config)
+        return made_once(tmp_path / "repo", key, lambda root: _base_then_work(root, data, setup, config))
 
     return build
+
+
+def _base_then_work(root: Path, data: dict[str, Any] | None, setup: str | None, config: dict[str, Any]) -> Path:
+    """make's repo, made for real."""
+    init_repo(root)
+    given = config_data(level="high", rules=[*HIGH_RULES, "R-GUARDS", "R-MAP"], **config)
+    given["ask"] = {**given["ask"], "paths": [".rekha/**", "tools/guard/**"]}
+    given["immutable"] = {"decisions": ["docs/decisions/[0-9]*.md"]}
+    planted = {"path": "backend/tests/rules/planted/{slug}.py", "text": "caught('{rule}', '{capability}', run_{function})\n"}  # noqa: E501  # fmt: skip
+    write_config(root, given, stack_data(guard={"files": GUARD_LIST}, planted_never=planted))
+    data = profile() if data is None else data
+    _write(root, PROFILE, _json(data))
+    _write(root, SETUP, setup_text() if setup is None else setup)
+    _write(root, RULES, _json(rows(data)))
+    files = {r: {"kind": "owned", "mode": "644", "sha256": _sha(root, r)} for r in (RULES, "tools/guard/stack.toml")}
+    files["docs/rules.md"] = {"kind": "seeded"}
+    _write(root, MANIFEST, _json({"schema_version": 1, "files": files}))
+    _commit(root, "base")
+    git(root, "switch", "-q", "-c", "work")
+    return root
 
 
 def activate(root: Path, *added: dict[str, Any], planted: bool = True) -> None:

@@ -18,7 +18,7 @@ import pytest
 
 from guard import ci, pins
 from guard.config import load_config
-from guard.tests.helpers import HIGH_RULES, config_data, git, init_repo, stack_data, write_config
+from guard.tests.helpers import HIGH_RULES, config_data, git, init_repo, made_once, stack_data, write_config
 from guard.wrappers import accept_edit, add_dep, merge
 from guard.wrappers._common import Refused
 
@@ -80,7 +80,12 @@ def manifest(root: Path) -> dict:
 
 def pins_repo(root: Path) -> Path:
     """main: the guard's settings, the workflow (owned) and the standing decision; then Renovate's branch."""
-    root = init_repo(root)
+    return made_once(root, ("action_pins.pins_repo",), _pins_repo)
+
+
+def _pins_repo(root: Path) -> Path:
+    """pins_repo's repo, made for real."""
+    init_repo(root)
     config = config_data(rules=[*HIGH_RULES, "R-GUARDS"])
     config["ask"] = {**config["ask"], "paths": ["tools/guard/**", ".github/**", ".rekha/**"]}
     write_config(

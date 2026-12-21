@@ -23,6 +23,7 @@ from guard.tests.helpers import (
     git,
     init_repo,
     log_lines,
+    made_once,
     stack_data,
     write_config,
 )
@@ -59,7 +60,14 @@ def make_repo(
     planted: bool = True,
     in_git: bool = True,
 ) -> Path:
-    root = init_repo(tmp_path / "repo") if in_git else tmp_path / "repo"
+    key = ("planted.make_repo", rules, level, planted, in_git)
+    return made_once(tmp_path / "repo", key, lambda root: _made(root, rules, level, planted, in_git))
+
+
+def _made(root: Path, rules: list[str], level: str, planted: bool, in_git: bool) -> Path:
+    """make_repo's repo, made for real."""
+    if in_git:
+        init_repo(root)
     shutil.copytree(GUARD, root / "tools" / "guard", ignore=shutil.ignore_patterns("__pycache__"))
     never = [{"rule": "R-NEVER-9", "globs": ["data/prices/**"]}]
     config = config_data(level=level, rules=[*rules, "R-NEVER-9"], generated={"never": never})

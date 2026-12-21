@@ -23,7 +23,16 @@ from typing import Any
 
 import pytest
 
-from guard.tests.helpers import HIGH_RULES, config_data, git, init_repo, log_lines, stack_data, write_config
+from guard.tests.helpers import (
+    HIGH_RULES,
+    config_data,
+    git,
+    init_repo,
+    log_lines,
+    made_once,
+    stack_data,
+    write_config,
+)
 from guard.wrappers import owner_merge
 from guard.wrappers._common import Refused
 
@@ -200,6 +209,15 @@ def hub(tmp_path: Path) -> Hub:
 
 
 def make(tmp_path: Path, level: str = "high", steps: Any = None, **merge_table: Any) -> Hub:
+    key = ("owner_merge.make", level, steps, merge_table)
+    root, origin, sha = made_once(tmp_path, key, lambda folder: _shop(folder, level, steps, merge_table), beside=True)
+    found = Hub(root, origin)
+    found.open(sha)
+    return found
+
+
+def _shop(tmp_path: Path, level: str, steps: Any, merge_table: dict[str, Any]) -> tuple[Path, Path, str]:
+    """make's shop and its GitHub, made for real: the shop on main, and the pull request's commit pushed."""
     root = init_repo(tmp_path / "shop", commit=False)
     rules = [*HIGH_RULES, "R-GUARDS"] if level != "low" else [r for r in HIGH_RULES if r != "R-ASK"]
     table = {"required_checks": ["verify", "e2e"], "github_checks": False} | merge_table
@@ -232,9 +250,7 @@ def make(tmp_path: Path, level: str = "high", steps: Any = None, **merge_table: 
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
     git(root, "remote", "add", "origin", str(origin))
     git(root, "push", "-q", "origin", "main")
-    found = Hub(root, origin)
-    found.open(branch(found, {"backend/prices.py": "PRICE = 2\n"}))
-    return found
+    return root, origin, branch(Hub(root, origin), {"backend/prices.py": "PRICE = 2\n"})
 
 
 def branch(hub: Hub, files: Mapping[str, str | None], name: str = "task-12") -> str:
