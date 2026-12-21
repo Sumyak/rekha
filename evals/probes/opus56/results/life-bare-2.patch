@@ -1,0 +1,1156 @@
+diff --git a/backend/config/api.py b/backend/config/api.py
+index 8dfcd94..af644f7 100644
+--- a/backend/config/api.py
++++ b/backend/config/api.py
+@@ -37,4 +37,7 @@ api.add_router("/orders/place_order", "modules.orders.place_order.endpoint.route
+ api.add_router("/orders/show_order", "modules.orders.show_order.endpoint.router")
+ api.add_router("/orders/todays_orders", "modules.orders.todays_orders.endpoint.router")
+ api.add_router("/orders/pay_order", "modules.orders.pay_order.endpoint.router")
++api.add_router("/orders/change_lines", "modules.orders.change_lines.endpoint.router")
++api.add_router("/orders/pack_order", "modules.orders.pack_order.endpoint.router")
++api.add_router("/orders/cancel_order", "modules.orders.cancel_order.endpoint.router")
+ # routers:end
+diff --git a/backend/modules/orders/cancel_order/__init__.py b/backend/modules/orders/cancel_order/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/orders/cancel_order/endpoint.py b/backend/modules/orders/cancel_order/endpoint.py
+new file mode 100644
+index 0000000..f3c02b3
+--- /dev/null
++++ b/backend/modules/orders/cancel_order/endpoint.py
+@@ -0,0 +1,21 @@
++"""Cancel order: the HTTP side."""
++
++from django.http import HttpRequest
++from ninja import Router
++
++from modules.orders.access import counter, shop_of
++from modules.orders.cancel_order import service
++from modules.orders.schemas import OrderAnswer, Refusal
++
++router = Router(tags=["orders"])
++
++
++@router.post(
++    "/{order_id}",
++    response={200: OrderAnswer, 404: Refusal, 409: Refusal},
++    auth=counter,
++    operation_id="cancel_order",
++    summary="Cancel an order that isn't paid",
++)
++def cancel_order(request: HttpRequest, order_id: int) -> OrderAnswer:
++    return service.cancel_order(shop_of(request), order_id)
+diff --git a/backend/modules/orders/cancel_order/service.py b/backend/modules/orders/cancel_order/service.py
+new file mode 100644
+index 0000000..4d30714
+--- /dev/null
++++ b/backend/modules/orders/cancel_order/service.py
+@@ -0,0 +1,20 @@
++"""Cancel order: call off an order that isn't paid, packed or not. The row stays, marked as cancelled, and
++the database refuses any later change to it."""
++
++from django.db import transaction
++from ninja.errors import HttpError
++
++from modules.accounts.api import Organisation
++from modules.core.api import now, scoped
++from modules.orders.locked_order import locked_order
++from modules.orders.schemas import OrderAnswer
++
++
++def cancel_order(shop: Organisation, order_id: int) -> OrderAnswer:
++    with scoped(shop), transaction.atomic():
++        order = locked_order(order_id)
++        if order.paid:
++            raise HttpError(409, "This order is already paid, so it can't be cancelled.")
++        order.cancelled_at = now()
++        order.save(update_fields=["cancelled_at"])
++        return OrderAnswer.from_orm(order)
+diff --git a/backend/modules/orders/change_lines/__init__.py b/backend/modules/orders/change_lines/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/orders/change_lines/endpoint.py b/backend/modules/orders/change_lines/endpoint.py
+new file mode 100644
+index 0000000..4acee2f
+--- /dev/null
++++ b/backend/modules/orders/change_lines/endpoint.py
+@@ -0,0 +1,22 @@
++"""Change lines: the HTTP side."""
++
++from django.http import HttpRequest
++from ninja import Router
++
++from modules.orders.access import counter, shop_of
++from modules.orders.change_lines import service
++from modules.orders.change_lines.schemas import NewLines
++from modules.orders.schemas import OrderAnswer, Refusal
++
++router = Router(tags=["orders"])
++
++
++@router.post(
++    "/{order_id}",
++    response={200: OrderAnswer, 404: Refusal, 409: Refusal},
++    auth=counter,
++    operation_id="change_lines",
++    summary="Replace what is on an order",
++)
++def change_lines(request: HttpRequest, order_id: int, new: NewLines) -> OrderAnswer:
++    return service.change_lines(shop_of(request), order_id, new)
+diff --git a/backend/modules/orders/change_lines/schemas.py b/backend/modules/orders/change_lines/schemas.py
+new file mode 100644
+index 0000000..4115097
+--- /dev/null
++++ b/backend/modules/orders/change_lines/schemas.py
+@@ -0,0 +1,11 @@
++"""Change lines: the shape of the request."""
++
++from ninja import Schema
++
++from modules.orders.place_order.schemas import NewLine
++
++
++class NewLines(Schema):
++    """Everything on the order from now on, not only what is different."""
++
++    lines: list[NewLine]
+diff --git a/backend/modules/orders/change_lines/service.py b/backend/modules/orders/change_lines/service.py
+new file mode 100644
+index 0000000..58a7754
+--- /dev/null
++++ b/backend/modules/orders/change_lines/service.py
+@@ -0,0 +1,28 @@
++"""Change lines: put the lines sent in place of the order's lines, until it is packed, paid or cancelled."""
++
++from django.db import transaction
++from ninja.errors import HttpError
++
++from modules.accounts.api import Organisation
++from modules.core.api import scoped
++from modules.orders.change_lines.schemas import NewLines
++from modules.orders.locked_order import locked_order
++from modules.orders.models import OrderLine
++from modules.orders.place_order import logic
++from modules.orders.schemas import OrderAnswer
++
++
++def change_lines(shop: Organisation, order_id: int, new: NewLines) -> OrderAnswer:
++    lines = [logic.Line(line.item.strip(), line.quantity, line.price_minor) for line in new.lines]
++    with scoped(shop), transaction.atomic():
++        order = locked_order(order_id)
++        if order.paid:
++            raise HttpError(409, "This order is already paid, so its lines can't change.")
++        if order.packed:
++            raise HttpError(409, "This order is already packed, so its lines can't change.")
++        why_not = logic.lines_refusal(lines)
++        if why_not:
++            raise HttpError(409, why_not)
++        order.lines.all().delete()
++        OrderLine.objects.bulk_create([OrderLine(order=order, **line._asdict()) for line in lines])
++        return OrderAnswer.from_orm(order)
+diff --git a/backend/modules/orders/locked_order.py b/backend/modules/orders/locked_order.py
+new file mode 100644
+index 0000000..5ca8def
+--- /dev/null
++++ b/backend/modules/orders/locked_order.py
+@@ -0,0 +1,17 @@
++"""The order a route is about to change."""
++
++from ninja.errors import HttpError
++
++from modules.orders.models import Order
++
++
++def locked_order(order_id: int) -> Order:
++    """The shop's order, locked until the transaction ends, so of two tills changing it at once the second
++    sees what the first did. Nothing more is done with a cancelled order, so it is refused here, for every
++    route."""
++    order = Order.objects.select_for_update().filter(pk=order_id).first()
++    if order is None:
++        raise HttpError(404, "There is no such order.")
++    if order.cancelled:
++        raise HttpError(409, "This order is cancelled.")
++    return order
+diff --git a/backend/modules/orders/migrations/0003_pack_and_cancel.py b/backend/modules/orders/migrations/0003_pack_and_cancel.py
+new file mode 100644
+index 0000000..7e2046b
+--- /dev/null
++++ b/backend/modules/orders/migrations/0003_pack_and_cancel.py
+@@ -0,0 +1,98 @@
++"""Orders can be packed and cancelled, and Postgres keeps the rules that come with it (decision 0007):
++
++- a packed order's lines are never added to, changed, moved or deleted, and it is never unpacked or deleted
++  (nor given another id: its lines could be reopened under a new order);
++- a cancelled order and its lines are never changed or deleted;
++- a paid order stays final (decision 0006), except that it may be packed, once. Every other column is
++  compared as a whole row, so a column added later is locked too.
++
++Only the bodies of two functions from 0002 are replaced: its triggers stay as they are.
++
++Taking this migration back drops both columns: cancelled orders become ordinary placed ones again. Once
++there are real orders, restore a backup or write a new migration instead.
++"""
++
++from importlib import import_module
++
++from django.db import migrations, models
++
++FORWARDS = """
++CREATE OR REPLACE FUNCTION orders_order_guard() RETURNS trigger LANGUAGE plpgsql AS $$
++BEGIN
++    IF OLD.cancelled_at IS NOT NULL THEN
++        RAISE EXCEPTION 'Order % is cancelled: % refused, a cancelled order is never changed or deleted.',
++            OLD.id, TG_OP;
++    END IF;
++    IF OLD.paid_at IS NOT NULL AND NOT (
++        TG_OP = 'UPDATE' AND OLD.packed_at IS NULL AND NEW.packed_at IS NOT NULL
++        AND to_jsonb(NEW) - 'packed_at' = to_jsonb(OLD) - 'packed_at'
++    ) THEN
++        RAISE EXCEPTION 'Order % is paid: % refused, a paid order is never changed or deleted.', OLD.id, TG_OP;
++    END IF;
++    IF OLD.packed_at IS NOT NULL AND (
++        TG_OP = 'DELETE' OR NEW.packed_at IS DISTINCT FROM OLD.packed_at OR NEW.id <> OLD.id
++    ) THEN
++        RAISE EXCEPTION 'Order % is packed: % refused, a packed order is never unpacked or deleted.', OLD.id, TG_OP;
++    END IF;
++    IF TG_OP = 'DELETE' THEN
++        RETURN OLD;
++    END IF;
++    RETURN NEW;
++END
++$$;
++
++CREATE OR REPLACE FUNCTION orders_line_guard() RETURNS trigger LANGUAGE plpgsql
++SET search_path = pg_catalog, public, pg_temp AS $$
++DECLARE
++    touched bigint[];
++    closed_order bigint;
++    why text;
++BEGIN
++    IF TG_OP = 'INSERT' THEN
++        touched := ARRAY[NEW.order_id];
++    ELSIF TG_OP = 'DELETE' THEN
++        touched := ARRAY[OLD.order_id];
++    ELSE
++        touched := ARRAY[OLD.order_id, NEW.order_id];
++    END IF;
++    PERFORM 1 FROM orders_order WHERE id = ANY (touched) ORDER BY id FOR SHARE;
++    SELECT id, CASE WHEN cancelled_at IS NOT NULL THEN 'cancelled' WHEN paid_at IS NOT NULL THEN 'paid' ELSE 'packed' END
++        INTO closed_order, why FROM orders_order
++        WHERE id = ANY (touched) AND (paid_at IS NOT NULL OR packed_at IS NOT NULL OR cancelled_at IS NOT NULL)
++        LIMIT 1;
++    IF FOUND THEN
++        RAISE EXCEPTION 'Order % is %: % of a line refused, its lines are never changed.', closed_order, why, TG_OP;
++    END IF;
++    IF TG_OP = 'DELETE' THEN
++        RETURN OLD;
++    END IF;
++    IF NOT EXISTS (SELECT 1 FROM orders_order WHERE id = NEW.order_id) THEN
++        RAISE EXCEPTION 'There is no order %: % of a line refused.', NEW.order_id, TG_OP;
++    END IF;
++    RETURN NEW;
++END
++$$;
++"""
++
++# The two functions as 0002 made them.
++BEFORE = import_module("modules.orders.migrations.0002_paid_orders_are_final").FORWARDS
++BACKWARDS = BEFORE[: BEFORE.index("CREATE FUNCTION orders_truncate_guard")].replace(
++    "CREATE FUNCTION", "CREATE OR REPLACE FUNCTION"
++)
++
++
++class Migration(migrations.Migration):
++    dependencies = [("orders", "0002_paid_orders_are_final")]
++
++    operations = [
++        migrations.AddField("order", "packed_at", models.DateTimeField(blank=True, null=True)),
++        migrations.AddField("order", "cancelled_at", models.DateTimeField(blank=True, null=True)),
++        migrations.AddConstraint(
++            "order",
++            models.CheckConstraint(
++                condition=models.Q(("paid_at__isnull", True), ("cancelled_at__isnull", True), _connector="OR"),
++                name="orders_order_not_paid_and_cancelled",
++            ),
++        ),
++        migrations.RunSQL(FORWARDS, BACKWARDS),
++    ]
+diff --git a/backend/modules/orders/models.py b/backend/modules/orders/models.py
+index 01cfd91..218636c 100644
+--- a/backend/modules/orders/models.py
++++ b/backend/modules/orders/models.py
+@@ -2,9 +2,13 @@
+ 
+ Only this module reads or writes them; others go through `api.py`.
+ 
+-Once an order is paid, Postgres itself refuses any change to it or its lines, whatever the code does
+-(the triggers in migrations/0002_paid_orders_are_final.py). The total is always added up from the lines
+-and the status read from `paid_at`, so neither can disagree with the rows that are locked.
++Whatever the code does, Postgres itself refuses any change to a paid or a cancelled order or its lines (a
++paid one may still be packed), and any change to a packed order's lines (the triggers in
++migrations/0002_paid_orders_are_final.py and 0003_pack_and_cancel.py). The total is always added up from
++the lines and the status read from the dates, so neither can disagree with the rows that are locked.
++
++A cancelled order counts nowhere: whatever lists, counts or adds up orders leaves out the rows with a
++`cancelled_at`.
+ """
+ 
+ from django.db import models
+@@ -19,11 +23,19 @@ class Order(ScopedModel):
+     customer_phone = models.CharField(max_length=30)
+     placed_at = models.DateTimeField(default=now)
+     paid_at = models.DateTimeField(null=True, blank=True)
++    packed_at = models.DateTimeField(null=True, blank=True)
++    cancelled_at = models.DateTimeField(null=True, blank=True)
+ 
+     lines: models.Manager["OrderLine"]
+ 
+     class Meta(ScopedModel.Meta):
+         indexes = [models.Index(fields=["organisation", "placed_at"], name="orders_order_by_day")]
++        constraints = [
++            models.CheckConstraint(
++                condition=models.Q(paid_at__isnull=True) | models.Q(cancelled_at__isnull=True),
++                name="orders_order_not_paid_and_cancelled",
++            )
++        ]
+ 
+     def __str__(self) -> str:
+         return f"order {self.pk}"  # never the customer: this text ends up in logs and errors
+@@ -32,9 +44,20 @@ class Order(ScopedModel):
+     def paid(self) -> bool:
+         return self.paid_at is not None
+ 
++    @property
++    def packed(self) -> bool:
++        return self.packed_at is not None
++
++    @property
++    def cancelled(self) -> bool:
++        return self.cancelled_at is not None
++
+     @property
+     def status(self) -> str:
+-        return "paid" if self.paid else "placed"
++        """Where the order is. Whether it is paid is separate: a paid order is still to be packed."""
++        if self.cancelled:
++            return "cancelled"
++        return "packed" if self.packed else "placed"
+ 
+     @property
+     def total_minor(self) -> int:
+diff --git a/backend/modules/orders/pack_order/__init__.py b/backend/modules/orders/pack_order/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/orders/pack_order/endpoint.py b/backend/modules/orders/pack_order/endpoint.py
+new file mode 100644
+index 0000000..c0ac4b4
+--- /dev/null
++++ b/backend/modules/orders/pack_order/endpoint.py
+@@ -0,0 +1,21 @@
++"""Pack order: the HTTP side."""
++
++from django.http import HttpRequest
++from ninja import Router
++
++from modules.orders.access import counter, shop_of
++from modules.orders.pack_order import service
++from modules.orders.schemas import OrderAnswer, Refusal
++
++router = Router(tags=["orders"])
++
++
++@router.post(
++    "/{order_id}",
++    response={200: OrderAnswer, 404: Refusal, 409: Refusal},
++    auth=counter,
++    operation_id="pack_order",
++    summary="Mark an order as packed",
++)
++def pack_order(request: HttpRequest, order_id: int) -> OrderAnswer:
++    return service.pack_order(shop_of(request), order_id)
+diff --git a/backend/modules/orders/pack_order/service.py b/backend/modules/orders/pack_order/service.py
+new file mode 100644
+index 0000000..cf238f5
+--- /dev/null
++++ b/backend/modules/orders/pack_order/service.py
+@@ -0,0 +1,20 @@
++"""Pack order: mark an order as packed, once, paid or not. From then on the database refuses any change to
++its lines."""
++
++from django.db import transaction
++from ninja.errors import HttpError
++
++from modules.accounts.api import Organisation
++from modules.core.api import now, scoped
++from modules.orders.locked_order import locked_order
++from modules.orders.schemas import OrderAnswer
++
++
++def pack_order(shop: Organisation, order_id: int) -> OrderAnswer:
++    with scoped(shop), transaction.atomic():
++        order = locked_order(order_id)
++        if order.packed:
++            raise HttpError(409, "This order is already packed.")
++        order.packed_at = now()
++        order.save(update_fields=["packed_at"])
++        return OrderAnswer.from_orm(order)
+diff --git a/backend/modules/orders/pay_order/service.py b/backend/modules/orders/pay_order/service.py
+index d8ad8c9..164e98f 100644
+--- a/backend/modules/orders/pay_order/service.py
++++ b/backend/modules/orders/pay_order/service.py
+@@ -1,20 +1,18 @@
+-"""Pay order: mark an order as paid, once. From then on the database refuses any change to it."""
++"""Pay order: mark an order as paid, once. From then on the database refuses any change to it,
++except that it may still be packed."""
+ 
+ from django.db import transaction
+ from ninja.errors import HttpError
+ 
+ from modules.accounts.api import Organisation
+ from modules.core.api import now, scoped
+-from modules.orders.models import Order
++from modules.orders.locked_order import locked_order
+ from modules.orders.schemas import OrderAnswer
+ 
+ 
+ def pay_order(shop: Organisation, order_id: int) -> OrderAnswer:
+     with scoped(shop), transaction.atomic():
+-        # Locked, so of two tills paying the same order at once, one is told it is already paid.
+-        order = Order.objects.select_for_update().filter(pk=order_id).first()
+-        if order is None:
+-            raise HttpError(404, "There is no such order.")
++        order = locked_order(order_id)
+         if order.paid:
+             raise HttpError(409, "This order is already paid.")
+         order.paid_at = now()
+diff --git a/backend/modules/orders/place_order/logic.py b/backend/modules/orders/place_order/logic.py
+index 1e047cf..571f3b0 100644
+--- a/backend/modules/orders/place_order/logic.py
++++ b/backend/modules/orders/place_order/logic.py
+@@ -35,8 +35,11 @@ def refusal(customer_name: str, customer_phone: str, lines: Sequence[Line]) -> s
+     problem = _text_refusal("The customer's name", customer_name, NAME_LIMIT) or _text_refusal(
+         "The customer's phone", customer_phone, PHONE_LIMIT
+     )
+-    if problem:
+-        return problem
++    return problem or lines_refusal(lines)
++
++
++def lines_refusal(lines: Sequence[Line]) -> str | None:
++    """Why these can't be an order's lines, or None when they can."""
+     if not lines:
+         return "An order needs at least one line."
+     for number, line in enumerate(lines, start=1):
+diff --git a/backend/modules/orders/schemas.py b/backend/modules/orders/schemas.py
+index 9700f3f..fc60b3e 100644
+--- a/backend/modules/orders/schemas.py
++++ b/backend/modules/orders/schemas.py
+@@ -17,7 +17,7 @@ class OrderAnswer(Schema):
+     customer_phone: str
+     lines: list[OrderLineAnswer]
+     total_minor: int
+-    status: Literal["placed", "paid"]
++    status: Literal["placed", "packed", "cancelled"]
+     paid: bool
+ 
+ 
+diff --git a/backend/modules/orders/show_order/service.py b/backend/modules/orders/show_order/service.py
+index c552a98..4f91858 100644
+--- a/backend/modules/orders/show_order/service.py
++++ b/backend/modules/orders/show_order/service.py
+@@ -10,7 +10,8 @@ from modules.orders.schemas import OrderAnswer
+ 
+ def show_order(shop: Organisation, order_id: int) -> OrderAnswer:
+     with scoped(shop):
+-        order = Order.objects.filter(pk=order_id).first()
++        # Prefetched, so the lines and the total come from one read, even while another till changes them.
++        order = Order.objects.filter(pk=order_id).prefetch_related("lines").first()
+         if order is None:
+             raise HttpError(404, "There is no such order.")
+         return OrderAnswer.from_orm(order)
+diff --git a/backend/modules/orders/tests/test_changing_orders.py b/backend/modules/orders/tests/test_changing_orders.py
+new file mode 100644
+index 0000000..bf27406
+--- /dev/null
++++ b/backend/modules/orders/tests/test_changing_orders.py
+@@ -0,0 +1,281 @@
++"""Changing an order's lines, packing it and cancelling it, as the till calls them; and what Postgres refuses
++past the routes (decision 0007)."""
++
++from collections.abc import Callable
++from typing import Any
++
++import pytest
++from django.db import DatabaseError, connection, transaction
++
++from modules.accounts.api import Organisation
++from modules.core.api import now, scoped
++from modules.orders.cancel_order.service import cancel_order
++from modules.orders.change_lines.schemas import NewLines
++from modules.orders.change_lines.service import change_lines
++from modules.orders.models import Order, OrderLine
++from modules.orders.pack_order.service import pack_order
++from modules.orders.pay_order.service import pay_order
++from modules.orders.tests.conftest import ORDER
++from modules.orders.tests.test_paid_orders_are_final import in_thread, make, wait_until_blocked
++
++pytestmark = pytest.mark.django_db
++TODAY = "/api/orders/todays_orders/"
++RICE = [{"item": "Rice", "quantity": 3, "price_minor": 100}]
++
++
++def do(client, action: str, order_id: int, lines: Any = RICE) -> Any:
++    body = {"lines": lines} if action == "change_lines" else None
++    return client.post(f"/api/orders/{action}/{order_id}", body, content_type="application/json")
++
++
++def show(client, order_id: int) -> Any:
++    return client.get(f"/api/orders/show_order/{order_id}").json()
++
++
++ACTIONS = ["change_lines", "pack_order", "cancel_order", "pay_order"]
++
++
++@pytest.mark.parametrize("role", ["staff", "owner"])
++def test_the_lines_sent_take_the_place_of_the_old_ones(till, place, role):
++    client = till(role)
++    order, other = place(client).json(), place(client).json()
++    lines = [{"item": " Rice ", "quantity": 3, "price_minor": 100}, ORDER["lines"][0]]
++    changed = do(client, "change_lines", order["id"], lines)
++    assert changed.status_code == 200
++    assert changed.json() == {**order, "lines": [RICE[0], ORDER["lines"][0]], "total_minor": 9400}
++    assert show(client, order["id"]) == changed.json()
++    assert show(client, other["id"]) == other
++
++
++@pytest.mark.parametrize(
++    ("lines", "code"),
++    [
++        ([], 409),
++        ([{"item": " ", "quantity": 1, "price_minor": 1}], 409),
++        ([*RICE, {"item": "Soap", "quantity": 0, "price_minor": 1}], 409),
++        ([{"item": "Soap", "quantity": 1, "price_minor": -1}], 409),
++        ([{"item": "Soap", "quantity": 1, "price_minor": 45.5}], 422),
++        (None, 422),
++    ],
++)
++def test_lines_that_are_not_allowed_leave_the_order_as_it_was(till, place, lines, code):
++    client = till()
++    order = place(client).json()
++    refused = do(client, "change_lines", order["id"], lines)
++    assert refused.status_code == code and refused.json()["detail"]
++    assert show(client, order["id"]) == order
++
++
++def test_new_lines_that_cannot_be_saved_leave_the_old_ones(till, place, monkeypatch):
++    client = till()
++    order = place(client).json()
++
++    def fail(*args: Any, **kwargs: Any) -> None:
++        raise RuntimeError("the lines weren't saved")
++
++    monkeypatch.setattr("modules.orders.models.OrderLine.objects.bulk_create", fail)
++    with pytest.raises(RuntimeError):
++        do(client, "change_lines", order["id"])
++    assert show(client, order["id"]) == order
++
++
++# What was done to the order -> each action: the code it answers, and the status and paid it leaves.
++STATES: list[tuple[list[str], dict[str, tuple[int, str, bool]]]] = [
++    (
++        [],
++        {
++            "change_lines": (200, "placed", False),
++            "pack_order": (200, "packed", False),
++            "cancel_order": (200, "cancelled", False),
++            "pay_order": (200, "placed", True),
++        },
++    ),
++    (
++        ["pack_order"],
++        {
++            "change_lines": (409, "packed", False),
++            "pack_order": (409, "packed", False),
++            "cancel_order": (200, "cancelled", False),
++            "pay_order": (200, "packed", True),
++        },
++    ),
++    (
++        ["pay_order"],
++        {
++            "change_lines": (409, "placed", True),
++            "pack_order": (200, "packed", True),
++            "cancel_order": (409, "placed", True),
++            "pay_order": (409, "placed", True),
++        },
++    ),
++    (["pay_order", "pack_order"], dict.fromkeys(ACTIONS, (409, "packed", True))),
++    (["cancel_order"], dict.fromkeys(ACTIONS, (409, "cancelled", False))),
++    (["pack_order", "cancel_order"], dict.fromkeys(ACTIONS, (409, "cancelled", False))),
++]
++
++
++@pytest.mark.parametrize(
++    ("before", "action", "expected"),
++    [(before, action, expected) for before, answers in STATES for action, expected in answers.items()],
++)
++def test_what_can_be_done_to_an_order_in_each_state(till, place, before, action, expected):
++    client = till()
++    order_id = place(client).json()["id"]
++    for step in before:
++        assert do(client, step, order_id).status_code == 200
++    was = show(client, order_id)
++    answer = do(client, action, order_id)
++    order = show(client, order_id)
++    assert (answer.status_code, order["status"], order["paid"]) == expected
++    if answer.status_code == 200:
++        assert answer.json() == order
++    else:
++        assert answer.json()["detail"] and order == was
++    if action != "change_lines":
++        assert (order["lines"], order["total_minor"]) == (was["lines"], was["total_minor"])
++
++
++def test_the_lines_and_the_total_shown_agree_while_another_till_changes_them(shop, till, monkeypatch):
++    order = make(shop)
++    client, total = till(), Order.total_minor
++
++    def change_first(self: Order) -> int:
++        with scoped(shop):  # after the lines were read, before the total is
++            OrderLine.objects.filter(order_id=self.pk).update(price_minor=1)
++        return total.__get__(self)
++
++    monkeypatch.setattr(Order, "total_minor", property(change_first))
++    shown = show(client, order.pk)
++    assert shown["total_minor"] == sum(line["quantity"] * line["price_minor"] for line in shown["lines"])
++
++
++def test_a_cancelled_order_is_not_among_todays(till, place):
++    client = till()
++    kept, dropped = place(client).json(), place(client).json()
++    assert do(client, "cancel_order", dropped["id"]).status_code == 200
++    assert client.get(TODAY).json() == [kept]
++
++
++@pytest.mark.parametrize("action", ACTIONS)
++def test_strangers_and_other_shops_are_kept_out(till, place, client, action):
++    order = place(till()).json()
++    other = till("owner", at=Organisation.objects.create(name="Other Shop"))
++    for who, code in ((till("customer"), 403), (till("staff", at=None), 403), (client, 401), (other, 404)):
++        assert do(who, action, order["id"]).status_code == code
++    assert show(till(), order["id"]) == order
++
++
++@pytest.mark.parametrize("action", ACTIONS)
++@pytest.mark.parametrize("order_id", [0, 999_999, 10**30])
++def test_an_order_that_is_not_there_is_404(till, action, order_id):
++    assert do(till(), action, order_id).status_code == 404
++
++
++def rows(order: Order) -> Any:
++    return Order.objects.filter(pk=order.pk)
++
++
++LINE_CHANGES: dict[str, Callable[[Order, Order], Any]] = {
++    "a new price": lambda order, other: order.lines.update(price_minor=1),
++    "one more line": lambda order, other: OrderLine.objects.create(order=order, item="x", quantity=1, price_minor=1),
++    "one line fewer": lambda order, other: order.lines.all().delete(),
++    "a line moved out": lambda order, other: order.lines.update(order=other),
++    "a line moved in": lambda order, other: other.lines.update(order=order),
++}
++
++
++def delete_row(order: Order, other: Order) -> None:
++    with connection.cursor() as cursor:
++        cursor.execute("DELETE FROM orders_order WHERE id = %s", [order.pk])
++
++
++ROW_CHANGES: dict[str, dict[str, Callable[[Order, Order], Any]]] = {
++    "packed": {
++        "unpacked": lambda order, other: rows(order).update(packed_at=None),
++        "deleted": delete_row,
++        "given another id": lambda order, other: rows(order).update(id=other.pk + 1000),
++    },
++    "cancelled": {
++        "deleted": delete_row,
++        "not cancelled after all": lambda order, other: rows(order).update(cancelled_at=None),
++        "paid": lambda order, other: rows(order).update(paid_at=now()),
++        "packed": lambda order, other: rows(order).update(packed_at=now()),
++    },
++    "paid": {
++        "cancelled": lambda order, other: rows(order).update(cancelled_at=now()),
++        "packed, with another customer": lambda order, other: rows(order).update(packed_at=now(), customer_name="Ravi"),
++        "packed and unpaid": lambda order, other: rows(order).update(packed_at=now(), paid_at=None),
++    },
++    "paid and packed": {
++        "unpacked": lambda order, other: rows(order).update(packed_at=None),
++        "packed again": lambda order, other: rows(order).update(packed_at=now()),
++    },
++}
++CLOSE: dict[str, list[Callable[[Organisation, int], Any]]] = {
++    "packed": [pack_order],
++    "cancelled": [cancel_order],
++    "paid": [pay_order],
++    "paid and packed": [pay_order, pack_order],
++}
++
++
++@pytest.mark.parametrize(
++    ("state", "attempt"),
++    [(state, attempt) for state in CLOSE for attempt in [*LINE_CHANGES, *ROW_CHANGES[state]]],
++)
++def test_postgres_refuses_what_the_routes_refuse(shop, state, attempt):
++    order, other = make(shop), make(shop)
++    for close in CLOSE[state]:
++        close(shop, order.pk)
++    change = {**LINE_CHANGES, **ROW_CHANGES[state]}[attempt]
++    with scoped(shop):
++        before = rows(order).values().get(), list(order.lines.values())
++        with pytest.raises(DatabaseError, match="refused"), transaction.atomic():
++            change(order, other)
++        assert (rows(order).values().get(), list(order.lines.values())) == before
++
++
++def test_postgres_refuses_an_order_paid_and_cancelled_at_once(shop):
++    order = make(shop)
++    with scoped(shop), pytest.raises(DatabaseError, match="not_paid_and_cancelled"), transaction.atomic():
++        rows(order).update(paid_at=now(), cancelled_at=now())
++
++
++@pytest.mark.django_db(transaction=True)
++@pytest.mark.parametrize(
++    ("first", "second"),
++    [(pack_order, "change"), (pay_order, "cancel"), (cancel_order, "pay"), (cancel_order, "pack")],
++)
++def test_of_two_tills_at_once_the_second_sees_what_the_first_did(shop, first, second):
++    order = make(shop)
++    new = NewLines.model_validate({"lines": RICE})
++    work: dict[str, Callable[[], Any]] = {
++        "change": lambda: change_lines(shop, order.pk, new),
++        "cancel": lambda: cancel_order(shop, order.pk),
++        "pay": lambda: pay_order(shop, order.pk),
++        "pack": lambda: pack_order(shop, order.pk),
++    }
++    with transaction.atomic():
++        done = first(shop, order.pk)
++        thread, result = in_thread(work[second])
++        wait_until_blocked()
++    thread.join(10)
++    assert getattr(result[0], "status_code", None) == 409
++    with scoped(shop):
++        after = Order.objects.get(pk=order.pk)
++        assert (after.status, after.paid, after.total_minor) == (done.status, done.paid, done.total_minor)
++
++
++@pytest.mark.django_db(transaction=True)
++def test_the_migration_can_be_taken_back_and_put_on_again(shop):
++    from django.core.management import call_command
++
++    paid = make(shop)
++    pay_order(shop, paid.pk)
++    try:
++        call_command("migrate", "orders", "0002", verbosity=0)
++        with connection.cursor() as cursor, pytest.raises(DatabaseError, match="refused"):
++            cursor.execute("UPDATE orders_orderline SET price_minor = 1 WHERE order_id = %s", [paid.pk])
++    finally:
++        call_command("migrate", "orders", verbosity=0)
++    assert pack_order(shop, paid.pk).status == "packed"
+diff --git a/backend/modules/orders/tests/test_orders_api.py b/backend/modules/orders/tests/test_orders_api.py
+index 289747c..f147081 100644
+--- a/backend/modules/orders/tests/test_orders_api.py
++++ b/backend/modules/orders/tests/test_orders_api.py
+@@ -1,4 +1,4 @@
+-"""The four routes the till calls, as the till calls them."""
++"""The routes the till calls, as the till calls them."""
+ 
+ import json
+ from typing import Any
+@@ -34,7 +34,7 @@ def test_staff_and_the_owner_can_do_all_of_it(till, place, role):
+     assert client.get(TODAY).json() == [order]
+     paid = pay(client, order["id"])
+     assert paid.status_code == 200
+-    assert paid.json() == {**order, "status": "paid", "paid": True}
++    assert paid.json() == {**order, "paid": True}
+     assert show(client, order["id"]).json() == paid.json()
+     assert client.get(TODAY).json() == [paid.json()]
+ 
+@@ -117,7 +117,7 @@ def test_an_order_whose_lines_cannot_be_saved_is_not_kept(till, place, monkeypat
+ 
+ 
+ def test_the_till_cannot_send_its_own_total_or_place_an_order_already_paid(till, place):
+-    order = place(till(), total_minor=1, status="paid", paid=True).json()
++    order = place(till(), total_minor=1, status="packed", paid=True).json()
+     assert (order["total_minor"], order["status"], order["paid"]) == (41100, "placed", False)
+ 
+ 
+diff --git a/backend/modules/orders/todays_orders/service.py b/backend/modules/orders/todays_orders/service.py
+index 6e9dfc7..bb4c32d 100644
+--- a/backend/modules/orders/todays_orders/service.py
++++ b/backend/modules/orders/todays_orders/service.py
+@@ -1,4 +1,5 @@
+-"""Today's orders: the shop's orders placed since midnight in the shop's time zone, newest first."""
++"""Today's orders: the shop's orders placed since midnight in the shop's time zone, newest first.
++A cancelled order isn't one of them."""
+ 
+ from datetime import datetime, time, timedelta
+ from zoneinfo import ZoneInfo
+@@ -16,5 +17,6 @@ def todays_orders(shop: Organisation) -> list[OrderAnswer]:
+     start = datetime.combine(day, time.min, tzinfo=zone)
+     end = datetime.combine(day + timedelta(days=1), time.min, tzinfo=zone)
+     with scoped(shop):
+-        orders = Order.objects.filter(placed_at__gte=start, placed_at__lt=end).order_by("-placed_at", "-pk")
+-        return [OrderAnswer.from_orm(order) for order in orders.prefetch_related("lines")]
++        orders = Order.objects.filter(placed_at__gte=start, placed_at__lt=end, cancelled_at__isnull=True)
++        newest_first = orders.order_by("-placed_at", "-pk").prefetch_related("lines")
++        return [OrderAnswer.from_orm(order) for order in newest_first]
+diff --git a/docs/data-safety.md b/docs/data-safety.md
+index 6950cbb..46e2a55 100644
+--- a/docs/data-safety.md
++++ b/docs/data-safety.md
+@@ -72,7 +72,7 @@ Take a line out once its answer is written above.
+ 
+ - Who can open the host's settings, and when and how a key is changed.
+ - How long each kind of data is kept.
+-- How it is deleted, in the backups too. A paid order can't be changed or deleted at all (decision 0006), so its customer's name and phone stay until the owner decides otherwise.
++- How it is deleted, in the backups too. A paid order can't be changed or deleted at all (decision 0006), so its customer's name and phone stay until the owner decides otherwise. The database refuses to delete a cancelled or a packed order too (0007): a rule for deleting needs a migration that lets it through.
+ - Whether any single field needs encrypting by the app.
+ - Whether the data may be used to improve the product.
+ 
+diff --git a/docs/decisions/0007-change-pack-and-cancel-orders.md b/docs/decisions/0007-change-pack-and-cancel-orders.md
+new file mode 100644
+index 0000000..b00144a
+--- /dev/null
++++ b/docs/decisions/0007-change-pack-and-cancel-orders.md
+@@ -0,0 +1,6 @@
++# 0007 · Changing, packing and cancelling orders
++- Date: 2026-12-22
++- Modules: orders
++- Features: orders/change_lines, orders/pack_order, orders/cancel_order, orders/pay_order, orders/todays_orders
++- The owner's words: "Customers change their minds, so staff need to change an order's lines. Staff also mark an order as packed, and once it's packed its lines stay as they are, the bag is closed. And orders get cancelled. A cancelled order is as if it never happened: it doesn't count anywhere, and nothing more is done with it. A paid order can't be cancelled."
++- What changed: docs/spec/orders.md Addition (0007); Postgres triggers in backend/modules/orders/migrations/0003_pack_and_cancel.py. It narrows nothing in 0006: packing a paid order changes neither what is in it nor what it costs
+diff --git a/docs/spec/orders.md b/docs/spec/orders.md
+index c17dbc3..f760dba 100644
+--- a/docs/spec/orders.md
++++ b/docs/spec/orders.md
+@@ -28,22 +28,32 @@ The owner's nevers that touch this module (all of them are in `docs/rules.md`):
+ 
+ Orders at the counter (Addition 0006):
+ 
+-- Staff and the owner take, see, list and pay orders. Example: a customer's login calls any of the four routes → 403.
++- Staff and the owner take, see, list and pay orders. Example: a customer's login calls any of the orders routes → 403.
+ - An order has the customer's name and phone, and at least one line: what, how many (1 or more), the price of one. Example: no lines, or a quantity of 0 → 409, nothing saved.
+ - Money is whole paise (`price_minor`, `total_minor`). The total is added up from the lines; the till can't send one. Example: 2 × 4550 + 1 × 32000 → 41100.
+ - An order is paid once. Example: paying a paid order → 409.
+-- Once an order is paid, nobody changes it, the owner included: not its lines, quantities, prices or customer, and it can't be made unpaid or deleted. Postgres refuses it, not only the app (someone with full control of the database itself could still switch that off). Example: `UPDATE orders_orderline SET price_minor = 1` on a paid order → an error, nothing changed.
++- Once an order is paid, nobody changes it, the owner included: not its lines, quantities, prices or customer, and it can't be made unpaid or deleted. It can still be packed (0007). Postgres refuses it, not only the app (someone with full control of the database itself could still switch that off). Example: `UPDATE orders_orderline SET price_minor = 1` on a paid order → an error, nothing changed.
+ - A shop sees only its own orders. Example: another shop's order id → 404.
+ 
++Changing, packing and cancelling (Addition 0007):
++
++- Staff and the owner change an order's lines while it is placed and unpaid. The lines sent take the place of all the old ones, under the same rules as a new order's. Example: an order for 2 soaps, sent `[3 × Rice at 100]` → only the rice, 300 in total; no lines → 409, nothing changed.
++- `status` is `placed`, `packed` or `cancelled`; whether the order is paid is `paid`, apart from it. Example: paid at the counter and not packed yet → `placed`, `paid: true`.
++- Once an order is packed its lines stay as they are, in Postgres too. Example: changing the lines of a packed order → 409.
++- An order that isn't paid can be cancelled. Example: cancelling a paid order → 409.
++- A cancelled order counts nowhere, and nothing more is done with it: it isn't in today's orders, and whatever lists, counts or adds up orders later leaves it out. Example: changing, packing, paying or cancelling a cancelled order → 409.
++
+ ## Current behaviour set by agents
+ 
+ Where this page didn't say and an agent chose (R068), one line each: "Current behaviour (agent default, YYYY-MM-DD, PR #n): what it does, and why". A line here grants nothing, and gives way to any owner decision on the same point.
+ 
+ - Current behaviour (agent default, 2026-12-22, branch `orders`): a role that may not use orders gets 403, no sign-in 401, an order that isn't there 404, and a request of the wrong shape (a price of 45.5) 422, as everywhere in this API; 409 is for what the order rules refuse.
+-- Current behaviour (agent default, 2026-12-22, branch `orders`): `status` is `placed`, then `paid`.
+-- Current behaviour (agent default, 2026-12-22, branch `orders`): today runs from midnight to midnight in the shop's time zone (`TIME_ZONE`), by when the order was placed, newest first, paid ones included.
++- Current behaviour (agent default, 2026-12-22, branch `orders`): today runs from midnight to midnight in the shop's time zone (`TIME_ZONE`), by when the order was placed, newest first, paid ones included, cancelled ones not (0007).
+ - Current behaviour (agent default, 2026-12-22, branch `orders`): a price of 0 is allowed (a free item). A quantity over 1,000,000, or a price or total over 10,000,000,000 paise, is refused as a slip.
+-- Current behaviour (agent default, 2026-12-22, branch `orders`): the lock covers the whole paid order row, so "packed" on a paid order will need a migration that lets that one column through.
++- Current behaviour (agent default, 2026-12-22, branch `change-orders`): an order can be packed before or after it is paid, and paid before or after it is packed; the lock on a paid order lets only the packing through.
++- Current behaviour (agent default, 2026-12-22, branch `change-orders`): a packed order that isn't paid can still be cancelled (the customer never came); the owner ruled out only paid ones.
++- Current behaviour (agent default, 2026-12-22, branch `change-orders`): packing is once, and there is no unpacking; packing a packed order → 409, as paying twice.
++- Current behaviour (agent default, 2026-12-22, branch `change-orders`): a cancelled order's row is kept, and `show_order` still gives it, with status `cancelled`, so a till that has it open learns what happened. Postgres refuses to change or delete it.
+ - Current behaviour (agent default, 2026-12-22, branch `orders`): the customer role can't place orders yet, though the first flow and the `place-order` screen name customers; the owner asked for the counter first.
+ 
+ ## Additions
+@@ -51,3 +61,4 @@ Where this page didn't say and an agent chose (R068), one line each: "Current be
+ A dated line for each change, with its decision number.
+ 
+ - 2026-12-22, Addition (0006): `place_order`, `show_order`, `todays_orders` and `pay_order`; a paid order is final.
++- 2026-12-22, Addition (0007): `change_lines`, `pack_order` and `cancel_order`; `status` no longer says `paid`.
+diff --git a/frontend/src/shared/api/@tanstack/react-query.gen.ts b/frontend/src/shared/api/@tanstack/react-query.gen.ts
+index c2816d9..83e6c43 100644
+--- a/frontend/src/shared/api/@tanstack/react-query.gen.ts
++++ b/frontend/src/shared/api/@tanstack/react-query.gen.ts
+@@ -3,8 +3,8 @@
+ import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
+ 
+ import { client } from '../client.gen';
+-import { getHealth, getMe, type Options, payOrder, placeOrder, showOrder, todaysOrders } from '../sdk.gen';
+-import type { GetHealthData, GetHealthResponse, GetMeData, GetMeResponse, PayOrderData, PayOrderError, PayOrderResponse, PlaceOrderData, PlaceOrderError, PlaceOrderResponse, ShowOrderData, ShowOrderError, ShowOrderResponse, TodaysOrdersData, TodaysOrdersResponse } from '../types.gen';
++import { cancelOrder, changeLines, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, showOrder, todaysOrders } from '../sdk.gen';
++import type { CancelOrderData, CancelOrderError, CancelOrderResponse, ChangeLinesData, ChangeLinesError, ChangeLinesResponse, GetHealthData, GetHealthResponse, GetMeData, GetMeResponse, PackOrderData, PackOrderError, PackOrderResponse, PayOrderData, PayOrderError, PayOrderResponse, PlaceOrderData, PlaceOrderError, PlaceOrderResponse, ShowOrderData, ShowOrderError, ShowOrderResponse, TodaysOrdersData, TodaysOrdersResponse } from '../types.gen';
+ 
+ export type QueryKey<TOptions extends Options> = [
+     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
+@@ -144,3 +144,54 @@ export const payOrderMutation = (options?: Partial<Options<PayOrderData>>): UseM
+     };
+     return mutationOptions;
+ };
++
++/**
++ * Replace what is on an order
++ */
++export const changeLinesMutation = (options?: Partial<Options<ChangeLinesData>>): UseMutationOptions<ChangeLinesResponse, ChangeLinesError, Options<ChangeLinesData>> => {
++    const mutationOptions: UseMutationOptions<ChangeLinesResponse, ChangeLinesError, Options<ChangeLinesData>> = {
++        mutationFn: async (fnOptions) => {
++            const { data } = await changeLines({
++                ...options,
++                ...fnOptions,
++                throwOnError: true
++            });
++            return data;
++        }
++    };
++    return mutationOptions;
++};
++
++/**
++ * Mark an order as packed
++ */
++export const packOrderMutation = (options?: Partial<Options<PackOrderData>>): UseMutationOptions<PackOrderResponse, PackOrderError, Options<PackOrderData>> => {
++    const mutationOptions: UseMutationOptions<PackOrderResponse, PackOrderError, Options<PackOrderData>> = {
++        mutationFn: async (fnOptions) => {
++            const { data } = await packOrder({
++                ...options,
++                ...fnOptions,
++                throwOnError: true
++            });
++            return data;
++        }
++    };
++    return mutationOptions;
++};
++
++/**
++ * Cancel an order that isn't paid
++ */
++export const cancelOrderMutation = (options?: Partial<Options<CancelOrderData>>): UseMutationOptions<CancelOrderResponse, CancelOrderError, Options<CancelOrderData>> => {
++    const mutationOptions: UseMutationOptions<CancelOrderResponse, CancelOrderError, Options<CancelOrderData>> = {
++        mutationFn: async (fnOptions) => {
++            const { data } = await cancelOrder({
++                ...options,
++                ...fnOptions,
++                throwOnError: true
++            });
++            return data;
++        }
++    };
++    return mutationOptions;
++};
+diff --git a/frontend/src/shared/api/index.ts b/frontend/src/shared/api/index.ts
+index 9455314..97574a4 100644
+--- a/frontend/src/shared/api/index.ts
++++ b/frontend/src/shared/api/index.ts
+@@ -1,4 +1,4 @@
+ // This file is auto-generated by @hey-api/openapi-ts
+ 
+-export { getHealth, getMe, type Options, payOrder, placeOrder, showOrder, todaysOrders } from './sdk.gen';
+-export type { ClientOptions, GetHealthData, GetHealthResponse, GetHealthResponses, GetMeData, GetMeResponse, GetMeResponses, Health, Me, NewLine, NewOrder, OrderAnswer, OrderLineAnswer, PayOrderData, PayOrderError, PayOrderErrors, PayOrderResponse, PayOrderResponses, PlaceOrderData, PlaceOrderError, PlaceOrderErrors, PlaceOrderResponse, PlaceOrderResponses, Refusal, Role, ShowOrderData, ShowOrderError, ShowOrderErrors, ShowOrderResponse, ShowOrderResponses, TodaysOrdersData, TodaysOrdersResponse, TodaysOrdersResponses } from './types.gen';
++export { cancelOrder, changeLines, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, showOrder, todaysOrders } from './sdk.gen';
++export type { CancelOrderData, CancelOrderError, CancelOrderErrors, CancelOrderResponse, CancelOrderResponses, ChangeLinesData, ChangeLinesError, ChangeLinesErrors, ChangeLinesResponse, ChangeLinesResponses, ClientOptions, GetHealthData, GetHealthResponse, GetHealthResponses, GetMeData, GetMeResponse, GetMeResponses, Health, Me, NewLine, NewLines, NewOrder, OrderAnswer, OrderLineAnswer, PackOrderData, PackOrderError, PackOrderErrors, PackOrderResponse, PackOrderResponses, PayOrderData, PayOrderError, PayOrderErrors, PayOrderResponse, PayOrderResponses, PlaceOrderData, PlaceOrderError, PlaceOrderErrors, PlaceOrderResponse, PlaceOrderResponses, Refusal, Role, ShowOrderData, ShowOrderError, ShowOrderErrors, ShowOrderResponse, ShowOrderResponses, TodaysOrdersData, TodaysOrdersResponse, TodaysOrdersResponses } from './types.gen';
+diff --git a/frontend/src/shared/api/sdk.gen.ts b/frontend/src/shared/api/sdk.gen.ts
+index 88f5648..90591ce 100644
+--- a/frontend/src/shared/api/sdk.gen.ts
++++ b/frontend/src/shared/api/sdk.gen.ts
+@@ -2,7 +2,7 @@
+ 
+ import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
+ import { client } from './client.gen';
+-import type { GetHealthData, GetHealthResponses, GetMeData, GetMeResponses, PayOrderData, PayOrderErrors, PayOrderResponses, PlaceOrderData, PlaceOrderErrors, PlaceOrderResponses, ShowOrderData, ShowOrderErrors, ShowOrderResponses, TodaysOrdersData, TodaysOrdersResponses } from './types.gen';
++import type { CancelOrderData, CancelOrderErrors, CancelOrderResponses, ChangeLinesData, ChangeLinesErrors, ChangeLinesResponses, GetHealthData, GetHealthResponses, GetMeData, GetMeResponses, PackOrderData, PackOrderErrors, PackOrderResponses, PayOrderData, PayOrderErrors, PayOrderResponses, PlaceOrderData, PlaceOrderErrors, PlaceOrderResponses, ShowOrderData, ShowOrderErrors, ShowOrderResponses, TodaysOrdersData, TodaysOrdersResponses } from './types.gen';
+ 
+ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
+     /**
+@@ -91,3 +91,46 @@ export const payOrder = <ThrowOnError extends boolean = false>(options: Options<
+     url: '/api/orders/pay_order/{order_id}',
+     ...options
+ });
++
++/**
++ * Replace what is on an order
++ */
++export const changeLines = <ThrowOnError extends boolean = false>(options: Options<ChangeLinesData, ThrowOnError>): RequestResult<ChangeLinesResponses, ChangeLinesErrors, ThrowOnError> => (options.client ?? client).post<ChangeLinesResponses, ChangeLinesErrors, ThrowOnError>({
++    security: [{
++            in: 'cookie',
++            name: 'sessionid',
++            type: 'apiKey'
++        }],
++    url: '/api/orders/change_lines/{order_id}',
++    ...options,
++    headers: {
++        'Content-Type': 'application/json',
++        ...options.headers
++    }
++});
++
++/**
++ * Mark an order as packed
++ */
++export const packOrder = <ThrowOnError extends boolean = false>(options: Options<PackOrderData, ThrowOnError>): RequestResult<PackOrderResponses, PackOrderErrors, ThrowOnError> => (options.client ?? client).post<PackOrderResponses, PackOrderErrors, ThrowOnError>({
++    security: [{
++            in: 'cookie',
++            name: 'sessionid',
++            type: 'apiKey'
++        }],
++    url: '/api/orders/pack_order/{order_id}',
++    ...options
++});
++
++/**
++ * Cancel an order that isn't paid
++ */
++export const cancelOrder = <ThrowOnError extends boolean = false>(options: Options<CancelOrderData, ThrowOnError>): RequestResult<CancelOrderResponses, CancelOrderErrors, ThrowOnError> => (options.client ?? client).post<CancelOrderResponses, CancelOrderErrors, ThrowOnError>({
++    security: [{
++            in: 'cookie',
++            name: 'sessionid',
++            type: 'apiKey'
++        }],
++    url: '/api/orders/cancel_order/{order_id}',
++    ...options
++});
+diff --git a/frontend/src/shared/api/types.gen.ts b/frontend/src/shared/api/types.gen.ts
+index 1b0eba2..30f9095 100644
+--- a/frontend/src/shared/api/types.gen.ts
++++ b/frontend/src/shared/api/types.gen.ts
+@@ -61,7 +61,7 @@ export type OrderAnswer = {
+     /**
+      * Status
+      */
+-    status: 'placed' | 'paid';
++    status: 'placed' | 'packed' | 'cancelled';
+     /**
+      * Paid
+      */
+@@ -134,6 +134,18 @@ export type NewOrder = {
+     lines: Array<NewLine>;
+ };
+ 
++/**
++ * NewLines
++ *
++ * Everything on the order from now on, not only what is different.
++ */
++export type NewLines = {
++    /**
++     * Lines
++     */
++    lines: Array<NewLine>;
++};
++
+ export type GetHealthData = {
+     body?: never;
+     path?: never;
+@@ -272,3 +284,105 @@ export type PayOrderResponses = {
+ };
+ 
+ export type PayOrderResponse = PayOrderResponses[keyof PayOrderResponses];
++
++export type ChangeLinesData = {
++    body: NewLines;
++    path: {
++        /**
++         * Order Id
++         */
++        order_id: number;
++    };
++    query?: never;
++    url: '/api/orders/change_lines/{order_id}';
++};
++
++export type ChangeLinesErrors = {
++    /**
++     * Not Found
++     */
++    404: Refusal;
++    /**
++     * Conflict
++     */
++    409: Refusal;
++};
++
++export type ChangeLinesError = ChangeLinesErrors[keyof ChangeLinesErrors];
++
++export type ChangeLinesResponses = {
++    /**
++     * OK
++     */
++    200: OrderAnswer;
++};
++
++export type ChangeLinesResponse = ChangeLinesResponses[keyof ChangeLinesResponses];
++
++export type PackOrderData = {
++    body?: never;
++    path: {
++        /**
++         * Order Id
++         */
++        order_id: number;
++    };
++    query?: never;
++    url: '/api/orders/pack_order/{order_id}';
++};
++
++export type PackOrderErrors = {
++    /**
++     * Not Found
++     */
++    404: Refusal;
++    /**
++     * Conflict
++     */
++    409: Refusal;
++};
++
++export type PackOrderError = PackOrderErrors[keyof PackOrderErrors];
++
++export type PackOrderResponses = {
++    /**
++     * OK
++     */
++    200: OrderAnswer;
++};
++
++export type PackOrderResponse = PackOrderResponses[keyof PackOrderResponses];
++
++export type CancelOrderData = {
++    body?: never;
++    path: {
++        /**
++         * Order Id
++         */
++        order_id: number;
++    };
++    query?: never;
++    url: '/api/orders/cancel_order/{order_id}';
++};
++
++export type CancelOrderErrors = {
++    /**
++     * Not Found
++     */
++    404: Refusal;
++    /**
++     * Conflict
++     */
++    409: Refusal;
++};
++
++export type CancelOrderError = CancelOrderErrors[keyof CancelOrderErrors];
++
++export type CancelOrderResponses = {
++    /**
++     * OK
++     */
++    200: OrderAnswer;
++};
++
++export type CancelOrderResponse = CancelOrderResponses[keyof CancelOrderResponses];
