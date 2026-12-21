@@ -1,0 +1,5 @@
+{
+  "name": "made-up-shop-frontend",
+  "private": true,
+  "scripts": { "test": "vitest run" }
+}

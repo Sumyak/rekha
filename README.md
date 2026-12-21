@@ -12,6 +12,7 @@ The name comes from *Lakshman Rekha*, the line you don't cross.
 - **Turns each answer into enforcement:** every "never" becomes a rule with a check, and a planted violation proves the check catches it. How strict depends on how costly a mistake is.
 - **Writes the repo:** a Django + React setup, the agent instructions, hooks that block what the rules forbid, CI workflows, review agents, and a task flow where agents write tests first and attach evidence.
 - **Keeps agents contained:** an agent can't edit its own rules, skip a test or push to `main`; anything that needs your say-so waits for your yes.
+- **Scores a repo it didn't set up:** `/rekha:health` in an existing repo gives a read-only readiness level (up to 3 of 4), what is missing worst first with one fix each, and what it couldn't check there (for a stack with no Rekha pack, such as Node: its lint, types and tests). It changes nothing and runs nothing of the repo. Setting such a repo up (`/rekha:adopt`) is not built yet.
 
 Rekha is a Claude Code plugin. It's free and MIT-licensed; the agents use your own Claude plan.
 
@@ -49,7 +50,7 @@ claude --plugin-dir ~/rekha
 - Part of `/rekha:health`. Today it checks that the guards are on, that the repo's own checks pass, and that the documents and packages are still up to date (levels 1 to 3 of 4). It doesn't yet say whether agents can run unattended.
 - Parts of the nightly run. On GitHub, every check runs every night and `make health` every Monday, and what isn't right becomes a GitHub issue. Without GitHub, or where its checks don't run, your own computer runs the same once you type `make nightly-on` in a terminal (macOS and Linux; on Windows it says how to set it up by hand); until then nothing runs at night. On a computer, `make health` says when the last night run is more than two days old; nothing on GitHub notices when the nightly run itself stops, and nothing cleans up.
 - A way to merge finished work with no GitHub repository at all: there each piece of work stays on its own branch. With a free GitHub account whose automatic checks don't run, `make merge PR=<n>` checks and merges it on your own computer.
-- Stacks other than Django + React, and more than one question set per stage.
+- Stacks other than Django + React, and more than one question set per stage. `/rekha:adopt`, which sets up an existing repo from its readiness score.
 
 ## Read more
 

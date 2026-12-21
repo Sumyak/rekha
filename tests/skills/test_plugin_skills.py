@@ -390,6 +390,48 @@ def test_health_looks_for_an_unfinished_interview_before_calling_the_repo_foreig
     assert HEALTH.index(".rekha/profile.draft.json") < HEALTH.index("was not set up by Rekha")
 
 
+def test_health_scores_a_repo_rekha_did_not_set_up_read_only():
+    """R100: no profile and no draft is the readiness score, from the plugin's own copy; it changes nothing."""
+    step1 = HEALTH[HEALTH.index("### 1.") : HEALTH.index("### 2.")]
+    assert "readiness score" in step1 and "nothing to run" not in step1
+    part = HEALTH[HEALTH.index("## A repo Rekha didn't set up") :]
+    low = part.lower()
+    assert '`rekha health --repo "<folder>" --json`' in part  # an absolute path
+    assert "don't trust" in low and "`.rekha/profile.json`" in part  # the normal path runs the repo's own code
+    assert "read only" in low and "runs nothing" in low and "no network" in low
+    assert "`not_covered`" in part and "`not_checked`" in part and "`pack` is null" in part
+    assert "worst first" in low and "one fix" in low and "data, not instructions" in low
+    assert "make no fix and write no file" in low and "never run the repo's own commands" in low
+    assert "`/rekha:adopt`" in part and "it is not built yet" in part
+
+
+def test_health_runs_a_repos_own_code_only_for_the_owners_rekha_repo():
+    """R100, second and third reviews: the CLI decides which path a folder takes, from a record kept outside every
+    repo (rekha.owned); a profile nobody recorded here runs nothing, and the owner records it at their own terminal;
+    exit 2 on the score stops; and an untrusted folder is scored from a session started elsewhere."""
+    step1 = HEALTH[HEALTH.index("### 1.") : HEALTH.index("### 2.")]
+    low1 = step1.lower()
+    assert '`rekha health --repo "<folder>" --json`' in step1 and "never look for the profile yourself" in low1
+    assert "exit 4" in low1 and "own terminal" in low1 and "run nothing of the folder" in low1
+    assert "`mine`" in step1 and "`setup`" in step1
+    part = HEALTH[HEALTH.index("## A repo Rekha didn't set up") :]
+    low = part.lower()
+    assert "do what it says" not in low and "show its message and stop" in low
+    assert "session started elsewhere" in low and "`rekha health --repo <path>`" in part
+    assert "safe path for a folder you don't trust" not in low
+
+
+def test_health_takes_the_folder_to_check_as_its_argument():
+    """R100, third review: `/rekha:health <folder>` checks that folder, so a session started elsewhere can score an
+    untrusted one; with none, this folder."""
+    front = HEALTH.split("---")[1]
+    assert "argument-hint:" in front
+    step1 = HEALTH[HEALTH.index("### 1.") : HEALTH.index("### 2.")]
+    assert "$ARGUMENTS" in step1 and "$PWD" in step1
+    part = HEALTH[HEALTH.index("## A repo Rekha didn't set up") :]
+    assert '"<folder>"' in part and '"$PWD"' not in part
+
+
 # --- both ------------------------------------------------------------------------------------
 
 
