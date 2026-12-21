@@ -38,7 +38,7 @@
     ".claude/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "44e4128c39490108df02900d4f3e661c4be571443cfd51933dec00fe375d0f38"
+      "sha256": "762174b06b41e6e601379b63b766ee62c7d4682a4dbe9359b429d84439c76947"
     },
     ".claude/skills/add-adapter/SKILL.md": {
       "kind": "seeded",

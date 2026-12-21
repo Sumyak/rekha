@@ -428,7 +428,14 @@ def test_settings_deny_agents_this_computers_scheduler(rendered, command):
         settings = settings_of(rendered(name))["permissions"]["deny"]
         deny = [r[5:-1] for r in settings if r.startswith("Bash(")]
         assert any(fnmatch.fnmatchcase(command, rule) for rule in deny), (name, command)
-        for harmless in ("make nightly-status", "make verify", "make health"):
+        for harmless in (
+            "make nightly-status",
+            "make verify",
+            "make health",
+            "uv run pytest backend/modules/followups/tests/test_schedule.py",
+            "uv run python backend/modules/followups/schedule.py",
+            "uv run pytest tools/health/tests/test_schedule.py",
+        ):
             assert not any(fnmatch.fnmatchcase(harmless, rule) for rule in deny), (name, harmless)
         assert "Edit(~/Library/LaunchAgents/**)" in settings
 

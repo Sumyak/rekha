@@ -76,9 +76,10 @@
 {#- R099: the night run on this computer changes its scheduler, outside the repo: `make nightly-on` and `nightly-off`
     are the owner's (tools/health/schedule.py refuses an agent too), and these are the raw ways to the same: the
     script by any path (a `cd` first included), the scheduler's own commands, its folder. `make nightly-status`
-    stays open. -#}
+    stays open, and so does any other file named schedule.py (a product's own module) and the script's tests. -#}
 {% for rule in [
-  "Bash(*make*nightly-on*)", "Bash(*make*nightly-off*)", "Bash(*schedule.py*)", "Bash(*launchctl*)",
+  "Bash(*make*nightly-on*)", "Bash(*make*nightly-off*)", "Bash(*health/schedule.py*)", "Bash(*schedule.py on*)",
+  "Bash(*schedule.py off*)", "Bash(*run_path*schedule.py*)", "Bash(*launchctl*)",
   "Bash(*crontab*)", "Bash(*LaunchAgents*)", "Edit(~/Library/LaunchAgents/**)",
 ] %}{% set _ = deny.append(rule) %}{% endfor %}
 {#- R056: what the owner has read (the decisions merged, agents' picks) is the owner's to say; the hook reads every
