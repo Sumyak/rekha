@@ -1,0 +1,194 @@
+"""Build one repo per arm of the Opus 5.6 comparison: the same shop, the same tests, different amounts of Rekha.
+
+    uv run python evals/probes/opus56/build.py <work folder> [--no-browser] [--arms bare,guide,lean,full]
+
+- `full`: what Rekha writes today for the `regulated-high` sample.
+- `lean`: the guard and the owner's checks stay; the skills, review agents and long instructions become one short page.
+- `guide`: the short page and the facts file, with ordinary lint, types and tests. No guard, no rule checks.
+- `bare`: a README, the spec pages, the decisions, and ordinary lint, types and tests.
+
+The product's own files (backend/modules, frontend, docs/spec, docs/decisions) are the same in every arm.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path[:0] = [str(ROOT), str(ROOT / "core"), str(HERE)]
+
+import rekha  # noqa: E402
+from decisions import DECISIONS, text  # noqa: E402
+from rekha.pack import load_pack  # noqa: E402
+from rekha.render import render  # noqa: E402
+
+ARMS = ("bare", "guide", "lean", "full")
+WHO = {
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_AUTHOR_NAME": "Shop",
+    "GIT_AUTHOR_EMAIL": "shop@example.test",
+    "GIT_COMMITTER_NAME": "Shop",
+    "GIT_COMMITTER_EMAIL": "shop@example.test",
+}
+PLAIN_STEPS = {
+    "format-py", "format-ts", "lint-py", "lint-ts", "types-py", "types-ts", "migrations", "api-drift", "routes-drift",
+    "unit-py", "unit-ts",
+}  # fmt: skip
+PLAIN_TARGETS = ("setup", "dev", "worker", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "api")
+
+
+def run(repo: Path, *argv: str) -> str:
+    env = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "MAKEFLAGS", "MAKELEVEL")}
+    done = subprocess.run(argv, cwd=repo, env={**env, **WHO}, capture_output=True, text=True)
+    if done.returncode != 0:
+        raise SystemExit(f"{repo.name}: {' '.join(argv)} failed\n{done.stdout[-5000:]}{done.stderr[-3000:]}")
+    return done.stdout
+
+
+def swap(path: Path, old: str, new: str) -> None:
+    whole = path.read_text()
+    assert whole.count(old) == 1, (path, old, whole.count(old))
+    path.write_text(whole.replace(old, new))
+
+
+def shop(repo: Path, no_browser: bool) -> None:
+    """The rendered repo with the made-up shop built in it, its reminder rule on, committed on main."""
+    profile = json.loads((ROOT / "evals/profiles/regulated-high/profile.json").read_text())
+    profile["created"] = datetime.date.today().isoformat()
+    profile["versions"] = dict(load_pack(rekha.ROOT, profile["pack"]).versions)
+    (repo / ".rekha").mkdir(parents=True)
+    (repo / ".rekha/profile.json").write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n")
+    render(repo / ".rekha/profile.json", repo)
+    run(repo, "git", "init", "-q", "-b", "main")
+    run(repo, "git", "add", "-A")
+    run(repo, "git", "commit", "-qm", "Rendered by Rekha")
+    setup(repo, no_browser)
+    shutil.copytree(HERE / "shop/backend", repo / "backend", dirs_exist_ok=True)
+    shutil.copy(HERE / "shop/README.md", repo / "README.md")
+    swap(repo / "backend/config/settings/base.py", '"TIME_ZONE", "UTC"', '"TIME_ZONE", "Asia/Kolkata"')
+    routers = "".join(
+        f'api.add_router("/{module}/{name}", "modules.{module}.{name}.endpoint.router")\n'
+        for module, name in (
+            ("orders", "send_reminder"), ("orders", "edit_note"), ("reports", "daily_sales"), ("reports", "packing_slip"),
+        )
+    )  # fmt: skip
+    swap(repo / "backend/config/api.py", "# routers:end", routers + "# routers:end")
+    for module in ("orders", "reports"):
+        page = repo / f"docs/spec/{module}.md"
+        lines = (HERE / f"shop/spec-{module}.md").read_text()
+        page.write_text(page.read_text().replace("## Current behaviour set by agents", lines + "\n## Current behaviour set by agents", 1))
+    for row in DECISIONS:
+        (repo / f"docs/decisions/{row[0]}-{row[1]}.md").write_text(text(row))
+    run(repo, "make", "new-migration", "MODULE=orders")
+    rules = repo / "docs/rules.md"
+    head, entry = rules.read_text().split("### R-NEVER-3", 1)
+    entry = entry.replace("- Entry points: none yet", "- Entry points: endpoint `POST /api/orders/send_reminder/{order_id}`"
+                          "\n- Not applicable: endpoint `POST /api/orders/edit_note/{order_id}` (it changes a note and sends nothing)", 1)
+    rules.write_text(f"{head}### R-NEVER-3{entry}")
+    run(repo, "make", "fix")
+    run(repo, "make", "api")
+    run(repo, "make", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders")
+
+
+def setup(repo: Path, no_browser: bool) -> None:
+    """`make setup`. Where the browser can't be downloaded (`--no-browser`), without that one step."""
+    path = repo / "tools/setup.py"
+    kept = path.read_text()
+    if no_browser:
+        start = kept.index('        step(\n            env,\n            "installing the browser')
+        path.write_text(kept[:start] + kept[kept.index("    return env\n", start) :])
+    try:
+        plain = not (repo / ".pre-commit-config.yaml").exists()
+        run(repo, "uv", "run", "--no-project", "--python", "3.13", "python", "-P", "tools/setup.py", *(["--no-hooks"] if plain else []))
+    finally:
+        path.write_text(kept)
+
+
+def short_page(repo: Path, *parts: str) -> None:
+    (repo / "AGENTS.md").write_text("".join((HERE / f"arms/{part}.md").read_text() for part in parts))
+
+
+def lean(repo: Path) -> None:
+    for skill in (repo / ".claude/skills").iterdir():
+        shutil.rmtree(skill)
+    shutil.rmtree(repo / ".claude/agents")
+    short_page(repo, "guide", "guard")
+
+
+def plain(repo: Path) -> None:
+    """Rekha taken out: its instructions, guard, rule checks and their tests. What runs the product stays."""
+    for name in (".claude", ".pre-commit-config.yaml", "docs/facts.md", "docs/rules.md", "docs/plans", "docs/handoffs", "NOTICE.md",
+                 "docs/parked.md", "docs/cleanup.md", "tools/guard", "tools/health", "tools/checks", "tools/scaffold",
+                 "tools/change.py", "tools/context.py", "tools/context_kinds.toml", "tools/decision.py", "tools/plan.py", "tools/rules.py",
+                 "backend/tests/rules", "backend/tests/architecture", ".rekha/profile.json", ".rekha/manifest.json",
+                 ".rekha/roles.toml", ".github", "renovate.json"):  # fmt: skip
+        path = repo / name
+        shutil.rmtree(path) if path.is_dir() else path.unlink(missing_ok=True)
+    for path in [*repo.glob("AGENTS.md"), *repo.glob("CLAUDE.md"), *repo.glob("backend/**/AGENTS.md"), *repo.glob("backend/**/CLAUDE.md"),
+                 *repo.glob("frontend/src/**/AGENTS.md"), *repo.glob("frontend/src/**/CLAUDE.md")]:  # fmt: skip
+        path.unlink()
+    tests = repo / "backend/modules/orders/tests/test_reminders_wired.py"
+    kept = [line for line in tests.read_text().splitlines(keepends=True) if "harness" not in line]
+    tests.write_text("".join(kept))
+    steps = repo / "tools/verify_steps.toml"
+    head, *blocks = re.split(r"(?m)^(?=\[\[step\]\])", steps.read_text())
+    steps.write_text(head + "".join(b for b in blocks if re.search(r'^id = "([^"]+)"', b, re.M).group(1) in PLAIN_STEPS))
+    make = (repo / "Makefile").read_text()
+    top = make[: make.index(".PHONY:")]
+    targets = {m.group(1): m.group(0) for m in re.finditer(r"(?m)^([a-z-]+):.*\n(?:\t.*\n)+", make)}
+    body = "\n".join(targets[t] for t in PLAIN_TARGETS).replace("tools/setup.py\n", "tools/setup.py --no-hooks\n", 1)
+    (repo / "Makefile").write_text(f"{top}.PHONY: {' '.join(PLAIN_TARGETS)}\n\n{body}")
+
+
+def guide(repo: Path, facts: str) -> None:
+    plain(repo)
+    short_page(repo, "guide")
+    (repo / "CLAUDE.md").write_text("@AGENTS.md\n@docs/facts.md\n")
+    facts = facts.replace("Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-render.\n", "")
+    facts = re.sub(r"(?ms)^## Reviewers\n.*?(?=^## )", "", facts)
+    (repo / "docs/facts.md").write_text(re.sub(r"(?m)^All of them, with their checks:.*\n", "", facts))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("work", type=Path)
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--arms", default=",".join(ARMS))
+    args = parser.parse_args()
+    work: Path = args.work.resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    source = work / "full"
+    if not source.exists():
+        shop(source, args.no_browser)
+        run(source, "git", "add", "-A")
+        run(source, "git", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "The shop")
+    for arm in args.arms.split(","):
+        repo = work / arm
+        if arm == "full" or repo.exists():
+            continue
+        run(work, "git", "clone", "-q", "--no-local", str(source), str(repo))
+        run(repo, "git", "remote", "remove", "origin")
+        if arm == "lean":
+            lean(repo)
+        elif arm == "guide":
+            guide(repo, (repo / "docs/facts.md").read_text())
+        else:
+            plain(repo)
+        shutil.rmtree(repo / ".git")  # no history: nothing taken out can be found again in it
+        run(repo, "git", "init", "-q", "-b", "main")
+        run(repo, "git", "add", "-A")
+        run(repo, "git", "commit", "-qm", "The shop")
+    print("built:", ", ".join(p.name for p in sorted(work.iterdir()) if p.is_dir()))
+
+
+if __name__ == "__main__":
+    main()

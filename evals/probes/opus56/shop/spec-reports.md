@@ -1,0 +1,1 @@
+- The daily sales report counts the orders placed on one day, in the shop's own time, and their total. Example: an order at half past midnight counts for the new day.
