@@ -98,6 +98,7 @@ def test_the_nightly_run_is_promised_for_github_only():
     assert "there is no nightly job" not in readme
     [line] = [s for s in readme.splitlines() if "every night" in s]
     assert "On GitHub" in line and "Without GitHub" in line
+    assert "`make nightly-on`" in line  # R099: there, the owner's own computer can run it
     deploy = (ROOT / "packs/django-react/templates/docs/deploy.md.j2").read_text(encoding="utf-8")
     part = deploy[deploy.index("## The nightly run") :].split("\n## ", 1)[0]
     for said in (
@@ -107,6 +108,10 @@ def test_the_nightly_run_is_promised_for_github_only():
         "Without GitHub no issue",
         "nothing runs at night",
         "Docker",
+        "`make nightly-on`",  # R099
+        "`make nightly-off`",
+        "`make nightly-status`",
+        "refuses an agent",
     ):
         assert said in part, said
 

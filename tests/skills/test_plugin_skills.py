@@ -361,8 +361,10 @@ def test_health_says_what_is_not_checked_and_what_could_not_be():
     doesnt = today[today.index("**What it doesn't check yet:**") :]
     does = today[: today.index("**What it doesn't check yet:**")]
     assert all(level in does for level in ("level 1", "level 2", "level 3")) and "level 3" not in doesnt
-    for gap in ("level 4", "docs/cleanup.md", "whether the nightly run really ran", "trusted the folder"):
+    # R099: a night run on this computer is followed (`jobs.night-run`); GitHub's still isn't
+    for gap in ("level 4", "docs/cleanup.md", "whether GitHub's nightly run really ran", "trusted the folder"):
         assert gap in doesnt, gap
+    assert "`jobs.night-run`" in doesnt and "it stopped running" in doesnt
     assert "`unknown`" in HEALTH and "couldn't be checked" in HEALTH and "in the background" in HEALTH
 
 
@@ -500,6 +502,8 @@ def test_the_nightly_run_is_promised_for_github_only():
         assert "nightly run are the floor" not in text and "nightly run as the floor" not in text, name
         assert "no nightly run yet" not in text and "no nightly run in the repo yet" not in text, name
     assert "Without GitHub nothing runs at night" in HEALTH
+    # R099: where nothing else runs it, the agent offers the owner `make nightly-on`, theirs to type
+    assert "offer `make nightly-on`" in HEALTH and "it refuses an agent" in HEALTH
     local = INIT[INIT.index("### 9. The remote") : INIT.index("On GitHub, the remote is there since step 8")]
     assert "nothing runs at night" in local
     report = INIT[INIT.index("### 11. Report") :]
@@ -552,6 +556,8 @@ def test_init_report_gives_the_owner_make_merge_there():
     assert "git switch main && git pull --ff-only && make merge PR=<number>" in report
     assert "type yes" in report and "everyday work goes in without them" in report
     assert "nothing runs at night" in report.split("Where GitHub's checks don't run")[1]
+    there = report.split("Where GitHub's checks don't run")[1]
+    assert "Nothing runs at night there until they type `make nightly-on`" in there and "never run it yourself" in there
 
 
 def test_health_says_what_make_merge_stands_for():

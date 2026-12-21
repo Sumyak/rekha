@@ -105,6 +105,20 @@ def test_setup_installs_git_hooks_only_if_pre_commit_config_exists(tmp_path):
     assert "pre-commit install" in log.read_text()
 
 
+def test_the_night_copy_sets_up_without_touching_the_git_hooks(tmp_path):
+    """R099: git's hooks are shared by every folder of a repo, so the night run's copy (schedule.py) leaves them as the
+    owner's folder installed them: hooks run by the copy's Python would break once `make nightly-off` removes it."""
+    repo = setup_repo(tmp_path)
+    log = tmp_path / "calls.log"
+    env = fake_bin(tmp_path, docker="exit 0", uv=f'echo "uv $*" >> {log}', git=f'echo "{repo}"')
+    (repo / "pyproject.toml").write_text("")
+    (repo / "uv.lock").write_text("")
+    (repo / ".pre-commit-config.yaml").write_text("repos: []\n")
+    done = run_setup(repo, env, "--no-db", "--no-hooks")
+    assert done.returncode == 0, done.stderr
+    assert "uv sync" in log.read_text() and "pre-commit" not in log.read_text()
+
+
 def test_setup_is_stdlib_only():
     import ast
 

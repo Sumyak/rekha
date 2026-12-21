@@ -24,6 +24,8 @@ frontend/playwright-report/
 .rekha/venvs/
 # The base branch's guard, which the pull request workflow checks out beside the change
 .rekha/base/
+# The night run on this computer (`make nightly-on`): its own copy of main, its logs and its last result
+.rekha/nightly/
 
 # Editors and systems
 .DS_Store

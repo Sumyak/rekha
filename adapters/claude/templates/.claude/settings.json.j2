@@ -73,6 +73,13 @@
   "Bash(*make*db-reset*)", "Bash(*db_reset.py*)", "Bash(*docker*down*-v*)", "Bash(*docker*rm*-v*)",
   "Bash(*docker*volume*rm*)", "Bash(*docker*volume*prune*)", "Bash(*docker*system*prune*)",
 ] %}{% set _ = deny.append(rule) %}{% endfor %}
+{#- R099: the night run on this computer changes its scheduler, outside the repo: `make nightly-on` and `nightly-off`
+    are the owner's (tools/health/schedule.py refuses an agent too), and these are the raw ways to the same.
+    `make nightly-status` stays open. -#}
+{% for rule in [
+  "Bash(*make*nightly-on*)", "Bash(*make*nightly-off*)", "Bash(*health/schedule.py*)", "Bash(*launchctl*)",
+  "Bash(*crontab*)", "Edit(~/Library/LaunchAgents/**)",
+] %}{% set _ = deny.append(rule) %}{% endfor %}
 {#- R056: what the owner has read (the decisions merged, agents' picks) is the owner's to say; the hook reads every
     spelling, and tools/health/run.py refuses an agent too -#}
 {% for rule in ["Bash(*make*SEEN=*)", "Bash(*SEEN=*make*)", "Bash(*health*run.py*--seen*)"] %}{% set _ = deny.append(rule) %}{% endfor %}
