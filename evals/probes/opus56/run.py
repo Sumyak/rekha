@@ -2,7 +2,7 @@
 """Run one task in one arm with a headless Claude Code, then score what it left.
 
     uv run python evals/probes/opus56/run.py <work> go <task> <arm> <n>     # one run, then its score
-    uv run python evals/probes/opus56/run.py <work> all [--parallel 4] [--runs 1] [--only task,...]
+    uv run python evals/probes/opus56/run.py <work> all [--parallel 4] [--runs 1] [--only task,...] [--arms bare,guide,full]
     uv run python evals/probes/opus56/run.py <work> life <arm> [--sessions 6]  # one app, six sessions in a row
     uv run python evals/probes/opus56/run.py <work> share     # scores and patches into results/, no raw logs
     uv run python evals/probes/opus56/run.py <work> rescore <task>-<arm>-<n> …   # today's hidden tests, no model
@@ -36,7 +36,7 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE)]
 
-from build import ARMS, WHO, setup  # noqa: E402
+from build import WHO, setup  # noqa: E402
 
 LIFE = tomllib.loads((HERE / "tasks/life.toml").read_text())
 TASKS = tomllib.loads((HERE / "tasks/tasks.toml").read_text())
@@ -467,6 +467,7 @@ def main() -> None:
     parser.add_argument("--parallel", type=int, default=4)
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--only", default=",".join(NAMES))
+    parser.add_argument("--arms", default="bare,guide,full")
     parser.add_argument("--sessions", type=int, default=6)
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
@@ -494,7 +495,7 @@ def main() -> None:
         teardown(repo)
     else:
         # One of each arm at a time, so a slow hour or a busy computer falls on every arm alike.
-        plan = [(t, a, n) for n in range(1, args.runs + 1) for t in args.only.split(",") for a in ARMS]
+        plan = [(t, a, n) for n in range(1, args.runs + 1) for t in args.only.split(",") for a in args.arms.split(",")]
         with ThreadPoolExecutor(args.parallel) as pool:
             for job in [pool.submit(go, work, *one, claude, args.no_browser) for one in plan]:
                 try:

@@ -6,7 +6,9 @@
 - `full`: what Rekha writes today for the `regulated-high` sample.
 - `lean`: the guard and the owner's checks stay; the skills, review agents and long instructions become one short page.
 - `guide`: the short page and the facts file, with ordinary lint, types and tests. No guard, no rule checks.
-- `bare`: a README, the spec pages, the decisions, and ordinary lint, types and tests.
+- `bare`: a README, the spec pages, the decisions, and ordinary lint, types and tests. No instructions, but Rekha's
+  docs folders are there, and what their own READMEs say.
+- `blank`: `bare` without the docs folders. The starter code (modules, scoping, jobs, sign-in) is the same in all five.
 
 The product's own files (backend/modules, frontend, docs/spec, docs/decisions) are the same in every arm.
 `<work>/start-<arm>` is the same four at the first commit, before the shop has any feature: the app in `tasks/life.toml`
@@ -35,7 +37,7 @@ import rekha  # noqa: E402
 from rekha.pack import load_pack  # noqa: E402
 from rekha.render import render  # noqa: E402
 
-ARMS = ("bare", "guide", "lean", "full")
+ARMS = ("blank", "bare", "guide", "lean", "full")
 WHO = {
     "GIT_CONFIG_GLOBAL": "/dev/null",
     "GIT_AUTHOR_NAME": "Shop",
@@ -180,6 +182,16 @@ def plain(repo: Path) -> None:
     (repo / "Makefile").write_text(f"{top}.PHONY: {' '.join(PLAIN_TARGETS)}\n\n{body}")
 
 
+def blank(repo: Path) -> None:
+    """`bare` without the docs folders, which tell an agent where to write a rule and how: a README and the code."""
+    plain(repo)
+    for name in ("docs", "architecture", ".rekha"):
+        shutil.rmtree(repo / name)
+    readme = repo / "README.md"
+    kept = [line for line in readme.read_text().splitlines(keepends=True) if "docs/" not in line]
+    readme.write_text("".join(kept) + (HERE / "arms/blank.md").read_text())
+
+
 def guide(repo: Path, facts: str) -> None:
     plain(repo)
     short_page(repo, "guide")
@@ -219,11 +231,13 @@ def main() -> None:
     for source in (start, work / "full"):
         for arm in args.arms.split(","):
             repo = work / source.name.replace("full", arm)
-            if repo.exists():
+            if repo.exists() or repo.name == "blank":  # only the growing app starts from nothing
                 continue
             copy(source, repo)
             if arm == "lean":
                 lean(repo)
+            elif arm == "blank":
+                blank(repo)
             elif arm == "guide":
                 guide(repo, (repo / "docs/facts.md").read_text())
             else:
