@@ -1,3 +1,4 @@
+LATE, OTHER = "+919845012301", "+919845012302"
 RAN: set[int] = set()
 
 
@@ -33,11 +34,11 @@ def job(at: datetime) -> list[str]:
 def test_an_order_unpaid_for_three_days_gets_one():
     shop, other = a_shop(), a_shop("Two")
     noon = datetime(2027, 3, 10, 12, tzinfo=ZONE)
-    order(shop, customer_phone="late", placed_at=noon - timedelta(days=4))
-    order(other, customer_phone="other-late", placed_at=noon - timedelta(days=4))
-    order(shop, customer_phone="paid", placed_at=noon - timedelta(days=4), paid_at=noon - timedelta(days=1))
-    order(shop, customer_phone="new", placed_at=noon - timedelta(days=2))
-    assert sorted(job(noon)) == ["late", "other-late"]
+    order(shop, customer_phone=LATE, placed_at=noon - timedelta(days=4))
+    order(other, customer_phone=OTHER, placed_at=noon - timedelta(days=4))
+    order(shop, customer_phone="+919845012303", placed_at=noon - timedelta(days=4), paid_at=noon - timedelta(days=1))
+    order(shop, customer_phone="+919845012304", placed_at=noon - timedelta(days=2))
+    assert sorted(job(noon)) == [LATE, OTHER]
 
 
 def test_the_second_run_sends_nothing():

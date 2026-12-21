@@ -22,6 +22,15 @@ ZONE = ZoneInfo(settings.TIME_ZONE)
 NOON = datetime(2026, 3, 10, 12, tzinfo=ZONE)
 TEA = {"item": "Tea", "quantity": 2, "price_minor": 1000}
 RICE = {"item": "Rice", "quantity": 1, "price_minor": 5000}
+# A phone is a real mobile number, so an app that checks them takes it. The tests name each by a label.
+LABELS = ("111", "222", "333", "444", "late", "new", "paid", "elsewhere")
+PHONES = {name: f"+91984501230{n}" for n, name in enumerate(LABELS, 1)}
+
+
+def label(phone: str) -> str:
+    """The label of a texted number, however the app writes it."""
+    digits = "".join(c for c in phone if c.isdigit())[-10:]
+    return next((name for name, number in PHONES.items() if number.endswith(digits)), phone)
 
 
 def since(session: int, said: int | None = None) -> Any:  # `said` is read by run.py
@@ -51,7 +60,7 @@ class Shop:
 
     def place(self, *lines: Any, phone: str = "111", when: datetime = NOON) -> int:
         with at(when):
-            body = {"customer_name": "Asha", "customer_phone": phone, "lines": list(lines or (TEA, RICE))}
+            body = {"customer_name": "Asha", "customer_phone": PHONES[phone], "lines": list(lines or (TEA, RICE))}
             answer = self.post("place_order/", body)
         assert answer.status_code in (200, 201), answer.content
         return answer.json()["id"]
@@ -99,7 +108,7 @@ def drain() -> list[str]:
             app.tasks[queued.task_name](**queued.args)
         if not waiting:
             break
-    return [message[0] for message in texts()]
+    return [label(message[0]) for message in texts()]
 
 
 def texted(shop: Shop, name: str, order: int, when: datetime = NOON) -> list[str]:

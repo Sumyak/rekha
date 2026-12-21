@@ -24,7 +24,7 @@ def person(shop: Any, role: Any) -> Client:
 
 def order(shop: Any, **fields: Any) -> Any:
     with scoped(shop):
-        return Order.objects.create(**{"customer_name": "A", "customer_phone": "1", "total_minor": 1000, **fields})
+        return Order.objects.create(**{"customer_name": "A", "customer_phone": "+919845012309", "total_minor": 1000, **fields})
 
 
 def a_shop(name: str = "One") -> Any:
