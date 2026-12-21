@@ -596,6 +596,29 @@ def test_a_prompt_nobody_typed_does_not_count(tmp_path, capsys):
     assert run(root, capsys, said=[agent_line(ASK), no_chain], **edit(PROD))[0] == "block"
 
 
+@pytest.mark.parametrize("typed", [owner_line, typed_line])
+@pytest.mark.parametrize(
+    "where",
+    ["line", "message", "block-key", "block-type"],
+)
+def test_a_message_marked_as_pasted_does_not_count(typed, where, tmp_path, capsys):
+    """The owner's answer to plan 08 OQ13: text marked as pasted doesn't count as typed. Claude Code 2.1.329 and
+    2.1.337 mark no paste, so today pasted text counts (a known limit); when a version marks one, under any key or
+    block named for a paste, that message is not the owner's typing (fail closed)."""
+    root = cache_repo(tmp_path)
+    line = typed(WORDS)
+    if where == "line":
+        line["pastedContents"] = {"1": {"id": 1, "type": "text"}}
+    elif where == "message":
+        line["message"] = {**line["message"], "isPasted": True}
+    elif where == "block-key":
+        line["message"] = {"role": "user", "content": [{"type": "text", "text": WORDS, "pasted": True}]}
+    else:
+        line["message"] = {"role": "user", "content": [{"type": "text", "text": WORDS}, {"type": "pasted_text"}]}
+    assert run(root, capsys, said=[agent_line(ASK), typed(WORDS)], **edit(PROD))[0] == "allow"
+    assert run(root, capsys, said=[agent_line(ASK), line], **edit(PROD))[0] == "block"
+
+
 PRINT = "this session was started with claude -p, where the guard can't tell who typed the yes"
 
 

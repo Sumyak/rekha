@@ -1916,7 +1916,7 @@
     "tools/guard/README.md": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "335278044e532aa44553c64577fa0f013460074bac747cc00532fcc2429bf1f9"
+      "sha256": "f8f8765dae1adde41663c062d87c80b23832dec56a1b2be0a2bc4ee395f95ba6"
     },
     "tools/guard/__init__.py": {
       "kind": "owned",
@@ -2281,7 +2281,7 @@
     "tools/guard/tests/test_spoken_approvals.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "fb3db16d61a8e2570ff0e59f3d2d721b5c1cc579120ced7f6d5df80463d3ff50"
+      "sha256": "b0b3033060b94ed26fc799a74bbe99576d0a4535eaff1d7cf2892c18f881c003"
     },
     "tools/guard/tests/test_stop.py": {
       "kind": "owned",
@@ -2316,7 +2316,7 @@
     "tools/guard/transcript.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "ddc2719cc021f7ef69f1058ee7fc81349e30b3384a94113934173b938e0b9398"
+      "sha256": "7fd2ec5771e357ef9570484f22ee4dc61fd503aa143923396b61825405775ce8"
     },
     "tools/guard/wrappers/__init__.py": {
       "kind": "owned",

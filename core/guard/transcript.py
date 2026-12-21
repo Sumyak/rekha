@@ -18,6 +18,9 @@ object a line; a fixture per supported version is in tests/fixtures/transcripts/
   Everything else isn't: prompts Claude Code starts on its own carry another kind (a background task's
   report, a scheduled task, another session's message), a prompt given to `claude -p` carries no origin
   and promptSource "sdk", and a tool's result carries neither;
+- text marked as pasted doesn't count as typed (the owner's answer to plan 08 OQ13). 2.1.329 and 2.1.337 mark no
+  paste, so there pasted text counts (a known limit). A line whose own keys, its message's or a content block's, or a
+  block's type, name a paste is never the owner's typing (fail closed), whatever else it says;
 - a line sent in through the SDK's input (`--input-format stream-json`) is written with the origin it
   claims, so in a session that has a terminal-typed prompt only terminal-typed prompts count. (In the
   editor's panel the two can't be told apart from the file: what stops a forged line there is the hook,
@@ -147,9 +150,17 @@ def _lines(path: Path) -> list[str]:
     return [line for line in lines if line.strip()]
 
 
+def _marked_pasted(d: dict[str, Any], message: dict[str, Any]) -> bool:
+    """True when the line, its message or one of its content blocks says it was pasted (plan 08 OQ13)."""
+    blocks = message.get("content")
+    blocks = [b for b in blocks if isinstance(b, dict)] if isinstance(blocks, list) else []
+    keys = [*d, *message, *(k for b in blocks for k in b), *(str(b.get("type")) for b in blocks)]
+    return any("paste" in str(k).lower() for k in keys)
+
+
 def _typed_how(d: dict[str, Any], message: dict[str, Any]) -> str | None:
     """TERMINAL or APP when the user line `d` is a prompt the owner typed, else None."""
-    if message.get("role") != "user":
+    if message.get("role") != "user" or _marked_pasted(d, message):
         return None
     origin = d.get("origin")
     if origin is None and "origin" not in d:
