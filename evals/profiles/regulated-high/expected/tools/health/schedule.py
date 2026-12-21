@@ -11,18 +11,24 @@ asleep at 02:23 runs it when it wakes; one switched off waits for the next night
 one line, marked with a comment of its own, and no other line is touched; a missed night is skipped. Windows isn't
 installed: it prints how to set the same run up in the Task Scheduler.
 
-The run never happens in the owner's folder. It has a copy of its own, a git worktree at .rekha/nightly/<name>
-(git ignores the folder), brought each night to `main` as GitHub holds it (as this computer holds it, with no
-remote), with no branch of the owner's moved and nothing of their work touched. There it runs the setup (never the
-git hooks: those are the owner's folder's), then `tools/health/nightly.py`, and on Mondays (or the next night, when
-Monday's was missed) with `--weekly`. Docker that isn't running, or a setup that fails, is "couldn't run": neither a
-pass nor a failure (R081). The output goes to .rekha/nightly/logs (the last 7 are kept) and the result to
+One night run for a repo, whichever of its folders turns it on: it lives in the repo's main folder (the first in
+`git worktree list`). The run never happens in the owner's folder. It has a copy of its own, a git worktree at
+.rekha/nightly/<name> (git ignores the folder), brought each night to `main` as GitHub holds it (as this computer holds
+it, with no remote), with no branch of the owner's moved and nothing of their work touched. There it runs the setup
+(never the git hooks: those are the owner's folder's), then `tools/health/nightly.py`, and on Mondays (or the next
+night, when Monday's was missed) with `--weekly`. Docker that isn't running, or a setup that fails, is "couldn't run":
+neither a pass nor a failure (R081). The output goes to .rekha/nightly/logs (the last 7 are kept) and the result to
 .rekha/nightly/last.json, which `make nightly-status` and `make health` read.
 
+Whatever reaches main runs here each night, unattended, as the owner: with their `gh` login and SSH keys, and
+outside the agent's deny rules, which only a Claude Code session reads. What git ignores in the copy (.venv,
+node_modules) stays from one night to the next.
+
 The scheduler's entry holds paths and the command, nothing else: the absolute path of `uv` (its PATH is short),
-found when the owner turns it on, and the PATH of that moment, so Docker and Node are found. No variable of the
-owner's shell goes in, so no key or token does. An agent may not turn it on or off: a coding agent that started it is
-refused (as `make db-reset` tells one), and `.claude/settings.json` denies it the commands.
+found when the owner turns it on, and the PATH of that moment less any folder of the repo's own, so Docker and Node
+are found. No variable of the owner's shell goes in, so no key or token does. An agent may not turn it on or off: as
+`make db-reset`, it needs a terminal, a coding agent that started it is refused (by the test in this script's own
+repo, never one another folder holds), and `.claude/settings.json` denies it the commands.
 
 Written by Rekha; standard library only.
 """
@@ -73,6 +79,14 @@ class NightError(Exception):
     """Something to say in plain words: why it can't be done, and the fix."""
 
 
+class NotTheOwner(NightError):
+    """Only the owner, in a terminal, turns the night run on or off."""
+
+
+class Stopped(BaseException):
+    """The scheduler stopped the run (launchd's bootout, a logout): what it started is stopped with it."""
+
+
 @dataclass(frozen=True)
 class Place:
     """Where everything of the night run for one folder lives."""
@@ -81,6 +95,16 @@ class Place:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "root", Path(os.path.abspath(self.root)).resolve())
+
+    @classmethod
+    def of(cls, folder: Path) -> Place:
+        """The repo's one night run, whichever of its folders asks: its main folder's, the first `git worktree list`
+        names. A folder git doesn't know is its own."""
+        done = call(["git", "worktree", "list", "--porcelain"], cwd=folder)
+        first = next((s.removeprefix("worktree ") for s in done.stdout.splitlines() if s.startswith("worktree ")), "")
+        if done.returncode == 0 and first and (Path(first) / ".git").exists():
+            return cls(Path(first))
+        return cls(folder)
 
     @property
     def tag(self) -> str:
@@ -145,21 +169,31 @@ def kind() -> str:
 
 
 def call(
-    argv: list[str], *, cwd: Path | None = None, timeout: float = 60, stdin: str | None = None
+    argv: list[str],
+    *,
+    cwd: Path | None = None,
+    timeout: float = 60,
+    stdin: str | None = None,
+    env: Mapping[str, str] | None = None,
+    errors: str = "replace",
 ) -> subprocess.CompletedProcess[str]:
-    """A short command; a program that is missing or runs too long is an exit code (127, 124), never an exception."""
+    """A short command; a program that is missing or runs too long is an exit code (127, 124), never an exception.
+    Its environment is this one less the owner's folder's database and Docker project (`clean_env`). The output is
+    read as it is, line ends included; `errors="surrogateescape"` keeps bytes that aren't UTF-8, to be written back
+    unchanged."""
     try:
-        return subprocess.run(
+        done = subprocess.run(
             argv,
             cwd=cwd,
-            input=stdin,
+            input=None if stdin is None else stdin.encode("utf-8", errors),
             stdin=None if stdin is not None else subprocess.DEVNULL,
             capture_output=True,
-            text=True,
             timeout=timeout,
             check=False,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            env={**(clean_env() if env is None else env), "GIT_TERMINAL_PROMPT": "0"},
         )
+        out, err = done.stdout.decode("utf-8", errors), done.stderr.decode("utf-8", "replace")
+        return subprocess.CompletedProcess(argv, done.returncode, out, err)
     except FileNotFoundError:
         return subprocess.CompletedProcess(argv, 127, "", f"{argv[0]}: not found")
     except subprocess.TimeoutExpired:
@@ -170,6 +204,31 @@ def call(
 
 def git(cwd: Path, *args: str, timeout: float = GIT_S) -> subprocess.CompletedProcess[str]:
     return call(["git", *args], cwd=cwd, timeout=timeout)
+
+
+def in_copy(place: Place, *args: str) -> subprocess.CompletedProcess[str]:
+    """git in the night copy, and never above it: a copy that lost its .git file would otherwise be the owner's repo,
+    found by walking up (GIT_CEILING_DIRECTORIES stops that walk at the night folder)."""
+    env = {**clean_env(), "GIT_CEILING_DIRECTORIES": str(place.night)}
+    env.pop("GIT_DIR", None)
+    env.pop("GIT_WORK_TREE", None)
+    return call(["git", *args], cwd=place.copy, timeout=GIT_S, env=env)
+
+
+def clean_env() -> dict[str, str]:
+    """This environment less the owner's folder's database and Docker project, which `make` exports into every
+    recipe: the copy's steps and its database work out their own."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(("COMPOSE_", "APP_"))}
+
+
+def plain_path(path: Path) -> Path:
+    """A path a plist, a crontab line and a shell can all carry: no newline or other control character."""
+    if any(ord(c) < 32 or ord(c) == 127 for c in str(path)):
+        raise NightError(
+            f"the folder's path has a control character in it (a newline, a tab), which a scheduler's entry can't "
+            f"carry: {str(path)!r}. Fix: rename the folder"
+        )
+    return path
 
 
 def read_json(path: Path) -> dict[str, Any] | None:
@@ -211,21 +270,31 @@ def next_run(now: datetime.datetime) -> datetime.datetime:
     return today if today > now else today + datetime.timedelta(days=1)
 
 
-def by_agent(root: Path) -> bool:
-    """Whether a coding agent started this, by `make db-reset`'s test (its variables, the programs above this one).
-    Raises OSError or ImportError when the test can't be loaded: the caller refuses then."""
-    path = root / AGENT_CHECK
-    spec = importlib.util.spec_from_file_location("_rekha_agent_check", path)
+def load(path: Path, name: str) -> Any:
+    """A module from a file, registered under `name` while it loads (a dataclass in it needs that). Raises
+    ImportError when the file isn't there, and whatever the module raises."""
+    spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None or not path.is_file():
-        raise ImportError(f"{AGENT_CHECK} is missing")
+        raise ImportError(f"{path.name} is missing")
     module = importlib.util.module_from_spec(spec)
     folder = str(path.parent)
     sys.path.append(folder)
+    sys.modules[name] = module
     try:
         spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
     finally:
         with contextlib.suppress(ValueError):
             sys.path.remove(folder)
+    return module
+
+
+def by_agent(here: Path) -> bool:
+    """Whether a coding agent started this, by `make db-reset`'s test (its variables, the programs above this one),
+    from this script's own repo. Raises when the test can't be loaded: the caller refuses then."""
+    module = load(here / AGENT_CHECK, "_rekha_agent_check")
     return bool(module.run_by_an_agent(os.environ, module.parents()))
 
 
@@ -237,12 +306,23 @@ def find_uv() -> Path | None:
     return None
 
 
-def scheduler_path() -> str:
-    """This shell's PATH, for the scheduler's short one: only folders that are absolute and there."""
+def scheduler_path(place: Place) -> str:
+    """This shell's PATH, for the scheduler's short one: only folders that are absolute and there, and none of the
+    repo's own (an activated .venv, a direnv folder, any of its worktrees), of an activated environment, or the pinned
+    pnpm's (the copy's Makefile puts its own first): the night run is tied to no folder of the owner's."""
+    listed = git(place.root, "worktree", "list", "--porcelain").stdout.splitlines()
+    mine = [place.root, *(Path(s.removeprefix("worktree ")).resolve() for s in listed if s.startswith("worktree "))]
+    if os.environ.get("VIRTUAL_ENV"):
+        mine.append(Path(os.environ["VIRTUAL_ENV"]).resolve())
+    tools = os.environ.get("REKHA_TOOLS_PATH")
     seen: list[str] = []
     for part in os.environ.get("PATH", "").split(os.pathsep):
-        if part and os.path.isabs(part) and os.path.isdir(part) and part not in seen:
-            seen.append(part)
+        if not part or not os.path.isabs(part) or not os.path.isdir(part) or part in seen or part == tools:
+            continue
+        real = Path(part).resolve()
+        if any(real == top or top in real.parents for top in mine):
+            continue
+        seen.append(part)
     return os.pathsep.join(seen)
 
 
@@ -274,9 +354,28 @@ def main_tip(place: Place, *, fetch: bool) -> tuple[str, str]:
     raise NightError(f"there is no `{MAIN}` branch here yet. Fix: commit the setup on `{MAIN}` first")
 
 
-def registered(place: Place) -> bool:
-    listed = git(place.root, "worktree", "list", "--porcelain").stdout.splitlines()
-    return any(Path(s.removeprefix("worktree ")).resolve() == place.copy for s in listed if s.startswith("worktree "))
+def healthy(place: Place) -> bool:
+    """The copy is a worktree of its own: git, run in it and stopped from walking above it, finds it and no other."""
+    if not (place.copy / ".git").is_file():
+        return False
+    done = in_copy(place, "rev-parse", "--show-toplevel")
+    return done.returncode == 0 and Path(done.stdout.strip()).resolve() == place.copy
+
+
+def forget_copy(place: Place) -> None:
+    """The copy taken out by hand: its own entry in the repo's list of worktrees (the one whose gitdir is the copy's),
+    and its folder. No other entry is touched: `git worktree prune` would take every missing one of the owner's."""
+    common = git(place.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+    if common:
+        for admin in sorted((Path(common) / "worktrees").glob("*")):
+            try:
+                pointed = Path((admin / "gitdir").read_text(encoding="utf-8").strip())
+            except OSError:
+                continue
+            if pointed.name == ".git" and pointed.parent.resolve() == place.copy:
+                shutil.rmtree(admin)
+    if place.copy.exists() and place.night in place.copy.parents:
+        shutil.rmtree(place.copy)
 
 
 def bring_copy_to(place: Place, sha: str) -> None:
@@ -284,26 +383,24 @@ def bring_copy_to(place: Place, sha: str) -> None:
     git ignores stays, so the installed packages do). Making it adds a worktree to the repo's list; moving and cleaning
     it run in the copy alone. The owner's folder, branches and changes are never touched."""
     place.made()
-    if not registered(place):
-        git(place.root, "worktree", "prune")
-        if place.copy.exists() and place.night in place.copy.parents:
-            shutil.rmtree(place.copy)
+    if not healthy(place):
+        forget_copy(place)
         done = git(place.root, "worktree", "add", "--quiet", "--detach", str(place.copy), sha)
-        if done.returncode != 0:
-            raise NightError(f"the night copy couldn't be made ({_last_line(done)}). Fix: run `git worktree prune`")
+        if done.returncode != 0 or not healthy(place):
+            raise NightError(f"the night copy couldn't be made ({_last_line(done)})")
         return
     for args in (("checkout", "--quiet", "--detach", "--force", sha), ("clean", "-ffdq")):
-        done = git(place.copy, *args)
+        if not healthy(place):  # checked before each: never a git command that could reach the owner's folder
+            raise NightError("the night copy stopped being a worktree of its own while it was brought to main")
+        done = in_copy(place, *args)
         if done.returncode != 0:
             raise NightError(f"the night copy couldn't be brought to main ({_last_line(done)})")
 
 
 def remove_copy(place: Place) -> None:
-    if registered(place):
+    if healthy(place):
         git(place.root, "worktree", "remove", "--force", str(place.copy))
-    if place.copy.exists() and place.night in place.copy.parents:
-        shutil.rmtree(place.copy)
-    git(place.root, "worktree", "prune")
+    forget_copy(place)
 
 
 def _last_line(done: subprocess.CompletedProcess[str]) -> str:
@@ -357,8 +454,8 @@ def cron_line(argv: list[str], cwd: Path, path: str, log: Path, label: str) -> s
 
 
 def crontab_now() -> str:
-    """The user's crontab as it is. One that can't be read is never written over."""
-    done = call(["crontab", "-l"])
+    """The user's crontab as it is, bytes that aren't UTF-8 kept. One that can't be read is never written over."""
+    done = call(["crontab", "-l"], errors="surrogateescape")
     if done.returncode == 0:
         return done.stdout
     if "no crontab" in done.stderr.lower():
@@ -366,12 +463,18 @@ def crontab_now() -> str:
     raise NightError(f"the crontab couldn't be read ({_last_line(done)}), so it was left as it is")
 
 
+def lines_of(table: str) -> list[str]:
+    """The crontab's lines, split at newlines only: a carriage return or a form feed inside a line stays in it."""
+    lines = table.split("\n")
+    return lines[:-1] if lines and lines[-1] == "" else lines
+
+
 def without_ours(table: str, label: str) -> list[str]:
-    return [s for s in table.splitlines() if not s.rstrip().endswith(f"{MARK} {label}")]
+    return [s for s in lines_of(table) if not s.rstrip().endswith(f"{MARK} {label}")]
 
 
 def write_crontab(lines: list[str]) -> None:
-    done = call(["crontab", "-"], stdin="".join(f"{s}\n" for s in lines))
+    done = call(["crontab", "-"], stdin="".join(f"{s}\n" for s in lines), errors="surrogateescape")
     if done.returncode != 0:
         raise NightError(f"the crontab didn't take it ({_last_line(done)})")
 
@@ -404,7 +507,7 @@ def uninstall(place: Place) -> None:
         return
     table = crontab_now()
     kept = without_ours(table, place.label)
-    if kept != table.splitlines():
+    if kept != lines_of(table):
         write_crontab(kept)
 
 
@@ -417,27 +520,33 @@ def scheduled(place: Place) -> bool | None:
         table = crontab_now()
     except NightError:
         return None
-    return len(without_ours(table, place.label)) != len(table.splitlines())
+    return len(without_ours(table, place.label)) != len(lines_of(table))
 
 
 # --- on, off ----------------------------------------------------------------------------------------------------------
 
 
-def owner_only(place: Place, what: str) -> None:
+def owner_only(here: Path, what: str, tty: bool) -> None:
+    """As `make db-reset`: no coding agent (by the test in this script's own repo), and a terminal."""
     try:
-        agent = by_agent(place.root)
-    except (OSError, ImportError) as exc:
+        agent = by_agent(here)
+    except Exception as exc:  # a test that can't be loaded or run tells nothing: refused
         why = f"it can't tell whether a coding agent started this ({exc}). Fix: {OWNERS.format(what=what)}"
-        raise NightError(why) from None
+        raise NotTheOwner(why) from None
     if agent:
-        raise NightError(
+        raise NotTheOwner(
             f"`make nightly-{what}` changes this computer's scheduler, so it is the owner's, and a coding agent "
             f"started this. Nothing was changed. Fix: ask the owner to {OWNERS.format(what=what)}"
+        )
+    if not tty:
+        raise NotTheOwner(
+            f"it changes this computer's scheduler, so it needs a person at a terminal, and this isn't one. Nothing "
+            f"was changed. Fix: {OWNERS.format(what=what)}"
         )
 
 
 def turn_on(place: Place, now: datetime.datetime) -> None:
-    owner_only(place, "on")
+    plain_path(place.copy)
     uv = find_uv()
     if uv is None:
         raise NightError("`uv` wasn't found, and the night run needs it. Fix: install uv, then run this again")
@@ -448,8 +557,9 @@ def turn_on(place: Place, now: datetime.datetime) -> None:
             f"into `{MAIN}`, then run this again"
         )
     bring_copy_to(place, sha)
+    plain_path(uv)
     python = f"{sys.version_info.major}.{sys.version_info.minor}"
-    argv, path = runner_argv(uv, python, place), scheduler_path()
+    argv, path = runner_argv(uv, python, place), scheduler_path(place)
     try:
         install(place, argv, path)
     except NightError:
@@ -462,7 +572,6 @@ def turn_on(place: Place, now: datetime.datetime) -> None:
 
 
 def turn_off(place: Place) -> list[str]:
-    owner_only(place, "off")
     uninstall(place)
     left: list[str] = []
     if place.copy.is_dir():
@@ -498,7 +607,13 @@ def step(argv: list[str], cwd: Path, log: Any, timeout: float) -> tuple[int, boo
     log.flush()
     try:
         proc = subprocess.Popen(
-            argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+            argv,
+            cwd=cwd,
+            env=clean_env(),
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
         )
     except OSError as exc:
         log.write(f"{argv[0]}: {exc}\n")
@@ -516,46 +631,69 @@ def step(argv: list[str], cwd: Path, log: Any, timeout: float) -> tuple[int, boo
         raise
 
 
-def database_env(place: Place) -> dict[str, str] | None:
-    """The copy's own database variables (tools/worktree_env.py), or None where it has none."""
-    path = place.copy / "tools" / "worktree_env.py"
-    spec = importlib.util.spec_from_file_location("_rekha_night_env", path)
-    if spec is None or spec.loader is None or not path.is_file():
-        return None
-    module = importlib.util.module_from_spec(spec)
+def copy_database(place: Place) -> dict[str, str]:
+    """The copy's own database variables, from its folder's name (tools/worktree_env.py's `derive`): never from this
+    environment, where `make` may have exported the owner's folder's. Raises NightError when they can't be read."""
     try:
-        spec.loader.exec_module(module)
-        return dict(module.current(place.copy.name))
-    except Exception:  # an older copy, or one that can't be read: its database is left as it is
-        return None
+        module = load(place.copy / "tools" / "worktree_env.py", "_rekha_night_env")
+        own = module.derive(place.copy.name)
+    except Exception as exc:
+        raise NightError(f"the copy's database settings couldn't be read ({type(exc).__name__}: {exc})") from None
+    return {
+        "APP_DB_NAME": own.db_name,
+        "APP_DB_PORT": str(own.db_port),
+        "APP_WEB_PORT": str(own.web_port),
+        "COMPOSE_PROJECT_NAME": own.compose_project,
+    }
+
+
+def made_elsewhere(project: str, place: Place) -> str | None:
+    """Why the Docker project isn't the copy's own to delete (as `make db-reset` asks), or None."""
+    label = "com.docker.compose.project"
+    done = call(
+        [
+            "docker",
+            "ps",
+            "--all",
+            "--filter",
+            f"label={label}={project}",
+            "--format",
+            f'{{{{.Label "{label}.working_dir"}}}}',
+        ],
+        env=clean_env(),
+    )
+    if done.returncode != 0:
+        return "Docker didn't answer"
+    for folder in filter(None, (s.strip() for s in done.stdout.splitlines())):
+        if Path(folder).exists() and Path(folder).resolve() != place.copy:
+            return f"Docker project {project} was made from another folder, {folder}, so it was left alone"
+    return None
 
 
 def stop_database(place: Place, *, remove: bool = False, log: Any = None) -> list[str]:
-    """The copy's Postgres, stopped after a run (so it doesn't run all day); with `remove`, taken out with its data.
-    It is the copy's own (its folder's Docker project), never the owner's. Returns what was left, in words."""
-    values = database_env(place)
-    if values is None or not (place.copy / "docker-compose.yml").is_file():
+    """The copy's Postgres, stopped after a run (so it doesn't run all day); with `remove`, taken out with its data,
+    only when Docker says the copy made it. Only the copy's own project is ever named. Returns what was left, in
+    words; what went wrong goes in the log too."""
+    if not (place.copy / "docker-compose.yml").is_file():
         return []
-    argv = ["docker", "compose", "down", "--volumes"] if remove else ["docker", "compose", "stop"]
     try:
-        done = subprocess.run(
-            argv,
-            cwd=place.copy,
-            env={**os.environ, **values},
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-        ok = done.returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        ok = False
+        values = copy_database(place)
+    except NightError as exc:
+        said = f"the night copy's database wasn't {'taken out' if remove else 'stopped'}: {exc}"
+        if log is not None:
+            log.write(f"\n{said}\n")
+        return [said]
+    project = values["COMPOSE_PROJECT_NAME"]
+    compose = ["docker", "compose", "-p", project, "--project-directory", str(place.copy)]
+    compose += ["-f", str(place.copy / "docker-compose.yml")]
+    if remove and (why := made_elsewhere(project, place)):
+        return [f"the night copy's database wasn't taken out: {why}"]
+    argv = [*compose, "down", "--volumes"] if remove else [*compose, "stop"]
+    done = call(argv, cwd=place.copy, env={**clean_env(), **values}, timeout=120)
     if log is not None:
-        log.write(f"\n$ {shlex.join(argv)}: {'done' if ok else 'it failed'}\n")
-    if ok or not remove:
+        log.write(f"\n$ {shlex.join(argv)}: {'done' if done.returncode == 0 else _last_line(done)}\n")
+    if done.returncode == 0 or not remove:
         return []
-    project = values.get("COMPOSE_PROJECT_NAME", "")
     return [f"the night copy's database stays in Docker: `docker compose -p {project} down --volumes` takes it out"]
 
 
@@ -593,11 +731,14 @@ def _run_locked(
     write_json(place.last, record)
     uv, python = str(setup.get("uv", "")), str(setup.get("python", "3"))
     tool = [uv, "run", "--no-project", "--python", python, "python", "-P"]
-    with log_path.open("w", encoding="utf-8") as log:
+    with log_path.open("w", encoding="utf-8") as log, _stopped_by_the_scheduler():
         try:
             result, said, lines = _the_run(place, record, tool, uv, weekly, log)
         except NightError as exc:
             result, said, lines = "couldn't run", str(exc), []
+        except Stopped:
+            why = "it was stopped before it ended (the computer logged out, or the night run was turned off)"
+            result, said, lines = "broke off", why, []
         except Exception as exc:  # a broken run is told as that, never left as "running"
             result, said, lines = "broke off", f"the night run broke off ({type(exc).__name__}: {exc})", []
         finally:
@@ -611,6 +752,25 @@ def _run_locked(
     for old in sorted(place.logs.glob("*.log"))[:-KEEP]:
         old.unlink(missing_ok=True)
     return 0 if result == "passed" else 1
+
+
+@contextlib.contextmanager
+def _stopped_by_the_scheduler() -> Iterator[None]:
+    """SIGTERM (launchd's bootout, a logout) raised as Stopped, so the step that runs is stopped with all it started
+    and the result is written."""
+
+    def stop(signum: int, frame: object) -> None:
+        raise Stopped
+
+    try:
+        before = signal.signal(signal.SIGTERM, stop)
+    except ValueError:  # not the main thread: the signal is left as it is
+        yield
+        return
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, before)
 
 
 def _ended(started: datetime.datetime) -> datetime.datetime:
@@ -679,9 +839,11 @@ def last_said(last: dict[str, Any], now: datetime.datetime) -> str:
     return f"the last run, {at}{on}, broke off: {said}"
 
 
-def finding(place: Place, today: datetime.date, needed: bool) -> tuple[str, str] | None:
+def finding(
+    place: Place, today: datetime.date, needed: bool, clock: datetime.datetime | None = None
+) -> tuple[str, str] | None:
     """What `make health` says of the night run (what, fix), or None. `needed`: nothing else runs it (GitHub's checks
-    don't run on this repository, or it isn't on GitHub)."""
+    don't run on this repository, or it isn't on GitHub). `clock`: now, for a run that is going (the tests')."""
     setup = read_json(place.installed)
     if setup is None:
         if not needed:
@@ -692,7 +854,13 @@ def finding(place: Place, today: datetime.date, needed: bool) -> tuple[str, str]
             "a copy of its own, and `make health` on Mondays",
         )
     last = read_json(place.last)
-    now = datetime.datetime.combine(today, datetime.time(12), tzinfo=local_now().tzinfo)
+    noon = datetime.datetime.combine(today, datetime.time(12), tzinfo=local_now().tzinfo)
+    if not (place.copy / "tools" / "health" / "schedule.py").is_file():
+        return (
+            f"the night run is on, but its copy ({place.rel(place.copy)}) is gone, so the scheduler has nothing to "
+            "start: it doesn't run",
+            "run `make nightly-on` yourself in a terminal again: it makes the copy",
+        )
     since = when(setup.get("since"))
     started = when((last or {}).get("started"))
     moved = "" if os.access(str(setup.get("uv", "")), os.X_OK) else f"; and uv is no longer at {setup.get('uv')}"
@@ -702,13 +870,24 @@ def finding(place: Place, today: datetime.date, needed: bool) -> tuple[str, str]
             what = f"the night run is on, but it stopped running: it hasn't run since it was turned on ({since.date()})"
             return what + moved, restart
         return f"the night run is on; it hasn't run yet (the first is at 02:23){moved}", "nothing to do"
-    said = last_said(last, now)
-    days = (today - started.astimezone(now.tzinfo).date()).days if started else 0
+    said = last_said(last, noon)
+    days = (today - started.astimezone(noon.tzinfo).date()).days if started else 0
     if days > STALE_DAYS:
         what = f"the night run is on, but it stopped running: {said}, {days} days ago"
         return what + moved, restart
     if last.get("result") == "passed":
         return f"the night run is on: {said}{moved}", "nothing to do; `make nightly-status` says more"
+    if last.get("result") == "running":
+        said = last_said(last, clock or local_now())  # going now, or ended without a word: by the clock, not the day
+        if said.startswith("a run is going now"):
+            return (
+                f"the night run is on: {said}{moved}",
+                "nothing to do: `make nightly-status` says how it went once it ends",
+            )
+        return (
+            f"the night run is on, but {said}{moved}",
+            "nothing to do if the next run ends; `make nightly-status` says more",
+        )
     log = f" ({last['log']})" if last.get("log") else ""
     if last.get("result") == "couldn't run":
         return (
@@ -741,8 +920,11 @@ def status(place: Place, now: datetime.datetime) -> list[str]:
             out.append(f"- Not right: uv is no longer at {uv}, so it can't start. Fix: run `make nightly-on` again.")
         if scheduled(place) is False:
             out.append("- Not right: the scheduler isn't loaded with it any more. Fix: run `make nightly-on` again.")
-        if not place.copy.is_dir():
-            out.append("- The night copy isn't there: the next run makes it again.")
+        if not (place.copy / "tools" / "health" / "schedule.py").is_file():
+            out.append(
+                "- Not right: the night copy is gone, so the scheduler has nothing to start. Fix: run "
+                "`make nightly-on` again."
+            )
     if last is not None:
         log = f" Its log: {last['log']}." if last.get("log") else ""
         out.append(f"- Last: {last_said(last, now)}.{log}")
@@ -756,43 +938,77 @@ def status(place: Place, now: datetime.datetime) -> list[str]:
 # --- the command ------------------------------------------------------------------------------------------------------
 
 
-def main(argv: list[str] | None = None, *, now: datetime.datetime | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    now: datetime.datetime | None = None,
+    here: Path | None = None,
+    tty: bool | None = None,
+) -> int:
+    """`here`: the repo this script is in (the tests' own); `tty`: whether a person is at a terminal (the tests')."""
     p = argparse.ArgumentParser(prog="schedule", description="The night run on this computer.", allow_abbrev=False)
     p.add_argument("command", choices=("on", "off", "status", "run"))
-    p.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2], help="the repo's folder")
+    p.add_argument("--root", type=Path, help="status and run: the repo's folder (on and off take this script's own)")
     p.add_argument("--weekly", action="store_true", help="run: the weekly part too, whatever the day")
     try:
         args = p.parse_args(argv)
     except SystemExit as exc:
         return 2 if exc.code else 0
-    place, at = Place(args.root), now or local_now()
+    here = (here or Path(__file__).resolve().parents[2]).resolve()
+    at = now or local_now()
     if args.command == "status":
-        print("\n".join(status(place, at)))
+        print("\n".join(status(Place.of(args.root or here), at)))
         return 0
     if args.command == "run":
-        return run_night(place, args.weekly, at)
+        if args.root is None:
+            print(
+                "schedule: run needs --root, the repo's main folder (the scheduler's entry names it).", file=sys.stderr
+            )
+            return 2
+        return run_night(Place(args.root), args.weekly, at)
     if kind() == "windows":
         print(WINDOWS, file=sys.stderr)
         return 2
+    if args.root is not None:
+        print(
+            f"nightly-{args.command}: it works on the repo this script is in, and takes no --root. Fix: "
+            f"{OWNERS.format(what=args.command)}.",
+            file=sys.stderr,
+        )
+        return 2
+    place, left = Place.of(here), []
     try:
-        if args.command == "on":
-            turn_on(place, at)
-            wakes = (
-                "If the computer is asleep then, it runs when it wakes; switched off, it waits for the next night."
-                if kind() == "launchd"
-                else "A night the computer is off or asleep is skipped."
-            )
-            print(
-                "The night run is on. Every night at 02:23 this computer runs every check on main, in a copy of its "
-                f"own ({place.rel(place.copy)}), never in this folder; Mondays `make health` too. {wakes} It needs "
-                "Docker open. `make nightly-status` says how the last one went; `make nightly-off` turns it off."
-            )
-        else:
-            left = turn_off(place)
-            print("The night run is off on this computer." + "".join(f" Left: {s}." for s in left))
+        owner_only(here, args.command, (sys.stdin.isatty() and sys.stdout.isatty()) if tty is None else tty)
+        with locked(place) as mine:
+            if not mine:
+                raise NightError(
+                    "a night run is going now. Fix: wait for it to end (`make nightly-status` says when it started), "
+                    "then run this again"
+                )
+            if args.command == "on":
+                turn_on(place, at)
+            else:
+                left = turn_off(place)
+    except NotTheOwner as exc:
+        print(f"nightly-{args.command}: {exc}.", file=sys.stderr)
+        return 2
     except NightError as exc:
         print(f"nightly-{args.command}: {exc}.", file=sys.stderr)
-        return 2 if "coding agent" in str(exc) else 1
+        return 1
+    if args.command == "on":
+        wakes = (
+            "If the computer is asleep then, it runs when it wakes; switched off, it waits for the next night."
+            if kind() == "launchd"
+            else "A night the computer is off or asleep is skipped."
+        )
+        print(
+            "The night run is on. Every night at 02:23 this computer runs every check on main, in a copy of its own "
+            f"({place.rel(place.copy)}), never in this folder; Mondays `make health` too. {wakes} It needs Docker "
+            "open. Whatever reaches main runs then, unattended, as you. `make nightly-status` says how the last one "
+            "went; `make nightly-off` turns it off."
+        )
+    else:
+        print("The night run is off on this computer." + "".join(f" Left: {s}." for s in left))
     return 0
 
 

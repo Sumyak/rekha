@@ -22,7 +22,7 @@ ID = "jobs.night-run"
 @check(ID, "jobs", None)
 def night_run(repo: Repo) -> list[Finding]:
     needed = unchecked(repo) or remote(repo).kind == "none"
-    said = schedule.finding(schedule.Place(repo.root), repo.today, needed)
+    said = schedule.finding(schedule.Place.of(repo.root), repo.today, needed)
     if said is None:
         return []
     what, fix = said

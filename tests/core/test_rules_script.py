@@ -687,6 +687,23 @@ def test_activate_is_all_or_nothing(repo, plugin):
     assert tree(repo) == before
 
 
+def test_a_snapshot_leaves_out_the_night_runs_copy(tmp_path):
+    """R099 review: the night run's copy (.rekha/nightly, a whole checkout with its .venv and node_modules) is
+    neither read into a snapshot nor touched when one is put back."""
+    tool = rules_tool()
+    (tmp_path / ".rekha/nightly/shop-night/backend").mkdir(parents=True)
+    (tmp_path / ".rekha/nightly/shop-night/backend/app.py").write_text("x = 1\n")
+    (tmp_path / ".rekha/nightly/last.json").write_text("{}")
+    (tmp_path / ".rekha/profile.json").write_text("{}")
+    files, folders = tool._snapshot(tmp_path)
+    assert ".rekha/profile.json" in files
+    assert not [p for p in [*files, *folders] if p.startswith(".rekha/nightly")], (files.keys(), folders)
+    kept = (files, folders)
+    (tmp_path / ".rekha/nightly/logs").mkdir()  # a night run going while a step fails
+    tool._restore(tmp_path, kept)
+    assert (tmp_path / ".rekha/nightly/logs").is_dir() and (tmp_path / ".rekha/nightly/last.json").is_file()
+
+
 def test_active_rule_survives_rerender(repo, plugin):
     for number, rule in (("0007", "R-NEVER-3"), ("0008", "R-APPEND")):
         target = write_target(repo, rule)

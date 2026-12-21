@@ -504,6 +504,7 @@ def test_the_nightly_run_is_promised_for_github_only():
     assert "Without GitHub nothing runs at night" in HEALTH
     # R099: where nothing else runs it, the agent offers the owner `make nightly-on`, theirs to type
     assert "offer `make nightly-on`" in HEALTH and "it refuses an agent" in HEALTH
+    assert "There `make merge`, run by the owner" in HEALTH and "`make merge`, `make merge`" not in HEALTH
     local = INIT[INIT.index("### 9. The remote") : INIT.index("On GitHub, the remote is there since step 8")]
     assert "nothing runs at night" in local
     report = INIT[INIT.index("### 11. Report") :]

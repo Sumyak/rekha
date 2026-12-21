@@ -112,8 +112,26 @@ def test_the_nightly_run_is_promised_for_github_only():
         "`make nightly-off`",
         "`make nightly-status`",
         "refuses an agent",
+        "unattended",  # R099 review: what reaches main runs each night as the owner, outside the agent's deny rules
+        "`gh` login and SSH keys",
+        "deny rules",
+        "node_modules",  # ignored files in the copy stay from one night to the next
     ):
         assert said in part, said
+
+
+def test_the_night_run_on_this_computer_is_told_plainly_and_honestly():
+    """R099 review: the decision and the spec say what the night run does with the owner's power, and quote the owner
+    only for what they said about it (nothing: "none asked")."""
+    spec = (ROOT / "docs/spec/10-health-and-cleanup.md").read_text(encoding="utf-8")
+    part = spec[spec.index("## Addition (2026-12-21, R099)") :].split("\n## ", 1)[0]
+    assert "for a vibe coder" not in part  # said about R086's merge, not about this
+    [row] = [
+        s for s in (ROOT / "docs/decisions.md").read_text(encoding="utf-8").splitlines() if s.startswith("| R099 ")
+    ]
+    for text in (part, row):
+        for said in ("unattended", "`gh` login and SSH keys", "deny rules", "node_modules"):
+            assert said in text, said
 
 
 def test_every_relative_link_in_the_docs_goes_somewhere():

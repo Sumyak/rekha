@@ -8,6 +8,7 @@ Written by Rekha; standard library and pytest only.
 from __future__ import annotations
 
 import datetime
+import importlib.util
 import json
 import os
 import plistlib
@@ -24,6 +25,7 @@ from health.repo import Repo
 from health.tests import fakes
 
 HERE = Path(schedule.__file__).resolve()
+REAL_BY_AGENT = schedule.by_agent
 NOW = datetime.datetime(2026, 12, 22, 9, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
 MONDAY = datetime.datetime(2026, 12, 21, 2, 23, tzinfo=NOW.tzinfo)
 OTHER_CRON = "MAILTO=someone@example.com\n# my own backup, keep it\n0 1 * * * /usr/local/bin/backup --all\n"
@@ -34,8 +36,9 @@ from pathlib import Path
 said = Path({said!r})
 told = json.loads(Path({told!r}).read_text()) if Path({told!r}).exists() else {{}}
 with said.open("a") as f:
+    env = {{k: v for k, v in os.environ.items() if k.startswith(("COMPOSE_", "APP_"))}}
     f.write(json.dumps({{"argv": [os.path.basename(sys.argv[0]), *sys.argv[1:]], "cwd": os.getcwd(),
-                         "env": sorted(os.environ)}}) + "\\n")
+                         "env": env}}) + "\\n")
 name = os.path.basename(sys.argv[0])
 args = sys.argv[1:]
 state = Path({state!r})
@@ -46,9 +49,9 @@ if name == "crontab":
             print("crontab: can't open your crontab", file=sys.stderr); sys.exit(1)
         if not table.exists():
             print("no crontab for someone", file=sys.stderr); sys.exit(1)
-        sys.stdout.write(table.read_text()); sys.exit(0)
+        sys.stdout.buffer.write(table.read_bytes()); sys.exit(0)
     if args == ["-"]:
-        table.write_text(sys.stdin.read()); sys.exit(0)
+        table.write_bytes(sys.stdin.buffer.read()); sys.exit(0)
     sys.exit(2)
 if name == "launchctl":
     loaded = state / "loaded"
@@ -67,13 +70,20 @@ if name == "launchctl":
         sys.exit(0 if loaded.exists() else 113)
     sys.exit(2)
 if name == "docker":
-    sys.exit(told.get("docker", 0))
+    if args[:1] == ["info"]:
+        sys.exit(told.get("docker", 0))
+    if args[:1] == ["ps"]:
+        print(told.get("ps", "")); sys.exit(0)
+    sys.exit(told.get("compose", 0))
 if name == "uv":
     if "setup.py" in " ".join(args):
         print("setup: done"); sys.exit(told.get("setup", 0))
     if "--not-started" in args:
         print("nightly: nightly-setup: Nightly run: it couldn't start"); sys.exit(1)
     if "nightly.py" in " ".join(args):
+        if told.get("nightly-term"):  # the computer logs out: launchd stops the run
+            import signal, time
+            os.kill(int(told["nightly-term"]), signal.SIGTERM); time.sleep(60)
         code = told.get("nightly", 0)
         print("FAILED   e2e  9.1s  (exit 1). Stopped here" if code else "verify-full passed")
         print("nightly: nightly-verify: " + ("Nightly checks: `e2e` fails" if code else "passed"))
@@ -82,6 +92,24 @@ if name == "uv":
     sys.exit(0)
 sys.exit(0)
 """
+
+
+def pack_tool(name: str) -> Path:
+    """One of the pack's tools: beside tools/health in a rendered repo, in the pack's templates in Rekha's."""
+    for found in (HERE.parents[1] / name, HERE.parents[2] / "packs/django-react/templates/tools" / name):
+        if found.is_file():
+            return found
+    raise FileNotFoundError(name)
+
+
+def project_of(folder: str) -> str:
+    """The Docker project tools/worktree_env.py gives a folder of this name."""
+    spec = importlib.util.spec_from_file_location("_test_worktree_env", pack_tool("worktree_env.py"))
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module.derive(folder).compose_project
 
 
 class Computer:
@@ -102,18 +130,27 @@ class Computer:
         monkeypatch.setenv("PATH", f"{self.bin}{os.pathsep}{os.environ['PATH']}")
         monkeypatch.setenv("UV", str(self.bin / "uv"))
         monkeypatch.setattr(schedule, "PLATFORM", platform)
-        monkeypatch.setattr(schedule, "by_agent", lambda root: False)
+        monkeypatch.setattr(schedule, "by_agent", lambda here: False)
+        for name in [k for k in os.environ if k.startswith(("COMPOSE_", "APP_"))]:
+            monkeypatch.delenv(name)
         self.root = self._owners_repo(tmp / "shop")
 
     def _owners_repo(self, root: Path) -> Path:
         (root / "tools/health").mkdir(parents=True)
         shutil.copy2(HERE, root / "tools/health/schedule.py")
+        for name in ("worktree_env.py", "db_reset.py"):
+            shutil.copy2(pack_tool(name), root / "tools" / name)
+        (root / "docker-compose.yml").write_text("services: {}\n")
         (root / "README.md").write_text("the shop\n")
         fakes.commit(root, "the first")
         fakes.git(root, "checkout", "-q", "-b", "owners-work")
         (root / "README.md").write_text("the shop, half rewritten\n")  # not committed
         (root / "notes.txt").write_text("not added yet\n")
         return root
+
+    @staticmethod
+    def real_by_agent(here: Path) -> bool:
+        return REAL_BY_AGENT(here)
 
     def tell(self, **told: object) -> None:
         self.told.write_text(json.dumps(told))
@@ -126,11 +163,15 @@ class Computer:
     def place(self) -> schedule.Place:
         return schedule.Place(self.root)
 
-    def on(self) -> int:
-        return schedule.main(["on", "--root", str(self.root)], now=NOW)
+    def on(self, here: Path | None = None, tty: bool = True) -> int:
+        return schedule.main(["on"], now=NOW, here=here or self.root, tty=tty)
 
-    def off(self) -> int:
-        return schedule.main(["off", "--root", str(self.root)])
+    def off(self, here: Path | None = None, tty: bool = True) -> int:
+        return schedule.main(["off"], here=here or self.root, tty=tty)
+
+    def docker(self) -> list[dict]:
+        rows = [json.loads(s) for s in self.said.read_text().splitlines()]
+        return [r for r in rows if r["argv"][0] == "docker"]
 
     def night(self, now: datetime.datetime = NOW, *argv: str) -> int:
         return schedule.main(["run", "--root", str(self.root), *argv], now=now)
@@ -251,17 +292,17 @@ def test_a_percent_sign_in_a_path_is_written_as_cron_reads_it(linux, tmp_path):
 @pytest.mark.parametrize("command", ["on", "off"])
 def test_an_agent_may_not_turn_it_on_or_off(computer, monkeypatch, capsys, command):
     assert computer.on() == 0
-    monkeypatch.setattr(schedule, "by_agent", lambda root: True)
+    monkeypatch.setattr(schedule, "by_agent", lambda here: True)
     computer.said.write_text("")
-    assert schedule.main([command, "--root", str(computer.root)]) == 2
+    assert schedule.main([command], here=computer.root, tty=True) == 2
     err = capsys.readouterr().err
     assert "yourself in a terminal" in err and f"make nightly-{command}" in err
     assert computer.asked("launchctl") == [] and computer.place.plist.exists()
 
 
 def test_status_is_open_to_anyone(computer, monkeypatch, capsys):
-    monkeypatch.setattr(schedule, "by_agent", lambda root: True)
-    assert schedule.main(["status", "--root", str(computer.root)]) == 0
+    monkeypatch.setattr(schedule, "by_agent", lambda here: True)
+    assert schedule.main(["status", "--root", str(computer.root)], tty=False) == 0
     assert "off" in capsys.readouterr().out
 
 
@@ -504,6 +545,8 @@ def test_health_lists_the_night_run_as_information_only(copy):
     assert "off on this computer" in off.what
     place = schedule.Place(copy)
     place.made()
+    (place.copy / "tools/health").mkdir(parents=True)  # the copy the scheduler starts is there
+    (place.copy / "tools/health/schedule.py").write_text("")
     schedule.write_json(place.installed, {"uv": sys.executable, "since": schedule.stamp(NOW)})
     old = NOW - datetime.timedelta(days=5)
     schedule.write_json(place.last, {"started": schedule.stamp(old), "result": "passed", "commit": "abc1234def"})
@@ -515,3 +558,184 @@ def test_the_night_folder_ignores_itself_in_a_repo_older_than_its_gitignore_line
     assert computer.night() == 1  # not on: it still says so, in a folder git never takes
     assert (computer.place.night / ".gitignore").read_text().splitlines()[-1] == "*"
     assert ".rekha" not in fakes.git(computer.root, "status", "--porcelain", "--untracked-files=all")
+
+
+# --- the review of R099 ---------------------------------------------------------------------------------------------
+
+
+def test_the_copys_database_is_stopped_after_a_run_and_never_the_owners(computer, monkeypatch):
+    """Must-fix 1 and 2: the copy's own Docker project, named by its folder, whatever `make` exported for the owner."""
+    owners = project_of("shop")
+    monkeypatch.setenv("COMPOSE_PROJECT_NAME", owners)  # what the owner's Makefile exports into every recipe
+    monkeypatch.setenv("APP_DB_NAME", owners.replace("-", "_"))
+    assert computer.on() == 0
+    copy = computer.place.copy
+    mine = project_of(copy.name)
+    assert computer.night() == 0
+    calls = computer.docker()
+    [stop] = [c["argv"] for c in calls if "stop" in c["argv"]]
+    assert stop[stop.index("-p") + 1] == mine and stop[stop.index("--project-directory") + 1] == str(copy)
+    assert stop[stop.index("-f") + 1] == str(copy / "docker-compose.yml")
+    computer.said.write_text("")
+    assert computer.off() == 0
+    calls = computer.docker()
+    [down] = [c["argv"] for c in calls if "down" in c["argv"]]
+    assert "--volumes" in down and down[down.index("-p") + 1] == mine
+    for c in [*calls, *map(json.loads, computer.said.read_text().splitlines())]:
+        said = json.dumps(c)
+        assert owners not in said and owners.replace("-", "_") not in said, c
+
+
+def test_off_leaves_a_database_another_folder_made_and_says_why(computer, tmp_path, capsys):
+    assert computer.on() == 0
+    elsewhere = tmp_path / "another-folder"
+    elsewhere.mkdir()
+    computer.tell(ps=str(elsewhere))
+    computer.said.write_text("")
+    assert computer.off() == 0
+    assert not [c for c in computer.docker() if "down" in c["argv"]]
+    assert "another folder" in capsys.readouterr().out
+
+
+def test_a_copy_whose_database_tools_cant_load_says_so(computer, capsys):
+    assert computer.on() == 0
+    (computer.place.copy / "tools/worktree_env.py").write_text("raise RuntimeError('broken on purpose')\n")
+    assert computer.off() == 0
+    assert "broken on purpose" in capsys.readouterr().out
+
+
+def test_a_copy_that_lost_its_git_file_is_made_again_and_the_owner_is_untouched(computer):
+    """Must-fix 3: git run in a folder with no .git walks up to the owner's repo."""
+    assert computer.on() == 0
+    (computer.place.copy / ".git").unlink()
+    before = computer.owners_side()
+    head = fakes.git(computer.root, "rev-parse", "HEAD")
+    assert computer.night() == 0
+    assert computer.owners_side() == before and fakes.git(computer.root, "rev-parse", "HEAD") == head
+    assert (computer.root / "README.md").read_text() == "the shop, half rewritten\n"
+    tip = fakes.git(computer.root, "rev-parse", "main").strip()
+    assert fakes.git(computer.place.copy, "rev-parse", "--show-toplevel").strip() == str(computer.place.copy)
+    assert fakes.git(computer.place.copy, "rev-parse", "HEAD").strip() == tip
+
+
+def test_the_owners_other_missing_worktrees_are_never_pruned(computer, tmp_path):
+    """Should-fix 10: only the night copy's own entry is ever taken out."""
+    gone = tmp_path / "an-old-worktree"
+    fakes.git(computer.root, "worktree", "add", "-q", "--detach", str(gone), "main")
+    shutil.rmtree(gone)
+    assert computer.on() == 0
+    (computer.place.copy / ".git").unlink()
+    assert computer.night() == 0
+    assert computer.off() == 0
+    assert str(gone) in fakes.git(computer.root, "worktree", "list")
+
+
+def test_on_and_off_need_a_terminal_and_take_no_root(computer, capsys):
+    """Should-fix 4: as `make db-reset`; and the agent check is the script's own repo's, never one --root names."""
+    assert computer.on(tty=False) == 2 and "terminal" in capsys.readouterr().err
+    assert not computer.place.plist.exists()
+    for command in ("on", "off"):
+        assert schedule.main([command, "--root", str(computer.root)], here=computer.root, tty=True) == 2
+    assert not computer.place.plist.exists()
+
+
+def test_a_real_agent_is_told_apart_and_a_missing_test_refuses(computer, monkeypatch, capsys):
+    monkeypatch.setattr(schedule, "by_agent", Computer.real_by_agent)
+    monkeypatch.setenv("CLAUDECODE", "1")
+    assert computer.on() == 2 and "coding agent started this" in capsys.readouterr().err
+    monkeypatch.delenv("CLAUDECODE")
+    (computer.root / "tools/db_reset.py").unlink()
+    assert computer.on() == 2 and "can't tell" in capsys.readouterr().err
+    assert not computer.place.plist.exists()
+
+
+def test_one_night_run_for_a_repo_whatever_folder_turns_it_on(computer, tmp_path):
+    """Should-fix 5: an agent's worktree sees the repo's night run, and turning it on there is the same one."""
+    other = tmp_path / "shop-agent-work"
+    fakes.git(computer.root, "worktree", "add", "-q", "-b", "agent-work", str(other), "main")
+    assert schedule.Place.of(other) == computer.place
+    assert computer.on(here=other) == 0
+    assert computer.on() == 0
+    assert [p.name for p in (computer.home / "Library/LaunchAgents").iterdir()] == [computer.place.plist.name]
+    assert not (other / ".rekha").exists()
+    computer.night()
+    said = schedule.finding(schedule.Place.of(other), NOW.date(), True)
+    assert said is not None and "passed" in said[0]
+
+
+def test_on_and_off_wait_for_a_run_that_is_going(computer, capsys):
+    """Should-fix 6."""
+    assert computer.on() == 0
+    with schedule.locked(computer.place) as got:
+        assert got
+        assert computer.off() == 1 and computer.on() == 1
+    assert "going now" in capsys.readouterr().err
+    assert computer.place.plist.exists()
+
+
+def test_a_run_stopped_by_the_scheduler_stops_what_it_started_and_says_so(computer):
+    """Should-fix 6: launchd's bootout or a logout sends SIGTERM."""
+    assert computer.on() == 0
+    computer.tell(**{"nightly-term": os.getpid()})
+    started = datetime.datetime.now()
+    assert computer.night() == 1
+    assert datetime.datetime.now() - started < datetime.timedelta(seconds=30)
+    last = json.loads(computer.place.last.read_text())
+    assert last["result"] == "broke off" and "stopped" in last["said"]
+
+
+def test_a_missing_copy_is_said_at_once_and_truly(computer, capsys):
+    """Should-fix 7: the scheduler starts the copy's own script, so nothing makes a missing copy again by itself."""
+    assert computer.on() == 0
+    computer.night()
+    shutil.rmtree(computer.place.copy)
+    schedule.main(["status"], here=computer.root, now=NOW)
+    out = capsys.readouterr().out
+    assert "next run makes it again" not in out and "make nightly-on" in out
+    said = schedule.finding(computer.place, NOW.date(), True)
+    assert said is not None and "copy" in said[0] and "make nightly-on" in said[1]
+
+
+def test_the_scheduler_path_holds_nothing_from_the_owners_folder(computer, monkeypatch, tmp_path):
+    """Should-fix 8: an activated .venv, a direnv folder or the pinned pnpm would tie the night run to this folder."""
+    venv, own, tools = computer.root / ".venv/bin", computer.root / "bin", tmp_path / "rekha-tools/bin"
+    other = tmp_path / "shop-agent-work"
+    fakes.git(computer.root, "worktree", "add", "-q", "-b", "agent-work", str(other), "main")
+    for folder in (venv, own, tools, other / "bin"):
+        folder.mkdir(parents=True)
+    monkeypatch.setenv("VIRTUAL_ENV", str(venv.parent))
+    monkeypatch.setenv("REKHA_TOOLS_PATH", str(tools))
+    monkeypatch.setenv(
+        "PATH", os.pathsep.join([str(venv), str(own), str(tools), str(other / "bin"), os.environ["PATH"]])
+    )
+    assert computer.on() == 0
+    path = plistlib.loads(computer.place.plist.read_bytes())["EnvironmentVariables"]["PATH"].split(os.pathsep)
+    assert not {str(venv), str(own), str(tools), str(other / "bin")} & set(path)
+    assert str(computer.bin) in path
+
+
+def test_a_crontab_is_kept_byte_for_byte(linux):
+    """Should-fix 9: other line ends and bytes that aren't UTF-8 stay as they were."""
+    table = b"# caf\xe9 in latin-1\n0 1 * * * a\rb\n0 2 * * * c\x0bd\n"
+    (linux.state / "crontab").write_bytes(table)
+    assert linux.on() == 0
+    assert (linux.state / "crontab").read_bytes().startswith(table)
+    assert linux.off() == 0
+    assert (linux.state / "crontab").read_bytes() == table
+
+
+def test_a_folder_with_a_control_character_in_its_path_is_refused():
+    with pytest.raises(schedule.NightError, match="character"):
+        schedule.plain_path(Path("/a/shop\nb"))
+
+
+def test_health_says_a_run_is_going_while_it_is(computer):
+    """Should-fix 11."""
+    assert computer.on() == 0
+    computer.place.made()
+    schedule.write_json(computer.place.last, {"started": schedule.stamp(NOW), "result": "running", "log": "x.log"})
+    said = schedule.finding(computer.place, NOW.date(), True, NOW)
+    assert said is not None and "going now" in said[0] and "ask your agent" not in said[1]
+    later = NOW + datetime.timedelta(hours=schedule.BROKE_OFF_HOURS + 1)  # still "running": it ended without a word
+    said = schedule.finding(computer.place, later.date(), True, later)
+    assert said is not None and "going now" not in said[0] and "without a result" in said[0]

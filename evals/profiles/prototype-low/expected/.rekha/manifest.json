@@ -23,7 +23,7 @@
     ".claude/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "b0ce456ac15c89e2da8c91463feefd5272a1bccf84044a6948d4d4d1ff195507"
+      "sha256": "9d5cb73b4e0ea8cb60cc7cfaa73ec4c9c20f4cc85730091dcca5e475149503c1"
     },
     ".claude/skills/add-adapter/SKILL.md": {
       "kind": "seeded",
@@ -1198,7 +1198,7 @@
     "docs/deploy.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "f8bb2cdb0cbeb909f178756bd26119b8e8af148a99ade0dbf7754ad4f3913ae3"
+      "sha256": "09477a3c9ab1cf30191d00ea8e539cd4991eb8e7c8f73cd6c572cb269e198970"
     },
     "docs/design.md": {
       "kind": "seeded",
@@ -2416,7 +2416,7 @@
     "tools/health/checks/night.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "17b5a0d53a11d8d8fdd1fa84d9d6745616357304e31cedafcf3eca4f607d4de1"
+      "sha256": "70c5e175405fc0be71218d15eaf7598366179b9a6aedf840c9de8e83ac564d2f"
     },
     "tools/health/checks/rulebook.py": {
       "kind": "owned",
@@ -2496,7 +2496,7 @@
     "tools/health/schedule.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "16a0c94b64d678a6abaf7a17b37b9360410c2d2dc1f8645098fa4b835ed79fc5"
+      "sha256": "53a44e4f217b3ef43e1d9d5185effdf4bedf9ae3afd2e8de9a5c66a8caf12bbd"
     },
     "tools/health/since.py": {
       "kind": "owned",
@@ -2551,7 +2551,7 @@
     "tools/health/tests/test_schedule.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "96fed461fd5ef0d955e8fff62821ac341fffea805ad6230d5cd914f0c1184bc7"
+      "sha256": "269244f5f38d7d1c60cc4991b0bab79594976b98e5b89460e5ef58016d202639"
     },
     "tools/health/tests/test_unknown.py": {
       "kind": "owned",
@@ -2576,7 +2576,7 @@
     "tools/rules.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "c6fe8e7f71d5f5036d2e67718a47bda151d0e22495691ba3b6e1399b5548a1d8"
+      "sha256": "ce7585da13a3636bef91a34a6a92c0de8d6145769fb13f8a48aa43f6abfb46c9"
     },
     "tools/run_while.py": {
       "kind": "owned",
