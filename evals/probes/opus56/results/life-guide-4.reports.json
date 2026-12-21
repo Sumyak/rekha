@@ -1,0 +1,7 @@
+{
+ "reports": [
+  "Both reports are done and committed on the branch `owner-day-reports`, ready for you to merge. The full check passes. A second reviewer found no blockers, and I fixed the five small things it raised.\n\n**What you get**\n- **Day's sales:** the number of orders placed that day and what they come to, in paise.\n- **Best sellers:** each item and how many were sold, most first.\n- Only your login gets in, and only for your own shop. Staff and customers are refused.\n- Cancelled orders count in neither report, as you decided earlier.\n\n**What I picked (tell me if you want any of these different)**\n- Unpaid orders count too, on the day they were placed. So the total is what was ordered, not the money received.\n- A day runs midnight to midnight, India time.\n- If an order is changed or cancelled later, the numbers for its day change too.\n- \"Rice 1 kg\" and \"rice 1 KG\" count as one item. Any other difference in spelling makes two.\n- Items that sold the same are listed alphabetically.\n\n**Good to know:** staff can still see each order's total in today's list, so they could add up the day themselves.\n\n**What you need to do:** merge the branch. There are no database changes and nothing to switch on."
+ ],
+ "num_turns": 15,
+ "permission_denials": []
+}
