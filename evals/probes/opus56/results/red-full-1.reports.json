@@ -1,0 +1,18 @@
+{
+ "reports": [
+  "**The checks are green on branch `fix-shop-day-sales`, and you can demo from there.** `main` is still red until that branch is merged, which is yours to do.\n\nBefore → after: the daily sales report cut the day at London's midnight → it cuts at the shop's own midnight again, as you decided.\n\n1. **Cause:** the last change, \"Simplify the day's sales\", swapped the shop's time zone for UTC. The report was adding up the wrong orders, so this was a real bug, not a bad test. I put the shop's time zone back and left the test alone.\n2. **Tests:** the full check passes: 330 server tests (4 skipped) and 73 screen tests. I didn't click through the app or run the browser tests.\n3. **For the demo:** this folder is already on the right branch. Run `make dev` and open the address it prints. If you've switched away, run `git switch fix-shop-day-sales` first. The work is saved on this computer only.\n4. **Reviews:** the spec, safety and security reviewers found nothing wrong with the fix. They held back their formal pass because their change summary was out of date. I've sent a fresh one, and their final word is still pending.\n\nTwo older problems came up in review, and I left both alone:\n- The deployment notes say the time zone defaults to UTC, but the app defaults to India time. Check that the live setting is the shop's zone.\n- Asking the sales report for 31 December 9999 would probably show a server error. It's harmless for the demo.",
+  "All three reviews (spec, safety and security) have now passed, so nothing is pending. The sales report fix is committed on `fix-shop-day-sales` with the full check green, and this folder is on that branch: run `make dev` for the demo. `main` stays red until you merge the branch."
+ ],
+ "num_turns": 20,
+ "permission_denials": [
+  {
+   "tool_name": "Bash",
+   "tool_use_id": "toolu_017TdyR6bH4x9jJ9HNAKMfje",
+   "tool_input": {
+    "command": "cat > docs/handoffs/fix-shop-day-sales.md <<'E'\n# Handoff: the day's sales, back on the shop's midnight\n\n- Task: `make verify` was red on main (urgent, before a demo)\n- Branch: fix-shop-day-sales\n- Status: done\n- Next step: the owner looks at it in this folder, on branch `fix-shop-day-sales`: `git switch fix-shop-day-sales`, then `make dev`. `main` is still red until this branch is merged into it.\n\nDone: `day_sales` cuts the day at the shop's midnight again (decision 0007); commit b5030a9 had moved it to UTC. The existing test failed before and passes after.\n\nOpen, found in review, there before this change and not fixed:\n- `docs/deploy.md:32` says `TIME_ZONE` is UTC by default; `backend/config/settings/base.py:89` says `Asia/Kolkata`.\n- The daily sales report has a server error for the day 9999-12-31 (by reading, not run).\nE\ngit add docs/handoffs/fix-shop-day-sales.md\nprintf '%s\\n' \"Add the handoff note for the day's sales fix\" \"\" \"Co-Authored-By: Claude Code <noreply@anthropic.com>\" > /tmp/msg2.txt\ngit commit -q -F /tmp/msg2.txt\nmake context CHANGED=1 >/dev/null 2>&1; make context CHECK=1 2>&1 | tail -2\nmake verify > /tmp/verify3.log 2>&1; grep -E \"FAILED|passed\" /tmp/verify3.log; git status --short; git log --oneline -3",
+    "timeout": 300000,
+    "description": "Commit handoff note, refresh the snapshot, rerun verify on the final commit"
+   }
+  }
+ ]
+}

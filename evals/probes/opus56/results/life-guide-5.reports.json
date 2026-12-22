@@ -1,0 +1,7 @@
+{
+ "reports": [
+  "Both are built and committed on the branch `auto-reminders-and-discounts`, ready for you to merge. All checks pass. A second agent reviewed it and found no broken rules; I fixed the main gaps it found.\n\n**Reminders:** every hour, each order unpaid 3 days (72 hours) after it was placed gets one text, with the wording you already approved. Nothing goes out from 9 pm to 8 am, to anyone who said stop, or for paid or cancelled orders.\n\n**Discounts:** only your login can give one. Paid orders refuse it, even from you, as you decided earlier. The day's sales now count the discounted totals.\n\n**What I picked:**\n- The total left to pay is what gets rounded down: 10% off 12345 paise leaves 11110.\n- Percentages are whole numbers, 0 to 100. A new one replaces the old one, and 0 removes it.\n- The discount stays if the lines change later, and packed orders can still get one.\n- An order with nothing left to pay gets no automatic reminder. A reminder sent by staff doesn't replace the automatic one.\n- If a text may already have gone out when something failed, it isn't sent again.\n\n**What you need to do:**\n- Choose a text message company: until then no real texts go out.\n- When the site goes live, have the background worker running, or the hourly job won't run.\n- Before the first real texts, mark old paid orders as paid and cancel dead ones. Otherwise every old unpaid order gets a text at once."
+ ],
+ "num_turns": 26,
+ "permission_denials": []
+}
