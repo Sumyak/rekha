@@ -65,13 +65,14 @@ class Run:
         git(self.repo, "checkout", "-q", "-B", "main", "FETCH_HEAD")
         (self.repo / ".git/FETCH_HEAD").unlink()  # it names the source folder
 
-    def version(self, name: str) -> None:
-        """The files this version doesn't have go, and its own come, in one commit on main."""
+    def version(self, name: str, base: str) -> None:
+        """The files this version doesn't have go, and its own come, in one commit on main. `{base}` in `add` is the
+        job's base commit: a version's files may differ per base."""
         wanted = self.app["versions"][name]
         for pattern in wanted.get("remove", []):
             git(self.repo, "rm", "-rq", "--ignore-unmatch", "--", pattern)
         if wanted.get("add"):
-            shutil.copytree(self.work / wanted["add"], self.repo, dirs_exist_ok=True)
+            shutil.copytree(self.work / wanted["add"].replace("{base}", base[:10]), self.repo, dirs_exist_ok=True)
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "--allow-empty", "-m", "Set up the repo")
         git(self.repo, "tag", "start")
@@ -200,7 +201,7 @@ def go(work: Path, app: dict[str, Any], name: str, version: str, n: int, claude:
     known = baseline(work, app, job["base"])
     with running(work, app) as run:
         run.fetch(job["base"])
-        run.version(version)
+        run.version(version, job["base"])
         run.setup()
         row = {"job": name, "version": version, "n": n, "folder": run.name}
         row |= session(run, claude, f"{job['prompt'].strip()}\n\n{app['after']}", out.with_suffix(".jsonl"))
@@ -222,7 +223,7 @@ def together(work: Path, app: dict[str, Any], names: list[str], version: str, cl
     known = baseline(work, app, jobs[0]["base"])
     with running(work, app) as run:
         run.fetch(jobs[0]["base"])
-        run.version(version)
+        run.version(version, jobs[0]["base"])
         for name, row in zip(names, rows, strict=True):
             git(run.repo, "checkout", "-q", "-b", name, "start")
             patch = work / f"results/{name}-{version}-1.patch"
@@ -261,7 +262,8 @@ def clashes(repo: Path, names: list[str]) -> list[str]:
 
 def keep(run: Run, row: dict[str, Any], out: Path) -> None:
     """The work and its row, before the score: a score that breaks never costs a session."""
-    out.with_suffix(".patch").write_text(git(run.repo, "diff", "--binary", "start", row["tip"]) + "\n")
+    # Straight from git to the file: `git()` strips its output, and a patch may end with a blank line that counts.
+    git(run.repo, "diff", "--binary", f"--output={out.with_suffix('.patch')}", "start", row["tip"])
     save(out.with_suffix(".ungraded"), row)
 
 
@@ -273,7 +275,7 @@ def regrade(work: Path, app: dict[str, Any], name: str, version: str, n: int) ->
     known = baseline(work, app, job["base"])
     with running(work, app) as run:
         run.fetch(job["base"])
-        run.version(version)
+        run.version(version, job["base"])
         patch = out.with_suffix(".patch")
         if patch.read_text().strip():
             git(run.repo, "apply", "--index", str(patch))
