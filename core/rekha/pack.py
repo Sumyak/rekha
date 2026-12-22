@@ -22,12 +22,26 @@ PACK_KEYS = {
     "reserved_modules",
     "reserved_features",
     "standing",
+    "readiness",
 }
 CAPABILITY_KEYS = {"template", "planted", "dest", "planted_dest", "check", "prove"}
 
 
 class PackError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class ReadinessCheck:
+    """One check the pack adds to the readiness score of a repo Rekha didn't set up (R100): passed when any of
+    `any_of`'s files is in the repo (and, where given, holds the text `contains`). Data only: no code runs."""
+
+    id: str
+    level: int
+    what: str  # what is missing, said when no file matches
+    where: str  # where the fix goes
+    fix: str
+    any_of: tuple[tuple[str, str | None], ...]  # (a file's path pattern, a text it must hold or None)
 
 
 @dataclass(frozen=True)
@@ -65,6 +79,9 @@ class Pack:
     # R058, R063: the standing go-aheads the pack seeds (docs/decisions), as the playback says them:
     # {"says": text, "decisions": ["0002", ...], "unattended": [the ones that merge with nobody there]}.
     standing: dict[str, Any] = field(default_factory=dict)
+    # R100: the stacks the pack's readiness checks cover, and the checks.
+    readiness_stacks: list[str] = field(default_factory=list)
+    readiness: list[ReadinessCheck] = field(default_factory=list)
 
 
 def read_toml(path: Path, what: str) -> dict[str, Any]:
@@ -86,6 +103,51 @@ def _str_table(data: dict[str, Any], key: str, where: Path) -> dict[str, str]:
     if not isinstance(value, dict) or not all(isinstance(v, str) for v in value.values()):
         raise PackError(f'{where}: [{key}] must map names to text. Fix: write each line as name = "value".')
     return dict(value)
+
+
+READINESS_KEYS = {"id", "level", "what", "where", "fix", "any_of"}
+
+
+def parse_readiness(data: dict[str, Any], where: Path) -> tuple[list[str], list[ReadinessCheck]]:
+    """`[readiness]`: `stacks` (names, as the score names them) and `[[readiness.check]]` entries."""
+    table = data.get("readiness", {})
+    fix = (
+        'Fix: write [readiness] stacks = ["Python"], then [[readiness.check]] with id, level (1-3), what, where, '
+        'fix and any_of = [{ file = "pattern", contains = "text" }].'
+    )
+    if not isinstance(table, dict) or set(table) - {"stacks", "check"}:
+        raise PackError(f"{where}: [readiness] holds only stacks and check. {fix}")
+    stacks = _str_list(table, "stacks", where)
+    entries = table.get("check", [])
+    if not isinstance(entries, list):
+        raise PackError(f"{where}: [[readiness.check]] must be a list of tables. {fix}")
+    checks: list[ReadinessCheck] = []
+    for entry in entries:
+        ok = (
+            isinstance(entry, dict)
+            and set(entry) == READINESS_KEYS
+            and all(isinstance(entry[k], str) and entry[k].strip() for k in ("id", "what", "where", "fix"))
+            and isinstance(entry["level"], int)
+            and not isinstance(entry["level"], bool)
+            and entry["level"] in (1, 2, 3)
+            and isinstance(entry["any_of"], list)
+            and entry["any_of"]
+            and all(
+                isinstance(f, dict)
+                and set(f) <= {"file", "contains"}
+                and isinstance(f.get("file"), str)
+                and f["file"]
+                and isinstance(f.get("contains", ""), str)
+                for f in entry["any_of"]
+            )
+        )
+        if not ok:
+            raise PackError(f"{where}: a [[readiness.check]] entry is wrong ({entry!r}). {fix}")
+        any_of = tuple((f["file"], f.get("contains")) for f in entry["any_of"])
+        checks.append(ReadinessCheck(entry["id"], entry["level"], entry["what"], entry["where"], entry["fix"], any_of))
+    if len({c.id for c in checks}) != len(checks):
+        raise PackError(f"{where}: two [[readiness.check]] entries share an id. {fix}")
+    return stacks, checks
 
 
 def load_pack(rekha_root: Path, name: str) -> Pack:
@@ -166,6 +228,7 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
             'Fix: write says = "…", decisions = ["0002"], unattended = [].'
         )
 
+    readiness_stacks, readiness = parse_readiness(data, path)
     return Pack(
         name=name,
         root=root,
@@ -180,4 +243,6 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
         reserved_modules=_str_list(data, "reserved_modules", path),
         reserved_features=_str_list(data, "reserved_features", path),
         standing=dict(standing),
+        readiness_stacks=readiness_stacks,
+        readiness=readiness,
     )

@@ -176,3 +176,7 @@ Recorded with plan 08 T14; built in plan 08 T0 to T11 (pull requests #10, #12 to
 - **`.rekha/logs/verify.jsonl`** lines gain `dirty`: the tree had uncommitted changes when the run started or ended, so a pass says nothing about the commit alone.
 - **`core_later_action`** (with background jobs on): `organisation` (with organisations), `name`, `key`, `payload`, `payload_sha`, `status`, `tries`, `next_try_at`, `claim`, `claimed_until`, `last_error`, `created_at`, `updated_at`, `done_at`; one row per name and key (and organisation). Statuses: `waiting`, `done`, `failed`, `needs_person`; a person is needed with `outcome_unknown` or `no_handler` as the error.
 - **`architecture/layers.toml`** may have a `[renamed]` table, `old = "new"`, so a current decision that names a module's old name still checks.
+
+## Addition (2026-12-21, R100): `pack.toml` `[readiness]`
+
+`pack.toml` may hold `[readiness]`: `stacks` (a list of names) and `[[readiness.check]]` entries, each with exactly `id`, `level` (1–3), `what`, `where`, `fix` and `any_of` (a non-empty list of `{ file = "<pattern>", contains = "<text>" }`, `contains` optional). Anything else is refused when the pack loads. Section 06's addition of this date says what they do.

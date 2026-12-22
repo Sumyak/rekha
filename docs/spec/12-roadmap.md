@@ -47,7 +47,7 @@ The checks, planted violations, render and interview never wait. They are the pr
 
 ## v0.1: what the first user's real use shows (the week after)
 
-- **A readiness score for existing repos:** `/rekha:health` on a repo Rekha didn't set up. Read-only: it changes nothing. It gives a level and a worst-first list with fixes, using the stack-neutral checks plus whatever the matching pack can check. This is the first step of `adopt`, available early.
+- **A readiness score for existing repos:** `/rekha:health` on a repo Rekha didn't set up. Read-only: it changes nothing. It gives a level and a worst-first list with fixes, using the stack-neutral checks plus whatever the matching pack can check. This is the first step of `adopt`, available early. Built (R100): `rekha health --repo`, which `/rekha:health` runs there (sections 02 and 10).
 
 - Everything that slipped from v0.
 - The other two sample profiles and the toy second pack (section 11).

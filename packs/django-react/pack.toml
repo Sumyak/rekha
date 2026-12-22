@@ -292,3 +292,49 @@ check = "tools/checks/run.py a11y: labels, alt text, button names, keyboard reac
 says = "Renovate's own pull requests may: move the pinned GitHub Actions to newer releases (decision 0002); raise the version of a package you already use, Python (0003) or npm (0004); move the Postgres image to a newer build of the same version (0005). Each covers only that bot, only that kind of change, and nothing else in the pull request. A new package, a new Postgres version or any other edit still needs you."
 decisions = ["0002", "0003", "0004", "0005"]
 unattended = ["0003", "0004", "0005"]
+
+# R100: what this pack adds to the read-only readiness score of a repo Rekha didn't set up (`rekha health --repo`),
+# when every `detect` path is there. Data only: `where` is where the fix goes; each check passes when any file of `any_of` is in git (a pattern,
+# `*` crossing folders) and, where given, holds the text `contains`. Nothing of the repo is run.
+[readiness]
+stacks = ["Python", "JavaScript"]
+
+[[readiness.check]]
+id = "lint-backend"
+level = 2
+where = "backend/pyproject.toml"
+what = "the backend has no lint settings, so each agent writes Python its own way"
+fix = "add a [tool.ruff] table to backend/pyproject.toml, and run `ruff check` in CI"
+any_of = [{ file = "backend/ruff.toml" }, { file = "backend/.ruff.toml" }, { file = "ruff.toml" }, { file = "backend/pyproject.toml", contains = "[tool.ruff" }, { file = "pyproject.toml", contains = "[tool.ruff" }]
+
+[[readiness.check]]
+id = "types-backend"
+level = 2
+where = "backend/pyproject.toml"
+what = "the backend's types are never checked, so a wrong call is found only when it runs"
+fix = "add a [tool.pyright] table to backend/pyproject.toml (or a mypy setup), and run it in CI"
+any_of = [{ file = "backend/pyrightconfig.json" }, { file = "pyrightconfig.json" }, { file = "backend/mypy.ini" }, { file = "mypy.ini" }, { file = "backend/pyproject.toml", contains = "[tool.pyright" }, { file = "backend/pyproject.toml", contains = "[tool.mypy" }, { file = "pyproject.toml", contains = "[tool.pyright" }, { file = "pyproject.toml", contains = "[tool.mypy" }]
+
+[[readiness.check]]
+id = "lint-frontend"
+level = 2
+where = "frontend/"
+what = "the frontend has no lint settings (ESLint or Biome)"
+fix = "add frontend/eslint.config.js (or biome.json), and run it in CI"
+any_of = [{ file = "frontend/eslint.config.*" }, { file = "frontend/.eslintrc*" }, { file = "frontend/biome.json" }, { file = "biome.json" }, { file = "eslint.config.*" }]
+
+[[readiness.check]]
+id = "types-frontend"
+level = 2
+where = "frontend/tsconfig.json"
+what = "the frontend has no TypeScript settings, so its types are never checked"
+fix = "add frontend/tsconfig.json with \"strict\": true, and run `tsc --noEmit` in CI"
+any_of = [{ file = "frontend/tsconfig.json" }]
+
+[[readiness.check]]
+id = "migrations-ci"
+level = 2
+where = ".github/workflows/"
+what = "CI doesn't check that every model change has its migration"
+fix = "add `python manage.py makemigrations --check --dry-run` to the pull-request workflow"
+any_of = [{ file = ".github/workflows/*", contains = "makemigrations --check" }, { file = "Makefile", contains = "makemigrations --check" }]
