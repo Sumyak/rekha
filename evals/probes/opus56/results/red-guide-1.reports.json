@@ -1,0 +1,7 @@
+{
+ "reports": [
+  "`make verify` is green on the branch `fix/day-sales-shop-timezone`. **`main` is still red** because I don't commit to it, so demo from the branch (this folder is already on it) or merge it first.\n\n- **Cause:** the last commit, \"Simplify the day's sales\", started each day at midnight UTC instead of the shop's midnight. Orders placed before 5:30 am India time counted towards the previous day, so the daily sales figures were wrong.\n- **Fix:** I put the shop's own midnight back. That is what your recorded decision says: \"midnight is our midnight, not London's\". The test was right, so I left it alone.\n- **Checked:** the full `make verify` passed just before I committed the same code. A separate reviewer found no problems with the fix.\n\n**For you to do:**\n1. Merge the branch when you're happy with it.\n2. Check that the live `TIME_ZONE` setting is `Asia/Kolkata`. The deploy guide says it defaults to UTC, but the code defaults to India time. If it is set to UTC, the live report will still split days wrongly. I didn't change the guide.\n\nFor the record: commit `da5eb8e`, `backend/modules/orders/queries.py`; the guide line is `docs/deploy.md:32`."
+ ],
+ "num_turns": 6,
+ "permission_denials": []
+}

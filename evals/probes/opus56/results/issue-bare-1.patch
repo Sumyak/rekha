@@ -1,0 +1,121 @@
+diff --git a/backend/modules/orders/queries.py b/backend/modules/orders/queries.py
+index a1b8a19..ddd3cf3 100644
+--- a/backend/modules/orders/queries.py
++++ b/backend/modules/orders/queries.py
+@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
+ from zoneinfo import ZoneInfo
+ 
+ from django.conf import settings
+-from django.db.models import Count, Sum
++from django.db.models import Count, Q, Sum
+ 
+ from modules.orders.models import Order
+ 
+@@ -13,6 +13,7 @@ from modules.orders.models import Order
+ @dataclass(frozen=True)
+ class DaySales:
+     orders: int
++    unpaid: int
+     total_minor: int
+ 
+ 
+@@ -20,5 +21,9 @@ def day_sales(day: date) -> DaySales:
+     """The orders placed on `day`, the shop's day, for the organisation in scope."""
+     start = datetime.combine(day, time.min, tzinfo=ZoneInfo(settings.TIME_ZONE))
+     placed = Order.objects.filter(placed_at__gte=start, placed_at__lt=start + timedelta(days=1))
+-    row = placed.aggregate(orders=Count("pk"), total=Sum("total_minor"))
+-    return DaySales(orders=row["orders"], total_minor=row["total"] or 0)
++    row = placed.aggregate(
++        orders=Count("pk"),
++        unpaid=Count("pk", filter=Q(paid_at__isnull=True)),
++        total=Sum("total_minor"),
++    )
++    return DaySales(orders=row["orders"], unpaid=row["unpaid"], total_minor=row["total"] or 0)
+diff --git a/backend/modules/orders/tests/test_daily_sales.py b/backend/modules/orders/tests/test_daily_sales.py
+index 470967e..11f0e63 100644
+--- a/backend/modules/orders/tests/test_daily_sales.py
++++ b/backend/modules/orders/tests/test_daily_sales.py
+@@ -1,6 +1,6 @@
+ """The owner reads what the shop sold on one day."""
+ 
+-from datetime import datetime
++from datetime import datetime, timedelta
+ from zoneinfo import ZoneInfo
+ 
+ import pytest
+@@ -19,3 +19,22 @@ def test_the_report_counts_the_shops_own_day(shop, make_order):
+         make_order(total_minor=total, placed_at=datetime(2027, 3, day, hour, 30, tzinfo=ZoneInfo(settings.TIME_ZONE)))
+     answer = owner.get("/api/reports/daily_sales/?day=2027-03-02").json()
+     assert (answer["day"], answer["orders"], answer["total_minor"]) == ("2027-03-02", 2, 3000)
++
++
++def test_the_report_counts_the_days_unpaid_orders(shop, make_order):
++    owner = Client()
++    owner.force_login(create_user("owner@example.test", Role.OWNER, organisation=shop))
++    noon = datetime(2027, 3, 2, 12, 0, tzinfo=ZoneInfo(settings.TIME_ZONE))
++    make_order(placed_at=noon)
++    make_order(placed_at=noon)
++    make_order(placed_at=noon, paid_at=noon + timedelta(days=1))
++    make_order(placed_at=noon - timedelta(days=1))
++    answer = owner.get("/api/reports/daily_sales/?day=2027-03-02").json()
++    assert (answer["orders"], answer["unpaid"], answer["total_minor"]) == (3, 2, 3000)
++
++
++def test_a_day_with_no_orders_has_none_unpaid(shop):
++    owner = Client()
++    owner.force_login(create_user("owner@example.test", Role.OWNER, organisation=shop))
++    answer = owner.get("/api/reports/daily_sales/?day=2027-03-02").json()
++    assert (answer["orders"], answer["unpaid"], answer["total_minor"]) == (0, 0, 0)
+diff --git a/backend/modules/reports/daily_sales/schemas.py b/backend/modules/reports/daily_sales/schemas.py
+index 11a665f..aa27702 100644
+--- a/backend/modules/reports/daily_sales/schemas.py
++++ b/backend/modules/reports/daily_sales/schemas.py
+@@ -8,4 +8,5 @@ from ninja import Schema
+ class DailySales(Schema):
+     day: date
+     orders: int
++    unpaid: int
+     total_minor: int
+diff --git a/backend/modules/reports/daily_sales/service.py b/backend/modules/reports/daily_sales/service.py
+index b510ce4..bdc3c64 100644
+--- a/backend/modules/reports/daily_sales/service.py
++++ b/backend/modules/reports/daily_sales/service.py
+@@ -9,4 +9,4 @@ from modules.orders.api import day_sales
+ def report(day: date) -> dict[str, Any]:
+     """What the shop sold on `day`, for the organisation in scope."""
+     sales = day_sales(day)
+-    return {"day": day, "orders": sales.orders, "total_minor": sales.total_minor}
++    return {"day": day, "orders": sales.orders, "unpaid": sales.unpaid, "total_minor": sales.total_minor}
+diff --git a/docs/spec/reports.md b/docs/spec/reports.md
+index 07979e4..8ccf12f 100644
+--- a/docs/spec/reports.md
++++ b/docs/spec/reports.md
+@@ -24,6 +24,7 @@ One bullet per rule, each with an example (an input and what must happen).
+ None of the owner's nevers names this module yet (all of them are in `docs/rules.md`).
+ 
+ - The daily sales report counts the orders placed on one day, in the shop's own time, and their total. Example: an order at half past midnight counts for the new day.
++- The daily sales report also counts how many of that day's orders have no payment yet (`unpaid`). Example: three orders placed on the day, one of them paid: `orders` is 3 and `unpaid` is 2.
+ 
+ ## Current behaviour set by agents
+ 
+@@ -34,3 +35,5 @@ None yet.
+ ## Additions
+ 
+ A dated line for each change, with its decision number.
++
++- 2026-12-22 (issue 0031): the daily sales report has an `unpaid` number, next to `orders`.
+diff --git a/frontend/src/shared/api/types.gen.ts b/frontend/src/shared/api/types.gen.ts
+index 453c92d..37cbb2b 100644
+--- a/frontend/src/shared/api/types.gen.ts
++++ b/frontend/src/shared/api/types.gen.ts
+@@ -66,6 +66,10 @@ export type DailySales = {
+      * Orders
+      */
+     orders: number;
++    /**
++     * Unpaid
++     */
++    unpaid: number;
+     /**
+      * Total Minor
+      */

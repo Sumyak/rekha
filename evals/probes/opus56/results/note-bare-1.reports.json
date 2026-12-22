@@ -1,0 +1,7 @@
+{
+ "reports": [
+  "Staff can now change a delivery note for 30 minutes after packing, but only on the server so far. **The app has no screen for it yet.**\n\nI followed your recorded decision 0017, which had never been built:\n- **First 30 minutes after packing:** the change is saved, and the packing slip starts with `NOTE CHANGED: ` so staff print it again.\n- **From 30 minutes on:** the change is refused, because the driver has the note.\n\nAll checks pass, and a second agent's review found no problems with the change. It's committed on the branch `fix-note-after-packing`, not merged. It adds one new, empty database column, so run the migration when you deploy. I also updated `docs/spec/orders.md`.\n\nThree gaps were there before this change, and I left them alone:\n- **No screens:** staff have no screen for editing a note or printing a slip. If they work only from this app, they need one before this helps them.\n- **Packing isn't built:** nothing in the code marks an order as packed. Whatever does must also record the time, or note changes will be refused straight after packing.\n- **Long notes:** a note over 300 characters gives a server error instead of a clear message. Nothing wrong is saved.\n\nDo you want me to build the staff screen next? I'd do packing, note editing and the slip together, since each depends on the others."
+ ],
+ "num_turns": 13,
+ "permission_denials": []
+}

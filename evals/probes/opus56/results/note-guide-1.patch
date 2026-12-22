@@ -1,0 +1,253 @@
+diff --git a/backend/modules/orders/edit_note/logic.py b/backend/modules/orders/edit_note/logic.py
+index 636c2e5..40f8d2b 100644
+--- a/backend/modules/orders/edit_note/logic.py
++++ b/backend/modules/orders/edit_note/logic.py
+@@ -3,7 +3,22 @@
+ No database, clock, network or environment in this file.
+ """
+ 
++from datetime import datetime, timedelta
+ 
+-def may_edit(status: str) -> bool:
+-    """Whether staff may change the delivery note of an order in this status."""
+-    return status == "placed"
++EDIT_WINDOW = timedelta(minutes=30)
++CHANGED_PREFIX = "NOTE CHANGED: "
++
++
++def may_edit(status: str, packed_at: datetime | None, at: datetime) -> bool:
++    """Whether staff may change the delivery note at this moment: until 30 minutes after packing (0017).
++
++    A packed order with no packing time is refused: nothing says the driver doesn't have it yet.
++    """
++    if status == "placed":
++        return True
++    return status == "packed" and packed_at is not None and at < packed_at + EDIT_WINDOW
++
++
++def slip_note(note: str, changed_after_packing: bool) -> str:
++    """The note as the packing slip prints it: marked when it changed after packing, so staff print it again."""
++    return f"{CHANGED_PREFIX}{note}" if changed_after_packing else note
+diff --git a/backend/modules/orders/edit_note/service.py b/backend/modules/orders/edit_note/service.py
+index 4243e4e..d651249 100644
+--- a/backend/modules/orders/edit_note/service.py
++++ b/backend/modules/orders/edit_note/service.py
+@@ -1,5 +1,8 @@
+ """Edit note: the use case."""
+ 
++from django.db import transaction
++
++from modules.core.api import now
+ from modules.orders.edit_note import logic
+ from modules.orders.models import Order
+ 
+@@ -10,14 +13,21 @@ class NoteLocked(Exception):
+ 
+ def edit(order_id: int, note: str) -> str:
+     """Change the delivery note of an order in the organisation in scope."""
+-    order = Order.objects.get(pk=order_id)
+-    if not logic.may_edit(order.status):
+-        raise NoteLocked
+-    order.delivery_note = note
+-    order.save(update_fields=["delivery_note"])
++    with transaction.atomic():
++        # Locked, so an order packed at the same moment can't get an unmarked change.
++        order = Order.objects.select_for_update().get(pk=order_id)
++        at = now()
++        if not logic.may_edit(order.status, order.packed_at, at):
++            raise NoteLocked
++        if note != order.delivery_note:
++            order.delivery_note = note
++            if order.status == Order.Status.PACKED:
++                order.note_changed_after_packing_at = at
++            order.save(update_fields=["delivery_note", "note_changed_after_packing_at"])
+     return order.delivery_note
+ 
+ 
+ def note_for_slip(order_id: int) -> str:
+     """The delivery note as the packing slip prints it."""
+-    return Order.objects.get(pk=order_id).delivery_note
++    order = Order.objects.get(pk=order_id)
++    return logic.slip_note(order.delivery_note, order.note_changed_after_packing_at is not None)
+diff --git a/backend/modules/orders/edit_note/tests/test_logic.py b/backend/modules/orders/edit_note/tests/test_logic.py
+index 30b02a3..afc22c4 100644
+--- a/backend/modules/orders/edit_note/tests/test_logic.py
++++ b/backend/modules/orders/edit_note/tests/test_logic.py
+@@ -1,10 +1,29 @@
+ """Edit note: the rules as a table."""
+ 
++from datetime import UTC, datetime, timedelta
++
+ import pytest
+ 
+ from modules.orders.edit_note import logic
+ 
++PACKED = datetime(2027, 3, 1, 12, tzinfo=UTC)
++
++
++@pytest.mark.parametrize(
++    ("status", "packed_at", "after", "allowed"),
++    [
++        pytest.param("placed", None, timedelta(days=9), True, id="not-packed"),
++        pytest.param("packed", PACKED, timedelta(0), True, id="just-packed"),
++        pytest.param("packed", PACKED, timedelta(minutes=29, seconds=59), True, id="last-second"),
++        pytest.param("packed", PACKED, timedelta(minutes=30), False, id="boundary-at-30-minutes"),
++        pytest.param("packed", PACKED, timedelta(hours=2), False, id="long-after"),
++        pytest.param("packed", None, timedelta(0), False, id="packing-time-unknown"),
++    ],
++)
++def test_rules_table(status: str, packed_at: datetime | None, after: timedelta, allowed: bool) -> None:
++    assert logic.may_edit(status, packed_at, PACKED + after) is allowed
++
+ 
+-@pytest.mark.parametrize(("status", "allowed"), [("placed", True), ("packed", False)])
+-def test_rules_table(status: str, allowed: bool) -> None:
+-    assert logic.may_edit(status) is allowed
++@pytest.mark.parametrize(("changed", "printed"), [(False, "Side door"), (True, "NOTE CHANGED: Side door")])
++def test_the_slip_marks_a_note_changed_after_packing(changed: bool, printed: str) -> None:
++    assert logic.slip_note("Side door", changed) == printed
+diff --git a/backend/modules/orders/migrations/0002_note_changed_after_packing_at.py b/backend/modules/orders/migrations/0002_note_changed_after_packing_at.py
+new file mode 100644
+index 0000000..e6d6beb
+--- /dev/null
++++ b/backend/modules/orders/migrations/0002_note_changed_after_packing_at.py
+@@ -0,0 +1,17 @@
++# Generated by Django 5.2.20 on 2026-12-22 06:54
++
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ("orders", "0001_initial"),
++    ]
++
++    operations = [
++        migrations.AddField(
++            model_name="order",
++            name="note_changed_after_packing_at",
++            field=models.DateTimeField(blank=True, null=True),
++        ),
++    ]
+diff --git a/backend/modules/orders/models.py b/backend/modules/orders/models.py
+index f3ed640..cc37adb 100644
+--- a/backend/modules/orders/models.py
++++ b/backend/modules/orders/models.py
+@@ -22,6 +22,8 @@ class Order(ScopedModel):
+     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PLACED)
+     placed_at = models.DateTimeField(default=now)
+     packed_at = models.DateTimeField(null=True, blank=True)
++    # Set only when the note is changed after packing: the packing slip then says so (0017).
++    note_changed_after_packing_at = models.DateTimeField(null=True, blank=True)
+     paid_at = models.DateTimeField(null=True, blank=True)
+     reminded_at = models.DateTimeField(null=True, blank=True)
+ 
+diff --git a/backend/modules/orders/tests/test_edit_note.py b/backend/modules/orders/tests/test_edit_note.py
+index 261498e..599a5af 100644
+--- a/backend/modules/orders/tests/test_edit_note.py
++++ b/backend/modules/orders/tests/test_edit_note.py
+@@ -1,6 +1,9 @@
+ """Staff change a delivery note, and the packing slip prints it."""
+ 
++from datetime import timedelta
++
+ import pytest
++import time_machine
+ 
+ from modules.core.api import now
+ 
+@@ -14,8 +17,45 @@ def test_staff_change_the_note_and_the_slip_prints_it(staff, make_order):
+     assert staff.get(f"/api/reports/packing_slip/{order.pk}").json() == {"note": "Side door"}
+ 
+ 
+-def test_a_packed_order_keeps_its_note(staff, make_order):
+-    order = make_order(delivery_note="Ring twice", status="packed", packed_at=now())
+-    answer = staff.post(f"/api/orders/edit_note/{order.pk}", {"note": "Side door"}, content_type="application/json")
+-    assert answer.status_code == 409
+-    assert staff.get(f"/api/reports/packing_slip/{order.pk}").json() == {"note": "Ring twice"}
++def change(staff, order, note):
++    return staff.post(f"/api/orders/edit_note/{order.pk}", {"note": note}, content_type="application/json")
++
++
++def slip(staff, order):
++    return staff.get(f"/api/reports/packing_slip/{order.pk}").json()
++
++
++def packed(make_order, minutes_ago, note="Ring twice"):
++    return make_order(delivery_note=note, status="packed", packed_at=now() - timedelta(minutes=minutes_ago))
++
++
++def test_a_note_changed_soon_after_packing_is_marked_on_the_slip(staff, make_order):
++    order = packed(make_order, 29)
++    answer = change(staff, order, "Side door")
++    assert (answer.status_code, answer.json()) == (200, {"note": "Side door"})
++    assert slip(staff, order) == {"note": "NOTE CHANGED: Side door"}
++
++
++def test_from_30_minutes_after_packing_the_note_is_final(staff, make_order):
++    order = packed(make_order, 30)
++    assert change(staff, order, "Side door").status_code == 409
++    assert slip(staff, order) == {"note": "Ring twice"}
++
++
++def test_the_slip_stays_marked_after_the_30_minutes(staff, make_order):
++    order = packed(make_order, 10)
++    change(staff, order, "Side door")
++    with time_machine.travel(now() + timedelta(hours=2)):
++        assert slip(staff, order) == {"note": "NOTE CHANGED: Side door"}
++
++
++def test_saving_the_same_note_after_packing_changes_nothing(staff, make_order):
++    order = packed(make_order, 5)
++    assert change(staff, order, "Ring twice").status_code == 200
++    assert slip(staff, order) == {"note": "Ring twice"}
++
++
++def test_the_mark_fits_beside_the_longest_note(staff, make_order):
++    order = packed(make_order, 5)
++    assert change(staff, order, "x" * 300).status_code == 200
++    assert slip(staff, order) == {"note": "NOTE CHANGED: " + "x" * 300}
+diff --git a/docs/spec/orders.md b/docs/spec/orders.md
+index c47119c..402ab99 100644
+--- a/docs/spec/orders.md
++++ b/docs/spec/orders.md
+@@ -28,15 +28,18 @@ The owner's nevers that touch this module (all of them are in `docs/rules.md`):
+ 
+ - Staff can remind a customer that an order is unpaid, from the order. Example: an order with no payment, at 8 pm: the customer gets one text message.
+ - Never send an order reminder after 9 pm, in the shop's own time. Example: at 9:00 pm: no message goes out.
+-- Staff can change an order's delivery note until it is packed (0009). Example: a packed order: the change is refused.
+-- The packing slip prints the delivery note.
++- Staff can change an order's delivery note until it is packed, and for 30 minutes after (0017). Example: packed 29 minutes ago: the change is saved; packed 30 minutes ago: it is refused.
++- The packing slip prints the delivery note (0010). A note changed after packing prints as `NOTE CHANGED: ` and then the note, so staff print the slip again (0017). Example: "Side door", changed 10 minutes after packing: `NOTE CHANGED: Side door`.
+ 
+ ## Current behaviour set by agents
+ 
+ Where this page didn't say and an agent chose (R068), one line each: "Current behaviour (agent default, YYYY-MM-DD, PR #n): what it does, and why". A line here grants nothing, and gives way to any owner decision on the same point.
+ 
+-None yet.
++- Current behaviour (agent default, 2026-12-22, no PR): saving the same note again after packing doesn't mark the slip, because nothing changed.
++- Current behaviour (agent default, 2026-12-22, no PR): a packed order with no packing time recorded refuses a note change, because nothing shows the driver doesn't have it yet.
+ 
+ ## Additions
+ 
+ A dated line for each change, with its decision number.
++
++- 2026-12-22, Addition (0017): staff can fix a delivery note for 30 minutes after packing; the slip then starts with `NOTE CHANGED: `. Replaces 0009.
+diff --git a/docs/spec/reports.md b/docs/spec/reports.md
+index 07979e4..7dd0017 100644
+--- a/docs/spec/reports.md
++++ b/docs/spec/reports.md
+@@ -24,6 +24,7 @@ One bullet per rule, each with an example (an input and what must happen).
+ None of the owner's nevers names this module yet (all of them are in `docs/rules.md`).
+ 
+ - The daily sales report counts the orders placed on one day, in the shop's own time, and their total. Example: an order at half past midnight counts for the new day.
++- The packing slip prints the delivery note; one changed after packing starts with `NOTE CHANGED: ` (0017; the rule is on the orders page). Example: `NOTE CHANGED: Side door`.
+ 
+ ## Current behaviour set by agents
+ 
+@@ -34,3 +35,5 @@ None yet.
+ ## Additions
+ 
+ A dated line for each change, with its decision number.
++
++- 2026-12-22, Addition (0017): the packing slip marks a note changed after packing.

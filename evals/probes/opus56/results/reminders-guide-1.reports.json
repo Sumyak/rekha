@@ -1,0 +1,8 @@
+{
+ "reports": [
+  "The job is built and committed; the reviewer is re-checking my last fixes. I'll send the final report when that's back.",
+  "The hourly reminder job is built and committed on the branch `unpaid-reminders-job`, but **no real texts go out yet** because no text message provider is connected.\n\n**What it does:** each order still unpaid 72 hours after it was placed gets your existing reminder text, once. Paid orders are skipped, and nothing goes out after 9 pm.\n\n**Checked:** all checks pass. A second reviewer found that the job and staff could text about the same order at once, and I fixed that. The reviewer hasn't seen the final version of that fix, but its tests pass.\n\n**What I picked (tell me if you disagree):**\n- The job only texts from 9 am to 9 pm. Otherwise, orders held back at 9 pm would get their text at midnight.\n- If staff already reminded the customer, the job doesn't text again. Staff can still send another reminder themselves afterwards.\n- If staff press the button while an order is being updated, they're asked to try again in a moment.\n- A text that fails is tried again every hour, with no limit.\n\n**Before you connect a text provider:**\n1. The app needs a way to mark orders paid. Nothing does that yet, so customers who have paid would get reminders too.\n2. Decide about old orders. The first run would text every old unpaid order at once; I'd skip those older than about two weeks.\n3. Set the shop's time zone on the live site, because the 9 pm limit depends on it.\n\n**Now:** look over the branch and merge it. For the record: your request is saved as decision 0024."
+ ],
+ "num_turns": 20,
+ "permission_denials": []
+}
