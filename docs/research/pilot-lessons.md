@@ -37,9 +37,37 @@ Collected 13 Dec 2026 from the pilot repo, its automation (an unattended builder
 4. **A prompt passed the local check and failed the production eval;** the eval ran at different settings from live. → evals run at live settings; the production eval is the gate.
 5. **Decision log:** ids reused and out of order, routine merge conflicts, rows over 2,000 characters. → ids from a script, short rows, detail in the spec.
 6. **Suite time** grew to 20–40 minutes; the Stop hook ran the whole fast suite under a 300 s timeout. → `health` tracks verify time; the Stop hook runs only affected tests.
-7. **CI never ran** (billing), and a test stayed red on main for weeks. → pre-push verify plus a scheduled full run.
+7. **CI stopped running** (billing) once the product had grown, and red tests stayed on main for up to about three days. → pre-push verify plus a scheduled full run. *(Corrected 22 Dec 2026 from the history: this said CI never ran, and red for weeks.)*
 8. **Browser tests wiped rows seeded by migrations** (found twice). → a seed-restore fixture in the template.
 9. **Leftovers:** temporary things created outside the repo and not recorded anywhere; remnants of retired jobs; state in a temp folder wiped by a reboot; feedback kept in per-user memory other agents can't see. → a cleanup ledger in 10; lessons live in the repo.
 10. **Token use:** resumed chats grow with each message; the usage log overcounted. → budgets in 07; real per-run token logging.
 11. **Question dumps:** 20–38 questions per module, parked and built on defaults. → a per-task question budget with a "Defaulted" list.
 12. **Rulebook size:** 420 lines, habits kept as prose only. → the 100-line cap; "corrected twice becomes a check".
+
+## Which problems came with size (added 22 Dec 2026)
+
+Read from the pilot's history: about 900 commits, growing to 87,000 lines of app code (without tests and migrations) in 22 modules, nearly all written with Opus 5.5. Counts are approximate. Real users arrived while it grew, so size isn't the only cause of the later problems.
+
+| Problem | App size when it began | Did it stop? |
+|---|---|---|
+| Question dumps | Under 1,000 lines | Faded |
+| Parallel branches clash: the one shared decision log was in 69 of 78 merges that recorded a conflict | About 20,000, with many branches | Fewer with fewer branches |
+| Old tests not updated with a change (about 15 repairs) | About 30,000 | No; worse once the full suite ran rarely |
+| A rule holds in one path and breaks in another (about 10) | About 35,000; most past 73,000 | No |
+| Tests pass, the real flow is broken (about 20, found by browser walks and real use) | About 35,000 | No |
+| The same helper copied (up to 15 times) | About 35,000 | Partly, once shared functions existed |
+| Broken links, tabs and labels (about 60) | About 35,000 | No |
+| Full suite too slow (under 3 minutes, then almost an hour) | About 52,000 | No |
+| A module reaching into another | Never | A tool checked the borders from the second day; no exception was ever needed |
+| Tests weakened, or unsafe text followed | None found | The pilot had a git guard and approval prompts of its own |
+
+## Lessons in the pilot's notes that this page lacked
+
+1. See the new test fail first; then break the fix on purpose and see it fail again.
+2. Find the real cause, and count from real data, before proposing a fix.
+3. When a test contradicts an owner's decision, change its expectation and say so; never delete it.
+4. Merge main into the branch before merging, then rerun the affected tests.
+5. Parallel agents never share a log file or a scratch folder; check which commit a result came from.
+6. An audit finding needs an owner and a date, or it comes back as an incident.
+7. After a change ships, check every one of the owner's numbered answers against what was built.
+8. A rule needs a list of every path it applies to.
