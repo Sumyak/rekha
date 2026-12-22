@@ -1,0 +1,25 @@
+diff --git a/backend/modules/orders/queries.py b/backend/modules/orders/queries.py
+index f74431d..a1b8a19 100644
+--- a/backend/modules/orders/queries.py
++++ b/backend/modules/orders/queries.py
+@@ -1,8 +1,10 @@
+ """What other modules may ask about orders."""
+ 
+ from dataclasses import dataclass
+-from datetime import UTC, date, datetime, time, timedelta
++from datetime import date, datetime, time, timedelta
++from zoneinfo import ZoneInfo
+ 
++from django.conf import settings
+ from django.db.models import Count, Sum
+ 
+ from modules.orders.models import Order
+@@ -16,7 +18,7 @@ class DaySales:
+ 
+ def day_sales(day: date) -> DaySales:
+     """The orders placed on `day`, the shop's day, for the organisation in scope."""
+-    start = datetime.combine(day, time.min, tzinfo=UTC)
++    start = datetime.combine(day, time.min, tzinfo=ZoneInfo(settings.TIME_ZONE))
+     placed = Order.objects.filter(placed_at__gte=start, placed_at__lt=start + timedelta(days=1))
+     row = placed.aggregate(orders=Count("pk"), total=Sum("total_minor"))
+     return DaySales(orders=row["orders"], total_minor=row["total"] or 0)

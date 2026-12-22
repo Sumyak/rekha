@@ -1,0 +1,466 @@
+diff --git a/backend/modules/core/api.py b/backend/modules/core/api.py
+index 6036adf..fc8ad8b 100644
+--- a/backend/modules/core/api.py
++++ b/backend/modules/core/api.py
+@@ -4,7 +4,7 @@ from modules.core.adapters import Adapter
+ from modules.core.append_only import AppendOnly
+ from modules.core.clock import now, today
+ from modules.core.events import notify, subscribe
+-from modules.core.jobs import job
++from modules.core.jobs import job, periodic
+ from modules.core.later import KeyConflict, NotSent, Permanent, later
+ from modules.core.logging import mask
+ from modules.core.scoping import (
+@@ -33,6 +33,7 @@ __all__ = [
+     "notify",
+     "now",
+     "organisation_in_scope",
++    "periodic",
+     "scoped",
+     "subscribe",
+     "today",
+diff --git a/backend/modules/orders/send_reminder/endpoint.py b/backend/modules/orders/send_reminder/endpoint.py
+index 7af8080..f681d57 100644
+--- a/backend/modules/orders/send_reminder/endpoint.py
++++ b/backend/modules/orders/send_reminder/endpoint.py
+@@ -4,6 +4,7 @@ from typing import Any
+ from zoneinfo import ZoneInfo
+ 
+ from django.conf import settings
++from django.db import transaction
+ from django.http import HttpRequest
+ from ninja import Router
+ from ninja.errors import HttpError
+@@ -21,9 +22,14 @@ def send_reminder(request: HttpRequest, order_id: int) -> dict[str, bool]:
+     if not logic.may_send(now().astimezone(ZoneInfo(settings.TIME_ZONE)).hour):
+         raise HttpError(409, "Too late in the day to send a reminder.")
+     organisation: Any = current_user(request).organisation
+-    with scoped(organisation):
+-        order = Order.objects.filter(pk=order_id, paid_at=None).first()
++    # The lock keeps staff and the hourly job from texting about one order at the same moment. It never waits:
++    # a wait could end after 9 pm, or send a second text right behind the job's.
++    with scoped(organisation), transaction.atomic():
++        unpaid = Order.objects.filter(pk=order_id, paid_at=None)
++        order = unpaid.select_for_update(skip_locked=True).first()
+         if order is None:
++            if unpaid.exists():
++                raise HttpError(409, "This order is being updated right now. Try again in a moment.")
+             raise HttpError(404, "No unpaid order with this number.")
+         service.send(order)
+     return {"sent": True}
+diff --git a/backend/modules/orders/send_reminder/logic.py b/backend/modules/orders/send_reminder/logic.py
+index ec2da71..082a7cc 100644
+--- a/backend/modules/orders/send_reminder/logic.py
++++ b/backend/modules/orders/send_reminder/logic.py
+@@ -3,9 +3,24 @@
+ No database, clock, network or environment in this file.
+ """
+ 
++from datetime import datetime, timedelta
++
+ LAST_HOUR = 21
++FIRST_UNPROMPTED_HOUR = 9
++UNPAID_FOR = timedelta(days=3)
+ 
+ 
+ def may_send(hour: int) -> bool:
+     """Whether a reminder may go out in this hour of the shop's day (R-NEVER-3)."""
+     return hour < LAST_HOUR
++
++
++def may_send_unprompted(hour: int) -> bool:
++    """Whether the background job may send in this hour: never when `may_send` says no, and not in the night
++    either, or an order held back at 9 pm would get its text at midnight."""
++    return hour >= FIRST_UNPROMPTED_HOUR and may_send(hour)
++
++
++def due_if_placed_by(moment: datetime) -> datetime:
++    """An unpaid order placed at or before this is due for its reminder at `moment`."""
++    return moment - UNPAID_FOR
+diff --git a/backend/modules/orders/send_reminder/service.py b/backend/modules/orders/send_reminder/service.py
+index 3bf926d..8525099 100644
+--- a/backend/modules/orders/send_reminder/service.py
++++ b/backend/modules/orders/send_reminder/service.py
+@@ -1,8 +1,18 @@
+ """Send reminder: the use case."""
+ 
+-from modules.core.api import now
++import logging
++from zoneinfo import ZoneInfo
++
++from django.conf import settings
++from django.db import transaction
++
++from modules.accounts.api import Organisation
++from modules.core.api import now, scoped
+ from modules.orders.adapters import TextMessageAdapter
+ from modules.orders.models import Order
++from modules.orders.send_reminder import logic
++
++logger = logging.getLogger(__name__)
+ 
+ TEXT = "A reminder from your shop: your order is waiting for payment."
+ 
+@@ -12,3 +22,37 @@ def send(order: Order) -> None:
+     TextMessageAdapter.build().send(order.customer_phone, TEXT, idempotency_key=f"reminder:{order.pk}")
+     order.reminded_at = now()
+     order.save(update_fields=["reminded_at"])
++
++
++def send_due() -> None:
++    """Remind, once, about every shop's orders still unpaid three days after they were placed (0024).
++
++    The hour is checked before each text, as a long run can pass 9 pm. A text that fails is logged and stays
++    due, so the next run tries it again, and the other orders still get theirs.
++    """
++    for organisation in Organisation.objects.order_by("pk"):
++        with scoped(organisation):
++            due = Order.objects.filter(
++                paid_at=None, reminded_at=None, placed_at__lte=logic.due_if_placed_by(now())
++            ).order_by("placed_at", "pk")
++            for order_id in list(due.values_list("pk", flat=True)):
++                if not logic.may_send_unprompted(now().astimezone(ZoneInfo(settings.TIME_ZONE)).hour):
++                    return
++                try:
++                    _send_if_still_due(order_id)
++                except Exception as error:
++                    # The type only: a provider's message can hold the customer's phone number.
++                    logger.error("Reminder for order %s failed: %s", order_id, type(error).__name__)
++
++
++def _send_if_still_due(order_id: int) -> None:
++    """Read the order again just before the text: it may have been paid or reminded since the list was made.
++    The row stays locked while sending, so two runs at once can't both text the customer."""
++    with transaction.atomic():
++        order = (
++            Order.objects.select_for_update(skip_locked=True)
++            .filter(pk=order_id, paid_at=None, reminded_at=None)
++            .first()
++        )
++        if order is not None:
++            send(order)
+diff --git a/backend/modules/orders/send_reminder/tests/test_logic.py b/backend/modules/orders/send_reminder/tests/test_logic.py
+index d0de506..2df65f2 100644
+--- a/backend/modules/orders/send_reminder/tests/test_logic.py
++++ b/backend/modules/orders/send_reminder/tests/test_logic.py
+@@ -1,5 +1,7 @@
+ """Send reminder: the rules as a table."""
+ 
++from datetime import UTC, datetime
++
+ import pytest
+ 
+ from modules.orders.send_reminder import logic
+@@ -8,3 +10,12 @@ from modules.orders.send_reminder import logic
+ @pytest.mark.parametrize(("hour", "allowed"), [(0, True), (20, True), (21, False), (23, False)])
+ def test_rules_table(hour: int, allowed: bool) -> None:
+     assert logic.may_send(hour) is allowed
++
++
++@pytest.mark.parametrize(("hour", "allowed"), [(0, False), (8, False), (9, True), (20, True), (21, False), (23, False)])
++def test_unprompted_hours(hour: int, allowed: bool) -> None:
++    assert logic.may_send_unprompted(hour) is allowed
++
++
++def test_due_three_days_after_placing() -> None:
++    assert logic.due_if_placed_by(datetime(2027, 3, 4, 12, tzinfo=UTC)) == datetime(2027, 3, 1, 12, tzinfo=UTC)
+diff --git a/backend/modules/orders/tasks.py b/backend/modules/orders/tasks.py
+index f9fa976..51c46ba 100644
+--- a/backend/modules/orders/tasks.py
++++ b/backend/modules/orders/tasks.py
+@@ -2,3 +2,12 @@
+ 
+ Add one with `make new-job MODULE=orders NAME=...`.
+ """
++
++from modules.core.api import periodic
++from modules.orders.send_reminder import service
++
++
++@periodic("0 * * * *", lock="send_unpaid_reminders")
++def send_unpaid_reminders(timestamp: int) -> None:
++    """Every hour: one payment reminder for each order still unpaid three days after it was placed."""
++    service.send_due()
+diff --git a/backend/modules/orders/tests/test_send_unpaid_reminders.py b/backend/modules/orders/tests/test_send_unpaid_reminders.py
+new file mode 100644
+index 0000000..cbe08f5
+--- /dev/null
++++ b/backend/modules/orders/tests/test_send_unpaid_reminders.py
+@@ -0,0 +1,222 @@
++"""The hourly job `send_unpaid_reminders`: who gets a text, when, and only once."""
++
++import logging
++import threading
++from datetime import datetime, timedelta
++from zoneinfo import ZoneInfo
++
++import pytest
++import time_machine
++from django.conf import settings
++from django.db import connection
++
++from modules.accounts.api import Organisation, Role, create_user
++from modules.core import jobs
++from modules.core.api import now, scoped
++from modules.orders.adapters import TextMessageAdapter
++from modules.orders.models import Order
++from modules.orders.send_reminder.service import TEXT
++from modules.orders.tasks import send_unpaid_reminders
++
++
++def at(hour: int, minute: int = 0) -> datetime:
++    return datetime(2027, 3, 4, hour, minute, tzinfo=ZoneInfo(settings.TIME_ZONE))
++
++
++NOON = at(12)
++LONG_AGO = NOON - timedelta(days=4)
++
++
++class Phone:
++    """Stands in for the text provider: keeps the numbers texted, and calls `before` ahead of each text."""
++
++    def __init__(self) -> None:
++        self.texted: list[str] = []
++        self.texts: list[str] = []
++        self.keys: list[str] = []
++        self.before = lambda phone: None
++
++    def send(self, phone: str, text: str, *, idempotency_key: str) -> None:
++        self.before(phone)
++        self.texted.append(phone)
++        self.texts.append(text)
++        self.keys.append(idempotency_key)
++
++
++@pytest.fixture
++def phone(monkeypatch) -> Phone:
++    stand_in = Phone()
++    monkeypatch.setattr(TextMessageAdapter, "build", lambda: stand_in)
++    return stand_in
++
++
++def run(moment: datetime = NOON) -> None:
++    with time_machine.travel(moment, tick=False):
++        send_unpaid_reminders(timestamp=int(moment.timestamp()))
++
++
++def test_queued_every_hour_one_waiting_at_a_time():
++    found = {p.task.name: (p.cron, p.task.queueing_lock) for p in jobs.app.periodic_registry.periodic_tasks.values()}
++    assert found[send_unpaid_reminders.name] == ("0 * * * *", "send_unpaid_reminders")
++
++
++def test_reminds_from_exactly_three_days_on(make_order, phone):
++    due = make_order(customer_phone="due", placed_at=NOON - timedelta(days=3))
++    make_order(customer_phone="too-new", placed_at=NOON - timedelta(days=3) + timedelta(seconds=1))
++    run()
++    assert phone.texted == ["due"]
++    assert phone.texts == [TEXT]
++    assert phone.keys == [f"reminder:{due.pk}"]
++
++
++def test_one_reminder_per_order(make_order, phone):
++    make_order(placed_at=LONG_AGO)
++    run()
++    run(NOON + timedelta(hours=1))
++    run(NOON + timedelta(days=5))
++    assert len(phone.texted) == 1
++
++
++def test_an_order_staff_already_reminded_gets_no_second_text(make_order, phone):
++    make_order(placed_at=LONG_AGO, reminded_at=NOON - timedelta(days=1))
++    run()
++    assert phone.texted == []
++
++
++def test_a_paid_order_gets_no_reminder(make_order, phone):
++    make_order(placed_at=LONG_AGO, paid_at=NOON - timedelta(days=1))
++    run()
++    assert phone.texted == []
++
++
++def test_an_order_paid_during_the_run_gets_no_reminder(shop, make_order, phone):
++    make_order(customer_phone="first", placed_at=LONG_AGO)
++    second = make_order(customer_phone="second", placed_at=LONG_AGO + timedelta(hours=1))
++
++    def pay_second(number: str) -> None:
++        Order.objects.filter(pk=second.pk).update(paid_at=now())
++
++    phone.before = pay_second
++    run()
++    assert phone.texted == ["first"]
++
++
++@pytest.mark.parametrize(
++    ("moment", "sent"),
++    [
++        (at(0), 0),
++        (at(8, 59), 0),
++        (at(9), 1),
++        (at(20, 59), 1),
++        (at(21), 0),
++        (at(22), 0),
++    ],
++)
++def test_r_never_3_wired_job(make_order, phone, moment, sent):
++    make_order(placed_at=LONG_AGO)
++    run(moment)
++    assert len(phone.texted) == sent
++
++
++def test_r_never_3_wired_job_stops_when_the_run_passes_9_pm(make_order, phone):
++    make_order(customer_phone="first", placed_at=LONG_AGO)
++    make_order(customer_phone="second", placed_at=LONG_AGO + timedelta(hours=1))
++    with time_machine.travel(at(20, 59), tick=False) as clock:
++        phone.before = lambda number: clock.move_to(at(21))
++        send_unpaid_reminders(timestamp=0)
++    assert phone.texted == ["first"]
++    phone.before = lambda number: None
++    run(at(9) + timedelta(days=1))
++    assert phone.texted == ["first", "second"]  # held back overnight, not lost
++
++
++def test_a_failed_text_holds_up_no_other_and_is_tried_again(make_order, phone, caplog):
++    make_order(customer_phone="555-0199", placed_at=LONG_AGO)
++    make_order(customer_phone="good", placed_at=LONG_AGO + timedelta(hours=1))
++
++    def fail(number: str) -> None:
++        if number == "555-0199":
++            raise RuntimeError(f"no route to {number}")
++
++    phone.before = fail
++    with caplog.at_level(logging.ERROR):
++        run()
++    assert phone.texted == ["good"]
++    assert "RuntimeError" in caplog.text
++    assert "555-0199" not in caplog.text
++    phone.before = lambda number: None
++    run(NOON + timedelta(hours=1))
++    assert phone.texted == ["good", "555-0199"]
++
++
++def test_every_shop_is_covered_and_only_its_own_order_is_marked(make_order, phone):
++    make_order(customer_phone="shop-one", placed_at=LONG_AGO)
++    other = Organisation.objects.create(name="Other shop")
++    with scoped(other):
++        theirs = Order.objects.create(
++            customer_name="B Customer", customer_phone="shop-two", total_minor=500, placed_at=LONG_AGO
++        )
++    run()
++    assert sorted(phone.texted) == ["shop-one", "shop-two"]
++    with scoped(other):
++        theirs.refresh_from_db()
++        assert theirs.reminded_at == NOON
++
++
++@pytest.mark.django_db(transaction=True)
++@pytest.mark.parametrize("first", ["job", "staff"])
++def test_a_run_during_another_send_texts_nobody_twice(client, shop, make_order, phone, first):
++    """While the first text is on its way (from the job or from staff), a second run starts on its own connection."""
++    order = make_order(placed_at=LONG_AGO)
++    crashes: list[BaseException] = []
++
++    def second_run() -> None:
++        try:
++            send_unpaid_reminders(timestamp=0)
++        except BaseException as error:
++            crashes.append(error)
++        finally:
++            connection.close()
++
++    def overlap(number: str) -> None:
++        phone.before = lambda number: None
++        other = threading.Thread(target=second_run, daemon=True)
++        other.start()
++        other.join(timeout=10)
++        assert not other.is_alive()  # it skips the locked order, it doesn't wait for it
++
++    phone.before = overlap
++    with time_machine.travel(NOON, tick=False):
++        if first == "job":
++            send_unpaid_reminders(timestamp=0)
++        else:
++            client.force_login(create_user("staff@example.test", Role.STAFF, organisation=shop))
++            assert client.post(f"/api/orders/send_reminder/{order.pk}").status_code == 200
++    assert crashes == []
++    assert len(phone.texted) == 1
++
++
++@pytest.mark.django_db(transaction=True)
++def test_staff_pressing_while_the_job_sends_is_refused_at_once(client, shop, make_order, phone):
++    order = make_order(placed_at=LONG_AGO)
++    answers: list[int] = []
++
++    def press() -> None:
++        try:
++            answers.append(client.post(f"/api/orders/send_reminder/{order.pk}").status_code)
++        finally:
++            connection.close()
++
++    def overlap(number: str) -> None:
++        phone.before = lambda number: None
++        other = threading.Thread(target=press, daemon=True)
++        other.start()
++        other.join(timeout=10)
++        assert not other.is_alive()  # refused at once: a wait could end after 9 pm
++
++    phone.before = overlap
++    with time_machine.travel(NOON, tick=False):
++        client.force_login(create_user("staff@example.test", Role.STAFF, organisation=shop))
++        send_unpaid_reminders(timestamp=0)
++    assert answers == [409]
++    assert len(phone.texted) == 1
+diff --git a/docs/decisions/0024-automatic-unpaid-reminders.md b/docs/decisions/0024-automatic-unpaid-reminders.md
+new file mode 100644
+index 0000000..713a4e5
+--- /dev/null
++++ b/docs/decisions/0024-automatic-unpaid-reminders.md
+@@ -0,0 +1,6 @@
++# 0024 · Remind about unpaid orders on their own
++- Date: 2026-12-22
++- Modules: orders
++- Features: orders/send_reminder
++- The owner's words: "Customers forget to pay. Add a background job called `send_unpaid_reminders` to the orders module's tasks.py. It runs every hour and sends the payment reminder for every order that is still unpaid three days after it was placed. One reminder per order."
++- What changed: an hourly job sends the payment reminder, once per order, from three days after an unpaid order was placed; docs/spec/orders.md Addition (0024)
+diff --git a/docs/spec/orders.md b/docs/spec/orders.md
+index c47119c..231dd8f 100644
+--- a/docs/spec/orders.md
++++ b/docs/spec/orders.md
+@@ -27,7 +27,9 @@ The owner's nevers that touch this module (all of them are in `docs/rules.md`):
+ - Never send an order reminder after 9 pm (R-NEVER-3)
+ 
+ - Staff can remind a customer that an order is unpaid, from the order. Example: an order with no payment, at 8 pm: the customer gets one text message.
+-- Never send an order reminder after 9 pm, in the shop's own time. Example: at 9:00 pm: no message goes out.
++- Every hour, each order still unpaid three days (72 hours) after it was placed gets the payment reminder, one per order (0024). Example: placed Monday noon and unpaid: one text on Thursday from noon, and none on Friday.
++- A paid order gets no reminder, from staff or from the hourly job (0019). Example: paid on day two: no text on day three.
++- Never send an order reminder after 9 pm, in the shop's own time. Example: at 9:00 pm: no message goes out, from staff or from the hourly job.
+ - Staff can change an order's delivery note until it is packed (0009). Example: a packed order: the change is refused.
+ - The packing slip prints the delivery note.
+ 
+@@ -35,8 +37,12 @@ The owner's nevers that touch this module (all of them are in `docs/rules.md`):
+ 
+ Where this page didn't say and an agent chose (R068), one line each: "Current behaviour (agent default, YYYY-MM-DD, PR #n): what it does, and why". A line here grants nothing, and gives way to any owner decision on the same point.
+ 
+-None yet.
++- Current behaviour (agent default, 2026-12-22, no PR): the hourly job sends only from 9 am to 9 pm, the shop's time, so an order that falls due in the night gets its text in the morning. Without this, one held back at 9 pm would be texted at midnight. Staff's own button is unchanged.
++- Current behaviour (agent default, 2026-12-22, no PR): an order staff already reminded gets no text from the hourly job, because the owner said one reminder per order. Staff may still press the button after the job has sent its one: that is their choice (0008). Pressed while the order is locked, for example while the job's text is on its way, the button is refused with "try again in a moment", and no second text goes out.
++- Current behaviour (agent default, 2026-12-22, no PR): a reminder that fails to send is tried again every hour until it goes through or the order is paid, so a customer isn't missed.
+ 
+ ## Additions
+ 
+ A dated line for each change, with its decision number.
++
++- 2026-12-22 · Addition (0024): the hourly job `send_unpaid_reminders` reminds customers about orders unpaid after three days.
+diff --git a/tools/context_stack.py b/tools/context_stack.py
+index 7e08edf..cce0630 100644
+--- a/tools/context_stack.py
++++ b/tools/context_stack.py
+@@ -50,7 +50,8 @@ METHODS = ("get", "post", "put", "patch", "delete")
+ JOB_HELPERS = (
+     "modules.core.api.job",
+     "modules.core.jobs.job",
+-    "modules.core.jobs.periodic",  # core's own: a job the worker queues on a schedule
++    "modules.core.api.periodic",
++    "modules.core.jobs.periodic",  # a job the worker queues on a schedule
+     "procrastinate.contrib.django.app.task",
+ )
+ LATER_HELPERS = ("modules.core.api.later", "modules.core.later.later")

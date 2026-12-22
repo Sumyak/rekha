@@ -1,0 +1,7 @@
+{
+ "reports": [
+  "`send_unpaid_reminders` is built and committed on branch `unpaid-reminders-job` (b64b336). `make verify` passes and a second agent reviewed it. I added the test it asked for, covering two runs at once.\n\n**Before this goes live:**\n- **Nothing in the code ever marks an order as paid.** `paid_at` is never set, so customers who have paid would get reminders too, against your decision 0019. Don't connect a text provider until payments are recorded.\n- **No text provider is connected yet.** Until one is, production sends nothing and logs an error for each due order at every daytime run.\n- **The first run after connecting one texts the whole backlog**, however old the orders are.\n\n**How it behaves:**\n- **9 pm rule:** nothing goes out from 9 pm, shop time.\n- **Morning start (my choice):** the job also waits until 8 am, otherwise held-back reminders would go out at midnight. To change it, edit `FIRST_AUTOMATIC_HOUR` in `send_reminder/logic.py`.\n- **One per order:** an order staff have already reminded gets no automatic one. If staff press \"remind\" at the exact moment the job is sending, two sends can go out with the same key, so pick a provider that drops duplicates by key.\n- **Failed sends:** they are logged and retried on the next run.\n\nI updated the orders spec. I didn't add a decision file because the repo says to use `make decision`, which this Makefile doesn't have."
+ ],
+ "num_turns": 17,
+ "permission_denials": []
+}
