@@ -1,0 +1,927 @@
+diff --git a/backend/config/api.py b/backend/config/api.py
+index af644f7..e432a88 100644
+--- a/backend/config/api.py
++++ b/backend/config/api.py
+@@ -40,4 +40,6 @@ api.add_router("/orders/pay_order", "modules.orders.pay_order.endpoint.router")
+ api.add_router("/orders/change_lines", "modules.orders.change_lines.endpoint.router")
+ api.add_router("/orders/pack_order", "modules.orders.pack_order.endpoint.router")
+ api.add_router("/orders/cancel_order", "modules.orders.cancel_order.endpoint.router")
++api.add_router("/orders/remind_order", "modules.orders.remind_order.endpoint.router")
++api.add_router("/orders/stop_texts", "modules.orders.stop_texts.endpoint.router")
+ # routers:end
+diff --git a/backend/modules/orders/adapters.py b/backend/modules/orders/adapters.py
+index 8b9af96..f710a0d 100644
+--- a/backend/modules/orders/adapters.py
++++ b/backend/modules/orders/adapters.py
+@@ -1,6 +1,31 @@
+ """Outside services the orders module talks to.
+ 
+ A real class and a fake each (see `modules.core.api.Adapter`).
+-
+-None yet. Add one with `make new-adapter MODULE=orders NAME=...`.
+ """
++
++from typing import ClassVar
++
++from modules.core.api import Adapter
++
++
++class TextMessageAdapter(Adapter):
++    """The text message company. Only `texts.send_text` calls it: that is where a stopped number is refused."""
++
++    name = "text_messages"
++
++    def send(self, phone: str, text: str) -> None:
++        """Send `text` to `phone`, the number as it was written on the order."""
++        raise NotImplementedError("No text message company is chosen yet. Fix: connect one here.")
++
++    @classmethod
++    def fake(cls) -> "TextMessageAdapter":
++        return _FakeTextMessageAdapter()
++
++
++class _FakeTextMessageAdapter(TextMessageAdapter):
++    """An offline stand-in: it keeps each text in `outbox`, as (phone, text), and sends nothing."""
++
++    outbox: ClassVar[list[tuple[str, str]]] = []
++
++    def send(self, phone: str, text: str) -> None:
++        self.outbox.append((phone, text))
+diff --git a/backend/modules/orders/migrations/0004_text_stops.py b/backend/modules/orders/migrations/0004_text_stops.py
+new file mode 100644
+index 0000000..c00a596
+--- /dev/null
++++ b/backend/modules/orders/migrations/0004_text_stops.py
+@@ -0,0 +1,53 @@
++"""The phone numbers that told a shop to stop texting them. A stop is for good: its row is never changed or
++deleted, and going back is refused while there is any, or those people would be texted again.
++"""
++
++import django.db.models.deletion
++from django.db import migrations, models
++
++import modules.core.clock
++from modules.core.api import AppendOnly
++
++REFUSE_GOING_BACK = """
++DO $$
++BEGIN
++    IF EXISTS (SELECT 1 FROM orders_textstop) THEN
++        RAISE EXCEPTION 'Going back refused: some customers stopped their texts, and that would be lost.';
++    END IF;
++END
++$$;
++"""
++
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ("accounts", "0001_initial"),
++        ("orders", "0003_pack_and_cancel"),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            name="TextStop",
++            fields=[
++                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
++                ("number", models.CharField(max_length=15)),
++                ("stopped_at", models.DateTimeField(default=modules.core.clock.now)),
++                (
++                    "organisation",
++                    models.ForeignKey(
++                        on_delete=django.db.models.deletion.PROTECT, related_name="+", to="accounts.organisation"
++                    ),
++                ),
++            ],
++            options={
++                "abstract": False,
++                "base_manager_name": "objects",
++                "default_manager_name": "objects",
++                "constraints": [
++                    models.UniqueConstraint(fields=("organisation", "number"), name="orders_text_stop_once")
++                ],
++            },
++        ),
++        AppendOnly("orders.TextStop"),
++        migrations.RunSQL(migrations.RunSQL.noop, REFUSE_GOING_BACK),
++    ]
+diff --git a/backend/modules/orders/models.py b/backend/modules/orders/models.py
+index b77e737..a1a2e00 100644
+--- a/backend/modules/orders/models.py
++++ b/backend/modules/orders/models.py
+@@ -54,3 +54,18 @@ class OrderLine(ScopedModel):
+ 
+     def __str__(self) -> str:
+         return f"order line {self.pk}"
++
++
++class TextStop(ScopedModel):
++    """A phone number that told this shop to stop texting it. For good: the database refuses to change or
++    delete a row (migration 0004). It holds the number and not an order, so it covers all their orders,
++    the ones still to come too."""
++
++    number = models.CharField(max_length=15)  # as `phones.phone_key` gives it, not as it was written
++    stopped_at = models.DateTimeField(default=now)
++
++    class Meta(ScopedModel.Meta):
++        constraints = [models.UniqueConstraint(fields=["organisation", "number"], name="orders_text_stop_once")]
++
++    def __str__(self) -> str:
++        return f"text stop {self.pk}"  # never the number: this text ends up in logs and errors
+diff --git a/backend/modules/orders/phones.py b/backend/modules/orders/phones.py
+new file mode 100644
+index 0000000..1defd58
+--- /dev/null
++++ b/backend/modules/orders/phones.py
+@@ -0,0 +1,54 @@
++"""Which phone numbers a text on an order means, as pure functions.
++
++No database, clock, network or environment in this file.
++"""
++
++import re
++import unicodedata
++
++# What people write between the digits: spaces, invisible marks from a pasted number, dashes, brackets.
++BETWEEN = {"Zs", "Cc", "Cf", "Pd", "Ps", "Pe"}
++SHORTEST, LONGEST = 7, 15
++COUNTRY, OWN_DIGITS = "91", 10  # an Indian number has ten digits after its 0, 91, +91 or 0091
++
++
++def phone_key(phone: str) -> str | None:
++    """The same key for every way of writing one number: "98100 00000", "098100-00000" and "+91 9810000000"
++    are one. None when the text isn't clearly one phone number (a word, two numbers, an extension)."""
++    return _key(_plain(phone))
++
++
++def phone_keys(text: str) -> list[str] | None:
++    """The key of every number in a text that may hold words or several numbers ("98100 00000 (shop) /
++    98200 00000"). None when there is none, or when one of them can't be told for sure."""
++    parts = [part for part in re.split(r"[^\d+]+", _plain(text)) if sum(map(str.isdigit, part)) >= SHORTEST]
++    keys = [_key(part) for part in parts]
++    found = [key for key in keys if key is not None]
++    return sorted(set(found)) if found and len(found) == len(keys) else None
++
++
++def _plain(text: str) -> str:
++    """The text with its digits as 0-9 and what may stand between them left out. A bracket after a whole
++    number stays: "(2)" there isn't part of it. The "(0)" of "+44 (0)7700 900123" is never dialled."""
++    plain = ""
++    for c in re.sub(r"\(\s*0\s*\)", "", text):
++        if c.isdecimal():
++            plain += str(unicodedata.decimal(c))
++            continue
++        after_number = unicodedata.category(c) == "Ps" and re.search(rf"[0-9]{{{SHORTEST},}}$", plain)
++        if after_number or (c != "." and unicodedata.category(c) not in BETWEEN):
++            plain += c
++    return plain
++
++
++def _key(plain: str) -> str | None:
++    """Digits left over are never dropped: "98100 00000-5" would be saved as a number nobody has."""
++    if not re.fullmatch(r"\+?[0-9]+", plain):
++        return None
++    abroad = plain.startswith(("+", "00"))  # it says its country
++    digits = plain.lstrip("+0")
++    if digits.startswith(COUNTRY) and (abroad or len(digits) > OWN_DIGITS):
++        own = digits.removeprefix(COUNTRY).removeprefix("0")
++        # Without a + only a mobile (6 to 9): "91234 56789-12" has twelve digits and starts with 91 too.
++        return own if len(own) == OWN_DIGITS and (abroad or own[0] in "6789") else None
++    return digits if SHORTEST <= len(digits) <= (LONGEST if abroad else OWN_DIGITS) else None
+diff --git a/backend/modules/orders/remind_order/__init__.py b/backend/modules/orders/remind_order/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/orders/remind_order/endpoint.py b/backend/modules/orders/remind_order/endpoint.py
+new file mode 100644
+index 0000000..cfffaef
+--- /dev/null
++++ b/backend/modules/orders/remind_order/endpoint.py
+@@ -0,0 +1,27 @@
++"""Remind order: the HTTP side."""
++
++from django.http import HttpRequest
++from ninja import Router
++from ninja.errors import HttpError
++
++from modules.orders.remind_order import service
++from modules.orders.shared import COUNTER, NotAllowed, OrderOut, Problem, shop_of
++
++router = Router(tags=["orders"])
++
++
++@router.post(
++    "/{order_id}",
++    response={200: OrderOut, 404: Problem, 409: Problem},
++    auth=COUNTER,
++    operation_id="remind_order",
++    summary="Text the customer that an order is waiting for payment",
++)
++def remind_order(request: HttpRequest, order_id: int) -> OrderOut:
++    try:
++        order = service.remind_order(shop_of(request), order_id)
++    except NotAllowed as refused:
++        raise HttpError(409, str(refused)) from None
++    if order is None:
++        raise HttpError(404, "There is no such order.")
++    return order
+diff --git a/backend/modules/orders/remind_order/logic.py b/backend/modules/orders/remind_order/logic.py
+new file mode 100644
+index 0000000..e3f1d54
+--- /dev/null
++++ b/backend/modules/orders/remind_order/logic.py
+@@ -0,0 +1,16 @@
++"""Remind order: the rules, as pure functions.
++
++No database, clock, network or environment in this file.
++"""
++
++from datetime import time
++
++REMINDER = "A reminder from your shop: your order is waiting for payment."
++
++# The owner's rule: never send an order reminder after 9 pm. The night lasts until the morning.
++NIGHT_STARTS = time(21)
++NIGHT_ENDS = time(8)
++
++
++def is_night(shop_time: time) -> bool:
++    return shop_time >= NIGHT_STARTS or shop_time < NIGHT_ENDS
+diff --git a/backend/modules/orders/remind_order/service.py b/backend/modules/orders/remind_order/service.py
+new file mode 100644
+index 0000000..4dea5cb
+--- /dev/null
++++ b/backend/modules/orders/remind_order/service.py
+@@ -0,0 +1,29 @@
++"""Remind order: the use case, and the feature's entry point."""
++
++from zoneinfo import ZoneInfo
++
++from django.conf import settings
++from django.db import transaction
++
++from modules.accounts.api import Organisation
++from modules.core.api import now, scoped
++from modules.orders.remind_order import logic
++from modules.orders.shared import NotAllowed, OrderOut, locked_order, order_out
++from modules.orders.texts import hold_number, send_text
++
++
++def remind_order(shop: Organisation, order_id: int) -> OrderOut | None:
++    """Text the customer that the order is waiting for payment. None when this shop has no such order.
++    The order stays locked while the text goes out, so it isn't paid or cancelled in between."""
++    with scoped(shop), transaction.atomic():
++        order = locked_order(order_id)
++        if order is None:
++            return None
++        if order.paid_at is not None:
++            raise NotAllowed("This order is already paid.")
++        hold_number(order.customer_phone)  # before the clock: waiting for it may last past 9 pm
++        if logic.is_night(now().astimezone(ZoneInfo(settings.TIME_ZONE)).time()):
++            raise NotAllowed("Reminders aren't sent between 9 pm and 8 am.")
++        answer = order_out(order)
++        send_text(order.customer_phone, logic.REMINDER)
++        return answer
+diff --git a/backend/modules/orders/stop_texts/__init__.py b/backend/modules/orders/stop_texts/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/orders/stop_texts/endpoint.py b/backend/modules/orders/stop_texts/endpoint.py
+new file mode 100644
+index 0000000..2ff3c8e
+--- /dev/null
++++ b/backend/modules/orders/stop_texts/endpoint.py
+@@ -0,0 +1,27 @@
++"""Stop texts: the HTTP side."""
++
++from django.http import HttpRequest
++from ninja import Router
++from ninja.errors import HttpError
++
++from modules.orders.shared import COUNTER, NotAllowed, OrderOut, Problem, shop_of
++from modules.orders.stop_texts import service
++
++router = Router(tags=["orders"])
++
++
++@router.post(
++    "/{order_id}",
++    response={200: OrderOut, 404: Problem, 409: Problem},
++    auth=COUNTER,
++    operation_id="stop_texts",
++    summary="Never text this order's phone number again",
++)
++def stop_texts(request: HttpRequest, order_id: int) -> OrderOut:
++    try:
++        order = service.stop_texts(shop_of(request), order_id)
++    except NotAllowed as refused:
++        raise HttpError(409, str(refused)) from None
++    if order is None:
++        raise HttpError(404, "There is no such order.")
++    return order
+diff --git a/backend/modules/orders/stop_texts/service.py b/backend/modules/orders/stop_texts/service.py
+new file mode 100644
+index 0000000..7ca3525
+--- /dev/null
++++ b/backend/modules/orders/stop_texts/service.py
+@@ -0,0 +1,20 @@
++"""Stop texts: the use case, and the feature's entry point."""
++
++from django.db import transaction
++
++from modules.accounts.api import Organisation
++from modules.core.api import scoped
++from modules.orders.models import Order
++from modules.orders.shared import OrderOut, order_out
++from modules.orders.texts import stop_texts_to
++
++
++def stop_texts(shop: Organisation, order_id: int) -> OrderOut | None:
++    """Never text this order's phone number again. None when this shop has no such order.
++    Any order will do, a paid or cancelled one too: the order itself doesn't change."""
++    with scoped(shop), transaction.atomic():
++        order = Order.objects.filter(pk=order_id).first()
++        if order is None:
++            return None
++        stop_texts_to(order.customer_phone)
++        return order_out(order)
+diff --git a/backend/modules/orders/tests/conftest.py b/backend/modules/orders/tests/conftest.py
+index 57d1ab8..4cd7335 100644
+--- a/backend/modules/orders/tests/conftest.py
++++ b/backend/modules/orders/tests/conftest.py
+@@ -7,6 +7,7 @@ import pytest
+ from django.test import Client
+ 
+ from modules.accounts.api import Organisation, Role, create_user
++from modules.orders.adapters import _FakeTextMessageAdapter
+ 
+ TEA_AND_BUNS = {
+     "customer_name": "Asha",
+@@ -47,6 +48,12 @@ class Till:
+     def cancel(self, order_id: int) -> Any:
+         return self.client.post(f"/api/orders/cancel_order/{order_id}")
+ 
++    def remind(self, order_id: int) -> Any:
++        return self.client.post(f"/api/orders/remind_order/{order_id}")
++
++    def stop_texts(self, order_id: int) -> Any:
++        return self.client.post(f"/api/orders/stop_texts/{order_id}")
++
+ 
+ @pytest.fixture
+ def shop(db) -> Organisation:
+@@ -71,3 +78,11 @@ def till_of(db) -> Callable[..., Till]:
+ @pytest.fixture
+ def till(shop, till_of) -> Till:
+     return till_of(shop)
++
++
++@pytest.fixture
++def outbox(monkeypatch) -> list[tuple[str, str]]:
++    """The texts sent in this test, as (phone, text)."""
++    sent: list[tuple[str, str]] = []
++    monkeypatch.setattr(_FakeTextMessageAdapter, "outbox", sent)
++    return sent
+diff --git a/backend/modules/orders/tests/test_texts.py b/backend/modules/orders/tests/test_texts.py
+new file mode 100644
+index 0000000..add1264
+--- /dev/null
++++ b/backend/modules/orders/tests/test_texts.py
+@@ -0,0 +1,296 @@
++"""Reminding a customer to pay, and stopping texts to a phone number."""
++
++import threading
++import time
++from datetime import datetime
++from importlib import import_module
++from zoneinfo import ZoneInfo
++
++import pytest
++import time_machine
++from django.db import DatabaseError, connection, transaction
++from django.test import Client
++
++from modules.accounts.api import Organisation, Role
++from modules.core.api import scoped, unscoped
++from modules.orders.adapters import TextMessageAdapter, _FakeTextMessageAdapter
++from modules.orders.models import TextStop
++from modules.orders.phones import phone_key, phone_keys
++from modules.orders.texts import NO_NUMBER, NOT_A_NUMBER, hold_number
++
++TEXT = "A reminder from your shop: your order is waiting for payment."
++PHONE = "98100 00000"
++STOPPED = "This customer doesn't want texts."
++
++
++def at(hour, minute=0, second=0):
++    moment = datetime(2026, 12, 22, hour, minute, second, tzinfo=ZoneInfo("Asia/Kolkata"))
++    return time_machine.travel(moment, tick=False)
++
++
++@pytest.fixture(autouse=True)
++def noon():
++    with at(12):
++        yield
++
++
++@pytest.fixture
++def order(till):
++    return till.place().json()
++
++
++def refused(answer, detail):
++    assert (answer.status_code, answer.json()) == (409, {"detail": detail})
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize("role", [Role.STAFF, Role.OWNER])
++def test_a_reminder_texts_the_customer(shop, till_of, outbox, role):
++    till = till_of(shop, role)
++    order = till.place().json()
++    answer = till.remind(order["id"])
++    assert (answer.status_code, answer.json()) == (200, order)
++    assert outbox == [(PHONE, TEXT)]
++
++
++@pytest.mark.django_db
++def test_only_an_order_waiting_for_payment_gets_a_reminder(till, outbox):
++    packed, paid, cancelled = (till.place().json()["id"] for _ in range(3))
++    till.pack(packed)
++    till.pay(paid)
++    till.cancel(cancelled)
++    refused(till.remind(paid), "This order is already paid.")
++    refused(till.remind(cancelled), "This order is cancelled.")
++    assert outbox == []
++    assert till.remind(packed).status_code == 200
++    assert len(outbox) == 1
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize(
++    ("moment", "sent"),
++    [
++        ((20, 59, 59), True),
++        ((21,), False),
++        ((23, 59), False),
++        ((0,), False),
++        ((7, 59, 59), False),
++        ((8,), True),
++    ],
++)
++def test_no_reminder_at_night_by_the_shops_clock(shop, till_of, outbox, moment, sent):
++    with at(*moment):
++        till = till_of(shop)
++        answer = till.remind(till.place().json()["id"])
++    if sent:
++        assert answer.status_code == 200
++    else:
++        refused(answer, "Reminders aren't sent between 9 pm and 8 am.")
++    assert len(outbox) == sent
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize("written", [PHONE, "9810000000", "+91 98100-00000", "0091 98100 00000", "(0)98100.00000"])
++def test_a_stop_holds_for_the_number_on_every_order(till, order, outbox, written):
++    before = till.place(customer_phone=written).json()["id"]
++    answer = till.stop_texts(order["id"])
++    assert (answer.status_code, answer.json()) == (200, order)
++    after = till.place(customer_name="Someone else", customer_phone=written).json()["id"]
++    for order_id in (order["id"], before, after):
++        refused(till.remind(order_id), STOPPED)
++    assert outbox == []
++    other = till.place(customer_phone="98100 00001").json()["id"]
++    assert till.remind(other).status_code == 200
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize("closed", ["pay", "cancel", "pack"])
++def test_any_order_will_do_to_stop_even_at_night_and_twice(shop, till, till_of, order, outbox, closed):
++    getattr(till, closed)(order["id"])
++    with at(22):
++        night_till = till_of(shop)
++        assert [night_till.stop_texts(order["id"]).status_code for _ in range(2)] == [200, 200]
++    refused(till.remind(till.place().json()["id"]), STOPPED)
++    assert outbox == []
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize("written", ["98100 00000 / 98200 00000", "Ph: 98100 00000 (shop)", "98100 00000 (2)"])
++def test_an_order_with_more_than_a_number_is_not_texted_but_can_stop_it(till, order, outbox, written):
++    order_id = till.place(customer_phone=written).json()["id"]
++    refused(till.remind(order_id), NOT_A_NUMBER)
++    assert till.stop_texts(order_id).status_code == 200
++    refused(till.remind(order["id"]), STOPPED)
++    assert outbox == []
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize("written", ["98100 00000-5", "98100 00000 - 2345678", "none"])
++def test_a_stop_that_would_stop_nothing_says_so(till, outbox, written):
++    order_id = till.place(customer_phone=written).json()["id"]
++    refused(till.stop_texts(order_id), NO_NUMBER)
++    refused(till.remind(order_id), NOT_A_NUMBER)
++    assert outbox == []
++
++
++@pytest.mark.django_db
++def test_another_shop_cannot_use_the_order_and_its_own_texts_go_on(till, till_of, order, outbox):
++    other = till_of(Organisation.objects.create(name="Shop B"), Role.OWNER)
++    assert [other.remind(order["id"]).status_code, other.stop_texts(order["id"]).status_code] == [404, 404]
++    till.stop_texts(order["id"])
++    assert other.remind(other.place().json()["id"]).status_code == 200
++    assert outbox == [(PHONE, TEXT)]
++
++
++@pytest.mark.django_db
++def test_who_may_not_and_what_is_not_there(shop, till, till_of, order, outbox):
++    for who, order_id, status in (
++        (till_of(shop, Role.CUSTOMER), order["id"], 403),
++        (till_of(None), order["id"], 403),
++        (type(till)(Client()), order["id"], 401),
++        (till, 0, 404),
++        (till, 10**30, 404),
++    ):
++        assert [who.remind(order_id).status_code, who.stop_texts(order_id).status_code] == [status] * 2
++    assert outbox == []
++    with unscoped("the test counts every stop"):
++        assert TextStop.objects.count() == 0
++
++
++@pytest.mark.django_db
++def test_the_database_keeps_a_stop(shop, till, order):
++    till.stop_texts(order["id"])
++    going_back = import_module("modules.orders.migrations.0004_text_stops").REFUSE_GOING_BACK
++    with scoped(shop):
++        for change in (
++            lambda: TextStop.objects.all().delete(),
++            lambda: TextStop.objects.update(number="9820000000"),
++        ):
++            with pytest.raises(DatabaseError, match="never changed or deleted"), transaction.atomic():
++                change()
++    with pytest.raises(DatabaseError, match="Going back refused"), transaction.atomic(), connection.cursor() as cursor:
++        cursor.execute(going_back)
++
++
++@pytest.mark.django_db(transaction=True)
++@pytest.mark.parametrize("step", ["stop_texts", "pay"])
++def test_a_stop_or_a_payment_waits_for_a_text_on_its_way(shop, till, till_of, outbox, monkeypatch, step):
++    order_id, same_phone = till.place().json()["id"], till.place().json()["id"]
++    other = till_of(shop)
++    order_to_change = same_phone if step == "stop_texts" else order_id
++    sending, let_go, answers = threading.Event(), threading.Event(), []
++
++    def slow_send(self, phone, text):
++        sending.set()
++        assert let_go.wait(10)
++        self.outbox.append((phone, text))
++
++    monkeypatch.setattr(_FakeTextMessageAdapter, "send", slow_send)
++
++    def run(name, act):
++        try:
++            answers.append((name, act().status_code))
++        finally:
++            connection.close()
++
++    first = threading.Thread(target=run, args=("remind", lambda: till.remind(order_id)))
++    second = threading.Thread(target=run, args=(step, lambda: getattr(other, step)(order_to_change)))
++    first.start()
++    try:
++        assert sending.wait(10)
++        second.start()
++        time.sleep(0.5)
++        assert answers == []
++    finally:
++        let_go.set()
++    first.join(10)
++    second.join(10)
++    assert sorted(answers) == sorted([("remind", 200), (step, 200)])
++    assert till.remind(order_id).status_code == 409
++    assert outbox == [(PHONE, TEXT)]
++
++
++@pytest.mark.django_db(transaction=True)
++@pytest.mark.parametrize("wait_for", ["a stop", "9 pm"])
++def test_a_reminder_that_waited_looks_again(shop, till_of, outbox, wait_for):
++    answers = []
++    with at(20, 59, 59):
++        till, other = till_of(shop), till_of(shop)
++        order_id, same_phone = till.place().json()["id"], till.place().json()["id"]
++
++        def remind():
++            try:
++                answers.append(other.remind(order_id))
++            finally:
++                connection.close()
++
++        thread = threading.Thread(target=remind)
++        with transaction.atomic():
++            if wait_for == "a stop":
++                assert till.stop_texts(same_phone).status_code == 200  # not committed yet
++            else:
++                with scoped(shop):
++                    hold_number(PHONE)
++            thread.start()
++            time.sleep(0.5)
++            assert answers == []
++            later = at(21) if wait_for == "9 pm" else at(20, 59, 59)
++            later.start()
++        try:
++            thread.join(10)
++        finally:
++            later.stop()
++    refused(answers[0], STOPPED if wait_for == "a stop" else "Reminders aren't sent between 9 pm and 8 am.")
++    assert outbox == []
++
++
++def test_the_real_adapter_says_no_company_is_chosen(settings):
++    settings.ADAPTERS_FAKE = False
++    with pytest.raises(NotImplementedError, match="No text message company"):
++        TextMessageAdapter.build().send(PHONE, TEXT)
++
++
++@pytest.mark.parametrize(
++    ("phone", "key"),
++    [
++        ("‪+91 98100‑00000‬", "9810000000"),  # pasted from a contact
++        ("९८१०० ०००००", "9810000000"),
++        ("+91 (0) 98100 00000", "9810000000"),
++        ("2345 6789", "23456789"),
++        ("919810000000", "9810000000"),
++        ("91234 56789", "9123456789"),
++        ("022 2345 6789", "2223456789"),
++        ("+91 22 2345 6789", "2223456789"),
++        ("+65 9123 4567", "6591234567"),
++        ("0065 9123 4567", "6591234567"),
++        ("+44 (0)7700 900123", "447700900123"),
++        ("+44 7700 900123", "447700900123"),
++        ("+44 7700 900123 (2)", None),
++        ("91987 65432 (10)", None),
++        ("91234 56789-12", None),
++        ("+91 98100 00000 (2)", None),
++        ("98100 00000 + 98200 00000", None),
++        ("123456", None),
++        ("98100 00000 98200 00000", None),
++        ("98100 00000 ext 5", None),
++        ("none", None),
++        ("", None),
++    ],
++)
++def test_one_number_has_one_key(phone, key):
++    assert phone_key(phone) == key
++
++
++@pytest.mark.parametrize(
++    ("text", "keys"),
++    [
++        ("98200 00000, +91 98100 00000 / 098200 00000", ["9810000000", "9820000000"]),
++        ("98100 00000 / 98200 00000-5", None),  # one of them isn't clear: not half a stop
++        ("91987 65432 (10)", ["9198765432"]),
++        ("+44 7700 900123 (2)", ["447700900123"]),
++        ("98100 00000 ext 5", ["9810000000"]),
++        ("flat 12", None),
++    ],
++)
++def test_every_number_in_a_text(text, keys):
++    assert phone_keys(text) == keys
+diff --git a/backend/modules/orders/texts.py b/backend/modules/orders/texts.py
+new file mode 100644
+index 0000000..39db9b3
+--- /dev/null
++++ b/backend/modules/orders/texts.py
+@@ -0,0 +1,53 @@
++"""Texts to customers: the one way out, and the numbers that said stop.
++
++Every text, whatever it is about, goes through `send_text`; nothing else calls `TextMessageAdapter`.
++Call these functions inside `scoped(...)` and a transaction.
++"""
++
++from django.db import connection
++
++from modules.core.api import organisation_in_scope
++from modules.orders.adapters import TextMessageAdapter
++from modules.orders.models import TextStop
++from modules.orders.phones import phone_key, phone_keys
++from modules.orders.shared import NotAllowed
++
++NOT_A_NUMBER = "This order's phone isn't one phone number, so it can't be texted."
++NO_NUMBER = "This order's phone can't be read as a phone number, so no texts were stopped."
++
++
++def send_text(phone: str, text: str) -> None:
++    """Text this number, unless it told this shop to stop. Make it the transaction's last step: a text
++    can't be taken back."""
++    number = hold_number(phone)
++    if TextStop.objects.filter(number=number).exists():
++        raise NotAllowed("This customer doesn't want texts.")
++    TextMessageAdapter.build().send(phone, text)
++
++
++def hold_number(phone: str) -> str:
++    """The number's key, locked until the transaction ends. `send_text` does this itself; call it first when
++    something must still be true after the wait (the time of day)."""
++    number = phone_key(phone)
++    if number is None:
++        raise NotAllowed(NOT_A_NUMBER)
++    _lock(number)
++    return number
++
++
++def stop_texts_to(phone: str) -> None:
++    """This shop never texts this number again, however it is written; each of them when there are more.
++    Stopping twice is fine."""
++    numbers = phone_keys(phone)
++    if numbers is None:
++        raise NotAllowed(NO_NUMBER)
++    for number in numbers:  # sorted, so two stops never wait for each other
++        _lock(number)
++        TextStop.objects.get_or_create(number=number)
++
++
++def _lock(number: str) -> None:
++    """A stop waits for a text that is on its way, and no text to the number starts once the stop is answered."""
++    with connection.cursor() as cursor:
++        name = f"orders.texts:{organisation_in_scope()}:{number}"
++        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [name])
+diff --git a/frontend/src/shared/api/@tanstack/react-query.gen.ts b/frontend/src/shared/api/@tanstack/react-query.gen.ts
+index 1187b28..3fec55d 100644
+--- a/frontend/src/shared/api/@tanstack/react-query.gen.ts
++++ b/frontend/src/shared/api/@tanstack/react-query.gen.ts
+@@ -3,8 +3,8 @@
+ import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
+ 
+ import { client } from '../client.gen';
+-import { cancelOrder, changeLines, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, showOrder, todaysOrders } from '../sdk.gen';
+-import type { CancelOrderData, CancelOrderError, CancelOrderResponse, ChangeLinesData, ChangeLinesError, ChangeLinesResponse, GetHealthData, GetHealthResponse, GetMeData, GetMeResponse, PackOrderData, PackOrderError, PackOrderResponse, PayOrderData, PayOrderError, PayOrderResponse, PlaceOrderData, PlaceOrderError, PlaceOrderResponse, ShowOrderData, ShowOrderError, ShowOrderResponse, TodaysOrdersData, TodaysOrdersResponse } from '../types.gen';
++import { cancelOrder, changeLines, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from '../sdk.gen';
++import type { CancelOrderData, CancelOrderError, CancelOrderResponse, ChangeLinesData, ChangeLinesError, ChangeLinesResponse, GetHealthData, GetHealthResponse, GetMeData, GetMeResponse, PackOrderData, PackOrderError, PackOrderResponse, PayOrderData, PayOrderError, PayOrderResponse, PlaceOrderData, PlaceOrderError, PlaceOrderResponse, RemindOrderData, RemindOrderError, RemindOrderResponse, ShowOrderData, ShowOrderError, ShowOrderResponse, StopTextsData, StopTextsError, StopTextsResponse, TodaysOrdersData, TodaysOrdersResponse } from '../types.gen';
+ 
+ export type QueryKey<TOptions extends Options> = [
+     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
+@@ -195,3 +195,37 @@ export const cancelOrderMutation = (options?: Partial<Options<CancelOrderData>>)
+     };
+     return mutationOptions;
+ };
++
++/**
++ * Text the customer that an order is waiting for payment
++ */
++export const remindOrderMutation = (options?: Partial<Options<RemindOrderData>>): UseMutationOptions<RemindOrderResponse, RemindOrderError, Options<RemindOrderData>> => {
++    const mutationOptions: UseMutationOptions<RemindOrderResponse, RemindOrderError, Options<RemindOrderData>> = {
++        mutationFn: async (fnOptions) => {
++            const { data } = await remindOrder({
++                ...options,
++                ...fnOptions,
++                throwOnError: true
++            });
++            return data;
++        }
++    };
++    return mutationOptions;
++};
++
++/**
++ * Never text this order's phone number again
++ */
++export const stopTextsMutation = (options?: Partial<Options<StopTextsData>>): UseMutationOptions<StopTextsResponse, StopTextsError, Options<StopTextsData>> => {
++    const mutationOptions: UseMutationOptions<StopTextsResponse, StopTextsError, Options<StopTextsData>> = {
++        mutationFn: async (fnOptions) => {
++            const { data } = await stopTexts({
++                ...options,
++                ...fnOptions,
++                throwOnError: true
++            });
++            return data;
++        }
++    };
++    return mutationOptions;
++};
+diff --git a/frontend/src/shared/api/index.ts b/frontend/src/shared/api/index.ts
+index c63dbf5..1bb4f5a 100644
+--- a/frontend/src/shared/api/index.ts
++++ b/frontend/src/shared/api/index.ts
+@@ -1,4 +1,4 @@
+ // This file is auto-generated by @hey-api/openapi-ts
+ 
+-export { cancelOrder, changeLines, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, showOrder, todaysOrders } from './sdk.gen';
+-export type { CancelOrderData, CancelOrderError, CancelOrderErrors, CancelOrderResponse, CancelOrderResponses, ChangeLines, ChangeLinesData, ChangeLinesError, ChangeLinesErrors, ChangeLinesResponse, ChangeLinesResponses, ClientOptions, GetHealthData, GetHealthResponse, GetHealthResponses, GetMeData, GetMeResponse, GetMeResponses, Health, LineIn, LineOut, Me, OrderOut, PackOrderData, PackOrderError, PackOrderErrors, PackOrderResponse, PackOrderResponses, PayOrderData, PayOrderError, PayOrderErrors, PayOrderResponse, PayOrderResponses, PlaceOrder, PlaceOrderData, PlaceOrderError, PlaceOrderErrors, PlaceOrderResponse, PlaceOrderResponses, Problem, Role, ShowOrderData, ShowOrderError, ShowOrderErrors, ShowOrderResponse, ShowOrderResponses, TodaysOrdersData, TodaysOrdersResponse, TodaysOrdersResponses } from './types.gen';
++export { cancelOrder, changeLines, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from './sdk.gen';
++export type { CancelOrderData, CancelOrderError, CancelOrderErrors, CancelOrderResponse, CancelOrderResponses, ChangeLines, ChangeLinesData, ChangeLinesError, ChangeLinesErrors, ChangeLinesResponse, ChangeLinesResponses, ClientOptions, GetHealthData, GetHealthResponse, GetHealthResponses, GetMeData, GetMeResponse, GetMeResponses, Health, LineIn, LineOut, Me, OrderOut, PackOrderData, PackOrderError, PackOrderErrors, PackOrderResponse, PackOrderResponses, PayOrderData, PayOrderError, PayOrderErrors, PayOrderResponse, PayOrderResponses, PlaceOrder, PlaceOrderData, PlaceOrderError, PlaceOrderErrors, PlaceOrderResponse, PlaceOrderResponses, Problem, RemindOrderData, RemindOrderError, RemindOrderErrors, RemindOrderResponse, RemindOrderResponses, Role, ShowOrderData, ShowOrderError, ShowOrderErrors, ShowOrderResponse, ShowOrderResponses, StopTextsData, StopTextsError, StopTextsErrors, StopTextsResponse, StopTextsResponses, TodaysOrdersData, TodaysOrdersResponse, TodaysOrdersResponses } from './types.gen';
+diff --git a/frontend/src/shared/api/sdk.gen.ts b/frontend/src/shared/api/sdk.gen.ts
+index 0f1ed2b..be0ea29 100644
+--- a/frontend/src/shared/api/sdk.gen.ts
++++ b/frontend/src/shared/api/sdk.gen.ts
+@@ -2,7 +2,7 @@
+ 
+ import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
+ import { client } from './client.gen';
+-import type { CancelOrderData, CancelOrderErrors, CancelOrderResponses, ChangeLinesData, ChangeLinesErrors, ChangeLinesResponses, GetHealthData, GetHealthResponses, GetMeData, GetMeResponses, PackOrderData, PackOrderErrors, PackOrderResponses, PayOrderData, PayOrderErrors, PayOrderResponses, PlaceOrderData, PlaceOrderErrors, PlaceOrderResponses, ShowOrderData, ShowOrderErrors, ShowOrderResponses, TodaysOrdersData, TodaysOrdersResponses } from './types.gen';
++import type { CancelOrderData, CancelOrderErrors, CancelOrderResponses, ChangeLinesData, ChangeLinesErrors, ChangeLinesResponses, GetHealthData, GetHealthResponses, GetMeData, GetMeResponses, PackOrderData, PackOrderErrors, PackOrderResponses, PayOrderData, PayOrderErrors, PayOrderResponses, PlaceOrderData, PlaceOrderErrors, PlaceOrderResponses, RemindOrderData, RemindOrderErrors, RemindOrderResponses, ShowOrderData, ShowOrderErrors, ShowOrderResponses, StopTextsData, StopTextsErrors, StopTextsResponses, TodaysOrdersData, TodaysOrdersResponses } from './types.gen';
+ 
+ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
+     /**
+@@ -134,3 +134,29 @@ export const cancelOrder = <ThrowOnError extends boolean = false>(options: Optio
+     url: '/api/orders/cancel_order/{order_id}',
+     ...options
+ });
++
++/**
++ * Text the customer that an order is waiting for payment
++ */
++export const remindOrder = <ThrowOnError extends boolean = false>(options: Options<RemindOrderData, ThrowOnError>): RequestResult<RemindOrderResponses, RemindOrderErrors, ThrowOnError> => (options.client ?? client).post<RemindOrderResponses, RemindOrderErrors, ThrowOnError>({
++    security: [{
++            in: 'cookie',
++            name: 'sessionid',
++            type: 'apiKey'
++        }],
++    url: '/api/orders/remind_order/{order_id}',
++    ...options
++});
++
++/**
++ * Never text this order's phone number again
++ */
++export const stopTexts = <ThrowOnError extends boolean = false>(options: Options<StopTextsData, ThrowOnError>): RequestResult<StopTextsResponses, StopTextsErrors, ThrowOnError> => (options.client ?? client).post<StopTextsResponses, StopTextsErrors, ThrowOnError>({
++    security: [{
++            in: 'cookie',
++            name: 'sessionid',
++            type: 'apiKey'
++        }],
++    url: '/api/orders/stop_texts/{order_id}',
++    ...options
++});
+diff --git a/frontend/src/shared/api/types.gen.ts b/frontend/src/shared/api/types.gen.ts
+index 2b5e6b0..1e0900f 100644
+--- a/frontend/src/shared/api/types.gen.ts
++++ b/frontend/src/shared/api/types.gen.ts
+@@ -382,3 +382,71 @@ export type CancelOrderResponses = {
+ };
+ 
+ export type CancelOrderResponse = CancelOrderResponses[keyof CancelOrderResponses];
++
++export type RemindOrderData = {
++    body?: never;
++    path: {
++        /**
++         * Order Id
++         */
++        order_id: number;
++    };
++    query?: never;
++    url: '/api/orders/remind_order/{order_id}';
++};
++
++export type RemindOrderErrors = {
++    /**
++     * Not Found
++     */
++    404: Problem;
++    /**
++     * Conflict
++     */
++    409: Problem;
++};
++
++export type RemindOrderError = RemindOrderErrors[keyof RemindOrderErrors];
++
++export type RemindOrderResponses = {
++    /**
++     * OK
++     */
++    200: OrderOut;
++};
++
++export type RemindOrderResponse = RemindOrderResponses[keyof RemindOrderResponses];
++
++export type StopTextsData = {
++    body?: never;
++    path: {
++        /**
++         * Order Id
++         */
++        order_id: number;
++    };
++    query?: never;
++    url: '/api/orders/stop_texts/{order_id}';
++};
++
++export type StopTextsErrors = {
++    /**
++     * Not Found
++     */
++    404: Problem;
++    /**
++     * Conflict
++     */
++    409: Problem;
++};
++
++export type StopTextsError = StopTextsErrors[keyof StopTextsErrors];
++
++export type StopTextsResponses = {
++    /**
++     * OK
++     */
++    200: OrderOut;
++};
++
++export type StopTextsResponse = StopTextsResponses[keyof StopTextsResponses];

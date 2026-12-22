@@ -1,0 +1,7 @@
+{
+ "reports": [
+  "Staff and the owner can now change an order's lines, pack it and cancel it. It's one commit on the branch `change-pack-cancel-orders`, ready for you to merge. `make verify` passes, and a second agent reviewed the work. I fixed the small gaps it found and re-ran the tests, but it hasn't seen those fixes.\n\n**How it behaves**\n- **Change lines:** the lines you send replace all the old ones. This is refused (409) once the order is packed, paid or cancelled.\n- **Pack:** works whether or not the order is paid, and a packed order can still be paid. There is no unpacking.\n- **Cancel:** refused if the order is paid. A cancelled order drops out of today's orders, and any further action on it is refused.\n- **Database:** it enforces these rules itself, as it already did for paid orders. I loosened the paid-order lock in one way: a paid order can now be marked packed.\n\n**Worth knowing**\n- **Status:** a paid order used to answer `status: \"paid\"`. It now says `placed` or `packed`, and `paid: true` tells you it's paid.\n- **My choices where you didn't say:** a packed but unpaid order can still be cancelled. Opening a cancelled order by its number still shows it, marked `cancelled`.\n- **Rolling back:** the new migration can't be undone while any order is packed or cancelled, because cancelled orders would come back as live ones.\n\nNo screens changed; I only regenerated the frontend's API client."
+ ],
+ "num_turns": 14,
+ "permission_denials": []
+}
