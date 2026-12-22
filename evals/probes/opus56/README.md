@@ -8,3 +8,5 @@ The owner asked on 2026-12-21 for Opus 5.6 with Rekha, without it, and with part
 - `run.py` runs them with a headless Claude Code on the owner's plan (at most 42 sessions in all) and scores them. No model scores anything.
 
 What it can't show: the starter code (modules, scoping, jobs, sign-in, tests) is Rekha's in every version, so no version is a project without it; each cell runs once, so a difference is a direction, not a rate; the app ends small, with six sessions behind it; there are no screens; and the guide was written by the author of the tests, who knew what they look for.
+
+What it found: [docs/research/opus-5-6.md](../../../docs/research/opus-5-6.md). `results/` holds each session's score, the agent's reports and its patch; `results/extra.json` holds the later tests (`hidden/extra.py`) on the five finished apps.
