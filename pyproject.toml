@@ -29,8 +29,9 @@ markers = [
 [tool.ruff]
 line-length = 120
 target-version = "py313"
+# Code for a probe's made-up shop (evals/probes/*/{shop,hidden}) runs in that shop only, never here.
 # A golden tree (evals/profiles/*/expected) is a rendered repo, compared byte for byte: never Rekha's to format.
-extend-exclude = ["tests/fixtures", "core/templates", "adapters/claude/vendor", "docs", "evals/profiles/*/expected"]
+extend-exclude = ["tests/fixtures", "core/templates", "adapters/claude/vendor", "docs", "evals/profiles/*/expected", "evals/probes/*/shop", "evals/probes/*/hidden"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]

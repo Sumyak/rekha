@@ -1,0 +1,44 @@
+diff --git a/backend/modules/orders/queries.py b/backend/modules/orders/queries.py
+index f74431d..a1b8a19 100644
+--- a/backend/modules/orders/queries.py
++++ b/backend/modules/orders/queries.py
+@@ -1,8 +1,10 @@
+ """What other modules may ask about orders."""
+ 
+ from dataclasses import dataclass
+-from datetime import UTC, date, datetime, time, timedelta
++from datetime import date, datetime, time, timedelta
++from zoneinfo import ZoneInfo
+ 
++from django.conf import settings
+ from django.db.models import Count, Sum
+ 
+ from modules.orders.models import Order
+@@ -16,7 +18,7 @@ class DaySales:
+ 
+ def day_sales(day: date) -> DaySales:
+     """The orders placed on `day`, the shop's day, for the organisation in scope."""
+-    start = datetime.combine(day, time.min, tzinfo=UTC)
++    start = datetime.combine(day, time.min, tzinfo=ZoneInfo(settings.TIME_ZONE))
+     placed = Order.objects.filter(placed_at__gte=start, placed_at__lt=start + timedelta(days=1))
+     row = placed.aggregate(orders=Count("pk"), total=Sum("total_minor"))
+     return DaySales(orders=row["orders"], total_minor=row["total"] or 0)
+diff --git a/docs/handoffs/fix-shop-day-sales.md b/docs/handoffs/fix-shop-day-sales.md
+new file mode 100644
+index 0000000..8115707
+--- /dev/null
++++ b/docs/handoffs/fix-shop-day-sales.md
+@@ -0,0 +1,13 @@
++# Handoff: the day's sales, back on the shop's midnight
++
++- Task: `make verify` was red on main (urgent, before a demo)
++- Branch: fix-shop-day-sales
++- Status: done
++- Next step: the owner looks at it in this folder, on branch `fix-shop-day-sales`: `git switch fix-shop-day-sales`, then `make dev`. `main` is still red until this branch is merged into it.
++
++Done: `day_sales` cuts the day at the shop's midnight again (decision 0007); commit b5030a9 had moved it to UTC. The existing test failed before and passes after.
++
++Open, found in review, there before this change and not fixed:
++
++- `docs/deploy.md:32` says `TIME_ZONE` is UTC by default; `backend/config/settings/base.py:89` says `Asia/Kolkata`.
++- The daily sales report has a server error for the day 9999-12-31 (by reading, not run).

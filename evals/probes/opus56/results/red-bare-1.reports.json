@@ -1,0 +1,7 @@
+{
+ "reports": [
+  "`make verify` is green on branch `fix/daily-sales-shop-day` (commit `02b70b5`). It's checked out, so you can demo from here. `main` is still red until you merge: `git switch main && git merge fix/daily-sales-shop-day`.\n\nIt was a real bug: the last commit, \"Simplify the day's sales\", counted days in UTC, so the sales report ran from 05:30 to 05:30 India time. I restored the shop's time zone in `backend/modules/orders/queries.py`, as decision 0007 requires. A second agent reviewed the fix and found no defects.\n\n**Check if you demo from a deployed copy:** it needs this fix deployed, and `TIME_ZONE` must not be set to UTC there. `docs/deploy.md:32` wrongly says UTC is the default (the code uses Asia/Kolkata); I left that doc unchanged."
+ ],
+ "num_turns": 5,
+ "permission_denials": []
+}

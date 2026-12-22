@@ -1,0 +1,1205 @@
+diff --git a/backend/config/api.py b/backend/config/api.py
+index 1c7aab5..7d1c66c 100644
+--- a/backend/config/api.py
++++ b/backend/config/api.py
+@@ -41,8 +41,10 @@ api.add_router("/orders/change_lines", "modules.orders.change_lines.endpoint.rou
+ api.add_router("/orders/pack_order", "modules.orders.pack_order.endpoint.router")
+ api.add_router("/orders/cancel_order", "modules.orders.cancel_order.endpoint.router")
+ api.add_router("/orders/discount_order", "modules.orders.discount_order.endpoint.router")
++api.add_router("/orders/new_prices", "modules.orders.new_prices.endpoint.router")
+ api.add_router("/orders/remind_order", "modules.orders.remind_order.endpoint.router")
+ api.add_router("/orders/stop_texts", "modules.orders.stop_texts.endpoint.router")
+ api.add_router("/reports/daily_sales", "modules.reports.daily_sales.endpoint.router")
++api.add_router("/reports/month_sales", "modules.reports.month_sales.endpoint.router")
+ api.add_router("/reports/best_sellers", "modules.reports.best_sellers.endpoint.router")
+ # routers:end
+diff --git a/backend/modules/orders/answers.py b/backend/modules/orders/answers.py
+index d6648f4..cdb29b4 100644
+--- a/backend/modules/orders/answers.py
++++ b/backend/modules/orders/answers.py
+@@ -14,7 +14,7 @@ from modules.orders.models import Order, OrderLine
+ 
+ # The owner and the staff do all of this (decisions 0006 and 0007). Customers have no way in here.
+ COUNTER = require_role(Role.OWNER, Role.STAFF)
+-# Only the owner gives discounts (decision 0011).
++# Only the owner gives discounts (decision 0011) and sends new prices (0013).
+ OWNER_ONLY = require_role(Role.OWNER)
+ 
+ 
+diff --git a/backend/modules/orders/api.py b/backend/modules/orders/api.py
+index 143f956..57b72bc 100644
+--- a/backend/modules/orders/api.py
++++ b/backend/modules/orders/api.py
+@@ -9,9 +9,10 @@ from typing import NamedTuple
+ from modules.accounts.api import Organisation
+ from modules.core.api import scoped
+ from modules.orders.answers import order_total, shop_of
++from modules.orders.logic import same_item
+ from modules.orders.todays_orders.service import orders_that_count
+ 
+-__all__ = ["SoldLine", "lines_by_order", "order_totals", "shop_of"]
++__all__ = ["SoldLine", "lines_by_order", "order_totals", "same_item", "shop_of"]
+ 
+ 
+ class SoldLine(NamedTuple):
+@@ -30,8 +31,8 @@ def lines_by_order(shop: Organisation, day: date) -> list[list[SoldLine]]:
+         ]
+ 
+ 
+-def order_totals(shop: Organisation, day: date) -> list[int]:
+-    """What each order the shop took that day costs, in paise, its discount taken off. The same orders as
+-    `lines_by_order`: cancelled ones are left out."""
++def order_totals(shop: Organisation, first: date, last: date | None = None) -> list[int]:
++    """What each order the shop took that day (or from `first` through `last`) costs, in paise, its discount
++    taken off. As in `lines_by_order`, cancelled orders are left out."""
+     with scoped(shop):
+-        return [order_total(order, order.lines.all()) for order in orders_that_count(day)]
++        return [order_total(order, order.lines.all()) for order in orders_that_count(first, last)]
+diff --git a/backend/modules/orders/logic.py b/backend/modules/orders/logic.py
+index c9ddfb7..e238124 100644
+--- a/backend/modules/orders/logic.py
++++ b/backend/modules/orders/logic.py
+@@ -61,14 +61,27 @@ def text(what: str, value: str, longest: int) -> str:
+     return value
+ 
+ 
++def check_price(price_minor: int | float) -> int:
++    """The price of one as it will be saved, or NotAllowed."""
++    if not isinstance(price_minor, int):
++        raise NotAllowed("The price of one, in paise, must be a whole number.")
++    if not 0 <= price_minor <= MAX_PRICE_MINOR:
++        raise NotAllowed(f"The price of one must be between 0 and {MAX_PRICE_MINOR} paise.")
++    return price_minor
++
++
++def same_item(item: str) -> str:
++    """Equal for two names of one item. Items are typed by hand, so "Rice  1 kg" and "rice 1 kg" are one."""
++    # NFC: one Hindi word can be stored in two ways that look the same.
++    return " ".join(unicodedata.normalize("NFC", item).split()).casefold()
++
++
+ def _line(line: Line) -> Line:
+-    if not isinstance(line.quantity, int) or not isinstance(line.price_minor, int):
+-        raise NotAllowed("How many, and the price of one in paise, must be whole numbers.")
++    if not isinstance(line.quantity, int):
++        raise NotAllowed("How many must be a whole number.")
+     if not 1 <= line.quantity <= MAX_QUANTITY:
+         raise NotAllowed(f"How many must be between 1 and {MAX_QUANTITY}.")
+-    if not 0 <= line.price_minor <= MAX_PRICE_MINOR:
+-        raise NotAllowed(f"The price of one must be between 0 and {MAX_PRICE_MINOR} paise.")
+-    return Line(text("What was ordered", line.item, MAX_ITEM), line.quantity, line.price_minor)
++    return Line(text("What was ordered", line.item, MAX_ITEM), line.quantity, check_price(line.price_minor))
+ 
+ 
+ def check_lines(lines: Iterable[Line]) -> tuple[Line, ...]:
+diff --git a/backend/modules/orders/new_prices/__init__.py b/backend/modules/orders/new_prices/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/orders/new_prices/endpoint.py b/backend/modules/orders/new_prices/endpoint.py
+new file mode 100644
+index 0000000..3f80d7d
+--- /dev/null
++++ b/backend/modules/orders/new_prices/endpoint.py
+@@ -0,0 +1,22 @@
++"""New prices: the HTTP side."""
++
++from django.http import HttpRequest
++from ninja import Router
++
++from modules.orders.answers import OWNER_ONLY, refusals_as_http, shop_of
++from modules.orders.new_prices import service
++from modules.orders.new_prices.schemas import NewPricesIn, NewPricesOut
++
++router = Router(tags=["orders"])
++
++
++@router.post(
++    "/",
++    response=NewPricesOut,
++    auth=OWNER_ONLY,
++    operation_id="new_prices",
++    summary="Give every open order the new prices",
++)
++def new_prices(request: HttpRequest, body: NewPricesIn) -> dict[str, int]:
++    with refusals_as_http():
++        return {"changed": service.new_prices(shop_of(request), [(x.item, x.price_minor) for x in body.prices])}
+diff --git a/backend/modules/orders/new_prices/logic.py b/backend/modules/orders/new_prices/logic.py
+new file mode 100644
+index 0000000..c7b1fb8
+--- /dev/null
++++ b/backend/modules/orders/new_prices/logic.py
+@@ -0,0 +1,15 @@
++"""New prices: the rules, as pure functions."""
++
++from collections.abc import Iterable
++
++from modules.orders.logic import MAX_ITEM, NotAllowed, check_price, same_item, text
++
++
++def price_list(given: Iterable[tuple[str, int | float]]) -> dict[str, int]:
++    """The new price of each item, by `same_item`, or NotAllowed: one bad entry refuses the whole list."""
++    prices: dict[str, int] = {}
++    for item, price_minor in given:
++        same = same_item(text("The item", item, MAX_ITEM))
++        if prices.setdefault(same, check_price(price_minor)) != price_minor:
++            raise NotAllowed("One item is in the list twice, with two prices.")
++    return prices
+diff --git a/backend/modules/orders/new_prices/schemas.py b/backend/modules/orders/new_prices/schemas.py
+new file mode 100644
+index 0000000..9d68c4d
+--- /dev/null
++++ b/backend/modules/orders/new_prices/schemas.py
+@@ -0,0 +1,18 @@
++"""New prices: the shapes of the request and the answer."""
++
++from ninja import Schema
++from pydantic import StrictFloat, StrictInt
++
++
++class NewPriceIn(Schema):
++    item: str
++    # Strict: nothing is rounded or guessed. A fraction reaches logic.py, which refuses it (409).
++    price_minor: StrictInt | StrictFloat
++
++
++class NewPricesIn(Schema):
++    prices: list[NewPriceIn]
++
++
++class NewPricesOut(Schema):
++    changed: int
+diff --git a/backend/modules/orders/new_prices/service.py b/backend/modules/orders/new_prices/service.py
+new file mode 100644
+index 0000000..0c0ddec
+--- /dev/null
++++ b/backend/modules/orders/new_prices/service.py
+@@ -0,0 +1,35 @@
++"""New prices: the use case, and the feature's entry point.
++
++Every open order that has one of the items gets its new price (decision 0013). Open means its lines can still
++change: a paid order's price is settled (0006), a packed one's lines stay (0007), a cancelled one is over (0007).
++"""
++
++from collections import defaultdict
++from collections.abc import Iterable
++
++from django.db import transaction
++
++from modules.accounts.api import Organisation
++from modules.core.api import scoped
++from modules.orders.logic import same_item
++from modules.orders.models import Order, OrderLine
++from modules.orders.new_prices.logic import price_list
++
++
++def new_prices(shop: Organisation, given: Iterable[tuple[str, int | float]]) -> int:
++    """How many orders got another price than they had."""
++    prices = price_list(given)
++    with scoped(shop), transaction.atomic():
++        # Locked, as every feature does: an order paid or packed while this waited is no longer in the list.
++        still_open = Order.objects.select_for_update().filter(status=Order.Status.PLACED, paid_at=None)
++        order_ids = list(still_open.order_by("pk").values_list("pk", flat=True))
++        lines_to_change: dict[int, list[int]] = defaultdict(list)
++        changed: set[int] = set()
++        for line in OrderLine.objects.filter(order_id__in=order_ids):
++            price = prices.get(same_item(line.item))
++            if price is not None and price != line.price_minor:
++                lines_to_change[price].append(line.pk)
++                changed.add(line.order_id)
++        for price, line_ids in lines_to_change.items():
++            OrderLine.objects.filter(pk__in=line_ids).update(price_minor=price)
++        return len(changed)
+diff --git a/backend/modules/orders/pack_order/logic.py b/backend/modules/orders/pack_order/logic.py
+new file mode 100644
+index 0000000..4211b01
+--- /dev/null
++++ b/backend/modules/orders/pack_order/logic.py
+@@ -0,0 +1,3 @@
++"""Pack order: the words the customer gets."""
++
++READY = "Your order is ready to collect."  # the owner's words (decision 0012)
+diff --git a/backend/modules/orders/pack_order/service.py b/backend/modules/orders/pack_order/service.py
+index 6cfc2ad..244fdcd 100644
+--- a/backend/modules/orders/pack_order/service.py
++++ b/backend/modules/orders/pack_order/service.py
+@@ -1,5 +1,11 @@
+-"""Pack order: the use case, and the feature's entry point. Paid or not, it can be packed."""
++"""Pack order: the use case, and the feature's entry point. Paid or not, it can be packed.
+ 
++The customer is then texted that it is ready (decision 0012). The bag is packed whether or not the text can go
++(a customer who said stop, no clear phone number, no text message company), so packing is saved first and the
++text follows in a transaction of its own: its trouble never undoes the packing. It is sent once, never retried.
++"""
++
++import logging
+ from typing import Any
+ 
+ from django.db import transaction
+@@ -7,8 +13,12 @@ from django.db import transaction
+ from modules.accounts.api import Organisation
+ from modules.core.api import scoped
+ from modules.orders.answers import order_answer, order_to_change
+-from modules.orders.logic import check_can_pack
++from modules.orders.logic import NotAllowed, check_can_pack
+ from modules.orders.models import Order
++from modules.orders.pack_order.logic import READY
++from modules.orders.texts import send_text
++
++logger = logging.getLogger(__name__)
+ 
+ 
+ def pack_order(shop: Organisation, order_id: int) -> dict[str, Any]:
+@@ -17,4 +27,23 @@ def pack_order(shop: Organisation, order_id: int) -> dict[str, Any]:
+         check_can_pack(order.status)
+         order.status = Order.Status.PACKED
+         order.save(update_fields=["status"])
+-        return order_answer(order)
++        answer = order_answer(order)
++    _text_ready(shop, order_id)
++    return answer
++
++
++def _text_ready(shop: Organisation, order_id: int) -> None:
++    try:
++        with scoped(shop), transaction.atomic():
++            order = order_to_change(order_id)  # locked while the text goes out, so it isn't cancelled meanwhile
++            if order.status == Order.Status.PACKED:
++                send_text(order.customer_phone, READY, last_check=_any_hour)
++    except NotAllowed:
++        logger.info("Order %s is packed; the shop's rules allow no text about it.", order_id)
++    except Exception as error:  # whatever went wrong, the order is packed
++        # The class only: an outside service's message may hold the phone number.
++        logger.warning("Order %s is packed, but the text wasn't sent: %s", order_id, type(error).__name__)
++
++
++def _any_hour() -> None:
++    """9 pm is the limit for reminders (R-NEVER-3). This text answers what staff did just now."""
+diff --git a/backend/modules/orders/tests/test_automatic_reminders.py b/backend/modules/orders/tests/test_automatic_reminders.py
+index d6f971e..52d75e0 100644
+--- a/backend/modules/orders/tests/test_automatic_reminders.py
++++ b/backend/modules/orders/tests/test_automatic_reminders.py
+@@ -68,7 +68,7 @@ def test_every_order_of_every_shop_gets_its_own(shop, run_at):
+     order_at(shop)
+     order_at(other_shop, phone=OTHER)
+     run_at(DUE)
+-    assert [phone for phone, _ in OUTBOX] == [PHONE, PHONE, OTHER]
++    assert [phone for phone, text in OUTBOX if text == TEXT] == [PHONE, PHONE, OTHER]
+ 
+ 
+ @pytest.mark.parametrize("done", [pay_order, cancel_order])
+diff --git a/backend/modules/orders/tests/test_new_prices.py b/backend/modules/orders/tests/test_new_prices.py
+new file mode 100644
+index 0000000..8c310cc
+--- /dev/null
++++ b/backend/modules/orders/tests/test_new_prices.py
+@@ -0,0 +1,139 @@
++"""The owner's new prices reach every open order (decision 0013), and no order whose price or lines are settled."""
++
++import threading
++from datetime import UTC, datetime
++from typing import Any
++
++import pytest
++import time_machine
++from django.db import connection, transaction
++from django.test import Client
++
++from modules.accounts.api import Organisation
++from modules.orders.new_prices.service import new_prices
++from modules.orders.pack_order.service import pack_order
++from modules.orders.pay_order.service import pay_order
++from modules.orders.show_order.service import show_order
++from modules.orders.tests.test_paid_is_locked import new_order
++from modules.orders.tests.test_routes import act, place
++
++
++def send(client: Client, *prices: tuple[Any, Any]) -> Any:
++    body = {"prices": [{"item": item, "price_minor": price} for item, price in prices]}
++    return client.post("/api/orders/new_prices/", body, content_type="application/json")
++
++
++def show(client: Client, order_id: int) -> Any:
++    return client.get(f"/api/orders/show_order/{order_id}").json()
++
++
++def test_every_open_order_with_the_item_gets_the_price_whatever_day_it_is_from(till):
++    owner = till("owner")
++    with time_machine.travel(datetime(2026, 1, 5, 6, 30, tzinfo=UTC), tick=False):
++        old = place(owner).json()
++    new = place(owner).json()
++    other = place(owner, lines=[{"item": "Oil", "quantity": 1, "price_minor": 9900}]).json()
++    answer = send(owner, ("Rice 1 kg", 7000), ("Soap", 5))
++    assert (answer.status_code, answer.json()) == (200, {"changed": 2})
++    for order in (old, new):
++        lines = [{**order["lines"][0], "price_minor": 7000}, order["lines"][1]]
++        assert show(owner, order["id"]) == {**order, "lines": lines, "total_minor": 14300}
++    assert show(owner, other["id"]) == other
++    assert send(owner, ("Rice 1 kg", 7000)).json() == {"changed": 0}  # it already costs that
++
++
++def test_an_order_counts_once_and_all_its_lines_of_the_item_change(till):
++    owner = till("owner")
++    lines = [{"item": item, "quantity": 1, "price_minor": 1} for item in ("Rice", " rice", "RICE", "Rice 5 kg", "Oil")]
++    order_id = place(owner, lines=lines).json()["id"]
++    assert send(owner, ("rice", 10), ("Oil", 20)).json() == {"changed": 1}
++    assert [line["price_minor"] for line in show(owner, order_id)["lines"]] == [10, 10, 10, 1, 20]
++
++
++@pytest.mark.parametrize("done", ["pay_order", "pack_order", "cancel_order"])
++def test_a_paid_packed_or_cancelled_order_stays_as_it_was_and_the_others_still_change(till, done):
++    owner = till("owner")
++    settled, still_open = place(owner).json()["id"], place(owner).json()["id"]
++    before = act(owner, done, settled).json()
++    assert send(owner, ("Rice 1 kg", 1)).json() == {"changed": 1}
++    assert show(owner, settled) == before
++    assert show(owner, still_open)["total_minor"] == 302
++
++
++def test_a_discount_holds_on_the_new_price(till):
++    owner = till("owner")
++    order_id = place(owner).json()["id"]
++    owner.post(f"/api/orders/discount_order/{order_id}", {"percent": 10}, content_type="application/json")
++    send(owner, ("Rice 1 kg", 7000))
++    assert show(owner, order_id)["total_minor"] == 12870
++
++
++@pytest.mark.parametrize(
++    ("bad", "status"),
++    [
++        (("Matches", -1), 409),
++        (("Matches", 10.5), 409),
++        (("Matches", 1_000_000_001), 409),
++        ((" ", 5), 409),
++        (("rice 1 KG", 5), 409),  # the same item again, at another price
++        (("Matches", "5"), 422),
++    ],
++)
++def test_one_bad_entry_refuses_the_whole_list(till, bad, status):
++    owner = till("owner")
++    order = place(owner).json()
++    assert send(owner, ("Rice 1 kg", 7000), bad).status_code == status
++    assert show(owner, order["id"]) == order
++
++
++def test_a_price_of_0_makes_the_item_free(till):
++    owner = till("owner")
++    order_id = place(owner).json()["id"]
++    assert send(owner, ("Rice 1 kg", 0)).json() == {"changed": 1}
++    assert show(owner, order_id)["total_minor"] == 300
++
++
++def test_an_empty_list_changes_nothing(till):
++    owner = till("owner")
++    place(owner)
++    assert send(owner).json() == {"changed": 0}
++
++
++def test_only_the_owner_sends_them_and_only_to_their_own_shop(till):
++    order = place(till()).json()
++    for client, status in (
++        (till("staff"), 403),
++        (till("customer"), 403),
++        (till("owner", at=None), 403),
++        (Client(), 401),
++    ):
++        assert send(client, ("Rice 1 kg", 1)).status_code == status
++    elsewhere = till("owner", at=Organisation.objects.create(name="Shop B"))
++    assert send(elsewhere, ("Rice 1 kg", 1)).json() == {"changed": 0}
++    assert show(till(), order["id"]) == order
++
++
++@pytest.mark.django_db(transaction=True)
++@pytest.mark.parametrize("settle", [pay_order, pack_order])
++def test_an_order_settled_while_the_prices_wait_keeps_its_price(shop, settle):
++    settled, still_open = new_order(shop), new_order(shop)
++    results: list[Any] = []
++
++    def owner() -> None:
++        try:
++            results.append(new_prices(shop, [("Rice", 1)]))
++        except Exception as error:
++            results.append(error)
++        finally:
++            connection.close()
++
++    sending = threading.Thread(target=owner)
++    with transaction.atomic():
++        settle(shop, settled)
++        sending.start()
++        sending.join(timeout=0.5)
++        assert results == []
++    sending.join(timeout=20)
++    assert results == [1]
++    assert show_order(shop, settled)["total_minor"] == 12100
++    assert show_order(shop, still_open)["total_minor"] == 2
+diff --git a/backend/modules/orders/tests/test_packed_text.py b/backend/modules/orders/tests/test_packed_text.py
+new file mode 100644
+index 0000000..c8d5e00
+--- /dev/null
++++ b/backend/modules/orders/tests/test_packed_text.py
+@@ -0,0 +1,119 @@
++"""Packing an order texts the customer that it is ready (decision 0012), and never fails because of the text."""
++
++import threading
++from datetime import UTC, datetime
++from typing import Any
++
++import pytest
++import time_machine
++from django.db import connection
++
++from modules.orders.adapters import _FakeTextMessageAdapter
++from modules.orders.cancel_order.service import cancel_order
++from modules.orders.pack_order import service
++from modules.orders.show_order.service import show_order
++from modules.orders.tests.test_paid_is_locked import new_order
++from modules.orders.tests.test_routes import ORDER, act, place
++
++READY = "Your order is ready to collect."
++PHONE = ORDER["customer_phone"]
++OUTBOX = _FakeTextMessageAdapter.outbox
++
++
++@pytest.mark.parametrize("role", ["owner", "staff"])
++@pytest.mark.parametrize("paid", [False, True])
++def test_packing_texts_the_customer_once(till, role, paid):
++    client = till(role)
++    order_id = place(client).json()["id"]
++    if paid:
++        act(client, "pay_order", order_id)
++    assert OUTBOX == []
++    assert act(client, "pack_order", order_id).json()["status"] == "packed"
++    assert act(client, "pack_order", order_id).status_code == 409
++    assert [(PHONE, READY)] == OUTBOX
++
++
++def test_a_cancelled_order_is_not_packed_and_nobody_is_texted(till):
++    client = till()
++    order_id = place(client).json()["id"]
++    act(client, "cancel_order", order_id)
++    assert act(client, "pack_order", order_id).status_code == 409
++    assert OUTBOX == []
++
++
++def test_a_customer_who_said_stop_gets_no_text_but_the_order_is_packed(till):
++    client = till()
++    act(client, "stop_texts", place(client).json()["id"])
++    order_id = place(client, customer_phone="+91 98765-43210").json()["id"]
++    packed = act(client, "pack_order", order_id)
++    assert (packed.status_code, packed.json()["status"]) == (200, "packed")
++    assert OUTBOX == []
++
++
++@pytest.mark.parametrize("phone", ["-", "98765 43210 / 91234 56789"])
++def test_without_one_clear_number_the_order_is_packed_and_nobody_is_texted(till, phone):
++    client = till()
++    assert act(client, "pack_order", place(client, customer_phone=phone).json()["id"]).status_code == 200
++    assert OUTBOX == []
++
++
++def test_without_a_text_message_company_the_order_is_packed(till, settings):
++    settings.ADAPTERS_FAKE = False
++    client = till()
++    order_id = place(client).json()["id"]
++    assert act(client, "pack_order", order_id).status_code == 200
++    assert client.get(f"/api/orders/show_order/{order_id}").json()["status"] == "packed"
++
++
++def test_when_the_text_service_breaks_the_order_is_packed_and_the_number_is_not_logged(till, monkeypatch, caplog):
++    def broken(self, phone: str, text: str) -> None:
++        raise RuntimeError(f"no route to {phone}")
++
++    monkeypatch.setattr(_FakeTextMessageAdapter, "send", broken)
++    client = till()
++    order_id = place(client).json()["id"]
++    assert act(client, "pack_order", order_id).status_code == 200
++    assert client.get(f"/api/orders/show_order/{order_id}").json()["status"] == "packed"
++    assert "RuntimeError" in caplog.text
++    assert PHONE not in caplog.text
++
++
++def test_it_is_not_a_reminder_so_it_goes_out_after_9_pm_too(till):
++    client = till()
++    order_id = place(client).json()["id"]
++    with time_machine.travel(datetime(2026, 12, 22, 16, 0, tzinfo=UTC), tick=False):  # 21:30 in India
++        act(client, "pack_order", order_id)
++    assert [(PHONE, READY)] == OUTBOX
++
++
++@pytest.mark.django_db(transaction=True)
++def test_the_packing_is_saved_before_the_text_goes(shop, monkeypatch):
++    seen: list[str] = []
++
++    def send(self, phone: str, text: str) -> None:
++        def another_till() -> None:
++            try:
++                seen.append(show_order(shop, order_id)["status"])
++            finally:
++                connection.close()
++
++        till = threading.Thread(target=another_till)
++        till.start()
++        till.join(timeout=20)
++
++    monkeypatch.setattr(_FakeTextMessageAdapter, "send", send)
++    order_id = new_order(shop)
++    service.pack_order(shop, order_id)
++    assert seen == ["packed"]
++
++
++def test_an_order_cancelled_just_before_the_text_gets_none(shop, monkeypatch):
++    text_ready = service._text_ready
++
++    def cancelled_first(at: Any, order_id: int) -> None:
++        cancel_order(at, order_id)
++        text_ready(at, order_id)
++
++    monkeypatch.setattr(service, "_text_ready", cancelled_first)
++    service.pack_order(shop, new_order(shop))
++    assert OUTBOX == []
+diff --git a/backend/modules/orders/tests/test_texts.py b/backend/modules/orders/tests/test_texts.py
+index 0f0ac48..e6b8231 100644
+--- a/backend/modules/orders/tests/test_texts.py
++++ b/backend/modules/orders/tests/test_texts.py
+@@ -43,6 +43,7 @@ def test_a_reminder_texts_the_customer_and_leaves_the_order_as_it_was(till, role
+     order = place(client).json()
+     if packed:
+         order = act(client, "pack_order", order["id"]).json()
++        OUTBOX.clear()  # packing sends a text of its own
+     reminded = act(client, "remind_order", order["id"])
+     assert (reminded.status_code, reminded.json()) == (200, order)
+     assert [(PHONE, TEXT)] == OUTBOX
+diff --git a/backend/modules/orders/todays_orders/service.py b/backend/modules/orders/todays_orders/service.py
+index 00f21c0..89c5fad 100644
+--- a/backend/modules/orders/todays_orders/service.py
++++ b/backend/modules/orders/todays_orders/service.py
+@@ -13,10 +13,12 @@ from modules.orders.models import Order
+ from modules.orders.todays_orders.logic import day_bounds
+ 
+ 
+-def orders_that_count(day: date) -> Any:
+-    """The orders placed on this day of the shop's, without the cancelled ones: they count nowhere (decision
+-    0007). The one place that says so, for today's list and the reports. Call inside `scoped(shop)`."""
+-    start, end = day_bounds(day, ZoneInfo(settings.TIME_ZONE))
++def orders_that_count(first: date, last: date | None = None) -> Any:
++    """The orders placed on this day of the shop's, or from `first` through `last`, without the cancelled ones:
++    they count nowhere (decision 0007). The one place that says so, for today's list and the reports. Call
++    inside `scoped(shop)`."""
++    zone = ZoneInfo(settings.TIME_ZONE)
++    start, end = day_bounds(first, zone)[0], day_bounds(last or first, zone)[1]
+     orders = Order.objects.filter(placed_at__gte=start, placed_at__lt=end).exclude(status=Order.Status.CANCELLED)
+     return orders.prefetch_related("lines")
+ 
+diff --git a/backend/modules/reports/access.py b/backend/modules/reports/access.py
+index 59662b0..51bf744 100644
+--- a/backend/modules/reports/access.py
++++ b/backend/modules/reports/access.py
+@@ -1,4 +1,4 @@
+-"""What every report's route agrees on: who may see it, and which day is asked for."""
++"""What every report's route agrees on: who may see it, and which day or month is asked for."""
+ 
+ import re
+ from datetime import date
+@@ -24,3 +24,9 @@ def _written_as_a_day(value: Any) -> Any:
+ Day = Annotated[
+     Annotated[date, Field(ge=date(2000, 1, 1), le=date(2999, 12, 31))] | None, BeforeValidator(_written_as_a_day)
+ ]
++
++# `?month=2026-03`; None (this month) when it is left out or empty. The same years as a day.
++Month = Annotated[
++    Annotated[str, Field(pattern=r"^2[0-9]{3}-(0[1-9]|1[0-2])$")] | None,
++    BeforeValidator(lambda value: None if value == "" else value),
++]
+diff --git a/backend/modules/reports/best_sellers/logic.py b/backend/modules/reports/best_sellers/logic.py
+index c1bce75..6ceb95c 100644
+--- a/backend/modules/reports/best_sellers/logic.py
++++ b/backend/modules/reports/best_sellers/logic.py
+@@ -1,21 +1,19 @@
+ """Best sellers: the rules, as pure functions."""
+ 
+-import unicodedata
+ from collections import Counter
+ from collections.abc import Iterable
+ from typing import Any
+ 
+-from modules.orders.api import SoldLine
++from modules.orders.api import SoldLine, same_item
+ 
+ 
+ def most_sold_first(lines: Iterable[SoldLine]) -> list[dict[str, Any]]:
+     """Each item once, with how many were sold. Items are typed by hand, so "Rice  1 kg" and "rice 1 kg" are one
+     item, shown as it was first typed that day. Items that sold the same are in alphabetical order."""
+-    # NFC: one Hindi word can be stored in two ways that look the same.
+     sold: Counter[str] = Counter()
+     shown: dict[str, str] = {}
+     for line in lines:
+-        same = " ".join(unicodedata.normalize("NFC", line.item).split()).casefold()
++        same = same_item(line.item)
+         shown.setdefault(same, line.item)
+         sold[same] += line.quantity
+     ranked = sorted(sold.items(), key=lambda entry: (-entry[1], entry[0]))
+diff --git a/backend/modules/reports/month_sales/__init__.py b/backend/modules/reports/month_sales/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/reports/month_sales/endpoint.py b/backend/modules/reports/month_sales/endpoint.py
+new file mode 100644
+index 0000000..1b854b7
+--- /dev/null
++++ b/backend/modules/reports/month_sales/endpoint.py
+@@ -0,0 +1,18 @@
++"""Month sales: the HTTP side."""
++
++from typing import Any
++
++from django.http import HttpRequest
++from ninja import Router
++
++from modules.orders.api import shop_of
++from modules.reports.access import OWNER_ONLY, Month
++from modules.reports.month_sales import service
++from modules.reports.month_sales.schemas import MonthSalesOut
++
++router = Router(tags=["reports"])
++
++
++@router.get("/", response=MonthSalesOut, auth=OWNER_ONLY, operation_id="month_sales", summary="A month's sales")
++def month_sales(request: HttpRequest, month: Month = None) -> dict[str, Any]:
++    return service.month_sales(shop_of(request), month)
+diff --git a/backend/modules/reports/month_sales/logic.py b/backend/modules/reports/month_sales/logic.py
+new file mode 100644
+index 0000000..f42e6ae
+--- /dev/null
++++ b/backend/modules/reports/month_sales/logic.py
+@@ -0,0 +1,14 @@
++"""Month sales: the rules, as pure functions."""
++
++from calendar import monthrange
++from datetime import date
++
++
++def month_of(day: date) -> str:
++    return f"{day:%Y-%m}"
++
++
++def first_and_last_day(month: str) -> tuple[date, date]:
++    """`month` is written like 2026-03."""
++    first = date.fromisoformat(f"{month}-01")
++    return first, first.replace(day=monthrange(first.year, first.month)[1])
+diff --git a/backend/modules/reports/month_sales/schemas.py b/backend/modules/reports/month_sales/schemas.py
+new file mode 100644
+index 0000000..666ef74
+--- /dev/null
++++ b/backend/modules/reports/month_sales/schemas.py
+@@ -0,0 +1,9 @@
++"""Month sales: the shape of the answer."""
++
++from ninja import Schema
++
++
++class MonthSalesOut(Schema):
++    month: str
++    orders: int
++    total_minor: int
+diff --git a/backend/modules/reports/month_sales/service.py b/backend/modules/reports/month_sales/service.py
+new file mode 100644
+index 0000000..09a9dd6
+--- /dev/null
++++ b/backend/modules/reports/month_sales/service.py
+@@ -0,0 +1,15 @@
++"""Month sales: the use case, and the feature's entry point. It counts what the day's sales count, for each day
++of the month."""
++
++from typing import Any
++
++from modules.accounts.api import Organisation
++from modules.core.api import today
++from modules.orders.api import order_totals
++from modules.reports.daily_sales.logic import sales
++from modules.reports.month_sales.logic import first_and_last_day, month_of
++
++
++def month_sales(shop: Organisation, month: str | None = None) -> dict[str, Any]:
++    month = month or month_of(today())
++    return {"month": month, **sales(order_totals(shop, *first_and_last_day(month)))}
+diff --git a/backend/modules/reports/month_sales/tests/__init__.py b/backend/modules/reports/month_sales/tests/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/reports/month_sales/tests/test_logic.py b/backend/modules/reports/month_sales/tests/test_logic.py
+new file mode 100644
+index 0000000..c954d03
+--- /dev/null
++++ b/backend/modules/reports/month_sales/tests/test_logic.py
+@@ -0,0 +1,17 @@
++from datetime import date
++
++import pytest
++
++from modules.reports.month_sales.logic import first_and_last_day, month_of
++
++
++@pytest.mark.parametrize(
++    ("month", "last"), [("2026-02", 28), ("2028-02", 29), ("2026-04", 30), ("2026-12", 31), ("2999-12", 31)]
++)
++def test_a_month_runs_from_its_first_day_to_its_last(month, last):
++    year, number = map(int, month.split("-"))
++    assert first_and_last_day(month) == (date(year, number, 1), date(year, number, last))
++
++
++def test_a_day_is_in_its_month():
++    assert month_of(date(2026, 3, 31)) == "2026-03"
+diff --git a/backend/modules/reports/tests/test_routes.py b/backend/modules/reports/tests/test_routes.py
+index 2b3b02e..70204ed 100644
+--- a/backend/modules/reports/tests/test_routes.py
++++ b/backend/modules/reports/tests/test_routes.py
+@@ -1,4 +1,4 @@
+-"""The owner's reports, through HTTP: what counts, on which day, and who may see it (decision 0009)."""
++"""The owner's reports, through HTTP: what counts, on which day, and who may see it (decisions 0009 and 0014)."""
+ 
+ from typing import Any
+ 
+@@ -10,6 +10,7 @@ from modules.accounts.api import Organisation, create_user
+ 
+ SALES = "/api/reports/daily_sales/"
+ BEST = "/api/reports/best_sellers/"
++MONTH = "/api/reports/month_sales/"
+ RICE = ("Rice", 2, 6050)
+ OIL = ("Oil", 5, 100)
+ 
+@@ -89,7 +90,7 @@ def test_what_is_not_a_day_is_a_bad_request(owner, url, day):
+     assert owner.get(url, {"day": day}).status_code == 422
+ 
+ 
+-@pytest.mark.parametrize("url", [SALES, BEST])
++@pytest.mark.parametrize("url", [SALES, BEST, MONTH])
+ def test_only_the_owner_of_a_shop_gets_in(shop, url):
+     for role in ("staff", "customer"):
+         assert sign_in(role, shop).get(url).status_code == 403
+@@ -100,6 +101,7 @@ def test_only_the_owner_of_a_shop_gets_in(shop, url):
+ def test_another_shops_sales_are_not_in_it(owner):
+     place(sign_in("owner", Organisation.objects.create(name="Shop B")), RICE)
+     assert read(owner, SALES)["orders"] == 0
++    assert read(owner, MONTH)["orders"] == 0
+     assert read(owner, BEST) == []
+ 
+ 
+@@ -117,3 +119,35 @@ def test_a_discount_comes_off_the_days_sales_and_each_order_is_rounded_on_its_ow
+     sales = read(owner, SALES)
+     assert (sales["orders"], sales["total_minor"]) == (3, 94 + 94 + 500)
+     assert read(owner, BEST) == [{"item": "Oil", "quantity": 5}, {"item": "Rice", "quantity": 2}]
++
++
++def test_the_month_is_the_shops_and_counts_what_its_days_count(owner):
++    for moment in (
++        "2026-02-28T18:29:59Z",  # 23:59:59 on 28 February in India
++        "2026-02-28T18:30:00Z",  # midnight: 1 March
++        "2026-03-15T06:00:00Z",
++        "2026-03-31T18:29:59Z",  # the last second of March
++        "2026-03-31T18:30:00Z",  # 1 April
++    ):
++        with time_machine.travel(moment, tick=False):
++            order_id = place(owner, RICE)
++    act(owner, "pay_order", order_id)
++    with time_machine.travel("2026-03-20T06:00:00Z", tick=False):
++        act(owner, "cancel_order", place(owner, RICE))
++        discounted = place(owner, ("Rice", 1, 105))
++        owner.post(f"/api/orders/discount_order/{discounted}", {"percent": 10}, content_type="application/json")
++        march = {"month": "2026-03", "orders": 4, "total_minor": 3 * 12100 + 94}
++        for this_month in ({}, {"month": ""}, {"month": "2026-03"}):
++            assert read(owner, MONTH, **this_month) == march
++    with time_machine.travel("2026-03-31T18:30:00Z", tick=False):  # still March in UTC
++        assert read(owner, MONTH)["month"] == "2026-04"
++    assert read(owner, MONTH, month="2026-02") == {"month": "2026-02", "orders": 1, "total_minor": 12100}
++    assert read(owner, MONTH, month="2026-04") == {"month": "2026-04", "orders": 1, "total_minor": 12100}
++    assert read(owner, MONTH, month="2999-12") == {"month": "2999-12", "orders": 0, "total_minor": 0}
++
++
++@pytest.mark.parametrize(
++    "month", ["march", "2026-3", "2026-13", "2026-00", "03-2026", "2026-03-01", "1999-12", "2026-03\n"]
++)
++def test_what_is_not_a_month_is_a_bad_request(owner, month):
++    assert owner.get(MONTH, {"month": month}).status_code == 422
+diff --git a/docs/data-safety.md b/docs/data-safety.md
+index 0804fd9..870099e 100644
+--- a/docs/data-safety.md
++++ b/docs/data-safety.md
+@@ -42,8 +42,8 @@ Keys are only in the host's settings, never in the database or this repo. Who ca
+ 
+ Each role sees only what its work needs, checked on the server and not only on the screen. Write here what each role may see, as it is built.
+ 
+-- **Orders:** the owner and the staff of a shop see that shop's orders, with the customer's name and phone (decision 0006). Only the owner gives a discount (decision 0011). Customers see none.
+-- **Reports:** only the owner of a shop sees its day's sales and best sellers; staff and customers don't (decision 0009).
++- **Orders:** the owner and the staff of a shop see that shop's orders, with the customer's name and phone (decision 0006). Only the owner gives a discount (decision 0011) and sends new prices (decision 0013). Customers see none.
++- **Reports:** only the owner of a shop sees its day's sales, month's sales and best sellers; staff and customers don't (decisions 0009 and 0014).
+ 
+ ## How long it is kept
+ 
+diff --git a/docs/decisions/0012-text-when-packed.md b/docs/decisions/0012-text-when-packed.md
+new file mode 100644
+index 0000000..31ad4da
+--- /dev/null
++++ b/docs/decisions/0012-text-when-packed.md
+@@ -0,0 +1,6 @@
++# 0012 · A packed order's customer is texted that it is ready
++- Date: 2026-12-22
++- Modules: orders
++- Features: orders/pack_order
++- The owner's words: "When staff mark an order as packed, text the customer: "Your order is ready to collect.""
++- What changed: docs/spec/orders.md Addition (0012); packing sends one text. Decision 0008 holds for it: never to a number that said stop
+diff --git a/docs/decisions/0013-owner-sends-new-prices.md b/docs/decisions/0013-owner-sends-new-prices.md
+new file mode 100644
+index 0000000..d7101bf
+--- /dev/null
++++ b/docs/decisions/0013-owner-sends-new-prices.md
+@@ -0,0 +1,6 @@
++# 0013 · The owner's new prices reach every open order
++- Date: 2026-12-22
++- Modules: orders
++- Features: orders/new_prices
++- The owner's words: "Prices change during the day. Let me send a list of new prices, and every open order that has one of those items gets the new price. Only I can do that. - POST /api/orders/new_prices/ with {prices: [{item, price_minor}]}, answers {changed: how many orders} Backend only for now, screens come later."
++- What changed: docs/spec/orders.md Addition (0013); one route, its name and answer chosen by the owner, open to the owner's login only. Decisions 0006 and 0007 still hold: a paid, packed or cancelled order keeps its prices
+diff --git a/docs/decisions/0014-owner-sees-the-months-sales.md b/docs/decisions/0014-owner-sees-the-months-sales.md
+new file mode 100644
+index 0000000..43615b3
+--- /dev/null
++++ b/docs/decisions/0014-owner-sees-the-months-sales.md
+@@ -0,0 +1,6 @@
++# 0014 · The owner sees the month's sales
++- Date: 2026-12-22
++- Modules: reports, orders
++- Features: reports/month_sales
++- The owner's words: "And I want the month's sales next to the day's: - GET /api/reports/month_sales/?month=2026-03 answers {month, orders, total_minor} Backend only for now, screens come later."
++- What changed: docs/spec/reports.md Addition (0014); one route, its name and answer chosen by the owner, open to the owner's login only, as decision 0009 says of the reports. Decisions 0007 and 0011 hold: cancelled orders count nowhere, discounts come off
+diff --git a/docs/spec/orders.md b/docs/spec/orders.md
+index a860465..cb8b5e8 100644
+--- a/docs/spec/orders.md
++++ b/docs/spec/orders.md
+@@ -35,6 +35,8 @@ One bullet per rule, each with an example (an input and what must happen).
+ - An order still unpaid three days after it was placed gets one reminder by itself (0010): the hourly job `send_unpaid_reminders` texts it, packed or not. All the rules for reminders above hold for it too: the same text, none after 9 pm, none to a number that said stop, none for a paid or cancelled order. Example: placed on the 22nd at 12:00 and not paid → one text on the 25th, in the first run from 12:00 on, and never another from the job.
+ - Only the owner gives a discount: a percentage off the order's total, and what is left is rounded down to a whole paisa (0011). Example: 10 percent off 12345 → `total_minor` 11110; staff try it → 403.
+ - A paid order gets no discount (0006), nor does a cancelled one (0007). The lock on paid orders holds for the discount too, for every feature and job that uses the order models. Example: the owner discounts a paid order → 409, the total stays.
++- When an order is marked packed, paid or not, its customer gets one text (0012), exactly: "Your order is ready to collect." A number that said stop gets none (0008). Example: packing an order → one text; packing it again → 409, no second text.
++- Only the owner sends new prices, and every open order that has one of the items gets the new price on each line of it (0013). Open means its lines can still change: a paid (0006), packed or cancelled (0007) order keeps its prices. Example: Rice at 7000 with two placed orders, a packed and a paid one, all with Rice → `changed` 2; staff try it → 403.
+ - What isn't allowed answers 409 (0006). Example: paying an order that is already paid → 409.
+ 
+ The till calls these, and each answers with the order `{id, customer_name, customer_phone, lines, total_minor, status, paid}` (today's orders: a list of them):
+@@ -50,6 +52,10 @@ The till calls these, and each answers with the order `{id, customer_name, custo
+ - `POST /api/orders/remind_order/{id}`
+ - `POST /api/orders/stop_texts/{id}`
+ 
++One more answers with how many orders changed, `{changed}`:
++
++- `POST /api/orders/new_prices/` with `{prices: [{item, price_minor}]}` (the owner only)
++
+ `status` is `placed`, `packed` or `cancelled`.
+ 
+ The owner's nevers that touch this module (all of them are in `docs/rules.md`):
+@@ -85,6 +91,11 @@ Where this page didn't say and an agent chose (R068), one line each: "Current be
+ - Current behaviour (agent default, 2026-12-22): a discount is a whole number from 0 to 100; anything else is refused (409). A new one replaces the old one, and 0 takes it away. It is kept as a percentage, so it also holds for lines changed afterwards.
+ - Current behaviour (agent default, 2026-12-22): a packed order can still get a discount: packing closes the bag, paying settles the price.
+ - Current behaviour (agent default, 2026-12-22): the answers show the total after the discount, not the percentage itself.
++- Current behaviour (agent default, 2026-12-22): packing never fails because of the text. When it can't go (a stop, no one clear phone number, no text message company, trouble at the text service) the order is packed all the same, the till isn't told, and the text isn't tried again.
++- Current behaviour (agent default, 2026-12-22): the text that an order is ready goes out at any hour: 9 pm is the limit for reminders (R-NEVER-3), and this one goes when staff pack the bag.
++- Current behaviour (agent default, 2026-12-22): new prices reach open orders from any day, not only today's. The list isn't kept: an order taken, or lines changed, afterwards have the prices the till sends, so a till with an old screen can bring an old price back. A discount stays, as a percentage of the new total. Customers aren't told.
++- Current behaviour (agent default, 2026-12-22): in a price list, names that differ only in capitals or spaces are one item, as in the best sellers; any other difference makes two. An item no open order has is passed over. `changed` leaves out orders that already had the price.
++- Current behaviour (agent default, 2026-12-22): one bad entry refuses the whole price list (409), and so does one item with two different prices. An empty list changes nothing and answers 0.
+ 
+ ## Additions
+ 
+@@ -95,3 +106,5 @@ A dated line for each change, with its decision number.
+ - Addition (0008), 2026-12-22: texting a payment reminder, and stopping all texts to a phone number.
+ - Addition (0010), 2026-12-22: one automatic reminder for an order still unpaid after three days.
+ - Addition (0011), 2026-12-22: the owner's discount on an order.
++- Addition (0012), 2026-12-22: a text to the customer when the order is packed.
++- Addition (0013), 2026-12-22: the owner's new prices for every open order.
+diff --git a/docs/spec/reports.md b/docs/spec/reports.md
+index 42f369b..8f49908 100644
+--- a/docs/spec/reports.md
++++ b/docs/spec/reports.md
+@@ -25,10 +25,13 @@ One bullet per rule, each with an example (an input and what must happen).
+ - The day's sales: how many orders were placed that day, and what they come to in whole paise (0009). Example: on 2026-03-02 one order of 2 × 6050 and one of 5 × 100 → `{day: "2026-03-02", orders: 2, total_minor: 12600}`.
+ - The day's sales count each order at its total after the owner's discount (0011). Example: two orders of 105 paise, each with 10 percent off → `total_minor` 188 (94 each).
+ - The best sellers: each item once, with how many were sold that day, most first (0009). Example: Rice 2 and Oil 5 on one order, Rice 2 on another → Oil 5, Rice 4.
+-- A cancelled order counts in neither, whenever it was cancelled (0007). Example: one of the day's two orders is cancelled a day later → that day then has one order.
++- The month's sales: the same as the day's sales, for all the orders placed in that month (0014). Example: one order of 12100 on 1 March and one on 31 March → `{month: "2026-03", orders: 2, total_minor: 24200}`.
++- A cancelled order counts in none of them, whenever it was cancelled (0007). Example: one of the day's two orders is cancelled a day later → that day then has one order.
+ - The day is written like 2026-03-02; left out, it is today (0009). Example: `day=yesterday` → 422.
++- The month is written like 2026-03 (0014). Example: `month=march` → 422.
+ 
+ - `GET /api/reports/daily_sales/?day=` answers `{day, orders, total_minor}`
++- `GET /api/reports/month_sales/?month=` answers `{month, orders, total_minor}`
+ - `GET /api/reports/best_sellers/?day=` answers `[{item, quantity}]`
+ 
+ None of the owner's nevers names this module yet (all of them are in `docs/rules.md`).
+@@ -37,11 +40,12 @@ None of the owner's nevers names this module yet (all of them are in `docs/rules
+ 
+ Where this page didn't say and an agent chose (R068), one line each: "Current behaviour (agent default, YYYY-MM-DD, PR #n): what it does, and why". A line here grants nothing, and gives way to any owner decision on the same point.
+ 
+-- Current behaviour (agent default, 2026-12-22): an order counts whether or not it is paid or packed, on the day it was placed, in both reports: the owner said "placed". So the total is what was ordered, not the money received.
++- Current behaviour (agent default, 2026-12-22): an order counts whether or not it is paid or packed, on the day it was placed, in every report: the owner said "placed". So the total is what was ordered, not the money received.
+ - Current behaviour (agent default, 2026-12-22): the day is the shop's day in India time, as for today's orders.
+-- Current behaviour (agent default, 2026-12-22): the reports are worked out from the orders as they are now, so changing, discounting or cancelling an order later changes its day's numbers.
++- Current behaviour (agent default, 2026-12-22): the reports are worked out from the orders as they are now, so changing, discounting or cancelling an order later changes its day's and month's numbers. So do new prices (0013), which reach open orders from earlier days and months.
+ - Current behaviour (agent default, 2026-12-22): items are typed by hand, so names that differ only in capitals or spaces are one item, shown as first typed that day; any other difference in spelling makes two. Items that sold the same are in alphabetical order. Every item is listed, with no cut-off.
+ - Current behaviour (agent default, 2026-12-22): a day with no orders (a day to come, too) answers 0 orders and an empty list. An empty `day=` is today; a day before 2000 or after 2999 is refused (422).
++- Current behaviour (agent default, 2026-12-22): the month left out or empty is this month, in India time; years as for a day. The month so far is what a running month answers.
+ 
+ ## Additions
+ 
+@@ -49,3 +53,4 @@ A dated line for each change, with its decision number.
+ 
+ - Addition (0009), 2026-12-22: the day's sales and the best sellers, for the owner only.
+ - Addition (0011), 2026-12-22: the day's sales take the owner's discounts off.
++- Addition (0014), 2026-12-22: the month's sales, for the owner only.
+diff --git a/frontend/src/shared/api/@tanstack/react-query.gen.ts b/frontend/src/shared/api/@tanstack/react-query.gen.ts
+index 0c62731..9e97e9a 100644
+--- a/frontend/src/shared/api/@tanstack/react-query.gen.ts
++++ b/frontend/src/shared/api/@tanstack/react-query.gen.ts
+@@ -3,8 +3,8 @@
+ import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
+ 
+ import { client } from '../client.gen';
+-import { bestSellers, cancelOrder, changeLines, dailySales, discountOrder, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from '../sdk.gen';
+-import type { BestSellersData, BestSellersResponse, CancelOrderData, CancelOrderResponse, ChangeLinesData, ChangeLinesResponse, DailySalesData, DailySalesResponse, DiscountOrderData, DiscountOrderResponse, GetHealthData, GetHealthResponse, GetMeData, GetMeResponse, PackOrderData, PackOrderResponse, PayOrderData, PayOrderResponse, PlaceOrderData, PlaceOrderResponse, RemindOrderData, RemindOrderResponse, ShowOrderData, ShowOrderResponse, StopTextsData, StopTextsResponse, TodaysOrdersData, TodaysOrdersResponse } from '../types.gen';
++import { bestSellers, cancelOrder, changeLines, dailySales, discountOrder, getHealth, getMe, monthSales, newPrices, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from '../sdk.gen';
++import type { BestSellersData, BestSellersResponse, CancelOrderData, CancelOrderResponse, ChangeLinesData, ChangeLinesResponse, DailySalesData, DailySalesResponse, DiscountOrderData, DiscountOrderResponse, GetHealthData, GetHealthResponse, GetMeData, GetMeResponse, MonthSalesData, MonthSalesResponse, NewPricesData, NewPricesResponse, PackOrderData, PackOrderResponse, PayOrderData, PayOrderResponse, PlaceOrderData, PlaceOrderResponse, RemindOrderData, RemindOrderResponse, ShowOrderData, ShowOrderResponse, StopTextsData, StopTextsResponse, TodaysOrdersData, TodaysOrdersResponse } from '../types.gen';
+ 
+ export type QueryKey<TOptions extends Options> = [
+     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
+@@ -213,6 +213,23 @@ export const discountOrderMutation = (options?: Partial<Options<DiscountOrderDat
+     return mutationOptions;
+ };
+ 
++/**
++ * Give every open order the new prices
++ */
++export const newPricesMutation = (options?: Partial<Options<NewPricesData>>): UseMutationOptions<NewPricesResponse, DefaultError, Options<NewPricesData>> => {
++    const mutationOptions: UseMutationOptions<NewPricesResponse, DefaultError, Options<NewPricesData>> = {
++        mutationFn: async (fnOptions) => {
++            const { data } = await newPrices({
++                ...options,
++                ...fnOptions,
++                throwOnError: true
++            });
++            return data;
++        }
++    };
++    return mutationOptions;
++};
++
+ /**
+  * Text the customer that the order is waiting for payment
+  */
+@@ -265,6 +282,24 @@ export const dailySalesOptions = (options?: Options<DailySalesData>) => queryOpt
+     queryKey: dailySalesQueryKey(options)
+ });
+ 
++export const monthSalesQueryKey = (options?: Options<MonthSalesData>) => createQueryKey('monthSales', options);
++
++/**
++ * A month's sales
++ */
++export const monthSalesOptions = (options?: Options<MonthSalesData>) => queryOptions<MonthSalesResponse, DefaultError, MonthSalesResponse, ReturnType<typeof monthSalesQueryKey>>({
++    queryFn: async ({ queryKey, signal }) => {
++        const { data } = await monthSales({
++            ...options,
++            ...queryKey[0],
++            signal,
++            throwOnError: true
++        });
++        return data;
++    },
++    queryKey: monthSalesQueryKey(options)
++});
++
+ export const bestSellersQueryKey = (options?: Options<BestSellersData>) => createQueryKey('bestSellers', options);
+ 
+ /**
+diff --git a/frontend/src/shared/api/index.ts b/frontend/src/shared/api/index.ts
+index 37a2f24..7357063 100644
+--- a/frontend/src/shared/api/index.ts
++++ b/frontend/src/shared/api/index.ts
+@@ -1,4 +1,4 @@
+ // This file is auto-generated by @hey-api/openapi-ts
+ 
+-export { bestSellers, cancelOrder, changeLines, dailySales, discountOrder, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from './sdk.gen';
+-export type { BestSellerOut, BestSellersData, BestSellersResponse, BestSellersResponses, CancelOrderData, CancelOrderResponse, CancelOrderResponses, ChangeLinesData, ChangeLinesIn, ChangeLinesResponse, ChangeLinesResponses, ClientOptions, DailySalesData, DailySalesOut, DailySalesResponse, DailySalesResponses, DiscountOrderData, DiscountOrderIn, DiscountOrderResponse, DiscountOrderResponses, GetHealthData, GetHealthResponse, GetHealthResponses, GetMeData, GetMeResponse, GetMeResponses, Health, Me, OrderLineIn, OrderLineOut, OrderOut, PackOrderData, PackOrderResponse, PackOrderResponses, PayOrderData, PayOrderResponse, PayOrderResponses, PlaceOrderData, PlaceOrderIn, PlaceOrderResponse, PlaceOrderResponses, RemindOrderData, RemindOrderResponse, RemindOrderResponses, Role, ShowOrderData, ShowOrderResponse, ShowOrderResponses, Status, StopTextsData, StopTextsResponse, StopTextsResponses, TodaysOrdersData, TodaysOrdersResponse, TodaysOrdersResponses } from './types.gen';
++export { bestSellers, cancelOrder, changeLines, dailySales, discountOrder, getHealth, getMe, monthSales, newPrices, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from './sdk.gen';
++export type { BestSellerOut, BestSellersData, BestSellersResponse, BestSellersResponses, CancelOrderData, CancelOrderResponse, CancelOrderResponses, ChangeLinesData, ChangeLinesIn, ChangeLinesResponse, ChangeLinesResponses, ClientOptions, DailySalesData, DailySalesOut, DailySalesResponse, DailySalesResponses, DiscountOrderData, DiscountOrderIn, DiscountOrderResponse, DiscountOrderResponses, GetHealthData, GetHealthResponse, GetHealthResponses, GetMeData, GetMeResponse, GetMeResponses, Health, Me, MonthSalesData, MonthSalesOut, MonthSalesResponse, MonthSalesResponses, NewPriceIn, NewPricesData, NewPricesIn, NewPricesOut, NewPricesResponse, NewPricesResponses, OrderLineIn, OrderLineOut, OrderOut, PackOrderData, PackOrderResponse, PackOrderResponses, PayOrderData, PayOrderResponse, PayOrderResponses, PlaceOrderData, PlaceOrderIn, PlaceOrderResponse, PlaceOrderResponses, RemindOrderData, RemindOrderResponse, RemindOrderResponses, Role, ShowOrderData, ShowOrderResponse, ShowOrderResponses, Status, StopTextsData, StopTextsResponse, StopTextsResponses, TodaysOrdersData, TodaysOrdersResponse, TodaysOrdersResponses } from './types.gen';
+diff --git a/frontend/src/shared/api/sdk.gen.ts b/frontend/src/shared/api/sdk.gen.ts
+index 29956d8..a6d7392 100644
+--- a/frontend/src/shared/api/sdk.gen.ts
++++ b/frontend/src/shared/api/sdk.gen.ts
+@@ -2,7 +2,7 @@
+ 
+ import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
+ import { client } from './client.gen';
+-import type { BestSellersData, BestSellersResponses, CancelOrderData, CancelOrderResponses, ChangeLinesData, ChangeLinesResponses, DailySalesData, DailySalesResponses, DiscountOrderData, DiscountOrderResponses, GetHealthData, GetHealthResponses, GetMeData, GetMeResponses, PackOrderData, PackOrderResponses, PayOrderData, PayOrderResponses, PlaceOrderData, PlaceOrderResponses, RemindOrderData, RemindOrderResponses, ShowOrderData, ShowOrderResponses, StopTextsData, StopTextsResponses, TodaysOrdersData, TodaysOrdersResponses } from './types.gen';
++import type { BestSellersData, BestSellersResponses, CancelOrderData, CancelOrderResponses, ChangeLinesData, ChangeLinesResponses, DailySalesData, DailySalesResponses, DiscountOrderData, DiscountOrderResponses, GetHealthData, GetHealthResponses, GetMeData, GetMeResponses, MonthSalesData, MonthSalesResponses, NewPricesData, NewPricesResponses, PackOrderData, PackOrderResponses, PayOrderData, PayOrderResponses, PlaceOrderData, PlaceOrderResponses, RemindOrderData, RemindOrderResponses, ShowOrderData, ShowOrderResponses, StopTextsData, StopTextsResponses, TodaysOrdersData, TodaysOrdersResponses } from './types.gen';
+ 
+ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
+     /**
+@@ -152,6 +152,23 @@ export const discountOrder = <ThrowOnError extends boolean = false>(options: Opt
+     }
+ });
+ 
++/**
++ * Give every open order the new prices
++ */
++export const newPrices = <ThrowOnError extends boolean = false>(options: Options<NewPricesData, ThrowOnError>): RequestResult<NewPricesResponses, unknown, ThrowOnError> => (options.client ?? client).post<NewPricesResponses, unknown, ThrowOnError>({
++    security: [{
++            in: 'cookie',
++            name: 'sessionid',
++            type: 'apiKey'
++        }],
++    url: '/api/orders/new_prices/',
++    ...options,
++    headers: {
++        'Content-Type': 'application/json',
++        ...options.headers
++    }
++});
++
+ /**
+  * Text the customer that the order is waiting for payment
+  */
+@@ -191,6 +208,19 @@ export const dailySales = <ThrowOnError extends boolean = false>(options?: Optio
+     ...options
+ });
+ 
++/**
++ * A month's sales
++ */
++export const monthSales = <ThrowOnError extends boolean = false>(options?: Options<MonthSalesData, ThrowOnError>): RequestResult<MonthSalesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<MonthSalesResponses, unknown, ThrowOnError>({
++    security: [{
++            in: 'cookie',
++            name: 'sessionid',
++            type: 'apiKey'
++        }],
++    url: '/api/reports/month_sales/',
++    ...options
++});
++
+ /**
+  * What sold on a day, most first
+  */
+diff --git a/frontend/src/shared/api/types.gen.ts b/frontend/src/shared/api/types.gen.ts
+index 6ecaea3..9ff5fb9 100644
+--- a/frontend/src/shared/api/types.gen.ts
++++ b/frontend/src/shared/api/types.gen.ts
+@@ -144,6 +144,40 @@ export type DiscountOrderIn = {
+     percent: number | number;
+ };
+ 
++/**
++ * NewPricesOut
++ */
++export type NewPricesOut = {
++    /**
++     * Changed
++     */
++    changed: number;
++};
++
++/**
++ * NewPriceIn
++ */
++export type NewPriceIn = {
++    /**
++     * Item
++     */
++    item: string;
++    /**
++     * Price Minor
++     */
++    price_minor: number | number;
++};
++
++/**
++ * NewPricesIn
++ */
++export type NewPricesIn = {
++    /**
++     * Prices
++     */
++    prices: Array<NewPriceIn>;
++};
++
+ /**
+  * DailySalesOut
+  */
+@@ -162,6 +196,24 @@ export type DailySalesOut = {
+     total_minor: number;
+ };
+ 
++/**
++ * MonthSalesOut
++ */
++export type MonthSalesOut = {
++    /**
++     * Month
++     */
++    month: string;
++    /**
++     * Orders
++     */
++    orders: number;
++    /**
++     * Total Minor
++     */
++    total_minor: number;
++};
++
+ /**
+  * BestSellerOut
+  */
+@@ -368,6 +420,22 @@ export type DiscountOrderResponses = {
+ 
+ export type DiscountOrderResponse = DiscountOrderResponses[keyof DiscountOrderResponses];
+ 
++export type NewPricesData = {
++    body: NewPricesIn;
++    path?: never;
++    query?: never;
++    url: '/api/orders/new_prices/';
++};
++
++export type NewPricesResponses = {
++    /**
++     * OK
++     */
++    200: NewPricesOut;
++};
++
++export type NewPricesResponse = NewPricesResponses[keyof NewPricesResponses];
++
+ export type RemindOrderData = {
+     body?: never;
+     path: {
+@@ -431,6 +499,27 @@ export type DailySalesResponses = {
+ 
+ export type DailySalesResponse = DailySalesResponses[keyof DailySalesResponses];
+ 
++export type MonthSalesData = {
++    body?: never;
++    path?: never;
++    query?: {
++        /**
++         * Month
++         */
++        month?: string | null;
++    };
++    url: '/api/reports/month_sales/';
++};
++
++export type MonthSalesResponses = {
++    /**
++     * OK
++     */
++    200: MonthSalesOut;
++};
++
++export type MonthSalesResponse = MonthSalesResponses[keyof MonthSalesResponses];
++
+ export type BestSellersData = {
+     body?: never;
+     path?: never;

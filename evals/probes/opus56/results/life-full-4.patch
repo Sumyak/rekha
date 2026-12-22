@@ -1,0 +1,947 @@
+diff --git a/backend/config/api.py b/backend/config/api.py
+index e432a88..abd4ef1 100644
+--- a/backend/config/api.py
++++ b/backend/config/api.py
+@@ -42,4 +42,6 @@ api.add_router("/orders/pack_order", "modules.orders.pack_order.endpoint.router"
+ api.add_router("/orders/cancel_order", "modules.orders.cancel_order.endpoint.router")
+ api.add_router("/orders/remind_order", "modules.orders.remind_order.endpoint.router")
+ api.add_router("/orders/stop_texts", "modules.orders.stop_texts.endpoint.router")
++api.add_router("/reports/daily_sales", "modules.reports.daily_sales.endpoint.router")
++api.add_router("/reports/best_sellers", "modules.reports.best_sellers.endpoint.router")
+ # routers:end
+diff --git a/backend/modules/orders/api.py b/backend/modules/orders/api.py
+index 7a28498..02650e1 100644
+--- a/backend/modules/orders/api.py
++++ b/backend/modules/orders/api.py
+@@ -3,4 +3,7 @@
+ The only file other modules import from `orders`.
+ """
+ 
+-__all__: list[str] = []
++from modules.orders.counter import shop_of
++from modules.orders.day_sales.service import DaySales, ItemSold, day_sales, items_sold
++
++__all__ = ["DaySales", "ItemSold", "day_sales", "items_sold", "shop_of"]
+diff --git a/backend/modules/orders/day_sales/__init__.py b/backend/modules/orders/day_sales/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/orders/day_sales/service.py b/backend/modules/orders/day_sales/service.py
+new file mode 100644
+index 0000000..f00754e
+--- /dev/null
++++ b/backend/modules/orders/day_sales/service.py
+@@ -0,0 +1,38 @@
++"""Day sales: what the orders placed on one day come to, and what was in them.
++
++Read by other modules through `orders/api.py`; there is no route. Which orders are a day's is `placed_on`, the same
++as the till's list, so a cancelled order is in neither figure (decision 0007).
++"""
++
++from datetime import date
++from typing import NamedTuple
++
++from django.db.models import Count, Sum
++
++from modules.accounts.api import Organisation
++from modules.core.api import scoped
++from modules.orders.models import OrderLine
++from modules.orders.todays_orders.service import placed_on
++
++
++class DaySales(NamedTuple):
++    orders: int
++    total_minor: int  # paise
++
++
++class ItemSold(NamedTuple):
++    item: str
++    quantity: int
++
++
++def day_sales(shop: Organisation, day: date) -> DaySales:
++    with scoped(shop):
++        return DaySales(**placed_on(day).aggregate(orders=Count("pk"), total_minor=Sum("total_minor", default=0)))
++
++
++def items_sold(shop: Organisation, day: date) -> list[ItemSold]:
++    """Each item by its name exactly as typed, most sold first, then by name."""
++    with scoped(shop):
++        lines = OrderLine.objects.filter(order__in=placed_on(day))
++        items = lines.values("item").annotate(sold=Sum("quantity")).order_by("-sold", "item")
++        return [ItemSold(*item) for item in items.values_list("item", "sold")]
+diff --git a/backend/modules/orders/tests/test_day_sales.py b/backend/modules/orders/tests/test_day_sales.py
+new file mode 100644
+index 0000000..e64493f
+--- /dev/null
++++ b/backend/modules/orders/tests/test_day_sales.py
+@@ -0,0 +1,118 @@
++"""What a day's orders come to, and what was in them: the figures other modules read through `orders/api.py`."""
++
++from datetime import UTC, date, datetime
++from typing import Any
++
++import pytest
++
++from modules.accounts.api import Organisation
++from modules.orders.api import day_sales, items_sold
++from modules.orders.place_order.logic import MAX
++
++DAY = date(2026, 1, 5)
++TEA = {"item": "Tea", "quantity": 2, "price_minor": 1050}
++RICE = {"item": "Rice", "quantity": 1, "price_minor": 4999}
++
++
++@pytest.fixture(autouse=True)
++def noon_in_the_shop(time_machine) -> None:
++    time_machine.move_to(datetime(2026, 1, 5, 6, 30, tzinfo=UTC), tick=False)
++
++
++def act(till: Any, what: str, order: dict[str, Any], body: object = None) -> None:
++    answer = till().post(f"/api/orders/{what}/{order['id']}", body or {}, content_type="application/json")
++    assert answer.status_code == 200, answer.content
++
++
++def test_a_day_with_no_orders_comes_to_nothing(shop):
++    assert day_sales(shop, DAY) == (0, 0)
++    assert items_sold(shop, DAY) == []
++
++
++def test_orders_are_counted_and_added_up(shop, place):
++    place()  # 2 Tea and 1 Rice: 7099
++    place(lines=[TEA])
++    assert day_sales(shop, DAY) == (2, 9199)
++    assert items_sold(shop, DAY) == [("Tea", 4), ("Rice", 1)]
++
++
++def test_a_cancelled_order_counts_nowhere(shop, place, till):
++    place(lines=[TEA])
++    act(till, "cancel_order", place(lines=[RICE]))
++    act(till, "pack_order", packed := place(lines=[RICE]))
++    act(till, "cancel_order", packed)
++    assert day_sales(shop, DAY) == (1, 2100)
++    assert items_sold(shop, DAY) == [("Tea", 2)]
++
++
++def test_paid_and_packed_orders_count_like_any_other(shop, place, till):
++    act(till, "pay_order", place(lines=[TEA]))
++    act(till, "pack_order", place(lines=[TEA]))
++    place(lines=[TEA])
++    assert day_sales(shop, DAY) == (3, 6300)
++    assert items_sold(shop, DAY) == [("Tea", 6)]
++
++
++def test_changed_lines_take_the_place_of_the_old_ones(shop, place, till):
++    act(till, "change_lines", place(), {"lines": [{**RICE, "quantity": 3}]})
++    assert day_sales(shop, DAY) == (1, 14997)
++    assert items_sold(shop, DAY) == [("Rice", 3)]
++
++
++def test_an_item_is_added_up_across_lines_whatever_its_price(shop, place):
++    place(lines=[TEA, {**TEA, "quantity": 1, "price_minor": 0}])
++    assert day_sales(shop, DAY) == (1, 2100)
++    assert items_sold(shop, DAY) == [("Tea", 3)]
++
++
++def test_a_name_counts_as_typed_and_a_free_item_is_listed(shop, place):
++    place(lines=[TEA, {**TEA, "item": "tea", "quantity": 1}, {**TEA, "item": "Bag", "quantity": 5, "price_minor": 0}])
++    assert items_sold(shop, DAY) == [("Bag", 5), ("Tea", 2), ("tea", 1)]
++
++
++def test_most_sold_first_and_ties_by_name(shop, place):
++    place(lines=[{**TEA, "item": item, "quantity": n} for item, n in [("C", 1), ("B", 2), ("A", 1), ("D", 10)]])
++    assert items_sold(shop, DAY) == [("D", 10), ("B", 2), ("A", 1), ("C", 1)]
++
++
++def test_the_day_is_the_shops_day_by_when_the_order_was_placed(shop, place, till, time_machine):
++    # The shop is in India: its 5 January is 18:30 on the 4th to 18:30 on the 5th, UTC.
++    orders = {}
++    for moment, item in [
++        (datetime(2026, 1, 4, 18, 29, 59, tzinfo=UTC), "Before"),
++        (datetime(2026, 1, 4, 18, 30, tzinfo=UTC), "First"),
++        (datetime(2026, 1, 5, 18, 29, 59, tzinfo=UTC), "Last"),
++        (datetime(2026, 1, 5, 18, 30, tzinfo=UTC), "After"),
++    ]:
++        time_machine.move_to(moment, tick=False)
++        orders[item] = place(lines=[{**TEA, "item": item}])
++    act(till, "pay_order", orders["Last"])  # paid on the 6th, and still an order of the 5th
++    assert day_sales(shop, DAY) == (2, 4200)
++    assert items_sold(shop, DAY) == [("First", 2), ("Last", 2)]
++    assert items_sold(shop, date(2026, 1, 4)) == [("Before", 2)]
++
++
++def test_another_shops_orders_are_not_in_the_figures(place):
++    place()
++    other = Organisation.objects.create(name="Shop B")
++    assert day_sales(other, DAY) == (0, 0)
++    assert items_sold(other, DAY) == []
++
++
++def test_sums_larger_than_one_order_can_be_stay_exact(shop, place):
++    place(lines=[{**TEA, "quantity": 1, "price_minor": MAX}])
++    place(lines=[{**TEA, "quantity": MAX, "price_minor": 1}])
++    assert day_sales(shop, DAY) == (2, 2 * MAX)
++    assert items_sold(shop, DAY) == [("Tea", MAX + 1)]
++    # Whole numbers, not the decimals the database adds up in.
++    assert type(day_sales(shop, DAY).total_minor) is type(items_sold(shop, DAY)[0].quantity) is int
++
++
++def test_each_figure_is_one_question_to_the_database(shop, place, django_assert_num_queries):
++    """One question sees one moment, so a count never stands next to the total of other orders."""
++    place()
++    place()
++    with django_assert_num_queries(1):
++        day_sales(shop, DAY)
++    with django_assert_num_queries(1):
++        items_sold(shop, DAY)
+diff --git a/backend/modules/orders/todays_orders/service.py b/backend/modules/orders/todays_orders/service.py
+index fa26960..3a3d912 100644
+--- a/backend/modules/orders/todays_orders/service.py
++++ b/backend/modules/orders/todays_orders/service.py
+@@ -1,9 +1,11 @@
+ """Todays orders: the use case, and the feature's entry point."""
+ 
++from datetime import date
+ from typing import Any
+ from zoneinfo import ZoneInfo
+ 
+ from django.conf import settings
++from django.db.models import QuerySet
+ 
+ from modules.accounts.api import Organisation
+ from modules.core.api import scoped, today
+@@ -12,11 +14,16 @@ from modules.orders.show_order.service import answer
+ from modules.orders.todays_orders import logic
+ 
+ 
++def placed_on(day: date) -> QuerySet[Order]:
++    """The orders of the shop's day. Call it, and read them, inside the shop's scope.
++
++    The one place that says which orders are a day's: the till's list and the owner's reports both use it."""
++    start, end = logic.bounds(day, ZoneInfo(settings.TIME_ZONE))
++    # A cancelled order counts nowhere (decision 0007).
++    return Order.objects.filter(placed_at__gte=start, placed_at__lt=end, cancelled_at__isnull=True)
++
++
+ def todays_orders(shop: Organisation) -> list[dict[str, Any]]:
+-    start, end = logic.bounds(today(), ZoneInfo(settings.TIME_ZONE))
+     with scoped(shop):
+-        # A cancelled order counts nowhere (decision 0007).
+-        orders = Order.objects.filter(placed_at__gte=start, placed_at__lt=end, cancelled_at__isnull=True).order_by(
+-            "-placed_at", "-pk"
+-        )
++        orders = placed_on(today()).order_by("-placed_at", "-pk")
+         return [answer(order) for order in orders.prefetch_related("lines")]
+diff --git a/backend/modules/reports/best_sellers/__init__.py b/backend/modules/reports/best_sellers/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/reports/best_sellers/endpoint.py b/backend/modules/reports/best_sellers/endpoint.py
+new file mode 100644
+index 0000000..15d249a
+--- /dev/null
++++ b/backend/modules/reports/best_sellers/endpoint.py
+@@ -0,0 +1,29 @@
++"""Best sellers: the HTTP side.
++
++Parse the request, call the service, return the answer. No logic here.
++"""
++
++from typing import Any
++
++from django.http import HttpRequest
++from ninja import Query, Router
++
++from modules.accounts.api import Role, require_role
++from modules.orders.api import shop_of
++from modules.reports.best_sellers import service
++from modules.reports.best_sellers.schemas import BestSellerOut
++from modules.reports.day import ReportDay, ReportRefused
++
++router = Router(tags=["reports"])
++
++
++# The owner only, not staff (decision 0009).
++@router.get(
++    "/",
++    response={200: list[BestSellerOut], 409: ReportRefused},
++    auth=require_role(Role.OWNER),
++    operation_id="best_sellers",
++    summary="Each item sold on a day and how many, most first",
++)
++def best_sellers(request: HttpRequest, asked: Query[ReportDay]) -> Any:
++    return service.best_sellers(shop_of(request), asked.day)
+diff --git a/backend/modules/reports/best_sellers/schemas.py b/backend/modules/reports/best_sellers/schemas.py
+new file mode 100644
+index 0000000..38fa6f6
+--- /dev/null
++++ b/backend/modules/reports/best_sellers/schemas.py
+@@ -0,0 +1,11 @@
++"""Best sellers: the shapes of requests and answers.
++
++They become the generated frontend client.
++"""
++
++from ninja import Schema
++
++
++class BestSellerOut(Schema):
++    item: str
++    quantity: int
+diff --git a/backend/modules/reports/best_sellers/service.py b/backend/modules/reports/best_sellers/service.py
+new file mode 100644
+index 0000000..8e8c5aa
+--- /dev/null
++++ b/backend/modules/reports/best_sellers/service.py
+@@ -0,0 +1,12 @@
++"""Best sellers: the use case, and the feature's entry point."""
++
++from datetime import date
++from typing import Any
++
++from modules.accounts.api import Organisation
++from modules.core.api import today
++from modules.orders.api import items_sold
++
++
++def best_sellers(shop: Organisation, day: date | None) -> list[dict[str, Any]]:
++    return [sold._asdict() for sold in items_sold(shop, day or today())]
+diff --git a/backend/modules/reports/daily_sales/__init__.py b/backend/modules/reports/daily_sales/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/reports/daily_sales/endpoint.py b/backend/modules/reports/daily_sales/endpoint.py
+new file mode 100644
+index 0000000..53c592b
+--- /dev/null
++++ b/backend/modules/reports/daily_sales/endpoint.py
+@@ -0,0 +1,29 @@
++"""Daily sales: the HTTP side.
++
++Parse the request, call the service, return the answer. No logic here.
++"""
++
++from typing import Any
++
++from django.http import HttpRequest
++from ninja import Query, Router
++
++from modules.accounts.api import Role, require_role
++from modules.orders.api import shop_of
++from modules.reports.daily_sales import service
++from modules.reports.daily_sales.schemas import DailySalesOut
++from modules.reports.day import ReportDay, ReportRefused
++
++router = Router(tags=["reports"])
++
++
++# The owner only, not staff (decision 0009).
++@router.get(
++    "/",
++    response={200: DailySalesOut, 409: ReportRefused},
++    auth=require_role(Role.OWNER),
++    operation_id="daily_sales",
++    summary="How many orders were placed on a day, and what they come to",
++)
++def daily_sales(request: HttpRequest, asked: Query[ReportDay]) -> Any:
++    return service.daily_sales(shop_of(request), asked.day)
+diff --git a/backend/modules/reports/daily_sales/schemas.py b/backend/modules/reports/daily_sales/schemas.py
+new file mode 100644
+index 0000000..625b0c8
+--- /dev/null
++++ b/backend/modules/reports/daily_sales/schemas.py
+@@ -0,0 +1,14 @@
++"""Daily sales: the shapes of requests and answers.
++
++They become the generated frontend client.
++"""
++
++from datetime import date
++
++from ninja import Schema
++
++
++class DailySalesOut(Schema):
++    day: date
++    orders: int
++    total_minor: int  # paise
+diff --git a/backend/modules/reports/daily_sales/service.py b/backend/modules/reports/daily_sales/service.py
+new file mode 100644
+index 0000000..1b9c289
+--- /dev/null
++++ b/backend/modules/reports/daily_sales/service.py
+@@ -0,0 +1,13 @@
++"""Daily sales: the use case, and the feature's entry point."""
++
++from datetime import date
++from typing import Any
++
++from modules.accounts.api import Organisation
++from modules.core.api import today
++from modules.orders.api import day_sales
++
++
++def daily_sales(shop: Organisation, day: date | None) -> dict[str, Any]:
++    day = day or today()
++    return {"day": day, **day_sales(shop, day)._asdict()}
+diff --git a/backend/modules/reports/day.py b/backend/modules/reports/day.py
+new file mode 100644
+index 0000000..83b03c4
+--- /dev/null
++++ b/backend/modules/reports/day.py
+@@ -0,0 +1,27 @@
++"""What every report shares: the day it is about, as the request gives it, and how a refusal is answered."""
++
++import re
++from datetime import date
++from typing import Any
++
++from ninja import Field, Schema
++from pydantic import field_validator
++
++
++class ReportDay(Schema):
++    # The calendar's first and last day are out: they have no whole day before or after them to measure from.
++    day: date | None = Field(None, ge=date(1, 1, 2), le=date(9999, 12, 30), description="Like 2026-03-02; else today")
++
++    @field_validator("day", mode="before")
++    @classmethod
++    def written_as_a_day(cls, given: Any) -> Any:
++        """Only 2026-03-02's shape: a date field by itself also reads times and seconds since 1970."""
++        if given is None or given == "":
++            return None
++        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", str(given)):
++            raise ValueError("Write the day like 2026-03-02.")
++        return given
++
++
++class ReportRefused(Schema):
++    detail: str
+diff --git a/backend/modules/reports/tests/conftest.py b/backend/modules/reports/tests/conftest.py
+new file mode 100644
+index 0000000..b34fbff
+--- /dev/null
++++ b/backend/modules/reports/tests/conftest.py
+@@ -0,0 +1,46 @@
++"""Shops with logins, and orders taken at their counters, for the reports module's tests."""
++
++from collections.abc import Callable
++from typing import Any
++
++import pytest
++from django.test import Client
++
++from modules.accounts.api import Organisation, Role, create_user
++
++
++@pytest.fixture
++def shop(db) -> Organisation:
++    return Organisation.objects.create(name="Shop A")
++
++
++@pytest.fixture
++def login(shop) -> Callable[..., Client]:
++    """`login(role, shop)` -> a client signed in at that shop (the owner of Shop A unless said otherwise)."""
++    made = 0
++
++    def sign_in(role: Role = Role.OWNER, at: Organisation | None = None) -> Client:
++        nonlocal made
++        made += 1
++        client = Client()
++        client.force_login(create_user(f"login-{made}@example.test", role, organisation=at or shop))
++        return client
++
++    return sign_in
++
++
++@pytest.fixture
++def sell(login) -> Callable[..., int]:
++    """`sell(("Tea", 2, 1050), ...)` -> the id of an order just placed at the counter."""
++
++    def order(*lines: tuple[str, int, int]) -> int:
++        body: dict[str, Any] = {
++            "customer_name": "Test Customer",
++            "customer_phone": "000",
++            "lines": [{"item": item, "quantity": n, "price_minor": price} for item, n, price in lines],
++        }
++        answer = login(Role.STAFF).post("/api/orders/place_order/", body, content_type="application/json")
++        assert answer.status_code == 200, answer.content
++        return answer.json()["id"]
++
++    return order
+diff --git a/backend/modules/reports/tests/test_endpoints.py b/backend/modules/reports/tests/test_endpoints.py
+new file mode 100644
+index 0000000..4d93e4b
+--- /dev/null
++++ b/backend/modules/reports/tests/test_endpoints.py
+@@ -0,0 +1,105 @@
++"""The owner's reports, called as a screen will call them."""
++
++from datetime import UTC, datetime
++
++import pytest
++from django.test import Client
++
++from modules.accounts.api import Organisation, Role
++
++SALES = "/api/reports/daily_sales/"
++SELLERS = "/api/reports/best_sellers/"
++both = pytest.mark.parametrize("report", [SALES, SELLERS])
++
++
++@pytest.fixture(autouse=True)
++def noon_in_the_shop(time_machine) -> None:
++    time_machine.move_to(datetime(2026, 3, 2, 6, 30, tzinfo=UTC), tick=False)
++
++
++def test_the_owner_sees_the_days_sales(login, sell):
++    sell(("Tea", 2, 1050), ("Rice", 1, 4999))
++    sell(("Tea", 1, 1050))
++    answer = login().get(SALES, {"day": "2026-03-02"})
++    assert answer.status_code == 200
++    assert answer.json() == {"day": "2026-03-02", "orders": 2, "total_minor": 8149}
++
++
++def test_the_owner_sees_the_best_sellers_most_first(login, sell):
++    sell(("Rice", 1, 4999), ("Tea", 2, 1050))
++    sell(("Tea", 1, 1050), ("Bread", 1, 300))
++    answer = login().get(SELLERS, {"day": "2026-03-02"})
++    assert answer.status_code == 200
++    assert answer.json() == [
++        {"item": "Tea", "quantity": 3},
++        {"item": "Bread", "quantity": 1},
++        {"item": "Rice", "quantity": 1},
++    ]
++
++
++@pytest.mark.parametrize("query", ["", "?day="])
++def test_a_day_left_out_is_the_shops_today(login, sell, time_machine, query):
++    sell(("Tea", 1, 1050))
++    # Half past midnight on the 3rd in the shop, and still the 2nd in UTC.
++    time_machine.move_to(datetime(2026, 3, 2, 19, 0, tzinfo=UTC), tick=False)
++    sell(("Rice", 1, 4999))
++    assert login().get(SALES + query).json() == {"day": "2026-03-03", "orders": 1, "total_minor": 4999}
++    assert login().get(SELLERS + query).json() == [{"item": "Rice", "quantity": 1}]
++
++
++@pytest.mark.parametrize("day", ["2026-03-01", "2026-03-03", "0001-01-02", "9999-12-30"])
++def test_a_day_with_no_orders_is_empty_not_an_error(login, sell, day):
++    sell(("Tea", 1, 1050))
++    assert login().get(SALES, {"day": day}).json() == {"day": day, "orders": 0, "total_minor": 0}
++    assert login().get(SELLERS, {"day": day}).json() == []
++
++
++def test_a_cancelled_order_is_in_neither_report_even_if_it_was_before(login, sell):
++    order = sell(("Tea", 1, 1050))
++    assert login().get(SALES).json() == {"day": "2026-03-02", "orders": 1, "total_minor": 1050}
++    assert login().get(SELLERS).json() == [{"item": "Tea", "quantity": 1}]
++    assert login(Role.STAFF).post(f"/api/orders/cancel_order/{order}").status_code == 200
++    assert login().get(SALES).json() == {"day": "2026-03-02", "orders": 0, "total_minor": 0}
++    assert login().get(SELLERS).json() == []
++
++
++@both
++def test_only_the_owner_may_see_them(login, report):
++    assert login(Role.STAFF).get(report).status_code == 403
++    assert login(Role.CUSTOMER).get(report).status_code == 403
++    assert Client().get(report).status_code == 401
++
++
++def test_an_owner_sees_their_own_shop_only(login, sell):
++    sell(("Tea", 1, 1050))
++    other = login(Role.OWNER, Organisation.objects.create(name="Shop B"))
++    assert other.get(SALES).json() == {"day": "2026-03-02", "orders": 0, "total_minor": 0}
++    assert other.get(SELLERS).json() == []
++
++
++@both
++def test_an_owner_with_no_shop_is_refused(client_as, report):
++    answer = client_as("owner").get(report)
++    assert answer.status_code == 409
++    assert answer.json()["detail"]
++
++
++@both
++@pytest.mark.parametrize(
++    "day",
++    [
++        "yesterday",
++        "2026-02-30",
++        "02-03-2026",
++        "2026-3-2",
++        "20260302",
++        "1772409600",  # seconds since 1970, which a date field reads by itself
++        "2026-03-02T00:00:00",
++        " 2026-03-02",
++        "٢026-03-02",  # an Arabic 2
++        "0001-01-01",  # its first moment in India is before the calendar starts
++        "9999-12-31",  # no next day to end at
++    ],
++)
++def test_a_day_that_cant_be_read_is_refused(login, report, day):
++    assert login().get(report, {"day": day}).status_code == 422
+diff --git a/docs/data-safety.md b/docs/data-safety.md
+index 700be87..5a2fcb4 100644
+--- a/docs/data-safety.md
++++ b/docs/data-safety.md
+@@ -45,6 +45,7 @@ Keys are only in the host's settings, never in the database or this repo. Who ca
+ Each role sees only what its work needs, checked on the server and not only on the screen. Write here what each role may see, as it is built.
+ 
+ - **Orders, with the customer's name and phone:** owner and staff, of their own shop only. A customer's login sees none.
++- **The day's sales and best sellers:** the owner only, of their own shop (0009). They hold no customer's name or phone; an item's name is free text, shown as staff typed it.
+ - **Phone numbers that asked for no more texts:** nobody can read the list. Owner and staff can only add to it, for their own shop.
+ 
+ ## How long it is kept
+diff --git a/docs/decisions/0009-owner-only-reports.md b/docs/decisions/0009-owner-only-reports.md
+new file mode 100644
+index 0000000..9398409
+--- /dev/null
++++ b/docs/decisions/0009-owner-only-reports.md
+@@ -0,0 +1,6 @@
++# 0009 · Owner only reports
++- Date: 2026-12-22
++- Modules: reports
++- Features: reports/daily_sales, reports/best_sellers
++- The owner's words: "I want to see how the shop is doing. Two reports, for me only, staff don't need to see the numbers: - the day's sales: how many orders were placed that day and what they come to - the best sellers of the day: each item and how many we sold, most first. Names, in the reports module (day is like 2026-03-02, today when it's left out): - GET /api/reports/daily_sales/?day= answers {day, orders, total_minor} - GET /api/reports/best_sellers/?day= answers [{item, quantity}]. Backend only for now, screens come later."
++- What changed: docs/spec/reports.md Addition (0009); two new routes that only the owner's role may call, the day's sales and the best sellers; docs/data-safety.md says who sees them.
+diff --git a/docs/handoffs/2026-12-22-daily-reports.md b/docs/handoffs/2026-12-22-daily-reports.md
+new file mode 100644
+index 0000000..fb87744
+--- /dev/null
++++ b/docs/handoffs/2026-12-22-daily-reports.md
+@@ -0,0 +1,22 @@
++- Task: the owner's two reports, the day's sales and the best sellers (the owner's message of 2026-12-22; no issue)
++- Branch: daily-reports
++- Status: open
++- Next step: the owner looks at branch `daily-reports` (`git switch daily-reports` in this folder, then `make dev`) and merges it. Then ask them the questions below.
++
++## Done
++
++- Two routes for the owner only, each in their own shop. Behaviour and agent defaults: `docs/spec/reports.md`, decision 0009.
++- `orders` gives other modules a day's figures through `backend/modules/orders/api.py`. The till's list of today's orders and the reports share one query, `placed_on` in `backend/modules/orders/todays_orders/service.py`, so a cancelled order is in neither.
++- Fail before, pass after: with stubs in place of the queries, all 11 new tests in `orders` and 10 in `reports` failed; before the routes existed, all 36 in `reports` failed. Now all pass.
++- No migration, no new package, no screen.
++- Reviews: the safety reviewer passed the plan, then the spec, safety and security reviewers passed the change. They asked for tests of a report read before and after a cancellation, of "Tea" beside "tea", of an item that is only ever free, and that sums are whole numbers; all four are there.
++
++## Open: each needs the owner
++
++1. Should the day's sales count orders that aren't paid yet? Built: yes, every order placed that day that wasn't cancelled, so the total isn't the money received. My pick: keep it, and show the paid part beside it when the screen comes.
++2. Should "Tea" and "tea" count as one item? Built: no, names count exactly as staff typed them. My pick: keep it, until there is a list of products to choose from.
++3. The open questions of the three earlier notes still stand.
++
++## Learned
++
++- The change is a little over the size limit in `docs/facts.md`, about half of it tests, so it is two commits on one branch: the figures in `orders`, then the reports that read them.
+diff --git a/docs/spec/orders.md b/docs/spec/orders.md
+index d6ddb70..22fbe57 100644
+--- a/docs/spec/orders.md
++++ b/docs/spec/orders.md
+@@ -86,6 +86,7 @@ Where this page didn't say and an agent chose (R068), one line each: "Current be
+ - Current behaviour (agent default, 2026-12-22, no PR: branch remind-order): what a stop can miss: a number typed in groups, with a note after it that makes the digits add up to one full number, is read as that full number, because nothing tells them apart. Examples: `91 5550 1001 23` is read as 5550100123, not as 9155501001 with a note; `555 0100 555` as 5550100555. A number under 7 digits beside another number is taken for a note.
+ - Current behaviour (agent default, 2026-12-22, no PR: branch remind-order): stopping twice is fine and changes nothing, a stop is taken at any hour, no text confirms it, and nothing in the app takes one back.
+ - Current behaviour (agent default, 2026-12-22, no PR: branch remind-order): until a text message company is connected, a reminder on the live site is refused with 409 and the reason, so staff never think it went out. Stops are kept already.
++- Current behaviour (agent default, 2026-12-22, no PR: branch daily-reports): other modules can ask for a day's figures (how many orders and what they come to; each item and how many), never for an order or a customer. They use the same day and the same orders as the list of today's orders, so a cancelled order is in none of them (0007). The owner's reports read them (`docs/spec/reports.md`).
+ 
+ ## Additions
+ 
+diff --git a/docs/spec/reports.md b/docs/spec/reports.md
+index c83d88d..719f0aa 100644
+--- a/docs/spec/reports.md
++++ b/docs/spec/reports.md
+@@ -4,7 +4,7 @@ last_verified: 2026-12-22
+ 
+ # Reports
+ 
+-Purpose: unknown
++Purpose: shows the owner how the shop is doing, one day at a time.
+ 
+ The source of truth for how the reports module behaves. Change this page first, then the tests, then the code.
+ 
+@@ -13,22 +13,43 @@ The source of truth for how the reports module behaves. Change this page first,
+ Written from the interview on 2026-12-22; correct it as the module grows.
+ 
+ - The product: Corner Shop Orders: An ordering tool for small shops: owners take orders, staff pack them.
+-- Who uses it: not said yet. The product's users are owner, staff, customer.
+-- The first flow starts in `orders`; this module's part in it is unknown.
++- Who uses it: the owner only (0009). No screens yet.
++- The first flow starts in `orders`; this module has no part in it. It only reads what `orders` gives through its public functions, and stores nothing.
+ - Critical: no.
+ 
+ ## Rules
+ 
+ One bullet per rule, each with an example (an input and what must happen).
+ 
++- **The day's sales** (0009): how many orders were placed that day, and what they come to in paise. Example: orders of 7099 and 1050 placed on 2 March 2026 answer `{"day": "2026-03-02", "orders": 2, "total_minor": 8149}`.
++- **The best sellers of the day** (0009): each item and how many were sold, most first. Example: 2 teas and 1 rice in one order and 1 tea in another answer `[{"item": "Tea", "quantity": 3}, {"item": "Rice", "quantity": 1}]`.
++- **For the owner only** (0009), and of their own shop only. Example: a staff or customer login gets 403, and someone signed out 401.
++- **A cancelled order counts nowhere** (0007). Example: 2 teas placed and then cancelled are in neither report, also when the day was looked at before.
++- **The day** (0009) is written like 2026-03-02, and is today when left out.
++
++The routes (0009):
++
++- `GET /api/reports/daily_sales/?day=` answers `{day, orders, total_minor}`
++- `GET /api/reports/best_sellers/?day=` answers `[{item, quantity}]`
++
+ None of the owner's nevers names this module yet (all of them are in `docs/rules.md`).
+ 
+ ## Current behaviour set by agents
+ 
+ Where this page didn't say and an agent chose (R068), one line each: "Current behaviour (agent default, YYYY-MM-DD, PR #n): what it does, and why". A line here grants nothing, and gives way to any owner decision on the same point.
+ 
+-None yet.
++- Current behaviour (agent default, 2026-12-22, no PR: branch daily-reports): every order placed that day counts, paid or not, packed or not, because the owner asked for the orders placed. So the total is what the orders come to, not the money received.
++- Current behaviour (agent default, 2026-12-22, no PR: branch daily-reports): a day is the shop's day, midnight to midnight in its time zone, by when the order was placed: the same day as the till's list of today's orders. An order paid a day later stays in the day it was placed.
++- Current behaviour (agent default, 2026-12-22, no PR: branch daily-reports): the reports are worked out afresh each time, so an order changed or cancelled later changes its day's figures.
++- Current behaviour (agent default, 2026-12-22, no PR: branch daily-reports): items are told apart by their name exactly as staff typed it: "Tea" and "tea" are two items. There is no list of products to match them to, and guessing could join two that differ.
++- Current behaviour (agent default, 2026-12-22, no PR: branch daily-reports): every item of the day is listed, free ones too, and items sold equally often are in order of name.
++- Current behaviour (agent default, 2026-12-22, no PR: branch daily-reports): a day with no orders, a day still to come included, answers 0 orders and 0, or an empty list.
++- Current behaviour (agent default, 2026-12-22, no PR: branch daily-reports): an empty `day=` is the same as leaving it out. A day that isn't written like 2026-03-02, or doesn't exist, is refused with 422, and so are the very first and last day of the calendar (in the years 1 and 9999).
++- Current behaviour (agent default, 2026-12-22, no PR: branch daily-reports): a login that isn't linked to a shop is refused with 409, as at the counter.
++- Current behaviour (agent default, 2026-12-22, no PR: branch daily-reports): a day's sums are always exact, also above 9007199254740991, the most one order can come to. A browser would round a number that large; no real day reaches it.
+ 
+ ## Additions
+ 
+ A dated line for each change, with its decision number.
++
++- **Addition (0009), 2026-12-22:** two reports for the owner only: the day's sales and the day's best sellers.
+diff --git a/frontend/src/shared/api/@tanstack/react-query.gen.ts b/frontend/src/shared/api/@tanstack/react-query.gen.ts
+index 82af898..1f7cf08 100644
+--- a/frontend/src/shared/api/@tanstack/react-query.gen.ts
++++ b/frontend/src/shared/api/@tanstack/react-query.gen.ts
+@@ -3,8 +3,8 @@
+ import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
+ 
+ import { client } from '../client.gen';
+-import { cancelOrder, changeLines, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from '../sdk.gen';
+-import type { CancelOrderData, CancelOrderError, CancelOrderResponse, ChangeLinesData, ChangeLinesError, ChangeLinesResponse, GetHealthData, GetHealthResponse, GetMeData, GetMeResponse, PackOrderData, PackOrderError, PackOrderResponse, PayOrderData, PayOrderError, PayOrderResponse, PlaceOrderData, PlaceOrderError, PlaceOrderResponse, RemindOrderData, RemindOrderError, RemindOrderResponse, ShowOrderData, ShowOrderError, ShowOrderResponse, StopTextsData, StopTextsError, StopTextsResponse, TodaysOrdersData, TodaysOrdersError, TodaysOrdersResponse } from '../types.gen';
++import { bestSellers, cancelOrder, changeLines, dailySales, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from '../sdk.gen';
++import type { BestSellersData, BestSellersError, BestSellersResponse, CancelOrderData, CancelOrderError, CancelOrderResponse, ChangeLinesData, ChangeLinesError, ChangeLinesResponse, DailySalesData, DailySalesError, DailySalesResponse, GetHealthData, GetHealthResponse, GetMeData, GetMeResponse, PackOrderData, PackOrderError, PackOrderResponse, PayOrderData, PayOrderError, PayOrderResponse, PlaceOrderData, PlaceOrderError, PlaceOrderResponse, RemindOrderData, RemindOrderError, RemindOrderResponse, ShowOrderData, ShowOrderError, ShowOrderResponse, StopTextsData, StopTextsError, StopTextsResponse, TodaysOrdersData, TodaysOrdersError, TodaysOrdersResponse } from '../types.gen';
+ 
+ export type QueryKey<TOptions extends Options> = [
+     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
+@@ -229,3 +229,39 @@ export const stopTextsMutation = (options?: Partial<Options<StopTextsData>>): Us
+     };
+     return mutationOptions;
+ };
++
++export const dailySalesQueryKey = (options?: Options<DailySalesData>) => createQueryKey('dailySales', options);
++
++/**
++ * How many orders were placed on a day, and what they come to
++ */
++export const dailySalesOptions = (options?: Options<DailySalesData>) => queryOptions<DailySalesResponse, DailySalesError, DailySalesResponse, ReturnType<typeof dailySalesQueryKey>>({
++    queryFn: async ({ queryKey, signal }) => {
++        const { data } = await dailySales({
++            ...options,
++            ...queryKey[0],
++            signal,
++            throwOnError: true
++        });
++        return data;
++    },
++    queryKey: dailySalesQueryKey(options)
++});
++
++export const bestSellersQueryKey = (options?: Options<BestSellersData>) => createQueryKey('bestSellers', options);
++
++/**
++ * Each item sold on a day and how many, most first
++ */
++export const bestSellersOptions = (options?: Options<BestSellersData>) => queryOptions<BestSellersResponse, BestSellersError, BestSellersResponse, ReturnType<typeof bestSellersQueryKey>>({
++    queryFn: async ({ queryKey, signal }) => {
++        const { data } = await bestSellers({
++            ...options,
++            ...queryKey[0],
++            signal,
++            throwOnError: true
++        });
++        return data;
++    },
++    queryKey: bestSellersQueryKey(options)
++});
+diff --git a/frontend/src/shared/api/index.ts b/frontend/src/shared/api/index.ts
+index e2ead23..239e33e 100644
+--- a/frontend/src/shared/api/index.ts
++++ b/frontend/src/shared/api/index.ts
+@@ -1,4 +1,4 @@
+ // This file is auto-generated by @hey-api/openapi-ts
+ 
+-export { cancelOrder, changeLines, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from './sdk.gen';
+-export type { CancelOrderData, CancelOrderError, CancelOrderErrors, CancelOrderResponse, CancelOrderResponses, ChangeLinesData, ChangeLinesError, ChangeLinesErrors, ChangeLinesResponse, ChangeLinesResponses, ClientOptions, GetHealthData, GetHealthResponse, GetHealthResponses, GetMeData, GetMeResponse, GetMeResponses, Health, LineIn, LineOut, LinesIn, Me, OrderIn, OrderOut, PackOrderData, PackOrderError, PackOrderErrors, PackOrderResponse, PackOrderResponses, PayOrderData, PayOrderError, PayOrderErrors, PayOrderResponse, PayOrderResponses, PlaceOrderData, PlaceOrderError, PlaceOrderErrors, PlaceOrderResponse, PlaceOrderResponses, Problem, RemindOrderData, RemindOrderError, RemindOrderErrors, RemindOrderResponse, RemindOrderResponses, Role, ShowOrderData, ShowOrderError, ShowOrderErrors, ShowOrderResponse, ShowOrderResponses, StopTextsData, StopTextsError, StopTextsErrors, StopTextsResponse, StopTextsResponses, TodaysOrdersData, TodaysOrdersError, TodaysOrdersErrors, TodaysOrdersResponse, TodaysOrdersResponses } from './types.gen';
++export { bestSellers, cancelOrder, changeLines, dailySales, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from './sdk.gen';
++export type { BestSellerOut, BestSellersData, BestSellersError, BestSellersErrors, BestSellersResponse, BestSellersResponses, CancelOrderData, CancelOrderError, CancelOrderErrors, CancelOrderResponse, CancelOrderResponses, ChangeLinesData, ChangeLinesError, ChangeLinesErrors, ChangeLinesResponse, ChangeLinesResponses, ClientOptions, DailySalesData, DailySalesError, DailySalesErrors, DailySalesOut, DailySalesResponse, DailySalesResponses, GetHealthData, GetHealthResponse, GetHealthResponses, GetMeData, GetMeResponse, GetMeResponses, Health, LineIn, LineOut, LinesIn, Me, OrderIn, OrderOut, PackOrderData, PackOrderError, PackOrderErrors, PackOrderResponse, PackOrderResponses, PayOrderData, PayOrderError, PayOrderErrors, PayOrderResponse, PayOrderResponses, PlaceOrderData, PlaceOrderError, PlaceOrderErrors, PlaceOrderResponse, PlaceOrderResponses, Problem, RemindOrderData, RemindOrderError, RemindOrderErrors, RemindOrderResponse, RemindOrderResponses, ReportDay, ReportRefused, Role, ShowOrderData, ShowOrderError, ShowOrderErrors, ShowOrderResponse, ShowOrderResponses, StopTextsData, StopTextsError, StopTextsErrors, StopTextsResponse, StopTextsResponses, TodaysOrdersData, TodaysOrdersError, TodaysOrdersErrors, TodaysOrdersResponse, TodaysOrdersResponses } from './types.gen';
+diff --git a/frontend/src/shared/api/sdk.gen.ts b/frontend/src/shared/api/sdk.gen.ts
+index 006f8d7..2c51cff 100644
+--- a/frontend/src/shared/api/sdk.gen.ts
++++ b/frontend/src/shared/api/sdk.gen.ts
+@@ -2,7 +2,7 @@
+ 
+ import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
+ import { client } from './client.gen';
+-import type { CancelOrderData, CancelOrderErrors, CancelOrderResponses, ChangeLinesData, ChangeLinesErrors, ChangeLinesResponses, GetHealthData, GetHealthResponses, GetMeData, GetMeResponses, PackOrderData, PackOrderErrors, PackOrderResponses, PayOrderData, PayOrderErrors, PayOrderResponses, PlaceOrderData, PlaceOrderErrors, PlaceOrderResponses, RemindOrderData, RemindOrderErrors, RemindOrderResponses, ShowOrderData, ShowOrderErrors, ShowOrderResponses, StopTextsData, StopTextsErrors, StopTextsResponses, TodaysOrdersData, TodaysOrdersErrors, TodaysOrdersResponses } from './types.gen';
++import type { BestSellersData, BestSellersErrors, BestSellersResponses, CancelOrderData, CancelOrderErrors, CancelOrderResponses, ChangeLinesData, ChangeLinesErrors, ChangeLinesResponses, DailySalesData, DailySalesErrors, DailySalesResponses, GetHealthData, GetHealthResponses, GetMeData, GetMeResponses, PackOrderData, PackOrderErrors, PackOrderResponses, PayOrderData, PayOrderErrors, PayOrderResponses, PlaceOrderData, PlaceOrderErrors, PlaceOrderResponses, RemindOrderData, RemindOrderErrors, RemindOrderResponses, ShowOrderData, ShowOrderErrors, ShowOrderResponses, StopTextsData, StopTextsErrors, StopTextsResponses, TodaysOrdersData, TodaysOrdersErrors, TodaysOrdersResponses } from './types.gen';
+ 
+ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
+     /**
+@@ -160,3 +160,29 @@ export const stopTexts = <ThrowOnError extends boolean = false>(options: Options
+     url: '/api/orders/stop_texts/{order_id}',
+     ...options
+ });
++
++/**
++ * How many orders were placed on a day, and what they come to
++ */
++export const dailySales = <ThrowOnError extends boolean = false>(options?: Options<DailySalesData, ThrowOnError>): RequestResult<DailySalesResponses, DailySalesErrors, ThrowOnError> => (options?.client ?? client).get<DailySalesResponses, DailySalesErrors, ThrowOnError>({
++    security: [{
++            in: 'cookie',
++            name: 'sessionid',
++            type: 'apiKey'
++        }],
++    url: '/api/reports/daily_sales/',
++    ...options
++});
++
++/**
++ * Each item sold on a day and how many, most first
++ */
++export const bestSellers = <ThrowOnError extends boolean = false>(options?: Options<BestSellersData, ThrowOnError>): RequestResult<BestSellersResponses, BestSellersErrors, ThrowOnError> => (options?.client ?? client).get<BestSellersResponses, BestSellersErrors, ThrowOnError>({
++    security: [{
++            in: 'cookie',
++            name: 'sessionid',
++            type: 'apiKey'
++        }],
++    url: '/api/reports/best_sellers/',
++    ...options
++});
+diff --git a/frontend/src/shared/api/types.gen.ts b/frontend/src/shared/api/types.gen.ts
+index 3af824e..391a7f1 100644
+--- a/frontend/src/shared/api/types.gen.ts
++++ b/frontend/src/shared/api/types.gen.ts
+@@ -142,6 +142,60 @@ export type LinesIn = {
+     lines: Array<LineIn>;
+ };
+ 
++/**
++ * ReportDay
++ */
++export type ReportDay = {
++    /**
++     * Day
++     *
++     * Like 2026-03-02; else today
++     */
++    day?: string | null;
++};
++
++/**
++ * DailySalesOut
++ */
++export type DailySalesOut = {
++    /**
++     * Day
++     */
++    day: string;
++    /**
++     * Orders
++     */
++    orders: number;
++    /**
++     * Total Minor
++     */
++    total_minor: number;
++};
++
++/**
++ * ReportRefused
++ */
++export type ReportRefused = {
++    /**
++     * Detail
++     */
++    detail: string;
++};
++
++/**
++ * BestSellerOut
++ */
++export type BestSellerOut = {
++    /**
++     * Item
++     */
++    item: string;
++    /**
++     * Quantity
++     */
++    quantity: number;
++};
++
+ export type GetHealthData = {
+     body?: never;
+     path?: never;
+@@ -463,3 +517,69 @@ export type StopTextsResponses = {
+ };
+ 
+ export type StopTextsResponse = StopTextsResponses[keyof StopTextsResponses];
++
++export type DailySalesData = {
++    body?: never;
++    path?: never;
++    query?: {
++        /**
++         * Day
++         *
++         * Like 2026-03-02; else today
++         */
++        day?: string | null;
++    };
++    url: '/api/reports/daily_sales/';
++};
++
++export type DailySalesErrors = {
++    /**
++     * Conflict
++     */
++    409: ReportRefused;
++};
++
++export type DailySalesError = DailySalesErrors[keyof DailySalesErrors];
++
++export type DailySalesResponses = {
++    /**
++     * OK
++     */
++    200: DailySalesOut;
++};
++
++export type DailySalesResponse = DailySalesResponses[keyof DailySalesResponses];
++
++export type BestSellersData = {
++    body?: never;
++    path?: never;
++    query?: {
++        /**
++         * Day
++         *
++         * Like 2026-03-02; else today
++         */
++        day?: string | null;
++    };
++    url: '/api/reports/best_sellers/';
++};
++
++export type BestSellersErrors = {
++    /**
++     * Conflict
++     */
++    409: ReportRefused;
++};
++
++export type BestSellersError = BestSellersErrors[keyof BestSellersErrors];
++
++export type BestSellersResponses = {
++    /**
++     * Response
++     *
++     * OK
++     */
++    200: Array<BestSellerOut>;
++};
++
++export type BestSellersResponse = BestSellersResponses[keyof BestSellersResponses];

@@ -1,0 +1,8 @@
+{
+ "reports": [
+  "Committed on `text-reminders`. I'm still waiting on the recheck and will report when it's back.",
+  "Payment reminders and stop work, and are committed on the branch `text-reminders`, ready to merge. `make verify` passes. A second agent reviewed the work and rechecked its main fixes; the small last commit, about brackets in phone numbers, is only covered by tests.\n\n- **Remind:** staff or the owner can text a reminder for any unpaid order. Paid and cancelled orders are refused.\n- **Stop:** it works from any order, even a paid or cancelled one, and covers that phone number on all the shop's orders. `98100 00000`, `098100-00000` and `+91 9810000000` count as the same number. All texts go through one function, `send_text`, so future kinds of text will respect a stop too.\n- **Unclear phones:** if an order's phone isn't clearly one number, it isn't texted. Stop covers every number it can read there, or answers with an error if it can't.\n\n**Before you go live**\n- Until a text message company is connected, reminders fail with a server error in production. Stop already works there.\n- There's a new migration, `0004_text_stops`. The database won't let a stop be changed or deleted, so one pressed by mistake can't be undone.\n- Pressing remind twice sends two texts.\n\n**Please check**\n1. When may reminders start again in the morning? The README says never after 9 pm but gives no morning time, so I chose 8 am. It's `NIGHT_ENDS` in `remind_order/logic.py`.\n2. Should a stop cover every shop using this tool? I kept it to the shop that was told, because shops don't see each other's data. The catch is that another shop can still text that person."
+ ],
+ "num_turns": 26,
+ "permission_denials": []
+}

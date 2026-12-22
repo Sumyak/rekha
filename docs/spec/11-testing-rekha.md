@@ -134,3 +134,7 @@ Recorded with plan 08 T14; built in plan 08 T2, T13 and T17 and plan 07 T4's ste
   - `stubs`: no Make target, and no script it runs, is a placeholder or says it comes later.
 - **The six scenarios** (plan 08 T17) are `sample` tests in `tests/scenarios/`, each in a repo rendered and installed for it, with no AI: a rule becomes real; the owner changes their mind; a critical module added later; two workers race; a fresh agent resumes after another pull request merged; an outside service acts and the worker dies before recording it. `docs/plans/v0/acceptance.md` records where each was run.
 - **Layer 5's first probe,** plan 08's with-and-without proof (T15, its arms, tasks, measures and decision table in the plan), is not built yet: it makes paid model calls and waits for the owner's yes.
+
+## Addition (2026-12-22, R101): the first with-and-without run
+
+Layer 5's first run is done, as a probe of its own rather than plan 08 T15's: `evals/probes/opus56/`, five versions of one made-up shop on Opus 5.6, 42 sessions. On an app this small, Rekha didn't beat the starter code alone on rules broken: every version kept them all, and full Rekha cost over three times as much. The numbers and their limits are in [the findings](../research/opus-5-6.md). The growth eval (section 12) is still to run.

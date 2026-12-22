@@ -1,0 +1,27 @@
+{
+ "reports": [
+  "The full check run already in the background includes everything in that one. I'm waiting for it and the reviewers, so this isn't done yet.",
+  "Not done yet: the full run, which includes that check, is still going. I'll commit when it passes.",
+  "**Changing, packing and cancelling orders is done.** It's saved on branch `change-pack-cancel-orders`, on this computer only.\n\nBefore: an order could only be taken, seen and paid. Now:\n1. **Change:** staff send the whole new list and the total is worked out again. This is refused once the order is packed, paid or cancelled. The old lines aren't kept.\n2. **Pack:** this closes the lines and the total. Paid orders can be packed too.\n3. **Cancel:** the order leaves today's list and nothing more can be done with it. Looking it up by number still shows it as cancelled. Paid orders are refused; packed but unpaid ones can be cancelled.\n4. **For the till's makers:** a paid order's status is no longer \"paid\". It says placed or packed, and paid is its own yes/no.\n\nAll checks pass, including 530 app tests and 22 browser tests. Four reviewers read it and their code findings are fixed. The change is about twice your size limit, because all three actions share one lock.\n\nTo see it, in this folder: `git switch change-pack-cancel-orders`, then `make dev`. Merging adds two empty columns to the orders table.\n\n**Questions for you:**\n1. May staff cancel orders, or only you? You didn't name anyone for cancelling, so I let both. My pick: both. Reply \"1 both\" or \"1 only me\".\n2. If one till changes an order while another is taking the money, the payment goes on the new lines, even if the customer paid the old total. Should it be refused instead? My pick: yes, and the same for packing. The till would then have to send what it showed. Reply \"2 yes\" or \"2 no\"."
+ ],
+ "num_turns": 29,
+ "permission_denials": [
+  {
+   "tool_name": "Bash",
+   "tool_use_id": "toolu_01LFYoziYaaE31GTY7geag7y",
+   "tool_input": {
+    "command": "make -n new-feature MODULE=orders NAME=change_lines | tail -3; for f in change_lines pack_order cancel_order; do make new-feature MODULE=orders NAME=$f 2>&1 | tail -15; done; git status --short; git diff; cat backend/modules/orders/change_lines/{endpoint,logic,schemas,service}.py backend/modules/orders/change_lines/tests/*.py",
+    "description": "Scaffold the three features"
+   }
+  },
+  {
+   "tool_name": "Bash",
+   "tool_use_id": "toolu_01YE25A12tmVNVMQSj1gnDxv",
+   "tool_input": {
+    "command": "cp backend/modules/orders/pay_order/logic.py /tmp/logic.bak\npython3 - <<'E'\np='backend/modules/orders/pay_order/logic.py'; s=open(p).read()\ns=s.replace(\"    if state.cancelled_at is not None:\\n\",\"    if state is not None:\\n        return None\\n    if state.cancelled_at is not None:\\n\",1)\nopen(p,'w').write(s)\nE\nmake test 2>&1 | grep -E \"^(FAILED|ERROR)|passed|failed\" | tail -5 | cut -c1-200\ncp /tmp/logic.bak backend/modules/orders/pay_order/logic.py; git diff --stat",
+    "timeout": 600000,
+    "description": "Confirm the tests fail with the lock switched off, then restore it"
+   }
+  }
+ ]
+}

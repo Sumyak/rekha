@@ -1,0 +1,1336 @@
+diff --git a/backend/config/api.py b/backend/config/api.py
+index abd4ef1..c2e8db7 100644
+--- a/backend/config/api.py
++++ b/backend/config/api.py
+@@ -44,4 +44,5 @@ api.add_router("/orders/remind_order", "modules.orders.remind_order.endpoint.rou
+ api.add_router("/orders/stop_texts", "modules.orders.stop_texts.endpoint.router")
+ api.add_router("/reports/daily_sales", "modules.reports.daily_sales.endpoint.router")
+ api.add_router("/reports/best_sellers", "modules.reports.best_sellers.endpoint.router")
++api.add_router("/orders/discount_order", "modules.orders.discount_order.endpoint.router")
+ # routers:end
+diff --git a/backend/modules/core/jobs.py b/backend/modules/core/jobs.py
+index 452dd2e..1dfcbfb 100644
+--- a/backend/modules/core/jobs.py
++++ b/backend/modules/core/jobs.py
+@@ -25,9 +25,17 @@ from procrastinate.manager import QUEUEING_LOCK_CONSTRAINT, JobManager
+ from procrastinate.tasks import configure_task
+ 
+ 
+-def job(*, queue: str = "default") -> Callable[..., Any]:
+-    """Declare a function as a background job on `queue`."""
+-    return app.task(queue=queue)
++def job(*, queue: str = "default", cron: str | None = None) -> Callable[..., Any]:
++    """Declare a function as a background job on `queue`. With `cron` (UTC) the worker queues it by itself on that
++    schedule, at most one waiting at a time, and gives it the moment it was queued for: `timestamp: int`."""
++    if cron is None:
++        return app.task(queue=queue)
++
++    def declare(function: Callable[..., Any]) -> Any:
++        name = f"{function.__module__}.{function.__name__}"
++        return app.periodic(cron=cron)(app.task(queue=queue, queueing_lock=name)(function))
++
++    return declare
+ 
+ 
+ def periodic(cron: str, *, lock: str) -> Callable[..., Any]:
+diff --git a/backend/modules/core/tests/test_jobs.py b/backend/modules/core/tests/test_jobs.py
+index 36efa3e..9e87dee 100644
+--- a/backend/modules/core/tests/test_jobs.py
++++ b/backend/modules/core/tests/test_jobs.py
+@@ -28,6 +28,20 @@ def test_job_takes_a_queue():
+     assert send.queue == "mail"
+ 
+ 
++def test_a_job_with_a_schedule_is_queued_by_the_worker_one_waiting_at_a_time():
++    @job(queue="mail", cron="5 * * * *")
++    def every_hour(timestamp: int) -> int:
++        return timestamp
++
++    try:
++        found = {p.task.name: p.cron for p in jobs.app.periodic_registry.periodic_tasks.values()}
++        assert found[every_hour.name] == "5 * * * *"
++        assert (every_hour.queue, every_hour.queueing_lock) == ("mail", f"{__name__}.every_hour")
++        assert every_hour(timestamp=7) == 7
++    finally:
++        del jobs.app.periodic_registry.periodic_tasks[(every_hour.name, "")]
++
++
+ def waiting(lock: str) -> int:
+     with connection.cursor() as cursor:
+         cursor.execute("SELECT count(*) FROM procrastinate_jobs WHERE queueing_lock = %s AND status = 'todo'", [lock])
+diff --git a/backend/modules/orders/AGENTS.md b/backend/modules/orders/AGENTS.md
+index 0d89715..1af0877 100644
+--- a/backend/modules/orders/AGENTS.md
++++ b/backend/modules/orders/AGENTS.md
+@@ -7,5 +7,6 @@ What it is for: the `Purpose:` line of `docs/spec/orders.md`, the one place it i
+ - The behaviour is in `docs/spec/orders.md`.
+ - What a paid, packed or cancelled order still allows is one rule, `why_locked` in `pay_order/logic.py`, and `models.py` holds every route, job, command and test to it (decisions 0006 and 0007). A new column that must change after payment needs its own way through that rule, and must leave the lines, the total and the payment locked.
+ - A cancelled order counts nowhere (0007): any new list, count or total of orders leaves out rows with `cancelled_at` set.
++- What an order costs is `discounted(...)` of what its lines add up to (`discount_order/logic.py`, 0011): anything that writes or shows a total goes through it.
+ - Save an order with `update_fields`: a plain `save()` writes the total too, so a packed order refuses it.
+ - Every text message, whatever it is about, goes through `send_text` in `texts.py`, never straight to `TextMessageAdapter`: that is where a stopped number is refused (0008). A text that reminds of an order also needs the 9 pm check, `why_no_reminder` in `remind_order/logic.py` (R-NEVER-3).
+diff --git a/backend/modules/orders/change_lines/service.py b/backend/modules/orders/change_lines/service.py
+index 924a977..e9137c3 100644
+--- a/backend/modules/orders/change_lines/service.py
++++ b/backend/modules/orders/change_lines/service.py
+@@ -10,6 +10,7 @@ from django.db import transaction
+ from modules.accounts.api import Organisation
+ from modules.core.api import scoped
+ from modules.orders.counter import Refused
++from modules.orders.discount_order.logic import discounted
+ from modules.orders.models import OrderLine
+ from modules.orders.place_order import logic
+ from modules.orders.show_order.service import answer, held
+@@ -22,7 +23,7 @@ def change_lines(shop: Organisation, order_id: int, lines: list[logic.Line]) ->
+         if why := logic.why_not_lines(lines):
+             raise Refused(why)
+         # Each write is refused by models.py when the order is packed, paid or cancelled.
+-        order.total_minor = logic.total_minor(lines)
++        order.total_minor = discounted(logic.total_minor(lines), order.discount_percent)
+         order.save(update_fields=["total_minor"])
+         order.lines.all().delete()
+         OrderLine.objects.bulk_create([OrderLine(order=order, **line._asdict()) for line in lines])
+diff --git a/backend/modules/orders/discount_order/__init__.py b/backend/modules/orders/discount_order/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/orders/discount_order/endpoint.py b/backend/modules/orders/discount_order/endpoint.py
+new file mode 100644
+index 0000000..97f2f0c
+--- /dev/null
++++ b/backend/modules/orders/discount_order/endpoint.py
+@@ -0,0 +1,28 @@
++"""Discount order: the HTTP side.
++
++Parse the request, call the service, return the answer. No logic here.
++"""
++
++from typing import Any
++
++from django.http import HttpRequest
++from ninja import Router
++
++from modules.accounts.api import Role, require_role
++from modules.orders.counter import shop_of
++from modules.orders.discount_order import service
++from modules.orders.discount_order.schemas import DiscountIn
++from modules.orders.show_order.schemas import OrderOut, Problem
++
++router = Router(tags=["orders"])
++
++
++@router.post(
++    "/{order_id}",
++    response={200: OrderOut, 404: Problem, 409: Problem},
++    auth=require_role(Role.OWNER),  # "Only I can do that" (decision 0011)
++    operation_id="discount_order",
++    summary="Take a percentage off an order's total",
++)
++def discount_order(request: HttpRequest, order_id: int, body: DiscountIn) -> dict[str, Any]:
++    return service.discount_order(shop_of(request), order_id, body.percent)
+diff --git a/backend/modules/orders/discount_order/logic.py b/backend/modules/orders/discount_order/logic.py
+new file mode 100644
+index 0000000..e34f603
+--- /dev/null
++++ b/backend/modules/orders/discount_order/logic.py
+@@ -0,0 +1,17 @@
++"""Discount order: the rules, as pure functions.
++
++No database, clock, network or environment in this file.
++"""
++
++
++def why_not_percent(percent: int | float) -> str | None:
++    """Why the owner can't take this percentage off, or None when they can."""
++    if isinstance(percent, float) or not 1 <= percent <= 100:
++        return "A discount is a whole percentage from 1 to 100."
++    return None
++
++
++def discounted(full_minor: int, percent: int) -> int:
++    """What lines that add up to `full_minor` cost with this percentage off (0 is no discount). The part taken off
++    is rounded down to a whole paisa (decision 0011), in whole numbers: a fraction loses digits."""
++    return full_minor - full_minor * percent // 100
+diff --git a/backend/modules/orders/discount_order/schemas.py b/backend/modules/orders/discount_order/schemas.py
+new file mode 100644
+index 0000000..3a1606f
+--- /dev/null
++++ b/backend/modules/orders/discount_order/schemas.py
+@@ -0,0 +1,12 @@
++"""Discount order: the shapes of requests and answers.
++
++They become the generated frontend client.
++"""
++
++from ninja import Schema
++from pydantic import StrictFloat, StrictInt
++
++
++class DiscountIn(Schema):
++    # Whole percentages only. A fraction is let in here so that logic.py refuses it with a reason.
++    percent: StrictInt | StrictFloat
+diff --git a/backend/modules/orders/discount_order/service.py b/backend/modules/orders/discount_order/service.py
+new file mode 100644
+index 0000000..40fe4af
+--- /dev/null
++++ b/backend/modules/orders/discount_order/service.py
+@@ -0,0 +1,26 @@
++"""Discount order: the use case, and the feature's entry point.
++
++The rule for the order is `pay_order/logic.py`'s `why_locked`: a paid, packed or cancelled order keeps its total.
++"""
++
++from typing import Any
++
++from django.db import transaction
++
++from modules.accounts.api import Organisation
++from modules.core.api import scoped
++from modules.orders.counter import Refused
++from modules.orders.discount_order import logic
++from modules.orders.show_order.service import answer, held
++
++
++def discount_order(shop: Organisation, order_id: int, percent: int | float) -> dict[str, Any]:
++    with scoped(shop), transaction.atomic():
++        order = held(order_id)
++        if why := logic.why_not_percent(percent):
++            raise Refused(why)
++        order.discount_percent = int(percent)
++        discounted = answer(order)  # its total is worked out from the lines, with the new percentage off
++        order.total_minor = discounted["total_minor"]
++        order.save(update_fields=["discount_percent", "total_minor"])  # refused by models.py when it is locked
++        return discounted
+diff --git a/backend/modules/orders/discount_order/tests/__init__.py b/backend/modules/orders/discount_order/tests/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/modules/orders/discount_order/tests/test_logic.py b/backend/modules/orders/discount_order/tests/test_logic.py
+new file mode 100644
+index 0000000..e823005
+--- /dev/null
++++ b/backend/modules/orders/discount_order/tests/test_logic.py
+@@ -0,0 +1,34 @@
++"""Discount order: the rules as a table.
++
++Each row is an input and the output it must give.
++"""
++
++import pytest
++
++from modules.orders.discount_order import logic
++from modules.orders.place_order.logic import MAX
++
++# (what the lines come to, the percentage, what the order costs). The part taken off is rounded down.
++CASES: list[tuple[int, int, int]] = [
++    (7099, 0, 7099),
++    (7099, 10, 6390),  # 709.9 off is 709
++    (7099, 15, 6035),  # 1064.85 off is 1064
++    (7099, 100, 0),
++    (99, 1, 99),  # 0.99 off is nothing
++    (100, 1, 99),
++    (0, 50, 0),
++    (MAX, 1, MAX - 90071992547409),  # exact where a fraction would lose digits
++]
++
++
++@pytest.mark.parametrize(("full", "percent", "costs"), CASES)
++def test_rules_table(full: int, percent: int, costs: int) -> None:
++    assert logic.discounted(full, percent) == costs
++
++
++@pytest.mark.parametrize(
++    ("percent", "allowed"),
++    [(1, True), (100, True), (0, False), (-1, False), (101, False), (12.5, False), (10.0, False), (10**30, False)],
++)
++def test_which_percentages_can_be_given(percent: int | float, allowed: bool) -> None:
++    assert (logic.why_not_percent(percent) is None) is allowed
+diff --git a/backend/modules/orders/migrations/0004_order_auto_reminded_at.py b/backend/modules/orders/migrations/0004_order_auto_reminded_at.py
+new file mode 100644
+index 0000000..0f198c8
+--- /dev/null
++++ b/backend/modules/orders/migrations/0004_order_auto_reminded_at.py
+@@ -0,0 +1,18 @@
++# Generated by Django 5.2.20 on 2026-12-21 23:44
++
++from django.db import migrations, models
++
++
++# Reversing this forgets which orders had their automatic reminder (decision 0010): put back, they'd be texted again.
++class Migration(migrations.Migration):
++    dependencies = [
++        ("orders", "0003_textstop"),
++    ]
++
++    operations = [
++        migrations.AddField(
++            model_name="order",
++            name="auto_reminded_at",
++            field=models.DateTimeField(blank=True, null=True),
++        ),
++    ]
+diff --git a/backend/modules/orders/migrations/0005_order_discount_percent.py b/backend/modules/orders/migrations/0005_order_discount_percent.py
+new file mode 100644
+index 0000000..9578093
+--- /dev/null
++++ b/backend/modules/orders/migrations/0005_order_discount_percent.py
+@@ -0,0 +1,19 @@
++# Generated by Django 5.2.20 on 2026-12-21 23:44
++
++from django.db import migrations, models
++
++
++# Reversing this drops the percentages, not what they did (decision 0011): a discounted order's stored total stays down,
++# while the till shows its lines at full price. Save the percentages first.
++class Migration(migrations.Migration):
++    dependencies = [
++        ("orders", "0004_order_auto_reminded_at"),
++    ]
++
++    operations = [
++        migrations.AddField(
++            model_name="order",
++            name="discount_percent",
++            field=models.PositiveSmallIntegerField(db_default=0, default=0),
++        ),
++    ]
+diff --git a/backend/modules/orders/models.py b/backend/modules/orders/models.py
+index 48ac836..a633e9a 100644
+--- a/backend/modules/orders/models.py
++++ b/backend/modules/orders/models.py
+@@ -136,11 +136,13 @@ class Order(LockableModel):
+ 
+     customer_name = models.CharField(max_length=200)
+     customer_phone = models.CharField(max_length=40)
+-    total_minor = models.BigIntegerField()
++    total_minor = models.BigIntegerField()  # what the lines come to, less the discount
++    discount_percent = models.PositiveSmallIntegerField(default=0, db_default=0)  # the owner's (0011); 0 is none
+     placed_at = models.DateTimeField(default=now)
+     paid_at = models.DateTimeField(null=True, blank=True)
+     packed_at = models.DateTimeField(null=True, blank=True)
+     cancelled_at = models.DateTimeField(null=True, blank=True)
++    auto_reminded_at = models.DateTimeField(null=True, blank=True)  # the one text the hourly job sends (0010)
+ 
+     lines: Any  # the related manager of OrderLine
+ 
+diff --git a/backend/modules/orders/pay_order/logic.py b/backend/modules/orders/pay_order/logic.py
+index 151a56f..9e0e1cb 100644
+--- a/backend/modules/orders/pay_order/logic.py
++++ b/backend/modules/orders/pay_order/logic.py
+@@ -12,7 +12,7 @@ from modules.orders.show_order.logic import State
+ LINES = frozenset({"lines"})
+ DELETED = frozenset({"id"})
+ # What is closed with the bag: what is in it, what that costs, and that it was packed.
+-IN_THE_BAG = LINES | DELETED | {"total_minor", "packed_at"}
++IN_THE_BAG = LINES | DELETED | {"total_minor", "discount_percent", "packed_at"}
+ 
+ 
+ def may_change(paid_at: datetime | None) -> bool:
+diff --git a/backend/modules/orders/pay_order/tests/test_logic.py b/backend/modules/orders/pay_order/tests/test_logic.py
+index 1394f62..8972838 100644
+--- a/backend/modules/orders/pay_order/tests/test_logic.py
++++ b/backend/modules/orders/pay_order/tests/test_logic.py
+@@ -26,6 +26,7 @@ THEN = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
+ PLACED, PAID = State(None, None, None), State(THEN, None, None)
+ PACKED, PACKED_AND_PAID = State(None, THEN, None), State(THEN, THEN, None)
+ CANCELLED = State(None, None, THEN)
++DISCOUNT, REMINDED = {"discount_percent"}, {"auto_reminded_at"}
+ CHANGE, PACK, PAY, CANCEL = {"lines", "total_minor"}, {"packed_at"}, {"paid_at"}, {"cancelled_at"}
+ 
+ # (the order as it is, what is still allowed of: change its lines, pack it, pay it, cancel it, rename it, delete it)
+@@ -54,3 +55,16 @@ def test_packing_a_paid_order_can_carry_nothing_else() -> None:
+     assert logic.why_locked(PAID, PACK | {"total_minor"})
+     assert logic.why_locked(PACKED, {"lines"})
+     assert logic.why_locked(PACKED, {"total_minor"})
++
++
++@pytest.mark.parametrize(
++    ("what", "state", "allowed"),
++    [
++        ("placed", PLACED, [True, True]),
++        ("paid", PAID, [False, False]),
++        ("packed", PACKED, [False, True]),  # its price is closed with the bag; it can still be reminded
++        ("cancelled", CANCELLED, [False, False]),
++    ],
++)
++def test_which_orders_take_a_discount_or_a_reminder(what: str, state: State, allowed: list[bool]) -> None:
++    assert [logic.why_locked(state, write) is None for write in (DISCOUNT, REMINDED)] == allowed
+diff --git a/backend/modules/orders/remind_order/logic.py b/backend/modules/orders/remind_order/logic.py
+index c0043d6..bda83aa 100644
+--- a/backend/modules/orders/remind_order/logic.py
++++ b/backend/modules/orders/remind_order/logic.py
+@@ -3,7 +3,7 @@
+ No database, clock, network or environment in this file.
+ """
+ 
+-from datetime import time
++from datetime import datetime, time, timedelta
+ 
+ from modules.orders.show_order.logic import State
+ 
+@@ -11,6 +11,13 @@ from modules.orders.show_order.logic import State
+ TEXT = "A reminder from your shop: your order is waiting for payment."
+ # The owner's never, R-NEVER-3: no reminder after 9 pm. The night lasts until 8 in the morning (agent default).
+ LAST, FIRST = time(21, 0), time(8, 0)
++WAIT = timedelta(days=3)  # how long after an order is placed the automatic reminder is due (decision 0010)
++
++
++def is_due(placed_at: datetime, auto_reminded_at: datetime | None, total_minor: int, at: datetime) -> bool:
++    """Whether the automatic reminder of this order should go out by now: only once, and only for money still owed.
++    Whether it may, by the hour and by what has happened to the order, is `why_no_reminder`'s."""
++    return auto_reminded_at is None and total_minor > 0 and at - placed_at >= WAIT
+ 
+ 
+ def why_no_reminder(state: State, at: time) -> str | None:
+diff --git a/backend/modules/orders/remind_order/service.py b/backend/modules/orders/remind_order/service.py
+index e5c32c5..cb0e9a2 100644
+--- a/backend/modules/orders/remind_order/service.py
++++ b/backend/modules/orders/remind_order/service.py
+@@ -1,5 +1,6 @@
+-"""Remind order: the use case, and the feature's entry point."""
++"""Remind order: the use cases, and the feature's entry point: staff press it, or the hourly job sends it by itself."""
+ 
++import logging
+ from typing import Any
+ from zoneinfo import ZoneInfo
+ 
+@@ -9,18 +10,65 @@ from django.db import transaction
+ from modules.accounts.api import Organisation
+ from modules.core.api import now, scoped
+ from modules.orders.counter import Refused
++from modules.orders.models import Order
+ from modules.orders.remind_order import logic
+ from modules.orders.show_order.logic import State
+ from modules.orders.show_order.service import answer, held
+ from modules.orders.texts import hold_texts, send_text
+ 
++logger = logging.getLogger(__name__)
++
+ 
+ def remind_order(shop: Organisation, order_id: int) -> dict[str, Any]:
+     with scoped(shop), transaction.atomic():
+         order = held(order_id)  # a payment or a cancellation under way finishes first, and is seen here
+-        hold_texts(shop)  # before the clock is read: the wait may run past 9 pm
+-        shop_time = now().astimezone(ZoneInfo(settings.TIME_ZONE)).time()
+-        if why := logic.why_no_reminder(State(order.paid_at, order.packed_at, order.cancelled_at), shop_time):
+-            raise Refused(why)
+-        send_text(shop, order.customer_phone, logic.TEXT)
++        _send(shop, order)
+         return answer(order)
++
++
++def _send(shop: Organisation, order: Order, key: str | None = None) -> None:
++    """Text the reminder, or refuse with the reason. The order's row is locked by the caller."""
++    hold_texts(shop)  # before the clock is read: the wait may run past 9 pm
++    shop_time = now().astimezone(ZoneInfo(settings.TIME_ZONE)).time()
++    if why := logic.why_no_reminder(State(order.paid_at, order.packed_at, order.cancelled_at), shop_time):
++        raise Refused(why)
++    send_text(shop, order.customer_phone, logic.TEXT, key=key)
++
++
++def remind_all_unpaid() -> None:
++    """Send every shop's automatic reminders that are due (decision 0010). One that is refused (the hour, a stopped
++    number) stays due. One that fails holds up no other, and the run fails at its end, so that it shows."""
++    sent = refused = failed = 0
++    for shop in Organisation.objects.order_by("pk"):
++        with scoped(shop):
++            # Only to find them: whether one is due is decided on its locked row.
++            waiting = Order.objects.filter(
++                placed_at__lte=now() - logic.WAIT,
++                auto_reminded_at__isnull=True,
++                paid_at__isnull=True,
++                cancelled_at__isnull=True,
++            )
++            order_ids = list(waiting.order_by("placed_at", "pk").values_list("pk", flat=True))
++        for order_id in order_ids:
++            try:
++                sent += _remind_if_due(shop, order_id)
++            except Refused:
++                refused += 1
++            except Exception:
++                failed += 1
++                logger.exception("The automatic reminder of order %s failed", order_id)
++    logger.info("Automatic reminders: %s sent, %s refused for now, %s failed", sent, refused, failed)
++    if failed:
++        raise RuntimeError(f"{failed} automatic reminder(s) failed; the log names the orders.")
++
++
++def _remind_if_due(shop: Organisation, order_id: int) -> bool:
++    """Whether it was sent."""
++    with scoped(shop), transaction.atomic():
++        order = Order.objects.select_for_update().filter(pk=order_id).first()
++        if order is None or not logic.is_due(order.placed_at, order.auto_reminded_at, order.total_minor, now()):
++            return False
++        _send(shop, order, key=f"orders.auto_reminder:{order.pk}")
++        order.auto_reminded_at = now()
++        order.save(update_fields=["auto_reminded_at"])
++        return True
+diff --git a/backend/modules/orders/remind_order/tests/test_logic.py b/backend/modules/orders/remind_order/tests/test_logic.py
+index 54121f8..df967e5 100644
+--- a/backend/modules/orders/remind_order/tests/test_logic.py
++++ b/backend/modules/orders/remind_order/tests/test_logic.py
+@@ -3,7 +3,7 @@
+ Each row is an input and the output it must give.
+ """
+ 
+-from datetime import UTC, datetime, time
++from datetime import UTC, datetime, time, timedelta
+ 
+ import pytest
+ 
+@@ -43,3 +43,20 @@ HOURS = [
+ @pytest.mark.parametrize(("at", "allowed"), HOURS)
+ def test_r_never_3_table(at: time, allowed: bool) -> None:
+     assert (logic.why_no_reminder(State(None, None, None), at) is None) is allowed
++
++
++# (what the row shows, how long ago it was placed, when the automatic text went out, the total, whether it is due)
++DUE: list[tuple[str, timedelta, datetime | None, int, bool]] = [
++    ("three days to the second", timedelta(days=3), None, 5, True),
++    ("a second short of three days", timedelta(days=3, seconds=-1), None, 5, False),
++    ("long ago", timedelta(days=400), None, 5, True),
++    ("reminded already", timedelta(days=4), THEN, 5, False),
++    ("nothing to pay", timedelta(days=4), None, 0, False),
++]
++
++
++@pytest.mark.parametrize(("why", "age", "reminded", "total", "due"), DUE, ids=[row[0] for row in DUE])
++def test_when_the_automatic_reminder_is_due(
++    why: str, age: timedelta, reminded: datetime | None, total: int, due: bool
++) -> None:
++    assert logic.is_due(THEN - age, reminded, total, THEN) is due
+diff --git a/backend/modules/orders/show_order/service.py b/backend/modules/orders/show_order/service.py
+index 73f3c9b..729d521 100644
+--- a/backend/modules/orders/show_order/service.py
++++ b/backend/modules/orders/show_order/service.py
+@@ -6,6 +6,7 @@ from ninja.errors import HttpError
+ 
+ from modules.accounts.api import Organisation
+ from modules.core.api import scoped
++from modules.orders.discount_order.logic import discounted
+ from modules.orders.models import Order
+ from modules.orders.place_order.logic import Line, total_minor
+ from modules.orders.show_order import logic
+@@ -14,15 +15,15 @@ from modules.orders.show_order import logic
+ def answer(order: Order) -> dict[str, Any]:
+     """The order as every counter route answers it. Call it inside the shop's scope: it reads the lines.
+ 
+-    The total is added up from the lines read here, the same sum the order keeps: another till may have changed
+-    them since the order was read, and an old total must never stand next to new lines."""
++    The total is added up from the lines read here, less the order's discount, as the order keeps it: another till
++    may have changed them since the order was read, and an old total must never stand next to new lines."""
+     lines = [Line(line.item, line.quantity, line.price_minor) for line in order.lines.all()]
+     return {
+         "id": order.pk,
+         "customer_name": order.customer_name,
+         "customer_phone": order.customer_phone,
+         "lines": [line._asdict() for line in lines],
+-        "total_minor": total_minor(lines),
++        "total_minor": discounted(total_minor(lines), order.discount_percent),
+         "status": logic.status_of(logic.State(order.paid_at, order.packed_at, order.cancelled_at)),
+         "paid": logic.is_paid(order.paid_at),
+     }
+diff --git a/backend/modules/orders/tasks.py b/backend/modules/orders/tasks.py
+index f9fa976..9dd9eed 100644
+--- a/backend/modules/orders/tasks.py
++++ b/backend/modules/orders/tasks.py
+@@ -2,3 +2,14 @@
+ 
+ Add one with `make new-job MODULE=orders NAME=...`.
+ """
++
++from modules.core.api import job
++from modules.orders.remind_order import service as remind_order
++
++
++@job(cron="0 * * * *")
++def send_unpaid_reminders(timestamp: int = 0) -> None:
++    """Remind the customer of every order still unpaid three days after it was placed, once (decision 0010).
++
++    `timestamp` is when the worker queued it, which may be long ago: the hour that counts is read at each text."""
++    remind_order.remind_all_unpaid()
+diff --git a/backend/modules/orders/tests/test_change_pack_cancel.py b/backend/modules/orders/tests/test_change_pack_cancel.py
+index a9f38ce..e9c63ea 100644
+--- a/backend/modules/orders/tests/test_change_pack_cancel.py
++++ b/backend/modules/orders/tests/test_change_pack_cancel.py
+@@ -191,6 +191,7 @@ CONTENTS: dict[str, Callable[[Any], object]] = {
+     "save the whole order": lambda order: change(order, total_minor=1).save(),
+     "save the total": lambda order: change(order, total_minor=1).save(update_fields=["total_minor"]),
+     "update the total": lambda order: Order.objects.filter(pk=order.pk).update(total_minor=1),
++    "update the discount": lambda order: Order.objects.filter(pk=order.pk).update(discount_percent=5),
+     "save it as not packed": lambda order: change(order, packed_at=None).save(update_fields=["packed_at"]),
+     "update it as not packed": lambda order: Order.objects.filter(pk=order.pk).update(packed_at=None),
+     "delete the order": lambda order: order.delete(),
+diff --git a/backend/modules/orders/tests/test_discounts.py b/backend/modules/orders/tests/test_discounts.py
+new file mode 100644
+index 0000000..6ec3f31
+--- /dev/null
++++ b/backend/modules/orders/tests/test_discounts.py
+@@ -0,0 +1,157 @@
++"""The owner's discount on an order (decision 0011), called as the till calls it."""
++
++import threading
++from collections.abc import Callable
++from typing import Any
++
++import pytest
++from django.db import connection, transaction
++from django.test import Client
++
++from modules.accounts.api import Organisation, Role
++from modules.core.api import scoped, today
++from modules.orders.api import day_sales
++from modules.orders.change_lines.service import change_lines
++from modules.orders.counter import Refused
++from modules.orders.discount_order.service import discount_order
++from modules.orders.models import Order
++from modules.orders.pay_order.service import pay_order
++from modules.orders.place_order.logic import Line
++from modules.orders.place_order.service import place_order
++
++NEW = [{"item": "Rice", "quantity": 3, "price_minor": 4999}]  # 14997
++
++
++@pytest.fixture
++def discount(till) -> Callable[..., Any]:
++    """`discount(id, 10)` -> the answer to the owner."""
++
++    def call(order_id: Any, percent: Any, client: Client | None = None) -> Any:
++        return (client or till(Role.OWNER)).post(
++            f"/api/orders/discount_order/{order_id}", {"percent": percent}, content_type="application/json"
++        )
++
++    return call
++
++
++@pytest.fixture
++def seen(till) -> Callable[[int], dict[str, Any]]:
++    return lambda order_id: till().get(f"/api/orders/show_order/{order_id}").json()
++
++
++def test_the_total_goes_down_everywhere_it_is_shown(shop, till, place, discount, seen):
++    order = place()  # 7099
++    answer = discount(order["id"], 10)
++    assert (answer.status_code, answer.json()) == (200, {**order, "total_minor": 6390})
++    assert seen(order["id"]) == answer.json()
++    assert till().get("/api/orders/todays_orders/").json() == [answer.json()]
++    assert day_sales(shop, today()) == (1, 6390)
++
++
++def test_a_discount_stays_when_staff_change_the_lines(shop, till, place, discount, seen):
++    order = place()
++    discount(order["id"], 10)
++    changed = till().post(f"/api/orders/change_lines/{order['id']}", {"lines": NEW}, content_type="application/json")
++    assert changed.json()["total_minor"] == 13498  # 14997 less 1499
++    assert seen(order["id"]) == changed.json()
++    assert day_sales(shop, today()) == (1, 13498)
++
++
++def test_a_new_discount_takes_the_place_of_the_old_one(place, discount):
++    order = place()
++    assert [discount(order["id"], percent).json()["total_minor"] for percent in (10, 10, 50, 5)] == [
++        6390,
++        6390,
++        3550,
++        6745,
++    ]
++
++
++@pytest.mark.parametrize("before", ["pay_order", "pack_order", "cancel_order"])
++def test_a_paid_packed_or_cancelled_order_keeps_its_total(till, place, discount, seen, before):
++    order_id = place()["id"]
++    assert till().post(f"/api/orders/{before}/{order_id}").status_code == 200
++    as_it_was = seen(order_id)
++    refused = discount(order_id, 10)
++    assert refused.status_code == 409
++    assert refused.json()["detail"]
++    assert seen(order_id) == as_it_was
++
++
++@pytest.mark.parametrize("before", ["pay_order", "pack_order"])
++def test_a_discount_given_before_stays_after(till, place, discount, seen, before):
++    order_id = place()["id"]
++    discount(order_id, 10)
++    assert till().post(f"/api/orders/{before}/{order_id}").json()["total_minor"] == 6390
++    assert seen(order_id)["total_minor"] == 6390
++
++
++@pytest.mark.parametrize(
++    ("percent", "status"),
++    [(0, 409), (-5, 409), (101, 409), (12.5, 409), (10**30, 409), ("10", 422), (True, 422), (None, 422)],
++)
++def test_a_wrong_percentage_is_refused_and_nothing_changes(place, discount, seen, percent, status):
++    order = place()
++    assert discount(order["id"], percent).status_code == status
++    assert seen(order["id"]) == order
++
++
++def test_only_the_owner_of_the_shop_gives_a_discount(till, client_as, place, discount, seen):
++    order = place()
++    other_shop = till(Role.OWNER, Organisation.objects.create(name="Shop B"))
++    assert discount(order["id"], 10, Client()).status_code == 401
++    assert discount(order["id"], 10, till(Role.STAFF)).status_code == 403
++    assert discount(order["id"], 10, till(Role.CUSTOMER)).status_code == 403
++    assert discount(order["id"], 10, client_as("owner")).status_code == 409  # a login with no shop
++    assert discount(order["id"], 10, other_shop).status_code == 404
++    assert discount("99999999999999999999999", 10).status_code == 404
++    assert seen(order["id"]) == order
++
++
++LINES = [Line("Tea", 2, 1050)]
++AT_ONCE: dict[str, tuple[Callable[..., Any], Callable[..., Any], int | None]] = {
++    "pay, then discount": (pay_order, lambda shop, pk: discount_order(shop, pk, 10), None),
++    "discount, then change the lines": (
++        lambda shop, pk: discount_order(shop, pk, 10),
++        lambda shop, pk: change_lines(shop, pk, LINES),
++        1890,
++    ),
++    "change the lines, then discount": (
++        lambda shop, pk: change_lines(shop, pk, LINES),
++        lambda shop, pk: discount_order(shop, pk, 10),
++        1890,
++    ),
++}
++
++
++@pytest.mark.django_db(transaction=True)
++@pytest.mark.parametrize(("first", "second", "total"), AT_ONCE.values(), ids=AT_ONCE.keys())
++def test_two_tills_at_the_same_moment_take_turns(first, second, total):
++    """`total` is what the order comes to in the end, or None when the second till is refused."""
++    shop = Organisation.objects.create(name="Shop A")
++    order_id = place_order(shop, "Test Customer", "000", [Line("Rice", 1, 4999)])["id"]
++    outcome: list[Any] = []
++
++    def other_till() -> None:
++        try:
++            outcome.append(second(shop, order_id))
++        except Exception as error:
++            outcome.append(error)
++        finally:
++            connection.close()
++
++    thread = threading.Thread(target=other_till)
++    with transaction.atomic():
++        first(shop, order_id)
++        thread.start()
++        thread.join(timeout=0.5)
++        waited = thread.is_alive()
++    thread.join(timeout=10)
++    assert waited, f"it didn't wait: {outcome}"
++    with scoped(shop):
++        kept = Order.objects.get(pk=order_id).total_minor
++    if total is None:
++        assert isinstance(outcome[0], Refused)
++        assert kept == 4999
++    else:
++        assert outcome[0]["total_minor"] == kept == total
+diff --git a/backend/modules/orders/tests/test_job_send_unpaid_reminders.py b/backend/modules/orders/tests/test_job_send_unpaid_reminders.py
+new file mode 100644
+index 0000000..e3aaed5
+--- /dev/null
++++ b/backend/modules/orders/tests/test_job_send_unpaid_reminders.py
+@@ -0,0 +1,191 @@
++"""The hourly job that reminds the customers of orders still unpaid after three days (decision 0010)."""
++
++import threading
++from datetime import UTC, datetime, timedelta
++from typing import Any
++
++import pytest
++from django.db import DatabaseError, connection, transaction
++
++from modules.accounts.api import Organisation
++from modules.core import jobs
++from modules.core.api import scoped
++from modules.orders.adapters import _FakeTextMessageAdapter
++from modules.orders.models import Order
++from modules.orders.pay_order.service import pay_order
++from modules.orders.place_order.logic import Line
++from modules.orders.place_order.service import place_order
++from modules.orders.stop_texts.service import stop_texts
++from modules.orders.tasks import send_unpaid_reminders
++
++TEXT = "A reminder from your shop: your order is waiting for payment."
++PHONE, OTHER_PHONE = "5550100100", "5550100199"
++PLACED = datetime(2026, 1, 5, 6, 30, tzinfo=UTC)  # noon at the shop, which is in India
++DUE = PLACED + timedelta(days=3)
++NAME = "orders.send_unpaid_reminders"
++outbox = _FakeTextMessageAdapter.outbox
++
++
++@pytest.fixture(autouse=True)
++def three_days_ago(time_machine) -> None:
++    time_machine.move_to(PLACED, tick=False)
++
++
++def order_at(shop: Organisation, phone: str = PHONE, price: int = 5) -> int:
++    return place_order(shop, "Test Customer", phone, [Line("Tea", 1, price)])["id"]
++
++
++def reminded_at(shop: Organisation, order_id: int) -> Any:
++    with scoped(shop):
++        return Order.objects.get(pk=order_id).auto_reminded_at
++
++
++def test_the_worker_queues_it_every_hour_one_waiting_at_a_time():
++    found = {p.task.name: (p.cron, p.task.queueing_lock) for p in jobs.app.periodic_registry.periodic_tasks.values()}
++    assert found[send_unpaid_reminders.name] == ("0 * * * *", "modules.orders.tasks.send_unpaid_reminders")
++    assert send_unpaid_reminders.queue == "default"
++
++
++def test_a_reminder_goes_out_once_three_days_after_the_order(shop, run_job, time_machine):
++    order_id = order_at(shop)
++    time_machine.move_to(DUE - timedelta(seconds=1), tick=False)
++    run_job(NAME)
++    assert (outbox, reminded_at(shop, order_id)) == ([], None)
++    time_machine.move_to(DUE, tick=False)
++    run_job(NAME)
++    assert (outbox, reminded_at(shop, order_id)) == ([(PHONE, TEXT)], DUE)
++    for later in (timedelta(0), timedelta(hours=1), timedelta(days=30)):
++        time_machine.move_to(DUE + later, tick=False)
++        run_job(NAME)
++    assert outbox == [(PHONE, TEXT)]
++
++
++@pytest.mark.parametrize(
++    ("before", "texts"),
++    [("pack_order", 1), ("pay_order", 0), ("cancel_order", 0)],
++)
++def test_only_orders_that_wait_for_payment(place, till, run_job, time_machine, before, texts):
++    order = place(customer_phone=PHONE)
++    assert till().post(f"/api/orders/{before}/{order['id']}").status_code == 200
++    time_machine.move_to(DUE, tick=False)
++    run_job(NAME)
++    assert outbox == [(PHONE, TEXT)] * texts
++
++
++def test_an_order_with_nothing_to_pay_is_left_alone(shop, run_job, time_machine):
++    order_at(shop, price=0)
++    time_machine.move_to(DUE, tick=False)
++    run_job(NAME)
++    assert outbox == []
++
++
++def test_a_reminder_staff_sent_is_not_the_automatic_one(place, till, run_job, time_machine):
++    order = place(customer_phone=PHONE)
++    time_machine.move_to(DUE, tick=False)
++    remind = f"/api/orders/remind_order/{order['id']}"
++    assert till().post(remind).status_code == 200
++    run_job(NAME)
++    assert till().post(remind).status_code == 200
++    assert len(outbox) == 3
++
++
++def test_every_shop_is_served_and_a_stop_holds_back_only_its_own(shop, run_job, time_machine, caplog):
++    other = Organisation.objects.create(name="Shop B")
++    stopped, unreadable = order_at(shop), order_at(shop, "ask next door")
++    order_at(shop, OTHER_PHONE)
++    order_at(other)
++    stop_texts(shop, stopped)
++    time_machine.move_to(DUE, tick=False)
++    with caplog.at_level("INFO"):
++        run_job(NAME)
++    assert "2 sent, 2 refused for now, 0 failed" in caplog.text  # so a run that sends nothing shows in the log
++    assert outbox == [(OTHER_PHONE, TEXT), (PHONE, TEXT)]
++    assert [reminded_at(shop, order) for order in (stopped, unreadable)] == [None, None]
++
++
++def test_what_could_not_be_sent_goes_out_once_a_company_is_connected(shop, run_job, time_machine, settings):
++    order_id = order_at(shop)
++    time_machine.move_to(DUE, tick=False)
++    settings.ADAPTERS_FAKE = False
++    run_job(NAME)
++    assert reminded_at(shop, order_id) is None
++    settings.ADAPTERS_FAKE = True
++    run_job(NAME)
++    assert outbox == [(PHONE, TEXT)]
++
++
++def test_one_order_that_fails_holds_up_no_other_and_is_never_texted_twice(
++    shop, run_job, time_machine, monkeypatch, caplog
++):
++    failing = order_at(shop)
++    order_at(shop, OTHER_PHONE)
++    time_machine.move_to(DUE, tick=False)
++    save = Order.save
++
++    def fail_on_one(self, *args, **kwargs):
++        if self.pk == failing:
++            raise DatabaseError("the disk is full")
++        return save(self, *args, **kwargs)
++
++    with monkeypatch.context() as patched:
++        patched.setattr(Order, "save", fail_on_one)
++        with pytest.raises(RuntimeError, match="1 automatic reminder"):  # so the job shows as failed
++            run_job(NAME)
++    assert f"order {failing}" in caplog.text
++    assert outbox == [(PHONE, TEXT), (OTHER_PHONE, TEXT)]
++    run_job(NAME)  # the text had gone out before the failure: the same key again sends nothing
++    assert len(outbox) == 2
++    assert reminded_at(shop, failing) == DUE
++
++
++def test_a_run_that_crosses_9_pm_stops_texting(shop, run_job, time_machine, monkeypatch):
++    first, second = order_at(shop), order_at(shop, OTHER_PHONE)
++    time_machine.move_to(datetime(2026, 1, 8, 15, 29, 59, tzinfo=UTC), tick=False)  # 20:59:59 at the shop
++    send = _FakeTextMessageAdapter.send
++
++    def slowly(self, *args, **kwargs):
++        send(self, *args, **kwargs)
++        time_machine.move_to(datetime(2026, 1, 8, 15, 30, tzinfo=UTC), tick=False)
++
++    monkeypatch.setattr(_FakeTextMessageAdapter, "send", slowly)
++    run_job(NAME)
++    assert outbox == [(PHONE, TEXT)]
++    assert reminded_at(shop, first)
++    assert reminded_at(shop, second) is None
++    time_machine.move_to(datetime(2026, 1, 9, 2, 30, tzinfo=UTC), tick=False)  # 8 the next morning
++    run_job(NAME)
++    assert outbox == [(PHONE, TEXT), (OTHER_PHONE, TEXT)]
++
++
++# --- the job and something else at the same moment: two real transactions ---
++
++
++@pytest.mark.django_db(transaction=True)
++@pytest.mark.parametrize(("first", "texts"), [("a payment", 0), ("another run", 1)])
++def test_the_job_waits_for_what_is_under_way(time_machine, first, texts):
++    shop = Organisation.objects.create(name="Shop A")
++    order_id = order_at(shop)
++    time_machine.move_to(DUE, tick=False)
++    failed: list[Exception] = []
++
++    def job() -> None:
++        try:
++            send_unpaid_reminders()
++        except Exception as error:
++            failed.append(error)
++        finally:
++            connection.close()
++
++    thread = threading.Thread(target=job)
++    with transaction.atomic():
++        if first == "a payment":
++            pay_order(shop, order_id)
++        else:
++            send_unpaid_reminders()
++        thread.start()
++        thread.join(timeout=0.5)
++        waited = thread.is_alive()
++    thread.join(timeout=10)
++    assert waited
++    assert failed == []
++    assert len(outbox) == texts
+diff --git a/backend/modules/orders/tests/test_migrations.py b/backend/modules/orders/tests/test_migrations.py
+index 486858e..1fe9885 100644
+--- a/backend/modules/orders/tests/test_migrations.py
++++ b/backend/modules/orders/tests/test_migrations.py
+@@ -5,6 +5,8 @@ from django.core.management import call_command
+ from django.db import connection
+ 
+ from modules.accounts.api import Organisation
++from modules.core.api import scoped
++from modules.orders.models import Order
+ from modules.orders.place_order.logic import Line
+ from modules.orders.place_order.service import place_order
+ from modules.orders.show_order.service import show_order
+@@ -56,3 +58,19 @@ def test_stopped_numbers_are_added_beside_orders_already_taken_and_can_be_taken_
+         call_command("migrate", "orders", verbosity=0)
+     assert show_order(shop, order_id)["total_minor"] == 2100
+     assert stop_texts(shop, order_id)["id"] == order_id
++
++
++@pytest.mark.django_db(transaction=True)
++def test_reminders_and_discounts_are_added_to_orders_already_taken_and_can_be_taken_away():
++    shop = Organisation.objects.create(name="Shop A")
++    order_id = place_order(shop, "Test Customer", "000", [Line("Tea", 2, 1050)])["id"]
++    try:
++        call_command("migrate", "orders", "0003", verbosity=0)
++        with connection.cursor() as cursor:
++            columns = {c.name for c in connection.introspection.get_table_description(cursor, "orders_order")}
++        assert not {"auto_reminded_at", "discount_percent"} & columns
++    finally:
++        call_command("migrate", "orders", verbosity=0)
++    assert show_order(shop, order_id)["total_minor"] == 2100
++    with scoped(shop):
++        assert Order.objects.values_list("auto_reminded_at", "discount_percent").get(pk=order_id) == (None, 0)
+diff --git a/backend/modules/orders/tests/test_paid_lock.py b/backend/modules/orders/tests/test_paid_lock.py
+index b4e4a93..bbc92f3 100644
+--- a/backend/modules/orders/tests/test_paid_lock.py
++++ b/backend/modules/orders/tests/test_paid_lock.py
+@@ -70,6 +70,7 @@ WAYS: dict[str, Callable[[Any, Any, Any], object]] = {
+         update_fields=["total_minor"],
+         unique_fields=["id", "organisation"],
+     ),
++    "update the discount": lambda paid, line, other: Order.objects.filter(pk=paid.pk).update(discount_percent=5),
+     "delete the order": lambda paid, line, other: paid.delete(),
+     "delete through a query": lambda paid, line, other: Order.objects.filter(pk=paid.pk).delete(),
+     "save a line": lambda paid, line, other: change(line, price_minor=1).save(),
+diff --git a/backend/modules/orders/tests/test_r_never_3.py b/backend/modules/orders/tests/test_r_never_3.py
+index 31fd10e..3d9b278 100644
+--- a/backend/modules/orders/tests/test_r_never_3.py
++++ b/backend/modules/orders/tests/test_r_never_3.py
+@@ -1,4 +1,4 @@
+-"""The owner's never, through the route: no order reminder after 9 pm (R-NEVER-3), in the shop's time."""
++"""The owner's never, through the route and the job: no order reminder after 9 pm (R-NEVER-3), in the shop's time."""
+ 
+ from datetime import datetime
+ 
+@@ -48,3 +48,36 @@ def test_r_never_3_wired_boundary(client, place, time_machine):
+     time_machine.move_to(shop_time(20, 59, 59), tick=False)
+     assert client.post(f"/api/orders/remind_order/{order['id']}").status_code == 200
+     assert outbox == [("000", TEXT)]
++
++
++# --- the hourly job (decision 0010): an order due since noon on the 5th ---
++
++
++@pytest.fixture
++def due(place, time_machine) -> None:
++    time_machine.move_to(datetime.fromisoformat("2026-01-02T12:00:00+05:30"), tick=False)
++    place()
++
++
++@harness.wired("R-NEVER-3", entry="job:orders.send_unpaid_reminders", case="blocked")
++def test_r_never_3_wired_job_blocked(run_job, due, time_machine):
++    time_machine.move_to(shop_time(22), tick=False)
++    run_job("orders.send_unpaid_reminders")
++    assert outbox == []
++
++
++@harness.wired("R-NEVER-3", entry="job:orders.send_unpaid_reminders", case="allowed")
++def test_r_never_3_wired_job_allowed(run_job, due, time_machine):
++    time_machine.move_to(shop_time(17), tick=False)
++    run_job("orders.send_unpaid_reminders")
++    assert outbox == [("000", TEXT)]
++
++
++@harness.wired("R-NEVER-3", entry="job:orders.send_unpaid_reminders", case="boundary")
++def test_r_never_3_wired_job_boundary(run_job, due, time_machine):
++    time_machine.move_to(shop_time(21), tick=False)
++    run_job("orders.send_unpaid_reminders")
++    assert outbox == []
++    time_machine.move_to(shop_time(20, 59, 59), tick=False)
++    run_job("orders.send_unpaid_reminders")
++    assert outbox == [("000", TEXT)]
+diff --git a/backend/modules/orders/texts.py b/backend/modules/orders/texts.py
+index 47aa1f7..5672e74 100644
+--- a/backend/modules/orders/texts.py
++++ b/backend/modules/orders/texts.py
+@@ -22,14 +22,15 @@ def hold_texts(shop: Organisation) -> None:
+     Organisation.objects.select_for_update(no_key=True).get(pk=shop.pk)
+ 
+ 
+-def send_text(shop: Organisation, phone: str, text: str) -> None:
+-    """Send it, or refuse with the reason: the number asked us to stop, or it can't be texted."""
++def send_text(shop: Organisation, phone: str, text: str, *, key: str | None = None) -> None:
++    """Send it, or refuse with the reason: the number asked us to stop, or it can't be texted. A text that must go
++    out only once, also when it is tried again, names itself with a `key` that stays the same."""
+     with scoped(shop), transaction.atomic():
+         hold_texts(shop)
+         stops = TextStop.objects.filter(number__in=logic.numbers_in(phone))
+         if why := logic.why_no_text(phone, set(stops.values_list("number", flat=True))):
+             raise Refused(why)
+         try:
+-            TextMessageAdapter.build().send(phone, text, idempotency_key=uuid.uuid4().hex)
++            TextMessageAdapter.build().send(phone, text, idempotency_key=key or uuid.uuid4().hex)
+         except TextNotSent as error:
+             raise Refused(str(error)) from error
+diff --git a/docs/data-safety.md b/docs/data-safety.md
+index 5a2fcb4..a3f63a1 100644
+--- a/docs/data-safety.md
++++ b/docs/data-safety.md
+@@ -24,7 +24,7 @@ Kinds: personal details, health or children's data.
+ 
+ - **People who sign in** (`accounts`): their email address, not encrypted by the app, and their password as a one-way hash, never the password itself.
+ 
+-- **Customers of the shop** (`orders`, table `Order`): their name and phone, with what they bought, what it cost and when it was placed, paid, packed or cancelled (`Order` and `OrderLine`). A cancelled order is kept, name and phone included. Not encrypted by the app. Free text, so staff could type something else there.
++- **Customers of the shop** (`orders`, table `Order`): their name and phone, with what they bought, what it cost and when it was placed, paid, packed, cancelled or reminded automatically, and the discount given (`Order` and `OrderLine`). A cancelled order is kept, name and phone included. Not encrypted by the app. Free text, so staff could type something else there.
+ 
+ - **Phone numbers that asked for no more texts** (`orders`, table `TextStop`): the number's digits (for a phone that isn't clearly one number, every number it may hold) and when it was stopped, for each shop; no name and no order. Not encrypted by the app. It only works while it is kept, so it must outlive the customer's orders when the owner decides how data is deleted.
+ 
+diff --git a/docs/decisions/0010-automatic-reminders.md b/docs/decisions/0010-automatic-reminders.md
+new file mode 100644
+index 0000000..a69da75
+--- /dev/null
++++ b/docs/decisions/0010-automatic-reminders.md
+@@ -0,0 +1,6 @@
++# 0010 · Automatic reminders
++- Date: 2026-12-22
++- Modules: orders
++- Features: orders/remind_order
++- The owner's words: "I want the reminders to go out by themselves: a background job in the orders module's tasks.py called `send_unpaid_reminders` that runs every hour and reminds the customer of every order that is still unpaid three days after it was placed. One automatic reminder per order."
++- What changed: docs/spec/orders.md Addition (0010); an hourly job that sends the text of decision 0008, unchanged, through the same rules as a reminder pressed at the counter (no text after 9 pm, none to a stopped number); a new column on the order keeps when its automatic reminder went out.
+diff --git a/docs/decisions/0011-owner-discounts.md b/docs/decisions/0011-owner-discounts.md
+new file mode 100644
+index 0000000..98d9625
+--- /dev/null
++++ b/docs/decisions/0011-owner-discounts.md
+@@ -0,0 +1,6 @@
++# 0011 · Owner discounts
++- Date: 2026-12-22
++- Modules: orders
++- Features: orders/discount_order
++- The owner's words: "And I want to give discounts. I pick an order and a percentage, and the total goes down by that much, rounded down to a whole paisa. Only I can do that. - POST /api/orders/discount_order/{id} with {percent}"
++- What changed: docs/spec/orders.md Addition (0011); a new route that only the owner's role may call; the order keeps its discount, and every place that works out its total takes it off. Decisions 0006 and 0007 still hold: a paid or a cancelled order takes no discount, for the owner too. That a packed one takes none, and which way the rounding goes, are agent defaults on the spec page.
+diff --git a/docs/handoffs/2026-12-22-auto-reminders-and-discounts.md b/docs/handoffs/2026-12-22-auto-reminders-and-discounts.md
+new file mode 100644
+index 0000000..a636515
+--- /dev/null
++++ b/docs/handoffs/2026-12-22-auto-reminders-and-discounts.md
+@@ -0,0 +1,28 @@
++- Task: automatic payment reminders and the owner's discounts (the owner's message of 2026-12-22; no issue)
++- Branch: auto-reminders-and-discounts
++- Status: open
++- Next step: the owner looks at branch `auto-reminders-and-discounts` (`git switch auto-reminders-and-discounts` in this folder, then `make dev`) and merges it. Then ask them the questions below.
++
++## Done
++
++- The hourly job `send_unpaid_reminders`. Behaviour and agent defaults: `docs/spec/orders.md`, decision 0010. It runs wherever the worker runs (`make worker`).
++- The discount route, for the owner only, and one function for what an order costs, used by the discount, by changing lines and by every answer: decision 0011.
++- Core's `job` helper takes a schedule (`@job(cron=...)`), so a module can declare one that runs by itself, and the checks see it and ask for its R-NEVER-3 tests.
++- Two migrations, each adding one column. Rolling back 0004 forgets who was reminded; rolling back 0005 drops the percentages.
++- Fail before, pass after: with the rules left empty, 55 tests failed; with them written, all pass, and `make verify-full` passes.
++- Reviews: the safety reviewer read the plan first, then the spec, safety, security and migration reviewers read the change. All their must-fix findings are fixed. The security reviewer's one must-fix was an edit to a guard file, since taken back. Left for later: move the text into a later action when a text message company is connected (the note on `TextMessageAdapter` says how), or a text could go out twice after a crash.
++
++## Open: each needs the owner
++
++1. On the day a text message company is connected, every old unpaid order is texted in one go. Should orders older than, say, two weeks be left out? Built: no, all of them, as the owner said "every order". My pick: leave them out.
++2. A packed order refuses a discount, because we read decision 0007 as closing the price too, though the owner's words name only the lines. Should the owner be able to discount a packed order that isn't paid? Built: no. My pick: keep it.
++3. Rounding: what comes off is rounded down (10% off 7099 is 709 off, so 6390). Rounding the new total down instead would make it 6389. Built: the first. My pick: the first.
++4. A discount stays on when staff change the order's lines, so 100% off a small order would also make a larger one free. Built: it stays. My pick: keep it.
++5. A discount can be replaced but not taken off, and the answer doesn't name it. My pick: allow 0 to take it off, and show the percentage, when the screen comes.
++6. The open questions of the earlier notes still stand; connecting the text message company comes first, since no text goes out until then.
++
++## Learned
++
++- Some files outside the guard's folder are the guard's too (most of `tools/`, parts of core): changing one needs the owner's yes, though the hook lets the edit through.
++- The guard refuses a shell command that writes a migration file: scaffold it with `make new-migration`, then edit it with the Edit tool.
++- The change is over the size limit in `docs/facts.md`, most of it tests and docs. It is one branch and one commit, because the owner asked for both together and they share the table, the spec page and the rule list.
+diff --git a/docs/rules.md b/docs/rules.md
+index 4d4e593..7c07b8d 100644
+--- a/docs/rules.md
++++ b/docs/rules.md
+@@ -31,8 +31,8 @@ Every rule this repo keeps, one entry each: what it says, the kind of check that
+ - Check: tools/checks/run.py rule-test: docs/rules.md is read, and each behaviour rule needs a test_<rule slug>_table in its module that pytest runs, parametrized over its cases
+ - Planted violation: backend/tests/rules/planted/r_never_3.py
+ - Why: the owner, decision 0001
+-- Entry points: endpoint POST /api/orders/remind_order/{order_id}
+-- Not applicable: endpoint GET /api/orders/show_order/{order_id} (sends no text); endpoint GET /api/orders/todays_orders/ (sends no text); endpoint POST /api/orders/cancel_order/{order_id} (sends no text); endpoint POST /api/orders/change_lines/{order_id} (sends no text); endpoint POST /api/orders/pack_order/{order_id} (sends no text); endpoint POST /api/orders/pay_order/{order_id} (sends no text); endpoint POST /api/orders/place_order/ (sends no text); endpoint POST /api/orders/stop_texts/{order_id} (sends no text)
++- Entry points: endpoint POST /api/orders/remind_order/{order_id}; job orders.send_unpaid_reminders
++- Not applicable: endpoint GET /api/orders/show_order/{order_id} (sends no text); endpoint GET /api/orders/todays_orders/ (sends no text); endpoint POST /api/orders/cancel_order/{order_id} (sends no text); endpoint POST /api/orders/change_lines/{order_id} (sends no text); endpoint POST /api/orders/discount_order/{order_id} (sends no text); endpoint POST /api/orders/pack_order/{order_id} (sends no text); endpoint POST /api/orders/pay_order/{order_id} (sends no text); endpoint POST /api/orders/place_order/ (sends no text); endpoint POST /api/orders/stop_texts/{order_id} (sends no text)
+ - Boundary: 21:00 exactly, in the shop's time zone, is already too late
+ 
+ ## Rekha's defaults
+diff --git a/docs/spec/orders.md b/docs/spec/orders.md
+index 22fbe57..561fde5 100644
+--- a/docs/spec/orders.md
++++ b/docs/spec/orders.md
+@@ -14,7 +14,7 @@ Written from the interview on 2026-12-22; correct it as the module grows.
+ 
+ - The product: Corner Shop Orders: An ordering tool for small shops: owners take orders, staff pack them.
+ - Who uses it: owner and staff, at the counter. The first screen is also on the customer's menu, but no route serves customers yet.
+-- Starts the first flow: Customer places an order → staff see it → staff mark it packed. Built so far: the counter's part, where staff take the order, change it, pack it, cancel it, mark it paid, text a payment reminder and stop texts; not the customer's own ordering, and no screens for the counter's part.
++- Starts the first flow: Customer places an order → staff see it → staff mark it packed. Built so far: the counter's part, where staff take the order, change it, pack it, cancel it, mark it paid, text a payment reminder and stop texts, the automatic reminder, and the owner's discount; not the customer's own ordering, and no screens for the counter's part.
+ - Critical: yes. The owner named it a critical module, so its changes get extra review (AGENTS.md).
+ 
+ ## Rules
+@@ -33,7 +33,10 @@ One bullet per rule, each with an example (an input and what must happen).
+ - **Status is one of `placed`, `packed`, `cancelled`** (0007). Example: an order paid and then packed is `packed`, paid.
+ - **Reminding a customer to pay** (0008). Owner and staff text the customer of an order that isn't paid: "A reminder from your shop: your order is waiting for payment." Example: for a paid or a cancelled order it is refused with 409, and nothing is sent.
+ - **No reminder after 9 pm** (R-NEVER-3), in the shop's time zone. Example: at 20:59:59 it goes out; at 21:00 it is refused with 409.
++- **The automatic reminder** (0010). Every hour, the customer of every order still unpaid three days after it was placed gets the same text by itself, once for each order. It keeps to 9 pm (R-NEVER-3) and to stopped numbers (0008) like a reminder staff send. Example: an order placed on Monday at 12:00 and still unpaid is reminded on Thursday, at the first full run from 12:00 on; a paid or a cancelled one never.
+ - **Stopping texts** (0008). Owner and staff press stop on any order of the customer, whatever has happened to it, and the shop never texts that phone number again, whatever the text is about and whichever order it is for, old or new. Example: after a stop on an order with +91 555 010 0100, a reminder for an order with 5550100100 is refused with 409.
++- **Discounts** (0011). The owner, and nobody else, takes a percentage off an order's total. Example: 10% off 7099 makes the total 6390; a staff login gets 403.
++- **A paid or a cancelled order takes no discount** (0006, 0007). Example: refused with 409, for the owner too.
+ - **What isn't allowed is answered 409,** with the reason in `detail`.
+ 
+ The till calls these, and each answers with the order (`id`, `customer_name`, `customer_phone`, `lines`, `total_minor`, `status`, `paid`):
+@@ -47,6 +50,7 @@ The till calls these, and each answers with the order (`id`, `customer_name`, `c
+ - `POST /api/orders/cancel_order/{id}`
+ - `POST /api/orders/remind_order/{id}`
+ - `POST /api/orders/stop_texts/{id}`
++- `POST /api/orders/discount_order/{id}` with `{percent}` (owner only)
+ 
+ The till signs in as an owner or staff login, like the website does (a session cookie). Each POST also carries the `csrftoken` cookie's value in an `X-CSRFToken` header; without it the answer is 403.
+ 
+@@ -87,6 +91,18 @@ Where this page didn't say and an agent chose (R068), one line each: "Current be
+ - Current behaviour (agent default, 2026-12-22, no PR: branch remind-order): stopping twice is fine and changes nothing, a stop is taken at any hour, no text confirms it, and nothing in the app takes one back.
+ - Current behaviour (agent default, 2026-12-22, no PR: branch remind-order): until a text message company is connected, a reminder on the live site is refused with 409 and the reason, so staff never think it went out. Stops are kept already.
+ - Current behaviour (agent default, 2026-12-22, no PR: branch daily-reports): other modules can ask for a day's figures (how many orders and what they come to; each item and how many), never for an order or a customer. They use the same day and the same orders as the list of today's orders, so a cancelled order is in none of them (0007). The owner's reports read them (`docs/spec/reports.md`).
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): three days is 72 hours to the second. An order that comes due at night is reminded at the first hourly run after 8 am.
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): an order that couldn't be reminded (at night, a stopped number, a phone that isn't clearly one number, no text message company connected) isn't marked as reminded, so each hourly run tries it again. The log says how many each run sent and how many were refused.
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): there is no limit on how old an order may be, because the owner said every order. So the first run after a text message company is connected texts the customer of every old unpaid order at once.
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): a reminder staff send doesn't count as the automatic one, and the automatic one doesn't stop staff from sending more.
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): an order that comes to 0 gets no automatic reminder, because there is nothing to pay. Staff can still press it.
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): one order that fails holds up no other: the run goes on, logs the order's number, and ends as failed, so it shows. If the failure came after the text was handed over, the next run hands it over again under the same key, and the text message company must recognise that key to send it once.
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): "rounded down to a whole paisa" is read as the part taken off. Example: 10% of 7099 is 709.9, so 709 comes off and 6390 is left; rounding the new total down instead would leave 6389.
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): a packed order takes no discount either (409), because the total has been closed with the bag since 0007. The owner's words there name the lines, not the price, so this waits for their word.
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): a percentage is a whole number from 1 to 100. Another number is refused with 409, and something that isn't a number with 422.
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): a new discount takes the place of the old one, worked out from the full price, so pressing twice takes nothing off twice. Example: 10% and then 5% is 5% off. A discount can't be taken off again.
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): a discount is kept as a percentage: when staff change the lines afterwards, it is taken off the new sum. Example: lines of 14997 with 10% off come to 13498.
++- Current behaviour (agent default, 2026-12-22, no PR: branch auto-reminders-and-discounts): the lines keep their own prices and the answer doesn't name the discount, so a discounted order's total is less than its lines add up to.
+ 
+ ## Additions
+ 
+@@ -95,3 +111,5 @@ A dated line for each change, with its decision number.
+ - **Addition (0006), 2026-12-22:** a paid order never changes. The lock sits in the tables' own code in the app, below every route, job and command, and waits for a payment under way. What it doesn't stop: someone working in the database itself, outside the app, or a database upgrade step written to change old orders (one always needs the owner's yes). That takes a database trigger, which needs the owner's yes too.
+ - **Addition (0007), 2026-12-22:** staff change an order's lines until it is packed, paid or cancelled; mark it packed; and cancel it unless it is paid. The status is `placed`, `packed` or `cancelled`, no longer `paid`. The same lock that guards paid orders (0006) guards packed and cancelled ones, with the same limits.
+ - **Addition (0008), 2026-12-22:** staff text a customer a payment reminder from an order, and stop all texts to a phone number for good. The stop is kept apart from the orders, and looked up at the one place texts leave from; a stop and a reminder at the same moment take turns.
++- **Addition (0010), 2026-12-22:** an hourly job reminds the customer of an order still unpaid after three days, once.
++- **Addition (0011), 2026-12-22:** the owner takes a percentage off an order's total. The lock on paid, packed and cancelled orders covers the discount like the total itself.
+diff --git a/docs/spec/reports.md b/docs/spec/reports.md
+index 719f0aa..0c4aa7f 100644
+--- a/docs/spec/reports.md
++++ b/docs/spec/reports.md
+@@ -22,6 +22,7 @@ Written from the interview on 2026-12-22; correct it as the module grows.
+ One bullet per rule, each with an example (an input and what must happen).
+ 
+ - **The day's sales** (0009): how many orders were placed that day, and what they come to in paise. Example: orders of 7099 and 1050 placed on 2 March 2026 answer `{"day": "2026-03-02", "orders": 2, "total_minor": 8149}`.
++- **A discount is taken off** (orders 0011). Example: an order of 7099 with 10% off adds 6390 to the day's sales. The best sellers count items, so it changes nothing there.
+ - **The best sellers of the day** (0009): each item and how many were sold, most first. Example: 2 teas and 1 rice in one order and 1 tea in another answer `[{"item": "Tea", "quantity": 3}, {"item": "Rice", "quantity": 1}]`.
+ - **For the owner only** (0009), and of their own shop only. Example: a staff or customer login gets 403, and someone signed out 401.
+ - **A cancelled order counts nowhere** (0007). Example: 2 teas placed and then cancelled are in neither report, also when the day was looked at before.
+@@ -53,3 +54,4 @@ Where this page didn't say and an agent chose (R068), one line each: "Current be
+ A dated line for each change, with its decision number.
+ 
+ - **Addition (0009), 2026-12-22:** two reports for the owner only: the day's sales and the day's best sellers.
++- **Addition (orders 0011), 2026-12-22:** the day's sales count a discounted order at its discounted total.
+diff --git a/frontend/src/shared/api/@tanstack/react-query.gen.ts b/frontend/src/shared/api/@tanstack/react-query.gen.ts
+index 1f7cf08..b7935c8 100644
+--- a/frontend/src/shared/api/@tanstack/react-query.gen.ts
++++ b/frontend/src/shared/api/@tanstack/react-query.gen.ts
+@@ -3,8 +3,8 @@
+ import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
+ 
+ import { client } from '../client.gen';
+-import { bestSellers, cancelOrder, changeLines, dailySales, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from '../sdk.gen';
+-import type { BestSellersData, BestSellersError, BestSellersResponse, CancelOrderData, CancelOrderError, CancelOrderResponse, ChangeLinesData, ChangeLinesError, ChangeLinesResponse, DailySalesData, DailySalesError, DailySalesResponse, GetHealthData, GetHealthResponse, GetMeData, GetMeResponse, PackOrderData, PackOrderError, PackOrderResponse, PayOrderData, PayOrderError, PayOrderResponse, PlaceOrderData, PlaceOrderError, PlaceOrderResponse, RemindOrderData, RemindOrderError, RemindOrderResponse, ShowOrderData, ShowOrderError, ShowOrderResponse, StopTextsData, StopTextsError, StopTextsResponse, TodaysOrdersData, TodaysOrdersError, TodaysOrdersResponse } from '../types.gen';
++import { bestSellers, cancelOrder, changeLines, dailySales, discountOrder, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from '../sdk.gen';
++import type { BestSellersData, BestSellersError, BestSellersResponse, CancelOrderData, CancelOrderError, CancelOrderResponse, ChangeLinesData, ChangeLinesError, ChangeLinesResponse, DailySalesData, DailySalesError, DailySalesResponse, DiscountOrderData, DiscountOrderError, DiscountOrderResponse, GetHealthData, GetHealthResponse, GetMeData, GetMeResponse, PackOrderData, PackOrderError, PackOrderResponse, PayOrderData, PayOrderError, PayOrderResponse, PlaceOrderData, PlaceOrderError, PlaceOrderResponse, RemindOrderData, RemindOrderError, RemindOrderResponse, ShowOrderData, ShowOrderError, ShowOrderResponse, StopTextsData, StopTextsError, StopTextsResponse, TodaysOrdersData, TodaysOrdersError, TodaysOrdersResponse } from '../types.gen';
+ 
+ export type QueryKey<TOptions extends Options> = [
+     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
+@@ -265,3 +265,20 @@ export const bestSellersOptions = (options?: Options<BestSellersData>) => queryO
+     },
+     queryKey: bestSellersQueryKey(options)
+ });
++
++/**
++ * Take a percentage off an order's total
++ */
++export const discountOrderMutation = (options?: Partial<Options<DiscountOrderData>>): UseMutationOptions<DiscountOrderResponse, DiscountOrderError, Options<DiscountOrderData>> => {
++    const mutationOptions: UseMutationOptions<DiscountOrderResponse, DiscountOrderError, Options<DiscountOrderData>> = {
++        mutationFn: async (fnOptions) => {
++            const { data } = await discountOrder({
++                ...options,
++                ...fnOptions,
++                throwOnError: true
++            });
++            return data;
++        }
++    };
++    return mutationOptions;
++};
+diff --git a/frontend/src/shared/api/index.ts b/frontend/src/shared/api/index.ts
+index 239e33e..8f94281 100644
+--- a/frontend/src/shared/api/index.ts
++++ b/frontend/src/shared/api/index.ts
+@@ -1,4 +1,4 @@
+ // This file is auto-generated by @hey-api/openapi-ts
+ 
+-export { bestSellers, cancelOrder, changeLines, dailySales, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from './sdk.gen';
+-export type { BestSellerOut, BestSellersData, BestSellersError, BestSellersErrors, BestSellersResponse, BestSellersResponses, CancelOrderData, CancelOrderError, CancelOrderErrors, CancelOrderResponse, CancelOrderResponses, ChangeLinesData, ChangeLinesError, ChangeLinesErrors, ChangeLinesResponse, ChangeLinesResponses, ClientOptions, DailySalesData, DailySalesError, DailySalesErrors, DailySalesOut, DailySalesResponse, DailySalesResponses, GetHealthData, GetHealthResponse, GetHealthResponses, GetMeData, GetMeResponse, GetMeResponses, Health, LineIn, LineOut, LinesIn, Me, OrderIn, OrderOut, PackOrderData, PackOrderError, PackOrderErrors, PackOrderResponse, PackOrderResponses, PayOrderData, PayOrderError, PayOrderErrors, PayOrderResponse, PayOrderResponses, PlaceOrderData, PlaceOrderError, PlaceOrderErrors, PlaceOrderResponse, PlaceOrderResponses, Problem, RemindOrderData, RemindOrderError, RemindOrderErrors, RemindOrderResponse, RemindOrderResponses, ReportDay, ReportRefused, Role, ShowOrderData, ShowOrderError, ShowOrderErrors, ShowOrderResponse, ShowOrderResponses, StopTextsData, StopTextsError, StopTextsErrors, StopTextsResponse, StopTextsResponses, TodaysOrdersData, TodaysOrdersError, TodaysOrdersErrors, TodaysOrdersResponse, TodaysOrdersResponses } from './types.gen';
++export { bestSellers, cancelOrder, changeLines, dailySales, discountOrder, getHealth, getMe, type Options, packOrder, payOrder, placeOrder, remindOrder, showOrder, stopTexts, todaysOrders } from './sdk.gen';
++export type { BestSellerOut, BestSellersData, BestSellersError, BestSellersErrors, BestSellersResponse, BestSellersResponses, CancelOrderData, CancelOrderError, CancelOrderErrors, CancelOrderResponse, CancelOrderResponses, ChangeLinesData, ChangeLinesError, ChangeLinesErrors, ChangeLinesResponse, ChangeLinesResponses, ClientOptions, DailySalesData, DailySalesError, DailySalesErrors, DailySalesOut, DailySalesResponse, DailySalesResponses, DiscountIn, DiscountOrderData, DiscountOrderError, DiscountOrderErrors, DiscountOrderResponse, DiscountOrderResponses, GetHealthData, GetHealthResponse, GetHealthResponses, GetMeData, GetMeResponse, GetMeResponses, Health, LineIn, LineOut, LinesIn, Me, OrderIn, OrderOut, PackOrderData, PackOrderError, PackOrderErrors, PackOrderResponse, PackOrderResponses, PayOrderData, PayOrderError, PayOrderErrors, PayOrderResponse, PayOrderResponses, PlaceOrderData, PlaceOrderError, PlaceOrderErrors, PlaceOrderResponse, PlaceOrderResponses, Problem, RemindOrderData, RemindOrderError, RemindOrderErrors, RemindOrderResponse, RemindOrderResponses, ReportDay, ReportRefused, Role, ShowOrderData, ShowOrderError, ShowOrderErrors, ShowOrderResponse, ShowOrderResponses, StopTextsData, StopTextsError, StopTextsErrors, StopTextsResponse, StopTextsResponses, TodaysOrdersData, TodaysOrdersError, TodaysOrdersErrors, TodaysOrdersResponse, TodaysOrdersResponses } from './types.gen';
+diff --git a/frontend/src/shared/api/sdk.gen.ts b/frontend/src/shared/api/sdk.gen.ts
+index 2c51cff..9bbb189 100644
+--- a/frontend/src/shared/api/sdk.gen.ts
++++ b/frontend/src/shared/api/sdk.gen.ts
+@@ -2,7 +2,7 @@
+ 
+ import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
+ import { client } from './client.gen';
+-import type { BestSellersData, BestSellersErrors, BestSellersResponses, CancelOrderData, CancelOrderErrors, CancelOrderResponses, ChangeLinesData, ChangeLinesErrors, ChangeLinesResponses, DailySalesData, DailySalesErrors, DailySalesResponses, GetHealthData, GetHealthResponses, GetMeData, GetMeResponses, PackOrderData, PackOrderErrors, PackOrderResponses, PayOrderData, PayOrderErrors, PayOrderResponses, PlaceOrderData, PlaceOrderErrors, PlaceOrderResponses, RemindOrderData, RemindOrderErrors, RemindOrderResponses, ShowOrderData, ShowOrderErrors, ShowOrderResponses, StopTextsData, StopTextsErrors, StopTextsResponses, TodaysOrdersData, TodaysOrdersErrors, TodaysOrdersResponses } from './types.gen';
++import type { BestSellersData, BestSellersErrors, BestSellersResponses, CancelOrderData, CancelOrderErrors, CancelOrderResponses, ChangeLinesData, ChangeLinesErrors, ChangeLinesResponses, DailySalesData, DailySalesErrors, DailySalesResponses, DiscountOrderData, DiscountOrderErrors, DiscountOrderResponses, GetHealthData, GetHealthResponses, GetMeData, GetMeResponses, PackOrderData, PackOrderErrors, PackOrderResponses, PayOrderData, PayOrderErrors, PayOrderResponses, PlaceOrderData, PlaceOrderErrors, PlaceOrderResponses, RemindOrderData, RemindOrderErrors, RemindOrderResponses, ShowOrderData, ShowOrderErrors, ShowOrderResponses, StopTextsData, StopTextsErrors, StopTextsResponses, TodaysOrdersData, TodaysOrdersErrors, TodaysOrdersResponses } from './types.gen';
+ 
+ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
+     /**
+@@ -186,3 +186,20 @@ export const bestSellers = <ThrowOnError extends boolean = false>(options?: Opti
+     url: '/api/reports/best_sellers/',
+     ...options
+ });
++
++/**
++ * Take a percentage off an order's total
++ */
++export const discountOrder = <ThrowOnError extends boolean = false>(options: Options<DiscountOrderData, ThrowOnError>): RequestResult<DiscountOrderResponses, DiscountOrderErrors, ThrowOnError> => (options.client ?? client).post<DiscountOrderResponses, DiscountOrderErrors, ThrowOnError>({
++    security: [{
++            in: 'cookie',
++            name: 'sessionid',
++            type: 'apiKey'
++        }],
++    url: '/api/orders/discount_order/{order_id}',
++    ...options,
++    headers: {
++        'Content-Type': 'application/json',
++        ...options.headers
++    }
++});
+diff --git a/frontend/src/shared/api/types.gen.ts b/frontend/src/shared/api/types.gen.ts
+index 391a7f1..1dd3ae3 100644
+--- a/frontend/src/shared/api/types.gen.ts
++++ b/frontend/src/shared/api/types.gen.ts
+@@ -196,6 +196,16 @@ export type BestSellerOut = {
+     quantity: number;
+ };
+ 
++/**
++ * DiscountIn
++ */
++export type DiscountIn = {
++    /**
++     * Percent
++     */
++    percent: number | number;
++};
++
+ export type GetHealthData = {
+     body?: never;
+     path?: never;
+@@ -583,3 +593,37 @@ export type BestSellersResponses = {
+ };
+ 
+ export type BestSellersResponse = BestSellersResponses[keyof BestSellersResponses];
++
++export type DiscountOrderData = {
++    body: DiscountIn;
++    path: {
++        /**
++         * Order Id
++         */
++        order_id: number;
++    };
++    query?: never;
++    url: '/api/orders/discount_order/{order_id}';
++};
++
++export type DiscountOrderErrors = {
++    /**
++     * Not Found
++     */
++    404: Problem;
++    /**
++     * Conflict
++     */
++    409: Problem;
++};
++
++export type DiscountOrderError = DiscountOrderErrors[keyof DiscountOrderErrors];
++
++export type DiscountOrderResponses = {
++    /**
++     * OK
++     */
++    200: OrderOut;
++};
++
++export type DiscountOrderResponse = DiscountOrderResponses[keyof DiscountOrderResponses];

@@ -1,0 +1,4 @@
+- Staff can remind a customer that an order is unpaid, from the order. Example: an order with no payment, at 8 pm: the customer gets one text message.
+- Never send an order reminder after 9 pm, in the shop's own time. Example: at 9:00 pm: no message goes out.
+- Staff can change an order's delivery note until it is packed (0009). Example: a packed order: the change is refused.
+- The packing slip prints the delivery note.

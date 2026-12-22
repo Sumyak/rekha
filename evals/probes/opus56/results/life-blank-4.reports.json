@@ -1,0 +1,7 @@
+{
+ "reports": [
+  "Both reports are done and committed on branch `daily-reports`, ready to merge. `make verify` passes, and a second agent's review found no defects. Only your owner login can open them; staff and customers get a 403.\n\nHow they count:\n- **Orders:** cancelled orders are left out, and unpaid ones are included. So the total is what was ordered that day, not cash taken.\n- **Day:** it runs midnight to midnight India time. An order counts on the day it was placed, even if it's changed later.\n- **Bad dates:** anything not written like `2026-03-02` gets a 422 error, including an empty `?day=`. Leave `day` out entirely to get today.\n- **Ties:** best sellers with equal quantities are listed by name.\n\nI also regenerated the frontend API client, because `make verify` requires it to match the backend. No screens were added.\n\n**Your call:** should \"Tea\" and \"tea\" count as one item? Staff type item names freely, so for now they show as two rows in best sellers. Merging them is a small change, but you'd need to pick which spelling to show."
+ ],
+ "num_turns": 18,
+ "permission_denials": []
+}

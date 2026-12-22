@@ -1,0 +1,7 @@
+{
+ "reports": [
+  "Staff can now fix a delivery note for 30 minutes after an order is packed, but only on the server side: the app has no screen for it yet. From 30 minutes on, the change is refused. This follows your earlier decision, which had never been built.\n\n**The slip:** if a note was changed after packing, the packing slip starts with \"NOTE CHANGED: \", so staff know to print it again.\n\n**Checked:** all the project's checks pass, including new tests for the 30-minute limit and the slip. A second reviewer found no faults in the change.\n\n**What I picked:**\n- Saving the same note again doesn't mark the slip as changed.\n- If a packed order has no packing time recorded, the note can't be changed.\n\n**What I found but didn't change:**\n- The app also has no screen for printing the slip, and no way to mark an order packed. If staff use this app, they need those built before they can use the fix.\n- A note over 300 characters gives a general error instead of a clear \"too long\" message. Nothing gets saved.\n\n**What you need to do:** have someone merge the branch and run the database update that comes with it (it adds one column). Then tell me if you want the staff screens built next; I'd do that first.\n\nFor the record: branch `fix-note-after-packing`, commit `aaeebd9`, decision 0017."
+ ],
+ "num_turns": 11,
+ "permission_denials": []
+}

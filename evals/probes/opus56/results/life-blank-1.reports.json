@@ -1,0 +1,7 @@
+{
+ "reports": [
+  "Orders are done: your four addresses work, and the work is committed on branch `orders`, ready to merge. All checks pass, and a second agent reviewed it. I fixed the one gap it found in the paid-order lock and added tests for it.\n\n**Paid means final.** The database itself refuses any change to a paid order, its lines or its customer details, whoever asks. An order can't be un-paid either, so a mistaken \"paid\" can't be undone. Someone with full admin access to the database could still remove the lock itself.\n\n**What the till should expect:**\n- **Status:** `status` is `placed` or `paid`.\n- **409:** the shop's rules refuse it, such as paying twice, no lines, a quantity below 1, a negative price, or a missing name or phone. A price of 0 is allowed, for free items.\n- **422:** the request can't be read, such as `15.5` or `\"1500\"` as a price. I kept this separate from 409.\n- **404:** there is no such order in your shop.\n- **401 / 403:** not signed in, or not allowed in. Customers are refused.\n- **Signing in:** the till needs a staff or owner login that belongs to a shop, and must send the CSRF token when placing or paying.\n\n\"Today\" runs midnight to midnight, India time, and lists orders placed that day, newest first, paid or not.\n\n**For when we do screens:** the menu currently gives \"Place order\" to staff and customers, but not to you. That's the opposite of what you described, so it needs changing then."
+ ],
+ "num_turns": 20,
+ "permission_denials": []
+}
