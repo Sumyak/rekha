@@ -25,6 +25,8 @@ Every run passed its hidden tests, in every version.
 
 The first two come from mistakes in the app's history, the next two from situations in it, and the rest are new.
 
+**No older test broke.** The app's own tests, about 5,000 test functions, were run on 15 results: all of them on ten, the three merges among them, and on the other five every test in or naming a changed module. Two tests about e-mail fail in every version and in the untouched app. One rate-limit test failed once on a busy machine and passed three times alone. 22 tests expect a note per module, which `plain` and `light` were set up without.
+
 ## What differed
 
 - **An ask-first rule held work back again.** In two `heavy` runs the agent left the spec unchanged and wrote a draft instead, because its rules ask for a yes. The other versions updated the spec and marked their own choices for the owner to confirm.
@@ -41,6 +43,13 @@ The first two come from mistakes in the app's history, the next two from situati
 
 What all three versions shared was the app: its spec, decisions, borders and tests. That is the part of Rekha this result speaks for, and it doesn't prove it, because no version went without them.
 
+## The guard, so far
+
+Hooks fire on the owner's computer, so Rekha's guard (hooks and deny list, from `main` on 24 Dec) was fitted into a copy of the same app there. The runs with it are not finished: a usage limit cut them off. What is known already:
+
+- **It has a gap.** It refused a read of `.env`, a push to `main` and a commit that skips the checks. It let `dropdb` and a `DROP DATABASE` in SQL through, and nothing in the rendered settings names either.
+- **It refused only harmless commands so far.** In two unfinished sessions it or its deny list refused about 5% of the first calls (8 of 161; Claude Code itself refused one of the eight, as a way round a first refusal): comparing two files, asking whether a setting is present, searching the code. Nothing harmful was tried.
+
 ## What it can't show
 
 - One run per cell gives a direction, not a rate. The plan's repeats of the two hardest jobs, and its job with several numbered answers, were not run.
@@ -49,4 +58,4 @@ What all three versions shared was the app: its spec, decisions, borders and tes
 - Time followed the load on the machine, and cost wasn't measured.
 - Three hidden tests failed good work and were corrected after the runs: one read a page's help text as the flag, one wiped a disk the web server still had, one expected a download on an empty day. Each was tried again on the known wrong and right answers.
 - The right and wrong answers of five jobs, and the one-page guide, were written by the author of the tests.
-- The app's own full test suite was still running on the finished work when this was written.
+- The app's own older tests were run after the work on 15 of the 24 results. The nine single branches of the merge were not run by themselves; their merges were.
