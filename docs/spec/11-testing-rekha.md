@@ -138,3 +138,7 @@ Recorded with plan 08 T14; built in plan 08 T2, T13 and T17 and plan 07 T4's ste
 ## Addition (2026-12-22, R101): the first with-and-without run
 
 Layer 5's first run is done, as a probe of its own rather than plan 08 T15's: `evals/probes/opus56/`, five versions of one made-up shop on Opus 5.6, 42 sessions. On an app this small, Rekha didn't beat the starter code alone on rules broken: every version kept them all, and full Rekha cost over three times as much. The numbers and their limits are in [the findings](../research/opus-5-6.md). The growth eval (section 12) is still to run.
+
+## Addition (2026-12-24, R103): the first large-app run
+
+`evals/probes/large/` gave Opus 5.6 seven jobs, each hiding a trap, in copies of an app of 72,000 to 83,000 lines, then a merge of three branches. It ran them with no instructions, with one page, and with that app's own full rulebook. All 24 runs passed the hidden tests. The guard and the reviewers were not tested. The numbers and their limits are in [the findings](../research/large-app.md). The growth eval (section 12) is still to run.

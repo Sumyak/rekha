@@ -43,6 +43,16 @@ At most 42 sessions, broken ones too: 8 jobs in three versions (24), the round i
 
 The app's name, code, prompts, hidden tests and patches stay in a folder on the owner's computer, outside this repo. Only counts and neutral descriptions come here. A run gets the history up to its own commit and nothing later, no `.env`, and made-up data. A session that opens the original folder is thrown away and counted.
 
+## What was run
+
+The first run was in the cloud on 24 Dec 2026, because the owner's computer was offline. It followed this plan, with these changes; the findings are in [large-app.md](../../../docs/research/large-app.md).
+
+- Headless sessions aren't signed in there, so each run was a subagent with only the shell and file tools. `run.py` was not used. Hooks don't fire for a subagent, and it couldn't start a reviewer of its own. Cost couldn't be measured.
+- Jobs 1, 5 and 6 were also the round: their three branches were merged by a fourth run, in all three versions and not only two.
+- Job 7 was not run. `plain` passed every job that was, so the plan gives the repeats to the two hardest jobs; those were not run either.
+- `light` got lists of who calls each module's functions, of screens and of settings, not a list of every path each rule covers.
+- 24 runs, with 4 launches before them on the owner's computer that gave no result.
+
 ## Running it
 
 `run.py` reads everything about the app from `<work>/app.toml`:

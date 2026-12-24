@@ -52,6 +52,6 @@ Two faults need no change of plan: the Stop check's time, and refusals of harmle
 
 - No version is a project without Rekha: all share its starter code.
 - One run per cell gives a direction, not a rate.
-- The app stayed small. Whether the guards pay off in a large one is open: that is the growth eval in section 12.
+- The app stayed small. Jobs in an already large app are measured in `large-app.md`, without the guard. Whether the guards pay off while an app grows is still open: that is the growth eval in section 12.
 - The author of the guide also wrote the tests. Load on the machine differed between versions, so times are rough. `full`'s third session was cut at an hour, so its cost and time are floors.
 - Only Opus 5.6 was tested.
