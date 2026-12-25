@@ -12,7 +12,7 @@ fix = "put it back as it is on main, and add a new migration instead: make new-m
 {% else %}
 globs = {{ [item.params.glob] | tojson }}
 profile = {{ item.rule.fingerprint | toml_str }}
-message = {{ ("the owner's rule: " ~ item.rule.text | one_line) | toml_str }}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line | clause)) | toml_str }}
 fix = "put it back as it is on main, and tell the owner what you need"
 {% endif %}
 {% endfor %}

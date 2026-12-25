@@ -529,22 +529,6 @@ def test_the_snapshot_lands_where_a_rendered_repo_ignores_it(rendered, tmp_path)
         assert done.returncode == 0, name
 
 
-def test_the_impact_report_reads_the_pr_size_the_rendered_facts_file_states(rendered):
-    """`make context CHANGED=1` takes the "big change" limit from docs/facts.md › Limits (plan 08 T2 writes it,
-    T5 reads it): the reader must find the number in the sentence the render really writes."""
-    import importlib.util
-
-    repo = rendered("full-high")
-    limits = (repo / "docs/facts.md").read_text().split("## Limits", 1)[1].split("\n## ", 1)[0]
-    assert "400 changed lines per PR" in limits
-    spec = importlib.util.spec_from_file_location("rendered_context", repo / "tools/context.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert module.pr_limit(repo) == (400, "docs/facts.md › Limits")
-    assert module.setup_line(repo) == "Setup facts: docs/facts.md (already loaded)"
-
-
 def test_who_imports_a_file_is_read_once_however_many_files_changed(tmp_path, monkeypatch):
     """`make context CHANGED=1` asks this for every changed file. Reading every syntax tree again each time made
     a change of 90 files take nearly 3 seconds in a repo with hardly any code in it."""

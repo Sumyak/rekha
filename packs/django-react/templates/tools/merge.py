@@ -18,6 +18,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = ("verify", "e2e")
+STEPS = (  # what the pull request workflow runs, and the nightly tests
+    ("make", "setup"),
+    ("make", "verify-full"),
+    ("uv", "run", "python", "-P", "tools/checks/dep_audit.py"),
+)
 
 
 def run(*args: str, cwd: Path = ROOT, stdin: str | None = None) -> str:
@@ -41,7 +46,7 @@ def merge(number: str) -> int:
         try:
             who = ("-c", "user.name=make merge", "-c", "user.email=merge@localhost")
             run("git", *who, "merge", "-q", "--no-ff", "--no-edit", head, cwd=copy)
-            for step in (["make", "setup"], ["make", "verify-full"]):
+            for step in STEPS:
                 print(f"{' '.join(step)} on {pr['title']} ({head[:7]})", flush=True)
                 if subprocess.run(step, cwd=copy, check=False).returncode:
                     print(f"\nNot merged: `{' '.join(step)}` failed on pull request {number}.", file=sys.stderr)

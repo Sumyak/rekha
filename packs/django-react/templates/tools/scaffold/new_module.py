@@ -15,7 +15,8 @@ rule's check data and planted test); the profile with the module added renders. 
 (as without CRITICAL), `critical` in architecture/layers.toml, `answers.H1` and `modules.layers` in
 .rekha/profile.json, `rekha render`, the same change in what the render leaves alone (docs/rules.md, the
 team's file: the pure-logic rule's entry, which names the critical modules; an owned file the team made
-its own, `rekha render --keep-edits`), the spec page's `Critical: yes` and its Addition line, and
+its own, `rekha render --keep-edits`; pyproject.toml, whose settings for new packages get stricter with the
+first critical module), the spec page's `Critical: yes` and its Addition line, and
 `make rules`. What it changes in a file of the team's is only what a fresh render shows changing: the team's
 own lines stay, and where the two meet it refuses instead of writing over either. A failure or a stop puts
 every file back, and ends the render with it.
@@ -359,14 +360,21 @@ def merge3(mine: bytes, base: bytes, theirs: bytes) -> bytes | None:
     raise ScaffoldError(f"`git merge-file` failed ({said}), so nothing was changed. Fix: put that right.")
 
 
+PYPROJECT = "pyproject.toml"
+STRICTER = (
+    "This is the first thing at stake here, so new package releases wait longer from now on: run `uv lock`, then "
+    "`make setup`, before the checks."
+)
+
+
 def kept_versions(
     root: Path, rules: ModuleType, before: dict[str, bytes], fresh: dict[str, bytes]
 ) -> dict[str, tuple[bytes, dict[str, Any]]]:
-    """An owned file the team made its own (`edited` in the manifest) is kept by every render as it is, so the render
-    alone would leave it saying the old thing. For each such file this change rewrites: {path: (what it becomes, its
-    manifest entry)}: the team's file with the change a fresh render shows carried in; or, where the team's file is
-    the render's own again, the render's file and entry. Refuses a file whose own lines are the ones the change
-    rewrites, and writes nothing here."""
+    """An owned file the team made its own (`edited` in the manifest) is kept by every render as it is, and so is
+    pyproject.toml, so the render alone would leave them saying the old thing. For each such file this change
+    rewrites: {path: (what it becomes, its manifest entry)}: the team's file with the change a fresh render shows
+    carried in; or, where the team's file is the render's own again, the render's file and entry. Refuses a file
+    whose own lines are the ones the change rewrites, and writes nothing here."""
     try:
         manifest = rules._manifest(root)
         fresh_files = json.loads(fresh[MANIFEST])["files"]
@@ -378,9 +386,17 @@ def kept_versions(
         path = root / rel
         if rel not in before or before[rel] == data or not isinstance(entry, dict) or not path.is_file():
             continue
-        if entry.get("kind") != "owned" or not entry.get("edited") or not isinstance(fresh_files.get(rel), dict):
+        settings = rel == PYPROJECT  # written once, then the team's, but Rekha's rules are settings in it
+        edited = entry.get("kind") == "owned" and entry.get("edited")
+        if not (settings or edited) or not isinstance(fresh_files.get(rel), dict):
             continue
         merged = merge3(path.read_bytes(), before[rel], data)
+        if merged is None and settings:
+            raise ScaffoldError(
+                f"{rel} holds the team's own `exclude-newer` or `no-build`, which this change makes stricter, so "
+                "nothing was changed. Fix: put back the lines Rekha wrote (`make verify` names them), then run this "
+                "again."
+            )
         if merged is None:
             raise ScaffoldError(
                 f"{rel} holds the team's own edit, on the same lines this change rewrites, so neither was written "
@@ -388,7 +404,9 @@ def kept_versions(
                 f"--profile {PROFILE}` into an empty folder), make those lines the render's again, run `rekha render "
                 f"--profile {PROFILE} --keep-edits`, then run this again."
             )
-        if merged == data:
+        if settings:
+            out[rel] = (merged, entry)
+        elif merged == data:
             out[rel] = (merged, fresh_files[rel])
         else:
             out[rel] = (merged, {**entry, "sha256": hashlib.sha256(merged).hexdigest()})
@@ -514,6 +532,7 @@ def make_critical(root: Path, name: str, above: str | None, today: str | None = 
         "Changed with it:",
         *(f"- {rel}" for rel in changed if rel not in own),
         *(f"`make rules`: {line}" for line in said),
+        *([STRICTER] if PYPROJECT in changed else []),
     ]
 
 

@@ -18,7 +18,7 @@ fix = {{ fix | toml_str }}
 rule = {{ item.rule.id | toml_str }}
 globs = {{ item.params.paths | tojson }}
 profile = {{ item.rule.fingerprint | toml_str }}
-message = {{ ("the owner's rule: " ~ item.rule.text | one_line) | toml_str }}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line | clause)) | toml_str }}
 fix = {{ fix | toml_str }}
 {% endif %}
 {% endfor %}

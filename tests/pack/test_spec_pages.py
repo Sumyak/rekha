@@ -267,13 +267,6 @@ def test_a_never_that_ends_in_a_full_stop_gets_no_second_one_in_its_checks_messa
     assert said
 
 
-def test_a_product_name_that_ends_in_a_mark_gets_no_full_stop_after_it(tmp_path):
-    repo = render_variant(tmp_path, "shop", lambda data: data["answers"].update(A0="Order Now!"))
-    assert "The product is called Order Now!\n" in (repo / "AGENTS.md").read_text()
-    plain = render_variant(tmp_path, "plain", lambda data: data["answers"].update(A0="Order Now"))
-    assert "The product is called Order Now.\n" in (plain / "AGENTS.md").read_text()
-
-
 @pytest.mark.parametrize(
     "text,sentence,clause",
     [

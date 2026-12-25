@@ -1145,8 +1145,7 @@ when = "'nav-map' in checks_by_capability"
 
 # ---- plan 03 T8: the commit and pull request moments ------------------------------------------------------
 # The git hooks (pre-commit on the staged files, pre-push `make verify-fast`), the pull request workflow,
-# R-PR's and R-GUARDS' runners (their data files and planted tests come from pack.toml), and CODEOWNERS at
-# Medium and up (SQ13). All Rekha's (owned): changing one needs the owner's recorded decision.
+# and R-PR's runner (its data file and planted test come from pack.toml). All Rekha's (owned).
 
 [[file]]
 src = "templates/.pre-commit-config.yaml.j2"

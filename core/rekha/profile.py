@@ -801,8 +801,7 @@ def _activated_problems(data: dict[str, Any], nevers: list[Any]) -> list[Problem
     by_id = {n.get("id"): n for n in nevers if isinstance(n, dict)}
     defaults = _default_rule_ids()
     fix = (
-        "Remove the row, or correct it; `make rule-activate RULE=… TARGET=…` (with DECISION=… where the owner's yes "
-        "is new) writes it."
+        "Remove the row, or correct it; `make rule-activate RULE=… TARGET=…` writes it."
     )
     out: list[Problem] = []
     seen: set[tuple[Any, Any]] = set()

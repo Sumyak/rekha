@@ -1,6 +1,6 @@
 """R086: a repository where GitHub's automatic checks don't run. The fact is `identities.github_checks: false` in
-the profile; from it come the owner's `make merge`, what it runs, the agents' closed doors and docs/facts.md ›
-Merge. A profile that doesn't say so renders exactly as before (the golden trees hold that)."""
+the profile; from it docs/facts.md names `make merge`, which checks a pull request on this computer and merges it.
+Who may run it is C2's: where the owner merges, the guard leaves the command to them."""
 
 from __future__ import annotations
 
@@ -8,169 +8,156 @@ import json
 import os
 import re
 import subprocess
-import tomllib
+import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
-from guard import paths
 
-from rekha.render import render
+from rekha import ROOT
 from tests.render.planned import planned, profile_data, text
 
-ONE_ACCOUNT = {
-    "owner_github_login": "shop-owner",
-    "owner_github_id": 4242,
-    "repository": "github.com/example/shop",
-    "github_checks": False,
-}
-SETTINGS = ".claude/settings.json"
+UNCHECKED = {"repository": "github.com/example/shop", "github_checks": False}
+GUARD = ".claude/guard/guard.json"
+MERGE = ROOT / "packs/django-react/templates/tools/merge.py"
 
 
 def unchecked(name: str = "full-high", **answers: Any) -> dict[str, Any]:
-    return planned(profile_data(name, **answers) | {"identities": dict(ONE_ACCOUNT)})
+    return planned(profile_data(name, **answers) | {"identities": dict(UNCHECKED)})
 
 
-def merge_section(files: dict[str, Any]) -> str:
-    md = text(files, "docs/facts.md")
-    return md.split("## Merge\n")[1].split("\n## ")[0].strip()
-
-
-def test_only_the_files_that_need_the_fact_change():
-    data = profile_data("full-high")
-    data["identities"] = {k: v for k, v in ONE_ACCOUNT.items() if k != "github_checks"}
+def test_only_the_facts_file_changes():
+    data = profile_data("full-high") | {"identities": {"repository": UNCHECKED["repository"]}}
     before, after = planned(data), unchecked()
     assert set(before) == set(after)
-    changed = {dest for dest in before if before[dest].data != after[dest].data}
-    assert changed == {"docs/facts.md", SETTINGS, "tools/guard/config.toml", "tools/guard/stack.toml"}
-    # all of them are Rekha's own, so a repo that is already there gets them on its next render, and back again
-    assert all(after[dest].kind == "owned" for dest in changed)
-
-
-def test_there_is_one_command(tmp_path):
-    data = profile_data("min-low") | {"identities": dict(ONE_ACCOUNT)}
-    path = tmp_path / "repo/.rekha/profile.json"
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps(data))
-    render(path, tmp_path / "repo")
-    dry = subprocess.run(["make", "-n", "merge", "PR=12"], cwd=tmp_path / "repo", capture_output=True, text=True)
-    assert dry.returncode == 0 and '-I tools/guard/wrappers/owner_merge.py "12"' in dry.stdout, dry.stderr
-    yes = ["make", "-n", "merge", "PR=12", "DECISIONS=0012", "COMMIT=abc"]
-    given = subprocess.run(yes, cwd=tmp_path / "repo", capture_output=True, text=True).stdout
-    assert given.rstrip().endswith('owner_merge.py "12" --decisions "0012" --commit "abc"')
-    # a yes to a decision is only what the command itself says, which the hook reads: never a variable set before it
-    env = os.environ | {"DECISIONS": "0012", "COMMIT": "abc"}
-    quiet = subprocess.run(yes[:4], cwd=tmp_path / "repo", capture_output=True, text=True, env=env).stdout
-    assert quiet.rstrip().endswith('owner_merge.py "12"')
-    bare = subprocess.run(["make", "merge"], cwd=tmp_path / "repo", capture_output=True, text=True)
-    assert bare.returncode == 2 and "PR is missing. Fix: make merge PR=12" in bare.stderr
-    # every repo has the target, so what the skills say about it holds; where the checks run the script refuses
-    assert text(planned(profile_data("min-low")), "Makefile") == text(unchecked("min-low"), "Makefile")
-
-
-@pytest.mark.parametrize("name,audit", [("min-low", False), ("mid-medium", True), ("full-high", True)])
-def test_it_runs_what_ci_would_and_the_nightly_tests(name, audit):
-    steps = tomllib.loads(text(unchecked(name), "tools/guard/stack.toml"))["merge"]["step"]
-    runs = [s["run"] for s in steps]
-    assert runs[:2] == [["make", "setup"], ["make", "verify-full"]]
-    assert (["uv", "run", "python", "-P", "tools/checks/dep_audit.py"] in runs) is audit and all(
-        s["says"] for s in steps
-    )
-    assert "merge" not in tomllib.loads(text(planned(profile_data(name)), "tools/guard/stack.toml"))
-
-
-def test_the_guards_own_tests_are_left_out_only_of_a_change_to_the_product():
-    """Their result can't depend on these folders: nothing outside tools/guard, the settings of the test run and
-    .rekha/roles.toml is read by them. The list is what may change, so anything not thought of runs them."""
-    files = unchecked()
-    light = tomllib.loads(text(files, "tools/guard/stack.toml"))["merge"]["step"][1]["light"]
-    assert light["run"] == ["uv", "run", "python", "-P", "tools/verify.py", "--full", "--without", "guard-tests"]
-    ladder = {s["id"] for s in tomllib.loads(text(files, "tools/verify_steps.toml"))["step"]}
-    whole = tomllib.loads(text(files, "tools/guard/stack.toml"))["merge"]["step"][1]
-    assert (whole["ends"], light["ends"]) == ("passed  full", "passed  full without guard-tests")
-    assert whole["ladder"] == light["ladder"] == "tools/verify_steps.toml"
-    assert "guard-tests" in ladder and "guard" in light["skips"] and "skipped" in light["skips"]
-    covered = {d for d in files if paths.matching_rel(d, light["only"], ignore_case=False)}
-    assert {"backend/config/urls.py", "docs/product.md", "frontend/src/main.tsx"} <= covered
-    wrong = [d for d in covered if d.split("/")[0] not in ("backend", "frontend", "docs", "architecture")]
-    assert wrong == [] and "backend/conftest.py" not in covered
-    assert all("/" in glob for glob in light["only"])
-
-
-def test_no_file_that_sets_how_a_tool_runs_is_called_ordinary():
-    """What `make merge` needn't name is listed; everything else Rekha knows of is named, a new name of it too."""
-    files = unchecked()
-    listed = tomllib.loads(text(files, "tools/guard/stack.toml"))["merge"]["ordinary"]
-    assert [glob for glob in listed if "/" not in glob] == ["README.md", "LICENSE", "CONTRIBUTING.md"]  # at the top
-    ordinary = [glob for glob in listed if "/" in glob]
-    plain = {d for d in files if paths.matching_rel(d, ordinary, ignore_case=False)}
-    assert {d.split("/")[0] for d in plain} == {"backend", "frontend", "docs"}
-    assert {"backend/modules/orders/api.py", "frontend/src/main.tsx", "docs/product.md"} <= plain
-    for rel in (
-        "frontend/src/a/photo.webp frontend/src/a/font.woff2 frontend/src/favicon.ico docs/a.jpeg docs/mock/a.html "
-        "backend/modules/orders/templates/orders/mail.txt backend/modules/orders/tests/data/rows.csv"
-    ).split():
-        assert paths.matching_rel(rel, ordinary, ignore_case=False), rel
-    for rel in (
-        "backend/config/settings/test.py backend/conftest.py backend/manage.py backend/ruff.toml backend/pytest.ini "
-        "frontend/package.json frontend/.npmrc frontend/vitest.config.ts frontend/vitest.config.mts "
-        "frontend/playwright.config.ts frontend/eslint.config.js frontend/tsconfig.json frontend/worktree.ts "
-        "architecture/layers.toml uv.lock docker-compose.yml tools/argparse.py backend/modules/orders/ruff.toml "
-        "backend/modules/orders/rows.csv docs/x.js"
-    ).split():
-        assert paths.matching_rel(rel, ordinary, ignore_case=False) is None, rel
+    assert {dest for dest in before if before[dest].data != after[dest].data} == {"docs/facts.md"}
+    assert after["docs/facts.md"].kind == "owned"  # so a repo that is already there gets it on its next render
+    line = "`make merge PR=<n>` runs them on this computer and merges."
+    assert line in text(after, "docs/facts.md") and line not in text(before, "docs/facts.md")
 
 
 @pytest.mark.parametrize("c2", ["person", "agent", "agent-low-risk"])
-def test_make_merge_is_the_one_way_and_c2_says_whose(c2):
-    """The owner chose who merges (C2). Where GitHub's checks don't run it holds too: `make merge` runs them."""
+def test_c2_says_who_merges(c2):
     files = unchecked(C2=c2)
-    permissions = json.loads(text(files, SETTINGS))["permissions"]
-    deny, theirs = permissions["deny"], c2 != "person"
-    for rule in ("Bash(*python*owner_merge.py*)", "Bash(gh pr merge*)", "Bash(*tools/guard/wrappers/merge.py*)"):
-        assert rule in deny, rule
-    assert ("Bash(make merge*)" in deny) is not theirs and len(deny) == len(set(deny))
-    assert ("Bash(git pull --ff-only)" in permissions["allow"]) is theirs
-    table = tomllib.loads(text(files, "tools/guard/config.toml"))["merge"]
-    assert table.get("agents", "") == (c2 if theirs else "") and table["github_checks"] is False
-    said = merge_section(files)
-    assert "make merge PR=<n>" in said and "merge.py" not in said and "don't wait" in said
-    assert ("never merge" in said and "make verify-full" in said) is not theirs
-    releaser = next(line for line in text(files, ".rekha/roles.toml").splitlines() if "(C2" in line)
-    assert ("make merge" in releaser) is theirs
+    theirs = c2 != "person"
+    assert json.loads(text(files, GUARD))["owner_merges"] is not theirs  # the guard then stops `make merge` too
+    facts = text(files, "docs/facts.md")
+    assert ("an agent never does" in facts) is not theirs
+    assert ("- merging\n" in facts) is not theirs
 
 
-@pytest.mark.parametrize("c2", ["agent", "agent-low-risk"])
-def test_where_githubs_checks_run_nothing_of_this_shows(c2):
-    files = planned(profile_data("full-high", C2=c2))
-    assert "agents" not in tomllib.loads(text(files, "tools/guard/config.toml"))["merge"]
-    assert "git pull" not in text(files, SETTINGS) + text(files, ".rekha/roles.toml")
+# --- the command itself, on a real git remote and a stand-in `gh` -------------------------------------------------
 
 
-def test_the_facts_file_stays_inside_its_limits():
-    """4,000 characters for any profile (R033): no longer here than the longest text another answer gives."""
-    choices = ("person", "agent", "agent-low-risk")
-    texts = [merge_section(planned(profile_data("full-high", C2=c2))) for c2 in choices]
-    longest = max(len(t.removesuffix(" No GitHub repository is recorded.")) for t in texts)
-    assert [c2 for c2 in choices if len(merge_section(unchecked(C2=c2))) > longest] == []
+def git(repo: Path, *args: str) -> str:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    cmd = ["git", "-c", "user.name=a", "-c", "user.email=a@example.test", *args]
+    return subprocess.run(cmd, cwd=repo, env=env, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def test_a_new_modules_own_lines_are_where_main_looks_for_them():
-    """The files where a new module is listed are what their own comments and stack.toml say (guard/registers.py)."""
-    files = unchecked()
-    lists = tomllib.loads(text(files, "tools/guard/stack.toml"))["merge"]["registers"]
-    layers = tomllib.loads(text(files, lists[0]["path"]))[lists[0]["layers"]]
-    assert all(isinstance(name, str) for layer in layers for name in layer)
-    listed = [line for line in text(files, lists[1]["path"]).splitlines() if re.fullmatch(lists[1]["line"], line)]
-    assert {line.split(".")[1][:-2] for line in listed} == {name for layer in layers for name in layer}
+@pytest.fixture
+def shop(tmp_path: Path) -> Path:
+    """A repo whose remote has main and one pull request, made before main moved on. Its checks are a Makefile that
+    says what it saw; `gh` and `uv` only write down what they are asked."""
+    origin, repo = tmp_path / "origin.git", tmp_path / "shop"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    git(tmp_path, "clone", "-q", str(origin), str(repo))
+    git(repo, "switch", "-qC", "main")
+    (repo / "tools").mkdir()
+    (repo / "tools/merge.py").write_bytes(MERGE.read_bytes())
+    (repo / "Makefile").write_text(
+        'setup verify-full:\n\t@echo "$@ `ls *.txt | xargs`" >> "$(LOG)"; test ! -e red.txt\n'
+    )
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "switch", "-qc", "work")
+    (repo / "change.txt").write_text("x\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "the change")
+    git(repo, "push", "-q", "origin", "work:refs/pull/12/head")
+    git(repo, "switch", "-q", "main")
+    (repo / "later.txt").write_text("x\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "main moved on")
+    git(repo, "push", "-q", "origin", "main")
+    return repo
 
 
-def test_the_files_written_once_hold_both_cases():
-    """The skills, AGENTS.md and the deploy page are written before init knows the fact, so their words cover it."""
+def merge(repo: Path, *args: str, audit: int = 0, state: str = "OPEN") -> tuple[int, str, list[str]]:
+    """`tools/merge.py ARGS`: its exit code, what it printed, and each command it ran, in order."""
+    folder, log = repo.parent / "bin", repo.parent / "ran.log"
+    folder.mkdir(exist_ok=True)
+    pr = {"headRefOid": git(repo, "rev-parse", "work"), "baseRefName": "main", "state": state, "title": "Totals"}
+    fakes = {
+        "gh": f'case "$2" in view) echo \'{json.dumps(pr)}\' ;; *) echo "gh $*" >> "{log}" ;; esac\n'
+        f'cat >> "{log}.in"\n',
+        "uv": f'echo "uv $*" >> "{log}"\nexit {audit}\n',
+    }
+    for name, body in fakes.items():
+        (folder / name).write_text("#!/bin/sh\n" + body)
+        (folder / name).chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env |= {"PATH": f"{folder}{os.pathsep}{env['PATH']}", "LOG": str(log)}
+    cmd = [sys.executable, "tools/merge.py", *args]
+    done = subprocess.run(cmd, cwd=repo, env=env, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+    return done.returncode, done.stdout + done.stderr, log.read_text().splitlines() if log.exists() else []
+
+
+def test_it_checks_the_change_together_with_todays_main_and_then_merges(shop):
+    code, said, ran = merge(shop, "12")
+    head = git(shop, "rev-parse", "work")
+    assert code == 0 and "Merged pull request 12" in said, said
+    assert ran == [
+        "setup change.txt later.txt",
+        "verify-full change.txt later.txt",
+        "uv run python -P tools/checks/dep_audit.py",
+        f"gh pr merge 12 --merge --match-head-commit {head}",  # GitHub refuses if the branch moved since
+    ]
+    assert not (shop / "change.txt").exists() and git(shop, "status", "--short") == ""  # checked in a copy
+    assert len(git(shop, "worktree", "list").splitlines()) == 1
+
+
+@pytest.mark.parametrize("red", ["verify-full", "the audit"])
+def test_a_red_check_merges_nothing(shop, red):
+    if red == "verify-full":
+        (shop / "red.txt").write_text("x\n")
+        git(shop, "add", "-A")
+        git(shop, "commit", "-qm", "main is red")
+        git(shop, "push", "-q", "origin", "main")
+    code, said, ran = merge(shop, "12", audit=1)
+    assert code == 1 and "Not merged: `" in said, said
+    assert not [line for line in ran if line.startswith("gh ")]
+    assert len(git(shop, "worktree", "list").splitlines()) == 1  # and the copy is gone
+
+
+def test_it_merges_only_an_open_pull_request_by_its_number(shop):
+    for args, state, why in (
+        (["12"], "MERGED", "isn't open into main"),
+        (["work"], "OPEN", "number"),
+        ([], "OPEN", ""),
+    ):
+        code, said, ran = merge(shop, *args, state=state)
+        assert code == 1 and why in said and ran == [], (args, said)
+
+
+def test_protecting_main_only_says_what_it_would_switch_on_until_told(shop):
+    code, said, ran = merge(shop, "--protect")
+    assert code == 0 and ran == [] and '"verify"' in said and '"e2e"' in said, said
+    code, said, ran = merge(shop, "--protect", "--apply")
+    assert code == 0 and ran == ["gh api -X PUT repos/{owner}/{repo}/branches/main/protection --input -"], said
+    sent = json.loads((shop.parent / "ran.log.in").read_text())
+    assert sent["required_status_checks"] == {"strict": True, "contexts": ["verify", "e2e"]}
+    assert sent["allow_force_pushes"] is False and sent["allow_deletions"] is False
+
+
+def test_it_runs_what_the_pull_request_workflow_runs():
+    """So a repo without GitHub's checks isn't checked less: every command of the workflow is a step here, or part of
+    `make verify-full`."""
     files = planned(profile_data("full-high"))
-    task = text(files, ".claude/skills/task/SKILL.md")
-    assert "GitHub's checks don't run" in task and "`make verify-full`" in task
-    assert "git switch main && git pull --ff-only && make merge PR=<number>" in task
-    assert "checks don't run on this repository" in text(files, "docs/deploy.md")
-    readme = text(files, "tools/guard/README.md")
-    assert "actions/permissions" in readme and "enabled=false" in readme and "enabled=true" in readme
-    assert "--no-github-checks" in readme
+    asked = set(re.findall(r"^ +run: (.+)$", text(files, ".github/workflows/verify.yml"), re.M))
+    in_full = {"make verify", "make e2e"}
+    of_the_pull_request = {"uv run python -P tools/checks/pr_shape.py"}  # its text, which only GitHub has
+    source = MERGE.read_text(encoding="utf-8")
+    for command in asked - in_full - of_the_pull_request:
+        assert ", ".join(f'"{word}"' for word in command.split()) in source, command

@@ -3,7 +3,7 @@
 fixed, or has a recorded exception; none is ignored, and none is silenced by a major-version bump.
 
 Each [[instance]] in tools/checks/dep_audit.toml has:
-    audit      how often the workflows run the audit: weekly, pr or pr+nightly (the level's pace)
+    audit      how often the workflows run the audit: pr, or pr+nightly where something is at stake
     lockfiles  the lockfiles audited (uv.lock, pnpm-lock.yaml)
     reports    globs of recorded OSV-Scanner reports (JSON) that the check triages
     message    what was found; fix: what to do instead

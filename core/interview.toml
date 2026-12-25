@@ -127,7 +127,7 @@ default = "person"  # nobody loses control by silence: only the owner's own answ
 default_why = "nobody loses control by saying nothing"
 tier = "core"
 depends_on = []
-derives = { note = "Branch protection settings; review requirements" }
+derives = { files = ["docs/facts.md"], note = "Who merges" }
 
 [[question]]
 id = "C3"
@@ -218,7 +218,7 @@ example = ["orders", "payments"]
 proposed = "the modules the nevers name"
 tier = "more"
 depends_on = ["G1"]
-derives = { rules = ["R-PURE"], note = "Stricter checks there: rules only in logic.py, a table test for every rule, the safety reviewer on every change" }
+derives = { rules = ["R-PURE"], note = "Stricter checks there: rules only in logic.py, and every rule tested through each way in" }
 
 [[question]]
 id = "F1"
@@ -390,7 +390,7 @@ recommend = "No"
 why = "If yes, the chat-bot role is written: no keys, checked append-only outputs."
 tier = "detailed"
 depends_on = []
-derives = { files = [".rekha/roles.toml"] }
+derives = { note = "Kept in the profile; the one reviewer runs on the session's own model" }
 
 [[question]]
 id = "E8"

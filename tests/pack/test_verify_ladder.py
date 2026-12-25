@@ -306,13 +306,12 @@ def test_plan_08_steps_are_registered(rendered):
         assert steps["plans"]["needs"] == ["tools/plan.py"]
         assert steps["rules"]["run"] == ["uv", "run", "python", "-P", "tools/rules.py", "check"]
         # T3 review: the check also compares each never's check data and the manifest's records, so a fast run
-        # where only a data file, the guard's config or the manifest changed runs it too.
+        # where only a data file or the manifest changed runs it too.
         assert steps["rules"]["paths"] == [
             ".rekha/profile.json",
             ".rekha/manifest.json",
             "tools/checks/rules.json",
             "tools/checks/*.toml",
-            "tools/guard/config.toml",
             "docs/facts.md",
         ]
         assert "needs" not in steps["rules"]  # built in T0
@@ -393,7 +392,7 @@ def test_a_when_changed_step_always_runs_in_full_and_in_ci(tmp_path):
 
 
 def test_without_leaves_one_step_out_aloud_and_claims_no_full_run(tmp_path):
-    """R086: `make merge` leaves the guard's own tests out of a change that can't touch them; `make verify-full`
+    """R086: `make merge` can leave a step out; `make verify-full`
     never does, and a run that left something out isn't recorded as a full one."""
     repo = slow_guard_repo(tmp_path)
     done = verify(repo, "--full", "--without", "guard")
@@ -483,14 +482,6 @@ def test_a_when_changed_step_compares_with_main_whatever_base_a_fast_run_is_give
     _commit_all(repo, "weaken the guard")
     done = verify(repo, "--base", "HEAD")
     assert "GUARD-ran" in done.stdout, done.stdout + done.stderr
-
-
-def test_the_guards_own_tests_run_in_verify_only_when_the_guard_changed(repo):
-    """2,423 tests took 327 of the try's 398 s of `make verify`. They cover tools/guard and the roles file it
-    reads; a change to pyproject.toml or a skill no longer reruns them on the owner's machine (CI still does)."""
-    [guard] = [s for s in steps_of(repo) if s["id"] == "guard-tests"]
-    assert guard["when_changed"] == ["verify"] and set(guard["levels"]) == {"verify", "full"}
-    assert guard["paths"] == ["tools/guard/**", ".rekha/roles.toml"]
 
 
 # --- 2026-12-19, try 3 ------------------------------------------------------------------------------

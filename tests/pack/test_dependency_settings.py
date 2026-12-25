@@ -18,10 +18,10 @@ def pnpm_setting(repo, name: str) -> str:
     return found.group(1)
 
 
-@pytest.mark.parametrize("profile,days", [("min-low", 1), ("full-high", 7)])
+@pytest.mark.parametrize("profile,days", [("min-low", 3), ("full-high", 7)])
 def test_cooldown_days_in_uv_pnpm_and_renovate(rendered, profile, days):
     repo = rendered(profile)
-    spoken = f"{days} day{'s' if days != 1 else ''}"  # "1 day", never "1 days"
+    spoken = f"{days} days"
     assert uv_settings(repo)["exclude-newer"] == spoken
     assert pnpm_setting(repo, "minimumReleaseAge") == str(days * 24 * 60)  # minutes
     renovate = json.loads((repo / "renovate.json").read_text())
@@ -29,14 +29,7 @@ def test_cooldown_days_in_uv_pnpm_and_renovate(rendered, profile, days):
     assert renovate["internalChecksFilter"] == "strict"  # a release still in its cooldown isn't proposed
 
 
-def test_medium_would_be_three_days():
-    from rekha.derive import load_levels
-
-    days = {name: row["dep"]["cooldown_days"] for name, row in load_levels()["level"].items()}
-    assert days == {"low": 1, "medium": 3, "high": 7}
-
-
-def test_no_source_builds_only_at_high(rendered):
+def test_no_source_builds_where_something_is_at_stake(rendered):
     assert uv_settings(rendered("full-high"))["no-build"] is True
     assert "no-build" not in uv_settings(rendered("min-low"))
 
@@ -63,10 +56,13 @@ def test_rekha_logs_are_git_ignored(repo):
     assert ".rekha/logs/" in (repo / ".gitignore").read_text().splitlines()
 
 
-def test_dependency_files_are_owned_and_docs_are_seeded(repo):
+def test_the_teams_files_are_seeded_and_the_settings_that_hold_the_rules_are_owned(repo):
     kinds = {p: e["kind"] for p, e in json.loads((repo / ".rekha/manifest.json").read_text())["files"].items()}
-    for path in ("renovate.json", "pyproject.toml", "pnpm-workspace.yaml", "package.json"):
+    for path in ("renovate.json", "pnpm-workspace.yaml"):
         assert kinds[path] == "owned", path
+    # adding a package is everyday work, so the lists of packages are the team's
+    for path in ("pyproject.toml", "package.json", "frontend/package.json"):
+        assert kinds[path] == "seeded", path
     for path in ("AGENTS.md", "docs/product.md", "docs/deploy.md", "docs/glossary.md", "docs/cleanup.md"):
         assert kinds[path] == "seeded", path
     # Plan 08 T2: root CLAUDE.md is Rekha's (it imports AGENTS.md and docs/facts.md), and so is the facts file.
@@ -92,12 +88,12 @@ def test_what_the_api_generator_pins_is_moved_to_the_release_that_fixes_it(rende
 
 
 def test_renovate_leaves_the_overrides_alone(repo):
-    """They are in an owned file that decision 0004 doesn't cover, and a raise could leave their major."""
+    """They are in an owned file, and a raise could leave their major."""
     rules = json.loads((repo / "renovate.json").read_text())["packageRules"]
     assert {"matchManagers": ["npm"], "matchFileNames": ["pnpm-workspace.yaml"], "enabled": False} in rules
 
 
-# --- the Postgres image (plan 08 T11, R048; its standing grant is R058, G4) --------------------------------------
+# --- the Postgres image (plan 08 T11, R048) --------------------------------------
 
 
 def renovate_config(repo) -> dict:
@@ -122,13 +118,13 @@ def digest_rule(config: dict) -> dict:
     return rule
 
 
-@pytest.mark.parametrize("profile,days", [("min-low", 1), ("mid-medium", 3), ("full-high", 7)])
+@pytest.mark.parametrize("profile,days", [("min-low", 3), ("mid-medium", 7), ("full-high", 7)])
 def test_renovate_pins_compose_images_and_waits_out_the_cooldown_on_digests(rendered, profile, days):
     """R048: Renovate keeps Compose images pinned by digest (a new tag comes with its digest), and a digest or a
     pinned digest waits out the cooldown like any release. The wait needs Renovate to know when the build was
     pushed: minimumReleaseAgeBehaviour stays at its default, timestamp-required, so a digest with no time waits."""
     config = renovate_config(rendered(profile))
-    spoken = f"{days} day{'s' if days != 1 else ''}"
+    spoken = f"{days} days"
     assert {"matchManagers": ["docker-compose"], "pinDigests": True}.items() <= next(
         r for r in config["packageRules"] if r.get("matchManagers") == ["docker-compose"] and "pinDigests" in r
     ).items()
@@ -143,8 +139,7 @@ def test_renovate_pins_compose_images_and_waits_out_the_cooldown_on_digests(rend
 @pytest.mark.parametrize("profile", ["min-low", "full-high"])
 def test_renovate_opens_the_digest_update_as_its_own_pull_request(rendered, profile):
     """R058: a digest update of the Postgres image is a pull request of its own, never grouped with a new tag or
-    with anything else, on a branch of its own; its body names the standing decision and asks nobody to run a
-    command (nothing is recorded, G4). The recorded dry run shows Renovate putting it on a branch alone."""
+    with anything else, on a branch of its own. The recorded dry run shows Renovate putting it on a branch alone."""
     config = renovate_config(rendered(profile))
     assert not {"groupName", "groupSlug", "group"} & set(config)
     for update_type in ("digest", "minor", "major"):
@@ -155,15 +150,6 @@ def test_renovate_opens_the_digest_update_as_its_own_pull_request(rendered, prof
     assert rule["additionalBranchPrefix"] == "postgres-"
     others = [r.get("additionalBranchPrefix") for r in config["packageRules"] if r is not rule]
     assert "postgres-" not in others
-    decision = rule["prBodyTemplate"].split("## Decision\n", 1)[1].split("\n## ", 1)[0]
-    assert "standing decision 0005" in decision and "Nothing to record" in decision
-    assert "`" not in decision and not re.search(r"accept_edit|tools/guard|python|make ", decision)
-    tags = [r for r in rules_for(config, "major") if "prBodyTemplate" in r]
-    assert tags, "a new Postgres tag would get the action pins' body"
-    tag_decision = tags[-1]["prBodyTemplate"].split("## Decision\n", 1)[1].split("\n## ", 1)[0]
-    assert "no standing decision" in tag_decision and "owner's own decision" in tag_decision
-    assert "accept_edit" not in tag_decision and "0002" not in tag_decision
-
     from tests.pack.renovate_release import RECORDING
 
     recorded = json.loads(RECORDING.read_text())

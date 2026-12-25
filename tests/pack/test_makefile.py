@@ -7,14 +7,13 @@ import sys
 from tests.pack.conftest import load_tool, make_targets, run
 
 BASE = [
-    "setup", "dev", "agent", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "e2e", "verify-full",
-    "api", "health", "screens", "db-reset", "decision", "add-dep", "new-module", "new-feature", "new-screen",
+    "setup", "dev", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "e2e", "verify-full",
+    "api", "health", "screens", "db-reset", "decision", "new-module", "new-feature", "new-screen",
     "new-adapter", "new-migration",
     # plan 08 (registered in its T0): context, feature plans, flows, the rule lifecycle
     "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",
     "plan-clarify",  # plan 08 T10: the clarify step (R069)
-    "decision-ask",  # 2026-12-19, try 4: the line a question to the owner needs
-    "merge",  # R086: the owner's, where GitHub's checks don't run; it refuses everywhere else
+    "merge",  # R086: where GitHub's checks don't run
     "nightly-on", "nightly-off", "nightly-status",  # R099: the night run on this computer (on and off: the owner's)
 ]  # fmt: skip
 JOBS = ["worker", "new-job", "later"]  # with jobs on (E4)
@@ -28,7 +27,7 @@ UNBUILT: dict[str, str] = {}
 # A value for every argument a target needs, so `make -n` expands each one.
 ARGS = [
     "NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
-    "DECISION=0001", "ID=0001", "PR=12",
+    "PR=12",
 ]  # fmt: skip
 
 
@@ -154,7 +153,7 @@ def test_makefile_passes_make_dry_run(repo):
 
 def test_new_arguments_are_passed_on(rendered):
     """`make decision` takes MODULES (with FEATURE, RULES, SUPERSEDES: plan 08 T1); `make new-module` takes
-    CRITICAL and DECISION (plan 08 T16). Each is passed on to its script as a flag."""
+    CRITICAL (plan 08 T16). Each is passed on to its script as a flag."""
     repo = rendered("full-high")
     done = run(repo, "make", "-n", "decision", "NAME=x", "MODULES=orders,payments", "FEATURE=orders/place_order",
                "RULES=R-NEVER-2", "SUPERSEDES=0002", "TITLE=T")  # fmt: skip
@@ -162,12 +161,10 @@ def test_new_arguments_are_passed_on(rendered):
     for flag in ('--modules "orders,payments"', '--feature "orders/place_order"', '--rules "R-NEVER-2"',
                  '--supersedes "0002"', '--title "T"'):  # fmt: skip
         assert flag in done.stdout, (flag, done.stdout)
-    done = run(repo, "make", "-n", "new-module", "NAME=refunds", "CRITICAL=1", "DECISION=0171")
-    assert done.returncode == 0 and "--critical" in done.stdout and '--decision "0171"' in done.stdout, done.stdout
-    done = run(repo, "make", "-n", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0163")
-    assert 'tools/rules.py activate --rule "R-NEVER-3" --target "orders" --decision "0163"' in done.stdout
-    done = run(repo, "make", "-n", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders")  # R071.1: no decision needed
-    assert done.returncode == 0 and "--decision" not in done.stdout, done.stdout + done.stderr
+    done = run(repo, "make", "-n", "new-module", "NAME=refunds", "CRITICAL=1")
+    assert done.returncode == 0 and "--critical" in done.stdout, done.stdout
+    done = run(repo, "make", "-n", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders")
+    assert 'tools/rules.py activate --rule "R-NEVER-3" --target "orders"' in done.stdout, done.stdout + done.stderr
 
 
 def test_a_target_missing_its_argument_says_how(rendered, tmp_path):
@@ -304,24 +301,3 @@ def test_the_job_librarys_registration_lines_do_not_bury_the_demo_logins(rendere
     assert '"procrastinate.periodic"' in base and '"procrastinate.blueprints"' in base
     assert '"level": "WARNING"' in base
     assert "procrastinate" not in (rendered("min-low") / "backend/config/settings/base.py").read_text()
-
-
-def test_decision_ask_prints_the_line_for_the_question_and_grants_nothing(rendered):
-    """Draft, ask, then the owner's words: the line names everything the draft does."""
-    repo = rendered("full-high")
-    done = run(repo, "make", "--no-print-directory", "decision-ask")
-    assert done.returncode == 2 and "ID is missing" in done.stderr, done.stderr
-    draft = repo / "docs/decisions/0097-parcels.md"
-    draft.write_text(
-        "# 0097 · Parcels\n- Date: 2026-12-19\n- Modules: repo\n- The owner's words: \n- What changed:\n"
-        "  - the package `barcodes`, with `make add-dep ECO=pypi NAME=barcodes`\n  - `merge.py`, once checks pass\n"
-    )
-    try:
-        done = run(repo, "make", "--no-print-directory", "decision-ask", "ID=0097")
-        kept = draft.read_text()
-    finally:
-        draft.unlink()
-    assert done.returncode == 0, done.stderr
-    line = "For the record: the package `barcodes`, with `make add-dep ECO=pypi NAME=barcodes`; `merge.py`, once checks"
-    assert line in done.stdout and "grants nothing" in done.stdout, done.stdout
-    assert "- The owner's words: \n" in kept

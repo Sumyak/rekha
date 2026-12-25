@@ -23,11 +23,9 @@ PACK = "django-react"
 
 def profile_data(name: str, **answers: Any) -> dict[str, Any]:
     """A fixture profile (tests/fixtures/profiles/<name>.json) with these answers changed, the pack's exact pins
-    copied in as `interview confirm` writes them. B1 also sets the strictness, which always follows it."""
+    copied in as `interview confirm` writes them."""
     data = load(f"{name}.json")
     data["answers"].update(copy.deepcopy(answers))
-    if "B1" in answers:
-        data["strictness"] = answers["B1"]
     data["versions"] = dict(load_pack(rekha.ROOT, PACK).versions)
     return data
 

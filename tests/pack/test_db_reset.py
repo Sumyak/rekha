@@ -10,7 +10,7 @@ import pytest
 
 from tests.pack.conftest import load_tool
 
-AGENT_ENV = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "REKHA_AGENT_LOGIN", "CODEX_SANDBOX", "CURSOR_AGENT")
+AGENT_ENV = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "CODEX_SANDBOX", "CURSOR_AGENT")
 SHELL_ENV = (
     "ENVIRONMENT",
     "DJANGO_SETTINGS_MODULE",
@@ -109,7 +109,6 @@ def test_it_takes_no_arguments_and_a_failed_docker_stops_it(tool, monkeypatch):
 def test_the_makefile_runs_it_through_the_tool_python(repo):
     done = subprocess.run(["make", "-n", "db-reset"], cwd=repo, text=True, capture_output=True)
     assert done.returncode == 0 and "tools/db_reset.py" in done.stdout, done.stderr
-    assert "make db-reset" in (repo / "AGENTS.md").read_text()
 
 
 # --- the review of try 3: what it could still delete ------------------------------------------------------------

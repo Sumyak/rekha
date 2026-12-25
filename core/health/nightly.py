@@ -126,7 +126,7 @@ def audit_tonight(pace: str | None, weekly: bool) -> bool:
     """Whether this run does the audit. `pr` alone means each pull request's own checks do it. A pace that can't be
     read runs it: an audit too many costs a minute, one too few is never noticed."""
     parts = (pace or "nightly").split("+")
-    return "nightly" in parts or (weekly and "weekly" in parts) or not {"weekly", "pr"} & set(parts)
+    return "nightly" in parts or "pr" not in parts
 
 
 def pace_of(repo: Repo) -> str | None:

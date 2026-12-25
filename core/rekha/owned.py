@@ -30,8 +30,8 @@ from pathlib import Path
 
 RECORD = "owned.json"
 MAX_RECORD = 1024 * 1024
-# Set by coding agents in the shells they start; REKHA_AGENT_LOGIN by `make agent` (as tools/db_reset.py has them).
-AGENT_ENV = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "REKHA_AGENT_LOGIN", "CODEX_SANDBOX", "CURSOR_AGENT")
+# Set by coding agents in the shells they start (as tools/db_reset.py has them).
+AGENT_ENV = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "CODEX_SANDBOX", "CURSOR_AGENT")
 
 
 def user_home() -> Path:

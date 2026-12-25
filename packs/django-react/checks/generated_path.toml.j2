@@ -23,7 +23,7 @@ fix = {{ ("put it back as it is on main; to change it, " ~ how) | toml_str }}
 rule = {{ item.rule.id | toml_str }}
 globs = {{ [item.params.glob] | tojson }}
 profile = {{ item.rule.fingerprint | toml_str }}
-message = {{ ("the owner's rule: " ~ item.rule.text | one_line) | toml_str }}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line | clause)) | toml_str }}
 fix = "put it back and let its generator write it; if the owner asked for the change, add a decision that quotes them and names the file"
 {% endif %}
 {% endfor %}
