@@ -216,7 +216,7 @@ def light(repo: Path, facts: str) -> None:
         assert page.count(old) == 1, old
         page = page.replace(old, new)
     assert "{{" not in page
-    (repo / "AGENTS.md").write_text(page + start[start.index("\n## What the owner said at the start") :])
+    (repo / "AGENTS.md").write_text(page)
     (repo / ".claude/guard").mkdir(parents=True)
     shutil.copy(kit / "guard.py", repo / ".claude/guard/guard.py")
     shutil.copy(kit / "settings.json", repo / ".claude/settings.json")
