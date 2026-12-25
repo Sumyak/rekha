@@ -63,4 +63,4 @@ jobs:
         if: failure() && steps.nightly.outcome == 'skipped'
         env:
           GH_TOKEN: ${{ '{{' }} github.token {{ '}}' }}
-        run: python3 -P tools/health/nightly.py --not-started
+        run: python3 -P .rekha/tools.pyz tools/health/nightly.py --not-started

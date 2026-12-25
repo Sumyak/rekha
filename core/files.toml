@@ -86,3 +86,4 @@ role = "instruction"
 src = "health"
 dest = "tools/health"
 kind = "owned"
+skip = ["tests"]

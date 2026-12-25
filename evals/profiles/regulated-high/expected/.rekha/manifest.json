@@ -577,7 +577,7 @@
     ".github/workflows/nightly.yml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "4bf3fd8ad3dad40a30a726c3848808e4b28323173431b7983dd8aad9a2071690"
+      "sha256": "e6fbb1bef0424a404d4b91d418da35e8fa842ed51b669e0889363e081c0ff0d9"
     },
     ".github/workflows/verify.yml": {
       "kind": "owned",
@@ -592,12 +592,17 @@
     ".pre-commit-config.yaml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "61d1fe6cafe135fd9c90a7cf00e0deefbc6e3c9c955d7bfaf5cf2d80dc006f79"
+      "sha256": "90c3c9aa38579b0d4b7dfe65ddb4f92b87bc71f651480686b62df9ae9c7b448c"
     },
     ".rekha/exceptions.toml": {
       "kind": "seeded",
       "mode": "644",
       "sha256": "5745da7c956cbe73b06a49495af0f6fa0e70865e4f49fe15b80de3b3e4538265"
+    },
+    ".rekha/tools.pyz": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b1ba687e9f94e28cfcd4ada6c67d0ec0593e5ddb36d94e1521ed530c6aebfc90"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -612,7 +617,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "8d4b26dc23f10f8e81b47768692444762c3827a9853bd7fe6f5e92510f66feab"
+      "sha256": "90c7751f70135c0f4946ae1d6a132e5cf8d2b77b785a291fa9920a380460822a"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -1912,257 +1917,97 @@
     "pyproject.toml": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "dc769a76cda256e2877b502b53f488aab4208b95b9dad07077f0100daca8d205"
+      "sha256": "856cda52c8f838e79936ab2eb656b915ece8eb9b8c5582a68946223af4ddfeaa"
     },
     "renovate.json": {
       "kind": "owned",
       "mode": "644",
       "sha256": "25d096f989de6ea365ccc7a35dcee915aacf05ead280aa88e065463c514a3635"
     },
-    "tools/api.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "897cbfcc7e834fef9f21f5adabc2c317239c1569d775dde9e09431503cdc9dd0"
-    },
-    "tools/change.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "c830deebd97af87af7fd37be48f385be3aa44dc093ffb46ac141cd5b95422433"
-    },
-    "tools/checks/a11y.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "6e6a540da336c115c205661d4fc8f5e61c8e9d04ae3cc71d783eba779358e96b"
-    },
     "tools/checks/a11y.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "2e410398cccc3e2fe5586978a922390ec0d872b64e0df40850e1f5d520aba59a"
-    },
-    "tools/checks/add_only.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "2d781e41c0419915dd852816b0379b44a884f4a535613f1875ca2bffb31bdccf"
-    },
-    "tools/checks/against_main.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "b11e7fa2d3b7625052a9682c917ac43c5402552447cf8f4844a0fcc8b7a0eb5e"
-    },
-    "tools/checks/ai_gate.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "5f2ca35ea088782176c80b63880cdb06f238ca6628fe180f8afa680141f654d7"
     },
     "tools/checks/ai_gate.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "15edb23bb972e7e6cb378fc9e58a16fda2c67c26e7ddf41fa8cc9bafd7c2d957"
     },
-    "tools/checks/ask_gate.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "7fc3ac265c193319aa94c96da353c7b293a3e1957705786bb227a01f87ae8c05"
-    },
     "tools/checks/ask_gate.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "5f5e24de1690f5f9cc00b4155a6c945fc5b2df9109ef58dd5bc65418ef847124"
-    },
-    "tools/checks/banned_api.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "8fc54030ca3d68777699aaac257dc7ef64ffa1a8a839e870aad72efb252e259a"
     },
     "tools/checks/banned_api.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "506b128e756e193661131c612e14cee66ef59a27752f4acc73d956f6fb1701a4"
     },
-    "tools/checks/boundary.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "af6f1e7634634c0de3033a841687836ac31fd0d0372cb5876f2e81cc2b2ffdb5"
-    },
     "tools/checks/boundary.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "ab77b4ae194b535d6a069bc67d68524552b2c41b98b8b9b90a1f86f1ee6ebdb6"
-    },
-    "tools/checks/checklib.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "b50c421f0f549b7567cae90a5705d9925a333cef68c08b94a24be38365666cde"
-    },
-    "tools/checks/dep_audit.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "52b0ef8302113c5dfabf892cd865e62cb53634b21f273f63587c7bb9f8cf6d9d"
     },
     "tools/checks/dep_audit.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "b3433cb48c55d62946929fd903322378e7f04de94fd49ca8c625fe18ba4b2cd4"
     },
-    "tools/checks/dep_cooldown.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "f4f37f76e390aea18226b484cb1c83cba76add86a15c13f149ba74b68cf68976"
-    },
     "tools/checks/dep_cooldown.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "0e83f9dc5d55a98b9119387cd98e8f80a9f409585402607aa09bd6abb5875b82"
-    },
-    "tools/checks/dep_lock.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "2efa44d6f0f67923595fbc5ef1d62e82219def37255728bca6987a6a3cf3bbc1"
     },
     "tools/checks/dep_lock.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "8d107bb92211365c926d9035ac1395bb57d62744e92ea1341510f33d7c36f8a7"
     },
-    "tools/checks/deplib.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "44cd7ba9bd473c95e13b93f186a3e9f26bbfab8826aef0b35ac036cc9926d12d"
-    },
-    "tools/checks/design_tokens.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "fb7fc2c06dda6be21a55c377308f48f0f11c7923ae0c866aed3fdee2856d0ea7"
-    },
     "tools/checks/design_tokens.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "58f2158eff4995b4881269726a3964833c73761da8e4201bbfed320a107682c7"
-    },
-    "tools/checks/doc_fresh.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "7d95216df1794d92810d75bc08d6bbc204375b750a9bb999564a8eaf5f795e44"
     },
     "tools/checks/doc_fresh.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "444bc7b4bee904dd494dcf7df56de1a95e44a6ed974d370f1213297f305995e0"
     },
-    "tools/checks/eslint_banned.mjs": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "13ecacced9fd0b034f92c7ef5a3dec07c3768c34310fcd507b21fa6faac6a3bc"
-    },
-    "tools/checks/eslint_boundaries.mjs": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "89b6ce30f2fcd95ef63bc41ae4e834513d26de402fe20363ec012430d2a8a23a"
-    },
-    "tools/checks/exceptions.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "9f5d4346d27a10acd09cf7ba155b42c7cfbf118b93aa46433c42027605979c63"
-    },
-    "tools/checks/generated_path.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "209102211fd4db1d8b615e864350c4c2c6ca0dd01fbb89fac61419a95cc661d8"
-    },
     "tools/checks/generated_path.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "9e75715d39ef27582fc0554f3eebe0c5fd827ef60ac4ce978af444b736d5f581"
-    },
-    "tools/checks/immutable_path.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "5b76c1d661102d255255a300ed37d300d9e0af950df0a206e7baabb45e006043"
     },
     "tools/checks/immutable_path.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "7354ad9b108f8819a0d17566a0fe21fc9a5cbca51d6aee33636dd3f624e8684c"
     },
-    "tools/checks/immutable_record.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "175444337c30bc58326b0ef6dc24dfc090f61f8be1bef784df2ba17b0064257b"
-    },
     "tools/checks/immutable_record.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "cc41cd50a0db78ad1b0858569c27f5b1551eed8c6044d48366a99cea89343454"
-    },
-    "tools/checks/log_shape.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "425688912e315d678bb9a3e470a14fdefaf2f40c8f1719836f1286f3f725be5f"
     },
     "tools/checks/log_shape.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "87949c9399f7c0877563b109fd2482737e41f39bbd60daea448bb8662963c4fa"
     },
-    "tools/checks/nav_map.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "a8710c0eb612b06179482ac9b3b7bfc89b3bb2f389167186c70e641f460bdf0f"
-    },
     "tools/checks/nav_map.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "41fde0996af2b60445115476d1b97c712bc3dac1ac82a887bce4f3860033e61a"
-    },
-    "tools/checks/never_examples.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "a596fde094a09a4f29d5a535850509a88f82a92b1343568e0346445a9613977a"
-    },
-    "tools/checks/never_patterns.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "dc89775ba6a148c5034231f592b9822cea49a29a35713eeb40c00a1512839d83"
-    },
-    "tools/checks/new_packages.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "8c1bc0b0969658eccb1e0121cce0c9f5698dd958c7e682315b565301908cedc9"
-    },
-    "tools/checks/pii_guard.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "ba8141c21f88a508e44acbe5583d17c83328b8e99b77a6e6a95aa1ee6b65ac0e"
     },
     "tools/checks/pii_guard.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "a51cbce17ef2280f270df7fc703d09d0ac81f1ee5ed17e30b837c5c69a989950"
     },
-    "tools/checks/pr_shape.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "90c9753bbfc2e67f298f9705b3e54301fb56725dd54a67932eac5b9a4452ac3e"
-    },
     "tools/checks/pr_shape.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "64a9ce2191e1fff762fbc3336889fc444d85dcc13178d863651b43dfba357d55"
-    },
-    "tools/checks/registry.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "36508a2be3aa43e830b2dcab7ba2e71ddd1a629b4cf0117964ad5dcc5b344cce"
-    },
-    "tools/checks/report.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "21c9832d6ca1cf5573c4f34c005f4cfe26b74c4890aa2f26d6f51ae3522a6b5a"
-    },
-    "tools/checks/rule_test.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "092fc0fe3d4a64542689fa93924a1afc3fcc4da2da5f3de5f8b54645a56afc9b"
     },
     "tools/checks/rule_test.toml": {
       "kind": "owned",
@@ -2174,25 +2019,10 @@
       "mode": "644",
       "sha256": "8acae177e9f13807d7ad5a3ecfae060ec0c12b37bf14bfa961095d2460577903"
     },
-    "tools/checks/run.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "ace8659a931da605609fa4721f559c857905cf0f9a3af61629577b35619a0c2b"
-    },
-    "tools/checks/sast.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "a529601bb111d05d206dcd4ea0dffb3db6a9edb35a95005f53fc64b1783d3703"
-    },
     "tools/checks/sast.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "f7b440ad21d4934bedfd7ed4510765315e5deb8e59556f922495405c3bcc79df"
-    },
-    "tools/checks/scanners.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "a053d5b3295aedd510a38f1042fcc05a4fc8c2e3e09c6d31f4a7ed4460dab02e"
     },
     "tools/checks/scanners/gitleaks.toml": {
       "kind": "owned",
@@ -2204,550 +2034,40 @@
       "mode": "644",
       "sha256": "588f7b76516b06bf41880b0c38f9bde0ba5cbfd22a8e1b441fee25b2261347ed"
     },
-    "tools/checks/scanners/semgrep.yml": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "52adfde1a66ee1ad6bee34f32b2d09338ff0ea8c8bf6a015521b02d5ed120cfd"
-    },
     "tools/checks/scanners/semgrep/pyproject.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "5bd9314c4ff70c2717ffa71eb3f6700aa70540afbe799add68d94d57fbfc9d55"
-    },
-    "tools/checks/scoped_data.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "e8437d12f1a611f0dd61afd3b376ee308e18304a514e7e18f3ea95cb6a06a07f"
     },
     "tools/checks/scoped_data.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "2314a0f40f5ce73581b2cd0622a80ff029e99ef5d33ac4fb46341e4d707a5f7e"
     },
-    "tools/checks/secret_scan.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "b8bd4ed8aae499d17b9b039f19d7129a94fe6bb35a8c2374d239157c02355f7e"
-    },
     "tools/checks/secret_scan.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "60a01d054fc802cbadd062e198b19e13aaaf4076b5a74f2a27e7f0b18f95dcb9"
-    },
-    "tools/checks/test_integrity.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "363786fc29d16932a9726df3e65e309aa399dc3b9b3bf4b5a6bc4d2f3ec6e6e0"
     },
     "tools/checks/test_integrity.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "4e1a9d274524e2ef1f7bb1e7608cacc6c0dbddb45be8a132f6d4b2701b3cca99"
     },
-    "tools/checks/ui_facts.mjs": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "aac1886d9c6f7763e4be1ff681e8e5462d8a81534d0543af2ff1f09e1adfde8b"
-    },
-    "tools/checks/ui_states.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "d21e9e5877c59e08a2762c52dc9de853e49471ad266b31a3871de6965f154a50"
-    },
     "tools/checks/ui_states.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "6cbf9354596fba5087b300206ba8d3bdffcb5d8dafabc8626c22cb639c5fd208"
-    },
-    "tools/checks/uilib.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "0cdccc10f47ecb717669a64440447a0057cb7037d3839704006217bc3d584eec"
-    },
-    "tools/context.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "282c56fc7351529281806fb7a80d8295d2af123dd9d8a81639fdd7396757dfd9"
     },
     "tools/context_kinds.toml": {
       "kind": "owned",
       "mode": "644",
       "sha256": "f6d5fb3ed8b8624774e5a43e27a275823206cdb81116ae962e89b7fabe480883"
     },
-    "tools/context_stack.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "f69a668cdd0f1cc74622f44397d641f66e4663bc86f0050f443715e7ae42f6b4"
-    },
-    "tools/db_reset.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "e4473828ed7c26f48087fe692fc3a0622852df4b0c01d8adf864f3cfb16d43ae"
-    },
-    "tools/decision.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "3d09ee314c349306f3fb131e5979a13304e148db3b414bacbb4423a1167c73ea"
-    },
-    "tools/health/__init__.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "7ce7e2df96edd59585df08330ba05c06ae7c05493138df4509124ccecf99f765"
-    },
-    "tools/health/checks/__init__.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "2e8bc4371e924c2b6ed4f3563c0d87adae6cf907d481a23f1f9c60d69a0d8360"
-    },
-    "tools/health/checks/containment.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "db52778dc67a060a8123a9a5cb3bf29857ec291b35a0426d4e95d8c39112819c"
-    },
-    "tools/health/checks/dev_env.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "092edf67036812ccd801ab21e643ea8c3a296aeb685eb48976095ac7028b798c"
-    },
-    "tools/health/checks/freshness.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "9b72a2cbffcbdcd08f066a432dc0060c1fa3dd3de38da537b70cd13dc19823c3"
-    },
-    "tools/health/checks/guards.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "d13cc116fada6c1d433c2d6d4feea04b3e25ee8f2bff5361e1e72f5572a83d6e"
-    },
-    "tools/health/checks/info.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "7780ff9265ed281752d90f866ea84566557f67e1da847402591d121249978343"
-    },
-    "tools/health/checks/night.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "70c5e175405fc0be71218d15eaf7598366179b9a6aedf840c9de8e83ac564d2f"
-    },
-    "tools/health/checks/rulebook.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "87c301b8d3cb1f5746dbc4948d0074848c075d3f84d9da1f8a614075f87baae7"
-    },
-    "tools/health/checks/rules.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "5fd92971cf2103dc9a7a20c0ba1037a57d09ba72e13d5638234efe9ce50bb721"
-    },
-    "tools/health/checks/security.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "a1e03ea51e261d4b7df4638c9eaa1357c8dc10ab76a530cf144336a01d98c518"
-    },
-    "tools/health/checks/stakes.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "84cf0c6ffb89aa96fd0dc88eb0ced37eb3c5184ea108dd1dd5ab3c912f1bec98"
-    },
-    "tools/health/checks/verify.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "2fc655d4efee4a4cb6a11d8e7958a0511e8e6ad5041a2bcfb20077babfa08609"
-    },
-    "tools/health/gitread.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "e64ca6770d42b60fc6d64f3a61d43673a0c0e23f9a06a15a4d28df2004a4a8b7"
-    },
-    "tools/health/model.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "d6fd06a86c0f05167704c48b847e201bee02ea4f7194cbdf0aa39e2f4c018530"
-    },
-    "tools/health/nightly.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "32baa7abf7727c60b84cc2130b104cdbf161d09f3cfcac8b6604f13d13f5ebe4"
-    },
-    "tools/health/output.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "c56102288b05cc35b097d450a41a257f3c14ccffd3605bfdd2d8bd82a0c38597"
-    },
-    "tools/health/proof.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "bfe266366c51330095d26ba3c514f407fc97f0c04619b68d7f7888c9744b7636"
-    },
-    "tools/health/registry.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "34cf28703252eb3be67197ef4bcb9f1f0f84e30db7ef1ceb8a253c2cc3aa5a10"
-    },
-    "tools/health/repo.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "d1bbd94fa4bcf181abc67f0b29f0d5dfabf08c744d82313c4bd5beb321cfe84f"
-    },
-    "tools/health/report_issue.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "8e50f9444af7dc4dc9dbe2879f9adfd21068f65b763a4b3cdad1dd45845f30c8"
-    },
-    "tools/health/rulelist.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "0debaf36b26de7e1e1708eed0b1f50819f1f5b9e283287eb6cbd1d6c5f8942cf"
-    },
-    "tools/health/run.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "cd4d78f757ab4a218b79a97a3f27a486df362f05eab8f6fcf1058bc470ba7ac9"
-    },
-    "tools/health/runlog.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "be8f42d713c103ec51d80132d151ae5208ba85a66b20c4af9bd97b50de20d1b6"
-    },
-    "tools/health/schedule.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "76aea11f453e02e9ec2beb09fc2bf6275c3d5a109c8bdf08f475a2804921cc7b"
-    },
-    "tools/health/since.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "81458c7a198f81daa8b020eb82c50ebc5c6fb8fa0957b61e1591b7166f495eeb"
-    },
-    "tools/health/tests/__init__.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "a0c1b35656d29785fef6bc186d25c2d29926fc5bda3a0d000edb4b7cd1edd51e"
-    },
-    "tools/health/tests/conftest.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "e3abb36f997e9042fcc1a41835e0d9f12ae07602f3ffd8a6cc3e1d96c95d1c29"
-    },
-    "tools/health/tests/fakes.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "510c466e81ddf3a0b258d6b56094412e3b8fce318ba517b5809cc6b68ed0451f"
-    },
-    "tools/health/tests/test_current.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "5c6faab288dd3577dabae7d12ad02702a99907035537f624a34c362b54544063"
-    },
-    "tools/health/tests/test_guards.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "b828859beb80488612408a06d0da801195601a18340252fcc8dc6b40ec19722e"
-    },
-    "tools/health/tests/test_hardening.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "56b0d6acc9a654c28499bc88d16674f1ce3e1bf96020b1425abf2ba808cad91f"
-    },
-    "tools/health/tests/test_nightly.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "b47c95aca60ea63aec2fa91652455a61d06c1dffd66013df2c0d303d3a75ce65"
-    },
-    "tools/health/tests/test_rules_area.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "8c87b8a79e72ce6a4983a54dbda3fb94db743819029aca50d0d252ea18340cb4"
-    },
-    "tools/health/tests/test_runner.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "9b2a2ef9f0a10199f2fdfe46f76f5e5b97aa389af97b9a6eb72b8091bafb882a"
-    },
-    "tools/health/tests/test_schedule.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "23a2b380b6a1dffdf9a9d1f094be6d4b844795c8b33857a49ed5c32909cc33c2"
-    },
-    "tools/health/tests/test_unknown.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "1d980095a054572720bd757cab8aea32dab79de241c6edb43980f1af95e77ce1"
-    },
-    "tools/health/tests/test_verify_area.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "30a529ab68e1b3410ae0016c4bcdfe8c94c53ff894df991ddd010bdc5d88e41a"
-    },
-    "tools/merge.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "a477a0b048cdf1b893eaa86aac766a771c9ec0b9bd1a46df4ca745b67225f948"
-    },
-    "tools/plan.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "d094961c1afaa9a34dcc6c0121467a262ad8380db927e63faf45debf727ad88d"
-    },
-    "tools/routes.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "0bcb95c30e877567f405abebd35dba3f83117ea0bf251eb4d2c8c8df4b14dfd9"
-    },
-    "tools/rules.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "bb91405bf70bb55cbcfffce7333adb3034320c4287db77e32cf3b5e671cbd3fb"
-    },
-    "tools/run_while.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "a16479696f364098e2103a87d349410111436939ce8f6e4b1f443f9bb5434505"
-    },
-    "tools/scaffold/new_adapter.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "529b37805a6fbc26e701db3ea69642a6454dcf0adc551f43fe44da64a8fdf7a4"
-    },
-    "tools/scaffold/new_ai_job.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "f07dee98eff503c63515488b8c7431bb8bc990998ae8031de5094de469fad65e"
-    },
-    "tools/scaffold/new_feature.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "99842dd31ab4ecca93cd7d82e72cf2ecc5470d87abdff8b6aae36c00542b541b"
-    },
-    "tools/scaffold/new_job.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "15105d022c9a72cb693b79cbc9272412679f0bd1f38ba3852bd3f56109e27f5d"
-    },
-    "tools/scaffold/new_migration.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "145d93afe48b3df74dff911078334a90e51cc5742792a043736408e193cdfc3b"
-    },
-    "tools/scaffold/new_module.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "bfa5fe6c56f364d69241d4e13a5190ccc08c586d19f98cc6f4da7fd1d77fe92d"
-    },
-    "tools/scaffold/new_screen.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "c565607eaaa678fdbac1c412d8d52930625421e6d6a8697d5a8e115cb5bc7ce5"
-    },
-    "tools/scaffold/new_workflow.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "0a22d00bbdafe950a5b2c09431f55c437a2bd34a39db01180ca902d493f96d13"
-    },
-    "tools/scaffold/scaffold_common.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "63c8dfb66ec0c8a1f9a81900b56189e4cc736c45513b1bc6ad9ca5eac2c2d3df"
-    },
-    "tools/scaffold/shapes/adapter/adapter.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "ac084a2038ac54103c847f0d1c24aa3a37c282d3a977c39cad340497ce76f4ec"
-    },
-    "tools/scaffold/shapes/adapter/test_adapter.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "3bff6982884cf227eb3ceea0a22254499896f00286afd66bdee3cfb6f6fe4085"
-    },
-    "tools/scaffold/shapes/ai_job/eval_cases.json.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "b068176c2ddf8fb157f17fcd9d31a7db653f94c6046e4f69c760df96ae69c82c"
-    },
-    "tools/scaffold/shapes/ai_job/prompt.md.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "8bea2cb22fbe983ff10f0380b08ff8cfee8170a7ab58fae3ddc2070222c7fb74"
-    },
-    "tools/scaffold/shapes/feature/__init__.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "tools/scaffold/shapes/feature/endpoint.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "19dcf2aa0ebec5a79d22e29b065fe7b5b36fa192d6bd9c6af473d1c09c073f02"
-    },
-    "tools/scaffold/shapes/feature/logic.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "2dafc87a04f4c4d115b76e7ed2352e66ffbc8a31262a8f8b77c6aaa6cf96ed2b"
-    },
-    "tools/scaffold/shapes/feature/schemas.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "aeb4ae7a83a98ba3df93bcde29ddeec22004a57cbce891ea1275607e3cf65bac"
-    },
-    "tools/scaffold/shapes/feature/service.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "a2d5fe430a047c56576512f39a6ad98c228722c35189c8bfd194387cf7548715"
-    },
-    "tools/scaffold/shapes/feature/tests__init__.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "tools/scaffold/shapes/feature/tests_test_logic.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "e04b5b6dd79584ce0780b12322d84d476aedc0ff05b6fd90d26fc8ea4e428b22"
-    },
-    "tools/scaffold/shapes/job/job.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "8f3115e4b8181a843a907e026790f24019c679ae477221c802c054536d2035c7"
-    },
-    "tools/scaffold/shapes/job/test_job.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "92ffdb9622516f95a3c075f6427fe3378ce1bdbccd71958694880655925d3268"
-    },
-    "tools/scaffold/shapes/module/AGENTS.md.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "2780c9c4f54696f47369465e5aa2c0bf9ad9807c8ba073f8bde6fb6cdc3d0675"
-    },
-    "tools/scaffold/shapes/module/CLAUDE.md.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
-    },
-    "tools/scaffold/shapes/module/__init__.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "tools/scaffold/shapes/module/adapters.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "39a8db900204882359efa211ebbae359f2053ce57f26766e2833db24ccc9b3f0"
-    },
-    "tools/scaffold/shapes/module/api.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "f028ae8de1ea830391e667809bb7425054bf9ef564c23199a5f3c2a371d4cf07"
-    },
-    "tools/scaffold/shapes/module/migrations__init__.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "tools/scaffold/shapes/module/models.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "88a1264943aa3159e527b0cc5cc85a0f12b1eb3161acd8ffecedea1ecee3076d"
-    },
-    "tools/scaffold/shapes/module/spec.md.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "aa0045c3739f785f80072da187cd9e6753b86c5b0dda09370afa6b8f072ad499"
-    },
-    "tools/scaffold/shapes/module/tasks.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "a7afdd1aadfe0824a60acc01887531a406210de2f80cfa089f284188c21db3bf"
-    },
-    "tools/scaffold/shapes/module/tests__init__.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "tools/scaffold/shapes/screen/View.test.tsx.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "f15c1ba99e0efdb39ffc127821e515b99779a4b9a2939c7dcccd12d426861e0e"
-    },
-    "tools/scaffold/shapes/screen/View.tsx.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "9addce4b9452f480478d46a608b9bff4cb43958be1ff5fc8a60027f282947810"
-    },
-    "tools/scaffold/shapes/screen/logic.test.ts.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "0ef3ed9ba42fd79f986d58bd5d7b2b6c286e1b03d7446997d184d0cce1786cad"
-    },
-    "tools/scaffold/shapes/screen/logic.ts.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "5f975a449fd0d35a4a5a3185aff36f15c682badc38bcac8251b06b652d560aa9"
-    },
-    "tools/scaffold/shapes/screen/route.tsx.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "7946332ddd216afd1ea2b0e03118fc329e52f62186ae9a2208e604e83cbefc56"
-    },
-    "tools/scaffold/shapes/screen/use.ts.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "186023ca927cf04536a4c0449550c76606358bff7f484816e864f9c6822c2273"
-    },
-    "tools/scaffold/shapes/workflow/external.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "91ca53f52587f0f98773b49b1596eebe1f47ec5d9e1120073e6b6e1b7d10648c"
-    },
-    "tools/scaffold/shapes/workflow/later.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "6e38f2414f2ade9aee907e5697103c57c833b46ddc48e75ab75709bd21fdc418"
-    },
-    "tools/scaffold/shapes/workflow/test_external.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "4f29b39ac700a60669c330790fa61c65ff0c42980ea691872229e1d03c0f8b7e"
-    },
-    "tools/scaffold/shapes/workflow/test_later.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "371f8110f0b1cf9e490e854aff1cfc23e19e64d5ded139a67c776a93ecf868e2"
-    },
-    "tools/scaffold/shapes/workflow/test_transaction.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "3ccf6d2e8c4954b77e86645c0a62051482d4b6e862c7e3e1f6761c7e4708051a"
-    },
-    "tools/scaffold/shapes/workflow/transaction.py.tmpl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "3d1e681732ef44772bf28217199448fedf257025294fea1b200284cc35fc6d2e"
-    },
-    "tools/screens.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "97481f6f2b63a8e1cf6c22b14ca00a64cd988252de88b641d188859a06a981b6"
-    },
-    "tools/setup.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "2bed5c593ba61b4c23a3c67eb4a6ceed52b2af88ed79b343c51d81a5ecbae82f"
-    },
-    "tools/verify.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "b4ad7253a4382963822dbff8aa68b99cc8df06572abb6749ae758e91353739b8"
-    },
     "tools/verify_steps.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "cbf9c6dafa56eccd95ac2579b558d24b41fdd246308c89eafdc731c9e51304bf"
-    },
-    "tools/worktree_env.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "b9c8e21686cd9d7cf08f692748e8a01cff0a3c99c8b9acfa9f730d184bf9ae99"
+      "sha256": "7868b366792aa55b21ac6dc1fb400204fb341185f179ef65d0fd9d1aaedcfec7"
     }
   },
   "profile_sha256": "5baeaba831c224f3e8ceff26e19b832dd8ad6c83888dacc76627ecdaca3548b7",

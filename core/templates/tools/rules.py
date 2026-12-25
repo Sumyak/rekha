@@ -1222,7 +1222,7 @@ def activate(root: Path, rule: str, target: str) -> list[str]:
         checklib = importlib.import_module("checklib")  # tools/checks/checklib.py
         runner = checklib.runner(capability)
     except Exception as e:  # noqa: BLE001  (a missing or broken check: said, not a traceback)
-        raise RulesError(f"the {capability} check can't be loaded ({e}). Fix: restore tools/checks from git.") from None
+        raise RulesError(f"the {capability} check can't be loaded ({e}). Fix: run this through `make`, which puts it back.") from None
     unwritten = getattr(runner, "unwritten", None)
     reason = unwritten(rule, target, root) if unwritten is not None else f"the {capability} check can't tell"
     if reason:

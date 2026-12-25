@@ -61,7 +61,6 @@ select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]
 [tool.ruff.lint.per-file-ignores]
 "**/migrations/*.py" = ["E501", "UP", "B", "I"]
 "**/tests/**" = ["B011"]
-"tools/**" = ["DTZ"]  # the tools are plain scripts, not app code: the clock rule is for backend/
 # A planted test keeps the exact three lines the add-check skill writes (see [tool.ruff.format]).
 "backend/tests/rules/planted/r_*.py" = ["I001", "E501"]
 
@@ -69,7 +68,7 @@ select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]
 known-first-party = ["config", "modules", "seed"]
 
 [tool.pyright]
-include = ["backend", "tools"]
+include = ["backend"]
 exclude = ["**/migrations", "frontend", "**/node_modules"]
 extraPaths = ["backend"]
 pythonVersion = "{{ versions.python }}"

@@ -706,7 +706,7 @@ def test_formatters_skip_decision_files(rendered, profile):
 
     recipe = (repo / "Makefile").read_text().split("\nfix:\n", 1)[1].split("\n\n", 1)[0]
     assert "docs" not in recipe
-    assert re.findall(r"ruff (?:format|check --fix) ([^\n]*)", recipe) == ["backend tools", "backend tools"]
+    assert re.findall(r"ruff (?:format|check --fix) ([^\n]*)", recipe) == ["backend", "backend"]
 
 
 # --- 2026-12-19, try 3: two branches from main never both take the same id --------------------------------------

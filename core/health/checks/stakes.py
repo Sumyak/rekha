@@ -75,8 +75,9 @@ def _fields(repo: Repo) -> list[tuple[str, str]]:
             continue  # the checks say so
         for model in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
             for node in model.body:
-                target = node.targets[0] if isinstance(node, ast.Assign) else getattr(node, "target", None)
-                named = isinstance(node, ast.Assign | ast.AnnAssign) and isinstance(target, ast.Name)
-                if named and isinstance(node.value, ast.Call):
+                if not isinstance(node, ast.Assign | ast.AnnAssign):
+                    continue
+                target = node.targets[0] if isinstance(node, ast.Assign) else node.target
+                if isinstance(target, ast.Name) and isinstance(node.value, ast.Call):
                     out.append((target.id, f"{rel}:{node.lineno}"))
     return out

@@ -23,9 +23,9 @@ id = "format-py"
 group = "format"
 run = ["uv", "run", "ruff", "format", "--check"]
 levels = ["fast", "verify", "full"]
-paths = ["backend/**/*.py", "tools/**/*.py", "pyproject.toml"]
+paths = ["backend/**/*.py", "pyproject.toml"]
 per_file = true
-targets = ["backend", "tools"]
+targets = ["backend"]
 
 [[step]]
 id = "format-ts"
@@ -44,9 +44,9 @@ id = "lint-py"
 group = "lint"
 run = ["uv", "run", "ruff", "check"]
 levels = ["fast", "verify", "full"]
-paths = ["backend/**/*.py", "tools/**/*.py", "pyproject.toml"]
+paths = ["backend/**/*.py", "pyproject.toml"]
 per_file = true
-targets = ["backend", "tools"]
+targets = ["backend"]
 
 [[step]]
 id = "lint-ts"
@@ -65,7 +65,7 @@ id = "types-py"
 group = "types"
 run = ["uv", "run", "pyright"]
 levels = ["fast", "verify", "full"]
-paths = ["backend/**/*.py", "tools/**/*.py", "pyproject.toml"]
+paths = ["backend/**/*.py", "pyproject.toml"]
 
 [[step]]
 id = "types-ts"

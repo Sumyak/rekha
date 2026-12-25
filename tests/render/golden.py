@@ -23,6 +23,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from rekha import unpack
 from rekha.render import render
 
 IGNORED = frozenset({".DS_Store", "__pycache__"})
@@ -36,7 +37,9 @@ def _unreadable(error: OSError) -> None:
 
 
 def _files(root: Path) -> dict[str, Path]:
-    """Every file under `root` by POSIX path relative to it. A symlink is listed, never followed."""
+    """Every file under `root` by POSIX path relative to it, but for Rekha's own tools: a repo doesn't keep their
+    unpacked copies, and the archive's hash is in the manifest. A symlink is listed, never followed."""
+    tools = {unpack.ARCHIVE, unpack.LISTING, *unpack.listed(root)[1]}
     found: dict[str, Path] = {}
     if not root.is_dir():
         return found
@@ -47,7 +50,8 @@ def _files(root: Path) -> dict[str, Path]:
             if name in IGNORED:
                 continue
             path = Path(dirpath) / name
-            found[path.relative_to(root).as_posix()] = path
+            if (rel := path.relative_to(root).as_posix()) not in tools:
+                found[rel] = path
     return found
 
 
@@ -137,7 +141,7 @@ def compare_trees(actual: Path, expected: Path) -> TreeDiff:
 
 
 def update_tree(actual: Path, expected: Path) -> None:
-    """Make `expected` an exact copy of the render. Only a folder named `expected` is rewritten, and never
+    """Make `expected` a copy of the render (`_files`). Only a folder named `expected` is rewritten, and never
     one that holds the render or sits inside it, and never through a symlink."""
     if Path(expected).is_symlink():
         raise ValueError(f"{expected} is a symlink: a golden tree is a real folder, so nothing was rewritten.")
@@ -148,7 +152,10 @@ def update_tree(actual: Path, expected: Path) -> None:
         raise ValueError(f"The render {actual} and the golden tree {expected} are inside one another.")
     if expected.exists():
         shutil.rmtree(expected)
-    shutil.copytree(actual, expected, symlinks=True, ignore=shutil.ignore_patterns(*IGNORED))
+    expected.mkdir(parents=True)
+    for rel, path in _files(actual).items():
+        (expected / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, expected / rel, follow_symlinks=False)
 
 
 def render_to(out: Path, profile_path: Path) -> Path:

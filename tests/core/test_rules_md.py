@@ -178,7 +178,7 @@ def test_core_files_and_their_kinds(tmp_path):
     out = render_repo(tmp_path)
     manifest = Manifest.load(out)
     kinds = {rel: manifest.files[rel].kind for rel in manifest.files}
-    assert kinds["tools/decision.py"] == "owned"
+    assert kinds[".rekha/tools.pyz"] == "owned"
     for rel in ("docs/rules.md", "docs/decisions/README.md", "docs/decisions/0001-initial-setup.md"):
         assert kinds[rel] == "seeded", rel
     script = rekha.CORE / "templates/tools/decision.py"

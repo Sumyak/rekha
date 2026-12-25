@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ import pytest
 
 from rekha.render import render
 from rekha.shared import RULES_TOOL, rules_tool
+from rekha.unpack import ARCHIVE, listed
 from tests.helpers import load
 from tests.pack.conftest import render_variant
 
@@ -62,8 +64,8 @@ def changed_profile(repo: Path) -> dict:
 
 def test_the_script_is_rendered_owned_and_executable(repo):
     assert (repo / "tools/rules.py").read_bytes() == RULES_TOOL.read_bytes()
-    entry = manifest_entry(repo, "tools/rules.py")
-    assert entry["kind"] == "owned" and entry["mode"] == "755"
+    assert os.access(repo / "tools/rules.py", os.X_OK) and "tools/rules.py" in listed(repo)[1]
+    assert manifest_entry(repo, ARCHIVE)["kind"] == "owned"
     assert "\nrules:\n\t@$(TOOL) tools/rules.py sync\n" in (repo / "Makefile").read_text()
 
 
@@ -469,7 +471,7 @@ def test_activate_is_all_or_nothing(repo, plugin):
     rules_md.write_text(kept)
 
     write_target(repo, "R-APPEND")
-    report = repo / "tools/checks/report.py"
+    report = repo / "Makefile"
     report.write_text(report.read_text() + "# changed by hand\n")
     before = tree(repo)
     done = activate(repo, "R-APPEND", "orders.Receipt", env=plugin)

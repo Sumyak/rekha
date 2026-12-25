@@ -152,7 +152,7 @@ def repo_rules(root: Path) -> ModuleType:
     path = root / "tools" / "rules.py"
     spec = importlib.util.spec_from_file_location("rekha_repo_rules", path)
     if not path.is_file() or spec is None or spec.loader is None:
-        raise ScaffoldError("tools/rules.py is missing. Fix: restore it from git (Rekha's render writes it).")
+        raise ScaffoldError("tools/rules.py is missing. Fix: run this through `make`, which puts it back.")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module._tools_on_path(root)

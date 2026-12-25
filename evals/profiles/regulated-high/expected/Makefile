@@ -1,11 +1,12 @@
 # Rendered by Rekha: the one list of commands for people, agents and CI. Run these, never the
 # bare tools. Nothing is read from environment files: the database name and ports come from
-# tools/worktree_env.py (from this folder's name) and are passed on as plain variables.
+# tools/worktree_env.py (from this folder's name) and are passed on as plain variables. The tools themselves are
+# Rekha's: every command first unpacks them from .rekha/tools.pyz, so a new version or a hand edit can't linger.
 
 # -P: a file beside a tool never stands in for a part of Python the tool imports (tools/argparse.py).
 TOOL := uv run --no-project --python 3.13 python -P
 UV := uv run
-WT_ENV := $(shell $(TOOL) tools/worktree_env.py)
+WT_ENV := $(shell $(TOOL) .rekha/tools.pyz tools/worktree_env.py)
 $(foreach line,$(WT_ENV),$(eval export $(line)))
 # The pnpm package.json pins, once `make setup` has installed it (tools/worktree_env.py names its folder).
 ifneq ($(REKHA_TOOLS_PATH),)
@@ -70,8 +71,8 @@ nightly-status:
 	@$(TOOL) tools/health/schedule.py status
 
 fix:
-	$(UV) ruff format backend tools
-	$(UV) ruff check --fix backend tools
+	$(UV) ruff format backend
+	$(UV) ruff check --fix backend
 	@if [ -f frontend/package.json ]; then pnpm --dir frontend exec prettier --write . && pnpm --dir frontend exec eslint --fix .; fi
 
 lint:

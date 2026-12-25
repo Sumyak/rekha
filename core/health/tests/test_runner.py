@@ -395,8 +395,6 @@ def test_health_imports_only_the_standard_library_and_repo_tools():
     assert code and {p.name for p in code} >= {"run.py", "model.py", "registry.py", "repo.py", "output.py"}
     for path in code:
         assert _imports(path) <= allowed, (path, _imports(path) - allowed)
-    for path in (HEALTH / "tests").rglob("*.py"):  # tests add pytest; Rekha's renderer only through importlib
-        assert _imports(path) <= allowed | {"pytest"}, (path, _imports(path) - allowed)
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root writes everywhere")

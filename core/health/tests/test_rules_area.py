@@ -330,7 +330,6 @@ def triples(text: str) -> set[proof.Triple]:
     return {tuple(t.split()) for t in re.split(r"[|\n]", text) if t.strip()}  # type: ignore[misc]
 
 
-@pytest.mark.skipif(not conftest.in_rekha(), reason="renders Rekha's own fixture profiles")
 @pytest.mark.parametrize("name", list(EXPECTED))
 def test_required_is_exact_for_the_three_fixture_profiles(name, tmp_path):
     conftest.render(tmp_path, name)

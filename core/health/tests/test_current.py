@@ -25,7 +25,6 @@ from health.model import Finding, Report, level_of
 from health.registry import REGISTRY, Registry, load_checks, run_checks
 from health.repo import Repo
 from health.tests import fakes
-from health.tests.conftest import in_rekha
 
 load_checks()
 TODAY = datetime.date(2027, 3, 1)
@@ -190,7 +189,6 @@ def test_a_spec_page_without_a_date_is_not_fresh(ready):
     assert f.where == "docs/spec/extra.md" and "last_verified: <today's date>" in f.fix
 
 
-@pytest.mark.skipif(not in_rekha(), reason="Rekha's own: a team may drop a doc")
 def test_every_doc_that_must_have_a_date_is_rendered_with_one(repo):
     from health.checks import freshness
 

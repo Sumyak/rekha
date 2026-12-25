@@ -13,27 +13,27 @@ repos:
     hooks:
       - id: format
         name: format (make fix fixes it)
-        entry: uv run --no-project --python 3.13 python -P tools/verify.py --fast --only format --files
+        entry: uv run --no-project --python 3.13 python -P .rekha/tools.pyz tools/verify.py --fast --only format --files
         language: system
         require_serial: true
       - id: lint
         name: lint
-        entry: uv run --no-project --python 3.13 python -P tools/verify.py --fast --only lint --files
+        entry: uv run --no-project --python 3.13 python -P .rekha/tools.pyz tools/verify.py --fast --only lint --files
         language: system
         require_serial: true
       - id: checks
         name: rule checks (tools/checks/run.py)
-        entry: uv run --no-project --python 3.13 python -P tools/verify.py --fast --only checks --files
+        entry: uv run --no-project --python 3.13 python -P .rekha/tools.pyz tools/verify.py --fast --only checks --files
         language: system
         require_serial: true
       - id: secret-scan
         name: secret scan (gitleaks, R-SECRETS)
-        entry: uv run --no-project --python 3.13 python -P tools/checks/run.py secret-scan
+        entry: uv run --no-project --python 3.13 python -P .rekha/tools.pyz tools/checks/run.py secret-scan
         language: system
         require_serial: true
       - id: generated
         name: generated API client and routes are fresh
-        entry: uv run --no-project --python 3.13 python -P tools/verify.py --fast --only api-drift --files
+        entry: uv run --no-project --python 3.13 python -P .rekha/tools.pyz tools/verify.py --fast --only api-drift --files
         language: system
         require_serial: true
       - id: verify-fast

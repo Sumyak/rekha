@@ -18,6 +18,7 @@ from jinja2.exceptions import SecurityError, TemplateError, TemplateNotFound, Te
 from jinja2.sandbox import SandboxedEnvironment
 
 import rekha
+from rekha import toolbox, unpack
 from rekha.context import CONTEXT_KEYS, build_context, check_dest, planted_dest
 from rekha.expr import ExprError, evaluate, truth
 from rekha.fsutil import atomic_write_bytes
@@ -40,7 +41,7 @@ from rekha.templating import make_env
 FILE_KEYS = {
     "src", "dest", "kind", "when", "mode", "for_each", "as", "source", "commit", "license", "role", "built_by",
 }  # fmt: skip
-TREE_KEYS = {"src", "dest", "kind", "when", "mode", "source", "commit", "license", "role", "built_by"}
+TREE_KEYS = {"src", "dest", "kind", "when", "mode", "source", "commit", "license", "role", "built_by", "skip"}
 # `role` (plan 08 T2): what a template may read. An instruction file (CLAUDE.md, AGENTS.md, skills) or a product
 # document (seeded from the answers).
 ROLES = ("instruction", "product")
@@ -299,10 +300,14 @@ def _plan_tree(layer: Layer, entry: Any, ctx: dict[str, Any]) -> list[Planned]:
     top = _source_path(layer, entry["src"], where)
     if top.is_symlink() or not top.is_dir():
         raise RenderError(f"{where}: {entry['src']} isn't a folder. Fix: point src at a folder.")
+    skip = entry.get("skip", [])
+    if not isinstance(skip, list) or not all(isinstance(name, str) and (top / name).is_dir() for name in skip):
+        raise RenderError(f"{where}: skip must list folders in {entry['src']}. Fix: correct it.")
+    left_out = {top / name for name in skip}
     meta = {k: entry[k] for k in VENDOR_META if k in entry}
     out = []
     for dirpath, dirnames, filenames in os.walk(top):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_IN_TREES)
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_IN_TREES and Path(dirpath, d) not in left_out)
         for d in dirnames:
             if (Path(dirpath) / d).is_symlink():
                 raise RenderError(f"{where}: {Path(dirpath, d)} is a symlink. Fix: copy the folder in instead.")
@@ -486,6 +491,11 @@ def render(
         raise ProfileError(problems)
     ctx = build_context(profile, pack)
     planned = plan(ctx, pack, profile.adapters, root)
+    tools = {p.dest: (p.data, p.mode) for p in planned if toolbox.packed(p.dest, p.kind)}
+    planned = [p for p in planned if p.dest not in tools]
+    if tools:
+        archive = Planned(unpack.ARCHIVE, "owned", toolbox.build(tools), "644", {}, "Rekha's own tools")
+        planned = sorted([*planned, archive], key=lambda p: p.dest)
 
     out = Path(out_dir).resolve()
     _check_target(out, MANIFEST_PATH.as_posix())  # never read or write the manifest through a symlink
@@ -531,6 +541,13 @@ def render(
             replaced_edited.append(Drift(p.dest, entry.kind, "changed"))
         writes.append(p)
 
+    unpacked = set(unpack.listed(out)[1])
+    for rel, (data, _) in tools.items():
+        _check_target(out, rel)
+        if rel not in unpacked and rel not in manifest.files and (out / rel).exists():
+            if (out / rel).read_bytes() != data:
+                drift.append(Drift(rel, "owned", "changed"))  # the team has a file where one of Rekha's tools goes
+
     notes: list[RuleNote] = []
     rules_md = out / RULES_MD
     if RULES_MD in kept_seeded and rules_md.is_file() and not rules_md.is_symlink():
@@ -564,6 +581,8 @@ def render(
         _prune_empty_parents(out, rel)
     manifest.profile_sha256 = profile_sha256(json.loads(Path(profile_path).read_text(encoding="utf-8")))
     manifest.save(out)
+    if tools:
+        unpack.unpack(out)
     return RenderResult(
         written=[p.dest for p in writes],
         kept_seeded=kept_seeded,

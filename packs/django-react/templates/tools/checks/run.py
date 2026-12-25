@@ -46,7 +46,7 @@ def capabilities(root: Path) -> list[str]:
             raise checklib.DataError(
                 f"{checklib.data_path(capability)} has rules, but their check "
                 f"({checklib.CHECKS}/{checklib.module_name(capability)}.py) is missing, so nothing checks them. "
-                "Fix: restore the check from git."
+                "Fix: run this through `make`, which puts Rekha's own checks back."
             )
         found.append(capability)
     return found

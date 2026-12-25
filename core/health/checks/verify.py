@@ -90,7 +90,7 @@ def reusable(repo: Repo) -> dict[str, Any] | None:
 def _hidden(repo: Repo) -> bool:
     """Whether a new file is left out of `git status` by anything but the repo's own .gitignore files (this computer's
     ignore list, `.git/info/exclude`): the logged run may not have had it."""
-    others = gitread.git(repo, "ls-files", "--others", "--directory", "--exclude-per-directory=.gitignore")
+    others = gitread.git(repo, "ls-files", "--others", "--exclude-per-directory=.gitignore")
     return others is None or bool(others.strip())
 
 

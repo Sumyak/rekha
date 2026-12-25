@@ -416,7 +416,7 @@ def runner(capability: str) -> ModuleType:
     if not (folder / f"{module_name(capability)}.py").is_file():
         raise DataError(
             f"There's no check for `{capability}` in {CHECKS} ({module_name(capability)}.py is missing). "
-            "Fix: use a capability this repo checks, or restore the runner from git."
+            "Fix: use a capability this repo checks, or run this through `make`, which puts Rekha's own back."
         )
     return importlib.import_module(module_name(capability))
 

@@ -199,7 +199,7 @@ def test_a_data_file_without_its_check_stops_the_run(tmp_path, rendered):
         assert "tools/checks/banned_api.toml has rules, but their check (tools/checks/banned_api.py) is missing" in (
             done.stderr
         )
-        assert "Fix: restore the check from git." in done.stderr
+        assert "Fix: run this through `make`" in done.stderr
 
 
 def test_a_path_that_is_gone_is_left_out(repo):

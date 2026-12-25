@@ -48,6 +48,7 @@ RUN_SCRIPT = (
 # that a shell's PYTHONPATH puts before them.
 PYTHONS_OWN = ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTEST_ADDOPTS", "PYTEST_PLUGINS")
 RERENDER = "re-render the repo (`rekha render`), or restore the file from git (`git checkout -- {path}`)"
+TOOL_BACK = "run `make health` again, which puts Rekha's tools back; if that doesn't help, re-render the repo"
 
 
 class NotARepo(Exception):
@@ -198,11 +199,11 @@ class Repo:
             return self._tools[rel]
         path = self.root / rel
         if not path.is_file():
-            raise RepoFileError(rel, f"{rel} is missing", RERENDER.format(path=rel))
+            raise RepoFileError(rel, f"{rel} is missing", TOOL_BACK)
         name = "_repo_tool_" + "_".join(Path(rel).with_suffix("").parts)
         spec = importlib.util.spec_from_file_location(name, path)
         if spec is None or spec.loader is None:
-            raise RepoFileError(rel, f"{rel} can't be loaded", RERENDER.format(path=rel))
+            raise RepoFileError(rel, f"{rel} can't be loaded", TOOL_BACK)
         module = importlib.util.module_from_spec(spec)
         folder = str(path.parent)
         # after the standard library and before installed packages: a file there named like a standard module
@@ -232,7 +233,7 @@ class Repo:
         """Run one of the repo's own scripts (or, with `cwd`, a copy's) and say what it printed."""
         at = cwd or self.root
         if not (at / rel).is_file():
-            raise RepoFileError(rel, f"{rel} is missing", RERENDER.format(path=rel))
+            raise RepoFileError(rel, f"{rel} is missing", TOOL_BACK)
         return self.run([sys.executable, "-I", "-c", RUN_SCRIPT, str(at / rel), *args], timeout, env=env, cwd=cwd)
 
     def run(

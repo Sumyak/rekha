@@ -16,6 +16,7 @@ from rekha.pack import PackError, load_pack
 from rekha.profile import ProfileError, load_profile
 from rekha.render import OwnedDrift, RenderError, RenderResult, render
 from rekha.templating import md_code, md_escape, one_line, slug, tojson, toml_str
+from rekha.unpack import ARCHIVE, LISTING, listed
 from tests.helpers import FIXTURES, load, write_json
 
 PACK = FIXTURES / "packs" / "pack-mini"
@@ -215,10 +216,30 @@ def test_edited_owned_file_stops_the_render(tmp_path):
 def test_missing_owned_file_is_drift_too(tmp_path):
     profile = profile_file(tmp_path)
     out = render_to(tmp_path / "out", profile)
-    (out / "tools/run.sh").unlink()
+    (out / "Makefile").unlink()
     with pytest.raises(OwnedDrift) as e:
         render(profile, out, rekha_root=FIXTURES)
-    assert e.value.drift == [Drift("tools/run.sh", "owned", "missing")]
+    assert e.value.drift == [Drift("Makefile", "owned", "missing")]
+
+
+def test_a_tool_that_is_gone_or_changed_is_written_again_without_a_word(tmp_path):
+    """Its home is the archive; what is under tools/ is a copy (tests/core/test_toolbox.py)."""
+    profile = profile_file(tmp_path)
+    out = render_to(tmp_path / "out", profile)
+    was = (out / "tools/run.sh").read_bytes()
+    for change in (Path.unlink, lambda path: path.write_text("changed")):
+        change(out / "tools/run.sh")
+        assert render(profile, out, rekha_root=FIXTURES).drift == []
+        assert (out / "tools/run.sh").read_bytes() == was
+
+
+def test_a_file_of_the_teams_where_a_tool_goes_is_drift(tmp_path):
+    out = tmp_path / "out"
+    (out / "tools").mkdir(parents=True)
+    (out / "tools/run.sh").write_text("the team's own\n")
+    with pytest.raises(OwnedDrift) as e:
+        render(profile_file(tmp_path), out, rekha_root=FIXTURES)
+    assert e.value.paths == ["tools/run.sh"] and (out / "tools/run.sh").read_text() == "the team's own\n"
 
 
 def test_an_unrecorded_file_where_an_owned_file_goes_is_drift(tmp_path):
@@ -293,10 +314,10 @@ def test_keep_edits_never_keeps_an_outside_file_or_a_missing_one(tmp_path):
     profile = profile_file(tmp_path)
     out = render_to(tmp_path / "out", profile)
     (out / ".claude/skills/look/SKILL.md").write_text("changed")
-    (out / "tools/run.sh").unlink()
+    (out / "Makefile").unlink()
     with pytest.raises(OwnedDrift) as e:
         render(profile, out, rekha_root=FIXTURES, keep_edits=True)
-    assert sorted(e.value.paths) == [".claude/skills/look/SKILL.md", "tools/run.sh"]
+    assert sorted(e.value.paths) == [".claude/skills/look/SKILL.md", "Makefile"]
 
 
 def test_vendored_tree_is_copied_with_source_commit_license(tmp_path):
@@ -327,7 +348,7 @@ def test_a_single_vendored_file_is_never_rendered_either(tmp_path):
 
 def test_manifest_lists_every_written_file_and_nothing_else(tmp_path):
     out = render_to(tmp_path / "out")
-    files = set(tree(out)) - {".rekha/manifest.json"}
+    files = set(tree(out)) - {".rekha/manifest.json", LISTING, *listed(out)[1]}
     m = Manifest.load(out)
     assert set(m.files) == files
     for rel, entry in m.files.items():
@@ -338,12 +359,12 @@ def test_modes_are_applied_and_recorded(tmp_path):  # mode "755" -> executable, 
     out = render_to(tmp_path / "out")
     assert os.access(out / "tools/run.sh", os.X_OK) and not os.access(out / "Makefile", os.X_OK)
     m = Manifest.load(out)
-    assert m.get("tools/run.sh").mode == "755" and m.get("Makefile").mode == "644"  # type: ignore[union-attr]
+    assert m.get("Makefile").mode == "644"  # type: ignore[union-attr]
 
 
 def test_files_end_with_one_newline_and_use_lf(tmp_path):
     out = render_to(tmp_path / "out")
-    copied = {"assets/logo.bin"}
+    copied = {"assets/logo.bin", ARCHIVE}
     for rel, data in tree(out).items():
         if rel in copied:
             continue

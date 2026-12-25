@@ -16,27 +16,27 @@ repos:
     hooks:
       - id: format
         name: format (make fix fixes it)
-        entry: {{ tool }} tools/verify.py --fast --only format --files
+        entry: {{ tool }} .rekha/tools.pyz tools/verify.py --fast --only format --files
         language: system
         require_serial: true
       - id: lint
         name: lint
-        entry: {{ tool }} tools/verify.py --fast --only lint --files
+        entry: {{ tool }} .rekha/tools.pyz tools/verify.py --fast --only lint --files
         language: system
         require_serial: true
       - id: checks
         name: rule checks (tools/checks/run.py)
-        entry: {{ tool }} tools/verify.py --fast --only checks --files
+        entry: {{ tool }} .rekha/tools.pyz tools/verify.py --fast --only checks --files
         language: system
         require_serial: true
       - id: secret-scan
         name: secret scan (gitleaks, R-SECRETS)
-        entry: {{ tool }} tools/checks/run.py secret-scan
+        entry: {{ tool }} .rekha/tools.pyz tools/checks/run.py secret-scan
         language: system
         require_serial: true
       - id: generated
         name: generated API client and routes are fresh
-        entry: {{ tool }} tools/verify.py --fast --only api-drift --files
+        entry: {{ tool }} .rekha/tools.pyz tools/verify.py --fast --only api-drift --files
         language: system
         require_serial: true
       - id: verify-fast

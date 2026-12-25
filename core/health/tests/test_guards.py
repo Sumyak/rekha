@@ -117,30 +117,30 @@ def test_clean_render_reaches_level_1_without_a_remote(guarded):
 # --- Rekha's own files -----------------------------------------------------------------------------------------------
 
 OWNED = "guards.owned-unchanged"
-RUN = "tools/checks/run.py"
+MAKE = "Makefile"
 
 
 def test_edited_owned_file_fails_and_a_decided_edit_passes(guarded):
-    edit(guarded, RUN, "from __future__", "# a change\nfrom __future__")
+    edit(guarded, MAKE, "setup:\n", "setup:  # a change\n")
     [f] = failing(guarded, OWNED)
-    assert (f.where, f.level) == (RUN, 1) and f"git checkout HEAD -- {RUN}" in f.fix
+    assert (f.where, f.level) == (MAKE, 1) and f"git checkout HEAD -- {MAKE}" in f.fix
     decide(guarded, "0008", "another/file.py")
     assert len(failing(guarded, OWNED)) == 1
-    decide(guarded, "0009", RUN)
+    decide(guarded, "0009", MAKE)
     assert failing(guarded, OWNED) == []
 
 
 def test_a_decision_that_was_replaced_no_longer_covers_a_change(guarded):
-    edit(guarded, RUN, "from __future__", "# a change\nfrom __future__")
-    decide(guarded, "0008", RUN)
+    edit(guarded, MAKE, "setup:\n", "setup:  # a change\n")
+    decide(guarded, "0008", MAKE)
     decide(guarded, "0009", "nothing here")
     path = guarded / "docs/decisions/0009-a-change.md"
     path.write_text(path.read_text() + "- Supersedes: 0008\n")
-    assert [f.where for f in failing(guarded, OWNED)] == [RUN]
+    assert [f.where for f in failing(guarded, OWNED)] == [MAKE]
 
 
 def test_the_fix_for_an_edited_file_works(guarded):
-    edit(guarded, RUN, "from __future__", "# a change\nfrom __future__")
+    edit(guarded, MAKE, "setup:\n", "setup:  # a change\n")
     commit(guarded, "the change, committed")
     [f] = failing(guarded, OWNED)
     git(guarded, *shlex.split(f.fix.split("`")[1])[1:])
@@ -148,15 +148,15 @@ def test_the_fix_for_an_edited_file_works(guarded):
 
 
 def test_missing_owned_file(guarded):
-    (guarded / RUN).unlink()
+    (guarded / MAKE).unlink()
     [f] = failing(guarded, OWNED)
-    assert "missing" in f.what and f"git checkout HEAD -- {RUN}" in f.fix
+    assert "missing" in f.what and f"git checkout HEAD -- {MAKE}" in f.fix
 
 
 def test_an_owned_file_swapped_for_a_link_fails(guarded, tmp_path):
-    away = tmp_path / "run.py"
-    (guarded / RUN).rename(away)
-    (guarded / RUN).symlink_to(away)
+    away = tmp_path / "Makefile"
+    (guarded / MAKE).rename(away)
+    (guarded / MAKE).symlink_to(away)
     [f] = failing(guarded, OWNED)
     assert "link" in f.what
 
