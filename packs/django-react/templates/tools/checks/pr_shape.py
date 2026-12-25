@@ -10,8 +10,8 @@ In the workflow the body is read from the event file ($GITHUB_EVENT_PATH), so te
 a pull request writes never passes through a shell.
 
 Each [[instance]] in tools/checks/pr_shape.toml has:
-    sections     the headings the body must have (section 08's six)
-    may_be_none  the sections where "None" is an answer (Defaulted, Picks made for you)
+    sections     the headings the body must have (section 08's four)
+    may_be_none  the sections where "None" is an answer (Picks made for you, For you to do)
     nothing      words that say nothing (N/A, TBD, ...): a section holding only such words is empty
     template     the PR template (optional key, and the file may be missing): its placeholders, with the
                  comment marks taken off, are no answer either

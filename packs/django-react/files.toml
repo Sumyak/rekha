@@ -1047,6 +1047,11 @@ kind = "owned"
 mode = "755"
 
 [[file]]
+src = "templates/tools/checks/new_packages.py"
+dest = "tools/checks/new_packages.py"
+kind = "owned"
+
+[[file]]
 src = "templates/tools/checks/sast.py"
 dest = "tools/checks/sast.py"
 kind = "owned"

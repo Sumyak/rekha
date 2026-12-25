@@ -298,10 +298,13 @@ def test_file_tools(tool: str, call: dict, stops: bool, repo: Path) -> None:
     assert bool(refused(tool, call, repo)) is stops
 
 
-def test_the_hook_answers_claude_code(repo: Path) -> None:
+def test_the_hook_answers_claude_code(repo: Path, tmp_path: Path) -> None:
+    folder = tmp_path / "guard"  # a copy: it logs each refusal beside itself
+    shutil.copytree(GUARD.parent, folder)
+
     def run(text: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["python3", str(GUARD)],
+            ["python3", str(folder / GUARD.name)],
             input=text,
             text=True,
             capture_output=True,
@@ -314,6 +317,7 @@ def test_the_hook_answers_claude_code(repo: Path) -> None:
     assert stopped.returncode == 2
     assert "secrets file" in stopped.stderr
     assert "canary" not in stopped.stderr
+    assert "cat .env" in (folder / "log/refused.jsonl").read_text()
     call["tool_input"] = {"command": "ls"}
     assert run(json.dumps(call)).returncode == 0
     assert run("not json").returncode == 0  # its own fault never stops the work

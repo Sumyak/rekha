@@ -23,7 +23,7 @@ import pytest
 
 from tests.checks.helpers import copy_of, in_repo, planted_test, planting, run_checks
 from tests.checks.test_harness import load_from
-from tests.pack.conftest import TEMPLATES, render_variant
+from tests.pack.conftest import TEMPLATES
 
 DATA = {
     "dep-cooldown": "dep_cooldown",
@@ -44,9 +44,8 @@ LATER = TODAY + datetime.timedelta(days=30)  # still unexpired if a run crosses 
 WRITTEN = TODAY - datetime.timedelta(days=10)  # an exception is written on a day that has come (R037)
 CAP = 90  # R037: an exception expires at most 90 days after it is written, and after its decision
 # The decision the tests' exceptions cite: write_exceptions adds it, made the day they are written. (0001, the
-# initial setup, is dated when the fixture profile was made, which the 90 days would soon leave behind; 0002 is
-# the standing decision for Renovate's action pins, R052.)
-DECISION = "0009"  # 0006 and 0007 are the tests' own below (the render seeds 0001-0005)
+# initial setup, is dated when the fixture profile was made, which the 90 days would soon leave behind.)
+DECISION = "0009"  # 0006 and 0007 are the tests' own below
 DECISION_FILE = f"docs/decisions/{DECISION}-exceptions-in-tests.md"
 
 
@@ -123,9 +122,9 @@ def osv_report(advisory: str = "GHSA-aaaa-bbbb-cccc", aliases: tuple[str, ...] =
 
 @pytest.mark.parametrize(
     ("profile", "days", "source_builds", "audit", "semgrep"),
-    [("min-low", 1, True, "weekly", False), ("full-high", 7, False, "pr+nightly", True)],
+    [("min-low", 3, True, "pr", False), ("full-high", 7, False, "pr+nightly", True)],
 )
-def test_the_rules_follow_the_level(rendered, profile, days, source_builds, audit, semgrep):
+def test_the_rules_follow_what_is_at_stake(rendered, profile, days, source_builds, audit, semgrep):
     repo = rendered(profile)
     [cooldown] = instances(repo, "dep-cooldown")
     assert (cooldown["rule"], cooldown["days"]) == ("R-COOLDOWN", days)
@@ -148,27 +147,21 @@ def test_the_rules_follow_the_level(rendered, profile, days, source_builds, audi
     assert ".rekha/venvs/" in (repo / ".gitignore").read_text()  # Semgrep's environment is never committed
 
 
-def test_semgrep_only_at_medium_and_up(tmp_path, rendered):
+def test_semgrep_only_where_something_is_at_stake(rendered):
     low = rendered("min-low")
     [sast] = instances(low, "sast")
     assert sast["semgrep"] is False and "semgrep_files" not in sast
     assert not (low / "tools/checks/scanners/semgrep.yml").exists()
     assert not (low / "tools/checks/scanners/semgrep").exists()
 
-    def to_medium(data: dict) -> None:
-        data["strictness"] = data["answers"]["B1"] = "medium"
-
-    medium = render_variant(tmp_path, "medium", to_medium, profile="full-high")
-    for repo, days, no_build in ((medium, 3, False), (rendered("full-high"), 7, True)):
-        [sast] = instances(repo, "sast")
-        assert sast["semgrep"] is True and sast["semgrep_config"] == "tools/checks/scanners/semgrep.yml"
-        assert (repo / "tools/checks/scanners/semgrep.yml").is_file()
-        tool = tomllib.loads((repo / "tools/checks/scanners/semgrep/pyproject.toml").read_text())
-        assert tool["project"]["dependencies"] == [f"semgrep=={pack_semgrep()}"]
-        assert tool["tool"]["uv"]["exclude-newer"] == f"{days} days"
-        assert tool["tool"]["uv"].get("no-build", False) is no_build
-        app = (repo / "pyproject.toml").read_text()
-        assert "semgrep" not in app  # its packages never enter the app's environment
+    high = rendered("full-high")
+    [sast] = instances(high, "sast")
+    assert sast["semgrep"] is True and sast["semgrep_config"] == "tools/checks/scanners/semgrep.yml"
+    assert (high / "tools/checks/scanners/semgrep.yml").is_file()
+    tool = tomllib.loads((high / "tools/checks/scanners/semgrep/pyproject.toml").read_text())
+    assert tool["project"]["dependencies"] == [f"semgrep=={pack_semgrep()}"]
+    assert tool["tool"]["uv"]["exclude-newer"] == "7 days" and tool["tool"]["uv"]["no-build"] is True
+    assert "semgrep" not in (high / "pyproject.toml").read_text()  # its packages never enter the app's environment
 
 
 def pack_semgrep() -> str:
@@ -1292,3 +1285,69 @@ def test_lock_catches_a_lockfile_out_of_step(installed, tmp_path):
     done = run_checks(repo, "dep-lock")
     assert done.returncode == 1 and broken(done, "R-LOCK") == ["uv.lock"], done.stdout + done.stderr
     assert "git ignores it, so it is never committed" in done.stdout
+
+
+# --- a package new to the world ------------------------------------------------------------------------------------
+
+
+def adding(tmp_path: Path, rendered, *names: str):
+    """A repo on a branch that adds these packages to both sides, and its new_packages module."""
+    repo = copy_of(rendered("min-low"), tmp_path)
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+    def git(*args: str) -> None:
+        cmd = ["git", "-c", "user.name=a", "-c", "user.email=a@example.test", *args]
+        subprocess.run(cmd, cwd=repo, env=clean, check=True, capture_output=True)
+
+    git("init", "-qb", "main")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    git("switch", "-qc", "work")
+    project = repo / "pyproject.toml"
+    listed = "".join(f'    "{name}==1.0.0",\n' for name in names)
+    project.write_text(project.read_text().replace("dependencies = [\n", f"dependencies = [\n{listed}", 1))
+    page = json.loads((repo / "frontend/package.json").read_text())
+    page["dependencies"] |= {name: "1.0.0" for name in names}
+    (repo / "frontend/package.json").write_text(json.dumps(page, indent=2) + "\n")
+    return repo, load_from(repo, "tools/checks/new_packages.py")
+
+
+def test_a_package_first_released_lately_is_refused(tmp_path, rendered):
+    repo, tool = adding(tmp_path, rendered, "brand-new", "long-known", "nobody-has-it")
+    first = {"brand-new": TODAY - datetime.timedelta(days=tool.DAYS - 1), "nobody-has-it": None}
+    asked: list[tuple[str, str]] = []
+
+    def ask(path: str, name: str) -> datetime.date | None:
+        asked.append((path, name))
+        return first.get(name, TODAY - datetime.timedelta(days=tool.DAYS))
+
+    found = tool.problems(repo, TODAY, ask)
+    assert [(v.rule, v.path, v.what.split("`")[1]) for v in found] == [
+        ("R-COOLDOWN", path, name)
+        for path in ("frontend/package.json", "pyproject.toml")
+        for name in ("brand-new", "nobody-has-it")
+    ]
+    assert "under 90 days ago" in found[0].what and "no such package" in found[1].what
+    assert len(asked) == 6  # only what the branch adds: none of the packages main already had
+    write_exceptions(repo, *(exception("R-COOLDOWN", name, LATER) for name in first))
+    assert tool.problems(repo, TODAY, ask) == []
+
+
+def test_nothing_is_asked_when_no_package_is_added(tmp_path, rendered):
+    repo, tool = adding(tmp_path, rendered)
+
+    def ask(path: str, name: str) -> datetime.date:
+        raise AssertionError(f"asked about {name}")
+
+    assert tool.problems(repo, TODAY, ask) == []
+
+
+def test_a_registry_that_doesnt_answer_is_no_pass(tmp_path, rendered, monkeypatch):
+    repo, tool = adding(tmp_path, rendered, "brand-new")
+
+    def refused(url: str, timeout: int):
+        raise OSError("no route")
+
+    monkeypatch.setattr(tool.urllib.request, "urlopen", refused)
+    with pytest.raises(tool.RegistryError, match="pypi.org|registry.npmjs.org"):
+        tool.problems(repo, TODAY)

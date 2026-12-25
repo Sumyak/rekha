@@ -7,7 +7,6 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
-import os
 import re
 import subprocess
 import sys
@@ -18,6 +17,7 @@ import pytest
 
 from rekha.context import build_context
 from rekha.profile import load_profile
+from rekha.render import render
 from rekha.rules import load_capabilities
 from tests.checks.helpers import copy_of, edit_json, planted_test, planting, pytest_in, registry, run_checks
 from tests.pack.conftest import load_tool
@@ -60,13 +60,12 @@ def test_broken_without_a_line_keeps_one_full_stop():
 # --- the pack's capability tables ---------------------------------------------------------------------
 
 
-def test_pack_declares_all_30_capabilities(pack):
+def test_pack_declares_every_capability(pack):
     assert set(pack.capabilities) == set(load_capabilities())
-    assert len(pack.capabilities) == 30
 
 
 def test_two_planting_capabilities_of_one_rule_never_share_a_file(pack):
-    # R-AI (boundary + ai-gate) and R-SECRETS (deny-read + secret-scan) each plant twice.
+    # R-AI (boundary + ai-gate) plants twice; R-SECRETS plants the scan, and the guard proves the rest.
     assert pack.capabilities["ai-gate"].planted_dest and pack.capabilities["secret-scan"].planted_dest
     # A capability a "never" can use keeps the default, because the add-check skill writes a never's
     # planted test at <rule slug>.py.
@@ -81,7 +80,8 @@ def test_rules_json_is_the_resolved_rule_list(repo, pack):
     assert [r["id"] for r in listed] == [r["id"] for r in ctx["rules"]]
     for entry, rule in zip(listed, ctx["rules"], strict=True):
         # plan 08 T0's shape: the rule's text, where it came from, what it waits for, the never's fingerprint
-        assert list(entry) == ["id", "slug", "text", "source", "state", "capabilities", "waiting", "fingerprint"]
+        keys = ["id", "slug", "text", "source", "state", "capabilities", "waiting", "fingerprint", "warn"]
+        assert list(entry) == keys
         assert entry["slug"] == rule["slug"] and entry["state"] == rule["state"]
         assert entry["capabilities"] == list(dict.fromkeys(c["capability"] for c in rule["checks"]))
 
@@ -270,7 +270,7 @@ def test_registry_fails_when_one_of_a_rules_instances_is_removed(tmp_path, rende
     remove_instance(repo, 'rule = "R-CLOCK"\nside = "backend"\npattern = "time.time"\n')
     done = registry(repo)
     assert done.returncode == 1 and "tools/checks/banned_api.toml was changed" in done.stdout, done.stdout
-    assert "accept_edit.py <path> --decision <id>" in done.stdout and "git checkout -- <path>" in done.stdout
+    assert "--keep-edits" in done.stdout and "git checkout -- <path>" in done.stdout
 
 
 def test_registry_fails_when_a_check_is_weakened_or_removed(tmp_path, rendered):
@@ -284,68 +284,15 @@ def test_registry_fails_when_a_check_is_weakened_or_removed(tmp_path, rendered):
     assert "backend/tests/rules/conftest.py is missing" in done.stdout
 
 
-def test_registry_passes_once_a_decided_edit_is_recorded(tmp_path, rendered):
-    """What tools/guard/wrappers/accept_edit.py does (plan 04): the entry takes the file's new hash."""
-    import hashlib
-
+def test_registry_passes_once_a_meant_edit_is_recorded(tmp_path, rendered):
+    """`rekha render --keep-edits`, which the registry's message names, records the file as it is now."""
     repo = copy_of(rendered("full-high"), tmp_path)
     remove_instance(repo, 'rule = "R-CLOCK"\nside = "backend"\npattern = "time.time"\n')
-    data = repo / "tools/checks/banned_api.toml"
-
-    def record(manifest):
-        manifest["files"]["tools/checks/banned_api.toml"].update(
-            sha256=hashlib.sha256(data.read_bytes()).hexdigest(), decision="0002"
-        )
-
-    edit_json(repo / ".rekha/manifest.json", record)
+    assert registry(repo).returncode == 1
+    result = render(repo / ".rekha/profile.json", repo, keep_edits=True)
+    assert result.kept_edited == ["tools/checks/banned_api.toml"]
     done = registry(repo)
     assert done.returncode == 0, done.stdout + done.stderr
-
-
-def test_the_real_accept_edit_wrapper_records_a_decided_edit(tmp_path, rendered):
-    """R030 end to end, now that plan 04's wrapper is in every render: the edit fails the registry until
-    `tools/guard/wrappers/accept_edit.py <path> --decision <id>` records it, and then passes. The decision
-    is the owner's yes for this file (R034): it quotes them and names the file on `- What changed:`, so the
-    setup decision every repo starts with (0001) records nothing."""
-    repo = copy_of(rendered("full-high"), tmp_path)
-    remove_instance(repo, 'rule = "R-CLOCK"\nside = "backend"\npattern = "time.time"\n')
-    done = registry(repo)
-    assert done.returncode == 1 and "tools/checks/banned_api.toml was changed" in done.stdout, done.stdout[-2000:]
-    clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    subprocess.run(["git", "init", "-q"], cwd=repo, env=clean, check=True)  # the wrappers act on a git repo
-
-    def accept(decision: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [
-                sys.executable,
-                "tools/guard/wrappers/accept_edit.py",
-                "tools/checks/banned_api.toml",
-                "--decision",
-                decision,
-            ],
-            cwd=repo,
-            env=clean,
-            text=True,
-            capture_output=True,
-            timeout=60,
-        )
-
-    setup = accept("0001")
-    refused = setup.stdout + setup.stderr
-    assert setup.returncode == 1 and "doesn't say it covers tools/checks/banned_api.toml" in refused, refused
-    (repo / "docs/decisions/0009-time-time-allowed.md").write_text(
-        "# 0009 · time.time is allowed in the backend\n"
-        "- Date: 2026-12-15\n"
-        "- Modules: repo\n"
-        '- The owner\'s words: "yes, drop the time.time ban"\n'
-        "- What changed: tools/checks/banned_api.toml: R-CLOCK no longer bans time.time in the backend\n"
-    )
-    done = accept("0009")
-    assert done.returncode == 0, done.stdout + done.stderr
-    manifest = json.loads((repo / ".rekha/manifest.json").read_text())
-    assert manifest["files"]["tools/checks/banned_api.toml"]["decision"] == "0009"
-    done = registry(repo)
-    assert done.returncode == 0, done.stdout[-2000:]
 
 
 def test_registry_fails_for_a_rule_added_only_to_the_profile(tmp_path, rendered):
@@ -465,11 +412,11 @@ def test_prose_only_rules_must_say_why(tmp_path, rendered):
     assert done.returncode == 1 and "R-NEVER-4 is prose only, so its entry must say why" in done.stdout
 
 
-def test_a_planted_test_for_a_check_the_repo_lacks_fails(tmp_path, rendered):
+def test_a_planted_test_for_a_check_the_rule_doesnt_have_fails(tmp_path, rendered):
     repo = copy_of(rendered("full-high"), tmp_path)
-    (repo / "backend/tests/rules/planted/r_git.py").write_text(planted_test("git-guard", "R-GIT"))
+    (repo / "backend/tests/rules/planted/r_git.py").write_text(planted_test("sast", "R-GIT"))
     done = registry(repo)
-    assert done.returncode == 1 and "proves R-GIT with git-guard" in done.stdout
+    assert done.returncode == 1 and "proves R-GIT with sast" in done.stdout
 
 
 def test_a_planted_test_naming_an_unknown_rule_fails(tmp_path, rendered):
@@ -484,11 +431,11 @@ def test_a_planted_test_naming_an_unknown_rule_fails(tmp_path, rendered):
     [
         "from tests.rules import harness\ndef test_r_git_is_caught():\n    pass\n",
         "import pytest\nfrom tests.rules import harness\ndef test_r_git_is_caught():\n"
-        '    harness.expect_broken("git-guard", "R-GIT", harness.planted_git_guard("R-GIT"))\n',
+        '    harness.expect_broken("sast", "R-GIT", harness.planted_sast("R-GIT"))\n',
         "from tests.rules import harness\ndef test_r_git_is_caught():\n"
-        '    harness.expect_broken("git-guard", "R-GIT", {"a.py": "x"})\n',
+        '    harness.expect_broken("sast", "R-GIT", {"a.py": "x"})\n',
         "from tests.rules import harness\ndef test_r_git_is_caught():\n"
-        '    harness.expect_broken("git-guard", "R-GIT", harness.planted_git_guard("R-MERGE"))\n',
+        '    harness.expect_broken("sast", "R-GIT", harness.planted_sast("R-MERGE"))\n',
     ],
 )
 def test_a_planted_test_must_have_the_three_line_shape(tmp_path, rendered, text):

@@ -222,7 +222,7 @@ check = "tools/checks/run.py nav-map: nav.ts is read as plain data and compared 
 [capabilities.dep-cooldown]
 template = "checks/dep_cooldown.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py dep-cooldown: uv's exclude-newer, pnpm's minimumReleaseAge and Renovate's minimumReleaseAge equal the level's cooldown, nothing switches pnpm's lockfile age check off, uv.lock holds no file uploaded inside the cooldown, every per-package exemption has an exception, and so has every package locked from a git repository or a URL; pnpm's settings are all in pnpm-workspace.yaml (no include, config packages or pnpmfile); pnpm refuses a too-new pnpm-lock.yaml entry at each locked install"
+check = "tools/checks/run.py dep-cooldown: uv's exclude-newer, pnpm's minimumReleaseAge and Renovate's minimumReleaseAge equal the repo's cooldown, nothing switches pnpm's lockfile age check off, uv.lock holds no file uploaded inside the cooldown, every per-package exemption has an exception, and so has every package locked from a git repository or a URL; pnpm's settings are all in pnpm-workspace.yaml (no include, config packages or pnpmfile); pnpm refuses a too-new pnpm-lock.yaml entry at each locked install"
 
 [capabilities.dep-lock]
 template = "checks/dep_lock.toml.j2"
@@ -232,7 +232,7 @@ check = "tools/checks/run.py dep-lock: every Python project and pnpm workspace h
 [capabilities.dep-audit]
 template = "checks/dep_audit.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/dep_audit.py (network; the workflows, at the level's pace): OSV-Scanner (pinned, sha256-checked) over uv.lock and pnpm-lock.yaml, each finding fixed or excepted, logged in .rekha/logs/audit.json; tools/checks/run.py dep-audit (offline): every exception has a reason, the day it was written, an expiry at most 90 days later and a decision, and recorded reports are triaged"
+check = "tools/checks/dep_audit.py (network; the workflows: every pull request, and each night where something is at stake): OSV-Scanner (pinned, sha256-checked) over uv.lock and pnpm-lock.yaml, each finding fixed or excepted, logged in .rekha/logs/audit.json, and new_packages.py refuses an added package whose first release is under 90 days old; tools/checks/run.py dep-audit (offline): every exception has a reason, the day it was written, an expiry at most 90 days later and a decision, and recorded reports are triaged"
 
 [capabilities.sast]
 template = "checks/sast.toml.j2"

@@ -60,9 +60,10 @@ def test_full_high_has_the_layer_and_provider_rules(rendered):
     assert "anthropic" in providers and "openai" in providers and "google" not in providers
 
 
-def test_r_layers_absent_at_low_but_layers_toml_still_written(rendered):
+def test_a_small_app_has_r_layers_too(rendered):
     repo = rendered("min-low")
-    assert not (repo / DATA).exists() and not (repo / "backend/tests/rules/planted/r_layers.py").exists()
+    assert [i["kind"] for i in instances(repo)] == ["layers", "public-api", "frontend", "barrel"]
+    assert (repo / "backend/tests/rules/planted/r_layers.py").is_file()
     assert tomllib.loads((repo / "architecture/layers.toml").read_text())["layers"] == [
         ["stock"],
         ["accounts"],

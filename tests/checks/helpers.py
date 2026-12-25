@@ -120,8 +120,8 @@ def in_repo(repo: Path, *cmd: str, timeout: int = 900) -> subprocess.CompletedPr
     return run(repo, *cmd, env=worktree_env(repo), timeout=timeout)
 
 
-def activate(repo: Path, rule: str, target: str, decision: str = "0001") -> None:
-    """What `make rule-activate RULE=… TARGET=… DECISION=…` does (plan 08 T9), as far as the checks see it: the
+def activate(repo: Path, rule: str, target: str) -> None:
+    """What `make rule-activate RULE=… TARGET=…` does (plan 08 T9), as far as the checks see it: the
     `activated` row in .rekha/profile.json (a rule's state lives there, plan 08 T0), a re-render (so
     tools/checks/rules.json, the data files and the planted test follow from the profile), and the entry's
     `- Planted violation:` line in docs/rules.md, which is the team's file, so the render leaves it."""
@@ -131,7 +131,7 @@ def activate(repo: Path, rule: str, target: str, decision: str = "0001") -> None
 
     profile = repo / ".rekha" / "profile.json"
     data = json.loads(profile.read_text(encoding="utf-8"))
-    data.setdefault("activated", []).append({"rule": rule, "target": target, "decision": decision})
+    data.setdefault("activated", []).append({"rule": rule, "target": target})
     profile.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     render(profile, repo)
     planted = f"backend/tests/rules/planted/{rule.lower().replace('-', '_')}.py"

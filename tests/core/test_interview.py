@@ -1051,7 +1051,7 @@ def test_never_waits_for_confirm_and_leaves_an_activated_never_to_a_decision(in_
     confirm(draft, in_tmp / ".rekha/profile.json", pack, created=DAY)
     profile = in_tmp / ".rekha/profile.json"
     data = json.loads(profile.read_text())
-    data["activated"] = [{"rule": "R-NEVER-3", "target": "orders", "decision": "0002"}]
+    data["activated"] = [{"rule": "R-NEVER-3", "target": "orders"}]
     profile.write_text(json.dumps(data, indent=2) + "\n")
     before = profile.read_bytes()
     code, _, err = run(capsys, "interview", "never", "3", "--capability", "prose-only", "--reason", "x")

@@ -162,6 +162,22 @@ def known_names(root: Path) -> list[str]:
     return sorted(n for n in names if decision_id(n) is not None)
 
 
+def rewritten(root: Path) -> list[str]:
+    """Decision files that were on main where this branch left it and are changed or gone here. A decision that is
+    merged is the record of what the owner said: a newer one replaces it, nothing rewrites it. Without git or a
+    main there is nothing to compare with."""
+    for main in ("refs/remotes/origin/main", "refs/heads/main"):
+        base = _git(root, "merge-base", "HEAD", main)
+        if base:
+            break
+    else:
+        return []
+    changed = ["diff", "--name-only", "--diff-filter=a", "--no-renames", "-z", base.decode().strip(), "--", FOLDER]
+    found = _git(root, *changed)
+    names = (found or b"").decode("utf-8", errors="replace").split("\0")
+    return sorted(name for name in names if decision_id(name) is not None)
+
+
 def next_id(decisions_dir: Path, also: Iterable[str] = ()) -> int:
     """One more than the highest id in the folder or in `also`; gaps are never refilled."""
     ids = [i for name in [*local_names(decisions_dir), *also] if (i := decision_id(name)) is not None]
@@ -518,6 +534,12 @@ def problems(root: Path, *, fast: bool) -> list[Problem]:
             "the text there, delete the old file, and update the places that cite the old id"
         )
         out.append(Problem(f"{FOLDER}/{files[-1]}", None, what, fix))
+    for file in rewritten(root):
+        fix = (
+            f"put it back (git checkout main -- {file}), and record the change as a decision of its own: make "
+            f"decision NAME=<short-name> MODULES=<modules> SUPERSEDES={file.rsplit('/', 1)[-1].split('-', 1)[0]}"
+        )
+        out.append(Problem(file, None, "a decision that is on main changed or is gone", fix))
     linked = set(links(root / FOLDER))
     for name in sorted(linked):
         what = "a decision file is a link, which nothing reads"

@@ -20,7 +20,7 @@ from tests.checks.helpers import copy_of, in_repo, planted_test, planting, pytes
 from tests.pack.conftest import load_tool, render_variant
 
 CAPABILITY = {"R-LOGS": "log-shape", "R-PII": "pii-guard", "R-RULES": "rule-test", "R-MAP": "doc-fresh"}
-RULES = {"full-high": ["R-LOGS", "R-PII", "R-RULES", "R-MAP"], "min-low": ["R-RULES", "R-MAP"]}
+RULES = {"full-high": ["R-LOGS", "R-PII", "R-RULES", "R-MAP"], "min-low": ["R-LOGS", "R-RULES", "R-MAP"]}
 
 
 def instances(repo: Path, capability: str) -> list[dict]:
@@ -194,7 +194,9 @@ def test_r_logs_catches_an_error_logged_without_its_traceback(tmp_path, rendered
     repo = copy_of(rendered("full-high"), tmp_path)
     with planting(repo, {"backend/modules/orders/zz_logs.py": text}) as files:
         done = run_checks(repo, "log-shape", *files)
-    assert done.returncode == 1 and broken(done, "R-LOGS"), done.stdout + done.stderr
+    # a mistake to fix, not one that stops the work: the run says so and passes
+    assert done.returncode == 0 and broken(done, "R-LOGS"), done.stdout + done.stderr
+    assert "Worth fixing, and not a failure:" in done.stdout
     assert all(p.startswith("backend/modules/orders/zz_logs.py:") for p in broken(done, "R-LOGS"))
     assert "Fix: pass exc_info=True (or call logger.exception)" in done.stdout
 
@@ -833,7 +835,7 @@ def test_profile_edit_without_a_rerender_fails_render_fresh(tmp_path, rendered):
     assert doc_fresh(repo).returncode == 0
     path = repo / ".rekha/profile.json"
     data = json.loads(path.read_text())
-    data["limits"] = {**data.get("limits", {}), "question_budget": 4}
+    data["limits"] = {**data.get("limits", {}), "doc_fresh_days": 60}
     path.write_text(json.dumps(data, indent=2) + "\n")
     done = doc_fresh(repo)
     assert done.returncode == 1 and broken(done, "R-MAP") == [".rekha/profile.json"], done.stdout
@@ -850,7 +852,7 @@ def test_adding_a_never_does_not_trip_render_fresh(tmp_path, rendered):
     data["nevers"].append(
         {"id": "R-NEVER-5", "text": "Never promise a date", "capability": "prose-only", "reason": "wording"}
     )
-    data["activated"] = [{"rule": "R-NEVER-3", "target": "orders", "decision": "0002"}]
+    data["activated"] = [{"rule": "R-NEVER-3", "target": "orders"}]
     path.write_text(json.dumps(data, indent=2) + "\n")
     done = doc_fresh(repo)
     assert ".rekha/profile.json" not in done.stdout, done.stdout
@@ -961,7 +963,9 @@ def test_family_names_and_hyphenated_ids_are_read_right(tmp_path, rendered):
 
 def test_missing_facts_anchor_fails(tmp_path, rendered):
     repo = copy_of(rendered("min-low"), tmp_path)
-    good = add_line(repo, "docs/spec/stock.md", "See `docs/facts.md#ask-first` and `docs/rules.md#r-map`.")
+    good = add_line(
+        repo, "docs/spec/stock.md", "See `docs/facts.md#ask-first-and-wait-for-a-yes` and `docs/rules.md#r-map`."
+    )
     assert doc_fresh(repo).returncode == 0, doc_fresh(repo).stdout
     n = add_line(repo, "docs/spec/stock.md", "See `docs/facts.md#asking` and `docs/rules.md#r-gone`.")
     done = doc_fresh(repo)
@@ -1078,9 +1082,6 @@ def test_the_log_filter_tests_pass_in_the_repo(installed, profile):
 
 
 def test_rule_and_decision_id_grammars_are_shared():
-    from guard.decisions import DECISION_FILE as GUARD_FILE
-    from guard.decisions import DECISION_ID
-
     from rekha import CORE
     from tests.pack.conftest import TEMPLATES
 
@@ -1095,17 +1096,16 @@ def test_rule_and_decision_id_grammars_are_shared():
     assert "from registry import RULE_ID" in exceptions and "RULE_ID = re.compile" not in exceptions
     schema = json.loads((CORE / "profile.schema.json").read_text())
     row = schema["properties"]["activated"]["items"]["properties"]
-    assert row["rule"]["pattern"] == f"^{registry.RULE_ID.pattern}$"
+    assert set(row) == {"rule", "target"} and row["rule"]["pattern"] == f"^{registry.RULE_ID.pattern}$"
 
-    # a decision id is the guard's: four digits or more, ASCII only
-    assert DECISION_ID.pattern == "[0-9]{4,}" and row["decision"]["pattern"] == f"^{DECISION_ID.pattern}$"
-    checklib = load_tool("tools/checks/checklib.py")
-    assert checklib.DECISION_ID.pattern == DECISION_ID.pattern
+    # a decision id is four digits or more, ASCII only
     decision = load_tool_from(CORE / "templates/tools/decision.py")
+    checklib = load_tool("tools/checks/checklib.py")
+    assert checklib.DECISION_ID.pattern == decision.DECISION_ID.pattern == "[0-9]{4,}"
     for name in ("10000-something.md", "0001-initial-setup.md"):
-        assert GUARD_FILE.fullmatch(name) and decision.FILE.fullmatch(name), name
+        assert decision.FILE.fullmatch(name), name
     for name in ("١٢٣٤-arabic-digits.md", "123-short.md"):
-        assert not GUARD_FILE.fullmatch(name) and not decision.FILE.fullmatch(name), name
+        assert not decision.FILE.fullmatch(name), name
     assert "checklib.DECISION_ID.pattern" in exceptions and r"\d{4,}" not in exceptions
 
 
@@ -1117,10 +1117,10 @@ def test_no_rendered_script_keeps_its_own_copy_of_the_rule_id_grammar():
 
     owner = TEMPLATES / "tools/checks/registry.py"
     copies = []
-    for folder in (TEMPLATES, rekha.CORE / "templates", rekha.CORE / "guard", rekha.ROOT / "adapters"):
+    for folder in (TEMPLATES, rekha.CORE / "templates", rekha.ROOT / "adapters"):
         for path in sorted(folder.rglob("*.py")) + sorted(folder.rglob("*.py.j2")) + sorted(folder.rglob("*.tmpl")):
             rel = path.relative_to(rekha.ROOT).as_posix()
-            if path != owner and not rel.startswith("core/guard/tests/"):  # the guard's own tests aren't rendered
+            if path != owner and not rel.startswith("core/health/tests/"):  # health's own tests aren't rendered
                 if "R-[A-Z" in path.read_text(encoding="utf-8"):
                     copies.append(rel)
     assert copies == [], f"import registry.RULE_ID instead of writing the grammar again: {copies}"
@@ -1280,7 +1280,7 @@ def test_first_entry_point_requires_rule_activation(tmp_path, rendered, profile)
         done.stdout
     )
     # both fixes: switch the rule on, or say that it was looked at and doesn't apply
-    assert f"make rule-activate RULE={rule} TARGET={module} DECISION=<id>" in done.stdout
+    assert f"make rule-activate RULE={rule} TARGET={module}" in done.stdout
     assert f"- Entry points: none apply yet (checked: job {module}.send_reminders)" in done.stdout
     optional_lines(repo, rule, entry_points=f"none apply yet (checked: job {module}.send_reminders)")
     done = run_checks(repo, "rule-test")
@@ -1357,7 +1357,7 @@ def test_a_waiting_model_that_now_exists_fails_until_activated(
     done = run_checks(repo, capability)
     assert done.returncode == 1 and broken(done, rule) == [f"backend/modules/{app}/models.py:6"], done.stdout
     assert f"{rule} is waiting for `{target}`, and that model now exists" in done.stdout
-    assert f"Fix: `make rule-activate RULE={rule} TARGET={target} DECISION=<id>`" in done.stdout
+    assert f"Fix: `make rule-activate RULE={rule} TARGET={target}`" in done.stdout
     helpers.activate(repo, rule, target)
     done = run_checks(repo, capability)
     assert "is waiting for" not in done.stdout, done.stdout
@@ -1519,9 +1519,8 @@ def test_not_applicable_needs_a_reason_and_a_way_in_that_exists(tmp_path, render
     assert done.returncode == 0, done.stdout
 
 
-@pytest.mark.parametrize("profile", ["min-low", "mid-medium"])
-def test_a_new_way_in_is_not_asked_about_below_high(tmp_path, rendered, profile):
-    repo, rule, module = behaviour_repo(tmp_path, rendered, profile)
+def test_a_new_way_in_is_not_asked_about_with_little_at_stake(tmp_path, rendered):
+    repo, rule, module = behaviour_repo(tmp_path, rendered, "min-low")
     (repo / f"backend/modules/{module}/tests").mkdir(exist_ok=True)
     (repo / f"backend/modules/{module}/tests/test_reminders.py").write_text(table_for(rule))
     helpers.activate(repo, rule, module)
@@ -1774,9 +1773,8 @@ def test_a_wired_test_names_a_rule_and_an_entry_the_registry_has(tmp_path, rende
     )
 
 
-@pytest.mark.parametrize("profile", ["min-low", "mid-medium"])
-def test_lower_levels_need_only_the_table_test_for_an_active_rule(tmp_path, rendered, profile):
-    repo, rule, module = behaviour_repo(tmp_path, rendered, profile)
+def test_with_little_at_stake_an_active_rule_needs_only_its_table_test(tmp_path, rendered):
+    repo, rule, module = behaviour_repo(tmp_path, rendered, "min-low")
     helpers.activate(repo, rule, module)
     done = run_checks(repo, "rule-test")
     assert done.returncode == 1 and f"{rule} is a rule without a test" in done.stdout, done.stdout
@@ -1788,14 +1786,15 @@ def test_lower_levels_need_only_the_table_test_for_an_active_rule(tmp_path, rend
 
 
 @pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
-def test_the_rule_tests_know_the_level_and_the_harness_marks_wiring_tests(rendered, profile):
+def test_the_rule_tests_know_what_is_at_stake_and_the_harness_marks_wiring_tests(rendered, profile):
     repo = rendered(profile)
-    strictness = json.loads((repo / ".rekha/profile.json").read_text())["strictness"]
-    assert {i["level"] for i in instances(repo, "rule-test")} == {strictness}
+    every = profile != "min-low"  # the other two hold people's data and have critical modules
+    assert {i["every_way_in"] for i in instances(repo, "rule-test")} == {every}
     [row] = [r for r in json.loads((repo / "tools/checks/rules.json").read_text()) if r["id"] == "R-RULES"]
     assert row["text"] == (
-        "Every behaviour rule in `docs/rules.md` has its table test once what it applies to is built; at High, also "
-        "a test through each real way in, for the blocked case, the allowed case and the boundary"
+        "Every behaviour rule in `docs/rules.md` has its table test once what it applies to is built; where "
+        "something is at stake (docs/facts.md), also a test through each real way in, for the blocked case, the "
+        "allowed case and the boundary"
     )
     harness = load_registered(repo / "backend/tests/rules/harness.py", f"harness_{profile.replace('-', '_')}")
 
@@ -1810,11 +1809,11 @@ def test_the_rule_tests_know_the_level_and_the_harness_marks_wiring_tests(render
             harness.wired(given.pop("rule"), **given)
     conftest = (repo / "backend/conftest.py").read_text()
     assert "def client_as(" in conftest and "def run_job(" in conftest
-    # at High a behaviour rule's planted example has a wiring test that proves nothing, as well as its tables
+    # with every way in, a behaviour rule's planted example has a wiring test that proves nothing, as well as its tables
     rule_test = load_tool("tools/checks/rule_test.py")
-    instance = {"rule": "R-NEVER-3", "module": "orders", "message": "m", "fix": "f", "level": strictness}
+    instance = {"rule": "R-NEVER-3", "module": "orders", "message": "m", "fix": "f", "every_way_in": every}
     wired = [p for p in rule_test.planted(instance, 1) if p.endswith("_wired.py")]
-    assert wired == (["backend/modules/orders/tests/_planted_r_never_3_1_wired.py"] if strictness == "high" else [])
+    assert wired == (["backend/modules/orders/tests/_planted_r_never_3_1_wired.py"] if every else [])
 
 
 # --- plan 08 T9, in installed repos ----------------------------------------------------------------------------------

@@ -633,8 +633,9 @@ def retire(repo: Path, rule: str = "R-NEVER-3") -> None:
 
 
 def test_a_decision_already_on_main_cannot_retire_a_rule(git_repo):
-    """The decision that asked for the rule names it on its `- Rules:` line. It was the yes for having it: it can't
-    also be the yes for taking the rule out, and neither can any other decision merged while the rule was active. A rule leaves with a decision that arrives with the removal."""
+    """The decision that asked for the rule names it on its `- Rules:` line. It was the yes for having it: it
+    can't also be the yes for taking the rule out, and neither can any other decision merged while the rule was
+    active. A rule leaves with a decision that arrives with the removal."""
     repo = git_repo
     target = write_target(repo, "R-NEVER-3")
     decide(repo, "0007", "R-NEVER-3 asked for", extra="- Rules: R-NEVER-3\n")

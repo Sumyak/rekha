@@ -62,17 +62,16 @@ def render(template: Path, ctx: dict[str, Any], **extra: Any) -> str:
 
 
 def repo_variants() -> dict[str, dict[str, Any]]:
-    """name -> render context, for the three profiles the plan names, plus a medium one and a
-    high one with no critical modules (H1 empty: no safety reviewer, nothing "critical" to name)."""
-    mid = profile_data("full-high")
-    mid["answers"]["B1"] = "medium"
-    mid["strictness"] = "medium"
+    """name -> render context: the smallest repo and the biggest, each also with the other's critical modules, and
+    the biggest with nothing at stake."""
+    calm = profile_data("full-high")
+    calm["answers"] |= {"B2": [], "H1": []}
     no_h1 = profile_data("full-high")
     no_h1["answers"]["H1"] = []
     return {
         "min-low": context(profile_data("min-low"), **MIN),
         "low-with-h1": context(profile_data("low-with-h1"), **MIN),
-        "mid-medium": context(mid, **FULL),
+        "calm": context(calm, **FULL),
         "full-high": context(profile_data("full-high"), **FULL),
         "high-no-h1": context(no_h1, **FULL),
     }

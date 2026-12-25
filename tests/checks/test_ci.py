@@ -3,18 +3,15 @@
 - pre-commit checks the staged files (format, lint, the rule checks, the secret scan, the generated
   files); pre-push runs `make verify-fast`. Nothing documents a way round them.
 - verify.yml: on `pull_request` (never `pull_request_target`) with a read-only token and no secrets;
-  the job named `verify` (the required check) runs the guard's CI check from the base branch's copy
-  before any of the pull request's code, then `make setup`, the PR's shape, `make verify` and, from
-  Medium, the vulnerability audit; `e2e` runs `make e2e`.
-- R-PR (pr-shape): each of section 08's seven headings is in the PR's body with something written under it.
-- R-GUARDS (guard-owners, Medium and up): CODEOWNERS makes the owner the only code owner of every guard file.
+  the job named `verify` (the required check) runs `make setup`, the PR's shape, `make verify` and,
+  where the app holds something worth protecting, the vulnerability audit; `e2e` runs `make e2e`.
+- R-PR (pr-shape): each of section 08's four headings is in the PR's body with something written under it.
 
 Static tests render the fixture profiles and run the stdlib-only checks with Rekha's Python. The sample
 tests run the planted tests and the hooks in installed repos."""
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -29,55 +26,19 @@ import pytest
 import yaml
 
 from tests.checks.helpers import copy_of, in_repo, planted_test, pytest_in
-from tests.pack.conftest import TEMPLATES, load_tool, make_targets, pack_versions, render_variant
+from tests.pack.conftest import TEMPLATES, load_tool, make_targets, pack_versions
 from tests.pack.test_setup import fake_bin, run_setup, setup_repo
 from tests.pack.test_verify_ladder import say, step, verify, write_repo
 
 WORKFLOW = ".github/workflows/verify.yml"
 PRE_COMMIT = ".pre-commit-config.yaml"
-CODEOWNERS = ".github/CODEOWNERS"
-BASE_GUARD = "python3 -I .rekha/base/tools/guard/ci.py"
-OWN_GUARD = "python3 -I tools/guard/ci.py"
-OWNER = "rekha-test-owner"  # made up
-SECTIONS = ["Decision", "What changed", "Tests", "Checked as a user", "Reviews", "Defaulted", "Picks made for you"]
-# The PR template plan 05 writes (core/templates/.github/pull_request_template.md): each section's
-# placeholder is an HTML comment, which GitHub doesn't show.
-TEMPLATE = """## Decision
-
-<!-- The decision id (from `make decision NAME=<short-name>`) and the owner's words, quoted. -->
-
-## What changed
-
-<!-- In plain words. Add the impact list: what else uses what you changed. -->
-
-## Tests
-
-<!-- Which `make verify` level ran, the counts, and the proof the new tests failed first and then passed. -->
-
-## Checked as a user
-
-<!-- The steps you clicked or ran, and the screenshots. -->
-
-## Reviews
-
-<!-- Who checked what, and which must-fix and should-fix findings were fixed. -->
-
-## Defaulted
-
-<!-- Questions you answered with your own recommendation, for the owner to overturn. Write "None" if there are none. -->
-
-## Picks made for you
-
-<!-- Where the spec was silent and you decided (R068): each pick, and its spec page line. Write "None" if none. -->
-"""
+SECTIONS = ["What changed", "How it was checked", "Picks made for you", "For you to do"]
+TEMPLATE = (TEMPLATES.parents[2] / "core/templates/.github/pull_request_template.md").read_text(encoding="utf-8")
 FILLED = {
-    "Decision": "0007: the owner said “yes, show the total”.",
-    "What changed": "The order page shows the total. Impact: the order list links to it.",
-    "Tests": "`make verify`: 212 passed. The new test failed first (`AssertionError: total`), then passed.",
-    "Checked as a user": "Signed in as staff, opened an order, saw the total. Screenshots: phone and desktop.",
-    "Reviews": "The spec reviewer: no findings. The code reviewer: one should-fix (rounding), fixed with a test.",
-    "Defaulted": "None",
+    "What changed": "The order page shows the total. The order list links to it. The owner said “yes, show it” (0007).",
+    "How it was checked": "`make verify`: 212 passed. Signed in as staff and saw it. The reviewer found nothing.",
     "Picks made for you": "None",
+    "For you to do": "None",
 }
 
 
@@ -136,20 +97,6 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def medium(tmp_path: Path) -> Path:
-    def to_medium(data: dict) -> None:
-        data["strictness"] = data["answers"]["B1"] = "medium"
-
-    return render_variant(tmp_path, "medium", to_medium, profile="full-high")
-
-
-def with_owner(tmp_path: Path, login: str = OWNER) -> Path:
-    def owned(data: dict) -> None:
-        data["identities"] = {"owner_github_login": login, "owner_github_id": 1}
-
-    return render_variant(tmp_path, "owned", owned, profile="full-high")
-
-
 # --- verify.yml ---------------------------------------------------------------------------------------------
 
 
@@ -159,16 +106,11 @@ def test_workflow_uses_pull_request_and_a_read_only_token(repo):
     assert set(on) == {"pull_request", "push"}
     assert on["push"] == {"branches": ["main"]}
     assert "edited" in on["pull_request"]["types"]  # a body filled in later is checked again (R-PR)
-    # R059, R060: the guard's check reads pull requests (a bot's commits) too.
-    assert wf["permissions"] == {"contents": "read", "pull-requests": "read"}
+    assert wf["permissions"] == {"contents": "read"}
     assert all("permissions" not in job for job in wf["jobs"].values())  # no job asks for more
     text = (repo / WORKFLOW).read_text()
-    for never in ("pull_request_target", "workflow_run", "secrets.", "GITHUB_TOKEN"):
+    for never in ("pull_request_target", "workflow_run", "secrets.", "GITHUB_TOKEN", "github.token"):
         assert never not in text, never
-    # The job's own token reaches the guard's steps only, as GH_TOKEN for `gh api`.
-    with_token = [s["name"] for job in wf["jobs"].values() for s in job["steps"] if "github.token" in json.dumps(s)]
-    assert with_token and all(name.startswith("Guard check") for name in with_token), with_token
-    assert text.count("github.token") == len(with_token)
     for job in wf["jobs"].values():
         for s in job["steps"]:
             if s.get("uses", "").startswith("actions/checkout@"):
@@ -177,9 +119,8 @@ def test_workflow_uses_pull_request_and_a_read_only_token(repo):
 
 def test_only_pull_requests_into_main_run_the_workflow(repo):
     """A required check belongs to the commit, not the pull request, and the newest result counts. So a
-    second pull request from the same branch into another branch (one with no guard, and with its own
-    well-filled body) must not be able to put a passing `verify` on the commit: the guard's base copy and
-    R-PR read the pull request, and would be reading the wrong one."""
+    second pull request from the same branch into another branch (with its own well-filled body) must not be
+    able to put a passing `verify` on the commit: R-PR reads the pull request, and would read the wrong one."""
     on = workflow(repo)[True]
     assert on["pull_request"]["branches"] == ["main"] == on["push"]["branches"]
     assert set(on["pull_request"]) == {"branches", "types"}  # no paths filter: a required check never skips
@@ -195,21 +136,13 @@ def test_the_job_named_verify_is_the_required_check(repo):
     verify_runs = runs(repo, "verify")
     assert verify_runs.index("make setup") < verify_runs.index("make verify")
     assert runs(repo, "e2e") == ["make setup", "make e2e"]
-    # plan 04's: the checks branch protection requires (protect.py) and merge.py waits for, each a job here
-    # (R035 made it both jobs, `required_checks`, where it was `verify` alone)
-    merge = tomllib.loads((repo / "tools/guard/config.toml").read_text())["merge"]
-    assert merge["required_checks"] == ["verify", "e2e"] and "required_check" not in merge
-    assert set(merge["required_checks"]) == {job["name"] for job in jobs.values()}
 
 
 def test_workflow_runs_make_targets_only(repo):
-    """Every `run:` is one `make` target or one tool, as a person would run it; the only others are
-    the guard's two lines (it must run without the pull request's environment)."""
+    """Every `run:` is one `make` target or one tool, as a person would run it."""
     targets = make_targets(repo)
     for line in runs(repo):
         assert "\n" not in line.strip() and "${{" not in line and "&&" not in line and "|" not in line, line
-        if line in (BASE_GUARD, OWN_GUARD):
-            continue
         if line.startswith("make "):
             assert re.fullmatch(r"make [a-z][a-z0-9-]*", line) and line.split()[1] in targets, line
         else:
@@ -232,38 +165,6 @@ def test_every_action_is_pinned_to_a_full_commit(repo):
     assert re.fullmatch(r"\d+\.\d+\.\d+", pack_versions()["uv"])
 
 
-def test_the_guard_runs_the_base_branchs_copy_before_any_of_the_prs_code(repo):
-    """plan 04's ci.py: check out with fetch-depth 0 and run the base's copy, so a pull request can't
-    change the check that judges it; the PR's own copy only while the base has none."""
-    s = steps(repo, "verify")
-    assert s[0]["uses"].startswith("actions/checkout@") and s[0]["with"]["fetch-depth"] == 0
-    assert "ref" not in s[0]["with"] and "path" not in s[0]["with"]
-    base = s[1]
-    assert base["uses"].startswith("actions/checkout@") and base["if"] == "github.event_name == 'pull_request'"
-    assert base["with"] == {
-        "ref": "${{ github.event.pull_request.base.sha }}",
-        "path": ".rekha/base",
-        "sparse-checkout": "tools/guard",
-        "sparse-checkout-cone-mode": False,
-        "persist-credentials": False,
-    }
-    on_base = "hashFiles('.rekha/base/tools/guard/ci.py') != ''"
-    assert s[2]["run"] == BASE_GUARD
-    assert s[2]["if"] == f"github.event_name == 'pull_request' && {on_base}"
-    assert s[3]["run"] == OWN_GUARD
-    assert s[3]["if"] == (
-        "github.event_name == 'pull_request' && hashFiles('.rekha/base/tools/guard/ci.py') == '' "
-        "&& hashFiles('tools/guard/ci.py') != ''"
-    )
-    # only the read-only workflow token, so the guard can read the PR's commits through the API (R063)
-    assert s[2]["env"] == s[3]["env"] == {"GH_TOKEN": "${{ github.token }}"}
-    assert all("run" not in x for x in s[4:6])  # then the tools are installed (actions, no code of the PR's)
-    assert [x for x in s[:4] if "run" in x] == [s[2], s[3]]  # nothing of the PR's runs before the guard
-    assert "make setup" == [x["run"] for x in s if "run" in x][2]
-    # the base's copy sits in the workspace: git, ruff and the checks leave it alone
-    assert ".rekha/base/" in (repo / ".gitignore").read_text().splitlines()
-
-
 def test_the_prs_shape_is_checked_on_pull_requests(repo):
     [shape] = [s for s in steps(repo, "verify") if s.get("run") == "uv run python -P tools/checks/pr_shape.py"]
     assert shape["if"] == "github.event_name == 'pull_request'"
@@ -271,13 +172,16 @@ def test_the_prs_shape_is_checked_on_pull_requests(repo):
     assert verify_runs.index("make setup") < verify_runs.index(shape["run"])  # uv run never locks for itself
 
 
-def test_audit_step_follows_the_level(tmp_path, rendered):
+def test_audit_step_follows_what_is_at_stake(rendered):
+    """Every pull request is audited; what is new since is looked for each night where something is at stake."""
     audit = "uv run python -P tools/checks/dep_audit.py"
-    assert audit not in runs(rendered("min-low"))  # Low: weekly, from the nightly workflow (plan 06)
-    for repo in (medium(tmp_path), rendered("full-high")):
+    nightly = "the audit of the locked packages (R-CVE)"
+    for profile, at_stake in (("min-low", False), ("full-high", True)):
+        repo = rendered(profile)
         verify_runs = runs(repo, "verify")
         assert audit in verify_runs and verify_runs.index("make verify") < verify_runs.index(audit)
         assert audit not in runs(repo, "e2e")
+        assert (nightly in (repo / ".github/workflows/nightly.yml").read_text()) is at_stake, profile
 
 
 def test_workflow_and_hooks_never_loosen_the_dependency_rules(repo):
@@ -301,9 +205,7 @@ def test_workflow_and_hooks_never_loosen_the_dependency_rules(repo):
             assert never not in text, (rel, never)
     wf = workflow(repo)
     assert "env" not in wf and all("env" not in j for j in wf["jobs"].values())
-    token = {"GH_TOKEN": "${{ github.token }}"}  # the guard steps' only env: the read-only token (R063)
-    assert all(s.get("env", token) == token for j in wf["jobs"].values() for s in j["steps"])
-    assert all(s["name"].startswith("Guard check") for j in wf["jobs"].values() for s in j["steps"] if "env" in s)
+    assert not [s["name"] for j in wf["jobs"].values() for s in j["steps"] if "env" in s]
 
 
 # --- pre-commit --------------------------------------------------------------------------------------------
@@ -349,8 +251,8 @@ def test_no_way_round_the_hooks_is_written_down(repo):
     named: list[str] = []
     for path in sorted(repo.rglob("*")):
         rel = path.relative_to(repo).as_posix()
-        if not path.is_file() or rel.startswith(("tools/guard/", ".claude/")) or "node_modules" in path.parts:
-            continue  # plan 04's guard and deny rules name the flags they block
+        if not path.is_file() or rel.startswith(".claude/") or "node_modules" in path.parts:
+            continue  # the guard names the flags it blocks
         for line in path.read_text(errors="replace").splitlines():
             if "--no-verify" in line:
                 named.append(rel)
@@ -429,312 +331,6 @@ def test_verify_checks_only_the_files_it_is_given(tmp_path):
     assert not (repo / ".rekha/logs/verify.jsonl").exists()  # a hook's run isn't a ladder run
 
 
-# --- R-GUARDS: CODEOWNERS -----------------------------------------------------------------------------------
-
-
-GUARDED = [
-    "/.claude/",
-    "/.rekha/",
-    "/tools/",
-    "/.github/",
-    "/.github/workflows/",
-    "/.githooks/",
-    "/Makefile",
-    "/GNUmakefile",
-    "/makefile",
-    "/.pre-commit-config.yaml",
-    "/pnpm-workspace.yaml",
-    "/renovate.json",
-    "/uv.toml",
-    "/.npmrc",
-    "/frontend/.npmrc",
-    "/.pnpmfile.cjs",
-    "/ruff.toml",
-    "/.ruff.toml",
-    "/pyrightconfig.json",
-    "/.semgrepignore",
-    "/.gitleaksignore",
-    "/pytest.ini",
-    "/conftest.py",
-    "/docs/decisions/",
-]
-
-
-OWNED: dict[str, Path] = {}  # one render with the owner's login, shared by the tests that put it back
-
-
-def owner_lines(text: str) -> list[list[str]]:
-    return [line.split() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
-
-
-def test_codeowners_only_at_medium_and_up(tmp_path, rendered):
-    low = rendered("min-low")
-    assert not (low / CODEOWNERS).exists() and not instances(low, "guard-owners")
-    assert not (low / "backend/tests/rules/planted/r_guards.py").exists()
-    manifest = json.loads((low / ".rekha/manifest.json").read_text())["files"]
-    assert CODEOWNERS not in manifest
-    for repo in (medium(tmp_path), rendered("full-high")):
-        assert (repo / CODEOWNERS).is_file()
-        [instance] = instances(repo, "guard-owners")
-        assert instance["rule"] == "R-GUARDS" and instance["codeowners"] == CODEOWNERS
-        assert (repo / "backend/tests/rules/planted/r_guards.py").read_text() == planted_test(
-            "guard-owners", "R-GUARDS"
-        )
-        kinds = json.loads((repo / ".rekha/manifest.json").read_text())["files"]
-        assert kinds[CODEOWNERS]["kind"] == "owned"
-
-
-def test_codeowners_names_the_owner_for_every_guard_file(tmp_path, rendered):
-    """With the owner's login (init step 10), every guard path is the owner's alone; before it, the
-    placeholder stands in with a TODO saying how it gets filled in."""
-    owned = with_owner(tmp_path)
-    assert owner_lines((owned / CODEOWNERS).read_text()) == [[p, f"@{OWNER}"] for p in GUARDED]
-    [instance] = instances(owned, "guard-owners")
-    assert instance["guarded"] == GUARDED and instance["owner"] == OWNER
-    placeholder = rendered("full-high")
-    text = (placeholder / CODEOWNERS).read_text()
-    [instance] = instances(placeholder, "guard-owners")
-    assert instance["owner"] == "" and instance["placeholder"] == "@REKHA_OWNER_TODO"
-    assert owner_lines(text) == [[p, "@REKHA_OWNER_TODO"] for p in GUARDED]
-    assert "# TODO(init step 10)" in text
-    assert re.fullmatch(r"@[A-Z_]+", instance["placeholder"])  # `_` is never in a GitHub login
-
-
-def test_a_fresh_render_breaks_no_guard_or_pr_rule(repo):
-    for capability in ("guard-owners", "pr-shape", "empty"):
-        done = checks_with(repo, {}, capability)
-        assert done.returncode == 0, (capability, done.stdout + done.stderr)
-
-
-@pytest.mark.parametrize("remote", ["https://github.com/example-test/app.git", "git@github.com:example-test/app.git"])
-def test_the_placeholder_fails_once_the_repo_is_on_github(tmp_path, rendered, remote):
-    """A GitHub remote is what counts (the workflow's checkout has one), not running in GitHub Actions:
-    Rekha's own CI runs these checks in sample repos that have no remote."""
-    repo = copy_of(rendered("full-high"), tmp_path)
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
-    for env in ({}, {"GITHUB_ACTIONS": "true"}):
-        done = checks_with(repo, env, "guard-owners")
-        assert done.returncode == 0, done.stdout + done.stderr  # no GitHub remote yet: nothing to own
-    git(repo, "remote", "add", "elsewhere", "https://git.example.test/app.git")
-    assert checks_with(repo, {}, "guard-owners").returncode == 0
-    git(repo, "remote", "add", "origin", remote)
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 1 and broken(done, "R-GUARDS") == [CODEOWNERS], done.stdout + done.stderr
-    assert "@REKHA_OWNER_TODO" in done.stdout and "owner_github_login" in done.stdout
-
-
-def test_a_filled_in_owner_passes_on_github(tmp_path):
-    repo = with_owner(tmp_path)
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
-    git(repo, "remote", "add", "origin", "https://github.com/example-test/app.git")
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 0, done.stdout + done.stderr
-
-
-@pytest.mark.parametrize(
-    ("line", "words"),
-    [
-        ("/.claude/hooks/ @someone-else", "`.claude/hooks/"),  # a later line takes part of a folder
-        ("* @someone-else", "`.claude/"),  # a catch-all at the end wins everywhere
-        ("*.py @someone-else", "x.py`"),  # by extension, inside every guard folder
-        ("/Makefile", "`Makefile`"),  # a line with no owner leaves the file with none
-        ("/.github/ @rekha-test-owner @someone-else", "`.github/"),  # a second owner could approve alone
-        ("tools/ @someone-else", "tools/x`"),  # unanchored: a `tools` folder anywhere
-    ],
-)
-def test_a_later_line_that_takes_a_guard_file_away_is_caught(tmp_path, line, words):
-    repo = with_owner(tmp_path)
-    path = repo / CODEOWNERS
-    path.write_text(path.read_text() + line + "\n")
-    done = checks_with(repo, {}, "guard-owners")
-    last = f"{CODEOWNERS}:{len(path.read_text().splitlines())}"
-    assert done.returncode == 1 and set(broken(done, "R-GUARDS")) == {last}, done.stdout + done.stderr
-    assert words in done.stdout
-
-
-@pytest.mark.parametrize(
-    ("line", "words"),
-    [
-        ("/.git* @someone-else", "`.github/"),  # git's own reading: `.git*` is the folder .github, so all in it
-        ("/tools/gu* @someone-else", "`tools/guard/"),
-        ("/tools/g?ard @someone-else", "`tools/guard/"),
-        ("dec*ions @someone-else", "`docs/decisions/"),
-    ],
-)
-def test_a_later_wildcard_that_may_name_a_guard_folder_is_caught(tmp_path, line, words):
-    """GitHub's page says only that `docs/*` stops at the files directly in docs/. For any other name
-    ending in a wildcard, git's own rule (and so, most likely, GitHub's) is that it names a folder too,
-    and all that is in it. Both readings must leave the guard files with the owner."""
-    repo = with_owner(tmp_path)
-    path = repo / CODEOWNERS
-    path.write_text(path.read_text() + line + "\n")
-    done = checks_with(repo, {}, "guard-owners")
-    last = f"{CODEOWNERS}:{len(path.read_text().splitlines())}"
-    assert done.returncode == 1 and last in broken(done, "R-GUARDS"), done.stdout + done.stderr
-    assert words in done.stdout
-
-
-def test_a_guard_line_must_cover_its_folder_under_either_reading(tmp_path):
-    """The other way round: a guard line rewritten with a wildcard covers the folder only on git's reading,
-    so it doesn't count as covering it."""
-    repo = with_owner(tmp_path)
-    path = repo / CODEOWNERS
-    path.write_text(path.read_text().replace(f"/tools/ @{OWNER}", f"/tool* @{OWNER}"))
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 1 and "`tools/` has no code owner" in done.stdout, done.stdout + done.stderr
-    path.write_text(path.read_text().replace(f"/tool* @{OWNER}", f"/tools/** @{OWNER}"))
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 0, done.stdout + done.stderr  # `/**` is everything inside, on any reading
-    path.write_text(path.read_text() + "/docs/* @someone-else\n")  # GitHub's own example: direct files only
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 0, done.stdout + done.stderr
-
-
-def test_a_missing_or_misowned_guard_line_is_caught(tmp_path):
-    repo = with_owner(tmp_path)
-    path = repo / CODEOWNERS
-    original = path.read_text()
-    path.write_text(original.replace("/tools/ @rekha-test-owner\n", ""))
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 1 and broken(done, "R-GUARDS") == [CODEOWNERS], done.stdout + done.stderr
-    assert "`tools/` has no code owner" in done.stdout
-    path.write_text(original.replace("/Makefile @rekha-test-owner", "/Makefile @someone-else"))
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 1 and "@someone-else" in done.stdout, done.stdout + done.stderr
-    path.unlink()
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 1 and broken(done, "R-GUARDS") == [CODEOWNERS], done.stdout + done.stderr
-    assert "isn't there" in done.stdout
-
-
-@pytest.mark.parametrize("guard", GUARDED)
-def test_codeowners_missing_any_guard_path_fails(tmp_path_factory, guard):
-    """Each guard path, the dependency settings included (pnpm-workspace.yaml holds the cooldown and
-    allowBuilds, renovate.json the update rules), and the other names `make` and git hooks read."""
-    repo = OWNED.get("repo") or OWNED.setdefault("repo", with_owner(tmp_path_factory.mktemp("owned")))
-    path = repo / CODEOWNERS
-    original = path.read_text()
-    assert f"\n{guard} @{OWNER}\n" in original
-    try:
-        path.write_text(original.replace(f"\n{guard} @{OWNER}\n", "\n"))
-        done = checks_with(repo, {}, "guard-owners")
-    finally:
-        path.write_text(original)
-    if guard == "/.github/workflows/":  # still the owner's, through /.github/
-        assert done.returncode == 0, done.stdout + done.stderr
-        return
-    assert done.returncode == 1 and broken(done, "R-GUARDS") == [CODEOWNERS], done.stdout + done.stderr
-    assert f"`{guard.lstrip('/')}` has no code owner" in done.stdout
-
-
-@pytest.mark.parametrize("profile", ["mid-medium", "full-high"])
-def test_the_guard_list_covers_what_the_guards_ci_check_calls_a_guard_file(rendered, profile):
-    """The two halves of R-GUARDS agree: every guard file tools/guard/ci.py (plan 04) checks, the stack's list
-    (tools/guard/stack.toml [guard] files) and the hook's click list (config.toml [ask] paths), is a path
-    CODEOWNERS gives the owner. `make` reads GNUmakefile and makefile before Makefile."""
-    repo = rendered(profile)
-    lib = load_tool("tools/checks/guard_owners.py")
-    stack = tomllib.loads((repo / "tools/guard/stack.toml").read_text())
-    config = tomllib.loads((repo / "tools/guard/config.toml").read_text())
-    ci_guard_files = [*stack["guard"]["files"], *config["ask"]["paths"]]
-    must = {"Makefile", "GNUmakefile", "makefile", ".pre-commit-config.yaml", "docs/decisions/**"}
-    assert must <= set(ci_guard_files)
-    for glob in ci_guard_files:
-        path = glob.replace("**", "a/x.py").replace("*", "x")
-        assert any(lib.matches(g, path) for g in GUARDED), glob
-
-
-@pytest.mark.parametrize(
-    ("old", "new", "why"),
-    [
-        # GitHub splits a line at spaces and tabs only: with a no-break space this is one pattern, no owner
-        ("/tools/ @rekha-test-owner", "/tools/\u00a0@rekha-test-owner", "no-break space"),
-        ("/tools/ @rekha-test-owner", "/tools/\u2003@rekha-test-owner", "em space"),
-        # GitHub ends a line at a newline only: each of these is one comment line there
-        ("/tools/ @rekha-test-owner", "# x\u2028/tools/ @rekha-test-owner", "line separator"),
-        ("/tools/ @rekha-test-owner", "# x\x0c/tools/ @rekha-test-owner", "form feed"),
-        ("/tools/ @rekha-test-owner", "# x\x85/tools/ @rekha-test-owner", "next line"),
-        ("/tools/ @rekha-test-owner", "# x\x1e/tools/ @rekha-test-owner", "record separator"),
-    ],
-)
-def test_codeowners_is_split_into_lines_and_words_as_github_splits_it(tmp_path, old, new, why):
-    """A character Python calls a space or a line break, and GitHub doesn't, can't hide a missing line."""
-    repo = with_owner(tmp_path)
-    path = repo / CODEOWNERS
-    assert old in path.read_text()
-    path.write_text(path.read_text().replace(old, new), encoding="utf-8")
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 1, (why, done.stdout + done.stderr)
-    assert "`tools/` has no code owner" in done.stdout, (why, done.stdout)
-
-
-def test_codeowners_with_windows_line_ends_and_tabs_is_read_the_same(tmp_path):
-    repo = with_owner(tmp_path)
-    path = repo / CODEOWNERS
-    path.write_bytes(path.read_text().replace(f" @{OWNER}", f"\t@{OWNER}").replace("\n", "\r\n").encode())
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 0, done.stdout + done.stderr
-
-
-def test_a_codeowners_github_would_not_read_is_caught(tmp_path):
-    """GitHub reads the name CODEOWNERS only, in capitals, and no file over 3 MB."""
-    repo = with_owner(tmp_path)
-    path = repo / CODEOWNERS
-    original = path.read_text()
-    path.write_text(original + "# padding\n" * 400_000)  # over 3 MB: GitHub ignores the whole file
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 1 and broken(done, "R-GUARDS") == [CODEOWNERS], done.stdout[:2000] + done.stderr
-    assert "3 MB" in done.stdout
-    path.unlink()
-    (repo / ".github/codeowners").write_text(original)  # macOS finds it under either name; GitHub doesn't
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 1 and broken(done, "R-GUARDS") == [CODEOWNERS], done.stdout + done.stderr
-    assert "isn't there" in done.stdout
-
-
-def test_every_codeowners_file_github_might_read_is_checked(tmp_path):
-    """GitHub reads the first of .github/, the root and docs/; any of them may be the one in force."""
-    repo = with_owner(tmp_path)
-    (repo / "docs/CODEOWNERS").write_text("* @someone-else\n")
-    done = checks_with(repo, {}, "guard-owners")
-    assert done.returncode == 1 and "docs/CODEOWNERS" in " ".join(broken(done, "R-GUARDS")), done.stdout
-    done = checks_with(repo, {}, "guard-owners", "docs/CODEOWNERS")  # a fast run that changed only it
-    assert done.returncode == 1 and broken(done, "R-GUARDS")[0].startswith("docs/CODEOWNERS"), done.stdout
-
-
-def test_codeowners_patterns_match_as_github_reads_them():
-    lib = load_tool("tools/checks/guard_owners.py")
-    cases = [
-        ("/.claude/", ".claude/settings.json", True),
-        ("/.claude/", "x/.claude/settings.json", False),
-        (".claude/", "x/.claude/settings.json", True),
-        ("/Makefile", "Makefile", True),
-        ("/Makefile", "backend/Makefile", False),
-        ("Makefile", "backend/Makefile", True),
-        ("*.py", "tools/checks/run.py", True),
-        ("/tools/*.py", "tools/checks/run.py", False),
-        ("/tools/**/*.py", "tools/checks/run.py", True),
-        ("/docs/decisions/**", "docs/decisions/0001-x.md", True),
-        ("docs/*", "docs/decisions/0001-x.md", False),
-        ("/tools/guard", "tools/guard/hook.py", True),  # no wildcard at the end: the folder's files too
-        ("**/logs", "build/deep/logs/x.txt", True),
-        ("*", "Makefile", True),
-        ("*", ".github/workflows/verify.yml", True),
-        ("/build/logs/", "build/logs/a/b.txt", True),
-        ("/build/logs/", "x/build/logs/b.txt", False),
-        ("/tools/*", "tools/guard/hook.py", False),  # GitHub's own example (`docs/*`): the direct files only
-        ("/tools/gu*", "tools/guard", True),
-        ("/tools/gu*", "tools/guard/hook.py", False),  # as written on GitHub's page; `wide` is git's reading
-    ]
-    assert lib.matches("/tools/gu*", "tools/guard/hook.py", wide=True) is True
-    assert lib.matches("/tools/*", "tools/guard/hook.py", wide=True) is False
-    assert lib.matches("*.py", "tools/x.py/inner.txt", wide=True) is True
-    assert lib.owners_of("*.js    @js-owner #an inline comment") == ("*.js", ["@js-owner"])
-    assert lib.owners_of("/apps/github") == ("/apps/github", [])  # no owner: the files have none
-    for pattern, path, expected in cases:
-        assert lib.matches(pattern, path) is expected, (pattern, path)
-
-
 # --- R-PR: the PR's sections --------------------------------------------------------------------------------
 
 
@@ -751,19 +347,16 @@ def problems(rendered, text: str) -> list[str]:
     return [v.what.split(": ", 1)[1] for v in found]
 
 
-def test_pr_shape_rule_is_at_every_level(repo):
+def test_pr_shape_rule_is_in_every_repo(repo):
     [instance] = instances(repo, "pr-shape")
     assert instance["rule"] == "R-PR" and instance["sections"] == SECTIONS
-    assert instance["may_be_none"] == ["Defaulted", "Picks made for you"] and instance["bodies"] == ["**/*.pr.md"]
+    assert instance["may_be_none"] == ["Picks made for you", "For you to do"]
+    assert instance["bodies"] == ["**/*.pr.md"]
     assert (repo / "backend/tests/rules/planted/r_pr.py").read_text() == planted_test("pr-shape", "R-PR")
 
 
 def test_pr_template_placeholder_text_counts_as_empty(rendered):
-    found = problems(rendered, TEMPLATE)
-    assert found == [f"the {name} section is empty" for name in SECTIONS]
-    core_template = TEMPLATES.parents[2] / "core/templates/.github/pull_request_template.md"
-    if core_template.is_file():  # once plan 05's template is here, it is the one checked
-        assert problems(rendered, core_template.read_text()) == found
+    assert problems(rendered, TEMPLATE) == [f"the {name} section is empty" for name in SECTIONS]
 
 
 def test_a_filled_in_body_passes(rendered):
@@ -775,58 +368,57 @@ def test_a_filled_in_body_passes(rendered):
 
 
 def test_a_missing_or_empty_section_is_named(rendered):
-    no_tests = {k: v for k, v in FILLED.items() if k != "Tests"}
-    assert problems(rendered, body(no_tests)) == ["the Tests section is missing"]
-    empty = FILLED | {"Reviews": "<!-- Who checked what. -->\n<!--\nmore\n-->"}
-    assert problems(rendered, body(empty)) == ["the Reviews section is empty"]
+    unchecked = {k: v for k, v in FILLED.items() if k != "How it was checked"}
+    assert problems(rendered, body(unchecked)) == ["the How it was checked section is missing"]
+    empty = FILLED | {"For you to do": "<!-- A yes. -->\n<!--\nmore\n-->"}
+    assert problems(rendered, body(empty)) == ["the For you to do section is empty"]
     blank = FILLED | {"What changed": "   \n\t\n"}
     assert problems(rendered, body(blank)) == ["the What changed section is empty"]
 
 
 def test_none_is_an_answer_only_where_the_template_says_so(rendered):
     for nothing in ("None", "none.", "**None**", "N/A", "n/a", "-", "TBD", "TODO", "..."):
-        found = problems(rendered, body(FILLED | {"Checked as a user": nothing}))
-        assert found == ["the Checked as a user section says nothing"], nothing
-    assert problems(rendered, body(FILLED | {"Defaulted": "None."})) == []
-    assert problems(rendered, body(FILLED | {"Defaulted": "N/A"})) == ["the Defaulted section says nothing"]
-    assert problems(rendered, body(FILLED | {"Reviews": "None needed: a one-line copy fix, read by the owner."})) == []
-
-
-def test_a_pr_with_no_owner_decision_says_so_in_its_decision_section(rendered):
-    """Review (R070 2c): an agent-default-only pull request names no decision. Its Decision section says that
-    in a line, which R-PR takes; a bare "None" there is still empty."""
-    line = "No decision: agent defaults only, listed under Picks made for you."
-    assert problems(rendered, body(FILLED | {"Decision": line})) == []
-    assert problems(rendered, body(FILLED | {"Decision": "None"})) == ["the Decision section says nothing"]
+        found = problems(rendered, body(FILLED | {"How it was checked": nothing}))
+        assert found == ["the How it was checked section says nothing"], nothing
+    assert problems(rendered, body(FILLED | {"For you to do": "None."})) == []
+    assert problems(rendered, body(FILLED | {"For you to do": "N/A"})) == ["the For you to do section says nothing"]
+    assert (
+        problems(
+            rendered, body(FILLED | {"How it was checked": "None needed: a one-line copy fix, read by the owner."})
+        )
+        == []
+    )
 
 
 def test_headings_in_code_blocks_and_comments_are_not_headings(rendered):
-    fenced = body(FILLED | {"What changed": "A script:\n\n```sh\n## Tests\nmake test\n```"})
-    no_tests = fenced.replace("## Tests\n\n" + FILLED["Tests"] + "\n\n", "")
-    assert problems(rendered, no_tests) == ["the Tests section is missing"]
-    commented = body({k: v for k, v in FILLED.items() if k != "Reviews"}) + "<!--\n## Reviews\nlooked at it\n-->\n"
-    assert problems(rendered, commented) == ["the Reviews section is missing"]
-    code_only = body(FILLED | {"Tests": "```\n212 passed\n```"})
+    fenced = body(FILLED | {"What changed": "A script:\n\n```sh\n## How it was checked\nmake test\n```"})
+    no_tests = fenced.replace("## How it was checked\n\n" + FILLED["How it was checked"] + "\n\n", "")
+    assert problems(rendered, no_tests) == ["the How it was checked section is missing"]
+    commented = (
+        body({k: v for k, v in FILLED.items() if k != "For you to do"}) + "<!--\n## For you to do\nlooked at it\n-->\n"
+    )
+    assert problems(rendered, commented) == ["the For you to do section is missing"]
+    code_only = body(FILLED | {"How it was checked": "```\n212 passed\n```"})
     assert problems(rendered, code_only) == []  # output in a code block is something written
 
 
 def test_a_section_is_what_follows_until_the_next_heading_of_its_level(rendered):
-    nested = body(FILLED | {"Tests": "### Unit\n\n212 passed, failed first."})
+    nested = body(FILLED | {"How it was checked": "### Unit\n\n212 passed, failed first."})
     assert problems(rendered, nested) == []
-    hollow = body(FILLED | {"Tests": "### Unit\n\n<!-- later -->"})
-    assert problems(rendered, hollow) == ["the Tests section is empty"]
+    hollow = body(FILLED | {"How it was checked": "### Unit\n\n<!-- later -->"})
+    assert problems(rendered, hollow) == ["the How it was checked section is empty"]
 
 
 def test_one_text_cannot_fill_several_sections(rendered):
     """A section ends at the next required heading whatever its level, so headings of falling levels
-    (`# Decision`, `## What changed`, ...) with one line under the last don't count as seven answers."""
+    (`# What changed`, `## How it was checked`, ...) with one line under the last don't count as four answers."""
     falling = (
         "".join(f"{'#' * min(n, 6)} {name}\n" for n, name in enumerate(SECTIONS, 1)) + "\nOne line for all of them.\n"
     )
     assert problems(rendered, falling) == [f"the {name} section is empty" for name in SECTIONS[:-1]]
-    wrapped = "# Decision\n\n" + body({k: v for k, v in FILLED.items() if k != "Decision"})
-    assert problems(rendered, wrapped) == ["the Decision section is empty"]
-    kept = body(FILLED | {"Tests": "### Reviews of the tests\n\nTwo people ran them."})
+    wrapped = "# What changed\n\n" + body({k: v for k, v in FILLED.items() if k != "What changed"})
+    assert problems(rendered, wrapped) == ["the What changed section is empty"]
+    kept = body(FILLED | {"How it was checked": "### How it was checked by hand\n\nTwo people ran them."})
     assert problems(rendered, kept) == []  # a sub-heading that only starts like a required one stays inside
 
 
@@ -835,8 +427,8 @@ def test_one_text_cannot_fill_several_sections(rendered):
     ["<br>", "&nbsp;", "\u200b", "<details></details>", "<p> </p>", "[later]: https://example.test/x", "&#160;\n<br/>"],
 )
 def test_text_github_does_not_show_fills_nothing(rendered, text):
-    found = problems(rendered, body(FILLED | {"Tests": text}))
-    assert found == ["the Tests section is empty"], text
+    found = problems(rendered, body(FILLED | {"How it was checked": text}))
+    assert found == ["the How it was checked section is empty"], text
 
 
 @pytest.mark.parametrize(
@@ -860,8 +452,8 @@ def test_text_github_does_not_show_fills_nothing(rendered, text):
     ],
 )
 def test_more_ways_to_say_nothing(rendered, text):
-    found = problems(rendered, body(FILLED | {"Reviews": text}))
-    assert found == ["the Reviews section says nothing"], text
+    found = problems(rendered, body(FILLED | {"How it was checked": text}))
+    assert found == ["the How it was checked section says nothing"], text
 
 
 def test_real_answers_that_look_slight_still_count(rendered):
@@ -875,9 +467,11 @@ def test_real_answers_that_look_slight_still_count(rendered):
         "<https://example.test/runs/212>",  # a link written the short way is no empty tag
         "x < 5 and y > 3",
     ):
-        assert problems(rendered, body(FILLED | {"Tests": text})) == [], text
-    assert problems(rendered, body(FILLED | {"Defaulted": "- None\n"})) == []
-    assert problems(rendered, body(FILLED | {"Defaulted": "None\nn/a"})) == ["the Defaulted section says nothing"]
+        assert problems(rendered, body(FILLED | {"How it was checked": text})) == [], text
+    assert problems(rendered, body(FILLED | {"For you to do": "- None\n"})) == []
+    assert problems(rendered, body(FILLED | {"For you to do": "None\nn/a"})) == [
+        "the For you to do section says nothing"
+    ]
 
 
 def test_the_templates_placeholder_with_its_comment_marks_taken_off_is_not_an_answer(tmp_path, rendered):
@@ -893,8 +487,8 @@ def test_the_templates_placeholder_with_its_comment_marks_taken_off_is_not_an_an
 
     bare = TEMPLATE.replace("<!-- ", "").replace(" -->", "")
     assert found(bare) == [f"the {name} section still holds the template's placeholder" for name in SECTIONS]
-    nearly = bare.replace("The steps you clicked or ran", "The steps I clicked or ran")  # copied, a word changed
-    assert "the Checked as a user section still holds the template's placeholder" in found(nearly)
+    nearly = bare.replace("what you tried as a user", "what I tried as a user")  # copied, a word changed
+    assert "the How it was checked section still holds the template's placeholder" in found(nearly)
     assert found(body(FILLED)) == []
     assert found(TEMPLATE) == [f"the {name} section is empty" for name in SECTIONS]
     (tmp_path / instance["template"]).unlink()  # a repo without the template: nothing to compare with
@@ -926,39 +520,38 @@ def test_ci_reads_the_body_from_the_pull_request_event(tmp_path, rendered):
     assert done.returncode == 0, done.stdout + done.stderr
     event.write_text(json.dumps({"pull_request": {"number": 3, "body": None}}))  # GitHub's empty body
     done = shape_run(env={"GITHUB_EVENT_PATH": str(event)})
-    assert done.returncode == 1 and "the Decision section is missing" in done.stdout, done.stdout + done.stderr
+    assert done.returncode == 1 and "the What changed section is missing" in done.stdout, done.stdout + done.stderr
     event.write_text(json.dumps({"ref": "refs/heads/main"}))  # a push: no pull request to check
     done = shape_run(env={"GITHUB_EVENT_PATH": str(event)})
     assert done.returncode == 2 and "--body-file" in done.stderr
     done = shape_run()
     assert done.returncode == 2 and "--body-file" in done.stderr
     saved = repo / "draft.md"
-    saved.write_text(body(FILLED | {"Tests": ""}))
+    saved.write_text(body(FILLED | {"How it was checked": ""}))
     done = shape_run("--body-file", "draft.md")
-    assert done.returncode == 1 and broken(done, "R-PR") == ["draft.md:9"], done.stdout + done.stderr
+    assert done.returncode == 1 and broken(done, "R-PR") == ["draft.md:5"], done.stdout + done.stderr
 
 
 def test_saved_bodies_are_checked_like_any_rule(tmp_path, rendered):
     repo = copy_of(rendered("min-low"), tmp_path)
     (repo / "notes").mkdir()
-    (repo / "notes/next.pr.md").write_text(body(FILLED | {"Tests": "<!-- later -->"}))
+    (repo / "notes/next.pr.md").write_text(body(FILLED | {"How it was checked": "<!-- later -->"}))
     (repo / "notes/other.md").write_text(TEMPLATE)  # not a saved PR body
     done = checks_with(repo, {}, "pr-shape")
-    assert done.returncode == 1 and broken(done, "R-PR") == ["notes/next.pr.md:9"], done.stdout + done.stderr
+    assert done.returncode == 1 and broken(done, "R-PR") == ["notes/next.pr.md:5"], done.stdout + done.stderr
     done = checks_with(repo, {}, "pr-shape", "notes/other.md")
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-@pytest.mark.parametrize("rule", ["R-PR", "R-GUARDS"])
-def test_planted_test_passes_with_rekhas_python(tmp_path, rendered, rule):
-    """Both checks are standard library only, so their planted tests run without installing the repo."""
+def test_planted_test_passes_with_rekhas_python(tmp_path, rendered):
+    """The check is standard library only, so its planted test runs without installing the repo."""
     repo = copy_of(rendered("full-high"), tmp_path)
-    done = pytest_in(repo, f"backend/tests/rules/planted/{rule.lower().replace('-', '_')}.py")
+    done = pytest_in(repo, "backend/tests/rules/planted/r_pr.py")
     assert done.returncode == 0 and "1 passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
     assert not [p for p in repo.rglob("*") if "_planted_" in p.name]
 
 
-# --- R038: Renovate's pull requests fill the seven sections too -------------------------------------------------
+# --- R038: Renovate's pull requests fill the four sections too -------------------------------------------------
 
 # The fields Renovate fills in prBodyTemplate (docs.renovatebot.com/configuration-options/#prbodytemplate).
 # Its default template is all eight in a row, with no section of R-PR's.
@@ -1061,7 +654,7 @@ def test_renovate_writes_every_field_it_has_and_nothing_handlebars_would_read_ot
 )
 def test_a_renovate_body_passes_r_pr(tmp_path, repo, fields):
     """R038: Renovate's pull requests are checked like any other (no bot is let off R-PR), so renovate.json's
-    body template fills each of the seven sections with what is true of every update it opens."""
+    body template fills each of the four sections with what is true of every update it opens."""
     body = renovate_body(renovate_template(repo), fields)
     done = shape_of(repo, tmp_path, body)
     assert done.returncode == 0, done.stdout + done.stderr + "\n--- body\n" + body
@@ -1070,14 +663,14 @@ def test_a_renovate_body_passes_r_pr(tmp_path, repo, fields):
     days = json.loads((repo / "renovate.json").read_text())["minimumReleaseAge"]
     assert days in body  # What changed says how long each release has waited
     if fields:
-        assert "example-widget" in body.split("## Tests")[0]  # the updates table is under What changed
-        after = body.split("## Picks made for you")[1]  # the release notes and Renovate's own controls come last
+        assert "example-widget" in body.split("## How it was checked")[0]  # the updates table is under What changed
+        after = body.split("## For you to do")[1]  # the release notes and Renovate's own controls come last
         assert "### Release Notes" in after and "rebase-check" in after
 
 
-def test_a_renovate_body_cut_to_githubs_limit_keeps_the_six_sections(tmp_path, repo):
+def test_a_renovate_body_cut_to_githubs_limit_keeps_the_sections(tmp_path, repo):
     """Release notes can run past what a body may hold (a grouped update, a long changelog). Renovate then cuts
-    the text between its release notes and its configuration, so the seven sections come before the release
+    the text between its release notes and its configuration, so the four sections come before the release
     notes: a cut body still passes R-PR."""
     notes = "".join(f"- example-widget change {n}: faster fixtures and clearer errors\n" for n in range(1500))
     fields = {
@@ -1109,9 +702,7 @@ def test_a_renovate_body_without_the_sections_fails_r_pr(tmp_path, rendered, tem
     done = shape_of(repo, tmp_path, renovate_body(template, RENOVATE_SAMPLE))
     assert done.returncode == 1, done.stdout + done.stderr
     missing = [name for name in SECTIONS if f"the {name} section is missing" in done.stdout]
-    # The sample's release notes have a "Tests" heading of their own, which GitHub shows as a heading too (a
-    # known limit of R-PR: a heading in the notes can stand for a section). Every other section is missing.
-    assert missing == (SECTIONS if template == "" else [s for s in SECTIONS if s != "Tests"]), done.stdout
+    assert missing == SECTIONS, done.stdout
     done = shape_of(repo, tmp_path, renovate_body(template, {}))
     assert done.returncode == 1 and done.stdout.count(" section is missing") == len(SECTIONS), done.stdout
 
@@ -1120,10 +711,9 @@ def test_a_renovate_body_without_the_sections_fails_r_pr(tmp_path, rendered, tem
 
 
 @pytest.mark.sample
-@pytest.mark.parametrize("rule", ["R-PR", "R-GUARDS"])
-def test_planted_violation_is_caught(installed, rule):
+def test_planted_violation_is_caught(installed):
     repo = installed("full-high")
-    done = pytest_in(repo, f"backend/tests/rules/planted/{rule.lower().replace('-', '_')}.py")
+    done = pytest_in(repo, "backend/tests/rules/planted/r_pr.py")
     assert done.returncode == 0 and "1 passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
     assert not [p for p in repo.rglob("*_planted_*") if "node_modules" not in p.parts and ".venv" not in p.parts]
 
@@ -1186,157 +776,7 @@ def test_the_hooks_refuse_a_commit_with_a_secret_and_take_a_clean_one(installed)
         kept.rename(repo / ".git")
 
 
-# --- R052: Renovate's action pins, under the owner's standing decision -------------------------------------------
-
-STANDING = "docs/decisions/0002-renovate-action-pins.md"
-CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)"
-CHECKOUT_BUMPED = "actions/checkout@4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e # v7.1.0 (2026-07-20)"  # made up
-RENOVATE_BRANCH = "renovate/actions-checkout-7.x"
-# Renovate's fields for an action's update (made-up links)
-RENOVATE_ACTIONS = {
-    **RENOVATE_SAMPLE,
-    "table": (
-        "This PR contains the following updates:\n\n| Package | Type | Update | Change |\n|---|---|---|---|\n"
-        "| [actions/checkout](https://example.test/checkout) | action | minor | `v7.0.1` -> `v7.1.0` |\n\n"
-    ),
-}
-
-
-@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
-def test_the_standing_decision_for_renovates_action_pins_is_rendered(rendered, profile):
-    """The owner's standing yes for Renovate's moves of the pinned actions: quoted, its `- What changed:` names
-    the stack's grant and not the workflow file, so it is no yes for any other edit of it (R052)."""
-    from guard.decisions import names, read_grant  # core's, which every render copies as it is
-
-    repo = rendered(profile)
-    pins = tomllib.loads((repo / "tools/guard/stack.toml").read_text())["action_pins"]
-    # The approvals workflow (Medium and up, R059) pins actions/checkout too, so Renovate's moves cover it.
-    approvals = [] if profile == "min-low" else [".github/workflows/approvals.yml"]
-    nightly = ".github/workflows/nightly.yml"  # plan 06 T6: it uses the same actions
-    body = section_text(renovate_template(repo), "Decision")
-    assert "nightly.yml" in body and ("approvals.yml" in body) is bool(approvals)
-    assert pins == {
-        "files": [WORKFLOW, nightly, *approvals],
-        "grant": "renovate-action-pins",
-        "author": "renovate[bot]",
-        "branch_prefix": "renovate/",
-    }
-    grant = read_grant(Path(STANDING).name, (repo / STANDING).read_bytes())
-    assert grant is not None and grant[0] == "0002"
-    assert names(grant[1], pins["grant"]) and not names(grant[1], WORKFLOW)
-    assert json.loads((repo / ".rekha/manifest.json").read_text())["files"][STANDING]["kind"] == "seeded"
-    decision = section_text(renovate_template(repo), "Decision")
-    assert "0002" in decision and f"accept_edit.py {WORKFLOW} --decision 0002" in decision
-
-
-def section_text(body: str, name: str) -> str:
-    return body.split(f"## {name}\n", 1)[1].split("\n## ", 1)[0]
-
-
-def renovate_pr(tmp_path: Path, rendered, *, also: tuple[str, str] | None = None) -> Path:
-    """A copy of a High render as a git repo: main, then Renovate's branch moving actions/checkout's pin in
-    the workflow, every place it is used, as Renovate does (`also`: one more change in the same file)."""
-    repo = copy_of(rendered("full-high"), tmp_path)
-    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "base"]):
-        assert git(repo, *args).returncode == 0
-    assert git(repo, "switch", "-q", "-c", RENOVATE_BRANCH).returncode == 0
-    text = (repo / WORKFLOW).read_text()
-    assert text.count(CHECKOUT) == 3
-    text = text.replace(CHECKOUT, CHECKOUT_BUMPED)
-    if also:
-        assert also[0] in text
-        text = text.replace(also[0], also[1], 1)
-    (repo / WORKFLOW).write_text(text)
-    assert git(repo, "commit", "-qam", "chore(deps): update actions/checkout action to v7.1.0").returncode == 0
-    return repo
-
-
-def accept_pins(repo: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "tools/guard/wrappers/accept_edit.py", WORKFLOW, "--decision", "0002"],
-        cwd=repo,
-        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
-        text=True,
-        capture_output=True,
-        timeout=60,
-    )
-
-
-def pull_request_checks(repo: Path, tmp_path: Path, author: str = "renovate[bot]") -> dict[str, Any]:
-    """The pull request workflow's checks of the pull request itself, as GitHub runs them: the guard's CI check
-    and R-PR, both reading the event file (Renovate's body from renovate.json's template)."""
-    body = renovate_body(renovate_template(repo), RENOVATE_ACTIONS)
-    pr = {
-        "user": {"login": author, "type": "Bot"},
-        "head": {"ref": RENOVATE_BRANCH, "repo": {"full_name": "example/shop"}},
-        "base": {"sha": git(repo, "rev-parse", "main").stdout.strip(), "repo": {"full_name": "example/shop"}},
-        "body": body,
-    }
-    event = tmp_path / "event.json"
-    event.write_text(json.dumps({"pull_request": pr}))
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "GITHUB_"))}
-    env["GITHUB_EVENT_PATH"] = str(event)
-
-    def run(*cmd: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(list(cmd), cwd=repo, env=env, text=True, capture_output=True, timeout=300)
-
-    return {
-        "guard": run("python3", "-I", "tools/guard/ci.py"),
-        "shape": run(sys.executable, "tools/checks/pr_shape.py"),
-    }
-
-
-def test_renovates_action_pin_pull_request_passes_once_recorded(tmp_path, rendered):
-    """R052 end to end: Renovate moves a pinned action; the guard's CI check fails until accept_edit.py records
-    the move under the standing decision on Renovate's branch, then the pull request's checks pass."""
-    repo = renovate_pr(tmp_path, rendered)
-    first = pull_request_checks(repo, tmp_path)
-    assert first["guard"].returncode == 1 and f"R-GUARDS broken in {WORKFLOW}" in first["guard"].stdout
-    assert f"accept_edit.py {WORKFLOW} --decision 0002" in first["guard"].stdout
-    done = accept_pins(repo)
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert git(repo, "add", ".rekha/manifest.json").returncode == 0
-    assert git(repo, "commit", "-qm", "record the action pins (decision 0002)").returncode == 0
-    checks = pull_request_checks(repo, tmp_path)
-    for name, ran in checks.items():
-        assert ran.returncode == 0, (name, ran.stdout + ran.stderr)
-    manifest = json.loads((repo / ".rekha/manifest.json").read_text())["files"][WORKFLOW]
-    assert manifest["decision"] == "0002"
-
-
-@pytest.mark.parametrize(
-    "also",
-    [
-        ("persist-credentials: false", "persist-credentials: true"),
-        ("timeout-minutes: 30", "timeout-minutes: 300"),
-        ("permissions:\n  contents: read", "permissions:\n  contents: write"),
-    ],
-)
-def test_renovates_pull_request_that_changes_more_than_pins_fails(tmp_path, rendered, also):
-    repo = renovate_pr(tmp_path, rendered, also=also)
-    refused = accept_pins(repo)
-    assert refused.returncode == 1 and "covers only the action pins" in refused.stderr, refused.stderr
-    # recorded by hand anyway: CI still sees more than pins
-    manifest = json.loads((repo / ".rekha/manifest.json").read_text())
-    data = (repo / WORKFLOW).read_bytes()
-    manifest["files"][WORKFLOW].update(sha256=hashlib.sha256(data).hexdigest(), decision="0002")
-    (repo / ".rekha/manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
-    assert git(repo, "commit", "-qam", "record it anyway").returncode == 0
-    guard = pull_request_checks(repo, tmp_path)["guard"]
-    assert guard.returncode == 1 and f"R-GUARDS broken in {WORKFLOW}" in guard.stdout, guard.stdout + guard.stderr
-    assert "does more than move action pins" in guard.stdout
-
-
-def test_the_same_pin_move_from_anyone_else_needs_the_owners_own_decision(tmp_path, rendered):
-    repo = renovate_pr(tmp_path, rendered)
-    assert accept_pins(repo).returncode == 0
-    assert git(repo, "add", ".rekha/manifest.json").returncode == 0
-    assert git(repo, "commit", "-qm", "record").returncode == 0
-    guard = pull_request_checks(repo, tmp_path, author="an-agent")["guard"]
-    assert guard.returncode == 1 and f"R-GUARDS broken in {WORKFLOW}" in guard.stdout, guard.stdout + guard.stderr
-
-
-# --- the Postgres image (plan 08 T11, R048): CI's database, and Renovate's digest bump under R058's grant --------
+# --- the Postgres image (plan 08 T11, R048): CI's database --------------------------------------------------------
 
 
 def test_ci_starts_the_database_through_make(repo):
@@ -1349,146 +789,4 @@ def test_ci_starts_the_database_through_make(repo):
         commands = [s["run"] for s in job["steps"] if "run" in s]
         assert "make setup" in commands, name
         first = commands.index("make setup")
-        assert all(c.startswith(("python3 -I", "uv run python -P tools/checks/")) for c in commands[:first]), name
-
-
-DIGEST_NEXT = "2c" * 32  # a made-up newer build of the same tag
-TAGS = {"a new minor": "17.13", "a new major": "18.1"}
-RENOVATE_IMAGE = {
-    **RENOVATE_SAMPLE,
-    "changelogs": "",  # an image has no release notes Renovate can read
-}
-
-
-def image_table(old: str, new: str, update: str) -> str:
-    return (
-        "This PR contains the following updates:\n\n| Package | Type | Update | Change |\n|---|---|---|---|\n"
-        f"| [postgres](https://example.test/postgres) | service | {update} | `{old}` -> `{new}` |\n\n"
-    )
-
-
-@pytest.fixture
-def git_repo(tmp_path, rendered):
-    """A copy of a rendered repo as a git repo on GitHub: `main` holds the render, as `rekha init` commits it."""
-
-    def make(profile: str) -> Path:
-        repo = copy_of(rendered(profile), tmp_path, profile)
-        for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "render"]):
-            assert git(repo, *args).returncode == 0
-        return repo
-
-    return make
-
-
-def renovate_compose(repo: Path, branch: str, old: str, new: str) -> None:
-    """Renovate's branch: docker-compose.yml's image line moved, committed as Renovate commits through GitHub's
-    API (Renovate the author, GitHub the committer, a signature GitHub verifies)."""
-    from guard.tests.helpers import bot_commit
-
-    assert git(repo, "switch", "-q", "-c", branch).returncode == 0
-    compose = repo / "docker-compose.yml"
-    text = compose.read_text()
-    assert text.count(old) == 1
-    compose.write_text(text.replace(old, new))
-    bot_commit(repo, f"chore(deps): update {branch.removeprefix('renovate/')}")
-
-
-def bot_pull_request(repo: Path, tmp_path: Path, branch: str, body: str) -> dict[str, subprocess.CompletedProcess[str]]:
-    """The pull request workflow's checks, as GitHub runs them on Renovate's pull request: the guard's CI check
-    (`-I tools/guard/ci.py`, the rendered copy, reading the event file and GitHub's API through `gh`)
-    and R-PR. `gh` is a stand-in that answers the one call CI makes, the pull request's commits, as GitHub would."""
-    from guard.tests.helpers import BOT, PR_NUMBER, REPO_NAME, github_api
-
-    commits = github_api(repo)(f"repos/{REPO_NAME}/pulls/{PR_NUMBER}/commits?per_page=100")
-    assert commits, "no commits on the branch"
-    answers = tmp_path / "commits.jsonl"
-    answers.write_text("".join(json.dumps(c) + "\n" for c in commits))
-    bindir = tmp_path / "bin"
-    bindir.mkdir(exist_ok=True)
-    gh = bindir / "gh"
-    call = f"api --paginate --jq .[] repos/{REPO_NAME}/pulls/{PR_NUMBER}/commits?per_page=100"
-    gh.write_text(f'#!/bin/sh\ncase "$*" in\n  "{call}") cat "{answers}" ;;\n  *) exit 1 ;;\nesac\n')
-    gh.chmod(0o755)
-    pr = {
-        "number": PR_NUMBER,
-        "user": {"login": BOT, "type": "Bot"},
-        "head": {"ref": branch, "sha": git(repo, "rev-parse", "HEAD").stdout.strip(), "repo": {"full_name": REPO_NAME}},
-        "base": {"sha": git(repo, "rev-parse", "main").stdout.strip(), "repo": {"full_name": REPO_NAME}},
-        "body": body,
-    }
-    event = tmp_path / "event.json"
-    event.write_text(json.dumps({"pull_request": pr}))
-    env = {
-        "PATH": f"{bindir}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
-        "HOME": str(tmp_path),
-        "GH_TOKEN": "made-up",
-        "GITHUB_EVENT_PATH": str(event),
-    }
-
-    def run(*cmd: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(list(cmd), cwd=repo, env=env, text=True, capture_output=True, timeout=300)
-
-    guard = run(sys.executable, "-I", "tools/guard/ci.py")  # the workflow's `python3 -I`, with a Python 3.11 or newer
-    return {"guard": guard, "shape": run(sys.executable, "tools/checks/pr_shape.py")}
-
-
-def compose_rule(repo: Path, update: str) -> dict[str, Any]:
-    """The last of renovate.json's rules Renovate applies to the Postgres image's update of this type."""
-    rules = [
-        r
-        for r in json.loads((repo / "renovate.json").read_text())["packageRules"]
-        if r.get("matchManagers") == ["docker-compose"] and update in r.get("matchUpdateTypes", [update])
-    ]
-    return rules[-1]
-
-
-@pytest.mark.parametrize("profile", ["mid-medium", "full-high"])
-def test_a_bot_digest_bump_of_the_rendered_compose_file_passes_ci(git_repo, tmp_path, profile):
-    """R058 end to end on the rendered files: Renovate moves the Postgres image to a newer build of the same tag
-    (its digest only), with the body renovate.json gives that update. CI passes it under the standing decision
-    0005, with nothing recorded: the manifest is untouched, and its hash of docker-compose.yml, which leaves the
-    digest out (G4), still holds."""
-    from guard import pins
-
-    repo = git_repo(profile)
-    image = re.search(r"image: (postgres:[0-9.]+)@sha256:([0-9a-f]{64})", (repo / "docker-compose.yml").read_text())
-    assert image, "the rendered image isn't pinned by digest"
-    old, new = f"@sha256:{image.group(2)}", f"@sha256:{DIGEST_NEXT}"
-    branch = "renovate/postgres-postgres-" + image.group(1).split(":")[1]  # as the recorded dry run names it
-    renovate_compose(repo, branch, old, new)
-    fields = RENOVATE_IMAGE | {"table": image_table(image.group(2)[:7], DIGEST_NEXT[:7], "digest")}
-    body = renovate_body(compose_rule(repo, "digest")["prBodyTemplate"], fields)
-    checks = bot_pull_request(repo, tmp_path, branch, body)
-    for name, ran in checks.items():
-        assert ran.returncode == 0, (name, ran.stdout + ran.stderr)
-    assert git(repo, "diff", "--name-only", "main").stdout.split() == ["docker-compose.yml"]
-    entry = json.loads((repo / ".rekha/manifest.json").read_text())["files"]["docker-compose.yml"]
-    assert entry["hash"] == "image-digests"
-    assert entry["sha256"] == pins.digest((repo / "docker-compose.yml").read_bytes(), "image-digests")
-
-
-@pytest.mark.parametrize("profile", ["mid-medium", "full-high"])
-@pytest.mark.parametrize("which", sorted(TAGS))
-def test_a_bot_tag_bump_of_the_rendered_compose_file_is_refused(git_repo, tmp_path, profile, which):
-    """A new tag, minor or major, is the owner's own decision (R058): Renovate's pull request moving the image to
-    one, with its digest as pinDigests keeps it, and with the body renovate.json gives a new tag, fails CI and
-    says why; nothing in the body asks anyone to run a command or names another grant."""
-    repo = git_repo(profile)
-    image = re.search(r"image: postgres:([0-9.]+)@sha256:([0-9a-f]{64})", (repo / "docker-compose.yml").read_text())
-    assert image
-    tag = TAGS[which]
-    old, new = image.group(0), f"image: postgres:{tag}@sha256:{DIGEST_NEXT}"
-    branch = f"renovate/postgres-{tag.split('.')[0]}.x"
-    renovate_compose(repo, branch, old, new)
-    update = "major" if which == "a new major" else "minor"
-    template = compose_rule(repo, update)["prBodyTemplate"]
-    decision = section_text(template, "Decision")
-    assert "no standing decision" in decision and "accept_edit" not in decision and "0002" not in decision
-    body = renovate_body(template, RENOVATE_IMAGE | {"table": image_table(image.group(1), tag, update)})
-    checks = bot_pull_request(repo, tmp_path, branch, body)
-    assert checks["shape"].returncode == 0, checks["shape"].stdout + checks["shape"].stderr
-    guard = checks["guard"]
-    assert guard.returncode == 1 and "R-GUARDS broken in docker-compose.yml" in guard.stdout, (
-        guard.stdout + guard.stderr
-    )
-    assert f"changes the postgres tag ({image.group(1)} to {tag})" in guard.stdout
+        assert all(c.startswith("uv run python -P tools/checks/") for c in commands[:first]), name
