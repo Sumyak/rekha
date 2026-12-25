@@ -16,21 +16,20 @@ from rekha.render import render
 from tests.pack.conftest import write_profile
 from tests.render.planned import planned, profile_data, text
 
-RUNS_A_TOOL = re.compile(r"""python3?"?,?\ ((?:"?-[A-Za-z]+"?,?\ )*)"?tools/(?!guard/wrappers/(?!owner_merge))""")
+RUNS_A_TOOL = re.compile(r"""python3?"?,?\ ((?:"?-[A-Za-z]+"?,?\ )*)"?tools/""")
 QUIET = "raise SystemExit(0)\n"
 PLANTED = ("argparse.py", "tomllib/__init__.py", "json.py", "pathlib.py", "subprocess.py", "tempfile.py")
 
 
-@pytest.mark.parametrize("name", ["min-low", "mid-medium", "full-high"])
+@pytest.mark.parametrize("name", ["min-low", "full-high"])
 def test_every_command_runs_the_tools_apart_from_their_folder(name):
     data = profile_data(name)
     data["identities"] = {
-        "owner_github_login": "shop-owner",
         "repository": "github.com/example/shop",
         "github_checks": False,
     }
     files = planned(data)
-    where = ["Makefile", ".pre-commit-config.yaml", "tools/verify_steps.toml", "tools/guard/stack.toml"]
+    where = ["Makefile", ".pre-commit-config.yaml", "tools/verify_steps.toml"]
     where += [f for f in files if f.startswith(".github/workflows/")]
     runs = 0
     for rel in where:

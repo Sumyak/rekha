@@ -2,8 +2,8 @@
 
 The other tests in this folder render one template at a time. These run the real `render()` (core,
 the test pack, the real Claude adapter) for each repo variant and read the files it wrote: front
-matter Claude Code can load, no leftover template syntax, no empty sections, and every skill, agent,
-path and `make` call a skill or agent names exists in that same repo.
+matter Claude Code can load, no leftover template syntax, no empty sections, and every skill, path and
+`make` call a skill names exists in that same repo.
 """
 
 import json
@@ -17,7 +17,6 @@ from rekha.render import render
 from tests.helpers import FIXTURES
 from tests.skills.render_helpers import (
     ADAPTER,
-    KNOWN_AGENTS,
     KNOWN_SKILLS,
     MAKE_ARGS,
     code_spans,
@@ -25,22 +24,20 @@ from tests.skills.render_helpers import (
     make_calls,
     make_targets,
     named_paths,
-    named_skills_and_agents,
+    named_skills,
     profile_data,
     repo_paths,
     repo_variants,
 )
 
 VARIANTS = repo_variants()
-READ_ONLY = {"Read", "Grep", "Glob"}
 SKILL_KEYS = {"name", "description"}
-AGENT_KEYS = {"name", "description", "tools"}
 VENDORED = (".claude/skills/impeccable/", ".claude/skills/webapp-testing/")
-# The repos plan 05 names (min-low, full-high), and the other levels and H1 cases.
+# The smallest repo and the biggest, each also with the other's critical modules, and one with nothing at stake.
 PROFILES = {
     "min-low": ("min-low", {"has_ui": False, "has_db": False}, {}),
     "low-with-h1": ("low-with-h1", {"has_ui": False, "has_db": False}, {}),
-    "mid-medium": ("full-high", {"has_ui": True, "has_db": True}, {"B1": "medium"}),
+    "calm": ("full-high", {"has_ui": True, "has_db": True}, {"B2": [], "H1": []}),
     "full-high": ("full-high", {"has_ui": True, "has_db": True}, {}),
     "high-no-h1": ("full-high", {"has_ui": True, "has_db": True}, {"H1": []}),
 }
@@ -65,8 +62,6 @@ def repos(tmp_path_factory) -> dict[str, Path]:
         data = profile_data(profile)
         data["pack"] = "pack-mini"
         data["answers"].update(answers)
-        if "B1" in answers:
-            data["strictness"] = answers["B1"]
         path = base / f"{variant}.json"
         path.write_text(json.dumps(data))
         render(path, base / variant, rekha_root=root)
@@ -79,12 +74,11 @@ def written(repo: Path) -> list[str]:
 
 
 def plan05_files(repo: Path) -> list[str]:
-    """The skills, agents and docs this plan writes (vendored skills are upstream's bytes)."""
+    """The skills and docs this plan writes (vendored skills are upstream's bytes)."""
     return [
         rel
         for rel in written(repo)
-        if (rel.startswith((".claude/skills/", ".claude/agents/", ".github/")) or rel == "docs/design.md")
-        and not rel.startswith(VENDORED)
+        if (rel.startswith((".claude/skills/", ".github/")) or rel == "docs/design.md") and not rel.startswith(VENDORED)
     ]
 
 
@@ -111,7 +105,7 @@ def test_every_variant_renders(repos):
 
 
 @pytest.mark.parametrize("variant", sorted(PROFILES))
-def test_skills_and_agents_have_front_matter_claude_code_can_load(repos, variant):
+def test_skills_have_front_matter_claude_code_can_load(repos, variant):
     repo = repos[variant]
     seen = 0
     for rel in plan05_files(repo):
@@ -119,17 +113,11 @@ def test_skills_and_agents_have_front_matter_claude_code_can_load(repos, variant
             fm = strict_front_matter((repo / rel).read_text())
             assert set(fm) == SKILL_KEYS, (rel, fm)
             assert fm["name"] == rel.split("/")[2] and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", fm["name"])
-        elif rel.startswith(".claude/agents/"):
-            fm = strict_front_matter((repo / rel).read_text())
-            assert set(fm) == AGENT_KEYS, (rel, fm)
-            assert fm["name"] == Path(rel).stem
-            tools = [t.strip() for t in fm["tools"].split(",")]
-            assert tools and set(tools) <= READ_ONLY, (rel, tools)
         else:
             continue
-        assert 20 < len(fm["description"]) <= 1024 and fm["description"].startswith(("Use ", "Read-only ")), rel
+        assert 20 < len(fm["description"]) <= 1024 and fm["description"].startswith("Use "), rel
         seen += 1
-    assert seen >= 8
+    assert seen >= 4
 
 
 @pytest.mark.parametrize("variant", sorted(PROFILES))
@@ -156,8 +144,8 @@ def test_no_template_syntax_or_empty_sections_are_left(repos, variant):
 
 
 @pytest.mark.parametrize("variant", sorted(PROFILES))
-def test_every_name_a_skill_or_agent_gives_is_in_the_same_repo(repos, variant):
-    """Review focus 1: a skill or agent never points at a skill, agent, path or `make` call the
+def test_every_name_a_skill_gives_is_in_the_same_repo(repos, variant):
+    """Review focus 1: a skill never points at a skill, path or `make` call the
     repo it was rendered into doesn't have."""
     repo, ctx = repos[variant], VARIANTS[variant]
     files = written(repo)
@@ -166,9 +154,8 @@ def test_every_name_a_skill_or_agent_gives_is_in_the_same_repo(repos, variant):
         if not rel.endswith(".md"):
             continue
         text = (repo / rel).read_text()
-        for name in named_skills_and_agents(text):
-            want = f".claude/skills/{name}/SKILL.md" if name in KNOWN_SKILLS else f".claude/agents/{name}.md"
-            assert want in files, f"{rel} names `{name}`, which this repo doesn't have"
+        for name in named_skills(text):
+            assert f".claude/skills/{name}/SKILL.md" in files, f"{rel} names `{name}`, which this repo doesn't have"
         for target, given in make_calls(text):
             assert target in make_targets(ctx), f"{rel}: make {target}"
             assert MAKE_ARGS.get(target, set()) <= given, f"{rel}: `make {target}` needs {MAKE_ARGS[target]}"
@@ -176,22 +163,12 @@ def test_every_name_a_skill_or_agent_gives_is_in_the_same_repo(repos, variant):
         assert not missing, (rel, missing)
 
 
-def test_the_name_lists_cover_every_template():
-    assert {"task", "report", "design", "add-check", "tdd", "debugging"} <= KNOWN_SKILLS
-    assert {"spec-reviewer", "safety-reviewer", "security-reviewer"} <= KNOWN_AGENTS
-    assert "`qa-agent`" not in "".join(code_spans("```\n`qa-agent`\n```\n"))
+def test_the_name_list_covers_every_template():
+    assert {"design", "add-check", "add-module", "webapp-testing", "impeccable"} <= KNOWN_SKILLS
+    assert "`design`" not in "".join(code_spans("```\n`design`\n```\n"))
 
 
-def test_reviewers_say_when_they_run_in_words_that_stand_alone(repos):
-    # Section 09's table writes High's security row as "The same, plus ..." because Medium's cell sits
-    # beside it. A repo renders one level, so each row must say it in full. Plan 08 T2: the rows are in
-    # docs/facts.md › Reviewers, and each agent's description points there.
+def test_no_reviewer_files_are_written(repos):
+    """The page asks for one fresh reviewer, never a second; there is no list of reviewers to run."""
     for variant, repo in repos.items():
-        for p in (repo / ".claude/agents").glob("*.md"):
-            assert strict_front_matter(p.read_text())["description"].endswith(
-                "Run it when `docs/facts.md` › Reviewers says."
-            ), (variant, p.name)
-        whens = re.findall(r"^- `[a-z-]+-reviewer`: (.+)$", (repo / "docs/facts.md").read_text(), re.M)
-        assert len(whens) == len(list((repo / ".claude/agents").glob("*.md"))), variant
-        for when in whens:
-            assert not when.lower().startswith(("the same", "same")), (variant, when)
+        assert not (repo / ".claude/agents").exists(), variant

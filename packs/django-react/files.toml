@@ -15,6 +15,7 @@ kind = "owned"
 src = "templates/docker-compose.yml.j2"
 dest = "docker-compose.yml"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/.gitignore"
@@ -65,6 +66,7 @@ mode = "755"
 src = "templates/pyproject.toml.j2"
 dest = "pyproject.toml"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/manage.py"
@@ -625,6 +627,7 @@ when = "flags.has_ai"
 src = "templates/package.json.j2"
 dest = "package.json"
 kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/pnpm-workspace.yaml.j2"
@@ -635,6 +638,7 @@ kind = "owned"
 src = "templates/frontend-package.json.j2"
 dest = "frontend/package.json"
 kind = "seeded"
+role = "product"
 
 [[tree]]
 src = "templates/frontend"

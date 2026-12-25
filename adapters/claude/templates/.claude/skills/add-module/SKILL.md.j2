@@ -8,7 +8,7 @@ description: "Use when creating a new module (a Django app with its own tables a
 
 1. **Where it sits.** Modules sit in layers (`architecture/layers.toml`): a module imports only from layers below it. Pick the layer by who calls it. If two modules need each other, you have one module or a missing lower one.
 2. **Scaffold:** `make new-module NAME=<name>`, with `ABOVE=<module>` to place it in the layer above another. It writes the module and its spec page `docs/spec/<name>.md`; fill in the page.
-3. **Critical?** Where a mistake in it is costly (one of the owner's nevers names it, for example), add `CRITICAL=1`: its rules then live in pure `logic.py` files, and every one is tested through each way in. The same command makes an existing module critical. It needs `rekha` on PATH, and changes nothing when something is missing.
+3. **Critical?** Where a mistake in it is costly (one of the owner's nevers names it, for example), add `CRITICAL=1`: its rules then live in pure `<feature>/logic.py` files, and every one is tested through each way in. The same command makes an existing module critical. It needs `rekha` on PATH, and changes nothing when something is missing.
 4. **Routes** are closed by default. Narrow each with `require_screen(id)` or `require_role(...)` from `modules.accounts.api`, and test that a role it isn't for gets 403. A route is open only when it is on `PUBLIC` in `backend/config/tests/test_api_auth.py`.
 5. **Models.** {{ common.scoped_traps() | replace("\n", "\n   ") }}
 6. **The first feature:** `make new-feature MODULE=<name> NAME=<feature>` (`ENDPOINT=no` when nothing calls it over HTTP).

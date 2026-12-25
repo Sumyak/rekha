@@ -1,11 +1,11 @@
 """Instruction templates hold no setup fact (plan 08 T2, R033).
 
-Every seeded entry says what it is: `role = "instruction"` (AGENTS.md and CLAUDE.md files, skills, review agents,
-the issue and PR templates, the headers of the docs an agent fills in) or `role = "product"` (documents and code
+Every seeded entry says what it is: `role = "instruction"` (AGENTS.md and CLAUDE.md files, skills, the issue
+and PR templates, the headers of the docs an agent fills in) or `role = "product"` (documents and code
 seeded from the answers). An instruction template may read only the names below, so flipping an answer changes no
 instruction file that both renders have; the setup facts are in `docs/facts.md`. Which instruction files exist still
-follows the answers (a reviewer is written only when the level has it), so presence is tested per profile and bytes
-only on files both renders have."""
+follows the answers (a skill is written only where its part of the app is), so bytes are compared only on files both
+renders have."""
 
 from __future__ import annotations
 
@@ -20,11 +20,11 @@ from jinja2 import FileSystemLoader, TemplateNotFound, nodes
 import rekha
 from rekha.context import CONTEXT_KEYS
 from rekha.templating import make_env
-from tests.render.planned import context_of, planned, profile_data
+from tests.render.planned import planned, profile_data
 
 LAYERS = {"core": rekha.CORE, "pack": rekha.ROOT / "packs/django-react", "adapter": rekha.ROOT / "adapters/claude"}
 # What an instruction template may read: whole names, and the parts of two names.
-ALLOWED = {"flags", "product_name", "created", "role_tools"}
+ALLOWED = {"flags", "product_name", "created"}
 ALLOWED_PARTS = {"answers": {"A1"}, "modules": {"layers", "first", "first_feature"}}
 
 
@@ -53,8 +53,7 @@ def test_instruction_and_product_are_split_as_the_plan_says():
         "backend/modules/core/AGENTS.md",
         "backend/modules/{{ module }}/AGENTS.md",
         "backend/modules/{{ module }}/CLAUDE.md",
-        ".claude/skills/task/SKILL.md",
-        ".claude/agents/spec-reviewer.md",
+        ".claude/skills/add-check/SKILL.md",
         ".github/pull_request_template.md",
         ".github/ISSUE_TEMPLATE/task.yml",
         "docs/decisions/README.md",
@@ -65,6 +64,7 @@ def test_instruction_and_product_are_split_as_the_plan_says():
         "docs/rules.md",
         "docs/product.md",
         "docs/design.md",
+        "pyproject.toml",
         "docs/decisions/0001-initial-setup.md",
         "backend/modules/accounts/roles.py",
         "backend/modules/accounts/role_screens.json",
@@ -200,12 +200,12 @@ def test_the_lint_names_the_template_the_line_and_the_name(tmp_path):
         "common.j2:3 reads `derived.ask_first`",
     ]
     (tmp_path / "whole.md.j2").write_text(
-        "{{ answers | tojson }}\n{{ modules['critical'] }}\n{% if strictness %}{% endif %}\n"
+        "{{ answers | tojson }}\n{{ modules['critical'] }}\n{% if rules %}{% endif %}\n"
     )
     assert [str(r) for r in reads(env, "whole.md.j2")] == [
         "whole.md.j2:1 reads `answers`",
         "whole.md.j2:2 reads `modules.critical`",
-        "whole.md.j2:3 reads `strictness`",
+        "whole.md.j2:3 reads `rules`",
     ]
 
 
@@ -213,7 +213,7 @@ def test_the_lint_is_not_fooled_by_a_borrowed_name_a_base_template_or_a_computed
     # Three ways a template could read a setup fact unseen: a macro argument (or loop name) called like a context
     # key, which hid every read of that name in the file; a base template (`extends`), which nobody opened; and an
     # include whose name is worked out at render time, which nobody can open.
-    (tmp_path / "base.j2").write_text("Level: {{ strictness }}\n{% block body %}{% endblock %}\n")
+    (tmp_path / "base.j2").write_text("Rules: {{ rules }}\n{% block body %}{% endblock %}\n")
     (tmp_path / "part.j2").write_text("Merge: {{ answers.C2 }}\n")
     env = make_env(FileSystemLoader(str(tmp_path)))
 
@@ -225,15 +225,15 @@ def test_the_lint_is_not_fooled_by_a_borrowed_name_a_base_template_or_a_computed
         "borrowed.j2:1 reads `answers`",
         "borrowed.j2:2 reads `answers.C2`",
     ]
-    assert found("loop.j2", "{% for limits, rules in [] %}{% endfor %}\n{{ limits.ci_rounds }}\n") == [
-        "loop.j2:2 reads `limits.ci_rounds`"
+    assert found("loop.j2", "{% for limits, rules in [] %}{% endfor %}\n{{ limits.doc_fresh_days }}\n") == [
+        "loop.j2:2 reads `limits.doc_fresh_days`"
     ]
     assert found("child.j2", "{% extends 'base.j2' %}\n{% block body %}{{ flags.has_ui }}{% endblock %}\n") == [
-        "base.j2:1 reads `strictness`"
+        "base.j2:1 reads `rules`"
     ]
     assert found("either.j2", "{% include ['part.j2', 'base.j2'] %}\n") == [
         "part.j2:1 reads `answers.C2`",
-        "base.j2:1 reads `strictness`",
+        "base.j2:1 reads `rules`",
     ]
     assert found("missing.j2", "{% include 'not-there.j2' ignore missing %}\n{% include 'part.j2' %}\n") == [
         "part.j2:1 reads `answers.C2`"
@@ -245,8 +245,8 @@ def test_the_lint_is_not_fooled_by_a_borrowed_name_a_base_template_or_a_computed
     ):
         (got,) = found("computed.j2", source)
         assert got.startswith("computed.j2:") and "a template named at render time" in got, got
-    (tmp_path / "round.j2").write_text("{% include 'round.j2' %}\n{{ derived.reviewers }}\n")
-    assert [str(r) for r in reads(env, "round.j2")] == ["round.j2:2 reads `derived.reviewers`"]  # and it ends
+    (tmp_path / "round.j2").write_text("{% include 'round.j2' %}\n{{ derived.stakes }}\n")
+    assert [str(r) for r in reads(env, "round.j2")] == ["round.j2:2 reads `derived.stakes`"]  # and it ends
 
 
 def test_the_lint_reads_every_instruction_template():
@@ -254,8 +254,7 @@ def test_the_lint_reads_every_instruction_template():
     for src in (
         "templates/AGENTS.md.j2",
         "templates/backend/modules/core/AGENTS.md.j2",
-        "templates/.claude/skills/task/SKILL.md.j2",
-        "templates/.claude/agents/safety-reviewer.md.j2",
+        "templates/.claude/skills/add-check/SKILL.md.j2",
     ):
         assert src in names, src
 
@@ -269,7 +268,6 @@ FLIPS: dict[str, Any] = {
     "A2": ["owner", "staff"],
     "A3": "Staff open the order list → mark one packed",
     "S1": "production",
-    "B1": "medium",
     # another kind only: none at all takes the pointers to docs/data-safety.md with it (`flags`, test_data_safety.py)
     "B2": ["payments"],
     "B6": "locked",  # R083, R084: the answer lives in docs/data-safety.md alone
@@ -335,20 +333,3 @@ def test_flipping_an_answer_changes_no_instruction_file_that_both_renders_have(b
     assert len(both) > 20
     changed = sorted(d for d in both if base[d].data != after[d].data)
     assert not changed, f"flipping {qid} changed instruction files: {changed}"
-
-
-@pytest.mark.parametrize(
-    "variant,expected",
-    [
-        ("min-low", {"spec-reviewer"}),
-        ("mid-medium", {"spec-reviewer", "safety-reviewer", "migration-reviewer", "security-reviewer"}),
-        ("full-high", {"spec-reviewer", "safety-reviewer", "migration-reviewer", "security-reviewer"}),
-    ],
-)
-def test_which_reviewers_exist_follows_the_answers(variant, expected):
-    files = planned(profile_data(variant))
-    agents = {Path(d).stem for d in files if d.startswith(".claude/agents/")}
-    assert agents == expected
-    assert set(context_of(profile_data(variant))["derived"]["reviewers"]) == expected
-    no_h1 = planned(profile_data("full-high", H1=[]))
-    assert ".claude/agents/safety-reviewer.md" not in no_h1

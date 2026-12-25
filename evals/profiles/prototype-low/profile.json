@@ -165,9 +165,6 @@
     "uv": "0.13.12"
   },
   "limits": {
-    "question_budget": 3,
-    "owner_wait_days": 7,
-    "ci_rounds": 2,
     "doc_fresh_days": 90
   },
   "created": "2026-12-20"

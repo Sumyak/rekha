@@ -1,4 +1,4 @@
-"""Render a repo skill or agent template the way the render would, for static tests (plan 05).
+"""Render a repo skill the way the render would, for static tests (plan 05).
 
 The context is built from the test pack in `tests/fixtures/packs/pack-mini` with the flags the test
 asks for, so a repo without a UI or a database can be rendered too. "The rendered repo" is the set of
@@ -30,7 +30,6 @@ from tests.helpers import FIXTURES, load
 
 ADAPTER = ROOT / "adapters/claude"
 SKILLS = ADAPTER / "templates/.claude/skills"
-AGENTS = ADAPTER / "templates/.claude/agents"
 
 # The two repos every plan-05 test renders: the smallest (low, no UI, no database, no jobs, no AI)
 # and the biggest (high, with all of them).
@@ -113,7 +112,6 @@ CHECKS_PATHS = [
     "docs/rules.md",
     ".rekha/exceptions.toml",
     ".github/workflows/verify.yml",
-    ".github/CODEOWNERS",
     "frontend/e2e/**",
 ]
 PACK = ROOT / "packs/django-react"
@@ -144,7 +142,7 @@ def _make_args() -> dict[str, set[str]]:
 
 
 def _make_base() -> set[str]:
-    """Every target the pack's Makefile writes at every level (the ones behind a flag are added by
+    """Every target the pack's Makefile writes in every repo (the ones behind a flag are added by
     make_targets)."""
     phony = re.search(r"^\.PHONY:(.*)$", _MAKEFILE, re.M).group(1)  # type: ignore[union-attr]
     phony = re.sub(r"\{%.*?%\}", " ", phony)
@@ -188,8 +186,6 @@ def repo_paths(ctx: dict[str, Any]) -> list[str]:
         paths = [p for p in paths if not p.startswith(_DB_ONLY)]
     if ctx["flags"]["has_ai"]:
         paths += ["docs/research/*", "backend/modules/ai/*"]
-    if ctx["answers"].get("C2") != "person":
-        paths.append("tools/guard/wrappers/merge.py")  # the wrapper is in the guard tree already; kept explicit
     return paths
 
 
@@ -209,7 +205,6 @@ def exists(path: str, patterns: list[str]) -> bool:
     return False
 
 
-WRAPPERS = {p.name for p in (ROOT / "core/guard/wrappers").glob("*.py") if not p.name.startswith("_")}
 _PATH_SUFFIX = (".md", ".toml", ".py", ".json", ".yml", ".ts", ".sh")
 
 
@@ -228,8 +223,6 @@ def named_paths(text: str) -> set[str]:
         for s in span.split():
             if s.startswith(("http", "-", "$", "{", "#", "<", "../")) or "(" in s or "=" in s or "|" in s:
                 continue
-            if "/" not in s and s in WRAPPERS:
-                s = f"tools/guard/wrappers/{s}"  # a skill may name a wrapper by its file name
             if "/" in s or s.endswith(_PATH_SUFFIX):
                 out.add(s)
     return out
@@ -249,24 +242,12 @@ def make_calls(text: str) -> list[tuple[str, set[str]]]:
     return out
 
 
-# Every skill and agent name Rekha can write; a backticked one in a skill or agent is a pointer to
-# that file, which must be rendered in the same repo.
+# Every skill Rekha can write; a backticked name is a pointer to that skill, which must be in the same repo.
 KNOWN_SKILLS = {p.name for p in SKILLS.iterdir() if p.is_dir()} | {"impeccable", "webapp-testing"}
-KNOWN_AGENTS = {p.name.removesuffix(".md.j2") for p in AGENTS.glob("*.md.j2")} | {"qa-agent"}
 
 
-def named_skills_and_agents(text: str) -> set[str]:
-    return {s for s in code_spans(text) if s in KNOWN_SKILLS | KNOWN_AGENTS}
-
-
-def missing_skills_and_agents(text: str, ctx: dict[str, Any]) -> list[str]:
-    patterns = repo_paths(ctx)
-    out = []
-    for name in sorted(named_skills_and_agents(text)):
-        path = f".claude/skills/{name}/SKILL.md" if name in KNOWN_SKILLS else f".claude/agents/{name}.md"
-        if not exists(path, patterns):
-            out.append(name)
-    return out
+def named_skills(text: str) -> set[str]:
+    return {s for s in code_spans(text) if s in KNOWN_SKILLS}
 
 
 def skill_text(name: str, ctx: dict[str, Any]) -> str:
