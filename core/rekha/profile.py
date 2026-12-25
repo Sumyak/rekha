@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from rekha.pack import Pack
 
 SCHEMA_VERSION = 1
-DEFAULT_LIMITS = {"question_budget": 3, "owner_wait_days": 7, "ci_rounds": 2, "doc_fresh_days": 90}
+DEFAULT_LIMITS = {"doc_fresh_days": 90}
 # Modules every pack writes itself; the profile's layer map holds only the product's own.
 RESERVED_MODULES = ("core", "accounts", "ai")
 NEVER_MENU = (

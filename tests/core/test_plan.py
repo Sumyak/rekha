@@ -37,26 +37,19 @@ raise SystemExit(0 if all(told.get(i) == "passed" for i in ids) else 1)
 """
 
 FACTS = """\
-Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-render.
+# Setup facts
 
-## Product
-A shop.
+Written from `.rekha/profile.json`: change the answer there and render again, never this file.
 
 ## Decides
 - The owner decides what the product does; ask them in the session. {gaps} Work comes from GitHub issues.
 
-## Merge
-A person merges every PR.
-
-## Level
-{level}. No critical modules.
-
-## Ask first
-Never without the owner's yes, recorded as a decision: a new migration.
+## Ask first, and wait for a yes
+- a change that alters or deletes data already stored
 """
 GAPS = {
     "ask": "Spec gaps that add or change behaviour: ask, with your pick.",
-    "decide": "Spec gaps that add or change behaviour: decide, labelled as an agent default (spec page, PR).",
+    "decide": "Spec gaps that add or change behaviour: decide, and say so on the spec page and in your report.",
 }
 
 
@@ -176,7 +169,7 @@ def commit(root: Path, message: str = "work") -> str:
     return git(root, "rev-parse", "--short", "HEAD").strip()
 
 
-def shop(root: Path, *, mode: str = "decide", level: str = "Medium", plan: str | None = None) -> Path:
+def shop(root: Path, *, mode: str = "decide", plan: str | None = None) -> Path:
     """A made-up shop: three modules, decisions, a test file, a plan, facts and spec pages."""
     (root / "tools").mkdir(parents=True, exist_ok=True)
     for name in ("plan.py", "decision.py", "context.py"):
@@ -187,7 +180,7 @@ def shop(root: Path, *, mode: str = "decide", level: str = "Medium", plan: str |
         {
             "tools/verify.py": FAKE_VERIFY,
             "architecture/layers.toml": 'layers = [["reports"], ["orders", "payments"], ["core"]]\ncritical = []\n',
-            "docs/facts.md": FACTS.format(gaps=GAPS[mode], level=level),
+            "docs/facts.md": FACTS.format(gaps=GAPS[mode]),
             "docs/spec/orders.md": spec("orders", "Customers place, change and cancel orders."),
             "docs/spec/payments.md": spec("payments", "Takes and refunds card payments."),
             "docs/spec/reports.md": spec("reports"),
@@ -714,7 +707,7 @@ def test_clarify_under_ask_puts_the_five_in_one_batch_and_asks_the_approval_sepa
     ask = out.split("Approvals", 1)[1]
     assert "A new migration: the cancelled-at column" in ask and "0004_cancelled_at.py" in ask
     # R078: one reply to the questions and the approval together could never be a plain yes
-    assert "in one message with no other question in it" in " ".join(ask.split())
+    assert "apart from any question" in " ".join(ask.split()) and "Ask the owner in one message" in ask
     assert {m: (r / f"docs/spec/{m}.md").read_text() for m in ("orders", "payments")} == before
     assert "agent default" not in (r / PLAN).read_text()
     assert statuses(r) == {f"Q{n}": "asked" for n in range(1, 7)}
@@ -729,15 +722,12 @@ def test_an_approval_is_asked_even_when_the_spec_answers_everything(tmp_path):
 
 
 def test_two_approvals_are_one_batched_ask_naming_both_files(tmp_path):
-    for level in ("Medium", "High"):
-        r = shop(tmp_path / level, mode="decide", level=level, plan=plan_text(questions=[APPROVAL, APPROVAL_2]))
-        out = ok(clarify(r))
-        assert out.count("Approvals") == 1
-        ask = out.split("Approvals", 1)[1]
-        assert "0004_cancelled_at.py" in ask and "pyproject.toml, uv.lock" in ask
-        assert "one message" in ask and "make decision" in ask and "What changed" in ask
-        if level == "High":
-            assert "comment" in ask and "yes <id>" in ask
+    r = shop(tmp_path / "shop", mode="decide", plan=plan_text(questions=[APPROVAL, APPROVAL_2]))
+    out = ok(clarify(r))
+    assert out.count("Approvals") == 1
+    ask = out.split("Approvals", 1)[1]
+    assert "0004_cancelled_at.py" in ask and "pyproject.toml, uv.lock" in ask
+    assert "one message" in ask and "make decision" in ask and "What changed" in ask
 
 
 def test_an_approval_is_never_defaulted_or_counted_in_the_five(tmp_path):

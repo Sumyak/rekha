@@ -207,6 +207,7 @@ def test_at_stake_says_what_it_is_and_what_that_adds():
 def test_a_long_list_of_critical_modules_is_a_pointer():
     data = profile_data("full-high")
     data["modules"]["layers"] = [["reports"], [f"a_module_with_a_long_name_{i}" for i in range(4)]]
+    data["modules"]["layers"][0] += ["orders", "payments"]
     data["answers"]["H1"] = data["modules"]["layers"][1]
     [line] = sections(text(planned(data), FACTS))["At stake"]
     assert "architecture/layers.toml" in line and "a_module_with_a_long_name_0" not in line
@@ -261,15 +262,12 @@ def test_always_loaded_files_fit_140_lines(files, profile):
 
 
 def test_flipping_c2_changes_facts_and_owned_files_only(tmp_path):
-    # In a fresh render the seeded product documents that follow C2 differ too (R-MERGE in docs/rules.md, the
-    # Renovate grants), and no instruction file does. Re-rendering a repo after the flip writes owned files only:
-    # the facts file among them, every seeded file kept as the team has it.
+    # No seeded file follows C2, so a fresh render and a later one agree: the facts file and the guard's own.
     before, after = planned(profile_data("full-high")), planned(profile_data("full-high", C2="agent"))
     assert set(before) == set(after)
     changed = sorted(d for d in before if before[d].data != after[d].data)
     assert FACTS in changed
-    seeded = [d for d in changed if before[d].kind == "seeded"]
-    assert seeded and all(before[d].role == "product" for d in seeded), seeded
+    assert all(before[d].kind == "owned" for d in changed), changed
 
     out = tmp_path / "repo"
     profile = out / ".rekha/profile.json"

@@ -35,7 +35,7 @@ def test_render_cli_exit_codes(tmp_path, capsys):  # 0 ok; 1 invalid profile; 3 
     bad = write_json(tmp_path / "bad.json", load("full-high.json") | {"pack": "pack-mini", "strictness": "low"})
     code, out, err = run(capsys, "render", "--profile", str(bad), "--out", str(tmp_path / "x"))
     assert code == 1
-    assert 'strictness: Strictness is "low" but the risk answer B1 is "high". Fix: Set strictness' in err
+    assert "strictness: `strictness` isn't a field this Rekha reads. Fix: Remove `strictness`." in err
 
     (repo / "Makefile").write_text("edited by hand\n")
     code, out, err = run(capsys, "render", "--profile", str(profile), "--out", str(repo))
@@ -119,18 +119,16 @@ def test_render_output_lists_counts(tmp_path, capsys):
     assert code == 0 and f"Rendered {len(written)} files" in out
 
 
-def test_render_cli_says_which_decided_edits_were_kept_or_replaced(tmp_path, capsys):
-    from rekha.manifest import Manifest
-
+def test_render_cli_says_which_kept_edits_were_kept_or_replaced(tmp_path, capsys):
     repo = tmp_path / "repo"
     profile = profile_in(repo)
     assert run(capsys, "render", "--profile", str(profile), "--out", str(repo))[0] == 0
-    (repo / "Makefile").write_text("decided\n")
-    m = Manifest.load(repo)
-    m.record("Makefile", "owned", b"decided\n", "644", decision="0002")
-    m.save(repo)
+    (repo / "Makefile").write_text("the team's\n")
+    kept = "Kept (your own version):\n- Makefile"
+    code, out, err = run(capsys, "render", "--profile", str(profile), "--out", str(repo), "--keep-edits")
+    assert code == 0 and kept in out
     code, out, err = run(capsys, "render", "--profile", str(profile), "--out", str(repo))
-    assert code == 0 and "Kept (edited with a decision):\n- Makefile" in out
+    assert code == 0 and kept in out  # remembered: no flag needed the next time
     code, out, err = run(capsys, "render", "--profile", str(profile), "--out", str(repo), "--overwrite-owned")
     assert code == 0 and "Replaced (edited since Rekha wrote them):\n- Makefile" in out
 

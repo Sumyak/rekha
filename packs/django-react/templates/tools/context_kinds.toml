@@ -9,7 +9,7 @@ schema_version = 1
 [[kind]]
 name = "a dependency file or lockfile"
 files = ["pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "docker-compose.yml"]
-rules = ["R-DEPS", "R-COOLDOWN", "R-LOCK", "R-CVE"]
+rules = ["R-COOLDOWN", "R-LOCK", "R-CVE"]
 says = "the package is locked and its release has waited out the cooldown"
 
 [[kind]]

@@ -149,7 +149,9 @@ def test_renamed_api_function_shows_as_removed_and_added(git_repo):
 
 def test_generated_files_are_counted_not_listed(git_repo):
     root = git_repo
-    trees.write(root, {"tools/guard/stack.toml": '[generated]\nglobs = ["frontend/src/shared/api/**"]\n'})
+    globs = 'globs = ["frontend/src/shared/api/**"]'
+    data = f'schema_version = 1\n\n[[instance]]\nrule = "R-GEN"\n{globs}\n'
+    trees.write(root, {"tools/checks/generated_path.toml": data})
     commit(root, "the generated globs")
     git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
     for n in range(3):
@@ -264,7 +266,7 @@ def test_kinds_of_change_seen_in_the_diff_bring_their_rules(git_repo):
     append(root, "backend/modules/payments/adapters.py", "# retry once\n")
     must = changed(root).split("\nMUST READ", 1)[1]
     kinds = must.split("Also applies, by kind of change\n", 1)[1].split("\n\n", 1)[0]
-    assert re.search(r"a dependency file or lockfile +R-DEPS, R-LOCK +make add-dep", kinds), kinds
+    assert re.search(r"a dependency file or lockfile +R-LOCK +the package is locked", kinds), kinds
     assert re.search(r"a migration +R-MIGR +make new-migration", kinds)
     assert re.search(r"an adapters.py or a gateway file +R-NEVER-1 ", kinds)
     assert "a schemas.py" not in kinds  # not in this diff
@@ -320,12 +322,8 @@ def test_a_big_change_says_verify_full_not_consider(git_repo):
     root = git_repo
     edit(root, "backend/modules/reports/daily/big.py", "X = 1\n" * 450)
     verify = block(changed(root), "VERIFY WITH")
-    assert verify.splitlines()[1].startswith(
-        "  make verify-full: a big change: 450 changed lines, over the limit of 400"
-    )
+    assert verify.splitlines()[1].startswith("  make verify-full: a big change: 450 changed lines, over 400")
     assert "consider" not in verify.lower()
-    trees.write(root, {"docs/facts.md": "# Facts\n\n## Limits\n- PR size: 1,000 changed lines\n"})
-    assert block(changed(root), "VERIFY WITH").splitlines()[1].startswith("  make verify-fast")
 
 
 def test_it_says_what_ci_is_configured_to_run_and_never_that_it_ran(git_repo):

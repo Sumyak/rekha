@@ -166,10 +166,6 @@
     "node": "24",
     "typescript": "6"
   },
-  "limits": {
-    "question_budget": 3,
-    "owner_wait_days": 7,
-    "ci_rounds": 2
-  },
+  "limits": { "doc_fresh_days": 90 },
   "created": "2026-12-14"
 }

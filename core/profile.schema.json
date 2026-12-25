@@ -178,21 +178,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "question_budget": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 99
-        },
-        "owner_wait_days": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 99
-        },
-        "ci_rounds": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 99
-        },
         "doc_fresh_days": {
           "type": "integer",
           "minimum": 1,
@@ -209,20 +194,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "owner_github_login": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$",
-          "x-fix": "Use the owner's GitHub login."
-        },
-        "owner_github_id": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "agent_github_login": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$",
-          "x-fix": "Use the agent account's GitHub login."
-        },
         "repository": {
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}/[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",

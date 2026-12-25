@@ -211,11 +211,11 @@ def test_load_refuses_a_manifest_it_cant_read(tmp_path, text):
         Manifest.load(tmp_path)
 
 
-def test_decision_is_kept(tmp_path):
+def test_a_kept_edit_is_remembered(tmp_path):
     m = Manifest()
-    m.record("Makefile", "owned", b"x", "644", decision="0004")
+    m.record("Makefile", "owned", b"x", "644", edited="yes")
     m.save(tmp_path)
-    assert Manifest.load(tmp_path).files["Makefile"] == Entry("owned", sha256_bytes(b"x"), "644", decision="0004")
+    assert Manifest.load(tmp_path).files["Makefile"] == Entry("owned", sha256_bytes(b"x"), "644", edited="yes")
 
 
 def test_remove_and_get(repo):
@@ -277,7 +277,7 @@ def test_the_render_records_the_profile_hash_without_nevers_activated_and_module
 # The owned files a never or an `activated` row may change without a re-render: `make rules` rebuilds the first two,
 # and the never's check data, its planted test and the guard's entry are covered by the fingerprint, the derived
 # compare and the registry test (plan 08 T3).
-COVERED = ("tools/checks/", "backend/tests/rules/planted/", "tools/guard/config.toml", "docs/facts.md")
+COVERED = ("tools/checks/", "backend/tests/rules/planted/", "docs/facts.md")
 
 
 def owned_changes(before: dict, after: dict) -> list[str]:
@@ -304,20 +304,12 @@ def flips(data: dict) -> list[tuple[str, dict]]:
 
     flip("rekha_version", lambda d: d.update(rekha_version="0.0.99"))
     flip("sources", lambda d: d.update(sources={"A1": "default"}))
-    flip("strictness", lambda d: d.update(strictness="medium", answers=d["answers"] | {"B1": "medium"}))
     flip("versions", lambda d: d["versions"].update(django="4.2.0"))
-    flip("limits", lambda d: d.update(limits={"question_budget": 7, "ci_rounds": 5}))
+    flip("limits", lambda d: d.update(limits={"doc_fresh_days": 30}))
     flip("created", lambda d: d.update(created="2027-01-02"))
     flip(
         "identities",
-        lambda d: d.update(
-            identities={
-                "owner_github_login": "shop-owner",
-                "owner_github_id": 12,
-                "agent_github_login": "shop-bot",
-                "repository": "github.com/shop-owner/orders",
-            }
-        ),
+        lambda d: d.update(identities={"repository": "github.com/shop-owner/orders", "github_checks": False}),
     )
     flip(
         "nevers",
@@ -331,12 +323,12 @@ def flips(data: dict) -> list[tuple[str, dict]]:
         ),
     )
     flip("nevers", lambda d: d["nevers"][0]["params"].update(pattern="pay_sdk"))
-    flip("activated", lambda d: d.update(activated=[{"rule": "R-NEVER-3", "target": "orders", "decision": "0002"}]))
+    flip("activated", lambda d: d.update(activated=[{"rule": "R-NEVER-3", "target": "orders"}]))
     flip("modules", lambda d: d["modules"].update(layers=[["reports"], ["orders", "payments", "stock"]]))
     flip("modules", lambda d: d["modules"].update(first_feature="take_order"))
     for qid, value in data["answers"].items():
         other = {True: False, False: True}.get(value) if isinstance(value, bool) else None
-        if isinstance(value, str) and qid not in ("B1",):
+        if isinstance(value, str):
             other = value + " changed" if qid in ("A0", "A1", "A3") else None
         if other is not None:
             flip(f"answers.{qid}", lambda d, q=qid, v=other: d["answers"].update({q: v}))
@@ -362,10 +354,8 @@ def test_every_profile_key_an_owned_file_reads_is_in_the_hash():
             assert not uncovered, f"{key} changes owned files the hash leaves out: {uncovered}"
         elif changed:
             assert tool.profile_sha256(data) != tool.profile_sha256(base), key
-    # the flips reach what matters: owned files that read the strictness, the limits, the identities, an answer
-    assert {"strictness", "limits", "identities", "answers.E4"} <= {
-        k for k, d in flips(base) if owned_changes(before, planned(d))
-    }
+    # the flips reach what matters: owned files that read the limits, the identities, an answer
+    assert {"limits", "identities", "answers.E4"} <= {k for k, d in flips(base) if owned_changes(before, planned(d))}
 
 
 def test_the_render_and_the_repo_hash_the_profile_alike(tmp_path):
