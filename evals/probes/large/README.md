@@ -49,9 +49,11 @@ The first run was in the cloud on 24 Dec 2026, because the owner's computer was 
 
 - Headless sessions aren't signed in there, so each run was a subagent with only the shell and file tools. `run.py` was not used. Hooks don't fire for a subagent, and it couldn't start a reviewer of its own. Cost couldn't be measured.
 - Jobs 1, 5 and 6 were also the round: their three branches were merged by a fourth run, in all three versions and not only two.
-- Job 7 was not run. `plain` passed every job that was, so the plan gives the repeats to the two hardest jobs; those were not run either.
+- Job 7 was not run there. `plain` passed every job that was, so the plan gives the repeats to the two hardest jobs; those were not run either.
 - `light` got lists of who calls each module's functions, of screens and of settings, not a list of every path each rule covers.
 - 24 runs, with 4 launches before them on the owner's computer that gave no result.
+
+The guard was then tried on the owner's computer, 24 and 25 Dec, with `run.py`: a fourth version, `guard`, which is `plain` with Rekha's own guard, against `plain` on jobs 2, 4 and 7.
 
 ## Running it
 
