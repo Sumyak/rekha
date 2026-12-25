@@ -334,7 +334,8 @@ def test_the_guard_is_there():
     names = (".claude/settings.json", ".claude/guard/guard.py", ".claude/guard/guard.json")
     missing = [rel for rel in names if not (ROOT / rel).is_file()]
     assert not missing, "\n".join(
-        f"{rel} is missing, so the guard stops nothing. Fix: restore it with `git checkout -- {rel}`." for rel in missing
+        f"{rel} is missing, so the guard stops nothing. Fix: restore it with `git checkout -- {rel}`."
+        for rel in missing
     )
 
 

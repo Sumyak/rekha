@@ -956,8 +956,8 @@ def clarify(root: Path, name: str, pr: str | None, today: datetime.date) -> int:
             say(f"{k}. {r.cells[3]} ({r.cells[0]}) My pick: {r.cells[4]}. Files: {r.cells[5]}")
             status[r.line] = "asked"
         say(
-            "\nA yes covers only the files named. Then `make decision NAME=<short-name> MODULES=repo` quotes the owner's "
-            "words, with those files on `- What changed:`, and each row says `granted <decision id>`."
+            "\nA yes covers only the files named. Then `make decision NAME=<short-name> MODULES=repo` quotes the "
+            "owner's words, with those files on `- What changed:`, and each row says `granted <decision id>`."
         )
     lines = list(plan.lines)
     for line_no, value in status.items():

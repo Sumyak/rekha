@@ -18,14 +18,14 @@ from types import ModuleType
 
 import pytest
 import yaml
-
-import rekha
 from guard import ci, hook, post_tool
 from guard import decisions as guard_decisions
 from guard import paths as guard_paths
 from guard.config import load_config
 from guard.tests.helpers import git as guard_git
 from guard.tests.helpers import payload
+
+import rekha
 from tests.checks.helpers import copy_of
 from tests.pack.conftest import TEMPLATES, load_tool
 

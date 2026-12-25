@@ -4,10 +4,11 @@
     tools/rules.py sync      rebuild the never rows of tools/checks/rules.json and the `## Never` block of
                              docs/facts.md from .rekha/profile.json, update their hashes in .rekha/manifest.json,
                              and print each never's check data as the profile gives it where it differs
-    tools/rules.py check     fail when `sync` would change anything, when a derived file was edited, when a never's check data doesn't follow the profile (its `profile`
-                             fingerprint, or a key its params give), when an `activated` row isn't carried out by
-                             the rule list, or when a rule active on main went back to pending here (the `rules`
-                             verify step)
+    tools/rules.py check     fail when `sync` would change anything, when a derived file was edited, when a
+                             never's check data doesn't follow the profile (its `profile` fingerprint, or a key
+                             its params give), when an `activated` row isn't carried out by
+                             the rule list, or when a rule active on main went back to pending here (the
+                             `rules` verify step)
     tools/rules.py activate --rule R --target T
                              make a pending rule active for one target (`make rule-activate`)
 

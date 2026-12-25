@@ -17,14 +17,13 @@ A rule about a change (`generated-path`, `immutable-path`, `ask-gate`, `test-int
 `planted_<capability>(rule_id)` returns {path: (text on main, text in the change)}, and `expect_change_broken` makes
 that change in a scratch repo and expects the check to fail on it.
 
-`wired(rule, entry, case)` marks a behaviour rule's wiring test (plan 08 T9): where something is at stake, each way in the rule
-applies to has one for the blocked case, the allowed case and the boundary. Written by Rekha.
+`wired(rule, entry, case)` marks a behaviour rule's wiring test (plan 08 T9): where something is at stake, each way
+in the rule applies to has one for the blocked case, the allowed case and the boundary. Written by Rekha.
 """
 
 from __future__ import annotations
 
 import importlib
-import os
 import re
 import shutil
 import subprocess
@@ -175,12 +174,11 @@ def changed_scratch(files: dict[str, tuple[str | None, str | None]]) -> Iterator
         for path, (before, _) in files.items():
             if before is None:
                 (copy / path).unlink(missing_ok=True)
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        env |= {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
-        who = ["-c", "user.name=planted", "-c", "user.email=planted@example.test"]
+        _checklib()
+        git = importlib.import_module("against_main").git
+        plain = ["-c", "user.name=planted", "-c", "user.email=planted@example.test", "-c", "commit.gpgsign=false"]
         for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qnm", "planted"]):
-            made = subprocess.run(["git", *who, *args], cwd=copy, env=env, text=True, capture_output=True, check=False)
-            assert made.returncode == 0, f"git {args[0]} failed in the scratch repo: {made.stderr}"
+            assert git(copy, *plain, *args) is not None, f"git {args[0]} failed in the scratch repo"
         for path, (_, after) in files.items():
             if after is None:
                 (copy / path).unlink()
@@ -236,7 +234,7 @@ def wired(rule: str, entry: str, case: str) -> Callable[[Callable[..., Any]], Ca
     return mark
 
 
-def __getattr__(name: str) -> Callable[[str], dict[str, str]]:
+def __getattr__(name: str) -> Callable[[str], dict[str, Any]]:
     """`planted_banned_api(rule_id)` is `planted("banned-api", rule_id)`, for every capability."""
     if name.startswith("planted_") and re.fullmatch(r"[a-z][a-z0-9_]*", name):
         capability = name.removeprefix("planted_").replace("_", "-")

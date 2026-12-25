@@ -1080,6 +1080,7 @@ def test_the_log_filter_tests_pass_in_the_repo(installed, profile):
 def test_rule_and_decision_id_grammars_are_shared():
     from guard.decisions import DECISION_FILE as GUARD_FILE
     from guard.decisions import DECISION_ID
+
     from rekha import CORE
     from tests.pack.conftest import TEMPLATES
 

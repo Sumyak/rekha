@@ -476,7 +476,8 @@ def render(
     rekha_root: Path | None = None,
 ) -> RenderResult:
     """Render the profile into `out_dir`. `rekha_root` is where packs/ and adapters/ live
-    (default: this plugin). `keep_edits` keeps the owned files a team changed, now and in later renders. Raises ProfileError, PackError, RenderError or OwnedDrift."""
+    (default: this plugin). `keep_edits` keeps the owned files a team changed, now and in later renders. Raises
+    ProfileError, PackError, RenderError or OwnedDrift."""
     root = Path(rekha_root) if rekha_root is not None else rekha.ROOT
     profile = load_profile(Path(profile_path))
     pack = load_pack(root, profile.pack)

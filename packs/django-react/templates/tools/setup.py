@@ -379,8 +379,7 @@ def hooks(env: dict[str, str]) -> None:
 TRUST = (
     'setup: one more step, once: open `claude` in this folder. It asks whether you trust the folder, with "No, exit" '
     'marked: press the down arrow to "Yes, I trust this folder", then Enter (Enter alone closes it). Until then '
-    "Claude Code ignores this repo's permissions (.claude/settings.json), so agents ask before every command "
-    "and a headless run (`claude -p`) can't even run `make verify-fast`."
+    "Claude Code ignores this repo's settings (.claude/settings.json), so its guard is off."
 )
 
 

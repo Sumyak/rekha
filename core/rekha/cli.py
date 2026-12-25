@@ -68,7 +68,9 @@ def build_parser() -> argparse.ArgumentParser:
     edited = rd.add_mutually_exclusive_group()
     edited.add_argument("--overwrite-owned", action="store_true", help="replace owned files that were edited")
     edited.add_argument(
-        "--keep-edits", action="store_true", help="keep owned files that were edited, as the team's own version from now on"
+        "--keep-edits",
+        action="store_true",
+        help="keep owned files that were edited, as the team's own version from now on",
     )
 
     ids = sub.add_parser("identities", help="write the profile's identity fields and nothing else")

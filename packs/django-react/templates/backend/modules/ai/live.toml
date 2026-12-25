@@ -1,6 +1,4 @@
 # Which version of each AI job is live, and the settings it runs at: `[jobs] <job> = <version>`, then
 # `[settings.<job>]` with model, temperature and tools. Change it after a passing eval run at those settings. A job
 # that isn't listed can't run; the ai-gate check holds every listed job to its eval record.
-[jobs] <job> = <version>`, then `[settings.<job>]` with model, temperature and tools. A job
-# that isn't listed can't run; the ai-gate check holds every listed job to its eval record.
 [jobs]

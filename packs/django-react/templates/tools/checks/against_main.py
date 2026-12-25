@@ -85,7 +85,9 @@ def of(root: Path) -> Change:
     paths = {path: kind[0] if kind[0] in "AD" else "M" for kind, path in zip(listed[::2], listed[1::2], strict=False)}
     new = (git(root, "ls-files", "--others", "--exclude-standard", "-z") or b"").decode().split("\0")
     paths |= {path: "A" for path in new if path}
-    texts = [(root / p).read_text(encoding="utf-8") for p, kind in paths.items() if kind == "A" and DECISION.fullmatch(p)]
+    texts = [
+        (root / p).read_text(encoding="utf-8") for p, kind in paths.items() if kind == "A" and DECISION.fullmatch(p)
+    ]
     return Change(root, base, dict(sorted(paths.items())), [t for t in texts if OWNER_WORDS.search(t)])
 
 

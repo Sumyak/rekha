@@ -12,8 +12,8 @@ import tomllib
 from typing import Any
 
 import pytest
-
 from guard import paths
+
 from rekha.render import render
 from tests.render.planned import planned, profile_data, text
 

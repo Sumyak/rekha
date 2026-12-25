@@ -20,8 +20,8 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from guard.tests.helpers import agent_line, payload, typed_line, write_transcript
+
 from tests.pack.growth import PROFILE
 from tests.scenarios.walk import Shop, said
 

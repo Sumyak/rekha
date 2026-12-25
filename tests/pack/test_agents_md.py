@@ -6,8 +6,8 @@ import re
 from pathlib import Path
 
 import pytest
-
 from guard.rules import stop_check
+
 from tests.helpers import load
 from tests.pack.conftest import make_targets
 

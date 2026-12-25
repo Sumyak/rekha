@@ -20,7 +20,9 @@ AGAINST_MAIN = True
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
     change = against_main.of(root)
     return [
-        Violation(i["rule"], path, None, f"{i['message']}: {'deleted' if change.paths[path] == 'D' else 'changed'}", i["fix"])
+        Violation(
+            i["rule"], path, None, f"{i['message']}: {'deleted' if change.paths[path] == 'D' else 'changed'}", i["fix"]
+        )
         for i in instances
         for path in change.touched(against_main.globs(i, CAPABILITY), "MD")
     ]
@@ -33,4 +35,4 @@ def targets(instance: dict[str, Any]) -> list[str]:
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, tuple[str | None, str | None]]:
     tag = against_main.tag(instance, n)
     found = [against_main.example_path(g, tag, root) for g in against_main.globs(instance, CAPABILITY)]
-    return {path: ("a = 1\n", "a = 2\n") for path in found}
+    return dict.fromkeys(found, ("a = 1\n", "a = 2\n"))

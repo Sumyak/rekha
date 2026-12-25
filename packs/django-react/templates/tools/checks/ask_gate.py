@@ -54,7 +54,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     found = []
     for i in instances:
         globs, migrations, safe = _lists(i)
-        waiting = {path: "" for path in change.touched(globs)} if globs else {}
+        waiting = dict.fromkeys(change.touched(globs), "") if globs else {}
         for path in change.touched(migrations, "A") if migrations else []:
             why = _alters(change, path, safe)
             if why:

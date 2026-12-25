@@ -114,7 +114,8 @@ def _decision_files(decision: str, root: Path) -> list[Path]:
 
 
 def replaced(root: Path) -> dict[str, list[str]]:
-    """{a decision's id: the ids of the decisions that replace it}, as tools/decision.py reads it: every line that starts `- Supersedes:` in every decision file in docs/decisions/ (a plain
+    """{a decision's id: the ids of the decisions that replace it}, as tools/decision.py reads it: every
+    line that starts `- Supersedes:` in every decision file in docs/decisions/ (a plain
     file with a decision's name, not a link), and each run of four or more digits on it, as written."""
     folder = root / DECISIONS
     if not folder.is_dir() or folder.is_symlink():

@@ -134,7 +134,10 @@ PROFILE = ".rekha/profile.json"
 MANIFEST = ".rekha/manifest.json"
 RULES_MD = Path("docs/rules.md")
 CRITICAL_LINE = re.compile(r"^critical = .*$", re.M)
-CRITICAL_YES = "- Critical: yes. A mistake here is costly, so its rules live only in pure logic.py files, tested through every way in."
+CRITICAL_YES = (
+    "- Critical: yes. A mistake here is costly, so its rules live only in pure logic.py files, tested through every "
+    "way in."
+)
 ENTRY = re.compile(r"^### (\S+): ")  # a rule's entry in docs/rules.md
 BULLET = re.compile(r"^(- [^:]+: )(.*)$")
 NOT_RENDERED = (

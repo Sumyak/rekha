@@ -9,10 +9,10 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from guard import check_output
 from guard.config import load_config
 from guard.rules import stop_check
+
 from tests.pack.conftest import TEMPLATES
 from tests.pack.test_verify_ladder import step, write_repo
 

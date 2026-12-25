@@ -4,8 +4,8 @@ request as main would be with it, in a throwaway copy, then merges it. Nothing m
 
     make merge PR=12
 
-`python3 tools/merge.py --protect` prints what to switch on in GitHub so that main takes only checked pull requests; with
-`--apply` it switches it on. That is the owner's, and needs admin rights. Written by Rekha; standard library only.
+`python3 tools/merge.py --protect` prints what to switch on in GitHub so that main takes only checked pull requests;
+with `--apply` it switches it on. That is the owner's, and needs admin rights. Written by Rekha; standard library only.
 """
 
 from __future__ import annotations

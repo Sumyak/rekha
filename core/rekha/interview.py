@@ -1004,7 +1004,7 @@ def _go_aheads(merges: Any) -> str:
         "repo. What can't be undone (deleting a database, anything on the live system) you do yourself."
     )
     if merges in ("agent", "agent-low-risk"):
-        said += " Because changes go in by themselves, you see most of them after they are in, and checks can miss something."
+        said += " Because changes go in by themselves, you see most of them afterwards, and checks can miss something."
     return said
 
 

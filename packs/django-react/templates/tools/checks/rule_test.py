@@ -807,8 +807,8 @@ def _pending(entry: registry.Entry, module: str, root: Path, broken: Report) -> 
 def _every_way_in(
     entry: registry.Entry, module: str, root: Path, broken: Report, wired: list[Wired], tables: list[tuple[str, int]]
 ) -> None:
-    """An active behaviour rule where something is at stake: every way in accounted for, three wiring tests per entry point, and a
-    table with blocked, allowed and boundary rows (R050)."""
+    """An active behaviour rule where something is at stake: every way in accounted for, three wiring
+    tests per entry point, and a table with blocked, allowed and boundary rows (R050)."""
     cases = CASES[:2] if entry.no_boundary else CASES
     named = entry.entry_points
     if named is None:

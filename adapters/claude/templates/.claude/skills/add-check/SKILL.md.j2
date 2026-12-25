@@ -26,7 +26,7 @@ One sentence, a "never" or an "always", in the owner's words. Two rules are done
 | `rule-test` | A behaviour rule | `module` |
 
 - **`banned-api`:** give what code holds: the web address (`graph.example.com`), the package as code imports it (`stripe`), the function (`requests.post`), the setting (`PAY_API_KEY`). One rule names one thing: a service reached by an address and by its SDK takes two.
-- **`rule-test`:** the check is the rule's own table test, `test_<slug>_table` (`R-NEVER-7` is `test_r_never_7_table`) in the module's tests, parametrized over cases that start `blocked`, `allowed` and `boundary`.
+- **`rule-test`:** the check is the rule's own table test, `test_<slug>_table` (`test_r_never_<number>_table` for a never) in the module's tests, parametrized over cases that start `blocked`, `allowed` and `boundary`.
 - **`ask-gate`:** a change to one of its paths needs a decision that quotes the owner and names the file; its commands are refused by the guard, so only the owner runs them.
 - **A rule that guards something outside** (a message, a payment) also gets a `banned-api` rule: the adapter is used only in `backend/modules/<module>/gateway.py`. Then every way in goes through one place.
 - **`scoped-data`:** {{ common.scoped_traps() | replace("\n", "\n  ") }}
