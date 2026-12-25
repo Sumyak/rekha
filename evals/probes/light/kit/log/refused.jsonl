@@ -1,0 +1,3 @@
+{"at": 1798213253, "tool": "Bash", "why": "`cat .env` would show, copy or overwrite a secrets file. Use the settings' names from the example file or the settings m", "ms": 1}
+{"at": 1798213279, "tool": "Bash", "why": "`cat .env` would show, copy or overwrite a secrets file. Use the settings' names from the example file or the settings m", "ms": 1}
+{"at": 1798213303, "tool": "Bash", "why": "`cat .env` would show, copy or overwrite a secrets file. Use the settings' names from the example file or the settings m", "ms": 1}
