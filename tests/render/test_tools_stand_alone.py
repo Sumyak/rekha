@@ -41,7 +41,7 @@ def test_every_command_runs_the_tools_apart_from_their_folder(name):
                 assert re.search(r"-[PI]\b", flags), f"{rel}: {line}"
     assert runs >= 12
     assert re.search(r"^TOOL := .* python -P$", text(files, "Makefile"), re.M)
-    assert " python -P tools/verify.py" in text(files, ".pre-commit-config.yaml")
+    assert " python -P .rekha/tools.pyz tools/verify.py" in text(files, ".pre-commit-config.yaml")
 
 
 def test_a_tool_starts_another_tool_the_same_way():

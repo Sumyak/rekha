@@ -11,7 +11,7 @@ disable-model-invocation: true
 
 **On a repo Rekha didn't set up** it gives a read-only readiness score instead (below): a level from what can be read in any repo, a worst-first list with one fix each, and what it couldn't check there.
 
-**What it doesn't check yet:** level 4 (unattended agents), overdue rows in `docs/cleanup.md`, production's own data, and whether GitHub's nightly run really ran (a night run on this computer it does follow: `jobs.night-run` says when it is off where nothing else runs it, how its last run went, and "it stopped running" past two days). Say so plainly, and never send the owner here for any of those. It also can't see whether the owner has trusted the folder in Claude Code, which leaves the repo's guard out until then: say so when the repo is new.
+**What it doesn't check yet:** overdue rows in `docs/cleanup.md`, production's own data, and whether GitHub's nightly run really ran (a night run on this computer it does follow: `jobs.night-run` says when it is off where nothing else runs it, how its last run went, and "it stopped running" past two days). Say so plainly, and never send the owner here for any of those. It also can't see whether the owner has trusted the folder in Claude Code, which leaves the repo's guard out until then: say so when the repo is new.
 
 The checks live in the repo, so they run without the plugin. **On GitHub,** `.github/workflows/nightly.yml` runs every check each night and this health check on Mondays; what isn't right becomes an issue labelled `rekha-nightly`, which closes when the same check passes again. **Without GitHub nothing runs at night** unless the owner turned on this computer's night run: say which, from `jobs.night-run`. **Where GitHub's checks don't run** (`docs/facts.md` › Decides), nothing runs there at night either, the same way, and nothing there guards `main`. Where it is off, offer `make nightly-on`: the owner types it in their own terminal (it refuses an agent; never run it, or `launchctl` or `crontab`, yourself). There `make merge`, run by the owner or, if they chose that, by an agent, is the gate, and only as long as nobody uses GitHub's merge button. You run the repo's own copy, explain the result, and offer fixes. You add no checks of your own and use no judgment about the level: the script decides it.
 
@@ -49,7 +49,6 @@ The JSON has `schema_version`, `level`, `areas` (by name, each with `passed` and
 - Level 3, Current: the docs, the API client, the installed packages, the audit and the exceptions are up to date, and no key or production login is where an agent can read it. The audit needs the internet; without it the last one counts for 7 days.
 - Level 0, not guarded yet: level 1 is not reached.
 - In a repo made by an older Rekha no check may have run at level 3: the report then says so. Say "not checked", never that something is behind.
-- Level 4 (ready for unattended agents) is not checked in v0: say so, and that unattended agents are not offered yet.
 
 If `level` is 0 and `areas` is empty, no check has run: say that plainly (an older Rekha made this repo, before health had checks), never "healthy".
 

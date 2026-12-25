@@ -23,7 +23,6 @@ OPTIONAL = JOBS + AI
 V01 = ["prod-reader", "prod-reader-setup", "prod-reader-check", "prod-views"]
 # Who builds each target's script, while it isn't there: the target says so and exits 2 (plan 08,
 # "Shared files have one owner"). Plan 07's `stubs` step proves none is left at the end.
-UNBUILT: dict[str, str] = {}
 # A value for every argument a target needs, so `make -n` expands each one.
 ARGS = [
     "NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
@@ -44,13 +43,6 @@ def test_pack_commands_cover_every_target(pack):
     assert set(pack.commands) == set(BASE) | set(OPTIONAL)
     assert all(text.strip() for text in pack.commands.values())
     assert not set(pack.commands) & set(V01)
-
-
-def test_a_command_says_which_plan_builds_it_only_while_it_isnt_built(pack):
-    """`pack.toml [commands]` marks a script that isn't there yet with its task, `(plan 08 T4)`. A built one
-    carries no such mark: the two lists (this file's UNBUILT and the pack's) say the same."""
-    marked = {name: m.group(1) for name, text in pack.commands.items() if (m := re.search(r"\((plan [^)]*)\)$", text))}
-    assert marked == UNBUILT
 
 
 def test_images_table_is_separate_from_versions(pack):
@@ -77,39 +69,14 @@ def test_pack_manifest_basics(pack):
     assert pack.flags == {"has_ui": True, "has_db": True, "has_api_contract": True}
 
 
-def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
-    """The owner reads this, so it says what isn't there in plain words, with no plan or task number of
-    Rekha's own (the try's finding 6)."""
+def test_each_command_reaches_its_script(rendered):
     repo = rendered("full-high")
-    # The second try: `make plan` alone said "NAME is missing" with an example, so an agent filled it in. An
-    # unbuilt target says it isn't available before it asks for any argument.
-    for target in UNBUILT:
-        done = run(repo, "make", "--no-print-directory", target)
-        assert "is missing" not in done.stderr, (target, done.stderr)
-        assert done.returncode == 2, (target, done.stdout, done.stderr)
-        assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
-        assert "plan 0" not in done.stderr and "not built yet" not in done.stderr
-        # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
-        assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
-    # The same for a script the repo doesn't have (taken away here for a moment, so this holds once every target
-    # is built): no argument is asked for first.
-    script, kept = repo / "tools/plan.py", repo / "tools/plan.py.kept"
-    script.rename(kept)
-    try:
-        said = {target: run(repo, "make", "--no-print-directory", target) for target in ("plan", "plan-clarify")}
-    finally:
-        kept.rename(script)
-    for target, done in said.items():
-        assert done.returncode == 2 and "is missing" not in done.stderr, (target, done.stderr)
-        assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
-        assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
-    # built in plan 08 T10: it runs tools/plan.py, which says there is no plan yet
+    done = run(repo, "make", "--no-print-directory", "plan")
+    assert done.returncode == 2 and "NAME is missing. Fix: make plan NAME=cancel-order" in done.stderr, done.stderr
     done = run(repo, "make", "--no-print-directory", "plan-resume")
     assert done.returncode == 0 and "No active plan" in done.stdout, done.stdout + done.stderr
-    # built in plan 06 T1: it runs tools/health/run.py, which says the level (0: nothing is installed here)
     done = run(repo, "make", "--no-print-directory", "health")
-    assert done.returncode == 0 and "isn't available" not in done.stderr, done.stderr
-    assert "Level 4: not checked in v0" in done.stdout, done.stdout
+    assert done.returncode == 0 and done.stdout.startswith("Level 0"), done.stdout + done.stderr
     # each argument reaches the script whole: a space in ONLY can't slip in another option (`--seen` is the owner's)
     done = run(repo, "make", "--no-print-directory", "health", "ONLY=dep-audit --seen")
     assert done.returncode == 2 and "`dep-audit --seen`" in done.stderr, done.stderr
@@ -121,20 +88,15 @@ def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
     finally:
         (repo / ".rekha/zz-path/tomllib.py").unlink()
         (repo / ".rekha/zz-path").rmdir()
-    assert done.returncode == 0 and "Level 4: not checked in v0" in done.stdout, done.stderr
-    # built in plan 08 T9: it runs tools/rules.py activate, which refuses here (the rule's table test isn't written)
+    assert done.returncode == 0 and done.stdout.startswith("Level 0"), done.stderr
+    # the rule's table test isn't written, so this refuses
     done = run(
         repo, "make", "--no-print-directory", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0002"
     )
-    assert "isn't available" not in done.stderr and "test_r_never_3_table" in done.stderr, done.stderr
+    assert "test_r_never_3_table" in done.stderr, done.stderr
     assert re.search(r"\*\*\* \[(?:[^\]]*: )?rule-activate\] Error 1\b", done.stderr), done.stderr
     text = (repo / "Makefile").read_text()
-    assert "not installed yet" not in text  # plan 08 T0 replaced the old stub with `built`
     assert not re.search(r"\bplan \d\d\b|\bT\d+\)", text, flags=re.I)  # no task numbers of Rekha's
-    for target in UNBUILT:
-        if target in make_targets(repo):
-            recipe = text.split(f"\n{target}:", 1)[1].split("\n\n", 1)[0]
-            assert "$(call built," in recipe, target
 
 
 def test_each_target_is_phony_and_documented(repo):

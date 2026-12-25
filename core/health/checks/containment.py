@@ -1,7 +1,6 @@
 """Level 3, containment: no key is in the files git holds.
 
-Whether the box an agent works in is isolated is level 4's, which v0 doesn't check. Written by Rekha; standard
-library only.
+Written by Rekha; standard library only.
 """
 
 from __future__ import annotations

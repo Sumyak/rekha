@@ -2,12 +2,12 @@
 
 ## The rule that shapes everything: guardrails live in the user's repo
 
-Rekha is the tool that **writes and maintains** the setup. The setup itself (rules, checks, hooks, review agents, skills) is committed into the user's repo.
+Rekha is the tool that **writes and maintains** the setup. The setup itself (the page, the facts, the checks, the guard, the skills) is committed into the user's repo.
 
-- **Why:** files in the repo reach every clone, every teammate and every agent tool, with or without Rekha installed. Uninstalling Rekha removes no guardrail.
-- **Plugin hooks:** a plugin can be enabled at user, project, local or managed scope; a project's `enabledPlugins` entry reaches every clone, but each person must still install the plugin. Guardrails can't depend on that, so they're never plugin hooks.
+- **Why:** files in the repo reach every clone, every teammate and every agent, with or without Rekha installed. Uninstalling Rekha removes no guardrail.
+- **Never plugin hooks:** each person must install a plugin, so guardrails can't depend on one.
 - **A plugin's own CLAUDE.md is not loaded into projects,** so every instruction Rekha needs at run time is inside its skills.
-- **Hooks are fast feedback, not a security boundary.** The docs say Bash and PowerShell permission rules aren't a security boundary, and some filters are best-effort (a hook's `if` filter; Read-deny rules applied to Grep and Glob). A hook on `gh pr merge` also misses `gh api` or a script. The real boundary is server-side: branch protection, required CI, and code owners on the guard files (section 05).
+- **The guard is fast feedback, not a security boundary** (section 05). What holds a repo on GitHub is server-side: branch protection and required checks.
 
 ## Interview and render are separate
 
@@ -16,230 +16,75 @@ Rekha is the tool that **writes and maintains** the setup. The setup itself (rul
 1. **The interview** (section 03) writes `.rekha/profile.json`.
 2. **The render** turns a profile into a repo: `rekha render --profile .rekha/profile.json`. It's a plain script, the same every time, with no model involved.
 
-Why split them:
-- Plugin evals run "a fresh, isolated non-interactive session", so the interview itself can't be tested automatically, but the render can. Rekha's CI renders the sample profiles and runs each result's verify command and planted violations (section 11).
-- `upgrade` and `adopt` later re-render from a saved profile.
-- A team can commit a profile and re-create the setup without the interview.
+So the render can be tested automatically (section 11), `upgrade` and `adopt` can later start from a saved profile, and a team can re-create the setup without the interview.
 
 ## What the plugin contains
 
 ```
 rekha/
-  .claude-plugin/
-    plugin.json            name "rekha", version, license MIT
-    marketplace.json       so users can `claude plugin marketplace add <owner>/rekha`
-  bin/rekha                `rekha interview --answers`, `rekha render`, `rekha check` (on the Bash PATH while the plugin is enabled)
-  core/                    stack-neutral parts: profile schema, interview.toml, rule capabilities, decisions, manifest (section 06)
+  .claude-plugin/          plugin.json, marketplace.json
+  bin/rekha                the CLI below (on the Bash PATH while the plugin is enabled)
+  core/                    stack-neutral parts: the CLI, interview.toml, stakes.toml, rules.toml, capabilities.toml,
+                           templates, the repo's health checks (section 06)
   packs/django-react/      the first stack pack (sections 04, 06)
-  adapters/claude/         the Claude Code adapter: hook shims, settings, the repo's skills and review agents (section 06)
-  skills/
-    init/SKILL.md          /rekha:init
-    health/SKILL.md        /rekha:health
-    (rule/SKILL.md         /rekha:rule, v1)
-  evals/                   plugin evals and sample profiles (section 11)
-  docs/                    this spec, decisions, sources
-  AGENTS.md, CLAUDE.md     Rekha follows its own rules
+  adapters/claude/         the Claude Code adapter: the guard, settings, the repo's skills (section 06)
+  skills/init, skills/health
+  evals/                   sample profiles, probes and trials (section 11)
+  docs/                    this spec, decisions, research and sources
 ```
 
-- **Language:** `bin/rekha`, the render and the repo's `tools/guard/` are Python, run through uv; templates are Jinja2. No `jq`, no shell logic beyond thin shims.
-- **Adapters live in `adapters/`, not `agents/`:** Claude Code loads every `.md` under a plugin's `agents/` folder as the plugin's own subagent, so the review-agent templates must sit elsewhere.
-- **All commands are user-started only** (`disable-model-invocation: true`).
-- **The task flow is not a plugin command.** It is written into the repo as its own `task` skill, so teammates without Rekha have it (section 08).
+- **Language:** Python, run through uv; templates are Jinja2.
+- **The commands are user-started only** (`disable-model-invocation: true`).
+
+| Command | What it does |
+|---|---|
+| `rekha interview next`, `answer`, `playback`, `confirm`, `never` | The interview as data: what to ask next, saving each answer, the one page to confirm (section 03) |
+| `rekha render` | A profile into a repo |
+| `rekha check preflight` | What the folder holds and which tools are missing |
+| `rekha identities (--repository <host>/<owner>/<name> \| --from-origin) [--no-github-checks]` | Records in the profile where the project lives and whether GitHub's automatic checks run there, and nothing else. No login is asked for |
+| `rekha health --repo <path>` | The read-only score of a repo Rekha didn't set up (below) |
 
 ## What Rekha keeps in the user's repo
 
 | File | What | Why there |
 |---|---|---|
-| `.rekha/profile.json` | Every answer, the strictness level, the stack pack, tool versions, the Rekha version (format: section 13) | Travels with the repo; the render input for `upgrade` and `adopt` |
-| `.rekha/manifest.json` | Every file Rekha wrote, marked **owned** or **seeded**, with a hash | **Owned** files (hooks, CI, lint and boundary configs) are regenerated by Rekha, and a team edit needs a decision. **Seeded** files (docs, AGENTS.md prose, the repo's skills) are written once and then belong to the team; editing a seeded skill needs no decision. Without this split, `upgrade` becomes a three-way merge. |
-| `docs/decisions/` | One file per decision, its id from a script | One file each, so parallel agents never conflict (the pilot's single table had reused ids and constant merge conflicts) |
+| `.rekha/profile.json` | Every answer, the pack, the Rekha version (section 13) | The render's input |
+| `.rekha/manifest.json` | Every file Rekha wrote, **owned** or **seeded**, with a hash | **Owned** files (the guard, CI, lint and boundary configs, the facts page) are Rekha's: a team edit needs a decision. **Seeded** files (`AGENTS.md`, docs, skills) are written once and are then the team's |
+| `.rekha/tools.pyz` | Rekha's own tools, in one file locked by its hash | Below |
+| `docs/facts.md` | The answers that change what an agent does, on one short page | Read in every session |
+| `docs/decisions/` | One file per decision, its id from a script | Parallel agents never edit the same file |
+
+**The tools are one locked file (R106).** The scripts behind `make` (the runner, the checks, `make context`, `make health`, the scaffolds) were about four fifths of the lines in a new repo, and nobody reads or edits them. They are now one archive, `.rekha/tools.pyz`, in git. Every `make` command goes through it: it unpacks the scripts under `tools/`, where git ignores them, and runs the one asked for.
+
+- **Locked:** the archive is the same bytes for the same Rekha version, and the manifest holds its hash. A changed archive fails the manifest check; a changed script is put back at the next command, which says so.
+- **Readable:** the unpacked scripts are plain Python with no packages, there to read.
+- **Still files in git:** the settings the team's work changes (`tools/checks/*.toml`, `rules.json`, `verify_steps.toml`, `context_kinds.toml`).
+- **Works without Rekha installed,** offline and in CI, since the archive is in the clone. A package from a registry would add an account, a release process and a download to every clone.
 
 ## `/rekha:init`: set up a new repo
 
-1. **Preflight.**
-   - The folder is empty or a new git repo. If `.rekha/profile.json` exists, stop and point to `/rekha:health`. If only `.rekha/profile.draft.json` exists, offer to resume the interview.
-   - Check git, uv, node (new enough), docker and gh (and that gh is logged in), and list what's missing with the install command. pnpm is not asked for: `make setup` installs the pinned one itself.
-2. **Look before asking.** Read the folder and any brief the owner points to. Facts are Rekha's job; only decisions go to the owner.
-3. **The interview** (section 03). Each answer is saved at once to `.rekha/profile.draft.json`, so an interrupted interview resumes. It becomes `profile.json` when the owner confirms.
-4. **Play back, then confirm.** One short page:
-   - the product;
-   - the stage and the strictness level;
-   - each rule with the check that enforces it;
-   - who decides and who merges;
-   - the stack;
-   - what was defaulted.
-
-   Nothing is rendered until the owner confirms.
-5. **Render.** `rekha render` writes the owned and seeded files. The agent then writes only the prose: the product doc, the rule wording, the first module's spec page.
-6. **Turn each "never" into a check.** Each rule maps to a capability from a fixed menu, with parameters, so the render writes it and Rekha's own tests cover it. If none fits, it's "prose only" with a reason (section 05, "From a never to a check").
-7. **Verify.** The verify command passes, and every planted violation is caught. The agent gets 3 tries, then reports exactly what's failing.
-8. **First commit.** One local commit.
-9. **The remote.** The owner creates the GitHub repo and pushes, or confirms that Rekha does it with `gh`.
-10. **Server-side protection,** after the push and the owner's yes:
-    - branch protection: PR required, the `verify` and `e2e` checks required, no force-push;
-    - CODEOWNERS on the guard files;
-    - the agents' own GitHub identity: a GitHub App or machine account with write access and no admin rights, so agents can't switch protection off, and the owner can approve their PRs (section 07).
-
-    Branch protection on a private repo needs a paid GitHub plan. On a free private repo, Rekha says so plainly and relies on pre-push and the nightly run; `health` marks those items "not available on this plan".
-11. **Report.** What was created, how to run it, and what the owner must do by hand (secrets in the host; Rekha never asks for them).
+1. **Preflight.** `rekha check preflight` reads the folder and the tools (git, uv, Node at the pack's version, Docker installed and running, gh signed in) and lists what's missing with its install line.
+   - `empty` and `new-git` go on. `has-draft` (a draft and nothing else) offers to resume. `unfinished-setup` (a confirmed profile, no commit on any branch) offers to carry on from the render. `has-profile` points to `/rekha:health`. Anything else, a link in place of `.rekha`, or a git repo that can't be read, is `not-empty` and stops.
+2. **Look before asking.** Read the folder and any brief. Facts are Rekha's job; only decisions go to the owner.
+3. **The interview** (section 03). Each answer is saved at once to `.rekha/profile.draft.json`.
+4. **Play back, then confirm.** One short page; nothing is rendered until a clear yes. After it, only a never's kind of check can change (`rekha interview never`, before the first commit); any other answer means starting again.
+5. **Render.** Then the agent writes only the prose: the product doc and what the first spec page lacks.
+6. **Say what each never became:** its kind of check, on now, waiting for its code, or prose only with the reason.
+7. **Verify.** `make setup`, then `make verify`, which also proves every planted violation is caught. Three tries, then the agent stops and says exactly what fails.
+8. **First commit.** The owner first chooses GitHub, or this computer for now. With GitHub: the remote is added with nothing pushed, `rekha identities --from-origin` (with `--no-github-checks` where they don't run), render and verify again, then one commit.
+9. **The remote.** The first push of that commit, by the owner or on their yes. Where GitHub's checks don't run, the owner gets the one command that turns Actions off for the repo, so no pull request gets a red mark that means nothing.
+10. **Protection,** by the owner: `tools/merge.py --protect` shows what it would switch on (a pull request before merging, `verify` and `e2e` passed on the newest `main`, no force-push), and `--protect --apply`, in the owner's own terminal, does it. A free private repo has none; the skill says so, and the pre-push hook is then the floor.
+11. **Report.** What was made, how to run it, what the owner must do by hand (secrets go in the host; Rekha never asks for them), and the night run: GitHub's, or `make nightly-on` where that doesn't run.
 
 ## Adding a rule later
 
-- **In v0:** the repo's `add-check` skill. It restates the rule, proposes a capability and its parameters, and on the owner's yes writes the check in the repo following that capability's pattern, records it in `.rekha/profile.json` (so a later render keeps it), and logs the decision. It needs no plugin, so teammates without Rekha can use it.
-- **In v1:** `/rekha:rule "<never ...>"` does the same from the plugin, with the interview's question style.
-- **No check, no rule.** If no capability fits, the rule goes in as "prose only" with a reason, and `health` lists it every time.
+The repo's `add-check` skill restates the rule, picks its kind of check and parameters, records it in the profile and runs `make rules`, which rebuilds the rule list and the `## Never` part of `docs/facts.md`. The owner's own words for a rule are the yes. If no kind of check fits, the rule goes in as "prose only" with a reason, and `make health` lists it.
 
 ## `/rekha:health`: is the setup still true?
 
-The checks live in the repo as `make health` (`tools/health/`), so they run without the plugin, in CI and in the nightly job. The plugin carries the same checks (`core/health/`), which `init` renders into the repo. `/rekha:health` runs the repo's copy, or the plugin's own copy on a repo Rekha didn't set up (the v0.1 readiness score), explains the result and offers fixes. The output is a level (1–4, section 10), a score by area, and a list, worst first, each with the fix. The areas follow Factory's Agent Readiness idea:
+`make health` runs in the repo, without the plugin, and at night. `/rekha:health` runs it and explains the result: a level, a score by area, and findings, worst first, each with its fix (section 10). It fixes only on a branch, as the repo's own rules say, and never takes the owner's reading of decisions as done (`make health SEEN=1` is the owner's).
 
-- **Guards:**
-  - hooks installed, executable and unchanged (or the change carries a decision);
-  - every AGENTS.md has its `@AGENTS.md` stub;
-  - the server-side guards this profile calls for are on ("not available on this plan" where GitHub's plan lacks them).
-- **Verify:**
-  - the command passes;
-  - how long it takes, flagged when slow;
-  - slow or often-blocking hooks, from the hook log.
-- **Rules:**
-  - every rule has a check;
-  - every planted violation is still caught;
-  - no rule matches zero files;
-  - prose-only rules are listed.
-- **Rulebook:**
-  - AGENTS.md is under the line limit;
-  - every file or command it names exists;
-  - no rule is repeated.
-- **Freshness:**
-  - the generated API client matches the backend;
-  - no docs are older than their `last_verified` date allows;
-  - tool versions match the profile;
-  - Rekha isn't behind.
-- **Dev environment:** setup works from scratch; each worktree gets its own database and port.
-
-## Later (not v0)
-
-- `/rekha:rule` (v1): see "Adding a rule later".
-- `/rekha:adopt` (v1): an existing repo. Score it (the read-only score comes earlier, in v0.1), pin today's violations in the ratchet, then the same interview.
-- `/rekha:upgrade`: re-render the owned files from a newer Rekha; seeded files stay the team's.
-- More stack packs and agent adapters (section 06).
-
-## Addition (2026-12-15, R054): `rekha identities` records the project's repository
-
-`rekha identities --profile .rekha/profile.json --owner-login L --owner-id N --agent-login A (--repository <host>/<owner>/<name> | --from-origin)` writes the profile's four identity fields and nothing else. All four are given every time, and the `identities` block is replaced whole (it keeps its place; every other key keeps its value and place):
-- `--owner-login` and `--owner-id` (the owner's numeric GitHub id) name the owner's account; `--agent-login` the agent's.
-- `--repository <host>/<owner>/<name>`, or `--from-origin` to take it from the folder's `origin` remote: exactly one of the two. Any URL form (`https://`, `ssh://`, `git@host:`, with or without `.git`) is reduced to `<host>/<owner>/<name>`; a user or token in the URL is never written or shown.
-
-A value in any other shape is refused, naming the field (for the repository, with the fix "<host>/<owner>/<name>"), and the profile is written only if the whole of it is still valid. The next `rekha render` copies the repository into `tools/guard/config.toml`, where `push.py` reads it (section 05, R054). A missing flag, or both `--repository` and `--from-origin`, is a usage error.
-
-## Addition (2026-12-18, the init and health skills' review): the order of init's last steps
-
-Steps 8 to 10 keep their names, and run in the order the guard needs (plan 08's "Init, in order", proven on a real install): the guard lets only the first commit onto `main`, and from Medium up the code owners check fails on a GitHub repo whose owner isn't recorded. So everything the first commit must hold comes before it.
-
-- **Step 8, first commit.** The owner first chooses: GitHub, or this computer only for now. With GitHub, before the commit: the agents' account is named; the remote is added with nothing pushed (the owner's own repo, or `gh repo create` on their yes); the owner's login and numeric id are read with `gh api user`, not asked; `rekha identities --from-origin`; `rekha render` again; `make verify` again. Then one commit. Without an agents' account the repo stays local for now.
-- **Step 9, the remote.** The first push of that one commit, by the owner or on their yes. Where the repo's guard is loaded it blocks an agent's push to `main`; the owner then pushes.
-- **Step 10, protection.** `protect.py --check` is shown; `protect.py --apply` is the owner's command (the repo's settings deny it to agents, and it refuses unless `gh` is logged in as the recorded owner), so the owner runs it and the skill shows `--check` again. CODEOWNERS is never edited by hand: the render in step 8 wrote the owner's login.
-- **Verify's 3 tries** cover `make setup` and `make verify` together, in step 7 and again in step 8. A further try after the stop is the owner's call.
-- **Preflight, a folder that was started.** A confirmed profile in a repo with no commit is a setup that stopped half way: `init` offers to carry on from the render. A draft among other files counts as a folder that isn't empty. Starting again means deleting the whole `.rekha` folder (the draft has a backup beside it).
-- **The rule wording** is written in the interview (B3), one sentence per never; the render copies it into `docs/rules.md`, where the checks hold it to the profile word for word, so the skill doesn't reword it after the render. The owner confirms each never's kind of check once, in B3 and the playback; step 6 reports what each became.
-- **`/rekha:health`** never renders, never marks decisions as read (`--seen` is the owner's), and makes fixes on a branch as the repo's own rules say. A level below 3 with nothing failing means the next level isn't checked yet, and is said so.
-
-## Addition (2026-12-18, the init skill's CLI fixes): a started folder, the playback, and changing a never's check
-
-`rekha check preflight` reads a started folder itself, so the init skill doesn't have to look again:
-- **`unfinished-setup`** is its own state: a confirmed profile with no commit yet (what init's 3-tries stop leaves), with or without a git repo. `init` offers to carry on from the render. `has-profile` now means a confirmed profile in a repo with a commit, and points to `/rekha:health`.
-- **`has-draft`** only when the draft is alone: the folder holds nothing but `.rekha` (the draft and its backup) and a git repo with no commit. A draft among other files, beside other `.rekha` files or in a repo with a commit reads `not-empty`. A backup left alone is not a draft (`not-empty`).
-- **The playback** (step 4) lists the owner's nevers with their checks in full and Rekha's standard rules in one line, with where to read them (section 03's addition of this date).
-- **`rekha interview never <n> --capability <kind> [--params '<json>'] [--reason '<why>']`** changes one never's kind of check in a confirmed `.rekha/profile.json`, on the owner's word, so nobody edits the profile by hand. `<n>` is the number or the id (`2` or `R-NEVER-2`). The never keeps its id and its words; its `params` and `reason` become what is given (a prose-only never takes a reason and no params). The profile is written only if it stays valid, and only `nevers` changes:
-  - the profile's hash (`render-fresh`) leaves `nevers` out, so it is unchanged; the never's fingerprint changes, so the repo's rules check says the profile and the rendered checks differ until the next render;
-  - the command says a render is needed: `rekha render --profile .rekha/profile.json`, then `make verify`;
-  - the render keeps `docs/rules.md` (seeded) and prints the never's new entry to put in place of the old one, as it already prints a missing rule's entry to add;
-  - before confirm it refuses and says to save B3 again; a never with an `activated` row is in force in the repo and changes with a decision of its own (the repo's add-check skill), so it refuses that too.
-- **After confirm,** `rekha interview playback` plays back the confirmed profile (there is no draft any more; it used to play back an empty one), and `rekha interview confirm` says the interview is already confirmed and that the render comes next.
-
-## Addition (2026-12-18, the review of the init skill's CLI fixes): where preflight and the interview stop
-
-`rekha check preflight`, on what counts as a commit and as this folder's own setup:
-- **A commit on any branch is a commit.** The repo is asked for a commit on any branch, a remote's included, not only on the branch checked out. So a finished setup whose branch was switched to a new, empty one still reads `has-profile`, and a used repo never reads `new-git`, `has-draft` or `unfinished-setup`.
-- **When git can't say** (a `.git` it can't read, a git that hangs), the folder counts as having a commit: a profile reads `has-profile`, anything else `not-empty`, so nothing is started or carried on over it. Without git installed the folder reads as it would with no commit; git is then listed as missing, and preflight runs again once it is installed.
-- **A link is another folder's file.** A `.rekha` folder, a profile or a draft that is a symbolic link reads `not-empty`: the interview and the render would otherwise write through the link into the other folder.
-- **The person's own agent settings are not the folder's content.** A `.claude` folder that holds nothing but `settings.local.json` is left out when preflight looks at the folder, as `.DS_Store` is: the agent's app writes that file when a permission prompt is answered "don't ask again", which happens during `/rekha:init` itself, and the rendered `.gitignore` keeps it out of the repo (section 06). So a fresh folder still reads `empty` or `new-git`, and a draft beside it still reads `has-draft`. Anything else in `.claude` counts.
-
-The interview, once confirmed:
-- **`rekha interview answer`, `next` and `confirm` refuse** while `.rekha/profile.json` exists: the message says the interview is already confirmed and that the render comes next. `answer` used to start a new, empty draft beside the profile, which the playback then showed and a second `confirm` would have written over the profile. A draft left beside a profile is never read: the playback shows the profile.
-- **`rekha interview never` is for the setup only:** it refuses once the repo has a commit (on any branch), as it does for an activated never. A committed never is in force in the repo, and the render that follows the command rewrites its check to match, so there its check changes with a decision of its own (the repo's add-check skill), not with this command.
-- **The rules page follows the profile's kind of check.** The render keeps `docs/rules.md` and prints the entry to replace, so after `rekha interview never` the old entry stayed until someone replaced it, and nothing failed when the old and the new kind both have a planted test. The repo's registry test (`backend/tests/rules/test_registry.py`) now fails while a never's `- Capability:` line names another kind of check than the profile gives it. A change of parameters only (the same kind) is still caught by the render's note alone.
-- **What can still change** after confirm is a never's kind of check (`rekha interview never`, before the first commit). Any other answer changes only by starting again: before the render the owner deletes the `.rekha` folder themselves; after it, in a new empty folder.
-
-## Addition (2026-12-19, try 3): preflight asks for Node's version, not for pnpm
-
-Preflight no longer lists pnpm: `make setup` installs the pinned pnpm itself, and Node 25 and newer ship without corepack, so the old fix (`corepack enable pnpm`) was a dead end. Instead preflight asks `node --version` and, when Node is older than the pack's pin (`versions.node`, 24 for django-react), lists it among the tools to fix, before the first question: "Node 22.11.0 is too old: this needs Node 24 or newer. Install Node 24 LTS from https://nodejs.org/en/download (on a Mac with Homebrew: `brew upgrade node`), then open a new terminal window and run /rekha:init again". A node that can't be run or says nothing readable is left to `make setup`'s own check.
-
-## Addition (2026-12-19, try 3): only a clear yes confirms; say only what exists
-
-- **The confirm.** After "What's wrong or missing?" only a clear yes ("yes", "that's right", "go ahead") confirms. The one question holds the warning too ("What's wrong or missing? If nothing is, say yes and I set it up. After that the answers can't be changed here."), so a yes to it, or "nothing", is enough and is not asked for twice. An answer that is not a change and not clearly a yes ("skip the rest") is asked about once, plainly, before `rekha interview confirm`: after it the answers can't be changed here.
-- **No nightly run is promised.** The init skill, its report and the health skill no longer call "the pre-push hook and the nightly run" the safety net: no `nightly.yml` is rendered yet (plan 06 T6), so the pre-push hook is the only floor on this computer. The playback's go-aheads text no longer says `make health` lists the merged decisions (no such check exists yet): it says each decision is one file in `docs/decisions`.
-- **Local only, plainly.** The init report says that without GitHub each piece of work stays on its own branch and nothing reaches `main` by itself, whoever merges. A way to merge on this computer is an open question for the owner; none is offered or built.
-
-## Addition (2026-12-19, try 3): Docker that is installed but not running; what health checks today; commands for the owner
-
-- **Preflight** also runs `docker info`: Docker installed but not running is listed with its fix ("open Docker Desktop, wait until it says it is running, then run /rekha:init again"), as a missing Docker is.
-- **`/rekha:health` and the init report** say plainly what health checks today: no check is built yet, so it reports "level 0, not guarded yet" and nothing more. The owner is not sent there for the hooks, the decisions or a nightly job. Rendered documents that said `make health` lists something it can't yet (waiting actions, overdue cleanup rows) now say so.
-- **A command handed to the owner** names the branch it must be run on, and the folder (task skill, report skill, AGENTS.md, the init skill's push and protection commands, the handoff note's next step).
-
-## Addition (2026-12-19, try 4, R075): the trust prompt, and `rekha` outside Claude Code
-
-- **The trust prompt marks "No, exit".** Enter alone closes Claude. The README, the init report and `make setup` say: press the down arrow to "Yes, I trust this folder", then Enter.
-- **`rekha` is on the PATH only inside Claude Code** with the plugin loaded. A file or message in the repo that sends the owner to it gives its full path (`~/rekha/bin/rekha …`, the folder the README has them clone to) and every flag it needs; the steps to connect GitHub later are in `tools/guard/README.md`.
-
-## Addition (2026-12-19, plan 06 T2-T4): what `/rekha:health` checks today
-
-This replaces "what health checks today" in the addition above: health now has checks for levels 1 and 2 (section 10's addition of the same date says which).
-
-- **The skill** says what is checked (the guards; every rule proven; `make verify`), what isn't (level 3, level 4, a nightly job), and that health can't see whether the owner has trusted the folder in Claude Code. It runs in the background, since it runs `make verify`. A new status, `unknown`, is said as "couldn't be checked": never as a failure, never as fine.
-- **The init report** names `/rekha:health` as the way to see later whether the guards are still on and the checks still pass, and says what it doesn't check. It gives no level, since init doesn't run health.
-- **Preflight** says the same of a folder that already has a setup. AGENTS.md lists `make health` among the commands.
-
-## Addition (2026-12-19, plan 06 T5): `/rekha:health` covers level 3
-
-This replaces what the addition above says isn't checked. Section 10's addition of the same date says what level 3 holds.
-
-- **The skill** names levels 1 to 3 as checked. It always says what agents decided for the owner (merged decisions and picks), and that `make health SEEN=1`, typed by the owner in their own terminal, takes what they have read off the list. The guard refuses that command to agents (section 05).
-- **The init report and AGENTS.md** say that `make health` also covers the documents and the packages.
-- **Not checked, and said:** level 4, overdue rows in `docs/cleanup.md`, anything in production.
-
-## Addition (2026-12-19, plan 06 T6): the nightly run in the owner's texts
-
-This replaces "No nightly run is promised" (try 3) and "a nightly job" among what isn't checked. A repo on GitHub has a nightly run (section 10's addition of the same date).
-
-- **The README, the init skill and its report, the health skill, the interview's page and AGENTS.md** say that on GitHub every check runs each night and `make health` on Mondays, and that what isn't right becomes an issue labelled `rekha-nightly`.
-- **For a repo without GitHub** each of them that speaks of the run says that nothing runs at night there.
-- **It is never called the floor.** It finds a red main the next morning and stops nothing; the pre-push hook is the floor on a plan without branch protection.
-- **Alerts (E8)** go to a GitHub issue. Email and chat stay unbuilt, and the interview still refuses them.
-
-## Addition (2026-12-20, R086): when GitHub's automatic checks don't run
-
-A private repository on a free account can be left without GitHub Actions and without branch protection. Section 05's addition of this date has the way to merge there. In the setup:
-
-- **`rekha identities --no-github-checks`** records it as `identities.github_checks: false` in the profile, beside the accounts. Without the flag the field isn't written and everything is as before. The next render writes it into the repo; rendering again changes nothing more. Taking it back is the same command without the flag.
-- **With the flag, and only with it, `--agent-login` may be left out:** one GitHub account is enough there. An `--agent-login` that is the owner's own login is refused, so the profile never claims a second account that isn't there.
-- **Step 8 asks** whether GitHub's automatic checks run, only when the owner chose GitHub, in plain words. An owner who doesn't know looks at the Actions page of another private repository of theirs: runs that all end red within seconds, with a note about billing, mean no. Without an answer it stays as before: the checks run. It can be recorded later too (`tools/guard/README.md`).
-- **When they don't:** the second account is recommended, with what is lost without it, and isn't required. Step 9, after the push, offers the one command that switches Actions off for the repository, so that no pull request gets a red mark that means nothing. Step 10 is skipped: GitHub offers no protection there, and a required check that never runs would block every merge. The report gives the owner `make merge` with what it does. It says whose command that is: the owner's, or the agent's where C2 lets agents merge, and how to change that later.
-- **Where the checks run, nothing changes.** An owner without a second account still stays local there: that account is what lets branch protection hold (section 07).
-
-## Addition (2026-12-21, R033): the facts file, and a rule added later
-
-Recorded with plan 08 T14; built in plan 08 T2, T3 and T16 (pull requests #15, #21, #25).
-
-- **What Rekha keeps in the user's repo** gains `docs/facts.md`, owned: every setup fact in one place, rendered from the profile (section 04's addition of this date). The root `CLAUDE.md` is owned too.
-- **Adding a rule later.** The `add-check` skill adds the never to `.rekha/profile.json` and runs `make rules`, which rebuilds `tools/checks/rules.json` and the `## Never` block of `docs/facts.md`. Nobody edits the facts file or the rule list by hand: the rules check fails on a hand edit.
-- **Init, in order.** Section 02's addition of 2026-12-18 has the steps; `rekha identities` and a second render come before the one commit.
-- **Health's rulebook area** checks that `docs/facts.md` is there, within 40 lines and 4,000 characters, with its ten headings (`rulebook.facts`); that the root `CLAUDE.md` is exactly `@AGENTS.md` and `@docs/facts.md` (`guards.claude-root`); and that each module's `CLAUDE.md` is exactly `@AGENTS.md` (`guards.claude-nested`).
-- **A hand-edited profile fails `render-fresh`.** The manifest records the profile's hash (the nevers, the activated rows and the module seed aside, which `make rules` and the never checks cover); a profile changed without a render fails `make verify` with the fix.
-
-## Addition (2026-12-21, R100): the readiness score of a repo Rekha didn't set up
-
-This builds the v0.1 item "`/rekha:health` on a repo Rekha didn't set up" (R024, section 12), the first step of `adopt`. Nobody asked the owner about the details: they are the agents' picks (R100), with the owner's word that the rest of the work should go on.
+### A repo Rekha didn't set up (R024, R100)
 
 - **`rekha health --repo <path> [--json]`** (default: this folder) prints the score: a level, the score by area, what it doesn't cover, each stack it found and whether a pack checked it, and the findings worst first, each with what is wrong, where, and one fix. The text ends: "Next: `/rekha:adopt` will set this repo up from this score; it is not built yet." Exit 0 with a report, whatever the level; 2 when the folder isn't there, or is one Rekha set up (it says to run `make health` there) or began to (an unfinished interview: `/rekha:init`) and this computer recorded it as the owner's; 4 for such a folder with no record (nothing of it runs; third review, 22 Dec). With `--json` a Rekha folder gets `{"kind": "rekha-setup", "setup": "profile"|"draft", "mine": …, "message": …}`.
 - **`rekha health --mine <folder>`** records a Rekha folder as the owner's on this computer, in `~/.config/rekha/owned.json` (`~` from the system's account list, never `$HOME`): its real path, device and inode numbers. It refuses a coding agent (its variables, as `make db-reset` reads them) and needs a person at a terminal. `rekha interview answer` records the folder it works in (it refuses beside a profile), so the owner's own `/rekha:init` needs no extra step; `rekha render` records nothing.
@@ -248,3 +93,10 @@ This builds the v0.1 item "`/rekha:health` on a repo Rekha didn't set up" (R024,
 - **Nothing of the folder it starts in runs.** The `rekha` shim starts Python isolated (`python -I -X utf8 -m rekha`), for every command, so a `rekha/` folder, an `argparse.py` or a `sitecustomize.py` there is never imported (`python -m` would put that folder first on the import path); `uv`, given Rekha's own project, reads no `uv.toml` or `.python-version` from it. The skill passes the folder as an absolute path (`--repo "$PWD"`). The shim narrows what a session's environment can steer (second and third reviews, 22 Dec): the plugin's own copy, found from its own place (links followed), never from `CLAUDE_PLUGIN_ROOT`; `uv` only from an absolute `PATH` entry (`~/` expanded); every `UV_` variable dropped but `UV_SYSTEM_CERTS` and `UV_NATIVE_TLS` (they only choose which certificates to trust), and no uv settings file read but the owner's own (`.config/uv/uv.toml` in their account's home, from the account list, never `$HOME` or `$XDG_CONFIG_HOME`; `--no-config` without one: a network that checks its own certificates needs it), so the Python, the environment, the cache and the index are the plugin's `uv.lock` and uv's defaults. The real protection for an untrusted folder is a session started elsewhere.
 - **A folder nobody vouched for.** The normal `/rekha:health` runs the repo's own `tools/health` and `make verify`, so the skill takes it only for a folder the CLI says this computer recorded as the owner's (a profile file is easy to copy); any other gets neither, and the skill shows the line the owner may type in their own terminal and stops (it never runs that line). It never looks for the profile itself, and on exit 2 or 4 from the score's path shows the message and stops. The score itself reads only, but a Claude Code session opened in a folder already takes its settings, hooks and `CLAUDE.md`: such a folder is scored from a session started elsewhere, `rekha health --repo <path>` (second review, 22 Dec).
 - **It is the plugin's** (`core/rekha/readiness/`), never rendered: a rendered repo has its own `make health`. The levels, the checks and what they can't see are in section 10's addition of this date; how a pack adds its checks, in section 06's.
+
+## Later (not v0)
+
+- `/rekha:rule` (v1): `add-check` from the plugin, with the interview's question style.
+- `/rekha:adopt` (v1): an existing repo, from the score above: pin today's violations, then the same interview.
+- `/rekha:upgrade`: the owned files and the tools from a newer Rekha; seeded files stay the team's.
+- More stack packs and agent adapters (section 06).

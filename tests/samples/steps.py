@@ -312,11 +312,6 @@ ARGUMENTS = (
     "NAME=x", "MODULE=x", "MODULES=x", "ROLES=a", "ECO=pypi", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
     "ID=0001", "PR=12",
 )  # fmt: skip
-# The Makefile's `built` macro, as `make -n` writes it out: the command runs only when the script is there.
-GUARDED = re.compile(
-    r"if \[ -f (\S+) \]; then (.*?); else echo \"\\?`make [^`]*\\?` isn't available in this version of Rekha yet\.\" "
-    r">&2; exit 2; fi"
-)
 SCRIPT = re.compile(r"(?<![\w./-])((?:tools|backend)/[\w./-]+\.py)\b")
 RULE_LINE = re.compile(r"^([A-Za-z0-9][\w.-]*(?:[ \t]+[A-Za-z0-9][\w.-]*)*)[ \t]*:(?![=:])", re.M)
 NO_OP = re.compile(r"(?:true|false|echo|printf|exit(?:\s+\d+)?)\b|:(?:\s|$)|$")
@@ -336,13 +331,12 @@ def step_stubs(sample: Sample) -> int:
         if done.returncode != 0:
             bad.append(f"`make {target}` can't be read: {done.stderr.strip()}")
             continue
-        recipe, gone = resolved(done.stdout, have)
-        bad += [f"`make {target}` is a placeholder: {rel} isn't in the repo" for rel in gone]
+        recipe = done.stdout
         nothing = re.match(r"make(?:\[\d+\])?: Nothing to be done", done.stdout)
         commands = [] if nothing else re.split(r"\n|;|&&|\|\|", recipe)
-        if not gone and no_op(commands):
+        if no_op(commands):
             bad.append(f"`make {target}` does nothing")
-        scripts = sorted({*SCRIPT.findall(recipe)} - set(gone))
+        scripts = sorted(set(SCRIPT.findall(recipe)))
         for rel in scripts:
             if not (sample.repo / rel).is_file():
                 bad.append(f"`make {target}` is a placeholder: {rel} isn't in the repo")
@@ -373,13 +367,6 @@ def targets(makefile: str) -> list[str]:
     for line in RULE_LINE.findall(outside):
         named += line.split()
     return list(dict.fromkeys(named))
-
-
-def resolved(recipe: str, have: set[str] | frozenset[str]) -> tuple[str, list[str]]:
-    """The recipe as the shell runs it: the `built` macro's command where its script is there; the scripts that
-    aren't, whose sentence is left in place (it is the finding, never something to strip)."""
-    gone = [m.group(1) for m in GUARDED.finditer(recipe) if m.group(1) not in have]
-    return GUARDED.sub(lambda m: m.group(2) if m.group(1) in have else m.group(0), recipe), gone
 
 
 def no_op(commands: Sequence[str]) -> bool:

@@ -357,7 +357,7 @@ def test_health_says_what_is_not_checked_and_what_could_not_be():
     does = today[: today.index("**What it doesn't check yet:**")]
     assert all(level in does for level in ("level 1", "level 2", "level 3")) and "level 3" not in doesnt
     # R099: a night run on this computer is followed (`jobs.night-run`); GitHub's still isn't
-    for gap in ("level 4", "docs/cleanup.md", "whether GitHub's nightly run really ran", "trusted the folder"):
+    for gap in ("docs/cleanup.md", "whether GitHub's nightly run really ran", "trusted the folder"):
         assert gap in doesnt, gap
     assert "`jobs.night-run`" in doesnt and "it stopped running" in doesnt
     assert "`unknown`" in HEALTH and "couldn't be checked" in HEALTH and "in the background" in HEALTH

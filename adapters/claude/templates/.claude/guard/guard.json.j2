@@ -1,5 +1,5 @@
 {#- .claude/guard/guard.json: the guard's settings, from the answers; guard.py says what else it reads. -#}
-{% set commands = [] %}
+{% set commands = ["make merge"] if answers.C2 == "person" else [] %}
 {% for never in profile.nevers if never.capability == "ask-gate" %}
 {% for command in never.params.commands | default([]) %}{% set _ = commands.append(command) %}{% endfor %}
 {% endfor %}

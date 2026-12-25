@@ -76,7 +76,7 @@ def main(
     except SystemExit as exc:  # argparse has printed the usage
         return 2 if exc.code else 0
     if args.min_level is not None and args.min_level not in range(1, TOP_LEVEL + 1):
-        print(f"make health: MIN_LEVEL is 1-{TOP_LEVEL}; level 4 is not checked in v0. Fix: MIN_LEVEL=3", file=stderr)
+        print(f"make health: MIN_LEVEL is 1-{TOP_LEVEL}. Fix: MIN_LEVEL=3", file=stderr)
         return 2
     if args.only is not None and args.min_level is not None:
         print(

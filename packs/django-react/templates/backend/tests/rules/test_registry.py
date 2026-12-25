@@ -49,7 +49,8 @@ MANIFEST = ROOT / ".rekha" / "manifest.json"
 # the code that enforces organisation scoping and add-only records (R032); and the later-action record,
 # which runs each later action once and recovers it after a killed worker (R044).
 RECORDED = (
-    "tools/checks/",
+    ".rekha/tools.pyz",  # the checks themselves
+    "tools/checks/",  # and their data
     "backend/tests/rules/",
     "backend/modules/core/scoping.py",
     "backend/modules/core/append_only.py",

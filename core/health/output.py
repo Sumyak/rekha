@@ -1,6 +1,6 @@
 """The report, as text for a person and as JSON (the overview's shape) for the skills and the samples.
 
-Text: the level and its name, "Level 4: not checked in v0", why the next level isn't reached, what the level
+Text: the level and its name, why the next level isn't reached, what the level
 doesn't cover here, one line per area (`Guards 7/8`), then the findings worst first, each as `what — where.
 Fix: …`, under a heading per kind.
 
@@ -97,7 +97,6 @@ def as_text(report: Report) -> str:
         lines = [f"Only {report.ran_ids[0] if report.ran_ids else report.only} ran, so no level is given."]
     else:
         lines = [f"Level {level}: {LEVEL_NAMES[level]}"]
-    lines.append("Level 4: not checked in v0")
     if level is not None and level < TOP_LEVEL:
         lines.append(f"Level {level + 1} ({LEVEL_NAMES[level + 1]}): {next_level(report, level + 1)}.")
     if level and (gaps := not_covered(report)):

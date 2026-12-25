@@ -34,7 +34,7 @@ AREAS: tuple[str, ...] = tuple(AREA_NAMES)
 # The runner's own findings (a check file that couldn't load) carry this area; no check may use it.
 RUNNER_AREA = "health"
 LEVEL_NAMES: dict[int, str] = {0: "not guarded yet", 1: "Guarded", 2: "Verified", 3: "Current"}
-TOP_LEVEL = 3  # v0 checks levels 1-3; level 4 is v0.1
+TOP_LEVEL = 3
 
 Outcome = Literal["passed", "fail", "unknown", "na", "crashed"]
 NOT_PASSED = ("fail", "unknown", "crashed")  # any of these at a level, and the level isn't reached
@@ -42,7 +42,7 @@ NOT_PASSED = ("fail", "unknown", "crashed")  # any of these at a level, and the 
 
 def check_level(level: object) -> None:
     if level is not None and (isinstance(level, bool) or level not in range(1, TOP_LEVEL + 1)):
-        raise ValueError(f"level must be 1-{TOP_LEVEL} or None, not {level!r} (level 4 is not checked in v0)")
+        raise ValueError(f"level must be 1-{TOP_LEVEL} or None, not {level!r}")
 
 
 @dataclass(frozen=True)

@@ -219,11 +219,11 @@ def test_pre_commit_checks_the_staged_files(repo):
     assert [r["repo"] for r in config["repos"]] == ["local"]  # nothing downloaded at commit time
     tool = f"uv run --no-project --python {pack_versions()['python']} python -P"
     staged = {
-        "format": f"{tool} tools/verify.py --fast --only format --files",
-        "lint": f"{tool} tools/verify.py --fast --only lint --files",
-        "checks": f"{tool} tools/verify.py --fast --only checks --files",
-        "secret-scan": f"{tool} tools/checks/run.py secret-scan",
-        "generated": f"{tool} tools/verify.py --fast --only api-drift --files",
+        "format": f"{tool} .rekha/tools.pyz tools/verify.py --fast --only format --files",
+        "lint": f"{tool} .rekha/tools.pyz tools/verify.py --fast --only lint --files",
+        "checks": f"{tool} .rekha/tools.pyz tools/verify.py --fast --only checks --files",
+        "secret-scan": f"{tool} .rekha/tools.pyz tools/checks/run.py secret-scan",
+        "generated": f"{tool} .rekha/tools.pyz tools/verify.py --fast --only api-drift --files",
     }
     found = hooks(repo)
     assert set(found) == set(staged) | {"verify-fast"}

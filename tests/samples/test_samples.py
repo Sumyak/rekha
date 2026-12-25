@@ -15,6 +15,8 @@ import re
 import subprocess
 import sys
 import urllib.request
+import zipfile
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -23,6 +25,7 @@ import pytest
 import yaml
 
 import rekha
+from rekha import toolbox, unpack
 from tests.render.profiles import NAMES, profile
 from tests.samples import run_sample as runner
 from tests.samples import steps
@@ -156,12 +159,24 @@ def test_no_target_of_a_sample_is_a_placeholder(name, tmp_path):
     assert r.ok, r.detail
 
 
+def change_tool(repo: Path, rel: str, change: Callable[[str], str | None]) -> None:
+    """Changes one of Rekha's tools where a repo keeps it, in the archive (None takes it out): a changed unpacked
+    copy would be put back by the next command."""
+    with zipfile.ZipFile(repo / unpack.ARCHIVE) as z:
+        files = {i.filename: (z.read(i), "644") for i in z.infolist() if i.filename != "__main__.py"}
+    text = change(files.pop(rel)[0].decode())
+    if text is not None:
+        files[rel] = (text.encode(), "644")
+    (repo / unpack.ARCHIVE).write_bytes(toolbox.build(files))
+
+
 def test_a_placeholder_is_named_by_its_target(tmp_path):
     """A script that is missing, and one that only says it comes later."""
 
     def spoil(sample) -> int:
-        (sample.repo / "tools/plan.py").unlink()
-        (sample.repo / "tools/context.py").write_text('raise SystemExit("make context: not built yet (plan 08 T4)")\n')
+        change_tool(sample.repo, "tools/plan.py", lambda _: None)
+        said = 'raise SystemExit("make context: not built yet (plan 08 T4)")\n'
+        change_tool(sample.repo, "tools/context.py", lambda _: said)
         return 0
 
     steps_ = ("render", "spoil", "stubs")
@@ -195,6 +210,9 @@ def test_every_kind_of_placeholder_fails_the_stubs_step(case, tmp_path):
     rel, change, message = SPOILS[case]
 
     def spoil(sample) -> int:
+        if rel.startswith("tools/"):
+            change_tool(sample.repo, rel, lambda text: text + change[1:] if change.startswith("+") else change)
+            return 0
         path = sample.repo / rel
         text = path.read_text()
         if change == "context:@true":
@@ -212,19 +230,11 @@ def test_every_kind_of_placeholder_fails_the_stubs_step(case, tmp_path):
     assert not r.ok and r.failed_step == "stubs" and message in r.log_path.read_text(), r.detail
 
 
-def test_the_stubs_step_resolves_the_makefiles_own_guard_and_reads_honest_messages_as_such():
-    """`built` only stands in when the script is missing; then that is the finding, never its sentence."""
-    recipe = (
-        'if [ -f tools/plan.py ]; then uv run python tools/plan.py resume ; else echo "\\`make plan-resume\\` '
-        "isn't available in this version of Rekha yet.\" >&2; exit 2; fi"
-    )
-    assert steps.resolved(recipe, {"tools/plan.py"}) == ("uv run python tools/plan.py resume ", [])
-    assert steps.resolved(recipe, set())[1] == ["tools/plan.py"]
+def test_the_stubs_step_reads_honest_messages_as_such():
     for honest in (
         "The frontend isn't installed yet, so the route tree wasn't rewritten.",
         "Branch protection isn't available on this plan, so nothing requires it.",
         "None when it isn't written yet.",
-        "Level 4: not checked in v0",
         "The frontend is not installed yet.",
         "Postgres is not ready yet, waiting.",
     ):

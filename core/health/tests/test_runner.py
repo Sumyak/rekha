@@ -128,7 +128,7 @@ def test_every_finding_has_what_where_and_fix():
     with pytest.raises(ValueError, match="status"):
         Finding(**{**ok, "status": "warn"})
     with pytest.raises(ValueError, match="level"):
-        Finding(**{**ok, "level": 4})  # level 4 is not checked in v0
+        Finding(**{**ok, "level": 4})
     with pytest.raises(ValueError, match="area"):
         Finding(**{**ok, "area": "speling"})
     with pytest.raises(ValueError, match="area"):
@@ -265,7 +265,7 @@ def test_exit_codes(repo, capsys):
     assert cli.main(["--only", "verify.b"], registry=level_2, cwd=repo) == 0
     assert cli.main(["--only", "verify.b", "--min-level", "3"], registry=level_2, cwd=repo) == 2  # no level to meet
     assert cli.main(["--only", "nope"], registry=clean, cwd=repo) == 2
-    assert cli.main(["--min-level", "4"], registry=clean, cwd=repo) == 2  # level 4 is not checked in v0
+    assert cli.main(["--min-level", "4"], registry=clean, cwd=repo) == 2
     capsys.readouterr()
 
 
@@ -324,7 +324,7 @@ def test_text_output_says_level_4_is_not_checked_in_v0(repo, capsys):
     )
     assert cli.main([], registry=reg, cwd=repo) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[:2] == ["Level 2: Verified", "Level 4: not checked in v0"]
+    assert lines[:2] == ["Level 2: Verified"]
     assert "Guards 1/1" in lines and "Rulebook 0/1" in lines and "Dev environment: not applicable" in lines
     assert lines.index("Guards 1/1") < lines.index("Verify 1/1") < lines.index("Rulebook 0/1")
     fail = "rulebook.c is off — a/b.py. Fix: do c."
@@ -334,10 +334,10 @@ def test_text_output_says_level_4_is_not_checked_in_v0(repo, capsys):
 
     assert cli.main([], registry=Registry(), cwd=repo) == 0
     out = capsys.readouterr().out
-    assert out.startswith("Level 0: not guarded yet\nLevel 4: not checked in v0\n") and "No checks ran." in out
+    assert out.startswith("Level 0: not guarded yet\n") and "No checks ran." in out
     assert cli.main(["--only", "verify.b"], registry=reg, cwd=repo) == 0
     out = capsys.readouterr().out
-    assert out.startswith("Only verify.b ran, so no level is given.\nLevel 4: not checked in v0\n")
+    assert out.startswith("Only verify.b ran, so no level is given.\n")
 
 
 def test_outside_a_rekha_repo_says_so_with_the_fix(tmp_path, capsys):

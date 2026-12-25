@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -275,12 +276,12 @@ def test_registry_fails_when_one_of_a_rules_instances_is_removed(tmp_path, rende
 
 def test_registry_fails_when_a_check_is_weakened_or_removed(tmp_path, rendered):
     repo = copy_of(rendered("min-low"), tmp_path)
-    runner = repo / "tools/checks/banned_api.py"
-    runner.write_text(runner.read_text() + "\n\ndef check(instances, files, root=None):\n    return []\n")
+    with zipfile.ZipFile(repo / ".rekha/tools.pyz", "a") as tools:  # a tool's unpacked copy is put back by `make`
+        tools.writestr("tools/checks/extra.py", "")
     (repo / "backend/tests/rules/conftest.py").unlink()
     done = registry(repo)
     assert done.returncode == 1, done.stdout
-    assert "tools/checks/banned_api.py was changed" in done.stdout
+    assert ".rekha/tools.pyz was changed" in done.stdout
     assert "backend/tests/rules/conftest.py is missing" in done.stdout
 
 
