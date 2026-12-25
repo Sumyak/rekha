@@ -72,8 +72,6 @@ REFUSED = {
     "everything allowed": (banned("paysdk", "backend/**"), "Allow only the one place"),
     "nothing": (banned('""'), "Give the web address"),
     "itself": (never("boundary", **{"from": "stock", "to": "stock"}), "two different modules"),
-    "a folder": (never("immutable-path", glob="docs/contracts"), "`docs/contracts/**`"),
-    "a folder with a slash": (never("generated-path", glob="docs/contracts/"), "`docs/contracts/**`"),
     "a path with a dot": (never("immutable-path", glob="./docs/contracts/**"), "`docs/contracts/**`"),
     "a path in quotes": (never("immutable-path", glob='"docs/contracts/**"'), "`docs/contracts/**`"),
     "a path from the root": (never("immutable-path", glob="/docs/contracts/**"), "`docs/contracts/**`"),

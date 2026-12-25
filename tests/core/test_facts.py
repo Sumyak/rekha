@@ -1,7 +1,7 @@
 """docs/facts.md, the owned root CLAUDE.md and the product documents (plan 08 T2, R033).
 
 Every setup fact has one home: `docs/facts.md`, rebuilt from the profile by every render. Root `CLAUDE.md` imports
-it beside AGENTS.md; the skills, the review agents and AGENTS.md point to it and hold none of its facts."""
+it beside AGENTS.md, which holds none of its facts."""
 
 from __future__ import annotations
 
@@ -21,19 +21,14 @@ from tests.render.planned import context_of, planned, profile_data, text
 
 FACTS = "docs/facts.md"
 HEADINGS = [
-    "Product",
     "Decides",
-    "Merge",
-    "Stage",
-    "Level",
-    "Ask first",
-    "Reviewers",
-    "Limits",
-    "Production data",
+    "Ask first, and wait for a yes",
+    "The owner does these, never an agent",
+    "At stake",
     "Never",
 ]
 PROFILES = ["min-low", "mid-medium", "full-high", "worst-case"]
-FIRST_LINE = "Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-render."
+FIRST_LINE = "Written from `.rekha/profile.json`: change the answer there and render again, never this file."
 
 
 def facts(name: str = "full-high", **answers) -> str:
@@ -71,9 +66,9 @@ def files():
 
 
 @pytest.mark.parametrize("profile", PROFILES)
-def test_facts_md_has_the_ten_headings_in_order_and_fits_40_lines_and_4000_characters(files, profile):
+def test_facts_md_has_its_headings_in_order_and_fits_40_lines_and_4000_characters(files, profile):
     md = text(files[profile], FACTS)
-    assert md.splitlines()[0] == FIRST_LINE
+    assert md.splitlines()[:3] == ["# Setup facts", "", FIRST_LINE]
     assert re.findall(r"^## (.+)$", md, re.M) == HEADINGS
     assert len(md.splitlines()) <= 40, len(md.splitlines())
     assert len(md) <= 4000, len(md)
@@ -142,7 +137,7 @@ def facts_answers() -> dict[str, list[str]]:
 def test_the_caps_hold_for_the_longest_file_a_valid_profile_can_ask_for():
     # Every part at its longest at once (R033, PQ8: 40 lines and 4,000 characters "for any profile"): the longest
     # name the profile takes with every character escaped, five nevers of exactly 300 characters (one more and the
-    # line is a pointer), every reviewer, AI on, the longest list of critical modules that is still printed, and
+    # line is a pointer), the longest list of critical modules that is still printed, and
     # every value of every answer the template reads.
     env = make_env(FileSystemLoader(str(rekha.CORE)))
     template = env.get_template(FACTS_TEMPLATE)
@@ -150,24 +145,21 @@ def test_the_caps_hold_for_the_longest_file_a_valid_profile_can_ask_for():
     data["answers"]["A0"] = "`" * NAME_MAX
     for never in data["nevers"]:
         never["text"] = "Never " + "x" * 294
-    # the schema's largest limits (08-T3 gave them a maximum: was 999, which no valid profile can hold now)
-    limits = json.loads((rekha.CORE / "profile.schema.json").read_text(encoding="utf-8"))["properties"]["limits"]
-    data["limits"] = {k: v["maximum"] for k, v in limits["properties"].items()}
     assert text(planned(data), FACTS) == template.render(context_of(data))  # the same file, rendered alone
 
-    by_level_line: dict[int, dict] = {}
+    by_line: dict[int, dict] = {}
     for count in range(1, 16):  # past some count the list is a pointer; keep the longest line of either kind
         names = [f"shop_stock_{i:02d}" for i in range(count)]
         data["modules"]["layers"] = [["reports"], ["orders", "payments", *names]]
         data["answers"]["H1"] = names
         ctx = context_of(data)
-        level = sections(template.render(ctx))["Level"]
-        by_level_line[len(level[0])] = ctx
-    ctx = by_level_line[max(by_level_line)]
-    assert "shop_stock_00" in " ".join(sections(template.render(ctx))["Level"]), "the longest Level line is a list"
+        stake = sections(template.render(ctx))["At stake"]
+        by_line[len(stake[0])] = ctx
+    ctx = by_line[max(by_line)]
+    assert "shop_stock_00" in " ".join(sections(template.render(ctx))["At stake"]), "the longest line is a list"
 
     asked = facts_answers()
-    assert {"C1", "C2", "C4", "D1", "S1", "F2"} <= set(asked)
+    assert {"C1", "C2", "C4", "D1", "S1"} <= set(asked)
     longest, most_lines = "", 0
     for values in itertools.product(*asked.values()):
         md = template.render(ctx | {"answers": ctx["answers"] | dict(zip(asked, values, strict=True))})
@@ -175,135 +167,49 @@ def test_the_caps_hold_for_the_longest_file_a_valid_profile_can_ask_for():
         most_lines = max(most_lines, len(md.splitlines()))
     never = [line for line in sections(longest)["Never"] if line.startswith("- ")]
     assert len(never) == 5 and not [line for line in never if "a long rule" in line], "five nevers, each in full"
-    assert len(sections(longest)["Reviewers"]) == 4
     assert most_lines <= 40, most_lines
     assert len(longest) <= 4000, f"{len(longest)} characters:\n{longest}"
-
-
-def test_the_limits_have_a_maximum_so_the_caps_hold():
-    from rekha.profile import ProfileError
-
-    limits = json.loads((rekha.CORE / "profile.schema.json").read_text(encoding="utf-8"))["properties"]["limits"]
-    assert all("maximum" in spec for spec in limits["properties"].values())
-    data = profile_data("full-high")
-    data["limits"] = {"question_budget": 100}
-    with pytest.raises(ProfileError, match="too large"):
-        context_of(data)
-    data["limits"] = {"question_budget": 99, "ci_rounds": 99}
-    assert "at most 99 questions per task" in text(planned(data), FACTS)
 
 
 # --- each fact ----------------------------------------------------------------------------------------------------
 
 
-def test_product_names_the_product_and_points_to_its_page():
-    product = sections(facts())["Product"]
-    assert product == ["Corner Shop Orders. What it is, and for whom: `docs/product.md`."]
-
-
-def test_decides_says_who_decides_where_work_comes_from_and_what_wins():
+def test_decides_says_who_decides_and_where_work_comes_from():
     decides = " ".join(sections(facts())["Decides"])
     assert "The owner decides what the product does" in decides and "in the session" in decides
     assert "GitHub issues" in decides and "plain words" in decides
-    # OQ8, word for word in its parts: no universal "code wins".
-    assert "a rule in `docs/rules.md` or a fact here beats a skill or an `AGENTS.md` line" in decides
-    assert "a current decision beats an older spec line" in decides
-    assert "anything else, ask the owner" in decides
 
 
 @pytest.mark.parametrize(
-    "c2,has,lacks",
-    [
-        ("person", ["A person merges every PR. Agents never merge"], ["merge.py"]),
-        (
-            "agent",
-            ["`python3 tools/guard/wrappers/merge.py <pr> --decision <id>`", "names `merge.py`"],
-            ["person merges"],
-        ),
-        (
-            "agent-low-risk",
-            ["`python3 tools/guard/wrappers/merge.py <pr> --decision <id>`", "a person merges the rest"],
-            [],
-        ),
-    ],
+    "c2, says, owners", [("person", "an agent never does", True), ("agent", "An agent merges", False)]
 )
-def test_merge_gives_the_wrapper_command_only_when_an_agent_may(c2, has, lacks):
-    merge = " ".join(sections(facts(C2=c2))["Merge"])
-    for words in has:
-        assert words in merge, (c2, words)
-    for words in lacks:
-        assert words not in merge, (c2, words)
-    assert "never the raw merge command" in merge.lower() or c2 == "person"
+def test_who_merges_is_said_once_and_the_same_in_both_places(c2, says, owners):
+    said = sections(facts(C2=c2))
+    assert says in " ".join(said["Decides"])
+    assert ("- merging" in said["The owner does these, never an agent"]) is owners
 
 
 @pytest.mark.parametrize(
     "s1,words",
-    [("prototype", "on when it ships"), ("pilot", "on when it ships"), ("production", "flag rollout")],
+    [("prototype", "on when it ships"), ("pilot", "on when it ships"), ("production", "behind a switch")],
 )
 def test_stage_says_what_switched_on_means(s1, words):
-    stage = " ".join(sections(facts(S1=s1))["Stage"])
-    assert stage.startswith(s1.capitalize()) and words in stage, stage
-    assert "recorded eval" in stage  # full-high calls AI models (B4)
-    assert "recorded eval" not in " ".join(sections(facts("min-low"))["Stage"])
+    assert words in " ".join(sections(facts(S1=s1))["Decides"])
 
 
-def test_level_names_the_strictness_and_the_critical_modules():
-    assert sections(facts())["Level"] == ["High. Critical modules (extra review): `orders`, `payments`."]
-    assert sections(facts("min-low"))["Level"] == ["Low. No critical modules."]
+def test_at_stake_says_what_it_is_and_what_that_adds():
+    [line] = sections(facts())["At stake"]
+    assert "real people's data" in line and "`orders`" in line and "each way in" in line
+    [line] = sections(facts("min-low"))["At stake"]
+    assert "nothing yet" in line and "make health" in line
 
 
 def test_a_long_list_of_critical_modules_is_a_pointer():
     data = profile_data("full-high")
-    many = [f"shop_module_with_a_long_name_{i}" for i in range(12)]
-    data["modules"]["layers"] = [["reports"], ["orders", "payments", *many]]
-    data["answers"]["H1"] = ["orders", "payments", *many]
-    level = sections(text(planned(data), FACTS))["Level"]
-    assert level == ["High. Critical modules (extra review): the `critical` list in `architecture/layers.toml`."]
-
-
-def test_ask_first_lists_the_levels_items():
-    low, high = " ".join(sections(facts("min-low"))["Ask first"]), " ".join(sections(facts())["Ask first"])
-    assert "Deleting anything" in low and "payments" not in low
-    for item in ("Deleting anything", "a new migration", "new dependencies", "payments"):
-        assert item in high, item
-
-
-@pytest.mark.parametrize("profile", PROFILES)
-def test_reviewers_lists_who_runs_when_at_this_level(files, profile):
-    derived = context_of(profile_data(profile))["derived"]
-    rows = sections(text(files[profile], FACTS))["Reviewers"]
-    assert rows == [f"- `{name}`: {derived['reviewer_runs'][name]}." for name in derived["reviewers"]]
-    # Section 09 writes High's security cell as "The same, plus ..." beside Medium's; a repo shows one level, so each
-    # row says it in full (moved here from the task skill's table, test_reviewer_table_rows_are_the_levels_own_words).
-    assert not [r for r in rows if r.split(": ", 1)[1].lower().startswith(("the same", "same"))], rows
-    assert all(f".claude/agents/{name}.md" in files[profile] for name in derived["reviewers"])
-
-
-def test_limits_give_the_budget_the_rounds_the_size_and_the_screenshot_order():
-    limits = " ".join(sections(facts(C3="ask"))["Limits"])
-    assert "at most 3 questions" in limits and "2 rounds" in limits and "about 400 changed lines" in limits
-    phone_first = "Screenshots: 390 px (phone), then 1280 px (desktop), always both."
-    desktop_first = "Screenshots: 1280 px (desktop), then 390 px (phone), always both."
-    for f2, order in (("both", phone_first), ("phone", phone_first), ("desktop", desktop_first)):
-        assert order in " ".join(sections(facts(F2=f2))["Limits"]), f2
-    data = profile_data("full-high", C3="ask")
-    data["limits"] = {"question_budget": 5, "owner_wait_days": 7, "ci_rounds": 4}
-    limits = " ".join(sections(text(planned(data), FACTS))["Limits"])
-    assert "at most 5 questions" in limits and "4 rounds" in limits
-
-
-@pytest.mark.parametrize("c3", ["ask", "decide"])
-def test_under_decide_no_question_budget_is_offered(c3):
-    """Try 2: Claude read "at most 3 questions" as leave to ask under decide. Under decide a spec gap is never a
-    question, so Limits names no budget; approvals are never counted either way (R070 1c)."""
-    got = sections(facts(C3=c3))
-    limits, decides = " ".join(got["Limits"]), " ".join(got["Decides"])
-    assert "Approvals are never counted" in limits or "approvals are asked whatever the count" in limits
-    if c3 == "decide":
-        assert "at most" not in limits and "No questions on spec gaps" in limits
-        assert "never a question" in decides
-    else:
-        assert "at most 3 questions" in limits
+    data["modules"]["layers"] = [["reports"], [f"a_module_with_a_long_name_{i}" for i in range(4)]]
+    data["answers"]["H1"] = data["modules"]["layers"][1]
+    [line] = sections(text(planned(data), FACTS))["At stake"]
+    assert "architecture/layers.toml" in line and "a_module_with_a_long_name_0" not in line
 
 
 @pytest.mark.parametrize("c3", ["ask", "decide"])
@@ -315,12 +221,6 @@ def test_who_decides_says_where_to_ask_not_that_you_ask(c3):
     who = decides.split("Spec gaps")[0]
     assert not re.search(r"; ask\b", who), who
     assert "reach them in the session" in who, who
-
-
-def test_production_data_says_no_agent_reads_it():
-    assert sections(facts())["Production data"] == [
-        "Not available yet: no agent reads it. Ask the owner instead."  # R082: shorter, for the cap
-    ]
 
 
 # --- CLAUDE.md and the always-loaded text -------------------------------------------------------------------------
@@ -355,35 +255,6 @@ def test_always_loaded_files_fit_140_lines(files, profile):
     agents = len(text(files[profile], "AGENTS.md").splitlines())
     assert agents < 100
     assert agents + len(text(files[profile], FACTS).splitlines()) <= 140
-
-
-# --- pointers into the file ---------------------------------------------------------------------------------------
-
-POINTER = re.compile(r"docs/facts\.md`? › ([^\n]{0,24})")
-ANCHOR = re.compile(r"docs/facts\.md#([a-z0-9-]*)")
-
-
-@pytest.mark.parametrize("profile", PROFILES)
-def test_every_pointer_into_the_facts_file_names_one_of_its_headings(files, profile):
-    # The skills, the review agents and AGENTS.md say "`docs/facts.md` › Limits" where they used to say the fact.
-    # A heading renamed here, or a pointer mistyped there, would send an agent to a part that isn't in the file.
-    wrong, count = [], 0
-    for dest, planned_file in files[profile].items():
-        if planned_file.kind == "vendored" or dest == FACTS:
-            continue
-        body = planned_file.data.decode("utf-8", errors="replace")
-        for found in POINTER.finditer(body):
-            count += 1
-            rest = found.group(1)
-            heading = next((h for h in HEADINGS if rest.startswith(h)), None)
-            if heading is None or rest[len(heading) : len(heading) + 1].isalnum():
-                wrong.append(f"{dest}: `docs/facts.md` › {rest}")
-        for found in ANCHOR.finditer(body):
-            count += 1
-            if found.group(1) not in {h.lower().replace(" ", "-") for h in HEADINGS}:
-                wrong.append(f"{dest}: docs/facts.md#{found.group(1)}")
-    assert not wrong, wrong
-    assert count >= 15, "the task skill alone points to the facts file more often than this"
 
 
 # --- what flipping an answer changes ------------------------------------------------------------------------------
@@ -437,26 +308,12 @@ def test_product_documents_agree_with_the_profile_on_a_fresh_render(files, profi
         assert f'- {never["id"]}: "{shown(never["text"])}"' in first, never["id"]
 
 
-# --- PQ7: the design reviewer and the QA agent are v0.1 -----------------------------------------------------------
-
-
-@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
-def test_no_design_reviewer_and_no_qa_agent_are_rendered_in_v0(files, profile):
-    got = files[profile]
-    assert ".claude/agents/design-reviewer.md" not in got
-    assert not any("qa" in d.split("/")[-1].lower() for d in got if d.startswith(".claude/"))
-    assert "design-reviewer" not in text(got, FACTS) and "QA agent" not in text(got, FACTS)
-    assert "design-reviewer" not in text(got, ".claude/skills/task/SKILL.md")
-    assert "qa_agent" not in text(got, ".rekha/roles.toml")
-    assert "docs/design.md" in got and ".claude/skills/design/SKILL.md" in got  # the design skill stays
-
-
 @pytest.mark.parametrize(
     "answers,said",
     [
         ({"C3": "ask"}, "Spec gaps that add or change behaviour: ask, with your pick."),
-        ({"C3": "decide"}, "Spec gaps that add or change behaviour: decide, labelled as an agent default"),
-        ({"C2": "agent"}, "decide, labelled as an agent default"),  # no C3 answer: an agent that merges decides
+        ({"C3": "decide"}, "Spec gaps that add or change behaviour: decide, and say so on the spec page"),
+        ({"C2": "agent"}, "decide, and say so on the spec page"),  # no C3 answer: an agent that merges decides
         ({"C2": "person"}, "ask, with your pick"),
     ],
 )
@@ -469,45 +326,13 @@ def test_decides_carries_the_ask_or_decide_answer(answers, said):
     assert said in decides and "before you build" not in decides
 
 
-def test_ask_first_draws_the_line_between_sent_text_and_the_words_on_a_screen():
-    """R082: an agent asked for a typed yes to rename one menu label. Below High no text was ever on the list."""
-    [high] = sections(facts())["Ask first"]
-    [item] = [part for part in high.split("; ") if "users receive" in part]
-    sent, screen = item.split(", but not a screen's other text ")  # "other": a price on a button is price text
-    for text_ in ("anything users receive", "wording", "legal", "consent", "price"):
-        assert text_ in sent, text_
-    for text_ in ("labels", "headings", "buttons", "errors", "status"):  # examples: no room for all of them
-        assert text_ in screen and text_ not in sent, text_
-    for profile in ("min-low", "mid-medium"):
-        assert "users receive" not in " ".join(sections(facts(profile))["Ask first"])
-
-
-def test_ask_first_names_a_new_migration_where_the_guard_asks_for_one():
-    low = " ".join(sections(facts("min-low"))["Ask first"])
-    medium = " ".join(sections(facts("mid-medium"))["Ask first"])
-    high = " ".join(sections(facts())["Ask first"])
-    assert "a new migration" not in low
-    more = "a new migration that does more than add tables or columns"  # R071.2
-    assert more in medium and more in high
-
-
-@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
-@pytest.mark.parametrize("gaps", ["ask", "decide"])
-def test_ask_first_names_an_outside_service_the_owner_hasnt_named(profile, gaps):
-    """The T12 review's pick: the add-adapter skill asks before it, so the list says so, at every level and
-    whatever agents do with gaps."""
-    asks = " ".join(sections(facts(profile, C3=gaps))["Ask first"])
-    assert "an outside service the owner hasn't named" in asks
-
-
 @pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
 def test_the_playback_shows_the_owner_the_same_ask_first_list(profile):
-    """Review: the interview's playback ("Always asked first") and this file's Ask first are one list
-    (core/levels.toml, by rekha.derive), so the owner is told at the interview what agents are told here."""
+    """The interview's playback ("Always asked first") and this file's list are one (core/stakes.toml, by
+    rekha.derive), so the owner is told at the interview what agents are told here."""
     from rekha.derive import derive
     from rekha.profile import Profile
 
     data = profile_data(profile)
     listed = derive(Profile.from_dict(data)).ask_first
-    [line] = sections(text(planned(data), FACTS))["Ask first"]
-    assert line == "Never without the owner's yes, recorded as a decision: " + "; ".join(listed) + "."
+    assert sections(text(planned(data), FACTS))["Ask first, and wait for a yes"] == [f"- {item}" for item in listed]

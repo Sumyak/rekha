@@ -52,7 +52,9 @@ def dep_audit(repo: Repo) -> list[Finding]:
             there = _read(repo)
         except (OSError, CantCheck):
             there = []
-        return _by_package(id_, there) or rulelist.read_findings(done.stdout, id_, AREA, 3)
+        printed = rulelist.read_findings(done.stdout, id_, AREA, 3)
+        holes = _by_package(id_, there)
+        return holes + [f for f in printed if not (holes and f.what.startswith("R-CVE"))]
     why = "it took too long" if done.timed_out else _first(done.stderr) or f"it ended with exit code {done.returncode}"
     return _from_the_log(repo, id_, why)
 
