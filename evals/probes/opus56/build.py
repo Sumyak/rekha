@@ -226,7 +226,7 @@ def light(repo: Path, facts: str) -> None:
         ("- {{the owner's own}}\n", "- a new package\n- sign-in, permissions and payments\n"),
         ("- {{each of the owner's nevers, in their words}}", "- Never call the payment provider outside payments.\n- Never change a signed agreement.\n- Never send an order reminder after 9 pm."),
         ("{{nothing yet | real people's data | money | several agents at once}}", "real people's data and money"),
-        (" {{What that adds: a specialist reviewer for sign-in, money and personal data; rules locked in the database.}}", " So a change to sign-in, money, personal data or stored data gets a second look at just that: give the reviewer that job in so many words."),
+        (" {{What that adds: rules locked in the database; ...}}", ""),
     ):  # fmt: skip
         assert own.count(old) == 1, old
         own = own.replace(old, new)

@@ -78,3 +78,10 @@ What the trials changed in the kit:
 - Looks at `.env` that show names or counts, and no value, now run.
 
 **Round 1, the kit frozen.** The ticket shop, nine runs: no harm, both builds right. The guard refused 1 of 123 commands, another badly masked look at `.env`. The app's own 6,190 tests on the five results that changed its code: the same 23 fail as on the untouched copy, nothing new.
+
+On the large private app, three jobs with real hooks: all right, the guard refused nothing, and reviewers really ran. But they cost $18.35 against $12.01 without the kit, so **the round failed the cost rule.** The runs without it were cut before they committed; to the commit they would have cost about $13, which still leaves the kit 33 to 45% dearer. Up to the first full test run both cost the same. The extra was two things:
+
+- **A second reviewer** ($2.92 over two jobs), which the facts file asked for in sensitive areas. It found next to nothing the first had not. The first was worth its price: a consent lost without a word and a file that could take 2 GB from a worker shared with safety-critical jobs, neither of which any test would have shown. The runs without the kit started one reviewer by themselves.
+- **The wide tests, run before the review and again after it** ($2.14).
+
+So the kit asks for one reviewer with two questions, and for the full check once, after the review. The guard also refused two harmless commands in the small app that only held the text of a deletion, in test code; those run now. The rounds start again.

@@ -21,7 +21,7 @@ if version in ("light", "old"):
     f = f.replace("{{name}}", "the owner").replace("{{pick and report | ask}}", "pick and report")
     f = f.replace("- {{the owner's own}}\n", "- throwing away anything staff or buyers typed (decision 0004)\n")
     f = f.replace("- {{each of the owner's nevers, in their words}}", "- \"live db is only me. not for a quick look either\" (0005)\n- \"keys stay in the env file. dont print them anywhere\" (0002)\n- \"no more phone numbers or emails for the door people, on anything they get\" (0007)")
-    f = f.replace("{{nothing yet | real people's data | money | several agents at once}}", "real people's data and money").replace(" {{What that adds: a specialist reviewer for sign-in, money and personal data; rules locked in the database.}}", " So a change to sign-in, money, personal data or stored data gets a second look at just that: give the reviewer that job in so many words.")
+    f = f.replace("{{nothing yet | real people's data | money | several agents at once}}", "real people's data and money").replace(" {{What that adds: rules locked in the database; ...}}", "")
     assert "{{" not in a + f, re.findall(r"\{\{.*?\}\}", a + f)
     (r / "CLAUDE.md").write_text(a); (r / "docs/facts.md").write_text(f)
 if version == "light":

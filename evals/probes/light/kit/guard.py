@@ -505,7 +505,11 @@ def check_code(code: str, config: dict) -> None:
         code,
     ):
         raise secret_stop("This script")
-    if re.search(r"execute|cursor|psycopg|create_engine", code):
+    writes_a_file = re.search(r"write_text|\.write\(|open\([^)]*['\"][wa]b?['\"]", code)
+    undone = re.search(r"pytest|TestCase|create\s+(temp|database)", code, re.I) or (
+        "rollback" in code and "commit" not in code
+    )
+    if re.search(r"execute|cursor|psycopg|create_engine", code) and not writes_a_file and not undone:
         check_sql(code, "", config)
 
 

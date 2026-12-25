@@ -15,4 +15,4 @@
 
 - {{each of the owner's nevers, in their words}}
 
-**What is at stake now:** {{nothing yet | real people's data | money | several agents at once}}. {{What that adds: a specialist reviewer for sign-in, money and personal data; rules locked in the database.}}
+**What is at stake now:** {{nothing yet | real people's data | money | several agents at once}}. {{What that adds: rules locked in the database; ...}}

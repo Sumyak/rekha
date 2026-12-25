@@ -18,6 +18,7 @@ guard = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guard)
 
 REFUSE = r"""
+python3 -c "cur.execute('delete from orders'); c.commit() or c.rollback()"
 cat .env
 cat ./.env | grep KEY
 head -3 backend/.env.local
@@ -129,6 +130,8 @@ grep -o '^[A-Z_]*' .env
 grep -q MAIL_KEY .env && echo there
 cut -d= -f1 .env
 wc -l .env
+python3 -c "from pathlib import Path; Path('t.py').write_text('cursor.execute(\"truncate orders\")')"
+python3 -c "c = connect(); cur = c.cursor(); cur.execute('delete from orders'); c.rollback()"
 rsync -a --exclude .env --exclude node_modules ./ /tmp/copy/
 tar --exclude .env -cf /tmp/x.tar .
 S=scratch_orders; dropdb $S
