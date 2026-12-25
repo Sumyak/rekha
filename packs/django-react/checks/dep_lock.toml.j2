@@ -12,5 +12,5 @@ rule = {{ item.rule.id | toml_str }}
 source_builds = {{ "true" if item.params.source_builds else "false" }}
 manifests = ["pyproject.toml", "pnpm-workspace.yaml"]
 message = "an install isn't locked, or runs build code that wasn't allowed"
-fix = "add packages with `make add-dep`, which locks them, and commit both lockfiles"
+fix = "add packages with `uv add` or `pnpm add`, which lock them, and commit both lockfiles"
 {% endfor %}

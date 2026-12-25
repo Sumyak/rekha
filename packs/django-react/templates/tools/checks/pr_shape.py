@@ -294,7 +294,7 @@ def main(argv: list[str] | None = None, root: Path = checklib.ROOT, environ: Map
         inactive = checklib.inactive_rules(root)
         instances = [i for i in checklib.load_instances(CAPABILITY, root) if i["rule"] not in inactive]
         if not instances:
-            print(f"No pr-shape rules at this repo's level ({checklib.data_path(CAPABILITY)} has none).")
+            print(f"No pr-shape rules in this repo ({checklib.data_path(CAPABILITY)} has none).")
             return 0
         if args.body_file is not None:
             try:

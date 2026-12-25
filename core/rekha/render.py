@@ -22,7 +22,6 @@ from rekha.context import CONTEXT_KEYS, build_context, check_dest, planted_dest
 from rekha.expr import ExprError, evaluate, truth
 from rekha.fsutil import atomic_write_bytes
 from rekha.manifest import (
-    HASH_FORMS,
     KINDS,
     MODES,
     Drift,
@@ -154,8 +153,6 @@ def _check_entry(layer: Layer, entry: Any, allowed: set[str], what: str) -> tupl
                 raise RenderError(f'{where}: a vendored entry needs its {key}. Fix: add {key} = "…".')
     elif any(key in entry for key in VENDOR_META):
         raise RenderError(f"{where}: source, commit and license are for vendored files. Fix: remove them.")
-    if "hash" in entry and (kind != "owned" or entry["hash"] not in HASH_FORMS):
-        raise RenderError(f"{where}: hash names a form for an owned file. Fix: use one of {', '.join(HASH_FORMS)}.")
     if "role" in entry and entry["role"] not in ROLES:
         raise RenderError(f"{where}: role {entry['role']!r} isn't one of {', '.join(ROLES)}. Fix: use one of them.")
     if "built_by" in entry and not (isinstance(entry["built_by"], str) and BUILT_BY.fullmatch(entry["built_by"])):

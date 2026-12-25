@@ -533,15 +533,10 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(said))
         print(
             f"Next: write docs/spec/{args.name}.md (its rules, each with an example), then `make verify`, which holds "
-            "the profile, the layer map, the checks and the reviewers to the same answer."
+            "the profile, the layer map and the checks to the same answer."
         )
         return 0
     try:
-        if args.decision:
-            raise ScaffoldError(
-                "DECISION is the owner's yes for CRITICAL=1, which isn't given. Fix: add CRITICAL=1 "
-                f"(make new-module NAME={args.name} CRITICAL=1 DECISION={args.decision}), or leave DECISION out."
-            )
         index = layer_index_above(ROOT, args.above)
         files = create(ROOT, args.name, index)
     except ScaffoldError as e:

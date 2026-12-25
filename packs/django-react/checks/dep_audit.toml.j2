@@ -4,7 +4,7 @@
 # The dep-audit rule: every known vulnerability in the locked packages is fixed or has a recorded
 # exception (section 05). Written by Rekha from .rekha/profile.json. Change it with the add-check
 # skill (the owner's decision first). The audit needs the network: tools/checks/dep_audit.py, which
-# the workflows run at the level's pace (`audit`). `tools/checks/run.py dep-audit` (offline, in
+# the workflows run (`audit` says when). `tools/checks/run.py dep-audit` (offline, in
 # `make verify`) checks the exceptions and triages a recorded report.
 {% for item in instances %}
 
@@ -14,5 +14,5 @@ audit = {{ item.params.audit | toml_str }}
 lockfiles = ["uv.lock", "pnpm-lock.yaml"]
 reports = ["**/osv-scanner.json"]
 message = "a known vulnerability isn't triaged"
-fix = "move to the release that fixes it (`make add-dep`, the smallest step that does), or record an exception in .rekha/exceptions.toml with a reason, the day it is written, an expiry at most 90 days later and a decision; never bump a major version just to silence it"
+fix = "move to the release that fixes it (the smallest step that does), or record an exception in .rekha/exceptions.toml with a reason, the day it is written, an expiry at most 90 days later and a decision; never bump a major version just to silence it"
 {% endfor %}

@@ -45,7 +45,7 @@ ID_IN_TEXT = re.compile(rf"(?<![0-9])({DECISION_ID.pattern})(?![0-9])")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 MODULE = re.compile(r"[a-z][a-z0-9_]*")  # a module's name, as make new-module takes it
 FEATURE = re.compile(r"[a-z][a-z0-9_]*/[a-z][a-z0-9_]*")  # module/feature
-REPO = "repo"  # a setup, process or grant decision: about the repo, no module
+REPO = "repo"  # about the repo or an ask-first step, no module
 TAG = re.compile(r"^- ([A-Za-z][A-Za-z' ]*):(.*)$")
 SUPERSEDES = "- Supersedes:"  # the one spelling that is read, at the start of a line
 # A line that isn't that and looks like it: another bullet, indent, letter case, spelling or markup, a colon
@@ -57,7 +57,7 @@ LISTS = ("Modules", "Features", "Rules", "Supersedes")
 REQUIRED = ("Date", "Modules", "The owner's words", "What changed")
 WHAT = {
     "Date": "the day the owner decided, like 2026-12-20",
-    "Modules": f"the modules it is about, from {LAYERS}, or `{REPO}` for a setup, process or grant decision",
+    "Modules": f"the modules it is about, from {LAYERS}, or `{REPO}` for one about the repo or an ask-first step",
     "The owner's words": "the owner's yes, quoted, on that line",
     "What changed": "what the decision changed: the files, the rules, the spec Addition",
 }
@@ -236,7 +236,7 @@ def modules_fix(root: Path) -> str:
     names = ", ".join(found[0]) if found else f"(no {LAYERS} here)"
     return (
         f"Fix: make decision NAME=<short-name> MODULES=<names>, from {LAYERS}: {names}; "
-        f"or MODULES={REPO} for a decision about the setup or a yes to something in docs/facts.md's "Ask first"."
+        f"or MODULES={REPO} for a decision about the setup or a yes to something in docs/facts.md's Ask first."
     )
 
 
@@ -452,7 +452,7 @@ def _required(d: Decision) -> list[Problem]:
         out.append(Problem(d.file, line, f"the `- {tag}:` line is {state}", fix))
     if REPO in d.modules and len(d.modules) > 1:
         what = f"`{REPO}` is mixed with module names ({', '.join(m for m in d.modules if m != REPO)})"
-        fix = f"`- Modules: {REPO}` alone, for a setup, process or grant decision, or the module names alone"
+        fix = f"`- Modules: {REPO}` alone, for one about the repo or an ask-first step, or the module names alone"
         out.append(Problem(d.file, d.lines.get("Modules"), what, fix))
     return out
 

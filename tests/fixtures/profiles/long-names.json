@@ -13,7 +13,6 @@
     ],
     "A3": "The clinic administrator opens the day's list → uploads a prescription photo → saves it",
     "S1": "prototype",
-    "B1": "low",
     "B2": [],
     "B4": false,
     "C2": "person",
@@ -28,10 +27,8 @@
     "A1": "owner",
     "A2": "owner",
     "A3": "owner",
-    "B1": "owner",
     "F1": "owner"
   },
-  "strictness": "low",
   "nevers": [
     {
       "id": "R-NEVER-1",

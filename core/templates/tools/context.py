@@ -4,7 +4,7 @@
     make context                                   the modules, for a task that doesn't know its module yet
     make context MODULE=orders                     what applies to the module, in three tiers
     make context MODULE=orders FEATURE=cancel_order    the same, with that feature's decisions in full, first
-    make context CHANGED=1                         the impact of the current change (and a snapshot for reviewers)
+    make context CHANGED=1                         the impact of the current change (and a snapshot for the reviewer)
     make context CHECK=1                           whether that snapshot is still the change's
     … ALL=1                                        no budget;  TODAY=2027-03-02  the date exceptions expire by
 
@@ -14,13 +14,13 @@ calls it, its ways in, events, tests, plans) and FURTHER READING (paths and coun
 and 8,000 characters (CHANGED=1: 150 lines and 10,000): the other tiers are cut to counts, longest first, and
 the last block says what was left out and the command that shows it. When Must read alone is longer, or the
 view is still over with everything else cut, Must read is printed whole and the first line says so (in the
-impact report: the line after the header and the summary, which stay first for CHECK=1 and the reviewers).
+impact report: the line after the header and the summary, which stay first for CHECK=1 and the reviewer).
 The owner's words and a rule's text are never shortened; a rule over 300 characters is printed as its id and a
 required link. A name is printed, never obeyed: a newline, an escape or a direction mark in a file's name (or
 in anything else read from the repo) is shown as text, so no name can add a line to a view.
 
 A decision's status counts what is merged too: a decision on origin/main (or the local main) that this branch
-doesn't have still replaces the ones it names, as the guard reads them. Decisions about the repo (`Modules:
+doesn't have still replaces the ones it names. Decisions about the repo (`Modules:
 repo`) are never in a module view: they are setup facts. Written by Rekha; standard library only. It writes
 nothing, except CHANGED=1's snapshot under .rekha/logs/ (git-ignored; never through a link). CHECK=1 says
 stale when the change, the base or the head moved, and when the snapshot's own text was edited.
@@ -52,7 +52,7 @@ PLANS = "docs/plans/active"
 DONE_PLANS = "docs/plans/done"
 HANDOFFS = "docs/handoffs"
 LOGS = ".rekha/logs"
-PR_LIMIT = 400  # changed lines, generated files left out: the task skill's number when docs/facts.md has none
+BIG_CHANGE = 400  # changed lines, generated files left out: past this every check runs
 SHARED = (
     "backend/modules/core/",
     "architecture/",
@@ -851,23 +851,10 @@ def _generated(repo: Repo, path: str) -> bool:
     )
 
 
-def pr_limit(root: Path) -> tuple[int, str]:
-    try:
-        text = (root / FACTS).read_text(encoding="utf-8")
-    except OSError:
-        text = ""
-    limits = text.split("## Limits", 1)[1].split("\n## ", 1)[0] if "## Limits" in text else ""
-    m = re.search(r"(?i)PR size[^0-9\n]*([0-9][0-9,]*)", limits) or re.search(r"([0-9][0-9,]*) changed lines", limits)
-    if m:
-        return int(m.group(1).replace(",", "")), f"{FACTS} › Limits"
-    return PR_LIMIT, f"the task skill's {PR_LIMIT}: {FACTS} › Limits names none"
-
-
 def verify_level(repo: Repo, changed: list[Any], lines: int) -> tuple[str, list[str]]:
     """(make verify-fast | make verify | make verify-full, why) by section 08's ladder."""
-    limit, source = pr_limit(repo.root)
-    if lines > limit:
-        return "make verify-full", [f"a big change: {lines} changed lines, over the limit of {limit} ({source})"]
+    if lines > BIG_CHANGE:
+        return "make verify-full", [f"a big change: {lines} changed lines, over {BIG_CHANGE}"]
     why = []
     paths = [c.path for c in changed] + [c.old_path for c in changed if c.old_path]
     shared = sorted(
@@ -1149,7 +1136,7 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
         [],
         "make context CHANGED=1 ALL=1",
         [files_block],
-        over_first=False,  # the header stays the first line: CHECK=1 and the reviewers compare it
+        over_first=False,  # the header stays the first line: CHECK=1 and the reviewer compare it
     )
     return out, top, entries
 
@@ -1250,7 +1237,7 @@ def changed(repo: Repo, everything: bool) -> int:
     data.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
     print(
         body
-        + f"\nSnapshot: {text.relative_to(repo.root).as_posix()} (before calling the reviewers: make context CHECK=1)"
+        + f"\nSnapshot: {text.relative_to(repo.root).as_posix()} (before calling the reviewer: make context CHECK=1)"
     )
     return 0
 
@@ -1262,7 +1249,7 @@ def check(repo: Repo) -> int:
 
 
 def _check(repo: Repo) -> tuple[int, str]:
-    """(0 fresh | 1 stale, the one line the builder gives each reviewer)."""
+    """(0 fresh | 1 stale, the one line the builder gives the reviewer)."""
     change = _load("change")
     root = repo.root
     text, data = snapshot_paths(root)

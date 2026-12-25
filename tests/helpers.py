@@ -27,8 +27,6 @@ def with_answer(qid: str, value: Any, base: str = "full-high.json") -> dict[str,
 def with_answers(base: str = "full-high.json", **answers: Any) -> dict[str, Any]:
     data = load(base)
     data["answers"].update(answers)
-    if "B1" in answers:
-        data["strictness"] = answers["B1"]
     return data
 
 

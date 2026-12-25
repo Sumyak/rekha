@@ -8,8 +8,8 @@
 
 [[instance]]
 rule = {{ item.rule.id | toml_str }}
-# the repo's strictness: at high, a behaviour rule is also tested through each way in (plan 08 T9)
-level = {{ strictness | toml_str }}
+# true where something is at stake: a behaviour rule is also tested through each way in
+every_way_in = {{ "true" if derived.stakes else "false" }}
 {% if item.rule.id == "R-RULES" %}
 kind = "registry"
 message = "a behaviour rule and its table test don't match"

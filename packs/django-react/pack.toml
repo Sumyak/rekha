@@ -237,7 +237,7 @@ check = "tools/checks/dep_audit.py (network; the workflows, at the level's pace)
 [capabilities.sast]
 template = "checks/sast.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py sast: ruff's security rules (S) over the backend, migrations and generated files too, `# noqa` ignored; from Medium, Semgrep (pinned, its own environment) with tools/checks/scanners/semgrep.yml over the backend and the frontend, `# nosemgrep` ignored"
+check = "tools/checks/run.py sast: ruff's security rules (S) over the backend, migrations and generated files too, `# noqa` ignored; where something is at stake, Semgrep (pinned, its own environment) with tools/checks/scanners/semgrep.yml over the backend and the frontend, `# nosemgrep` ignored"
 
 [capabilities.pr-shape]
 # plan 03 T8: R-PR

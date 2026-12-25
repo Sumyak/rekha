@@ -11,5 +11,5 @@ rule = {{ item.rule.id | toml_str }}
 live = ["backend/modules/ai/live.toml", "backend/modules/ai/**/live.toml"]
 min_runs = 3
 message = "an AI prompt is live without a passing eval at its live settings"
-fix = "run the job's evals at its live settings, then set it live with tools/guard/wrappers/prompt_live.py"
+fix = "run the job's evals at its live settings, then put the same version and settings in backend/modules/ai/live.toml"
 {% endfor %}

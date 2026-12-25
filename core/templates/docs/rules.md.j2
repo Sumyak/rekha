@@ -3,7 +3,6 @@
     whose own heading anchors are made from the whole heading text; plan 08 T3), a `### <ID>: <text>` heading
     and four bullets; a behaviour rule (rule-test with a module) also says
     `- Entry points: none yet` (plan 08 T9). tools/checks parse it, so keep the shape. -#}
-{% set level_names = {"L": "Low", "M": "Medium", "H": "High"} %}
 {% macro value_text(value) -%}
 {%- if value is string or value is not iterable or value is mapping -%}
 {{ value | md_code }}
@@ -22,7 +21,7 @@
 {%- set text = rule.text if rule.source == "default" else rule.text | one_line | md_escape -%}
 {%- if rule.state == "prose-only" -%}
 {%- set capability = "prose only (" ~ (rule.reason | default("no reason given", true) | one_line | md_escape) ~ ")" -%}
-{%- set check = "none; the reviewers read it" -%}
+{%- set check = "none; the reviewer reads it" -%}
 {%- set planted = "none (prose only)" -%}
 {%- else -%}
 {%- set parts = [] -%}
@@ -40,7 +39,7 @@
 {#- a behaviour rule (rule-test with a module) says which ways in it applies to (plan 08 T9) -#}
 {%- set behaviour = rule.state != "prose-only" and rule.checks | selectattr("capability", "eq", "rule-test") | selectattr("params.module", "defined") | list -%}
 {%- if rule.source == "default" -%}
-{%- set why = "a Rekha default, on from " ~ level_names[rule.level] -%}
+{%- set why = "a Rekha default" ~ ("; a warning, never a failure" if rule.warn else "") -%}
 {%- if rule.because -%}
 {%- set why = why ~ "; follows answer" ~ ("s " if rule.because | length > 1 else " ") ~ (rule.because | join(", ")) -%}
 {%- endif -%}
@@ -61,11 +60,11 @@ last_verified: {{ created }}
 ---
 # Rules
 
-Every rule this repo keeps, one entry each: what it says, the kind of check that holds it, the planted violation that proves the check works, and why it exists. `make health`, the reviewers and the R-RULES check read this file.
+Every rule this repo keeps, one entry each: what it says, the kind of check that holds it, the planted violation that proves the check works, and why it exists. `make health`, the reviewer and the R-RULES check read this file.
 
 - **Add or change a rule** with the add-check skill: the owner's yes, then `make decision`, then the check, its planted test and the entry here.
-- **Pending** means the check waits for code that doesn't exist yet. When that code lands, `make rule-activate RULE=<id> TARGET=<what it waits for> DECISION=<id>` turns it on, with the owner's decision; leave `DECISION` out for a never the owner gave in the interview, unchanged since (decision 0001 is the yes). Nothing turns it back.
-- **Prose only** means no check fits, so the reviewers read it on every change.
+- **Pending** means the check waits for code that doesn't exist yet. When that code lands, `make rule-activate RULE=<id> TARGET=<what it waits for>` turns it on. Nothing turns it back.
+- **Prose only** means no check fits, so the reviewer reads it on every change.
 
 ## The owner's rules
 {% for rule in owners %}

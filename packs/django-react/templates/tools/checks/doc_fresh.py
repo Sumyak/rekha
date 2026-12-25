@@ -368,7 +368,7 @@ def references_problems(root: Path) -> list[tuple[str, int | None, str, str]]:
                 continue
             entry = ENTRY_HEAD.match(line) if rel == "docs/rules.md" else None
             if entry and entry.group(1) not in rules and entry.group(1) not in FAMILIES:
-                # A render that drops a rule (a lower strictness, an answer changed) leaves its entry in the team's
+                # A render that drops a rule (an answer changed) leaves its entry in the team's
                 # docs/rules.md: one finding for the entry, which is what to remove.
                 out.append(
                     (

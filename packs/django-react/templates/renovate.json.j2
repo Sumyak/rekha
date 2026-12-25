@@ -1,80 +1,43 @@
 {#- renovate.json: dependency updates under the cooldown (section 05, R-COOLDOWN). Owned.
-    prBodyTemplate writes the seven sections R-PR asks of every pull request (R038: Renovate gets no
-    exemption), with Renovate's own fields under them: header, table, warnings and notes under What
-    changed; changelogs (the release notes), configDescription, controls (the rebase box) and footer
-    after Picks made for you. The release notes come after the seven sections because a body over GitHub's limit
-    is cut there: Renovate cuts the changelogs field, or (before 4 Dec 2026) the text between
-    "### Release Notes" and "### Configuration", so the sections are never what goes.
-    Only plain `{{{field}}}`s, so the body is the text with the fields filled in
-    (docs.renovatebot.com/configuration-options/#prbodytemplate). A blank line follows each run of
-    fields (trim_blocks takes one newline after a raw block): a heading right after Renovate's last line,
-    which may close an HTML block such as </details>, wouldn't show as one on GitHub.
-    A security fix ([SECURITY] in the title) skips Renovate's wait: vulnerabilityAlerts' own
-    minimumReleaseAge is null by default. uv's exclude-newer and pnpm's minimumReleaseAge still refuse
-    a release inside the cooldown when the lockfile is updated, and the locked installs and dep-cooldown
-    refuse a lockfile that holds one, so it lands only with a per-package exception (the body says so).
-    R058, R063: one packageRule per kind a standing decision covers besides the action pins (0003 Python
-    versions, 0004 npm versions, 0005 the Postgres digest), each with its own body naming its decision and its
-    own branch prefix, so two kinds never share a pull request (the guard refuses one that mixes them). When
-    an agent merges (C2), those merge with nobody there (automerge) once CI passes them; under C2 = person the
-    owner merges them. The action pins keep R052's route and the owner merges them (CODEOWNERS).
-    R048 (plan 08 T11): Compose images stay pinned by digest (pinDigests), and a digest or a pinned digest waits
-    out the cooldown like any release. The wait needs Renovate to know when the build was pushed, and
-    minimumReleaseAgeBehaviour stays at its default (timestamp-required), so a digest it can't date waits too.
-    Docker Hub gives an anonymous Renovate no such time for postgres (it refuses past the tenth page of the
-    tags; tests/fixtures/renovate/dry-run.json records it), so the Postgres digest update never arrives on its
-    own: it waits on the dependency dashboard until someone ticks it there, and its pull request then passes CI
-    under 0005. The owner's pick: the Compose database is for local development and CI only, so a held digest
-    is acceptable (docker-compose.yml says so too). Any other Compose update (a new tag, a digest added, another
-    image or Compose file) gets a body that says it waits for the owner, not the action pins' body. -#}
+    prBodyTemplate writes the sections R-PR asks of every pull request, with Renovate's own fields under them. The
+    release notes come last because a body over GitHub's limit is cut there. Only plain `{{{field}}}`s, so the body is
+    the text with the fields filled in (docs.renovatebot.com/configuration-options/#prbodytemplate). A blank line
+    follows each run of fields: a heading right after Renovate's last line wouldn't show as one on GitHub.
+    A security fix ([SECURITY] in the title) skips Renovate's wait: vulnerabilityAlerts' own minimumReleaseAge is null
+    by default. uv's exclude-newer and pnpm's minimumReleaseAge still refuse a release inside the cooldown, so it
+    lands only with a per-package exception (the body says so).
+    Each kind of update has its own branch prefix, so two kinds never share a pull request. When an agent merges (C2),
+    packages and the Postgres digest merge with nobody there once CI passes them; the owner merges the rest.
+    R048 (plan 08 T11): Compose images stay pinned by digest. The wait needs Renovate to know when the build was
+    pushed; Docker Hub gives an anonymous Renovate no such time for postgres (tests/fixtures/renovate/dry-run.json
+    records it), so that update waits on the dependency dashboard until someone ticks it there. -#}
 {% set unattended = "false" if answers.C2 == "person" else "true" %}
 {% set wait = derived.dep.cooldown_days ~ " day" ~ ("s" if derived.dep.cooldown_days != 1 else "") %}
-{% macro body(standing, own="") %}
-## Decision
-
-Dependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision 0001 (the initial setup) set up. Renovate opened this pull request on its own: no task asked for it.
-
-{% if standing %}
-{{ standing }} Nothing to record: the manifest's hash leaves versions and digests out. CI passes it when nothing else changed and every commit is Renovate's; a commit by anyone else on this branch needs the owner's own decision.
-{% elif own %}
-{{ own }}
-{% else %}
-A move of the GitHub Actions pinned in .github/workflows is under the owner's standing decision 0002, and covers the pins only. Record it on this branch with `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, the same for nightly.yml{% if strictness != "low" %} and approvals.yml{% endif %} when this pull request changes it, then commit .rekha/manifest.json and push; CI checks that nothing else moved.
-{% endif %}
-
+{% set pr_body %}
 ## What changed
 
-Renovate moves the packages below to newer releases. Each release waited out the cooldown ({{ wait }}), except a security fix ([SECURITY] in the title), which can come sooner: a release still inside the cooldown passes only with a per-package exception in .rekha/exceptions.toml.
+Renovate moves the packages below to newer releases, on its own: no task asked for it. Each release waited out the cooldown ({{ wait }}), except a security fix ([SECURITY] in the title), which can come sooner: a release still inside the cooldown passes only with a per-package exception in .rekha/exceptions.toml.
 
 {% raw %}{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}{% endraw %}
 
 
-## Tests
+## How it was checked
 
-The full verify workflow runs on this pull request: `make verify` and the browser tests (`make e2e`). Merge it only once both pass.
-
-## Checked as a user
-
-Not by hand: Renovate can't use the app. The browser tests walk the app's screens on this pull request; whoever merges it tries the app (`make dev`) first when the release notes below change what people see.
-
-## Reviews
-
-No agent reviewed it: Renovate opened it. Whoever merges it reads the release notes below first.
-
-## Defaulted
-
-None
+The full verify workflow runs on this pull request: `make verify` and the browser tests (`make e2e`). No agent reviewed it and nobody tried the app by hand.
 
 ## Picks made for you
 
 None
 
+## For you to do
+
+Merge it only once every check passed. Read the release notes below first, and try the app (`make dev`) when they change what people see.
+
 ## From Renovate
 
 {% raw %}{{{changelogs}}}{{{configDescription}}}{{{controls}}}{{{footer}}}{% endraw %}
 
-{% endmacro %}
-{% set pr_body = body("") %}
+{% endset %}
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
@@ -91,8 +54,7 @@ None
     },
     {
       "matchManagers": ["docker-compose"],
-      "pinDigests": true,
-      "prBodyTemplate": {{ body("", own="This update of a Compose file's image (a new tag, a digest added, or another image than Postgres) is under no standing decision: the owner's standing decision 0005 covers only a newer build of the Postgres image's same tag in docker-compose.yml. This one waits for the owner, and a change to docker-compose.yml needs the owner's own decision, which names that file.") | trim | tojson }}
+      "pinDigests": true
     },
     {
       "matchUpdateTypes": ["digest", "pinDigest"],
@@ -101,14 +63,12 @@ None
     {
       "matchManagers": ["pep621"],
       "additionalBranchPrefix": "python-",
-      "automerge": {{ unattended }},
-      "prBodyTemplate": {{ body("A version bump of Python packages pyproject.toml already lists is under the owner's standing decision 0003, and covers those versions and uv.lock only; a new package goes through make add-dep.") | trim | tojson }}
+      "automerge": {{ unattended }}
     },
     {
       "matchManagers": ["npm"],
       "additionalBranchPrefix": "npm-",
-      "automerge": {{ unattended }},
-      "prBodyTemplate": {{ body("A version bump of npm packages package.json and frontend/package.json already list is under the owner's standing decision 0004, and covers those versions and pnpm-lock.yaml only; a new package goes through make add-dep.") | trim | tojson }}
+      "automerge": {{ unattended }}
     },
     {
       "matchManagers": ["npm"],
@@ -120,8 +80,7 @@ None
       "matchPackageNames": ["postgres"],
       "matchUpdateTypes": ["digest"],
       "additionalBranchPrefix": "postgres-",
-      "automerge": {{ unattended }},
-      "prBodyTemplate": {{ body("A move of the Postgres image to a newer build of the same version (its digest in docker-compose.yml) is under the owner's standing decision 0005, and covers the digest only: nothing else may change.") | trim | tojson }}
+      "automerge": {{ unattended }}
     }
   ]
 }

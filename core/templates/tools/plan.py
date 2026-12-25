@@ -834,18 +834,17 @@ def _section(text: str, heading: str) -> str:
     return part[1].split("\n## ", 1)[0] if len(part) == 2 else ""
 
 
-def facts_mode(root: Path) -> tuple[str, str] | str:
-    """("ask" | "decide", the level) from docs/facts.md, or why it can't be read."""
+def facts_mode(root: Path) -> str:
+    """`ask` or `decide` from docs/facts.md; raises ValueError (its text says why) when it can't be read."""
     try:
         text = "\n" + (root / FACTS).read_text(encoding="utf-8")
     except OSError:
-        return f"{FACTS} isn't there"
+        raise ValueError(f"{FACTS} isn't there") from None
     decides = _section(text, "Decides")
     m = re.search(r"Spec gaps that add or change behaviour: (ask|decide)\b", decides)
     if m is None:
-        return f"{FACTS} › Decides doesn't say whether to ask or decide"
-    level = _section(text, "Level").strip().split(".", 1)[0].strip()
-    return m.group(1), level
+        raise ValueError(f"{FACTS} › Decides doesn't say whether to ask or decide")
+    return m.group(1)
 
 
 def purpose(root: Path, module: str) -> str:
@@ -894,14 +893,14 @@ def clarify(root: Path, name: str, pr: str | None, today: datetime.date) -> int:
     if not in_docs(root, path):
         say(f"{ACTIVE}/{name}.md is a link out of docs/. Fix: make it a plain file there.", err=True)
         return 2
-    mode = facts_mode(root)
-    if isinstance(mode, str):
+    try:
+        how = facts_mode(root)
+    except ValueError as e:
         say(
-            f"{mode}, so the clarify step can't tell whether to ask or decide. Fix: re-render ({FACTS} › Decides).",
+            f"{e}, so the clarify step can't tell whether to ask or decide. Fix: re-render ({FACTS} › Decides).",
             err=True,
         )
         return 2
-    how, level = mode
     plan = read(path, root)
     found = problems_in(plan, root)
     if found:
@@ -952,20 +951,14 @@ def clarify(root: Path, name: str, pr: str | None, today: datetime.date) -> int:
     if approvals:
         say()
         say("Approvals: the ask-first actions this feature needs, asked once, now, apart from any question.")
-        say("Never defaulted and never counted in the open points. First draft one decision for them all:")
-        say("`make decision NAME=<short-name> MODULES=repo`, with every file below on `- What changed:` and")
-        say("`- The owner's words:` empty. Then ask the owner in this chat, in one message with no other question")
-        say("in it, with the two lines `make decision-ask ID=<id>` prints just above the last one:\n")
+        say("Never defaulted and never counted in the open points. Ask the owner in one message:\n")
         for k, r in enumerate(approvals, start=1):
             say(f"{k}. {r.cells[3]} ({r.cells[0]}) My pick: {r.cells[4]}. Files: {r.cells[5]}")
             status[r.line] = "asked"
         say(
-            "\nA yes covers only the files named. On a plain yes: quote the owner's whole reply, word for word, on the "
-            "draft's `- The owner's words:`, then set each row to `granted <decision id>`. On a yes to some, or with a "
-            "condition: cut the draft down to exactly that and ask again for it."
+            "\nA yes covers only the files named. Then `make decision NAME=<short-name> MODULES=repo` quotes the owner's "
+            "words, with those files on `- What changed:`, and each row says `granted <decision id>`."
         )
-        if level.lower() == "high":
-            say("At High the PR also waits for the owner's one comment on it, only `yes <id>`, from their own account.")
     lines = list(plan.lines)
     for line_no, value in status.items():
         cells = plan.lines[line_no - 1].strip().strip("|").split("|")

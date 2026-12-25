@@ -5,7 +5,7 @@ at the first failure (sections 04 and 05).
     tools/verify.py --fast         changed files only; under a minute (hooks, pre-push)
     tools/verify.py                everything a PR needs (CI)
     tools/verify.py --full         verify plus browser and slow tests, tests in parallel shards
-    tools/verify.py --full --without guard-tests   all of --full but one step; `make merge` uses it (R086)
+    tools/verify.py --full --without STEP   all of --full but one step
     tools/verify.py --only lint    one step or group by name, whatever the level
     tools/verify.py --fast --only lint --files A B   only these files (the pre-commit hook's staged files)
     tools/verify.py --evidence <test id> [<test id> ...]   run exactly these pytest ids (tools/plan.py calls it)

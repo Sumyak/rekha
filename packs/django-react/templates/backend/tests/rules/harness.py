@@ -13,30 +13,25 @@ writes the examples at their real paths in a copy of the repo (`in_copy`), runs 
 fail with this rule's message for every one. The working tree is never changed, so two test runs at once in one
 folder, or a lint beside them, never meet each other's examples.
 
-The rules plan 04's hook enforces (`generated-path`, `immutable-path`, `ask-gate`) are planted as tool calls, not
-files: `planted_<capability>(rule_id)` returns {label: tool call}, `run_guard(tool_call)` sends one through
-`tools/guard/hook.py pre-tool-use` and returns its Decision, and `expect_guarded` expects the rule's block for
-every call and reports each one the hook let through. An `ask-gate` item is blocked too (R034): the owner's yes
-is spoken and recorded as a decision that names it, so the planted calls go through the hook in a scratch repo
-with no decisions, where nothing grants them.
+A rule about a change (`generated-path`, `immutable-path`, `ask-gate`, `test-integrity`) is planted as one:
+`planted_<capability>(rule_id)` returns {path: (text on main, text in the change)}, and `expect_change_broken` makes
+that change in a scratch repo and expects the check to fail on it.
 
-`wired(rule, entry, case)` marks a behaviour rule's wiring test (plan 08 T9): at High, each way in the rule
+`wired(rule, entry, case)` marks a behaviour rule's wiring test (plan 08 T9): where something is at stake, each way in the rule
 applies to has one for the blocked case, the allowed case and the boundary. Written by Rekha.
 """
 
 from __future__ import annotations
 
 import importlib
-import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -205,7 +200,7 @@ def expect_change_broken(capability: str, rule_id: str, files: dict[str, tuple[s
     assert not missed, f"{rule_id}: the {capability} check didn't catch {', '.join(missed)}.\n{shown}"
 
 
-# --- wiring tests at High (plan 08 T9) -------------------------------------------------------------------------------
+# --- wiring tests (plan 08 T9) ---------------------------------------------------------------------------------------
 
 WIRED_CASES = ("blocked", "allowed", "boundary", "retried")
 WAY_IN = re.compile(r"(endpoint|job|later|event|command):\S.*")
@@ -215,7 +210,7 @@ def wired(rule: str, entry: str, case: str) -> Callable[[Callable[..., Any]], Ca
     """Marks a test as one of a behaviour rule's wiring tests: it goes through the real way in `entry` (a name
     tools/context_stack.py's ways_in gives: `job:reminders.send_due`, `endpoint:POST /api/reminders/{id}/send`)
     for one case of the rule, `blocked`, `allowed`, `boundary` (or `retried`). tools/checks/rule_test.py reads
-    the mark, so at High every entry point has its three cases:
+    the mark, so where something is at stake every entry point has its three cases:
 
         @harness.wired("R-NEVER-9", entry="job:reminders.send_due", case="blocked")
         def test_r_never_9_wired_job_blocked(run_job, fake_sms, clock): ...

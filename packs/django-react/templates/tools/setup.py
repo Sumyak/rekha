@@ -287,8 +287,8 @@ SEMGREP = "tools/checks/scanners/semgrep"  # its own project, so none of its pac
 
 
 def scanners(env: dict[str, str]) -> None:
-    """The secret scan's gitleaks (a pinned, sha256-checked download, kept outside the repo) and, from
-    Medium, Semgrep in its own locked environment, .rekha/venvs/semgrep (R-SAST)."""
+    """The secret scan's gitleaks (a pinned, sha256-checked download, kept outside the repo) and, where
+    something is at stake, Semgrep in its own locked environment, .rekha/venvs/semgrep (R-SAST)."""
     if (ROOT / "tools" / "checks" / "secret_scan.toml").exists():
         step(
             env,
@@ -324,7 +324,7 @@ def git_top(env: dict[str, str]) -> str | None:
 
 def ensure_git_repo(env: dict[str, str]) -> None:
     """A folder in no git repo becomes one, on `main`, before anything is installed: the git hooks live in
-    the repo, and the guard's grants and R-MIGR read `main`. A folder inside another repo is left alone."""
+    the repo, and the checks compare with `main`. A folder inside another repo is left alone."""
     if git_top(env) is not None or shutil.which("git", path=env.get("PATH")) is None:
         return
     print("setup: this folder isn't a git repo yet: making it one (git init -b main)", flush=True)
@@ -358,8 +358,8 @@ def hooks(env: dict[str, str]) -> None:
         branch = run(env, "git", "symbolic-ref", "--short", "-q", "HEAD", capture=True).stdout.strip()
         if branch != "main":
             print(
-                "setup: there's no `main` branch yet, so the guard grants nothing and R-MIGR has nothing to "
-                "compare with. Fix: commit on `main` first (`git switch -c main`), then branch from it.",
+                "setup: there's no `main` branch yet, so the checks have nothing to compare "
+                "with. Fix: commit on `main` first (`git switch -c main`), then branch from it.",
                 flush=True,
             )
     step(
