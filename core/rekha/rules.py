@@ -15,8 +15,6 @@ from rekha.profile import Profile
 from rekha.shared import rules_tool
 from rekha.templating import slug
 
-LEVEL_RANK = {"L": 0, "M": 1, "H": 2}
-STRICTNESS_RANK = {"low": 0, "medium": 1, "high": 2}
 STATES = ("active", "pending", "prose-only")
 
 
@@ -52,11 +50,11 @@ class RuleDef:
 
     id: str
     text: str
-    level: str
     checks: tuple[CheckDef, ...]
     moments: tuple[int, ...]
     when: str = "true"
     because: tuple[str, ...] = ()
+    warn: bool = False  # house style: what its check finds is printed and passes
 
     @property
     def capabilities(self) -> list[str]:
@@ -68,7 +66,6 @@ class RuleInstance:
     id: str
     slug: str
     text: str
-    level: str
     source: str  # default | never
     checks: tuple[CheckSpec, ...]
     moments: tuple[int, ...]
@@ -77,6 +74,7 @@ class RuleInstance:
     missing: str | None = None  # what a pending rule waits for
     because: tuple[str, ...] = ()  # the interview answers it follows
     waiting: tuple[str, ...] = ()  # targets not written yet: no `activated` row in the profile (plan 08 T0)
+    warn: bool = False  # house style: printed, never a failure; always False for a never
     fingerprint: str | None = None  # a never's fingerprint (tools/rules.py); None for a default rule
 
     def to_dict(self) -> dict[str, Any]:
@@ -128,11 +126,11 @@ def load_default_rules() -> tuple[RuleDef, ...]:
             RuleDef(
                 id=row["id"],
                 text=row["text"],
-                level=row["level"],
                 checks=checks,
                 moments=tuple(row["moments"]),
                 when=row.get("when", "true"),
                 because=tuple(row.get("because", ())),
+                warn=bool(row.get("warn", False)),
             )
         )
     return tuple(rules)
@@ -167,17 +165,13 @@ def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
     namespace = {
         "answers": profile.answers,
         "flags": flags,
-        "strictness": profile.strictness,
         "derived": derived,
     }
-    rank = STRICTNESS_RANK[profile.strictness]
     tool = rules_tool()  # the repo's tools/rules.py: one rule for what waits and what is active
     activated = [dict(a) for a in profile.activated]
     out: list[RuleInstance] = []
 
     for rule in load_default_rules():
-        if LEVEL_RANK[rule.level] > rank:
-            continue
         try:
             if not truth(rule.when, namespace):
                 continue
@@ -192,7 +186,6 @@ def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
                 id=rule.id,
                 slug=slug(rule.id),
                 text=rule.text,
-                level=rule.level,
                 source="default",
                 checks=checks,
                 moments=rule.moments,
@@ -200,6 +193,7 @@ def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
                 missing="; ".join(missing) if state == "pending" else None,
                 because=rule.because,
                 waiting=tuple(waiting),
+                warn=rule.warn,
             )
         )
 
@@ -210,7 +204,6 @@ def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
                     id=never.id,
                     slug=slug(never.id),
                     text=never.text,
-                    level="L",
                     source="never",
                     checks=(),
                     moments=(9,),
@@ -228,7 +221,6 @@ def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
                 id=never.id,
                 slug=slug(never.id),
                 text=never.text,
-                level="L",
                 source="never",
                 checks=(CheckSpec(never.capability, dict(never.params)),),
                 moments=cap.moments,

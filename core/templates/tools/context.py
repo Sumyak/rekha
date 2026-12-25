@@ -120,14 +120,16 @@ class Repo:
         return self._get("modules", lambda: self.stack.modules(self.root))
 
     @property
-    def strictness(self) -> str:
-        def read() -> str:
-            try:
-                return str(json.loads((self.root / ".rekha/profile.json").read_text()).get("strictness", ""))
-            except (OSError, ValueError, AttributeError):
-                return ""
+    def at_stake(self) -> bool:
+        """Whether something is at stake (docs/facts.md), so each behaviour rule is tested through every way in."""
 
-        return self._get("strictness", read)
+        def read() -> bool:
+            try:
+                return "**What is at stake now:** nothing" not in (self.root / FACTS).read_text(encoding="utf-8")
+            except OSError:
+                return True
+
+        return self._get("at_stake", read)
 
     @property
     def rules(self) -> dict[str, Any]:
@@ -499,7 +501,7 @@ def setup_line(root: Path) -> str:
 def rule_lines(repo: Repo, module: str, rules: list[dict[str, Any]]) -> list[str]:
     tables = repo.rule_tests["tables"]
     wired = repo.rule_tests["wired"]
-    high = repo.strictness == "high"
+    at_stake = repo.at_stake
     width = max((len(str(r["id"])) for r in rules), default=8) + 2
     column = min(max((len(rule_text(r)) for r in rules), default=0), 70) + 2
     out = []
@@ -514,18 +516,18 @@ def rule_lines(repo: Repo, module: str, rules: list[dict[str, Any]]) -> list[str
             elif rule["waiting"]:
                 notes.append(f"it switches on once {', '.join(rule['waiting'])} is written: add-check skill")
         elif state == "prose-only":
-            status = "prose only: the reviewers read it"
+            status = "prose only: the review reads it"
         elif rule["module"]:
             slug = str(rule["id"]).lower().replace("-", "_")
             has_table = any(not problems for path, problems in tables.get(slug, []) if f"/modules/{module}/" in path)
             status = f"table {'yes' if has_table else 'NO'}"
-            if high:
+            if at_stake:
                 status += f" · wired {'yes' if _wired(rule, wired) else 'NO'}"
         elif rule["waiting"]:
             status = f"active; still waiting for: {', '.join(rule['waiting'])}"
         else:
             status = ""
-        if high and rule["module"] == module:
+        if at_stake and rule["module"] == module:
             named = set(rule["entry_points"] or []) | set(rule["not_applicable"])
             missing = [w for w in repo.ways_in(module) if w not in named]
             if missing:

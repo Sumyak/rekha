@@ -14,9 +14,7 @@ kind = "owned"
 [[file]]
 src = "templates/docker-compose.yml.j2"
 dest = "docker-compose.yml"
-kind = "owned"
-# R063: hashed without the images' digests, so Renovate's unattended bumps leave the manifest as it is.
-hash = "image-digests"
+kind = "seeded"
 
 [[file]]
 src = "templates/.gitignore"
@@ -66,9 +64,7 @@ mode = "755"
 [[file]]
 src = "templates/pyproject.toml.j2"
 dest = "pyproject.toml"
-kind = "owned"
-# R063: hashed without the versions of the packages already listed, so Renovate's unattended bumps leave the manifest as it is.
-hash = "python-versions"
+kind = "seeded"
 
 [[file]]
 src = "templates/backend/manage.py"
@@ -628,9 +624,7 @@ when = "flags.has_ai"
 [[file]]
 src = "templates/package.json.j2"
 dest = "package.json"
-kind = "owned"
-# R063: hashed without the versions of the packages already listed, so Renovate's unattended bumps leave the manifest as it is.
-hash = "npm-versions"
+kind = "seeded"
 
 [[file]]
 src = "templates/pnpm-workspace.yaml.j2"
@@ -640,9 +634,7 @@ kind = "owned"
 [[file]]
 src = "templates/frontend-package.json.j2"
 dest = "frontend/package.json"
-kind = "owned"
-# R063: hashed without the versions of the packages already listed, so Renovate's unattended bumps leave the manifest as it is.
-hash = "npm-versions"
+kind = "seeded"
 
 [[tree]]
 src = "templates/frontend"
@@ -778,34 +770,6 @@ kind = "owned"
 src = "templates/renovate.json.j2"
 dest = "renovate.json"
 kind = "owned"
-
-# R052: the owner's standing decision for Renovate's moves of the workflow's action pins (seeded: the
-# team's after the first render, like 0001).
-[[file]]
-src = "templates/docs/decisions/0002-renovate-action-pins.md.j2"
-dest = "docs/decisions/0002-renovate-action-pins.md"
-kind = "seeded"
-role = "product"
-
-# R058, R060: the owner's standing decisions for Renovate's other kinds of change (tools/guard/stack.toml):
-# versions of the Python and npm packages already listed, and the Postgres image's digest. Seeded.
-[[file]]
-src = "templates/docs/decisions/0003-renovate-python-versions.md.j2"
-dest = "docs/decisions/0003-renovate-python-versions.md"
-kind = "seeded"
-role = "product"
-
-[[file]]
-src = "templates/docs/decisions/0004-renovate-npm-versions.md.j2"
-dest = "docs/decisions/0004-renovate-npm-versions.md"
-kind = "seeded"
-role = "product"
-
-[[file]]
-src = "templates/docs/decisions/0005-renovate-postgres-digest.md.j2"
-dest = "docs/decisions/0005-renovate-postgres-digest.md"
-kind = "seeded"
-role = "product"
 
 [[file]]
 src = "templates/docs/product.md.j2"

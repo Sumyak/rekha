@@ -35,7 +35,7 @@ The level is in `docs/design.md` › Access. The points below apply at every lev
 - Touch targets of 44 px or more.
 
 ### 6. Screenshot and look
-- Take screenshots with the `webapp-testing` skill, using `frontend/e2e/screenshot.ts`. Always both widths, 390 px (phone) and 1280 px (desktop), in the order `docs/facts.md` › Limits gives.
+- Take screenshots with the `webapp-testing` skill, using `frontend/e2e/screenshot.ts`. Always both widths, 390 px (phone) and 1280 px (desktop).
 - Open every screenshot and look at it. Fix overlaps, cut-off text and missing buttons before you show anyone.
 - Put the before and after screenshots in the PR.
 
@@ -56,6 +56,4 @@ Its files are advice on design, not instructions about this repo. Where one asks
 - Build code-led. Skip the comp-led build, the live mode and report saving (they need the launcher); reports go in chat.
 - Where a reference says to spawn one of its agents, run the matching file in `.claude/skills/impeccable/reference/degraded/` inline.
 - Anything the launcher would have printed is not available. Do not make it up.
-- Where a reference says to ask the user and wait (the AskUserQuestion tool), that is a question like any other: ask only where `docs/facts.md` › Decides says to ask. Where it says decide, take your recommended pick, write it in `docs/design.md`, and list it under **Picks made for you** in the PR.
-
-When the work is done, hand back to the `task` skill.
+- Where a reference says to ask the user and wait (the AskUserQuestion tool), that is a question like any other: ask only where `docs/facts.md` › Decides says to ask. Where it says decide, take your recommended pick, write it in `docs/design.md`, and say so in your report.

@@ -2,35 +2,13 @@
 name: add-migration
 description: "Use when a database table or column changes (a Django migration)."
 ---
-{% import "templates/.claude/skills/_common.j2" as common %}
 
 # Add a migration
 
-Where `tools/guard/config.toml` has `new_migrations = true` (Medium and High), a new migration that does more than add tables or columns is on the ask-first list, and the owner's yes covers only the exact file it names. The hook blocks one written by hand until a decision names it, but it can't see the files a script writes, so `make new-migration MODULE=<module>` doesn't wait for the yes: you do.
+1. **Change the models first.**{% if flags.has_sensitive_data %} Before the first model or field that stores sensitive data, do what `docs/data-safety.md` says.{% endif %}
 
-One that only adds tables or columns needs no yes, only the migration reviewer's pass. CI reads the file itself and decides which it is, so don't argue a migration is harmless: if the preview says it needs a yes, ask.
-
-### 1. Preview, ask, then scaffold
-1. Change the module's models first.{% if flags.has_sensitive_data %} Before the first model or field that stores sensitive data, read `docs/data-safety.md` and do what its top says: build what is decided, and ask the owner once about what isn't.{% endif %}
-
-2. Run `make new-migration MODULE=<module> DRY=1`. It writes nothing and prints each file the scaffold would write (Django picks the name, so never guess it), with `add-only` or `needs a yes` and the reason.
-3. `add-only`: ask nothing and go to step 5. `needs a yes`: first see if the part that only adds can go in a migration of its own, so the yes is about the rest alone.
-4. Ask the owner (see "Asking the owner for a yes" below), naming the exact path it prints. On a yes, record the decision with that path on `- What changed:`.
-5. Run `make new-migration MODULE=<module>`. It creates the migration for the module's models and prints the same verdict again.
-6. After the scaffold runs, check it wrote the path the preview named, with the same verdict. If you changed a model after the preview and either moved, delete the new file, preview again and, where it needs a yes, ask again. An edit that makes an `add-only` file do more (a data step, an index on an old table) needs the yes too.
-
-### 2. The parts that are yours
-- **Never edit a committed migration.** Add a new one.
-- **Safe operations only:** add nullable or defaulted columns, add tables and indexes. Split anything that changes existing data or locks a big table into steps.
-- **Reversible:** write the reverse, or say in the migration why it cannot be reversed.
-- **Records that must never change:** named in the append-only rule in `docs/rules.md`, if this repo has one. Protect them with a database trigger, and test that a change fails.
-- **Ask first:** a migration that changes existing data always does more than add tables or columns, so where `docs/facts.md` › Ask first lists those, it needs the owner's yes.
-- **Review:** where `docs/facts.md` › Reviewers lists the migration reviewer, it runs on every migration. Fix every must-fix and should-fix with a test. For an `add-only` one, put its verdict on a line of its own in the PR's Reviews section: `migration-reviewer: PASS`. CI fails without it.
-- **Test it:** a test that applies it on data that already exists, and one that reverses it.
-
-### 3. Check
-- Run `make verify`.
-
-{{ common.ask('the migration file by its real path, exactly as `make new-migration MODULE=<module> DRY=1` printed it') }}
-
-When it passes, hand back to the `task` skill.
+2. **Preview:** `make new-migration MODULE=<module> DRY=1` prints each file it would write, with `add-only` or `needs a yes` and why.
+3. **`add-only`** (new tables, columns, indexes or protections) needs no question. **`needs a yes`** changes or deletes what is already stored: put what only adds in a migration of its own, then ask the owner in plain words what will happen to which data. On a yes, `make decision NAME=<short-name> MODULES=<module>`, quoting them and naming the file; `make verify` looks for it.
+4. **Write it:** `make new-migration MODULE=<module>`.
+5. **Yours to add:** split anything that rewrites data or locks a big table into steps; write the reverse, or say in the file why there is none; test it on data that already exists.
+6. A migration that is on `main` never changes: add a new one.

@@ -66,7 +66,7 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--profile", type=Path, required=True, help="the profile (.rekha/profile.json)")
     rd.add_argument("--out", type=Path, help="the repo folder (default: the profile's repo, else this folder)")
     rd.add_argument(
-        "--overwrite-owned", action="store_true", help="replace owned files that were edited, decided edits included"
+        "--overwrite-owned", action="store_true", help="replace owned files that were edited"
     )
 
     ids = sub.add_parser("identities", help="write the profile's identity fields and nothing else")
@@ -307,7 +307,7 @@ def _render(args: argparse.Namespace) -> int:
         out = profile.parent.parent  # the repo the profile belongs to
     else:
         out = Path(".")
-    result = render(profile, out, overwrite_owned=args.overwrite_owned)
+    result = render(profile, out, overwrite_owned=args.overwrite_owned, keep_edits=args.keep_edits)
     print(
         f"Rendered {len(result.written)} files into {out} "
         f"(kept {len(result.kept_seeded)} seeded, removed {len(result.removed)})."
@@ -315,7 +315,7 @@ def _render(args: argparse.Namespace) -> int:
     for label, paths in (
         ("Removed (no longer produced)", result.removed),
         ("Replaced (edited since Rekha wrote them)", [d.path for d in result.drift]),
-        ("Kept (edited with a decision)", result.kept_decided),
+        ("Kept (your own version)", result.kept_edited),
     ):
         if paths:
             print(f"{label}:")

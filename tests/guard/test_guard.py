@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 
-KIT = Path(__file__).resolve().parent
 GUARD = Path(__file__).resolve().parents[2] / "adapters/claude/templates/.claude/guard/guard.py"
 SPEC = importlib.util.spec_from_file_location("light_guard", GUARD)
 assert SPEC and SPEC.loader
@@ -330,12 +329,12 @@ def test_it_works_on_the_oldest_python_a_mac_ships(tmp_path: Path) -> None:
         link.unlink(missing_ok=True)
         link.symlink_to(shutil.which(python) or python)
         env = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
-        done = subprocess.run([str(link), str(KIT / "guard.py"), "--check"], capture_output=True, text=True, env=env)
+        done = subprocess.run([str(link), str(GUARD), "--check"], capture_output=True, text=True, env=env)
         assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_a_broken_guard_says_so(tmp_path: Path) -> None:
-    shutil.copy(KIT / "guard.py", tmp_path)
+    shutil.copy(GUARD, tmp_path)
     (tmp_path / "guard.json").write_text("{not json")
     call = json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": str(tmp_path)})
     done = subprocess.run(["python3", str(tmp_path / "guard.py")], input=call, capture_output=True, text=True)

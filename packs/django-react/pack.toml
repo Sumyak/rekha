@@ -28,7 +28,6 @@ reserved_features = [
 setup = "tools/setup.py"
 dev = "docker compose up -d --wait db, manage.py migrate, backend/seed.py (the demo logins), then manage.py runserver and pnpm dev"
 worker = "manage.py procrastinate worker"
-agent = "tools/guard/wrappers/agent_session.py"
 fix = "ruff format and ruff check --fix, prettier --write and eslint --fix"
 lint = "tools/verify.py --only lint"
 typecheck = "tools/verify.py --only types"
@@ -42,9 +41,7 @@ health = "tools/health/run.py"
 screens = "tools/screens.py"
 db-reset = "tools/db_reset.py: delete this folder's own local database and start an empty one, after the person types its name in a terminal"
 decision = "tools/decision.py new"
-decision-ask = "tools/guard/approvals.py --ask: the line a question to the owner needs, from a drafted decision"
-add-dep = "tools/guard/wrappers/add_dep.py"
-merge = "tools/guard/wrappers/owner_merge.py: where GitHub's checks don't run: run them here on a pull request, then merge it, on the owner's typed yes or, where agents merge (C2), with no question when nothing in it waits for the owner"
+merge = "tools/merge.py: where GitHub's checks don't run: run them here on a pull request as main would be with it, then merge it"
 nightly-on = "tools/health/schedule.py on: the owner's: this computer's scheduler (launchd, or the user's crontab) runs the night run each night at 02:23, in a copy of its own on main (R099)"
 nightly-off = "tools/health/schedule.py off: the owner's: takes out exactly what nightly-on put in, and the night copy"
 nightly-status = "tools/health/schedule.py status: on or off, the next run, and how the last one went"
@@ -191,11 +188,6 @@ template = "checks/test_integrity.toml.j2"
 planted = "planted/change.py.j2"
 check = "tools/checks/run.py test-integrity: a change adds no skip, xfail, only or todo marker, and a deleted test file is named; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo"
 
-# plan 03 T8: R-GUARDS' CODEOWNERS half (Medium and up); plan 04's tools/guard/ci.py is the hash half
-template = "checks/guard_owners.toml.j2"
-planted = "planted/rule.py.j2"
-check = "tools/checks/run.py guard-owners: .github/CODEOWNERS (and any other CODEOWNERS GitHub would read) makes the owner, and only the owner, code owner of every guard path (the agent's settings, Rekha's files, the guard and the checks, the workflows, git hooks, every name `make` reads, the pre-commit config, pnpm-workspace.yaml, renovate.json, and the decisions unless an agent merges at Medium or High, R056), judged as GitHub does, the last matching line winning and lines split as GitHub splits them; the placeholder owner left until init step 10 fails once the repo is on GitHub. The pull request workflow also runs tools/guard/ci.py from the base branch, which fails an owned file changed without a decision"
-
 [capabilities.pii-guard]
 template = "checks/pii_guard.toml.j2"
 planted = "planted/rule.py.j2"
@@ -224,8 +216,6 @@ template = "checks/nav_map.toml.j2"
 planted = "planted/rule.py.j2"
 check = "tools/checks/run.py nav-map: nav.ts is read as plain data and compared with the route files (lazy halves too), the roles, role_screens.json, the menu snapshots, each route's requireScreen guard and the API's auth (closed by default; only require_screen and require_role narrow it), and no screen's path or label is written outside nav.ts and links.ts (as a string, a link's text or name, a page heading or a hand-made item's label); frontend/src/app/nav.test.ts and the Playwright spec e2e/rules/roles.spec.ts check the same in the router and the browser, and backend/tests/rules/test_api_roles.py calls every API route as every role"
 
-[capabilities.dep-gate]
-
 # T7: dependency and code security. Exceptions to R-COOLDOWN, R-CVE, R-SAST and the secret scan are
 # entries in .rekha/exceptions.toml with a reason, the day written, an expiry at most 90 days later and
 # a decision.
@@ -248,8 +238,6 @@ check = "tools/checks/dep_audit.py (network; the workflows, at the level's pace)
 template = "checks/sast.toml.j2"
 planted = "planted/rule.py.j2"
 check = "tools/checks/run.py sast: ruff's security rules (S) over the backend, migrations and generated files too, `# noqa` ignored; from Medium, Semgrep (pinned, its own environment) with tools/checks/scanners/semgrep.yml over the backend and the frontend, `# nosemgrep` ignored"
-
-[capabilities.role-split]
 
 [capabilities.pr-shape]
 # plan 03 T8: R-PR
@@ -284,13 +272,6 @@ check = "tools/checks/run.py ui-states: each route's imports are followed, and a
 template = "checks/a11y.toml.j2"
 planted = "planted/rule.py.j2"
 check = "tools/checks/run.py a11y: labels, alt text, button names, keyboard reach, focus rings (classes and CSS), reduced motion and 44px targets read from the code; frontend/e2e/rules/a11y.spec.ts runs axe on every screen as each role that has it (serious and critical findings fail), and keyboard.spec.ts walks the first flow by keyboard"
-
-# R058, R063: the standing go-aheads this pack seeds (docs/decisions/0002-0005), as the playback says them.
-# `unattended`: the ones whose pull requests merge with nobody there when an agent merges (C2).
-[standing]
-says = "Renovate's own pull requests may: move the pinned GitHub Actions to newer releases (decision 0002); raise the version of a package you already use, Python (0003) or npm (0004); move the Postgres image to a newer build of the same version (0005). Each covers only that bot, only that kind of change, and nothing else in the pull request. A new package, a new Postgres version or any other edit still needs you."
-decisions = ["0002", "0003", "0004", "0005"]
-unattended = ["0003", "0004", "0005"]
 
 # R100: what this pack adds to the read-only readiness score of a repo Rekha didn't set up (`rekha health --repo`),
 # when every `detect` path is there. Data only: `where` is where the fix goes; each check passes when any file of `any_of` is in git (a pattern,

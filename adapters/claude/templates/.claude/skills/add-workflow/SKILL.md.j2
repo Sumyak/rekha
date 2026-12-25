@@ -2,7 +2,6 @@
 name: add-workflow
 description: "Use when one action has to change several modules (for example cancelling an order refunds a payment), or something must happen after it commits."
 ---
-{% import "templates/.claude/skills/_common.j2" as common %}
 
 # Add a workflow
 
@@ -37,7 +36,7 @@ This repo has no background jobs, so one kind is here: `transaction`, one functi
 - Put the ones that can't be undone last.
 
 ### 4. Find out what "give up" means
-- The spec page and the owner's own words come first. If neither says, follow `docs/facts.md` › Decides: where it says ask, ask the owner, with your pick; where it says decide, write your pick as an agent default. Anything on `docs/facts.md` › Ask first is always asked, as an approval.
+- The spec page and the owner's own words come first. If neither says, follow `docs/facts.md` › Decides: where it says ask, ask the owner, with your pick; where it says decide, write your pick as an agent default.
 {% if flags.has_jobs %}
 - For `later` and `external`: when the last try fails, the action waits for a person (`needs_person`). The point to settle: what the person does then, and what the customer sees meanwhile.
 - For `transaction`: what the customer sees when a step fails and nothing is saved.
@@ -52,7 +51,7 @@ Run `make new-workflow MODULE=<module> NAME=<name> KIND=<kind> STEPS=<module.fun
 - A new `later:` way in is a new way in for any pending rule of this module: update the rule's `- Entry points:` line in `docs/rules.md` (or write `none apply yet (checked: …)`), or `make verify` fails.
 
 ### 6. Fill in the generated tests and see them fail
-- Each generated test starts red and says `Fill in:` what it needs. Fill them in; keep each one failing for the right reason before you build (`tdd`).
+- Each generated test starts red and says `Fill in:` what it needs. Fill them in; keep each one failing for the right reason before you build.
 {% if flags.has_jobs %}
 - `later` and `external`: the job run twice does the work once; the same key twice is one action; an interrupted handler, run again, ends done with the effect once.
 - `external`: the fake sees the same key twice and applies it once; a permanent error ends failed; the last try ends `needs_person`.
@@ -68,7 +67,3 @@ Run `make new-workflow MODULE=<module> NAME=<name> KIND=<kind> STEPS=<module.fun
 ### 8. Write the spec page
 - A line for the flow is already on `docs/spec/<module>.md`: fill it in, in plain words: what starts it, the steps in order, and the answer to step 4.
 - Run `make verify`.
-
-{{ common.ask('the file by its real path from the repo\'s top') }}
-
-When it passes, hand back to the `task` skill.

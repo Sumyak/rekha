@@ -11,7 +11,6 @@
     "adapters",
     "answers",
     "sources",
-    "strictness",
     "nevers",
     "modules",
     "versions",
@@ -53,7 +52,6 @@
           "A2",
           "A3",
           "S1",
-          "B1",
           "B2",
           "B6",
           "B3",
@@ -89,13 +87,6 @@
         ]
       }
     },
-    "strictness": {
-      "enum": [
-        "low",
-        "medium",
-        "high"
-      ]
-    },
     "nevers": {
       "type": "array",
       "items": {
@@ -104,14 +95,13 @@
     },
     "activated": {
       "type": "array",
-      "x-fix": "Add a row with `make rule-activate RULE=… TARGET=… DECISION=…`, never by hand.",
+      "x-fix": "Add a row with `make rule-activate RULE=… TARGET=…`, never by hand.",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "rule",
-          "target",
-          "decision"
+          "target"
         ],
         "properties": {
           "rule": {
@@ -123,11 +113,6 @@
             "type": "string",
             "minLength": 1,
             "x-fix": "Use what the rule waits for: its module, or a model as module.Model."
-          },
-          "decision": {
-            "type": "string",
-            "pattern": "^[0-9]{4,}$",
-            "x-fix": "Use the decision's id: four digits or more, like 0163."
           }
         }
       }
@@ -259,7 +244,6 @@
         "A1",
         "A2",
         "S1",
-        "B1",
         "B2",
         "B4",
         "C2",
@@ -292,13 +276,6 @@
             "pilot",
             "prototype",
             "production"
-          ]
-        },
-        "B1": {
-          "enum": [
-            "low",
-            "medium",
-            "high"
           ]
         },
         "B2": {

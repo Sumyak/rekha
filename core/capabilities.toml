@@ -9,7 +9,7 @@
 #               several models. A target with an `activated` row in the profile is written; the repo's
 #               tools/rules.py has the same map (TARGETS)
 #   derived     for a capability a "never" may use: the keys of its check data (an [[instance]] in
-#               tools/checks/<capability>.toml, or the never's entry in tools/guard/config.toml) whose values
+#               tools/checks/<capability>.toml) whose values
 #               follow from the never's params alone. The rules check compares them with the profile; the rest
 #               (the message, the fix) are a person's, under the instance's `profile` fingerprint (plan 08
 #               T3). The repo's tools/rules.py has the same map (DERIVED)
@@ -73,21 +73,9 @@ moments = [1]
 never_menu = false
 moments = [1, 6]
 
-[capability.merge-guard]
-never_menu = false
-moments = [1, 6]
-
 [capability.test-integrity]
 never_menu = false
 moments = [1, 3, 6, 9]
-
-[capability.stop-check]
-never_menu = false
-moments = [3]
-
-[capability.guard-owners]
-never_menu = false
-moments = [6]
 
 [capability.pii-guard]
 never_menu = true
@@ -104,7 +92,7 @@ moments = [4, 6]
 never_menu = true
 kind = "Never do X without the owner"
 params = ["commands", "paths"]
-derived = ["paths", "commands"]
+derived = ["globs"]
 moments = [1, 9]
 
 [capability.log-shape]
@@ -114,10 +102,6 @@ moments = [6]
 [capability.nav-map]
 never_menu = false
 moments = [6]
-
-[capability.dep-gate]
-never_menu = false
-moments = [1, 6]
 
 [capability.dep-cooldown]
 never_menu = false
@@ -134,10 +118,6 @@ moments = [6, 7]
 [capability.sast]
 never_menu = false
 moments = [4, 6, 9]
-
-[capability.role-split]
-never_menu = false
-moments = [6]
 
 [capability.pr-shape]
 never_menu = false

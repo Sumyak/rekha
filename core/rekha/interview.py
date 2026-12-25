@@ -536,8 +536,6 @@ def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owne
         stored = normalize(q, value)
         draft["answers"][qid] = stored
         draft["sources"][qid] = source
-        if qid == "B1":
-            draft["strictness"] = stored  # strictness always equals B1
         no_deciding_later(draft)
     problems = validate_profile(draft, draft=True)
     if not problems and pack is not None and qid in NAMES_CODE:
@@ -634,7 +632,6 @@ def _profile_data(draft: dict[str, Any], done: _Completed, pack: Pack, created: 
         "adapters": list(draft.get("adapters", DEFAULT_ADAPTERS)),
         "answers": done.answers,
         "sources": done.sources,
-        "strictness": done.answers.get("B1"),
         "nevers": copy.deepcopy(draft.get("nevers", [])),
         "modules": copy.deepcopy(draft.get("modules", {})),
         "versions": dict(pack.versions),  # SQ2: the pack's exact pins, copied once
@@ -729,7 +726,7 @@ def change_never(
     rows = [r for r in data.get("activated") or [] if isinstance(r, dict) and r.get("rule") == rid]
     in_force = None
     if rows:
-        in_force = f"{rid} is activated (decision {', '.join(str(r.get('decision')) for r in rows)})"
+        in_force = f"{rid} is activated"
     elif has_commit(profile_path.parent.parent):
         in_force = f"The setup here is committed, and {rid} with it"
     if in_force:
@@ -762,7 +759,6 @@ def _provisional(draft: dict[str, Any], pack: Pack) -> Profile:
     done = _complete(draft, pack)
     answers = {"A2": [], "H1": []} | done.answers
     data = _profile_data(draft, _Completed(answers, done.sources, []), pack, created="")
-    data["strictness"] = answers.get("B1", "high")
     data["modules"] = draft.get("modules", {"layers": [], "first": "", "first_feature": ""})
     if draft.get("activated"):  # a confirmed profile played back: a never switched on since isn't pending
         data["activated"] = copy.deepcopy(draft["activated"])
@@ -838,7 +834,6 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         "stage": shown("S1"),
         "spec_gaps": shown("C3") if "C3" in answers else None,
         "data_safety": shown("B6") if "B6" in answers else None,
-        "strictness": shown("B1"),
         "rules": [
             {
                 "id": r.id,
@@ -861,8 +856,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
         "derived": dataclasses.asdict(derive(profile, flags=flags)),
         "defaulted": defaulted,
         "fixed": fixed,
-        "standing": _standing(pack, answers.get("C2")),
-        "go_aheads": _go_aheads(answers.get("B1"), answers.get("C2")),
+        "go_aheads": _go_aheads(answers.get("C2")),
     }
     data["page"] = playback_page(data)
     return data
@@ -925,9 +919,13 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     whose = "the agent's" if any(rule.get("proposed") for rule in data["rules"]) else "your"  # R073
     how = "your answer" if product.get("critical_from") == "owner" else f"proposed from {whose} nevers"
     lines.append(f"Critical modules ({how}): {critical}")
-    for key, title in (("stage", "Stage"), ("strictness", "Strictness")):
-        if data[key]["label"]:
-            lines.append(f"{title}: {data[key]['label']}")
+    if data["stage"]["label"]:
+        lines.append(f"Stage: {data['stage']['label']}")
+    derived = data["derived"]
+    if derived["stakes"]:
+        lines.append(f"At stake: {', '.join(derived['stakes_said'])}. So {derived['adds']}.")
+    else:
+        lines.append("At stake: nothing yet, from your answers. If that changes, `make health` says what to add.")
     if data["data_safety"] and "B6" not in data["defaulted"]:
         own = " (your words)" if data["data_safety"]["value"] not in question("B6").values else ""
         lines.append(f"Data safety{own}: {' '.join(data['data_safety']['label'].split())}")
@@ -964,9 +962,7 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     if data["fixed"]:
         lines.append("Fixed in this version (v0 builds only these; they can't be changed yet):")
         lines += [f"- {row['header']}: {REALLY.get(q) or _plain(row['answer'])}" for q, row in data["fixed"].items()]
-    for block in (data.get("standing"), data.get("go_aheads")):
-        if block:
-            lines.append(f"{block['title']}: {block['text']}")
+    lines.append(f"Your yes: {data['go_aheads']}")
     lines.append("What's wrong or missing?")
     return lines
 
@@ -1001,59 +997,15 @@ def _module_lines(modules: dict[str, Any], proposed: bool = False) -> list[str]:
     return lines
 
 
-def _go_aheads(level: Any, merges: Any) -> dict[str, Any] | None:
-    """What the owner's yes takes (R056, R061): said when an agent merges at Medium or High, and at High."""
-    agent_merges = merges == "agent" and level in ("medium", "high")
-    if not agent_merges and level != "high":
-        return None
-    parts = [
-        "When you say yes in chat, the agent writes your words down as a decision, and the guard checks that you "
-        "really typed them, in that conversation, in answer to that question."
-    ]
-    if agent_merges:
-        parts.append(
-            "Because you chose that an agent merges, a pull request that records a decision no longer waits for "
-            "your review. Every decision is written down as one file in the repo's docs/decisions folder, so you can "
-            "read them later; nothing lists the new ones for you yet. Changes to the agent's own rules (the guard, "
-            "the checks, the workflows) still wait for you. You see every other change only after it is in, and the "
-            "checks and reviews can miss something."
-        )
-    if level == "high":
-        parts.append(
-            "For anything on your ask-first list, the pull request also waits for one comment from you on GitHub, "
-            "`yes` and the decision's number (an edited comment doesn't count: post a new one). "
-            "Your chat yes lets the agent keep working meanwhile."
-        )
-    parts.append(
-        "Where GitHub's own checks don't run (a private repository on GitHub's free plan), there is no comment to "
-        "write: "
-        + (
-            "your yes in chat lets it in, and for the files that check the work you paste one command into your own "
-            "terminal and type yes."
-            if agent_merges
-            else "you paste one command into your own terminal and type yes."
-        )
+def _go_aheads(merges: Any) -> str:
+    """How the owner's yes works, and what they give up when agents merge."""
+    said = (
+        "the agent asks in plain words and waits, and writes your answer down, word for word, as a decision in the "
+        "repo. What can't be undone (deleting a database, anything on the live system) you do yourself."
     )
-    return {"title": "Your go-aheads", "text": " ".join(parts)}
-
-
-def _standing(pack: Pack, merges: Any) -> dict[str, Any] | None:
-    """The standing go-aheads the pack seeds (R058), and who merges the pull requests under them (R063)."""
-    if not pack.standing:
-        return None
-    unattended = pack.standing.get("unattended", [])
-    if merges == "person" or not unattended:
-        who = "You merge each of these pull requests yourself."
-    else:
-        who = (
-            f"The ones under {_joined(unattended)} merge on their own once the checks pass; you merge the GitHub "
-            "Actions updates yourself."
-        )
-    return {
-        "title": "Standing go-aheads Rekha starts you with",
-        "decisions": list(pack.standing["decisions"]),
-        "text": f"{pack.standing['says']} {who} Delete a decision's file, with a decision of its own, to take it back.",
-    }
+    if merges in ("agent", "agent-low-risk"):
+        said += " Because changes go in by themselves, you see most of them after they are in, and checks can miss something."
+    return said
 
 
 def _joined(items: list[str]) -> str:

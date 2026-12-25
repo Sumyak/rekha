@@ -1,0 +1,38 @@
+# What is at stake, and what that adds (sections 03 and 05). Nobody picks a level: the list follows from the
+# answers, and `make health` proposes an item when the code outgrows them.
+schema_version = 1
+
+# `when` is an expression over answers and flags; `says` finishes "What is at stake now: …".
+[[stake]]
+id = "personal"
+when = "answers.B2 | default([]) | length > 0"
+says = "real people's data"
+
+[[stake]]
+id = "money"
+when = "'payments' in (answers.B2 | default([]))"
+says = "money"
+
+[[stake]]
+id = "safety"
+when = "'health-children' in (answers.B2 | default([]))"
+says = "health or children's data"
+
+[[stake]]
+id = "critical"
+when = "answers.H1 | default([]) | length > 0"
+says = "modules where a mistake is costly"
+
+# Every repo.
+[always]
+ask_first = [
+  "a change that alters or deletes data already stored (adding a table, a column, an index or a protection needs no question)",
+  "new spending, or a new outside service that gets people's data",
+  "messages to real people, and their wording",
+]
+dep = { cooldown_days = 3, audit = "pr", semgrep = false, source_builds = true }
+
+# When the list isn't empty.
+[at_stake]
+adds = "every behaviour rule is also tested through each way in, new package releases wait 7 days, and packages are never built from source"
+dep = { cooldown_days = 7, audit = "pr+nightly", semgrep = true, source_builds = false }

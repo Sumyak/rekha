@@ -6,31 +6,9 @@ description: "Use when creating a new module (a Django app with its own tables a
 
 # Add a module
 
-Run the scaffold, then do the parts a script cannot.
-
-### 1. Decide where it sits
-- Modules sit in layers (`architecture/layers.toml`). A module imports only from layers below it, and other modules reach it only through its `backend/modules/<module>/api.py`.
-- Pick the layer by who calls it. If two modules need each other, you have one module or a missing lower one: ask the owner.
-- Ask the owner whether it is a critical module (it holds rules that must never break). Always raise it when one of the owner's nevers (`docs/facts.md` › Never; all of them in `docs/rules.md`) names the module plainly. If yes, record their yes with `make decision NAME=<short-name> MODULES=<name>`, naming on `- What changed:` both the module and `.rekha/profile.json`. Then the scaffold in step 2 makes it critical in the same run: `make new-module NAME=<name> CRITICAL=1 DECISION=<id>`. A module that is already there is made critical with the same command (without `ABOVE=`).
-  - Together, or not at all, it adds the module to `answers.H1` and `modules.layers` in `.rekha/profile.json` and to the `critical` list in `architecture/layers.toml` (the two lists must match), renders the setup again (`docs/facts.md`, the safety reviewer, the pure-logic rule's check data and planted test), adds that rule's entry to `docs/rules.md` and runs `make rules`.
-  - It needs `rekha` on PATH (the Rekha plugin loaded). Without it, or without a decision naming both, it writes nothing and says what is missing.
-  - Don't edit those files by hand: `make verify` holds them to one answer.
-
-### 2. Scaffold
-Run `make new-module NAME=<name>`, or `make new-module NAME=<name> ABOVE=<module>` to place it in the layer above another, with `CRITICAL=1 DECISION=<id>` added for a critical module (step 1), as in `make new-module NAME=<name> CRITICAL=1 DECISION=<id>`. It writes the module's shape and its spec page `docs/spec/<name>.md`.
-
-### 3. The parts that are yours
-- Fill the spec page: what the module is for (its `Purpose:` line), its rules in plain words, what it exposes. Write what the task, the spec and the owner's decisions say; a gap follows `docs/facts.md` › Decides (ask, or an agent default with its label).
-- Keep `backend/modules/<module>/api.py` small. It is the only thing other modules may import.
-- **Routes:** the API is closed by default (`NinjaAPI(auth=require_role(*Role))`). Narrow each route with `require_screen(id)` or `require_role(...)` from `modules.accounts.api`. A route is open only if it is on `PUBLIC` in `backend/config/tests/test_api_auth.py`, and adding one needs a decision. Test that a role the route isn't for gets 403.
-- **Models:**
-  {{ common.scoped_traps() | replace("\n", "\n  ") }}
-- Write the module's `AGENTS.md` with only what the code cannot tell: traps and odd rules. Leave it short. With none yet, keep what the scaffold wrote: agents follow this file, so a change to it may wait for the owner's yes.
-- Add the first feature with `make new-feature MODULE=<name> NAME=<feature>` (with `ENDPOINT=no` when nothing calls it over HTTP: it then gets no route). Rules go in `backend/modules/<module>/<feature>/logic.py` as pure functions, tested as input-to-output tables.
-
-### 4. Check
-- Run `make verify`. Boundaries, the spec page and the rules registry are all checked.
-
-{{ common.ask('the file by its real path from the repo\'s top, such as `.rekha/profile.json`') }}
-
-When it passes, hand back to the `task` skill.
+1. **Where it sits.** Modules sit in layers (`architecture/layers.toml`): a module imports only from layers below it. Pick the layer by who calls it. If two modules need each other, you have one module or a missing lower one.
+2. **Scaffold:** `make new-module NAME=<name>`, with `ABOVE=<module>` to place it in the layer above another. It writes the module and its spec page `docs/spec/<name>.md`; fill in the page.
+3. **Critical?** Where a mistake in it is costly (one of the owner's nevers names it, for example), add `CRITICAL=1`: its rules then live in pure `logic.py` files, and every one is tested through each way in. The same command makes an existing module critical. It needs `rekha` on PATH, and changes nothing when something is missing.
+4. **Routes** are closed by default. Narrow each with `require_screen(id)` or `require_role(...)` from `modules.accounts.api`, and test that a role it isn't for gets 403. A route is open only when it is on `PUBLIC` in `backend/config/tests/test_api_auth.py`.
+5. **Models.** {{ common.scoped_traps() | replace("\n", "\n   ") }}
+6. **The first feature:** `make new-feature MODULE=<name> NAME=<feature>` (`ENDPOINT=no` when nothing calls it over HTTP).

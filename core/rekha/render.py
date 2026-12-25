@@ -39,7 +39,7 @@ from rekha.shared import rules_tool
 from rekha.templating import make_env
 
 FILE_KEYS = {
-    "src", "dest", "kind", "when", "mode", "for_each", "as", "source", "commit", "license", "role", "built_by", "hash",
+    "src", "dest", "kind", "when", "mode", "for_each", "as", "source", "commit", "license", "role", "built_by",
 }  # fmt: skip
 TREE_KEYS = {"src", "dest", "kind", "when", "mode", "source", "commit", "license", "role", "built_by"}
 # `role` (plan 08 T2): what a template may read. An instruction file (CLAUDE.md, AGENTS.md, skills) or a product
@@ -69,8 +69,7 @@ class OwnedDrift(RenderError):
         super().__init__(
             "These files belong to Rekha and were changed by hand, so nothing was written:\n"
             f"{lines}\n"
-            "Fix: re-run with --overwrite-owned to replace them, or keep the edit by recording a decision "
-            "(tools/guard/wrappers/accept_edit.py <path> --decision NNNN)."
+            "Fix: re-run with --overwrite-owned to replace them, or with --keep-edits to keep yours from now on."
         )
 
 
@@ -90,8 +89,8 @@ class RenderResult:
     written: list[str]
     kept_seeded: list[str]
     removed: list[str]
-    drift: list[Drift]  # what --overwrite-owned replaced (hand edits and decided edits); empty otherwise
-    kept_decided: list[str] = field(default_factory=list)  # owned files edited with a recorded decision
+    drift: list[Drift]  # what --overwrite-owned replaced; empty otherwise
+    kept_edited: list[str] = field(default_factory=list)  # owned files the team made its own (--keep-edits)
     notes: list[RuleNote] = field(default_factory=list)  # rules a kept docs/rules.md lacks
 
 
@@ -283,7 +282,7 @@ def _plan_files(layer: Layer, data: dict[str, Any], ctx: dict[str, Any]) -> list
                 if not path.is_file():
                     raise RenderError(f"{where}: {entry['src']} doesn't exist. Fix: add it or correct src.")
                 body = path.read_bytes()
-            meta = {k: entry[k] for k in (*VENDOR_META, "hash") if k in entry}
+            meta = {k: entry[k] for k in VENDOR_META if k in entry}
             origin = f"{layer.name}: {entry['src']}"
             out.append(Planned(dest, kind, body, mode or "644", meta, origin, entry.get("role")))
     for entry in data.get("tree", []):
@@ -460,35 +459,6 @@ def _prune_empty_parents(out: Path, rel: str) -> None:
         path = path.parent
 
 
-SEEDED_DECISION = re.compile(r"docs/decisions/([0-9]{4,})-[a-z0-9][a-z0-9-]*\.md")
-
-
-def _refuse_taken_decision_numbers(out: Path, writes: list[Planned]) -> None:
-    """A decision Rekha seeds (docs/decisions/NNNN-name.md) whose number a file of the team's already has
-    (a re-render onto a repo that wrote its own 0002) is refused before anything is written: two decisions
-    with one number would make every `--decision NNNN` ambiguous."""
-    folder = out / "docs" / "decisions"
-    if not folder.is_dir():
-        return
-    present = sorted(f.name for f in folder.iterdir())
-    for p in writes:
-        m = SEEDED_DECISION.fullmatch(p.dest)
-        if m is None:
-            continue
-        number = m.group(1)
-        taken = [n for n in present if n.split("-", 1)[0] == number and n != Path(p.dest).name]
-        if taken:
-            numbers = {int(n.split("-", 1)[0]) for n in present if n.split("-", 1)[0].isdigit()}
-            free = f"{max(numbers | {int(number)}) + 1:04d}"
-            raise RenderError(
-                f"docs/decisions/{taken[0]} already has the number {number}, so Rekha can't seed {p.dest} beside "
-                f"it: two decisions with one number make `--decision {number}` ambiguous. Nothing was written.\n"
-                f"Fix: renumber yours to a free number (git mv docs/decisions/{taken[0]} "
-                f"docs/decisions/{free}-{taken[0].split('-', 1)[1] if '-' in taken[0] else 'yours.md'}, and change "
-                f"the places that cite {number} to {free}), then render again."
-            )
-
-
 # The profile's hash in the manifest (plan 08 T3): the repo's tools/rules.py computes it, so the `render-fresh`
 # check in the repo and the render can't hash differently.
 UNHASHED = rules_tool().UNHASHED
@@ -505,10 +475,11 @@ def render(
     out_dir: Path,
     *,
     overwrite_owned: bool = False,
+    keep_edits: bool = False,
     rekha_root: Path | None = None,
 ) -> RenderResult:
     """Render the profile into `out_dir`. `rekha_root` is where packs/ and adapters/ live
-    (default: this plugin). Raises ProfileError, PackError, RenderError or OwnedDrift."""
+    (default: this plugin). `keep_edits` keeps the owned files a team changed, now and in later renders. Raises ProfileError, PackError, RenderError or OwnedDrift."""
     root = Path(rekha_root) if rekha_root is not None else rekha.ROOT
     profile = load_profile(Path(profile_path))
     pack = load_pack(root, profile.pack)
@@ -527,8 +498,8 @@ def render(
 
     writes: list[Planned] = []
     kept_seeded: list[str] = []
-    kept_decided: list[str] = []
-    replaced_decided: list[Drift] = []
+    kept_edited: list[str] = []
+    replaced_edited: list[Drift] = []
     drift: list[Drift] = []
     produced = {p.dest for p in planned}
     for p in planned:
@@ -549,17 +520,18 @@ def render(
             writes.append(p)
             continue
         state = file_drift(target, entry)
+        if state == "changed" and keep_edits and entry.kind == "owned":
+            manifest.files[p.dest] = replace(entry, sha256=sha256_bytes(target.read_bytes()), edited="yes")
+            kept_edited.append(p.dest)
+            continue
         if state:
             drift.append(Drift(p.dest, entry.kind, state))
-        elif entry.decision and entry.sha256 != sha256_bytes(p.data, p.meta.get("hash")):
-            # An edit the team recorded with a decision (SQ10): not drift, and kept as it is.
-            # --overwrite-owned replaces it like any other edit, and the result says so.
+        elif entry.edited and entry.sha256 != sha256_bytes(p.data):
             if not overwrite_owned:
-                kept_decided.append(p.dest)
+                kept_edited.append(p.dest)
                 continue
-            replaced_decided.append(Drift(p.dest, entry.kind, "changed"))
+            replaced_edited.append(Drift(p.dest, entry.kind, "changed"))
         writes.append(p)
-    _refuse_taken_decision_numbers(out, writes)
 
     notes: list[RuleNote] = []
     rules_md = out / RULES_MD
@@ -598,7 +570,7 @@ def render(
         written=[p.dest for p in writes],
         kept_seeded=kept_seeded,
         removed=removals,
-        drift=sorted(drift + replaced_decided, key=lambda d: d.path) if overwrite_owned else [],
-        kept_decided=kept_decided,
+        drift=sorted(drift + replaced_edited, key=lambda d: d.path) if overwrite_owned else [],
+        kept_edited=kept_edited,
         notes=notes,
     )

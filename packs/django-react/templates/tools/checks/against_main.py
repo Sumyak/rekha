@@ -37,6 +37,14 @@ def git(root: Path, *args: str) -> bytes | None:
     return done.stdout if done.returncode == 0 else None
 
 
+def spelled_out(glob: str) -> list[str]:
+    """The globs an owner's path stands for: a folder's name covers what is in it, and a name with no folder covers
+    it anywhere, as in .gitignore."""
+    glob = glob.rstrip("/")
+    forms = [glob, f"{glob}/**"]
+    return forms if "/" in glob else [*forms, *(f"**/{form}" for form in forms)]
+
+
 @dataclass(frozen=True)
 class Change:
     root: Path
@@ -55,7 +63,8 @@ class Change:
         return any(path in text for text in self.decisions)
 
     def touched(self, globs: list[str], kinds: str = "AMD") -> list[str]:
-        return [p for p, kind in self.paths.items() if kind in kinds and checklib.matches(p, globs)]
+        wanted = [form for g in globs for form in spelled_out(g)]
+        return [p for p, kind in self.paths.items() if kind in kinds and checklib.matches(p, wanted)]
 
 
 def _base(root: Path) -> str | None:
@@ -100,7 +109,7 @@ def example_path(glob: str, tag: str, root: Path) -> str:
             part = re.sub(r"\[\^?(.)[^\]]*\]", r"\1", part)
             parts.append(part.replace("*", "planted").replace("?", "x"))
     path = "/".join(parts)
-    if not checklib.matches(path, [glob]):
+    if not checklib.matches(path, spelled_out(glob)):
         raise checklib.DataError(f"can't name a file that `{glob}` matches. Fix: write it with plain `*` and `**`.")
     return path
 

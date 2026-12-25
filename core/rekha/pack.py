@@ -21,7 +21,6 @@ PACK_KEYS = {
     "install",
     "reserved_modules",
     "reserved_features",
-    "standing",
     "readiness",
 }
 CAPABILITY_KEYS = {"template", "planted", "dest", "planted_dest", "check", "prove"}
@@ -76,9 +75,6 @@ class Pack:
     # (for Django: the labels of the apps the pack installs, and a module's own files).
     reserved_modules: list[str] = field(default_factory=list)
     reserved_features: list[str] = field(default_factory=list)
-    # R058, R063: the standing go-aheads the pack seeds (docs/decisions), as the playback says them:
-    # {"says": text, "decisions": ["0002", ...], "unattended": [the ones that merge with nobody there]}.
-    standing: dict[str, Any] = field(default_factory=dict)
     # R100: the stacks the pack's readiness checks cover, and the checks.
     readiness_stacks: list[str] = field(default_factory=list)
     readiness: list[ReadinessCheck] = field(default_factory=list)
@@ -213,21 +209,6 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
                 )
         capabilities[cap_id] = PackCapability(id=cap_id, **table)
 
-    standing = data.get("standing", {})
-    ok = (
-        isinstance(standing, dict)
-        and set(standing) <= {"says", "decisions", "unattended"}
-        and isinstance(standing.get("says", ""), str)
-        and all(isinstance(standing.get(k, []), list) for k in ("decisions", "unattended"))
-        and all(isinstance(n, str) and n.isdigit() for k in ("decisions", "unattended") for n in standing.get(k, []))
-        and set(standing.get("unattended", [])) <= set(standing.get("decisions", []))
-    )
-    if not ok or (standing and not (standing.get("says") and standing.get("decisions"))):
-        raise PackError(
-            f"{path}: [standing] needs says (text) and decisions (ids), and unattended only among them. "
-            'Fix: write says = "…", decisions = ["0002"], unattended = [].'
-        )
-
     readiness_stacks, readiness = parse_readiness(data, path)
     return Pack(
         name=name,
@@ -242,7 +223,6 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
         images=_str_table(data, "images", path),
         reserved_modules=_str_list(data, "reserved_modules", path),
         reserved_features=_str_list(data, "reserved_features", path),
-        standing=dict(standing),
         readiness_stacks=readiness_stacks,
         readiness=readiness,
     )

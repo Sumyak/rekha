@@ -1,4 +1,5 @@
-"""Values derived from B1 and shown in the playback, not asked (section 03; reviewers: section 09)."""
+"""What follows from the answers and is shown in the playback, not asked: what is at stake, and what that adds
+(core/stakes.toml; section 03)."""
 
 from __future__ import annotations
 
@@ -18,50 +19,39 @@ V0_FLAGS = {"has_ui": True, "has_db": True, "has_api_contract": True}
 
 @dataclass(frozen=True)
 class DepPolicy:
-    gate: str  # warn | block | ask
     cooldown_days: int
-    audit: str  # weekly | pr | pr+nightly
+    audit: str  # pr | pr+nightly
     semgrep: bool
     source_builds: bool
 
 
 @dataclass(frozen=True)
 class Derived:
+    stakes: list[str]  # ids of core/stakes.toml, in its order
+    stakes_said: list[str]  # the same, in words
+    adds: str | None  # what the stakes add, in words
     ask_first: list[str]
     dep: DepPolicy
-    prod_access: str  # none at every level until plan 09 Task 2 (R057)
-    qa_agent: str  # off | opt-in | on
-    reviewers: list[str]
-    unattended: str
-    reviewer_runs: dict[str, str]
 
 
 @functools.cache
-def load_levels() -> dict[str, Any]:
-    return tomllib.loads((CORE / "levels.toml").read_text(encoding="utf-8"))
+def load_stakes() -> dict[str, Any]:
+    return tomllib.loads((CORE / "stakes.toml").read_text(encoding="utf-8"))
 
 
 def derive(profile: Profile, *, flags: Mapping[str, bool] | None = None) -> Derived:
-    data = load_levels()
-    order: list[str] = data["order"]
-    level = profile.strictness
-    ask_first: list[str] = []
-    for name in order[: order.index(level) + 1]:
-        ask_first += data["level"][name]["ask_first_adds"]
-    row = data["level"][level]
+    data = load_stakes()
     if flags is None:
         flags = V0_FLAGS | {
             "has_jobs": bool(profile.answers.get("E4", False)),
             "has_ai": bool(profile.answers.get("B4", False)),
         }
-    namespace = {"answers": profile.answers, "flags": dict(flags), "strictness": level}
-    reviewers = [r for r in data["reviewer"] if truth(r["when"], namespace)]
+    namespace = {"answers": profile.answers, "flags": dict(flags)}
+    stakes = [s for s in data["stake"] if truth(s["when"], namespace)]
     return Derived(
-        ask_first=ask_first,
-        dep=DepPolicy(**row["dep"]),
-        prod_access=row["prod_access"],
-        qa_agent=row["qa_agent"],
-        reviewers=[r["name"] for r in reviewers],
-        unattended=row["unattended"],
-        reviewer_runs={r["name"]: r["runs"][level] for r in reviewers},
+        stakes=[s["id"] for s in stakes],
+        stakes_said=[s["says"] for s in stakes],
+        adds=data["at_stake"]["adds"] if stakes else None,
+        ask_first=list(data["always"]["ask_first"]),
+        dep=DepPolicy(**data["at_stake" if stakes else "always"]["dep"]),
     )

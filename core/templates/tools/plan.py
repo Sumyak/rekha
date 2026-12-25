@@ -635,7 +635,7 @@ def _pick(root: Path, name: str | None) -> Path | int:
 
 def _decisions(root: Path, plan: Plan) -> list[str]:
     """The current decisions about the plan's features, in full; then the module-wide ones (no Features line)
-    about its modules, one line each. A decision only main has counts, as the guard reads it."""
+    about its modules, one line each. A decision only main has counts."""
     decision = _load("decision")
     merged, why = decision.merged(root)
     every = decision.load_all(root) + merged

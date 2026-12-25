@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make new-module NAME=orders [ABOVE=accounts] [CRITICAL=1 DECISION=0012]: a new module in section 04's shape.
+"""make new-module NAME=orders [ABOVE=accounts] [CRITICAL=1]: a new module in section 04's shape.
 
 Writes backend/modules/<name>/ (api.py, models.py, adapters.py, AGENTS.md, CLAUDE.md = @AGENTS.md,
 tasks.py if the product has background jobs), docs/spec/<name>.md, and adds the module to
@@ -9,26 +9,24 @@ import ABOVE and everything below it, and nothing above it may be imported by it
 
 With CRITICAL=1 (plan 08 T16) the module is also a critical one, in one operation that is all or nothing. A
 module that is already there is made critical the same way, with no files of its own written. First it checks
-that it can finish, and writes nothing if not: the owner's decision is current, quotes them and names both the
-module and .rekha/profile.json on its `- What changed:` line (the guard's `require_decision`, `require_all`);
-`rekha` is on PATH (being critical changes files Rekha owns: docs/facts.md, the reviewers, the pure-logic
+that it can finish, and writes nothing if not:
+`rekha` is on PATH (being critical changes files Rekha owns: docs/facts.md, the pure-logic
 rule's check data and planted test); the profile with the module added renders. Then, together: the module
 (as without CRITICAL), `critical` in architecture/layers.toml, `answers.H1` and `modules.layers` in
 .rekha/profile.json, `rekha render`, the same change in what the render leaves alone (docs/rules.md, the
-team's file: the pure-logic rule's entry, which names the critical modules; an owned file the team edited with
-a recorded decision, such as a check's data), the spec page's `Critical: yes` and its Addition line, and
+team's file: the pure-logic rule's entry, which names the critical modules; an owned file the team made
+its own, `rekha render --keep-edits`), the spec page's `Critical: yes` and its Addition line, and
 `make rules`. What it changes in a file of the team's is only what a fresh render shows changing: the team's
 own lines stay, and where the two meet it refuses instead of writing over either. A failure or a stop puts
-every file back, and ends the render with it. The use is logged in .rekha/logs/wrappers.jsonl, as the guard's
-wrappers log theirs.
+every file back, and ends the render with it.
 
-Written by Rekha; standard library only (the repo's tools/rules.py and guard are loaded from the repo).
+Written by Rekha; standard library only (the repo's tools/rules.py is loaded from the repo).
 """
 
 from __future__ import annotations
 
 import argparse
-import importlib
+import hashlib
 import importlib.util
 import json
 import re
@@ -136,10 +134,9 @@ PROFILE = ".rekha/profile.json"
 MANIFEST = ".rekha/manifest.json"
 RULES_MD = Path("docs/rules.md")
 CRITICAL_LINE = re.compile(r"^critical = .*$", re.M)
-CRITICAL_YES = "- Critical: yes. The owner named it a critical module, so its changes get extra review (AGENTS.md)."
+CRITICAL_YES = "- Critical: yes. A mistake here is costly, so its rules live only in pure logic.py files, tested through every way in."
 ENTRY = re.compile(r"^### (\S+): ")  # a rule's entry in docs/rules.md
 BULLET = re.compile(r"^(- [^:]+: )(.*)$")
-LOG_SCRIPT = "new_module_critical"  # its name in .rekha/logs/wrappers.jsonl
 NOT_RENDERED = (
     "Fix: run this in a Claude Code session with the Rekha plugin loaded (it puts `rekha` on PATH), or ask the owner to"
 )
@@ -147,7 +144,7 @@ NOT_RENDERED = (
 
 def repo_rules(root: Path) -> ModuleType:
     """The repo's tools/rules.py (`make rules`, and the snapshot and stop handling `make rule-activate` uses), with
-    tools/ and tools/checks/ importable, as its own scripts import the guard."""
+    tools/ and tools/checks/ importable."""
     path = root / "tools" / "rules.py"
     spec = importlib.util.spec_from_file_location("rekha_repo_rules", path)
     if not path.is_file() or spec is None or spec.loader is None:
@@ -225,18 +222,6 @@ def with_critical(profile: dict[str, Any], name: str, layers: list[list[str]]) -
     at = next(i for i, row in enumerate(rows) if below in row) if below is not None else len(rows)
     rows.insert(at, [name])
     return data
-
-
-def owners_yes(root: Path, name: str, decision: str | None) -> None:
-    """The guard's own reading: current, quoting the owner, naming the module and the profile both."""
-    try:
-        common = importlib.import_module("guard.wrappers._common")  # tools/guard, on the path from repo_rules
-    except ImportError as e:
-        raise ScaffoldError(f"the guard can't be loaded ({e}). Fix: restore tools/guard from git.") from None
-    try:
-        common.require_decision(root, decision, [name, PROFILE], require_all=True)
-    except common.Refused as e:
-        raise ScaffoldError(f"{e.message}. Fix: {e.fix}.") from None
 
 
 def run_rekha(rules: ModuleType, rekha: str, profile: Path, cwd: Path) -> None:
@@ -371,42 +356,39 @@ def merge3(mine: bytes, base: bytes, theirs: bytes) -> bytes | None:
     raise ScaffoldError(f"`git merge-file` failed ({said}), so nothing was changed. Fix: put that right.")
 
 
-def decided_edits(
-    root: Path, rules: ModuleType, before: dict[str, bytes], fresh: dict[str, bytes], decision: str
+def kept_versions(
+    root: Path, rules: ModuleType, before: dict[str, bytes], fresh: dict[str, bytes]
 ) -> dict[str, tuple[bytes, dict[str, Any]]]:
-    """An owned file the team edited with a recorded decision is kept by every render as it is (a check's data
-    with an instance added by hand, say), so the render alone would leave it saying the old thing. For each such
-    file this change rewrites: {path: (what it becomes, its manifest entry)}: the team's file with the change a
-    fresh render shows carried in, recorded under this change's decision; or, where the team's file is the
-    render's own again, the render's file and entry. Refuses a file whose decided lines are the ones the change
+    """An owned file the team made its own (`edited` in the manifest) is kept by every render as it is, so the render
+    alone would leave it saying the old thing. For each such file this change rewrites: {path: (what it becomes, its
+    manifest entry)}: the team's file with the change a fresh render shows carried in; or, where the team's file is
+    the render's own again, the render's file and entry. Refuses a file whose own lines are the ones the change
     rewrites, and writes nothing here."""
     try:
         manifest = rules._manifest(root)
         fresh_files = json.loads(fresh[MANIFEST])["files"]
     except (rules.RulesError, KeyError, ValueError) as e:
         raise ScaffoldError(f"{MANIFEST} can't be read ({e}). Fix: restore it from git.") from None
-    pins = importlib.import_module("guard.pins")  # tools/guard: how the manifest hashes a file
     out: dict[str, tuple[bytes, dict[str, Any]]] = {}
     for rel, data in fresh.items():
         entry = manifest["files"].get(rel)
         path = root / rel
         if rel not in before or before[rel] == data or not isinstance(entry, dict) or not path.is_file():
             continue
-        if entry.get("kind") != "owned" or not entry.get("decision") or not isinstance(fresh_files.get(rel), dict):
+        if entry.get("kind") != "owned" or not entry.get("edited") or not isinstance(fresh_files.get(rel), dict):
             continue
         merged = merge3(path.read_bytes(), before[rel], data)
         if merged is None:
             raise ScaffoldError(
-                f"{rel} holds an edit the team recorded with decision {entry['decision']}, on the same lines this "
-                "change rewrites, so neither was written over the other and nothing was changed. Fix: compare it "
-                f"with what a render writes (`rekha render --profile {PROFILE}` into an empty folder), make those "
-                f"lines the render's again, record it (python3 tools/guard/wrappers/accept_edit.py {rel} "
-                "--decision <id>, with the owner's decision for it), then run this again."
+                f"{rel} holds the team's own edit, on the same lines this change rewrites, so neither was written "
+                "over the other and nothing was changed. Fix: compare it with what a render writes (`rekha render "
+                f"--profile {PROFILE}` into an empty folder), make those lines the render's again, run `rekha render "
+                f"--profile {PROFILE} --keep-edits`, then run this again."
             )
         if merged == data:
             out[rel] = (merged, fresh_files[rel])
         else:
-            out[rel] = (merged, {**entry, "sha256": pins.digest(merged, entry.get("hash")), "decision": decision})
+            out[rel] = (merged, {**entry, "sha256": hashlib.sha256(merged).hexdigest()})
     return out
 
 
@@ -424,8 +406,8 @@ def add_to_section(text: str, heading: str, line: str) -> str | None:
     return "\n".join(lines) + "\n"
 
 
-def follow_spec(text: str, today: str, decision: str) -> str:
-    """The spec page says the module is critical, and when and by which decision it became so. Its `- Critical:`
+def follow_spec(text: str, today: str) -> str:
+    """The spec page says the module is critical, and since when. Its `- Critical:`
     line is the one under "What it does" (as the render writes it); a line elsewhere that starts the same way,
     a rule's bullet say, is the team's and stays."""
     lines = text.rstrip("\n").split("\n")
@@ -438,13 +420,11 @@ def follow_spec(text: str, today: str, decision: str) -> str:
             text = "\n".join(lines) + "\n"
         else:
             text = add_to_section(text, "What it does", CRITICAL_YES) or text
-    addition = f"- Addition ({today}, {decision}): a critical module from now on, with decision {decision}."
+    addition = f"- Addition ({today}): a critical module from now on."
     return add_to_section(text, "Additions", addition) or text.rstrip("\n") + f"\n\n{addition}\n"
 
 
-def make_critical(
-    root: Path, name: str, above: str | None, decision: str | None, today: str | None = None
-) -> tuple[list[Path], list[str]]:
+def make_critical(root: Path, name: str, above: str | None, today: str | None = None) -> tuple[list[Path], list[str]]:
     """CRITICAL=1: the module (new, or one already there) made critical everywhere at once. Returns the module's
     files written and what it says; raises ScaffoldError, with nothing changed, for a refusal or a failure."""
     today = today or date.today().isoformat()
@@ -461,12 +441,11 @@ def make_critical(
         raise ScaffoldError(f"`{name}` is already a critical module (answers.H1 in {PROFILE}). Fix: nothing to do.")
     check_critical_line(root, list(profile["answers"].get("H1", [])))
     rules = repo_rules(root)
-    owners_yes(root, name, decision)
     rekha = shutil.which("rekha")
     if rekha is None:
         raise ScaffoldError(
             "`rekha` isn't on PATH, so the render that makes the module critical in Rekha's own files (docs/facts.md, "
-            f"the reviewers, the pure-logic rule) can't run, and nothing was changed. {NOT_RENDERED}"
+            f"the pure-logic rule) can't run, and nothing was changed. {NOT_RENDERED}"
         )
     layers = read_layers(root)
     if index is not None:
@@ -481,7 +460,7 @@ def make_critical(
     if rules_md.is_file() and RULES_MD.as_posix() in before and RULES_MD.as_posix() in fresh:
         old_page, new_page = (tree[RULES_MD.as_posix()].decode("utf-8") for tree in (before, fresh))
         followed = follow_rules_md(rules_md.read_text(encoding="utf-8"), old_page, new_page)
-    kept_edits = decided_edits(root, rules, before, fresh, str(decision))
+    kept_edits = kept_versions(root, rules, before, fresh)
 
     try:
         kept = rules._snapshot(root)
@@ -510,7 +489,7 @@ def make_critical(
                 rules._write(root / MANIFEST, json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
             spec = root / spec_page(name)
             if spec.is_file():
-                spec.write_text(follow_spec(spec.read_text(encoding="utf-8"), today, str(decision)), "utf-8")
+                spec.write_text(follow_spec(spec.read_text(encoding="utf-8"), today), "utf-8")
             try:
                 said += rules.sync(root)
             except rules.RulesError as e:
@@ -528,47 +507,27 @@ def make_critical(
     changed = sorted(rel for rel, data in now.items() if kept[0].get(rel) != data)
     own = {p.relative_to(root).as_posix() for p in written}
     return written, [
-        f"`{name}` is a critical module now, with decision {decision}: its changes get extra review, and its rules "
-        "live only in a pure logic.py. Changed with it:",
+        f"`{name}` is a critical module now: its rules live only in a pure logic.py, tested through every way in. "
+        "Changed with it:",
         *(f"- {rel}" for rel in changed if rel not in own),
         *(f"`make rules`: {line}" for line in said),
     ]
-
-
-def log_use(root: Path, argv: list[str], decision: str | None, result: str) -> None:
-    """The use, in .rekha/logs/wrappers.jsonl, as the guard's wrappers log theirs."""
-    if str(root / "tools") not in sys.path:
-        sys.path.append(str(root / "tools"))
-    try:
-        common = importlib.import_module("guard.wrappers._common")
-    except ImportError as e:
-        print(f"warning: the use couldn't be logged (the guard can't be loaded: {e})", file=sys.stderr)
-        return
-    common.log_use(root, LOG_SCRIPT, argv, decision, result)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Write a new module in the standard shape.")
     parser.add_argument("name", help="the module's name, like orders")
     parser.add_argument("--above", help="the module it sits directly above in the layer map (default: accounts)")
-    parser.add_argument("--critical", action="store_true", help="a critical module, with the owner's decision")
-    parser.add_argument("--decision", help="the owner's decision for --critical, naming the module and the profile")
+    parser.add_argument("--critical", action="store_true", help="a module where a mistake is costly")
     args = parser.parse_args(argv)
     if args.critical:
-        given = [args.name, *(["--above", args.above] if args.above else []), "--decision", args.decision or ""]
         try:
-            files, said = make_critical(ROOT, args.name, args.above, args.decision)
+            files, said = make_critical(ROOT, args.name, args.above)
         except ScaffoldError as e:
-            log_use(ROOT, given, args.decision, "refused")
             return fail(e)
         except KeyboardInterrupt:
-            log_use(ROOT, given, args.decision, "stopped")
             print("new_module.py: stopped, and nothing was changed. Fix: run it again.", file=sys.stderr)
             return 130
-        except SystemExit:  # the session ended (SIGTERM, SIGHUP): every file was put back, and the run is logged
-            log_use(ROOT, given, args.decision, "stopped")
-            raise
-        log_use(ROOT, given, args.decision, "made-critical")
         for path in files:
             print(f"wrote {path.relative_to(ROOT).as_posix()}")
         print("\n".join(said))

@@ -2,27 +2,11 @@
 name: add-adapter
 description: "Use when connecting an outside service (an API, a payment provider, email, storage) or any network call."
 ---
-{% import "templates/.claude/skills/_common.j2" as common %}
 
 # Add an adapter
 
-Outside services are reached only through an adapter: a real one and a fake.
-
-### 1. Scaffold
-Run `make new-adapter MODULE=<module> NAME=<service>`. It writes the adapter in `backend/modules/<module>/adapters.py`, the only place network calls may be.
-
-### 2. The parts that are yours
-- **The fake first:** write the fake and the tests that use it. Tests and local runs never call the real service.
-- **The real one:** set a timeout on every call. Retry only what is safe to repeat. Turn the service's errors into the module's own errors, so callers never see the service's shapes.
-- **Keys:** read them only through the config file `backend/config/env.py`, never in the adapter. List the variable names (not values) in `docs/deploy.md`.
-- **Never ask for a secret.** If a key is missing, ask the owner to set it in the host's settings.
-- **Idempotency:** a method that changes something outside takes an `idempotency_key` and passes it to the service; the fake counts calls by key. Where the owner has a rule that guards an outside effect, the adapter is used only in that rule's gateway file (`docs/rules.md`).
-- **Fault tests:** a timeout, an error response and a repeated call each have a test against the fake.
-- Ask the owner before adding a service they have not named: it is on `docs/facts.md` › Ask first, whatever agents do with spec gaps. A service the spec or the owner already names needs no yes. Add a package only with `make add-dep ECO=<pypi|npm> NAME=<package>`, never by hand; where the repo's level asks for a decision, pass `DECISION=<id>` too (see below).
-
-### 3. Check
-- Run `make verify`.
-
-{{ common.ask('the package (`make add-dep ECO=<eco> NAME=<package>`; the decision names the package)') }}
-
-When it passes, hand back to the `task` skill.
+1. **Scaffold:** `make new-adapter MODULE=<module> NAME=<service>` writes a real one and a fake in `backend/modules/<module>/adapters.py`, the only place network calls may be. A service the owner hasn't named, and that gets people's data or costs money, is theirs to agree to first.
+2. **The fake first:** tests and local runs never call the real service. Test a timeout, an error answer and a repeated call against the fake.
+3. **The real one:** a timeout on every call; retry only what is safe to repeat; turn the service's errors into the module's own.
+4. **Something that changes the outside** takes an `idempotency_key` and passes it on. Where a rule guards it, only that rule's gateway file uses the adapter (`docs/rules.md`).
+5. **Keys** are read only through `backend/config/env.py`; list their names, never values, in `docs/deploy.md`. If one is missing, ask the owner to set it, never for the key itself.

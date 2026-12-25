@@ -75,6 +75,7 @@ def load_config() -> dict:
         "owner_merges": True,
         "production": [],
         "secret_files": [],
+        "owner_commands": [],
         "scratch_databases": ["test_*", "*_test", "*_test_*", "tmp_*", "*_tmp", "*scratch*"],
     }
     try:
@@ -457,6 +458,15 @@ def check_production(words: list[str], config: dict) -> None:
             )
 
 
+def check_owner_commands(words: list[str], config: dict) -> None:
+    """The commands an owner's "never without me" names: the program, and its words in order."""
+    for command in config["owner_commands"]:
+        name, *wanted = shlex.split(command)
+        rest = iter(words[1:])
+        if os.path.basename(words[0]) == os.path.basename(name) and all(w in rest for w in wanted):
+            raise Refuse(f"`{command}` is the owner's to run, by their own rule. {OWNER}")
+
+
 def guards_own(path: str, cwd: Path) -> bool:
     full = os.path.normpath(cwd / os.path.expanduser(path))
     return full.startswith(str(HERE)) or bool(re.search(r"/\.claude/(settings(\.local)?\.json|hooks(/|$))", full))
@@ -489,6 +499,7 @@ def check_words(words: list[str], cwd: Path, config: dict) -> None:
     check_guard_files(words, cwd)
     check_secrets(words, cwd, config)
     check_production(words, config)
+    check_owner_commands(words, config)
     check_delete(words, cwd, config)
     if program == "git":
         check_git(words[1:], cwd, config)

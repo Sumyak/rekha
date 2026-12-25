@@ -5,12 +5,9 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-import tomllib
 from typing import Any
 
-from rekha import CORE
 from rekha.derive import derive
-from rekha.expr import truth
 from rekha.interview import fill_defaults
 from rekha.pack import Pack
 from rekha.profile import Profile, first_roles_and_source, flow_hints, nevers_by_module
@@ -22,10 +19,8 @@ CONTEXT_KEYS = (
     "profile",
     "answers",
     "product_name",
-    "strictness",
     "flags",
     "roles",
-    "role_tools",
     "modules",
     "rules",
     "checks_by_capability",
@@ -75,46 +70,6 @@ def _rule_dict(rule: RuleInstance, pack: Pack) -> dict[str, Any]:
     return out
 
 
-READ_ONLY = ("Read", "Grep", "Glob")
-READ_ONLY_ROLES = ("reviewer", "chat_bot")  # they read and report (section 07)
-
-
-def _tools_if(name: str, rows: Any, namespace: dict[str, Any]) -> list[str]:
-    """A role's `tools_if` rows whose `when` holds, in order. A malformed row is an error, never skipped."""
-    out: list[str] = []
-    if not isinstance(rows, list):
-        raise ValueError(f"core/role_tools.toml: role {name}'s `tools_if` must be a list of {{when, tools}}")
-    for row in rows:
-        tools = row.get("tools") if isinstance(row, dict) else None
-        when = row.get("when") if isinstance(row, dict) else None
-        if not isinstance(when, str) or not isinstance(tools, list) or not all(isinstance(t, str) for t in tools):
-            raise ValueError(f"core/role_tools.toml: role {name}'s `tools_if` rows need `when` (text) and `tools`")
-        if truth(when, namespace):
-            out += [t for t in tools if t not in out]
-    return out
-
-
-def role_tools(namespace: dict[str, Any]) -> dict[str, list[str]]:
-    """The tools of each agent role this profile writes (core/role_tools.toml, section 07). The reviewer
-    and the chat bot fail closed: an entry that is missing, malformed or names anything but Read, Grep
-    and Glob gives exactly those three. Any other malformed entry is an error, never an empty list."""
-    data = tomllib.loads((CORE / "role_tools.toml").read_text(encoding="utf-8"))
-    out: dict[str, list[str]] = {}
-    for name, role in data.get("role", {}).items():
-        if "when" in role and not truth(role["when"], namespace):
-            continue
-        tools = role.get("tools")
-        ok = isinstance(tools, list) and bool(tools) and all(isinstance(t, str) and t.strip() for t in tools)
-        if name in READ_ONLY_ROLES:
-            out[name] = list(tools) if ok and set(tools) <= set(READ_ONLY) else list(READ_ONLY)
-        elif ok:
-            out[name] = list(tools) + _tools_if(name, role.get("tools_if", []), namespace)
-        else:
-            raise ValueError(f"core/role_tools.toml: role {name} needs `tools`, a non-empty list of text")
-    out.setdefault("reviewer", list(READ_ONLY))  # every profile writes the reviewers
-    return out
-
-
 def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
     rules = resolve_rules(profile, pack)
     flags = profile_flags(profile, pack)
@@ -133,18 +88,8 @@ def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
         "profile": profile.to_dict(),
         "answers": answers,
         "product_name": answers["A0"],
-        "strictness": profile.strictness,
         "flags": flags,
         "roles": list(answers.get("A2", [])),
-        "role_tools": role_tools(
-            {
-                "answers": answers,
-                "flags": flags,
-                "strictness": profile.strictness,
-                "derived": derived,
-                "github_checks": (profile.to_dict().get("identities") or {}).get("github_checks") is not False,  # R086
-            }
-        ),
         "modules": {
             "layers": copy.deepcopy(profile.modules["layers"]),
             "critical": profile.critical,
