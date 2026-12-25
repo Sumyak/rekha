@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""The nightly run: the full set of checks, the dependency audit at the level's pace, and once a week `make health`.
-What isn't right becomes a GitHub issue, one for each of the three; it closes when the same check passes again.
+"""The nightly run: the full set of checks, the dependency audit where something is at stake, and once a week `make
+health`. What isn't right becomes a GitHub issue, one for each of the three; it closes when the same check passes again.
 
     uv run python tools/health/nightly.py [--weekly]
     python3 tools/health/nightly.py --not-started    the workflow's setup failed, so nothing was checked
 
     nightly-verify   `make verify-full`, every night
-    nightly-audit    the audit (R-CVE): every night at High, weekly at Low, and at Medium on each pull request instead
+    nightly-audit    the audit (R-CVE): every night where something is at stake; elsewhere
+                     on each pull request instead
     weekly-health    `make health MIN_LEVEL=3`, with --weekly
     nightly-setup    the run couldn't start
 
@@ -64,7 +65,7 @@ PACE_FILE = "tools/checks/dep_audit.toml"
 # on one machine, a program that goes looking for it could still find it.
 NO_TOKEN = {"GH_TOKEN": None, "GITHUB_TOKEN": None}
 # GitHub shows these only to an admin, and the workflow's token isn't one: the owner's own `make health` checks them.
-OWNER_SEES = ("guards.server-side", "guards.agent-not-admin")
+OWNER_SEES = ("guards.server-side",)
 _CHECK = re.compile(r"[a-z][a-z0-9-]*(?:\.[a-z0-9_-]+)+")  # a check's id, and nothing else, goes into an issue
 OWNERS_PART = (
     "GitHub's protection of main can't be seen from a workflow, so this says nothing about it, and gives no level: "
@@ -273,7 +274,7 @@ def _gh(repo: Repo, workflow: bool) -> tuple[report_issue.Gh | None, str, bool]:
         return None, f"no issue was opened: {at.what}. Fix: {at.fix}", True
     if not workflow and repo.by_agent():
         return None, "a coding agent started this run, so nothing was written on GitHub", False
-    main = since.main_branch(repo)
+    main = since.MAIN
     if (gitread.git(repo, "branch", "--show-current") or "").strip() != main and not _at_main(repo, main):
         # "Run workflow" can be pressed for any branch: a green one would close main's issue, a red one open it.
         return None, f"this isn't {main}, which the issues are about, so nothing was written on GitHub", False
@@ -296,7 +297,7 @@ def _at_main(repo: Repo, main: str) -> bool:
 
 def main(argv: list[str] | None = None, *, cwd: Path | None = None, gh: report_issue.Gh | None = None) -> int:
     p = argparse.ArgumentParser(prog="nightly", description="The nightly run.", allow_abbrev=False)
-    p.add_argument("--weekly", action="store_true", help="also `make health`, and the audit at Low")
+    p.add_argument("--weekly", action="store_true", help="also `make health`")
     p.add_argument("--not-started", action="store_true", help="say that the run's setup failed")
     try:
         args = p.parse_args(argv)

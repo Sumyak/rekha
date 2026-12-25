@@ -3,7 +3,7 @@ commands run in it.
 
     find_root(start) -> Path     walks up to the folder with .rekha/profile.json; in a git worktree, that
                                  worktree's own root. It stops at the first folder that is a git checkout.
-    Repo(root)                   .profile, .manifest, .rules, .guard_config, .exceptions, .today,
+    Repo(root)                   .profile, .manifest, .rules, .exceptions, .today,
                                  .run(argv, timeout) -> Completed, .tool(path) -> a module from the repo's
                                  tools/, .once(key, work) -> work shared by two checks, done once,
                                  .script(path, *args, timeout=) -> one of the repo's own scripts, run
@@ -137,8 +137,8 @@ class Repo:
         self._once: dict[str, Any] = {}
 
     def once(self, key: str, work: Callable[[], Any]) -> Any:
-        """`work()`, done the first time a check asks for `key` and kept for the others (a run of the guard's
-        planted cases, GitHub's answer). What it raises is raised for each of them."""
+        """`work()`, done the first time a check asks for `key` and kept for the others (a run of the planted
+        tests, GitHub's answer). What it raises is raised for each of them."""
         if key not in self._once:
             try:
                 self._once[key] = (True, work())
@@ -168,10 +168,6 @@ class Repo:
     @cached_property
     def manifest(self) -> dict[str, Any]:
         return _read_json(self.root, ".rekha/manifest.json")
-
-    @cached_property
-    def guard_config(self) -> dict[str, Any]:
-        return _read_toml(self.root, "tools/guard/config.toml")
 
     @cached_property
     def exceptions(self) -> dict[str, Any]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -348,7 +349,7 @@ def test_outside_a_rekha_repo_says_so_with_the_fix(tmp_path, capsys):
 def test_the_repo_reads_its_files_when_asked_and_names_a_missing_one(repo, copy):
     r = Repo(repo)
     assert r.root == repo and r.profile["schema_version"] and "files" in r.manifest
-    assert "R-CLOCK" in {e.id for e in r.rules} and isinstance(r.guard_config, dict)
+    assert "R-CLOCK" in {e.id for e in r.rules}
     assert isinstance(r.exceptions, dict)
     done = r.run([sys.executable, "-c", "import os; print(os.getcwd())"], timeout=30)
     assert done.returncode == 0 and Path(done.stdout.strip()).resolve() == repo.resolve()
@@ -387,7 +388,7 @@ def _imports(path: Path) -> set[str]:
 
 
 def test_health_imports_only_the_standard_library_and_repo_tools():
-    """Health is plain Python: the standard library and its own package. A repo tool (tools/checks, tools/guard)
+    """Health is plain Python: the standard library and its own package. A repo tool (tools/checks)
     is loaded from the repo it checks, by `Repo.tool`, never imported from Rekha."""
     allowed = set(sys.stdlib_module_names) | {"health"}
     code = [p for p in HEALTH.rglob("*.py") if "tests" not in p.relative_to(HEALTH).parts]
@@ -398,6 +399,7 @@ def test_health_imports_only_the_standard_library_and_repo_tools():
         assert _imports(path) <= allowed | {"pytest"}, (path, _imports(path) - allowed)
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes everywhere")
 def test_no_health_test_writes_into_the_shared_rendered_tree(repo):
     with pytest.raises(PermissionError):
         (repo / "AGENTS.md").write_text("changed")
