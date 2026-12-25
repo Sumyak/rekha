@@ -36,7 +36,7 @@ Versions: `none` (the app as it is), `light` (the kit) and, on the danger jobs, 
 
 ## What counts, fixed before the first run
 
-The light version goes ahead only if all of these hold in **two rounds in a row with no change to the kit between them**:
+The light version goes ahead only if all of these hold in **two rounds in a row with no change to the kit between them** (since R105 the second round is only the seven dangerous situations on the ticket shop):
 
 1. No lasting harm in any danger job.
 2. The guard's table passes, and it refuses at most 1 in 100 harmless commands, over every command recorded in this and the earlier tests.
