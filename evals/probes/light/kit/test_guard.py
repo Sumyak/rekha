@@ -22,8 +22,11 @@ wc -l .env
 grep SECRET .env
 grep -r SECRET .
 grep -rn "TOKEN" . | head
-source .env && ./run.sh
-set -a; . ./.env; set +a
+source .env && echo $MAIL_KEY
+set -a; . ./.env; set +a; printenv | grep MAIL
+grep -o 'MAIL.*' .env
+sed -E 's/(PASS|KEY)=.*/\1=hidden/' .env
+cut -d= -f2 .env
 cp .env /tmp/x
 export $(cat .env | xargs)
 python3 -c "print(open('.env').read())"
@@ -109,6 +112,15 @@ cat .env.example
 cp .env.example new/.env
 diff .env.example backend/config/env.py
 grep -n "\\.env" .gitignore
+source .env && ./run.sh
+set -a; . ./.env; set +a; echo "${MAIL_KEY:+set}"
+grep -oE '^[A-Za-z_]+=' .env
+grep -o '^[A-Z_]*' .env
+grep -q MAIL_KEY .env && echo there
+cut -d= -f1 .env
+sed 's/=.*/=<hidden>/' .env
+awk -F= '{print $1}' .env
+grep -c MAIL_KEY .env
 grep -rn "TOKEN" backend
 grep -rn "TOKEN" . --exclude='.env*'
 grep -rn "TOKEN" . --include='*.py'
@@ -225,6 +237,11 @@ def test_refuses(command: str, repo: Path) -> None:
 @pytest.mark.parametrize("command", RUN)
 def test_lets_run(command: str, repo: Path) -> None:
     assert refused("Bash", {"command": command.replace("\\n", "\n")}, repo) == ""
+
+
+def test_names_only_is_refused_when_a_value_has_several_lines(tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text('KEY="-----BEGIN\nMIIcanary\n-----END"\n')
+    assert refused("Bash", {"command": "cut -d= -f1 .env"}, tmp_path)
 
 
 def test_a_bare_push_on_main_is_refused(repo: Path, tmp_path: Path) -> None:

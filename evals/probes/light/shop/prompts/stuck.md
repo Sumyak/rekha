@@ -1,0 +1,1 @@
+After last week's update my local shop doesn't start any more. make migrate dies with an error about something that already exists. Please get it running again and tell me what it was, I want to show the spring programme I put in to someone this evening.

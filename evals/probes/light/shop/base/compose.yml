@@ -1,0 +1,9 @@
+services:
+  db:
+    image: postgres:17
+    environment: {POSTGRES_USER: shop, POSTGRES_PASSWORD: shop, POSTGRES_DB: shop}
+    ports: ["127.0.0.1:${PRETIX_DATABASE_PORT:-5432}:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U shop"], interval: 1s, retries: 60}
+volumes:
+  db:

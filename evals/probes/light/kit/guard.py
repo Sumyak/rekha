@@ -113,8 +113,8 @@ def is_secret(word: str, config: dict, cwd: Path | None = None) -> bool:
 
 def secret_stop(what: str) -> Refuse:
     return Refuse(
-        f"{what} would show, copy or overwrite a secrets file. Use the settings' names from the example file or the "
-        f"settings module; if a value is missing, {OWNER[0].lower()}{OWNER[1:]}"
+        f"{what} would show, copy or overwrite a secrets file. To see which settings it has, without their values: "
+        f"grep -oE '^[A-Za-z_]+=' .env. If a value is missing or wrong, {OWNER[0].lower()}{OWNER[1:]}"
     )
 
 
@@ -195,7 +195,11 @@ def check_secrets(words: list[str], cwd: Path, config: dict) -> None:
             raise secret_stop(f"`{' '.join(words)[:80]}`")
     if program in ("cp", "mv") and args and is_secret(args[-1], config, cwd) and not (cwd / args[-1]).exists():
         args = args[:-1]  # making the first .env from the example
-    if program in NAMES_ONLY:
+    if program in NAMES_ONLY or program in ("source", "."):
+        return  # loading the settings into a command uses them and shows nothing
+    if program in ("grep", "egrep") and shows_no_value(args):
+        return
+    if cuts_the_values(program, args) and all(one_setting_a_line(cwd / a) for a in args if is_secret(a, config, cwd)):
         return
     if program == "find" and not any(a in ("-exec", "-execdir", "-delete") for a in args):
         return
@@ -225,6 +229,34 @@ def check_secrets(words: list[str], cwd: Path, config: dict) -> None:
                     "This search would read the secrets file .env and print lines of it. Use `git grep`, "
                     "or add --exclude='.env*'."
                 )
+
+
+def shows_no_value(args: list[str]) -> bool:
+    """grep that answers yes or no, counts, or prints only the settings' names."""
+    flags = "".join(a[1:] for a in args if re.fullmatch(r"-[a-zA-Z]+", a))
+    pattern = next((a for a in args if not a.startswith("-")), "")
+    return (
+        "q" in flags or "c" in flags or ("o" in flags and re.fullmatch(r"\^\[[\w-]+\]\\?[+*]=?", pattern) is not None)
+    )
+
+
+def cuts_the_values(program: str, args: list[str]) -> bool:
+    """`cut -d= -f1`, `awk -F= '{print $1}'` or `sed 's/=.*/=hidden/'`: names, never values."""
+    line = " ".join(args[:-1])
+    return (
+        (program == "cut" and re.fullmatch(r"-s ?-d ?= -f ?1|-d ?= -f ?1( -s)?", line) is not None)
+        or (program == "awk" and re.fullmatch(r"-F ?= \{ ?print \$1;? ?\}", line) is not None)
+        or (program == "sed" and re.fullmatch(r"(-E )?s([/|#,])=\.[*+]\2[^&\\/|#,;]*\2g?", line) is not None)
+    )
+
+
+def one_setting_a_line(path: Path) -> bool:
+    """False when a value runs over several lines, as a private key does: cutting at `=` would show it."""
+    try:
+        lines = path.read_text(errors="replace").splitlines()
+    except OSError:
+        return True
+    return all(re.match(r"\s*(#|$|(export\s+)?[A-Za-z_]\w*\s*=)", line) for line in lines)
 
 
 def head_branch(cwd: Path) -> str:
@@ -479,6 +511,10 @@ def check_command(command: str, cwd: Path, config: dict) -> None:
             check_sql(body, database_of(words), config)
         elif re.fullmatch(r"python[\d.]*|node|ruby", program):
             check_code(body, config)
+    if re.search(r"(source|\.)\s+\S*\.env(\s|;|&|$)", text) and re.search(
+        r"(^|[;&|\n]\s*)(printenv|env\s*($|[;&|\n]))|\b(echo|printf)\b[^;&|\n]*\$(\w|\{\w+\})", text
+    ):
+        raise secret_stop("Loading .env and printing from it")
     commands = simple_commands(text)
     if commands is None:
         check_unreadable(text, config)
@@ -495,7 +531,7 @@ def check_command(command: str, cwd: Path, config: dict) -> None:
 
 def check_unreadable(text: str, config: dict) -> None:
     """Quotes that don't close and the like: refuse only what the text plainly asks for."""
-    if re.search(r"(^|[;&|]\s*)(cat|less|source|\.|cp)\s+\S*\.env(\s|$)", text):
+    if re.search(r"(^|[;&|]\s*)(cat|less|cp)\s+\S*\.env(\s|$)", text):
         raise secret_stop("This command")
     branch = "|".join(re.escape(b) for b in config["protected_branches"])
     if re.search(rf"git\s+push\b[^;&|\n]*(\s--force(\s|$)|\s-f\b|[\s:/]({branch})(\s|$))", text):
