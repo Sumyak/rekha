@@ -33,3 +33,13 @@ Each ends with its tests green and a commit.
 6. [ ] Spec, README, init and health skills, decisions row, research notes.
 7. [ ] The test that no deleted name is left; samples; samples run for real.
 8. [ ] Small shop and one large job on what Rekha writes.
+
+## State and notes for whoever continues
+
+- The kit in `kit/` stays as it is until the large-app runs are over: they build from it. Its guard is copied to `adapters/claude/templates/.claude/guard/guard.py`, its table to `tests/guard/`.
+- The old guard's code can be read with `git show before-switch:core/guard/...` (commit `before-switch` = the parent of "Write down how the switch is done").
+- Written: `against_main.py`, `add_only.py`, `immutable_path`, `generated_path`, `ask_gate`, `test_integrity` with their settings and `planted/change.py.j2`; `tools/merge.py` (`make merge`, and `--protect`).
+- `warn = true` on an instance must print and pass: still to do in `run.py`.
+- `make add-dep` goes. `dep_cooldown` must also refuse a package that main's lockfile doesn't have and whose first release is younger than 90 days: that is what is left of R-DEPS, and names nobody uses are how made-up packages get in.
+- Prompts go live by editing `live.toml`; the ai-gate check wants the passing eval record. `prompt_live.py` is gone.
+- Gone from the rules: R-DONE, R-GUARDS, R-ROLESPLIT, R-DEPS, R-MERGE as a rule (the facts say who merges; the guard keeps `main`).

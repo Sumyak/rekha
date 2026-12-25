@@ -35,11 +35,12 @@ src = "templates/tools/verify_steps.toml.j2"
 dest = "tools/verify_steps.toml"
 kind = "owned"
 
-# Plan 04 T7: the guard's stack half (paths and commands); core writes tools/guard/config.toml.
+# `make merge`, where GitHub's checks don't run, and the settings that make them count where they do.
 [[file]]
-src = "templates/tools/guard/stack.toml.j2"
-dest = "tools/guard/stack.toml"
+src = "templates/tools/merge.py"
+dest = "tools/merge.py"
 kind = "owned"
+mode = "755"
 
 [[file]]
 src = "templates/tools/setup.py"
@@ -1194,36 +1195,27 @@ src = "templates/.github/workflows/nightly.yml.j2"
 dest = ".github/workflows/nightly.yml"
 kind = "owned"
 
-# R059, R061: the owner's comment on a pull request as the rekha/approvals status (required at High).
-[[file]]
-src = "templates/.github/workflows/approvals.yml.j2"
-dest = ".github/workflows/approvals.yml"
-kind = "owned"
-when = "strictness != 'low'"
-
-[[file]]
-src = "templates/.github/CODEOWNERS.j2"
-dest = ".github/CODEOWNERS"
-kind = "owned"
-when = "'guard-owners' in checks_by_capability"
-
 [[file]]
 src = "templates/tools/checks/pr_shape.py"
 dest = "tools/checks/pr_shape.py"
 kind = "owned"
 mode = "755"
 
+# The checks that compare a change with main, and what they share.
+
 [[file]]
-src = "templates/tools/checks/guard_owners.py"
-dest = "tools/checks/guard_owners.py"
+src = "templates/tools/checks/against_main.py"
+dest = "tools/checks/against_main.py"
 kind = "owned"
 
-# T9 (plan 03): the hook capabilities' runners. They check no file: they build the planted tool calls from
-# tools/guard/'s settings (guardlib.py), which the planted tests send through plan 04's hook.
+[[file]]
+src = "templates/tools/checks/add_only.py"
+dest = "tools/checks/add_only.py"
+kind = "owned"
 
 [[file]]
-src = "templates/tools/checks/guardlib.py"
-dest = "tools/checks/guardlib.py"
+src = "templates/tools/checks/test_integrity.py"
+dest = "tools/checks/test_integrity.py"
 kind = "owned"
 
 [[file]]

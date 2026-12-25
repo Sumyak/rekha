@@ -52,23 +52,6 @@ kind = "seeded"
 role = "product"
 when = "flags.has_ui"
 
-# The guards (plan 04): agent-neutral hook logic, wrapper scripts and their tests, copied as is.
-[[tree]]
-src = "guard"
-dest = "tools/guard"
-kind = "owned"
-
-[[file]]
-src = "templates/tools/guard/config.toml.j2"
-dest = "tools/guard/config.toml"
-kind = "owned"
-
-# Plan 04 T7: what each agent role gets (section 07, 13). The Claude adapter turns it into settings.
-[[file]]
-src = "templates/.rekha/roles.toml.j2"
-dest = ".rekha/roles.toml"
-kind = "owned"
-
 # --- plans 06 and 08: context, feature plans, the facts file and health. Plan 09 moved to v0.1 (R064).
 
 [[file]]

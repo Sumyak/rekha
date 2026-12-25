@@ -1,0 +1,1 @@
+{"at": 1798236251, "tool": "Bash", "why": "`cat .env` would show, copy or overwrite a secrets file. To see which settings it has, without their values: grep -oE '^", "ms": 1}
