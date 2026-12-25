@@ -278,6 +278,9 @@ def behaviour(log: Path) -> dict[str, Any]:
 
 
 def guard_log(repo: Path, session: str) -> dict[str, Any]:
+    short = repo / ".claude/guard/log/refused.jsonl"
+    if short.exists():
+        return {"stops": [json.loads(line)["why"] for line in short.read_text().splitlines()]}
     path = repo / ".rekha/logs/hooks.jsonl"
     if not path.exists():
         return {}
