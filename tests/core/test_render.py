@@ -50,10 +50,9 @@ def tree_hash(out: Path) -> str:
 
 
 def all_text(out: Path) -> str:
-    """Every rendered text file (not the manifest's hashes)."""
-    return "\n".join(
-        data.decode("utf-8", "replace") for rel, data in tree(out).items() if not rel.startswith(".rekha/")
-    )
+    """Every rendered text file (no hashes: not the manifest's, nor the tools listing's)."""
+    texts = (data for rel, data in tree(out).items() if not rel.startswith(".rekha/") and rel != LISTING)
+    return "\n".join(data.decode("utf-8", "replace") for data in texts)
 
 
 def copy_root(tmp_path: Path) -> Path:

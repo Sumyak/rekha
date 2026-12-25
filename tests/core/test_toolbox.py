@@ -116,5 +116,5 @@ def test_a_render_keeps_the_tools_in_one_owned_file(tmp_path):
     rendered = render_to(tmp_path / "shop", profile(NAMES[0]))
     files = json.loads((rendered / ".rekha/manifest.json").read_text())["files"]
     assert files[unpack.ARCHIVE]["kind"] == "owned"
-    assert not [rel for rel in files if rel.startswith("tools/") and not rel.endswith((".toml", ".json"))]
+    assert not [rel for rel in files if rel.startswith("tools/") and not rel.endswith(toolbox.SETTINGS)]
     assert (rendered / "tools/verify.py").is_file() and not (rendered / "tools/health/tests").exists()
