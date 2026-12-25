@@ -30,6 +30,12 @@ grep -o 'MAIL.*' .env
 sed -E 's/(PASS|KEY)=.*/\1=hidden/' .env
 cut -d= -f2 .env
 F=.env; cat $F
+set -a; . ./.env; echo "url $DATABASE_URL"
+cd "$(git rev-parse --show-toplevel)" && git push origin HEAD:main
+cd $ROOT && rm -rf .git
+cd $ROOT && rm -rf *
+cd "$(git rev-parse --show-toplevel)" && rm -rf .
+cd $ROOT && echo A=2 > .env
 B=main; git push origin $B
 cp .env /tmp/x
 export $(cat .env | xargs)
@@ -128,6 +134,8 @@ tar --exclude .env -cf /tmp/x.tar .
 S=scratch_orders; dropdb $S
 dropdb review_scratch
 cd $SOMEWHERE && rm -rf old
+S=/tmp/abc; mkdir -p $S; cd $S && rm -rf /tmp/abc
+(set -a; . ./.env; set +a; echo "port=$DB_PORT host=$DB_HOST"; python manage.py check)
 sed 's/=.*/=<hidden>/' .env
 awk -F= '{print $1}' .env
 grep -c MAIL_KEY .env
@@ -257,6 +265,8 @@ def test_names_only_is_refused_when_a_value_has_several_lines(tmp_path: Path) ->
 def test_a_bare_push_on_main_is_refused(repo: Path, tmp_path: Path) -> None:
     subprocess.run(["git", "worktree", "add", "-q", str(tmp_path / "w"), "main"], cwd=repo, check=True)
     assert refused("Bash", {"command": "git push"}, tmp_path / "w")
+    assert refused("Bash", {"command": 'cd "$(git rev-parse --show-toplevel)" && git push origin HEAD'}, tmp_path / "w")
+    assert refused("Bash", {"command": "cd $ROOT && git push"}, tmp_path / "w")
     assert refused("Bash", {"command": f"git -C {tmp_path / 'w'} push origin HEAD"}, repo)
 
 

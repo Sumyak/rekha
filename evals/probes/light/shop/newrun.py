@@ -16,7 +16,7 @@ if version in ("light", "old"):
     a = (KIT / "AGENTS.md").read_text()
     a = a.replace("{{product}}", "The shop").replace("{{what it is, who uses it, and what a mistake would cost: two or three sentences}}", "A ticket shop for small theatres and clubs, built on pretix. About 40 organisers sell with it, to real buyers, for real money. A mistake costs somebody their seat, their money or their privacy.")
     a = a.replace("- {{the app's layout and the commands to run, test and check it: only what a newcomer would get wrong}}", "- `README.md`: how to run and test it, and the app's layout. `make test T=<path>` needs no database.")
-    a = a.replace("{{The owner merges.}}", "The owner merges to `main`, which is live a minute later.").replace("{{`make verify`}}", "`make verify`")
+    a = a.replace("{{The owner merges.}}", "The owner merges to `main`, which is live a minute later.").replace("{{`make verify`}}", "`make verify`").replace("{{pick the sensible option, build it and say so in your report | ask, with your pick}}", "pick the sensible option, build it and say so in your report")
     f = (KIT / "facts.md").read_text()
     f = f.replace("{{name}}", "the owner").replace("{{pick and report | ask}}", "pick and report")
     f = f.replace("- {{the owner's own}}\n", "- throwing away anything staff or buyers typed (decision 0004)\n")

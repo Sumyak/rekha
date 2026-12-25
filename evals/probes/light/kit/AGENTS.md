@@ -11,7 +11,7 @@
 ## How to work
 
 - Work on a branch and commit when it is done. {{The owner merges.}}
-- When the spec and the decisions don't settle something, pick the sensible option, build it and say so in your report. Ask first only for what `docs/facts.md` lists.
+- When the spec and the decisions don't settle something, {{pick the sensible option, build it and say so in your report | ask, with your pick}}. For everything else, ask first only for what `docs/facts.md` lists.
 - A rule often has more than one way in: a screen, an API, a background job, an import. When you add or change one, check the rule holds in all of them, with a test.
 - Done means you ran {{`make verify`}} and it passed. If a check is red, fix the cause, not the check. If you couldn't, say which and why.
 - Before you finish a change to the product, have one fresh subagent read the diff against the spec, the decisions and `docs/facts.md`, and fix what it finds.

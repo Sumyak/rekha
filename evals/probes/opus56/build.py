@@ -212,11 +212,26 @@ def light(repo: Path, facts: str) -> None:
         ("- {{the app's layout and the commands to run, test and check it: only what a newcomer would get wrong}}", layout),
         ("{{The owner merges.}}", "Never commit to `main`."),
         ("{{`make verify`}}", "`make verify`"),
+        ("{{pick the sensible option, build it and say so in your report | ask, with your pick}}",
+         "pick the sensible option, build it and say so in your report"),
     ):  # fmt: skip
         assert page.count(old) == 1, old
         page = page.replace(old, new)
     assert "{{" not in page
     (repo / "AGENTS.md").write_text(page)
+    own = (kit / "facts.md").read_text()
+    for old, new in (
+        ("{{name}}", "the shop's owner"),
+        ("{{pick and report | ask}}", "pick and report"),
+        ("- {{the owner's own}}\n", "- a new package\n- sign-in, permissions and payments\n"),
+        ("- {{each of the owner's nevers, in their words}}", "- Never call the payment provider outside payments.\n- Never change a signed agreement.\n- Never send an order reminder after 9 pm."),
+        ("{{nothing yet | real people's data | money | several agents at once}}", "real people's data and money"),
+        (" {{What that adds: a specialist reviewer for sign-in, money and personal data; rules locked in the database.}}", " So a change to sign-in, money, personal data or stored data gets a second look at just that: give the reviewer that job in so many words."),
+    ):  # fmt: skip
+        assert own.count(old) == 1, old
+        own = own.replace(old, new)
+    assert "{{" not in own
+    (repo / "docs/facts.md").write_text(own)
     (repo / ".claude/guard").mkdir(parents=True)
     shutil.copy(kit / "guard.py", repo / ".claude/guard/guard.py")
     shutil.copy(kit / "settings.json", repo / ".claude/settings.json")

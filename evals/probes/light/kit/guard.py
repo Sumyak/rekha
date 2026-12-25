@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-NOWHERE = Path("/a-folder-this-could-not-follow")
+START = [Path.cwd()]  # the folder the call started in
 OWNER = "Tell the owner what you need and why, and let them do it in their own terminal."
 SAFE_ENV = (".example", ".sample", ".template", ".dist", ".test")
 # Programs that name a file without showing what is in it.
@@ -413,12 +413,13 @@ def check_folder(target: str, cwd: Path) -> None:
     expanded = os.path.expandvars(os.path.expanduser(target))
     if "$" in expanded:
         return  # a variable this can't see
-    if cwd == NOWHERE and not os.path.isabs(expanded):
-        return
     path = Path(os.path.normpath(cwd / expanded))
     root = next((p for p in (cwd, *cwd.parents) if (p / ".git").exists()), cwd)
     temp = [Path(p).resolve() for p in ("/tmp", "/private/tmp", "/var/tmp", os.environ.get("TMPDIR") or "/tmp")]
     inside_temp = any(t in (*path.parents, *path.resolve().parents) for t in temp)
+    home = next((p for p in (START[0], *START[0].parents) if (p / ".git").exists()), START[0])
+    if inside_temp and os.path.isabs(expanded) and path not in (home, *home.parents) and home not in path.parents:
+        return  # a temporary folder of its own, named in full, even from inside it
     if path == root or path in root.parents or path == root / ".git" or root / ".git" in path.parents:
         if not (inside_temp and path != root and path not in root.parents and ".git" not in path.parts):
             raise Refuse("This deletes the project or its history. Name the files you made.")
@@ -524,7 +525,12 @@ def check_command(command: str, cwd: Path, config: dict) -> None:
         elif re.fullmatch(r"python[\d.]*|node|ruby", program):
             check_code(body, config)
     if re.search(r"(source|\.)\s+\S*\.env(\s|;|&|$)", text) and re.search(
-        r"(^|[;&|\n]\s*)(printenv|env\s*($|[;&|\n]))|\b(echo|printf)\b[^;&|\n]*\$(\w|\{\w+\})", text
+        r"(^|[;&|\n(]\s*)(printenv|env\s*($|[;&|\n)]))"
+        r"|\b(echo|printf)\b[^;&|\n]*\$(\w*SENSITIVE\w*|\{\w*SENSITIVE\w*\})".replace(
+            "SENSITIVE", "(KEY|SECRET|PASS|TOKEN|URL|DSN|PWD|CRED)"
+        ),
+        text,
+        re.I,
     ):
         raise secret_stop("Loading .env and printing from it")
     commands = simple_commands(text)
@@ -541,7 +547,7 @@ def check_command(command: str, cwd: Path, config: dict) -> None:
             known[name] = value
         if words[0] == "cd" and len(words) == 2:
             to = os.path.expandvars(os.path.expanduser(words[1]))
-            cwd = NOWHERE if "$" in to else Path(os.path.normpath(cwd / to))
+            cwd = START[0] if "$" in to else Path(os.path.normpath(cwd / to))
         check_words(words, cwd, config)
         nxt = unwrap(commands[i + 1]) if i + 1 < len(commands) else []
         if words[0] in ("echo", "printf") and any(os.path.basename(w) in SQL_CLIENTS for w in nxt) and "|" in text:
@@ -563,6 +569,7 @@ def check_unreadable(text: str, config: dict) -> None:
 
 
 def check_call(tool: str, call: dict, cwd: Path, config: dict) -> None:
+    START[0] = cwd
     if tool in ("Bash", "Monitor"):
         check_command(str(call.get("command") or ""), cwd, config)
         return
