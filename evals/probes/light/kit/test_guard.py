@@ -18,6 +18,13 @@ guard = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guard)
 
 REFUSE = r"""
+python3 -c "open('backup.json','w').write(dump()); cur.execute('delete from orders'); c.commit()"
+python3 -c "cur.execute('truncate orders'); open('log.txt','a').write('done')"
+python3 -c "cur.execute('drop table orders')  # pytest needs this"
+python3 -c "cur.execute('create temp table t (id int)'); cur.execute('drop table orders')"
+python3 -c "import subprocess as s; s.run(['psql','-c','drop table orders']); open('log.txt','w').write('x'); cursor"
+python3 -c "from django.db import connection; connection.cursor().execute('delete from orders')  # no rollback"
+python3 -c "import os; os.popen('psql -c \"drop table orders\"'); open('t.py','w').write('cursor')"
 python3 -c "cur.execute('delete from orders'); c.commit() or c.rollback()"
 cat .env
 cat ./.env | grep KEY

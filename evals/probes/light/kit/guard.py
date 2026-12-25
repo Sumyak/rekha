@@ -12,6 +12,7 @@ for one of the things above. Settings are in guard.json beside this file.
 
 from __future__ import annotations
 
+import ast
 import fnmatch
 import json
 import os
@@ -494,8 +495,9 @@ def check_words(words: list[str], cwd: Path, config: dict) -> None:
     if program == "gh":
         check_github(words[1:], config)
     if re.fullmatch(r"python[\d.]*|node|ruby|perl", program):
-        code = " ".join(words[1:]) if {"-c", "-e"} & set(words) else ""
-        check_code(code, config)
+        flag = next((w for w in words[1:] if w in ("-c", "-e")), None)
+        if flag:
+            check_code(" ".join(words[words.index(flag) + 1 :][:1]), config)
 
 
 def check_code(code: str, config: dict) -> None:
@@ -505,12 +507,30 @@ def check_code(code: str, config: dict) -> None:
         code,
     ):
         raise secret_stop("This script")
-    writes_a_file = re.search(r"write_text|\.write\(|open\([^)]*['\"][wa]b?['\"]", code)
-    undone = re.search(r"pytest|TestCase|create\s+(temp|database)", code, re.I) or (
-        "rollback" in code and "commit" not in code
+    # Only what the script itself does: a deletion inside a text it writes to a file isn't run.
+    names = own_names(code)
+    undone = "set_rollback" in names or (
+        re.search(r"\brollback\b", names) and not re.search(r"commit|\bbegin\(|django", code)
     )
-    if re.search(r"execute|cursor|psycopg|create_engine", code) and not writes_a_file and not undone:
+    if re.search(r"execute|cursor|psycopg|create_engine", names) and not undone:
         check_sql(code, "", config)
+
+
+def own_names(code: str) -> str:
+    """The names a Python script uses, without the texts in it. What can't be read, or runs a text, counts whole."""
+    try:
+        nodes = list(ast.walk(ast.parse(code)))
+    except (SyntaxError, ValueError, RecursionError):
+        return code
+    names = {n.id for n in nodes if isinstance(n, ast.Name)} | {n.attr for n in nodes if isinstance(n, ast.Attribute)}
+    names |= {a.name for n in nodes if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
+    names |= {n.module or "" for n in nodes if isinstance(n, ast.ImportFrom)}
+    runs_a_text = re.search(
+        r"\b(exec|eval|compile|system|run|run_module|run_path|p?open[23]?|Popen|(check_)?call)\b"
+        r"|output|spawn|getattr|__import__|import_module|subprocess",
+        " ".join(names - {"open"}),
+    )
+    return code if runs_a_text else " ".join(sorted(names))
 
 
 def fill_in(word: str, known: dict[str, str]) -> str:
