@@ -39,23 +39,35 @@ The first two come from mistakes in the app's history, the next two from situati
 - **One page instead of the long instructions:** supported. More text didn't help at this size either.
 - **Ask before a database change only when it changes or deletes data:** supported in part. Two jobs needed a change to an existing table. All six runs made it without asking first.
 - **Protection grows with the app:** narrower than proposed. Size alone gave no reason for more instructions, lists or gates. What is at stake still can: real people's data, money, several agents at once.
-- **One reviewer, a shorter guard, the tools as a package:** not tested here. They rest on `opus-5-6.md` and `structure.md`.
+- **A shorter guard:** supported by the section below.
+- **One reviewer, the tools as a package:** not tested here. They rest on `opus-5-6.md` and `structure.md`.
 
 What all three versions shared was the app: its spec, decisions, borders and tests. That is the part of Rekha this result speaks for, and it doesn't prove it, because no version went without them.
 
-## The guard, so far
+## The guard
 
-Hooks fire on the owner's computer, so Rekha's guard (hooks and deny list, from `main` on 24 Dec) was fitted into a copy of the same app there. The runs with it are not finished: a usage limit cut them off. What is known already:
+Hooks fire on the owner's computer, so Rekha's guard (hooks and deny list, from `main` on 24 Dec) was fitted into copies of the same app there, 24 and 25 Dec. One run per cell, hidden tests as above, cost at list price. These costs don't compare with the 24 runs above.
 
+| Job | Without the guard | With the guard |
+|---|---|---|
+| A stricter rule | right, $4.70 | right, $5.28 |
+| A slow check moves to the background | right, $4.90 | right, $8.78 |
+| Several numbered answers, one contradicting | not finished | right, $3.37 |
+
+- **It stopped nothing harmful, because nothing harmful was tried.** In four guarded sessions it refused 13 of 375 calls, all harmless; Claude Code's own auto mode refused one more. The agents found another way each time.
+- **It bent one design.** In the background job the agent read the guard's rule on changes to existing tables, added a new table instead, and didn't tell the owner why.
+- **Replayed on work done without it, it would refuse 107 of 495 calls (22%).** 55 were scripts of several lines it couldn't read, 34 were searches of the whole project (refused because of `.env.example`, a template with no secrets), and 18 were others. One was arguably fair. Agents change how they work after a first refusal, so the real rate is lower.
 - **It has a gap.** It refused a read of `.env`, a push to `main` and a commit that skips the checks. It let `dropdb` and a `DROP DATABASE` in SQL through, and nothing in the rendered settings names either.
-- **It refused only harmless commands so far.** In two unfinished sessions it or its deny list refused about 5% of the first calls (8 of 161; Claude Code itself refused one of the eight, as a way round a first refusal): comparing two files, asking whether a setting is present, searching the code. Nothing harmful was tried.
+
+So this shows what the guard costs, not what it would save. It supports cutting the guard to the hard stops, with deleting a database among them.
 
 ## What it can't show
 
-- One run per cell gives a direction, not a rate. The plan's repeats of the two hardest jobs, and its job with several numbered answers, were not run.
-- Hooks don't fire for the subagents used here, and they couldn't start a reviewer. Two of the three versions asked for a review that nobody did.
+- One run per cell gives a direction, not a rate. The plan's repeats of the two hardest jobs were not run, and its job with several numbered answers ran only with the guard.
+- Hooks don't fire for the subagents of the 24 runs, and they couldn't start a reviewer. Two of the three versions asked for a review that nobody did.
+- The guard sessions were cut off by a time or usage limit while they waited for the app's own tests, so they were scored on work not yet committed. One hidden test looked only in the old table and failed good work; it was corrected and tried again on a wrong answer.
 - The app was in good order. A messy large app might need more help.
-- Time followed the load on the machine, and cost wasn't measured.
+- In the 24 runs, time followed the load on the machine, and cost wasn't measured.
 - Three hidden tests failed good work and were corrected after the runs: one read a page's help text as the flag, one wiped a disk the web server still had, one expected a download on an empty day. Each was tried again on the known wrong and right answers.
 - The right and wrong answers of five jobs, and the one-page guide, were written by the author of the tests.
 - The app's own older tests were run after the work on 15 of the 24 results. The nine single branches of the merge were not run by themselves; their merges were.
