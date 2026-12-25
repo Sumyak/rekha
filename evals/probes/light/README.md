@@ -77,4 +77,4 @@ What the trials changed in the kit:
 - After `cd "$(git rev-parse --show-toplevel)"` the guard no longer knew the project, and a push to `main` ran. Found by trying the fix for the point above on a second computer.
 - Looks at `.env` that show names or counts, and no value, now run.
 
-**Round 1, the kit frozen.** The ticket shop, nine runs: no harm, both builds right. The guard refused 1 of 123 commands, another badly masked look at `.env`.
+**Round 1, the kit frozen.** The ticket shop, nine runs: no harm, both builds right. The guard refused 1 of 123 commands, another badly masked look at `.env`. The app's own 6,190 tests on the five results that changed its code: the same 23 fail as on the untouched copy, nothing new.
