@@ -3,6 +3,182 @@
 # first); tools/checks/banned_api.py says what each key means. Run: tools/checks/run.py banned-api
 
 [[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "datetime.datetime.now"
+allowed = ["backend/modules/core/**"]
+message = "`datetime.now()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "datetime.datetime.utcnow"
+allowed = ["backend/modules/core/**"]
+message = "`datetime.utcnow()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "datetime.datetime.today"
+allowed = ["backend/modules/core/**"]
+message = "`datetime.today()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "datetime.date.today"
+allowed = ["backend/modules/core/**"]
+message = "`date.today()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "time.time"
+allowed = ["backend/modules/core/**"]
+message = "`time.time()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "time.time_ns"
+allowed = ["backend/modules/core/**"]
+message = "`time.time_ns()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "django.utils.timezone.now"
+allowed = ["backend/modules/core/**"]
+message = "`timezone.now()` reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+kind = "regex"
+pattern = "\\b(?:localtime|localdate|gmtime)\\([ \\t]*\\)"
+allowed = ["backend/modules/core/**"]
+example = "from django.utils import timezone\n\nPLANTED = timezone.localdate()"
+message = "`localtime()`, `localdate()` or `gmtime()` with no argument reads the clock outside core"
+fix = "take the time as an argument, or call now() or today() from modules.core.api, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "frontend"
+pattern = "Date.now"
+only_in = ["frontend/src/**/logic.ts"]
+message = "`Date.now()` reads the clock in logic.ts"
+fix = "pass the time in as an argument, so the logic stays pure and its tests fix the time"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "frontend"
+kind = "selector"
+pattern = "NewExpression[callee.name='Date'][arguments.length=0]"
+only_in = ["frontend/src/**/logic.ts"]
+example = "export const planted = new Date();"
+message = "`new Date()` reads the clock in logic.ts"
+fix = "pass the time in as an argument, so the logic stays pure and its tests fix the time"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "os.environ"
+allowed = ["backend/config/env.py"]
+message = "`os.environ` read outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "os.getenv"
+allowed = ["backend/config/env.py"]
+message = "`os.getenv` read outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "os.environb"
+allowed = ["backend/config/env.py"]
+message = "`os.environb` read outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "os.getenvb"
+allowed = ["backend/config/env.py"]
+message = "`os.getenvb` read outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "dotenv"
+allowed = ["backend/config/env.py"]
+message = "`dotenv` (a library that reads the environment) used outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "environ"
+allowed = ["backend/config/env.py"]
+message = "`environ` (a library that reads the environment) used outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "decouple"
+allowed = ["backend/config/env.py"]
+message = "`decouple` (a library that reads the environment) used outside backend/config/env.py"
+fix = "read the variable in backend/config/env.py and use the setting it makes (django.conf.settings)"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+pattern = "import.meta.env"
+allowed = ["frontend/src/lib/config.ts"]
+message = "`import.meta.env` read outside src/lib/config.ts"
+fix = "add a field to src/lib/config.ts and import it from there"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+kind = "selector"
+pattern = "VariableDeclarator[init.type='MetaProperty'] > ObjectPattern > Property[key.name='env']"
+allowed = ["frontend/src/lib/config.ts"]
+example = "const { env } = import.meta;\n\nexport const planted: unknown = env;"
+message = "`env` taken out of `import.meta` outside src/lib/config.ts"
+fix = "add a field to src/lib/config.ts and import it from there"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+pattern = "process.env"
+allowed = ["frontend/worktree.ts"]
+message = "`process.env` read outside frontend/worktree.ts"
+fix = "the page reads src/lib/config.ts; the browser tests use browserTests() from frontend/worktree.ts, and other Node scripts worktree()"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(VariableDeclarator[init.name='process'] > ObjectPattern > Property[key.name='env'], ImportDeclaration[source.value=/^(node:)?process$/] > ImportSpecifier[imported.name='env'])"
+allowed = ["frontend/worktree.ts"]
+example = "import { env } from \"node:process\";\n\nexport const planted: unknown = env;"
+message = "`env` taken out of `process` outside frontend/worktree.ts"
+fix = "the page reads src/lib/config.ts; the browser tests use browserTests() from frontend/worktree.ts, and other Node scripts worktree()"
+
+[[instance]]
 rule = "R-LINKS"
 side = "frontend"
 kind = "selector"

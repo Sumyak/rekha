@@ -10,7 +10,8 @@
       "secret-scan"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-GIT",
@@ -22,7 +23,8 @@
       "git-guard"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-TESTS",
@@ -34,7 +36,8 @@
       "test-integrity"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-GEN",
@@ -46,7 +49,8 @@
       "generated-path"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-MIGR",
@@ -58,19 +62,73 @@
       "immutable-path"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
-    "id": "R-DONE",
-    "slug": "r_done",
-    "text": "Never finish with failing checks",
+    "id": "R-LAYERS",
+    "slug": "r_layers",
+    "text": "Modules import only lower modules' public API",
     "source": "default",
     "state": "active",
     "capabilities": [
-      "stop-check"
+      "boundary"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
+  },
+  {
+    "id": "R-CLOCK",
+    "slug": "r_clock",
+    "text": "Read time only through `core`, or as a passed-in argument in pure logic",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": null,
+    "warn": true
+  },
+  {
+    "id": "R-ENV",
+    "slug": "r_env",
+    "text": "Read environment variables only in the config file",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "banned-api"
+    ],
+    "waiting": [],
+    "fingerprint": null,
+    "warn": true
+  },
+  {
+    "id": "R-LOGS",
+    "slug": "r_logs",
+    "text": "Logged errors carry the traceback",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "log-shape"
+    ],
+    "waiting": [],
+    "fingerprint": null,
+    "warn": true
+  },
+  {
+    "id": "R-ASK",
+    "slug": "r_ask",
+    "text": "Ask-first items wait for the owner",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "ask-gate"
+    ],
+    "waiting": [],
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-NAV",
@@ -82,7 +140,8 @@
       "nav-map"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-LINKS",
@@ -94,7 +153,8 @@
       "banned-api"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": true
   },
   {
     "id": "R-ROLES",
@@ -106,7 +166,8 @@
       "nav-map"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-A11Y",
@@ -118,31 +179,47 @@
       "a11y"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
+  },
+  {
+    "id": "R-TOKENS",
+    "slug": "r_tokens",
+    "text": "Styles only from the design tokens and shared components",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "design-tokens"
+    ],
+    "waiting": [],
+    "fingerprint": null,
+    "warn": true
+  },
+  {
+    "id": "R-STATES",
+    "slug": "r_states",
+    "text": "Every screen handles loading, empty and error",
+    "source": "default",
+    "state": "active",
+    "capabilities": [
+      "ui-states"
+    ],
+    "waiting": [],
+    "fingerprint": null,
+    "warn": true
   },
   {
     "id": "R-RULES",
     "slug": "r_rules",
-    "text": "Every behaviour rule in `docs/rules.md` has its table test once what it applies to is built; at High, also a test through each real way in, for the blocked case, the allowed case and the boundary",
+    "text": "Every behaviour rule in `docs/rules.md` has its table test once what it applies to is built; where something is at stake (docs/facts.md), also a test through each real way in, for the blocked case, the allowed case and the boundary",
     "source": "default",
     "state": "active",
     "capabilities": [
       "rule-test"
     ],
     "waiting": [],
-    "fingerprint": null
-  },
-  {
-    "id": "R-DEPS",
-    "slug": "r_deps",
-    "text": "Agents add only real, established packages",
-    "source": "default",
-    "state": "active",
-    "capabilities": [
-      "dep-gate"
-    ],
-    "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-COOLDOWN",
@@ -154,7 +231,8 @@
       "dep-cooldown"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-LOCK",
@@ -166,7 +244,8 @@
       "dep-lock"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-CVE",
@@ -178,7 +257,8 @@
       "dep-audit"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-SAST",
@@ -190,19 +270,8 @@
       "sast"
     ],
     "waiting": [],
-    "fingerprint": null
-  },
-  {
-    "id": "R-ROLESPLIT",
-    "slug": "r_rolesplit",
-    "text": "No role holds untrusted text, production data or keys, and a way to act, all at once",
-    "source": "default",
-    "state": "active",
-    "capabilities": [
-      "role-split"
-    ],
-    "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-PR",
@@ -214,7 +283,8 @@
       "pr-shape"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-TODO",
@@ -226,7 +296,8 @@
       "banned-api"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": true
   },
   {
     "id": "R-MAP",
@@ -238,7 +309,8 @@
       "doc-fresh"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-NEVER-1",
@@ -250,7 +322,8 @@
       "banned-api"
     ],
     "waiting": [],
-    "fingerprint": "757e511b0567af1a48ff9f20b7505abc486ef6af6f4d59b3ca9f311767aa5cc0"
+    "fingerprint": "757e511b0567af1a48ff9f20b7505abc486ef6af6f4d59b3ca9f311767aa5cc0",
+    "warn": false
   },
   {
     "id": "R-NEVER-2",
@@ -260,7 +333,8 @@
     "state": "prose-only",
     "capabilities": [],
     "waiting": [],
-    "fingerprint": "a6183654e1b4da3aeced0844f067ee86805b347bf093dd74d521035ccf17a8e7"
+    "fingerprint": "a6183654e1b4da3aeced0844f067ee86805b347bf093dd74d521035ccf17a8e7",
+    "warn": false
   },
   {
     "id": "R-NEVER-3",
@@ -274,6 +348,7 @@
     "waiting": [
       "bookings"
     ],
-    "fingerprint": "db91bc6874759275a1667ca9514de427fdf57a5d1bdada5ef8ed9e03c890832a"
+    "fingerprint": "db91bc6874759275a1667ca9514de427fdf57a5d1bdada5ef8ed9e03c890832a",
+    "warn": false
   }
 ]

@@ -1,6 +1,5 @@
 """A planted test never skips or expects to fail: a rule whose proof doesn't run is a rule that's
-off. Every render writes the guard (tools/guard/), so the hook rules' planted tests have no reason to
-skip either. Written by Rekha."""
+off. Written by Rekha."""
 
 from __future__ import annotations
 

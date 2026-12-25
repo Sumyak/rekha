@@ -3,7 +3,7 @@
 fixed, or has a recorded exception; none is ignored, and none is silenced by a major-version bump.
 
 Each [[instance]] in tools/checks/dep_audit.toml has:
-    audit      how often the workflows run the audit: weekly, pr or pr+nightly (the level's pace)
+    audit      how often the workflows run the audit: pr, or pr+nightly where something is at stake
     lockfiles  the lockfiles audited (uv.lock, pnpm-lock.yaml)
     reports    globs of recorded OSV-Scanner reports (JSON) that the check triages
     message    what was found; fix: what to do instead
@@ -12,7 +12,8 @@ Two halves:
 - The audit needs the network (the advisories are online), so it is not part of `make verify`:
       tools/checks/dep_audit.py            (also `make health ONLY=dep-audit`, from the workflows)
   installs the pinned OSV-Scanner if it isn't there (scanners.py), scans both lockfiles, keeps its
-  report in .rekha/logs/audit/osv-scanner.json, triages it, and writes .rekha/logs/audit.json
+  report in .rekha/logs/audit/osv-scanner.json, triages it, looks at the age of the packages this change adds
+  (new_packages.py, R-COOLDOWN), and writes .rekha/logs/audit.json
   ({"ts", "findings", "lockfiles": the sha256 of each one scanned}). Exit 0: nothing to triage; 1:
   findings (printed as section 05 writes them); 2: it couldn't run (no network, no lockfile), with
   the reason.
@@ -41,6 +42,7 @@ from typing import Any
 sys.path.append(str(Path(__file__).resolve().parent))
 import checklib  # noqa: E402
 import exceptions  # noqa: E402
+import new_packages  # noqa: E402
 import scanners  # noqa: E402
 from report import Violation, format_violation  # noqa: E402
 
@@ -301,11 +303,12 @@ def main(argv: list[str] | None = None, root: Path = checklib.ROOT) -> int:
         text = Path(args.report).read_text(encoding="utf-8") if args.report else None
         instances = _instances(root)
         findings = run(root, text)
-    except (AuditError, checklib.DataError, OSError) as e:
+        new = [] if text is not None else new_packages.problems(root)
+    except (AuditError, new_packages.RegistryError, checklib.DataError, OSError) as e:
         print(str(e), file=sys.stderr)
         return 2
-    if findings:
-        print("\n\n".join(format_violation(violation(instances[0], f)) for f in findings))
+    if findings or new:
+        print("\n\n".join(map(format_violation, [*(violation(instances[0], f) for f in findings), *new])))
         return 1
     print("No known vulnerability left to triage.")
     return 0

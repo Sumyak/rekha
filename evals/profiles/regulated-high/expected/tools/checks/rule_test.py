@@ -16,16 +16,16 @@ Each [[instance]] in tools/checks/rule_test.toml is one of:
                        a real one; and every `test_r_..._table` belongs to a behaviour rule. A rule
                        whose own instance runs in the same check is left to that instance.
     module = "<m>"     one behaviour rule (the owner's): its table test in backend/modules/<m>/.
-and its `message`, `fix` and `level` (the repo's strictness). A pending rule whose test isn't written
+and its `message`, `fix` and `every_way_in` (true where something is at stake). A pending rule whose test isn't written
 yet isn't broken: it stays pending until the test lands (SQ7).
 
-What forces a rule's first activation (plan 08 T9, at every level): once a pending rule's module has a
+What forces a rule's first activation (plan 08 T9): once a pending rule's module has a
 way in (`tools/context_stack.py`'s ways_in: a route, a job, a later action, an event handler, a management
 command), the rule fails until it is switched on (`make rule-activate`) or its entry says it was looked at
 and applies to none of them:
 `- Entry points: none apply yet (checked: job orders.expire_unpaid, ...)`, naming every way in there is.
 
-At High, an active behaviour rule is also tested through each real way in (R050). Its entry has an
+With `every_way_in`, an active behaviour rule is also tested through each real way in (R050). Its entry has an
 `- Entry points:` line, and every way in of its module is on it or on `- Not applicable:` with a reason
 (a name either line gives must be a way in that exists). Each entry point has a wiring test for each
 case, `blocked`, `allowed` and `boundary` (`retried` may be added):
@@ -79,7 +79,6 @@ ENTRY_FIXTURES = ("client", "client_as", "run_job")
 # The ways in a test goes through by calling them by name, with no fixture (plan 08 T4): an event handler runs
 # when the test calls `notify("<event>", ...)`, a management command when it calls `call_command("<name>")`.
 CALLED_WAYS = {"event": "notify", "command": "call_command"}
-LEVELS = ("low", "medium", "high")
 
 Report = Callable[..., None]
 
@@ -89,11 +88,10 @@ def slug(rule_id: str) -> str:
 
 
 def validate(instance: dict[str, Any]) -> None:
-    level = instance.get("level", "low")
-    if level not in LEVELS:
+    if not isinstance(instance.get("every_way_in", False), bool):
         raise checklib.DataError(
-            f"{checklib.data_path(CAPABILITY)}: {instance['rule']}: `level` is one of {', '.join(LEVELS)}, "
-            f"not {level!r}. Fix: write the repo's strictness, as .rekha/profile.json has it."
+            f"{checklib.data_path(CAPABILITY)}: {instance['rule']}: `every_way_in` is true or false. "
+            "Fix: true where something is at stake (docs/facts.md)."
         )
     if instance.get("kind") == "registry":
         return
@@ -662,8 +660,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     by_id = {e.id: e for e in entries}
     universe = checklib.checked(checklib.all_files(root))
     tests = table_tests(root, universe)
-    high = any(i.get("level") == "high" for i in instances)
-    wired = wiring_tests(root, universe) if high else []
+    every = any(i.get("every_way_in") for i in instances)
+    wired = wiring_tests(root, universe) if every else []
     found: list[Violation] = []
     for instance in instances:
 
@@ -684,7 +682,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         if instance.get("kind") == "registry":
             for rid, entry in sorted(behaviour.items()):
                 if rid not in own_running and _module(entry) == declared.get(rid, _module(entry)):
-                    _one(entry, states.get(rid), tests, root, broken, instance.get("level") == "high", wired)
+                    _one(entry, states.get(rid), tests, root, broken, bool(instance.get("every_way_in")), wired)
             for rid, module in sorted(declared.items()):
                 if rid not in own_running and (rid not in behaviour or _module(behaviour[rid]) != module):
                     _moved(rid, module, by_id.get(rid), broken)
@@ -717,7 +715,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         elif _module(entry) != instance["module"]:
             _moved(instance["rule"], instance["module"], entry, broken)
         else:
-            _one(entry, states.get(instance["rule"]), tests, root, broken, instance.get("level") == "high", wired)
+            _one(entry, states.get(instance["rule"]), tests, root, broken, bool(instance.get("every_way_in")), wired)
     return found
 
 
@@ -747,12 +745,12 @@ def _one(
     tests: dict[str, Any],
     root: Path,
     broken: Report,
-    high: bool = False,
+    every_way_in: bool = False,
     wired: list[Wired] | None = None,
 ) -> None:
     """One behaviour rule: its module exists; every table test of it is a real one, in its module;
     an active rule has one; a pending one whose module has a way in says why it is still pending; and
-    at High, an active one is tested through each way in."""
+    with `every_way_in`, an active one is tested through each way in."""
     module = _module(entry)
     rule_slug = slug(entry.id)
     name = f"`test_{rule_slug}_table`"
@@ -775,8 +773,8 @@ def _one(
         broken(RULES_MD, entry.line, f"{entry.id} is a rule without a test: no {name} in {MODULES}/{module}")
     if state == "pending":
         _pending(entry, module, root, broken)
-    elif state == "active" and high:
-        _at_high(
+    elif state == "active" and every_way_in:
+        _every_way_in(
             entry,
             module,
             root,
@@ -787,7 +785,7 @@ def _one(
 
 
 def _pending(entry: registry.Entry, module: str, root: Path, broken: Report) -> None:
-    """A pending rule whose module has a way in it wasn't checked against (plan 08 T9, at every level)."""
+    """A pending rule whose module has a way in it wasn't checked against (plan 08 T9)."""
     ways = ways_in(root, module)
     new = [w for w in ways if w not in (entry.checked or [])]
     if not new:
@@ -800,17 +798,17 @@ def _pending(entry: registry.Entry, module: str, root: Path, broken: Report) -> 
         f"{entry.id} is pending, and its module `{module}` has a way in it wasn't checked against: "
         f"{', '.join(shown(w) for w in new)}",
         f"if the rule applies to it, write its table test and switch the rule on: `make rule-activate "
-        f"RULE={entry.id} TARGET={module} DECISION=<id>` ({checklib.ACTIVATE_YES}). If it applies to none of "
+        f"RULE={entry.id} TARGET={module}`. If it applies to none of "
         f"them, say that you looked: `- Entry points: none apply yet (checked: {every})` in its entry",
         rule=entry.id,
     )
 
 
-def _at_high(
+def _every_way_in(
     entry: registry.Entry, module: str, root: Path, broken: Report, wired: list[Wired], tables: list[tuple[str, int]]
 ) -> None:
-    """An active behaviour rule at High: every way in accounted for, three wiring tests per entry point, and a
-    table with blocked, allowed and boundary rows (R050)."""
+    """An active behaviour rule where something is at stake: every way in accounted for, three wiring
+    tests per entry point, and a table with blocked, allowed and boundary rows (R050)."""
     cases = CASES[:2] if entry.no_boundary else CASES
     named = entry.entry_points
     if named is None:
@@ -917,7 +915,7 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
         }
     module, rule_slug = instance["module"], slug(instance["rule"])
     wired = {}
-    if instance.get("level") == "high":  # a wiring test that proves nothing: a way in that isn't there, no fixture
+    if instance.get("every_way_in"):  # a wiring test that proves nothing: a way in that isn't there, no fixture
         wired[f"{MODULES}/{module}/tests/{tag}_wired.py"] = (
             "from tests.rules import harness\n\n\n"
             f'@harness.wired("{instance["rule"]}", entry="job:{module}.planted_{n}", case="blocked")\n'

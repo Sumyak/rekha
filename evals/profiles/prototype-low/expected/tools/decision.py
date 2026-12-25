@@ -6,21 +6,21 @@
     python tools/decision.py check [--fast]
 
 `make decision NAME=refund-on-cancel MODULES=orders,payments` runs `new` (FEATURE=, RULES=, SUPERSEDES=,
-TITLE= as above); a setup, process or grant decision (a merge, a package, a guarded file) is
+TITLE= as above); a decision about the setup or a yes to something in docs/facts.md's "Ask first" is
 `make decision NAME=<short-name> MODULES=repo`. The id counts the files in docs/decisions/ and, when the
 ref exists, the ones on origin/main too, so two branches rarely take the same id. When they do, `check`
 fails and the branch merged later renumbers its file.
 
 A decision's status is never written in it: a newer decision's `- Supersedes:` line replaces it ("replaced
-by 0147"), and the older file stays as it was (a merged decision never changes: the guard blocks it, R-MAP).
+by 0147"), and the older file stays as it was (a merged decision never changes: `make verify` fails, R-MAP).
 `check` (the `decisions` verify step, with `--fast`; `decision-modules` runs it whole at `make verify`) fails,
 in the rules' message shape under R-MAP, on an id used twice, a
 required line missing or empty, `repo` mixed with module names, or a `- Supersedes:` that doesn't name an
 older decision here; without `--fast` also on a current decision naming a module that isn't in
 architecture/layers.toml (nor under its `[renamed]` table). It also fails on what would be a decision, or a
 `- Supersedes:` line, to the eye alone: a link, a file named almost like a decision, a line that looks like
-`- Supersedes:` and isn't read as one. Nothing reads those (not this script, not the guard), so the decision
-they seem to replace would stay current, and a grant. Written by Rekha; standard library only.
+`- Supersedes:` and isn't read as one. Nothing reads those , so the decision
+they seem to replace would stay current,. Written by Rekha; standard library only.
 """
 
 from __future__ import annotations
@@ -39,15 +39,15 @@ from typing import NamedTuple
 FOLDER = "docs/decisions"
 LAYERS = "architecture/layers.toml"
 REGISTRY = "tools/checks/registry.py"
-DECISION_ID = re.compile(r"[0-9]{4,}")  # the guard's grammar (guard/decisions.py), so 10000 works
+DECISION_ID = re.compile(r"[0-9]{4,}")  # so 10000 works
 FILE = re.compile(rf"^({DECISION_ID.pattern})-[a-z0-9][a-z0-9-]*\.md$")
-ID_IN_TEXT = re.compile(rf"(?<![0-9])({DECISION_ID.pattern})(?![0-9])")  # as the guard reads `- Supersedes:`
+ID_IN_TEXT = re.compile(rf"(?<![0-9])({DECISION_ID.pattern})(?![0-9])")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 MODULE = re.compile(r"[a-z][a-z0-9_]*")  # a module's name, as make new-module takes it
 FEATURE = re.compile(r"[a-z][a-z0-9_]*/[a-z][a-z0-9_]*")  # module/feature
-REPO = "repo"  # a setup, process or grant decision: about the repo, no module
+REPO = "repo"  # about the repo or an ask-first step, no module
 TAG = re.compile(r"^- ([A-Za-z][A-Za-z' ]*):(.*)$")
-SUPERSEDES = "- Supersedes:"  # the one spelling that is read, at the start of a line (the guard's too)
+SUPERSEDES = "- Supersedes:"  # the one spelling that is read, at the start of a line
 # A line that isn't that and looks like it: another bullet, indent, letter case, spelling or markup, a colon
 # that is missing or set apart, or the word then an id. Prose ("it supersedes the old split") is left alone.
 NEAR_SUPERSEDES = re.compile(
@@ -57,7 +57,7 @@ LISTS = ("Modules", "Features", "Rules", "Supersedes")
 REQUIRED = ("Date", "Modules", "The owner's words", "What changed")
 WHAT = {
     "Date": "the day the owner decided, like 2026-12-20",
-    "Modules": f"the modules it is about, from {LAYERS}, or `{REPO}` for a setup, process or grant decision",
+    "Modules": f"the modules it is about, from {LAYERS}, or `{REPO}` for one about the repo or an ask-first step",
     "The owner's words": "the owner's yes, quoted, on that line",
     "What changed": "what the decision changed: the files, the rules, the spec Addition",
 }
@@ -72,7 +72,7 @@ class Decision(NamedTuple):  # a NamedTuple, not a dataclass: the file is loaded
     modules: tuple[str, ...]
     features: tuple[str, ...]
     rules: tuple[str, ...]
-    supersedes: tuple[str, ...]  # every id its `- Supersedes:` lines name, as the guard reads them
+    supersedes: tuple[str, ...]  # every id its `- Supersedes:` lines name
     words: str
     changed: str
     file: str  # docs/decisions/<id>-<name>.md
@@ -110,7 +110,7 @@ def local_names(decisions_dir: Path) -> list[str]:
 
 
 def links(decisions_dir: Path) -> list[str]:
-    """Decision file names that are links: the guard and CI read no link (it could stand in for any file)."""
+    """Decision file names that are links: nothing reads a link (it could stand in for any file)."""
     if not decisions_dir.is_dir():
         return []
     return sorted(p.name for p in decisions_dir.iterdir() if p.is_symlink() and decision_id(p.name) is not None)
@@ -118,7 +118,7 @@ def links(decisions_dir: Path) -> list[str]:
 
 def misnamed(decisions_dir: Path) -> list[str]:
     """Files in the folder whose name starts with a digit and isn't a decision's (`0002-Take-Back.md`,
-    `0002_take_back.md`, `002-x.md`): nothing reads them, here or in the guard."""
+    `0002_take_back.md`, `002-x.md`): nothing reads them."""
     if not decisions_dir.is_dir():
         return []
     return sorted(
@@ -160,6 +160,22 @@ def known_names(root: Path) -> list[str]:
         if line.startswith("worktree "):
             names |= set(local_names(Path(line.removeprefix("worktree ")) / FOLDER))
     return sorted(n for n in names if decision_id(n) is not None)
+
+
+def rewritten(root: Path) -> list[str]:
+    """Decision files that were on main where this branch left it and are changed or gone here. A decision that is
+    merged is the record of what the owner said: a newer one replaces it, nothing rewrites it. Without git or a
+    main there is nothing to compare with."""
+    for main in ("refs/remotes/origin/main", "refs/heads/main"):
+        base = _git(root, "merge-base", "HEAD", main)
+        if base:
+            break
+    else:
+        return []
+    changed = ["diff", "--name-only", "--diff-filter=a", "--no-renames", "-z", base.decode().strip(), "--", FOLDER]
+    found = _git(root, *changed)
+    names = (found or b"").decode("utf-8", errors="replace").split("\0")
+    return sorted(name for name in names if decision_id(name) is not None)
 
 
 def next_id(decisions_dir: Path, also: Iterable[str] = ()) -> int:
@@ -236,7 +252,7 @@ def modules_fix(root: Path) -> str:
     names = ", ".join(found[0]) if found else f"(no {LAYERS} here)"
     return (
         f"Fix: make decision NAME=<short-name> MODULES=<names>, from {LAYERS}: {names}; "
-        f"or MODULES={REPO} for a setup, process or grant decision (a merge, a package, a guarded file)."
+        f"or MODULES={REPO} for a decision about the setup or a yes to something in docs/facts.md's Ask first."
     )
 
 
@@ -369,7 +385,7 @@ def load_all(root: Path) -> list[Decision]:
     return [read(folder / name) for name in names]
 
 
-MAIN_REFS = ("refs/remotes/origin/main", "refs/heads/main")  # what is merged, as the guard reads it
+MAIN_REFS = ("refs/remotes/origin/main", "refs/heads/main")  # what is merged
 
 
 def _git(root: Path, *args: str, stdin: bytes = b"") -> bytes | None:
@@ -385,8 +401,7 @@ def _git(root: Path, *args: str, stdin: bytes = b"") -> bytes | None:
 def merged(root: Path) -> tuple[list[Decision], str | None]:
     """The decisions on origin/main and on the local main that this checkout doesn't have (by file name), and
     why none could be read (None when it read, or when there is no main to read). A branch cut before a newer
-    decision merged still has to show the older one as replaced: the guard reads main the same way
-    (guard/decisions.py merged_files), so make context and the guard never disagree on what is current."""
+    decision merged still has to show the older one as replaced."""
     have = set(local_names(root / FOLDER))
     if _git(root, "rev-parse", "--is-inside-work-tree") is None:
         return [], None
@@ -416,7 +431,7 @@ def merged(root: Path) -> tuple[list[Decision], str | None]:
 
 def replaced_by(decisions: Iterable[Decision]) -> dict[str, list[str]]:
     """{id: the decisions whose `- Supersedes:` names it}. Every line counts, even one `check` fails, so a
-    decision a bad line names is never shown as current (the guard reads it the same way)."""
+    decision a bad line names is never shown as current."""
     out: dict[str, set[str]] = {}
     for d in decisions:
         for old in d.supersedes:
@@ -453,7 +468,7 @@ def _required(d: Decision) -> list[Problem]:
         out.append(Problem(d.file, line, f"the `- {tag}:` line is {state}", fix))
     if REPO in d.modules and len(d.modules) > 1:
         what = f"`{REPO}` is mixed with module names ({', '.join(m for m in d.modules if m != REPO)})"
-        fix = f"`- Modules: {REPO}` alone, for a setup, process or grant decision, or the module names alone"
+        fix = f"`- Modules: {REPO}` alone, for one about the repo or an ask-first step, or the module names alone"
         out.append(Problem(d.file, d.lines.get("Modules"), what, fix))
     return out
 
@@ -475,7 +490,7 @@ def _supersedes(d: Decision, ids: dict[int, str]) -> list[Problem]:
         if not DECISION_ID.fullmatch(item):
             what = f"`- Supersedes:` names `{item}`, which isn't a decision id"
             fix = "write the ids only, comma-separated, like `- Supersedes: 0098, 0120`"
-        elif int(item) in ids and ids[int(item)] != item:  # an id is matched as written, here and in the guard
+        elif int(item) in ids and ids[int(item)] != item:  # an id is matched as written
             what = f"`- Supersedes:` names {item}, and that decision is written {ids[int(item)]}, so it stays current"
             fix = f"write the id as its file name has it: {ids[int(item)]}"
         elif int(item) not in ids:
@@ -519,9 +534,15 @@ def problems(root: Path, *, fast: bool) -> list[Problem]:
             "the text there, delete the old file, and update the places that cite the old id"
         )
         out.append(Problem(f"{FOLDER}/{files[-1]}", None, what, fix))
+    for file in rewritten(root):
+        fix = (
+            f"put it back (git checkout main -- {file}), and record the change as a decision of its own: make "
+            f"decision NAME=<short-name> MODULES=<modules> SUPERSEDES={file.rsplit('/', 1)[-1].split('-', 1)[0]}"
+        )
+        out.append(Problem(file, None, "a decision that is on main changed or is gone", fix))
     linked = set(links(root / FOLDER))
-    for name in sorted(linked):  # the guard reads no link, so here a link is no decision either
-        what = "a decision file is a link, which the guard and CI don't read"
+    for name in sorted(linked):
+        what = "a decision file is a link, which nothing reads"
         out.append(Problem(f"{FOLDER}/{name}", None, what, "make it a plain file with the decision's text"))
     for name in misnamed(root / FOLDER):
         what = (

@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from health import output, proof
+from health import output
 from health import run as cli
 from health.model import Finding, level_of
 from health.registry import Registry, run_checks
@@ -195,8 +195,7 @@ def test_health_and_make_context_write_out_the_same_characters(repo):
 def test_a_file_in_tools_cannot_stand_in_for_a_standard_module(copy):
     """tools/ holds the repo's own scripts, and only some are Rekha's (owned). One named like a standard
     module must not run inside health, nor in a script health runs, where it could print a report of its own and
-    exit 0. (`make verify-fast`, which the guard's Stop hook runs, starts its scripts with tools/ first: health
-    can't change that, so `guards.owned-unchanged` fails a repo that has such a file.)"""
+    exit 0."""
     forged = '{"schema_version": 1, "level": 3, "areas": {}, "findings": []}'
     for name in ("tomllib", "json", "subprocess", "dataclasses"):
         log = f"open({str(copy / 'ran.txt')!r}, 'a').write(sys.argv[0] + chr(10))"
@@ -317,18 +316,3 @@ def test_what_health_runs_takes_no_module_from_the_shells_python_path(repo, tmp_
     monkeypatch.setenv("PYTEST_ADDOPTS", "--deselect everything")
     done = Repo(repo).run([sys.executable, "-c", "import os, tomllib; print(os.environ.get('PYTEST_ADDOPTS'))"], 30)
     assert (done.returncode, done.stdout) == (0, "None\n"), done.stderr
-
-
-def test_the_copy_the_guard_is_tried_in_runs_no_hook_of_this_computers(copy, tmp_path, monkeypatch):
-    hook = tmp_path / "template/hooks/pre-commit"
-    hook.parent.mkdir(parents=True)
-    hook.write_text(f"#!/bin/sh\ntouch {tmp_path}/ran\nexit 1\n")
-    hook.chmod(0o755)
-    (tmp_path / "gitconfig").write_text(
-        f"[init]\n\ttemplateDir = {tmp_path}/template\n[core]\n\thooksPath = {hook.parent}\n"
-    )
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
-    monkeypatch.setenv("GIT_TEMPLATE_DIR", str(tmp_path / "template"))
-    with proof.scratch(Repo(copy)) as made:
-        assert (made / ".git/HEAD").is_file()
-    assert not (tmp_path / "ran").exists()

@@ -26,7 +26,7 @@ need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 # For a target whose script isn't built yet: ask for the argument only once it is, so `built` says so first.
 need_built = $(if $(wildcard $(1)),$(call need,$(2),$(3)))
 
-.PHONY: setup dev worker agent fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision decision-ask add-dep new-module new-feature new-screen new-adapter new-migration new-job new-ai-job context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate later merge nightly-on nightly-off nightly-status
+.PHONY: setup dev worker fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision new-module new-feature new-screen new-adapter new-migration new-job new-ai-job context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate later merge nightly-on nightly-off nightly-status
 
 
 setup:
@@ -52,15 +52,11 @@ worker:
 db-reset:
 	@$(TOOL) tools/db_reset.py
 
-agent:
-	@$(TOOL) tools/guard/wrappers/agent_session.py
-
-# R086: for a repository where GitHub's checks don't run (docs/facts.md, Merge): this computer runs them on the pull
-# request and merges it: after the owner's typed yes, or, where the owner chose that agents merge, with no question
-# when nothing in it waits for the owner. DECISIONS and COMMIT count only when the command itself names them.
+# For a repository where GitHub's checks don't run (docs/facts.md, Merge): this computer runs them on the pull request
+# as main would be with it, and merges it when they pass.
 merge:
 	$(call need,PR,make merge PR=12)
-	@$(TOOL) -I tools/guard/wrappers/owner_merge.py "$(PR)"$(if $(filter command,$(origin DECISIONS)), --decisions "$(DECISIONS)")$(if $(filter command,$(origin COMMIT)), --commit "$(COMMIT)")
+	@$(TOOL) tools/merge.py "$(PR)"
 
 # R099: the night run on this computer, where GitHub doesn't run it (docs/deploy.md). On and off change this computer's
 # scheduler, so they are the owner's, in a terminal: the script refuses a coding agent. Status is anyone's.
@@ -113,19 +109,9 @@ decision:
 	$(call need,NAME,make decision NAME=short-name-of-the-decision MODULES=orders)
 	@$(TOOL) tools/decision.py new "$(NAME)" $(if $(TITLE),--title "$(TITLE)") $(if $(MODULES),--modules "$(MODULES)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(RULES),--rules "$(RULES)") $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)")
 
-# The lines a question to the owner needs, from a drafted decision. It only reads: it grants nothing.
-decision-ask:
-	$(call need,ID,make decision-ask ID=0007)
-	@$(TOOL) -I tools/guard/approvals.py --ask "$(ID)"
-
-add-dep:
-	$(call need,ECO,make add-dep ECO=pypi NAME=package)
-	$(call need,NAME,make add-dep ECO=pypi NAME=package)
-	@$(TOOL) tools/guard/wrappers/add_dep.py "$(ECO)" "$(NAME)" $(if $(DECISION),--decision "$(DECISION)")
-
 new-module:
-	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts] [CRITICAL=1 DECISION=0012])
-	@$(TOOL) tools/scaffold/new_module.py "$(NAME)" $(if $(ABOVE),--above "$(ABOVE)") $(if $(CRITICAL),--critical) $(if $(DECISION),--decision "$(DECISION)")
+	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts] [CRITICAL=1])
+	@$(TOOL) tools/scaffold/new_module.py "$(NAME)" $(if $(ABOVE),--above "$(ABOVE)") $(if $(CRITICAL),--critical)
 
 new-feature:
 	$(call need,MODULE,make new-feature MODULE=orders NAME=place_order [ENDPOINT=no])
@@ -187,9 +173,9 @@ rules:
 	@$(TOOL) tools/rules.py sync
 
 rule-activate:
-	$(call need,RULE,make rule-activate RULE=R-NEVER-3 TARGET=orders [DECISION=0163])
-	$(call need,TARGET,make rule-activate RULE=R-NEVER-3 TARGET=orders [DECISION=0163])
-	@$(TOOL) tools/rules.py activate --rule "$(RULE)" --target "$(TARGET)"$(if $(DECISION), --decision "$(DECISION)")
+	$(call need,RULE,make rule-activate RULE=R-NEVER-3 TARGET=orders)
+	$(call need,TARGET,make rule-activate RULE=R-NEVER-3 TARGET=orders)
+	@$(TOOL) tools/rules.py activate --rule "$(RULE)" --target "$(TARGET)"
 
 later:
 	$(call built,backend/modules/core/management/commands/later_actions.py,$(TOOL) tools/setup.py --db-only && $(UV) python backend/manage.py later_actions $(if $(RETRY),--retry "$(RETRY)") $(if $(DONE),--done "$(DONE)") $(if $(CHECKED),--checked))

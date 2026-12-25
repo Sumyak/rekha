@@ -9,7 +9,7 @@ didn't say.
 The mark is a commit of main, not a decision's number: numbers aren't in merge order (two branches each take the next
 free one, and the lower can merge later), so a number would hide a decision. It is kept outside the repo, in
 ~/.rekha/<this repo>/decisions-seen, and every working copy of the repo on this computer shares it. Only the owner
-moves it: run.py, the agent's settings and the guard each refuse an agent. Written by Rekha; standard library only.
+moves it: run.py refuses an agent. Written by Rekha; standard library only.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from health.repo import CantCheck, Repo
 
 FOLDER, SPEC = "docs/decisions", "docs/spec"
 SEEN = "decisions-seen"
+MAIN = "main"
 DAYS = 14
 DECISIONS, PICKS = "decisions", "picks"  # what one run must have listed before the mark moves
 # As plan.py writes it, and a little looser: a label typed another way is still listed. The template's own line,
@@ -63,13 +64,8 @@ def since(repo: Repo) -> Since:
     return repo.once("since", lambda: _since(repo))
 
 
-def main_branch(repo: Repo) -> str:
-    branches = repo.guard_config.get("protected_branches")
-    return str(branches[0]) if isinstance(branches, list) and branches else "main"
-
-
 def _since(repo: Repo) -> Since:
-    main = main_branch(repo)
+    main = MAIN
     refs = {f"origin/{main}": f"refs/remotes/origin/{main}", main: f"refs/heads/{main}"}
     tips = {
         n: (gitread.git(repo, "rev-parse", "-q", "--verify", f"{r}^{{commit}}") or "").strip() for n, r in refs.items()

@@ -1,35 +1,28 @@
-Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-render.
+# Setup facts
 
-## Product
-Corner Shop Orders. What it is, and for whom: `docs/product.md`.
+Written from `.rekha/profile.json`: change the answer there and render again, never this file.
 
 ## Decides
-- The owner decides what the product does; reach them in the session. Spec gaps that add or change behaviour: ask, with your pick. Work comes from GitHub issues. Reports: plain words, no file paths (`For the record:` aside), code or jargon.
-- When instructions disagree: a rule in `docs/rules.md` or a fact here beats a skill or an `AGENTS.md` line; a current decision beats an older spec line; anything else, ask the owner.
 
-## Merge
-A person merges every PR. Agents never merge, and never approve their own PR. No GitHub repository is recorded.
+- The owner decides what the product does; reach them in the session. Spec gaps that add or change behaviour: ask, with your pick. Work comes from GitHub issues. Reports: plain words, no code or jargon.
+- The owner merges every pull request; an agent never does.
+- Stage: pilot. What you build is on when it ships: no new switch, nothing off by default.
 
-## Stage
-Pilot. Done means what you build is on when it ships: no new switch, nothing off by default. AI prompts: on once live after a recorded eval.
+## Ask first, and wait for a yes
 
-## Level
-High. Critical modules (extra review): `orders`, `payments`.
+- a change that alters or deletes data already stored (adding a table, a column, an index or a protection needs no question)
+- new spending, or a new outside service that gets people's data
+- messages to real people, and their wording
 
-## Ask first
-Never without the owner's yes, recorded as a decision: Deleting anything; an outside service the owner hasn't named; a new migration that does more than add tables or columns; new dependencies; anything users receive (wording, legal, consent and price text), but not a screen's other text (labels, headings, buttons, errors, status); sign-in and permissions; payments; production settings.
+## The owner does these, never an agent
 
-## Reviewers
-- `spec-reviewer`: Every PR.
-- `safety-reviewer`: A critical module changed; also its plans, before building.
-- `migration-reviewer`: A migration.
-- `security-reviewer`: Dependencies, sign-in, permissions, secrets, outside input; also every critical-module change.
+- merging
+- anything on the live system
+- deleting a database
 
-## Limits
-Questions: at most 3 questions per task, each with your pick; past that, your pick (Defaulted in the PR). Approvals are never counted. CI: hand back after 2 rounds of fixes. Size: about 400 changed lines per PR (generated aside), or split it. Screenshots: 390 px (phone), then 1280 px (desktop), always both.
+## At stake
 
-## Production data
-Not available yet: no agent reads it. Ask the owner instead.
+**What is at stake now:** real people's data, health or children's data, modules where a mistake is costly (`orders`, `payments`). So every behaviour rule is also tested through each way in, new package releases wait 7 days, and packages are never built from source.
 
 ## Never
 - `R-NEVER-1`: Never call the payment provider outside payments

@@ -1,94 +1,64 @@
 {
   "files": {
-    ".claude/agents/migration-reviewer.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "f01373adad8214e62838b887040970860bf57a45bd4261f57a68730b983cb699"
-    },
-    ".claude/agents/safety-reviewer.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "21765d3be0e1b6030b8dd4de131fdb7690c399d6e693c8829540231f64b60857"
-    },
-    ".claude/agents/security-reviewer.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "248a01f99fed2b3e73ac48f660623942280d4264af9593614fc387a90323dfb4"
-    },
-    ".claude/agents/spec-reviewer.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "5b33a30e4c6f0220ed54194b8116dad6448f75d8f436d7140401f2eafde5f2af"
-    },
-    ".claude/hooks/post-tool-use.sh": {
+    ".claude/guard/guard.json": {
       "kind": "owned",
-      "mode": "755",
-      "sha256": "254e4e9ca314f437c6aea73b11af4398ba5eaf0611c29735b2f24b0f1996db8b"
+      "mode": "644",
+      "sha256": "bc35ac1e90293677bb0deed013198cfa5b8a0c3703ad9076b186f76c51e18859"
     },
-    ".claude/hooks/pre-tool-use.sh": {
+    ".claude/guard/guard.py": {
       "kind": "owned",
-      "mode": "755",
-      "sha256": "a6c84e6a3cc1a0968e9514215341650580ecf334b055577d71f4794bce5288f5"
-    },
-    ".claude/hooks/stop.sh": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "61513fcba43fa3744610e8192b7da2bb0a71140a994814f371b8b663c683c048"
+      "mode": "644",
+      "sha256": "e42da80ad8de30693f43790809fb0d608ae8ecfea1964478bdc35a675682e90e"
     },
     ".claude/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "442135738f779ac983cf5242e8266a00c4891c1784b3adc4d690933f9aa8171f"
+      "sha256": "96b292aa94b31e9c5b2f13e39a3f4cdc360ce9cec9d2938887d74cd1c9818f83"
     },
     ".claude/skills/add-adapter/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "23c707ce88822b31c70c44f33e8f4719e4c719d46291d27a0c7e0e12fb9ee867"
+      "sha256": "be502332a6845772733e459f9201f9b46bb45f84e69d45cd077e94dbfd198b43"
     },
     ".claude/skills/add-ai-job/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "e1773965e7b3e8f679cf8e879a1d6d14ef64d88b3710ea05d9b756e2111d875e"
+      "sha256": "4a5673d9bacca964ef46630e49fe191542b1f4a86e8d7d5d65e482aef82c21bb"
     },
     ".claude/skills/add-check/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "9f37eb13f2f2414abed4d4e0e3e26566cf5f4c186b55a8c7c9291c14d6c4993a"
+      "sha256": "dae29355383ccf13ad086cfd32669d8989f6d5c0efe8e277791ea9459e1a41b7"
     },
     ".claude/skills/add-job/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ae55d4587aa7b1c3b8b36264faec762b34dfe81f1a95cde1870137685f81ef5f"
+      "sha256": "882e9d8cf08dcc6906f67118ea2b2c8f5c08fa9d867975f6e6c1942eef1e1b96"
     },
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "893ccc55a2c1db689dd2fb65054b9dd47cb4969292e8178ced13933f69697d68"
+      "sha256": "fbfe4b669e5cb7258525eb2260984d3ee5cee2dff2de87cc8fff7dd6407d12ee"
     },
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "a93deb8a166a77619b11809236ae55defdcb8e2c8739faf6b5728c426ebd13ff"
+      "sha256": "b20e1389dd033e9336c14dbe294a27cf0238bfb68aaae7e6e1382c6d7f312452"
     },
     ".claude/skills/add-screen/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "a769bc38c0b3c76c982153a7b7d9451397f7391ce0e7c5578cdfb9edd7c3e143"
+      "sha256": "51cffd9516c2cbd81a58db2d05d3984e6b9a3f20473eeb4c36dd6a21790c4ea2"
     },
     ".claude/skills/add-workflow/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1f1d2fb7691b7a6bbb3498b2a279c4356c53587ad452028c2d2bf594893aedb3"
-    },
-    ".claude/skills/debugging/SKILL.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "1b4e4a1fc921896a1312317794379c7539f6cf1f836805d3fc1c5e2b3ff955c3"
+      "sha256": "a336a50aeb31bf58d3c1e18a5f3aeaf0b7dd38c1af4ca505ebca139f9686d9cd"
     },
     ".claude/skills/design/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "c1ed24bc54efe73af5c20c6635260b2d066e5a464cde736467ac6f83b12b62e1"
+      "sha256": "5a98dd609eaa34189ae2a43e61619af2f584363ccfdd2465376cd01cb381470c"
     },
     ".claude/skills/impeccable/LICENSE": {
       "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
@@ -546,21 +516,6 @@
       "sha256": "1a17104f84a5631955e369a61dd5d82d466e2e8b39d2f4d1817959da64584328",
       "source": "github.com/pbakaus/impeccable"
     },
-    ".claude/skills/report/SKILL.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "623ac90966e58c4a50fa6cc062c14d1f2638c2a4276253d0a5ca418ec6a2c588"
-    },
-    ".claude/skills/task/SKILL.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "a4a4697bbb42ab56b3cd8dae443a23603620374e49b037ed10177ebd1b25dd3e"
-    },
-    ".claude/skills/tdd/SKILL.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "0463fd66dca0d941b4b7408dd35bb4612e0c9a75a493d9fa937a69fbb1a0f5d4"
-    },
     ".claude/skills/webapp-testing/LICENSE.txt": {
       "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
       "kind": "vendored",
@@ -609,11 +564,6 @@
       "sha256": "b0dcf4918935b795f4eda9821579b9902119235ff4447f687a30286e7d0925fd",
       "source": "github.com/anthropics/skills"
     },
-    ".github/CODEOWNERS": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "44548ecfa3cfba04e937944953d7928d2cfcd29b88920046de4429410d42c914"
-    },
     ".github/ISSUE_TEMPLATE/task.yml": {
       "kind": "seeded",
       "mode": "644",
@@ -622,47 +572,37 @@
     ".github/pull_request_template.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "3ab9684b3d6ea2707f900343b563b90f70715de98b97db63a280ae72af9b6222"
-    },
-    ".github/workflows/approvals.yml": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "73fd923654c6d8e47ec5da53da3658ee162d3266cbbc66877eb5ea538fda0ffd"
+      "sha256": "48cfc06eed0ef5a52a3b061f5c7d5285a343c2e2eb6e31290e51f34ef565f983"
     },
     ".github/workflows/nightly.yml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "0c19a868b522fc340f35ca696e8a44d6f2ff7e2c0b2e1d4bbe5fd2457883a1be"
+      "sha256": "4bf3fd8ad3dad40a30a726c3848808e4b28323173431b7983dd8aad9a2071690"
     },
     ".github/workflows/verify.yml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "dbd99fe596ef5358ce54e21aa5a41e62d33f237b8f82ca92666f56587fc179ff"
+      "sha256": "4ad6a955f09a6a31a75c48916703ff988919a3b57955c7016372ea0abf5de463"
     },
     ".gitignore": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "afc585f028a37f26358930bca19a7a644c448087aa46efa55ab05670ad5fd414"
+      "sha256": "87445fc5054313f44ac1dc81e604811eaf8ff59fcad974a27cdc44575ee1c4a8"
     },
     ".pre-commit-config.yaml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "c483fcaaa4344ed9719b9374c419d3b2f58a41dd186eb127b454c7a78d69f7c5"
+      "sha256": "61d1fe6cafe135fd9c90a7cf00e0deefbc6e3c9c955d7bfaf5cf2d80dc006f79"
     },
     ".rekha/exceptions.toml": {
       "kind": "seeded",
       "mode": "644",
       "sha256": "5745da7c956cbe73b06a49495af0f6fa0e70865e4f49fe15b80de3b3e4538265"
     },
-    ".rekha/roles.toml": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "d2aba427fff7c35a1495a2c21e607ba582d0879c4b6398f0207bbe8d46e78a18"
-    },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "f7828f78769c6a5ae08a948d03d83f224448250b615c906736bc1bb8cfbd7dfb"
+      "sha256": "e17450e1ffa6c915a499f2a8974edd37428a8104b6f9676772b69ee8b98ecb50"
     },
     "CLAUDE.md": {
       "kind": "owned",
@@ -672,12 +612,12 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "ed5aa12a0f6f2e6805db588a5ad73b3fa07769c7680c8ac7bdea917a85a7e846"
+      "sha256": "8d4b26dc23f10f8e81b47768692444762c3827a9853bd7fe6f5e92510f66feab"
     },
     "NOTICE.md": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "8a6f64ae425ea082c141887d7679b3909d0fa3b933301227f08ce46e899d2a34"
+      "sha256": "a84848a4adb1bf11889e9a931eb388bb4421df29822bcbbc765ef88aeb7fbc7a"
     },
     "architecture/layers.toml": {
       "kind": "seeded",
@@ -937,7 +877,7 @@
     "backend/modules/ai/live.toml": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "875b2d8682033812cd9a4f24de5bf0ec4086611c6bee7f7d1a205294f3ec866f"
+      "sha256": "4539c4621eae515eb88e65013ec76f9c2685d8598c77b600ae1231acb42fc34f"
     },
     "backend/modules/ai/prompts/.gitkeep": {
       "kind": "seeded",
@@ -957,7 +897,7 @@
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "60c7dbf1a1268bd74ac3c3976852d499b734da07be74b7c614c634315577fdca"
+      "sha256": "9deac8cdd097943b85fad46e30628ad131d65b890bc2f6651a3b4d4a44b84900"
     },
     "backend/modules/core/CLAUDE.md": {
       "kind": "seeded",
@@ -1282,7 +1222,7 @@
     "backend/tests/architecture/test_layers_match.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "6f8e2c613aba77d813624be1d9813b0d4617378ce1a38de218b5df9a7e39f13f"
+      "sha256": "80f1ecb6079cabb7d74c3a764836a92c00942b5f2f0ba665fd75508b15ee1abb"
     },
     "backend/tests/rules/__init__.py": {
       "kind": "seeded",
@@ -1292,12 +1232,12 @@
     "backend/tests/rules/conftest.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f080b46b9c1f15bbee4e2e49ac82ce18d83bf99b0ec896ab484fe144ecaf2cc7"
+      "sha256": "8935cd14f288501347fc542ede099bc57e332b0a4760ee0c96ba40f64ed98a2d"
     },
     "backend/tests/rules/harness.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f4451531a7d640320c4ffb0ff50e35c6b76bca294265ddc361259e74fd92c021"
+      "sha256": "7962be437bc88310cdb4dd477c7ad91194f55c883a895cf8547acf1f90c3ca17"
     },
     "backend/tests/rules/planted/__init__.py": {
       "kind": "owned",
@@ -1322,7 +1262,7 @@
     "backend/tests/rules/planted/r_ask.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "0a692621cc4c7671e7dde6f4349af1990a5ed321eef0970bcd516f3665ae2c73"
+      "sha256": "016ba850bfc259c15bd92b1dd1a9bb0f4c0d28022c6580c02b87c0fe1fb64d58"
     },
     "backend/tests/rules/planted/r_clock.py": {
       "kind": "owned",
@@ -1347,12 +1287,7 @@
     "backend/tests/rules/planted/r_gen.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "2fa321c367275f2b7264e5c4ae6de101a004ae63f5d878dc10974f0dc56242ba"
-    },
-    "backend/tests/rules/planted/r_guards.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "3377bb41991d432beb43ad0aea1521779f01ca28e6235319fb5955a703812580"
+      "sha256": "f0479448fa77a197d8168e37a7ae7fe880439a67d37424050abc27b142cd3004"
     },
     "backend/tests/rules/planted/r_layers.py": {
       "kind": "owned",
@@ -1382,7 +1317,7 @@
     "backend/tests/rules/planted/r_migr.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "707097a94e738e06d64f4cb48674fff965a7405c7a6b7464ec8d50741995bee5"
+      "sha256": "8c9d712582d88029891949cbb4cc0185da492d3f5173ef114436b0c4a12b5ac6"
     },
     "backend/tests/rules/planted/r_nav.py": {
       "kind": "owned",
@@ -1444,6 +1379,11 @@
       "mode": "644",
       "sha256": "029ed68bd192e482ecfe90b6337b11279fcce3d189fc1d6dc9e7ebac638b0e69"
     },
+    "backend/tests/rules/planted/r_tests.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "4ceabdc144873d3dccbf1bef0c38b3a7cdd705cc2dbf01e577923f56f5146425"
+    },
     "backend/tests/rules/planted/r_todo.py": {
       "kind": "owned",
       "mode": "644",
@@ -1477,7 +1417,7 @@
     "backend/tests/rules/test_registry.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d307d8aa702e4ee3ad39a5fd35862f198b5c51f73688c35cbdcb423ae51e2bac"
+      "sha256": "7cedd547714527671ddf4e634245b20501b6aa58b19a7b3c288ca04662de9d84"
     },
     "backend/tests/rules/test_tenant_leak.py": {
       "kind": "owned",
@@ -1495,10 +1435,9 @@
       "sha256": "1d677121f44df3d7f432447d203074de8dd5ae96a66561d5a99a6decf6dcfae1"
     },
     "docker-compose.yml": {
-      "hash": "image-digests",
-      "kind": "owned",
+      "kind": "seeded",
       "mode": "644",
-      "sha256": "8b9b2990083da030b43d9ca3b743cb8aa151f75b53b1eb25cd104b88a55d1815"
+      "sha256": "46ef2e29a11b484384c571e4f644f9b76e7225c66712e18252f1aea733bfc57d"
     },
     "docs/cleanup.md": {
       "kind": "seeded",
@@ -1513,37 +1452,17 @@
     "docs/decisions/0001-initial-setup.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "431031c4326566a3aa107cb813dc5906b035dab36a052e112c4ccbee54c523a8"
-    },
-    "docs/decisions/0002-renovate-action-pins.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "3b60859a9c77fe89bd8e50061844f22e3de644fd274b28a860f48b3669fe535b"
-    },
-    "docs/decisions/0003-renovate-python-versions.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "d28b713fc8d61959c7acd4c3f8196861577e65d68ed85edf9602260040ceaad6"
-    },
-    "docs/decisions/0004-renovate-npm-versions.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "0d445fe304ff415b9de2b6257ed8b6c3412d5b7307af9f3900031f33a6fbad77"
-    },
-    "docs/decisions/0005-renovate-postgres-digest.md": {
-      "kind": "seeded",
-      "mode": "644",
-      "sha256": "c34d85c058274e5830038c6836e66c2a44807430acec2b380a815ed0bd8b56f8"
+      "sha256": "f60bde91fd2dc3927d79b8f194b94aadd612165d384132d16ee9b6df6cdd4acc"
     },
     "docs/decisions/README.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "c26a6530828888b23910f1b4d7710d22fa7d1566a986722dd7be8925b3eb6f40"
+      "sha256": "29103126f93419216daa8e78397806ff39d010b9925025cd8bb57bd060551407"
     },
     "docs/deploy.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "2ddec041dc0536a0a75c105a387c36674d41b5061019e97f0f5939b92c1ae0dd"
+      "sha256": "57b804da9834c9c1fc19ae1f567e42aa2413568591514da96a9a0775a8ccf7d0"
     },
     "docs/design.md": {
       "kind": "seeded",
@@ -1553,7 +1472,7 @@
     "docs/facts.md": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f27b22e5be492ec0dda934bef2f91c14d73e7821e899a2b4d874627e5d4a6a9c"
+      "sha256": "80efa6f56d13cdb5b0e63b2537537fda032aec51597a586847fe80a366dd1488"
     },
     "docs/glossary.md": {
       "kind": "seeded",
@@ -1598,7 +1517,7 @@
     "docs/rules.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "b6950598646e09933d291127d33af55e601b3bbff3408e666d46e8477fe52902"
+      "sha256": "02bccf40cd58df676e1f944df2f1bf06c37f196085da33e50c8c296ab9887c0a"
     },
     "docs/spec/orders.md": {
       "kind": "seeded",
@@ -1701,10 +1620,9 @@
       "sha256": "a91378c8cdd8ea12ca45fa1f4904f59772d0fc61a45328e3c1cb0cbffd926bd1"
     },
     "frontend/package.json": {
-      "hash": "npm-versions",
-      "kind": "owned",
+      "kind": "seeded",
       "mode": "644",
-      "sha256": "875575208b123b4dd7ebbb50c2165db66a40588f508a8af897f39d482be52660"
+      "sha256": "1e80853c2dffa2567163ad525ab0c2147dde6f392bac4506929a9f3a55db6f98"
     },
     "frontend/playwright.config.ts": {
       "kind": "seeded",
@@ -1982,8 +1900,7 @@
       "sha256": "23530a276f398f3e3731f45677d5d1096d92567f260f9bc72bfcf8183d9fd2eb"
     },
     "package.json": {
-      "hash": "npm-versions",
-      "kind": "owned",
+      "kind": "seeded",
       "mode": "644",
       "sha256": "77680e2a1ae4b747a47fc064a59f1f155221831991726672c7027062ab2f8435"
     },
@@ -1993,15 +1910,14 @@
       "sha256": "1c59f47898451a7b6ec8822ca5eb1a03d197fb103fed48892d79d60aa60997c7"
     },
     "pyproject.toml": {
-      "hash": "python-versions",
-      "kind": "owned",
+      "kind": "seeded",
       "mode": "644",
-      "sha256": "9d8d25c81a4cad38c3d6c298371b3abfbdcd88e6d8ea1cc90a5723f90c688130"
+      "sha256": "dc769a76cda256e2877b502b53f488aab4208b95b9dad07077f0100daca8d205"
     },
     "renovate.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d003b947a773c840be9e7ecf8272a49ce0e9da0fbe0a89a4f08c0ba89a41cdb4"
+      "sha256": "25d096f989de6ea365ccc7a35dcee915aacf05ead280aa88e065463c514a3635"
     },
     "tools/api.py": {
       "kind": "owned",
@@ -2023,20 +1939,35 @@
       "mode": "644",
       "sha256": "2e410398cccc3e2fe5586978a922390ec0d872b64e0df40850e1f5d520aba59a"
     },
+    "tools/checks/add_only.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2d781e41c0419915dd852816b0379b44a884f4a535613f1875ca2bffb31bdccf"
+    },
+    "tools/checks/against_main.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b11e7fa2d3b7625052a9682c917ac43c5402552447cf8f4844a0fcc8b7a0eb5e"
+    },
     "tools/checks/ai_gate.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "89063175394065af611891dcd8fbdba4b90c5ac198803198417cf7dcf0ea99f8"
+      "sha256": "5f2ca35ea088782176c80b63880cdb06f238ca6628fe180f8afa680141f654d7"
     },
     "tools/checks/ai_gate.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "1cfdbfb95f430776454972c9574ac5ccfdfb420e58c4b3faad147a403c48f060"
+      "sha256": "15edb23bb972e7e6cb378fc9e58a16fda2c67c26e7ddf41fa8cc9bafd7c2d957"
     },
     "tools/checks/ask_gate.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f4f1c17e1270e4579a7c4149c18707d92b1d983fc8ba39a1d84c4c4189b202dd"
+      "sha256": "7fc3ac265c193319aa94c96da353c7b293a3e1957705786bb227a01f87ae8c05"
+    },
+    "tools/checks/ask_gate.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "5f5e24de1690f5f9cc00b4155a6c945fc5b2df9109ef58dd5bc65418ef847124"
     },
     "tools/checks/banned_api.py": {
       "kind": "owned",
@@ -2061,37 +1992,37 @@
     "tools/checks/checklib.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "fd9319973a75755e815e40e67567f406c738c641c2dabe6db198b9f9fda2061b"
+      "sha256": "b50c421f0f549b7567cae90a5705d9925a333cef68c08b94a24be38365666cde"
     },
     "tools/checks/dep_audit.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "f6ef4451eb9ea1d1488ebcc0ea85a967518e9aab96a9314c9dcbfee4b0ce99b2"
+      "sha256": "52b0ef8302113c5dfabf892cd865e62cb53634b21f273f63587c7bb9f8cf6d9d"
     },
     "tools/checks/dep_audit.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "8b41cf56796c90644cd3d48f53c02446b971f83eb52f3a5e809326c19b0a774d"
+      "sha256": "b3433cb48c55d62946929fd903322378e7f04de94fd49ca8c625fe18ba4b2cd4"
     },
     "tools/checks/dep_cooldown.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "bb7d17d1e8c17c3d0fcdf6d9d997285f3bcc57d2bf27c0bae3647c911d435fed"
+      "sha256": "f4f37f76e390aea18226b484cb1c83cba76add86a15c13f149ba74b68cf68976"
     },
     "tools/checks/dep_cooldown.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "393ab93652fc4597ccf1b1323e266567032dfe525d2afab63d59973788d24ed8"
+      "sha256": "0e83f9dc5d55a98b9119387cd98e8f80a9f409585402607aa09bd6abb5875b82"
     },
     "tools/checks/dep_lock.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e07176f8acabf6242102fce8f72ed2b2711b23583c1cc56a8906846be98b57cd"
+      "sha256": "2efa44d6f0f67923595fbc5ef1d62e82219def37255728bca6987a6a3cf3bbc1"
     },
     "tools/checks/dep_lock.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "efcf8b845048f24572c953b54b7c30903b022378a43af496e53e4520691b4817"
+      "sha256": "8d107bb92211365c926d9035ac1395bb57d62744e92ea1341510f33d7c36f8a7"
     },
     "tools/checks/deplib.py": {
       "kind": "owned",
@@ -2111,7 +2042,7 @@
     "tools/checks/doc_fresh.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "74e70f7a624c4f959cfeda401e398cdeb22e4de551b28d739c4d3be7c1ffef43"
+      "sha256": "7d95216df1794d92810d75bc08d6bbc204375b750a9bb999564a8eaf5f795e44"
     },
     "tools/checks/doc_fresh.toml": {
       "kind": "owned",
@@ -2131,32 +2062,27 @@
     "tools/checks/exceptions.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e1fe664e018ec83a4495d3ad8daf25f0bd92501a1198c4feae848f6fd6098871"
+      "sha256": "9f5d4346d27a10acd09cf7ba155b42c7cfbf118b93aa46433c42027605979c63"
     },
     "tools/checks/generated_path.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "406339a7ea6ff9d7bf98503ea2446f0218fb83538fc107810533c1b68a60beaf"
+      "sha256": "209102211fd4db1d8b615e864350c4c2c6ca0dd01fbb89fac61419a95cc661d8"
     },
-    "tools/checks/guard_owners.py": {
+    "tools/checks/generated_path.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "2a34fa4621736705dbab2b20f8a2707842f096f4f278032955d60ea0fd261ad8"
-    },
-    "tools/checks/guard_owners.toml": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "a33bb402c44f8b2b4db5a7bfa72c9f01691e94ad7ecbcaff2054c4ab781eb69a"
-    },
-    "tools/checks/guardlib.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "542b4d5a84495e3931e6006c0c50a915d6359d0bf858011802c0ecfbc27391cc"
+      "sha256": "9e75715d39ef27582fc0554f3eebe0c5fd827ef60ac4ce978af444b736d5f581"
     },
     "tools/checks/immutable_path.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "aa5f84498be9596e40e1a87a249dfe054ab31b140b7c7ef1685411b1ce7d60fa"
+      "sha256": "5b76c1d661102d255255a300ed37d300d9e0af950df0a206e7baabb45e006043"
+    },
+    "tools/checks/immutable_path.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "7354ad9b108f8819a0d17566a0fe21fc9a5cbca51d6aee33636dd3f624e8684c"
     },
     "tools/checks/immutable_record.py": {
       "kind": "owned",
@@ -2198,6 +2124,11 @@
       "mode": "644",
       "sha256": "dc89775ba6a148c5034231f592b9822cea49a29a35713eeb40c00a1512839d83"
     },
+    "tools/checks/new_packages.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8c1bc0b0969658eccb1e0121cce0c9f5698dd958c7e682315b565301908cedc9"
+    },
     "tools/checks/pii_guard.py": {
       "kind": "owned",
       "mode": "644",
@@ -2211,12 +2142,12 @@
     "tools/checks/pr_shape.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "94c3a8b3811e8d400f3de91bced6c10586dedcebd5c8507807d497364c8cd402"
+      "sha256": "90c9753bbfc2e67f298f9705b3e54301fb56725dd54a67932eac5b9a4452ac3e"
     },
     "tools/checks/pr_shape.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "770afa74e55cce03bbe8e4907cdf29767c040c0b3f555fa6e41b5c1d10ad9242"
+      "sha256": "64a9ce2191e1fff762fbc3336889fc444d85dcc13178d863651b43dfba357d55"
     },
     "tools/checks/registry.py": {
       "kind": "owned",
@@ -2231,27 +2162,27 @@
     "tools/checks/rule_test.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "45ed7cf10b4ef5c39969faf9fa417ed7f0b009b422b16b91fdda6fa36455cf21"
+      "sha256": "092fc0fe3d4a64542689fa93924a1afc3fcc4da2da5f3de5f8b54645a56afc9b"
     },
     "tools/checks/rule_test.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "8fa42d839f6f4af434e3d44419080f628bd2d2bce33a9b1b29c8fa6558d22f96"
+      "sha256": "75f6dbcd34d1d6a8cf910f345b1e77a2fb71b65dec0f74cbc8b67a359b268298"
     },
     "tools/checks/rules.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d3d2dc9137213b90ddeba8e4f168ed0ba14bc8e7127564d7c0137381ff745793"
+      "sha256": "8acae177e9f13807d7ad5a3ecfae060ec0c12b37bf14bfa961095d2460577903"
     },
     "tools/checks/run.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "2d3a96ddfbf3a65a6c86681e30bc3b29a8d3f322912c1ae8918b53327837cd00"
+      "sha256": "ace8659a931da605609fa4721f559c857905cf0f9a3af61629577b35619a0c2b"
     },
     "tools/checks/sast.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "ef7429b11fe8aae9ed1611a668a6d1337994416da1610d2ea98fcbc8ed9b4322"
+      "sha256": "a529601bb111d05d206dcd4ea0dffb3db6a9edb35a95005f53fc64b1783d3703"
     },
     "tools/checks/sast.toml": {
       "kind": "owned",
@@ -2281,7 +2212,7 @@
     "tools/checks/scanners/semgrep/pyproject.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "a74777600c3a0b5bb6a9690aa345189cb19e47f23117593272eae2793a98ac11"
+      "sha256": "5bd9314c4ff70c2717ffa71eb3f6700aa70540afbe799add68d94d57fbfc9d55"
     },
     "tools/checks/scoped_data.py": {
       "kind": "owned",
@@ -2302,6 +2233,16 @@
       "kind": "owned",
       "mode": "644",
       "sha256": "60a01d054fc802cbadd062e198b19e13aaaf4076b5a74f2a27e7f0b18f95dcb9"
+    },
+    "tools/checks/test_integrity.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "363786fc29d16932a9726df3e65e309aa399dc3b9b3bf4b5a6bc4d2f3ec6e6e0"
+    },
+    "tools/checks/test_integrity.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "4e1a9d274524e2ef1f7bb1e7608cacc6c0dbddb45be8a132f6d4b2701b3cca99"
     },
     "tools/checks/ui_facts.mjs": {
       "kind": "owned",
@@ -2326,492 +2267,27 @@
     "tools/context.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "64144d48e1bfbe087e0be6419445acfca9593349837494526fee845d29721878"
+      "sha256": "282c56fc7351529281806fb7a80d8295d2af123dd9d8a81639fdd7396757dfd9"
     },
     "tools/context_kinds.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7f4d7c0cb20f3a4ca3379b17f3a64d9d23e2c979be776e7a0d37daa2488491e5"
+      "sha256": "f6d5fb3ed8b8624774e5a43e27a275823206cdb81116ae962e89b7fabe480883"
     },
     "tools/context_stack.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f0d379c4970f20ae672e84169e1090f5e7a88ef9a69dfbb22e60b5bbc6c46d81"
+      "sha256": "f69a668cdd0f1cc74622f44397d641f66e4663bc86f0050f443715e7ae42f6b4"
     },
     "tools/db_reset.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "d3937a38c23939368f0ac5a702fa9b3876665f1e5ed5e5958a9dddc43360bae2"
+      "sha256": "e4473828ed7c26f48087fe692fc3a0622852df4b0c01d8adf864f3cfb16d43ae"
     },
     "tools/decision.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "137361fb4d10941e874d25604cb44b00d01125f74e1993ad08a03ef2f437f9d5"
-    },
-    "tools/guard/README.md": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "911153f3ec1e824fd2ac809b86c74dc48bc242f365e787a354cd612e5e8d4e4d"
-    },
-    "tools/guard/__init__.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "8daf97008034bb048fdd2a08ea5b18cad0d2dfb3557a0da1b29350b89e0821cb"
-    },
-    "tools/guard/agent_merge.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "31d63ca3ad0fa19754909353ce910a367d54aa053036ca02f9296f79fa4674f5"
-    },
-    "tools/guard/approvals.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "acb8199330c25ad21e6484df0ae242e3f398a030127f8f1e93fadd53ebc24489"
-    },
-    "tools/guard/branches.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "5bdc6d2d3939ea12f04b50a4a6d26688285a107633cb37e0627b3062542ff179"
-    },
-    "tools/guard/check_output.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "e1dfd01a866f7bf1b1d237fb1915aa9bf5b5be8f7e223695eae838da7cc36df6"
-    },
-    "tools/guard/ci.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "7e90efdedae98fe172c39723562ca3e9c788e25413cc282c856b0149900c0200"
-    },
-    "tools/guard/config.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "d3663c63a0c75fd72a65df31d6673018aaa3589b7a1378a4e7b6d7be15aa0cd2"
-    },
-    "tools/guard/config.toml": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "743b40c36b060190a7c1be03a961e63b06e9885e108d8cf8a5458f55f6b8ad15"
-    },
-    "tools/guard/decisions.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "02ba656b8c480c6c89cbacc7a9149e00ea9c064a75c3bc980c27326b153f47e5"
-    },
-    "tools/guard/drafts.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "3f6bfe17a2ca3411bf8e180fc999181d3c253f5f8f0016b7addcc6e9354de9ea"
-    },
-    "tools/guard/ghargs.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "58a00ebbd6cf10d2bcdb597a12b159c36f694c2ebec0979b02c61ef1fb5baaa4"
-    },
-    "tools/guard/gitargs.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "ca9a16fd5280f328e8596cb7cf8a7052735584722658a5514d6480fb20ae9946"
-    },
-    "tools/guard/github.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "b7133bfbe41061570055aff5fa4dc3b740286a8bc49f1b8d332aa3bfdfb59a9a"
-    },
-    "tools/guard/hook.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "4fc5ed3e8a816cdefc5939b40a77642a0ecbcc5bea0f91e0595c7f4a3819dd38"
-    },
-    "tools/guard/interview.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "1f355faf8cb0b1ce958e18fa38ee628241452b41d2094f8c9c5a7b41a865762c"
-    },
-    "tools/guard/lock_places.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "bfc39eeb1cf7c9437a9dd703598d09e87edb8cabdacd4d22b6ae658c240ae5ca"
-    },
-    "tools/guard/log.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "3fccf3d607a29ac3819944f88dfad16c34da8c7fc1d22e40c8c8e43f292465e5"
-    },
-    "tools/guard/message.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "08cb91ef6d2ccd4b8cc351a9706b940d9f4ad63b4847a26b8453380086cc2ec2"
-    },
-    "tools/guard/migrations.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "2d781e41c0419915dd852816b0379b44a884f4a535613f1875ca2bffb31bdccf"
-    },
-    "tools/guard/model.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "d304e199c80d63974d2d98f884e2a9859d48a916dac2c52ac92e9cf15932ca67"
-    },
-    "tools/guard/newer_python.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "9e979ed2402e090d9a19d942f818a033e5486070a7d6ef3ebdc7c86f80f40f2b"
-    },
-    "tools/guard/paths.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "4e972680adecd098de6d737d37b82047303ca71b4a1373dcc565e97a11772c8c"
-    },
-    "tools/guard/pins.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "6185d1909fa23e25b3552c94ca4524c4ce9311452f22bed22d38fee4bd25cca0"
-    },
-    "tools/guard/planted.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "eb29ccaad5184a9437ebeca3704b92c6195a48c6c25d38bb230ea593acd55acf"
-    },
-    "tools/guard/post_tool.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "6146e5a654fd43a5a834817b5faf8e37bc53dbb3b482d9419db11100545ef36d"
-    },
-    "tools/guard/prodread/__init__.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "30327cab71c143778ec5cea16317fbe5dad2d15a30b115fefa68af5a7dd502c1"
-    },
-    "tools/guard/prodread/cells.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "911dded06bbf2beed2012f83d960bc3f5df812f2ea7b5192fc720bfa9cf60aaf"
-    },
-    "tools/guard/prodread/sql.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "652289155c88e3c0837f44e1f6befbfc9172e716827ced8e99486f16ae5bcccb"
-    },
-    "tools/guard/registers.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "f314a395aef43ccd2bf2326f34bdeec962430ebbf44b1b3332e3831ae082e73d"
-    },
-    "tools/guard/roles.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "79ea706f42aad7345057f822897635a8da8a14ea763c94d0cad76d53f9708c55"
-    },
-    "tools/guard/rules/__init__.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "993dda5c455f2e7f046dc761c3ff08fc8e6c75a5c621ff749b2e71659e987946"
-    },
-    "tools/guard/rules/ask_gate.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "abcac109585d9c997382e3d8448340591a60fbc8a7e79da6b13ea379e60ae7ae"
-    },
-    "tools/guard/rules/common.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "f5f4c82a22afbd9914933c43e342e41e5c6bb78af4e2a26a5c916d16627dfffd"
-    },
-    "tools/guard/rules/deny_read.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "f95a84545dd62f7aab993e901525170d66b1ee51af66447ace18c38764eb5125"
-    },
-    "tools/guard/rules/dep_gate.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "f66ee6f3575e4d075f8d2cc7ee77545ef672965bc9fd6300118f7da583692346"
-    },
-    "tools/guard/rules/git_guard.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "dc24853e540d80f302340c01e4a3cdadc341b57f4f31e3419b4f6c92bc11e849"
-    },
-    "tools/guard/rules/merge_guard.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "2fc7ee94062fb2ea6bb067f1e4ac5212dbb33b6495902f4b29e07d03fbf0411c"
-    },
-    "tools/guard/rules/path_rules.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "2475c0205fd742ee0f449a5678870c1754a3dc0b12c85c2dc52c710492d6c095"
-    },
-    "tools/guard/rules/stop_check.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "7167ccfa31f2a74f756b4014c3076871e5211b29848a804e36454135ef2e1a00"
-    },
-    "tools/guard/rules/test_integrity.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "73e97a6c3a9e7de6e5d9754f4b2f9a7432685b0713d801c9ddd88ced1ebaf509"
-    },
-    "tools/guard/shell.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "9d3dc8a50372f9e89e07b3367acab083727ea71f5b469818ea3054f534b24b50"
-    },
-    "tools/guard/stack.toml": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "7caefef41135fa953940806b9b1f7bc9f06c2216e34e9187270bf45c8a501664"
-    },
-    "tools/guard/tests/__init__.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "42ed97f7bb767b2de5ab1667c04e3858502eca1e421393c67754900a000b1b8c"
-    },
-    "tools/guard/tests/conftest.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "f9736b1b91dff7cd09a7dc8ddcef1cf934f17d2203b77160a9ebda9926461142"
-    },
-    "tools/guard/tests/fixtures/transcripts/claude-code-2.1.329.jsonl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "c4011a678b93f5f509f174d983e68e2914516f69be6e61b68f87c69dc4395a08"
-    },
-    "tools/guard/tests/fixtures/transcripts/claude-code-2.1.337-terminal.jsonl": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "bfc80896143504040e8fde1121a3a26b0999d3e9088a81aba3e315cd7009affb"
-    },
-    "tools/guard/tests/helpers.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "aef613335c72ac466537d9c3c49b915e345eeb21614eb3d7ddd5a70becf320b6"
-    },
-    "tools/guard/tests/tables/deps.toml": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "64aee5700b7ab70c1216228bce1e1dcc3b7ac83ec8a63e1c6552d62f5d33a8b3"
-    },
-    "tools/guard/tests/tables/git.toml": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "0f8f4c39a1ba3550ee68b645dfc25926677612d5753c7941197ed986dacbd6f1"
-    },
-    "tools/guard/tests/tables/paths.toml": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "514fa16bc56633573e4611d0b4f692b407398ef6230af22ab036954dde328998"
-    },
-    "tools/guard/tests/tables/shell.toml": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "bf644075a20b1e439c1f0161e500deeb2f8ee7c13ffbafe194369eb97cd100c7"
-    },
-    "tools/guard/tests/tables/tests.toml": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "6f00e70412a95838591036d26473ae890b071606b839fc2e48f1040ff7f9ffc0"
-    },
-    "tools/guard/tests/test_action_pins.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "694ed777a6b2df8b83dbc632ea0d9b14c88626b12cd1dd82251b5ea6e6d18cfd"
-    },
-    "tools/guard/tests/test_activation.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "616cba32c9b8f8b6ffc94953f54cbc41c4a41e0d1e5ea03f3fa0b9dd2ef7ea1e"
-    },
-    "tools/guard/tests/test_agent_merge.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "6373d2b5e190f551a7fb7820af4befb02b9ec2bb85c336e6ecb99d6ccd248e6d"
-    },
-    "tools/guard/tests/test_approvals.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "44ae9694853c6cd8db698ed4a9f95d5e4c6332d59fa10b778c425331f9cde312"
-    },
-    "tools/guard/tests/test_attacks.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "d3bb309e87c4808db52b55dae71aa589b4e538a0b9d940ec78422cbaed30f895"
-    },
-    "tools/guard/tests/test_ci.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "768e6d27b0be2b565c38b9abced0ca19762ce56128b62ce39db5d27bb4f153ed"
-    },
-    "tools/guard/tests/test_git_guard.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "0a5f1d62121e45c71d39e68fcdbec802b71e6a90d32cfeea1620de5973723772"
-    },
-    "tools/guard/tests/test_hook.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "de27818d5bac451ca064117ac185d0ca3970cfb8c407b9ca7238e3ad0753c6b8"
-    },
-    "tools/guard/tests/test_later_stop.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "2be860f9b6cd78ce7a8ef924eec250671442d570f5fc66839df8656d87616ebb"
-    },
-    "tools/guard/tests/test_lock_places.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "ce9e88f541026c726163fcedd622c3470789d7e12198f4dce085d51bda64df3a"
-    },
-    "tools/guard/tests/test_made_once.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "8d8f6c9ab9fdd34ae94328954a49fb6ff70f830b0c94d81c633165d335b2db71"
-    },
-    "tools/guard/tests/test_migrations.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "df160713fb5ef0fd9a44b22f46b6319d9154a40a4a1f50cde29a3442dd1fcb1c"
-    },
-    "tools/guard/tests/test_old_python.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "34ed1f7352a7b18dd164b56b157377d23343ae8224119aa5c7b9864267e62c4c"
-    },
-    "tools/guard/tests/test_own_tests.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "9c3f1db6e4091da156c3df9ed4488eb0e9c49d6f18366ad73f8b02551bb12c40"
-    },
-    "tools/guard/tests/test_owner_merge.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "cce9235d022a5ff7469851de5f6c85e380d203237c627f36a3c4bb2c560a580a"
-    },
-    "tools/guard/tests/test_owner_merge_hook.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "47cbbc57f2c6aac618b274a61f3d07cbcfd3d40bfe4fef905e7580d32cfcfc0f"
-    },
-    "tools/guard/tests/test_path_rules.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "4de3e47eaf48f52e4d2b5de14dc995d9b2dd52d89d469d70b929daec273a168a"
-    },
-    "tools/guard/tests/test_planted.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "611083712c545f1dca4c6061795d7b61e7bc09bb02d205747f8344996e5336f1"
-    },
-    "tools/guard/tests/test_prodread_gate.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "add1b625950f449fcc3f698d4c4c458fefcad73474ee6e05460fa554d17e3fe3"
-    },
-    "tools/guard/tests/test_role_split.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "8ac4a00e5c8483399f4ec29e894e34d9024361dff4370c9365804cd5b62c6b9d"
-    },
-    "tools/guard/tests/test_shell.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "0322549c6ea5d7d978f19e4b908dfc9632ea3845d953492839ad9d8307374281"
-    },
-    "tools/guard/tests/test_spoken_approvals.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "69096295290715a5b34672b2cbcd22fb2de4e3472c0812b8525187f0ca24acc3"
-    },
-    "tools/guard/tests/test_stop.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "695319d160632538a40d2369ec088e5803626f40475e3645f6b5aa8f6fab4f9e"
-    },
-    "tools/guard/tests/test_stop_asks.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "dce6c5189092f0b3e48e16b89409b57a95f5710eb036d44cce896f31c320467d"
-    },
-    "tools/guard/tests/test_whole_reply.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "a4cc1fd536712984ea52a6c130d4b321e8663b49fcfbfc00415f7083aefc8657"
-    },
-    "tools/guard/tests/test_wrapper_attacks.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "32d2e5a5f5064eea24fd8a88abc171e5be0a78c7e5b84ffda5ba000a45792683"
-    },
-    "tools/guard/tests/test_wrappers.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "c30011c01c50b09bf2ccf163f58d6c301b19f7d84bdb7268d794b5aa761afe1c"
-    },
-    "tools/guard/tests/test_yes_and_question.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "4ce51f3dd0378e7027da27e7fb1316615cd1aca90b1e1bd654d648ec92f44d54"
-    },
-    "tools/guard/transcript.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "d6b699b21e3c3001575a8e926b4b89cfd2860f330fa52b59e11453968f8446f2"
-    },
-    "tools/guard/wrappers/__init__.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "6dd35f001ce62c8c9c46336ad6963e7ac6ccbb1b7dc2c2b5d55df179480d8bb2"
-    },
-    "tools/guard/wrappers/_common.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "10f593da44a68f284d9d3b8d5c73b5f9bd48a626ce0db4c176329e33623bb6fa"
-    },
-    "tools/guard/wrappers/accept_edit.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "b3b35674dc588931fb2c16ee9408b17c25f1d6175a913a495cb81703345435cf"
-    },
-    "tools/guard/wrappers/add_dep.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "a5394533c1637c49cf139867bc510b35806f924aa46ce5b956bc0e387e2f683e"
-    },
-    "tools/guard/wrappers/agent_session.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "6cd291739ce52119b4052074b3c314fc4bc2a0b1b0c1c3db518e33ffcfb2a635"
-    },
-    "tools/guard/wrappers/merge.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "cfdb5a9e926c81dad4db10ad5cafa6765651d220cf24225e1448afd7571b9283"
-    },
-    "tools/guard/wrappers/owner_merge.py": {
-      "kind": "owned",
-      "mode": "644",
-      "sha256": "23586e40168241d40e268aba29f18c86ed57ef6a52691d0dbfad495fad3d5af0"
-    },
-    "tools/guard/wrappers/prod_query.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "147f0c1621cfa3ee344f9172f221585379a2875b3e18a3474ef9a471295dfcba"
-    },
-    "tools/guard/wrappers/prompt_live.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "f037f5946a32584d25f05462efa54aebb4e25d810ac2bafd1752fa7e7e7cdf75"
-    },
-    "tools/guard/wrappers/protect.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "a4a604e8b8976621e56b8eb01b0858743768af800268e52ea39ee99c93b43334"
-    },
-    "tools/guard/wrappers/push.py": {
-      "kind": "owned",
-      "mode": "755",
-      "sha256": "4f5064bc16c93a72cf737fb8cd8e80629112c0c7830411e6f084d374d89ec954"
+      "sha256": "3d09ee314c349306f3fb131e5979a13304e148db3b414bacbb4423a1167c73ea"
     },
     "tools/health/__init__.py": {
       "kind": "owned",
@@ -2826,7 +2302,7 @@
     "tools/health/checks/containment.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "bd759abd8d9e85026d48191b55f6889f45b8c2352ecec823dc7431fb320aa441"
+      "sha256": "db52778dc67a060a8123a9a5cb3bf29857ec291b35a0426d4e95d8c39112819c"
     },
     "tools/health/checks/dev_env.py": {
       "kind": "owned",
@@ -2841,7 +2317,7 @@
     "tools/health/checks/guards.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f9c656e3edc07fff2f2afef4b7ba407b7f5ec58f198fdc530f0586acd506da28"
+      "sha256": "d13cc116fada6c1d433c2d6d4feea04b3e25ee8f2bff5361e1e72f5572a83d6e"
     },
     "tools/health/checks/info.py": {
       "kind": "owned",
@@ -2856,27 +2332,32 @@
     "tools/health/checks/rulebook.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "df9e57ac06bbc95a957dc03697b200ab64de59120a4105fd9d1239f311eeb96c"
+      "sha256": "87c301b8d3cb1f5746dbc4948d0074848c075d3f84d9da1f8a614075f87baae7"
     },
     "tools/health/checks/rules.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e46e5db53b066e90f4d10fc77d51b0d6bf6240460073c594ce5d388f71d484d4"
+      "sha256": "5fd92971cf2103dc9a7a20c0ba1037a57d09ba72e13d5638234efe9ce50bb721"
     },
     "tools/health/checks/security.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "73972cb8b0825748bf739f9405b72b8631ee45e0a97e56304e836671a1782b44"
+      "sha256": "a1e03ea51e261d4b7df4638c9eaa1357c8dc10ab76a530cf144336a01d98c518"
+    },
+    "tools/health/checks/stakes.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "84cf0c6ffb89aa96fd0dc88eb0ced37eb3c5184ea108dd1dd5ab3c912f1bec98"
     },
     "tools/health/checks/verify.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e69ca6d1447ec6bd60dca2cb5942be4a1901e89589acd9c31baafaa86fb3d8fe"
+      "sha256": "2fc655d4efee4a4cb6a11d8e7958a0511e8e6ad5041a2bcfb20077babfa08609"
     },
     "tools/health/gitread.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "feb8a587199999b1fc2fc98204bd9c689576155852bd7b288ea5e47d04295c0f"
+      "sha256": "e64ca6770d42b60fc6d64f3a61d43673a0c0e23f9a06a15a4d28df2004a4a8b7"
     },
     "tools/health/model.py": {
       "kind": "owned",
@@ -2886,17 +2367,17 @@
     "tools/health/nightly.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "602a778e7e4dafd0b90dd4cfffe560b9b15b014d6817e6def9d71633fae1a51d"
+      "sha256": "32baa7abf7727c60b84cc2130b104cdbf161d09f3cfcac8b6604f13d13f5ebe4"
     },
     "tools/health/output.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "9d848a6d5b8a0bff7b9fddd7352ef620bf955cb6b7466d48e3c90f2895e2db80"
+      "sha256": "c56102288b05cc35b097d450a41a257f3c14ccffd3605bfdd2d8bd82a0c38597"
     },
     "tools/health/proof.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "1886ac2fbe932667e429f4a8a424dcffa20dd68b15c98185421a9fcd21113839"
+      "sha256": "bfe266366c51330095d26ba3c514f407fc97f0c04619b68d7f7888c9744b7636"
     },
     "tools/health/registry.py": {
       "kind": "owned",
@@ -2906,7 +2387,7 @@
     "tools/health/repo.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e8c324b0ae7e4ae8451e47f82741150587c2ebb8a080125aa11c3cf23716221f"
+      "sha256": "d1bbd94fa4bcf181abc67f0b29f0d5dfabf08c744d82313c4bd5beb321cfe84f"
     },
     "tools/health/report_issue.py": {
       "kind": "owned",
@@ -2916,7 +2397,7 @@
     "tools/health/rulelist.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "29f27a6da44e5b5ed49d827fd18bb99f6d76089ec8942146fdfe5d6541bd16ec"
+      "sha256": "0debaf36b26de7e1e1708eed0b1f50819f1f5b9e283287eb6cbd1d6c5f8942cf"
     },
     "tools/health/run.py": {
       "kind": "owned",
@@ -2926,7 +2407,7 @@
     "tools/health/runlog.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "87213d27900d07b217d9ae6eafb005f8df01ce7a80ad488e0aa542018c90edec"
+      "sha256": "be8f42d713c103ec51d80132d151ae5208ba85a66b20c4af9bd97b50de20d1b6"
     },
     "tools/health/schedule.py": {
       "kind": "owned",
@@ -2936,7 +2417,7 @@
     "tools/health/since.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "b602b858931af7b29271756b3b710a1faf4fe95efdd861905642260813ee1d18"
+      "sha256": "81458c7a198f81daa8b020eb82c50ebc5c6fb8fa0957b61e1591b7166f495eeb"
     },
     "tools/health/tests/__init__.py": {
       "kind": "owned",
@@ -2951,37 +2432,37 @@
     "tools/health/tests/fakes.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "384c89ded3fb509c5f88634d90f2808d9ecadfe87ee0d3d7d94207528411ada8"
+      "sha256": "510c466e81ddf3a0b258d6b56094412e3b8fce318ba517b5809cc6b68ed0451f"
     },
     "tools/health/tests/test_current.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "fd16ea3fdc26d20c7ea92b949b36542019095390d8959120b1647ce3d594110e"
+      "sha256": "5c6faab288dd3577dabae7d12ad02702a99907035537f624a34c362b54544063"
     },
     "tools/health/tests/test_guards.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "92b1109cdece19e22797491db66bec5a7a275c05bebff06876d45ccb2c8f3b78"
+      "sha256": "b828859beb80488612408a06d0da801195601a18340252fcc8dc6b40ec19722e"
     },
     "tools/health/tests/test_hardening.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "252e0e4285ce61ce29217e74d43372984bfcd0e8f31bde067a5e1ea8b95d525e"
+      "sha256": "56b0d6acc9a654c28499bc88d16674f1ce3e1bf96020b1425abf2ba808cad91f"
     },
     "tools/health/tests/test_nightly.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "bccf213606c2a08c8fb7ee55cf0b59142ce8ef173e0d06d90c63ab5b8a174af3"
+      "sha256": "b47c95aca60ea63aec2fa91652455a61d06c1dffd66013df2c0d303d3a75ce65"
     },
     "tools/health/tests/test_rules_area.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "dc2ae7545edb1bf95acfa75a389c2abd1e1f5b9911f826cd539345f4fe23d9ef"
+      "sha256": "8c87b8a79e72ce6a4983a54dbda3fb94db743819029aca50d0d252ea18340cb4"
     },
     "tools/health/tests/test_runner.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "6a6ab570740ff156b2b36532fe19639a576b80eabca01c93cfeaa64375306da9"
+      "sha256": "9b2a2ef9f0a10199f2fdfe46f76f5e5b97aa389af97b9a6eb72b8091bafb882a"
     },
     "tools/health/tests/test_schedule.py": {
       "kind": "owned",
@@ -2996,12 +2477,17 @@
     "tools/health/tests/test_verify_area.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "c5ccfffacdde1f74ec0f8e3dd555329f5842b5159c284e1de0861da3e3b17f4e"
+      "sha256": "30a529ab68e1b3410ae0016c4bcdfe8c94c53ff894df991ddd010bdc5d88e41a"
+    },
+    "tools/merge.py": {
+      "kind": "owned",
+      "mode": "755",
+      "sha256": "a477a0b048cdf1b893eaa86aac766a771c9ec0b9bd1a46df4ca745b67225f948"
     },
     "tools/plan.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "0883b325aec374419f5ecfbce3366a296656648f0bc82875a6c89d43914eddab"
+      "sha256": "d094961c1afaa9a34dcc6c0121467a262ad8380db927e63faf45debf727ad88d"
     },
     "tools/routes.py": {
       "kind": "owned",
@@ -3011,7 +2497,7 @@
     "tools/rules.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "ce7585da13a3636bef91a34a6a92c0de8d6145769fb13f8a48aa43f6abfb46c9"
+      "sha256": "bb91405bf70bb55cbcfffce7333adb3034320c4287db77e32cf3b5e671cbd3fb"
     },
     "tools/run_while.py": {
       "kind": "owned",
@@ -3041,12 +2527,12 @@
     "tools/scaffold/new_migration.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "f62fa8f89f479ef483ed6a8596456d75c45fc4d0f110713e62c04fbb29147ee1"
+      "sha256": "145d93afe48b3df74dff911078334a90e51cc5742792a043736408e193cdfc3b"
     },
     "tools/scaffold/new_module.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "e4ac58fcb51a4546db4b22dfe1ae7b9376d16e6c00ed03fc8171c6021a30e1d4"
+      "sha256": "bfa5fe6c56f364d69241d4e13a5190ccc08c586d19f98cc6f4da7fd1d77fe92d"
     },
     "tools/scaffold/new_screen.py": {
       "kind": "owned",
@@ -3246,17 +2732,17 @@
     "tools/setup.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "2c41ec97f2ac596b9b0a575ee041a69146fe76f467c107ed14e91cd834e0bdc7"
+      "sha256": "2bed5c593ba61b4c23a3c67eb4a6ceed52b2af88ed79b343c51d81a5ecbae82f"
     },
     "tools/verify.py": {
       "kind": "owned",
       "mode": "755",
-      "sha256": "dbc24a513a8733ae0807924953c66fd3d272ef6ec835b55a57e561e73ad914aa"
+      "sha256": "b4ad7253a4382963822dbff8aa68b99cc8df06572abb6749ae758e91353739b8"
     },
     "tools/verify_steps.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "9f923da02acb35278534872204b5dcf5869935a4ca13eb7a9d9a5d70ce8356a7"
+      "sha256": "cbf9c6dafa56eccd95ac2579b558d24b41fdd246308c89eafdc731c9e51304bf"
     },
     "tools/worktree_env.py": {
       "kind": "owned",
@@ -3264,6 +2750,6 @@
       "sha256": "b9c8e21686cd9d7cf08f692748e8a01cff0a3c99c8b9acfa9f730d184bf9ae99"
     }
   },
-  "profile_sha256": "dc0acc1c6c75889bd2fad5141ef3061557d81a9c5bef42a4f6884094a9e3bfe0",
+  "profile_sha256": "5baeaba831c224f3e8ceff26e19b832dd8ad6c83888dacc76627ecdaca3548b7",
   "schema_version": 1
 }

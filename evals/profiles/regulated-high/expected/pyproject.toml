@@ -29,7 +29,7 @@ dev = [
 package = false
 # R-COOLDOWN: a release must be 7 days old before uv will install it.
 exclude-newer = "7 days"
-# R-LOCK at High: never build a Python package from source; one that has no wheel is an ask-first item.
+# R-LOCK where something is at stake: never build a Python package from source; one that has no wheel is an ask-first item.
 no-build = true
 
 [tool.pytest.ini_options]

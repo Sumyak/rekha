@@ -1018,11 +1018,11 @@ def nevers_naming(rules_: list[dict[str, object]], path: str, root: Path) -> lis
 
 
 def generated(root: Path) -> list[str]:
-    """R-GEN's globs: the generated files (`tools/guard/stack.toml` [generated])."""
+    """R-GEN's globs: the generated files (tools/checks/generated_path.toml)."""
     import tomllib
 
     try:
-        data = tomllib.loads((Path(root) / "tools/guard/stack.toml").read_text(encoding="utf-8"))
+        data = tomllib.loads((Path(root) / "tools/checks/generated_path.toml").read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
         return []
-    return [str(g) for g in data.get("generated", {}).get("globs", [])]
+    return [str(g) for i in data.get("instance", []) if i.get("rule") == "R-GEN" for g in i.get("globs", [])]

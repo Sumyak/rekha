@@ -56,8 +56,8 @@ def test_installed_apps_list_the_modules_in_the_layer_maps_order():
     assert installed == [f"modules.{m}" for m in modules_top_to_bottom()]
 
 
-def test_migrations_are_where_the_guard_looks_for_them():
-    """The guard reads what is in each module's `migrations/` folder (tools/guard/stack.toml [migrations]), so no
+def test_migrations_are_where_the_checks_look_for_them():
+    """The checks read what is in each module's `migrations/` folder, so no
     settings file moves them, production's included (the tests run on other settings)."""
     files = sorted((ROOT / "backend" / "config" / "settings").glob("*.py"))
     moved = [f.name for f in files if "MIGRATION_MODULES" in f.read_text(encoding="utf-8")]
@@ -70,8 +70,8 @@ def test_critical_modules_are_the_profiles_h1_answer():
     profile = json.loads((ROOT / ".rekha" / "profile.json").read_text(encoding="utf-8"))
     critical = layer_map()["critical"]
     assert critical == profile["answers"].get("H1", []), (
-        "Fix: a module becomes critical with the owner's decision through `make new-module NAME=<module> CRITICAL=1 "
-        "DECISION=<id>`, which changes both lists together; put back the one edited by hand"
+        "Fix: a module becomes critical through `make new-module NAME=<module> CRITICAL=1`, "
+        "which changes both lists together; put back the one edited by hand"
     )
     assert set(critical) <= set(modules_top_to_bottom())
 
@@ -87,7 +87,7 @@ def test_the_pure_logic_rule_covers_exactly_the_critical_modules():
         assert instance.get("only_in") == expected, (
             f"R-PURE's `{instance['pattern']}` covers {instance.get('only_in')}, and the critical modules are "
             f"{layer_map()['critical']}. Fix: make the profile's H1 the critical list (`make new-module NAME=<module> "
-            "CRITICAL=1 DECISION=<id>` does it), then `rekha render --profile .rekha/profile.json`, which writes "
+            "CRITICAL=1` does it), then `rekha render --profile .rekha/profile.json`, which writes "
             "tools/checks/banned_api.toml from it."
         )
     assert pure or not expected, (

@@ -124,14 +124,13 @@ levels = ["fast", "verify", "full"]
 paths = ["docs/plans/**", "docs/handoffs/**"]
 needs = ["tools/plan.py"]
 
-# Plan 08 T0 and T3: the rule list, the facts file's Never block and each never's check data (in a data file or the
-# guard's config) match the profile (`make rules` would change nothing).
+# Plan 08 T0 and T3: the rule list, the facts file's Never block and each never's check data match the profile (`make rules` would change nothing).
 [[step]]
 id = "rules"
 group = "decisions"
 run = ["uv", "run", "python", "-P", "tools/rules.py", "check"]
 levels = ["fast", "verify", "full"]
-paths = [".rekha/profile.json", ".rekha/manifest.json", "tools/checks/rules.json", "tools/checks/*.toml", "tools/guard/config.toml", "docs/facts.md"]
+paths = [".rekha/profile.json", ".rekha/manifest.json", "tools/checks/rules.json", "tools/checks/*.toml", "docs/facts.md"]
 
 # The rule checks (section 05): every capability with a data file in tools/checks. A fast run checks
 # the changed files; a changed data file or layer map checks everything. The planted tests that
@@ -165,27 +164,13 @@ levels = ["fast", "verify", "full"]
 paths = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "frontend/e2e/rules/__snapshots__/**", "backend/modules/accounts/role_screens.json"]
 
 
-# The guard's own tests (hook rules, wrappers) and R-ROLESPLIT on .rekha/roles.toml. They need no database
-# and no Django, so pytest-django is switched off for them. About 2,400 tests, five minutes or more, so not in
-# the fast run, and in `make verify` only when the guard or the roles it reads changed against main: agents
-# can't change those files without the owner. `make verify-full` and CI run them every time.
+# The guard proves itself on the Python its hook runs with: the computer's own, which may be old.
 [[step]]
-id = "guard-tests"
-group = "guards"
-run = ["uv", "run", "pytest", "-q", "-p", "no:django", "tools/guard/tests"]
-levels = ["verify", "full"]
-paths = ["tools/guard/**", ".rekha/roles.toml"]
-when_changed = ["verify"]
-
-# Plan 04 T9: each hook rule in force proves itself. tools/guard/planted.py sends tool calls that break
-# it through the hook (and plants a failing file for the Stop hook's check), and fails when one gets
-# through. Not in the fast run: it runs that fast check itself.
-[[step]]
-id = "guard-planted"
-group = "guards"
-run = ["uv", "run", "python", "-P", "tools/guard/planted.py"]
-levels = ["verify", "full"]
-paths = ["tools/guard/**", ".rekha/roles.toml", ".claude/**", "Makefile", "tools/verify.py", "tools/verify_steps.toml"]
+id = "guard"
+group = "checks"
+run = ["python3", ".claude/guard/guard.py", "--check"]
+levels = ["fast", "verify", "full"]
+paths = [".claude/**"]
 
 [[step]]
 id = "unit-py"

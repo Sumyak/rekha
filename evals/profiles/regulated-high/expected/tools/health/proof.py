@@ -1,7 +1,5 @@
 """The proofs that the repo's rules are enforced, taken from real runs (section 05, "Every check must prove itself").
 
-    guard_planted(repo)   the guard's planted cases (tools/guard/planted.py), sent through the repo's own hook
-                          scripts in a throwaway copy of the repo, so the Stop hook's case never breaks a file here
     planted_tests(repo)   backend/tests/rules/planted, run by the repo's own pytest
     evidence(repo, ids)   the tests named, run with the repo's test database (tools/verify.py --evidence)
 
@@ -11,12 +9,10 @@ Each is run once, however many checks ask. Written by Rekha; standard library on
 
 from __future__ import annotations
 
-import contextlib
 import re
 import tempfile
 import xml.etree.ElementTree as ElementTree
-from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from health.repo import CantCheck, Repo, RepoFileError
@@ -24,11 +20,8 @@ from health.repo import CantCheck, Repo, RepoFileError
 Outcome = str  # "passed" | "failed" | "skipped" | "no-tool" (what its check uses isn't installed: nothing failed)
 Triple = tuple[str, str, str]  # (rule id, capability, proof type)
 
-HARNESS = "backend/tests/rules/harness.py"
 PLANTED_DIR = "backend/tests/rules/planted"
-GUARD_PLANTED = "tools/guard/planted.py"
-HOOKS = ".claude/hooks"
-COPY_S, PLANTED_S, TESTS_S, EVIDENCE_S = 120, 300, 900, 900
+TESTS_S, EVIDENCE_S = 900, 900
 RESTORE = "put it back with `git checkout -- {path}`, or re-render the repo (`rekha render`)"
 SETUP = "run `make setup`, then `make health` again"
 
@@ -39,98 +32,6 @@ class Proof:
 
     outcome: Outcome
     detail: str = ""
-
-
-@dataclass
-class GuardRun:
-    rules: dict[str, Proof] = field(default_factory=dict)
-    broken: str | None = None  # the run itself failed: no rule's result can be trusted
-
-
-# --- the guard's planted cases ---------------------------------------------------------------------------------------
-
-_CAUGHT = re.compile(r"(R-[A-Z0-9-]+) caught all \d+ planted cases")
-_MISSED = re.compile(r"(R-[A-Z0-9-]+) missed (\d+ of \d+) planted cases:")
-_BARE = re.compile(r"(R-[A-Z0-9-]+) is in force here but has no planted case")
-_SKIPPED = re.compile(r"skipped (R-[A-Z0-9]+(?:-[A-Z0-9]+)*)('s)?:? ?(.*)")
-
-
-def read_guard_run(text: str) -> dict[str, Proof]:
-    """planted.py's lines, as a result for each rule. A rule with a missed case failed, whatever else is said of it."""
-    found: dict[str, Proof] = {}
-    missing: str | None = None
-    for line in text.splitlines():
-        if missing and line.startswith("  - "):
-            proof = found[missing]
-            proof.detail = f"{proof.detail}; {line[4:]}" if proof.detail else line[4:]
-            continue
-        missing = None
-        if m := _CAUGHT.match(line):
-            found.setdefault(m.group(1), Proof("passed"))
-        elif m := _MISSED.match(line):
-            found[m.group(1)] = Proof("failed")
-            missing = m.group(1)
-        elif m := _BARE.match(line):
-            found[m.group(1)] = Proof("skipped", "it is in force, but the guard's settings give it nothing to stop")
-        elif m := _SKIPPED.match(line):
-            rule = m.group(1)
-            if rule not in found or found[rule].outcome == "passed":
-                found[rule] = Proof("skipped", line.removeprefix("skipped "))
-    return found
-
-
-@contextlib.contextmanager
-def scratch(repo: Repo) -> Iterator[Path]:
-    """A copy of the repo, as the planted tests make one (the installed packages linked), with one commit on main:
-    what is in the working folder now counts as merged there."""
-    harness = repo.tool(HARNESS)
-    with harness.in_copy({}) as copy:
-        # a git with no settings but these and an empty template, so nothing of this computer's runs in the copy
-        env: dict[str, str | None] = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
-        env |= dict.fromkeys(
-            ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS")
-        )
-        settings = ["-c", "user.name=health", "-c", "user.email=health@example.com"]
-        for args in (
-            ["init", "-q", "--template=", "-b", _main(repo)],
-            ["add", "-A"],
-            ["commit", "-q", "-m", "a copy for health"],
-        ):
-            done = repo.run(["git", *settings, *args], COPY_S, env=env, cwd=copy)
-            if done.returncode != 0:
-                raise CantCheck(
-                    "git",
-                    f"git couldn't make the copy of the repo the guard is tried in ({_last(done.stderr)})",
-                    "check that `git --version` works in this terminal, then run `make health` again",
-                )
-        yield copy
-
-
-def _main(repo: Repo) -> str:
-    branches = repo.guard_config.get("protected_branches")
-    return str(branches[0]) if isinstance(branches, list) and branches else "main"
-
-
-def guard_planted(repo: Repo) -> GuardRun:
-    """What the guard answers to each planted tool call, through the hook scripts Claude Code runs."""
-
-    def work() -> GuardRun:
-        if not (repo.root / GUARD_PLANTED).is_file():
-            raise RepoFileError(GUARD_PLANTED, f"{GUARD_PLANTED} is missing", RESTORE.format(path=GUARD_PLANTED))
-        with scratch(repo) as copy:
-            env = {"CLAUDE_PROJECT_DIR": None}
-            done = repo.script(GUARD_PLANTED, "--via", HOOKS, timeout=PLANTED_S, cwd=copy, env=env)
-        rules = read_guard_run(done.stdout)
-        if done.timed_out:
-            return GuardRun(rules, f"it didn't finish in {PLANTED_S // 60} minutes")
-        unexplained = done.returncode not in (0, 1) or (
-            done.returncode == 1 and all(p.outcome == "passed" for p in rules.values())
-        )
-        if unexplained or not rules:
-            return GuardRun(rules, _last(done.stderr) or f"it ended with exit code {done.returncode}")
-        return GuardRun(rules)
-
-    return repo.once("guard-planted", work)
 
 
 # --- the planted tests -----------------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 packages:
   - frontend
-# R-COOLDOWN: a release must be 1 day old before pnpm will install it (minutes).
-minimumReleaseAge: 1440
+# R-COOLDOWN: a release must be 3 days old before pnpm will install it (minutes).
+minimumReleaseAge: 4320
 # Resolve dependencies as they stood when the newest exact pin was published (the pins are older than the
 # cooldown). pnpm's default takes the newest release old enough, and fails (ERR_PNPM_NO_MATURE_MATCHING_VERSION)
 # when that one needs a dependency published within the cooldown, instead of going back to an older one.

@@ -2,7 +2,7 @@
 allowed.
 
 Each [[instance]] in tools/checks/dep_lock.toml has:
-    source_builds  whether uv may build a Python package from source (false at High: `no-build`)
+    source_builds  whether uv may build a Python package from source (false where something is at stake: `no-build`)
     manifests      the projects' files, each of which must exist (pyproject.toml, pnpm-workspace.yaml)
     message        what was found; fix: what to do instead
 
@@ -72,7 +72,7 @@ def validate(instance: dict[str, Any]) -> None:
     if not isinstance(instance.get("source_builds"), bool):
         raise checklib.DataError(
             f"{instance['rule']}: `source_builds` in {checklib.data_path(CAPABILITY)} must be true or false. "
-            "Fix: set it to the level's value (false at High)."
+            "Fix: false where something is at stake (docs/facts.md)."
         )
     if not checklib.strings(instance.get("manifests"), "manifests"):
         raise checklib.DataError(
@@ -157,7 +157,7 @@ class _Found:
                 rel,
                 deplib.line_of(text, r"^dependencies\s*="),
                 f"{lock} isn't in step with it ({_first_error(done.stderr + done.stdout)})",
-                "add packages with `make add-dep`, which locks them; to re-lock as it is, run `uv lock`",
+                "add packages with `uv add` or `pnpm add`, which lock them; to re-lock as it is, run `uv lock`",
             )
         self.uv_hashes(lock)
 
@@ -236,7 +236,7 @@ class _Found:
                     lock,
                     None,
                     f"it isn't in step with the package.json files ({_first_error(done.stderr + done.stdout)})",
-                    "add packages with `make add-dep`, which locks them; to re-lock as it is, run "
+                    "add packages with `uv add` or `pnpm add`, which lock them; to re-lock as it is, run "
                     "`pnpm install --lockfile-only`",
                 )
         self.pnpm_hashes(lock)

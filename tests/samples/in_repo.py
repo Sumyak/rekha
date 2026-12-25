@@ -17,11 +17,11 @@ ROOT = Path.cwd()
 sys.path.append(str(ROOT / "tools"))
 
 from health.repo import Repo  # noqa: E402
-from health.rulelist import active, kinds, required, rows, strictness  # noqa: E402
+from health.rulelist import active, every_way_in, kinds, required, rows  # noqa: E402
 
 
 def in_force(repo: Repo) -> dict[str, object]:
-    need = sorted(required(active(repo), strictness(repo), kinds(repo)))
+    need = sorted(required(active(repo), every_way_in(repo), kinds(repo)))
     entries = {e.id: e for e in repo.rules}
     resting = {
         r["id"]: f"waits for {', '.join(r['waiting'])}" if r["state"] == "pending" else f"{entries[r['id']].reason}"
@@ -35,15 +35,17 @@ def proofs(repo: Repo) -> dict[str, object]:
     asked = in_force(repo)
     need = asked["required"]
     assert isinstance(need, list)
-    harness, checks = repo.tool("backend/tests/rules/harness.py"), repo.tool("tools/checks/checklib.py")
+    harness = repo.tool("backend/tests/rules/harness.py")
     examples = []
     for rule, capability, kind in need:
-        if kind == "planted" and not hasattr(checks.runner(capability), "HOOK_ONLY"):
+        if kind == "planted":
             files, why = {}, ""
             try:
                 files = harness.planted(capability, rule)
             except AssertionError as exc:
                 why = str(exc)
+            if any(not isinstance(text, str) for text in files.values()):
+                continue  # a change against main: its planted test makes one in a scratch repo
             examples.append({"rule": rule, "capability": capability, "files": files, "why": why})
     return {**asked, "examples": examples}
 

@@ -111,10 +111,10 @@ def state(repo: Room) -> str:
 
 
 def switch_on(repo: Room, module: str) -> None:
-    """The owner gave the rule in the interview, so decision 0001 is the yes (R071)."""
+    """No new yes: the owner gave the rule in the interview (R071)."""
     need(state(repo) == "pending", f"{RULE} should wait for its first code")
     said = repo.make("rule-activate", f"RULE={RULE}", f"TARGET={module}")
-    need("with decision 0001" in said and state(repo) == "active", f"{RULE} isn't switched on: {said}")
+    need(f"{RULE} activated for {module}" in said and state(repo) == "active", f"{RULE} isn't switched on: {said}")
 
 
 def rule_at_high(repo: Room, did: list[str]) -> Rule:

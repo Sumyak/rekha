@@ -4,14 +4,13 @@
     tools/rules.py sync      rebuild the never rows of tools/checks/rules.json and the `## Never` block of
                              docs/facts.md from .rekha/profile.json, update their hashes in .rekha/manifest.json,
                              and print each never's check data as the profile gives it where it differs
-    tools/rules.py check     fail when `sync` would change anything, when a derived file was edited (even with
-                             a decision), when a never's check data doesn't follow the profile (its `profile`
-                             fingerprint, or a key its params give), when an `activated` row isn't carried out by
-                             the rule list, or when a rule active on main went back to pending here (the `rules`
-                             verify step)
-    tools/rules.py activate --rule R --target T [--decision NNNN]
-                             make a pending rule active for one target (`make rule-activate`, plan 08 T9); no
-                             decision for a "never" the owner gave in the interview, unchanged since
+    tools/rules.py check     fail when `sync` would change anything, when a derived file was edited, when a
+                             never's check data doesn't follow the profile (its `profile` fingerprint, or a key
+                             its params give), when an `activated` row isn't carried out by
+                             the rule list, or when a rule active on main went back to pending here (the
+                             `rules` verify step)
+    tools/rules.py activate --rule R --target T
+                             make a pending rule active for one target (`make rule-activate`)
 
 A rule's state has one home: the profile. A rule that waits for code (a module's table test, a model) lists
 its targets in `waiting`; a target with an `activated` row in the profile is written. The rule is active when
@@ -19,19 +18,15 @@ nothing waits, or when at least one of its targets is activated; the checks then
 target still waits.
 
 `activate` is the one way from pending to active, all or nothing, in this order: the target is really written
-(the model exists, or the module's table test is one pytest runs); the owner's yes is there: the decision is
-current, quotes the owner and names the rule, the target and the profile on its `- What changed:` line, or, for a
-never the owner gave in the interview and nobody changed since, it is the setup decision, 0001, and nothing new is
-asked (R071.1; tools/guard/interview.py says which, for this and for CI); the `activated` row goes into
-the profile; the rule's planted test is written and its `- Planted violation:` line in docs/rules.md names it
-(a never's fixed three lines are written here; a default rule's instance and planted test are the pack's own
-files, so `rekha render` writes them, and refuses to start without `rekha` on PATH); `make rules` runs; the use
-is logged to .rekha/logs/wrappers.jsonl as the guard's wrappers log theirs. A failure or a stop (Ctrl-C, the
-session ending) after the row is written puts every file back; after a hard kill, running the command again with
-the decision finishes it. Nothing turns a rule back: `check` compares the `activated` rows with main's (origin/main
-and the local main, as the guard counts what is merged), and a row that is gone fails unless the rule (or the
+(the model exists, or the module's table test is one pytest runs); the `activated` row goes into the profile; the
+rule's planted test is written and its `- Planted violation:` line in docs/rules.md names it (a never's fixed three
+lines are written here; a default rule's instance and planted test are the pack's own files, so `rekha render`
+writes them, and refuses to start without `rekha` on PATH); `make rules` runs. It asks nobody: a rule switched on
+only protects more. A failure or a stop (Ctrl-C, the session ending) after the row is written puts every file back;
+after a hard kill, running the command again finishes it. Nothing turns a rule back: `check` compares the
+`activated` rows with main's (origin/main and the local main), and a row that is gone fails unless the rule (or the
 target) is gone too and a current decision that isn't on that main yet names it on its `- Rules:` line: a decision
-already merged was the yes for an earlier change (the one that switched the rule on, for one).
+already merged was the yes for an earlier change.
 
 Rekha's render imports this file (the rows of rules.json, the never fingerprint, `top_nevers`, the facts file's
 Never block and the escaping of owner text in Markdown, the profile's hash), so the plugin and the repo run the
@@ -65,7 +60,7 @@ FACTS = "docs/facts.md"
 # The capabilities whose rules wait for code, and the parameter that names what they wait for. Rekha's
 # core/capabilities.toml says the same with `target` (a Rekha test keeps the two equal).
 TARGETS = {"rule-test": "module", "immutable-record": "table", "scoped-data": "models"}
-KEYS = ("id", "slug", "text", "source", "state", "capabilities", "waiting", "fingerprint")
+KEYS = ("id", "slug", "text", "source", "state", "capabilities", "waiting", "fingerprint", "warn")
 # The profile's keys in Rekha's order (rekha/profile.py KEY_ORDER; a Rekha test keeps the two equal): `activate`
 # writes the profile as Rekha does.
 PROFILE_KEYS = (
@@ -75,7 +70,6 @@ PROFILE_KEYS = (
     "adapters",
     "answers",
     "sources",
-    "strictness",
     "nevers",
     "activated",
     "modules",
@@ -86,11 +80,11 @@ PROFILE_KEYS = (
 )
 RULES_MD = "docs/rules.md"
 PLANTED = "backend/tests/rules/planted"
-LOG_SCRIPT = "rule_activate"  # its name in .rekha/logs/wrappers.jsonl
-# A decision's optional lines (plan 08 T1 adds them to `make decision`): the rules it is about, and the decisions it
-# replaces. Read here until the guard reads `Supersedes` itself (plan 08 T1's `guard.decisions.replaced`).
+# How a decision file is named, and its lines: the owner's words, the rules it is about, the decisions it replaces.
+DECISION_FILE = re.compile(r"([0-9]{4,})-[a-z0-9][a-z0-9-]*\.md")
+OWNER_WORDS = re.compile(r"^- The owner's words:[ \t]*\S", re.MULTILINE)
 RULES_LINE = re.compile(r"^- Rules:[ \t]*(.*)$", re.MULTILINE)
-SUPERSEDES = "- Supersedes:"  # every such line counts, in any decision file (as the guard reads it, plan 08 T1)
+SUPERSEDES = "- Supersedes:"  # every such line counts, in any decision file
 DECISIONS = "docs/decisions"
 MAIN_REFS = ("refs/remotes/origin/main", "refs/heads/main")
 
@@ -154,9 +148,10 @@ def row(
     capabilities: list[str],
     waiting: list[str],
     rule_fingerprint: str | None,
+    warn: bool = False,
 ) -> dict[str, Any]:
     """One entry of rules.json, keys in their fixed order."""
-    values = (rule_id, rule_slug, text, source, state, list(capabilities), list(waiting), rule_fingerprint)
+    values = (rule_id, rule_slug, text, source, state, list(capabilities), list(waiting), rule_fingerprint, warn)
     return dict(zip(KEYS, values, strict=True))
 
 
@@ -316,20 +311,15 @@ DERIVED: dict[str, tuple[str, ...]] = {
     "rule-test": ("module",),
     "immutable-path": ("globs",),
     "generated-path": ("globs",),
-    "ask-gate": ("paths", "commands"),
+    "ask-gate": ("globs",),
 }
-# The hook's capabilities keep a never in tools/guard/config.toml, under these tables, not in a data file.
-GUARD_CONFIG = "tools/guard/config.toml"
-GUARD_TABLES = {
-    "immutable-path": ("immutable", "never"),
-    "generated-path": ("generated", "never"),
-    "ask-gate": ("ask", "never"),
-}
+# The commands an owner's "never without me" names: the guard refuses them.
+GUARD_JSON = ".claude/guard/guard.json"
 
 
 def data_file(capability: str) -> str:
-    """`banned-api` -> `tools/checks/banned_api.toml`; a hook capability -> tools/guard/config.toml."""
-    return GUARD_CONFIG if capability in GUARD_TABLES else f"tools/checks/{capability.replace('-', '_')}.toml"
+    """`banned-api` -> `tools/checks/banned_api.toml`."""
+    return f"tools/checks/{capability.replace('-', '_')}.toml"
 
 
 # Endings that make `a.b` a web address for certain, not a name in code (tools/checks/never_patterns.py has the same
@@ -387,7 +377,7 @@ def derived_instances(never: dict[str, Any]) -> list[dict[str, Any]]:
     if capability in ("immutable-path", "generated-path"):
         return [{"globs": [params.get("glob")]}]
     if capability == "ask-gate":
-        return [{"paths": list(params.get("paths", [])), "commands": list(params.get("commands", []))}]
+        return [{"globs": list(params["paths"])}] if params.get("paths") else []
     if capability in DERIVED:
         return [{key: params.get(key) for key in DERIVED[capability]}]
     return []
@@ -406,8 +396,7 @@ def _shown_value(value: Any) -> str:
 
 
 def check_data(root: Path, capability: str) -> tuple[list[dict[str, Any]], str | None]:
-    """(every entry of the capability's check data, a problem reading it). For a hook capability, the
-    `[[<table>.never]]` items of tools/guard/config.toml."""
+    """(every entry of the capability's check data, a problem reading it)."""
     import tomllib
 
     rel = data_file(capability)
@@ -418,12 +407,22 @@ def check_data(root: Path, capability: str) -> tuple[list[dict[str, Any]], str |
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as e:
         return [], f"{rel} can't be read ({e})"
-    if capability in GUARD_TABLES:
-        table, key = GUARD_TABLES[capability]
-        items = data.get(table, {}).get(key, []) if isinstance(data.get(table), dict) else []
-    else:
-        items = data.get("instance", [])
+    items = data.get("instance", [])
     return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else [], None
+
+
+def params_commands(never: dict[str, Any]) -> list[str]:
+    return [str(c) for c in (never.get("params") or {}).get("commands") or []]
+
+
+def guarded_commands(root: Path) -> list[str]:
+    """The commands the guard keeps for the owner (`owner_commands` in .claude/guard/guard.json)."""
+    try:
+        data = json.loads((root / GUARD_JSON).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    found = data.get("owner_commands") if isinstance(data, dict) else None
+    return [str(c) for c in found] if isinstance(found, list) else []
 
 
 def instance_problems(root: Path, nevers: list[dict[str, Any]] | None = None) -> list[tuple[str, str, str]]:
@@ -451,20 +450,25 @@ def instance_problems(root: Path, nevers: list[dict[str, Any]] | None = None) ->
         want = derived_instances(never)
         fp = fingerprint(never)
         set_from = f"set its keys from {PROFILE}: `make rules` prints them"
+        if capability == "ask-gate":
+            unguarded = [c for c in params_commands(never) if c not in guarded_commands(root)]
+            if unguarded:
+                what = f"{GUARD_JSON} doesn't keep {', '.join(f'`{c}`' for c in unguarded)} for the owner"
+                found.append((never["id"], what, "add it to its `owner_commands`"))
+        if not mine and not want:
+            continue
         if not mine:
             found.append((never["id"], f"{rel} has nothing for it", f"add its entry ({set_from})"))
             continue
-        if capability not in GUARD_TABLES:
-            stale = [i for i in mine if i.get("profile") != fp]
-            if stale:
-                found.append(
-                    (
-                        never["id"],
-                        f"{never['id']} changed in {PROFILE} since its instance in {rel} was written (its "
-                        "`profile` fingerprint is another)",
-                        f"update the instance, then set its `profile` to {fp} (what `make rules` prints)",
-                    )
+        if any(i.get("profile") != fp for i in mine):
+            found.append(
+                (
+                    never["id"],
+                    f"{never['id']} changed in {PROFILE} since its instance in {rel} was written (its "
+                    "`profile` fingerprint is another)",
+                    f"update the instance, then set its `profile` to {fp} (what `make rules` prints)",
                 )
+            )
         have = sorted(_shown_value(_defaults(capability, i)) for i in mine)
         should = sorted(_shown_value(_defaults(capability, w)) for w in want)
         if have != should:
@@ -495,8 +499,10 @@ def expected_entries(never: dict[str, Any]) -> list[str]:
     for entry in derived_instances(never):
         keys = ", ".join(f"{k} = {_shown_value(v)}" for k, v in entry.items())
         out.append(f"{never['id']} in {rel}: {keys}" if keys else f"{never['id']} in {rel}")
-    if capability not in GUARD_TABLES:
+    if out:
         out.append(f"{never['id']} in {rel}: profile = {_shown_value(fingerprint(never))}")
+    if capability == "ask-gate" and params_commands(never):
+        out.append(f"{never['id']} in {GUARD_JSON}: owner_commands holds {_shown_value(params_commands(never))}")
     return out
 
 
@@ -593,7 +599,7 @@ def _manifest(root: Path) -> dict[str, Any]:
     return data
 
 
-DERIVED_FILES = (RULES_JSON, FACTS)  # rebuilt from the profile, never edited: not even with a decision
+DERIVED_FILES = (RULES_JSON, FACTS)  # rebuilt from the profile, never edited
 
 
 def _hand_edited(root: Path, manifest: dict[str, Any], rel: str = RULES_JSON) -> bool:
@@ -611,13 +617,12 @@ def _has_facts(root: Path, manifest: dict[str, Any]) -> bool:
     return (root / FACTS).is_file() or isinstance(manifest["files"].get(FACTS), dict)
 
 
-def _decided(manifest: dict[str, Any]) -> list[str]:
-    """The derived files whose manifest entry carries a decision (a decided edit, recorded with accept_edit):
-    a later render would keep that edit, so a rule changed in the profile would never reach the file."""
+def _edited(manifest: dict[str, Any]) -> list[str]:
+    """The derived files a render was told to keep as edited: a rule changed in the profile would never reach them."""
     return [
         rel
         for rel in DERIVED_FILES
-        if isinstance(manifest["files"].get(rel), dict) and manifest["files"][rel].get("decision")
+        if isinstance(manifest["files"].get(rel), dict) and manifest["files"][rel].get("edited")
     ]
 
 
@@ -635,8 +640,8 @@ def facts_text(root: Path, rows: list[dict[str, Any]]) -> str:
 
 
 def _record(manifest: dict[str, Any], rel: str, text: str) -> None:
-    """The manifest entry for a file `make rules` wrote: the render's bytes, so no decision."""
-    entry = {k: v for k, v in manifest["files"][rel].items() if k != "decision"}
+    """The manifest entry for a file `make rules` wrote: the render's bytes."""
+    entry = {k: v for k, v in manifest["files"][rel].items() if k != "edited"}
     entry["sha256"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
     manifest["files"][rel] = entry
 
@@ -691,7 +696,7 @@ def sync(root: Path = ROOT) -> list[str]:
     said: list[str] = []
     path = root / RULES_JSON
     wrote = False
-    if path.read_text(encoding="utf-8") == text and "decision" not in manifest["files"][RULES_JSON]:
+    if path.read_text(encoding="utf-8") == text and "edited" not in manifest["files"][RULES_JSON]:
         said.append(f"{RULES_JSON}: already up to date.")
     else:
         if path.read_text(encoding="utf-8") != text:
@@ -702,7 +707,7 @@ def sync(root: Path = ROOT) -> list[str]:
         said += [f"- {line}" for line in _changes(before, after)]
     if facts:
         new_facts = facts_text(root, after)
-        if (root / FACTS).read_text(encoding="utf-8") == new_facts and "decision" not in manifest["files"][FACTS]:
+        if (root / FACTS).read_text(encoding="utf-8") == new_facts and "edited" not in manifest["files"][FACTS]:
             said.append(f"{FACTS}: its `{NEVER_HEADING}` block is already up to date.")
         else:
             if (root / FACTS).read_text(encoding="utf-8") != new_facts:
@@ -750,11 +755,10 @@ def check(root: Path = ROOT) -> list[str]:
                 f"R-MAP broken in {rel}: it was changed by hand; what it says comes from {PROFILE}.\n"
                 f"Fix: restore it (git checkout -- {rel}), then run `make rules`. Why: docs/rules.md#r-map"
             )
-    for rel in _decided(manifest):
+    for rel in _edited(manifest):
         problems.append(
-            f"R-MAP broken in {MANIFEST}: {rel} is recorded as a decided edit (decision "
-            f"{manifest['files'][rel]['decision']}), and it is rebuilt from {PROFILE}, never edited, so a later "
-            f"change to the rules would not reach it.\n{fix}"
+            f"R-MAP broken in {MANIFEST}: {rel} is marked as the team's own, and it is rebuilt from {PROFILE}, never "
+            f"edited, so a later change to the rules would not reach it.\n{fix}"
         )
     if problems and any("changed by hand" in p or "is missing" in p for p in problems):
         return problems
@@ -806,7 +810,7 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
 def main_profiles(root: Path) -> tuple[list[tuple[str, dict[str, Any]]], list[str]]:
     """((ref, its profile) for each main to compare with, the mains whose profile is there and can't be read).
 
-    The mains are origin/main and the local main, as the guard counts what is merged. A local main that is
+    The mains are origin/main and the local main. A local main that is
     behind origin/main (the usual state of a clone) is left out: origin/main says all it says, and later. A
     local main that is ahead of it, or apart from it, is compared too: a remote main that wasn't fetched since,
     or was pointed back, doesn't hide a rule the local one has active. No main at all, or none with a profile:
@@ -850,8 +854,6 @@ def main_profiles(root: Path) -> tuple[list[tuple[str, dict[str, Any]]], list[st
 
 def _decision_files(root: Path) -> list[tuple[str, str, str]]:
     """(id, file name, text) of every decision file in docs/decisions: plain files named `<id>-<name>.md`."""
-    from guard.decisions import DECISION_FILE
-
     found: list[tuple[str, str, str]] = []
     folder = root / DECISIONS
     for path in sorted(folder.iterdir()) if folder.is_dir() and not folder.is_symlink() else []:
@@ -866,15 +868,8 @@ def _decision_files(root: Path) -> list[tuple[str, str, str]]:
 
 
 def replaced(root: Path) -> dict[str, str]:
-    """Each replaced decision -> the decisions that replace it ("0012", or "0012, 0015"). The guard's own reading
-    (`guard.decisions.replaced`, plan 08 T1) once it has one. Until then the same reading, here: every
-    `- Supersedes:` line of every decision file, whether or not that file quotes the owner yet, so a decision
-    is never counted current here and replaced there."""
-    import guard.decisions
-
-    theirs = getattr(guard.decisions, "replaced", None)
-    if theirs is not None:
-        return dict(theirs(root))
+    """Each replaced decision -> the decisions that replace it ("0012", or "0012, 0015"): every `- Supersedes:` line
+    of every decision file, whether or not that file quotes the owner."""
     by: dict[str, set[str]] = {}
     for number, _, text in _decision_files(root):
         for line in text.splitlines():
@@ -887,8 +882,6 @@ def replaced(root: Path) -> dict[str, str]:
 def retiring(root: Path) -> dict[str, list[tuple[str, str]]]:
     """rule -> (id, file name) of each current decision (it quotes the owner, and none replaces it) that names
     the rule on its `- Rules:` line."""
-    from guard.decisions import OWNER_WORDS
-
     gone = replaced(root)
     out: dict[str, list[tuple[str, str]]] = {}
     for number, name, text in _decision_files(root):
@@ -996,10 +989,6 @@ def went_back(root: Path) -> list[tuple[str, str]]:
 
 # --- make rule-activate (plan 08 T9) -------------------------------------------------------------------------------
 
-FIX_DECISION = (
-    "ask the owner in chat (the rule, what it now applies to, and why), then record their yes with make decision, "
-    "naming the rule, the target and .rekha/profile.json on its `- What changed:` line"
-)
 # Folders a snapshot leaves out: installed packages, caches, Rekha's logs and the night run's copy (R099; activate
 # never writes there).
 SNAPSHOT_SKIP = {".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
@@ -1007,7 +996,7 @@ SNAPSHOT_SKIP_PATHS = {".rekha/logs", ".rekha/venvs", ".rekha/nightly"}
 
 
 def _tools_on_path(root: Path) -> None:
-    """The repo's own guard (tools/guard) and checks (tools/checks) importable, as their scripts import them."""
+    """The repo's own checks (tools/checks) importable, as their scripts import them."""
     for folder in (root / "tools", root / "tools/checks"):
         if str(folder) not in sys.path:
             sys.path.append(str(folder))
@@ -1200,46 +1189,12 @@ def _what_it_waits_for(root: Path, rule: str) -> tuple[str, list[str], bool]:
     return capability, targets, False
 
 
-def why_not_interview(root: Path, rule: str, target: str) -> str | None:
-    """Why the owner's yes in the interview (decision 0001) doesn't cover switching `rule` on for `target`, or
-    None when it does: tools/guard/interview.py's answer for this checkout and for each main, so a branch can't
-    make a never the owner's by editing the profile or 0001. CI reads the base branch's own files."""
-    from guard import interview, paths
-    from guard.decisions import DECISION_FILE
-    from guard.decisions import replaced as taken_back
-
-    try:
-        gone = taken_back(root, paths.main_refs(root, ("main",)))
-    except paths.GitUnavailable as e:
-        return f"git can't say what is merged ({e})"
-    found = [
-        p for p in sorted((root / DECISIONS).glob("*.md"))
-        if (m := DECISION_FILE.fullmatch(p.name)) and m.group(1) == interview.SETUP
-    ]  # fmt: skip
-    ok = len(found) == 1 and not found[0].is_symlink() and found[0].is_file() and interview.SETUP not in gone
-    setup = found[0].read_text(encoding="utf-8", errors="replace") if ok else None
-    mains, unread = main_profiles(root)
-    if unread:
-        return f"{unread[0].removeprefix('refs/heads/').removeprefix('refs/remotes/')}'s {PROFILE} can't be read"
-    for ref, _ in mains if ok else []:
-        rel = found[0].relative_to(root).as_posix()
-        same = _git(root, "diff", "--quiet", ref, "--", rel)
-        if same is None or same.returncode != 0:
-            return f"decision {interview.SETUP} isn't as main has it"
-    for data in [_read_json(root / PROFILE, PROFILE), *(data for _, data in mains)]:
-        why = interview.why_not_covered(data, setup, rule, target)
-        if why is not None:
-            return why
-    return None
-
-
-def activate(root: Path, rule: str, target: str, decision: str | None) -> list[str]:
-    """`make rule-activate`: the six steps, all or nothing. Returns what it says; raises RulesError for a refusal,
+def activate(root: Path, rule: str, target: str) -> list[str]:
+    """`make rule-activate`: the steps above, all or nothing. Returns what it says; raises RulesError for a refusal,
     with nothing written."""
     if not rule or not target:
         raise RulesError(
-            "this needs the rule and what it now applies to. Fix: make rule-activate RULE=R-NEVER-3 TARGET=orders, "
-            "with DECISION=<id> unless the owner gave the rule in the interview."
+            "this needs the rule and what it now applies to. Fix: make rule-activate RULE=R-NEVER-3 TARGET=orders."
         )
     capability, targets, is_never = _what_it_waits_for(root, rule)
     _, activated = _profile(root)
@@ -1250,7 +1205,7 @@ def activate(root: Path, rule: str, target: str, decision: str | None) -> list[s
             f"Fix: nothing to do; its check already runs."
         )
     # The row is there already. With everything behind it, there is nothing to do. With something missing, an
-    # earlier run was cut short after writing the row (a hard kill): this run finishes it, decision first.
+    # earlier run was cut short after writing the row (a hard kill): this run finishes it.
     again = target in done
     if again and _carried_out(root, rule, target):
         raise RulesError(f"{rule} is already active for {target}. Fix: nothing to do; its check already runs.")
@@ -1276,29 +1231,7 @@ def activate(root: Path, rule: str, target: str, decision: str | None) -> list[s
             "on it from the moment it is active), then run this again."
         )
 
-    # 2. the owner's yes: in the interview, or a decision that is current, quotes them and names the rule, the
-    # target and the profile
-    from guard.interview import SETUP
-    from guard.wrappers._common import Refused, require_decision
-
-    if not decision or decision == SETUP:
-        why = why_not_interview(root, rule, target)
-        if why is not None:
-            raise RulesError(
-                f"switching {rule} on for {target} needs the owner's yes: {why}. Fix: {FIX_DECISION}, and run this "
-                "again with DECISION=<id>."
-            )
-        decision = SETUP
-    else:
-        try:
-            require_decision(root, decision, [rule, target, PROFILE], require_all=True)
-        except Refused as e:
-            raise RulesError(f"{e.message}. Fix: {e.fix}.") from None
-        newer = replaced(root).get(str(decision))
-        if newer:
-            raise RulesError(f"decision {decision} was replaced by {newer}. Fix: cite {newer}, or ask the owner.")
-
-    # what steps 4 and 5 need, before anything is written
+    # what steps 3 and 4 need, before anything is written
     rules_md = root / RULES_MD
     if not rules_md.is_file() or _planted_line(rules_md.read_text(encoding="utf-8"), rule, []) is None:
         raise RulesError(
@@ -1320,10 +1253,10 @@ def activate(root: Path, rule: str, target: str, decision: str | None) -> list[s
             f"a file of this repo can't be read ({type(e).__name__}: {e}), so nothing was changed. Fix: put that "
             "right, then run this again."
         ) from None
-    said = [f"{rule} activated for {target}, with decision {decision}:"]
+    said = [f"{rule} activated for {target}:"]
     try:
         with _signals(_stop):
-            said += _write_activation(root, rule, target, decision, capability, is_never, again, rekha, checklib)
+            said += _write_activation(root, rule, target, capability, is_never, again, rekha, checklib)
     except BaseException as e:  # a refusal, a failure, a bug or a stop: every file goes back
         with _signals(signal.SIG_IGN, also=(signal.SIGINT,)):  # a second stop doesn't cut the putting back short
             _restore(root, kept)
@@ -1340,25 +1273,24 @@ def _write_activation(
     root: Path,
     rule: str,
     target: str,
-    decision: str | None,
     capability: str,
     is_never: bool,
     again: bool,
     rekha: str | None,
     checklib: Any,
 ) -> list[str]:
-    """Steps 3 to 5 of `activate`, which puts the tree back if any of this raises. Returns what it says."""
+    """Steps 2 to 4 of `activate`, which puts the tree back if any of this raises. Returns what it says."""
     rules_md = root / RULES_MD
     said: list[str] = []
-    # 3. the profile's `activated` row
+    # 2. the profile's `activated` row
     if again:
         said.append(f"- {PROFILE}: its `activated` row was there (an earlier run was cut short); the rest follows.")
     else:
         data = _read_json(root / PROFILE, PROFILE)
-        data["activated"] = [*data.get("activated", []), {"rule": rule, "target": target, "decision": decision}]
+        data["activated"] = [*data.get("activated", []), {"rule": rule, "target": target}]
         _write_profile(root, data)
         said.append(f"- {PROFILE}: its `activated` row.")
-    # 4. the planted test and the entry's line
+    # 3. the planted test and the entry's line
     if is_never:
         rel, text = checklib.planted_test(capability, rule)
         path = root / rel
@@ -1390,20 +1322,9 @@ def _write_activation(
     assert text is not None
     _write(rules_md, text)
     said.append(f"- {RULES_MD}: {rule}'s `- Planted violation:` line names {', '.join(planted)}.")
-    # 5. make rules
+    # 4. make rules
     said += sync(root)
     return said
-
-
-def log_use(root: Path, argv: list[str], decision: str | None, result: str) -> None:
-    """6. The use, in .rekha/logs/wrappers.jsonl, as the guard's wrappers log theirs."""
-    _tools_on_path(root)
-    try:
-        from guard.wrappers._common import log_use as log
-    except ImportError as e:
-        print(f"warning: the use couldn't be logged (the guard can't be loaded: {e})", file=sys.stderr)
-        return
-    log(root, LOG_SCRIPT, argv, decision, result)
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
@@ -1414,23 +1335,17 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     act = sub.add_parser("activate", help="make a pending rule active (make rule-activate)")
     act.add_argument("--rule")
     act.add_argument("--target")
-    act.add_argument("--decision", help="not needed for a never the owner gave in the interview")
     args = parser.parse_args(argv)
     _tools_on_path(root)  # `python -P` leaves them off it
     if args.command == "activate":
-        given = ["--rule", args.rule or "", "--target", args.target or "", "--decision", args.decision or ""]
         try:
-            said = activate(root, args.rule or "", args.target or "", args.decision)
+            print("\n".join(activate(root, args.rule or "", args.target or "")))
         except RulesError as e:
-            log_use(root, given, args.decision, "refused")
             print(f"tools/rules.py activate: {e}", file=sys.stderr)
             return 1
         except KeyboardInterrupt:
-            log_use(root, given, args.decision, "stopped")
             print("tools/rules.py activate: stopped, and nothing was changed. Fix: run it again.", file=sys.stderr)
             return 130
-        log_use(root, given, args.decision or "0001", "activated")
-        print("\n".join(said))
         return 0
     try:
         if args.command == "sync":

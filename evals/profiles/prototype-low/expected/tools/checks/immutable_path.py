@@ -1,37 +1,38 @@
-"""R-MIGR and the owner's "never edit certain files" rules: a file under the glob never changes once it is on
-the protected branch (until then it may). The hook blocks it (plan 04); this runner builds the planted
-example, an edit to a file the glob matches. See guardlib.py. Written by Rekha; standard library only."""
+"""The immutable-path check (R-MIGR, a merged decision, and the owner's "never edit certain files"): a file under the
+globs that is on main never changes and is never deleted. Until it is on main it may change.
+
+Each [[instance]] in tools/checks/immutable_path.toml has `globs`, `message` and `fix`. Written by Rekha; standard
+library only."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
+import against_main
 import checklib
-import guardlib
+from report import Violation
 
-HOOK_ONLY = "the guard's hook (tools/guard/hook.py) blocks an edit to a file that is on the protected branch"
+CAPABILITY = "immutable-path"
+AGAINST_MAIN = True
 
 
-def instances(rule_id: str, root: Path = checklib.ROOT) -> list[dict[str, Any]]:
-    config, stack = guardlib.settings(root)
-    if not guardlib.in_force(config, rule_id):
-        return []
-    if rule_id == "R-MIGR":
-        globs = stack.get("migrations", {}).get("globs", [])
-        return [{"rule": rule_id, "globs": globs}] if globs else []
+def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
+    change = against_main.of(root)
     return [
-        {"rule": rule_id, "globs": n["globs"]} for n in guardlib.nevers(config, "immutable", rule_id) if n.get("globs")
+        Violation(
+            i["rule"], path, None, f"{i['message']}: {'deleted' if change.paths[path] == 'D' else 'changed'}", i["fix"]
+        )
+        for i in instances
+        for path in change.touched(against_main.globs(i, CAPABILITY), "MD")
     ]
 
 
-def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, dict[str, Any]]:
-    """{path: the tool call that edits it} for each of the instance's globs. The guard blocks only a file that is
-    committed to the protected branch, so the planted test commits each path in a scratch repo first
-    (harness.expect_guarded); this repo's own history doesn't matter."""
-    tag = guardlib.tag_for(instance, n)
-    calls: dict[str, dict[str, Any]] = {}
-    for glob in instance["globs"]:
-        rel = guardlib.example_in(glob, tag, root)
-        calls[rel] = guardlib.edit_call(rel)
-    return calls
+def targets(instance: dict[str, Any]) -> list[str]:
+    return []  # what it protects may not be written yet
+
+
+def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, tuple[str | None, str | None]]:
+    tag = against_main.tag(instance, n)
+    found = [against_main.example_path(g, tag, root) for g in against_main.globs(instance, CAPABILITY)]
+    return dict.fromkeys(found, ("a = 1\n", "a = 2\n"))

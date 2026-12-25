@@ -46,11 +46,9 @@ def test_a_critical_module_added_after_init_leaves_nothing_to_repair(open_shop, 
     repo.env["CLAUDE_CONFIG_DIR"] = str(tmp_path / "claude-home")  # not the settings of the person running this
     (tmp_path / "claude-home").mkdir()
 
-    # The owner's yes, then one command.
+    # One command.
     repo.branch("refunds")
-    changed = f"`refunds` is a critical module, in `{PROFILE}`"
-    number = repo.decide("refunds-critical", "orders", '"yes, refunds is critical"', changed)
-    repo.make("new-module", "NAME=refunds", "ABOVE=payments", "CRITICAL=1", f"DECISION={number}")
+    repo.make("new-module", "NAME=refunds", "ABOVE=payments", "CRITICAL=1")
 
     # Each home of the list has it, and a reader is told.
     critical = ["orders", "payments", "refunds"]
@@ -58,9 +56,8 @@ def test_a_critical_module_added_after_init_leaves_nothing_to_repair(open_shop, 
     layers = tomllib.loads(repo.read("architecture/layers.toml"))
     assert layers["critical"] == critical and "refunds" in [m for layer in layers["layers"] for m in layer]
     assert "· critical ·" in repo.make("context", "MODULE=refunds").splitlines()[0]
-    [level] = [line for line in repo.read("docs/facts.md").splitlines() if "Critical modules (extra review)" in line]
-    assert all(f"`{m}`" in level for m in critical), level
-    assert "named in `docs/facts.md` › Level" in repo.read(".claude/agents/safety-reviewer.md")
+    [stakes] = [line for line in repo.read("docs/facts.md").splitlines() if "What is at stake now:" in line]
+    assert all(f"`{m}`" in stakes for m in critical), stakes
     _, entry = repo.read("docs/rules.md").split("### R-PURE: ")
     assert "(modules `orders`, `payments`, `refunds`)" in entry.split("\n### ")[0], entry
     assert "\n- Critical: yes." in repo.read("docs/spec/refunds.md")

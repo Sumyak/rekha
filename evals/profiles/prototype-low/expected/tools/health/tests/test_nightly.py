@@ -354,7 +354,7 @@ def test_a_run_stopped_by_the_clock_is_not_finished(night, monkeypatch):
 
 @pytest.mark.parametrize(
     "pace, nightly_, weekly",
-    [("pr+nightly", True, True), ("pr", False, False), ("weekly", False, True), ("nonsense", True, True)],
+    [("pr+nightly", True, True), ("pr", False, False), ("nonsense", True, True)],
 )
 def test_audit_pace_follows_the_level(pace, nightly_, weekly, night):
     night.pace(pace)

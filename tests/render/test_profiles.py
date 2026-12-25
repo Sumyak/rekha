@@ -121,12 +121,6 @@ def test_detailed_questions_are_all_defaulted(name):
     assert "E9" not in json.loads(answers(name).read_text())["answers"]
 
 
-def test_derived_production_access_per_sample():
-    """R064: plan 09 is v0.1, so production reads stay off in v0 (R057) for every sample, High included."""
-    for name in NAMES:
-        assert derive(load(name)).prod_access == "none", name
-
-
 # --- variant(): a replayed fixture with some answers changed, never stored ---------------------------
 
 

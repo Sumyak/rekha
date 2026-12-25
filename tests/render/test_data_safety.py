@@ -35,7 +35,6 @@ LEVELS = ["basics", "locked", "customer-keys", WORDS]
 POINTERS = (
     "AGENTS.md",
     ".claude/skills/add-migration/SKILL.md",
-    ".claude/agents/security-reviewer.md",
 )
 
 
@@ -186,10 +185,9 @@ def test_an_agent_meets_the_page_before_the_first_sensitive_field(dest):
     assert f"`{PAGE}`" in text(files(), dest)
 
 
-def test_agents_md_says_what_to_do_with_an_open_point():
-    [line] = [x for x in text(files(), "AGENTS.md").splitlines() if PAGE in x]
-    assert "before the first model or field that stores sensitive data" in line.lower()
-    assert "ask the owner once" in line and "your pick" in line and "write" in line
+def test_the_page_says_what_to_do_with_an_open_point():
+    [line] = [x for x in text(files(), PAGE).splitlines() if x.startswith("**Agents, before the first model or field")]
+    assert "ask them once" in line and "with your pick" in line and "Write their answer" in line
     assert "not a spec gap" in line  # under "decide" (C3) a spec gap is never a question; this one is
 
 

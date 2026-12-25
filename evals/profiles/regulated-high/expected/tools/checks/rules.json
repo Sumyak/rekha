@@ -10,7 +10,8 @@
       "secret-scan"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-GIT",
@@ -22,19 +23,8 @@
       "git-guard"
     ],
     "waiting": [],
-    "fingerprint": null
-  },
-  {
-    "id": "R-MERGE",
-    "slug": "r_merge",
-    "text": "Agents never merge",
-    "source": "default",
-    "state": "active",
-    "capabilities": [
-      "merge-guard"
-    ],
-    "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-TESTS",
@@ -46,7 +36,8 @@
       "test-integrity"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-GEN",
@@ -58,7 +49,8 @@
       "generated-path"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-MIGR",
@@ -70,31 +62,8 @@
       "immutable-path"
     ],
     "waiting": [],
-    "fingerprint": null
-  },
-  {
-    "id": "R-DONE",
-    "slug": "r_done",
-    "text": "Never finish with failing checks",
-    "source": "default",
-    "state": "active",
-    "capabilities": [
-      "stop-check"
-    ],
-    "waiting": [],
-    "fingerprint": null
-  },
-  {
-    "id": "R-GUARDS",
-    "slug": "r_guards",
-    "text": "Guard files change only with a decision",
-    "source": "default",
-    "state": "active",
-    "capabilities": [
-      "guard-owners"
-    ],
-    "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-LAYERS",
@@ -106,7 +75,8 @@
       "boundary"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-CLOCK",
@@ -118,7 +88,8 @@
       "banned-api"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": true
   },
   {
     "id": "R-ENV",
@@ -130,7 +101,8 @@
       "banned-api"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": true
   },
   {
     "id": "R-LOGS",
@@ -142,7 +114,8 @@
       "log-shape"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": true
   },
   {
     "id": "R-PII",
@@ -154,7 +127,8 @@
       "pii-guard"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-AI",
@@ -167,7 +141,8 @@
       "ai-gate"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-TENANT",
@@ -179,7 +154,8 @@
       "scoped-data"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-APPEND",
@@ -193,7 +169,8 @@
     "waiting": [
       "orders.SignedAgreement"
     ],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-STAGE",
@@ -205,7 +182,8 @@
       "banned-api"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-ASK",
@@ -217,7 +195,8 @@
       "ask-gate"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-NAV",
@@ -229,7 +208,8 @@
       "nav-map"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-LINKS",
@@ -241,7 +221,8 @@
       "banned-api"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": true
   },
   {
     "id": "R-ROLES",
@@ -253,7 +234,8 @@
       "nav-map"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-A11Y",
@@ -265,7 +247,8 @@
       "a11y"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-TOKENS",
@@ -277,7 +260,8 @@
       "design-tokens"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": true
   },
   {
     "id": "R-STATES",
@@ -289,7 +273,8 @@
       "ui-states"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": true
   },
   {
     "id": "R-PURE",
@@ -301,31 +286,21 @@
       "banned-api"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-RULES",
     "slug": "r_rules",
-    "text": "Every behaviour rule in `docs/rules.md` has its table test once what it applies to is built; at High, also a test through each real way in, for the blocked case, the allowed case and the boundary",
+    "text": "Every behaviour rule in `docs/rules.md` has its table test once what it applies to is built; where something is at stake (docs/facts.md), also a test through each real way in, for the blocked case, the allowed case and the boundary",
     "source": "default",
     "state": "active",
     "capabilities": [
       "rule-test"
     ],
     "waiting": [],
-    "fingerprint": null
-  },
-  {
-    "id": "R-DEPS",
-    "slug": "r_deps",
-    "text": "Agents add only real, established packages",
-    "source": "default",
-    "state": "active",
-    "capabilities": [
-      "dep-gate"
-    ],
-    "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-COOLDOWN",
@@ -337,7 +312,8 @@
       "dep-cooldown"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-LOCK",
@@ -349,7 +325,8 @@
       "dep-lock"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-CVE",
@@ -361,7 +338,8 @@
       "dep-audit"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-SAST",
@@ -373,19 +351,8 @@
       "sast"
     ],
     "waiting": [],
-    "fingerprint": null
-  },
-  {
-    "id": "R-ROLESPLIT",
-    "slug": "r_rolesplit",
-    "text": "No role holds untrusted text, production data or keys, and a way to act, all at once",
-    "source": "default",
-    "state": "active",
-    "capabilities": [
-      "role-split"
-    ],
-    "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-PR",
@@ -397,7 +364,8 @@
       "pr-shape"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-TODO",
@@ -409,7 +377,8 @@
       "banned-api"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": true
   },
   {
     "id": "R-MAP",
@@ -421,7 +390,8 @@
       "doc-fresh"
     ],
     "waiting": [],
-    "fingerprint": null
+    "fingerprint": null,
+    "warn": false
   },
   {
     "id": "R-NEVER-1",
@@ -433,7 +403,8 @@
       "banned-api"
     ],
     "waiting": [],
-    "fingerprint": "e9616bb53c65e76dfb826ac133b5d245bcf11fa4dcbf0e41ce5c90a2ab8ce6ed"
+    "fingerprint": "e9616bb53c65e76dfb826ac133b5d245bcf11fa4dcbf0e41ce5c90a2ab8ce6ed",
+    "warn": false
   },
   {
     "id": "R-NEVER-2",
@@ -447,7 +418,8 @@
     "waiting": [
       "orders.SignedAgreement"
     ],
-    "fingerprint": "46e6614d618fa259b501d17cb617c9069752f6c71d982b40d21ec4e46ac8b40c"
+    "fingerprint": "46e6614d618fa259b501d17cb617c9069752f6c71d982b40d21ec4e46ac8b40c",
+    "warn": false
   },
   {
     "id": "R-NEVER-3",
@@ -461,6 +433,7 @@
     "waiting": [
       "orders"
     ],
-    "fingerprint": "e39b2609b5269e7977557221e8441d99e6a8b5d48df2828dbf2534ce4187b054"
+    "fingerprint": "e39b2609b5269e7977557221e8441d99e6a8b5d48df2828dbf2534ce4187b054",
+    "warn": false
   }
 ]

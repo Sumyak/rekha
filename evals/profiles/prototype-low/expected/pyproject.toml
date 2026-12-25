@@ -26,8 +26,8 @@ dev = [
 
 [tool.uv]
 package = false
-# R-COOLDOWN: a release must be 1 day old before uv will install it.
-exclude-newer = "1 day"
+# R-COOLDOWN: a release must be 3 days old before uv will install it.
+exclude-newer = "3 days"
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.test"

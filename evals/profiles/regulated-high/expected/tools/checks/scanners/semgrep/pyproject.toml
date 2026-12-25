@@ -13,5 +13,5 @@ dependencies = ["semgrep==1.188.0"]
 package = false
 # R-COOLDOWN: a release must be 7 days old before uv will install it.
 exclude-newer = "7 days"
-# R-LOCK at High: never build a Python package from source.
+# R-LOCK where something is at stake: never build a Python package from source.
 no-build = true

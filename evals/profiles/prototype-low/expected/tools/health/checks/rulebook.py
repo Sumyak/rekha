@@ -19,15 +19,10 @@ DOC_FRESH = "tools/checks/doc_fresh.py"
 MAX_LINES = 100  # an AGENTS.md stays under this many
 FACTS_LINES, FACTS_CHARS = 40, 4000
 HEADINGS = (
-    "Product",
     "Decides",
-    "Merge",
-    "Stage",
-    "Level",
-    "Ask first",
-    "Reviewers",
-    "Limits",
-    "Production data",
+    "Ask first, and wait for a yes",
+    "The owner does these, never an agent",
+    "At stake",
     "Never",
 )
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*\S)\s*$")
@@ -79,7 +74,7 @@ def _repeated(text: str) -> list[tuple[int, int]]:
 
 @check("rulebook.facts", AREA, 3)
 def facts(repo: Repo) -> list[Finding]:
-    """docs/facts.md is there, within its limits, with its ten headings (R050)."""
+    """docs/facts.md is there, within its limits, with its five headings (R050)."""
     id_ = "rulebook.facts"
     try:
         text = (repo.root / FACTS).read_text(encoding="utf-8")

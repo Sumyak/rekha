@@ -77,7 +77,7 @@ def test_register_puts_a_step_after_the_one_named(own_registry):
     assert list(STEPS) == FULL_RUN  # the real run is untouched
 
 
-@pytest.mark.parametrize("name", ["planted", "render", "guard-planted"])
+@pytest.mark.parametrize("name", ["planted", "render", "break-a-pin"])
 def test_register_refuses_a_name_already_taken(own_registry, name):
     with pytest.raises(ValueError, match="already"):
         register(name, ok, after="e2e")
@@ -89,7 +89,7 @@ def test_register_refuses_an_unknown_place(own_registry):
 
 
 def test_helper_steps_can_be_named_but_are_not_part_of_the_run():
-    assert {"guard-planted", "db-then-fail", "break-a-pin"} <= set(EXTRA_STEPS)
+    assert {"db-then-fail", "break-a-pin"} == set(EXTRA_STEPS)
     assert not set(EXTRA_STEPS) & set(STEPS)
 
 
@@ -133,28 +133,13 @@ def test_a_step_that_changes_the_installed_sample_fails(name, change, tmp_path):
 
 def test_a_missing_proof_is_named_by_rule_capability_and_kind():
     """Two proofs of one rule never make up for a rule that has none, though the counts are equal."""
-    required = [("R-A", "x", "planted"), ("R-B", "x", "planted"), ("R-B", "x", "guard-planted")]
+    required = [("R-A", "x", "planted"), ("R-B", "x", "planted"), ("R-B", "x", "wiring")]
     shown = {("R-A", "x", "planted"): "passed", ("R-A", "y", "planted"): "passed", ("R-B", "x", "planted"): "skipped"}
     assert steps.unproven(required, shown) == {
         ("R-B", "x", "planted"): "skipped",
-        ("R-B", "x", "guard-planted"): "nothing ran for it",
+        ("R-B", "x", "wiring"): "nothing ran for it",
     }
     assert steps.unproven(required, dict.fromkeys(required, "passed")) == {}
-
-
-def test_the_guards_lines_are_read_per_rule():
-    said = (
-        "R-GIT caught all 21 planted cases (median 60 ms).\n"
-        "R-SECRETS missed 1 of 9 planted cases:\n  - cat .env: allowed\n"
-        "skipped R-DEPS: left out (--skip)\n"
-    )
-    assert steps.guard_said(said, "R-GIT") == "passed"
-    assert "missed 1 of 9" in steps.guard_said(said, "R-SECRETS")
-    assert "skipped" in steps.guard_said(said, "R-DEPS")
-    assert (
-        steps.guard_said(said, "R-TESTS") == ""
-        and steps.guard_said("R-GIT-2 caught all 2 planted cases", "R-GIT") == ""
-    )
 
 
 def test_only_twice_the_aim_is_too_slow():
@@ -249,11 +234,6 @@ def test_the_stubs_step_resolves_the_makefiles_own_guard_and_reads_honest_messag
     assert steps.no_op(["true", "@:", "echo hi", "exit 0", ""]) and not steps.no_op(["true", "uv run x"])
     # found by the second review: a recipe that only says "todo" and fails is a placeholder too
     assert steps.no_op(['echo "todo" >&2', "exit 2"]) and steps.no_op(["false"])
-    # an allowed sentence hides only itself, never a second placeholder after it
-    allowed = steps.ALLOWED_LATER["tools/guard/prodread/__init__.py"][0]
-    assert steps.said_later(f"It {allowed}.", allowed=allowed) is None
-    found = steps.said_later(f"It {allowed}. Coming soon.", allowed=allowed)
-    assert found is not None and found[0] == "Coming soon"
 
 
 def test_plain_context_and_an_empty_report_both_fail_the_plan08_step():
@@ -340,8 +320,7 @@ def whole(r: SampleResult) -> runner.Found:
 @pytest.mark.sample
 def test_sample_repo(sample_run):
     """Spec 11, layer 2: rendered, installed from scratch, `make verify` first time, every rule's planted violation
-    caught, health level 3. The budget is spec 05's for a change that doesn't touch the guard: then its own tests are
-    left out, as here, where nothing differs from `main`. It takes one to two minutes; with them it is about 15 more."""
+    caught, health level 3. The budget is spec 05's."""
     found = whole(sample_run)
     assert list(sample_run.seconds_by_step) == FULL_RUN
     name = "regulated-high" if "regulated-high" in sample_run.project else "prototype-low"

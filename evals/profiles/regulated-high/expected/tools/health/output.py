@@ -30,7 +30,6 @@ HEADINGS = {
 
 # Findings that leave the level as it is and still say what it doesn't cover: an owner reads the top lines first.
 NOT_COVERED = {
-    "guards.hooks-ran": "Claude Code's own use of the hooks (no Claude Code session has called them here yet)",
     "guards.server-side": "what GitHub lets through (nothing there holds main, or not all of it)",
 }
 

@@ -53,9 +53,8 @@ def changed(path: Path, change: Callable[[str], str]) -> Iterator[None]:
 
 
 def a_red_night(sample: Sample) -> None:
-    """The nightly run as the workflow starts it on a Monday, with its first step red (a later one would wait for the
-    guard's own tests, which verify-full always runs): one issue for the checks and one for
-    health, and no word about the level, which can't be told from there."""
+    """The nightly run as the workflow starts it on a Monday, with its first step red: one issue for the checks and
+    one for health, and no word about the level, which can't be told from there."""
     tools = sample.work / "fake-gh"
     tools.mkdir()
     asked = tools / "asked.jsonl"
@@ -116,8 +115,8 @@ def step_health(sample: Sample) -> int:
         assert report["level"] == 0
         assert {"guards.owned-unchanged", "guards.hooks-installed"} <= bad(report, "fail").keys()
 
-    # a hook that answers yes to everything
-    with changed(repo / ".claude/hooks/pre-tool-use.sh", lambda text: "#!/usr/bin/env bash\nexit 0\n"):
+    # a guard that answers yes to everything
+    with changed(repo / ".claude/guard/guard.py", lambda text: "raise SystemExit(0)\n"):
         assert "guards.hooks-answer" in bad(health(sample, "--only", "guards.hooks-answer"), "fail")
 
     # a package with known holes in the lockfile, and a settings file beside it that tells the scanner to skip it

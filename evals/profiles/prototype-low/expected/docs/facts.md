@@ -1,32 +1,27 @@
-Generated from `.rekha/profile.json`. Don't edit it: change the answer and re-render.
+# Setup facts
 
-## Product
-Shelf Booking. What it is, and for whom: `docs/product.md`.
+Written from `.rekha/profile.json`: change the answer there and render again, never this file.
 
 ## Decides
-- The owner decides what the product does; reach them in the session. Spec gaps that add or change behaviour: decide, labelled as an agent default (spec page, PR); a gap is never a question. Work comes from GitHub issues. Reports: plain words, no file paths (`For the record:` aside), code or jargon.
-- When instructions disagree: a rule in `docs/rules.md` or a fact here beats a skill or an `AGENTS.md` line; a current decision beats an older spec line; anything else, ask the owner.
 
-## Merge
-An agent merges after every check and review passes, only with `python3 tools/guard/wrappers/merge.py <pr> --decision <id>`, with the owner's grant (a decision that names `merge.py`); never the raw merge command. No GitHub repository is recorded.
+- The owner decides what the product does; reach them in the session. Spec gaps that add or change behaviour: decide, and say so on the spec page and in your report. Work comes from GitHub issues. Reports: plain words, no code or jargon.
+- An agent merges its pull request once every check passed on it.
+- Stage: prototype. What you build is on when it ships: no new switch, nothing off by default.
 
-## Stage
-Prototype. Done means what you build is on when it ships: no new switch, nothing off by default.
+## Ask first, and wait for a yes
 
-## Level
-Low. No critical modules.
+- a change that alters or deletes data already stored (adding a table, a column, an index or a protection needs no question)
+- new spending, or a new outside service that gets people's data
+- messages to real people, and their wording
 
-## Ask first
-Never without the owner's yes, recorded as a decision: Deleting anything; an outside service the owner hasn't named.
+## The owner does these, never an agent
 
-## Reviewers
-- `spec-reviewer`: Every PR.
+- anything on the live system
+- deleting a database
 
-## Limits
-No questions on spec gaps (Decides); approvals are asked whatever the count. CI: hand back after 2 rounds of fixes. Size: about 400 changed lines per PR (generated aside), or split it. Screenshots: 390 px (phone), then 1280 px (desktop), always both.
+## At stake
 
-## Production data
-Not available yet: no agent reads it. Ask the owner instead.
+**What is at stake now:** nothing yet. `make health` says when that changed and what to add.
 
 ## Never
 - `R-NEVER-1`: Never call the slot-calendar service outside the bookings module

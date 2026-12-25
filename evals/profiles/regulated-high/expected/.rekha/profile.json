@@ -13,7 +13,6 @@
       "staff",
       "customer"
     ],
-    "B1": "high",
     "B2": [
       "personal",
       "health-children"
@@ -57,7 +56,6 @@
     "A0": "owner",
     "A1": "owner",
     "A2": "owner",
-    "B1": "owner",
     "B2": "owner",
     "B6": "default",
     "B3": "owner",
@@ -86,7 +84,6 @@
     "E8": "default",
     "F3": "default"
   },
-  "strictness": "high",
   "nevers": [
     {
       "id": "R-NEVER-1",
@@ -187,9 +184,6 @@
     "uv": "0.13.12"
   },
   "limits": {
-    "question_budget": 3,
-    "owner_wait_days": 7,
-    "ci_rounds": 2,
     "doc_fresh_days": 90
   },
   "created": "2026-12-20"

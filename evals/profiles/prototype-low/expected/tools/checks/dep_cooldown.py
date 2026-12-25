@@ -1,7 +1,7 @@
 """The dep-cooldown check (section 05, R-COOLDOWN): a new release waits `days` before it is installed.
 
 Each [[instance]] in tools/checks/dep_cooldown.toml has:
-    days       the level's cooldown: 1, 3 or 7
+    days       the cooldown: 3, or 7 where something is at stake
     manifests  the files that set it, each of which must exist (pyproject.toml, pnpm-workspace.yaml,
                renovate.json)
     message    what was found; fix: what to do instead
@@ -56,7 +56,7 @@ def validate(instance: dict[str, Any]) -> None:
     if not isinstance(days, int) or isinstance(days, bool) or days < 0:
         raise checklib.DataError(
             f"{instance['rule']}: `days` in {checklib.data_path(CAPABILITY)} must be a whole number of days. "
-            "Fix: set it to the level's cooldown (1, 3 or 7)."
+            "Fix: 3, or 7 where something is at stake (docs/facts.md)."
         )
     if not checklib.strings(instance.get("manifests"), "manifests"):
         raise checklib.DataError(

@@ -14,10 +14,8 @@ Each capability `x-y` has its instances in tools/checks/x_y.toml and its runner 
     targets(instance) -> list[str]                     globs it looks at and allows; each must name files
     planted(instance, n, root) -> dict[str, str]       a breaking example (the planted tests write it)
 
-A hook capability (generated-path, immutable-path, ask-gate: plan 04's hook enforces them) has no data file,
-no `check` and no `targets`; its runner has HOOK_ONLY, `instances(rule_id, root)` and a `planted` that returns
-tool calls (guardlib.py), which the planted tests send through the hook. Naming one here exits 2: nothing
-is checked.
+A rule with `warn` in tools/checks/rules.json (the house style) is printed and never fails the run, unless
+--rule names it.
 
 Exit codes: 0 nothing broken; 1 a rule is broken, each printed as section 05 writes it; 2 a usage or
 data problem (the message says the fix). Written by Rekha; standard library only.
@@ -67,7 +65,7 @@ def scope(files: list[str] | None) -> list[str] | None:
 
 def run_checks(names: list[str], files: list[str] | None, root: Path, rule: str | None = None) -> list[Violation]:
     found: list[Violation] = []
-    # A model a rule waits for, now written: the rule is switched on under a decision, never silently (plan 08 T9).
+    # A model a rule waits for, now written: the rule is switched on by hand, never silently (plan 08 T9).
     for rule_id, model, path, line in checklib.waiting_models(names, root, rule):
         found.append(
             Violation(
@@ -75,7 +73,7 @@ def run_checks(names: list[str], files: list[str] | None, root: Path, rule: str 
                 path,
                 line,
                 f"{rule_id} is waiting for `{model}`, and that model now exists",
-                f"`make rule-activate RULE={rule_id} TARGET={model} DECISION=<id>` ({checklib.ACTIVATE_YES})",
+                f"`make rule-activate RULE={rule_id} TARGET={model}`",
             )
         )
     for capability in names:
@@ -130,19 +128,10 @@ def main(argv: list[str] | None = None, root: Path = checklib.ROOT) -> int:
         else:
             if not checklib.has_runner(args.what, root):
                 runners = sorted(p.stem.replace("_", "-") for p in (root / checklib.CHECKS).glob("*.py"))
-                known = [r for r in runners if r not in ("checklib", "report", "run", "guardlib")]
+                known = [r for r in runners if r not in ("checklib", "report", "run", "against-main", "add-only")]
                 print(
                     f"This repo has no `{args.what}` check ({checklib.CHECKS}/{checklib.module_name(args.what)}.py). "
                     f"Fix: name one it has: {', '.join(known) or 'none yet'}, `all` or `empty`.",
-                    file=sys.stderr,
-                )
-                return 2
-            hook_only = getattr(checklib.runner(args.what), "HOOK_ONLY", None)
-            if hook_only:
-                print(
-                    f"{args.what} rules aren't checked here, so nothing was checked: {hook_only}. "
-                    "Fix: run the rule's planted test (uv run pytest backend/tests/rules/planted/<rule slug>.py), "
-                    "which sends its example through the hook.",
                     file=sys.stderr,
                 )
                 return 2
@@ -154,14 +143,18 @@ def main(argv: list[str] | None = None, root: Path = checklib.ROOT) -> int:
                         file=sys.stderr,
                     )
                     return 2
-                print(f"No {args.what} rules at this repo's level ({checklib.data_path(args.what)} isn't there).")
+                print(f"No {args.what} rules in this repo ({checklib.data_path(args.what)} isn't there).")
                 return 0
             found = run_checks([args.what], checklib.rel_paths(args.files or None, root), root, args.rule)
     except checklib.DataError as e:
         print(str(e), file=sys.stderr)
         return 2
-    if found:
-        print("\n\n".join(format_violation(v) for v in found))
+    soft = set() if args.rule else checklib.warnings_only(root)
+    warned = [v for v in found if v.rule in soft]
+    if warned:
+        print("Worth fixing, and not a failure:\n\n" + "\n\n".join(format_violation(v) for v in warned) + "\n")
+    if broken := [v for v in found if v.rule not in soft]:
+        print("\n\n".join(format_violation(v) for v in broken))
         return 1
     print("No rule broken." if args.what != "empty" else "Every rule's paths name files.")
     return 0

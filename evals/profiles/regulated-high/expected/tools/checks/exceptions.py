@@ -19,8 +19,7 @@ An entry without a reason, a written date, an expiry or a decision that exists i
 with its date, one written on a day still to come, or one that reaches past the 90 days excuses
 nothing and is itself a violation of its rule; an expired one stops excusing on the day after
 `expires`. So does one whose decision a newer decision replaced (its `- Supersedes:` line, R041): the
-owner took that yes back, and a replaced decision grants nothing anywhere (tools/guard/decisions.py
-reads the line the same way).
+owner took that yes back, and a replaced decision excuses nothing.
 
     load(root, day) -> list[Exception_]                  every well-formed entry
     active(rule, target, today, root) -> bool            an unexpired entry excuses this finding
@@ -46,7 +45,7 @@ PATH = ".rekha/exceptions.toml"
 DECISIONS = "docs/decisions"
 DECISION_FILE = re.compile(rf"({checklib.DECISION_ID.pattern})-[a-z0-9][a-z0-9-]*\.md$")
 DECIDED = re.compile(r"^[ \t]*[-*][ \t]+Date:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]*$", re.M)  # as `make decision` writes it
-SUPERSEDES = "- Supersedes:"  # at the start of a line, as the guard and tools/decision.py read it
+SUPERSEDES = "- Supersedes:"  # at the start of a line, as tools/decision.py reads it
 ID_IN_TEXT = re.compile(rf"(?<![0-9])({checklib.DECISION_ID.pattern})(?![0-9])")
 MAX_DAYS = 90  # an exception expires at most this many days after it is written, and after its decision
 FIX = (
@@ -115,8 +114,8 @@ def _decision_files(decision: str, root: Path) -> list[Path]:
 
 
 def replaced(root: Path) -> dict[str, list[str]]:
-    """{a decision's id: the ids of the decisions that replace it}, as the guard reads it (tools/guard/
-    decisions.py): every line that starts `- Supersedes:` in every decision file in docs/decisions/ (a plain
+    """{a decision's id: the ids of the decisions that replace it}, as tools/decision.py reads it: every
+    line that starts `- Supersedes:` in every decision file in docs/decisions/ (a plain
     file with a decision's name, not a link), and each run of four or more digits on it, as written."""
     folder = root / DECISIONS
     if not folder.is_dir() or folder.is_symlink():

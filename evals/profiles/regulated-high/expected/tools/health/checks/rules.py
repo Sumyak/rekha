@@ -4,14 +4,11 @@ A proof is asked for by rule, capability and type, and looked up the same way, s
 cover another that has none. `required` says what is needed, `found` what a run showed:
 
     planted         its planted test in backend/tests/rules/planted/ ran and caught the example
-    guard-planted   the guard's hook stopped its planted tool calls (tools/guard/planted.py)
     table           the behaviour rule's table test ran and passed
-    wiring          (High) each way in the rule applies to has its `blocked`, `allowed` and `boundary` test, and
-                    each of them ran and passed
+    wiring          where something is at stake: each way in the rule applies to has its `blocked`, `allowed` and
+                    `boundary` test, and each of them ran and passed
 
-An `immutable-path` rule asks for `planted` only: that test merges an example in a scratch repo and sends the edit
-through the hook, which holds before this repo has any file the rule protects. A guard case that was missed is a
-failure whatever it is asked for. Written by Rekha; standard library only.
+What the guard keeps is tried in the guards area. Written by Rekha; standard library only.
 """
 
 from __future__ import annotations
@@ -29,15 +26,13 @@ from health.rulelist import (
     BEHAVIOUR,
     CHECKLIB,
     active,
-    guard_broken,
-    guard_unproven,
+    every_way_in,
     is_behaviour,
     is_data_error,
     kinds,
     put_back,
     required,
     rows,
-    strictness,
     tool_findings,
     unreadable,
 )
@@ -142,10 +137,9 @@ def shown(way: str) -> str:
 def proofs(repo: Repo) -> tuple[dict[Triple, Proof], CantCheck | None]:
     """The proof of every required triple a run showed, from the runs themselves; and why the tests that need the
     database couldn't run, when they couldn't: their triples are left out, and the others still count."""
-    need = required(active(repo), strictness(repo), kinds(repo))
+    need = required(active(repo), every_way_in(repo), kinds(repo))
     out: dict[Triple, Proof] = {}
     planted = proof.planted_tests(repo)
-    guard = proof.guard_planted(repo)
     mine = behaviours(repo) if any(kind in ("table", "wiring") for _, _, kind in need) else {}
     wiring = any(kind == "wiring" for _, _, kind in need)
     ids = [b.table[2] for b in mine.values() if b.table]
@@ -162,8 +156,6 @@ def proofs(repo: Repo) -> tuple[dict[Triple, Proof], CantCheck | None]:
             continue
         if kind == "planted":
             got = planted.get((rule, capability))
-        elif kind == "guard-planted":
-            got = guard.rules.get(rule)
         elif rule in mine and kind == "table":
             table = mine[rule].table
             got = Proof(ran[table[2]]) if table else Proof("skipped", mine[rule].table_problem)
@@ -218,35 +210,19 @@ def every_rule_has_a_check(repo: Repo) -> list[Finding]:
         out.append(finding(id_, "fail", f"{rule} ({capability}): {what}", where, fix))
 
     planted = _planted_files(repo)
-    in_guard = set(repo.guard_config.get("rules") or [])
     for row in active(repo):
         rule = row["id"]
         for capability in row["capabilities"]:
             if capability in known.elsewhere:
-                if rule not in in_guard:
-                    where = "tools/guard/config.toml"
-                    bad(
-                        rule,
-                        capability,
-                        "the guard's settings leave it out, so no hook enforces it",
-                        where,
-                        put_back(repo, where),
-                    )
-                continue
+                continue  # the guard's, which `guards.hooks-answer` tries
             data = lib.data_path(capability)
             if capability not in known.checked or not lib.has_runner(capability, repo.root):
                 where = f"tools/checks/{lib.module_name(capability)}.py"
                 bad(rule, capability, f"it is {UNKNOWN_KIND}, so nothing enforces it", where, _add_check(repo, where))
                 continue
             if not _instances(repo, capability, rule):
-                where = "tools/guard/config.toml" if capability in known.by_hook else data
-                bad(
-                    rule,
-                    capability,
-                    f"{where} has nothing for this rule, so its check never looks for it",
-                    where,
-                    _add_check(repo, where),
-                )
+                what = f"{data} has nothing for this rule, so its check never looks for it"
+                bad(rule, capability, what, data, _add_check(repo, data))
             if (rule, capability) not in planted:
                 out.append(replace(_unproven(repo, (rule, capability, "planted"), None), id=id_))
             if is_behaviour(row, capability) and behaviours(repo)[rule].table is None:
@@ -288,12 +264,9 @@ _SPLIT = {("R-SECRETS", "secret-scan"): "r_secrets_scan", ("R-AI", "ai-gate"): "
 
 
 def _instances(repo: Repo, capability: str, rule: str) -> bool:
-    """Whether the check has something to look for under this rule: its data file's instances, or the guard's."""
+    """Whether the check has something to look for under this rule: its data file's instances."""
     lib = repo.tool(CHECKLIB)
     try:
-        runner = repo.tool(f"tools/checks/{lib.module_name(capability)}.py")
-        if hasattr(runner, "HOOK_ONLY"):
-            return bool(runner.instances(rule, repo.root))
         return bool(lib.active_instances(capability, repo.root, rule))
     except Exception as exc:
         if not is_data_error(exc):
@@ -304,21 +277,12 @@ def _instances(repo: Repo, capability: str, rule: str) -> bool:
 @check("rules.planted-still-caught", AREA, 2)
 def planted_still_caught(repo: Repo) -> list[Finding]:
     id_ = "rules.planted-still-caught"
-    need = required(active(repo), strictness(repo), kinds(repo))
-    guard = proof.guard_planted(repo)
+    need = required(active(repo), every_way_in(repo), kinds(repo))
     out: list[Finding] = []
-    if guard.broken:
-        out.append(finding(id_, "fail", *guard_broken(repo, guard.broken)))
-    asked = {rule for rule, _, kind in need if kind == "guard-planted"}
-    for rule, got in sorted(guard.rules.items()):
-        if got.outcome == "failed" and rule not in asked:
-            out.append(_unproven(repo, (rule, "the guard", "guard-planted"), got))
     try:
         proof.python_of(repo)
-    except CantCheck as exc:  # the guard's half is known, the tests' isn't
-        guard_only = {t: guard.rules.get(t[0]) for t in need if t[2] == "guard-planted"}
-        out += [_unproven(repo, t, p) for t, p in sorted(guard_only.items()) if p is None or p.outcome != "passed"]
-        return [*out, finding(id_, "unknown", exc.what, exc.where, exc.fix)]
+    except CantCheck as exc:
+        return [finding(id_, "unknown", exc.what, exc.where, exc.fix)]
     got_all, off = proofs(repo)
     if off is not None:
         out.append(finding(id_, "unknown", off.what, off.where, off.fix))
@@ -335,12 +299,8 @@ def planted_still_caught(repo: Repo) -> list[Finding]:
 
 def _unproven(repo: Repo, triple: Triple, got: Proof | None) -> Finding:
     rule, capability, kind = triple
-    name = (
-        f"{rule} ({capability}, {kind})" if kind in ("planted", "guard-planted") else f"{rule} ({capability}, {kind})"
-    )
+    name = f"{rule} ({capability}, {kind})"
     detail = f" ({got.detail})" if got and got.detail else ""
-    if kind == "guard-planted":
-        return Finding("rules.planted-still-caught", AREA, 2, "fail", *guard_unproven(repo, rule, capability, got))
     if kind == "planted":
         where = planted_file(repo, rule, capability)
         if got is None:
@@ -401,7 +361,7 @@ def lifecycle(repo: Repo) -> list[Finding]:
 
     def late(rule: str, target: str, what: str, where: str) -> None:
         command = f"make rule-activate RULE={rule} TARGET={target}"
-        said = f"have the agent run `{command}` ({lib.ACTIVATE_YES})"
+        said = f"have the agent run `{command}`"
         out.append(
             finding(id_, "fail", f"{rule} still waits for {target}, {what}, so nothing checks it there", where, said)
         )
@@ -481,26 +441,4 @@ def pending(repo: Repo) -> list[Finding]:
                 f"rule on with `make rule-activate RULE={row['id']} TARGET={row['waiting'][0]}`",
             )
         )
-    return out
-
-
-@check("rules.wiring-gap", AREA, 2)
-def wiring_gap(repo: Repo) -> list[Finding]:
-    """Medium: a behaviour rule tested by its table alone is allowed, and said (R046). At High it is a failure."""
-    if strictness(repo) != "medium":
-        return []
-    out = []
-    for b in behaviours(repo).values():
-        ways = list(dict.fromkeys(shown(way) for way, _, test, _ in b.cases if test is None))
-        if ways:
-            out.append(
-                finding(
-                    "rules.wiring-gap",
-                    "info",
-                    f"{b.rule} is tested on its own, not through every way in: {', '.join(ways)} could skip it unseen",
-                    f"{RULES_MD}:{b.line}",
-                    "nothing has to change at Medium risk. To close it, have the agent write the tests that go through "
-                    "each way in (the add-check skill says how)",
-                )
-            )
     return out
