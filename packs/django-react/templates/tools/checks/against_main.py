@@ -1,0 +1,116 @@
+"""What a change does to files that are already on `main`: the part the checks that compare with main share
+(`generated-path`, `immutable-path`, `ask-gate`, `test-integrity`).
+
+The change is everything since the branch left main, committed or not, new files too. A repo with no main yet (its
+first commit) has no change to look at.
+
+    of(root) -> Change            the change, read once per run
+    Change.paths                  {path: "A" added | "M" changed | "D" deleted}
+    Change.before(path)           the file's bytes on main (None if it wasn't there)
+    Change.asked(path)            whether a decision this change adds quotes the owner and names the path
+
+Written by Rekha; standard library only.
+"""
+
+from __future__ import annotations
+
+import functools
+import os
+import re
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import checklib
+
+MAIN = ("origin/main", "main")
+DECISION = re.compile(r"docs/decisions/[0-9]{4,}-[a-z0-9][a-z0-9-]*\.md")
+OWNER_WORDS = re.compile(r"^- The owner's words:[ \t]*\S", re.MULTILINE)
+ASK_FIX = "ask the owner, then add a decision that quotes their answer and names the file (`make decision`)"
+
+
+def git(root: Path, *args: str) -> bytes | None:
+    """git's answer in `root`, or None. Its own GIT_* variables stay out: a commit hook sets them for another folder."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    done = subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, timeout=60, check=False)
+    return done.stdout if done.returncode == 0 else None
+
+
+@dataclass(frozen=True)
+class Change:
+    root: Path
+    base: str | None
+    paths: dict[str, str]
+    decisions: list[str] = field(default_factory=list)
+
+    def before(self, path: str) -> bytes | None:
+        return git(self.root, "show", f"{self.base}:{path}") if self.base else None
+
+    def now(self, path: str) -> bytes:
+        file = self.root / path
+        return file.read_bytes() if file.is_file() else b""
+
+    def asked(self, path: str) -> bool:
+        return any(path in text for text in self.decisions)
+
+    def touched(self, globs: list[str], kinds: str = "AMD") -> list[str]:
+        return [p for p, kind in self.paths.items() if kind in kinds and checklib.matches(p, globs)]
+
+
+def _base(root: Path) -> str | None:
+    """The commit this work left main at. On main itself that is the last commit, so what isn't committed counts."""
+    for name in MAIN:
+        found = git(root, "merge-base", "HEAD", name)
+        if found:
+            return found.decode().strip()
+    return None
+
+
+@functools.cache
+def of(root: Path) -> Change:
+    base = _base(root)
+    if base is None:
+        return Change(root, None, {})
+    listed = (git(root, "diff", "--name-status", "--no-renames", "-z", base) or b"").decode().split("\0")
+    paths = {path: kind[0] if kind[0] in "AD" else "M" for kind, path in zip(listed[::2], listed[1::2], strict=False)}
+    new = (git(root, "ls-files", "--others", "--exclude-standard", "-z") or b"").decode().split("\0")
+    paths |= {path: "A" for path in new if path}
+    texts = [(root / p).read_text(encoding="utf-8") for p, kind in paths.items() if kind == "A" and DECISION.fullmatch(p)]
+    return Change(root, base, dict(sorted(paths.items())), [t for t in texts if OWNER_WORDS.search(t)])
+
+
+# --- planted examples -----------------------------------------------------------------------------------------------
+# An example is {path: (the text on main or None, the text in the change or None)}. The planted test commits the first
+# to main in a scratch repo and makes the change there (backend/tests/rules/harness.py expect_change_broken).
+
+
+def example_path(glob: str, tag: str, root: Path) -> str:
+    """A path the glob matches: a folder of the repo gives a file inside it; `**` is a folder `_<tag>`, `*` is
+    `planted`, and a class is its first character."""
+    if not re.search(r"[*?\[]", glob):
+        return f"{glob.rstrip('/')}/{tag}.txt" if (root / glob).is_dir() else glob
+    parts: list[str] = []
+    for i, part in enumerate(glob.split("/")):
+        if part == "**":
+            parts.append(f"_{tag}")
+            if i == glob.count("/"):
+                parts.append("planted.txt")
+        else:
+            part = re.sub(r"\[\^?(.)[^\]]*\]", r"\1", part)
+            parts.append(part.replace("*", "planted").replace("?", "x"))
+    path = "/".join(parts)
+    if not checklib.matches(path, [glob]):
+        raise checklib.DataError(f"can't name a file that `{glob}` matches. Fix: write it with plain `*` and `**`.")
+    return path
+
+
+def tag(instance: dict[str, Any], n: int) -> str:
+    return f"planted_{instance['rule'].lower().replace('-', '_')}_{n}"
+
+
+def globs(instance: dict[str, Any], capability: str) -> list[str]:
+    found = checklib.strings(instance.get("globs"), f"{instance['rule']} in {checklib.data_path(capability)}: globs")
+    if not found:
+        raise checklib.DataError(f"{instance['rule']} in {checklib.data_path(capability)}: no `globs`. Fix: add them.")
+    return found

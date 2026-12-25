@@ -130,19 +130,10 @@ def main(argv: list[str] | None = None, root: Path = checklib.ROOT) -> int:
         else:
             if not checklib.has_runner(args.what, root):
                 runners = sorted(p.stem.replace("_", "-") for p in (root / checklib.CHECKS).glob("*.py"))
-                known = [r for r in runners if r not in ("checklib", "report", "run", "guardlib")]
+                known = [r for r in runners if r not in ("checklib", "report", "run", "against-main", "add-only")]
                 print(
                     f"This repo has no `{args.what}` check ({checklib.CHECKS}/{checklib.module_name(args.what)}.py). "
                     f"Fix: name one it has: {', '.join(known) or 'none yet'}, `all` or `empty`.",
-                    file=sys.stderr,
-                )
-                return 2
-            hook_only = getattr(checklib.runner(args.what), "HOOK_ONLY", None)
-            if hook_only:
-                print(
-                    f"{args.what} rules aren't checked here, so nothing was checked: {hook_only}. "
-                    "Fix: run the rule's planted test (uv run pytest backend/tests/rules/planted/<rule slug>.py), "
-                    "which sends its example through the hook.",
                     file=sys.stderr,
                 )
                 return 2

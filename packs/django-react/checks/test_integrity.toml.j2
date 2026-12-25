@@ -1,0 +1,21 @@
+{#- tools/checks/test_integrity.toml: tests are made to pass, never skipped (section 05). Owned. -#}
+{% set globs = ["backend/**/tests/**/*.py", "backend/**/test_*.py"] %}
+{% if flags.has_ui %}{% set globs = globs + ["frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/e2e/**/*.spec.ts"] %}{% endif %}
+# The test-integrity rule: a change adds no skip marker, and a deleted test file is named. Written by Rekha from
+# .rekha/profile.json; tools/checks/test_integrity.py says what each key means. Run: tools/checks/run.py test-integrity
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+globs = {{ globs | tojson }}
+message = "a test is skipped or left out"
+fix = "make the test pass, or leave it failing and say why in your report"
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+globs = {{ globs | tojson }}
+deleted = true
+warn = true
+message = "a test file is deleted"
+fix = "keep it unless what it tested is gone; say which in your report"
+{% endfor %}

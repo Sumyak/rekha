@@ -1,0 +1,18 @@
+{#- tools/checks/immutable_path.toml: files that never change once they are on main (section 05). Owned. -#}
+# The immutable-path rules: a file under `globs` that is on main never changes. Written by Rekha from
+# .rekha/profile.json; tools/checks/immutable_path.py says what each key means. Run: tools/checks/run.py immutable-path
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+{% if item.rule.id == "R-MIGR" %}
+globs = ["backend/**/migrations/**/*.py"]
+message = "a migration that is on main never changes"
+fix = "put it back as it is on main, and add a new migration instead: make new-migration MODULE=<module>"
+{% else %}
+globs = {{ [item.params.glob] | tojson }}
+profile = {{ item.rule.fingerprint | toml_str }}
+message = {{ ("the owner's rule: " ~ item.rule.text | one_line) | toml_str }}
+fix = "put it back as it is on main, and tell the owner what you need"
+{% endif %}
+{% endfor %}

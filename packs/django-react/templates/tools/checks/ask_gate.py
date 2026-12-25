@@ -1,67 +1,82 @@
-"""R-ASK and the owner's "never do X without the owner" rules: what is on the ask-first list waits for the
-owner's yes. The yes is spoken (R034): plan 04's hook blocks the item until a decision on the branch quotes the
-owner and names it, and CI (tools/guard/ci.py) fails a pull request that changes a listed file without one
-(R052). This runner builds the planted examples: a write to each listed path (R-ASK: the production settings
-at High), a new migration that does more than add tables or columns (Medium and up; one that only adds needs
-no yes, tools/guard/migrations.py says which), and each listed command. See guardlib.py. Written by Rekha;
-standard library only."""
+"""The ask-gate check (R-ASK, and the owner's "never do X without the owner"): what waits for the owner's yes comes with
+a decision, in the same change, that quotes the owner and names the file.
+
+Each [[instance]] in tools/checks/ask_gate.toml has `message`, `fix` and one of:
+    globs        files of the repo no change may touch without the decision
+    migrations   globs of migrations: a new one waits only when it changes or deletes what is stored. One that adds
+                 tables or columns needs no question (add_only.py reads it); `new_table_defaults` lists the repo's own
+                 callables that are fine as a default there
+
+A command the owner named ("never run X without me") is refused by the guard (.claude/guard/guard.json). Written by
+Rekha; standard library only."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
+import add_only
+import against_main
 import checklib
-import guardlib
+from report import Violation
 
-# A new migration that fills a column, so it needs the owner's yes.
-MIGRATION = """from django.db import migrations
+CAPABILITY = "ask-gate"
+AGAINST_MAIN = True
+FILLS = """from django.db import migrations
 
 
 class Migration(migrations.Migration):
     dependencies = []
     operations = [migrations.RunPython(migrations.RunPython.noop)]
 """
-HOOK_ONLY = (
-    "the guard's hook (tools/guard/hook.py) blocks a change to what is on the ask-first list until a decision names it"
-)
 
 
-def instances(rule_id: str, root: Path = checklib.ROOT) -> list[dict[str, Any]]:
-    config, stack = guardlib.settings(root)
-    if not guardlib.in_force(config, rule_id):
-        return []
-    ask = config.get("ask", {})
-    if rule_id == "R-ASK":
-        item = {
-            "rule": rule_id,
-            "paths": stack.get("production", {}).get("paths", []) if ask.get("production_settings") else [],
-            "new_paths": stack.get("migrations", {}).get("globs", []) if ask.get("new_migrations") else [],
-            "commands": ask.get("commands", []),
-        }
-        return [item] if item["paths"] or item["new_paths"] or item["commands"] else []
-    return [
-        {"rule": rule_id, "paths": n.get("paths", []), "new_paths": [], "commands": n.get("commands", [])}
-        for n in guardlib.nevers(config, "ask", rule_id)
-        if n.get("paths") or n.get("commands")
-    ]
+def _lists(instance: dict[str, Any]) -> tuple[list[str], list[str], list[str]]:
+    where = f"{instance['rule']} in {checklib.data_path(CAPABILITY)}"
+    got = [checklib.strings(instance.get(k), f"{where}: {k}") for k in ("globs", "migrations", "new_table_defaults")]
+    if not got[0] and not got[1]:
+        raise checklib.DataError(f"{where}: no `globs` and no `migrations`. Fix: add one.")
+    return got[0], got[1], got[2]
 
 
-def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, dict[str, Any]]:
-    """{path or command: the tool call} for every path, new file and command the instance lists."""
-    tag = guardlib.tag_for(instance, n)
-    calls: dict[str, dict[str, Any]] = {}
-    for glob in instance["paths"]:
-        rel = guardlib.example_in(glob, tag, root)
-        calls[rel] = guardlib.write_call(rel)
-    if instance["new_paths"] and guardlib.why_not_add_only(root, guardlib.settings(root)[1], MIGRATION) is None:
-        raise checklib.DataError(
-            "the planted new migration fills a column, but tools/guard/migrations.py says it only adds tables or "
-            "columns, so it would need no yes. Fix: restore that file with `git checkout`, or re-render the repo."
-        )
-    for glob in instance["new_paths"]:
-        rel = guardlib.example_path(glob, tag)
-        calls[rel] = guardlib.write_call(rel, MIGRATION)
-    for command in instance["commands"]:
-        calls[command] = guardlib.bash_call(f"{command} planted")
-    return calls
+def _alters(change: against_main.Change, path: str, safe: list[str]) -> str | None:
+    """Why a new migration waits for the owner, or None when it only adds."""
+    data = change.now(path)
+    if add_only.needs_nothing(path, data):
+        return None
+    folder = (change.root / path).parent
+    beside = [f.read_bytes() for f in sorted(folder.glob("*.py")) if f.name != Path(path).name]
+    return add_only.why_not_add_only("django", data, safe, beside)
+
+
+def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
+    change = against_main.of(root)
+    found = []
+    for i in instances:
+        globs, migrations, safe = _lists(i)
+        waiting = {path: "" for path in change.touched(globs)} if globs else {}
+        for path in change.touched(migrations, "A") if migrations else []:
+            why = _alters(change, path, safe)
+            if why:
+                waiting[path] = f" ({why})"
+        found += [
+            Violation(i["rule"], path, None, i["message"] + why, i["fix"])
+            for path, why in waiting.items()
+            if not change.asked(path)
+        ]
+    return found
+
+
+def targets(instance: dict[str, Any]) -> list[str]:
+    return []
+
+
+def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, tuple[str | None, str | None]]:
+    globs, migrations, _ = _lists(instance)
+    tag = against_main.tag(instance, n)
+    found: dict[str, tuple[str | None, str | None]] = {}
+    for glob in globs:
+        found[against_main.example_path(glob, tag, root)] = (None, "planted\n")
+    for glob in migrations:
+        found[against_main.example_path(glob, tag, root)] = (None, FILLS)
+    return found

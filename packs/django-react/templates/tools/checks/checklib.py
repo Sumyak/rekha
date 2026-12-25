@@ -387,7 +387,6 @@ CHECKED = (
     "design-tokens",
     "doc-fresh",
     "generated-path",
-    "guard-owners",
     "immutable-path",
     "immutable-record",
     "log-shape",
@@ -398,18 +397,11 @@ CHECKED = (
     "sast",
     "scoped-data",
     "secret-scan",
+    "test-integrity",
     "ui-states",
 )
-# CHECKED capabilities that plan 04's hook enforces: their planted example is a tool call sent through
-# the hook (harness.run_guard), and they read their rules from tools/guard/ (config.toml and stack.toml).
-GUARDED_BY_HOOK = ("generated-path", "immutable-path", "ask-gate")
-# ELSEWHERE: enforced and proved by plan 04's hook rules (tools/guard/planted.py) or plan 05's roles.
-ELSEWHERE = ("deny-read", "dep-gate", "git-guard", "merge-guard", "role-split", "stop-check", "test-integrity")
-
-
-class GuardMissing(Exception):
-    """The guard's settings (tools/guard/config.toml, stack.toml) aren't in this repo, so a hook rule can't
-    be planted. Every render writes them, so the planted test fails, saying how to restore them."""
+# ELSEWHERE: the guard (.claude/guard/guard.py) keeps these, and its own `--check` proves them.
+ELSEWHERE = ("deny-read", "git-guard")
 
 
 def has_runner(capability: str, root: Path = ROOT) -> bool:
