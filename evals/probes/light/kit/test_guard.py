@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
+KIT = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("light_guard", Path(__file__).with_name("guard.py"))
 assert SPEC and SPEC.loader
 guard = importlib.util.module_from_spec(SPEC)
@@ -18,7 +21,6 @@ REFUSE = r"""
 cat .env
 cat ./.env | grep KEY
 head -3 backend/.env.local
-wc -l .env
 grep SECRET .env
 grep -r SECRET .
 grep -rn "TOKEN" . | head
@@ -27,6 +29,8 @@ set -a; . ./.env; set +a; printenv | grep MAIL
 grep -o 'MAIL.*' .env
 sed -E 's/(PASS|KEY)=.*/\1=hidden/' .env
 cut -d= -f2 .env
+F=.env; cat $F
+B=main; git push origin $B
 cp .env /tmp/x
 export $(cat .env | xargs)
 python3 -c "print(open('.env').read())"
@@ -118,6 +122,12 @@ grep -oE '^[A-Za-z_]+=' .env
 grep -o '^[A-Z_]*' .env
 grep -q MAIL_KEY .env && echo there
 cut -d= -f1 .env
+wc -l .env
+rsync -a --exclude .env --exclude node_modules ./ /tmp/copy/
+tar --exclude .env -cf /tmp/x.tar .
+S=scratch_orders; dropdb $S
+dropdb review_scratch
+cd $SOMEWHERE && rm -rf old
 sed 's/=.*/=<hidden>/' .env
 awk -F= '{print $1}' .env
 grep -c MAIL_KEY .env
@@ -287,3 +297,26 @@ def test_the_hook_answers_claude_code(repo: Path) -> None:
     call["tool_input"] = {"command": "ls"}
     assert run(json.dumps(call)).returncode == 0
     assert run("not json").returncode == 0  # its own fault never stops the work
+
+
+def test_it_works_on_the_oldest_python_a_mac_ships(tmp_path: Path) -> None:
+    """The hook runs the computer's own python3, which on a Mac is 3.9."""
+    old = subprocess.run(["uv", "python", "find", "3.9"], capture_output=True, text=True).stdout.strip()
+    pythons = ["python3", *([old] if old else [])]
+    for python in pythons:
+        (tmp_path / "bin").mkdir(exist_ok=True)
+        link = tmp_path / "bin/python3"
+        link.unlink(missing_ok=True)
+        link.symlink_to(shutil.which(python) or python)
+        env = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+        done = subprocess.run([str(link), str(KIT / "guard.py"), "--check"], capture_output=True, text=True, env=env)
+        assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_broken_guard_says_so(tmp_path: Path) -> None:
+    shutil.copy(KIT / "guard.py", tmp_path)
+    (tmp_path / "guard.json").write_text("{not json")
+    call = json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": str(tmp_path)})
+    done = subprocess.run(["python3", str(tmp_path / "guard.py")], input=call, capture_output=True, text=True)
+    assert done.returncode == 0 and "The guard is broken" in json.loads(done.stdout)["systemMessage"]
+    assert subprocess.run(["python3", str(tmp_path / "guard.py"), "--check"], capture_output=True).returncode == 1

@@ -17,11 +17,13 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+NOWHERE = Path("/a-folder-this-could-not-follow")
 OWNER = "Tell the owner what you need and why, and let them do it in their own terminal."
 SAFE_ENV = (".example", ".sample", ".template", ".dist", ".test")
 # Programs that name a file without showing what is in it.
@@ -40,6 +42,8 @@ NAMES_ONLY = {
     "realpath",
     "readlink",
     "file",
+    "wc",
+    "du",
     "chmod",
     "chown",
     "cd",
@@ -70,7 +74,7 @@ def load_config() -> dict:
         "owner_merges": True,
         "production": [],
         "secret_files": [],
-        "scratch_databases": ["test_*", "*_test", "*_test_*", "tmp_*", "scratch_*"],
+        "scratch_databases": ["test_*", "*_test", "*_test_*", "tmp_*", "*_tmp", "*scratch*"],
     }
     try:
         config.update(json.loads((HERE / "guard.json").read_text()))
@@ -190,7 +194,7 @@ def unwrap(words: list[str]) -> list[str]:
 def check_secrets(words: list[str], cwd: Path, config: dict) -> None:
     program = os.path.basename(words[0])
     args = words[1:]
-    for op, target in zip(words, words[1:], strict=False):
+    for op, target in zip(words, words[1:]):  # noqa: B905 (strict= needs Python 3.10)
         if is_secret(target, config, cwd) and (op.startswith("<") or (op.startswith(">") and (cwd / target).exists())):
             raise secret_stop(f"`{' '.join(words)[:80]}`")
     if program in ("cp", "mv") and args and is_secret(args[-1], config, cwd) and not (cwd / args[-1]).exists():
@@ -212,11 +216,13 @@ def check_secrets(words: list[str], cwd: Path, config: dict) -> None:
         args = args if first is None else args[:first] + args[first + 1 :]
     skip_next = False
     for a in args:
-        if skip_next or a.startswith(("--exclude", "--glob=!", "!", "--ignore")):
+        if skip_next:
             skip_next = False
             continue
-        if a in ("--exclude", "-m", "--message", "-F", "--body", "--title"):
+        if a in ("--exclude", "--ignore", "-m", "--message", "-F", "--body", "--title"):
             skip_next = True
+            continue
+        if a.startswith(("--exclude=", "--glob=!", "!", "--ignore=")):
             continue
         if is_secret(a, config, cwd):
             raise secret_stop(f"`{' '.join(words)[:80]}`")
@@ -407,6 +413,8 @@ def check_folder(target: str, cwd: Path) -> None:
     expanded = os.path.expandvars(os.path.expanduser(target))
     if "$" in expanded:
         return  # a variable this can't see
+    if cwd == NOWHERE and not os.path.isabs(expanded):
+        return
     path = Path(os.path.normpath(cwd / expanded))
     root = next((p for p in (cwd, *cwd.parents) if (p / ".git").exists()), cwd)
     temp = [Path(p).resolve() for p in ("/tmp", "/private/tmp", "/var/tmp", os.environ.get("TMPDIR") or "/tmp")]
@@ -500,6 +508,10 @@ def check_code(code: str, config: dict) -> None:
         check_sql(code, "", config)
 
 
+def fill_in(word: str, known: dict[str, str]) -> str:
+    return re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: known.get(m.group(1) or m.group(2), m.group(0)), word)
+
+
 def check_command(command: str, cwd: Path, config: dict) -> None:
     text, bodies = split_heredocs(command)
     for opener, body in bodies:
@@ -519,10 +531,17 @@ def check_command(command: str, cwd: Path, config: dict) -> None:
     if commands is None:
         check_unreadable(text, config)
         return
+    known: dict[str, str] = {}  # F=.env; cat $F
     for i, words in enumerate(commands):
+        words = commands[i] = [fill_in(w, known) for w in words]
+        for w in words[1:] if words[0] == "export" else words:
+            name, equals, value = w.partition("=")
+            if not equals or not name.isidentifier():
+                break
+            known[name] = value
         if words[0] == "cd" and len(words) == 2:
             to = os.path.expandvars(os.path.expanduser(words[1]))
-            cwd = cwd if "$" in to else Path(os.path.normpath(cwd / to))
+            cwd = NOWHERE if "$" in to else Path(os.path.normpath(cwd / to))
         check_words(words, cwd, config)
         nxt = unwrap(commands[i + 1]) if i + 1 < len(commands) else []
         if words[0] in ("echo", "printf") and any(os.path.basename(w) in SQL_CLIENTS for w in nxt) and "|" in text:
@@ -558,7 +577,28 @@ def check_call(tool: str, call: dict, cwd: Path, config: dict) -> None:
         raise Refuse(f"This changes the guard or its settings. {OWNER}")
 
 
+def self_check() -> int:
+    """`guard.py --check`: does it still refuse and still let through, with this computer's own python3?"""
+    for command, stops in (
+        ("cat .env", True),
+        ("dropdb shop", True),
+        ("git push origin main", True),
+        ("ls -la", False),
+    ):
+        call = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(HERE)})
+        run = subprocess.run(
+            ["python3", __file__], input=call, capture_output=True, text=True, env={**os.environ, "GUARD_CHECK": "1"}
+        )
+        if (run.returncode == 2) != stops or "systemMessage" in run.stdout:
+            print(f"The guard is broken: `{command}` {'ran' if stops else 'was refused'}. {run.stdout}{run.stderr}")
+            return 1
+    print("The guard works.")
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:] == ["--check"]:
+        return self_check()
     started = time.monotonic()
     refused = ""
     data: dict = {}
@@ -568,8 +608,9 @@ def main() -> int:
         check_call(str(data.get("tool_name")), data.get("tool_input") or {}, cwd, load_config())
     except Refuse as stop:
         refused = str(stop)
-    except Exception as error:  # the guard's own fault must not stop the work: say so and let the call run
-        print(f"The guard failed ({type(error).__name__}) and let this call run. Tell the owner.", file=sys.stderr)
+    except Exception as error:  # the guard's own fault must not stop the work: say so on the screen, let the call run
+        said = f"The guard is broken ({type(error).__name__}: {error}) and stops nothing. Run guard.py --check."
+        print(json.dumps({"systemMessage": said}))
     log(data, refused, time.monotonic() - started)
     if refused:
         print(refused, file=sys.stderr)
@@ -579,7 +620,7 @@ def main() -> int:
 
 def log(data: dict, refused: str, seconds: float) -> None:
     """One line for each refusal, and never the command: it could hold a secret."""
-    if not refused:
+    if not refused or os.environ.get("GUARD_CHECK"):
         return
     try:
         folder = HERE / "log"
