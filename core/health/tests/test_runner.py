@@ -313,7 +313,7 @@ def test_json_matches_the_overview_shape(repo, capsys):
     assert json.loads(capsys.readouterr().out)["level"] is None  # one check alone gives no level
 
 
-def test_text_output_says_level_4_is_not_checked_in_v0(repo, capsys):
+def test_text_output_is_grouped_with_the_worst_first(repo, capsys):
     reg = registry(
         ("guards.a", "guards", 1, []),
         ("guards.b", "guards", 1, ["na"]),
@@ -324,7 +324,7 @@ def test_text_output_says_level_4_is_not_checked_in_v0(repo, capsys):
     )
     assert cli.main([], registry=reg, cwd=repo) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[:2] == ["Level 2: Verified"]
+    assert lines[:2] == ["Level 2: Verified", "Level 3 (Current): not reached, 1 check fails."]
     assert "Guards 1/1" in lines and "Rulebook 0/1" in lines and "Dev environment: not applicable" in lines
     assert lines.index("Guards 1/1") < lines.index("Verify 1/1") < lines.index("Rulebook 0/1")
     fail = "rulebook.c is off — a/b.py. Fix: do c."

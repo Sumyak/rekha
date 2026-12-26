@@ -284,7 +284,7 @@ def test_a_repo_with_nothing_at_stake_keeps_the_borders_and_the_layer_map_test(i
     repo = installed("min-low")
     done = boundary_check(repo)
     assert done.returncode == 0 and "No rule broken" in done.stdout, done.stdout + done.stderr
-    with planting(repo, {"backend/modules/accounts/_planted.py": "from modules.orders import api\n"}):
+    with planting(repo, {"backend/modules/accounts/_planted.py": "from modules.stock import api\n"}):
         done = boundary_check(repo)
     assert done.returncode == 1 and "R-LAYERS broken" in done.stdout, done.stdout + done.stderr
     done = in_repo(repo, "uv", "run", "pytest", "backend/tests/architecture", "-q", "-p", "no:cacheprovider")

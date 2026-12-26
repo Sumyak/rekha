@@ -1233,6 +1233,40 @@ def test_critical_stopped_takes_the_render_down_with_it(copy, tmp_path):
     assert tree(repo) == before
 
 
+def test_a_stop_while_the_render_is_being_started_ends_it_too(tmp_path):
+    """The stop comes after the group is there and before its number is known: it is held until then."""
+    script = """
+import os, signal, subprocess, sys, time
+from pathlib import Path
+import rules
+
+start, started = subprocess.Popen.__init__, []
+
+def stopped_meanwhile(self, *args, **kwargs):
+    start(self, *args, **kwargs)
+    started.append(self.pid)
+    os.kill(os.getpid(), signal.SIGTERM)
+    time.sleep(0.05)
+
+subprocess.Popen.__init__ = stopped_meanwhile
+try:
+    with rules._signals(rules._stop):
+        rules._run_group(["sleep", "60"], Path(sys.argv[1]), 60)
+except SystemExit as stop:
+    print("stopped", stop.code)
+try:
+    os.killpg(started[0], 0)
+    print("left running")
+except OSError:
+    print("gone")
+"""
+    env = {**os.environ, "PYTHONPATH": str(rekha.ROOT / "core/templates/tools")}
+    done = subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path)], env=env, text=True, capture_output=True, timeout=60
+    )
+    assert done.stdout.split("\n")[:2] == ["stopped 143", "gone"], done.stdout + done.stderr
+
+
 @pytest.mark.parametrize(("name", "module"), [("min-low", "refunds"), ("full-high", "reports")])
 def test_critical_follows_an_edit_the_team_kept(name, module, copy, tmp_path):
     """A render keeps an owned file the team made its own (the add-check skill's way to add an instance to a check's

@@ -1070,20 +1070,27 @@ def _stop(number: int, frame: Any) -> None:
 def _run_group(cmd: list[str], cwd: Path, timeout: float) -> subprocess.CompletedProcess[str]:
     """Run `cmd` (the render) in a process group of its own, and if this is cut short (a stop, the timeout, any
     error) end the whole group and wait until it is gone. The plugin's `rekha` is a launcher whose Python is a
-    child of its own: with only the launcher ended, that child would go on writing after the tree is put back."""
-    run = subprocess.Popen(
-        cmd,
-        cwd=cwd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        stdin=subprocess.DEVNULL,
-        text=True,
-        start_new_session=True,
-    )
+    child of its own: with only the launcher ended, that child would go on writing after the tree is put back.
+    A stop that comes while the group is being started is held until its number is known, so it is ended too."""
+    run: subprocess.Popen[str] | None = None
+    held: list[int] = []
     try:
+        with _signals(lambda number, _frame: held.append(number), also=(signal.SIGINT,)):
+            run = subprocess.Popen(
+                cmd,
+                cwd=cwd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                stdin=subprocess.DEVNULL,
+                text=True,
+                start_new_session=True,
+            )
+        if held:
+            raise KeyboardInterrupt if held[0] == signal.SIGINT else SystemExit(128 + held[0])
         out, err = run.communicate(timeout=timeout)
     except BaseException:
-        _end_group(run)
+        if run is not None:
+            _end_group(run)
         raise
     return subprocess.CompletedProcess(cmd, run.returncode, out, err)
 
