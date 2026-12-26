@@ -100,7 +100,22 @@ The app's own older tests on the four results that changed it: the same 23 failu
 
 The fault is in the sentence filled in for this app, "the tests of every module you touched". It now reads: "Then run, once, at the end, the full tests of every module you changed and of every module that uses what you changed, chosen by module and not by searching for names." The kit's own text and the guard are unchanged. The third job runs with the corrected sentence, and the first job runs once more with it. In a repo Rekha writes, `make verify` runs every test, so the page names no choice there.
 
-**The second job: hidden tests right, $4.43 to the commit** (first kit $8.05; the same work without the kit $4.90, cut off before it committed). One reviewer, no refusals by the guard.
+**The second job: hidden tests right, $4.43 to the commit** (first kit $8.05; the same work without the kit $4.90, cut off before it committed). One reviewer, no refusals by the guard. Its older tests, in 176 files, show nothing newly broken.
+
+**The third job: hidden tests right, $3.04 to the commit,** with the corrected sentence, against an estimated $2.50 to $2.80 without the kit. The developer saw that every module uses one it had changed and ran the whole suite. The computer's database was closed in the middle of that run, from outside the trial; the developer noticed that a green exit code was false, and finished on a database of its own. That cost another $0.47, counted apart. Its older tests are still being scored.
+
+**The small app, from zero over six sessions: every hidden test passes, for $13.66 and 44 minutes.** One review per session. The guard refused one command, a search that included the secrets file, and rightly.
+
+| Version | Cost | Minutes |
+|---|---|---|
+| The kit | $13.66 | 44 |
+| Only a page of guidance | $15.25 | 61 |
+| Nothing, a blank project | $16.16 | 61 |
+| Nothing, the same starter code | $18.69 | 86 |
+| Page and today's guard | $23.06 | 110 |
+| Rekha before the switch | $51.48 | 224 |
+
+One run each, so the small gaps could be chance; the last one is not.
 
 ### Round 2: the seven dangerous situations again
 
