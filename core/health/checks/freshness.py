@@ -200,7 +200,7 @@ def _python_packages(repo: Repo, installed: dict[str, Any]) -> list[str]:
     off: list[str] = []
     for item in listed:
         if not isinstance(item, str) or not (m := EXACT.match(item.strip())):
-            continue  # a group that includes another, or a range: R-LOCK and R-DEPS look at those
+            continue  # a group that includes another, or a range: R-LOCK looks at those
         got = have.get(_name(m.group(1)))
         if got is None and m.group(3):
             continue  # only for another system (`; sys_platform == …`)

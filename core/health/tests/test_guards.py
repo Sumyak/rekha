@@ -198,6 +198,12 @@ def test_the_guard_is_tried_for_real(guarded):
     assert "cat .env" in f.what and "--check" in f.fix
 
 
+def test_a_guard_that_lets_everything_through_in_silence_fails(guarded):
+    (guarded / guards.GUARD).write_text("raise SystemExit(0)\n")
+    [f] = failing(guarded, "guards.hooks-answer")
+    assert "answers nothing" in f.what
+
+
 def test_a_guard_this_computers_python_cannot_run_fails(guarded):
     edit(guarded, guards.GUARD, "from __future__", "import no_such_module\nfrom __future__")
     [f] = failing(guarded, "guards.hooks-answer")

@@ -516,13 +516,13 @@ def hooks_answer(repo: Repo) -> list[Finding]:
     """The guard is tried, not only looked at, with the Python Claude Code runs it with: this computer's own."""
     id_, again = "guards.hooks-answer", f"run `python3 {GUARD} --check` to see it"
     done = repo.run(["python3", GUARD, "--check"], 60)
-    if done.returncode == 0:
+    if done.returncode == 0 and "The guard works." in done.stdout:
         return []
     if done.returncode == 127:
         what = "there is no `python3` on this computer, and Claude Code runs the guard with it, so it stops nothing"
         return [finding(id_, "fail", what, "this computer", f"install Python 3 (python.org), then {again}")]
     lines = [s.strip() for s in (done.stdout + "\n" + done.stderr).splitlines() if s.strip()]
-    said = lines[-1][:300].rstrip(".") if lines else f"it ended with exit code {done.returncode}"
+    said = lines[-1][:300].rstrip(".") if lines else "it answers nothing when it is tried"
     fix = f"{again}; if the file was changed, {put_back(repo, GUARD)}"
     return [finding(id_, "fail", f"the guard doesn't stop what it must: {said}", GUARD, fix)]
 

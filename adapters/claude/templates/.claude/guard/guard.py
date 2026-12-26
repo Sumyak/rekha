@@ -458,12 +458,21 @@ def check_production(words: list[str], config: dict) -> None:
             )
 
 
+def started(words: list[str]) -> list[str]:
+    """What the words start, with its arguments: the program, or the script a shell or a language runs."""
+    words = unwrap(words)
+    if len(words) > 1 and re.fullmatch(r"python[\d.]*|node|ruby|perl|" + "|".join(SHELLS), os.path.basename(words[0])):
+        return next((words[i:] for i, w in enumerate(words) if i and not w.startswith("-")), words)
+    return words
+
+
 def check_owner_commands(words: list[str], config: dict) -> None:
-    """The commands an owner's "never without me" names: the program, and its words in order."""
+    """The commands an owner's "never without me" names: the program or script, and its words in order."""
+    program, *rest = started(words)
     for command in config["owner_commands"]:
-        name, *wanted = shlex.split(command)
-        rest = iter(words[1:])
-        if os.path.basename(words[0]) == os.path.basename(name) and all(w in rest for w in wanted):
+        name, *wanted = started(shlex.split(command))
+        given = iter(rest)
+        if os.path.basename(program) == os.path.basename(name) and all(w in given for w in wanted):
             raise Refuse(f"`{command}` is the owner's to run, by their own rule. {OWNER}")
 
 
