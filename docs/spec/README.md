@@ -1,6 +1,6 @@
 # Rekha spec
 
-Written one section at a time; each is reviewed by the owner before the next. Status: ✏️ draft · 👀 in review · ✅ agreed. Every section was rewritten for the lighter Rekha (R104, R106) on 2026-12-26: 👀 until the owner has read it.
+Written one section at a time; each is reviewed by the owner before the next. Status: ✏️ draft · 👀 in review · ✅ agreed. Every section was rewritten for the lighter Rekha (R104, R106, R107) on 2026-12-26: 👀 until the owner has read it.
 
 | # | Section | What it answers | Status |
 |---|---|---|---|
