@@ -12,14 +12,14 @@ import hashlib
 import json
 from typing import Any
 
-from health import gitread, rulelist
+from health import rulelist
 from health.model import Finding, Status
 from health.registry import check
 from health.repo import CantCheck, Repo, RepoFileError
 
 AREA = "security"
 AUDIT, EXCEPTIONS, RUN = "tools/checks/dep_audit.py", "tools/checks/exceptions.py", "tools/checks/run.py"
-LIST = ".rekha/exceptions.toml"
+LIST, MANIFEST = ".rekha/exceptions.toml", ".rekha/manifest.json"
 AUDIT_S = 900
 LOG_DAYS = 7
 SETTINGS = (("R-COOLDOWN", "dep-cooldown"), ("R-LOCK", "dep-lock"))
@@ -52,7 +52,9 @@ def dep_audit(repo: Repo) -> list[Finding]:
             there = _read(repo)
         except (OSError, CantCheck):
             there = []
-        return _by_package(id_, there) or rulelist.read_findings(done.stdout, id_, AREA, 3)
+        printed = rulelist.read_findings(done.stdout, id_, AREA, 3)
+        holes = _by_package(id_, there)
+        return holes + [f for f in printed if not (holes and f.what.startswith("R-CVE"))]
     why = "it took too long" if done.timed_out else _first(done.stderr) or f"it ended with exit code {done.returncode}"
     return _from_the_log(repo, id_, why)
 
@@ -233,16 +235,14 @@ def vendored(repo: Repo) -> list[Finding]:
     id_ = "security.vendored"
     files = repo.manifest.get("files") if isinstance(repo.manifest, dict) else None
     if not isinstance(files, dict):
-        raise RepoFileError(
-            gitread.MANIFEST, "it doesn't list Rekha's files", rulelist.put_back(repo, gitread.MANIFEST)
-        )
+        raise RepoFileError(MANIFEST, "it doesn't list Rekha's files", rulelist.put_back(repo, MANIFEST))
     now = {rel: e for rel, e in files.items() if isinstance(e, dict) and e.get("kind") == "vendored"}
     out: list[Finding] = []
     for rel, entry in sorted(now.items()):
         pin = _pin(entry)
         if not entry.get("commit"):
             what = "the manifest doesn't say which commit it was taken from"
-            out.append(_finding(id_, "fail", what, rel, rulelist.put_back(repo, gitread.MANIFEST)))
+            out.append(_finding(id_, "fail", what, rel, rulelist.put_back(repo, MANIFEST)))
             continue
         try:
             same = hashlib.sha256((repo.root / rel).read_bytes()).hexdigest() == entry.get("sha256")
@@ -258,32 +258,8 @@ def vendored(repo: Repo) -> list[Finding]:
             if (path.is_file() or path.is_symlink()) and rel not in files and "__pycache__" not in path.parts:
                 what = "it was added to a skill taken from outside, so the skill isn't the one that was pinned"
                 out.append(_finding(id_, "fail", what, rel, "move it out of that folder, or delete it"))
-    return out + _repinned(repo, id_, files)
+    return out
 
 
 def _pin(entry: dict[str, Any]) -> str:
     return f"{entry.get('source', 'its source')} at commit {str(entry.get('commit', ''))[:12]}"
-
-
-def _repinned(repo: Repo, id_: str, files: dict[str, Any]) -> list[Finding]:
-    """A manifest edited to fit: an entry whose hash moved though its commit didn't, one pinned to another commit by
-    no other version of Rekha (which commit is whose is written in Rekha, and nothing here can look it up), or one
-    that is gone while the file stayed. The manifest's history on this branch tells."""
-    out: list[Finding] = []
-    version = repo.profile.get("rekha_version")
-    told: set[str] = set()
-    for state in repo.once("manifest-states", lambda: gitread.manifest_states(repo)):
-        for rel, entry in state.files.items():
-            if entry.get("kind") != "vendored" or rel in told:
-                continue
-            now = files.get(rel)
-            gone = not isinstance(now, dict) or now.get("kind") != "vendored"
-            same = isinstance(now, dict) and now.get("commit") == entry.get("commit")
-            moved = isinstance(now, dict) and (
-                now.get("sha256") != entry.get("sha256") if same else state.profile.get("rekha_version") == version
-            )
-            if (gone and (repo.root / rel).is_file()) or (not gone and moved):
-                told.add(rel)
-                what = f"the manifest no longer says what {_pin(entry)} held"
-                out.append(_finding(id_, "fail", what, rel, rulelist.put_back(repo, gitread.MANIFEST)))
-    return out

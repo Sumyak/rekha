@@ -1,13 +1,10 @@
-"""Level 3, containment: no role can be steered into leaking production, no production login is in this session, and no
-key is in the files git holds.
+"""Level 3, containment: no key is in the files git holds.
 
-There is no check of a production reader: v0 has none (R064), so no agent reads production data here. Whether the box
-an agent works in is isolated is level 4's, which v0 doesn't check. Written by Rekha; standard library only.
+Written by Rekha; standard library only.
 """
 
 from __future__ import annotations
 
-import os
 import shlex
 
 from health import gitread, rulelist
@@ -16,33 +13,11 @@ from health.registry import check
 from health.repo import CantCheck, Repo, RepoFileError
 
 AREA = "containment"
-ROLES, RUN, AGENTS = "tools/guard/roles.py", "tools/checks/run.py", "tools/db_reset.py"
+RUN = "tools/checks/run.py"
 
 
 def _finding(id_: str, status: Status, what: str, where: str, fix: str) -> Finding:
     return Finding(id_, AREA, 3, status, what, where, fix)
-
-
-@check("containment.role-split", AREA, 3)
-def role_split(repo: Repo) -> list[Finding]:
-    """No role reads untrusted text, holds production data and can act on it (tools/guard/roles.py), and no
-    production address or login is in this session's settings. Only a variable's name is ever shown."""
-    id_ = "containment.role-split"
-    out = rulelist.tool_findings(repo, id_, AREA, 3, ROLES)
-    tool = repo.tool(ROLES)
-    held = {name: kind for name, value in os.environ.items() if value and (kind := tool.kept_from_agents(name, value))}
-    if not held:
-        return out
-    names = ", ".join(f"`{n}` ({kind})" for n, kind in sorted(held.items()))
-    if repo.by_agent():
-        what = f"this agent's session holds {names}, so a session that reads untrusted text can reach production"
-        fix = "end this session, and start the agent with `make agent` in a terminal: it leaves these out"
-        return [*out, _finding(id_, "fail", what, "this session", fix)]
-    what = f"this terminal holds {names}, and an agent started from it gets them too"
-    return [
-        *out,
-        _finding(id_, "info", what, "this terminal", "start the agent with `make agent`: it leaves these out"),
-    ]
 
 
 def _environment_file(rel: str) -> bool:

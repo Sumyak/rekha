@@ -1,14 +1,12 @@
-"""Plan 03 T9: the Low and Medium variants, and every kind of "never" on the interview's menu.
+"""Plan 03 T9: what a small app and one with something at stake each get, and every kind of "never" on the
+interview's menu.
 
-- `min-low`, `mid-medium` and `full-high` carry the rules their level asks for, and no others.
-- Medium is 3 days' cooldown, Semgrep on, source builds allowed, the guard paths in CODEOWNERS, R-ASK on.
-- Low says "1 day", not "1 days".
+- `min-low`, `mid-medium` and `full-high` carry the rules their answers ask for, and no others. The app's size
+  changes nothing; what is at stake sets the cooldown, Semgrep and source builds.
 - `all-nevers` has one never per menu row (nine kinds) and a prose-only one: each renders, is recorded, and
   (when its code exists) has a planted test in the shape its kind needs.
 - The registry's list of capabilities that must have a runner and planted tests is explicit, so a capability
-  without a runner can't go unchecked without a word.
-- The guard list is written once and read by CODEOWNERS and the guard-owners data; the checks' own tests keep
-  their own copy of it."""
+  without a runner can't go unchecked without a word."""
 
 from __future__ import annotations
 
@@ -22,15 +20,17 @@ import pytest
 from rekha.profile import load_profile
 from rekha.rules import load_capabilities
 from tests.checks.helpers import copy_of, edit_json, in_repo, pytest_in, registry
-from tests.checks.test_ci import CODEOWNERS, GUARDED, owner_lines
-from tests.checks.test_guard_planted import needs_real_hook
 from tests.checks.test_harness import load_from
 
 PLANTED = "backend/tests/rules/planted"
-GUARD_CAPABILITIES = ("generated-path", "immutable-path", "ask-gate")
-# Capabilities whose checks are plan 04's hooks and plan 05's roles: their proof is tools/guard/planted.py,
-# not a planted file here.
-ELSEWHERE = {"deny-read", "git-guard", "merge-guard", "test-integrity", "stop-check", "dep-gate", "role-split"}
+# Compared with main, so their planted tests make a change in a scratch repo (harness.expect_change_broken).
+AGAINST_MAIN = ("generated-path", "immutable-path", "ask-gate")
+ELSEWHERE = {"deny-read", "git-guard"}  # the guard keeps these; its own `--check` proves them
+EVERY_REPO = {
+    *("R-SECRETS", "R-GIT", "R-TESTS", "R-GEN", "R-MIGR", "R-LAYERS", "R-CLOCK", "R-ENV", "R-LOGS", "R-ASK"),
+    *("R-NAV", "R-LINKS", "R-ROLES", "R-A11Y", "R-TOKENS", "R-STATES", "R-RULES", "R-COOLDOWN", "R-LOCK", "R-CVE"),
+    *("R-SAST", "R-PR", "R-TODO", "R-MAP", "R-NEVER-1"),
+}
 
 
 def rules(repo: Path) -> dict[str, dict]:
@@ -48,119 +48,44 @@ def entry(repo: Path, rule: str) -> list[str]:
     return found.group(1).splitlines()
 
 
-# --- the levels ---------------------------------------------------------------------------------------------------
+# --- what each app gets --------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("profile", "present", "absent"),
+    ("profile", "more"),
     [
-        (
-            "min-low",
-            {"R-SAST", "R-A11Y", "R-NAV", "R-GEN", "R-MIGR", "R-COOLDOWN", "R-PR", "R-NEVER-1"},
-            {"R-LAYERS", "R-TOKENS", "R-STATES", "R-GUARDS", "R-ASK", "R-CLOCK", "R-PURE", "R-TENANT"},
-        ),
-        (
-            "mid-medium",
-            {"R-LAYERS", "R-TOKENS", "R-STATES", "R-GUARDS", "R-ASK", "R-PURE", "R-TENANT", "R-CLOCK", "R-SAST"},
-            {"R-APPEND", "R-AI", "R-NEVER-3"},
-        ),
+        ("min-low", set()),
+        ("mid-medium", {"R-PII", "R-TENANT", "R-STAGE", "R-PURE", "R-NEVER-2"}),
         (
             "full-high",
-            {"R-LAYERS", "R-TOKENS", "R-GUARDS", "R-ASK", "R-APPEND", "R-AI", "R-TENANT"},
-            set(),
+            {"R-PII", "R-AI", "R-TENANT", "R-APPEND", "R-STAGE", "R-PURE", "R-NEVER-2", "R-NEVER-3", "R-NEVER-4"},
         ),
     ],
 )
-def test_level_variants(rendered, profile, present, absent):
+def test_the_answers_choose_the_rules(rendered, profile, more):
+    """Every app has the same rules; the rest come with the answer that needs them (people's data, organisations,
+    records that are only added to, AI, a pilot, critical modules, the owner's nevers)."""
     repo = rendered(profile)
     have = set(rules(repo))
-    assert present <= have, sorted(present - have)
-    assert not (absent & have), sorted(absent & have)
+    assert have == EVERY_REPO | more
     md = (repo / "docs/rules.md").read_text()
-    for rid in present:
-        assert f"### {rid}:" in md, rid
-    for rid in absent:
-        assert f"### {rid}:" not in md, rid
+    assert set(re.findall(r"^### (R-[A-Z0-9-]+):", md, re.M)) == have
     assert registry(repo).returncode == 0
 
 
-def test_medium_is_three_days_semgrep_on_and_source_builds_allowed(rendered):
-    repo = rendered("mid-medium")
-    assert 'exclude-newer = "3 days"' in (repo / "pyproject.toml").read_text()
-    assert '"minimumReleaseAge": "3 days"' in (repo / "renovate.json").read_text()
-    assert f"minimumReleaseAge: {3 * 24 * 60}" in (repo / "pnpm-workspace.yaml").read_text()
-    assert (repo / "tools/checks/scanners/semgrep.yml").is_file()
-    assert (repo / "tools/checks/scanners/semgrep/pyproject.toml").is_file()
+@pytest.mark.parametrize(("profile", "days", "at_stake"), [("min-low", 3, False), ("mid-medium", 7, True)])
+def test_what_is_at_stake_sets_the_dependency_rules(rendered, profile, days, at_stake):
+    repo = rendered(profile)
+    assert f'exclude-newer = "{days} days"' in (repo / "pyproject.toml").read_text()
+    assert f'"minimumReleaseAge": "{days} days"' in (repo / "renovate.json").read_text()
+    assert f"minimumReleaseAge: {days * 24 * 60}" in (repo / "pnpm-workspace.yaml").read_text()
+    assert (repo / "tools/checks/scanners/semgrep.yml").exists() is at_stake
     [sast] = tomllib.loads((repo / "tools/checks/sast.toml").read_text())["instance"]
-    assert sast["semgrep"] is True
+    assert sast["semgrep"] is at_stake
     [lock] = tomllib.loads((repo / "tools/checks/dep_lock.toml").read_text())["instance"]
-    assert lock["source_builds"] is True
+    assert lock["source_builds"] is not at_stake
     [cooldown] = tomllib.loads((repo / "tools/checks/dep_cooldown.toml").read_text())["instance"]
-    assert cooldown["days"] == 3
-
-
-def test_low_has_no_semgrep_and_says_one_day(rendered):
-    repo = rendered("min-low")
-    assert not (repo / "tools/checks/scanners/semgrep.yml").exists()
-    assert 'exclude-newer = "1 day"' in (repo / "pyproject.toml").read_text()
-    assert '"minimumReleaseAge": "1 day"' in (repo / "renovate.json").read_text()
-    for text in ((repo / "pyproject.toml").read_text(), (repo / "renovate.json").read_text()):
-        assert "1 days" not in text
-    assert "must be 1 day old" in (repo / "pyproject.toml").read_text()
-    assert "a release must be 1 day old" in (repo / "pnpm-workspace.yaml").read_text()
-
-
-@pytest.mark.parametrize("profile", ["mid-medium", "full-high"])
-def test_codeowners_names_every_guard_path(rendered, profile):
-    """Without the owner's login yet, the placeholder owns each path (init step 10 fills it in)."""
-    repo = rendered(profile)
-    lines = owner_lines((repo / CODEOWNERS).read_text())
-    assert lines == [[p, "@REKHA_OWNER_TODO"] for p in GUARDED]
-    [instance] = tomllib.loads((repo / "tools/checks/guard_owners.toml").read_text())["instance"]
-    assert instance["guarded"] == GUARDED
-
-
-def test_low_has_no_codeowners_or_guard_owners_check(rendered):
-    repo = rendered("min-low")
-    assert not (repo / CODEOWNERS).exists()
-    assert not (repo / "tools/checks/guard_owners.toml").exists()
-
-
-def test_the_guard_list_is_written_once(rendered):
-    """CODEOWNERS, the guard-owners data and the guard's stack settings (which CI's tools/guard/ci.py reads)
-    take the list from one partial; a literal list in any of them would let them drift (the checks' own tests
-    keep a copy, GUARDED, which the renders must equal)."""
-    pack = Path(__file__).resolve().parents[2] / "packs/django-react"
-    partial = pack / "checks/_guard_paths.j2"
-    assert partial.is_file()
-    for template in (
-        pack / "templates/.github/CODEOWNERS.j2",
-        pack / "checks/guard_owners.toml.j2",
-        pack / "templates/tools/guard/stack.toml.j2",
-    ):
-        text = template.read_text()
-        assert "_guard_paths.j2" in text, template.name
-        assert '"/tools/"' not in text and '"tools/**"' not in text, f"{template.name} writes the list itself"
-    # The list itself: the partial also names /docs/decisions/ once more, as what leaves CODEOWNERS when an
-    # agent merges (R056).
-    listed = re.search(r"\{% set guarded = \[(.*?)\] %\}", partial.read_text(), re.S)
-    assert listed is not None
-    assert re.findall(r'"(/[^"]+)"', listed.group(1)) == GUARDED
-
-
-def as_globs(codeowners_paths: list[str]) -> list[str]:
-    """CODEOWNERS' `/folder/` and `/file` as the guard's globs: `folder/**` and `file`."""
-    return [p[1:] + "**" if p.endswith("/") else p[1:] for p in codeowners_paths]
-
-
-@pytest.mark.parametrize("profile", ["min-low", "mid-medium", "full-high"])
-def test_the_guards_ci_check_reads_the_same_guard_list(rendered, profile):
-    """tools/guard/ci.py (core, stack-neutral) takes R-GUARDS' files from tools/guard/stack.toml, which the pack
-    writes from the partial, so CI, CODEOWNERS and guard_owners.toml can't drift apart (R052)."""
-    repo = rendered(profile)
-    stack = tomllib.loads((repo / "tools/guard/stack.toml").read_text())
-    assert stack["guard"]["files"] == as_globs(GUARDED)
-    assert "GUARD_FILES = (" not in (repo / "tools/guard/ci.py").read_text()  # no list of its own
+    assert cooldown["days"] == days
 
 
 # --- the nevers on the menu ---------------------------------------------------------------------------------------
@@ -198,7 +123,7 @@ def test_every_never_kind_renders_and_is_recorded(rendered):
             assert any(line.startswith("- Planted violation: pending (") for line in lines), never.id
         else:
             assert rule["state"] == "active" and rule["capabilities"] == [never.capability], never.id
-            helper = "expect_guarded" if never.capability in GUARD_CAPABILITIES else "expect_broken"
+            helper = "expect_change_broken" if never.capability in AGAINST_MAIN else "expect_broken"
             want = (
                 f'harness.{helper}("{never.capability}", "{never.id}", '
                 f'harness.planted_{never.capability.replace("-", "_")}("{never.id}"))'
@@ -208,9 +133,8 @@ def test_every_never_kind_renders_and_is_recorded(rendered):
     assert registry(repo).returncode == 0
 
 
-def test_the_nevers_that_check_without_the_hook_are_caught(rendered):
-    """banned-api and pii-guard nevers need nothing installed: their planted tests run here. The others run
-    in the sample test (boundary needs import-linter) or wait for plan 04's hook."""
+def test_the_nevers_that_need_nothing_installed_are_caught(rendered):
+    """The sample test runs the others too (boundary needs import-linter)."""
     repo = rendered("all-nevers")
     tests = [f"{PLANTED}/r_never_1.py", f"{PLANTED}/r_never_7.py"]
     done = pytest_in(repo, *tests)
@@ -245,17 +169,14 @@ def checklib(repo: Path):
 
 
 def test_every_capability_is_either_checked_here_or_named_as_someone_elses(rendered):
-    """Each of the 30 capabilities is in exactly one list: CHECKED (a runner and planted tests, here) or
-    ELSEWHERE (plan 04's hook, plan 05's roles)."""
+    """Each capability is in exactly one list: CHECKED (a runner and planted tests, here) or ELSEWHERE (the
+    guard)."""
     lib = checklib(rendered("full-high"))
     assert set(lib.CHECKED).isdisjoint(lib.ELSEWHERE)
     assert set(lib.ELSEWHERE) == ELSEWHERE
     assert set(lib.CHECKED) | set(lib.ELSEWHERE) == set(load_capabilities())
     for capability in lib.CHECKED:
         assert lib.has_runner(capability, rendered("full-high")), capability
-    for capability in GUARD_CAPABILITIES:
-        assert capability in lib.CHECKED and capability in lib.GUARDED_BY_HOOK
-    assert set(lib.GUARDED_BY_HOOK) == set(GUARD_CAPABILITIES)
 
 
 @pytest.mark.parametrize("capability", ["banned-api", "sast", "a11y", "pr-shape", "generated-path"])
@@ -306,7 +227,7 @@ def test_medium_profile_verifies_and_catches_its_planted_violations(installed):
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
     done = in_repo(repo, "uv", "run", "python", "tools/checks/run.py", "empty")
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
-    tests = sorted(p for p in (repo / PLANTED).glob("r_*.py"))  # the hook rules' too: the guard is rendered
+    tests = sorted(p for p in (repo / PLANTED).glob("r_*.py"))
     assert {"r_gen.py", "r_migr.py", "r_ask.py", "r_never_2.py"} <= {p.name for p in tests}
     done = in_repo(
         repo,
@@ -332,20 +253,8 @@ def test_medium_profile_verifies_and_catches_its_planted_violations(installed):
 def test_all_nevers_planted_tests_pass_in_the_installed_repo(installed):
     repo = installed("all-nevers")
     files = sorted((repo / PLANTED).glob("r_never_*.py"))
-    by_file = [p.relative_to(repo).as_posix() for p in files if "expect_guarded" not in p.read_text()]
-    assert by_file == [f"{PLANTED}/r_never_1.py", f"{PLANTED}/r_never_2.py", f"{PLANTED}/r_never_7.py"]
-    tests = [p.relative_to(repo).as_posix() for p in files]  # the hook kinds' nevers too
-    assert len(tests) > len(by_file)
+    tests = [p.relative_to(repo).as_posix() for p in files]
+    assert len(tests) == 6, tests  # the others wait for the code they name, or are prose only
     done = in_repo(repo, "uv", "run", "pytest", *tests, "-q", "-rs", "-p", "no:cacheprovider")
     assert done.returncode == 0 and f"{len(tests)} passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
-    assert "skipped" not in done.stdout, done.stdout[-3000:]
-
-
-@pytest.mark.sample
-def test_a_hook_planted_test_never_skips_once_the_hook_is_rendered(installed):
-    repo = installed("mid-medium")
-    needs_real_hook(repo)
-    hooked = [f"{PLANTED}/{name}" for name in ("r_gen.py", "r_migr.py", "r_ask.py", "r_never_2.py")]
-    done = in_repo(repo, "uv", "run", "pytest", *hooked, "-q", "-rs", "-p", "no:cacheprovider")
-    assert done.returncode == 0 and f"{len(hooked)} passed" in done.stdout, done.stdout[-3000:]
     assert "skipped" not in done.stdout, done.stdout[-3000:]

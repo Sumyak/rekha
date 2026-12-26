@@ -2,28 +2,14 @@
 name: add-ai-job
 description: "Use when adding or changing an AI job: a prompt, a model, or anything that calls an AI provider."
 ---
-{% import "templates/.claude/skills/_common.j2" as common %}
 
 # Add an AI job
 
-Only `backend/modules/ai/` calls AI providers. Everything else calls it through its public functions.
+Only `backend/modules/ai/` calls AI providers.
 
-### 1. Scaffold
-Run `make new-ai-job NAME=<job>`. It writes the job, its first prompt version and its eval cases under `backend/modules/ai/`.
-
-### 2. The parts that are yours
-- **Never edit a live prompt version.** Add the next version beside it.
-- **Typed input and output:** the job's output is checked against a strict shape. A failed or malformed answer must lead to a safe fallback, never to a guess.
-- **Tests:** run the job against the fake provider; the real provider is never called in tests.
-- **Eval cases:** write cases for the job, including the ones where a wrong answer is dangerous. Use made-up data only, never real user data.
-- **A live check, old against new,** at the live settings (model, temperature, tools), several runs per case. Keep the evidence in a folder under `docs/research/`.
-- **Going live** only through the wrapper: `python3 tools/guard/wrappers/prompt_live.py <job> <version> --decision <id>`. It refuses without a passing eval record or with a failed safety case.
-- Image and audio jobs cannot be evaluated automatically: record a manual evaluation with its evidence folder.
-- **Keys:** the live check reads a key from a file path in a variable, so a key never appears in a command or a log. Never ask for a secret.
-
-### 3. Check
-- Run `make verify`.
-
-{{ common.ask('the wrapper (`prompt_live.py`), and the job and version going live') }}
-
-When it passes, hand back to the `task` skill.
+1. **Scaffold:** `make new-ai-job NAME=<job>` writes the job, its first prompt version and its eval cases.
+2. **Never edit a live prompt version:** add the next one beside it.
+3. **Output** is checked against a strict shape; a failed or malformed answer leads to a safe fallback, never a guess. Tests use the fake provider.
+4. **Eval cases** hold the ones where a wrong answer is dangerous, with made-up data only.
+5. **Before it goes live:** run the evals at the live settings (model, temperature, tools), several times per case, old version against new. Image and audio jobs get a manual evaluation with its evidence in `docs/research/`. The key comes from a file named in a variable, so it never shows in a command or a log.
+6. **Going live** is an edit of `backend/modules/ai/live.toml`. `make verify` refuses it without a passing eval record, or with a failed safety case.

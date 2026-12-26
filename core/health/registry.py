@@ -108,8 +108,7 @@ def _crashed(c: Check, why: str) -> Finding:
         status="fail",
         what=f"check crashed: {why}",
         where=f"the health check {c.id}",
-        fix=f"run `make health ONLY={c.id}` again; if it still crashes, restore tools/health from git "
-        "(it is Rekha's), and if it crashes after that, report this line to Rekha",
+        fix=f"run `make health ONLY={c.id}` again; if it still crashes, report this line to Rekha",
     )
 
 
@@ -136,7 +135,7 @@ def run_checks(repo: Repo, only: str | None = None, *, registry: Registry = REGI
                     status="fail",
                     what=f"a health check file couldn't load: {why}",
                     where=f"tools/health/checks/{name}.py",
-                    fix="restore tools/health from git (it is Rekha's) or re-render the repo (`rekha render`)",
+                    fix="run `make health` again; if it still can't load, re-render the repo (`rekha render`)",
                 )
             )
     for c in registry.select(only):

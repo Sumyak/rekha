@@ -64,6 +64,7 @@ NIGHT = ".rekha/nightly"
 MAIN = "main"
 LABEL = "dev.rekha.nightly"
 MARK = "# rekha-nightly"
+TOOLS = ".rekha/tools.pyz"  # unpacks Rekha's tools where it is, then runs the one it is given
 AGENT_CHECK = "tools/db_reset.py"  # the one home of "did a coding agent start this?"
 SETUP_S, NIGHTLY_S, GIT_S, DOCKER_S = 45 * 60, 3 * 3600, 300, 60
 STEPS = ("nightly-verify", "nightly-audit", "weekly-health", "nightly-setup")
@@ -417,6 +418,7 @@ def bring_copy_to(place: Place, sha: str) -> None:
         done = git(place.root, "worktree", "add", "--quiet", "--detach", str(place.copy), sha)
         if done.returncode != 0 or not healthy(place):
             raise NightError(f"the night copy couldn't be made ({_last_line(done)})")
+        _unpack_tools(place)
         return
     for args in (("checkout", "--quiet", "--detach", "--force", sha), ("clean", "-ffdq")):
         if not healthy(place):  # checked before each: never a git command that could reach the owner's folder
@@ -424,6 +426,14 @@ def bring_copy_to(place: Place, sha: str) -> None:
         done = in_copy(place, *args)
         if done.returncode != 0:
             raise NightError(f"the night copy couldn't be brought to main ({_last_line(done)})")
+    _unpack_tools(place)
+
+
+def _unpack_tools(place: Place) -> None:
+    """The copy runs the tools of the commit it is at, never those of the night before."""
+    done = call([sys.executable, "-P", str(place.copy / TOOLS)], cwd=place.copy, timeout=GIT_S)
+    if done.returncode != 0:
+        raise NightError(f"Rekha's tools couldn't be unpacked in the night copy ({_last_line(done)})")
 
 
 def remove_copy(place: Place) -> None:
@@ -441,7 +451,6 @@ def _last_line(done: subprocess.CompletedProcess[str]) -> str:
 
 
 def runner_argv(uv: Path, python: str, place: Place) -> list[str]:
-    runner = place.copy / "tools" / "health" / "schedule.py"
     return [
         str(uv),
         "run",
@@ -450,7 +459,8 @@ def runner_argv(uv: Path, python: str, place: Place) -> list[str]:
         python,
         "python",
         "-P",
-        str(runner),
+        str(place.copy / TOOLS),
+        "tools/health/schedule.py",
         "run",
         "--root",
         str(place.root),
@@ -580,9 +590,9 @@ def turn_on(place: Place, now: datetime.datetime) -> None:
     if uv is None:
         raise NightError("`uv` wasn't found, and the night run needs it. Fix: install uv, then run this again")
     sha, _ = main_tip(place, fetch=False)
-    if git(place.root, "cat-file", "-e", f"{sha}:tools/health/schedule.py").returncode != 0:
+    if git(place.root, "cat-file", "-e", f"{sha}:{TOOLS}").returncode != 0:
         raise NightError(
-            f"`{MAIN}` doesn't have the night run yet (tools/health/schedule.py). Fix: merge the change that adds it "
+            f"`{MAIN}` doesn't have the night run yet ({TOOLS}). Fix: merge the change that adds it "
             f"into `{MAIN}`, then run this again"
         )
     bring_copy_to(place, sha)
@@ -832,9 +842,9 @@ def _the_run(
     log.write(f"night run: main at {sha[:10]}{' (' + note + ')' if note else ''}{part}\n")
     if call(["docker", "info"], timeout=DOCKER_S).returncode != 0:
         raise NightError("Docker isn't running (or isn't installed): open Docker, and leave it open at night")
-    code, late = step([*tool, "tools/setup.py", "--no-hooks"], place.copy, log, SETUP_S)
+    code, late = step([*tool, TOOLS, "tools/setup.py", "--no-hooks"], place.copy, log, SETUP_S)
     if code != 0:
-        step([*tool, "tools/health/nightly.py", "--not-started"], place.copy, log, GIT_S)
+        step([*tool, TOOLS, "tools/health/nightly.py", "--not-started"], place.copy, log, GIT_S)
         how = "it took too long" if late else "see the log"
         raise NightError(f"its setup failed in the night copy ({how}), so nothing was checked")
     start = log.tell()
@@ -897,7 +907,7 @@ def finding(
         )
     last = read_json(place.last)
     noon = datetime.datetime.combine(today, datetime.time(12), tzinfo=local_now().tzinfo)
-    if not (place.copy / "tools" / "health" / "schedule.py").is_file():
+    if not (place.copy / TOOLS).is_file():
         return (
             f"the night run is on, but its copy ({place.rel(place.copy)}) is gone, so the scheduler has nothing to "
             "start: it doesn't run",
@@ -962,7 +972,7 @@ def status(place: Place, now: datetime.datetime) -> list[str]:
             out.append(f"- Not right: uv is no longer at {uv}, so it can't start. Fix: run `make nightly-on` again.")
         if scheduled(place) is False:
             out.append("- Not right: the scheduler isn't loaded with it any more. Fix: run `make nightly-on` again.")
-        if not (place.copy / "tools" / "health" / "schedule.py").is_file():
+        if not (place.copy / TOOLS).is_file():
             out.append(
                 "- Not right: the night copy is gone, so the scheduler has nothing to start. Fix: run "
                 "`make nightly-on` again."

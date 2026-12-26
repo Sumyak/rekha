@@ -1,5 +1,7 @@
 # Rekha v0: plan overview
 
+> **History.** v0 was built from these plans, then cut to the lighter Rekha (R104, R106, 26 Dec 2026). What holds now is in `docs/spec/`; where a plan differs, the spec wins. The plans stay as the record of what was tried.
+
 Nine plans build v0. This page gives their order, what can run in parallel, the contracts between them, when v0 is done, and what slips first. Spec: `docs/spec/` (sections 01–13), `docs/decisions.md` (R001–R025) and `docs/plans/v0/review-notes.md` (R026–R063, which win over any plan where they differ). Plans 01–05 are built and on `main`; plans 06–09 are what the stages below order.
 
 **Plan 09 moved to v0.1 (R064, owner, 15 Dec: "yes move plan 09 to v0.1").** Only 09 T1 is in v0, and it is merged (PR #8): production reads stay off in v0 (R057). Read this as winning over every 09 mention below:

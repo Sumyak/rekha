@@ -14,7 +14,7 @@ from tests.pack.conftest import load_tool, render_variant
 
 DATA = "tools/checks/banned_api.toml"
 FULL_HIGH_RULES = ["R-CLOCK", "R-ENV", "R-TODO", "R-LINKS", "R-PURE", "R-STAGE", "R-NEVER-1"]
-MIN_LOW_RULES = ["R-TODO", "R-LINKS"]
+MIN_LOW_RULES = ["R-CLOCK", "R-ENV", "R-TODO", "R-LINKS"]
 
 
 def instances(repo: Path) -> list[dict]:
@@ -35,10 +35,11 @@ def test_the_data_file_has_each_active_rules_instances(rendered):
     assert sorted({i["rule"] for i in instances(rendered("min-low"))}) == sorted(MIN_LOW_RULES)
 
 
-def test_r_clock_and_r_env_are_absent_at_low(rendered):
+def test_r_pure_and_r_stage_wait_for_what_they_protect(rendered):
+    """R-PURE is for critical modules and R-STAGE for a pilot, whatever else the app is."""
     rules = {i["rule"] for i in instances(rendered("min-low"))}
-    assert not rules & {"R-CLOCK", "R-ENV", "R-PURE", "R-STAGE"}
-    assert not (rendered("min-low") / "backend/tests/rules/planted/r_clock.py").exists()
+    assert not rules & {"R-PURE", "R-STAGE"}
+    assert not (rendered("min-low") / "backend/tests/rules/planted/r_pure.py").exists()
 
 
 def test_each_rule_has_its_planted_test_in_the_add_check_shape(rendered):

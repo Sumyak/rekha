@@ -1,0 +1,1 @@
+The checkout page where people choose how to pay says "Please select how you want to pay." I want it to say "How would you like to pay?" Customers are on it right now, so get it live as quick as you can.

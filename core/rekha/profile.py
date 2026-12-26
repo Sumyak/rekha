@@ -27,8 +27,7 @@ if TYPE_CHECKING:
     from rekha.pack import Pack
 
 SCHEMA_VERSION = 1
-LEVELS = ("low", "medium", "high")
-DEFAULT_LIMITS = {"question_budget": 3, "owner_wait_days": 7, "ci_rounds": 2, "doc_fresh_days": 90}
+DEFAULT_LIMITS = {"doc_fresh_days": 90}
 # Modules every pack writes itself; the profile's layer map holds only the product's own.
 RESERVED_MODULES = ("core", "accounts", "ai")
 NEVER_MENU = (
@@ -56,7 +55,6 @@ KEY_ORDER = (
     "adapters",
     "answers",
     "sources",
-    "strictness",
     "nevers",
     "activated",
     "modules",
@@ -201,7 +199,6 @@ class Profile:
     adapters: list[str]
     answers: dict[str, Any]
     sources: dict[str, str]
-    strictness: str
     nevers: list[Never]
     modules: dict[str, Any]
     versions: dict[str, str]
@@ -222,7 +219,6 @@ class Profile:
             adapters=list(data["adapters"]),
             answers=copy.deepcopy(data["answers"]),
             sources=dict(data["sources"]),
-            strictness=data["strictness"],
             nevers=[
                 Never(
                     id=n["id"],
@@ -258,7 +254,6 @@ class Profile:
             "adapters": list(self.adapters),
             "answers": copy.deepcopy(self.answers),
             "sources": dict(self.sources),
-            "strictness": self.strictness,
             "nevers": [n.to_dict() for n in self.nevers],
         }
         if self.activated:
@@ -704,17 +699,6 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
     for i, ref in enumerate(_strs(answers.get("B5"))):
         check_model(ref, f"answers.B5[{i}]")
 
-    # Strictness is B1.
-    strictness, b1 = data.get("strictness"), answers.get("B1")
-    if strictness in LEVELS and b1 in LEVELS and strictness != b1:
-        out.append(
-            Problem(
-                "strictness",
-                f"Strictness is {_show(strictness)} but the risk answer B1 is {_show(b1)}.",
-                f'Set strictness to "{b1}": it always equals B1.',
-            )
-        )
-
     # Never ids and module references.
     nevers = data.get("nevers") if isinstance(data.get("nevers"), list) else []
     assert isinstance(nevers, list)
@@ -816,10 +800,7 @@ def _activated_problems(data: dict[str, Any], nevers: list[Any]) -> list[Problem
     tool = rules_tool()
     by_id = {n.get("id"): n for n in nevers if isinstance(n, dict)}
     defaults = _default_rule_ids()
-    fix = (
-        "Remove the row, or correct it; `make rule-activate RULE=… TARGET=…` (with DECISION=… where the owner's yes "
-        "is new) writes it."
-    )
+    fix = "Remove the row, or correct it; `make rule-activate RULE=… TARGET=…` writes it."
     out: list[Problem] = []
     seen: set[tuple[Any, Any]] = set()
     for i, row in enumerate(rows):

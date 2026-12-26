@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.13 standard library only (`shlex`, `tomllib`, `json`, `subprocess`, `fnmatch`), pytest, POSIX sh shims, `gh`.
 
-**Spec:** `docs/spec/05-enforcement.md` (moments 1–3, rule table, "Hooks are code too", "Hooks must not annoy"), `07-roles-and-containment.md` (all), `06-extension.md` (adapter table), `11-testing-rekha.md` (layer 3), `13-file-formats.md` (`roles.toml`); overview SQ9, SQ10, SQ17, SQ18, SQ22.
+**Spec:** `docs/spec/05-enforcement.md` (moments 1–3, rule table, "Hooks are code too", "Hooks must not annoy"), `07-containment.md` (all), `06-extension.md` (adapter table), `11-testing-rekha.md` (layer 3), `13-file-formats.md` (`roles.toml`); overview SQ9, SQ10, SQ17, SQ18, SQ22.
 
 ## Global Constraints
 

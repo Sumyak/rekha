@@ -171,21 +171,6 @@ def test_compose_image_is_pinned_by_digest(repo, pack):
     assert "${APP_DB_NAME:?" in compose and "127.0.0.1:${APP_DB_PORT:?" in compose  # still Compose's own variables
 
 
-def test_the_compose_line_is_in_the_form_the_guard_reads(repo):
-    """G4's grant (R058) reads one form only: `image: <name>:<tag>@sha256:<64 hex>`, on one line. The rendered
-    guard's own matcher reads the rendered line, so a Renovate digest bump of it is one the grant can pass."""
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("rendered_pins", repo / "tools/guard/pins.py")
-    assert spec and spec.loader
-    pins = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(pins)
-    lines = [line for line in (repo / "docker-compose.yml").read_text().splitlines(keepends=True) if "image:" in line]
-    assert len(lines) == 1
-    found = pins.IMAGE.fullmatch(lines[0])
-    assert found and found["name"] == "postgres" and found["tag"].startswith("17")
-
-
 def test_the_compose_file_says_its_database_is_local_and_its_digest_update_waits(repo):
     """R048, as the owner settled it: the Compose database is for local development and CI only, so a newer
     build Renovate holds back is acceptable, and the file says so plainly. Docker Hub gives Renovate no push
@@ -195,7 +180,7 @@ def test_the_compose_file_says_its_database_is_local_and_its_digest_update_waits
     head = " ".join(line.lstrip("# ") for line in compose.splitlines() if line.startswith("#"))
     assert "local development and CI only" in head
     assert "dependency dashboard" in head and "until someone ticks it" in head
-    assert "Docker Hub" in head and "0005" in head
+    assert "Docker Hub" in head
     assert head.count("on its own") == head.count("doesn't arrive on its own") == 1
 
 

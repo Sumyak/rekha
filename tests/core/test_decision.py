@@ -1,7 +1,6 @@
 """`tools/decision.py`, copied into every rendered repo: `make decision` with its tags, the status each
 decision has (derived from newer decisions, never written), and the checks (section 13, SQ19; plan 08 T1,
-R041 and R042). The guard's side (a merged decision never changes, a replaced decision is no grant) is
-tested here against a rendered config, and in core/guard/tests."""
+R041 and R042)."""
 
 import ast
 import hashlib
@@ -20,12 +19,6 @@ import pytest
 import yaml
 
 import rekha
-from guard import ci, hook, post_tool
-from guard import decisions as guard_decisions
-from guard import paths as guard_paths
-from guard.config import load_config
-from guard.tests.helpers import git as guard_git
-from guard.tests.helpers import payload
 from tests.checks.helpers import copy_of
 from tests.pack.conftest import TEMPLATES, load_tool
 
@@ -472,8 +465,6 @@ def test_a_replaced_decision_is_not_checked_for_its_lines_or_modules(decision, t
 
 
 def test_ids_above_9999_are_read_everywhere(decision, tmp_path):
-    """decision.py (the file name, the next id, the tags, status) and the guard (a grant, a replaced
-    decision). The reference check that reads ids in docs is plan 08 T3's."""
     root = tree(tmp_path, {"9999-last-short.md": filled("9999")})
     p = decision.new_decision(root, "long-ids", None, date(2027, 2, 3), modules=("repo",), supersedes=("9999",))
     assert p.name == "10000-long-ids.md" and p.read_text().startswith("# 10000 · Long ids\n")
@@ -486,95 +477,6 @@ def test_ids_above_9999_are_read_everywhere(decision, tmp_path):
         "10001": "current",
     }
     assert decision.problems(root, fast=False) == []
-    grant = guard_decisions.read_grant(p.name, p.read_bytes())
-    assert grant is not None and grant[0] == "10000"
-    assert guard_decisions.replaced(root) == {"9999": "10000", "10000": "10001"}
-    assert decision.DECISION_ID.pattern == guard_decisions.DECISION_ID.pattern
-
-
-WHERE_SUPERSEDES = [("0005-e.md", 4), ("0008-h.md", 6), ("0008-h.md", 7)]
-
-
-def test_the_guard_reads_supersedes_as_decision_py_does(decision, tmp_path):
-    """One meaning, two readers (the guard imports nothing from tools/): every decision decision.py shows as
-    replaced, the guard refuses as a grant, however the line is spelled."""
-    root = tree(
-        tmp_path,
-        {
-            "0001-a.md": filled("0001"),
-            "0002-b.md": filled("0002"),
-            "0003-c.md": filled("0003"),
-            "0004-d.md": filled("0004", supersedes="0001,0002"),
-            "0005-e.md": filled("0005", supersedes=" 0003 (it said the opposite)"),
-            "0006-f.md": filled("0006", supersedes="0004") + "- Supersedes: 0005\n",  # a second line counts too
-            "0007-g.md": filled("0007") + "a note\x85- Supersedes: 0006\r\n",  # a line break only Python sees
-            "0008-h.md": filled("0008") + "- Supercedes: 0007\n- supersedes: 0007\n",  # not the tag: check says
-            "notes.md": filled("0009", supersedes="0008"),  # not a decision file
-        },
-    )
-    status = decision.status(decision.load_all(root))
-    shown = {k: v.removeprefix("replaced by ") for k, v in status.items() if v != "current"}
-    want = {"0001": "0004", "0002": "0004", "0003": "0005", "0004": "0006", "0005": "0006", "0006": "0007"}
-    assert guard_decisions.replaced(root) == shown == want
-    found = decision.problems(root, fast=True)  # 0005's line names more than ids, and 0008's tags are misspelt
-    assert [(p.file, p.line) for p in found] == [(f"docs/decisions/{n}", line) for n, line in WHERE_SUPERSEDES]
-    assert "`- Supersedes:" in str(found[1]) and "`- Supercedes: 0007`" in str(found[1])
-
-
-def test_a_supersedes_line_past_the_guards_grant_limit_is_read_by_both(decision, tmp_path):
-    """The guard reads 200 KB of a decision for what it grants; decision.py reads the whole file. A
-    `- Supersedes:` line past that point is read by both, so a long decision can't show 0001 as replaced
-    here while the guard still takes it as a grant."""
-    long = filled("0002").replace("- The owner's words:", "x" * 250_000 + "\n- Supersedes: 0001\n- The owner's words:")
-    assert long.index("- Supersedes:") > guard_decisions.MAX_BYTES
-    root = tree(tmp_path, {"0001-a.md": filled("0001"), "0002-b.md": long})
-    assert decision.status(decision.load_all(root))["0001"] == "replaced by 0002"
-    assert guard_decisions.replaced(root) == {"0001": "0002"}
-    assert guard_decisions.replaced_in([("0002-b.md", long.encode())]) == {"0001": "0002"}
-
-
-@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
-def test_the_guard_reads_what_main_took_back(decision, tmp_path):
-    """guard.decisions.replaced(root, refs): the decision files in this checkout and at each ref that holds
-    what is merged, plain files only, so a branch cut before the newer decision merged doesn't keep the yes."""
-    root = tree(tmp_path, {"0001-a.md": filled("0001"), "0002-b.md": filled("0002"), "0003-c.md": filled("0003")})
-    for args in (
-        ("init", "-q", "-b", "main"),
-        ("config", "user.email", "agent@example.org"),
-        ("config", "user.name", "Agent"),
-        ("config", "commit.gpgsign", "false"),
-        ("add", "-A"),
-        ("commit", "-q", "-m", "three decisions"),
-        ("switch", "-q", "-c", "task-1"),
-        ("switch", "-q", "main"),
-    ):
-        git(root, *args)
-    folder = root / "docs/decisions"
-    (folder / "0004-d.md").write_text(filled("0004", supersedes="0001"))
-    (tmp_path / "elsewhere.md").write_text(filled("0005", supersedes="0002"))
-    (folder / "0005-linked.md").symlink_to(tmp_path / "elsewhere.md")  # a link is no decision at a ref either
-    (folder / "notes.md").write_text(filled("0006", supersedes="0003"))  # nor a file that isn't named like one
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "the owner took 0001 back")
-    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
-    git(root, "switch", "-q", "task-1")
-    assert not (folder / "0004-d.md").exists()
-    assert guard_decisions.replaced(root) == {}
-    refs = ["refs/remotes/origin/main", "refs/heads/main"]
-    assert guard_decisions.replaced(root, refs) == {"0001": "0004"}
-    assert [name for name, _ in guard_decisions.merged_files(root, refs)] == [
-        "0004-d.md",
-        "0003-c.md",
-        "0002-b.md",
-        "0001-a.md",
-    ]
-    # what git can't read is never taken as "nothing was taken back"
-    with pytest.raises(guard_paths.GitUnavailable):
-        guard_decisions.replaced(root, ["refs/heads/nowhere"])
-    blob = guard_git(root, "rev-parse", "refs/heads/main:docs/decisions/0004-d.md")
-    (root / ".git/objects" / blob[:2] / blob[2:]).unlink()
-    with pytest.raises(guard_paths.GitUnavailable):
-        guard_decisions.replaced(root, refs)
 
 
 @pytest.mark.parametrize(
@@ -602,12 +504,11 @@ def test_the_guard_reads_what_main_took_back(decision, tmp_path):
     ],
 )
 def test_a_line_that_looks_like_supersedes_but_isnt_read_fails(decision, tmp_path, line):
-    """Neither decision.py nor the guard reads these as `- Supersedes:`, so 0001 would stay current (and a grant)
-    while the file seems to replace it: `check` fails on each, at its line."""
+    """None of these is read as `- Supersedes:`, so 0001 would stay current while the file seems to
+    replace it: `check` fails on each, at its line."""
     text = filled("0002").replace("- The owner's words:", f"{line}\n- The owner's words:")
     root = tree(tmp_path, {"0001-a.md": filled("0001"), "0002-b.md": text})
     assert decision.status(decision.load_all(root))["0001"] == "current"
-    assert guard_decisions.replaced(root) == {}
     found = decision.problems(root, fast=True)
     assert [(p.file, p.line) for p in found] == [("docs/decisions/0002-b.md", 4)], messages(found)
     assert "isn't read as a `- Supersedes:` line" in str(found[0]) and "0001" in str(found[0])
@@ -631,25 +532,22 @@ def test_prose_about_superseding_is_left_alone(decision, tmp_path, line):
 
 @pytest.mark.parametrize("name", ["0002-Take-Back.md", "0002_take_back.md", "002-take-back.md", "0002-take-back.MD"])
 def test_a_file_named_almost_like_a_decision_fails(decision, tmp_path, name):
-    """`<id>-<short-name>.md` is the only name decision.py and the guard read. A file whose name starts with a
+    """`<id>-<short-name>.md` is the only name decision.py reads. A file whose name starts with a
     digit and isn't that would be a decision to the eye alone: its `- Supersedes:` replaces nothing."""
     root = tree(tmp_path, {"0001-a.md": filled("0001"), name: filled("0002", supersedes="0001"), "README.md": "# D\n"})
     assert decision.status(decision.load_all(root)) == {"0001": "current"}
-    assert guard_decisions.replaced(root) == {}
     found = decision.problems(root, fast=True)
     assert [p.file for p in found] == [f"docs/decisions/{name}"], messages(found)
     assert "nothing reads it" in str(found[0]) and "<id>-<short-name>.md" in str(found[0])
 
 
 def test_a_decision_file_that_is_a_link_fails(decision, tmp_path):
-    """The guard and CI read no link, so a link in docs/decisions/ would be a decision to decision.py alone
-    (its `- Supersedes:` taking a yes back that the guard still grants): `check` fails on it."""
+    """Nothing reads a link (it could stand in for any file), so `check` fails on one in docs/decisions/."""
     root = tree(tmp_path, {"0001-a.md": filled("0001")})
     (tmp_path / "elsewhere.md").write_text(filled("0002", supersedes="0001"))
     (root / "docs/decisions/0002-linked.md").symlink_to(tmp_path / "elsewhere.md")
     found = decision.problems(root, fast=True)
     assert [str(p).split(":")[0] for p in found] == ["R-MAP broken in docs/decisions/0002-linked.md"], found
-    assert guard_decisions.replaced(root) == {}
 
 
 @pytest.mark.parametrize(
@@ -690,11 +588,10 @@ def test_check_fast_skips_the_module_names(decision, tmp_path, capsys):
 
 @pytest.mark.parametrize("profile", ["min-low", "full-high"])
 def test_every_seeded_decision_is_tagged_repo(decision, rendered, profile):
-    """0001 and each standing grant the render seeds (R052's 0002; the guard-tighten lane's G4 adds more, with
-    the line from the start) are setup, process or grant decisions: `- Modules: repo`."""
+    """The one decision a render seeds, 0001, is about the setup: `- Modules: repo`."""
     repo = rendered(profile)
     found = decision.load_all(repo)
-    assert {d.id for d in found} >= {"0001", "0002"}
+    assert [d.id for d in found] == ["0001"]
     for d in found:
         assert d.modules == ("repo",), (d.file, d.modules)
         assert d.words and d.changed and d.date, d.file
@@ -705,9 +602,6 @@ def test_every_seeded_decision_is_tagged_repo(decision, rendered, profile):
         tags = [line.split(":")[0] for line in text.splitlines()[1:5]]
         assert tags == ["- Date", "- Modules", "- The owner's words", "- What changed"], (d.file, tags)
         assert "delete this file" not in text, d.file
-        if d.id != "0001":
-            how = f"(`make decision NAME=<short-name> MODULES=repo SUPERSEDES={d.id}`)"
-            assert f"**Taking it back:** a decision of its own that supersedes this one {how}" in text, d.file
 
 
 @pytest.mark.parametrize("profile", ["min-low", "full-high"])
@@ -737,94 +631,66 @@ def test_a_fast_run_leaves_the_module_names_to_make_verify(rendered, tmp_path, p
             assert done.returncode == 0, (s["id"], done.stderr)
 
 
-def rendered_repo_with_history(tmp_path: Path, rendered, profile: str = "full-high") -> Path:
-    """A git repo holding a render's guard settings and its decisions: main (and origin/main), then task-1."""
-    source = rendered(profile)
-    root = tmp_path / "repo"
-    for rel in ("tools/guard/config.toml", "tools/guard/stack.toml"):
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(source / rel, root / rel)
-    shutil.copytree(source / "docs/decisions", root / "docs/decisions")
-    guard_git(tmp_path, "init", "-q", "-b", "main", str(root))
+def merged_decision(tmp_path: Path) -> Path:
+    """0001 on main, and a branch beside it."""
+    root = tree(tmp_path, {"0001-a.md": filled("0001")})
     for args in (
+        ("init", "-q", "-b", "main"),
         ("config", "user.email", "agent@example.org"),
         ("config", "user.name", "Agent"),
         ("config", "commit.gpgsign", "false"),
         ("add", "-A"),
-        ("commit", "-q", "-m", "the render"),
-        ("update-ref", "refs/remotes/origin/main", "HEAD"),
+        ("commit", "-q", "-m", "the first decision"),
         ("switch", "-q", "-c", "task-1"),
     ):
-        guard_git(root, *args)
+        git(root, *args)
     return root
 
 
-def hook_says(root: Path, capsys, tool: str, **tool_input) -> tuple[int, str, str]:
-    code = hook.main("pre-tool-use", payload(tool, cwd=root, **tool_input), root)
-    out = capsys.readouterr()
-    return code, out.out, out.err
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+@pytest.mark.parametrize("how", ["one byte", "committed", "deleted", "renamed"])
+def test_a_merged_decision_cannot_change(decision, tmp_path, how):
+    """R041: what the owner said stays as it was written; a newer decision replaces it."""
+    root = merged_decision(tmp_path)
+    assert decision.problems(root, fast=True) == []
+    path = root / "docs/decisions/0001-a.md"
+    if how == "deleted":
+        path.unlink()
+    elif how == "renamed":
+        path.rename(path.with_name("0001-b.md"))
+    else:
+        path.write_text(path.read_text().replace("yes, do it", "yes, do it."))
+    if how == "committed":
+        git(root, "commit", "-qam", "a small fix")
+    found = decision.problems(root, fast=True)
+    assert [p.file for p in found] == ["docs/decisions/0001-a.md"], messages(found)
+    assert "on main changed or is gone" in str(found[0]) and "SUPERSEDES=0001" in str(found[0])
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
-@pytest.mark.parametrize("profile", ["min-low", "full-high"])
-def test_a_merged_decision_cannot_change(tmp_path, rendered, capsys, profile):
-    """R041: the guard's committed-only path rule, the machinery R-MIGR uses, under R-MAP (config.toml's
-    `[immutable] decisions`): the hook blocks an edit or a delete, and ci.py fails a one-byte diff."""
-    root = rendered_repo_with_history(tmp_path, rendered, profile)
-    rel = "docs/decisions/0001-initial-setup.md"
-    assert any(r.rule == "R-MAP" and r.committed_only for r in load_config(root).immutable)
-    for tool, tool_input in (
-        ("Edit", {"file_path": rel, "old_string": "Initial", "new_string": "First"}),
-        ("Write", {"file_path": rel, "content": "# 0001 · Initial setup\n"}),
-        ("Bash", {"command": f"rm {rel}"}),
-        ("Bash", {"command": f"sed -i.bak s/Initial/First/ {rel}"}),
-    ):
-        code, _, err = hook_says(root, capsys, tool, **tool_input)
-        assert code == 2 and err.startswith(f"R-MAP broken in {rel}: "), (tool, err)
-        assert "git checkout origin/main -- <path>" in err and "SUPERSEDES=<id>" in err, err
-
-    path = root / rel
-    path.write_bytes(path.read_bytes().replace(b"Initial setup", b"Initial setuP"))
-    guard_git(root, "commit", "-qam", "one byte")
-    body = tmp_path / "body.md"
-    body.write_text("## Decision\nNone\n")
-    code = ci.main(["--base=main", "--pr-body", str(body)], root=root, environ={})
-    out = capsys.readouterr().out
-    assert code == 1 and f"R-MAP broken in {rel}: a decision already on the base branch changed" in out, out
-
-
-@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
-def test_an_unmerged_decision_can_still_be_edited(tmp_path, rendered, capsys):
-    root = rendered_repo_with_history(tmp_path, rendered)
-    rel = "docs/decisions/0003-receipts.md"
-    (root / rel).write_text(filled("0003"))
-    assert hook_says(root, capsys, "Edit", file_path=rel, old_string="yes", new_string="yes, all")[:2] == (0, "")
-    guard_git(root, "add", "-A")
-    guard_git(root, "commit", "-qm", "a decision on the branch")
-    assert hook_says(root, capsys, "Edit", file_path=rel, old_string="yes", new_string="yes, all")[:2] == (0, "")
-    (root / rel).write_text(filled("0003", words='"yes, all of it"'))
-    guard_git(root, "commit", "-qam", "and again")
-    body = tmp_path / "body.md"
-    body.write_text("## Decision\n0003\n")
-    ci.main(["--base=main", "--pr-body", str(body)], root=root, environ={})
-    assert "R-MAP" not in capsys.readouterr().out
+def test_a_decision_that_isnt_merged_yet_can_change(decision, tmp_path):
+    root = merged_decision(tmp_path)
+    path = root / "docs/decisions/0002-b.md"
+    path.write_text(filled("0002"))
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "a decision on the branch")
+    path.write_text(filled("0002", words='"yes, all of it"'))
+    assert decision.problems(root, fast=True) == []
+    git(root, "commit", "-qam", "and again")
+    git(root, "switch", "-q", "main")  # main moved on meanwhile: the branch is behind, not changed
+    (root / "docs/decisions/0003-c.md").write_text(filled("0003"))
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "another decision")
+    git(root, "switch", "-q", "task-1")
+    assert decision.problems(root, fast=True) == []
 
 
 @pytest.mark.parametrize("profile", ["min-low", "full-high"])
 def test_formatters_skip_decision_files(rendered, profile):
-    """A merged decision never changes by one byte, so no formatter may touch docs/decisions/: not the format
-    hook (stack.toml [format]), not pre-commit, not a verify step that writes, not `make fix`."""
+    """A merged decision never changes by one byte, so no formatter may touch docs/decisions/: not
+    pre-commit, not a verify step that writes, not `make fix`."""
     repo = rendered(profile)
     rel = "docs/decisions/0001-initial-setup.md"
-    called: list[list[str]] = []
-
-    def runner(cmd: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
-        called.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    post_tool.format_file(repo / rel, repo, runner=runner)
-    assert called == [] and "md" not in load_config(repo).format
-
     verify = load_tool("tools/verify.py")
     for step in tomllib.loads((repo / "tools/verify_steps.toml").read_text())["step"]:
         writes = any(flag in step["run"] for flag in ("--write", "--fix", "-w")) or (
@@ -840,42 +706,7 @@ def test_formatters_skip_decision_files(rendered, profile):
 
     recipe = (repo / "Makefile").read_text().split("\nfix:\n", 1)[1].split("\n\n", 1)[0]
     assert "docs" not in recipe
-    assert re.findall(r"ruff (?:format|check --fix) ([^\n]*)", recipe) == ["backend tools", "backend tools"]
-
-
-# --- the words every guard message and README uses (R042) --------------------------------------------------------
-
-
-def test_no_guard_message_or_readme_shows_make_decision_without_modules():
-    """A grant is a decision about the repo: every `make decision NAME=…` the guard prints, and every one its
-    READMEs and decision.py show, carries `MODULES=` (`MODULES=repo` for a grant)."""
-    from guard import ci as guard_ci
-    from guard.wrappers import _common
-
-    places = [
-        *sorted((rekha.CORE / "guard").glob("**/*.py")),
-        rekha.CORE / "guard/README.md",
-        rekha.CORE / "templates/docs/decisions/README.md.j2",
-        rekha.CORE / "templates/tools/decision.py",
-        rekha.CORE / "templates/tools/guard/config.toml.j2",
-    ]
-    bare: list[str] = []
-    for path in places:
-        rel = path.relative_to(rekha.ROOT).as_posix()
-        if rel.startswith("core/guard/tests/"):
-            continue
-        for m in re.finditer(r"make decision NAME=\S+((?: [A-Z_]+=\S+)*)", path.read_text()):
-            if " MODULES=" not in m.group(1):
-                bare.append(f"{rel}: {m.group(0)}")
-    assert bare == [], bare
-    for message in (
-        guard_decisions.FIX_SPOKEN,
-        _common.FIX_GRANT,
-        guard_ci.FIX_DECISION,
-        guard_ci.FIX_DECISION_FOR,
-        guard_ci.FIX_ASK,
-    ):
-        assert "make decision NAME=<short-name> MODULES=repo" in message, message
+    assert re.findall(r"ruff (?:format|check --fix) ([^\n]*)", recipe) == ["backend", "backend"]
 
 
 # --- 2026-12-19, try 3: two branches from main never both take the same id --------------------------------------

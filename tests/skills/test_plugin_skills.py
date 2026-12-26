@@ -3,7 +3,7 @@
 Text is tested statically: front matter, the eleven steps in order, that every fixed step names the
 `rekha` command (or repo command) that does it, and that every command, make target and path a skill
 names exists. R067-R072 (the owner's later decisions) change init: C3 and G1 are asked, spec pages are
-filled from the interview, activating an interview never-rule needs no new yes.
+filled from the interview, and switching on a rule that waited needs no new yes.
 """
 
 import json
@@ -102,7 +102,7 @@ def test_init_uses_cli_for_every_fixed_step():
         "rekha identities",
         "make setup",
         "make verify",
-        "protect.py --apply",
+        "tools/merge.py --protect --apply",
     ):
         assert cmd in INIT, cmd
     assert "rekha interview answer modules" in step(3)
@@ -124,7 +124,7 @@ def test_init_never_asks_for_secrets():
 
 def test_init_skip_rules_are_stated():
     s = step(3)
-    for item in ("A0", "A1", "A2", "B1", "B2", "B3", "B4", "B6", "C2", "C3", "E3", "E4", "G1"):
+    for item in ("A0", "A1", "A2", "B2", "B3", "B4", "B6", "C2", "C3", "E3", "E4", "G1"):
         assert item in s, item
     assert "skip" in s.lower() and "name" in s.lower()
     assert "--source default" in s
@@ -145,9 +145,9 @@ def test_init_follows_the_owners_later_decisions():
     assert '"first_flow"' in s3 and "hint" in s3.lower()
     assert '"first"' in s3 and '"first_feature"' in s3 and '"layers"' in s3
     assert "C3" in s3 and "Decide" in s3
-    # R071 point 1: an interview never-rule needs no new yes: decision 0001 is the yes.
+    # R071 point 1: switching on a rule the owner gave needs no new yes.
     s6 = step(6)
-    assert "0001" in s6 and "make rule-activate" in s6 and "no new yes" in s6.lower()
+    assert "make rule-activate" in s6 and "it needs no yes" in s6 and "DECISION=" not in INIT
     # Try-fixes: git init -b main; setup installs pnpm itself and says to trust the folder.
     assert "trust" in step(7).lower()
 
@@ -159,8 +159,8 @@ def test_init_commits_once_locally_with_the_first_decision():
 
 def test_init_protection_waits_for_the_owners_yes():
     s = step(10)
-    assert "owner's yes" in s and "protect.py --check" in s and "protect.py --apply" in s
-    assert "CODEOWNERS" in s and "rekha identities" in s and "free" in s.lower() and "private" in s.lower()
+    assert "owner's yes" in s and "only prints" in s
+    assert "free private repo can't have it" in s and "pre-push hook is the floor" in s
 
 
 def test_init_report_lists_the_owners_todo():
@@ -247,12 +247,8 @@ def test_init_changes_a_nevers_check_with_the_command():
 
 
 def test_init_never_overwrites():
-    assert "--overwrite-owned" in INIT
     rule = next(line for line in INIT.splitlines() if "--overwrite-owned" in line)
     assert rule.startswith("- Never") and "not-empty" in rule
-    # No hand edit of an owned file: CODEOWNERS gets the owner's login from the render.
-    s10 = step(10)
-    assert "put it on the owner line" not in s10 and "by hand" in s10
 
 
 def test_init_does_not_reword_the_rules_page():
@@ -271,29 +267,28 @@ def test_init_three_tries_cover_setup_and_both_verifies():
     assert "3 tries" in s8
 
 
-def test_init_records_the_identities_before_the_one_commit():
-    """The overview's "Init, in order", proven on a real install: git init, setup, verify, then (only
-    with a remote) `rekha identities --from-origin`, the render again, verify again, and one commit. The
-    guard lets only the first commit onto main, and at Medium and High the code owners check fails on a
-    GitHub repo whose owner isn't recorded, so nothing of this may come after the commit."""
-    s8, s9, s10 = step(8), step(9), step(10)
+def test_init_records_the_repository_before_the_one_commit():
+    """git init, setup, verify, then (only with a remote) `rekha identities --from-origin`, the render again, verify
+    again, and one commit: the guard lets only the first commit onto main, so nothing of this may come after it."""
+    s8, s9 = step(8), step(9)
     words = ("--remote origin", "rekha identities", "rekha render", "make verify", "one local commit")
     order = [s8.index(w) for w in words]
     assert order == sorted(order), order
     assert "--from-origin" in s8 and "git remote add origin" in s8 and "local only" in s8.lower()
-    assert "gh api user" in s8 and "numeric id" in s8  # read, not asked
-    assert "ask for the owner's login, numeric id" not in INIT
     # The repo is created before there is a commit, so there is nothing to push with it.
     assert "--push" not in INIT and "Do not push" in s8
     assert "git push -u origin main" in s9 and "do not get round it" in s9
-    assert "Commit that change" not in s10 and "rekha render" not in s10
+
+
+def test_init_asks_for_no_second_account_and_no_logins():
+    for gone in ("second account", "machine account", "login>", "--agent-login", "CODEOWNERS", "strictness", "`B1`"):
+        assert gone not in INIT, gone
 
 
 def test_init_leaves_protection_to_the_owner():
     s = step(10)
-    assert "owner runs it" in s and "Never run it yourself" in s
-    apply_at, check_again = s.index("protect.py --apply"), s.rindex("--check")
-    assert s.index("protect.py --check") < apply_at < check_again
+    assert "the owner runs it, not you" in s and "Never run it yourself" in s
+    assert s.index("`python3 tools/merge.py --protect`") < s.index("`python3 tools/merge.py --protect --apply`")
 
 
 def test_init_does_not_handle_a_pasted_secret():
@@ -316,7 +311,7 @@ def test_health_runs_the_repos_own_copy():
 
 
 def test_health_explains_levels_and_lists_worst_first():
-    for word in ("Guarded", "Verified", "Current", "not checked in v0", "worst first", "findings", "fix"):
+    for word in ("Guarded", "Verified", "Current", "worst first", "findings", "fix"):
         assert word.lower() in HEALTH.lower(), word
     for status in ("fail", "pending", "info", "na"):
         assert f"`{status}`" in HEALTH, status
@@ -362,7 +357,7 @@ def test_health_says_what_is_not_checked_and_what_could_not_be():
     does = today[: today.index("**What it doesn't check yet:**")]
     assert all(level in does for level in ("level 1", "level 2", "level 3")) and "level 3" not in doesnt
     # R099: a night run on this computer is followed (`jobs.night-run`); GitHub's still isn't
-    for gap in ("level 4", "docs/cleanup.md", "whether GitHub's nightly run really ran", "trusted the folder"):
+    for gap in ("docs/cleanup.md", "whether GitHub's nightly run really ran", "trusted the folder"):
         assert gap in doesnt, gap
     assert "`jobs.night-run`" in doesnt and "it stopped running" in doesnt
     assert "`unknown`" in HEALTH and "couldn't be checked" in HEALTH and "in the background" in HEALTH
@@ -377,7 +372,7 @@ def test_health_leaves_the_owners_mark_and_the_render_alone():
 def test_health_fixes_go_through_the_repos_own_flow():
     low = HEALTH.lower()
     assert "never commit to `main`" in low and "branch" in low
-    assert "accept_edit.py" in HEALTH and "make decision NAME=<short-name> MODULES=repo" in HEALTH
+    assert "make decision NAME=<short-name> MODULES=repo" in HEALTH and "--keep-edits" in HEALTH
 
 
 def test_health_reads_a_fix_line_as_a_suggestion():
@@ -576,17 +571,7 @@ def test_init_asks_whether_githubs_checks_run_only_for_github():
     assert "Do GitHub's automatic checks run on your account?" in s
     places = ("On GitHub, the remote", "Do GitHub's automatic checks run", "Local only: skip all")
     assert [s.index(p) for p in places] == sorted(s.index(p) for p in places)
-    assert "Without an answer, take it that they run" in s
-
-
-def test_init_needs_the_second_account_unless_the_checks_dont_run():
-    """Where the checks run the agents' own account stays required: branch protection holds only with it."""
-    s = step(8)
-    runs, without = s.split("**They run:**")[1].split("**They don't run:**")
-    assert "go on as local only" in runs
-    assert "recommend" in without and "not required" in without and "one free machine account" in without
-    assert "could merge" in without and "every other repository" in without  # what one account loses, said before
-    assert "--no-github-checks" in without and "leave `--agent-login` out" in without
+    assert "Without an answer, take it that they run" in s and "add `--no-github-checks`" in s
 
 
 def test_init_switches_the_red_marks_off_and_skips_protection_there():
@@ -597,7 +582,7 @@ def test_init_switches_the_red_marks_off_and_skips_protection_there():
 def test_init_report_gives_the_owner_make_merge_there():
     report = step(11)
     assert "git switch main && git pull --ff-only && make merge PR=<number>" in report
-    assert "type yes" in report and "everyday work goes in without them" in report
+    assert "merges only when all pass" in report and "the guard refuses it to an agent" in report
     assert "nothing runs at night" in report.split("Where GitHub's checks don't run")[1]
     there = report.split("Where GitHub's checks don't run")[1]
     assert "Nothing runs at night there until they type `make nightly-on`" in there and "never run it yourself" in there

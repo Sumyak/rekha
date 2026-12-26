@@ -1,5 +1,6 @@
 import ast
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -9,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from guard import paths
+import rekha
 from tests.helpers import load
 from tests.pack.conftest import compose_down, load_tool, make_setup, run, sample_folder_name
 
@@ -107,7 +108,6 @@ def test_a_scaffolded_module_is_registered_above_the_one_it_names(copy):
 
 
 def tomllib_layers(repo: Path) -> list[list[str]]:
-    import tomllib
 
     return tomllib.loads((repo / "architecture/layers.toml").read_text())["layers"]
 
@@ -223,9 +223,7 @@ def test_skills_say_when_a_feature_has_no_endpoint():
     from tests.skills.render_helpers import repo_variants, skill_text
 
     variants = repo_variants()
-    for name in ("task", "add-module"):
-        t = skill_text(name, variants["full-high"])
-        assert "ENDPOINT=no" in t, name
+    assert "ENDPOINT=no" in skill_text("add-module", variants["full-high"])
 
 
 @pytest.mark.parametrize(
@@ -329,21 +327,21 @@ def test_scaffold_then_verify_passes(name, copy):
         done = run(repo, "make", "new-migration", "MODULE=billing", "DRY=1")
         assert done.returncode == 0, done.stdout + done.stderr
         # R071.2: a real new table, as this Django writes it, only adds
-        [previewed] = re.findall(r"^would write (\S+): add-only$", done.stdout, re.M)
+        [previewed] = re.findall(r"^would write (\S+): needs no yes$", done.stdout, re.M)
         assert not list((repo / "backend/modules/billing/migrations").glob("0001_*.py"))
         done = run(repo, "make", "new-migration", "MODULE=billing")
         assert done.returncode == 0, done.stdout + done.stderr
         assert [
             p.relative_to(repo).as_posix() for p in (repo / "backend/modules/billing/migrations").glob("0001_*.py")
         ] == [previewed]
-        assert f"wrote {previewed}: add-only\n" in done.stdout, done.stdout
-        # a nullable column on the table that is there now only adds; one with an index on it locks it
+        assert f"wrote {previewed}: needs no yes\n" in done.stdout, done.stdout
+        # a new column leaves what is stored alone; one that turns into another kind may not
         for column, verdict in (
-            ("note = models.TextField(null=True)", r"add-only$"),
-            ("code = models.SlugField(default='x')", r"(needs a yes|more than add-only) \(.+\)$"),
+            ("cents = models.IntegerField()\n    note = models.SlugField(null=True)", r"needs no yes$"),
+            ("cents = models.TextField()", r"needs a yes \(.+\)$"),
         ):
             before = models.read_text()
-            models.write_text(before + f"    {column}\n")
+            models.write_text(before.replace("cents = models.IntegerField()", column))
             done = run(repo, "make", "new-migration", "MODULE=billing", "DRY=1")
             models.write_text(before)
             assert re.search(r"^would write \S+/0002_\w+\.py: " + verdict, done.stdout, re.M), done.stdout
@@ -458,10 +456,10 @@ ORDINARY_COMMANDS = [
 ]
 
 
-def test_what_the_scaffolds_write_needs_no_decision(copy):
-    """tools/** and the tool settings are guard files (R-GUARDS): no ordinary command writes one of them."""
+def test_the_scaffolds_change_nothing_of_rekhas_own(copy):
+    """No ordinary command changes a check, its data or a tool's settings: those are Rekha's own (owned) files."""
     repo = copy("full-high")
-    stack = tomllib.loads((repo / "tools/guard/stack.toml").read_text())
+    files = json.loads((repo / ".rekha/manifest.json").read_text())["files"]
     before = tree(repo)
     for argv in ORDINARY_COMMANDS:
         done = scaffold(repo, *argv)
@@ -470,7 +468,7 @@ def test_what_the_scaffolds_write_needs_no_decision(copy):
     after = tree(repo)
     touched = {rel for rel in after if before.get(rel) != after[rel]}
     assert len(touched) > 25
-    assert [rel for rel in sorted(touched) if paths.matching_rel(rel, stack["guard"]["files"], ignore_case=True)] == []
+    assert [rel for rel in sorted(touched) if files.get(rel, {}).get("kind") == "owned"] == []
 
 
 def module_path(module: str, feature: str) -> str:
@@ -1145,43 +1143,15 @@ def test_new_module_scaffold_writes_the_context_line(copy):
 # --- plan 08 T16: a critical module is one operation ---------------------------------------------------------------
 
 
-def test_critical_needs_a_decision_that_names_the_module_and_the_profile(copy, tmp_path):
-    """A decision naming only one of the two is refused (T9's `require_all`), and the refusal says which is missing."""
-    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+def test_critical_needs_the_plugin_and_writes_nothing_without_it(copy):
+    from tests.pack.growth import new_module, tree, without_rekha
 
     repo = copy("min-low")
-    env = with_rekha(tmp_path / "plugin-bin")
-    decide(repo, "0006", "`refunds` becomes a critical module")
-    decide(repo, "0007", f"the critical modules in `{PROFILE}`")
     before = tree(repo)
-    for number, missing in (("0006", PROFILE), ("0007", "refunds")):
-        done = new_module(repo, "refunds", "--critical", "--decision", number, env=env)
-        assert done.returncode == 2, done.stdout + done.stderr
-        assert f"doesn't name {missing}" in done.stderr and "Fix:" in done.stderr, done.stderr
-        assert "Traceback" not in done.stderr
-        assert tree(repo) == before
-
-
-def test_critical_refuses_and_writes_nothing_without_a_decision_or_the_plugin(copy, tmp_path):
-    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha, without_rekha
-
-    repo = copy("min-low")
-    plugin = with_rekha(tmp_path / "plugin-bin")
-    decide(repo, "0006", f"`refunds` becomes a critical module, in `{PROFILE}`")
-    decide(repo, "0007", f"`refunds` becomes a critical module, in `{PROFILE}`", words="")
-    before = tree(repo)
-    cases = [
-        (["--critical"], plugin, "decision id"),  # no decision at all
-        (["--critical", "--decision", "0042"], plugin, "doesn't exist"),
-        (["--critical", "--decision", "0007"], plugin, "doesn't quote the owner's words"),
-        (["--critical", "--decision", "0006"], without_rekha(), "`rekha` isn't on PATH"),
-        (["--decision", "0006"], plugin, "CRITICAL=1"),  # a decision with nothing to grant
-    ]
-    for args, env, said in cases:
-        done = new_module(repo, "refunds", *args, env=env)
-        assert done.returncode == 2, (args, done.stdout + done.stderr)
-        assert said in done.stderr and "Fix:" in done.stderr and "Traceback" not in done.stderr, (args, done.stderr)
-        assert tree(repo) == before, args
+    done = new_module(repo, "refunds", "--critical", env=without_rekha())
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "`rekha` isn't on PATH" in done.stderr and "Fix:" in done.stderr and "Traceback" not in done.stderr
+    assert tree(repo) == before
 
 
 def test_a_plain_new_module_changes_no_profile_hash(copy, tmp_path):
@@ -1206,15 +1176,14 @@ def test_a_plain_new_module_changes_no_profile_hash(copy, tmp_path):
 def test_critical_is_all_or_nothing(copy, tmp_path):
     """A render that refuses part-way (an owned file was changed by hand) puts every file back: the module's
     files, the layer map, INSTALLED_APPS and the profile."""
-    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+    from tests.pack.growth import new_module, tree, with_rekha
 
     repo = copy("full-high")
     env = with_rekha(tmp_path / "plugin-bin")
-    decide(repo, "0006", f"`refunds` becomes a critical module, in `{PROFILE}`")
     owned = repo / "tools/checks/banned_api.toml"
     owned.write_text(owned.read_text() + "# changed by hand\n")
     before = tree(repo)
-    done = new_module(repo, "refunds", "--above", "payments", "--critical", "--decision", "0006", env=env)
+    done = new_module(repo, "refunds", "--above", "payments", "--critical", env=env)
     assert done.returncode == 2, done.stdout + done.stderr
     assert "nothing was changed" in done.stderr and "tools/checks/banned_api.toml" in done.stderr, done.stderr
     assert "Fix:" in done.stderr and "Traceback" not in done.stderr
@@ -1225,7 +1194,7 @@ def test_critical_is_all_or_nothing(copy, tmp_path):
 def test_critical_stopped_part_way_puts_every_file_back(copy, tmp_path):
     """The session ends (SIGTERM) while the render runs in the repo, after the module, the layer map and the
     profile are written: every file goes back."""
-    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+    from tests.pack.growth import PROFILE, new_module, tree, with_rekha
 
     repo = copy("min-low")
     env = with_rekha(tmp_path / "plugin-bin")
@@ -1235,22 +1204,11 @@ def test_critical_stopped_part_way_puts_every_file_back(copy, tmp_path):
         f'if [ "$3" = "{PROFILE}" ]; then kill -TERM $PPID; sleep 5; exit 1; fi\n'
         f'exec "{sys.executable}" -m rekha "$@"\n'
     )
-    decide(repo, "0006", f"`refunds` becomes a critical module, in `{PROFILE}`")
     before = tree(repo)
-    done = new_module(repo, "refunds", "--critical", "--decision", "0006", env=env)
+    done = new_module(repo, "refunds", "--critical", env=env)
     assert done.returncode == 128 + 15, done.stdout + done.stderr  # ended by the stop, after putting back
     assert tree(repo) == before
     assert not (repo / "backend/modules/refunds").exists()
-    # the stop is in the log, as Ctrl-C is: a run that changed nothing still happened
-    [line] = (repo / ".rekha/logs/wrappers.jsonl").read_text().splitlines()
-    assert json.loads(line) | {"ts": "", "who": ""} == {
-        "ts": "",
-        "who": "",
-        "script": "new_module_critical",
-        "args": ["refunds", "--decision", "0006"],
-        "decision_id": "0006",
-        "result": "stopped",
-    }
 
 
 def test_critical_stopped_takes_the_render_down_with_it(copy, tmp_path):
@@ -1259,7 +1217,7 @@ def test_critical_stopped_takes_the_render_down_with_it(copy, tmp_path):
     group the render runs in, and waits for it."""
     import time
 
-    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+    from tests.pack.growth import PROFILE, new_module, tree, with_rekha
 
     repo = copy("min-low")
     env = with_rekha(tmp_path / "plugin-bin")
@@ -1269,51 +1227,74 @@ def test_critical_stopped_takes_the_render_down_with_it(copy, tmp_path):
         f'if [ "$3" = "{PROFILE}" ]; then (sleep 2; echo late > written-late.txt) & kill -TERM $PPID; wait; fi\n'
         f'exec "{sys.executable}" -m rekha "$@"\n'
     )
-    decide(repo, "0006", f"`refunds` becomes a critical module, in `{PROFILE}`")
     before = tree(repo)
-    done = new_module(repo, "refunds", "--critical", "--decision", "0006", env=env)
+    done = new_module(repo, "refunds", "--critical", env=env)
     assert done.returncode == 128 + 15, done.stdout + done.stderr
     time.sleep(3)  # past the moment the child would have written
     assert not (repo / "written-late.txt").exists(), "the render outlived the stop and wrote after the putting back"
     assert tree(repo) == before
 
 
+def test_a_stop_while_the_render_is_being_started_ends_it_too(tmp_path):
+    """The stop comes after the group is there and before its number is known: it is held until then."""
+    script = """
+import os, signal, subprocess, sys, time
+from pathlib import Path
+import rules
+
+start, started = subprocess.Popen.__init__, []
+
+def stopped_meanwhile(self, *args, **kwargs):
+    start(self, *args, **kwargs)
+    started.append(self.pid)
+    os.kill(os.getpid(), signal.SIGTERM)
+    time.sleep(0.05)
+
+subprocess.Popen.__init__ = stopped_meanwhile
+try:
+    with rules._signals(rules._stop):
+        rules._run_group(["sleep", "60"], Path(sys.argv[1]), 60)
+except SystemExit as stop:
+    print("stopped", stop.code)
+try:
+    os.killpg(started[0], 0)
+    print("left running")
+except OSError:
+    print("gone")
+"""
+    env = {**os.environ, "PYTHONPATH": str(rekha.ROOT / "core/templates/tools")}
+    done = subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path)], env=env, text=True, capture_output=True, timeout=60
+    )
+    assert done.stdout.split("\n")[:2] == ["stopped 143", "gone"], done.stdout + done.stderr
+
+
 @pytest.mark.parametrize(("name", "module"), [("min-low", "refunds"), ("full-high", "reports")])
-def test_critical_follows_a_decided_edit_of_an_owned_file(name, module, copy, tmp_path):
-    """A render keeps an owned file the team edited with a recorded decision (the add-check skill's way to add an
-    instance to a check's data), so the render alone would leave the pure-logic rule's data, and the guard's rule
-    list, saying the old thing. The operation carries the same change into such a file, keeps the team's lines,
-    and records the result under its own decision."""
+def test_critical_follows_an_edit_the_team_kept(name, module, copy, tmp_path):
+    """A render keeps an owned file the team made its own (the add-check skill's way to add an instance to a check's
+    data), so the render alone would leave the pure-logic rule's data saying the old thing. The operation carries
+    the same change into such a file and keeps the team's lines."""
     import hashlib
 
-    from tests.pack.growth import PROFILE, decide, decided, new_module, pure_only_in, with_rekha
+    from tests.pack.growth import PROFILE, kept, new_module, pure_only_in, with_rekha
 
     repo = copy(name)
-    data, config = "tools/checks/banned_api.toml", "tools/guard/config.toml"
+    data = "tools/checks/banned_api.toml"
     text = (repo / data).read_text()
     message = re.search(r'^message = "(.*)"$', text, re.M)
     assert message is not None
     ours = text.replace(message.group(0), 'message = "the team\'s own words for it"', 1) + "# the team's own note\n"
-    decided(repo, data, ours)
-    decided(repo, config, (repo / config).read_text() + "# the team's own note\n")
+    kept(repo, data, ours)
     critical_before = json.loads((repo / PROFILE).read_text())["answers"].get("H1", [])
-    decide(repo, "0006", f"`{module}` becomes a critical module, in `{PROFILE}`")
-    done = new_module(repo, module, "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    done = new_module(repo, module, "--critical", env=with_rekha(tmp_path / "plugin-bin"))
     assert done.returncode == 0, done.stdout + done.stderr
     expected = [f"backend/modules/{m}/**/logic.py" for m in [*critical_before, module]]
     found = pure_only_in(repo)
     assert found and all(only_in == expected for only_in in found), found[:2]
     now = (repo / data).read_text()
     assert 'message = "the team\'s own words for it"' in now and now.endswith("# the team's own note\n")
-    rules_line = re.search(r"^rules = .*$", (repo / config).read_text(), re.M)
-    assert rules_line is not None and '"R-PURE"' in rules_line.group(0)
-    assert (repo / config).read_text().endswith("# the team's own note\n")
-    manifest = json.loads((repo / ".rekha/manifest.json").read_text())["files"]
-    for rel in (data, config) if name == "min-low" else (data,):
-        assert manifest[rel]["sha256"] == hashlib.sha256((repo / rel).read_bytes()).hexdigest(), rel
-        assert manifest[rel]["decision"] == "0006", rel  # the decision this change was made under
-    if name == "full-high":  # the rule list didn't change there: that edit is the team's as it was
-        assert manifest[config]["decision"] == "0009"
+    entry = json.loads((repo / ".rekha/manifest.json").read_text())["files"][data]
+    assert entry["sha256"] == hashlib.sha256((repo / data).read_bytes()).hexdigest() and entry["edited"] == "yes"
     assert f"- {data}" in done.stdout
     for argv in (["tools/checks/run.py", "doc-fresh"], ["tools/rules.py", "check"]):
         ran = subprocess.run([sys.executable, *argv], cwd=repo, text=True, capture_output=True)
@@ -1324,11 +1305,10 @@ def test_critical_refuses_a_critical_list_it_cannot_rewrite_or_that_already_disa
     """The layer map's `critical` line is rewritten in place. A list written over several lines would be left
     half-replaced (broken TOML), and a list that already differs from the profile's would be silently overwritten:
     both are refused before anything is written."""
-    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+    from tests.pack.growth import new_module, tree, with_rekha
 
     repo = copy("full-high")
     env = with_rekha(tmp_path / "plugin-bin")
-    decide(repo, "0006", f"`reports` becomes a critical module, in `{PROFILE}`")
     path = repo / "architecture/layers.toml"
     one_line = 'critical = ["orders", "payments"]'
     text = path.read_text()
@@ -1340,48 +1320,46 @@ def test_critical_refuses_a_critical_list_it_cannot_rewrite_or_that_already_disa
     for written, said in cases:
         path.write_text(text.replace(one_line, written))
         before = tree(repo)
-        done = new_module(repo, "reports", "--critical", "--decision", "0006", env=env)
+        done = new_module(repo, "reports", "--critical", env=env)
         assert done.returncode == 2, (written, done.stdout + done.stderr)
         assert "architecture/layers.toml" in done.stderr and said in done.stderr and "Fix:" in done.stderr, done.stderr
         assert "Traceback" not in done.stderr
         assert tree(repo) == before, written
 
 
-def test_critical_takes_back_a_file_whose_decided_edit_is_the_renders_own(copy, tmp_path):
-    """A decision recorded on an owned file whose bytes are what the render writes (the hand edit was brought into
-    the profile since): the render would still keep it for the record's sake. It is the render's file again."""
-    from tests.pack.growth import PROFILE, decide, decided, new_module, pure_only_in, with_rekha
+def test_critical_takes_back_a_file_whose_kept_edit_is_the_renders_own(copy, tmp_path):
+    """A file marked as the team's own whose bytes are what the render writes (the hand edit was brought into the
+    profile since): the render would still keep it for the record's sake. It is the render's file again."""
+    from tests.pack.growth import kept, new_module, pure_only_in, with_rekha
     from tests.render.test_growth import fresh_render
 
     repo = copy("full-high")
     data = "tools/checks/banned_api.toml"
-    decided(repo, data, (repo / data).read_text())
-    decide(repo, "0006", f"`reports` becomes a critical module, in `{PROFILE}`")
-    done = new_module(repo, "reports", "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    kept(repo, data, (repo / data).read_text())
+    done = new_module(repo, "reports", "--critical", env=with_rekha(tmp_path / "plugin-bin"))
     assert done.returncode == 0, done.stdout + done.stderr
     assert all(only_in[-1] == "backend/modules/reports/**/logic.py" for only_in in pure_only_in(repo))
     fresh = fresh_render(repo, tmp_path / "fresh")
     assert (repo / data).read_bytes() == (fresh / data).read_bytes()
     entry = json.loads((repo / ".rekha/manifest.json").read_text())["files"][data]
-    assert entry == json.loads((fresh / ".rekha/manifest.json").read_text())["files"][data] and "decision" not in entry
+    assert entry == json.loads((fresh / ".rekha/manifest.json").read_text())["files"][data] and "edited" not in entry
 
 
-def test_critical_refuses_when_a_decided_edit_holds_the_lines_it_changes(copy, tmp_path):
-    """The team's decided edit is on the very lines the change rewrites: neither is written over the other, and
+def test_critical_refuses_when_a_kept_edit_holds_the_lines_it_changes(copy, tmp_path):
+    """The team's kept edit is on the very lines the change rewrites: neither is written over the other, and
     nothing is changed."""
-    from tests.pack.growth import PROFILE, decide, decided, new_module, tree, with_rekha
+    from tests.pack.growth import kept, new_module, tree, with_rekha
 
     repo = copy("full-high")
     data = "tools/checks/banned_api.toml"
     both = 'only_in = ["backend/modules/orders/**/logic.py", "backend/modules/payments/**/logic.py"]'
     text = (repo / data).read_text()
     assert both in text
-    decided(repo, data, text.replace(both, 'only_in = ["backend/modules/payments/**/logic.py"]', 1))
-    decide(repo, "0006", f"`reports` becomes a critical module, in `{PROFILE}`")
+    kept(repo, data, text.replace(both, 'only_in = ["backend/modules/payments/**/logic.py"]', 1))
     before = tree(repo)
-    done = new_module(repo, "reports", "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    done = new_module(repo, "reports", "--critical", env=with_rekha(tmp_path / "plugin-bin"))
     assert done.returncode == 2, done.stdout + done.stderr
-    assert data in done.stderr and "decision 0009" in done.stderr and "Fix:" in done.stderr, done.stderr
+    assert data in done.stderr and "Fix:" in done.stderr, done.stderr
     assert "Traceback" not in done.stderr
     assert tree(repo) == before
 
@@ -1392,14 +1370,13 @@ PURE_LINE = "- Capability: banned-api (modules `orders`, `payments`)"
 def test_critical_keeps_the_teams_words_on_the_rules_page(copy, tmp_path):
     """docs/rules.md is the team's file. On the pure-logic rule's `- Capability:` line only the text the render
     wrote changes (the modules it names); what the team added on that line stays."""
-    from tests.pack.growth import PROFILE, decide, new_module, with_rekha
+    from tests.pack.growth import new_module, with_rekha
 
     repo = copy("full-high")
     page = repo / "docs/rules.md"
     assert PURE_LINE + "\n" in page.read_text()
     page.write_text(page.read_text().replace(PURE_LINE, PURE_LINE + ", rule-test (module `orders`)"))
-    decide(repo, "0006", f"`reports` becomes a critical module, in `{PROFILE}`")
-    done = new_module(repo, "reports", "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    done = new_module(repo, "reports", "--critical", env=with_rekha(tmp_path / "plugin-bin"))
     assert done.returncode == 0, done.stdout + done.stderr
     line = "- Capability: banned-api (modules `orders`, `payments`, `reports`), rule-test (module `orders`)"
     assert line + "\n" in page.read_text()
@@ -1408,16 +1385,15 @@ def test_critical_keeps_the_teams_words_on_the_rules_page(copy, tmp_path):
 def test_critical_refuses_a_rules_page_line_it_cannot_follow(copy, tmp_path):
     """The team rewrote the part of the line the render wrote: the operation doesn't write over it and doesn't
     leave it saying the old modules. It refuses with the text to write, and takes the line once it says it."""
-    from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+    from tests.pack.growth import new_module, tree, with_rekha
 
     repo = copy("full-high")
     env = with_rekha(tmp_path / "plugin-bin")
     page = repo / "docs/rules.md"
     theirs = "- Capability: banned-api (modules `payments`, `orders`)"
     page.write_text(page.read_text().replace(PURE_LINE, theirs))
-    decide(repo, "0006", f"`reports` becomes a critical module, in `{PROFILE}`")
     before = tree(repo)
-    done = new_module(repo, "reports", "--critical", "--decision", "0006", env=env)
+    done = new_module(repo, "reports", "--critical", env=env)
     assert done.returncode == 2, done.stdout + done.stderr
     wanted = "banned-api (modules `orders`, `payments`, `reports`)"
     assert "docs/rules.md" in done.stderr and "R-PURE" in done.stderr and wanted in done.stderr, done.stderr
@@ -1425,7 +1401,7 @@ def test_critical_refuses_a_rules_page_line_it_cannot_follow(copy, tmp_path):
     assert tree(repo) == before
     mine = f"- Capability: {wanted}, as the team says it"
     page.write_text(page.read_text().replace(theirs, mine))
-    done = new_module(repo, "reports", "--critical", "--decision", "0006", env=env)
+    done = new_module(repo, "reports", "--critical", env=env)
     assert done.returncode == 0, done.stdout + done.stderr
     assert mine + "\n" in page.read_text()
 
@@ -1433,7 +1409,7 @@ def test_critical_refuses_a_rules_page_line_it_cannot_follow(copy, tmp_path):
 def test_critical_adds_only_its_own_entry_to_the_rules_page(copy, tmp_path):
     """The first critical module brings one new entry (the pure-logic rule). An entry the team took out stays
     out, and the new one goes after the whole of the entry before it, the team's own lines under it included."""
-    from tests.pack.growth import PROFILE, decide, new_module, with_rekha
+    from tests.pack.growth import new_module, with_rekha
 
     repo = copy("min-low")
     page = repo / "docs/rules.md"
@@ -1444,8 +1420,7 @@ def test_critical_adds_only_its_own_entry_to_the_rules_page(copy, tmp_path):
     before_it = text[text.index("### R-A11Y: ") : text.index('<a name="r-rules"></a>')]
     note = "The team's own note on the rule above.\n\n"
     page.write_text(text.replace(before_it, before_it + note))
-    decide(repo, "0006", f"`refunds` becomes a critical module, in `{PROFILE}`")
-    done = new_module(repo, "refunds", "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    done = new_module(repo, "refunds", "--critical", env=with_rekha(tmp_path / "plugin-bin"))
     assert done.returncode == 0, done.stdout + done.stderr
     now = page.read_text()
     assert "### R-TODO: " not in now
@@ -1457,7 +1432,7 @@ def test_critical_adds_only_its_own_entry_to_the_rules_page(copy, tmp_path):
 def test_critical_leaves_a_rule_that_starts_with_the_word_critical(copy, tmp_path):
     """The spec page is the team's. Its `- Critical:` line is under "What it does"; a rule bullet that happens to
     start the same way is a rule, and stays as written."""
-    from tests.pack.growth import PROFILE, decide, new_module, with_rekha, without_rekha
+    from tests.pack.growth import new_module, with_rekha, without_rekha
 
     repo = copy("min-low")
     assert new_module(repo, "billing", env=without_rekha()).returncode == 0
@@ -1466,11 +1441,10 @@ def test_critical_leaves_a_rule_that_starts_with_the_word_critical(copy, tmp_pat
     lead = "One bullet per rule, each with an example (an input and what must happen).\n"
     assert lead in spec.read_text() and "- Critical: " not in spec.read_text()
     spec.write_text(spec.read_text().replace(lead, f"{lead}\n{rule}\n"))
-    decide(repo, "0006", f"`billing` becomes a critical module, in `{PROFILE}`")
-    done = new_module(repo, "billing", "--critical", "--decision", "0006", env=with_rekha(tmp_path / "plugin-bin"))
+    done = new_module(repo, "billing", "--critical", env=with_rekha(tmp_path / "plugin-bin"))
     assert done.returncode == 0, done.stdout + done.stderr
     now = spec.read_text()
     assert rule + "\n" in now
     does = now[now.index("## What it does") : now.index("## Rules")]
     assert "- Critical: yes." in does
-    assert re.search(r"^- Addition \(\d{4}-\d{2}-\d{2}, 0006\): ", now, re.M)
+    assert re.search(r"^- Addition \(\d{4}-\d{2}-\d{2}\): ", now, re.M)

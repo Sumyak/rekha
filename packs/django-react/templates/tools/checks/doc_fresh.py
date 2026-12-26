@@ -248,7 +248,7 @@ def rules_tool(root: Path) -> ModuleType:
     path = root / "tools" / "rules.py"
     spec = importlib.util.spec_from_file_location("rekha_repo_rules", path)
     if not path.is_file() or spec is None or spec.loader is None:
-        raise checklib.DataError("tools/rules.py is missing. Fix: restore it from git (Rekha's render writes it).")
+        raise checklib.DataError("tools/rules.py is missing. Fix: run this through `make`, which puts it back.")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -368,7 +368,7 @@ def references_problems(root: Path) -> list[tuple[str, int | None, str, str]]:
                 continue
             entry = ENTRY_HEAD.match(line) if rel == "docs/rules.md" else None
             if entry and entry.group(1) not in rules and entry.group(1) not in FAMILIES:
-                # A render that drops a rule (a lower strictness, an answer changed) leaves its entry in the team's
+                # A render that drops a rule (an answer changed) leaves its entry in the team's
                 # docs/rules.md: one finding for the entry, which is what to remove.
                 out.append(
                     (

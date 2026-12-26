@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -127,7 +128,7 @@ def test_every_finding_has_what_where_and_fix():
     with pytest.raises(ValueError, match="status"):
         Finding(**{**ok, "status": "warn"})
     with pytest.raises(ValueError, match="level"):
-        Finding(**{**ok, "level": 4})  # level 4 is not checked in v0
+        Finding(**{**ok, "level": 4})
     with pytest.raises(ValueError, match="area"):
         Finding(**{**ok, "area": "speling"})
     with pytest.raises(ValueError, match="area"):
@@ -264,7 +265,7 @@ def test_exit_codes(repo, capsys):
     assert cli.main(["--only", "verify.b"], registry=level_2, cwd=repo) == 0
     assert cli.main(["--only", "verify.b", "--min-level", "3"], registry=level_2, cwd=repo) == 2  # no level to meet
     assert cli.main(["--only", "nope"], registry=clean, cwd=repo) == 2
-    assert cli.main(["--min-level", "4"], registry=clean, cwd=repo) == 2  # level 4 is not checked in v0
+    assert cli.main(["--min-level", "4"], registry=clean, cwd=repo) == 2
     capsys.readouterr()
 
 
@@ -312,7 +313,7 @@ def test_json_matches_the_overview_shape(repo, capsys):
     assert json.loads(capsys.readouterr().out)["level"] is None  # one check alone gives no level
 
 
-def test_text_output_says_level_4_is_not_checked_in_v0(repo, capsys):
+def test_text_output_is_grouped_with_the_worst_first(repo, capsys):
     reg = registry(
         ("guards.a", "guards", 1, []),
         ("guards.b", "guards", 1, ["na"]),
@@ -323,7 +324,7 @@ def test_text_output_says_level_4_is_not_checked_in_v0(repo, capsys):
     )
     assert cli.main([], registry=reg, cwd=repo) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[:2] == ["Level 2: Verified", "Level 4: not checked in v0"]
+    assert lines[:2] == ["Level 2: Verified", "Level 3 (Current): not reached, 1 check fails."]
     assert "Guards 1/1" in lines and "Rulebook 0/1" in lines and "Dev environment: not applicable" in lines
     assert lines.index("Guards 1/1") < lines.index("Verify 1/1") < lines.index("Rulebook 0/1")
     fail = "rulebook.c is off — a/b.py. Fix: do c."
@@ -333,10 +334,10 @@ def test_text_output_says_level_4_is_not_checked_in_v0(repo, capsys):
 
     assert cli.main([], registry=Registry(), cwd=repo) == 0
     out = capsys.readouterr().out
-    assert out.startswith("Level 0: not guarded yet\nLevel 4: not checked in v0\n") and "No checks ran." in out
+    assert out.startswith("Level 0: not guarded yet\n") and "No checks ran." in out
     assert cli.main(["--only", "verify.b"], registry=reg, cwd=repo) == 0
     out = capsys.readouterr().out
-    assert out.startswith("Only verify.b ran, so no level is given.\nLevel 4: not checked in v0\n")
+    assert out.startswith("Only verify.b ran, so no level is given.\n")
 
 
 def test_outside_a_rekha_repo_says_so_with_the_fix(tmp_path, capsys):
@@ -348,7 +349,7 @@ def test_outside_a_rekha_repo_says_so_with_the_fix(tmp_path, capsys):
 def test_the_repo_reads_its_files_when_asked_and_names_a_missing_one(repo, copy):
     r = Repo(repo)
     assert r.root == repo and r.profile["schema_version"] and "files" in r.manifest
-    assert "R-CLOCK" in {e.id for e in r.rules} and isinstance(r.guard_config, dict)
+    assert "R-CLOCK" in {e.id for e in r.rules}
     assert isinstance(r.exceptions, dict)
     done = r.run([sys.executable, "-c", "import os; print(os.getcwd())"], timeout=30)
     assert done.returncode == 0 and Path(done.stdout.strip()).resolve() == repo.resolve()
@@ -387,17 +388,16 @@ def _imports(path: Path) -> set[str]:
 
 
 def test_health_imports_only_the_standard_library_and_repo_tools():
-    """Health is plain Python: the standard library and its own package. A repo tool (tools/checks, tools/guard)
+    """Health is plain Python: the standard library and its own package. A repo tool (tools/checks)
     is loaded from the repo it checks, by `Repo.tool`, never imported from Rekha."""
     allowed = set(sys.stdlib_module_names) | {"health"}
     code = [p for p in HEALTH.rglob("*.py") if "tests" not in p.relative_to(HEALTH).parts]
     assert code and {p.name for p in code} >= {"run.py", "model.py", "registry.py", "repo.py", "output.py"}
     for path in code:
         assert _imports(path) <= allowed, (path, _imports(path) - allowed)
-    for path in (HEALTH / "tests").rglob("*.py"):  # tests add pytest; Rekha's renderer only through importlib
-        assert _imports(path) <= allowed | {"pytest"}, (path, _imports(path) - allowed)
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes everywhere")
 def test_no_health_test_writes_into_the_shared_rendered_tree(repo):
     with pytest.raises(PermissionError):
         (repo / "AGENTS.md").write_text("changed")

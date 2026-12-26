@@ -14,9 +14,8 @@ kind = "owned"
 [[file]]
 src = "templates/docker-compose.yml.j2"
 dest = "docker-compose.yml"
-kind = "owned"
-# R063: hashed without the images' digests, so Renovate's unattended bumps leave the manifest as it is.
-hash = "image-digests"
+kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/.gitignore"
@@ -35,11 +34,12 @@ src = "templates/tools/verify_steps.toml.j2"
 dest = "tools/verify_steps.toml"
 kind = "owned"
 
-# Plan 04 T7: the guard's stack half (paths and commands); core writes tools/guard/config.toml.
+# `make merge`, where GitHub's checks don't run, and the settings that make them count where they do.
 [[file]]
-src = "templates/tools/guard/stack.toml.j2"
-dest = "tools/guard/stack.toml"
+src = "templates/tools/merge.py"
+dest = "tools/merge.py"
 kind = "owned"
+mode = "755"
 
 [[file]]
 src = "templates/tools/setup.py"
@@ -65,9 +65,8 @@ mode = "755"
 [[file]]
 src = "templates/pyproject.toml.j2"
 dest = "pyproject.toml"
-kind = "owned"
-# R063: hashed without the versions of the packages already listed, so Renovate's unattended bumps leave the manifest as it is.
-hash = "python-versions"
+kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/backend/manage.py"
@@ -627,9 +626,8 @@ when = "flags.has_ai"
 [[file]]
 src = "templates/package.json.j2"
 dest = "package.json"
-kind = "owned"
-# R063: hashed without the versions of the packages already listed, so Renovate's unattended bumps leave the manifest as it is.
-hash = "npm-versions"
+kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/pnpm-workspace.yaml.j2"
@@ -639,9 +637,8 @@ kind = "owned"
 [[file]]
 src = "templates/frontend-package.json.j2"
 dest = "frontend/package.json"
-kind = "owned"
-# R063: hashed without the versions of the packages already listed, so Renovate's unattended bumps leave the manifest as it is.
-hash = "npm-versions"
+kind = "seeded"
+role = "product"
 
 [[tree]]
 src = "templates/frontend"
@@ -777,34 +774,6 @@ kind = "owned"
 src = "templates/renovate.json.j2"
 dest = "renovate.json"
 kind = "owned"
-
-# R052: the owner's standing decision for Renovate's moves of the workflow's action pins (seeded: the
-# team's after the first render, like 0001).
-[[file]]
-src = "templates/docs/decisions/0002-renovate-action-pins.md.j2"
-dest = "docs/decisions/0002-renovate-action-pins.md"
-kind = "seeded"
-role = "product"
-
-# R058, R060: the owner's standing decisions for Renovate's other kinds of change (tools/guard/stack.toml):
-# versions of the Python and npm packages already listed, and the Postgres image's digest. Seeded.
-[[file]]
-src = "templates/docs/decisions/0003-renovate-python-versions.md.j2"
-dest = "docs/decisions/0003-renovate-python-versions.md"
-kind = "seeded"
-role = "product"
-
-[[file]]
-src = "templates/docs/decisions/0004-renovate-npm-versions.md.j2"
-dest = "docs/decisions/0004-renovate-npm-versions.md"
-kind = "seeded"
-role = "product"
-
-[[file]]
-src = "templates/docs/decisions/0005-renovate-postgres-digest.md.j2"
-dest = "docs/decisions/0005-renovate-postgres-digest.md"
-kind = "seeded"
-role = "product"
 
 [[file]]
 src = "templates/docs/product.md.j2"
@@ -1082,6 +1051,11 @@ kind = "owned"
 mode = "755"
 
 [[file]]
+src = "templates/tools/checks/new_packages.py"
+dest = "tools/checks/new_packages.py"
+kind = "owned"
+
+[[file]]
 src = "templates/tools/checks/sast.py"
 dest = "tools/checks/sast.py"
 kind = "owned"
@@ -1175,8 +1149,7 @@ when = "'nav-map' in checks_by_capability"
 
 # ---- plan 03 T8: the commit and pull request moments ------------------------------------------------------
 # The git hooks (pre-commit on the staged files, pre-push `make verify-fast`), the pull request workflow,
-# R-PR's and R-GUARDS' runners (their data files and planted tests come from pack.toml), and CODEOWNERS at
-# Medium and up (SQ13). All Rekha's (owned): changing one needs the owner's recorded decision.
+# and R-PR's runner (its data file and planted test come from pack.toml). All Rekha's (owned).
 
 [[file]]
 src = "templates/.pre-commit-config.yaml.j2"
@@ -1194,36 +1167,27 @@ src = "templates/.github/workflows/nightly.yml.j2"
 dest = ".github/workflows/nightly.yml"
 kind = "owned"
 
-# R059, R061: the owner's comment on a pull request as the rekha/approvals status (required at High).
-[[file]]
-src = "templates/.github/workflows/approvals.yml.j2"
-dest = ".github/workflows/approvals.yml"
-kind = "owned"
-when = "strictness != 'low'"
-
-[[file]]
-src = "templates/.github/CODEOWNERS.j2"
-dest = ".github/CODEOWNERS"
-kind = "owned"
-when = "'guard-owners' in checks_by_capability"
-
 [[file]]
 src = "templates/tools/checks/pr_shape.py"
 dest = "tools/checks/pr_shape.py"
 kind = "owned"
 mode = "755"
 
+# The checks that compare a change with main, and what they share.
+
 [[file]]
-src = "templates/tools/checks/guard_owners.py"
-dest = "tools/checks/guard_owners.py"
+src = "templates/tools/checks/against_main.py"
+dest = "tools/checks/against_main.py"
 kind = "owned"
 
-# T9 (plan 03): the hook capabilities' runners. They check no file: they build the planted tool calls from
-# tools/guard/'s settings (guardlib.py), which the planted tests send through plan 04's hook.
+[[file]]
+src = "templates/tools/checks/stored_data.py"
+dest = "tools/checks/stored_data.py"
+kind = "owned"
 
 [[file]]
-src = "templates/tools/checks/guardlib.py"
-dest = "tools/checks/guardlib.py"
+src = "templates/tools/checks/test_integrity.py"
+dest = "tools/checks/test_integrity.py"
 kind = "owned"
 
 [[file]]

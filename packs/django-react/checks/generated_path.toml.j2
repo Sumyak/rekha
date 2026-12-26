@@ -1,0 +1,29 @@
+{#- tools/checks/generated_path.toml: generated files change only with what they are made from (section 05). Owned. -#}
+{% set made = [
+  (["frontend/src/shared/api/**"], ["backend/**", "tools/api.py", "pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"], "run make api"),
+  (["frontend/src/app/routeTree.gen.ts"], ["frontend/src/app/routes/**", "frontend/vite.config.ts", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"], "change the route files, then run pnpm --dir frontend build"),
+  (["backend/modules/accounts/role_screens.json", "frontend/e2e/rules/__snapshots__/**"], ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts"], "change frontend/src/app/nav.ts, then run make api"),
+] %}
+# The generated-path rules: a generated file changes only together with one of its `sources`. Written by Rekha from
+# .rekha/profile.json; tools/checks/generated_path.py says what each key means. Run: tools/checks/run.py generated-path
+{% for item in instances %}
+{% if item.rule.id == "R-GEN" %}
+{% for globs, sources, how in made if flags.has_ui %}
+
+[[instance]]
+rule = "R-GEN"
+globs = {{ globs | tojson }}
+sources = {{ sources | tojson }}
+message = "a generated file changed and nothing it is made from did"
+fix = {{ ("put it back as it is on main; to change it, " ~ how) | toml_str }}
+{% endfor %}
+{% else %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+globs = {{ [item.params.glob] | tojson }}
+profile = {{ item.rule.fingerprint | toml_str }}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line | clause)) | toml_str }}
+fix = "put it back and let its generator write it; if the owner asked for the change, add a decision that quotes them and names the file"
+{% endif %}
+{% endfor %}

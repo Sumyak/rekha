@@ -1,0 +1,8 @@
+# The ask-gate rules: a change here comes with a decision that quotes the owner and names the file. Written by Rekha
+# from .rekha/profile.json; tools/checks/ask_gate.py says what each key means. Run: tools/checks/run.py ask-gate
+
+[[instance]]
+rule = "R-ASK"
+migrations = ["backend/**/migrations/**/*.py"]
+message = "this migration changes or deletes what is already stored"
+fix = "ask the owner in plain words; on a yes, add a decision that quotes them and names the file (make decision)"

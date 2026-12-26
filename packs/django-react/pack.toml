@@ -28,7 +28,6 @@ reserved_features = [
 setup = "tools/setup.py"
 dev = "docker compose up -d --wait db, manage.py migrate, backend/seed.py (the demo logins), then manage.py runserver and pnpm dev"
 worker = "manage.py procrastinate worker"
-agent = "tools/guard/wrappers/agent_session.py"
 fix = "ruff format and ruff check --fix, prettier --write and eslint --fix"
 lint = "tools/verify.py --only lint"
 typecheck = "tools/verify.py --only types"
@@ -42,9 +41,7 @@ health = "tools/health/run.py"
 screens = "tools/screens.py"
 db-reset = "tools/db_reset.py: delete this folder's own local database and start an empty one, after the person types its name in a terminal"
 decision = "tools/decision.py new"
-decision-ask = "tools/guard/approvals.py --ask: the line a question to the owner needs, from a drafted decision"
-add-dep = "tools/guard/wrappers/add_dep.py"
-merge = "tools/guard/wrappers/owner_merge.py: where GitHub's checks don't run: run them here on a pull request, then merge it, on the owner's typed yes or, where agents merge (C2), with no question when nothing in it waits for the owner"
+merge = "tools/merge.py: where GitHub's checks don't run: run them here on a pull request as main would be with it, then merge it"
 nightly-on = "tools/health/schedule.py on: the owner's: this computer's scheduler (launchd, or the user's crontab) runs the night run each night at 02:23, in a copy of its own on main (R099)"
 nightly-off = "tools/health/schedule.py off: the owner's: takes out exactly what nightly-on put in, and the night copy"
 nightly-status = "tools/health/schedule.py status: on or off, the next run, and how the last one went"
@@ -97,7 +94,7 @@ pyright = "1.1.414"
 django_stubs = "5.2.9"
 pre_commit = "4.7.0"
 import_linter = "2.17"
-semgrep = "1.188.0"  # T7: R-SAST from Medium, in its own environment (tools/checks/scanners/semgrep)
+semgrep = "1.188.0"  # T7: R-SAST where something is at stake, in its own environment (tools/checks/scanners/semgrep)
 pnpm = "12.27.0"
 typescript = "6.0.3"
 react = "19.3.1"
@@ -155,15 +152,15 @@ planted = "planted/rule.py.j2"
 prove = "templates/tools/checks/banned_api.py"
 check = "tools/checks/run.py banned-api: ruff's banned-api rule for Python names, ESLint for the frontend, a comment scan for TODOs; an owner's never is read as what it names (a package, a function, a web address in the strings that build it, a setting, words)"
 
-# T9 (plan 03): the hook rules' planted tests. The hook is plan 04's; each planted example is a tool call sent
-# through it (harness.expect_guarded), built by tools/checks/<capability>.py from tools/guard/'s settings.
 [capabilities.generated-path]
-planted = "planted/guarded.py.j2"
-check = "plan 04's hook (tools/guard/hook.py pre-tool-use) blocks any edit to a generated file; tools/checks/generated_path.py plants a write to each generated glob, and backend/tests/rules/planted sends it through the hook"
+template = "checks/generated_path.toml.j2"
+planted = "planted/change.py.j2"
+check = "tools/checks/run.py generated-path: a generated file changes only together with what it is made from; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo"
 
 [capabilities.immutable-path]
-planted = "planted/guarded.py.j2"
-check = "plan 04's hook blocks any edit to a file under the glob once it is on the protected branch (until then it may change); tools/checks/immutable_path.py plants an edit to a file that is on main, and the planted test sends it through the hook (it skips while no such file is committed)"
+template = "checks/immutable_path.toml.j2"
+planted = "planted/change.py.j2"
+check = "tools/checks/run.py immutable-path: a file under the glob that is on main never changes; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo"
 
 [capabilities.immutable-record]
 template = "checks/immutable_record.toml.j2"
@@ -186,17 +183,10 @@ check = "tools/checks/run.py secret-scan: gitleaks (pinned, installed by make se
 
 [capabilities.git-guard]
 
-[capabilities.merge-guard]
-
 [capabilities.test-integrity]
-
-[capabilities.stop-check]
-
-[capabilities.guard-owners]
-# plan 03 T8: R-GUARDS' CODEOWNERS half (Medium and up); plan 04's tools/guard/ci.py is the hash half
-template = "checks/guard_owners.toml.j2"
-planted = "planted/rule.py.j2"
-check = "tools/checks/run.py guard-owners: .github/CODEOWNERS (and any other CODEOWNERS GitHub would read) makes the owner, and only the owner, code owner of every guard path (the agent's settings, Rekha's files, the guard and the checks, the workflows, git hooks, every name `make` reads, the pre-commit config, pnpm-workspace.yaml, renovate.json, and the decisions unless an agent merges at Medium or High, R056), judged as GitHub does, the last matching line winning and lines split as GitHub splits them; the placeholder owner left until init step 10 fails once the repo is on GitHub. The pull request workflow also runs tools/guard/ci.py from the base branch, which fails an owned file changed without a decision"
+template = "checks/test_integrity.toml.j2"
+planted = "planted/change.py.j2"
+check = "tools/checks/run.py test-integrity: a change adds no skip, xfail, only or todo marker, and a deleted test file is named; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo"
 
 [capabilities.pii-guard]
 template = "checks/pii_guard.toml.j2"
@@ -211,8 +201,9 @@ planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_gate.py"
 check = "tools/checks/run.py ai-gate: every job in backend/modules/ai/live.toml has an eval record at its live model, temperature and tools, with at least 3 runs per case, every case passed and no safety case failed, the sha256 of the prompt text it ran, and a manual eval's evidence folder under docs/research/"
 
 [capabilities.ask-gate]
-planted = "planted/guarded.py.j2"
-check = "plan 04's hook blocks a change to what is on the ask-first list (a new migration that does more than add tables or columns, at Medium and up; at High also the production settings and make add-dep; a never's own paths and commands) until a decision on the branch quotes the owner and names it (R034), and tools/guard/ci.py fails a pull request that changes a listed file without one (R052); tools/checks/ask_gate.py plants each one, and the planted test sends them through the hook, where no decision grants them, and expects the block"
+template = "checks/ask_gate.toml.j2"
+planted = "planted/change.py.j2"
+check = "tools/checks/run.py ask-gate: a migration that changes or deletes what is stored, and a never's own files, come with a decision that quotes the owner and names the file; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo. A never's commands are refused by the guard (.claude/guard/guard.py)"
 
 [capabilities.log-shape]
 template = "checks/log_shape.toml.j2"
@@ -225,15 +216,13 @@ template = "checks/nav_map.toml.j2"
 planted = "planted/rule.py.j2"
 check = "tools/checks/run.py nav-map: nav.ts is read as plain data and compared with the route files (lazy halves too), the roles, role_screens.json, the menu snapshots, each route's requireScreen guard and the API's auth (closed by default; only require_screen and require_role narrow it), and no screen's path or label is written outside nav.ts and links.ts (as a string, a link's text or name, a page heading or a hand-made item's label); frontend/src/app/nav.test.ts and the Playwright spec e2e/rules/roles.spec.ts check the same in the router and the browser, and backend/tests/rules/test_api_roles.py calls every API route as every role"
 
-[capabilities.dep-gate]
-
 # T7: dependency and code security. Exceptions to R-COOLDOWN, R-CVE, R-SAST and the secret scan are
 # entries in .rekha/exceptions.toml with a reason, the day written, an expiry at most 90 days later and
 # a decision.
 [capabilities.dep-cooldown]
 template = "checks/dep_cooldown.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py dep-cooldown: uv's exclude-newer, pnpm's minimumReleaseAge and Renovate's minimumReleaseAge equal the level's cooldown, nothing switches pnpm's lockfile age check off, uv.lock holds no file uploaded inside the cooldown, every per-package exemption has an exception, and so has every package locked from a git repository or a URL; pnpm's settings are all in pnpm-workspace.yaml (no include, config packages or pnpmfile); pnpm refuses a too-new pnpm-lock.yaml entry at each locked install"
+check = "tools/checks/run.py dep-cooldown: uv's exclude-newer, pnpm's minimumReleaseAge and Renovate's minimumReleaseAge equal the repo's cooldown, nothing switches pnpm's lockfile age check off, uv.lock holds no file uploaded inside the cooldown, every per-package exemption has an exception, and so has every package locked from a git repository or a URL; pnpm's settings are all in pnpm-workspace.yaml (no include, config packages or pnpmfile); pnpm refuses a too-new pnpm-lock.yaml entry at each locked install"
 
 [capabilities.dep-lock]
 template = "checks/dep_lock.toml.j2"
@@ -243,14 +232,12 @@ check = "tools/checks/run.py dep-lock: every Python project and pnpm workspace h
 [capabilities.dep-audit]
 template = "checks/dep_audit.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/dep_audit.py (network; the workflows, at the level's pace): OSV-Scanner (pinned, sha256-checked) over uv.lock and pnpm-lock.yaml, each finding fixed or excepted, logged in .rekha/logs/audit.json; tools/checks/run.py dep-audit (offline): every exception has a reason, the day it was written, an expiry at most 90 days later and a decision, and recorded reports are triaged"
+check = "tools/checks/dep_audit.py (network; the workflows: every pull request, and each night where something is at stake): OSV-Scanner (pinned, sha256-checked) over uv.lock and pnpm-lock.yaml, each finding fixed or excepted, logged in .rekha/logs/audit.json, and new_packages.py refuses an added package whose first release is under 90 days old; tools/checks/run.py dep-audit (offline): every exception has a reason, the day it was written, an expiry at most 90 days later and a decision, and recorded reports are triaged"
 
 [capabilities.sast]
 template = "checks/sast.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py sast: ruff's security rules (S) over the backend, migrations and generated files too, `# noqa` ignored; from Medium, Semgrep (pinned, its own environment) with tools/checks/scanners/semgrep.yml over the backend and the frontend, `# nosemgrep` ignored"
-
-[capabilities.role-split]
+check = "tools/checks/run.py sast: ruff's security rules (S) over the backend, migrations and generated files too, `# noqa` ignored; where something is at stake, Semgrep (pinned, its own environment) with tools/checks/scanners/semgrep.yml over the backend and the frontend, `# nosemgrep` ignored"
 
 [capabilities.pr-shape]
 # plan 03 T8: R-PR
@@ -285,13 +272,6 @@ check = "tools/checks/run.py ui-states: each route's imports are followed, and a
 template = "checks/a11y.toml.j2"
 planted = "planted/rule.py.j2"
 check = "tools/checks/run.py a11y: labels, alt text, button names, keyboard reach, focus rings (classes and CSS), reduced motion and 44px targets read from the code; frontend/e2e/rules/a11y.spec.ts runs axe on every screen as each role that has it (serious and critical findings fail), and keyboard.spec.ts walks the first flow by keyboard"
-
-# R058, R063: the standing go-aheads this pack seeds (docs/decisions/0002-0005), as the playback says them.
-# `unattended`: the ones whose pull requests merge with nobody there when an agent merges (C2).
-[standing]
-says = "Renovate's own pull requests may: move the pinned GitHub Actions to newer releases (decision 0002); raise the version of a package you already use, Python (0003) or npm (0004); move the Postgres image to a newer build of the same version (0005). Each covers only that bot, only that kind of change, and nothing else in the pull request. A new package, a new Postgres version or any other edit still needs you."
-decisions = ["0002", "0003", "0004", "0005"]
-unattended = ["0003", "0004", "0005"]
 
 # R100: what this pack adds to the read-only readiness score of a repo Rekha didn't set up (`rekha health --repo`),
 # when every `detect` path is there. Data only: `where` is where the fix goes; each check passes when any file of `any_of` is in git (a pattern,

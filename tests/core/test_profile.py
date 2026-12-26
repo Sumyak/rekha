@@ -25,7 +25,6 @@ SECTION_13_EXAMPLE = {
         "A2": ["owner", "staff", "customer"],
         "A3": "Customer places an order → staff see it → staff mark it packed",
         "S1": "pilot",
-        "B1": "high",
         "B2": ["personal"],
         "B4": True,
         "C2": "person",
@@ -36,7 +35,6 @@ SECTION_13_EXAMPLE = {
         "F2": "both",
     },
     "sources": {"A0": "owner", "A1": "owner", "E7": "default", "E8": "default"},
-    "strictness": "high",
     "nevers": [
         {
             "id": "R-NEVER-1",
@@ -46,7 +44,7 @@ SECTION_13_EXAMPLE = {
         }
     ],
     "versions": {"python": "3.13", "django": "5.2", "node": "24", "typescript": "6"},
-    "limits": {"question_budget": 3, "owner_wait_days": 7, "ci_rounds": 2},
+    "limits": {"doc_fresh_days": 60},
     "modules": {
         "layers": [["reports"], ["orders", "payments"]],
         "first": "orders",
@@ -67,11 +65,6 @@ def test_section_13_example_is_valid():
 
 def test_min_low_is_valid():
     assert validate_profile(load("min-low.json")) == []
-
-
-def test_strictness_must_equal_b1():
-    problems = validate_profile(load("full-high.json") | {"strictness": "low"})
-    assert any(p.path == "strictness" for p in problems)
 
 
 def test_unknown_schema_version():
@@ -244,12 +237,7 @@ def test_full_profile_needs_core_answers():
 
 
 def test_limits_default():
-    assert load_profile(fixture("min-low.json")).limits == {
-        "question_budget": 3,
-        "owner_wait_days": 7,
-        "ci_rounds": 2,
-        "doc_fresh_days": 90,
-    }
+    assert load_profile(fixture("min-low.json")).limits == {"doc_fresh_days": 90}
 
 
 def test_unknown_keys_are_rejected():
@@ -259,7 +247,7 @@ def test_unknown_keys_are_rejected():
     data["nevers"][0]["owner"] = "me"
     assert paths(validate_profile(data)) == ["nevers[0].owner"]
     data = load("min-low.json")
-    data["limits"] = {"question_budget": 3, "coffee": 2}
+    data["limits"] = {"doc_fresh_days": 3, "coffee": 2}
     assert paths(validate_profile(data)) == ["limits.coffee"]
 
 
@@ -277,7 +265,7 @@ def test_a_trailing_newline_never_passes_a_shape_check():  # Python's `$` also m
         (("created",), "2026-12-14\n", "created"),
         (("answers", "B5"), ["orders.Receipt\n"], "answers.B5[0]"),
         (("nevers", 1, "params", "table"), "orders.PackedOrder\n", "nevers[1].params.table"),
-        (("identities",), {"agent_github_login": "shop-agent\n"}, "identities.agent_github_login"),
+        (("identities",), {"repository": "github.com/a/b\n"}, "identities.repository"),
     ]
     for path, value, where in cases:
         data = load("full-high.json")
@@ -307,7 +295,7 @@ def test_every_problem_has_a_one_sentence_fix():
 def test_load_profile_returns_a_profile():
     p = load_profile(fixture("full-high.json"))
     assert isinstance(p, Profile)
-    assert p.strictness == "high" and p.pack == "django-react" and p.adapters == ["claude"]
+    assert p.pack == "django-react" and p.adapters == ["claude"]
     assert p.nevers[0] == Never(
         id="R-NEVER-1",
         text="Never call the payment provider outside payments",
@@ -360,22 +348,14 @@ def test_missing_profile_file(tmp_path):
     assert "doesn't exist" in e.value.problems[0].message
 
 
-def test_identities_shape():  # SQ18: the owner's login and pinned account id, and the agent's login
-    ok = load("min-low.json") | {
-        "identities": {"owner_github_login": "shop-owner", "owner_github_id": 12345, "agent_github_login": "shop-agent"}
-    }
-    assert validate_profile(ok) == []
-    assert Profile.from_dict(ok).identities["owner_github_login"] == "shop-owner"
-    for key in ("owner_github_login", "agent_github_login"):
-        bad = load("min-low.json") | {"identities": {key: "not a login\n* @everyone"}}
-        assert paths(validate_profile(bad)) == [f"identities.{key}"]
-    extra = load("min-low.json") | {"identities": {"owner_email": "x"}}
-    assert paths(validate_profile(extra)) == ["identities.owner_email"]
-    bad = load("min-low.json") | {"identities": {"owner_github_id": "me"}}
-    assert paths(validate_profile(bad)) == ["identities.owner_github_id"]
+def test_identities_hold_no_account():
+    """Nobody's GitHub login is needed: Rekha asks GitHub nothing about people."""
+    for key, value in {"owner_github_login": "shop-owner", "owner_email": "x"}.items():
+        extra = load("min-low.json") | {"identities": {key: value}}
+        assert paths(validate_profile(extra)) == [f"identities.{key}"]
 
 
-def test_identities_hold_the_projects_repository():  # R054: push.py checks every push URL against it
+def test_identities_hold_the_projects_repository():  # R054: make health compares `origin` with it
     ok = load("min-low.json") | {"identities": {"repository": "github.com/example/shop"}}
     assert validate_profile(ok) == []
     for value in ("https://github.com/example/shop", "github.com/example", "example/shop", "github.com/a/b/c", ""):

@@ -1,6 +1,61 @@
 # 13 · File formats
 
-The contracts between Rekha's parts: the interview writes these files, the render reads them, packs and adapters fill them in. One short example each. Every file carries a `schema_version`, so `upgrade` can migrate old ones.
+The contracts between Rekha's parts: the interview writes these files, the render reads them, packs and adapters fill them in. One short example each. Rekha's own files carry a `schema_version`, so `upgrade` can migrate old ones.
+
+**Files in Rekha**
+
+## `core/interview.toml`: the questions
+
+```toml
+[[question]]
+id = "E3"
+header = "Orgs"                  # at most 12 characters
+text = "Do many organisations share one app, each seeing only its own data?"
+options = ["No", "Yes"]          # recommended first
+recommend = "No"                 # or recommend_if = [{ when = { … }, recommend = …, why = … }]
+depends_on = []                  # asked only after these are answered
+tier = "core"                    # core | more | detailed
+derives = { rules = ["R-TENANT"] }
+```
+
+The file's head explains every key.
+
+## `core/stakes.toml`: what is at stake, and what that adds
+
+`[[stake]]` entries, each with `id`, `when` (an expression over the answers and the pack's flags) and `says` (the words for the owner). `[always]` holds what every repo gets: `ask_first`, the ask-first list, and `dep`, the settings for new packages. `[at_stake]` holds what is added when the list isn't empty: `adds` in words, and its own `dep`.
+
+## `packs/<stack>/pack.toml`: what a stack provides
+
+```toml
+schema_version = 1
+name = "django-react"
+detect = ["backend/manage.py", "frontend/package.json"]
+requires = ["uv", "node", "docker", "gh"]
+flags = { has_ui = true, has_db = true, has_api_contract = true }
+
+[commands]                       # each make target → the stack's command
+verify-fast = "tools/verify.py --fast"
+
+[images]                         # each container image, by tag and digest
+postgres = "postgres:<tag>@sha256:<digest>"
+
+[versions]                       # exact pins, copied into the profile
+django = "5.2.20"
+
+[capabilities.banned-api]        # capability → template and planted violation
+template = "checks/banned_api.toml.j2"
+planted = "planted/rule.py.j2"
+prove = "templates/tools/checks/banned_api.py"   # optional: the check the interview tries a never on (R080)
+check = "tools/checks/run.py banned-api: …"      # the words docs/rules.md shows
+```
+
+It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.check]]` entries, each with exactly `id`, `level` (1 to 3), `what`, `where`, `fix` and `any_of` (a non-empty list of `{ file = "<pattern>", contains = "<text>" }`, `contains` optional). Anything else is refused when the pack loads. Section 10 says what they do.
+
+## `files.toml`: which files are written
+
+`[[file]]` and `[[tree]]` entries, in the core and in each pack and adapter: `src`, `dest`, `kind`, `mode`, and on a seeded file `role`, which is `instruction` or `product`.
+
+**Files in a repo Rekha writes**
 
 ## `.rekha/profile.json`: the interview's answers
 
@@ -14,60 +69,27 @@ The contracts between Rekha's parts: the interview writes these files, the rende
     "A0": "Corner Shop Orders",
     "A1": "An ordering tool for small shops: owners take orders, staff pack them.",
     "A2": ["owner", "staff", "customer"],
-    "A3": "Customer places an order → staff see it → staff mark it packed",
-    "S1": "pilot", "B1": "high", "B2": ["personal"], "B4": true,
-    "C2": "person", "E3": true, "E4": true,
-    "H1": ["orders", "payments"],
-    "F1": "Linear for density; Stripe's dashboard for tables", "F2": "both"
+    "B2": ["personal"], "B4": true, "C2": "person", "E3": true, "E4": true,
+    "H1": ["orders", "payments"]
   },
-  "sources": { "A0": "owner", "A1": "owner", "E7": "default", "E8": "default" },
-  "strictness": "high",
+  "sources": { "A0": "owner", "A1": "owner", "E7": "default" },
   "nevers": [
     { "id": "R-NEVER-1", "text": "Never call the payment provider outside payments",
       "capability": "banned-api",
       "params": { "pattern": "stripe", "allowed": ["backend/modules/payments/**"] } }
   ],
-  "versions": { "python": "3.13", "django": "5.2", "node": "24", "typescript": "6" },
-  "limits": { "question_budget": 3, "owner_wait_days": 7, "ci_rounds": 2 }
+  "modules": { "layers": [["orders"], ["payments"]], "first": "orders", "first_feature": "place_order" },
+  "versions": { "python": "3.13", "django": "5.2.20", "node": "24" },
+  "limits": { "doc_fresh_days": 90 }
 }
 ```
 
-`sources` marks each answer as the owner's or a default, for the playback's **Defaulted** list. `.rekha/profile.draft.json` has the same shape, partly filled.
+- **`sources`** marks each answer as the owner's or a default, for the playback's **Defaulted** list. What is at stake isn't stored: it follows from the answers.
+- **`answers.A0`,** the product's name (R027): one line, 1 to 60 characters, with at least one visible character and no line break, control character or text-direction code. It is required and has no default. `rekha interview` always takes it as text (`2048` saves the name "2048"). Packs escape it for the place it lands in.
+- **`activated`:** a list of `{"rule", "target", "decision"}`, written by `make rule-activate`. A target is what the rule waited for: a module for `rule-test`, a `module.Model` for `immutable-record`, each model for `scoped-data`.
+- **`identities`:** `repository`, and `github_checks` (R086): `false` when GitHub's automatic checks don't run on this repository (section 05). Absent means they do. `rekha identities` writes them.
 
-## `core/interview.toml`: the questions as data
-
-```toml
-schema_version = 1
-
-[[question]]
-id = "E3"
-header = "Orgs"                  # at most 12 characters
-text = "Do many organisations share one app, each seeing only its own data?"
-options = ["No", "Yes"]
-recommend = "No"                 # or a rule: recommend_if = { B1 = "high" }
-depends_on = []                  # asked only after these are answered
-tier = "core"                    # core | detailed
-derives = { rules = ["R-TENANT"] }
-```
-
-## `packs/<stack>/pack.toml`: what a stack provides
-
-```toml
-schema_version = 1
-name = "django-react"
-detect = ["backend/manage.py", "frontend/package.json"]
-requires = ["uv", "node", "docker", "gh"]
-flags = { has_ui = true, has_db = true, has_api_contract = true }
-
-[commands]                       # each make target → the stack's command
-verify-fast = "tools/verify.py --fast"
-api = "pnpm --dir frontend openapi-ts"
-
-[capabilities.banned-api]        # capability → template and planted violation
-template = "checks/banned_api.toml.j2"
-planted = "planted/banned_api.py.j2"
-prove = "templates/tools/checks/banned_api.py"   # optional: the check the interview tries a never on (R080)
-```
+`.rekha/profile.draft.json` has the same shape, partly filled.
 
 ## `.rekha/manifest.json`: every file Rekha wrote
 
@@ -75,108 +97,85 @@ prove = "templates/tools/checks/banned_api.py"   # optional: the check the inter
 {
   "schema_version": 1,
   "files": {
-    "Makefile":            { "kind": "owned",  "sha256": "…" },
-    "AGENTS.md":           { "kind": "seeded", "sha256": "…" },
+    "Makefile":  { "kind": "owned",  "mode": "644", "sha256": "…" },
+    "AGENTS.md": { "kind": "seeded", "mode": "644", "sha256": "…" },
     ".claude/skills/impeccable/SKILL.md":
-      { "kind": "vendored", "source": "github.com/pbakaus/impeccable", "commit": "…", "license": "Apache-2.0" }
-  }
+      { "kind": "vendored", "source": "github.com/pbakaus/impeccable", "commit": "…", "license": "Apache-2.0", "…": "…" }
+  },
+  "profile_sha256": "…"
 }
 ```
 
-**Owned:** Rekha regenerates it; a team edit needs a decision. **Seeded:** the team's after `init`. **Vendored:** an outside skill at a pinned commit (section 09).
+**Owned:** Rekha regenerates it; a team edit needs a decision. **Seeded:** the team's after `init`. **Vendored:** an outside skill at a pinned commit (section 09). `profile_sha256` is the profile's hash without the nevers, the activated rows and the module seed; `render-fresh` compares it.
+
+## `.rekha/tools.pyz`: Rekha's tools
+
+One archive with the scripts behind `make`, owned and locked by its hash in the manifest. `make` unpacks it into `tools/`, which git ignores except for the settings (section 02).
+
+## `.claude/guard/guard.json`: what the guard needs to know
+
+`owner_merges` (C2 is "I approve every change": merging is the owner's) and `owner_commands` (the start of each command that is the owner's own: `make merge` when they merge, and each command named in a never).
 
 ## `architecture/layers.toml`: the layer map
 
 ```toml
 schema_version = 1
-layers = [["reports"], ["orders", "payments"], ["accounts"], ["core"]]   # top to bottom
-critical = ["orders", "payments"]                                       # from H1
+layers = [["reports"], ["orders"], ["payments"], ["accounts"], ["core"]]   # top to bottom
+critical = ["orders", "payments"]                                         # from H1
 public_api = "api.py"
+
+[renamed]                                                                 # optional: old name = new name
+billing = "payments"
 ```
 
-Both import-linter and eslint-plugin-boundaries are generated from this, and a test checks they match it.
+Both import-linter and eslint-plugin-boundaries are generated from this, and a test checks they match it. `[renamed]` lets a decision that names a module's old name still check.
 
-## `.rekha/roles.toml`: what each agent role gets
+## `docs/facts.md`: the page an agent reads first
 
-```toml
-schema_version = 1
-
-[role.builder]
-reads_untrusted = true            # docs, search results, package files
-holds = ["dev_db", "ai_key_capped", "git_agent_identity"]
-can = ["push_branch", "open_pr"]
-tools = ["Read", "Edit", "Bash(make *)", "Bash(tools/guard/*)"]
-deny_read = [".env*", "~/.ssh/**", "~/.config/**"]
-network = "sandbox-default"
-task_source = "owner"
-
-[role.chat_bot]                   # only if E7 = yes
-reads_untrusted = true
-holds = []
-can = ["comment", "file_task"]
-```
-
-Section 07 says how each field becomes Claude Code settings, and what the role-split test counts.
+Headings, in this order, each a stable anchor: Decides; Ask first, and wait for a yes; The owner does these, never an agent; At stake; Never. At most 40 lines and 4,000 characters.
 
 ## `docs/rules.md`: the rule registry
 
-One entry per rule, read by `health`, the reviewers and the R-PURE check:
+One entry per rule, read by `health`, the reviewer and the R-RULES check:
 
 ```markdown
+<a name="r-never-1"></a>
 ### R-NEVER-1: Never call the payment provider outside payments
 - Capability: banned-api (pattern `stripe`; allowed `backend/modules/payments/**`)
-- Check: ruff banned-api, generated from the profile
+- Check: tools/checks/run.py banned-api
 - Planted violation: backend/tests/rules/planted/r_never_1.py
 - Why: the owner, decision 0003
 ```
+
+A behaviour rule has up to three more lines: `- Entry points:` (the ways in it is tested through, `none yet`, or `none apply yet (checked: …)`), `- Not applicable:` (ways in it doesn't apply to, each with a reason) and `- Boundary: none (<reason>)` when it has no boundary case.
+
+`tools/checks/rules.json` is the same as data, rebuilt by `make rules`: `id`, `slug`, `text`, `source` (`default`, or `never` for the owner's), `state` (`active`, `pending` or `prose-only`), `capabilities`, `waiting` (the targets still unwritten), `fingerprint` (a never's, from its text, capability and parameters) and `warn`.
 
 ## `docs/decisions/NNNN-short-name.md`: one decision
 
 ```markdown
 # 0003 · Payment calls stay inside the payments module
 - Date: 2026-12-20
+- Modules: payments
+- Rules: R-NEVER-1
 - The owner's words: "only payments should ever talk to stripe"
-- What changed: R-NEVER-1 added; spec/payments.md Addition (0003)
+- What changed: R-NEVER-1 added; docs/spec/payments.md Addition (0003)
 ```
 
-The id comes from `make decision`, which takes the next free number.
+- **Required:** `Date`, `Modules` (names from `architecture/layers.toml`, or `repo` alone), `The owner's words` and `What changed`. **Optional:** `Features` (`<module>/<feature>`), `Rules`, `Supersedes` (older ids).
+- The id comes from `make decision`, which takes the next free number. A decision is never edited once merged, and its status is never written in it: "replaced by NNNN" follows from newer files.
+- **A yes to something on the ask-first list is a decision too** (R034). `The owner's words` holds the whole reply on one line. `What changed` names each file, by its path from the repo's top, that the yes covers; the check looks there and nowhere else.
 
-## Addition (2026-12-14, R027): the product's name
+## Plans and handoff notes
 
-- `answers.A0` holds the product's name: one line of text, 1 to 60 characters, with at least one visible character, no line break of any kind, no control character (a tab counts) and no text-direction code (U+202A to U+202E, U+2066 to U+2069). It is required in a profile (a draft may lack it) and has no default, so it can't be skipped. `rekha interview` trims spaces at its ends when it saves it, and always takes it as text (`rekha interview answer A0 2048` saves the name "2048"). A profile written before this question has no A0: the render refuses it and says to add the name to the profile's answers.
-- `interview.toml` gains `A0`: header "Name", "What's it called?", open, core, first in the file.
-- The render context gains `product_name` (the same text as `answers.A0`). Packs put it through `one_line` and the escaping for the place: HTML text with `e`, a JSX string expression with `tojson`, Markdown with `md_escape`.
+- **A plan,** `docs/plans/active/<name>.md`: a `# Plan: <title>` heading and six lines, `- Task:`, `- Status:` (`active` or `paused`), `- Modules:`, `- Features:`, `- Last verified commit:`, `- Next step:`; then Goal, Acceptance (rows `Id`, `Item`, `Status`, `Evidence`) and Slices (`#`, `Slice`, `Covers`, `Status`, `PR`). The repo's `docs/plans/README.md` has the whole shape.
+- **A handoff note,** `docs/handoffs/<date>-<branch or task>.md`, starts with `- Task:`, `- Branch:`, `- Status:` (`open` or `done`) and `- Next step:`; with a plan it names it (`Plan: <file>`) and never restates it.
 
-## Addition (2026-12-15, R034): a decision as a go-ahead
+## Logs (git-ignored)
 
-A go-ahead for a risky step is a decision file too. The guard reads two of its lines:
+- **`.rekha/logs/context-<branch>.txt` and `.json`,** from `make context CHANGED=1`. The report's first line is `Base: <base> · Head: <sha> · Change: sha256:<hex>`, the second the `Context:` line for the pull request. The `.json` keeps the header, the report's hash and one entry per changed path; `make context CHECK=1` compares them with the branch now.
+- **`.rekha/logs/verify.jsonl`,** one line per run. `dirty` says the tree had uncommitted changes when the run started or ended, so a pass says nothing about the commit alone.
 
-- `- The owner's words:` must hold the owner's whole reply, typed by them in the chat, on one line (R078, section 05).
-- `- What changed:` names each file (its path from the repo's top) or command the yes covers. The item is that line and the indented lines under it; the guard looks nowhere else in the file.
+## `core_later_action`: work to do later (a table, with background jobs on)
 
-## Addition (2026-12-20, R086): `identities.github_checks`
-
-The profile's `identities` may hold `github_checks: false`: GitHub's automatic checks don't run on this repository (section 05). Absent means they do, so a profile from before reads as it did. Only then may `agent_github_login` be missing. `rekha identities` writes both. The render copies it into `tools/guard/config.toml` (`[merge] github_checks = false`, and `agents`, C2's answer, when it lets agents merge), and the stack's steps for `make merge` into `tools/guard/stack.toml`: `[[merge.step]]`, each with `says` (the words the owner sees) and `run` (the program and its arguments). `[merge] ordinary` lists the product's own files, `[[merge.registers]]` the files where a new module is listed (`path`, with `line`, a whole line as a regular expression, or `layers`, the key of a list of lists), and `[merge.written_by]` the files a wrapper writes, each with that wrapper's name.
-
-## Addition (2026-12-21, R033, R041 to R050): the formats plan 08 added
-
-Recorded with plan 08 T14; built in plan 08 T0 to T11 (pull requests #10, #12 to #16, #18, #21 to #23).
-
-- **A decision file's tag lines.** Required: `- Date:`, `- Modules:` (module names from `architecture/layers.toml`, or `repo` alone for a setup, process or grant decision), `- The owner's words:`, `- What changed:`. Optional: `- Features:` (`<module>/<feature>`), `- Rules:` (rule ids), `- Supersedes:` (older decision ids; the one spelling read, at the start of a line). A decision's status is never written in it: "replaced by NNNN" is derived from newer files.
-- **`tools/checks/rules.json`,** rebuilt by `make rules`, one object per rule: `id`, `slug`, `text`, `source` (`default`, or `never` for the owner's), `state` (`active`, `pending` or `prose-only`), `capabilities`, `waiting` (the targets still unwritten) and `fingerprint` (a never's, from its text, capability and parameters; `null` for a default rule).
-- **The profile's `activated`:** a list of `{"rule", "target", "decision"}`. A target is what the capability's `pending` text names: the module for `rule-test`, the `module.Model` for `immutable-record`, each model for `scoped-data`.
-- **A `docs/rules.md` entry** has an `<a name="r-never-<n>"></a>` line above its heading, and three more lines for a behaviour rule: `- Entry points:` (the ways in it is tested through, `none yet`, or `none apply yet (checked: …)`), `- Not applicable:` (ways in it doesn't apply to, each with a reason) and `- Boundary: none (<reason>)` when the rule has no boundary case. This section's example says "read by the R-PURE check": it is R-RULES (SQ21).
-- **A plan file,** `docs/plans/active/<name>.md`: a `# Plan: <title>` heading and six lines, `- Task:`, `- Status:` (`active` or `paused`), `- Modules:`, `- Features:`, `- Last verified commit:`, `- Next step:`; then Goal, Acceptance (rows `Id`, `Item`, `Status`, `Evidence`) and Slices (`#`, `Slice`, `Covers`, `Status`, `PR`). `docs/plans/README.md` in the repo has the whole shape.
-- **A handoff note,** `docs/handoffs/<date>-<branch or task>.md`, starts with four lines: `- Task:`, `- Branch:`, `- Status:` (`open` or `done`), `- Next step:`; with a plan it names it too (`Plan: <file>`), and never restates it.
-- **`docs/facts.md`'s headings,** in this order, each a stable anchor: Product, Decides, Merge, Stage, Level, Ask first, Reviewers, Limits, Production data, Never. At most 40 lines and 4,000 characters.
-- **`.rekha/manifest.json`** gains `profile_sha256`: the profile's hash, without the nevers, the activated rows and the module seed (`render-fresh` compares it).
-- **`files.toml`** entries gain `role`, `instruction` or `product`, on every seeded file.
-- **`pack.toml`** gains `[images]`: each container image pinned by tag and digest (`postgres = "postgres:<tag>@sha256:<digest>"`).
-- **`.rekha/logs/context-<branch>.txt` and `.json`,** written by `make context CHANGED=1` (git-ignored). The report's first line is its header, `Base: <base> · Head: <sha> · Change: sha256:<hex>`, and the second the `Context:` line for the pull request. The `.json` keeps the header, the report's hash and one entry per changed path; `make context CHECK=1` compares them with the branch now.
-- **`.rekha/logs/verify.jsonl`** lines gain `dirty`: the tree had uncommitted changes when the run started or ended, so a pass says nothing about the commit alone.
-- **`core_later_action`** (with background jobs on): `organisation` (with organisations), `name`, `key`, `payload`, `payload_sha`, `status`, `tries`, `next_try_at`, `claim`, `claimed_until`, `last_error`, `created_at`, `updated_at`, `done_at`; one row per name and key (and organisation). Statuses: `waiting`, `done`, `failed`, `needs_person`; a person is needed with `outcome_unknown` or `no_handler` as the error.
-- **`architecture/layers.toml`** may have a `[renamed]` table, `old = "new"`, so a current decision that names a module's old name still checks.
-
-## Addition (2026-12-21, R100): `pack.toml` `[readiness]`
-
-`pack.toml` may hold `[readiness]`: `stacks` (a list of names) and `[[readiness.check]]` entries, each with exactly `id`, `level` (1–3), `what`, `where`, `fix` and `any_of` (a non-empty list of `{ file = "<pattern>", contains = "<text>" }`, `contains` optional). Anything else is refused when the pack loads. Section 06's addition of this date says what they do.
+`organisation` (with organisations), `name`, `key`, `payload`, `payload_sha`, `status`, `tries`, `next_try_at`, `claim`, `claimed_until`, `last_error`, `created_at`, `updated_at`, `done_at`; one row per name and key (and organisation). Statuses: `waiting`, `done`, `failed`, `needs_person`; a person is needed with `outcome_unknown` or `no_handler` as the error.

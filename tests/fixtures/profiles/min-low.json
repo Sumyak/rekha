@@ -9,7 +9,6 @@
     "A2": ["staff"],
     "A3": "Staff open the shelf list → count an item → save the new count",
     "S1": "prototype",
-    "B1": "low",
     "B2": [],
     "B4": false,
     "C2": "person",
@@ -19,8 +18,7 @@
     "F1": "A plain list that works on a phone in the stock room",
     "F2": "phone"
   },
-  "sources": { "A0": "owner", "A1": "owner", "A2": "owner", "A3": "owner", "B1": "owner", "F1": "owner" },
-  "strictness": "low",
+  "sources": { "A0": "owner", "A1": "owner", "A2": "owner", "A3": "owner", "F1": "owner" },
   "nevers": [
     {
       "id": "R-NEVER-1",

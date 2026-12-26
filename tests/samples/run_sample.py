@@ -9,8 +9,7 @@ own commands (`make setup`, `make verify`, `make e2e`, ...), and always remove w
 - `register(name, fn, after=...)` is how another plan adds its step; the integration owner makes the call
   here. A step that is registered and not built yet is `NotBuilt("plan NN T<n>")`: it prints "not built
   yet (plan NN T<n>)" and fails the run, so a gap can't pass quietly.
-- `EXTRA_STEPS` are steps a test can name that the run never takes: plan 04's `guard-planted` (the
-  `planted` step runs the guard's planted cases too) and two that break a sample on purpose.
+- `EXTRA_STEPS` are steps a test can name that the run never takes: two that break a sample on purpose.
 - The steps after `e2e` try broken things. They do it in copies of the installed sample (`Sample.copy`): a run
   fails at a step of `LEAVE_ALONE` that changed a file of the sample itself.
 - Each sample has its own Compose project name and database name, so samples (and a developer's own
@@ -50,9 +49,7 @@ PROJECT_PREFIX = "rekha-sample-"
 # ever takes such a name, and matches it exactly, so it can't reach another run's sample (another
 # branch may be running its own at the same time) or anything else on the machine.
 ONE_SAMPLE = re.compile(re.escape(PROJECT_PREFIX) + r".+-[0-9a-f]{8}")
-# When a command is given up, not how long it should take. `make verify` on the sample takes one to two minutes: its
-# own `main` is there, so the guard's own tests (about 15 minutes) are left out, as for anyone whose change doesn't
-# touch the guard. Half an hour lets them run should a step ever change the guard.
+# When a command is given up, not how long it should take. `make verify` on the sample takes one to two minutes.
 TIMEOUTS = {"setup": 1800, "verify": 1800, "e2e": 1800}
 TAIL_LINES = 25
 LEAVE_ALONE = ("planted", "plan08", "health", "stubs")  # these steps change no file of the installed sample
@@ -281,12 +278,6 @@ def step_break_a_pin(sample: Sample) -> int:
     return 0
 
 
-def step_guard_planted(sample: Sample) -> int:
-    """Plan 04 T9: every hook rule in force blocks its planted calls, sent through .claude/hooks the way
-    Claude Code sends them (R-DONE's case runs the installed repo's fast check)."""
-    return sample.run("uv", "run", "python", "tools/guard/planted.py", "--via", ".claude/hooks", timeout=600)
-
-
 Step = Callable[[Sample], int]
 
 
@@ -307,7 +298,6 @@ class NotBuilt:
 
 STEPS: dict[str, Step] = {}  # the sample run, in order
 EXTRA_STEPS: dict[str, Step] = {  # steps a test can name; the run never takes them
-    "guard-planted": step_guard_planted,  # plan 04 T9; `planted` runs the guard's planted cases too
     "db-then-fail": step_db_then_fail,
     "break-a-pin": step_break_a_pin,
 }
@@ -335,7 +325,7 @@ register("render", step_render)
 register("setup", step_setup)
 register("verify", step_verify)
 register("e2e", step_e2e)
-register("planted", later_steps.step_planted)  # the rules' and the guard's planted violations, by rule id
+register("planted", later_steps.step_planted)  # the rules' planted violations, by rule id; the guard
 register("plan08", later_steps.step_plan08)  # flows, the rule lifecycle, plans, `make context`
 register("health", later_steps.step_health)  # `make health MIN_LEVEL=3`
 register("stubs", later_steps.step_stubs)  # no Make target still says "not built yet"

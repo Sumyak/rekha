@@ -2,11 +2,11 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "rangeStrategy": "pin",
-  "minimumReleaseAge": "1 day",
+  "minimumReleaseAge": "3 days",
   "internalChecksFilter": "strict",
   "labels": ["dependencies"],
   "prConcurrentLimit": 5,
-  "prBodyTemplate": "## Decision\n\nDependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision 0001 (the initial setup) set up. Renovate opened this pull request on its own: no task asked for it.\n\nA move of the GitHub Actions pinned in .github/workflows is under the owner's standing decision 0002, and covers the pins only. Record it on this branch with `python3 tools/guard/wrappers/accept_edit.py .github/workflows/verify.yml --decision 0002`, the same for nightly.yml when this pull request changes it, then commit .rekha/manifest.json and push; CI checks that nothing else moved.\n\n## What changed\n\nRenovate moves the packages below to newer releases. Each release waited out the cooldown (1 day), except a security fix ([SECURITY] in the title), which can come sooner: a release still inside the cooldown passes only with a per-package exception in .rekha/exceptions.toml.\n\n{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}\n\n## Tests\n\nThe full verify workflow runs on this pull request: `make verify` and the browser tests (`make e2e`). Merge it only once both pass.\n\n## Checked as a user\n\nNot by hand: Renovate can't use the app. The browser tests walk the app's screens on this pull request; whoever merges it tries the app (`make dev`) first when the release notes below change what people see.\n\n## Reviews\n\nNo agent reviewed it: Renovate opened it. Whoever merges it reads the release notes below first.\n\n## Defaulted\n\nNone\n\n## Picks made for you\n\nNone\n\n## From Renovate\n\n{{{changelogs}}}{{{configDescription}}}{{{controls}}}{{{footer}}}",
+  "prBodyTemplate": "## What changed\n\nRenovate moves the packages below to newer releases, on its own: no task asked for it. Each release waited out the cooldown (3 days), except a security fix ([SECURITY] in the title), which can come sooner: a release still inside the cooldown passes only with a per-package exception in .rekha/exceptions.toml.\n\n{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}\n\n## How it was checked\n\nThe full verify workflow runs on this pull request: `make verify` and the browser tests (`make e2e`). No agent reviewed it and nobody tried the app by hand.\n\n## Picks made for you\n\nNone\n\n## For you to do\n\nMerge it only once every check passed. Read the release notes below first, and try the app (`make dev`) when they change what people see.\n\n## From Renovate\n\n{{{changelogs}}}{{{configDescription}}}{{{controls}}}{{{footer}}}",
   "packageRules": [
     {
       "matchManagers": ["github-actions"],
@@ -14,24 +14,21 @@
     },
     {
       "matchManagers": ["docker-compose"],
-      "pinDigests": true,
-      "prBodyTemplate": "## Decision\n\nDependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision 0001 (the initial setup) set up. Renovate opened this pull request on its own: no task asked for it.\n\nThis update of a Compose file's image (a new tag, a digest added, or another image than Postgres) is under no standing decision: the owner's standing decision 0005 covers only a newer build of the Postgres image's same tag in docker-compose.yml. This one waits for the owner, and a change to docker-compose.yml needs the owner's own decision, which names that file.\n\n## What changed\n\nRenovate moves the packages below to newer releases. Each release waited out the cooldown (1 day), except a security fix ([SECURITY] in the title), which can come sooner: a release still inside the cooldown passes only with a per-package exception in .rekha/exceptions.toml.\n\n{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}\n\n## Tests\n\nThe full verify workflow runs on this pull request: `make verify` and the browser tests (`make e2e`). Merge it only once both pass.\n\n## Checked as a user\n\nNot by hand: Renovate can't use the app. The browser tests walk the app's screens on this pull request; whoever merges it tries the app (`make dev`) first when the release notes below change what people see.\n\n## Reviews\n\nNo agent reviewed it: Renovate opened it. Whoever merges it reads the release notes below first.\n\n## Defaulted\n\nNone\n\n## Picks made for you\n\nNone\n\n## From Renovate\n\n{{{changelogs}}}{{{configDescription}}}{{{controls}}}{{{footer}}}"
+      "pinDigests": true
     },
     {
       "matchUpdateTypes": ["digest", "pinDigest"],
-      "minimumReleaseAge": "1 day"
+      "minimumReleaseAge": "3 days"
     },
     {
       "matchManagers": ["pep621"],
       "additionalBranchPrefix": "python-",
-      "automerge": true,
-      "prBodyTemplate": "## Decision\n\nDependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision 0001 (the initial setup) set up. Renovate opened this pull request on its own: no task asked for it.\n\nA version bump of Python packages pyproject.toml already lists is under the owner's standing decision 0003, and covers those versions and uv.lock only; a new package goes through make add-dep. Nothing to record: the manifest's hash leaves versions and digests out. CI passes it when nothing else changed and every commit is Renovate's; a commit by anyone else on this branch needs the owner's own decision.\n\n## What changed\n\nRenovate moves the packages below to newer releases. Each release waited out the cooldown (1 day), except a security fix ([SECURITY] in the title), which can come sooner: a release still inside the cooldown passes only with a per-package exception in .rekha/exceptions.toml.\n\n{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}\n\n## Tests\n\nThe full verify workflow runs on this pull request: `make verify` and the browser tests (`make e2e`). Merge it only once both pass.\n\n## Checked as a user\n\nNot by hand: Renovate can't use the app. The browser tests walk the app's screens on this pull request; whoever merges it tries the app (`make dev`) first when the release notes below change what people see.\n\n## Reviews\n\nNo agent reviewed it: Renovate opened it. Whoever merges it reads the release notes below first.\n\n## Defaulted\n\nNone\n\n## Picks made for you\n\nNone\n\n## From Renovate\n\n{{{changelogs}}}{{{configDescription}}}{{{controls}}}{{{footer}}}"
+      "automerge": true
     },
     {
       "matchManagers": ["npm"],
       "additionalBranchPrefix": "npm-",
-      "automerge": true,
-      "prBodyTemplate": "## Decision\n\nDependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision 0001 (the initial setup) set up. Renovate opened this pull request on its own: no task asked for it.\n\nA version bump of npm packages package.json and frontend/package.json already list is under the owner's standing decision 0004, and covers those versions and pnpm-lock.yaml only; a new package goes through make add-dep. Nothing to record: the manifest's hash leaves versions and digests out. CI passes it when nothing else changed and every commit is Renovate's; a commit by anyone else on this branch needs the owner's own decision.\n\n## What changed\n\nRenovate moves the packages below to newer releases. Each release waited out the cooldown (1 day), except a security fix ([SECURITY] in the title), which can come sooner: a release still inside the cooldown passes only with a per-package exception in .rekha/exceptions.toml.\n\n{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}\n\n## Tests\n\nThe full verify workflow runs on this pull request: `make verify` and the browser tests (`make e2e`). Merge it only once both pass.\n\n## Checked as a user\n\nNot by hand: Renovate can't use the app. The browser tests walk the app's screens on this pull request; whoever merges it tries the app (`make dev`) first when the release notes below change what people see.\n\n## Reviews\n\nNo agent reviewed it: Renovate opened it. Whoever merges it reads the release notes below first.\n\n## Defaulted\n\nNone\n\n## Picks made for you\n\nNone\n\n## From Renovate\n\n{{{changelogs}}}{{{configDescription}}}{{{controls}}}{{{footer}}}"
+      "automerge": true
     },
     {
       "matchManagers": ["npm"],
@@ -43,8 +40,7 @@
       "matchPackageNames": ["postgres"],
       "matchUpdateTypes": ["digest"],
       "additionalBranchPrefix": "postgres-",
-      "automerge": true,
-      "prBodyTemplate": "## Decision\n\nDependency updates under the cooldown (R-COOLDOWN in docs/rules.md), as decision 0001 (the initial setup) set up. Renovate opened this pull request on its own: no task asked for it.\n\nA move of the Postgres image to a newer build of the same version (its digest in docker-compose.yml) is under the owner's standing decision 0005, and covers the digest only: nothing else may change. Nothing to record: the manifest's hash leaves versions and digests out. CI passes it when nothing else changed and every commit is Renovate's; a commit by anyone else on this branch needs the owner's own decision.\n\n## What changed\n\nRenovate moves the packages below to newer releases. Each release waited out the cooldown (1 day), except a security fix ([SECURITY] in the title), which can come sooner: a release still inside the cooldown passes only with a per-package exception in .rekha/exceptions.toml.\n\n{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}\n\n## Tests\n\nThe full verify workflow runs on this pull request: `make verify` and the browser tests (`make e2e`). Merge it only once both pass.\n\n## Checked as a user\n\nNot by hand: Renovate can't use the app. The browser tests walk the app's screens on this pull request; whoever merges it tries the app (`make dev`) first when the release notes below change what people see.\n\n## Reviews\n\nNo agent reviewed it: Renovate opened it. Whoever merges it reads the release notes below first.\n\n## Defaulted\n\nNone\n\n## Picks made for you\n\nNone\n\n## From Renovate\n\n{{{changelogs}}}{{{configDescription}}}{{{controls}}}{{{footer}}}"
+      "automerge": true
     }
   ]
 }

@@ -40,6 +40,23 @@ def test_python_passes_ruff_with_the_repos_own_settings(any_repo):
         assert done.returncode == 0, done.stdout + done.stderr
 
 
+def test_the_tools_pass_the_type_check(any_repo):
+    """The repo's own `make verify` leaves them out: they are Rekha's, so they are checked here."""
+    settings = {
+        "include": ["tools"],
+        "pythonVersion": "3.13",
+        "typeCheckingMode": "standard",
+        "extraPaths": ["backend"],
+    }
+    (any_repo / "pyrightconfig.json").write_text(json.dumps(settings))
+    try:
+        cmd = [sys.executable, "-m", "pyright", "--pythonpath", sys.executable]
+        done = subprocess.run(cmd, cwd=any_repo, text=True, capture_output=True)
+    finally:
+        (any_repo / "pyrightconfig.json").unlink()
+    assert done.returncode == 0, done.stdout
+
+
 def test_toml_and_json_parse(any_repo):
     for path in files(any_repo, ".toml"):
         tomllib.loads(path.read_text())
@@ -75,18 +92,16 @@ def test_multi_word_modules_are_registered_everywhere(odd):
 
 
 def test_every_repo_carries_the_notices_for_the_outside_work_in_it(any_repo):
-    """SQ15: NOTICE.md is always rendered (tdd and debugging are adapted in every repo, under the MIT License,
-    which asks for its text to travel with them), and it credits exactly the skills copied into this repo."""
+    """SQ15: NOTICE.md is always rendered, and it credits exactly the skills copied into this repo."""
     assert (any_repo / "NOTICE.md").is_file()
     notice = (any_repo / "NOTICE.md").read_text()
-    assert "Permission is hereby granted, free of charge" in notice
     manifest = json.loads((any_repo / ".rekha/manifest.json").read_text())["files"]
     assert manifest["NOTICE.md"]["kind"] == "owned"  # it names the commits Rekha copied, so Rekha keeps it right
     copied = {p.split("/")[2] for p, f in manifest.items() if f["kind"] == "vendored"}
     assert set(re.findall(r"^- Copied unchanged into `\.claude/skills/([^/`]+)/`", notice, re.M)) == copied
     for path in re.findall(r"`(\.claude/skills/[^`<]+)`", notice):
         assert (any_repo / path).exists(), f"NOTICE.md names {path}, which isn't in the repo"
-    assert "\n\n\n" not in notice and notice.endswith("```\n")
+    assert "\n\n\n" not in notice and notice.endswith("\n")
 
 
 def test_a_teams_own_notices_are_never_drift(tmp_path):

@@ -6,19 +6,19 @@ The rule list is tools/checks/rules.json: it holds every rule, Rekha's defaults 
 - every rule has its entry in docs/rules.md, and every entry is a rule;
 - the profile's nevers are the list's R-NEVER rules, with the same capability;
 - every capability of a rule is named in tools/checks/checklib.py's CHECKED (a runner here and a planted
-  test for each rule) or ELSEWHERE (plan 04's hook rules and plan 05's roles); a CHECKED capability whose
+  test for each rule) or ELSEWHERE (the guard's); a CHECKED capability whose
   runner is gone fails here, it is never skipped;
-- for each CHECKED capability, every active rule has an [[instance]] in that capability's data file (a
-  hook capability reads its rules from tools/guard/ instead) and a planted test, and every instance and
+- for each CHECKED capability, every active rule has an [[instance]] in that capability's data file
+  and a planted test, and every instance and
   planted test belongs to an active rule of that capability;
-- every planted test has the three-line shape (`expect_guarded` for the hook capabilities, `expect_broken`
-  for the others);
+- every planted test has the three-line shape (`expect_change_broken` for a check that compares with main,
+  `expect_broken` for the others);
 - a pending or prose-only rule says why in docs/rules.md;
 - each never's entry in docs/rules.md names the kind of check the profile gives it;
-- the guard's hook and settings (tools/guard/), which every render writes, are there;
+- the guard and its settings (.claude/guard/), which every render writes, are there;
 - the checks, their data files, the planted tests and the guards for organisation scoping and
   add-only records (R032) are as .rekha/manifest.json records them, so an instance taken out of a
-  data file (or a check or guard made weaker) shows, unless a decision recorded it;
+  data file (or a check made weaker) shows, unless a render recorded it (`--keep-edits`);
 - each entry in docs/rules.md has its anchor line, so `docs/rules.md#<id>` reaches it, and shows the rule's text
   as rules.json has it; the `## Never` block of docs/facts.md is the top five of rules.json (plan 08 T3);
 - every never's fingerprint is the same in the profile, in rules.json and on its instances, and the keys of its
@@ -49,7 +49,8 @@ MANIFEST = ROOT / ".rekha" / "manifest.json"
 # the code that enforces organisation scoping and add-only records (R032); and the later-action record,
 # which runs each later action once and recovers it after a killed worker (R044).
 RECORDED = (
-    "tools/checks/",
+    ".rekha/tools.pyz",  # the checks themselves
+    "tools/checks/",  # and their data
     "backend/tests/rules/",
     "backend/modules/core/scoping.py",
     "backend/modules/core/append_only.py",
@@ -89,8 +90,9 @@ def checked(rule: dict[str, Any]) -> list[str]:
 
 
 def planted_helper(capability: str) -> str:
-    """The harness call a capability's planted test makes: files for a check, tool calls for a hook rule."""
-    return "expect_guarded" if capability in lib.GUARDED_BY_HOOK else "expect_broken"
+    """The harness call a capability's planted test makes: files, or a change against main."""
+    against_main = getattr(lib.runner(capability), "AGAINST_MAIN", False)
+    return "expect_change_broken" if against_main else "expect_broken"
 
 
 def entries() -> dict[str, list[str]]:
@@ -148,13 +150,13 @@ def three_lines(path: Path, rel: str) -> tuple[str, str]:
     assert len(fn.body) == 1 and isinstance(fn.body[0], ast.Expr), shape
     call = fn.body[0].value
     assert isinstance(call, ast.Call) and not call.keywords and len(call.args) == 3, shape
-    assert isinstance(call.func, ast.Attribute) and call.func.attr in ("expect_broken", "expect_guarded"), shape
+    assert isinstance(call.func, ast.Attribute) and call.func.attr in ("expect_broken", "expect_change_broken"), shape
     assert isinstance(call.func.value, ast.Name) and call.func.value.id == "harness", shape
     capability, rule, example = call.args
     assert isinstance(capability, ast.Constant) and isinstance(capability.value, str), shape
     assert call.func.attr == planted_helper(capability.value), (
         f"{rel}: {capability.value} is planted with harness.{planted_helper(capability.value)}, not "
-        f"harness.{call.func.attr}. Fix: use the right one (a hook rule's example is a tool call, a check's is a file)."
+        f"harness.{call.func.attr}. Fix: use the right one (a check that compares with main is planted as a change)."
     )
     assert isinstance(rule, ast.Constant) and isinstance(rule.value, str), shape
     assert isinstance(example, ast.Call) and not example.keywords and len(example.args) == 1, shape
@@ -226,7 +228,7 @@ def test_every_capability_is_checked_here_or_named_as_someone_elses_and_has_its_
             assert capability in known, (
                 f"{rid} names the capability {capability}, which tools/checks/checklib.py lists in neither CHECKED "
                 f"nor ELSEWHERE, so nothing proves it. Fix: add a runner and a planted test and list it in CHECKED "
-                "(the add-check skill says how), or, if plan 04's hook or plan 05's roles enforce it, in ELSEWHERE."
+                "(the add-check skill says how), or, if the guard keeps it, in ELSEWHERE."
             )
             if rule["state"] == "active" and capability in lib.CHECKED:
                 assert lib.has_runner(capability, ROOT), (
@@ -241,8 +243,6 @@ def test_every_active_rule_has_an_instance_in_each_checked_capability_and_the_re
         if rule["state"] != "active":
             continue
         for capability in checked(rule):
-            if capability in lib.GUARDED_BY_HOOK:
-                continue  # the hook reads these rules from tools/guard/; the planted test proves them
             have = [i for i in lib.load_instances(capability, ROOT) if i["rule"] == rid]
             assert have, (
                 f"{rid} has no [[instance]] in {lib.data_path(capability)}, so nothing checks it. "
@@ -331,16 +331,11 @@ def test_each_nevers_entry_names_its_kind_of_check():
 
 
 def test_the_guard_is_there():
-    """Every render writes the guard (tools/guard/). Without its hook and settings the hook rules' planted
-    tests fail too; this says plainly which file went."""
-    missing = [
-        rel
-        for rel in ("tools/guard/hook.py", "tools/guard/config.toml", "tools/guard/stack.toml")
-        if not (ROOT / rel).is_file()
-    ]
+    """Every render writes the guard. This says plainly which of its files went."""
+    names = (".claude/settings.json", ".claude/guard/guard.py", ".claude/guard/guard.json")
+    missing = [rel for rel in names if not (ROOT / rel).is_file()]
     assert not missing, "\n".join(
-        f"{rel} is missing, so the guard's rules (R-GEN, R-MIGR, R-ASK and the owner's nevers) aren't enforced or "
-        f"proved. Fix: restore it with `git checkout -- {rel}`."
+        f"{rel} is missing, so the guard stops nothing. Fix: restore it with `git checkout -- {rel}`."
         for rel in missing
     )
 
@@ -348,7 +343,7 @@ def test_the_guard_is_there():
 def test_the_checks_and_their_data_are_as_recorded():
     """Removing one of a rule's instances, or weakening a check, leaves every other test here green:
     the rule still has an instance and a planted test. So Rekha's own record of these files is
-    checked too. A change the owner decided is recorded with accept_edit, which updates the record."""
+    checked too. `rekha render --keep-edits` records a change that was meant."""
     assert MANIFEST.is_file(), ".rekha/manifest.json is missing. Fix: restore it from git."
     files = json.loads(MANIFEST.read_text(encoding="utf-8")).get("files", {})
     recorded = {rel: e for rel, e in files.items() if rel.startswith(RECORDED) and e.get("kind") == "owned"}
@@ -363,10 +358,8 @@ def test_the_checks_and_their_data_are_as_recorded():
     assert not changed, (
         "These files of Rekha's aren't as .rekha/manifest.json records them:\n  "
         + "\n  ".join(changed)
-        + "\nFix: if the owner decided the change (a decision in docs/decisions/; the add-check skill for a "
-        "check), record each file with "
-        "`python3 tools/guard/wrappers/accept_edit.py <path> --decision <id>`; "
-        "if not, put it back with `git checkout -- <path>`."
+        + "\nFix: put each back with `git checkout -- <path>`. If the change was meant (the owner asked for it; the "
+        "add-check skill for a check), `rekha render --profile .rekha/profile.json --keep-edits` records it."
     )
 
 

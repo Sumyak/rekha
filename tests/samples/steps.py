@@ -49,29 +49,26 @@ def answer(sample: Sample, *question: str) -> Any:
 # so a rule that falls out of force (set to pending, or its proof dropped from the list) fails the run by name.
 IN_FORCE: dict[str, set[str]] = {
     "regulated-high": {
-        "R-A11Y a11y planted", "R-AI ai-gate planted", "R-AI boundary planted", "R-ASK ask-gate guard-planted",
-        "R-ASK ask-gate planted", "R-CLOCK banned-api planted", "R-COOLDOWN dep-cooldown planted",
-        "R-CVE dep-audit planted", "R-DEPS dep-gate guard-planted", "R-DONE stop-check guard-planted",
-        "R-ENV banned-api planted", "R-GEN generated-path guard-planted", "R-GEN generated-path planted",
-        "R-GIT git-guard guard-planted", "R-GUARDS guard-owners guard-planted", "R-GUARDS guard-owners planted",
-        "R-LAYERS boundary planted", "R-LINKS banned-api planted", "R-LOCK dep-lock planted",
-        "R-LOGS log-shape planted", "R-MAP doc-fresh planted", "R-MERGE merge-guard guard-planted",
-        "R-MIGR immutable-path planted", "R-NAV nav-map planted", "R-NEVER-1 banned-api planted",
-        "R-PII pii-guard planted", "R-PR pr-shape planted", "R-PURE banned-api planted", "R-ROLES nav-map planted",
-        "R-ROLESPLIT role-split guard-planted", "R-RULES rule-test planted", "R-SAST sast planted",
-        "R-SECRETS deny-read guard-planted", "R-SECRETS secret-scan planted", "R-STAGE banned-api planted",
-        "R-STATES ui-states planted", "R-TENANT scoped-data planted", "R-TESTS test-integrity guard-planted",
-        "R-TODO banned-api planted", "R-TOKENS design-tokens planted",
+        "R-A11Y a11y planted", "R-AI ai-gate planted", "R-AI boundary planted", "R-ASK ask-gate planted",
+        "R-CLOCK banned-api planted", "R-COOLDOWN dep-cooldown planted", "R-CVE dep-audit planted",
+        "R-ENV banned-api planted", "R-GEN generated-path planted", "R-LAYERS boundary planted",
+        "R-LINKS banned-api planted", "R-LOCK dep-lock planted", "R-LOGS log-shape planted",
+        "R-MAP doc-fresh planted", "R-MIGR immutable-path planted", "R-NAV nav-map planted",
+        "R-NEVER-1 banned-api planted", "R-PII pii-guard planted", "R-PR pr-shape planted",
+        "R-PURE banned-api planted", "R-ROLES nav-map planted", "R-RULES rule-test planted", "R-SAST sast planted",
+        "R-SECRETS secret-scan planted", "R-STAGE banned-api planted", "R-STATES ui-states planted",
+        "R-TENANT scoped-data planted", "R-TESTS test-integrity planted", "R-TODO banned-api planted",
+        "R-TOKENS design-tokens planted",
     },
     "prototype-low": {
-        "R-A11Y a11y planted", "R-COOLDOWN dep-cooldown planted", "R-CVE dep-audit planted",
-        "R-DEPS dep-gate guard-planted", "R-DONE stop-check guard-planted", "R-GEN generated-path guard-planted",
-        "R-GEN generated-path planted", "R-GIT git-guard guard-planted", "R-LINKS banned-api planted",
-        "R-LOCK dep-lock planted", "R-MAP doc-fresh planted", "R-MIGR immutable-path planted",
-        "R-NAV nav-map planted", "R-NEVER-1 banned-api planted", "R-PR pr-shape planted", "R-ROLES nav-map planted",
-        "R-ROLESPLIT role-split guard-planted", "R-RULES rule-test planted", "R-SAST sast planted",
-        "R-SECRETS deny-read guard-planted", "R-SECRETS secret-scan planted", "R-TESTS test-integrity guard-planted",
-        "R-TODO banned-api planted",
+        "R-A11Y a11y planted", "R-ASK ask-gate planted", "R-CLOCK banned-api planted",
+        "R-COOLDOWN dep-cooldown planted", "R-CVE dep-audit planted", "R-ENV banned-api planted",
+        "R-GEN generated-path planted", "R-LAYERS boundary planted", "R-LINKS banned-api planted",
+        "R-LOCK dep-lock planted", "R-LOGS log-shape planted", "R-MAP doc-fresh planted",
+        "R-MIGR immutable-path planted", "R-NAV nav-map planted", "R-NEVER-1 banned-api planted",
+        "R-PR pr-shape planted", "R-ROLES nav-map planted", "R-RULES rule-test planted", "R-SAST sast planted",
+        "R-SECRETS secret-scan planted", "R-STATES ui-states planted", "R-TESTS test-integrity planted",
+        "R-TODO banned-api planted", "R-TOKENS design-tokens planted",
     },
 }  # fmt: skip
 RESTING: dict[str, set[str]] = {
@@ -93,8 +90,8 @@ def in_force_problem(name: str, required: Sequence[Sequence[str]], resting: Mapp
 
 
 def step_planted(sample: Sample) -> int:
-    """Every proof the rules in force need, shown: the planted tests, the guard's planted tool calls sent through the
-    hook scripts, and each check run by itself on its example. What is missing is named by rule, capability and kind
+    """Every proof the rules in force need, shown: the planted tests, and each check run by itself on its example; and
+    the guard refuses what it must (its own `--check`). What is missing is named by rule, capability and kind
     of proof: a count would let a rule proven twice hide one that isn't."""
     copy = sample.copy("planted")
     asked = answer(copy, "proofs")
@@ -103,10 +100,7 @@ def step_planted(sample: Sample) -> int:
     for (rule, capability), why in run_by_hand(copy, asked["examples"]).items():
         if why:
             shown[rule, capability, "planted"] = why
-    done = copy.ask("uv", "run", "python", "tools/guard/planted.py", "--via", ".claude/hooks")
-    for rule, capability, kind in asked["required"]:
-        if kind == "guard-planted" and (said := guard_said(done.stdout, rule)):
-            shown[rule, capability, kind] = said
+    guard = copy.ask("python3", ".claude/guard/guard.py", "--check")
     for rule, why in asked["resting"].items():
         sample.log.write(f"not in force: {rule}: {why}\n")
     required = [tuple(triple) for triple in asked["required"]]
@@ -118,7 +112,7 @@ def step_planted(sample: Sample) -> int:
     for (rule, capability, kind), why in missing.items():
         sample.log.write(f"unproven: {rule} ({capability}, {kind}): {why}\n")
     need(required, "no rule in force needs a proof, which can't be right")
-    need(done.returncode == 0 or missing, "the guard's planted cases failed, and no rule says which")
+    need(guard.returncode == 0, f"the guard doesn't refuse what it must: {guard.stdout}{guard.stderr}")
     need(not differs, f"the rules in force aren't the ones this sample must prove: {differs}")
     return 1 if missing else 0
 
@@ -140,7 +134,7 @@ def planted_tests(repo: Sample) -> dict[Triple, str]:
         ended.setdefault(case.get("classname", "").rsplit(".", 1)[-1], set()).add(how)
     out: dict[Triple, str] = {}
     for path in sorted((repo.repo / PLANTED).glob("r_*.py")):
-        [(capability, rule)] = re.findall(r'expect_(?:broken|guarded)\("([^"]+)", "([^"]+)"', path.read_text())
+        [(capability, rule)] = re.findall(r'expect_(?:change_)?broken\("([^"]+)", "([^"]+)"', path.read_text())
         how = ended.get(path.stem, {"never ran"})
         out[rule, capability, "planted"] = "passed" if how == {"passed"} else f"its planted test {', '.join(how)}"
     return out
@@ -173,13 +167,6 @@ def run_by_hand(repo: Sample, examples: Sequence[Mapping[str, Any]]) -> dict[tup
     return out
 
 
-def guard_said(text: str, rule: str) -> str:
-    """What tools/guard/planted.py's lines say of a rule: passed, or the line that says otherwise; "" for nothing."""
-    lines = [line for line in text.splitlines() if re.search(rf"\b{re.escape(rule)}(?![A-Z0-9-])", line)]
-    other = [line for line in lines if not re.match(rf"{re.escape(rule)} caught all \d+ planted cases", line)]
-    return other[0] if other else "passed" if lines else ""
-
-
 # --- plan08: flows, the rule lifecycle, plans and context ------------------------------------------------------------
 
 CONTEXT_BUDGET, CHANGED_BUDGET = (120, 8000), (150, 10000)  # lines, characters (plan 08 T4)
@@ -192,7 +179,7 @@ def step_plan08(sample: Sample) -> int:
     copy = sample.copy("plan08")
     repo = walks.Room(copy)
     profile = repo.json(".rekha/profile.json")
-    high = profile["strictness"] == "high"
+    high = bool(profile["answers"]["H1"])
     repo.git("switch", "-q", "-c", "task")
     did = sample.found.did
     (walks.flows_at_high if high else walks.flows_without_jobs)(repo, did)
@@ -320,24 +307,11 @@ PLACEHOLDERS = re.compile(
     |\bNotImplementedError\b""",
     re.I | re.X,
 )
-# Files that say so and are right to: name, the words, and why. Only those words, only in the scan of every file:
-# a target that runs one of these is a placeholder all the same.
-ALLOWED_LATER = {
-    "tools/guard/prodread/__init__.py": (
-        "isn't built yet",
-        "the production reader is v0.1 (R057, R064): no target runs it, and production reads are off until it is",
-    ),
-}
 # A value for every argument a target asks for, so `make -n` writes out each recipe.
 ARGUMENTS = (
     "NAME=x", "MODULE=x", "MODULES=x", "ROLES=a", "ECO=pypi", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
-    "DECISION=0001", "ID=0001", "PR=12",
+    "ID=0001", "PR=12",
 )  # fmt: skip
-# The Makefile's `built` macro, as `make -n` writes it out: the command runs only when the script is there.
-GUARDED = re.compile(
-    r"if \[ -f (\S+) \]; then (.*?); else echo \"\\?`make [^`]*\\?` isn't available in this version of Rekha yet\.\" "
-    r">&2; exit 2; fi"
-)
 SCRIPT = re.compile(r"(?<![\w./-])((?:tools|backend)/[\w./-]+\.py)\b")
 RULE_LINE = re.compile(r"^([A-Za-z0-9][\w.-]*(?:[ \t]+[A-Za-z0-9][\w.-]*)*)[ \t]*:(?![=:])", re.M)
 NO_OP = re.compile(r"(?:true|false|echo|printf|exit(?:\s+\d+)?)\b|:(?:\s|$)|$")
@@ -357,13 +331,12 @@ def step_stubs(sample: Sample) -> int:
         if done.returncode != 0:
             bad.append(f"`make {target}` can't be read: {done.stderr.strip()}")
             continue
-        recipe, gone = resolved(done.stdout, have)
-        bad += [f"`make {target}` is a placeholder: {rel} isn't in the repo" for rel in gone]
+        recipe = done.stdout
         nothing = re.match(r"make(?:\[\d+\])?: Nothing to be done", done.stdout)
         commands = [] if nothing else re.split(r"\n|;|&&|\|\|", recipe)
-        if not gone and no_op(commands):
+        if no_op(commands):
             bad.append(f"`make {target}` does nothing")
-        scripts = sorted({*SCRIPT.findall(recipe)} - set(gone))
+        scripts = sorted(set(SCRIPT.findall(recipe)))
         for rel in scripts:
             if not (sample.repo / rel).is_file():
                 bad.append(f"`make {target}` is a placeholder: {rel} isn't in the repo")
@@ -379,7 +352,7 @@ def step_stubs(sample: Sample) -> int:
         text = read(sample.repo / rel)
         if not text.strip() and not rel.endswith("__init__.py"):
             bad.append(f"{rel} is empty")
-        if m := said_later(words_of(text), allowed=ALLOWED_LATER.get(rel, ("",))[0]):
+        if m := said_later(words_of(text)):
             bad.append(f"{rel} says `{m[0]}`")
     for line in sorted(set(bad)):
         sample.log.write(f"stubs: {line}\n")
@@ -394,13 +367,6 @@ def targets(makefile: str) -> list[str]:
     for line in RULE_LINE.findall(outside):
         named += line.split()
     return list(dict.fromkeys(named))
-
-
-def resolved(recipe: str, have: set[str] | frozenset[str]) -> tuple[str, list[str]]:
-    """The recipe as the shell runs it: the `built` macro's command where its script is there; the scripts that
-    aren't, whose sentence is left in place (it is the finding, never something to strip)."""
-    gone = [m.group(1) for m in GUARDED.finditer(recipe) if m.group(1) not in have]
-    return GUARDED.sub(lambda m: m.group(2) if m.group(1) in have else m.group(0), recipe), gone
 
 
 def no_op(commands: Sequence[str]) -> bool:
@@ -441,9 +407,9 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
-def said_later(text: str, allowed: str = "") -> re.Match[str] | None:
-    """The first placeholder words in the text other than the allowed ones: every one is read, not just the first."""
-    return next((m for m in PLACEHOLDERS.finditer(text) if not allowed or m[0] != allowed), None)
+def said_later(text: str) -> re.Match[str] | None:
+    """The first placeholder words in the text."""
+    return PLACEHOLDERS.search(text)
 
 
 def lay_over(repo: Path, filled: Path) -> None:

@@ -1,5 +1,5 @@
 """Helpers for plan 08 T16's tests (a critical module added later; the init sequence): an environment with and
-without `rekha` on PATH, a decision as `make decision` writes it, the critical scaffold, and a tree snapshot."""
+without `rekha` on PATH, the critical scaffold, an owned file the team changed, and a tree snapshot."""
 
 from __future__ import annotations
 
@@ -31,16 +31,6 @@ def with_rekha(folder: Path) -> dict[str, str]:
     return {**env, "PATH": f"{folder}{os.pathsep}{env['PATH']}"}
 
 
-def decide(repo: Path, number: str, changed: str, *, words: str = '"yes, make it critical"') -> str:
-    """A decision file as `make decision` writes it and the agent fills it in."""
-    (repo / "docs/decisions" / f"{number}-critical-module.md").write_text(
-        f"# {number} · A critical module\n- Date: 2026-12-18\n- Modules: repo\n- The owner's words: {words}\n"
-        f"- What changed: {changed}\n",
-        encoding="utf-8",
-    )
-    return number
-
-
 def new_module(repo: Path, *args: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "tools/scaffold/new_module.py", *args],
@@ -64,13 +54,13 @@ def tree(repo: Path) -> dict[str, bytes]:
     }
 
 
-def decided(repo: Path, rel: str, text: str, *, decision: str = "0009") -> None:
-    """`rel`, an owned file, now holding `text` as an edit the team recorded with a decision (what
-    tools/guard/wrappers/accept_edit.py writes in the manifest): a render keeps such a file as it is."""
+def kept(repo: Path, rel: str, text: str) -> None:
+    """`rel`, an owned file, now holding `text` as an edit the team meant (what `rekha render --keep-edits` writes in
+    the manifest): a render keeps such a file as it is."""
     (repo / rel).write_text(text, encoding="utf-8")
     path = repo / ".rekha/manifest.json"
     manifest = json.loads(path.read_text())
-    manifest["files"][rel] |= {"sha256": hashlib.sha256(text.encode()).hexdigest(), "decision": decision}
+    manifest["files"][rel] |= {"sha256": hashlib.sha256(text.encode()).hexdigest(), "edited": "yes"}
     path.write_text(json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
 
 

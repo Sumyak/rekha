@@ -56,7 +56,7 @@ def test_the_report_puts_it_under_its_own_heading_after_the_failures(repo, capsy
 def test_the_report_says_why_the_next_level_is_not_reached(repo, capsys):
     def said(reg: Registry) -> str:
         cli.main([], registry=reg, cwd=repo)
-        return capsys.readouterr().out.splitlines()[2]
+        return capsys.readouterr().out.splitlines()[1]
 
     ok1 = ("guards.a", "guards", 1, [])
     assert said(Registry()) == "Level 1 (Guarded): no check for it is built yet."

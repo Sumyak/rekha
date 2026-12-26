@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "deny": ["Read(.env)", "Read(.env.local)", "Read(.env.production)", "Read(~/.ssh/**)", "Read(~/.aws/**)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|Read|Edit|Write|MultiEdit|NotebookEdit|Grep",
+        "hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/guard/guard.py\"", "timeout": 10}]
+      }
+    ]
+  }
+}

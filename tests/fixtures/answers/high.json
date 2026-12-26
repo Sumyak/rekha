@@ -5,7 +5,6 @@
     "A2": ["owner", "staff", "customer"],
     "A3": "Customer places an order → staff see it → staff mark it packed",
     "S1": "Pilot with real users",
-    "B1": "High: health, safety, legal, money moved",
     "B2": ["Personal details"],
     "B4": "Yes",
     "C2": "I approve every change",

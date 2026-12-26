@@ -1,0 +1,23 @@
+{#- tools/checks/ask_gate.toml: what comes with the owner's yes (section 05). A never's commands are the guard's
+    (.claude/guard/guard.json), so an instance here holds files only. Owned. -#}
+{% set fix = "ask the owner in plain words; on a yes, add a decision that quotes them and names the file (make decision)" %}
+# The ask-gate rules: a change here comes with a decision that quotes the owner and names the file. Written by Rekha
+# from .rekha/profile.json; tools/checks/ask_gate.py says what each key means. Run: tools/checks/run.py ask-gate
+{% for item in instances %}
+{% if item.rule.id == "R-ASK" %}
+
+[[instance]]
+rule = "R-ASK"
+migrations = ["backend/**/migrations/**/*.py"]
+message = "this migration changes or deletes what is already stored"
+fix = {{ fix | toml_str }}
+{% elif item.params.paths %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+globs = {{ item.params.paths | tojson }}
+profile = {{ item.rule.fingerprint | toml_str }}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line | clause)) | toml_str }}
+fix = {{ fix | toml_str }}
+{% endif %}
+{% endfor %}

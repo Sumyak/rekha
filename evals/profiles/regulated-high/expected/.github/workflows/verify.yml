@@ -1,23 +1,18 @@
 # Written by Rekha (owned): the checks every pull request runs, the same commands as on your machine.
-# Changing this file needs the owner's recorded decision, and CODEOWNERS asks the owner to approve it.
 #
-# - `verify` is the check branch protection requires. It runs the guard's CI check (tools/guard/ci.py)
-#   first, from the base branch's copy and before any of the pull request's code, so a pull request
-#   can't change the check that judges it. Then `make setup`, the pull request's sections (R-PR),
+# - `verify` is the check branch protection requires: `make setup`, the pull request's sections (R-PR),
 #   `make verify` and the audit of the locked packages for known vulnerabilities (R-CVE).
 # - `e2e` runs the browser tests: `make e2e`.
 #
 # Pull requests into main, forks' included, run on the `pull_request` event with a read-only token, and
-# no secrets anywhere here. Each action is pinned to a full commit, at least 7 days old when pinned. The
-# token can read pull requests too: the guard's check reads who made a bot's commits (R060) and the owner's
-# comments (R059) from GitHub's API, and only the guard's steps get it.
+# no secrets anywhere here. Each action is pinned to a full commit, at least 7 days old when pinned.
 name: verify
 
 on:
   pull_request:
     # Only pull requests into main. A check's result belongs to the commit, and the newest one counts:
     # a second pull request from the same branch into some other branch must not be able to answer for
-    # this one (the guard and R-PR read the pull request's own base and body).
+    # this one (R-PR reads the pull request's own body).
     branches: [main]
     # `edited`: a body filled in after opening, or a pull request moved onto main, is checked again.
     types: [opened, synchronize, reopened, edited]
@@ -26,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 concurrency:
   group: verify-${{ github.event.pull_request.number || github.ref }}
@@ -38,34 +32,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - name: Check out the change, with its history (the guard compares it with the base)
+      - name: Check out the change, with its history (the checks compare it with main)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
         with:
           fetch-depth: 0
           persist-credentials: false
-      # The base branch's tools/guard, beside the change in .rekha/base (the checks never look there).
-      - name: Check out the base branch's guard
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: .rekha/base
-          sparse-checkout: tools/guard
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      # R-TESTS, R-GEN, R-MIGR, R-ASK and R-GUARDS on the whole diff. ci.py reads the base and the body from the
-      # event file; isolated (-I) and standard library only, it needs none of the pull request's packages.
-      - name: Guard check (the base branch's copy)
-        if: github.event_name == 'pull_request' && hashFiles('.rekha/base/tools/guard/ci.py') != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -I .rekha/base/tools/guard/ci.py
-      # Only until the base has a guard: the pull request that brings it in is checked by its own copy.
-      - name: Guard check (this pull request's copy, while the base has none)
-        if: github.event_name == 'pull_request' && hashFiles('.rekha/base/tools/guard/ci.py') == '' && hashFiles('tools/guard/ci.py') != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -I tools/guard/ci.py
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (2026-12-03)
         with:

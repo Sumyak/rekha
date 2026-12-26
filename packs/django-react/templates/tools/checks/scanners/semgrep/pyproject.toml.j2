@@ -14,6 +14,6 @@ package = false
 # R-COOLDOWN: a release must be {{ derived.dep.cooldown_days }} day{{ "s" if derived.dep.cooldown_days != 1 }} old before uv will install it.
 exclude-newer = "{{ derived.dep.cooldown_days }} days"
 {% if not derived.dep.source_builds %}
-# R-LOCK at High: never build a Python package from source.
+# R-LOCK where something is at stake: never build a Python package from source.
 no-build = true
 {% endif %}

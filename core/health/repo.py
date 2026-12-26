@@ -3,7 +3,7 @@ commands run in it.
 
     find_root(start) -> Path     walks up to the folder with .rekha/profile.json; in a git worktree, that
                                  worktree's own root. It stops at the first folder that is a git checkout.
-    Repo(root)                   .profile, .manifest, .rules, .guard_config, .exceptions, .today,
+    Repo(root)                   .profile, .manifest, .rules, .exceptions, .today,
                                  .run(argv, timeout) -> Completed, .tool(path) -> a module from the repo's
                                  tools/, .once(key, work) -> work shared by two checks, done once,
                                  .script(path, *args, timeout=) -> one of the repo's own scripts, run
@@ -48,6 +48,7 @@ RUN_SCRIPT = (
 # that a shell's PYTHONPATH puts before them.
 PYTHONS_OWN = ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTEST_ADDOPTS", "PYTEST_PLUGINS")
 RERENDER = "re-render the repo (`rekha render`), or restore the file from git (`git checkout -- {path}`)"
+TOOL_BACK = "run `make health` again, which puts Rekha's tools back; if that doesn't help, re-render the repo"
 
 
 class NotARepo(Exception):
@@ -137,8 +138,8 @@ class Repo:
         self._once: dict[str, Any] = {}
 
     def once(self, key: str, work: Callable[[], Any]) -> Any:
-        """`work()`, done the first time a check asks for `key` and kept for the others (a run of the guard's
-        planted cases, GitHub's answer). What it raises is raised for each of them."""
+        """`work()`, done the first time a check asks for `key` and kept for the others (a run of the planted
+        tests, GitHub's answer). What it raises is raised for each of them."""
         if key not in self._once:
             try:
                 self._once[key] = (True, work())
@@ -170,10 +171,6 @@ class Repo:
         return _read_json(self.root, ".rekha/manifest.json")
 
     @cached_property
-    def guard_config(self) -> dict[str, Any]:
-        return _read_toml(self.root, "tools/guard/config.toml")
-
-    @cached_property
     def exceptions(self) -> dict[str, Any]:
         """.rekha/exceptions.toml; a repo without one has no exceptions."""
         return _read_toml(self.root, ".rekha/exceptions.toml", missing={})
@@ -202,11 +199,11 @@ class Repo:
             return self._tools[rel]
         path = self.root / rel
         if not path.is_file():
-            raise RepoFileError(rel, f"{rel} is missing", RERENDER.format(path=rel))
+            raise RepoFileError(rel, f"{rel} is missing", TOOL_BACK)
         name = "_repo_tool_" + "_".join(Path(rel).with_suffix("").parts)
         spec = importlib.util.spec_from_file_location(name, path)
         if spec is None or spec.loader is None:
-            raise RepoFileError(rel, f"{rel} can't be loaded", RERENDER.format(path=rel))
+            raise RepoFileError(rel, f"{rel} can't be loaded", TOOL_BACK)
         module = importlib.util.module_from_spec(spec)
         folder = str(path.parent)
         # after the standard library and before installed packages: a file there named like a standard module
@@ -236,7 +233,7 @@ class Repo:
         """Run one of the repo's own scripts (or, with `cwd`, a copy's) and say what it printed."""
         at = cwd or self.root
         if not (at / rel).is_file():
-            raise RepoFileError(rel, f"{rel} is missing", RERENDER.format(path=rel))
+            raise RepoFileError(rel, f"{rel} is missing", TOOL_BACK)
         return self.run([sys.executable, "-I", "-c", RUN_SCRIPT, str(at / rel), *args], timeout, env=env, cwd=cwd)
 
     def run(

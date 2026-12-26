@@ -1,5 +1,5 @@
 """Level 2, Verified: `make verify` passes in this folder, inside its ten minutes, and nothing has it run less than it
-should. And two trends that never change the level: verify getting slower, and hooks that are slow or stop too much.
+should. And a trend that never changes the level: verify getting slower.
 
 The run is the one the owner would do by hand, once for every check that asks. Its exit code alone isn't taken for a
 pass: the ladder logs each run, and a `make verify` that logged none ran something else. With --reuse-verify the
@@ -11,10 +11,10 @@ nothing was shown to pass. Written by Rekha; standard library only.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
 import tomllib
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 from statistics import median
@@ -33,14 +33,6 @@ SHOWN = 3  # the slowest steps named
 
 TREND, RUNS, SLOWER, NOISE_S = "speed.verify-trend", 10, 1.25, 5
 COMMANDS = {"fast": "make verify-fast", "verify": "make verify", "full": "make verify-full"}
-
-HOOK_SPEED, RECENT, ENOUGH, TOO_MANY = "speed.hooks", 200, 10, 0.20
-# Section 05, "Where each rule runs": each hook's time, and when it runs in the owner's words.
-HOOK_BUDGETS_MS = {
-    "pre-tool-use": (1000, "before a command or an edit"),
-    "post-tool-use": (2000, "after an edit"),
-    "stop": (10000, "before the agent says it is done"),
-}
 
 # What tools/verify.py prints per step: `ok       unit-py  12.3s`, `FAILED   unit-py  12.3s  (exit 1). Stopped …`
 _OK = re.compile(r"^ok\s+(\S+)\s+([\d.]+)s$")
@@ -98,7 +90,7 @@ def reusable(repo: Repo) -> dict[str, Any] | None:
 def _hidden(repo: Repo) -> bool:
     """Whether a new file is left out of `git status` by anything but the repo's own .gitignore files (this computer's
     ignore list, `.git/info/exclude`): the logged run may not have had it."""
-    others = gitread.git(repo, "ls-files", "--others", "--directory", "--exclude-per-directory=.gitignore")
+    others = gitread.git(repo, "ls-files", "--others", "--exclude-per-directory=.gitignore")
     return others is None or bool(others.strip())
 
 
@@ -280,7 +272,7 @@ def _changes_the_run(repo: Repo, rel: str, entry: dict[str, Any] | None) -> str:
         if SECTIONS[name].search(text):
             return "it has settings that are read instead of the ones Rekha wrote, so `make verify` may check less"
         return ""
-    if entry is not None and repo.tool("tools/guard/pins.py").digest(data, entry.get("hash")) == entry.get("sha256"):
+    if entry is not None and hashlib.sha256(data).hexdigest() == entry.get("sha256"):
         return ""
     if m := STEERS.search(text):
         return f"its `{m.group(1)}` can leave tests out or change how they end, so `make verify` may pass without them"
@@ -333,32 +325,3 @@ def verify_trend(repo: Repo) -> list[Finding]:
         return out
     what = f"too few verify runs are logged here to say whether they get slower (it takes {2 * RUNS})"
     return [finding(TREND, "na", what, runlog.VERIFY, "nothing to do: it shows once there are enough", None)]
-
-
-@check(HOOK_SPEED, "speed", None)
-def hooks(repo: Repo) -> list[Finding]:
-    out, measured = [], False
-    runs = runlog.from_sessions(repo)
-    for hook, (budget, when) in HOOK_BUDGETS_MS.items():
-        mine = [x for x in runs if x.get("hook") == hook and runlog.number(x.get("ms")) is not None][-RECENT:]
-        if len(mine) < ENOUGH:
-            continue
-        measured = True
-        ms = median(float(x["ms"]) for x in mine)
-        if ms > budget:
-            what = f"the check {when} takes {lasted(ms / 1000)} (it may take {lasted(budget / 1000)}), so agents wait"
-            fix = "ask the agent to find what makes it slow; the hooks are Rekha's, so report it to Rekha as well"
-            out.append(finding(HOOK_SPEED, "info", what, runlog.HOOKS, fix, None))
-        blocked = [x for x in mine if x.get("decision") == "block"]
-        if len(blocked) > len(mine) * TOO_MANY:
-            rule, _ = Counter(str(x.get("rule") or "no rule named") for x in blocked).most_common(1)[0]
-            what = (
-                f"the check {when} stopped {len(blocked) / len(mine):.0%} of the last {len(mine)} (most often {rule})"
-            )
-            fix = "ask the agent why it keeps running into that rule; if the rule is right, a line in AGENTS.md that "
-            fix += "says how to do it saves the tries"
-            out.append(finding(HOOK_SPEED, "info", what, runlog.HOOKS, fix, None))
-    if measured:
-        return out
-    what = "too few hook runs are logged here to say whether the hooks are slow"
-    return [finding(HOOK_SPEED, "na", what, runlog.HOOKS, "nothing to do: it shows once agents have worked here", None)]

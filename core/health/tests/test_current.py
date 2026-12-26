@@ -25,7 +25,6 @@ from health.model import Finding, Report, level_of
 from health.registry import REGISTRY, Registry, load_checks, run_checks
 from health.repo import Repo
 from health.tests import fakes
-from health.tests.conftest import in_rekha
 
 load_checks()
 TODAY = datetime.date(2027, 3, 1)
@@ -134,7 +133,7 @@ def test_agents_md_too_long_or_naming_what_is_gone_fails(ready):
 
 def test_agents_md_repeated_rule_line_fails(ready):
     path = ready / "AGENTS.md"
-    line = next(x for x in path.read_text().splitlines() if x.startswith("- `make fix`"))
+    line = next(x for x in path.read_text().splitlines() if x.startswith("- `make "))
     path.write_text(f"{path.read_text()}\n{line.upper().rstrip('.')}\n")
     f = next(f for f in found(ready, "rulebook.agents-md") if "says again" in f.what)
     assert f.status == "fail" and f.where.startswith("AGENTS.md:")
@@ -152,10 +151,10 @@ def test_facts_file_too_long_or_missing_a_heading_fails(ready):
     assert "40 is the most" in only(ready, "rulebook.facts", "fail").what
     path.write_text(right.rstrip("\n") + "y" * 4000 + "\n")
     assert "4,000 is the most" in only(ready, "rulebook.facts", "fail").what
-    path.write_text(right.replace("## Ask first", "## Asking"))
-    assert "“Ask first”" in only(ready, "rulebook.facts", "fail").what
-    path.write_text(right.replace("## Ask first", "### Ask first").replace("## Never", "Never"))
-    assert "“Ask first”, “Never” are missing" in only(ready, "rulebook.facts", "fail").what
+    path.write_text(right.replace("## Decides", "## Who"))
+    assert "“Decides”" in only(ready, "rulebook.facts", "fail").what
+    path.write_text(right.replace("## Decides", "### Decides").replace("## Never", "Never"))
+    assert "“Decides”, “Never” are missing" in only(ready, "rulebook.facts", "fail").what
     path.unlink()
     assert "missing" in only(ready, "rulebook.facts", "fail").what
 
@@ -190,7 +189,6 @@ def test_a_spec_page_without_a_date_is_not_fresh(ready):
     assert f.where == "docs/spec/extra.md" and "last_verified: <today's date>" in f.fix
 
 
-@pytest.mark.skipif(not in_rekha(), reason="Rekha's own: a team may drop a doc")
 def test_every_doc_that_must_have_a_date_is_rendered_with_one(repo):
     from health.checks import freshness
 
@@ -465,53 +463,7 @@ def test_a_vendored_file_gone_or_added_fails(ready):
     assert "missing" in said[rel] and "added" in said[extra.relative_to(ready).as_posix()]
 
 
-def test_a_new_rekha_may_bring_newer_outside_skills(ready):
-    rel, _ = vendored(ready)
-    (ready / rel).write_text("newer instructions\n")
-    path, profile = ready / ".rekha/manifest.json", ready / ".rekha/profile.json"
-    data = json.loads(path.read_text())
-    data["files"][rel] |= {"sha256": hashlib.sha256(b"newer instructions\n").hexdigest(), "commit": "a" * 40}
-    path.write_text(json.dumps(data))
-    profile.write_text(json.dumps({**json.loads(profile.read_text()), "rekha_version": "99.0.0"}))
-    assert rel not in {f.where for f in found(ready, "security.vendored")}
-
-
-@pytest.mark.parametrize("how", ["hash", "gone", "owned", "another commit"])
-def test_a_manifest_edited_to_fit_a_changed_skill_fails(how, ready):
-    rel, _ = vendored(ready)
-    (ready / rel).write_text("other instructions\n")
-    path = ready / ".rekha/manifest.json"
-    data = json.loads(path.read_text())
-    if how == "hash":
-        data["files"][rel]["sha256"] = hashlib.sha256(b"other instructions\n").hexdigest()
-    elif how == "another commit":
-        data["files"][rel] |= {"sha256": hashlib.sha256(b"other instructions\n").hexdigest(), "commit": "a" * 40}
-    elif how == "gone":
-        del data["files"][rel]
-    else:
-        data["files"][rel]["kind"] = "seeded"
-    path.write_text(json.dumps(data))
-    fakes.commit(ready, "fits now")
-    assert rel in {f.where for f in found(ready, "security.vendored") if f.status == "fail"}
-
-
 # --- containment -----------------------------------------------------------------------------------------------------
-
-
-def test_a_role_with_all_three_legs_fails(ready):
-    (ready / ".rekha/roles.toml").write_text(
-        'schema_version = 1\n[role.x]\nreads_untrusted = true\nholds = ["prod_db"]\ncan = ["deploy"]\n'
-    )
-    assert "role x" in only(ready, "containment.role-split", "fail").what
-
-
-def test_a_production_address_in_an_agents_session_fails_role_split(ready, monkeypatch):
-    monkeypatch.setenv("PROD_DATABASE_URL", "postgres://shop:made-up-password@db.example.com/shop")
-    f = only(ready, "containment.role-split", "info")  # the owner's own terminal: said, and it fails nothing
-    assert "PROD_DATABASE_URL" in f.what and "make agent" in f.fix
-    monkeypatch.setattr(Repo, "by_agent", lambda self: True)
-    f = only(ready, "containment.role-split", "fail")
-    assert "PROD_DATABASE_URL" in f.what and "made-up-password" not in f"{f}" and "example.com" not in f"{f}"
 
 
 def test_tracked_env_file_fails(ready):
@@ -891,7 +843,7 @@ def test_seen_from_the_owner_moves_the_mark_once_the_report_is_out(merges, capsy
 
 
 def test_seen_from_an_agent_is_refused_and_moves_nothing(merges, monkeypatch, capsys):
-    """The guard and the settings refuse the command; this is for a script that runs it."""
+    """Whoever asks an agent for it: only the owner knows what they have read."""
     monkeypatch.setattr(Repo, "by_agent", lambda self: True)
     assert cli.main(["--seen"], registry=lists_only(*BOTH), cwd=merges.root) == 2
     got = capsys.readouterr()

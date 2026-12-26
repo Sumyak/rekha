@@ -1,5 +1,7 @@
 # Rekha v0: the acceptance record
 
+> **History.** v0 was built from these plans, then cut to the lighter Rekha (R104, R106, 26 Dec 2026). What holds now is in `docs/spec/`; where a plan differs, the spec wins. The plans stay as the record of what was tried.
+
 Plan 07 T7. What was run, on what, and what came out; what wasn't run, and why. Written on 2026-12-21, on `main` at 74ad7c9 (pull request #45); the commits that come with this record change only documents and `tests/test_docs.py`.
 
 **Where v0 stands:** built, and still being tried out. Steps 1, 3 and 6 are recorded below from local runs. Steps 2 and 7 make paid model calls and wait for the owner's yes. Steps 4 and 5 need the owner and a second person: a dry run of step 4 passed, and the real run is still to come. Until step 4 is done the README's status line stays as it is.

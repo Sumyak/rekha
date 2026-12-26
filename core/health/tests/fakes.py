@@ -16,23 +16,6 @@ from pathlib import Path
 
 from health import proof
 
-# What tools/guard/planted.py prints for a rule whose every case was caught.
-CAUGHT = "{rule} caught all 3 planted cases"
-GUARD_RULES = [
-    "R-SECRETS",
-    "R-GIT",
-    "R-MERGE",
-    "R-TESTS",
-    "R-GEN",
-    "R-MIGR",
-    "R-MAP",
-    "R-ASK",
-    "R-GUARDS",
-    "R-DEPS",
-    "R-DONE",
-    "R-ROLESPLIT",
-]
-
 
 def script(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -92,12 +75,6 @@ sys.exit(0 if "failed" not in told.values() else 1)
     )
 
 
-def guard_says(copy: Path, lines: list[str] | None = None, *, code: int = 0, without: tuple[str, ...] = ()) -> None:
-    """tools/guard/planted.py prints `lines` after a "caught" line for every rule not in `without`."""
-    said = [CAUGHT.format(rule=r) for r in GUARD_RULES if r not in without] + (lines or [])
-    script(copy / proof.GUARD_PLANTED, f"import sys\nprint({chr(10).join(said)!r})\nsys.exit({code})\n")
-
-
 def evidence_says(copy: Path, outcomes: dict[str, str] | None = None, *, docker: bool = True) -> None:
     """`tools/verify.py --evidence <ids>` answers "passed" for each id but those in `outcomes` (a part of the id)."""
     script(
@@ -115,6 +92,10 @@ for i in sys.argv[2:]:
     )
 
 
+# Where another git would look, set by the test that starts it (or by a hook): never this one's.
+PLACES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY")
+
+
 def git(copy: Path, *args: str) -> str:
     done = subprocess.run(
         [
@@ -128,7 +109,8 @@ def git(copy: Path, *args: str) -> str:
         check=True,
         capture_output=True,
         text=True,
-        env={**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"},
+        env={k: v for k, v in os.environ.items() if k not in PLACES and not k.startswith("GIT_CONFIG")}
+        | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"},
     )
     return done.stdout
 

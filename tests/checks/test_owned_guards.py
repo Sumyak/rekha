@@ -1,6 +1,6 @@
-"""R032: the files that enforce organisation scoping and add-only records are owned, so changing them
-needs the owner's recorded decision. A hand edit fails the repo's registry test (and the render
-refuses to overwrite it); an edit recorded with a decision passes and survives a re-render."""
+"""R032: the files that enforce organisation scoping and add-only records are owned. A hand
+edit fails the repo's registry test, and the render refuses to overwrite it; an edit that was meant is
+recorded with `rekha render --keep-edits`, passes, and survives every later render."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def test_a_hand_edit_of_a_guard_fails_the_registry(tmp_path, rendered, rel):
     path.write_text(path.read_text() + "\n# switched off for a moment\n")
     done = registry(repo)
     assert done.returncode == 1 and f"{rel} was changed" in done.stdout, done.stdout[-3000:]
-    assert "accept_edit.py <path> --decision <id>" in done.stdout
+    assert "--keep-edits" in done.stdout
 
 
 def rendered_into(tmp_path: Path) -> tuple[Path, Path]:
@@ -50,20 +50,18 @@ def rendered_into(tmp_path: Path) -> tuple[Path, Path]:
     return profile, out
 
 
-def test_rerendering_keeps_an_accepted_edit_of_a_guard(tmp_path):
+def test_rerendering_keeps_an_edit_that_was_meant(tmp_path):
     profile, out = rendered_into(tmp_path)
-    edited = (out / SCOPING).read_text() + "\n# the owner's decided change\n"
+    edited = (out / SCOPING).read_text() + "\n# the change the owner asked for\n"
     (out / SCOPING).write_text(edited)
-    with pytest.raises(OwnedDrift) as e:  # an edit nobody decided: the render won't overwrite it either
+    with pytest.raises(OwnedDrift) as e:  # an edit nobody recorded: the render won't overwrite it either
         render(profile, out)
     assert e.value.paths == [SCOPING]
-    manifest = Manifest.load(out)  # what `accept_edit.py <path> --decision 0002` records
-    manifest.record(SCOPING, "owned", edited.encode(), "644", decision="0002")
-    manifest.save(out)
+    assert render(profile, out, keep_edits=True).kept_edited == [SCOPING]
     done = registry(out)
     assert done.returncode == 0, done.stdout[-3000:]
     result = render(profile, out)
-    assert result.kept_decided == [SCOPING] and (out / SCOPING).read_text() == edited
+    assert result.kept_edited == [SCOPING] and (out / SCOPING).read_text() == edited
 
 
 def test_a_guard_an_earlier_render_seeded_becomes_owned_unless_the_team_changed_it(tmp_path):

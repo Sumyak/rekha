@@ -64,11 +64,11 @@ def test_every_sample_names_its_product(name):
 def test_regulated_high_covers_what_section_11_lists():
     p = load("regulated-high")
     ids = rule_ids(p)
-    assert p.strictness == "high"
+    assert derive(p).stakes == ["personal", "safety", "critical"]
     assert {"R-AI", "R-PII", "R-APPEND", "R-PURE", "R-TENANT", "R-STAGE", "R-RULES"} <= ids
     assert len(p.answers["H1"]) == 2
     assert p.answers["S1"] == "pilot" and p.answers["E3"] and p.answers["E4"] and p.answers["B4"]
-    assert p.answers["C2"] == "person" and "R-MERGE" in ids
+    assert p.answers["C2"] == "person"
     assert [n.capability for n in p.nevers] == ["banned-api", "immutable-record", "rule-test"]
     assert (p.modules["first"], p.modules["first_feature"]) == ("orders", "place_order")
 
@@ -85,8 +85,8 @@ def test_regulated_high_layers_put_orders_above_payments():
 
 def test_prototype_low_covers_what_section_11_lists():
     p = load("prototype-low")
-    assert p.strictness == "low"
-    assert not {"R-AI", "R-TENANT", "R-LAYERS", "R-MERGE"} & rule_ids(p)
+    assert derive(p).stakes == []
+    assert not {"R-AI", "R-TENANT", "R-PII", "R-PURE"} & rule_ids(p)
     assert p.answers["H1"] == [] and p.answers["A2"] == ["owner", "customer"]
     assert p.answers["S1"] == "prototype" and p.answers["C2"] == "agent"
     assert [n.capability for n in p.nevers] == ["banned-api", "prose-only", "rule-test"]
@@ -95,7 +95,7 @@ def test_prototype_low_covers_what_section_11_lists():
 
 
 def test_prototype_low_has_one_pending_behaviour_rule(rendered_low):
-    """The Low sample's behaviour rule is what lets the sample run prove the rule lifecycle at Low: it
+    """The calm sample's behaviour rule is what lets the sample run prove the rule lifecycle there: it
     renders pending, and plan 08 T13's step activates it with its table test alone."""
     p = load("prototype-low")
     rules = resolve_rules(p, load_pack(rekha.ROOT, p.pack))
@@ -121,12 +121,6 @@ def test_detailed_questions_are_all_defaulted(name):
     assert "E9" not in json.loads(answers(name).read_text())["answers"]
 
 
-def test_derived_production_access_per_sample():
-    """R064: plan 09 is v0.1, so production reads stay off in v0 (R057) for every sample, High included."""
-    for name in NAMES:
-        assert derive(load(name)).prod_access == "none", name
-
-
 # --- variant(): a replayed fixture with some answers changed, never stored ---------------------------
 
 
@@ -137,9 +131,7 @@ def test_the_agent_merges_variant_differs_from_regulated_high_only_by_c2(tmp_pat
     # R068: C3 was left to its default, which follows C2 (an agent that merges decides spec gaps).
     assert changed["answers"].pop("C3") == "decide" and base["answers"].pop("C3") == "ask"
     assert changed == base  # sources, nevers, modules, versions, created: all the same
-    p = load_profile(path)
-    assert p.strictness == "high"
-    assert "R-MERGE" not in rule_ids(p) and "R-MERGE" in rule_ids(load("regulated-high"))
+    assert rule_ids(load_profile(path)) == rule_ids(load("regulated-high"))
 
 
 def test_a_variant_is_replayed_not_stored(tmp_path):
@@ -168,10 +160,9 @@ def test_a_variant_works_on_a_fixture_profile_the_same_way(tmp_path):
     fixture_data = json.loads(fixture("full-high.json").read_text())
     path = variant("full-high", out=tmp_path, C2="agent")
     p = load_profile(path)
-    assert p.answers["C2"] == "agent" and p.strictness == "high"
+    assert p.answers["C2"] == "agent"
     assert {q: v for q, v in p.answers.items() if q in fixture_data["answers"] and q != "C2"} == {
         q: v for q, v in fixture_data["answers"].items() if q != "C2"
     }
     assert [n.to_dict() for n in p.nevers] == fixture_data["nevers"]
     assert p.modules == fixture_data["modules"] and p.created == fixture_data["created"]
-    assert "R-MERGE" not in rule_ids(p)

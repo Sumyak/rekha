@@ -33,8 +33,6 @@ def pack() -> Pack:
 def profile_with(name: str, **answers) -> Profile:
     data = load(name)
     data["answers"].update(answers)
-    if "B1" in answers:
-        data["strictness"] = answers["B1"]
     return Profile.from_dict(data)
 
 
@@ -48,7 +46,7 @@ def by_id(name: str, **answers) -> dict[str, RuleInstance]:
 
 
 def test_capability_ids_match_section_06():
-    assert len(caps) == 30 and {"boundary", "banned-api", "rule-test", "ui-states"} <= set(caps)
+    assert len(caps) == 25 and {"boundary", "banned-api", "rule-test", "ui-states"} <= set(caps)
 
 
 def test_never_menu_matches_section_05_and_the_schema():
@@ -60,11 +58,11 @@ def test_never_menu_matches_section_05_and_the_schema():
         assert sorted(schema["$defs"]["params"][cap]["properties"]) == sorted(caps[cap].params), cap
 
 
-def test_rules_toml_has_the_35_default_rules():
-    assert len(default_rules) == 35 and all(c in caps for r in default_rules for c in r.capabilities)
-    assert len({r.id for r in default_rules}) == 35
-    assert all(r.level in ("L", "M", "H") and r.text and r.moments for r in default_rules)
-    assert [r.id for r in default_rules][:3] == ["R-SECRETS", "R-GIT", "R-MERGE"]
+def test_rules_toml_has_the_30_default_rules():
+    assert len(default_rules) == 30 and all(c in caps for r in default_rules for c in r.capabilities)
+    assert len({r.id for r in default_rules}) == 30
+    assert all(r.text and r.moments for r in default_rules)
+    assert [r.id for r in default_rules][:3] == ["R-SECRETS", "R-GIT", "R-TESTS"]
     assert default_rules[-1].id == "R-MAP"
 
 
@@ -72,30 +70,26 @@ def test_slugs():
     assert slug("R-NEVER-1") == "r_never_1" and slug("R-A11Y") == "r_a11y"
 
 
-def test_low_profile_rules():
-    ids = rule_ids("min-low.json")
-    assert {"R-SECRETS", "R-GIT", "R-TESTS", "R-DONE", "R-DEPS", "R-RULES", "R-MAP"} <= ids
-    assert not {"R-LAYERS", "R-CLOCK", "R-ENV", "R-GUARDS", "R-ASK", "R-TOKENS", "R-STATES"} & ids  # M and up
+def test_the_default_rules_are_on_in_every_repo():
+    """Nobody picks a level: a rule is on because of an answer or a part the pack has, never a set size."""
+    follow = {"R-TENANT", "R-AI", "R-PII", "R-APPEND", "R-STAGE", "R-ROLES", "R-PURE", "R-SAST"}
+    always = {r.id for r in default_rules} - follow
+    assert always <= rule_ids("min-low.json") and always <= rule_ids("full-high.json")
+    assert {f"R-NEVER-{i}" for i in range(1, 5)} <= rule_ids("full-high.json")
 
 
-def test_high_profile_has_every_level_rule():
-    ids = rule_ids("full-high.json")
-    assert {"R-LAYERS", "R-CLOCK", "R-ENV", "R-GUARDS", "R-ASK", "R-TOKENS", "R-STATES", "R-LOGS"} <= ids
-    assert {f"R-NEVER-{i}" for i in range(1, 5)} <= ids
+def test_house_style_rules_warn_and_the_rest_stop():
+    warn = {r.id for r in default_rules if r.warn}
+    assert warn == {"R-CLOCK", "R-ENV", "R-LOGS", "R-LINKS", "R-TOKENS", "R-STATES", "R-TODO"}
+    assert all(r.warn == (r.id in warn) for r in by_id("full-high.json").values())  # a never always stops
 
 
-def test_answer_rules_apply_at_every_level():  # "Rules that follow an answer, not a level"
+def test_some_rules_follow_an_answer():
     assert "R-TENANT" in rule_ids("min-low.json", E3=True) and "R-AI" in rule_ids("min-low.json", B4=True)
     assert "R-PII" not in rule_ids("min-low.json", B2=[])
     assert "R-PII" in rule_ids("min-low.json", B2=["payments"])
     assert "R-APPEND" in rule_ids("min-low.json", B5=["stock.Count"])
     assert "R-APPEND" not in rule_ids("min-low.json")
-
-
-def test_r_merge_only_when_a_person_merges():
-    assert "R-MERGE" in rule_ids("min-low.json", C2="person")
-    assert "R-MERGE" not in rule_ids("min-low.json", C2="agent")
-    assert "R-MERGE" not in rule_ids("full-high.json", C2="agent-low-risk")
 
 
 def test_r_pure_only_with_critical_modules():
@@ -114,7 +108,7 @@ def test_nevers_become_rule_instances():
     r = by_id("full-high.json")["R-NEVER-1"]
     assert (r.slug, r.source, r.checks[0].capability) == ("r_never_1", "never", "banned-api")
     assert r.checks[0].params == {"pattern": "payment_provider", "allowed": ["backend/modules/payments/**"]}
-    assert (r.level, r.state, r.text) == ("L", "active", "Never call the payment provider outside payments")
+    assert (r.state, r.text) == ("active", "Never call the payment provider outside payments")
     assert r.moments == tuple(caps["banned-api"].moments)
 
 
@@ -143,8 +137,9 @@ def test_default_rules_come_first_in_table_order_then_nevers():
 def test_rule_params_come_from_the_profile():
     rules = by_id("full-high.json")
     assert rules["R-COOLDOWN"].checks[0].params == {"days": 7}
-    assert rules["R-DEPS"].checks[0].params == {"gate": "ask"}
-    assert by_id("min-low.json")["R-CVE"].checks[0].params == {"audit": "weekly"}
+    assert by_id("min-low.json")["R-COOLDOWN"].checks[0].params == {"days": 3}
+    assert by_id("min-low.json")["R-CVE"].checks[0].params == {"audit": "pr"}
+    assert rules["R-CVE"].checks[0].params == {"audit": "pr+nightly"}
     assert rules["R-PII"].checks[0].params["data"] == ["personal"]
 
 
@@ -233,17 +228,17 @@ def test_unknown_pack(tmp_path):
 
 
 def test_capabilities_and_rules_files_carry_schema_version():
-    for name in ("capabilities.toml", "rules.toml", "levels.toml"):
+    for name in ("capabilities.toml", "rules.toml", "stakes.toml"):
         assert tomllib.loads((CORE / name).read_text())["schema_version"] == 1
 
 
 def test_profile_fixture_loads():
-    assert load_profile(fixture("full-high.json")).strictness == "high"
+    assert load_profile(fixture("full-high.json")).answers["B2"] == ["personal"]
 
 
 # --- plan 08 T0: a rule's state lives in the profile; rules.json carries text, source, waiting, fingerprint -----
 
-ROW_KEYS = ["id", "slug", "text", "source", "state", "capabilities", "waiting", "fingerprint"]
+ROW_KEYS = ["id", "slug", "text", "source", "state", "capabilities", "waiting", "fingerprint", "warn"]
 
 
 def tool():
@@ -253,7 +248,7 @@ def tool():
 
 
 def activated(*rows: tuple[str, str]) -> list[dict[str, str]]:
-    return [{"rule": rule, "target": target, "decision": "0002"} for rule, target in rows]
+    return [{"rule": rule, "target": target} for rule, target in rows]
 
 
 def test_capability_targets_are_the_shared_scripts():
@@ -319,16 +314,15 @@ def test_fingerprints_are_the_nevers_only():
 @pytest.mark.parametrize(
     "rows,problem",
     [
-        ([{"rule": "R-NEVER-9", "target": "orders", "decision": "0002"}], "R-NEVER-9"),
-        ([{"rule": "R-NOPE", "target": "orders", "decision": "0002"}], "R-NOPE"),
-        ([{"rule": "R-NEVER-3", "target": "payments", "decision": "0002"}], "payments"),
-        ([{"rule": "R-NEVER-2", "target": "orders.Receipt", "decision": "0002"}], "orders.Receipt"),
-        ([{"rule": "R-NEVER-1", "target": "orders", "decision": "0002"}], "R-NEVER-1"),  # banned-api waits for nothing
-        ([{"rule": "R-NEVER-4", "target": "orders", "decision": "0002"}], "R-NEVER-4"),  # prose only
-        ([{"rule": "R-NEVER-3", "target": "orders", "decision": "163"}], "decision"),
-        ([{"rule": "R-NEVER-3", "target": "orders"}], "decision"),
+        ([{"rule": "R-NEVER-9", "target": "orders"}], "R-NEVER-9"),
+        ([{"rule": "R-NOPE", "target": "orders"}], "R-NOPE"),
+        ([{"rule": "R-NEVER-3", "target": "payments"}], "payments"),
+        ([{"rule": "R-NEVER-2", "target": "orders.Receipt"}], "orders.Receipt"),
+        ([{"rule": "R-NEVER-1", "target": "orders"}], "R-NEVER-1"),  # banned-api waits for nothing
+        ([{"rule": "R-NEVER-4", "target": "orders"}], "R-NEVER-4"),  # prose only
+        ([{"rule": "R-NEVER-3"}], "target"),
         ([{"rule": "R-NEVER-3", "target": "orders", "decision": "0002", "by": "x"}], "by"),
-        ([{"rule": "r-never-3", "target": "orders", "decision": "0002"}], "rule"),
+        ([{"rule": "r-never-3", "target": "orders"}], "rule"),
         (activated(("R-NEVER-3", "orders"), ("R-NEVER-3", "orders")), "twice"),
     ],
 )

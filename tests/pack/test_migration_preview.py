@@ -8,11 +8,9 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-import tomllib
 from pathlib import Path
 
-import rekha
-from tests.pack.conftest import load_tool
+from tests.pack.conftest import TEMPLATES, load_tool
 from tests.skills.render_helpers import repo_variants, skill_text
 
 VARIANTS = repo_variants()
@@ -135,13 +133,12 @@ Full migrations file '0002_remove_line_note.py':
 """
 
 
-def _dry_run(tmp_path, monkeypatch, capsys, stdout: str, *, asks: bool = True) -> tuple[str, list[str]]:
+def _dry_run(tmp_path, monkeypatch, capsys, stdout: str) -> tuple[str, list[str]]:
     """What `make new-migration DRY=1` prints, and the makemigrations command it ran."""
     tool = load_tool("tools/scaffold/new_migration.py")
     root = fake_repo(tmp_path)
-    shutil.copytree(rekha.ROOT / "core/guard", root / "tools/guard", ignore=shutil.ignore_patterns("tests", "__pyc*"))
-    (root / "tools/guard/stack.toml").write_text('[migrations]\nadd_only = "django"\n')
-    (root / "tools/guard/config.toml").write_text(f"[ask]\nnew_migrations = {str(asks).lower()}\n")
+    (root / "tools/checks").mkdir(parents=True, exist_ok=True)
+    shutil.copy(TEMPLATES / "tools/checks/stored_data.py", root / "tools/checks")
     seen: list[str] = []
 
     def fake_run(cmd, **kw):
@@ -156,15 +153,15 @@ def _dry_run(tmp_path, monkeypatch, capsys, stdout: str, *, asks: bool = True) -
 
 
 def test_the_preview_says_which_files_need_a_yes(tmp_path, monkeypatch, capsys):
-    """R071.2: each file is "add-only" or "needs a yes", by the reader the hook and CI use, from the text
+    """R071.2: each file is "needs no yes" or "needs a yes", by the reader `make verify` uses, from the text
     makemigrations would write."""
     out, cmd = _dry_run(tmp_path, monkeypatch, capsys, TWO_FILES)
     assert cmd[cmd.index("--verbosity") + 1] == "3"  # the dry run prints the files' text at 3 only
     lines = out.splitlines()
-    assert lines[0] == "would write backend/modules/billing/migrations/0001_initial.py: add-only"
+    assert lines[0] == "would write backend/modules/billing/migrations/0001_initial.py: needs no yes"
     assert lines[1].startswith("would write backend/modules/ledger/migrations/0002_remove_line_note.py: needs a yes (")
-    assert "`migrations.RemoveField`" in lines[1]
-    assert "Name each path that needs a yes" in out and "migration-reviewer: PASS" in out
+    assert "`RemoveField`" in lines[1]
+    assert "Ask the owner what may happen to the data already stored" in out
 
 
 def test_a_preview_it_cant_read_needs_a_yes(tmp_path, monkeypatch, capsys):
@@ -175,68 +172,30 @@ def test_a_preview_it_cant_read_needs_a_yes(tmp_path, monkeypatch, capsys):
 def test_one_file_text_is_never_read_for_another(tmp_path, monkeypatch, capsys):
     swapped = TWO_FILES.replace("Full migrations file '0002_remove_line_note.py':", "Full migrations file '0003_x.py':")
     out, _ = _dry_run(tmp_path, monkeypatch, capsys, swapped)
-    assert "0002_remove_line_note.py: needs a yes (" in out and "0001_initial.py: add-only" in out, out
+    assert "0002_remove_line_note.py: needs a yes (" in out and "0001_initial.py: needs no yes" in out, out
 
 
-def test_an_add_only_preview_asks_nothing(tmp_path, monkeypatch, capsys):
+def test_a_preview_that_only_adds_asks_nothing(tmp_path, monkeypatch, capsys):
     out, _ = _dry_run(tmp_path, monkeypatch, capsys, TWO_FILES.split("Migrations for 'ledger'")[0])
-    assert ": add-only" in out and "needs a yes" not in out and "question to the owner" not in out, out
-    assert "migration-reviewer: PASS" in out
+    assert ": needs no yes" in out and "needs a yes" not in out and "Ask the owner" not in out, out
 
 
-def test_the_preview_asks_for_nothing_where_new_migrations_dont_ask(tmp_path, monkeypatch, capsys):
-    """At Low a new migration isn't on the ask-first list."""
-    out, _ = _dry_run(tmp_path, monkeypatch, capsys, TWO_FILES, asks=False)
-    assert "needs a yes" not in out and "question to the owner" not in out and "PASS" not in out, out
-    assert out.count("would write ") == 2
-
-
-def test_the_stack_says_which_migrations_are_add_only(rendered):
-    for name in ("min-low", "full-high"):
-        stack = tomllib.loads((rendered(name) / "tools/guard/stack.toml").read_text())
-        assert stack["migrations"]["add_only"] == "django"
-        assert stack["migrations"]["new_table_defaults"] == ["modules.core.clock.now"]
-        assert (rendered(name) / "backend/modules/core/clock.py").is_file()
-
-
-def test_the_stack_lists_every_file_a_migrations_folder_can_run(rendered):
-    """Django loads any module in `migrations/`, not only 0001_x.py; Python runs the folder's __init__.py, a
-    compiled file and one in __pycache__ too. And R-MIGR's refusal still names the command to use."""
-    from guard import paths
-    from guard.config import load_config
-
-    for name in ("min-low", "full-high"):
-        cfg = load_config(rendered(name))
-        [migr] = [r for r in cfg.immutable if r.rule == "R-MIGR"]
-        assert "make new-migration MODULE=<module>" in migr.fix, migr.fix
-        listed = [migr.globs, *(item.new_paths for item in cfg.ask if item.new_paths)]
-        assert len(listed) == (1 if name == "min-low" else 2)
-        for globs in listed:
-            for rel in (
-                "backend/modules/orders/migrations/0002_note.py",
-                "backend/modules/orders/migrations/fill.py",
-                "backend/modules/orders/migrations/__init__.py",
-                "backend/modules/orders/migrations/0002_note/__init__.py",
-                "backend/modules/orders/migrations/0002_note.pyc",
-                "backend/modules/orders/migrations/__pycache__/0002_note.cpython-313.pyc",
-                "backend/modules/orders/migrations/0002_note.so",
-                "backend/modules/orders/parts/migrations/0001_initial.py",
-                "backend/extra/migrations/0001_initial.py",
-            ):
-                assert paths.matching_rel(rel, globs, ignore_case=False), (name, rel)
-            for rel in ("backend/modules/orders/migrations.md", "backend/modules/orders/migrations/README.md"):
-                assert not paths.matching_rel(rel, globs, ignore_case=False), (name, rel)
-
-
-def test_the_preview_knows_the_tables_the_module_already_had(tmp_path, monkeypatch, capsys):
-    """As the hook and CI do: they read the folder's other migrations too."""
+def test_the_preview_reads_the_columns_the_module_already_had(tmp_path, monkeypatch, capsys):
+    """As `make verify` does: it reads the folder's earlier migrations too."""
     monkeypatch.setattr("tests.pack.test_migration_preview.fake_repo", with_old_charge)
-    out, _ = _dry_run(tmp_path, monkeypatch, capsys, TWO_FILES.replace("0001_initial", "0002_again"))
-    assert "0002_again.py: needs a yes (a table this module already had (`charge`)" in out, out
+    change = "migrations.AlterField(model_name='charge', name='id', field=models.{}),\n    ]\n"
+    for field, said in (
+        ("BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='No')", "needs no yes"),
+        ("UUIDField(primary_key=True)", "needs a yes (`AlterField` turns a BigAutoField into a UUIDField"),
+    ):
+        text = TABLE[: TABLE.index("migrations.CreateModel")] + change.format(field)
+        printed = TWO_FILES.split("Migrations for 'ledger'")[0].replace(TABLE, text).replace("0001_initial", "0002_id")
+        out, _ = _dry_run(tmp_path, monkeypatch, capsys, printed)
+        assert f"0002_id.py: {said}" in out, out
 
 
 def with_old_charge(tmp_path: Path) -> Path:
-    (tmp_path / "backend/modules/billing/migrations").mkdir(parents=True)
+    (tmp_path / "backend/modules/billing/migrations").mkdir(parents=True, exist_ok=True)
     (tmp_path / "backend/modules/billing/migrations/0001_initial.py").write_text(TABLE)
     return tmp_path
 
@@ -247,10 +206,8 @@ def test_the_makefile_passes_dry_through(rendered):
     assert "DRY" in block and "--dry-run" in block
 
 
-def test_the_skill_asks_with_the_previewed_path():
-    for variant in ("mid-medium", "full-high"):
+def test_the_skill_previews_before_it_asks_or_writes():
+    for variant in ("calm", "full-high"):
         t = skill_text("add-migration", VARIANTS[variant])
-        dry = t.index("DRY=1")
-        assert dry < t.index("Ask the owner"), variant
-        assert "exact path it prints" in t, variant
+        assert t.index("DRY=1") < t.index("ask the owner") < t.index("`make new-migration MODULE=<module>`"), variant
         assert "0002_<name>.py" not in t  # no made-up name for the ask to copy

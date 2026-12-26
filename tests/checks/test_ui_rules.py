@@ -28,7 +28,6 @@ CAPABILITY = {
     "R-TOKENS": "design-tokens",
     "R-STATES": "ui-states",
 }
-RULES = {"full-high": list(CAPABILITY), "min-low": ["R-NAV", "R-ROLES", "R-A11Y"]}  # M-level rules: absent at Low
 NAV = "frontend/src/app/nav.ts"
 
 
@@ -60,27 +59,14 @@ def nav_with(repo: Path, edit) -> subprocess.CompletedProcess[str]:
 # --- the data files and the planted tests --------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("profile", ["full-high", "min-low"])
+@pytest.mark.parametrize("profile", ["full-high", "min-low"])  # the design rules don't wait for a bigger app
 def test_each_rule_has_its_instance_and_its_planted_test(rendered, profile):
     repo = rendered(profile)
     for rule, capability in CAPABILITY.items():
         mine = [i for i in instances(repo, capability) if i["rule"] == rule]
         planted = repo / f"backend/tests/rules/planted/{slug(rule)}.py"
-        if rule in RULES[profile]:
-            assert mine and all(i["fix"] and i["message"] for i in mine), rule
-            assert planted.read_text() == planted_test(capability, rule), rule
-        else:
-            assert not mine and not planted.exists(), rule
-
-
-def test_r_tokens_and_r_states_are_absent_at_low_and_r_a11y_is_not(rendered):
-    repo = rendered("min-low")
-    assert not (repo / "tools/checks/design_tokens.toml").exists()
-    assert not (repo / "tools/checks/ui_states.toml").exists()
-    assert not (repo / "frontend/src/app/states.test.tsx").exists()
-    assert (repo / "tools/checks/a11y.toml").is_file() and (repo / "frontend/e2e/rules/a11y.spec.ts").is_file()
-    text = (repo / "docs/rules.md").read_text()
-    assert "### R-A11Y:" in text and "### R-TOKENS:" not in text and "### R-STATES:" not in text
+        assert mine and all(i["fix"] and i["message"] for i in mine), rule
+        assert planted.read_text() == planted_test(capability, rule), rule
 
 
 AA_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]  # WCAG 2.0 and 2.1 A and AA, and 2.2 AA
@@ -745,7 +731,7 @@ BYPASS = [
 @pytest.mark.parametrize("profile", ["full-high", "min-low"])
 def test_clean_trees_break_none_of_the_ui_rules(installed, profile):
     repo = installed(profile)
-    for capability in sorted(set(CAPABILITY[r] for r in RULES[profile])) + ["empty"]:
+    for capability in sorted(set(CAPABILITY.values())) + ["empty"]:
         done = run_checks(repo, capability)
         assert done.returncode == 0, (capability, done.stdout + done.stderr)
 
@@ -787,7 +773,7 @@ def test_the_scaffolds_write_what_the_ui_rules_accept(installed, tmp_path, profi
     ):
         done = subprocess.run([sys.executable, *cmd], cwd=repo, text=True, capture_output=True)
         assert done.returncode == 0 or "route tree wasn't rewritten" in done.stderr, done.stdout + done.stderr
-    for capability in sorted(set(CAPABILITY[r] for r in RULES[profile])):
+    for capability in sorted(set(CAPABILITY.values())):
         done = run_checks(repo, capability)
         assert done.returncode == 0, (capability, done.stdout + done.stderr)
 
@@ -817,6 +803,12 @@ LAZY_SCREEN = {
 }
 
 
+def assert_warned(done: subprocess.CompletedProcess[str], words: str) -> None:
+    """R-STATES is house style: `run.py` prints it with its fix, and the run still passes (R106)."""
+    assert done.returncode == 0 and "Worth fixing, and not a failure" in done.stdout, done.stdout + done.stderr
+    assert "R-STATES broken" in done.stdout and words in done.stdout and "Fix:" in done.stdout, done.stdout
+
+
 @pytest.mark.sample
 @pytest.mark.parametrize(("states", "words"), [('["loading", "empty", "error"]', None), ('["empty"]', "declare")])
 def test_a_screen_whose_component_is_in_its_lazy_half_is_judged_by_it(installed, tmp_path, states, words):
@@ -831,7 +823,7 @@ def test_a_screen_whose_component_is_in_its_lazy_half_is_judged_by_it(installed,
     if words is None:
         assert done.returncode == 0, done.stdout + done.stderr
     else:
-        assert done.returncode == 1 and words in done.stdout and "Fix:" in done.stdout, done.stdout + done.stderr
+        assert_warned(done, words)
 
 
 @contextmanager
@@ -928,7 +920,7 @@ def test_a_fast_run_rechecks_the_screens_a_changed_file_reaches(installed, tmp_p
     view.write_text(view.read_text().replace('import { ErrorState } from "../../shared/ui/ErrorState";\n', ""))
     assert "ErrorState" not in view.read_text()
     done = run_checks(repo, "ui-states", changed)
-    assert done.returncode == 1 and "ErrorState" in done.stdout and "Fix:" in done.stdout, done.stdout + done.stderr
+    assert_warned(done, "ErrorState")
 
 
 @pytest.mark.sample

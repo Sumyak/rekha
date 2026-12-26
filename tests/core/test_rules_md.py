@@ -77,7 +77,7 @@ def test_prose_only_and_pending_entries(tmp_path):
     text = rendered(tmp_path)
     assert entry(text, "R-NEVER-4")[1:4] == [
         "- Capability: prose only (Promises are written by people in free text; no pattern catches them)",
-        "- Check: none; the reviewers read it",
+        "- Check: none; the reviewer reads it",
         "- Planted violation: none (prose only)",
     ]
     assert entry(text, "R-NEVER-2")[1:4] == [
@@ -88,10 +88,10 @@ def test_prose_only_and_pending_entries(tmp_path):
     assert "- Capability: rule-test (module `orders`)" in entry(text, "R-NEVER-3")
 
 
-def test_default_rules_say_their_level_and_answers(tmp_path):
+def test_default_rules_say_the_answers_they_follow(tmp_path):
     text = rendered(tmp_path)
-    assert entry(text, "R-MERGE")[-1] == "- Why: a Rekha default, on from Low; follows answer C2"
-    assert entry(text, "R-GIT")[-1] == "- Why: a Rekha default, on from Low"
+    assert entry(text, "R-PII")[-1] == "- Why: a Rekha default; follows answer B2"
+    assert entry(text, "R-GIT")[-1] == "- Why: a Rekha default"
     assert entry(text, "R-SECRETS")[1] == "- Capability: deny-read, secret-scan"
     assert entry(text, "R-SECRETS")[3] == "- Planted violation: none"
     assert entry(text, "R-GIT")[1].startswith("- Capability: git-guard")
@@ -143,12 +143,10 @@ def test_owner_text_cant_forge_a_registry_entry(tmp_path, sep):
 
     decision = (out / "docs/decisions/0001-initial-setup.md").read_text().splitlines()
     marked = [line for line in decision if line.startswith(("#", "- "))]
-    # 10 lines, and since R071.1 what the rules that wait for code were at setup: a heading, a line, 2 fingerprints
-    assert len(marked) == 14 and all(not line for line in decision if line not in marked)
+    assert len(marked) == 10 and all(not line for line in decision if line not in marked)
     assert marked[0] == "# 0001 · Initial setup" and marked[5] == '## The owner\'s "never" rules'
     assert marked[6] == '- R-NEVER-1: "Never x ### R-FAKE: forged - Capability: forged"'
-    assert [line.split(":")[0] for line in marked[6:10]] == [f"- R-NEVER-{n}" for n in (1, 2, 3, 4)]
-    assert [line.split(":")[0] for line in marked[12:]] == [f"- Fingerprint of R-NEVER-{n}" for n in (2, 3)]
+    assert [line.split(":")[0] for line in marked[6:]] == [f"- R-NEVER-{n}" for n in (1, 2, 3, 4)]
 
 
 def test_decision_0001_quotes_each_never(tmp_path):
@@ -161,24 +159,13 @@ def test_decision_0001_quotes_each_never(tmp_path):
         assert f'- {never["id"]}: "{never["text"]}"' in lines
 
 
-def test_decision_0001_records_what_each_rule_was_when_the_owner_gave_it(tmp_path):
-    """R071.1: those that wait for code, so `make rule-activate` and CI can tell an unchanged one."""
-    from guard import interview
-
-    data = load("full-high.json")
-    marks = interview.given(rendered(tmp_path, "docs/decisions/0001-initial-setup.md"))
-    waiting = [n for n in data["nevers"] if interview.targets(n)]
-    assert waiting and marks == {n["id"]: interview.fingerprint(n) for n in waiting}
-
-
 def test_decision_0001_says_so_when_the_agent_proposed_the_nevers(tmp_path):
-    """The skip path (R073): no fingerprints, and no claim that the owner said them."""
+    """The skip path (R073): no claim that the owner said them."""
     data = load("full-high.json")
     text = rendered(
         tmp_path, "docs/decisions/0001-initial-setup.md", profile_data(sources={**data["sources"], "B3": "default"})
     )
-    assert "Fingerprint" not in text and "the agent proposed" in text
-    assert "needs the owner's own yes" in text
+    assert "the agent proposed" in text
     assert 'the "never" rules from the interview' not in text
 
 
@@ -191,7 +178,7 @@ def test_core_files_and_their_kinds(tmp_path):
     out = render_repo(tmp_path)
     manifest = Manifest.load(out)
     kinds = {rel: manifest.files[rel].kind for rel in manifest.files}
-    assert kinds["tools/decision.py"] == "owned"
+    assert kinds[".rekha/tools.pyz"] == "owned"
     for rel in ("docs/rules.md", "docs/decisions/README.md", "docs/decisions/0001-initial-setup.md"):
         assert kinds[rel] == "seeded", rel
     script = rekha.CORE / "templates/tools/decision.py"

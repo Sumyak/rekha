@@ -65,22 +65,23 @@ def build_parser() -> argparse.ArgumentParser:
     rd = sub.add_parser("render", help="turn a profile into a repo (no AI, the same every time)")
     rd.add_argument("--profile", type=Path, required=True, help="the profile (.rekha/profile.json)")
     rd.add_argument("--out", type=Path, help="the repo folder (default: the profile's repo, else this folder)")
-    rd.add_argument(
-        "--overwrite-owned", action="store_true", help="replace owned files that were edited, decided edits included"
+    edited = rd.add_mutually_exclusive_group()
+    edited.add_argument("--overwrite-owned", action="store_true", help="replace owned files that were edited")
+    edited.add_argument(
+        "--keep-edits",
+        action="store_true",
+        help="keep owned files that were edited, as the team's own version from now on",
     )
 
-    ids = sub.add_parser("identities", help="write the profile's identity fields and nothing else")
+    ids = sub.add_parser("identities", help="write which repository the project lives in, and nothing else")
     ids.add_argument("--profile", type=Path, required=True, help="the profile (.rekha/profile.json)")
-    ids.add_argument("--owner-login", required=True, help="the owner's GitHub login")
-    ids.add_argument("--owner-id", type=int, required=True, help="the owner's numeric GitHub id")
-    ids.add_argument("--agent-login", help="the agent account's GitHub login (optional only with --no-github-checks)")
     where = ids.add_mutually_exclusive_group(required=True)
     where.add_argument("--repository", help="the project's repository, as <host>/<owner>/<name>")
     where.add_argument("--from-origin", action="store_true", help="take the repository from the origin remote")
     ids.add_argument(
         "--no-github-checks",
         action="store_true",
-        help="GitHub's automatic checks (Actions) don't run there: `make merge` checks and merges (R086)",
+        help="GitHub's automatic checks (Actions) don't run there: `make merge` runs them here first (R086)",
     )
 
     hl = sub.add_parser(
@@ -307,7 +308,7 @@ def _render(args: argparse.Namespace) -> int:
         out = profile.parent.parent  # the repo the profile belongs to
     else:
         out = Path(".")
-    result = render(profile, out, overwrite_owned=args.overwrite_owned)
+    result = render(profile, out, overwrite_owned=args.overwrite_owned, keep_edits=args.keep_edits)
     print(
         f"Rendered {len(result.written)} files into {out} "
         f"(kept {len(result.kept_seeded)} seeded, removed {len(result.removed)})."
@@ -315,7 +316,7 @@ def _render(args: argparse.Namespace) -> int:
     for label, paths in (
         ("Removed (no longer produced)", result.removed),
         ("Replaced (edited since Rekha wrote them)", [d.path for d in result.drift]),
-        ("Kept (edited with a decision)", result.kept_decided),
+        ("Kept (your own version)", result.kept_edited),
     ):
         if paths:
             print(f"{label}:")
@@ -336,30 +337,15 @@ def _render(args: argparse.Namespace) -> int:
 def _identities(args: argparse.Namespace) -> int:
     from rekha import identities
 
-    if not args.agent_login and not args.no_github_checks:
-        raise UsageError("the following arguments are required: --agent-login")
-    if args.no_github_checks and args.agent_login and args.agent_login.casefold() == args.owner_login.casefold():
-        raise UsageError("--agent-login is the owner's own login: with one account, leave --agent-login out")
     profile: Path = args.profile
     repository = args.repository
     if args.from_origin:
         repository = identities.from_origin(profile.parent.parent if profile.parent.name == ".rekha" else Path("."))
-    found = identities.write(
-        profile,
-        {
-            "owner_github_login": args.owner_login,
-            "owner_github_id": args.owner_id,
-            **({"agent_github_login": args.agent_login} if args.agent_login else {}),
-            "repository": repository,
-            **({"github_checks": False} if args.no_github_checks else {}),
-        },
-    )
+    found = identities.write(profile, repository, github_checks=not args.no_github_checks)
     print(f"Wrote the identities in {profile}: {', '.join(f'{k} {v}' for k, v in found.items())}.")
-    print(f"Run rekha render --profile {profile} next: CODEOWNERS and the guard's settings carry them.")
+    print(f"Run rekha render --profile {profile} next.")
     if args.no_github_checks:
-        print(
-            "After it, `make merge PR=<number>` checks and merges each pull request: docs/facts.md, Merge, says whose."
-        )
+        print("After it, `make merge PR=<number>` runs the checks here before it merges.")
     return OK
 
 

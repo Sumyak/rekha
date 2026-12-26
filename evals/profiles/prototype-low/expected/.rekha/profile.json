@@ -12,7 +12,6 @@
       "owner",
       "customer"
     ],
-    "B1": "low",
     "B2": [],
     "B4": false,
     "C2": "agent",
@@ -47,7 +46,6 @@
     "A0": "owner",
     "A1": "owner",
     "A2": "owner",
-    "B1": "owner",
     "B2": "owner",
     "B3": "owner",
     "B4": "owner",
@@ -75,7 +73,6 @@
     "E8": "default",
     "F3": "default"
   },
-  "strictness": "low",
   "nevers": [
     {
       "id": "R-NEVER-1",
@@ -168,9 +165,6 @@
     "uv": "0.13.12"
   },
   "limits": {
-    "question_budget": 3,
-    "owner_wait_days": 7,
-    "ci_rounds": 2,
     "doc_fresh_days": 90
   },
   "created": "2026-12-20"

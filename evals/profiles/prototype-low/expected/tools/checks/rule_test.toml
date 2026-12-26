@@ -4,16 +4,16 @@
 
 [[instance]]
 rule = "R-RULES"
-# the repo's strictness: at high, a behaviour rule is also tested through each way in (plan 08 T9)
-level = "low"
+# true where something is at stake: a behaviour rule is also tested through each way in
+every_way_in = false
 kind = "registry"
 message = "a behaviour rule and its table test don't match"
 fix = "write the rule's table test: a test_<rule slug>_table function in its module's tests, parametrized over the rule's cases (the add-check skill says how)"
 
 [[instance]]
 rule = "R-NEVER-3"
-# the repo's strictness: at high, a behaviour rule is also tested through each way in (plan 08 T9)
-level = "low"
+# true where something is at stake: a behaviour rule is also tested through each way in
+every_way_in = false
 module = "bookings"
 # the never as the profile had it when this was written (make rules prints it; plan 08 T3)
 profile = "db91bc6874759275a1667ca9514de427fdf57a5d1bdada5ef8ed9e03c890832a"

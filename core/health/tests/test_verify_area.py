@@ -21,7 +21,7 @@ from health.registry import REGISTRY, Registry, run_checks
 from health.repo import Repo
 from health.tests.fakes import commit, git, install, script
 
-VERIFY_LOG, HOOKS_LOG = ".rekha/logs/verify.jsonl", ".rekha/logs/hooks.jsonl"
+VERIFY_LOG = ".rekha/logs/verify.jsonl"
 PASSED = ["ok       lint-py  1.2s", "ok       types-py  30.5s", "ok       unit-py  12.3s", "ok       unit-ts  4.0s"]
 
 
@@ -335,41 +335,14 @@ def test_too_few_runs_failed_runs_and_tiny_changes_are_no_trend(lines, ready):
     assert not [f for f in report(ready, "speed.verify-trend").findings if f.status != "na"]
 
 
-def hook(
-    name: str, ms: int, decision: str = "allow", rule: str | None = None, session: str = "s1"
-) -> dict[str, object]:
-    return {
-        "ts": now(), "hook": name, "tool": "Bash", "rule": rule, "decision": decision, "ms": ms, "session": session
-    }  # fmt: skip
-
-
-def test_slow_or_often_blocking_hooks_are_info_findings(ready):
-    slow = [hook("pre-tool-use", ms) for ms in [100] * 4 + [1500] * 7]
-    fine = [hook("post-tool-use", 1900)] * 12
-    blocking = [hook("stop", 900)] * 12 + [hook("stop", 900, "block", "R-DONE")] * 4
-    log(ready, HOOKS_LOG, *slow, *fine, *blocking)
-    got = report(ready, "speed.hooks")
-    assert {f.status for f in got.findings} == {"info"}
-    first, second = (f.what for f in got.findings)
-    assert "before a command or an edit" in first and "1.5 s" in first and "1 s" in first
-    assert "25%" in second and "R-DONE" in second
-    assert level_of(got) == 1  # never lowers a level
-
-
-def test_the_planted_cases_are_not_taken_for_a_session(ready):
-    log(ready, HOOKS_LOG, *[hook("pre-tool-use", 5000, "block", "R-GIT", "rekha-planted-1")] * 50)
-    assert not [f for f in report(ready, "speed.hooks").findings if f.status != "na"]
-
-
 def test_missing_logs_are_not_an_error(ready, fake_make):
-    got = report(ready, "speed.verify-trend", "speed.hooks")
+    got = report(ready, "speed.verify-trend")
     assert {f.status for f in got.findings} == {"na"}
     assert level_of(report(ready, "verify.passes", "verify.within-budget")) == 2
 
 
 def test_a_damaged_log_line_is_passed_over(ready, fake_make):
     (ready / VERIFY_LOG).write_bytes(b'{"ts": \n[]\n"x"\n\xff\xfe\n{"level": "verify", "seconds": "x", "ok": true}\n')
-    (ready / HOOKS_LOG).write_text('nonsense\n{"hook": "stop"}\n{"hook": ["x"], "ms": 5, "decision": "allow"}\n')
     assert level_of(report(ready, reuse=True)) == 2
 
 

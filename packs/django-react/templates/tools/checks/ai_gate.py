@@ -1,6 +1,5 @@
 """The ai-gate check: a prompt goes live only after a passing eval run at its live settings (section 05:
-R-AI's go-live half). The go-live wrapper (tools/guard/wrappers/prompt_live.py) refuses without one;
-this check holds `live.toml` to the same bar however it was changed.
+R-AI's go-live half).
 
 For each job in backend/modules/ai/live.toml (`[jobs] <job> = <version>`):
 - the prompt `prompts/<job>/v<N>.md` is there;
@@ -14,9 +13,9 @@ For each job in backend/modules/ai/live.toml (`[jobs] <job> = <version>`):
   isn't live on the old record.
 Settings for a job that isn't live are reported too (they would go live unchecked with the job).
 
-What this check is: a guard against going live by mistake (a version bumped, a setting changed, a
+What this check is: a stop on going live by mistake (a version bumped, a setting changed, a
 prompt reworded, with no new eval). A record is a file, and whoever can write files can write one
-that says "passed"; the go-live wrapper and the review of `evals/` and `live.toml` are what stand
+that says "passed"; the review of `evals/` and `live.toml` is what stands
 against that.
 
 The [[instance]] in tools/checks/ai_gate.toml: `live` (the live.toml paths, globs), `min_runs`,

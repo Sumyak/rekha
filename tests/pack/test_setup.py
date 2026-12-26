@@ -425,8 +425,7 @@ def test_setup_makes_the_folder_a_git_repo_first_so_the_hooks_go_in_the_first_ti
 
 
 def test_setup_ends_by_saying_to_trust_the_folder_in_claude_code(tmp_path):
-    """Claude Code ignores the repo's permissions.allow until the folder is trusted, so a headless run can't
-    even run `make verify-fast` (finding 3)."""
+    """Claude Code ignores the repo's settings, the guard with them, until the folder is trusted."""
     repo = setup_repo(tmp_path)
     (repo / ".claude").mkdir()
     (repo / ".claude" / "settings.json").write_text("{}")
@@ -434,4 +433,4 @@ def test_setup_ends_by_saying_to_trust_the_folder_in_claude_code(tmp_path):
     done = run_setup(repo, env, "--no-db")
     assert done.returncode == 0, done.stderr
     last = done.stdout.strip().splitlines()[-2:]
-    assert "`claude`" in last[-1] and "trust" in last[-1] and "permissions" in last[-1], last
+    assert "`claude`" in last[-1] and "trust" in last[-1] and "guard" in last[-1], last

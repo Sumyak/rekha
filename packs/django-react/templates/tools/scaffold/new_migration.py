@@ -5,10 +5,9 @@ Runs Django's makemigrations for the module, then formats the new file so `make 
 A migration is never edited once it is committed: make a new one.
 
 `make new-migration MODULE=orders DRY=1` writes nothing: it prints the exact file the scaffold would write, and
-whether it is "add-only" (it only adds tables or columns, so nobody asks the owner) or "needs a yes", with the
-reason. From Medium up, the owner's yes must name the file it covers. Change no model between the preview and
-the scaffold, or the name may change. The reading is the guard's own (tools/guard/migrations.py, with
-tools/guard/stack.toml's settings): the hook and CI read the file the same way, and CI's reading decides.
+whether it is "needs no yes" (it leaves what is stored alone) or "needs a yes", with the reason. Change no model
+between the preview and the scaffold, or the name may change. `make verify` reads the file the same way
+(tools/checks/stored_data.py).
 
 Written by Rekha; standard library only.
 """
@@ -21,9 +20,7 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
-from typing import Any
 
 sys.path.append(str(Path(__file__).resolve().parent))
 from scaffold_common import MODULES, ROOT, ScaffoldError, fail, module_names  # noqa: E402
@@ -35,7 +32,7 @@ MIGRATION_PATH = re.compile(r"\S*migrations/[0-9]{4}_\w+\.py")
 # A dry run at verbosity 3 prints each file's name, what it does, then its text under this heading.
 FULL_TEXT = re.compile(r"^Full migrations file '([^'\n]+)':\n", re.MULTILINE)
 NEXT_FILE = re.compile(r"^(?:Migrations for '[^'\n]+':|  \S*migrations/[0-9]{4}_\w+\.py)$", re.MULTILINE)
-GUARD = "tools/guard"
+CHECKS = "tools/checks"
 
 
 def migration_files(root: Path) -> set[Path]:
@@ -87,54 +84,29 @@ def previews(root: Path, module: str) -> list[tuple[str, str | None]]:
     return list(found.items())
 
 
-def _settings(root: Path, name: str, table: str) -> dict[str, Any]:
-    try:
-        found = tomllib.loads((root / GUARD / name).read_text(encoding="utf-8")).get(table, {})
-    except (OSError, tomllib.TOMLDecodeError):
-        return {}
-    return found if isinstance(found, dict) else {}
-
-
-def new_ones_ask(root: Path) -> bool:
-    """Whether a new migration is on this repo's ask-first list (Medium and up); yes when that can't be read."""
-    return _settings(root, "config.toml", "ask").get("new_migrations") is not False
-
-
-def why_not_add_only(root: Path, rel: str, text: str | None) -> str | None:
-    """Why the migration at `rel` holding `text` needs the owner's yes, or None when it only adds tables or
-    columns: the guard's own reader, loaded from its file, with the other migrations in its folder."""
-    path = root / GUARD / "migrations.py"
+def why_ask(root: Path, rel: str, text: str | None) -> str | None:
+    """Why the migration at `rel` holding `text` needs the owner's yes, or None when it leaves what is stored alone:
+    the check's own reader (tools/checks/stored_data.py), with the earlier migrations in its folder."""
+    path = root / CHECKS / "stored_data.py"
     if text is None:
         return "makemigrations didn't print it"
-    spec = importlib.util.spec_from_file_location("rekha_guard_migrations", path) if path.is_file() else None
+    spec = importlib.util.spec_from_file_location("rekha_stored_data", path) if path.is_file() else None
     if spec is None or spec.loader is None:
-        return f"{GUARD}/migrations.py, which reads migrations, is missing"
+        return f"{CHECKS}/stored_data.py, which reads migrations, is missing"
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    given = _settings(root, "stack.toml", "migrations")
-    beside = [p.read_bytes() for p in sorted((root / rel).parent.glob("*.py")) if p.name != Path(rel).name]
-    return module.why_not_add_only(
-        given.get("add_only", ""), text.encode("utf-8"), tuple(given.get("new_table_defaults", [])), beside
-    )
+    before = [p.read_bytes() for p in sorted((root / rel).parent.glob("*.py")) if p.name < Path(rel).name]
+    return module.why_ask(text.encode("utf-8"), before)
 
 
 def report(root: Path, verb: str, files: list[tuple[str, str | None]]) -> list[str]:
-    """One line per file, with "add-only" or "needs a yes" and why, then what to do about them."""
-    asks = new_ones_ask(root)
-    reasons = {rel: why_not_add_only(root, rel, text) for rel, text in files}
-    out: list[str] = []
-    for rel, why in reasons.items():
-        verdict = "add-only" if why is None else f"needs a yes ({why})" if asks else f"more than add-only ({why})"
-        out.append(f"{verb} {rel}: {verdict}")
-    if asks and any(why is not None for why in reasons.values()):
+    """One line per file, with "needs no yes" or "needs a yes" and why, then what to do about them."""
+    reasons = {rel: why_ask(root, rel, text) for rel, text in files}
+    out = [f"{verb} {rel}: {'needs no yes' if why is None else f'needs a yes ({why})'}" for rel, why in reasons.items()]
+    if any(why is not None for why in reasons.values()):
         out.append(
-            "Name each path that needs a yes, exactly, in your question to the owner and on the decision's"
-            " `- What changed:` line."
-        )
-    if asks and None in reasons.values():
-        out.append(
-            "An add-only one needs no yes: once the migration-reviewer passes it, write `migration-reviewer: PASS`"
-            " in the pull request's Reviews section."
+            "Ask the owner what may happen to the data already stored. On a yes, `make decision` quotes them and names "
+            "each path above that needs it."
         )
     return out
 

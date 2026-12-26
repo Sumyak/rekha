@@ -850,12 +850,7 @@ def test_the_database_guards_in_a_repo(tmp_path, rendered):
             "no:cacheprovider",
         )
         assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
-        # Nothing skips but the hook rules' planted tests, while the render has no tools/guard/ (plan 04 writes it).
-        for line in (x for x in done.stdout.splitlines() if " SKIPPED" in x):
-            path = line.split("::", 1)[0]
-            assert path.startswith("backend/tests/rules/planted/"), line
-            assert "expect_guarded" in (repo / path).read_text(), line
-            assert not (repo / "tools/guard/hook.py").exists(), line
+        assert " SKIPPED" not in done.stdout
         for planted in ("r_append.py", "r_never_2.py", "r_tenant.py", "r_ai_gate.py"):
             assert f"planted/{planted}::" in done.stdout, planted
         assert "test_each_named_table_has_its_append_only_triggers[R-NEVER-2-orders.PackedOrder] PASSED" in done.stdout

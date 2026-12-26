@@ -1,15 +1,12 @@
 {#- The first decision (SQ19): the setup itself, quoting each "never" the owner gave in the
-    interview. Every owner rule in docs/rules.md cites it. Seeded. The fingerprints are what `make rule-activate`
-    and CI (tools/guard/interview.py) read to switch an unchanged one on with no new yes (R071.1); nevers the
-    agent proposed on the skip path (sources.B3 isn't "owner", R073) get none. -#}
+    interview. Every owner rule in docs/rules.md cites it. Seeded. -#}
 {% set nevers = profile.nevers %}
 {% set owners = profile.sources.get("B3") == "owner" %}
-{% set waiting = profile | waiting_nevers %}
 # 0001 · Initial setup
 - Date: {{ created }}
 - Modules: repo
 - The owner's words: {{ 'no "never" rules were given in the interview' if not nevers else 'the "never" rules from the interview, quoted below' if owners else 'they skipped the question about "never" rules; the agent proposed the ones below' }}
-- What changed: Rekha set up this repo from `.rekha/profile.json` (stage {{ answers.S1 }}, strictness {{ strictness }}); {{ (nevers | map(attribute="id") | join(", ")) ~ " added to docs/rules.md, with Rekha's defaults" if nevers else "Rekha's default rules are in docs/rules.md" }}.
+- What changed: Rekha set up this repo from `.rekha/profile.json` (stage {{ answers.S1 }}); {{ (nevers | map(attribute="id") | join(", ")) ~ " added to docs/rules.md, with Rekha's defaults" if nevers else "Rekha's default rules are in docs/rules.md" }}.
 {% if nevers %}
 
 ## {{ "The owner's" if owners else "The proposed" }} "never" rules
@@ -17,18 +14,4 @@
 {% for never in nevers %}
 - {{ never.id }}: "{{ never.text | one_line | md_escape }}"
 {% endfor %}
-{% endif %}
-{% if waiting and owners %}
-
-## Switching these rules on
-
-- Those that wait for code are switched on under this decision (`make rule-activate`), with no new yes, while they match their fingerprint here.
-{% for never in waiting %}
-- Fingerprint of {{ never.id }}: `{{ never.fingerprint }}`
-{% endfor %}
-{% elif waiting %}
-
-## Switching these rules on
-
-- The agent proposed them, so switching one on (`make rule-activate`) needs the owner's own yes, as a decision.
 {% endif %}

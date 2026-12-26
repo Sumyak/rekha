@@ -20,7 +20,7 @@ schema agent_read: views of the confirmed columns
 
 **Tech Stack:** Python 3.13 standard library (`socketserver`, `json`, `subprocess`, `tomllib`), `psql` 16 or newer (for `\bind`), PostgreSQL 17, Django management command and migrations for the views, `sudo`, `useradd` (Linux) and `sysadminctl` (macOS) for the one-time setup, pytest.
 
-**Spec:** `docs/research/prod-access.md` (the design and its tests; sections 3.1–3.10 are binding where this plan doesn't say otherwise); `review-notes.md` (R051, R053, R057, R062, and "Fourth outside review (15 Dec): our verdicts"); `docs/spec/03-interview.md`, `05-enforcement.md`, `07-roles-and-containment.md`, `13-file-formats.md`; the overview (SQ17, which this plan replaces; the staged order).
+**Spec:** `docs/research/prod-access.md` (the design and its tests; sections 3.1–3.10 are binding where this plan doesn't say otherwise); `review-notes.md` (R051, R053, R057, R062, and "Fourth outside review (15 Dec): our verdicts"); `docs/spec/03-interview.md`, `05-enforcement.md`, `07-containment.md`, `13-file-formats.md`; the overview (SQ17, which this plan replaces; the staged order).
 
 ## Owner answers this plan is written on
 

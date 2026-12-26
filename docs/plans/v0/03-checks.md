@@ -8,7 +8,7 @@
 
 **Tech Stack:** ruff (banned-api, security and TODO rules), import-linter, eslint-plugin-boundaries, ESLint restricted syntax, pytest, Vitest + MSW, Playwright + axe, Postgres triggers, gitleaks, pip-audit, OSV-Scanner, Semgrep, pre-commit, GitHub Actions.
 
-**Spec:** `docs/spec/05-enforcement.md` (all), `09-skills-and-reviewers.md` (UI checks), `06-extension.md` (capability → check map), `13-file-formats.md` (`pack.toml`, `layers.toml`, `docs/rules.md`); overview (rule ownership, SQ6, SQ7, SQ11, SQ13, SQ14, SQ16, SQ21).
+**Spec:** `docs/spec/05-enforcement.md` (all), `09-skills-and-reviewer.md` (UI checks), `06-extension.md` (capability → check map), `13-file-formats.md` (`pack.toml`, `layers.toml`, `docs/rules.md`); overview (rule ownership, SQ6, SQ7, SQ11, SQ13, SQ14, SQ16, SQ21).
 
 ## Global Constraints
 

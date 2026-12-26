@@ -11,13 +11,13 @@ from pathlib import Path
 import pytest
 
 from health import proof
-from health.checks import rules
+from health.checks import rules, stakes
 from health.model import Finding, level_of
 from health.output import line
 from health.registry import Registry, run_checks
 from health.repo import Repo
 from health.tests import conftest
-from health.tests.fakes import CAUGHT, evidence_says, guard_says, install
+from health.tests.fakes import evidence_says, install
 
 NEVER_3 = "Never send an order reminder after 9 pm"
 JOBS = '''"""Jobs."""
@@ -37,9 +37,8 @@ def send_late() -> None: ...
 
 @pytest.fixture
 def ready(copy: Path) -> Path:
-    """A repo whose planted tests and guard cases all pass, as fakes answer them."""
+    """A repo whose planted tests all pass, as fakes answer them."""
     install(copy)
-    guard_says(copy)
     evidence_says(copy)
     return copy
 
@@ -70,7 +69,7 @@ def set_row(root: Path, rule: str, **changes) -> None:
     (root / "tools/checks/rules.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
-def behaviour_rule(root: Path, *, entry_points: str = "job `orders.send_due`", extra: str = "", level: str = "high"):
+def behaviour_rule(root: Path, *, entry_points: str = "job `orders.send_due`", extra: str = ""):
     """R-NEVER-3, switched on: its table test, the job it applies to, and a wiring test per case."""
     set_row(root, "R-NEVER-3", state="active", waiting=[])
     text = (root / "docs/rules.md").read_text()
@@ -91,8 +90,6 @@ def behaviour_rule(root: Path, *, entry_points: str = "job `orders.send_due`", e
         "def test_r_never_3_table(hour):\n    assert hour\n"
     )
     wiring(root, "blocked", "allowed", "boundary")
-    if level != "high":
-        strictness(root, level)
 
 
 def wiring(root: Path, *cases: str, job: str = "send_due", name: str = "test_wired.py") -> None:
@@ -105,11 +102,9 @@ def wiring(root: Path, *cases: str, job: str = "send_due", name: str = "test_wir
     (root / "backend/modules/orders/tests" / name).write_text(body)
 
 
-def strictness(root: Path, level: str) -> None:
-    path = root / ".rekha/profile.json"
-    data = json.loads(path.read_text())
-    data["strictness"] = level
-    path.write_text(json.dumps(data, indent=2) + "\n")
+def nothing_at_stake(root: Path) -> None:
+    path = root / "tools/checks/rule_test.toml"
+    path.write_text(path.read_text().replace("every_way_in = true", "every_way_in = false"))
 
 
 # --- the registry ----------------------------------------------------------------------------------------------------
@@ -190,45 +185,12 @@ def test_a_planted_test_emptied_out_proves_nothing(ready):
     assert ["R-CLOCK (banned-api, planted)" in f.what for f in found] == [True]
 
 
-def test_a_guard_rule_is_proven_by_the_guards_planted_case(ready):
-    guard_says(ready, without=("R-GIT",))
-    [f] = run(ready, "rules.planted-still-caught")
-    assert "R-GIT (git-guard, guard-planted)" in f.what and f.status == "fail"
-    guard_says(
-        ready,
-        ["R-GIT missed 1 of 3 planted cases:", "  - a force-push (expected block): the hook allowed it"],
-        without=("R-GIT",),
-        code=1,
-    )
-    [f] = run(ready, "rules.planted-still-caught")
-    assert "R-GIT (git-guard, guard-planted)" in f.what and "a force-push" in f.what
-    guard_says(ready, ["skipped R-DONE: this folder isn't a git repo"], without=("R-DONE",))
-    [f] = run(ready, "rules.planted-still-caught")
-    assert "R-DONE (stop-check, guard-planted)" in f.what and "skipped" in f.what
-
-
-def test_a_missed_guard_case_fails_whatever_it_is_required_for(ready):
-    """R-MAP's decisions are guarded by the hook too, though its own check is `doc-fresh`."""
-    guard_says(
-        ready, ["R-MAP missed 1 of 1 planted cases:", "  - edit a decision: allowed"], without=("R-MAP",), code=1
-    )
-    [f] = run(ready, "rules.planted-still-caught")
-    assert "R-MAP" in f.what and f.status == "fail"
-
-
-def test_a_guard_run_that_broke_proves_nothing(ready):
-    guard_says(ready, code=2)
-    found = run(ready, "rules.planted-still-caught")
-    assert found and all(f.status == "fail" for f in found) and "planted cases" in found[0].what
-
-
 def test_without_the_repos_tools_the_proofs_are_unknown_not_failed(copy):
-    guard_says(copy)
     [f] = run(copy, "rules.planted-still-caught")
     assert f.status == "unknown" and "make setup" in f.fix
 
 
-# --- behaviour rules: the table, and at High the ways in -------------------------------------------------------------
+# --- behaviour rules: the table, and the ways in -------------------------------------------------------------
 
 
 def test_a_folder_only_half_set_up_is_told_to_finish_not_that_its_checks_are_broken(ready):
@@ -255,17 +217,14 @@ def test_a_behaviour_rule_needs_its_table_test_to_have_run(ready):
     assert f.where.startswith("backend/modules/orders/tests/test_reminders.py")
 
 
-def test_wiring_proof_is_required_at_high_only(ready):
+def test_wiring_proof_is_required_only_where_something_is_at_stake(ready):
     behaviour_rule(ready)
     wiring(ready, "blocked", "allowed")
-    [f] = run(ready, "rules.planted-still-caught", "rules.wiring-gap")
+    [f] = run(ready, "rules.planted-still-caught")
     assert (f.status, f.level) == ("fail", 2)
     assert "R-NEVER-3 (rule-test, wiring): no passed `boundary` case for job `orders.send_due`" in f.what
-    strictness(ready, "medium")
-    [f] = run(ready, "rules.planted-still-caught", "rules.wiring-gap")
-    assert (f.id, f.status) == ("rules.wiring-gap", "info") and "R-NEVER-3" in f.what and "orders.send_due" in f.what
-    strictness(ready, "low")
-    assert run(ready, "rules.planted-still-caught", "rules.wiring-gap") == []
+    nothing_at_stake(ready)
+    assert run(ready, "rules.planted-still-caught") == []
 
 
 @pytest.mark.parametrize(
@@ -345,29 +304,25 @@ def test_docker_off_is_unknown_for_the_tests_that_need_the_database(ready):
 
 # --- required(), exactly ---------------------------------------------------------------------------------------------
 
-LOW = """
-R-SECRETS deny-read guard-planted | R-SECRETS secret-scan planted | R-GIT git-guard guard-planted
-R-MERGE merge-guard guard-planted | R-TESTS test-integrity guard-planted
-R-GEN generated-path planted | R-GEN generated-path guard-planted | R-MIGR immutable-path planted
-R-DONE stop-check guard-planted | R-NAV nav-map planted | R-LINKS banned-api planted | R-ROLES nav-map planted
-R-A11Y a11y planted | R-RULES rule-test planted | R-DEPS dep-gate guard-planted | R-COOLDOWN dep-cooldown planted
-R-LOCK dep-lock planted | R-CVE dep-audit planted | R-SAST sast planted | R-ROLESPLIT role-split guard-planted
-R-PR pr-shape planted | R-TODO banned-api planted | R-MAP doc-fresh planted
+ALWAYS = """
+R-SECRETS secret-scan planted | R-TESTS test-integrity planted | R-GEN generated-path planted
+R-MIGR immutable-path planted | R-LAYERS boundary planted | R-CLOCK banned-api planted | R-ENV banned-api planted
+R-LOGS log-shape planted | R-ASK ask-gate planted | R-NAV nav-map planted | R-LINKS banned-api planted
+R-ROLES nav-map planted | R-A11Y a11y planted | R-TOKENS design-tokens planted | R-STATES ui-states planted
+R-RULES rule-test planted | R-COOLDOWN dep-cooldown planted | R-LOCK dep-lock planted | R-CVE dep-audit planted
+R-SAST sast planted | R-PR pr-shape planted | R-TODO banned-api planted | R-MAP doc-fresh planted
 """
-MEDIUM = (
-    LOW
-    + """| R-GUARDS guard-owners planted | R-GUARDS guard-owners guard-planted | R-LAYERS boundary planted
-R-CLOCK banned-api planted | R-ENV banned-api planted | R-LOGS log-shape planted | R-PII pii-guard planted
-R-TENANT scoped-data planted | R-STAGE banned-api planted | R-ASK ask-gate planted | R-ASK ask-gate guard-planted
-R-TOKENS design-tokens planted | R-STATES ui-states planted | R-PURE banned-api planted
-"""
+# What a sensitive-data answer, customers, a paid service or the money module add.
+BIGGER = (
+    ALWAYS
+    + "| R-PII pii-guard planted | R-TENANT scoped-data planted"
+    + "| R-STAGE banned-api planted | R-PURE banned-api planted"
 )
 EXPECTED = {
-    "min-low": LOW + "| R-NEVER-1 generated-path planted | R-NEVER-1 generated-path guard-planted",
-    "mid-medium": MEDIUM
-    + "| R-NEVER-1 banned-api planted | R-NEVER-2 ask-gate planted | R-NEVER-2 ask-gate guard-planted",
+    "min-low": ALWAYS + "| R-NEVER-1 generated-path planted",
+    "mid-medium": BIGGER + "| R-NEVER-1 banned-api planted | R-NEVER-2 ask-gate planted",
     # R-APPEND, R-NEVER-2 and R-NEVER-3 wait for code, and R-NEVER-4 is prose only: nothing to prove yet
-    "full-high": MEDIUM + "| R-AI boundary planted | R-AI ai-gate planted | R-NEVER-1 banned-api planted",
+    "full-high": BIGGER + "| R-AI boundary planted | R-AI ai-gate planted | R-NEVER-1 banned-api planted",
 }
 
 
@@ -375,24 +330,21 @@ def triples(text: str) -> set[proof.Triple]:
     return {tuple(t.split()) for t in re.split(r"[|\n]", text) if t.strip()}  # type: ignore[misc]
 
 
-@pytest.mark.skipif(not conftest.in_rekha(), reason="renders Rekha's own fixture profiles")
 @pytest.mark.parametrize("name", list(EXPECTED))
 def test_required_is_exact_for_the_three_fixture_profiles(name, tmp_path):
     conftest.render(tmp_path, name)
     repo = Repo(tmp_path)
-    level = repo.profile["strictness"]
-    assert rules.required(rows(tmp_path), level, rules.kinds(repo)) == triples(EXPECTED[name])
+    assert rules.required(rows(tmp_path), rules.every_way_in(repo), rules.kinds(repo)) == triples(EXPECTED[name])
 
 
-def test_required_for_a_behaviour_rule_follows_the_strictness(copy):
+def test_required_for_a_behaviour_rule_follows_what_is_at_stake(copy):
     row = {"id": "R-NEVER-9", "state": "active", "capabilities": ["rule-test"], "source": "never"}
     kinds = rules.kinds(Repo(copy))
-    assert rules.required([row], "low", kinds) == triples("R-NEVER-9 rule-test planted | R-NEVER-9 rule-test table")
-    assert rules.required([row], "medium", kinds) == rules.required([row], "low", kinds)
-    assert rules.required([row], "high", kinds) == triples(
+    assert rules.required([row], False, kinds) == triples("R-NEVER-9 rule-test planted | R-NEVER-9 rule-test table")
+    assert rules.required([row], True, kinds) == triples(
         "R-NEVER-9 rule-test planted | R-NEVER-9 rule-test table | R-NEVER-9 rule-test wiring"
     )
-    assert rules.required([{**row, "state": "pending"}], "high", kinds) == set()
+    assert rules.required([{**row, "state": "pending"}], True, kinds) == set()
 
 
 # --- in step, empty, the lifecycle, and what is only listed ----------------------------------------------------------
@@ -464,29 +416,40 @@ def test_a_stopped_checker_is_a_finding_with_what_it_said(ready):
 def test_a_finding_names_the_planted_file_the_rule_really_has(copy):
     """Two capabilities of one rule have a file each; the path a finding gives is the one that is there."""
     repo = Repo(copy)
-    for rule, capability, kind in rules.required(rows(copy), "high", rules.kinds(repo)):
+    for rule, capability, kind in rules.required(rows(copy), True, rules.kinds(repo)):
         if kind == "planted":
             assert (copy / rules.planted_file(repo, rule, capability)).is_file(), (rule, capability)
 
 
-def test_the_guards_lines_are_read_rule_by_rule():
-    text = "\n".join(
-        [
-            CAUGHT.format(rule="R-GIT"),
-            "R-GEN missed 2 of 5 planted cases:",
-            "  - edit a (expected block): allowed",
-            "  - edit b (expected block): allowed",
-            "R-ASK is in force here but has no planted case, so nothing proves the hook enforces it",
-            "skipped R-NEVER-2: no file it protects is on main yet",
-            "skipped R-GIT's commits in another checkout: git couldn't make the scratch checkouts",
-            "9 tool calls through .claude/hooks: median 70 ms, slowest 90 ms",
-        ]
-    )
-    got = proof.read_guard_run(text)
-    assert {k: v.outcome for k, v in got.items()} == {
-        "R-GIT": "skipped",
-        "R-GEN": "failed",
-        "R-ASK": "skipped",
-        "R-NEVER-2": "skipped",
-    }
-    assert "edit a" in got["R-GEN"].detail and "edit b" in got["R-GEN"].detail
+# --- when the code outgrows the answers ------------------------------------------------------------------------------
+
+
+def outgrown(root: Path, held: list[str], field: str = "") -> list[str]:
+    path = root / ".rekha/profile.json"
+    data = json.loads(path.read_text())
+    data["answers"]["B2"] = held
+    path.write_text(json.dumps(data))
+    models = root / "backend/modules/orders/models.py"
+    if field:
+        models.write_text(models.read_text() + f"\n\nclass Planted(models.Model):\n    {field} = models.TextField()\n")
+    found = run(root, stakes.ID)
+    assert all(f.status == "info" and f.level is None and "B2" in f.fix for f in found)
+    return [f.what for f in found]
+
+
+def test_what_the_code_holds_is_proposed_when_no_answer_says_it(copy):
+    assert outgrown(copy, ["personal", "payments"]) == []
+    [people] = outgrown(copy, ["payments"], "phone_number") or [""]
+    assert not people  # any answer about sensitive data turns the same protection on
+    [people] = outgrown(copy, [])
+    assert "real people's data" in people and "`phone_number`" in people
+    [health] = outgrown(copy, ["personal"], "diagnosis")
+    assert "health or children's data" in health
+
+
+def test_a_payment_package_is_proposed(copy):
+    path = copy / "pyproject.toml"
+    path.write_text(path.read_text().replace("dependencies = [", 'dependencies = [\n  "stripe==1.0.0",', 1))
+    [money] = outgrown(copy, ["personal"])
+    assert "money" in money and "`stripe`" in money
+    assert outgrown(copy, ["personal", "payments"]) == []

@@ -15,7 +15,6 @@
     ],
     "A3": "Customer places an order → staff see it → staff mark it packed",
     "S1": "pilot",
-    "B1": "high",
     "B2": [
       "personal"
     ],
@@ -39,7 +38,6 @@
     "A2": "owner",
     "A3": "owner",
     "S1": "owner",
-    "B1": "owner",
     "B2": "owner",
     "B3": "owner",
     "B4": "owner",
@@ -53,7 +51,6 @@
     "E7": "default",
     "E8": "default"
   },
-  "strictness": "high",
   "nevers": [
     {
       "id": "R-NEVER-1",
@@ -169,10 +166,6 @@
     "node": "24",
     "typescript": "6"
   },
-  "limits": {
-    "question_budget": 3,
-    "owner_wait_days": 7,
-    "ci_rounds": 2
-  },
+  "limits": { "doc_fresh_days": 90 },
   "created": "2026-12-14"
 }

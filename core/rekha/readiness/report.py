@@ -165,7 +165,6 @@ def as_text(report: Report) -> str:
     ]
     if level < TOP_LEVEL:
         lines.append(f"Level {level + 1} ({LEVEL_NAMES[level + 1]}): {next_level(report, level + 1)}.")
-    lines.append("Level 4 (ready for unattended agents): not checked.")
     lines.append(f"This score doesn't cover: {'; '.join(NOT_COVERED)}.")
     lines += report.notes
     if report.stacks:

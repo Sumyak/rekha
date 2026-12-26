@@ -16,6 +16,7 @@ from rekha.pack import PackError, load_pack
 from rekha.profile import ProfileError, load_profile
 from rekha.render import OwnedDrift, RenderError, RenderResult, render
 from rekha.templating import md_code, md_escape, one_line, slug, tojson, toml_str
+from rekha.unpack import ARCHIVE, LISTING, listed
 from tests.helpers import FIXTURES, load, write_json
 
 PACK = FIXTURES / "packs" / "pack-mini"
@@ -49,10 +50,9 @@ def tree_hash(out: Path) -> str:
 
 
 def all_text(out: Path) -> str:
-    """Every rendered text file (not the manifest's hashes)."""
-    return "\n".join(
-        data.decode("utf-8", "replace") for rel, data in tree(out).items() if not rel.startswith(".rekha/")
-    )
+    """Every rendered text file (no hashes: not the manifest's, nor the tools listing's)."""
+    texts = (data for rel, data in tree(out).items() if not rel.startswith(".rekha/") and rel != LISTING)
+    return "\n".join(data.decode("utf-8", "replace") for data in texts)
 
 
 def copy_root(tmp_path: Path) -> Path:
@@ -98,7 +98,7 @@ def test_result_lists_what_was_written(tmp_path):
     result = render(profile_file(tmp_path), tmp_path / "out", rekha_root=FIXTURES)
     assert isinstance(result, RenderResult)
     assert result.written == sorted(result.written) and "Makefile" in result.written
-    assert (result.kept_seeded, result.removed, result.drift, result.kept_decided) == ([], [], [], [])
+    assert (result.kept_seeded, result.removed, result.drift, result.kept_edited) == ([], [], [], [])
 
 
 def test_when_false_skips_a_file(tmp_path):
@@ -111,9 +111,7 @@ def test_when_false_skips_a_file(tmp_path):
 def test_copy_is_byte_for_byte_and_j2_is_rendered(tmp_path):
     out = render_to(tmp_path / "out")
     assert (out / "assets/logo.bin").read_bytes() == (PACK / "templates/logo.bin").read_bytes()
-    assert (
-        out / "Makefile"
-    ).read_text() == '# Rendered at high strictness for pack-mini.\nverify:\n\t@echo "verify high"\n'
+    assert (out / "Makefile").read_text() == '# Rendered for pilot, on pack-mini.\nverify:\n\t@echo "verify pilot"\n'
 
 
 def test_for_each_writes_one_file_per_item(tmp_path):
@@ -207,20 +205,40 @@ def test_edited_owned_file_stops_the_render(tmp_path):
         render(profile, out, rekha_root=FIXTURES)
     assert e.value.paths == ["Makefile"]  # CLI exit 3; --overwrite-owned regenerates
     assert e.value.drift == [Drift("Makefile", "owned", "changed")]
-    assert "tools/guard/wrappers/accept_edit.py <path> --decision NNNN" in str(e.value)  # where the wrapper lives
+    assert "--keep-edits" in str(e.value) and "--overwrite-owned" in str(e.value)  # both ways on
     assert (out / "Makefile").read_text() == "x" and (out / ".rekha/manifest.json").read_bytes() == before
     result = render(profile, out, rekha_root=FIXTURES, overwrite_owned=True)
-    assert (out / "Makefile").read_text().startswith("# Rendered at high")
+    assert (out / "Makefile").read_text().startswith("# Rendered for pilot")
     assert result.drift == [Drift("Makefile", "owned", "changed")] and Manifest.load(out).drift(out) == []
 
 
 def test_missing_owned_file_is_drift_too(tmp_path):
     profile = profile_file(tmp_path)
     out = render_to(tmp_path / "out", profile)
-    (out / "tools/run.sh").unlink()
+    (out / "Makefile").unlink()
     with pytest.raises(OwnedDrift) as e:
         render(profile, out, rekha_root=FIXTURES)
-    assert e.value.drift == [Drift("tools/run.sh", "owned", "missing")]
+    assert e.value.drift == [Drift("Makefile", "owned", "missing")]
+
+
+def test_a_tool_that_is_gone_or_changed_is_written_again_without_a_word(tmp_path):
+    """Its home is the archive; what is under tools/ is a copy (tests/core/test_toolbox.py)."""
+    profile = profile_file(tmp_path)
+    out = render_to(tmp_path / "out", profile)
+    was = (out / "tools/run.sh").read_bytes()
+    for change in (Path.unlink, lambda path: path.write_text("changed")):
+        change(out / "tools/run.sh")
+        assert render(profile, out, rekha_root=FIXTURES).drift == []
+        assert (out / "tools/run.sh").read_bytes() == was
+
+
+def test_a_file_of_the_teams_where_a_tool_goes_is_drift(tmp_path):
+    out = tmp_path / "out"
+    (out / "tools").mkdir(parents=True)
+    (out / "tools/run.sh").write_text("the team's own\n")
+    with pytest.raises(OwnedDrift) as e:
+        render(profile_file(tmp_path), out, rekha_root=FIXTURES)
+    assert e.value.paths == ["tools/run.sh"] and (out / "tools/run.sh").read_text() == "the team's own\n"
 
 
 def test_an_unrecorded_file_where_an_owned_file_goes_is_drift(tmp_path):
@@ -249,43 +267,56 @@ def test_an_edited_owned_file_no_longer_produced_is_drift(tmp_path):
     assert (out / "backend/jobs.py").exists()
 
 
-def test_a_decided_edit_is_kept(tmp_path):  # SQ10: recorded with a decision, so not drift
+def kept_edit(tmp_path) -> tuple[Path, Path]:
+    """A repo whose team edited an owned file and said to keep it: `rekha render --keep-edits`."""
     profile = profile_file(tmp_path)
     out = render_to(tmp_path / "out", profile)
-    (out / "Makefile").write_text("decided\n")
-    m = Manifest.load(out)
-    m.record("Makefile", "owned", b"decided\n", "644", decision="0002")
-    m.save(out)
-    result = render(profile, out, rekha_root=FIXTURES)
-    assert (out / "Makefile").read_text() == "decided\n" and result.kept_decided == ["Makefile"]
+    (out / "Makefile").write_text("the team's\n")
+    result = render(profile, out, rekha_root=FIXTURES, keep_edits=True)
+    assert result.kept_edited == ["Makefile"] and "Makefile" not in result.written and result.drift == []
+    return profile, out
+
+
+def test_an_edit_the_team_keeps_stays_through_later_renders(tmp_path):  # SQ10
+    profile, out = kept_edit(tmp_path)
+    assert Manifest.load(out).get("Makefile").edited == "yes"  # type: ignore[union-attr]
+    assert Manifest.load(out).drift(out) == []
+    result = render(profile, out, rekha_root=FIXTURES)  # no flag this time: it is remembered
+    assert (out / "Makefile").read_text() == "the team's\n" and result.kept_edited == ["Makefile"]
     assert "Makefile" not in result.written and result.drift == []
     result = render(profile, out, rekha_root=FIXTURES, overwrite_owned=True)
     assert (out / "Makefile").read_text().startswith("# Rendered")
-    assert Manifest.load(out).get("Makefile").decision is None  # type: ignore[union-attr]
-    # --overwrite-owned drops the decided edit too, so it says so: never a silent loss.
-    assert result.drift == [Drift("Makefile", "owned", "changed")] and result.kept_decided == []
+    assert Manifest.load(out).get("Makefile").edited is None  # type: ignore[union-attr]
+    # --overwrite-owned drops the kept edit too, so it says so: never a silent loss.
+    assert result.drift == [Drift("Makefile", "owned", "changed")] and result.kept_edited == []
 
 
-def test_a_decided_edit_that_matches_the_render_is_just_written(tmp_path):
+def test_a_kept_edit_that_matches_the_render_is_just_written(tmp_path):
     profile = profile_file(tmp_path)
     out = render_to(tmp_path / "out", profile)
     m = Manifest.load(out)
-    m.record("Makefile", "owned", (out / "Makefile").read_bytes(), "644", decision="0002")
+    m.record("Makefile", "owned", (out / "Makefile").read_bytes(), "644", edited="yes")
     m.save(out)
     result = render(profile, out, rekha_root=FIXTURES)
-    assert result.kept_decided == [] and "Makefile" in result.written
+    assert result.kept_edited == [] and "Makefile" in result.written
 
 
-def test_a_decided_edit_changed_again_is_drift(tmp_path):
-    profile = profile_file(tmp_path)
-    out = render_to(tmp_path / "out", profile)
-    m = Manifest.load(out)
-    m.record("Makefile", "owned", b"decided\n", "644", decision="0002")
-    m.save(out)
-    (out / "Makefile").write_text("decided, then edited again\n")
+def test_a_kept_edit_changed_again_is_drift(tmp_path):
+    profile, out = kept_edit(tmp_path)
+    (out / "Makefile").write_text("the team's, then edited again\n")
     with pytest.raises(OwnedDrift) as e:
         render(profile, out, rekha_root=FIXTURES)
     assert e.value.paths == ["Makefile"]
+
+
+def test_keep_edits_never_keeps_an_outside_file_or_a_missing_one(tmp_path):
+    profile = profile_file(tmp_path)
+    out = render_to(tmp_path / "out", profile)
+    (out / ".claude/skills/look/SKILL.md").write_text("changed")
+    (out / "Makefile").unlink()
+    with pytest.raises(OwnedDrift) as e:
+        render(profile, out, rekha_root=FIXTURES, keep_edits=True)
+    assert sorted(e.value.paths) == [".claude/skills/look/SKILL.md", "Makefile"]
 
 
 def test_vendored_tree_is_copied_with_source_commit_license(tmp_path):
@@ -316,7 +347,7 @@ def test_a_single_vendored_file_is_never_rendered_either(tmp_path):
 
 def test_manifest_lists_every_written_file_and_nothing_else(tmp_path):
     out = render_to(tmp_path / "out")
-    files = set(tree(out)) - {".rekha/manifest.json"}
+    files = set(tree(out)) - {".rekha/manifest.json", LISTING, *listed(out)[1]}
     m = Manifest.load(out)
     assert set(m.files) == files
     for rel, entry in m.files.items():
@@ -327,12 +358,12 @@ def test_modes_are_applied_and_recorded(tmp_path):  # mode "755" -> executable, 
     out = render_to(tmp_path / "out")
     assert os.access(out / "tools/run.sh", os.X_OK) and not os.access(out / "Makefile", os.X_OK)
     m = Manifest.load(out)
-    assert m.get("tools/run.sh").mode == "755" and m.get("Makefile").mode == "644"  # type: ignore[union-attr]
+    assert m.get("Makefile").mode == "644"  # type: ignore[union-attr]
 
 
 def test_files_end_with_one_newline_and_use_lf(tmp_path):
     out = render_to(tmp_path / "out")
-    copied = {"assets/logo.bin"}
+    copied = {"assets/logo.bin", ARCHIVE}
     for rel, data in tree(out).items():
         if rel in copied:
             continue
@@ -553,10 +584,8 @@ def test_context_has_exactly_the_overview_keys():
             "profile",
             "answers",
             "product_name",
-            "strictness",
             "flags",
             "roles",
-            "role_tools",
             "modules",
             "rules",
             "checks_by_capability",
@@ -597,7 +626,7 @@ def test_context_values():
             "payments": [{"id": "R-NEVER-1", "text": "Never call the payment provider outside payments"}],
         },
     }
-    assert ctx["flags"]["has_jobs"] is True and ctx["strictness"] == "high" and ctx["created"] == "2026-12-14"
+    assert ctx["flags"]["has_jobs"] is True and ctx["created"] == "2026-12-14"
     never = next(r for r in ctx["rules"] if r["id"] == "R-NEVER-1")
     assert never["slug"] == "r_never_1" and never["planted"] == ["backend/tests/rules/planted/r_never_1.py"]
     assert never["check"] == "a pattern search, generated from the profile"

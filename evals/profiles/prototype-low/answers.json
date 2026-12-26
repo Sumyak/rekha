@@ -5,7 +5,6 @@
     "A2": ["owner", "customer"],
     "A3": "Customer picks a time → owner sees the booking → owner confirms it",
     "S1": "prototype",
-    "B1": "low",
     "B2": [],
     "B4": false,
     "C2": "agent",

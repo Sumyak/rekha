@@ -67,6 +67,7 @@ def rules_json(rules: list[dict[str, Any]]) -> str:
                 capabilities,
                 rule["waiting"],
                 rule["fingerprint"],
+                rule["warn"],
             )
         )
     return tool.dumps(rows)

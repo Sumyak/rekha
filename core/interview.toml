@@ -54,20 +54,7 @@ text = "Who uses it? Give each kind of user a short code name, like `reception` 
 open = true
 tier = "core"
 depends_on = []
-derives = { files = [".rekha/roles.toml"], note = "Roles; a demo login per role in the seed data" }
-
-[[question]]
-id = "B1"
-header = "Risk"
-text = "What does a mistake cost?"
-options = ["High: health, safety, legal, money moved", "Medium: money, lost data or trust", "Low: it annoys someone"]
-descriptions = ["Health, safety, legal or money moved: the strictest checks, and a person approves new packages.", "Money, lost data or trust: module boundaries, code owners, and reviewers where their area changes.", "It annoys someone: the basic checks; tests can't be skipped and every never has a check."]
-values = ["high", "medium", "low"]
-recommend = "High: health, safety, legal, money moved"
-why = "Sets the strictness level: how many checks and reviews stand between a change and your users."
-tier = "core"
-depends_on = []
-derives = { note = "The strictness level and everything derived from it" }
+derives = { note = "Roles; a demo login per role in the seed data" }
 
 [[question]]
 id = "B2"
@@ -94,14 +81,14 @@ example = "Encrypt ID numbers with our own key; delete everything two years afte
 recommend = "The basics"
 why = "Fits most products, with nothing extra to build: safe connections, disks and backups scrambled once you turn that on at your host, and each role sees only its part."
 recommend_if = [
-  { when = { B1 = "high", B2 = "health-children" }, recommend = "The basics plus extra locks", why = "A leak of health or children's data hurts people: the app also scrambles the most private details, like names, ID numbers and notes, so a stolen copy of the database doesn't show them. More to build, and harder to search." },
-  { when = { B1 = "high", B2 = "payments" }, recommend = "The basics plus extra locks", why = "A leak of payment data costs people money: the app also scrambles the most private details, like names and account numbers, so a stolen copy of the database doesn't show them. More to build, and harder to search." },
+  { when = { B2 = "health-children" }, recommend = "The basics plus extra locks", why = "A leak of health or children's data hurts people: the app also scrambles the most private details, like names, ID numbers and notes, so a stolen copy of the database doesn't show them. More to build, and harder to search." },
+  { when = { B2 = "payments" }, recommend = "The basics plus extra locks", why = "A leak of payment data costs people money: the app also scrambles the most private details, like names and account numbers, so a stolen copy of the database doesn't show them. More to build, and harder to search." },
 ]
 default = "basics"  # everyone gets the basics; a skip doesn't agree to the work of more
 tier = "core"
 only_if_answer = "B2"
-ask_if = [{ B2 = "health-children" }, { B2 = "payments" }, { B1 = "high" }]
-depends_on = ["B1", "B2"]
+ask_if = [{ B2 = "health-children" }, { B2 = "payments" }]
+depends_on = ["B2"]
 derives = { files = ["docs/data-safety.md"], note = "R083, R084: the page agents read before they store the first sensitive data" }
 
 [[question]]
@@ -110,7 +97,7 @@ header = "Never"
 text = "What must never happen? Include any record that, once written, must never change or be deleted. The init skill proposes 3-5 from your answers for you to edit, remove or add to (the `rekha interview` command alone proposes none)."
 open = true
 tier = "core"
-depends_on = ["A1", "B1", "B2", "E3"]  # E3 first: the commonest never keeps one organisation's data from another
+depends_on = ["A1", "B2", "E3"]  # E3 first: the commonest never keeps one organisation's data from another
 derives = { note = "Each becomes a rule with a check and a planted-violation test" }
 
 [[question]]
@@ -134,13 +121,13 @@ options = ["They go in by themselves, risky ones ask me", "Small ones go in by t
 descriptions = ["An agent lets a change in once every check and review passes; you're asked before anything risky.", "An agent lets in what only changes the product; you let in anything that needed a decision.", "Nothing goes in until you say so; agents never merge."]
 values = ["agent", "agent-low-risk", "person"]
 recommend = "They go in by themselves, risky ones ask me"
-# Asked in B1's own round, so the same words for every risk level: they say what the owner gives up.
+# The words say what the owner gives up.
 why = "Every check and review passes first, and risky changes wait for your yes. You'd see the rest only after they are in, and checks can miss something. Change it any time by saying so."
 default = "person"  # nobody loses control by silence: only the owner's own answer lets agents merge
 default_why = "nobody loses control by saying nothing"
 tier = "core"
 depends_on = []
-derives = { rules = ["R-MERGE"], note = "Branch protection settings; review requirements" }
+derives = { files = ["docs/facts.md"], note = "Who merges" }
 
 [[question]]
 id = "C3"
@@ -195,7 +182,7 @@ values = [false, true]
 recommend = "Skip for now"
 why = "Each keeps a sensible default; agents ask about the first flow when they build it."
 tier = "core"
-depends_on = ["A0", "A1", "A2", "B1", "B2", "B6", "B3", "B4", "C2", "C3", "E3", "E4"]
+depends_on = ["A0", "A1", "A2", "B2", "B6", "B3", "B4", "C2", "C3", "E3", "E4"]
 derives = { note = "R069: asks A3, A4, F1, F2, S1 and H1 now instead of taking their defaults" }
 
 # --- more: asked only when the owner takes G1's offer; otherwise their defaults ---------------------
@@ -214,7 +201,7 @@ id = "S1"
 header = "Stage"
 text = "What stage is it at?"
 options = ["Pilot with real users", "Prototype", "Production at scale"]
-descriptions = ["Real users now: built means on, no new switches or \"off by default\" without you.", "Not in real use yet; in v0 it gets the checks of its risk level.", "Many users; in v0 it gets the checks of its risk level."]
+descriptions = ["Real users now: built means on, no new switches or \"off by default\" without you.", "Not in real use yet: it gets the same checks, so nothing has to be redone later.", "Many users: what is new goes out behind a switch, with a plan for turning it on."]
 values = ["pilot", "prototype", "production"]
 recommend = "Pilot with real users"
 why = "At pilot, built means on: no new switches or \"off by default\" without you."
@@ -231,7 +218,7 @@ example = ["orders", "payments"]
 proposed = "the modules the nevers name"
 tier = "more"
 depends_on = ["G1"]
-derives = { rules = ["R-PURE"], note = "Stricter checks there: rules only in logic.py, a table test for every rule, the safety reviewer on every change" }
+derives = { rules = ["R-PURE"], note = "Stricter checks there: rules only in logic.py, and every rule tested through each way in" }
 
 [[question]]
 id = "F1"
@@ -403,7 +390,7 @@ recommend = "No"
 why = "If yes, the chat-bot role is written: no keys, checked append-only outputs."
 tier = "detailed"
 depends_on = []
-derives = { files = [".rekha/roles.toml"] }
+derives = { note = "Kept in the profile; the one reviewer runs on the session's own model" }
 
 [[question]]
 id = "E8"

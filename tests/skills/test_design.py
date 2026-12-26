@@ -60,7 +60,7 @@ def test_design_skill_has_seven_steps_and_the_five_accessibility_points():
 
 
 # Plan 08 T2 (R033): the design skill is an instruction file, so it reads no answer. The access level (F3) is in
-# docs/design.md › Access, the screenshot order (F2) in docs/facts.md › Limits; every language the UI shows (E6) is
+# docs/design.md › Access; every language the UI shows (E6) is
 # checked in any repo. Each was a branch on the answer here.
 
 
@@ -77,11 +77,11 @@ def test_access_level_is_in_the_design_doc():
     assert "WCAG AA" in design_md(F3="aa") and "Basic" in design_md(F3="basic")
 
 
-def test_screenshot_widths_take_the_order_the_facts_give():
+def test_screenshots_are_always_taken_at_both_widths():
     for f2 in ("both", "phone", "desktop"):
         t = design_skill(F2=f2)
         step6 = t[t.index("### 6.") : t.index("### 7.")]
-        assert "390 px (phone) and 1280 px (desktop), in the order `docs/facts.md` › Limits gives" in step6, f2
+        assert "Always both widths, 390 px (phone) and 1280 px (desktop)" in step6, f2
         assert "webapp-testing" in step6
     assert design_skill(F2="desktop") == design_skill(F2="phone")
 
@@ -206,5 +206,5 @@ def test_impeccables_questions_follow_facts_decides(c3):
     t = design_skill(C3=c3)
     using = t[t.index("## Using Impeccable") :]
     assert "AskUserQuestion" in using and "`docs/facts.md` › Decides" in using
-    assert "Picks made for you" in using and "`docs/design.md`" in using
+    assert "take your recommended pick, write it in `docs/design.md`" in using
     assert t == design_skill(C3="ask" if c3 == "decide" else "decide")

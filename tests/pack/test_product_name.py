@@ -29,8 +29,7 @@ def test_the_name_shows_in_the_header_the_title_and_both_documents(repo):
     assert f"<title>{name}</title>" in (repo / "frontend/index.html").read_text()
     assert header_name(repo) == name
     agents = (repo / "AGENTS.md").read_text()
-    assert agents.startswith(f"# {name}: notes for agents\n")
-    assert f"The product is called {name}." in agents
+    assert agents.startswith(f"# {name}\n")
     assert f"\nName: {name}\n" in (repo / "docs/product.md").read_text()
     assert (
         "<title>App</title>" not in (repo / "frontend/index.html").read_text()
@@ -79,8 +78,7 @@ def test_tsx_holds_the_name_as_one_string_literal(nasty):
 def test_markdown_cannot_be_opened_by_the_name(nasty):
     agents = (nasty / "AGENTS.md").read_text()
     title = agents.splitlines()[0]
-    assert title == '# Bob\'s \\<b>R&D\\</b> "Orders" \\`x\\` \\\\ {{ 7*7 }} ${y}: notes for agents'
-    assert "The product is called Bob's \\<b>R&D" in agents
+    assert title == '# Bob\'s \\<b>R&D\\</b> "Orders" \\`x\\` \\\\ {{ 7*7 }} ${y}'
     product = (nasty / "docs/product.md").read_text()
     assert '\nName: Bob\'s \\<b>R&D\\</b> "Orders" \\`x\\` \\\\ {{ 7*7 }} ${y}\n' in product
     assert "49" not in agents + product
@@ -91,7 +89,7 @@ def test_the_name_stays_on_one_line_even_if_the_profile_has_spaces_around_it(tmp
         tmp_path_factory.mktemp("name"), "spaced", lambda d: d["answers"].update(A0="  Shelf   Counter ")
     )
     assert "<title>Shelf Counter</title>" in (out / "frontend/index.html").read_text()
-    assert (out / "AGENTS.md").read_text().startswith("# Shelf Counter: notes for agents\n")
+    assert (out / "AGENTS.md").read_text().startswith("# Shelf Counter\n")
 
 
 # --- the repo's own formatter must leave the name alone -----------------------------------------

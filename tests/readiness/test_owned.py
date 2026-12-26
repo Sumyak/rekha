@@ -90,7 +90,7 @@ def test_a_record_that_cant_be_read_is_no_record(tmp_path, capsys):
     assert health(repo, capsys)[0] == 2
 
 
-AGENT = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "REKHA_AGENT_LOGIN", "CODEX_SANDBOX", "CURSOR_AGENT")
+AGENT = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "CODEX_SANDBOX", "CURSOR_AGENT")
 
 
 @pytest.fixture

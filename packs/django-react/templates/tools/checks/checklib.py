@@ -58,7 +58,7 @@ INACTIVE = ("pending", "prose-only")
 # The instance key that names what a rule waits for (tools/rules.py's TARGETS, plan 08 T0). An active rule's
 # instance whose target is still in its `waiting` list doesn't run yet.
 TARGETS = {"rule-test": "module", "immutable-record": "table", "scoped-data": "models"}
-# A decision id: four digits or more (the guard's grammar, tools/guard/decisions.py; plan 08 T0).
+# A decision id: four digits or more (tools/decision.py writes them).
 DECISION_ID = re.compile(r"[0-9]{4,}")
 
 
@@ -387,7 +387,6 @@ CHECKED = (
     "design-tokens",
     "doc-fresh",
     "generated-path",
-    "guard-owners",
     "immutable-path",
     "immutable-record",
     "log-shape",
@@ -398,18 +397,11 @@ CHECKED = (
     "sast",
     "scoped-data",
     "secret-scan",
+    "test-integrity",
     "ui-states",
 )
-# CHECKED capabilities that plan 04's hook enforces: their planted example is a tool call sent through
-# the hook (harness.run_guard), and they read their rules from tools/guard/ (config.toml and stack.toml).
-GUARDED_BY_HOOK = ("generated-path", "immutable-path", "ask-gate")
-# ELSEWHERE: enforced and proved by plan 04's hook rules (tools/guard/planted.py) or plan 05's roles.
-ELSEWHERE = ("deny-read", "dep-gate", "git-guard", "merge-guard", "role-split", "stop-check", "test-integrity")
-
-
-class GuardMissing(Exception):
-    """The guard's settings (tools/guard/config.toml, stack.toml) aren't in this repo, so a hook rule can't
-    be planted. Every render writes them, so the planted test fails, saying how to restore them."""
+# ELSEWHERE: the guard (.claude/guard/guard.py) keeps these, and its own `--check` proves them.
+ELSEWHERE = ("deny-read", "git-guard")
 
 
 def has_runner(capability: str, root: Path = ROOT) -> bool:
@@ -424,7 +416,7 @@ def runner(capability: str) -> ModuleType:
     if not (folder / f"{module_name(capability)}.py").is_file():
         raise DataError(
             f"There's no check for `{capability}` in {CHECKS} ({module_name(capability)}.py is missing). "
-            "Fix: use a capability this repo checks, or restore the runner from git."
+            "Fix: use a capability this repo checks, or run this through `make`, which puts Rekha's own back."
         )
     return importlib.import_module(module_name(capability))
 
@@ -545,7 +537,6 @@ def waiting_models(
 
 
 # Which yes an activation needs (R071.1), for the messages that name the command.
-ACTIVATE_YES = "the owner's decision first; no DECISION for a never they gave in the interview, unchanged since"
 
 
 def planted_test(capability: str, rule_id: str) -> tuple[str, str]:
@@ -564,6 +555,11 @@ def planted_test(capability: str, rule_id: str) -> tuple[str, str]:
 def inactive_rules(root: Path = ROOT) -> set[str]:
     """Rules whose checks don't run: pending (waiting for code) or prose only."""
     return {r["id"] for r in load_rules(root) if r["state"] in INACTIVE}
+
+
+def warnings_only(root: Path = ROOT) -> set[str]:
+    """The house-style rules: a broken one is printed, and nothing fails (`warn` in rules.json)."""
+    return {r["id"] for r in load_rules(root) if r.get("warn")}
 
 
 def active_instances(capability: str, root: Path = ROOT, rule: str | None = None) -> list[dict[str, Any]]:

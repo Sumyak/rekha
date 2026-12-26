@@ -1,0 +1,23 @@
+# The generated-path rules: a generated file changes only together with one of its `sources`. Written by Rekha from
+# .rekha/profile.json; tools/checks/generated_path.py says what each key means. Run: tools/checks/run.py generated-path
+
+[[instance]]
+rule = "R-GEN"
+globs = ["frontend/src/shared/api/**"]
+sources = ["backend/**", "tools/api.py", "pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+message = "a generated file changed and nothing it is made from did"
+fix = "put it back as it is on main; to change it, run make api"
+
+[[instance]]
+rule = "R-GEN"
+globs = ["frontend/src/app/routeTree.gen.ts"]
+sources = ["frontend/src/app/routes/**", "frontend/vite.config.ts", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+message = "a generated file changed and nothing it is made from did"
+fix = "put it back as it is on main; to change it, change the route files, then run pnpm --dir frontend build"
+
+[[instance]]
+rule = "R-GEN"
+globs = ["backend/modules/accounts/role_screens.json", "frontend/e2e/rules/__snapshots__/**"]
+sources = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts"]
+message = "a generated file changed and nothing it is made from did"
+fix = "put it back as it is on main; to change it, change frontend/src/app/nav.ts, then run make api"

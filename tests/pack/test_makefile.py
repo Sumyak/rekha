@@ -7,14 +7,13 @@ import sys
 from tests.pack.conftest import load_tool, make_targets, run
 
 BASE = [
-    "setup", "dev", "agent", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "e2e", "verify-full",
-    "api", "health", "screens", "db-reset", "decision", "add-dep", "new-module", "new-feature", "new-screen",
+    "setup", "dev", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "e2e", "verify-full",
+    "api", "health", "screens", "db-reset", "decision", "new-module", "new-feature", "new-screen",
     "new-adapter", "new-migration",
     # plan 08 (registered in its T0): context, feature plans, flows, the rule lifecycle
     "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",
     "plan-clarify",  # plan 08 T10: the clarify step (R069)
-    "decision-ask",  # 2026-12-19, try 4: the line a question to the owner needs
-    "merge",  # R086: the owner's, where GitHub's checks don't run; it refuses everywhere else
+    "merge",  # R086: where GitHub's checks don't run
     "nightly-on", "nightly-off", "nightly-status",  # R099: the night run on this computer (on and off: the owner's)
 ]  # fmt: skip
 JOBS = ["worker", "new-job", "later"]  # with jobs on (E4)
@@ -24,11 +23,10 @@ OPTIONAL = JOBS + AI
 V01 = ["prod-reader", "prod-reader-setup", "prod-reader-check", "prod-views"]
 # Who builds each target's script, while it isn't there: the target says so and exits 2 (plan 08,
 # "Shared files have one owner"). Plan 07's `stubs` step proves none is left at the end.
-UNBUILT: dict[str, str] = {}
 # A value for every argument a target needs, so `make -n` expands each one.
 ARGS = [
     "NAME=x", "MODULE=x", "ROLES=a", "ECO=pypi", "MODULES=x", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
-    "DECISION=0001", "ID=0001", "PR=12",
+    "PR=12",
 ]  # fmt: skip
 
 
@@ -45,13 +43,6 @@ def test_pack_commands_cover_every_target(pack):
     assert set(pack.commands) == set(BASE) | set(OPTIONAL)
     assert all(text.strip() for text in pack.commands.values())
     assert not set(pack.commands) & set(V01)
-
-
-def test_a_command_says_which_plan_builds_it_only_while_it_isnt_built(pack):
-    """`pack.toml [commands]` marks a script that isn't there yet with its task, `(plan 08 T4)`. A built one
-    carries no such mark: the two lists (this file's UNBUILT and the pack's) say the same."""
-    marked = {name: m.group(1) for name, text in pack.commands.items() if (m := re.search(r"\((plan [^)]*)\)$", text))}
-    assert marked == UNBUILT
 
 
 def test_images_table_is_separate_from_versions(pack):
@@ -78,39 +69,14 @@ def test_pack_manifest_basics(pack):
     assert pack.flags == {"has_ui": True, "has_db": True, "has_api_contract": True}
 
 
-def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
-    """The owner reads this, so it says what isn't there in plain words, with no plan or task number of
-    Rekha's own (the try's finding 6)."""
+def test_each_command_reaches_its_script(rendered):
     repo = rendered("full-high")
-    # The second try: `make plan` alone said "NAME is missing" with an example, so an agent filled it in. An
-    # unbuilt target says it isn't available before it asks for any argument.
-    for target in UNBUILT:
-        done = run(repo, "make", "--no-print-directory", target)
-        assert "is missing" not in done.stderr, (target, done.stderr)
-        assert done.returncode == 2, (target, done.stdout, done.stderr)
-        assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
-        assert "plan 0" not in done.stderr and "not built yet" not in done.stderr
-        # make itself exits 2 for any failed recipe, so its own line is what shows the recipe's exit code
-        assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
-    # The same for a script the repo doesn't have (taken away here for a moment, so this holds once every target
-    # is built): no argument is asked for first.
-    script, kept = repo / "tools/plan.py", repo / "tools/plan.py.kept"
-    script.rename(kept)
-    try:
-        said = {target: run(repo, "make", "--no-print-directory", target) for target in ("plan", "plan-clarify")}
-    finally:
-        kept.rename(script)
-    for target, done in said.items():
-        assert done.returncode == 2 and "is missing" not in done.stderr, (target, done.stderr)
-        assert f"`make {target}` isn't available in this version of Rekha yet." in done.stderr, done.stderr
-        assert re.search(rf"\*\*\* \[(?:[^\]]*: )?{target}\] Error 2\b", done.stderr), done.stderr
-    # built in plan 08 T10: it runs tools/plan.py, which says there is no plan yet
+    done = run(repo, "make", "--no-print-directory", "plan")
+    assert done.returncode == 2 and "NAME is missing. Fix: make plan NAME=cancel-order" in done.stderr, done.stderr
     done = run(repo, "make", "--no-print-directory", "plan-resume")
     assert done.returncode == 0 and "No active plan" in done.stdout, done.stdout + done.stderr
-    # built in plan 06 T1: it runs tools/health/run.py, which says the level (0: nothing is installed here)
     done = run(repo, "make", "--no-print-directory", "health")
-    assert done.returncode == 0 and "isn't available" not in done.stderr, done.stderr
-    assert "Level 4: not checked in v0" in done.stdout, done.stdout
+    assert done.returncode == 0 and done.stdout.startswith("Level 0"), done.stdout + done.stderr
     # each argument reaches the script whole: a space in ONLY can't slip in another option (`--seen` is the owner's)
     done = run(repo, "make", "--no-print-directory", "health", "ONLY=dep-audit --seen")
     assert done.returncode == 2 and "`dep-audit --seen`" in done.stderr, done.stderr
@@ -122,20 +88,15 @@ def test_an_unbuilt_target_says_so_in_plain_words_and_exits_2(rendered):
     finally:
         (repo / ".rekha/zz-path/tomllib.py").unlink()
         (repo / ".rekha/zz-path").rmdir()
-    assert done.returncode == 0 and "Level 4: not checked in v0" in done.stdout, done.stderr
-    # built in plan 08 T9: it runs tools/rules.py activate, which refuses here (the rule's table test isn't written)
+    assert done.returncode == 0 and done.stdout.startswith("Level 0"), done.stderr
+    # the rule's table test isn't written, so this refuses
     done = run(
         repo, "make", "--no-print-directory", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0002"
     )
-    assert "isn't available" not in done.stderr and "test_r_never_3_table" in done.stderr, done.stderr
+    assert "test_r_never_3_table" in done.stderr, done.stderr
     assert re.search(r"\*\*\* \[(?:[^\]]*: )?rule-activate\] Error 1\b", done.stderr), done.stderr
     text = (repo / "Makefile").read_text()
-    assert "not installed yet" not in text  # plan 08 T0 replaced the old stub with `built`
     assert not re.search(r"\bplan \d\d\b|\bT\d+\)", text, flags=re.I)  # no task numbers of Rekha's
-    for target in UNBUILT:
-        if target in make_targets(repo):
-            recipe = text.split(f"\n{target}:", 1)[1].split("\n\n", 1)[0]
-            assert "$(call built," in recipe, target
 
 
 def test_each_target_is_phony_and_documented(repo):
@@ -154,7 +115,7 @@ def test_makefile_passes_make_dry_run(repo):
 
 def test_new_arguments_are_passed_on(rendered):
     """`make decision` takes MODULES (with FEATURE, RULES, SUPERSEDES: plan 08 T1); `make new-module` takes
-    CRITICAL and DECISION (plan 08 T16). Each is passed on to its script as a flag."""
+    CRITICAL (plan 08 T16). Each is passed on to its script as a flag."""
     repo = rendered("full-high")
     done = run(repo, "make", "-n", "decision", "NAME=x", "MODULES=orders,payments", "FEATURE=orders/place_order",
                "RULES=R-NEVER-2", "SUPERSEDES=0002", "TITLE=T")  # fmt: skip
@@ -162,12 +123,10 @@ def test_new_arguments_are_passed_on(rendered):
     for flag in ('--modules "orders,payments"', '--feature "orders/place_order"', '--rules "R-NEVER-2"',
                  '--supersedes "0002"', '--title "T"'):  # fmt: skip
         assert flag in done.stdout, (flag, done.stdout)
-    done = run(repo, "make", "-n", "new-module", "NAME=refunds", "CRITICAL=1", "DECISION=0171")
-    assert done.returncode == 0 and "--critical" in done.stdout and '--decision "0171"' in done.stdout, done.stdout
-    done = run(repo, "make", "-n", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders", "DECISION=0163")
-    assert 'tools/rules.py activate --rule "R-NEVER-3" --target "orders" --decision "0163"' in done.stdout
-    done = run(repo, "make", "-n", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders")  # R071.1: no decision needed
-    assert done.returncode == 0 and "--decision" not in done.stdout, done.stdout + done.stderr
+    done = run(repo, "make", "-n", "new-module", "NAME=refunds", "CRITICAL=1")
+    assert done.returncode == 0 and "--critical" in done.stdout, done.stdout
+    done = run(repo, "make", "-n", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders")
+    assert 'tools/rules.py activate --rule "R-NEVER-3" --target "orders"' in done.stdout, done.stdout + done.stderr
 
 
 def test_a_target_missing_its_argument_says_how(rendered, tmp_path):
@@ -304,24 +263,3 @@ def test_the_job_librarys_registration_lines_do_not_bury_the_demo_logins(rendere
     assert '"procrastinate.periodic"' in base and '"procrastinate.blueprints"' in base
     assert '"level": "WARNING"' in base
     assert "procrastinate" not in (rendered("min-low") / "backend/config/settings/base.py").read_text()
-
-
-def test_decision_ask_prints_the_line_for_the_question_and_grants_nothing(rendered):
-    """Draft, ask, then the owner's words: the line names everything the draft does."""
-    repo = rendered("full-high")
-    done = run(repo, "make", "--no-print-directory", "decision-ask")
-    assert done.returncode == 2 and "ID is missing" in done.stderr, done.stderr
-    draft = repo / "docs/decisions/0097-parcels.md"
-    draft.write_text(
-        "# 0097 · Parcels\n- Date: 2026-12-19\n- Modules: repo\n- The owner's words: \n- What changed:\n"
-        "  - the package `barcodes`, with `make add-dep ECO=pypi NAME=barcodes`\n  - `merge.py`, once checks pass\n"
-    )
-    try:
-        done = run(repo, "make", "--no-print-directory", "decision-ask", "ID=0097")
-        kept = draft.read_text()
-    finally:
-        draft.unlink()
-    assert done.returncode == 0, done.stderr
-    line = "For the record: the package `barcodes`, with `make add-dep ECO=pypi NAME=barcodes`; `merge.py`, once checks"
-    assert line in done.stdout and "grants nothing" in done.stdout, done.stdout
-    assert "- The owner's words: \n" in kept

@@ -1,7 +1,7 @@
 """The rendered repo's own stdlib scripts that the plugin runs too, so the two can't differ (plan 08 T0, T3).
 
-`tools/rules.py` holds the rows of `tools/checks/rules.json`, the never fingerprint and `top_nevers`; the
-render imports it from `core/templates/tools/rules.py`, the file it copies into every repo."""
+`tools/rules.py` holds the rows of `tools/checks/rules.json`, the never fingerprint and `top_nevers`; the render
+imports it from `core/templates/tools/`, the file it copies into every repo."""
 
 from __future__ import annotations
 

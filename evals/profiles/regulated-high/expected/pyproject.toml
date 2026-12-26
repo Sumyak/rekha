@@ -29,7 +29,7 @@ dev = [
 package = false
 # R-COOLDOWN: a release must be 7 days old before uv will install it.
 exclude-newer = "7 days"
-# R-LOCK at High: never build a Python package from source; one that has no wheel is an ask-first item.
+# R-LOCK where something is at stake: never build a Python package from source; one that has no wheel is an ask-first item.
 no-build = true
 
 [tool.pytest.ini_options]
@@ -44,7 +44,8 @@ markers = ["slow: slow tests, run by `make verify-full` only"]
 [tool.ruff]
 line-length = 120
 target-version = "py313"
-extend-exclude = ["frontend", "node_modules", ".claude"]  # skills and agents: prose, and vendored bytes at a pinned commit
+# tools: Rekha's own, unpacked and out of git; .claude: the guard, and skills copied at a pinned commit
+extend-exclude = ["frontend", "node_modules", "tools", ".claude"]
 force-exclude = true  # exclusions hold for files named on the command line too (a fast run names them)
 
 [tool.ruff.format]
@@ -57,7 +58,6 @@ select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]
 [tool.ruff.lint.per-file-ignores]
 "**/migrations/*.py" = ["E501", "UP", "B", "I"]
 "**/tests/**" = ["B011"]
-"tools/**" = ["DTZ"]  # the tools are plain scripts, not app code: the clock rule is for backend/
 # A planted test keeps the exact three lines the add-check skill writes (see [tool.ruff.format]).
 "backend/tests/rules/planted/r_*.py" = ["I001", "E501"]
 
@@ -65,7 +65,7 @@ select = ["E", "F", "W", "I", "UP", "B", "DTZ", "C4", "SIM"]
 known-first-party = ["config", "modules", "seed"]
 
 [tool.pyright]
-include = ["backend", "tools"]
+include = ["backend"]
 exclude = ["**/migrations", "frontend", "**/node_modules"]
 extraPaths = ["backend"]
 pythonVersion = "3.13"

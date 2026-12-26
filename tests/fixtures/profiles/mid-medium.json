@@ -14,7 +14,6 @@
     ],
     "A3": "Staff open the day's orders → mark one baked → mark it handed over",
     "S1": "pilot",
-    "B1": "medium",
     "B2": [
       "personal"
     ],
@@ -34,7 +33,6 @@
     "A2": "owner",
     "A3": "owner",
     "S1": "owner",
-    "B1": "owner",
     "B2": "owner",
     "C2": "owner",
     "E3": "owner",
@@ -43,7 +41,6 @@
     "F1": "owner",
     "F2": "owner"
   },
-  "strictness": "medium",
   "nevers": [
     {
       "id": "R-NEVER-1",
@@ -86,10 +83,6 @@
     "node": "24",
     "typescript": "6"
   },
-  "limits": {
-    "question_budget": 3,
-    "owner_wait_days": 7,
-    "ci_rounds": 2
-  },
+  "limits": { "doc_fresh_days": 90 },
   "created": "2026-12-14"
 }

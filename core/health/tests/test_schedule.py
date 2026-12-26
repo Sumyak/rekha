@@ -25,6 +25,7 @@ from health.model import Finding
 from health.registry import REGISTRY, Registry, load_checks, run_checks
 from health.repo import Repo
 from health.tests import fakes
+from rekha import toolbox, unpack
 
 HERE = Path(schedule.__file__).resolve()
 REAL_BY_AGENT = schedule.by_agent
@@ -114,11 +115,7 @@ def gone(pid: int, wait: float = 10) -> bool:
 
 
 def pack_tool(name: str) -> Path:
-    """One of the pack's tools: beside tools/health in a rendered repo, in the pack's templates in Rekha's."""
-    for found in (HERE.parents[1] / name, HERE.parents[2] / "packs/django-react/templates/tools" / name):
-        if found.is_file():
-            return found
-    raise FileNotFoundError(name)
+    return HERE.parents[2] / "packs/django-react/templates/tools" / name
 
 
 def project_of(folder: str) -> str:
@@ -155,10 +152,13 @@ class Computer:
         self.root = self._owners_repo(tmp / repo_name)
 
     def _owners_repo(self, root: Path) -> Path:
-        (root / "tools/health").mkdir(parents=True)
-        shutil.copy2(HERE, root / "tools/health/schedule.py")
-        for name in ("worktree_env.py", "db_reset.py"):
-            shutil.copy2(pack_tool(name), root / "tools" / name)
+        tools = {"tools/health/schedule.py": HERE} | {
+            f"tools/{name}": pack_tool(name) for name in ("worktree_env.py", "db_reset.py")
+        }
+        (root / ".rekha").mkdir(parents=True)
+        archive = toolbox.build({rel: (path.read_bytes(), "755") for rel, path in tools.items()})
+        (root / unpack.ARCHIVE).write_bytes(archive)
+        unpack.unpack(root)
         (root / "docker-compose.yml").write_text("services: {}\n")
         (root / "README.md").write_text("the shop\n")
         fakes.commit(root, "the first")
@@ -234,9 +234,9 @@ def test_on_installs_one_launch_agent_with_absolute_paths_and_nothing_secret(com
     assert set(data["EnvironmentVariables"]) == {"PATH"}
     argv = data["ProgramArguments"]
     assert argv[0] == str(computer.bin / "uv") and Path(argv[0]).is_absolute()
-    assert argv[-3:] == ["run", "--root", str(computer.root.resolve())]
+    assert argv[-4:] == ["tools/health/schedule.py", "run", "--root", str(computer.root.resolve())]
     runner = Path(argv[argv.index("-P") + 1])
-    assert runner.is_absolute() and runner == place.copy / "tools/health/schedule.py" and runner.is_file()
+    assert runner.is_absolute() and runner == place.copy / unpack.ARCHIVE and runner.is_file()
     assert all(Path(p).is_absolute() for p in data["EnvironmentVariables"]["PATH"].split(os.pathsep))
     assert data["ProcessType"] == "Background"
     assert computer.asked("launchctl")[-1] == ["bootstrap", f"gui/{os.getuid()}", str(plist)]
@@ -337,7 +337,7 @@ def test_windows_is_told_how_and_nothing_is_installed(computer, monkeypatch, cap
 def test_a_main_without_the_night_run_is_refused(computer, capsys):
     fakes.git(computer.root, "stash", "-u")
     fakes.git(computer.root, "checkout", "-q", "main")
-    fakes.git(computer.root, "rm", "-q", "tools/health/schedule.py")
+    fakes.git(computer.root, "rm", "-q", unpack.ARCHIVE)
     fakes.commit(computer.root, "no night run")
     fakes.git(computer.root, "checkout", "-q", "owners-work")
     fakes.git(computer.root, "stash", "pop")
@@ -564,8 +564,8 @@ def test_health_lists_the_night_run_as_information_only(copy):
     assert "off on this computer" in off.what
     place = schedule.Place(copy)
     place.made()
-    (place.copy / "tools/health").mkdir(parents=True)  # the copy the scheduler starts is there
-    (place.copy / "tools/health/schedule.py").write_text("")
+    (place.copy / ".rekha").mkdir(parents=True)  # the copy the scheduler starts is there
+    (place.copy / unpack.ARCHIVE).write_bytes(b"")
     schedule.write_json(place.installed, {"uv": sys.executable, "since": schedule.stamp(NOW)})
     old = NOW - datetime.timedelta(days=5)
     schedule.write_json(place.last, {"started": schedule.stamp(old), "result": "passed", "commit": "abc1234def"})
@@ -685,7 +685,7 @@ def test_one_night_run_for_a_repo_whatever_folder_turns_it_on(computer, tmp_path
     assert computer.on(here=other) == 0
     assert computer.on() == 0
     assert [p.name for p in (computer.home / "Library/LaunchAgents").iterdir()] == [computer.place.plist.name]
-    assert not (other / ".rekha").exists()
+    assert not (other / ".rekha/nightly").exists()
     computer.night()
     said = schedule.finding(schedule.Place.of(other), NOW.date(), True)
     assert said is not None and "passed" in said[0]

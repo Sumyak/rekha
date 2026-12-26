@@ -5,7 +5,6 @@
     "A2": ["owner", "staff", "customer"],
     "A3": "Customer places an order → staff see it → staff mark it packed",
     "S1": "pilot",
-    "B1": "high",
     "B2": ["personal", "health-children"],
     "B4": true,
     "C2": "person",

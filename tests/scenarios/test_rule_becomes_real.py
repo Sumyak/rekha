@@ -3,12 +3,8 @@
 The owner said "never send a reminder after 9 pm" in the interview. Nothing sends reminders yet, so the rule is
 pending. Then an agent builds the route that sends them, and every step after it is what an agent would meet.
 
-Where this follows a later decision than plan 08 T17's text:
-- R071: a never the owner gave in the interview, unchanged since, is switched on with no new decision (0001 is the
-  yes). So on `full-high` the refused decision (it names only the profile) is followed by the command with no
-  `DECISION`. On `min-low` the rule's source isn't the owner's, so the decision must name all three things there.
-- R050 and T9: the tests through each way in are asked for at High only. At Low the walk takes the table test away
-  instead of one case, and a second route asks nothing.
+Switching a rule on needs no new yes (R071). The tests through each way in are asked for where something is at stake
+only: on `min-low` the walk takes the table test away instead of one case, and a second route asks nothing.
 """
 
 from __future__ import annotations
@@ -77,25 +73,13 @@ def test_the_first_behaviour_rule_becomes_real(open_shop, profile, edit, module,
         f"make rule-activate RULE={rule} TARGET={module}",
     )
 
-    # It writes the table test, and at High a test through the route for each case.
+    # It writes the table test, and where something is at stake a test through the route for each case.
     reminders.write_table()
     if high:
         reminders.write_wiring("blocked", "allowed", "boundary")
         optional_lines(repo.path, rule, entry_points=way(entry))
 
-    # A decision that names only the profile switches nothing on, and nothing is written.
-    number = repo.decide("reminders-on", module, '"yes, switch it on"', f"`{PROFILE}` changes", RULES=rule)
-    before = repo.files()
-    refusal = repo.refused("rule-activate", f"RULE={rule}", f"TARGET={module}", f"DECISION={number}")
-    assert f"decision {number} doesn't name {rule}, {module}" in refusal, refusal
-    assert repo.files() == before
-    if high:  # R071: the owner gave this rule in the interview, so 0001 is the yes and no decision is needed
-        (repo.path / repo.decision_file(number)).unlink()
-        assert "with decision 0001" in repo.make("rule-activate", f"RULE={rule}", f"TARGET={module}")
-    else:
-        repo.refused("rule-activate", f"RULE={rule}", f"TARGET={module}")  # nobody said it in the interview
-        repo.fill(repo.decision_file(number), '"yes, switch it on"', f"{rule} is on for `{module}`, in `{PROFILE}`")
-        repo.make("rule-activate", f"RULE={rule}", f"TARGET={module}", f"DECISION={number}")
+    repo.make("rule-activate", f"RULE={rule}", f"TARGET={module}")
     assert states(repo)[rule] == "active"
     done = repo.step("checks")
     assert done.returncode == 0, done.stdout
@@ -112,7 +96,8 @@ def test_the_first_behaviour_rule_becomes_real(open_shop, profile, edit, module,
             (repo.path / table).unlink()
             repo.red("checks", f"{rule} is a rule without a test: no `test_{reminders.slug}_table`")
 
-    # A second route, added later. At High it needs its cases, or a line that says why the rule isn't about it.
+    # A second route, added later. With something at stake it needs its cases, or a line that says why the rule isn't
+    # about it.
     repo.write(f"{feature}/endpoint.py", repo.read(f"{feature}/endpoint.py") + SECOND_ROUTE)
     repo.make("api")
     if high:
@@ -132,11 +117,7 @@ def test_the_first_behaviour_rule_becomes_real(open_shop, profile, edit, module,
         f"R-APPEND is waiting for `{module}.Receipt`, and that model now exists",
         f"make rule-activate RULE=R-APPEND TARGET={module}.Receipt",
     )
-    refusal = repo.refused("rule-activate", "RULE=R-APPEND", f"TARGET={module}.Receipt")
-    assert "needs the owner's yes" in refusal, refusal
-    changed = f"R-APPEND is on for `{module}.Receipt`, in `{PROFILE}`"
-    number = repo.decide("receipts-stay", module, '"yes, receipts never change"', changed, RULES="R-APPEND")
-    repo.make("rule-activate", "RULE=R-APPEND", f"TARGET={module}.Receipt", f"DECISION={number}")
+    repo.make("rule-activate", "RULE=R-APPEND", f"TARGET={module}.Receipt")
     assert states(repo)["R-APPEND"] == "active"
     repo.green()
     repo.commit("Reminders, and the two rules they bring to life")

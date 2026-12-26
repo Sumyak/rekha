@@ -1,5 +1,5 @@
-# The sast rule: ruff's security rules (S) over the backend; Semgrep joins them from Medium (section
-# 05). Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's
+# The sast rule: ruff's security rules (S) over the backend; Semgrep joins them once something is
+# at stake (section 05). Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's
 # decision first); a false positive gets an exception in .rekha/exceptions.toml.
 # Run: tools/checks/run.py sast
 

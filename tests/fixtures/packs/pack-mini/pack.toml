@@ -40,13 +40,7 @@ template = "checks/scoped.toml.j2"
 
 [capabilities.git-guard]
 
-[capabilities.merge-guard]
-
 [capabilities.test-integrity]
-
-[capabilities.stop-check]
-
-[capabilities.guard-owners]
 
 [capabilities.pii-guard]
 
@@ -58,8 +52,6 @@ template = "checks/scoped.toml.j2"
 
 [capabilities.nav-map]
 
-[capabilities.dep-gate]
-
 [capabilities.dep-cooldown]
 
 [capabilities.dep-lock]
@@ -67,8 +59,6 @@ template = "checks/scoped.toml.j2"
 [capabilities.dep-audit]
 
 [capabilities.sast]
-
-[capabilities.role-split]
 
 [capabilities.pr-shape]
 

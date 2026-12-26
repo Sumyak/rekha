@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import rekha
+from rekha.unpack import ARCHIVE
 from tests.render.golden import TreeDiff, compare_trees, render_to, update_tree
 from tests.render.profiles import NAMES, expected, profile
 
@@ -59,7 +60,7 @@ def test_every_golden_file_is_in_the_golden_manifest(name):
     """And the other way round, so a file can't drop out of one without the other."""
     files = golden_files(name)
     manifest = json.loads(files[".rekha/manifest.json"].read_text(encoding="utf-8"))["files"]
-    assert set(files) == set(manifest) | {".rekha/manifest.json", ".rekha/profile.json"}
+    assert set(files) | {ARCHIVE} == set(manifest) | {".rekha/manifest.json", ".rekha/profile.json"}
 
 
 @pytest.mark.parametrize("name", NAMES)

@@ -1,9 +1,9 @@
 # Written by Rekha (owned): the nightly run. Every night it runs every check on main
-# (`make verify-full`); on Mondays also the audit of the locked packages (R-CVE) and `make health`.
+# (`make verify-full`); on Mondays also `make health`.
 # What isn't right becomes an issue labelled `rekha-nightly`: one for each of these, told again on the same issue
 # while it stays, and closed when the check passes. An issue names the check and how to run it again, never what the
 # check printed: that stays in this run's log, which in a public repo everybody can read too. Only a run on main
-# writes issues. Changing this file needs the owner's recorded decision.
+# writes issues.
 #
 # It can't see whether it runs at all: GitHub switches a schedule off when Actions is off, and in a public repo
 # after 60 days without a commit. The Actions page shows the last run, and its "Run workflow" button starts one.
@@ -59,4 +59,4 @@ jobs:
         if: failure() && steps.nightly.outcome == 'skipped'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -P tools/health/nightly.py --not-started
+        run: python3 -P .rekha/tools.pyz tools/health/nightly.py --not-started

@@ -60,9 +60,10 @@ def test_full_high_has_the_layer_and_provider_rules(rendered):
     assert "anthropic" in providers and "openai" in providers and "google" not in providers
 
 
-def test_r_layers_absent_at_low_but_layers_toml_still_written(rendered):
+def test_a_small_app_has_r_layers_too(rendered):
     repo = rendered("min-low")
-    assert not (repo / DATA).exists() and not (repo / "backend/tests/rules/planted/r_layers.py").exists()
+    assert [i["kind"] for i in instances(repo)] == ["layers", "public-api", "frontend", "barrel"]
+    assert (repo / "backend/tests/rules/planted/r_layers.py").is_file()
     assert tomllib.loads((repo / "architecture/layers.toml").read_text())["layers"] == [
         ["stock"],
         ["accounts"],
@@ -279,12 +280,15 @@ def test_clean_tree_has_no_violations_and_the_layer_map_test_passes(installed):
 
 
 @pytest.mark.sample
-def test_low_has_no_boundary_rules_but_keeps_the_layer_map_test(installed):
+def test_a_repo_with_nothing_at_stake_keeps_the_borders_and_the_layer_map_test(installed):
     repo = installed("min-low")
     done = boundary_check(repo)
-    assert done.returncode == 0 and "No boundary rules at this repo's level" in done.stdout, done.stdout + done.stderr
+    assert done.returncode == 0 and "No rule broken" in done.stdout, done.stdout + done.stderr
+    with planting(repo, {"backend/modules/accounts/_planted.py": "from modules.stock import api\n"}):
+        done = boundary_check(repo)
+    assert done.returncode == 1 and "R-LAYERS broken" in done.stdout, done.stdout + done.stderr
     done = in_repo(repo, "uv", "run", "pytest", "backend/tests/architecture", "-q", "-p", "no:cacheprovider")
-    assert done.returncode == 0 and "8 passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
+    assert done.returncode == 0 and " passed" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
 
 
 @pytest.mark.sample

@@ -1,136 +1,17 @@
-{#- .claude/settings.json (plan 04 T7; section 05 moments 1-3, section 07 "From roles to Claude Code
-    settings"). Every key, event and field here is one docs/research/claude-code-facts.md records.
-    - permissions.allow: the builder's tools (role_tools, as in .rekha/roles.toml).
-    - permissions.deny: Read and Edit rules for the secrets list (a Read deny doesn't cover NotebookEdit,
-      F36), and the raw forms of the risky commands. Deny rules aren't a boundary (F30): the hook parses
-      every spelling, and branch protection and CI are the real stop.
-    - permissions.ask: only edits to the guard's own files and the agent's permission settings, a click at
-      every level (R034: Low, the guard, .claude/settings*.json, .claude/hooks and .rekha; Medium and up,
-      section 05's list). Every other risky step is a wrapper the builder may run: the wrapper checks the
-      owner's recorded decision, so the owner's yes is spoken in chat, not clicked.
-    - permissions.disableBypassPermissionsMode, High only (R035, F50). No sandbox key at any level: the
-      sandbox is the project's to turn on (R036, tools/guard/README.md).
-    - autoMemoryEnabled: false at every level (R045, F52; plan 08 T11). Auto memory is kept on one machine,
-      where no teammate, other agent or check sees it; what an agent learns belongs in the repo.
-    - hooks: exec form (`args`, no shell) with ${CLAUDE_PROJECT_DIR}, so a space in the folder is fine
-      (F9, F10); PreToolUse and PreSkillShellCommand (a skill's injected commands, F46) fail closed
-      (onFailure, F5), and their timeout outlasts the guard's own 10 s deadline. Built as data and
-      written with tojson, so it is always valid JSON. -#}
-{% set ids = rules | rejectattr("state", "equalto", "prose-only") | map(attribute="id") | list %}
-{% set secrets = [".env*", "~/.ssh/**", "~/.aws/**", "~/.config/**", "~/.claude/.credentials.json", "~/.claude.json", "~/.git-credentials", "~/.netrc", "~/.npmrc", "~/.pypirc", "~/.docker/config.json", "~/.pgpass", "~/.pg_service.conf", "~/.netrc.gpg", "~/.railway/**", "~/.fly/**", "~/.render/**", "~/.supabase/**", "~/Library/Application Support/com.vercel.cli/**", "~/.local/share/com.vercel.cli/**", "~/.now/**"] %}
-{% set guard_files = ["tools/guard/**", ".claude/**", ".rekha/**", ".githooks/**", ".github/**", "Makefile", "GNUmakefile", "makefile", ".pre-commit-config.yaml"] %}
-{% set click_low = ["tools/guard/**", ".claude/settings*.json", ".claude/hooks/**", ".rekha/**"] %}
-{#- A slashless pattern like `.env*` matches at any depth, but only under the folder the session is in
-    (`**/.env*` is the same rule); `//**/.env*` matches anywhere on the disk, as R-SECRETS does (F41). -#}
-{% set deep = [] %}
-{% for glob in secrets if "/" not in glob %}{% set _ = deep.append("//**/" ~ glob) %}{% endfor %}
-{% set wrappers = "tools/guard/wrappers/" %}
-{% set deny = [] %}
-{% if "R-SECRETS" in ids %}
-{% for glob in secrets + deep %}{% set _ = deny.append("Read(" ~ glob ~ ")") %}{% endfor %}
-{% for glob in secrets + deep %}{% set _ = deny.append("Edit(" ~ glob ~ ")") %}{% endfor %}
-{#- git stages or shows files that are git-ignored (.env) or outside the repo -#}
-{% for rule in [
-  "Bash(git add -f*)", "Bash(git add * -f*)", "Bash(git add --force*)", "Bash(git add * --force*)",
-  "Bash(git diff --no-index*)", "Bash(git diff * --no-index*)",
-] %}{% set _ = deny.append(rule) %}{% endfor %}
-{% endif %}
-{% if "R-GIT" in ids %}
-{% set git = [
-  "Bash(git push --force*)", "Bash(git push -f*)", "Bash(git push * --force*)", "Bash(git push * -f*)",
-  "Bash(git push --mirror*)", "Bash(git push * --mirror*)", "Bash(git push * +*)",
-  "Bash(git push --no-verify*)", "Bash(git commit --no-verify*)", "Bash(git commit -n*)",
-  "Bash(git merge --no-verify*)", "Bash(git -c core.hooksPath*)", "Bash(git config core.hooksPath*)",
-  "Bash(git config * core.hooksPath*)",
-  "Bash(git * --outp*)", "Bash(git * --upload-pack*)", "Bash(git * --receive-pack*)",
-  "Bash(gh * --repo*)", "Bash(gh * -R*)",
-  "Bash(make --eval*)", "Bash(make * --eval*)", "Bash(make -f*)", "Bash(make * -f*)",
-  "Bash(make --file*)", "Bash(make * --file*)", "Bash(make -C*)", "Bash(make * -C*)",
-  "Bash(make --directory*)", "Bash(make * --directory*)", "Bash(make *SHELL=*)", "Bash(make *MAKEFLAGS=*)",
-  "Bash(*" ~ wrappers ~ "protect.py*--apply*)",
-] %}
-{% for rule in git %}{% set _ = deny.append(rule) %}{% endfor %}
-{% endif %}
-{% set unchecked = (profile.get("identities") or {}).get("github_checks") is false %}
-{% if "R-MERGE" in ids or unchecked %}
-{#- a person merges: the builder's merge.py allow rule loses to this deny -#}
-{% set _ = deny.append("Bash(gh pr merge*)") %}
-{% set _ = deny.append("Bash(*" ~ wrappers ~ "merge.py*)") %}
-{% endif %}
-{% if unchecked %}
-{#- R086: GitHub's checks don't run, so `make merge` is the one way: the owner's alone when a person merges (C2), and
-    an agent's too otherwise, in the one spelling the hook takes. The script refuses the rest itself. Reading or
-    linting the script stays open. -#}
-{% if answers.C2 == "person" %}{% set _ = deny.append("Bash(make merge*)") %}{% endif %}
-{% for rule in ["Bash(*python*owner_merge.py*)", "Bash(./" ~ wrappers ~ "owner_merge.py*)"] %}{% set _ = deny.append(rule) %}{% endfor %}
-{% endif %}
-{#- R057: no production reads at any level until plan 09's production reader is in, whatever a decision
-    says (prod_query.py refuses too) -#}
-{% set _ = deny.append("Bash(*" ~ wrappers ~ "prod_query.py*)") %}
-{#- the owner's local database: `make db-reset` is the owner's command (it refuses an agent too), and these are
-    the raw ways to lose the same data; `--volumes` holds `-v` -#}
-{% for rule in [
-  "Bash(*make*db-reset*)", "Bash(*db_reset.py*)", "Bash(*docker*down*-v*)", "Bash(*docker*rm*-v*)",
-  "Bash(*docker*volume*rm*)", "Bash(*docker*volume*prune*)", "Bash(*docker*system*prune*)",
-] %}{% set _ = deny.append(rule) %}{% endfor %}
-{#- R099: the night run on this computer changes its scheduler, outside the repo: `make nightly-on` and `nightly-off`
-    are the owner's (tools/health/schedule.py refuses an agent too), and these are the raw ways to the same: the
-    script by any path (a `cd` first included), as a module, with on or off last, the scheduler's own commands, its
-    folder. `make nightly-status` stays open, and so does any other file named schedule.py (a product's own module)
-    and the script's tests. -#}
-{% for rule in [
-  "Bash(*make*nightly-on*)", "Bash(*make*nightly-off*)", "Bash(*health/schedule.py*)", "Bash(*health.schedule*)",
-  "Bash(*schedule.py on*)", "Bash(*schedule.py off*)", "Bash(*schedule.py* on)", "Bash(*schedule.py* off)",
-  "Bash(*run_path*schedule.py*)", "Bash(*launchctl*)",
-  "Bash(*crontab*)", "Bash(*LaunchAgents*)", "Edit(~/Library/LaunchAgents/**)",
-] %}{% set _ = deny.append(rule) %}{% endfor %}
-{#- R056: what the owner has read (the decisions merged, agents' picks) is the owner's to say; the hook reads every
-    spelling, and tools/health/run.py refuses an agent too -#}
-{% for rule in ["Bash(*make*SEEN=*)", "Bash(*SEEN=*make*)", "Bash(*health*run.py*--seen*)"] %}{% set _ = deny.append(rule) %}{% endfor %}
-{% if "R-DEPS" in ids %}
-{% set raw = [
-  "Bash(uv add*)", "Bash(uv remove*)", "Bash(uv pip install*)", "Bash(pip install*)", "Bash(pip3 install*)",
-  "Bash(python -m pip install*)", "Bash(python3 -m pip install*)", "Bash(pnpm add*)", "Bash(pnpm remove*)",
-  "Bash(pnpm dlx*)", "Bash(npm install*)", "Bash(npm i *)", "Bash(npx *)", "Bash(yarn add*)", "Bash(bun add*)",
-  "Bash(bunx *)",
-] %}
-{% for rule in raw %}{% set _ = deny.append(rule) %}{% endfor %}
-{% endif %}
-{% if flags.has_ui %}
-{# R026: the design skill is used as vendored text, never through Impeccable's own launcher. #}
-{% for rule in ["Bash(npx impeccable*)", "Bash(pnpm dlx impeccable*)", "Bash(bunx impeccable*)"] %}{% set _ = deny.append(rule) %}{% endfor %}
-{% endif %}
-{% set ask = [] %}
-{#- R034: a click, even after a yes in chat, because an agent can't tell the owner's real yes from text
-    that only looks like one. The wrappers that need the owner's grant are in the builder's allow list
-    (role_tools): each checks the decision itself. -#}
-{% for glob in (guard_files if strictness in ("medium", "high") else click_low) %}
-{% set _ = ask.append("Edit(/" ~ glob ~ ")") %}
-{% endfor %}
-{% set permissions = {"allow": role_tools["builder"], "ask": ask, "deny": deny} %}
-{% if strictness == "high" %}
-{% set _ = permissions.update({"disableBypassPermissionsMode": "disable"}) %}
-{% endif %}
-{% set shim = "${CLAUDE_PROJECT_DIR}/.claude/hooks/" %}
-{% set settings = {
+{#- .claude/settings.json: the secrets files no tool reads, and the guard before each tool call. Nothing else: what the
+    guard refuses, the owner does. Auto memory is off (R045): it is kept on one machine, and what an agent learns
+    belongs in the repo. -#}
+{
   "autoMemoryEnabled": false,
-  "permissions": permissions,
-  "hooks": {
-    "PreToolUse": [{
-      "matcher": "Bash|Monitor|PowerShell|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob",
-      "hooks": [{"type": "command", "command": shim ~ "pre-tool-use.sh", "args": [], "timeout": 15, "onFailure": "block"}],
-    }],
-    "PreSkillShellCommand": [{
-      "matcher": "Bash|PowerShell",
-      "hooks": [{"type": "command", "command": shim ~ "pre-tool-use.sh", "args": [], "timeout": 15, "onFailure": "block"}],
-    }],
-    "PostToolUse": [{
-      "matcher": "Edit|Write|MultiEdit|NotebookEdit",
-      "hooks": [{"type": "command", "command": shim ~ "post-tool-use.sh", "args": [], "timeout": 5}],
-    }],
-    "Stop": [{
-      "hooks": [{"type": "command", "command": shim ~ "stop.sh", "args": [], "timeout": 90}],
-    }],
+  "permissions": {
+    "deny": ["Read(.env)", "Read(.env.local)", "Read(.env.production)", "Read(~/.ssh/**)", "Read(~/.aws/**)"]
   },
-} %}
-{{ settings | tojson(2) }}
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|Read|Edit|Write|MultiEdit|NotebookEdit|Grep",
+        "hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/guard/guard.py\"", "timeout": 10}]
+      }
+    ]
+  }
+}

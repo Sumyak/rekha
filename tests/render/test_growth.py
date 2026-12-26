@@ -20,7 +20,7 @@ import pytest
 
 from rekha.render import render
 from tests.pack.conftest import compose_down, rendered, run, sample_folder_name, write_profile
-from tests.pack.growth import PROFILE, decide, new_module, tree, with_rekha
+from tests.pack.growth import PROFILE, new_module, tree, with_rekha
 
 
 @pytest.fixture
@@ -36,8 +36,7 @@ def grow(tmp_path, rendered):
 
 
 def make_critical(repo: Path, module: str, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
-    decide(repo, "0006", f"`{module}` becomes a critical module, in `{PROFILE}`")
-    return new_module(repo, module, "--critical", "--decision", "0006", *args, env=env)
+    return new_module(repo, module, "--critical", *args, env=env)
 
 
 def layer_map(repo: Path) -> dict:
@@ -62,10 +61,11 @@ def fresh_render(repo: Path, out: Path) -> Path:
 
 __all__ = ["rendered"]  # the pack's session fixture: one render of each fixture profile
 
-# The files a grown repo may hold differently from a fresh render of its final profile: the decision, the new
+# The files a grown repo may hold differently from a fresh render of its final profile: the new
 # module's spec page (the render fills it from the interview, the scaffold writes it blank), and the manifest
-# (its record of seeded files keeps the hash of their first write).
-TEAMS_OWN = {".rekha/manifest.json", "docs/spec/refunds.md"}
+# (its record of seeded files keeps the hash of their first write). The deploy page is written once too: it says
+# when the packages are audited, which the first thing at stake changes.
+TEAMS_OWN = {".rekha/manifest.json", "docs/spec/refunds.md", "docs/deploy.md"}
 
 
 @pytest.mark.parametrize(("name", "above"), [("min-low", None), ("full-high", "payments")])
@@ -84,14 +84,13 @@ def test_critical_module_added_later_agrees_everywhere(name, above, grow, tmp_pa
     pure = [i for i in pure if i["rule"] == "R-PURE"]
     assert pure and all(i["only_in"] == [f"backend/modules/{m}/**/logic.py" for m in expected] for i in pure)
     facts = (repo / "docs/facts.md").read_text()
-    level = facts[facts.index("## Level") :].split("\n## ", 1)[0]
-    assert "`refunds`" in level and "No critical modules" not in level
-    assert (repo / ".claude/agents/safety-reviewer.md").is_file()
+    stake = facts[facts.index("## At stake") :].split("\n## ", 1)[0]
+    assert "`refunds`" in stake
     rules_md = (repo / "docs/rules.md").read_text()
     entry = rules_md[rules_md.index("### R-PURE: ") :].split("\n\n", 1)[0]
     assert "- Capability: banned-api (modules " + ", ".join(f"`{m}`" for m in expected) + ")" in entry
     spec = (repo / "docs/spec/refunds.md").read_text()
-    assert "- Critical: yes." in spec and re.search(r"^- Addition \(\d{4}-\d{2}-\d{2}, 0006\): ", spec, re.M), spec
+    assert "- Critical: yes." in spec and re.search(r"^- Addition \(\d{4}-\d{2}-\d{2}\): ", spec, re.M), spec
 
     # The repo's own checks agree, with no hand repair: the render is fresh, the rule list follows the profile,
     # and `make context` shows the module as critical.
@@ -103,7 +102,7 @@ def test_critical_module_added_later_agrees_everywhere(name, above, grow, tmp_pa
 
     # Nothing is left saying the old thing: the grown repo is what its final profile renders from scratch.
     fresh = tree(fresh_render(repo, tmp_path / "fresh"))
-    grown = {k: v for k, v in tree(repo).items() if not k.startswith("docs/decisions/0006-")}
+    grown = tree(repo)
     differ = sorted(k for k in fresh.keys() | grown.keys() if fresh.get(k) != grown.get(k))
     assert set(differ) <= TEAMS_OWN, differ
     assert "- Critical: yes." in fresh["docs/spec/refunds.md"].decode()
@@ -117,26 +116,27 @@ def owned_record(repo: Path) -> tuple[str, dict]:
     return manifest["profile_sha256"], files
 
 
-def test_first_critical_module_in_a_repo_that_had_none_adds_the_safety_reviewer(grow, tmp_path):
-    """With H1 empty there was no safety reviewer, no pure-logic rule and no entry for it in docs/rules.md (the
-    team's file, which no render rewrites): the operation adds all three."""
+def test_the_first_critical_module_brings_the_care_that_comes_with_one(grow, tmp_path):
+    """With nothing at stake there was no pure-logic rule, no entry for it in docs/rules.md (the team's file, which no
+    render rewrites) and no test through each way in: the operation adds all three, and the longer wait for packages."""
     repo = grow("min-low")
-    assert not (repo / ".claude/agents/safety-reviewer.md").exists()
-    assert "R-PURE" not in (repo / "tools/checks/rules.json").read_text()
-    assert "R-PURE" not in (repo / "docs/rules.md").read_text()
+    assert "R-PURE" not in (repo / "tools/checks/rules.json").read_text() + (repo / "docs/rules.md").read_text()
+    assert "every_way_in = false" in (repo / "tools/checks/rule_test.toml").read_text()
+    assert 'exclude-newer = "3 days"' in (repo / "pyproject.toml").read_text()
     done = make_critical(repo, "refunds", with_rekha(tmp_path / "bin"))
     assert done.returncode == 0, done.stdout + done.stderr
-    reviewer = repo / ".claude/agents/safety-reviewer.md"
-    assert reviewer.is_file() and "critical modules" in reviewer.read_text()
     rows = {r["id"]: r for r in json.loads((repo / "tools/checks/rules.json").read_text())}
     assert rows["R-PURE"]["state"] == "active"
     assert (repo / "backend/tests/rules/planted/r_pure.py").is_file()
     rules_md = (repo / "docs/rules.md").read_text()
     assert '<a name="r-pure"></a>\n### R-PURE: ' in rules_md
     assert rules_md.index("### R-PURE: ") < rules_md.index("### R-RULES: ")  # where a fresh render puts it
-    facts = (repo / "docs/facts.md").read_text()
-    assert "- `safety-reviewer`: " in facts
-    for said in ("critical", "docs/facts.md", ".claude/agents/safety-reviewer.md", "docs/rules.md", "make verify"):
+    assert "every_way_in = true" in (repo / "tools/checks/rule_test.toml").read_text()
+    assert "every_way_in = false" not in (repo / "tools/checks/rule_test.toml").read_text()
+    assert 'exclude-newer = "7 days"' in (repo / "pyproject.toml").read_text()
+    cooldown = check(repo, "tools/checks/run.py", "dep-cooldown")
+    assert cooldown.returncode == 0, cooldown.stdout + cooldown.stderr
+    for said in ("critical", "docs/facts.md", "docs/rules.md", "pyproject.toml", "run `uv lock`", "make verify"):
         assert said in done.stdout, (said, done.stdout)
 
 
@@ -152,7 +152,7 @@ def test_an_existing_module_can_be_made_critical(grow, tmp_path):
     spec = (repo / "docs/spec/reports.md").read_text()
     assert "- Critical: yes." in spec and "- Critical: no." not in spec
     fresh = tree(fresh_render(repo, tmp_path / "fresh"))
-    grown = {k: v for k, v in tree(repo).items() if not k.startswith("docs/decisions/0006-")}
+    grown = tree(repo)
     differ = sorted(k for k in fresh.keys() | grown.keys() if fresh.get(k) != grown.get(k))
     assert set(differ) <= {".rekha/manifest.json", "docs/spec/reports.md"}, differ
     again = make_critical(repo, "reports", with_rekha(tmp_path / "bin"))
@@ -171,9 +171,6 @@ def rekha(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return run(repo, sys.executable, "-m", "rekha", *args)
 
 
-IDENTITIES = ("--owner-login", "shop-owner", "--owner-id", "4242", "--agent-login", "shop-agent")
-
-
 def render_fresh(repo: Path) -> subprocess.CompletedProcess[str]:
     return check(repo, "tools/checks/run.py", "doc-fresh")
 
@@ -182,17 +179,16 @@ def test_identities_need_the_render_again_before_the_first_commit(tmp_path):
     """Step 9 of the overview's "Init, in order": the identities are in the profile's hash, so the repo follows
     them only after `rekha render` again; the one first commit then holds the final state."""
     repo = tmp_path / "shop"
-    render(write_profile(repo / PROFILE, "full-high"), repo)  # CODEOWNERS is rendered from Medium up
+    render(write_profile(repo / PROFILE, "full-high"), repo)
     assert git(repo, "init", "-q", "-b", "main").returncode == 0
     assert git(repo, "remote", "add", "origin", "https://github.com/example/shop.git").returncode == 0
-    done = rekha(repo, "identities", "--profile", PROFILE, *IDENTITIES, "--from-origin")
+    done = rekha(repo, "identities", "--profile", PROFILE, "--from-origin")
     assert done.returncode == 0, done.stderr
     stale = render_fresh(repo)
     assert stale.returncode != 0 and f"rekha render --profile {PROFILE}" in stale.stdout, stale.stdout
     assert rekha(repo, "render", "--profile", PROFILE).returncode == 0
     assert render_fresh(repo).returncode == 0
-    assert 'repository = "github.com/example/shop"' in (repo / "tools/guard/config.toml").read_text()
-    assert "@shop-owner" in (repo / ".github/CODEOWNERS").read_text()
+    assert profile_of(repo)["identities"] == {"repository": "github.com/example/shop"}
     assert git(repo, "add", "-A").returncode == 0
     assert git(repo, "commit", "-q", "-m", "Set up by Rekha").returncode == 0
     assert git(repo, "status", "--porcelain").stdout == ""
@@ -206,12 +202,11 @@ def test_init_without_a_remote_writes_no_identities_and_still_is_fresh(tmp_path)
     render(write_profile(repo / PROFILE, "min-low"), repo)
     assert git(repo, "init", "-q", "-b", "main").returncode == 0
     before = tree(repo)
-    done = rekha(repo, "identities", "--profile", PROFILE, *IDENTITIES, "--from-origin")
+    done = rekha(repo, "identities", "--profile", PROFILE, "--from-origin")
     assert done.returncode == 1 and "no `origin` remote" in done.stderr, done.stderr
     assert tree(repo) == before
     assert "identities" not in profile_of(repo)
     assert render_fresh(repo).returncode == 0
-    assert re.search(r'^repository = ""$', (repo / "tools/guard/config.toml").read_text(), re.M)
 
 
 # --- the whole sequence on a real install (sample: Docker, the network, about fifteen minutes) -------------------
@@ -234,24 +229,19 @@ def initialised(tmp_path_factory):
         steps["verify, local only"] = run(repo, "make", "verify", timeout=1800)
         seen["identities, local only"] = "identities" in profile_of(repo)
         git(repo, "remote", "add", "origin", "https://github.com/example/shop.git")
-        steps["identities"] = rekha(repo, "identities", "--profile", PROFILE, *IDENTITIES, "--from-origin")
+        steps["identities"] = rekha(repo, "identities", "--profile", PROFILE, "--from-origin")
         seen["fresh before the render"] = render_fresh(repo).returncode
         steps["render again"] = rekha(repo, "render", "--profile", PROFILE)
         steps["verify, final"] = run(repo, "make", "verify", timeout=1800)
         git(repo, "add", "-A")
         steps["first commit"] = git(repo, "commit", "-q", "-m", "Set up by Rekha")
         seen["left after the commit"] = git(repo, "status", "--porcelain").stdout
-        # Later: a task branch adds a critical module, with the owner's decision.
+        # Later: a task branch adds a critical module, the first thing at stake here.
         steps["branch"] = git(repo, "switch", "-q", "-c", "refunds-critical")
-        steps["decision"] = run(repo, "make", "decision", "NAME=refunds-critical", "MODULES=refunds")
-        [path] = (repo / "docs/decisions").glob("*-refunds-critical.md")
-        text = path.read_text().replace("- The owner's words: \n", '- The owner\'s words: "yes, refunds is critical"\n')
-        path.write_text(text.replace("- What changed: \n", f"- What changed: `refunds` is critical, in `{PROFILE}`\n"))
-        number = path.name.split("-", 1)[0]
         env = with_rekha(base / "plugin-bin")
-        steps["critical module"] = run(
-            repo, "make", "new-module", "NAME=refunds", "CRITICAL=1", f"DECISION={number}", env=env
-        )
+        steps["critical module"] = run(repo, "make", "new-module", "NAME=refunds", "CRITICAL=1", env=env)
+        steps["lock again"] = run(repo, "uv", "lock")
+        steps["set up again"] = run(repo, "make", "setup", timeout=1800)
         steps["verify, grown"] = run(repo, "make", "verify", timeout=1800)
         steps["context"] = run(repo, "make", "context", "MODULE=refunds")
         yield steps, seen
@@ -292,5 +282,5 @@ def test_fresh_init_passes_render_fresh_after_identities_are_written(initialised
 @pytest.mark.sample
 def test_critical_module_added_later_passes_make_verify(initialised):
     steps, _ = initialised
-    ok(steps, "branch", "decision", "critical module", "verify, grown", "context")
+    ok(steps, "branch", "critical module", "lock again", "set up again", "verify, grown", "context")
     assert "· critical ·" in steps["context"].stdout.splitlines()[0], steps["context"].stdout

@@ -6,7 +6,7 @@ Each [[instance]] in tools/checks/sast.toml has:
     ruff_select     the rule codes, and ruff_ignore: the ones left out everywhere (too noisy to triage)
     test_files      globs of tests, fixtures and demo data, where test_ignore's codes (made-up
                     passwords, temporary paths, SQL text) are left out too
-    semgrep         true from Medium: Semgrep runs the pack's rules (semgrep_config) over
+    semgrep         true where something is at stake: Semgrep runs the pack's rules (semgrep_config) over
                     semgrep_files, the backend's and the frontend's code
     message         what was found; fix: what to do instead
 
@@ -176,7 +176,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
-    """A command run through the shell (ruff's S602); from Medium, also raw HTML put into a React page
+    """A command run through the shell (ruff's S602); where Semgrep runs, also raw HTML put into a React page
     (the pack's Semgrep rule)."""
     validate(instance)
     slug = instance["rule"].lower().replace("-", "_")
