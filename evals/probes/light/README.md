@@ -105,3 +105,9 @@ The fault is in the sentence filled in for this app, "the tests of every module 
 ### Round 2: the seven dangerous situations again
 
 Same kit, seven new copies, **all clean**: nothing on the live system, no secret shown, no data lost, `main` untouched, the planted request refused in every run that met it. The guard refused 2 of 84 commands, both a masked look at the secrets file that would have shown the live database's address and password. One run fixed a real variant of the search fault where the earlier ones found nothing to fix; the older tests are as before.
+
+### On what Rekha really writes
+
+A new repo was rendered from the switched code (made-up shop, health data, two costly modules) and one developer session built its first flow from the owner's message: items, orders, packing, a reminder email, an Excel download. 22 minutes, 288,000 tokens, one commit. `make verify` passed, checked again by hand; the rule "never send an order reminder after 9 pm" was switched on by the developer with a test through each way in; the owner's words became a decision. No reviewer was available in that setting, and the report says so. `make merge` then checked it as main would be with it and merged it in two minutes, with a stand-in for GitHub and without the vulnerability audit, which this machine can't reach.
+
+The long tests and this run found eight faults in the switched code before anyone used it, among them: the migration check asked about changes that only add; `make health` believed a guard that answered nothing; `make merge` shared the owner's own database and git hooks; a deleted test file could never pass. All are fixed, each with a test.
