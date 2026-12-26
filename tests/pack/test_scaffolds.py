@@ -1,5 +1,6 @@
 import ast
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -9,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+import rekha
 from tests.helpers import load
 from tests.pack.conftest import compose_down, load_tool, make_setup, run, sample_folder_name
 
