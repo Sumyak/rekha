@@ -130,7 +130,7 @@ def test_only_a_migration_that_touches_what_is_stored_needs_a_yes():
     """R071.2, and the fourth of the six changes: the preview says which one it is, before anything is written."""
     t = recipe("add-migration")
     assert t.index("DRY=1") < t.index("**`needs a yes`**") < t.index("**Write it:**")
-    assert "**`add-only`** (new tables, columns, indexes or protections) needs no question" in t
+    assert "**`needs no yes`**: go on. It adds tables, columns, indexes or protections" in t
     assert "in a migration of its own" in t  # what needs a yes isn't mixed into what doesn't
     assert "quoting them and naming the file" in t  # what tools/checks/immutable_path.py looks for
     assert "on `main` never changes" in t

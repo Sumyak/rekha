@@ -5,9 +5,9 @@ Runs Django's makemigrations for the module, then formats the new file so `make 
 A migration is never edited once it is committed: make a new one.
 
 `make new-migration MODULE=orders DRY=1` writes nothing: it prints the exact file the scaffold would write, and
-whether it is "add-only" (it only adds, so nobody asks the owner) or "needs a yes", with the reason. Change no model
+whether it is "needs no yes" (it leaves what is stored alone) or "needs a yes", with the reason. Change no model
 between the preview and the scaffold, or the name may change. `make verify` reads the file the same way
-(tools/checks/ask_gate.py, with its settings in tools/checks/ask_gate.toml).
+(tools/checks/stored_data.py).
 
 Written by Rekha; standard library only.
 """
@@ -20,7 +20,6 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
@@ -85,34 +84,25 @@ def previews(root: Path, module: str) -> list[tuple[str, str | None]]:
     return list(found.items())
 
 
-def new_table_defaults(root: Path) -> list[str]:
-    """The repo's own callables that are fine as a default in a new table, as the ask-gate check has them."""
-    try:
-        data = tomllib.loads((root / CHECKS / "ask_gate.toml").read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
-        return []
-    return [str(d) for i in data.get("instance", []) for d in i.get("new_table_defaults", [])]
-
-
-def why_not_add_only(root: Path, rel: str, text: str | None) -> str | None:
-    """Why the migration at `rel` holding `text` needs the owner's yes, or None when it only adds: the check's own
-    reader (tools/checks/add_only.py), with the other migrations in its folder."""
-    path = root / CHECKS / "add_only.py"
+def why_ask(root: Path, rel: str, text: str | None) -> str | None:
+    """Why the migration at `rel` holding `text` needs the owner's yes, or None when it leaves what is stored alone:
+    the check's own reader (tools/checks/stored_data.py), with the earlier migrations in its folder."""
+    path = root / CHECKS / "stored_data.py"
     if text is None:
         return "makemigrations didn't print it"
-    spec = importlib.util.spec_from_file_location("rekha_add_only", path) if path.is_file() else None
+    spec = importlib.util.spec_from_file_location("rekha_stored_data", path) if path.is_file() else None
     if spec is None or spec.loader is None:
-        return f"{CHECKS}/add_only.py, which reads migrations, is missing"
+        return f"{CHECKS}/stored_data.py, which reads migrations, is missing"
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    beside = [p.read_bytes() for p in sorted((root / rel).parent.glob("*.py")) if p.name != Path(rel).name]
-    return module.why_not_add_only("django", text.encode("utf-8"), tuple(new_table_defaults(root)), beside)
+    before = [p.read_bytes() for p in sorted((root / rel).parent.glob("*.py")) if p.name < Path(rel).name]
+    return module.why_ask(text.encode("utf-8"), before)
 
 
 def report(root: Path, verb: str, files: list[tuple[str, str | None]]) -> list[str]:
-    """One line per file, with "add-only" or "needs a yes" and why, then what to do about them."""
-    reasons = {rel: why_not_add_only(root, rel, text) for rel, text in files}
-    out = [f"{verb} {rel}: {'add-only' if why is None else f'needs a yes ({why})'}" for rel, why in reasons.items()]
+    """One line per file, with "needs no yes" or "needs a yes" and why, then what to do about them."""
+    reasons = {rel: why_ask(root, rel, text) for rel, text in files}
+    out = [f"{verb} {rel}: {'needs no yes' if why is None else f'needs a yes ({why})'}" for rel, why in reasons.items()]
     if any(why is not None for why in reasons.values()):
         out.append(
             "Ask the owner what may happen to the data already stored. On a yes, `make decision` quotes them and names "

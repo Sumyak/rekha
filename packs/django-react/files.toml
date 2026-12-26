@@ -1181,8 +1181,8 @@ dest = "tools/checks/against_main.py"
 kind = "owned"
 
 [[file]]
-src = "templates/tools/checks/add_only.py"
-dest = "tools/checks/add_only.py"
+src = "templates/tools/checks/stored_data.py"
+dest = "tools/checks/stored_data.py"
 kind = "owned"
 
 [[file]]

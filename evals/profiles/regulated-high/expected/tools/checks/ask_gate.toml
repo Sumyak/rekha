@@ -4,6 +4,5 @@
 [[instance]]
 rule = "R-ASK"
 migrations = ["backend/**/migrations/**/*.py"]
-new_table_defaults = ["modules.core.clock.now"]
 message = "this migration changes or deletes what is already stored"
 fix = "ask the owner in plain words; on a yes, add a decision that quotes them and names the file (make decision)"

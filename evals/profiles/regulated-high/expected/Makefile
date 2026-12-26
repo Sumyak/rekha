@@ -17,15 +17,8 @@ FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
 # `make` with no goal runs the quick check.
 .DEFAULT_GOAL := verify-fast
 
-# A command a later version of Rekha adds. Until its script is there the target says so in plain words and
-# exits 2. $(1) = the script, $(2) = the command.
-define built
-@if [ -f $(1) ]; then $(2); else echo "\`make $@\` isn't available in this version of Rekha yet." >&2; exit 2; fi
-endef
 comma := ,
 need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
-# For a target whose script isn't built yet: ask for the argument only once it is, so `built` says so first.
-need_built = $(if $(wildcard $(1)),$(call need,$(2),$(3)))
 
 .PHONY: setup dev worker fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision new-module new-feature new-screen new-adapter new-migration new-job new-ai-job context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate later merge nightly-on nightly-off nightly-status
 
@@ -100,7 +93,7 @@ api:
 	@$(TOOL) tools/api.py
 
 health:
-	$(call built,tools/health/run.py,$(UV) python -I tools/health/run.py $(if $(ONLY),--only "$(ONLY)") $(if $(MIN_LEVEL),--min-level "$(MIN_LEVEL)") $(if $(SEEN),--seen))
+	@$(UV) python -I tools/health/run.py $(if $(ONLY),--only "$(ONLY)") $(if $(MIN_LEVEL),--min-level "$(MIN_LEVEL)") $(if $(SEEN),--seen)
 
 screens:
 	$(call need,NAME,make screens NAME=order)
@@ -145,30 +138,30 @@ new-ai-job:
 # Context, feature plans, flows and the rule lifecycle.
 
 context:
-	$(call built,tools/context.py,$(TOOL) tools/context.py $(if $(MODULE),--module "$(MODULE)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(CHANGED),--changed) $(if $(CHECK),--check) $(if $(ALL),--all) $(if $(TODAY),--today "$(TODAY)"))
+	@$(TOOL) tools/context.py $(if $(MODULE),--module "$(MODULE)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(CHANGED),--changed) $(if $(CHECK),--check) $(if $(ALL),--all) $(if $(TODAY),--today "$(TODAY)")
 
 plan:
-	$(call need_built,tools/plan.py,NAME,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
-	$(call need_built,tools/plan.py,MODULES,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
-	$(call built,tools/plan.py,$(TOOL) tools/plan.py new "$(NAME)" --modules "$(MODULES)" $(if $(FEATURES),--features "$(FEATURES)") $(if $(TASK),--task "$(TASK)"))
+	$(call need,NAME,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	$(call need,MODULES,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	@$(TOOL) tools/plan.py new "$(NAME)" --modules "$(MODULES)" $(if $(FEATURES),--features "$(FEATURES)") $(if $(TASK),--task "$(TASK)")
 
 plan-clarify:
-	$(call need_built,tools/plan.py,NAME,make plan-clarify NAME=cancel-order [PR=236])
-	$(call built,tools/plan.py,$(TOOL) tools/plan.py clarify "$(NAME)" $(if $(PR),--pr "$(PR)"))
+	$(call need,NAME,make plan-clarify NAME=cancel-order [PR=236])
+	@$(TOOL) tools/plan.py clarify "$(NAME)" $(if $(PR),--pr "$(PR)")
 
 plan-resume:
-	$(call built,tools/plan.py,$(TOOL) tools/plan.py resume $(if $(NAME),"$(NAME)"))
+	@$(TOOL) tools/plan.py resume $(if $(NAME),"$(NAME)")
 
 plan-done:
-	$(call need_built,tools/plan.py,NAME,make plan-done NAME=cancel-order)
-	$(call built,tools/plan.py,$(TOOL) tools/plan.py done "$(NAME)")
+	$(call need,NAME,make plan-done NAME=cancel-order)
+	@$(TOOL) tools/plan.py done "$(NAME)"
 
 new-workflow:
 	$(call need,MODULE,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
 	$(call need,NAME,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
 	$(call need,KIND,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
 	$(call need,STEPS,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
-	$(call built,tools/scaffold/new_workflow.py,$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" --steps "$(STEPS)")
+	@$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" --steps "$(STEPS)"
 
 rules:
 	@$(TOOL) tools/rules.py sync
@@ -179,4 +172,4 @@ rule-activate:
 	@$(TOOL) tools/rules.py activate --rule "$(RULE)" --target "$(TARGET)"
 
 later:
-	$(call built,backend/modules/core/management/commands/later_actions.py,$(TOOL) tools/setup.py --db-only && $(UV) python backend/manage.py later_actions $(if $(RETRY),--retry "$(RETRY)") $(if $(DONE),--done "$(DONE)") $(if $(CHECKED),--checked))
+	@$(TOOL) tools/setup.py --db-only && $(UV) python backend/manage.py later_actions $(if $(RETRY),--retry "$(RETRY)") $(if $(DONE),--done "$(DONE)") $(if $(CHECKED),--checked)

@@ -44,7 +44,8 @@ markers = ["slow: slow tests, run by `make verify-full` only"]
 [tool.ruff]
 line-length = 120
 target-version = "py313"
-extend-exclude = ["frontend", "node_modules", ".claude"]  # skills and agents: prose, and vendored bytes at a pinned commit
+# tools: Rekha's own, unpacked and out of git; .claude: the guard, and skills copied at a pinned commit
+extend-exclude = ["frontend", "node_modules", "tools", ".claude"]
 force-exclude = true  # exclusions hold for files named on the command line too (a fast run names them)
 
 [tool.ruff.format]

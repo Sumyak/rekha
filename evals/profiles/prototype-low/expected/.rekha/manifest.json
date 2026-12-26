@@ -28,7 +28,7 @@
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "d01a10b2c3209d3cf5e33ac52e7612526b9792597c2fc507e1f0551142285d4d"
+      "sha256": "6e8df32e7104f6c0219ee8e3682bd472f93f4366534c51bb115c9627048fd557"
     },
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
@@ -592,7 +592,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e5b650e74e48c5480b8e8d57856d00878c197682c84082edc11d71180ff76213"
+      "sha256": "7b33eef56535f4bc46150b9797969b460d26e83a4ac51f4da9eb205351737565"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -607,7 +607,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "2cf67fb3e56aaeafa0e214b8935c186be5f9d5691dcff78d3e16c0a820c41aed"
+      "sha256": "d791285414fe4d7744ab44c14fcb362afd97e66e0b7210fc365237b59779d8b9"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -1157,7 +1157,7 @@
     "backend/tests/rules/test_registry.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7cedd547714527671ddf4e634245b20501b6aa58b19a7b3c288ca04662de9d84"
+      "sha256": "703ddf784b5d188f20c72ff6f0b5bfe739ec8b0f43280676a4610fe2250c7a6e"
     },
     "backend/tests/test_seed.py": {
       "kind": "seeded",
@@ -1607,7 +1607,7 @@
     "pyproject.toml": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "afebf0de45826ed03c475ee2070cc1e291230c04bd9e9f972785f94fbcc7217a"
+      "sha256": "854d2325f981c265b9e8663f77a27f6a403c50c9118aaebfc1e2686c13ddd703"
     },
     "renovate.json": {
       "kind": "owned",
@@ -1622,7 +1622,7 @@
     "tools/checks/ask_gate.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "5f5e24de1690f5f9cc00b4155a6c945fc5b2df9109ef58dd5bc65418ef847124"
+      "sha256": "fc45d3444130cbe27a55b66dd5fa4682978068af4202b19c9f13c55c032b4b69"
     },
     "tools/checks/banned_api.toml": {
       "kind": "owned",

@@ -122,7 +122,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 
 An owner's "never do X without me" joins the list. Merging (when the owner merges), the live system and deleting a database are the owner's own.
 
-**What a file can show, the check keeps.** A new migration that does more than add, or a change to a path the owner named, fails `make verify` until a decision in the same change quotes the owner and names the file. `make new-migration DRY=1` says beforehand which it is. `tools/checks/add_only.py` decides, reading the file and never running it: what it doesn't know asks once too often, never once too few. A migration that adds something risky for old rows (a unique column, no default) counts as altering.
+**What a file can show, the check keeps.** A new migration that can change or delete stored data, or a change to a path the owner named, fails `make verify` until a decision in the same change quotes the owner and names the file. `make new-migration DRY=1` says beforehand which it is. `tools/checks/stored_data.py` decides, reading the file and never running it. New tables, columns, indexes, protections and names ask nothing, and neither does a changed column whose values stay as they are (new choices, a longer text, a unique rule). Removing a column, a table or a protection, turning a column into another kind, shortening one, and any code or SQL ask; so does a file it can't read.
 
 **What no file shows, the page keeps:** the agent asks in the session and waits. There are no approval commands, no grants and no wrappers. A decision that a newer one replaced is no yes.
 

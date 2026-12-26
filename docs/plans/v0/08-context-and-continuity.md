@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.13 standard library (`ast`, `tomllib`, `json`, `hashlib`, `subprocess` for git), Jinja2, pytest and pytest-django, Procrastinate (the pinned version in `pack.toml`), Docker Compose, Renovate, `claude -p --output-format stream-json` for the proof.
 
-**Spec:** `docs/spec/02-commands.md`, `04-repo-it-writes.md`, `05-enforcement.md`, `08-task-flow.md`, `09-skills-and-reviewers.md`, `10-health-and-cleanup.md`, `11-testing-rekha.md`, `12-roadmap.md`, `13-file-formats.md`; `review-notes.md` (the R033 section, "Outside review", R041–R050, "second pass: verified facts", "third pass"); `docs/research/context-and-workflows.md`, `no-two-truths.md`, `architecture-for-agents.md`, `ui-navigation.md`, `pilot-lessons.md`. Where this plan and the research differ, the review notes decide, and the difference is listed under "Where this plan departs from the research".
+**Spec:** `docs/spec/02-commands.md`, `04-repo-it-writes.md`, `05-enforcement.md`, `08-task-flow.md`, `09-skills-and-reviewer.md`, `10-health-and-cleanup.md`, `11-testing-rekha.md`, `12-roadmap.md`, `13-file-formats.md`; `review-notes.md` (the R033 section, "Outside review", R041–R050, "second pass: verified facts", "third pass"); `docs/research/context-and-workflows.md`, `no-two-truths.md`, `architecture-for-agents.md`, `ui-navigation.md`, `pilot-lessons.md`. Where this plan and the research differ, the review notes decide, and the difference is listed under "Where this plan departs from the research".
 
 ## Open for the owner
 

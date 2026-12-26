@@ -128,7 +128,7 @@ def main(argv: list[str] | None = None, root: Path = checklib.ROOT) -> int:
         else:
             if not checklib.has_runner(args.what, root):
                 runners = sorted(p.stem.replace("_", "-") for p in (root / checklib.CHECKS).glob("*.py"))
-                known = [r for r in runners if r not in ("checklib", "report", "run", "against-main", "add-only")]
+                known = [r for r in runners if r not in ("checklib", "report", "run", "against-main", "stored-data")]
                 print(
                     f"This repo has no `{args.what}` check ({checklib.CHECKS}/{checklib.module_name(args.what)}.py). "
                     f"Fix: name one it has: {', '.join(known) or 'none yet'}, `all` or `empty`.",

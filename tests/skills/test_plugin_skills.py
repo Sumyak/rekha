@@ -311,7 +311,7 @@ def test_health_runs_the_repos_own_copy():
 
 
 def test_health_explains_levels_and_lists_worst_first():
-    for word in ("Guarded", "Verified", "Current", "not checked in v0", "worst first", "findings", "fix"):
+    for word in ("Guarded", "Verified", "Current", "worst first", "findings", "fix"):
         assert word.lower() in HEALTH.lower(), word
     for status in ("fail", "pending", "info", "na"):
         assert f"`{status}`" in HEALTH, status

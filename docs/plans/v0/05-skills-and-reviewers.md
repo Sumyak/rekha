@@ -8,7 +8,7 @@
 
 **Tech Stack:** Markdown with YAML front matter, Jinja2, pytest; one maintainer script in Python for vendoring.
 
-**Spec:** `docs/spec/02-commands.md` (init's 11 steps, health), `03-interview.md` (how it asks, playback), `08-task-flow.md` (all), `09-skills-and-reviewers.md` (all), `07-roles-and-containment.md` (asking the owner, answering from facts); overview SQ5, SQ11, SQ18, SQ19.
+**Spec:** `docs/spec/02-commands.md` (init's 11 steps, health), `03-interview.md` (how it asks, playback), `08-task-flow.md` (all), `09-skills-and-reviewer.md` (all), `07-containment.md` (asking the owner, answering from facts); overview SQ5, SQ11, SQ18, SQ19.
 
 ## Global Constraints
 

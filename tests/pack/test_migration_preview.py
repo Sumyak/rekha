@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-import tomllib
 from pathlib import Path
 
 from tests.pack.conftest import TEMPLATES, load_tool
@@ -138,8 +137,8 @@ def _dry_run(tmp_path, monkeypatch, capsys, stdout: str) -> tuple[str, list[str]
     """What `make new-migration DRY=1` prints, and the makemigrations command it ran."""
     tool = load_tool("tools/scaffold/new_migration.py")
     root = fake_repo(tmp_path)
-    (root / "tools/checks").mkdir(parents=True)
-    shutil.copy(TEMPLATES / "tools/checks/add_only.py", root / "tools/checks")
+    (root / "tools/checks").mkdir(parents=True, exist_ok=True)
+    shutil.copy(TEMPLATES / "tools/checks/stored_data.py", root / "tools/checks")
     seen: list[str] = []
 
     def fake_run(cmd, **kw):
@@ -154,14 +153,14 @@ def _dry_run(tmp_path, monkeypatch, capsys, stdout: str) -> tuple[str, list[str]
 
 
 def test_the_preview_says_which_files_need_a_yes(tmp_path, monkeypatch, capsys):
-    """R071.2: each file is "add-only" or "needs a yes", by the reader `make verify` uses, from the text
+    """R071.2: each file is "needs no yes" or "needs a yes", by the reader `make verify` uses, from the text
     makemigrations would write."""
     out, cmd = _dry_run(tmp_path, monkeypatch, capsys, TWO_FILES)
     assert cmd[cmd.index("--verbosity") + 1] == "3"  # the dry run prints the files' text at 3 only
     lines = out.splitlines()
-    assert lines[0] == "would write backend/modules/billing/migrations/0001_initial.py: add-only"
+    assert lines[0] == "would write backend/modules/billing/migrations/0001_initial.py: needs no yes"
     assert lines[1].startswith("would write backend/modules/ledger/migrations/0002_remove_line_note.py: needs a yes (")
-    assert "`migrations.RemoveField`" in lines[1]
+    assert "`RemoveField`" in lines[1]
     assert "Ask the owner what may happen to the data already stored" in out
 
 
@@ -173,31 +172,30 @@ def test_a_preview_it_cant_read_needs_a_yes(tmp_path, monkeypatch, capsys):
 def test_one_file_text_is_never_read_for_another(tmp_path, monkeypatch, capsys):
     swapped = TWO_FILES.replace("Full migrations file '0002_remove_line_note.py':", "Full migrations file '0003_x.py':")
     out, _ = _dry_run(tmp_path, monkeypatch, capsys, swapped)
-    assert "0002_remove_line_note.py: needs a yes (" in out and "0001_initial.py: add-only" in out, out
+    assert "0002_remove_line_note.py: needs a yes (" in out and "0001_initial.py: needs no yes" in out, out
 
 
-def test_an_add_only_preview_asks_nothing(tmp_path, monkeypatch, capsys):
+def test_a_preview_that_only_adds_asks_nothing(tmp_path, monkeypatch, capsys):
     out, _ = _dry_run(tmp_path, monkeypatch, capsys, TWO_FILES.split("Migrations for 'ledger'")[0])
-    assert ": add-only" in out and "needs a yes" not in out and "Ask the owner" not in out, out
+    assert ": needs no yes" in out and "needs a yes" not in out and "Ask the owner" not in out, out
 
 
-def test_the_settings_know_the_apps_own_clock(rendered):
-    for name in ("min-low", "full-high"):
-        gates = tomllib.loads((rendered(name) / "tools/checks/ask_gate.toml").read_text())["instance"]
-        [asks] = [i for i in gates if i.get("migrations")]
-        assert asks["rule"] == "R-ASK" and asks["new_table_defaults"] == ["modules.core.clock.now"]
-        assert (rendered(name) / "backend/modules/core/clock.py").is_file()
-
-
-def test_the_preview_knows_the_tables_the_module_already_had(tmp_path, monkeypatch, capsys):
-    """As `make verify` does: it reads the folder's other migrations too."""
+def test_the_preview_reads_the_columns_the_module_already_had(tmp_path, monkeypatch, capsys):
+    """As `make verify` does: it reads the folder's earlier migrations too."""
     monkeypatch.setattr("tests.pack.test_migration_preview.fake_repo", with_old_charge)
-    out, _ = _dry_run(tmp_path, monkeypatch, capsys, TWO_FILES.replace("0001_initial", "0002_again"))
-    assert "0002_again.py: needs a yes (a table this module already had (`charge`)" in out, out
+    change = "migrations.AlterField(model_name='charge', name='id', field=models.{}),\n    ]\n"
+    for field, said in (
+        ("BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='No')", "needs no yes"),
+        ("UUIDField(primary_key=True)", "needs a yes (`AlterField` turns a BigAutoField into a UUIDField"),
+    ):
+        text = TABLE[: TABLE.index("migrations.CreateModel")] + change.format(field)
+        printed = TWO_FILES.split("Migrations for 'ledger'")[0].replace(TABLE, text).replace("0001_initial", "0002_id")
+        out, _ = _dry_run(tmp_path, monkeypatch, capsys, printed)
+        assert f"0002_id.py: {said}" in out, out
 
 
 def with_old_charge(tmp_path: Path) -> Path:
-    (tmp_path / "backend/modules/billing/migrations").mkdir(parents=True)
+    (tmp_path / "backend/modules/billing/migrations").mkdir(parents=True, exist_ok=True)
     (tmp_path / "backend/modules/billing/migrations/0001_initial.py").write_text(TABLE)
     return tmp_path
 

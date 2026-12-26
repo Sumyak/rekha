@@ -325,21 +325,21 @@ def test_scaffold_then_verify_passes(name, copy):
         done = run(repo, "make", "new-migration", "MODULE=billing", "DRY=1")
         assert done.returncode == 0, done.stdout + done.stderr
         # R071.2: a real new table, as this Django writes it, only adds
-        [previewed] = re.findall(r"^would write (\S+): add-only$", done.stdout, re.M)
+        [previewed] = re.findall(r"^would write (\S+): needs no yes$", done.stdout, re.M)
         assert not list((repo / "backend/modules/billing/migrations").glob("0001_*.py"))
         done = run(repo, "make", "new-migration", "MODULE=billing")
         assert done.returncode == 0, done.stdout + done.stderr
         assert [
             p.relative_to(repo).as_posix() for p in (repo / "backend/modules/billing/migrations").glob("0001_*.py")
         ] == [previewed]
-        assert f"wrote {previewed}: add-only\n" in done.stdout, done.stdout
-        # a nullable column on the table that is there now only adds; one with an index on it locks it
+        assert f"wrote {previewed}: needs no yes\n" in done.stdout, done.stdout
+        # a new column leaves what is stored alone; one that turns into another kind may not
         for column, verdict in (
-            ("note = models.TextField(null=True)", r"add-only$"),
-            ("code = models.SlugField(default='x')", r"(needs a yes|more than add-only) \(.+\)$"),
+            ("cents = models.IntegerField()\n    note = models.SlugField(null=True)", r"needs no yes$"),
+            ("cents = models.TextField()", r"needs a yes \(.+\)$"),
         ):
             before = models.read_text()
-            models.write_text(before + f"    {column}\n")
+            models.write_text(before.replace("cents = models.IntegerField()", column))
             done = run(repo, "make", "new-migration", "MODULE=billing", "DRY=1")
             models.write_text(before)
             assert re.search(r"^would write \S+/0002_\w+\.py: " + verdict, done.stdout, re.M), done.stdout

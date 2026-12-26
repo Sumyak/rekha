@@ -3,7 +3,7 @@
     ".claude/guard/guard.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "bc35ac1e90293677bb0deed013198cfa5b8a0c3703ad9076b186f76c51e18859"
+      "sha256": "2889b7204f082b0b94c8dcf33782903e8b947aae033f75f5fe4c538088af2d00"
     },
     ".claude/guard/guard.py": {
       "kind": "owned",
@@ -38,7 +38,7 @@
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "fbfe4b669e5cb7258525eb2260984d3ee5cee2dff2de87cc8fff7dd6407d12ee"
+      "sha256": "f5b3a7bb337c9a52349fa69270f8e8319334076f586212e0efef15917fc5ff8f"
     },
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
@@ -602,7 +602,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "724976462a5c7a2c92d53f189319cee2ca48d137038fdd63ee9c90d685d3dc82"
+      "sha256": "644dde1c5e72ab445376eafe5ed3110030e09d009cd15a2dc6d8f457dbbc738f"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -617,7 +617,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "90c7751f70135c0f4946ae1d6a132e5cf8d2b77b785a291fa9920a380460822a"
+      "sha256": "0bab9e9ec02cb90b6f4943c4b74b71981b36afbfd9d1bc8c5e9a978a4260c8a3"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -1422,7 +1422,7 @@
     "backend/tests/rules/test_registry.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7cedd547714527671ddf4e634245b20501b6aa58b19a7b3c288ca04662de9d84"
+      "sha256": "703ddf784b5d188f20c72ff6f0b5bfe739ec8b0f43280676a4610fe2250c7a6e"
     },
     "backend/tests/rules/test_tenant_leak.py": {
       "kind": "owned",
@@ -1917,7 +1917,7 @@
     "pyproject.toml": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "856cda52c8f838e79936ab2eb656b915ece8eb9b8c5582a68946223af4ddfeaa"
+      "sha256": "19485dc8d996df5938b7e690bf1ce5f07d9995b018ab0124813500cd811773bd"
     },
     "renovate.json": {
       "kind": "owned",
@@ -1937,7 +1937,7 @@
     "tools/checks/ask_gate.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "5f5e24de1690f5f9cc00b4155a6c945fc5b2df9109ef58dd5bc65418ef847124"
+      "sha256": "fc45d3444130cbe27a55b66dd5fa4682978068af4202b19c9f13c55c032b4b69"
     },
     "tools/checks/banned_api.toml": {
       "kind": "owned",
