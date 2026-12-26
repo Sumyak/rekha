@@ -18,6 +18,7 @@ class Violation:
     line: int | None
     what: str
     fix: str
+    warn: bool = False  # said, and never a failure
 
     def sort_key(self) -> tuple[str, str, int, str]:
         return (self.rule, self.path, self.line or 0, self.what)

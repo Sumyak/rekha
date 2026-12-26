@@ -15,7 +15,6 @@ fix = "make the test pass, or leave it failing and say why in your report"
 rule = {{ item.rule.id | toml_str }}
 globs = {{ globs | tojson }}
 deleted = true
-warn = true
 message = "a test file is deleted"
 fix = "keep it unless what it tested is gone; say which in your report"
 {% endfor %}

@@ -602,7 +602,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "481fd559f1d1e02227afcfa63b7afae2796960161d365d265bf975b3f5bb648b"
+      "sha256": "6b02ba7c70b32f9773c8f83a73d0c60affdeded2444178e2ad3f3fe56469d374"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -2057,7 +2057,7 @@
     "tools/checks/test_integrity.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "4e1a9d274524e2ef1f7bb1e7608cacc6c0dbddb45be8a132f6d4b2701b3cca99"
+      "sha256": "a4e02420684e6dbdb9401174337aacfb06b833863ef551a71d1bfca58dfaa9bc"
     },
     "tools/checks/ui_states.toml": {
       "kind": "owned",

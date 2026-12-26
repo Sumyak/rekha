@@ -150,10 +150,10 @@ def main(argv: list[str] | None = None, root: Path = checklib.ROOT) -> int:
         print(str(e), file=sys.stderr)
         return 2
     soft = set() if args.rule else checklib.warnings_only(root)
-    warned = [v for v in found if v.rule in soft]
+    warned = [v for v in found if v.rule in soft or (v.warn and not args.rule)]
     if warned:
         print("Worth fixing, and not a failure:\n\n" + "\n\n".join(format_violation(v) for v in warned) + "\n")
-    if broken := [v for v in found if v.rule not in soft]:
+    if broken := [v for v in found if v not in warned]:
         print("\n\n".join(format_violation(v) for v in broken))
         return 1
     print("No rule broken." if args.what != "empty" else "Every rule's paths name files.")

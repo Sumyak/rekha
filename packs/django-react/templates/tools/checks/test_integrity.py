@@ -41,7 +41,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     for i in instances:
         globs = against_main.globs(i, CAPABILITY)
         if i.get("deleted"):
-            found += [Violation(i["rule"], p, None, i["message"], i["fix"]) for p in change.touched(globs, "D")]
+            gone = change.touched(globs, "D")
+            found += [Violation(i["rule"], p, None, i["message"], i["fix"], warn=True) for p in gone]
             continue
         for path in change.touched(globs, "AM"):
             more = count(change.now(path)) - count(change.before(path))
