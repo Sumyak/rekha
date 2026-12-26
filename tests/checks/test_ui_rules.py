@@ -803,6 +803,12 @@ LAZY_SCREEN = {
 }
 
 
+def assert_warned(done: subprocess.CompletedProcess[str], words: str) -> None:
+    """R-STATES is house style: `run.py` prints it with its fix, and the run still passes (R106)."""
+    assert done.returncode == 0 and "Worth fixing, and not a failure" in done.stdout, done.stdout + done.stderr
+    assert "R-STATES broken" in done.stdout and words in done.stdout and "Fix:" in done.stdout, done.stdout
+
+
 @pytest.mark.sample
 @pytest.mark.parametrize(("states", "words"), [('["loading", "empty", "error"]', None), ('["empty"]', "declare")])
 def test_a_screen_whose_component_is_in_its_lazy_half_is_judged_by_it(installed, tmp_path, states, words):
@@ -817,7 +823,7 @@ def test_a_screen_whose_component_is_in_its_lazy_half_is_judged_by_it(installed,
     if words is None:
         assert done.returncode == 0, done.stdout + done.stderr
     else:
-        assert done.returncode == 1 and words in done.stdout and "Fix:" in done.stdout, done.stdout + done.stderr
+        assert_warned(done, words)
 
 
 @contextmanager
@@ -914,7 +920,7 @@ def test_a_fast_run_rechecks_the_screens_a_changed_file_reaches(installed, tmp_p
     view.write_text(view.read_text().replace('import { ErrorState } from "../../shared/ui/ErrorState";\n', ""))
     assert "ErrorState" not in view.read_text()
     done = run_checks(repo, "ui-states", changed)
-    assert done.returncode == 1 and "ErrorState" in done.stdout and "Fix:" in done.stdout, done.stdout + done.stderr
+    assert_warned(done, "ErrorState")
 
 
 @pytest.mark.sample

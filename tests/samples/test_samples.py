@@ -390,7 +390,9 @@ def test_planted_step_fails_if_a_rule_has_no_proof(tmp_path):
         (planted / "r_todo.py").unlink()
         text = (planted / "r_links.py").read_text()
         (planted / "r_links.py").write_text("import pytest\n" + text.replace("def test", "@pytest.mark.skip\ndef test"))
-        return 0
+        # past the hook, which refuses both (R-TESTS): this is about what the planted step sees without it
+        assert sample.run("git", "add", "-A") == 0
+        return sample.run("git", "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "Lose two")
 
     r = run_sample(
         profile("prototype-low"),
