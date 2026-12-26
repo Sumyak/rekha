@@ -64,9 +64,17 @@ def shop(tmp_path: Path) -> Path:
     git(tmp_path, "clone", "-q", str(origin), str(repo))
     git(repo, "switch", "-qC", "main")
     (repo / "tools").mkdir()
-    (repo / "tools/merge.py").write_bytes(MERGE.read_bytes())
+    for name in ("merge.py", "setup.py", "worktree_env.py"):
+        (repo / "tools" / name).write_bytes((MERGE.parent / name).read_bytes())
+    (repo / "docker-compose.yml").write_text("services: {}\n")
+    (repo / ".gitignore").write_text("__pycache__/\n")
     (repo / "Makefile").write_text(
-        'setup verify-full:\n\t@echo "$@ `ls *.txt | xargs`" >> "$(LOG)"; test ! -e red.txt\n'
+        "setup verify-full:\n"
+        '\t@echo "$@ `ls *.txt | xargs`" >> "$(LOG)"\n'
+        '\t@env >> "$(LOG).env"\n'
+        '\t@if [ -n "$(MOVE)" ]; then cd "$(MOVE)" && git commit -q --allow-empty -m more'
+        " && git push -q origin main; fi\n"
+        "\t@test ! -e red.txt\n"
     )
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "base")
@@ -84,7 +92,9 @@ def shop(tmp_path: Path) -> Path:
     return repo
 
 
-def merge(repo: Path, *args: str, audit: int = 0, state: str = "OPEN") -> tuple[int, str, list[str]]:
+def merge(
+    repo: Path, *args: str, audit: int = 0, state: str = "OPEN", more: dict[str, str] | None = None
+) -> tuple[int, str, list[str]]:
     """`tools/merge.py ARGS`: its exit code, what it printed, and each command it ran, in order."""
     folder, log = repo.parent / "bin", repo.parent / "ran.log"
     folder.mkdir(exist_ok=True)
@@ -93,12 +103,13 @@ def merge(repo: Path, *args: str, audit: int = 0, state: str = "OPEN") -> tuple[
         "gh": f'case "$2" in view) echo \'{json.dumps(pr)}\' ;; *) echo "gh $*" >> "{log}" ;; esac\n'
         f'cat >> "{log}.in"\n',
         "uv": f'echo "uv $*" >> "{log}"\nexit {audit}\n',
+        "docker": f'echo "docker $*" >> "{log}.docker"\n',
     }
     for name, body in fakes.items():
         (folder / name).write_text("#!/bin/sh\n" + body)
         (folder / name).chmod(0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env |= {"PATH": f"{folder}{os.pathsep}{env['PATH']}", "LOG": str(log)}
+    env |= {"PATH": f"{folder}{os.pathsep}{env['PATH']}", "LOG": str(log)} | (more or {})
     cmd = [sys.executable, "tools/merge.py", *args]
     done = subprocess.run(cmd, cwd=repo, env=env, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
     return done.returncode, done.stdout + done.stderr, log.read_text().splitlines() if log.exists() else []
@@ -116,6 +127,31 @@ def test_it_checks_the_change_together_with_todays_main_and_then_merges(shop):
     ]
     assert not (shop / "change.txt").exists() and git(shop, "status", "--short") == ""  # checked in a copy
     assert len(git(shop, "worktree", "list").splitlines()) == 1
+
+
+def test_the_copy_has_a_database_of_its_own_and_takes_it_away(shop):
+    """`make` hands this folder's database and Docker project to `make merge`: the copy must never use them. Its git
+    hooks are its own too, since a hook that points into the copy stops every later commit here."""
+    mine = {"APP_DB_NAME": "app_mine", "APP_DB_PORT": "5555", "COMPOSE_PROJECT_NAME": "app-mine", "GH_TOKEN": "secret"}
+    (shop / "Makefile").write_text(
+        (shop / "Makefile").read_text() + "\t@touch `git rev-parse --git-path hooks`/pre-commit\n"
+    )
+    git(shop, "add", "-A")
+    git(shop, "commit", "-qm", "setup installs a hook")
+    git(shop, "push", "-q", "origin", "main")
+    code, said, _ = merge(shop, "12", more=mine)
+    assert code == 0, said
+    seen = (shop.parent / "ran.log.env").read_text()
+    assert "CI=true" in seen and not re.search("app_mine|app-mine|5555|secret", seen)
+    [down] = (shop.parent / "ran.log.docker").read_text().splitlines()
+    assert re.fullmatch(r"docker compose -p app-merge-12-\w+-\w+ down --volumes --remove-orphans", down), down
+    assert not (shop / ".git/hooks/pre-commit").exists()
+
+
+def test_it_does_not_merge_when_main_moved_meanwhile(shop):
+    code, said, ran = merge(shop, "12", more={"MOVE": str(shop)})
+    assert code == 1 and "main moved while the checks ran" in said, said
+    assert not [line for line in ran if line.startswith("gh ")]
 
 
 @pytest.mark.parametrize("red", ["verify-full", "the audit"])

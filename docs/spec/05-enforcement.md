@@ -218,7 +218,7 @@ Rekha is not a scanner. It wires the free tools into the moments above, and neve
 
 A private repository on a free account can be left without Actions and without branch protection (R086). The profile says so (`identities.github_checks: false`), and `docs/facts.md` tells the agents.
 
-- **`make merge PR=12`** (`tools/merge.py`) makes a copy of `main` with the pull request merged into it, runs `make setup`, `make verify-full` and the audit there, and merges only if all pass and the branch hasn't moved since. `main` is never checked with the owner's own folder in the way.
+- **`make merge PR=12`** (`tools/merge.py`) makes a copy of `main` with the pull request merged into it, runs `make setup`, `make verify-full` and the audit there, and merges only if all pass and neither `main` nor the branch has moved since. The copy is a clone with a database, ports and git hooks of its own, and goes away at the end. `main` is never checked with the owner's own folder in the way.
 - **Who runs it:** the agent where C2 lets agents merge, else the owner. The guard refuses it to an agent when the owner merges.
 - **The nightly run** can be put on the owner's computer (`make nightly-on`, section 10).
 
