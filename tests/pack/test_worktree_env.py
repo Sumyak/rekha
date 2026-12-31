@@ -70,6 +70,19 @@ def test_the_tools_path_is_the_pinned_pnpms_folder_once_it_is_installed(tmp_path
     assert env["PATH"].split(":")[0] == str(bin_dir)
 
 
+def test_a_cloud_sessions_other_node_goes_first_on_path_when_the_repo_needs_it(tmp_path, monkeypatch):
+    tool = load_tool("tools/worktree_env.py")
+    monkeypatch.setattr(tool, "NODES", str(tmp_path / "node{}/bin"))
+    (tmp_path / "package.json").write_text('{"engines": {"node": ">=24"}}')
+    node = tmp_path / "node24/bin"
+    node.mkdir(parents=True)
+    (node / "node").write_text("")
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
+    assert tool.tools_path(tmp_path) == ""  # a person's own computer: their Node, and setup says when it is too old
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    assert tool.with_tools({"PATH": f"/usr/bin:{node}"}, tmp_path)["PATH"] == f"{node}:/usr/bin"
+
+
 def test_worktree_env_override_by_variable(monkeypatch, capsys):
     tool = load_tool("tools/worktree_env.py")
     monkeypatch.setenv("APP_DB_PORT", "5999")

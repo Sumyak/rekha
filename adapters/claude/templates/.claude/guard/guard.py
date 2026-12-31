@@ -505,6 +505,9 @@ def check_words(words: list[str], cwd: Path, config: dict) -> None:
         if script:
             check_command(script, cwd, config)
             return
+    script = started(words)
+    if script[0].endswith(".claude/guard/guard.py") and "--here" in script:
+        raise Refuse("The guard runs in this session: it answered this call.")
     check_guard_files(words, cwd)
     check_secrets(words, cwd, config)
     check_production(words, config)
@@ -650,6 +653,9 @@ def self_check() -> int:
 def main() -> int:
     if sys.argv[1:] == ["--check"]:
         return self_check()
+    if sys.argv[1:] == ["--here"]:  # with the guard on, this call is refused and never gets here
+        print("The guard does NOT run in this session: nothing refused this call. The rules hold all the same.")
+        return 1
     started = time.monotonic()
     refused = ""
     data: dict = {}

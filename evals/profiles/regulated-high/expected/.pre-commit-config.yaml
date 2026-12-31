@@ -3,7 +3,8 @@
 #
 # Before each commit, on the staged files (seconds): format and lint (`make fix` fixes most), the rule
 # checks with the layer boundaries, the secret scan, and the generated API client and routes are fresh.
-# Before each push: `make verify-fast`, under a minute.
+# Before each push: `make verify-fast`, under a minute. (That an agent doesn't push to `main` is a hook beside this
+# one, .git/hooks/pre-push.legacy: pre-commit runs none of these for a deletion or for some forced pushes.)
 # A hook that fails says what to fix; fix it, stage the fix and commit again.
 minimum_pre_commit_version: "4.7.0"
 default_install_hook_types: [pre-commit, pre-push]

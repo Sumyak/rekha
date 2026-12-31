@@ -19,6 +19,7 @@ This is not theoretical. In 2026, a plain-English GitHub issue made GitHub's own
 **The coding agent never holds the second leg.** Coding means reading docs, search results and package files, so the first leg can't be avoided. What it must not have is on no computer it works on:
 
 - **No production keys and no user data** where agents work. `docs/deploy.md` keeps every value in the host's settings, and Rekha never asks for one.
+- **A cloud environment** is such a computer: everyone who uses it can read its variables, and the guard may be off there (section 05). Development keys only.
 - **A hosting CLI that is signed in** counts as a production key. The owner signs it out, or keeps it off the PATH of the shell that starts the agent.
 - **Secrets files are never read** (R-SECRETS): the guard refuses them, and the settings deny `.env`, `~/.ssh` and `~/.aws`. An example file, or a file's name, is fine.
 - **The live system is the owner's.** The guard refuses the hosting commands it knows, and `docs/facts.md` lists it among what the owner does. An agent that needs a number from production asks for it.

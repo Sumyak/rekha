@@ -323,6 +323,17 @@ def test_the_hook_answers_claude_code(repo: Path, tmp_path: Path) -> None:
     assert run("not json").returncode == 0  # its own fault never stops the work
 
 
+def test_it_can_be_asked_whether_it_runs_in_this_session(repo: Path) -> None:
+    """The hook refuses the question, so an answer from the file itself means no hook ran."""
+    asked = "python3 .claude/guard/guard.py --here"
+    ways = (asked, f"cd {repo} && {asked} 2>&1; echo $?", 'python3 "$CLAUDE_PROJECT_DIR/.claude/guard/guard.py" --here')
+    for command in ways:
+        assert "runs in this session" in refused("Bash", {"command": command}, repo), command
+    assert not refused("Bash", {"command": f"echo '{asked}'"}, repo)
+    done = subprocess.run(["python3", str(GUARD), "--here"], capture_output=True, text=True)
+    assert done.returncode == 1 and "does NOT run in this session" in done.stdout
+
+
 def test_it_works_on_the_oldest_python_a_mac_ships(tmp_path: Path) -> None:
     """The hook runs the computer's own python3, which on a Mac is 3.9."""
     old = subprocess.run(["uv", "python", "find", "3.9"], capture_output=True, text=True).stdout.strip()

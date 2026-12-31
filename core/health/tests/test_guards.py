@@ -70,6 +70,7 @@ def git_hooks(root: Path) -> None:
     for stage in ("pre-commit", "pre-push"):
         python = shlex.quote(str(root / ".venv/bin/python"))
         script(root / ".git/hooks" / stage, PRE_COMMIT.format(python=python, stage=stage))
+    script(root / ".git/hooks/pre-push.legacy", "#!/bin/sh\nexec python3 tools/ask_guard.py --push\n")
 
 
 def report(root: Path, *ids: str) -> Report:
@@ -208,6 +209,25 @@ def test_a_guard_this_computers_python_cannot_run_fails(guarded):
     edit(guarded, guards.GUARD, "from __future__", "import no_such_module\nfrom __future__")
     [f] = failing(guarded, "guards.hooks-answer")
     assert f.where == guards.GUARD
+
+
+def test_a_cloud_session_is_told_the_guard_may_be_off_and_the_level_stays(guarded, monkeypatch):
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
+    assert found(guarded, "guards.hooks-run") == []
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    [f] = found(guarded, "guards.hooks-run")
+    assert f.status == "info" and "may be off" in f.what and "--here" in f.fix
+    assert level_of(report(guarded)) == 1
+
+
+@pytest.mark.parametrize("theirs", [None, "#!/bin/sh\ngit lfs pre-push\n", "#!/bin/sh\n# tools/ask_guard.py --push\n"])
+def test_a_push_hook_that_no_longer_asks_the_guard_fails(theirs, guarded):
+    path = guarded / ".git/hooks/pre-push.legacy"
+    path.unlink()
+    if theirs:
+        script(path, theirs)
+    [f] = failing(guarded, "guards.hooks-installed")
+    assert "push to main" in f.what and ("your own hook" if theirs else "make setup") in f.fix
 
 
 SETTINGS_BROKEN = {

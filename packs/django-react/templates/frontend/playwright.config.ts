@@ -1,4 +1,6 @@
-import { defineConfig, devices } from "@playwright/test";
+import { existsSync } from "node:fs";
+
+import { chromium, defineConfig, devices } from "@playwright/test";
 
 import { browserTests } from "./worktree.ts";
 
@@ -6,9 +8,14 @@ import { browserTests } from "./worktree.ts";
 // server that proxies to it), so what a test makes up never shows in the app you open with `make dev`, and a
 // `make dev` that is running is left alone. The database starts empty at every run (backend/config/
 // browser_database.py), before Django connects to it; e2e/global-setup.ts then fills it.
-const { env, webPort, frontendPort } = browserTests();
+const { env, childEnv, webPort, frontendPort } = browserTests();
 // Both servers end with this process, also when it is stopped half way and can't end them itself.
 const whileThisRuns = `uv run python ../tools/run_while.py ${process.pid}`;
+
+// Playwright's own browser, or, in a cloud session whose network blocks its download, the Chrome that is there.
+const chrome = childEnv["CLAUDE_CODE_REMOTE"] === "true" && childEnv["CHROME_PATH"];
+const launchOptions =
+  chrome && !existsSync(chromium.executablePath()) ? { executablePath: chrome } : {};
 
 export default defineConfig({
   testDir: "./e2e",
@@ -22,6 +29,7 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${frontendPort}`,
     trace: "retain-on-failure",
+    launchOptions,
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

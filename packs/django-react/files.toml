@@ -665,6 +665,12 @@ kind = "owned"
 mode = "755"
 
 [[file]]
+src = "templates/tools/ask_guard.py"
+dest = "tools/ask_guard.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
 src = "templates/tools/db_reset.py"
 dest = "tools/db_reset.py"
 kind = "owned"

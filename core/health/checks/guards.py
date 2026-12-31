@@ -508,7 +508,20 @@ def _git_hooks(repo: Repo) -> list[Finding]:
         elif not os.access(path, os.X_OK):
             fix = f"run `chmod 755 {path.relative_to(repo.root) if path.is_relative_to(repo.root) else path}`"
             out.append(finding(id_, "fail", f"the {stage} hook can't be run, so git skips it", where, fix))
-    return out
+    return out or _push_hook(folder / "pre-push.legacy", setup)
+
+
+def _push_hook(path: Path, setup: str) -> list[Finding]:
+    """The part of the pre-push hook that keeps an agent off main where Claude Code doesn't run the guard."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    if re.search(r"^(?!\s*#).*tools/ask_guard\.py --push", text, re.M) and os.access(path, os.X_OK):
+        return []
+    what = "nothing but the guard stops an agent's push to main, and the guard doesn't run in every cloud session"
+    fix = f"add the line that starts tools/ask_guard.py --push to your own hook, {path}" if text else setup
+    return [finding("guards.hooks-installed", "fail", what, "git's pre-push hook", fix)]
 
 
 @check("guards.hooks-answer", AREA, 1)
@@ -525,6 +538,21 @@ def hooks_answer(repo: Repo) -> list[Finding]:
     said = lines[-1][:300].rstrip(".") if lines else "it answers nothing when it is tried"
     fix = f"{again}; if the file was changed, {put_back(repo, GUARD)}"
     return [finding(id_, "fail", f"the guard doesn't stop what it must: {said}", GUARD, fix)]
+
+
+@check("guards.hooks-run", AREA, 1)
+def hooks_run(repo: Repo) -> list[Finding]:
+    """Files can be right and the guard still off: some of Claude Code's cloud sessions run no hook of a repo's. It is
+    said, and lowers nothing: it is about this session, not this repo."""
+    if os.environ.get("CLAUDE_CODE_REMOTE") != "true":
+        return []
+    what = (
+        "this is a cloud session. A thread of a project, or a session with several repositories, runs none of a repo's "
+        "hooks, so the guard and the settings that refuse `.env` may be off in it. Git's hooks, the checks and "
+        "GitHub's protection hold as anywhere"
+    )
+    fix = f"run `python3 {GUARD} --here` to see it. Where it is off, keep real keys out of the cloud environment"
+    return [finding("guards.hooks-run", "info", what, "this session", fix)]
 
 
 @check("guards.deny-rules", AREA, 1)
