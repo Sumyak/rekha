@@ -1,4 +1,4 @@
-"""tools/guarded.py: the guard's answer where Claude Code runs no hooks (a cloud thread), for a push to main and
+"""tools/ask_guard.py: the guard's answer where Claude Code runs no hooks (a cloud thread), for a push to main and
 `make merge`. Real git, the rendered guard; setup's part is in test_setup.py."""
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ def shop(tmp_path):
 
 def push(repo: Path, *args: str, agent: bool = True) -> subprocess.CompletedProcess[str]:
     """`git push ARGS` with a hook that does what setup's does, by this Python."""
-    code = "import sys, guarded, db_reset; {}raise SystemExit(guarded.push(sys.stdin.read()))"
+    code = "import sys, ask_guard, db_reset; {}raise SystemExit(ask_guard.push(sys.stdin.read()))"
     # A test may itself run under an agent: a person has none among the programs above them.
     code = code.format("" if agent else "db_reset.parents = lambda: []; ")
     hook = repo / ".git/hooks/pre-push"
@@ -64,7 +64,7 @@ def test_an_agents_push_to_main_stops_once_main_is_there_and_a_persons_never(sho
 @pytest.mark.parametrize(("who", "stops"), [("person", True), ("agent", False)])
 def test_make_merge_is_the_owners_when_the_owner_merges(shop, who, stops):
     repo = shop(C2=who)
-    code = "import guarded; print(guarded.refusal('make merge PR=3'))"
+    code = "import ask_guard; print(ask_guard.refusal('make merge PR=3'))"
     env = os.environ | {"PYTHONPATH": str(repo / "tools"), "CLAUDECODE": "1"}
     done = subprocess.run([sys.executable, "-c", code], cwd=repo, env=env, text=True, capture_output=True, timeout=60)
     assert ("the owner's to run" in done.stdout) is stops, done.stdout + done.stderr

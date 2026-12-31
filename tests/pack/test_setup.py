@@ -414,7 +414,7 @@ def test_the_push_hook_goes_in_and_a_persons_own_stays(tmp_path):
     hook = repo / ".git/hooks/pre-push.legacy"
     for _ in range(2):  # again over its own
         assert run_setup(repo, env, "--no-db").returncode == 0
-        assert "tools/guarded.py --push" in hook.read_text() and os.access(hook, os.X_OK)
+        assert "tools/ask_guard.py --push" in hook.read_text() and os.access(hook, os.X_OK)
     hook.write_text("#!/bin/sh\ngit lfs pre-push\n")
     done = run_setup(repo, env, "--no-db")
     assert done.returncode == 0 and "hook of your own" in done.stdout and "lfs" in hook.read_text()

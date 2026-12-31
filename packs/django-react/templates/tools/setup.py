@@ -336,21 +336,25 @@ def ensure_client(env: dict[str, str]) -> None:
 # pre-commit's own hook runs this one first, with git's whole list of what is pushed.
 PUSH_HOOK = """\
 #!/bin/sh
-# Written by `make setup`: an agent doesn't push to main, also where the guard doesn't run (tools/guarded.py).
-exec uv run --no-project python -P .rekha/tools.pyz tools/guarded.py --push "$@"
+# Written by `make setup`: an agent doesn't push to main, also where the guard doesn't run (tools/ask_guard.py).
+exec uv run --no-project python -P .rekha/tools.pyz tools/ask_guard.py --push "$@"
 """
 
 
 def push_hook(env: dict[str, str]) -> None:
     said = run(env, "git", "rev-parse", "--git-path", "hooks", capture=True).stdout.strip()
     path = ROOT / said / "pre-push.legacy"
-    if said and path.parent.is_dir() and (not path.exists() or "tools/guarded.py" in path.read_text(errors="replace")):
+    if (
+        said
+        and path.parent.is_dir()
+        and (not path.exists() or "# Written by `make setup`" in path.read_text(errors="replace"))
+    ):
         path.write_text(PUSH_HOOK, encoding="utf-8")
         path.chmod(0o755)
     elif said and path.exists():
         print(
             f"setup: you have a pre-push hook of your own ({path}), and it stays as it is. An agent's push to main is "
-            "refused only by the guard then; to have both, let yours start tools/guarded.py --push too.",
+            "refused only by the guard then; to have both, let yours start tools/ask_guard.py --push too.",
             flush=True,
         )
 

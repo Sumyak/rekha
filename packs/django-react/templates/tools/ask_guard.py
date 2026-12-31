@@ -5,7 +5,7 @@ Claude Code runs the guard before each tool call (.claude/settings.json), but no
 project, and a cloud session with several repositories, run none of a repo's hooks. A git hook and `make` run in every
 session, so the two steps that change `main` for good ask here too:
 
-    tools/guarded.py --push      git's pre-push hook (`make setup` installs it), given git's own list of what is pushed
+    tools/ask_guard.py --push    git's pre-push hook (from `make setup`), given git's own list of what is pushed
     tools/merge.py               `make merge`, through `refusal`
 
 A person in their own terminal is never stopped. An agent gets the guard's own words, from the guard's own settings. The

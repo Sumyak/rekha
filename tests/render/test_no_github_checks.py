@@ -64,7 +64,7 @@ def shop(tmp_path: Path) -> Path:
     git(tmp_path, "clone", "-q", str(origin), str(repo))
     git(repo, "switch", "-qC", "main")
     (repo / "tools").mkdir()
-    for name in ("merge.py", "setup.py", "worktree_env.py", "guarded.py", "db_reset.py"):
+    for name in ("merge.py", "setup.py", "worktree_env.py", "ask_guard.py", "db_reset.py"):
         (repo / "tools" / name).write_bytes((MERGE.parent / name).read_bytes())
     (repo / "docker-compose.yml").write_text("services: {}\n")
     (repo / ".gitignore").write_text("__pycache__/\n")

@@ -25,7 +25,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
-import guarded  # noqa: E402
+import ask_guard  # noqa: E402
 import setup  # noqa: E402
 import worktree_env  # noqa: E402
 
@@ -102,7 +102,7 @@ def check(copy: Path, what: str) -> tuple[str, ...] | None:
 def merge(number: str, *, only_check: bool = False) -> int:
     if not number.isdigit():
         raise SystemExit("Give the pull request's number: make merge PR=12")
-    if not only_check and (why := guarded.refusal(f"make merge PR={number}")):
+    if not only_check and (why := ask_guard.refusal(f"make merge PR={number}")):
         raise SystemExit(why)
     # `gh api`, never `gh pr`: a cloud session lets only GitHub's REST calls through.
     pr = json.loads(run("gh", "api", f"{PULLS}/{number}"))

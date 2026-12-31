@@ -665,8 +665,8 @@ kind = "owned"
 mode = "755"
 
 [[file]]
-src = "templates/tools/guarded.py"
-dest = "tools/guarded.py"
+src = "templates/tools/ask_guard.py"
+dest = "tools/ask_guard.py"
 kind = "owned"
 mode = "755"
 

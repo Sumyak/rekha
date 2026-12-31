@@ -42,7 +42,7 @@ One Python file, standard library only, beside its settings (`guard.json`) and s
 
 **It doesn't run everywhere (R108).** Claude Code runs a repo's hooks, and its `deny` rules, on a computer and in a cloud session of one repository. A cloud thread of a project, and a cloud session with several repositories, run neither, by design. So:
 
-- the two steps that change `main` ask the guard again themselves, whatever started them: a push, and `make merge` (`tools/guarded.py`). For a push it is a hook of its own, `.git/hooks/pre-push.legacy`, which gets every branch, forced pushes and deletions too: pre-commit runs none of its hooks for some of those. A person in their own terminal is never stopped, and neither is the first push of a new branch;
+- the two steps that change `main` ask the guard again themselves, whatever started them: a push, and `make merge` (`tools/ask_guard.py`). For a push it is a hook of its own, `.git/hooks/pre-push.legacy`, which gets every branch, forced pushes and deletions too: pre-commit runs none of its hooks for some of those. A person in their own terminal is never stopped, and neither is the first push of a new branch;
 - `python3 .claude/guard/guard.py --here` says whether it runs in this session: the guard refuses that very call, so an answer from the file means it is off. `make setup` and `make health` say so in a cloud session;
 - the page says that what the facts keep for the owner is the owner's with or without a guard;
 - the rest has nothing to protect there: `.env` isn't in the clone, the database is the session's own, and real keys don't belong in a cloud environment (section 07).
