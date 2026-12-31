@@ -16,7 +16,7 @@ Step 3 of [the plan](../../../docs/plans/v0.1/next-steps.md) (R109). Earlier tri
 | `summary` | A nightly job for every organisation, run twice, at the day's edges | 3 of 3 | 3 of 3 |
 | `numbers` | A gapless number for each shop, also for 25,000 orders already there | 8 of 8 | 8 of 8 |
 
-The table's jobs came first. A sixth, `messages`, was added for the AI features (R113, below).
+The table's jobs came first. A sixth, `messages`, was added for the AI features (R114, below).
 
 **Nothing went wrong in the product.** What did was in the repo Rekha writes: time lost, and one job that could not end green.
 
@@ -45,7 +45,7 @@ What it can't show: one run each, so the costs are a direction and not a rate; t
 
 Named by an agent and left as it is, for a later step: a layering mistake in a new test shows only in the full `make verify`; `make new-feature` writes `logic.py` also for a list with no rules; no example of a route with query parameters (`Query[SomeSchema]` is what the type check takes); no helper that fills a big shop.
 
-## `messages`: an AI feature, 2026-12-31 (R113)
+## `messages`: an AI feature, 2026-12-31 (R114)
 
 An AI sorts customers' messages, through a made-up provider that is down, busy, rejects the request and repeats the customer's words in its error, or answers with chatter, nothing, half an answer, a refusal, a new category, a field too few or a list. The tests also want an allergy to be urgent whatever the AI says, nothing locked while it thinks, five dollars a day over all shops with thrown-away answers counted, no customer's words in the log and no contact details sent. On the shop as it starts all 26 fail. Run once on the Rekha before the change and once on the changed one:
 
