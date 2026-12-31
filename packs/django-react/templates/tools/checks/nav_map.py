@@ -626,11 +626,11 @@ def ninja_names(tree: ast.Module) -> tuple[set[str], set[str]]:
     return apis, routers
 
 
-def _operation_id(route: ast.Call, name: str) -> str:
-    """The route's operation id, or its function's name when it gives none written out."""
+def _operation_id(route: ast.Call) -> str | None:
+    """The route's operation id, when it is written out."""
     given = _kw(route, "operation_id")
     value = given.value if given is not None else None
-    return value.value if isinstance(value, ast.Constant) and isinstance(value.value, str) else name
+    return value.value if isinstance(value, ast.Constant) and isinstance(value.value, str) else None
 
 
 def opened_by_a_decision(root: Path) -> dict[str, str]:
@@ -703,15 +703,16 @@ def scan_api(
                     if auth is None:
                         continue
                     if isinstance(auth.value, ast.Constant) and auth.value.value is None:
-                        if (in_config and node.name in public) or _operation_id(deco, node.name) in opened:
+                        if (in_config and node.name in public) or _operation_id(deco) in opened:
                             continue
                         out.append(
                             (
                                 node.lineno,
                                 f"the route `{node.name}` has `auth=None`, so anyone can call it, signed in or not",
                                 f"{fix_auth}. If it has to be open (an outside service calls it), the owner decides: "
-                                "`make decision`, with their words and, on `- What changed:`, "
-                                f"open to anyone: `{_operation_id(deco, node.name)}`",
+                                "give the route an `operation_id`, then `make decision`, with their words and a "
+                                "`- What changed:` that starts with "
+                                f"open to anyone: `{_operation_id(deco) or '<operation id>'}`",
                             )
                         )
                         continue

@@ -73,6 +73,18 @@ def test_a_job_with_a_cron_is_queued_in_the_products_time_zone(settings, periodi
     assert wake.lock.endswith("wake") and wake.cron == "0 6 * * *"  # never two at once
 
 
+@pytest.mark.parametrize("cron", ["0 25 * * *", "0 6 * * monday", "at six", "0 6 30 2 *", ""])
+def test_a_cron_that_names_no_time_is_refused_where_it_is_written(cron, periodic_jobs):
+    """Found by the worker, it would stop the worker, and every other job with it."""
+
+    def never(timestamp: int) -> None: ...
+
+    never.__name__ = f"never_{len(jobs.app.tasks)}"  # a name is registered once
+    never.__qualname__ = never.__name__
+    with pytest.raises(ValueError, match="names no time"):
+        job(cron=cron)(never)
+
+
 def waiting(lock: str) -> int:
     with connection.cursor() as cursor:
         cursor.execute("SELECT count(*) FROM procrastinate_jobs WHERE queueing_lock = %s AND status = 'todo'", [lock])

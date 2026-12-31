@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         return fail(e)
     for path in files:
         print(f"wrote {path.relative_to(ROOT).as_posix()}")
-    say_pending_rules(ROOT, args.module, "the new job")
+    say_pending_rules(ROOT, args.module, "the new job", f"job `{args.module}.{args.name}`")
     return 0
 
 

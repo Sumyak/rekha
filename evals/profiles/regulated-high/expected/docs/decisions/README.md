@@ -10,7 +10,7 @@ One file per decision the owner made: the date, the modules it is about, their w
 - **Fill it in:** the owner's words in quotes, word for word, on one line; and what changed (a rule in `docs/rules.md`, a dated "Addition (NNNN)" on the spec page, the code).
 - **Two branches took the same id:** `make verify-fast` fails. The branch merged later takes a new id with `make decision`, moves its text there and deletes the old file.
 - **A yes to a step on the ask-first list** (`docs/facts.md`) is a decision too, with `MODULES=repo` or the module it is about: ask in plain words, then quote the reply and name the file or command it covers on `- What changed:`; `make verify` looks for it there. It covers the change it comes with: once merged, a later change to the same file needs a new one.
-- **An address of the API that people who aren't signed in may call** (an outside service's notifications) is the owner's decision: `- What changed:` says open to anyone: `<operation id>`, and the checks let that one through. Say in it what guards the address instead, like a signature.
+- **An address of the API that people who aren't signed in may call** (an outside service's notifications) is the owner's decision: `- What changed:` starts with open to anyone: `<operation id>` (or has it after a semicolon), once for each address, and the checks let that one through. Say in it what guards the address instead, like a signature.
 - **A decision is never edited once merged:** `make verify` fails on it (R-MAP). To change one, write a new decision with `SUPERSEDES=<id>`.
 
 ## Supersedes

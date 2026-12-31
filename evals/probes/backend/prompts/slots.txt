@@ -1,0 +1,5 @@
+Shops get too many pickups at the same time. A pickup slot has a capacity, and it should count now: a slot never holds more orders than that. A cancelled order gives its place back. When the slot is full, placing an order in it is answered with 409 and a `detail` that says the slot is full.
+
+Staff also want to move an open order to another slot: `POST /api/orders/move_order/{order_id}` with `{"slot_id": 12}`. It answers 200 with the order as place_order gives it, and follows the same rule.
+
+No screen for this yet.

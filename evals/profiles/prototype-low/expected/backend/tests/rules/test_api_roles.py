@@ -91,8 +91,8 @@ def check_signed_out(method: str, path: str, operation: Any) -> None:
     name = f"{method.upper()} {path} ({operation.operation_id})"
     if allowed_roles(operation) is None:
         assert operation.operation_id in PUBLIC, (
-            f"{name} is open to anyone. Fix: close it with `require_screen`, or add it to PUBLIC in "
-            "config/tests/test_api_auth.py with the owner's decision."
+            f"{name} is open to anyone. Fix: close it with `require_screen`; opening it is "
+            "the owner's decision (docs/decisions/README.md)."
         )
     else:
         assert status == 401, f"{name} answered a signed-out request with {status}, not 401"

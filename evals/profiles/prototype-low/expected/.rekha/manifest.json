@@ -33,7 +33,7 @@
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "b20e1389dd033e9336c14dbe294a27cf0238bfb68aaae7e6e1382c6d7f312452"
+      "sha256": "884b95451449965223a2a621aa249ce83a0dcb01fd28a760d522a93a43c4590e"
     },
     ".claude/skills/add-screen/SKILL.md": {
       "kind": "seeded",
@@ -592,7 +592,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "369ec485aa44c73ff497e44fee0a80eafc28c089b546b41c9992dc4d1b61e132"
+      "sha256": "082ae03ec4969e9c7771237be2bacce4e39bcbb0b0a4b9f34a46955de14f9aea"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -607,7 +607,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "1158788ef8fc3a995ff7f74b0170657ebee4862ca40329bdfd2a5ba5a1ff2aa2"
+      "sha256": "db5e2435bba8a3e8417485152e0d3486bc8ef5c1b9c416ac0a250f7e178077b7"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -627,7 +627,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "3ab05fbedeab98f69eee10281881ed2835b4d7e931bc146d7b5c78adcc8b9666"
+      "sha256": "8e7def0f04391a1306a07c42d9ac057e782c3fa60c6f0f8f5af508e362afb6e0"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",
@@ -682,7 +682,7 @@
     "backend/config/tests/test_api_auth.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "cc3398d1b57a11ada627ae1e40b0e2f8c41e2e748b16fb1190a2c6e16ec4d6c7"
+      "sha256": "9a7441a09442c480a43c269849e2492cb56177ad3097d488bf9d764e7bbabdd8"
     },
     "backend/config/tests/test_browser_database.py": {
       "kind": "seeded",
@@ -1147,7 +1147,7 @@
     "backend/tests/rules/test_api_roles.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "2f4c6a33e15a40e580694d304b973e8081c3d099a930cbbc0d18658674517e53"
+      "sha256": "5c52d7e16dbe2eb106a429702e63caa3be68ed82b6fadffaf7713a78df84f0ae"
     },
     "backend/tests/rules/test_empty_rules.py": {
       "kind": "owned",
@@ -1182,7 +1182,7 @@
     "docs/decisions/README.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "0a5634879b7c8ac4e5b8d948b4ae0e20fa66fc0a31a533267ce9336c03db8e5d"
+      "sha256": "ab0b9da103b7ee581db202c80f3af15db523935b8cc5ffc26d6dbcf6f9aaff00"
     },
     "docs/deploy.md": {
       "kind": "seeded",

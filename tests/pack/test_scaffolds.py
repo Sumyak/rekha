@@ -289,6 +289,7 @@ def test_a_new_way_in_says_which_rules_wait_for_it(copy):
         assert done.returncode == 0, done.stderr
         for rule in waiting:
             assert f"{rule} (docs/rules.md) isn't switched on yet" in done.stdout
+            assert ("job `orders.tidy_up`" if argv[0] == "new_job.py" else "like endpoint `GET ") in done.stdout
             assert f"make rule-activate RULE={rule} TARGET=orders" in done.stdout
     quiet = scaffold(repo, "new_feature.py", "orders", "add_up", "--no-endpoint")  # no route, so no new way in
     assert quiet.returncode == 0 and "switched on" not in quiet.stdout

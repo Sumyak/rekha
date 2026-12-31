@@ -1,6 +1,6 @@
 """The API is closed by default: every route needs a signed-in user with one of the product's roles,
-unless it is on PUBLIC. A route that forgets `auth=` is still closed (config/api.py's default), so
-hiding a screen in the menu is never the only thing keeping a role out."""
+unless a decision of the owner's opens it (PUBLIC). A route that forgets `auth=` is still closed
+(config/api.py's default), so hiding a screen in the menu is never the only thing keeping a role out."""
 
 import importlib
 import sys
@@ -39,9 +39,16 @@ def test_every_route_but_the_public_ones_needs_a_signed_in_role():
         else:
             assert operation.get("security"), (
                 f"{method.upper()} {path} is open to anyone. Fix: drop its `auth=None`. If it has to be "
-                "open (an outside service calls it), the owner decides: `make decision`, with their words and, on "
-                f"`- What changed:`, open to anyone: `{operation['operationId']}`."
+                "open (an outside service calls it), the owner decides: `make decision`, with their words and a "
+                f"`- What changed:` that starts with open to anyone: `{operation['operationId']}`."
             )
+
+
+def test_an_open_route_is_the_only_one_with_its_id():
+    """The owner opens one address by its operation id: a second route with that id would be open too."""
+    ids = [operation["operationId"] for _, _, operation in operations()]
+    twice = sorted(name for name in PUBLIC if ids.count(name) > 1)
+    assert not twice, f"more than one route is {', '.join(twice)}. Fix: give each an operation_id of its own."
 
 
 @pytest.mark.django_db

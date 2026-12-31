@@ -126,7 +126,7 @@ new-adapter:
 
 new-migration:
 	$(call need,MODULE,make new-migration MODULE=orders)
-	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"$(if $(DRY), --dry-run)
+	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"$(if $(DRY), --dry-run)$(if $(ANSWER), --answer "$(ANSWER)")
 
 # Context, feature plans, flows and the rule lifecycle.
 

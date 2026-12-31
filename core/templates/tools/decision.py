@@ -55,7 +55,8 @@ NEAR_SUPERSEDES = re.compile(
 )
 LISTS = ("Modules", "Features", "Rules", "Supersedes")
 # On "What changed": the decision that opens an address of the API to people who aren't signed in.
-OPEN = re.compile(r"\bopen to anyone: `([A-Za-z_][A-Za-z0-9_]*)`")
+# At the start of a line or after a semicolon, so "no longer open to anyone: `x`" opens nothing.
+OPEN = re.compile(r"(?:^|;)[ \t]*open to anyone: `([A-Za-z_][A-Za-z0-9_]*)`", re.MULTILINE)
 REQUIRED = ("Date", "Modules", "The owner's words", "What changed")
 WHAT = {
     "Date": "the day the owner decided, like 2026-12-20",
@@ -454,8 +455,8 @@ def status(decisions: Iterable[Decision]) -> dict[str, str]:
 
 def open_to_anyone(root: Path) -> dict[str, str]:
     """{operation id: decision id}: the API's addresses a current decision, with the owner's words, opens to people who
-    aren't signed in (`- What changed: open to anyone: `take_payment_event`, ...`). The screen map's check (R-ROLES) and
-    backend/config/tests/test_api_auth.py let these through and no others."""
+    aren't signed in: `- What changed: open to anyone: `take_payment_event`; ...`, one `open to anyone:` for each. The
+    screen map's check (R-ROLES) and backend/config/tests/test_api_auth.py let these through and no others."""
     decisions = load_all(root)
     replaced = replaced_by(decisions)
     return {name: d.id for d in decisions if d.words and d.id not in replaced for name in OPEN.findall(d.changed)}

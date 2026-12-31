@@ -346,6 +346,13 @@ DECISION = """# 00{n} · Take the provider's notifications
         ('"take their notifications"', "docs/spec/orders.md; `take_event` is new", False, False),
         ('"take their notifications"', "open to anyone: `take_events`", False, False),
         ("", "open to anyone: `take_event`", False, False),
+        ('"no, close it"', "closed again: no longer open to anyone: `take_event`", False, False),
+        (
+            '"take their notifications"',
+            "docs/spec/orders.md Addition (0098); open to anyone: `take_event`",
+            False,
+            True,
+        ),
         ('"take their notifications"', "open to anyone: `take_event`", True, False),  # a newer decision replaced it
     ],
 )
@@ -361,7 +368,11 @@ def test_an_address_is_open_only_with_the_owners_decision(rendered, tmp_path, wo
         done = run_checks(repo, "nav-map", *files)
         assert (done.returncode == 0) == passes, done.stdout + done.stderr
         if not passes:
-            assert broken(done, "R-ROLES") and "open to anyone: `take_event`" in done.stdout
+            assert (
+                broken(done, "R-ROLES")
+                and "make decision" in done.stdout
+                and "open to anyone: `take_event`" in done.stdout
+            )
         # the decision alone changed: the route is looked at again
         again = run_checks(repo, "nav-map", "docs/decisions/0098-take-events.md")
         assert again.returncode == done.returncode, again.stdout + again.stderr

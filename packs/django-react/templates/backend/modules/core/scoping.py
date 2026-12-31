@@ -175,7 +175,10 @@ def _has_organisation(model: Any) -> bool:
 def _other_organisations(target: Any, key: Any, values: set[Any], organisation_id: Any) -> bool:
     """Whether any `target` row whose `key` is in `values` can't be linked from `organisation_id`'s rows. A
     scoped row must be that organisation's; a shared row (a user) may also belong to no organisation."""
-    named = _every(target).filter(**{f"{key.attname}__in": values})
+    if len(values) == 1:  # it may be an expression, which `in` doesn't take on every kind of key
+        named = _every(target).filter(**{key.attname: next(iter(values))})
+    else:
+        named = _every(target).filter(**{f"{key.attname}__in": values})
     if issubclass(target, ScopedModel):
         return named.filter(organisation_id=organisation_id).count() < len(values)
     return named.exclude(organisation_id=organisation_id).exclude(organisation_id__isnull=True).exists()
@@ -184,7 +187,7 @@ def _other_organisations(target: Any, key: Any, values: set[Any], organisation_i
 def _stamp(objs: list[Any], org: Any) -> None:
     """Fill in the organisation in scope on rows of one table; refuse another organisation's row, or a link to
     one. One query for each link of the table, however many rows there are."""
-    links: dict[tuple[Any, Any], set[Any]] = {}  # (the link, the organisation of the rows) -> the keys named
+    links: dict[Any, set[Any]] = {}  # (the link, the organisation of the rows) -> the keys named
     for obj in objs:
         if org is not _ALL:
             if obj.organisation_id is None:
@@ -198,9 +201,12 @@ def _stamp(objs: list[Any], org: Any) -> None:
             if value is None or field.attname == "organisation_id":
                 continue
             if (field.many_to_one or field.one_to_one) and _has_organisation(field.related_model):
-                key = field.target_field.get_prep_value(value)  # "7" and 7 name one row
-                links.setdefault((field, obj.organisation_id), set()).add(key)
-    for (field, organisation_id), values in links.items():
+                if hasattr(value, "resolve_expression"):  # F(), a subquery: only the database knows, so on its own
+                    links[field, obj.organisation_id, len(links)] = {value}
+                else:
+                    key = field.target_field.get_prep_value(value)  # "7" and 7 name one row
+                    links.setdefault((field, obj.organisation_id, None), set()).add(key)
+    for (field, organisation_id, _), values in links.items():
         if _other_organisations(field.related_model, field.target_field, values, organisation_id):
             raise _refuse(
                 objs[0]._meta.label,

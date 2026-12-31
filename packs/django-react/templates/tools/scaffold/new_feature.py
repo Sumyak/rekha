@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"No route: call it through backend/modules/{args.module}/api.py.")
     else:
         print(f"Its router is added in backend/config/api.py as /api/{args.module}/{args.name}.")
-        say_pending_rules(ROOT, args.module, "the new route")
+        say_pending_rules(ROOT, args.module, "the new route", "it, like endpoint `GET /api/orders`,")
     return 0
 
 

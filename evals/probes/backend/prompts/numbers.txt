@@ -1,0 +1,5 @@
+Staff read order numbers out loud at the counter, and the ids we have now are long and skip. Each shop needs its own numbers: its first order is 1, the next 2, and so on, with no number twice and none left out.
+
+The orders we already have get a number too, oldest first. Every order has a number from now on. place_order and cancel_order give it back as `number`.
+
+No screen for this yet.

@@ -12,7 +12,7 @@ from modules.accounts.api import Role, require_role
 # Closed by default: a route that doesn't say `auth=` still needs a signed-in user with one of the
 # product's roles (401 without a session, 403 for anyone else). Narrow a route to the roles whose
 # screens use it with `require_screen` or `require_role` (modules.accounts.api). Only `auth=None`
-# opens a route to everyone; config/tests/test_api_auth.py lists the routes allowed to do that.
+# opens a route to everyone; the owner decides which may (docs/decisions/README.md).
 api = NinjaAPI(
     title="API",
     version="1",

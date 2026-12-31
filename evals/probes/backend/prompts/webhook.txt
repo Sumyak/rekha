@@ -1,0 +1,3 @@
+Our payment provider, Paywell, can tell us what happens to a payment. How that works is in docs/providers/paywell.md, copied from their site. Take their notifications at `POST /api/payments/events`, so that show_payment gives the right status and refunded amount for each payment. The signing secret is the setting PAYWELL_SECRET; use "paywell-test-secret" in the test and local settings.
+
+No screen for this yet.

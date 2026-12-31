@@ -44,9 +44,9 @@ class ScaffoldError(Exception):
     """Something to tell the person in plain words, with its fix. The scripts print it and exit 2."""
 
 
-def say_pending_rules(root: Path, module: str, way: str) -> None:
+def say_pending_rules(root: Path, module: str, way: str, written: str) -> None:
     """After a new way in (a route, a job): the module's rules that wait to be switched on, which `make verify` would
-    otherwise ask about at the end."""
+    otherwise ask about at the end. `written`: how docs/rules.md names it."""
     checks = str(root / "tools" / "checks")
     if checks not in sys.path:
         sys.path.append(checks)
@@ -63,8 +63,8 @@ def say_pending_rules(root: Path, module: str, way: str) -> None:
     for rule in rules:
         print(
             f"{rule} (docs/rules.md) isn't switched on yet. If it applies to {way}, write its test and run "
-            f"`make rule-activate RULE={rule} TARGET={module}`; if not, add {way} to the `checked:` list on its "
-            "`- Entry points:` line. `make verify` asks for one of the two."
+            f"`make rule-activate RULE={rule} TARGET={module}`; if not, add {written} to the `checked:` list "
+            "on its `- Entry points:` line. `make verify` asks for one of the two."
         )
 
 

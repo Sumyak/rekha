@@ -22,7 +22,7 @@ from django.core import serializers
 from django.core.exceptions import FieldError
 from django.core.signals import request_finished, request_started
 from django.db import DatabaseError, close_old_connections, connection, models, transaction
-from django.db.models import Count, Exists, F, OuterRef, Prefetch, ProtectedError, Subquery
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, ProtectedError, Subquery, Value
 from django.db.models.signals import post_save
 
 from modules.accounts.api import Organisation, Role, create_user
@@ -165,6 +165,25 @@ def test_one_wrong_link_among_many_rows_is_refused(shops):
         made[1].shelf = theirs
         with refused:
             Box.objects.bulk_update(made, ["shelf"])
+
+
+def test_a_link_given_as_an_expression_is_checked_too(world):
+    """Only the database knows which row an expression names."""
+    Box, theirs, mine = world.Box, world.user_b.pk, world.user_a.pk
+    with scoped(world.a):
+        for user in (Value(theirs), Subquery(get_user_model().objects.filter(pk=theirs).values("pk")[:1])):
+            refused = pytest.raises(UnscopedQuery, match="links to another organisation's accounts.User row")
+            with refused:
+                Box(shelf=world.shelf_a, buyer_id=user).save()
+            with refused:
+                Box.objects.bulk_create(
+                    [Box(shelf=world.shelf_a, buyer_id=mine), Box(shelf=world.shelf_a, buyer_id=user)]
+                )
+            world.box_a.buyer_id = user
+            with refused:
+                Box.objects.bulk_update([world.box_a], ["buyer"])
+        Box(shelf=world.shelf_a, buyer_id=Value(mine), label="ours").save()
+        assert Box.objects.get(label="ours").buyer_id == mine
 
 
 def test_a_link_to_a_row_saved_after_it_was_set_is_checked_too(shops):

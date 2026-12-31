@@ -1,0 +1,5 @@
+Every morning at 6 each shop should get a summary of the day before: how many orders were placed that day, how many of those are cancelled, and what the ones that aren't cancelled add up to.
+
+Make it a background job, `orders.make_daily_summaries`, that makes them for all shops and keeps them. The shop's owner (not staff) reads one at `GET /api/orders/daily_summary?day=2026-03-01`: `{"day": "2026-03-01", "placed": 12, "cancelled": 1, "total_cents": 48200}`, or 404 when there is none for that day.
+
+No screen for this yet.

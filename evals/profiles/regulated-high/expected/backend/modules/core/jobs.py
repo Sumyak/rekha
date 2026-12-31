@@ -37,7 +37,9 @@ def job(*, queue: str = "default", tries: int = 1, cron: str | None = None) -> C
     With `cron` the worker queues it itself at those times, read in the product's time zone (`TIME_ZONE`), never
     two of it at once. It takes the moment it was queued for, `timestamp: int` (seconds since 1970), so a run that
     starts late still knows its day. A worker that is down for more than 10 minutes at that time skips it: a job
-    that may not miss a day names later times too ("0 6-9 * * *") and does nothing when its work is done."""
+    that may not miss a day names later times too ("0 6-9 * * *") and does nothing when its work is done. It must
+    know its work by the day, not by `timestamp`: when the clocks go back, a time in that hour comes twice. Runs
+    that wait for a slow one all run after it."""
     retry_when = RetryStrategy(max_attempts=tries - 1, wait=60, linear_wait=60) if tries > 1 else False
 
     def declare(function: Callable[..., Any]) -> Any:
@@ -46,7 +48,16 @@ def job(*, queue: str = "default", tries: int = 1, cron: str | None = None) -> C
         one_at_a_time = f"{function.__module__}.{function.__qualname__}"
         task: Any = app.task(queue=queue, retry=retry_when, lock=one_at_a_time)(function)
         task.cron = cron  # for the module's own test
-        return app.periodic(cron=cron, tzinfo=settings.TIME_ZONE)(task)
+        app.periodic(cron=cron, tzinfo=settings.TIME_ZONE)(task)
+        [scheduled] = [p for p in app.periodic_registry.periodic_tasks.values() if p.task is task]
+        try:  # here, where every test comes by: in the worker it would stop every other job too
+            scheduled.croniter.get_next()
+        except ValueError as error:
+            raise ValueError(
+                f'`{function.__name__}` has cron="{cron}", which names no time ({error}). Fix: write minute, hour, '
+                'day, month and weekday, like "0 6 * * *" for every day at 6:00.'
+            ) from None
+        return task
 
     return declare
 
