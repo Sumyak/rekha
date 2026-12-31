@@ -7,6 +7,7 @@ the module and feature shapes: the scaffolds copy them, and so did the first ren
 from __future__ import annotations
 
 import ast
+import importlib
 import json
 import keyword
 import re
@@ -51,9 +52,7 @@ def say_pending_rules(root: Path, module: str, way: str, written: str) -> None:
     if checks not in sys.path:
         sys.path.append(checks)
     try:
-        import checklib  # tools/checks/checklib.py, registry.py and rule_test.py
-        import registry
-        import rule_test
+        checklib, registry, rule_test = (importlib.import_module(n) for n in ("checklib", "registry", "rule_test"))
     except ImportError:
         return
     try:

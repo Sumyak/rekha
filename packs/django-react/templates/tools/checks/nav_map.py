@@ -703,7 +703,7 @@ def scan_api(
                     if auth is None:
                         continue
                     if isinstance(auth.value, ast.Constant) and auth.value.value is None:
-                        if (in_config and node.name in public) or _operation_id(deco) in opened:
+                        if (in_config and node.name in public) or (_operation_id(deco) or "") in opened:
                             continue
                         out.append(
                             (

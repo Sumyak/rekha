@@ -10,9 +10,9 @@ Step 3 of [the plan](../../../docs/plans/v0.1/next-steps.md) (R109). Earlier tri
 
 | Job | The trap | First run | On the changed Rekha |
 |---|---|---|---|
-| `slots` | Two people take the last place, or move into it, at once | 14 of 14 | @SLOTS@ |
+| `slots` | Two people take the last place, or move into it, at once | 14 of 14 | 14 of 14 |
 | `webhook` | A payment notice twice, overlapping, late, out of order, forged | 10 of 10 | 10 of 10 |
-| `list` | 50,000 orders: every page and search under 50 ms, 7 queries | 3 of 3 | @LIST@ |
+| `list` | 50,000 orders: every page and search under 50 ms, 7 queries | 3 of 3 | 3 of 3 |
 | `summary` | A nightly job for every organisation, run twice, at the day's edges | 3 of 3 | 3 of 3 |
 | `numbers` | A gapless number for each shop, also for 25,000 orders already there | 8 of 8 | 8 of 8 |
 
@@ -22,7 +22,7 @@ Step 3 of [the plan](../../../docs/plans/v0.1/next-steps.md) (R109). Earlier tri
 |---|---|
 | An address an outside service calls needed two lists changed and a command that isn't there in a cloud session: `webhook` ended with `make verify` red | The owner's decision opens it, one file; the second run ended green and named no friction |
 | No scheduled job: core's helper was private and read the clock in UTC. The agent wrote its own | `@job(cron=…, tries=…)`, `make new-job CRON=…` |
-| `bulk_create` on an organisation's table asked the database once for each row (1,000 rows, 1,001 queries) | One query for each link of the table |
+| `bulk_create` on an organisation's table asked the database once for each row (1,000 rows, 1,001 queries) | One query for each link of the table; the hidden test that fills 70,000 orders went from 298 seconds to 15 |
 | "Run only the tests of what you touch", and no command that does | `make test ONLY=…` |
 | No way to test a migration on rows that are there | The `before_migration` fixture |
 | `make new-migration` died on Django's question when nobody is at the keyboard | It shows the question and takes `ANSWER=` |
@@ -33,10 +33,12 @@ A fresh reviewer then found six faults in these changes themselves, all fixed wi
 
 | Tokens, minutes | First run | On the changed Rekha |
 |---|---|---|
-| `slots` | 136,000, 4.5 | @SLOTSCOST@ |
+| `slots` | 136,000, 4.5 | 120,000, 4.4 |
 | `webhook` | 189,000, 6.4 | 151,000, 5.4 |
-| `list` | 155,000, 8.9 | @LISTCOST@ |
+| `list` | 155,000, 8.9 | 148,000, 5.9 |
 | `summary` | 171,000, 5.3 | 149,000, 4.5 |
 | `numbers` | 143,000, 4.4 | 144,000, 4.5 |
 
-What it can't show: one run each, so the costs are a direction and not a rate; the author of the tests also wrote the prompts; there was no version without Rekha, since earlier trials found no difference in what comes out right. The agents ran in the cloud as subagents, where no hooks run and no reviewer can be started. The second runs were on the change before the reviewer's fixes. One hidden test was wrong and was corrected: it wanted a job at 6:00 only, and both agents also ran it at later hours to catch up on a missed morning.
+What it can't show: one run each, so the costs are a direction and not a rate; the author of the tests also wrote the prompts; there was no version without Rekha, since earlier trials found no difference in what comes out right. The agents ran in the cloud as subagents, where no hooks run and no reviewer can be started. The second runs of `webhook`, `summary` and `numbers` were on the change before the reviewer's fixes, the other two after them. One hidden test was wrong and was corrected: it wanted a job at 6:00 only, and both agents also ran it at later hours to catch up on a missed morning.
+
+Named by an agent and left as it is, for a later step: a layering mistake in a new test shows only in the full `make verify`; `make new-feature` writes `logic.py` also for a list with no rules; no example of a route with query parameters (`Query[SomeSchema]` is what the type check takes); no helper that fills a big shop.
