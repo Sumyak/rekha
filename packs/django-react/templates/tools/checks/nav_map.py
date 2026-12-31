@@ -554,7 +554,10 @@ def check_frontend_roles(
             r, (root / r.file).read_text(encoding="utf-8", errors="replace"), ids, owners.get(uilib.normal(r.path))
         )
         if problem:
-            guard = 'beforeLoad: ({ context }) => requireScreen(context.queryClient, "<the screen\'s id>")'
+            guard = (
+                "beforeLoad: ({ context, location }) => "
+                'requireScreen(context.queryClient, "<the screen\'s id>", location.href)'
+            )
             add(
                 r.file,
                 r.line,

@@ -6,7 +6,8 @@ import { requireScreen } from "../shell/guard";
 const SCREEN_ID = "owner-home";
 
 export const Route = createFileRoute("/owner/home")({
-  beforeLoad: ({ context }) => requireScreen(context.queryClient, SCREEN_ID),
+  beforeLoad: ({ context, location }) =>
+    requireScreen(context.queryClient, SCREEN_ID, location.href),
   component: HomeScreen,
 });
 

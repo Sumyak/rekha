@@ -24,7 +24,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 1 | Cloud support | Done (R108) |
 | 2 | `/rekha:init` from the cloud | Built; three things to try on a real repo (below) |
 | 3 | Back end | Next |
-| 4 | Front end | Starts from the running front end trial |
+| 4 | Front end | Starts from the front end trial (R110) |
 | 5 | `rekha change` | |
 | 6 | Weekly cleanup | |
 | 7 | Growth trials: 10, 50, 100 features | |
@@ -78,7 +78,7 @@ Also measured, with no agent: how long `make verify` takes, which step costs mos
 
 ## 4. Front end
 
-The running trial of the front end reports first: what it finds is this step's list, worst first. The same loop as step 3. Known before it reports:
+The trial of the front end has reported ([its outcome](../../../evals/probes/screens/README.md), R110): the three faults it found are fixed, and what it leaves is a screen that doesn't change while somebody looks at it. The same loop as step 3. Known before it reported:
 
 - **Pages that belong together.** The first user's worst experience: a change fixed one page and missed the ones linked to it. The screen map (`make screens`) and the `nav-map` check exist for this; the trial has a job for it.
 - **The screen rules that only warn** since R106 (R-LINKS, R-TOKENS, R-STATES): each goes back to failing only if the trial shows an agent ignoring the warning.

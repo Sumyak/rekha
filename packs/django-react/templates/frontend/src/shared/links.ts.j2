@@ -14,8 +14,12 @@ export function startLink() {
   return { to: "/" } as const;
 }
 
-export function signInLink() {
-  return { to: "/sign-in" } as const;
+/**
+ * To sign in, and then on to `next`, the address somebody asked for while signed out. It travels in
+ * the browser's history and not in the address, so no link from outside can choose where they land.
+ */
+export function signInLink(next?: string) {
+  return { to: "/sign-in", state: { next } } as const;
 }
 
 export function homeLink(role: Role) {

@@ -71,11 +71,12 @@ Results go to `evals/results/`, which is git-ignored. Only the summary is commit
 
 The question that matters to users: **does an agent do better in a Rekha repo?** An agent gets the same task in the same app with Rekha's setup and without it, in a throwaway copy. Hidden tests it never sees decide whether the result is right; the app's older tests say whether anything broke. Measured: right or not, each owner rule kept or not, refusals and whether they were deserved, reviewers used, tokens, time and cost.
 
-**The claim Rekha makes is only what this shows.** Three trials so far:
+**The claim Rekha makes is only what this shows.** Four trials so far:
 
 - `evals/probes/opus56/` (R101), five versions of one made-up shop on Opus 5.6, 42 sessions. On an app this small, Rekha didn't beat the starter code alone on rules broken: every version kept them all, and full Rekha cost over three times as much. The numbers and their limits are in [the findings](../research/opus-5-6.md).
 - `evals/probes/large/` (R103) gave Opus 5.6 seven jobs, each hiding a trap, in copies of an app of 72,000 to 83,000 lines, then a merge of three branches. It ran them with no instructions, with one page, and with that app's own full rulebook. All 24 runs passed the hidden tests. The guard and the reviewers were not tested. The numbers and their limits are in [the findings](../research/large-app.md).
 - `evals/probes/light/` (R104, R105, R107) tried the lighter setup this spec now describes, before it replaced the old one: a small app built over six sessions, a large open-source ticket shop, copies of a large real app, and seven dangerous situations. Its pass criteria were written first: every hidden test and every owner rule, and at most 25% dearer than no setup. The rounds, the faults they found and the numbers are in its [README](../../evals/probes/light/README.md).
+- `evals/probes/screens/` (R110) built the small shop again with its screens, with this setup and with the starter code alone, and tested both in a real browser. Both passed every test of the three jobs, front end and back end, including changes that had to reach every connected screen. In harder tests, mostly two people working at once, the Rekha shop passed 6 of 9 and the other 3; three faults were in Rekha's starter code and are fixed. One run each. See its [README](../../evals/probes/screens/README.md).
 
 **How we decide what to keep:** an instruction, a question or a refusal stays only if taking it away makes a result worse in a trial, or a real mistake shows the need. A new model is a reason to try again.
 

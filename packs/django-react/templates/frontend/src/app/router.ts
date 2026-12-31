@@ -13,6 +13,10 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
 }
 
 declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** On the sign-in page: the address to open once signed in (`signInLink`). */
+    next?: string | undefined;
+  }
   interface Register {
     router: ReturnType<typeof createAppRouter>;
   }

@@ -8,9 +8,9 @@ import { configureApiClient } from "./shared/http";
 import "./styles/app.css";
 
 configureApiClient();
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
-});
+// A screen somebody comes back to (the phone wakes, the tab is chosen) asks the server again, which
+// is the library's own default: other people change the same data meanwhile.
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
 const router = createAppRouter(queryClient);
 
 const root = document.getElementById("root");

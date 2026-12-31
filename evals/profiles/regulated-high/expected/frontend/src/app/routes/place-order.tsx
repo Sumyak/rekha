@@ -8,7 +8,8 @@ import { requireScreen } from "../shell/guard";
 const SCREEN_ID = "place-order";
 
 export const Route = createFileRoute("/place-order")({
-  beforeLoad: ({ context }) => requireScreen(context.queryClient, SCREEN_ID),
+  beforeLoad: ({ context, location }) =>
+    requireScreen(context.queryClient, SCREEN_ID, location.href),
   component: PlaceOrderScreen,
 });
 
