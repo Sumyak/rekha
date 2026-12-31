@@ -6,7 +6,7 @@
 #
 # Before each commit, on the staged files (seconds): format and lint (`make fix` fixes most), the rule
 # checks with the layer boundaries, the secret scan, and the generated API client and routes are fresh.
-# Before each push: `make verify-fast`, under a minute.
+# Before each push: an agent doesn't push to `main` (tools/guarded.py), then `make verify-fast`, under a minute.
 # A hook that fails says what to fix; fix it, stage the fix and commit again.
 minimum_pre_commit_version: "{{ versions.pre_commit }}"
 default_install_hook_types: [pre-commit, pre-push]
@@ -39,6 +39,14 @@ repos:
         entry: {{ tool }} .rekha/tools.pyz tools/verify.py --fast --only api-drift --files
         language: system
         require_serial: true
+      - id: guarded-push
+        name: an agent doesn't push to main (tools/guarded.py)
+        entry: {{ tool }} .rekha/tools.pyz tools/guarded.py --push
+        language: system
+        pass_filenames: false
+        always_run: true
+        fail_fast: true
+        stages: [pre-push]
       - id: verify-fast
         name: make verify-fast
         entry: make verify-fast

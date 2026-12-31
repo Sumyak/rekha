@@ -26,6 +26,18 @@ differs from the spec, the docs win; the differences are listed at the end for t
 | F12 | Handlers run "in the current directory with Claude Code's environment"; the input's `cwd` is the worktree root after Claude enters a worktree, and the new directory after Claude runs `cd`. | H |
 | F13 | Command hooks run with the user's full permissions and unsandboxed. In `-p` (headless) runs the folder is treated as trusted, so a repo's committed `.claude/settings.json` hooks run. | H |
 
+### Where a repo's hooks run (checked 31 Dec 2026)
+
+Pages: J = https://code.claude.com/docs/en/claude-projects.md, E = https://code.claude.com/docs/en/cloud-environments.md, T = https://code.claude.com/docs/en/settings.md
+
+| # | Fact | Page |
+|---|---|---|
+| F50 | A cloud thread of a project loads each repository's `CLAUDE.md`, skills, agents and commands, and none of its `.claude/settings.json` hooks, permission rules or `env`, however many repositories there are. | J |
+| F51 | A cloud session of one repository runs its hooks and its `deny` and `ask` rules. One with several repositories, or with one added later, doesn't. | T, E |
+| F52 | A cloud session has Node 22 as its default and 24 in `/opt/node24/bin`, Docker installed and not running, and Chrome at `CHROME_PATH`; `CLAUDE_CODE_REMOTE` is `true`. Seen too: Playwright's own download address is refused by a session's network. | E |
+| F53 | Seen on 2.1.358, against F13: `claude -p` in a folder nobody trusted ignores the hooks in its settings and says so. | — |
+| F54 | Seen in a project's cloud thread: a subagent can't start another one, so a test agent there has no reviewer of its own. The thread itself can start one. | — |
+
 ## Hook input
 
 | # | Fact | Page |

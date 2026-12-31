@@ -36,6 +36,7 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 
 ## v0.1: what the first user's real use shows
 
+- Building in the cloud (R108): a repo Rekha wrote sets itself up, checks itself and keeps `main` safe in a cloud session. Next: `/rekha:init` from one.
 - Fixes from the first user's first week, each with a test.
 - `rekha change`: an answer changed after `init` (R033).
 - The other two sample profiles and the toy second pack (section 11).

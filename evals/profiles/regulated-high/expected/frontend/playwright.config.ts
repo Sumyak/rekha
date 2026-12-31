@@ -1,4 +1,6 @@
-import { defineConfig, devices } from "@playwright/test";
+import { existsSync } from "node:fs";
+
+import { chromium, defineConfig, devices } from "@playwright/test";
 
 import { browserTests } from "./worktree.ts";
 
@@ -9,6 +11,11 @@ import { browserTests } from "./worktree.ts";
 const { env, webPort, frontendPort } = browserTests();
 // Both servers end with this process, also when it is stopped half way and can't end them itself.
 const whileThisRuns = `uv run python ../tools/run_while.py ${process.pid}`;
+
+// Playwright's own browser, or, where `make setup` couldn't download it, the Chrome that is there.
+const chrome = process.env["CHROME_PATH"];
+const launchOptions =
+  chrome && !existsSync(chromium.executablePath()) ? { executablePath: chrome } : {};
 
 export default defineConfig({
   testDir: "./e2e",
@@ -22,6 +29,7 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${frontendPort}`,
     trace: "retain-on-failure",
+    launchOptions,
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

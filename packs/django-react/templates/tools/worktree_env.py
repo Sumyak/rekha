@@ -10,8 +10,9 @@ database or the servers of `make dev`.
 
 To change a port, set it in your shell: APP_DB_PORT=5600 make dev (or APP_WEB_PORT).
 
-It also names the folder of the pinned pnpm `make setup` installs (REKHA_TOOLS_PATH, empty until then), so
-the Makefile and tools/verify.py put it first on PATH.
+It also names the folders that go first on PATH (REKHA_TOOLS_PATH, for the Makefile and tools/verify.py): the
+pinned pnpm `make setup` installs, once it has, and the right Node where a Claude Code cloud session keeps one
+beside an older default.
 """
 
 from __future__ import annotations
@@ -167,24 +168,43 @@ def pnpm_home(version: str) -> Path:
     return tools_home() / f"pnpm-{version}-{sys.platform}-{arch}"
 
 
+def node_needed(root: Path = ROOT) -> int | None:
+    """The lowest Node major package.json's `engines` allows (`">=24"` -> 24), or None."""
+    engines = package_json(root).get("engines")
+    wanted = engines.get("node") if isinstance(engines, dict) else None
+    match = re.search(r"\d+", wanted) if isinstance(wanted, str) else None
+    return int(match.group()) if match else None
+
+
+def in_cloud() -> bool:
+    """A Claude Code cloud session (docs: "Configure cloud environments"): a fresh Linux machine for one session."""
+    return os.environ.get("CLAUDE_CODE_REMOTE") == "true"
+
+
+NODES = "/opt/node{}/bin"  # where a cloud session keeps the Node versions that aren't its default
+
+
 def tools_path(root: Path = ROOT) -> str:
-    """The folder of the pinned pnpm once setup has installed it, else empty."""
+    """The folders that go first on PATH: the pinned pnpm's once setup has installed it, and the right Node's in a
+    cloud session. Empty when there is neither."""
+    found = []
     version = pinned_pnpm(root)
-    if version is None:
-        return ""
-    bin_dir = pnpm_home(version) / "bin"
-    if not usable_tools_home():  # the same answer for make and for tools/verify.py: never on PATH for one only
-        return ""
-    return str(bin_dir) if (bin_dir / "pnpm").exists() else ""
+    # the same answer for make and for tools/verify.py: never on PATH for one only
+    if version is not None and usable_tools_home() and (pnpm_home(version) / "bin" / "pnpm").exists():
+        found.append(str(pnpm_home(version) / "bin"))
+    node = NODES.format(node_needed(root))
+    if in_cloud() and os.path.exists(f"{node}/node"):
+        found.append(node)
+    return os.pathsep.join(found)
 
 
 def with_tools(env: dict[str, str], root: Path = ROOT) -> dict[str, str]:
-    """`env` with the pinned pnpm's folder first on PATH, when setup has installed it."""
-    extra = tools_path(root)
+    """`env` with those folders first on PATH."""
+    extra = [p for p in tools_path(root).split(os.pathsep) if p]
     if not extra:
         return env
-    rest = [p for p in env.get("PATH", "").split(os.pathsep) if p and p != extra]
-    return {**env, "PATH": os.pathsep.join([extra, *rest])}
+    rest = [p for p in env.get("PATH", "").split(os.pathsep) if p and p not in extra]
+    return {**env, "PATH": os.pathsep.join([*extra, *rest])}
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -13,7 +13,7 @@ Prose advises; checks decide. Rekha keeps few hard stops and many tests: a capab
 |---|---|---|
 | 1. Before a command or an edit | The guard, `.claude/guard/guard.py` | Things that can't be undone |
 | 4. Commit | pre-commit hook, on the staged files | Format, lint, rule checks, secret scan, generated files |
-| 5. Push | pre-push hook: `make verify-fast` | The changed areas, under a minute |
+| 5. Push | pre-push hook: an agent's push to `main` is refused, then `make verify-fast` | Where the guard doesn't run (below); the changed areas, under a minute |
 | 6. Pull request | CI: `make verify`, `make e2e`, the audit; or `make merge` where GitHub's checks don't run | The whole change, as `main` would be with it |
 | 7. Nightly | `make verify-full`, the audit; health on Mondays (section 10) | What changed around the code |
 | 8. Always | Database triggers, the scoped query manager | Rules the database keeps |
@@ -39,6 +39,15 @@ One Python file, standard library only, beside its settings (`guard.json`) and s
 **It is not a wall** against someone who wants past it: a script an agent writes and then runs isn't read. The wall is branch protection, and keeping production keys off the computer agents work on (section 07).
 
 **It fails open for its own faults and says so:** a crash lets the call through with a note. `make health` sends it planted calls with the same `python3` Claude Code uses, so a guard that is silently off is found.
+
+**It doesn't run everywhere (R108).** Claude Code runs a repo's hooks, and its `deny` rules, on a computer and in a cloud session of one repository. A cloud thread of a project, and a cloud session with several repositories, run neither, by design. So:
+
+- the two steps that change `main` ask the guard again themselves, whatever started them: git's pre-push hook, and `make merge` (`tools/guarded.py`). A person is never stopped, and neither is the first push of a new branch;
+- `python3 .claude/guard/guard.py --here` says whether it runs in this session: the guard refuses that very call, so an answer from the file means it is off. `make setup` and `make health` say so in a cloud session;
+- the page says that what the facts keep for the owner is the owner's with or without a guard;
+- the rest has nothing to protect there: `.env` isn't in the clone, the database is the session's own, and real keys don't belong in a cloud environment (section 07).
+
+What is left open: a push of several branches at once shows the hook only the first, a merge through GitHub's own commands isn't asked about, and an owner's "never run this without me" is only words there. Branch protection is what holds.
 
 ## The verify ladder
 
@@ -81,7 +90,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 | Id | Rule | Capability | Check (Django + React pack) |
 |---|---|---|---|
 | R-SECRETS | Never read `.env` files or print secrets | `deny-read`, `secret-scan` | The guard; gitleaks over what git would commit |
-| R-GIT | No force-push, no `--no-verify`, no commits to main | `git-guard` | The guard; branch protection |
+| R-GIT | No force-push, no `--no-verify`, no commits to main | `git-guard` | The guard; the pre-push hook, for a push to `main`; branch protection |
 | R-TESTS | Never skip or delete a test to get green | `test-integrity` | Compared with `main`: a new skip, xfail, only or todo fails; a deleted test file is named for the owner |
 | R-GEN | Never edit generated files | `generated-path` | A generated file changes only together with what it is made from; the drift steps rebuild it |
 | R-MIGR *(if DB)* | Never edit a committed migration | `immutable-path` | A migration that is on `main` never changes; a merged decision doesn't either |

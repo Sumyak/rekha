@@ -370,6 +370,41 @@ def test_setup_without_node_says_how_to_get_it_and_never_sends_you_back_to_setup
     assert "pnpm" not in done.stderr.split("Fix:")[-1]  # the fix is Node; setup gets pnpm itself after that
 
 
+CHROME = 'case "$*" in *"playwright install"*) echo "blocked" >&2; exit 1;; esac; exit 0'
+
+
+def test_a_browser_that_cant_be_downloaded_is_no_failure_where_a_chrome_is_there(tmp_path):
+    repo = frontend_repo(tmp_path)
+    (repo / "package.json").write_text("{}")
+    env = fake_bin(tmp_path, docker="exit 0", uv="exit 0", pnpm=CHROME, git="exit 0", node="echo v24.11.0")
+    done = run_setup(repo, env, "--no-db")
+    assert done.returncode == 1 and "playwright install chromium` failed" in done.stderr
+    chrome = tmp_path / "bin" / "docker"  # any file there
+    done = run_setup(repo, env | {"CHROME_PATH": str(chrome)}, "--no-db")
+    assert done.returncode == 0 and f"use {chrome}" in done.stdout, done.stderr
+
+
+def test_the_git_hooks_are_in_before_a_later_step_can_fail(tmp_path):
+    """Work goes on after a failed setup: in a cloud session the browser's download is refused, for one."""
+    repo = frontend_repo(tmp_path)
+    log = tmp_path / "calls.log"
+    (repo / ".pre-commit-config.yaml").write_text("repos: []\n")
+    env = fake_bin(tmp_path, docker="exit 0", uv=f'echo "uv $*" >> {log}', git=f'echo "{repo}"', node="echo v22.1.0")
+    assert run_setup(repo, env, "--no-db").returncode == 1
+    assert "pre-commit install" in log.read_text()
+
+
+def test_in_a_cloud_session_setup_starts_docker_and_nowhere_else(tmp_path):
+    repo = setup_repo(tmp_path)
+    up = tmp_path / "up"
+    docker = f'[ "$1" != info ] || [ -e {up} ]'
+    env = fake_bin(tmp_path, docker=docker, dockerd=f"touch {up}", uv="exit 0")
+    done = run_setup(repo, env, "--db-only")
+    assert done.returncode == 1 and "Start Docker" in done.stderr and not up.exists()  # theirs to start
+    done = run_setup(repo, env | {"CLAUDE_CODE_REMOTE": "true"}, "--db-only")
+    assert done.returncode == 0 and up.exists() and "starting Docker" in done.stdout, done.stderr
+
+
 def test_a_partial_lockfile_from_an_early_pnpm_command_is_resolved_not_trusted(tmp_path):
     repo = frontend_repo(tmp_path)
     (repo / "pnpm-lock.yaml").write_text(PARTIAL_LOCK)
@@ -434,3 +469,5 @@ def test_setup_ends_by_saying_to_trust_the_folder_in_claude_code(tmp_path):
     assert done.returncode == 0, done.stderr
     last = done.stdout.strip().splitlines()[-2:]
     assert "`claude`" in last[-1] and "trust" in last[-1] and "guard" in last[-1], last
+    cloud = run_setup(repo, env | {"CLAUDE_CODE_REMOTE": "true"}, "--no-db").stdout.strip().splitlines()[-1]
+    assert "the guard may be off here" in cloud and "--here" in cloud  # nobody is asked to trust a folder there

@@ -341,10 +341,10 @@ def scheduler_path(place: Place) -> str:
     mine = [place.root, *(Path(s.removeprefix("worktree ")).resolve() for s in listed if s.startswith("worktree "))]
     if os.environ.get("VIRTUAL_ENV"):
         mine.append(Path(os.environ["VIRTUAL_ENV"]).resolve())
-    tools = os.environ.get("REKHA_TOOLS_PATH")
+    tools = os.environ.get("REKHA_TOOLS_PATH", "").split(os.pathsep)
     seen: list[str] = []
     for part in os.environ.get("PATH", "").split(os.pathsep):
-        if not part or not os.path.isabs(part) or not os.path.isdir(part) or part in seen or part == tools:
+        if not part or not os.path.isabs(part) or not os.path.isdir(part) or part in seen or part in tools:
             continue
         real = Path(part).resolve()
         if any(real == top or top in real.parents for top in mine):

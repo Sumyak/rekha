@@ -14,3 +14,9 @@ def _owned_record_in_a_test_folder(tmp_path_factory, monkeypatch):
         return
     folder = tmp_path_factory.mktemp("config-rekha")
     monkeypatch.setattr(owned, "config_home", lambda: folder)
+
+
+@pytest.fixture(autouse=True)
+def _no_cloud_session(monkeypatch):
+    """The tests run in Claude Code's cloud sessions too, where the tools do a little more (tools/worktree_env.py)."""
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)

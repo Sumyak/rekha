@@ -210,6 +210,15 @@ def test_a_guard_this_computers_python_cannot_run_fails(guarded):
     assert f.where == guards.GUARD
 
 
+def test_a_cloud_session_is_told_the_guard_may_be_off_and_the_level_stays(guarded, monkeypatch):
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
+    assert found(guarded, "guards.hooks-run") == []
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    [f] = found(guarded, "guards.hooks-run")
+    assert f.status == "info" and "may be off" in f.what and "--here" in f.fix
+    assert level_of(report(guarded)) == 1
+
+
 SETTINGS_BROKEN = {
     "no hook": lambda s: s.pop("hooks"),
     "one tool left out": lambda s: s["hooks"]["PreToolUse"][0].update(matcher="Bash|Read|Write|Edit"),

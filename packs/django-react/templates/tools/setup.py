@@ -25,6 +25,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,9 +65,30 @@ def port_in_use(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+def docker_runs(env: dict[str, str]) -> bool:
+    return run(env, "docker", "info", capture=True).returncode == 0
+
+
+def start_docker(env: dict[str, str]) -> bool:
+    """A cloud session has Docker, stopped, and nobody there to open it: setup starts it. Never on a person's own
+    computer, where Docker is theirs to start."""
+    if not worktree_env.in_cloud() or shutil.which("dockerd", path=env.get("PATH")) is None:
+        return False
+    print("setup: starting Docker (a cloud session doesn't start it by itself)", flush=True)
+    log = Path(tempfile.gettempdir()) / "rekha-dockerd.log"
+    with log.open("ab") as out:
+        subprocess.Popen(["dockerd"], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+    for _ in range(60):
+        if docker_runs(env):
+            return True
+        time.sleep(0.5)
+    print(f"setup: Docker didn't start within 30 seconds; it says why in {log}", flush=True)
+    return False
+
+
 def ensure_database(env: dict[str, str]) -> None:
     need("docker")
-    if run(env, "docker", "info", capture=True).returncode != 0:
+    if not docker_runs(env) and not start_docker(env):
         raise SetupError(
             "Docker isn't running. Fix: Start Docker (open Docker Desktop), wait until it says it is running, "
             "then run `make setup` again."
@@ -97,17 +119,9 @@ def ensure_dev_ports_free(env: dict[str, str]) -> None:
             )
 
 
-def node_needed() -> int | None:
-    """The lowest Node major package.json's `engines` allows (`">=24"` -> 24), or None."""
-    engines = worktree_env.package_json(ROOT).get("engines")
-    wanted = engines.get("node") if isinstance(engines, dict) else None
-    match = re.search(r"\d+", wanted) if isinstance(wanted, str) else None
-    return int(match.group()) if match else None
-
-
 def ensure_node(env: dict[str, str]) -> None:
     """Node is there and new enough for the frontend; setup installs pnpm itself after that."""
-    major = node_needed() or 0
+    major = worktree_env.node_needed(ROOT) or 0
     wanted = f"Node {major} or newer" if major else "Node"
     if shutil.which("node", path=env.get("PATH")) is None:
         raise SetupError(
@@ -250,12 +264,27 @@ def never_resolve_in_ci(lock: str, what: str, make: str) -> None:
         )
 
 
-def install(env: dict[str, str]) -> dict[str, str]:
+def browser(env: dict[str, str]) -> None:
+    """The browser the end-to-end tests use. Where its download is blocked (a cloud session's network lets only some
+    addresses through) a Chrome that is already there does: CHROME_PATH, which frontend/playwright.config.ts reads."""
+    print("setup: installing the browser the end-to-end tests use (Chromium; quick if it is already there)", flush=True)
+    argv = ("pnpm", "--dir", "frontend", "exec", "playwright", "install", "chromium")
+    chrome = env.get("CHROME_PATH", "")
+    if not os.path.isfile(chrome):
+        step(env, "downloading it", *argv)
+    elif run(env, *argv, capture=True).returncode != 0:
+        print(f"setup: it can't be downloaded here, so the end-to-end tests use {chrome}", flush=True)
+
+
+def install_python(env: dict[str, str]) -> None:
     need("uv")
     if not (ROOT / "uv.lock").exists():
         never_resolve_in_ci("uv.lock", "the Python dependencies", "uv lock")
         step(env, "no uv.lock yet: resolving the Python dependencies once", "uv", "lock")
     step(env, "installing Python dependencies (locked)", "uv", "sync", "--locked")
+
+
+def install_frontend(env: dict[str, str]) -> dict[str, str]:
     if (ROOT / "frontend" / "package.json").exists():
         ensure_node(env)
         env = ensure_pnpm(env)
@@ -269,17 +298,7 @@ def install(env: dict[str, str]) -> dict[str, str]:
                 "--lockfile-only",
             )
         step(env, "installing frontend dependencies (locked)", "pnpm", "install", "--frozen-lockfile")
-        step(
-            env,
-            "installing the browser the end-to-end tests use (Chromium; quick if it is already there)",
-            "pnpm",
-            "--dir",
-            "frontend",
-            "exec",
-            "playwright",
-            "install",
-            "chromium",
-        )
+        browser(env)
     return env
 
 
@@ -381,6 +400,11 @@ TRUST = (
     'marked: press the down arrow to "Yes, I trust this folder", then Enter (Enter alone closes it). Until then '
     "Claude Code ignores this repo's settings (.claude/settings.json), so its guard is off."
 )
+CLOUD = (
+    "setup: this is a cloud session. A project's threads, and sessions with several repositories, don't run a repo's "
+    "hooks, so the guard may be off here: `python3 .claude/guard/guard.py --here` says. What docs/facts.md keeps for "
+    "the owner is theirs either way. Git's hooks and `make verify` work as anywhere."
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -392,7 +416,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-hooks", action="store_true", help="leave git's hooks as they are (the night run's copy)")
     args = parser.parse_args(argv)
     try:
-        env = {**os.environ, **worktree_env.current()}
+        env = worktree_env.with_tools({**os.environ, **worktree_env.current()})
     except (ValueError, RuntimeError) as e:
         print(str(e), file=sys.stderr)
         return 2
@@ -403,21 +427,22 @@ def main(argv: list[str] | None = None) -> int:
                 ensure_dev_ports_free(env)
             return 0
         ensure_git_repo(env)
-        env = install(env)
+        install_python(env)
+        if not args.no_hooks:
+            hooks(env)  # before anything that can fail: work goes on after a failed setup, and the hooks check it
+        env = install_frontend(env)
         scanners(env)
         if not args.no_db:
             ensure_database(env)
             if (ROOT / "backend" / "manage.py").exists():
                 step(env, "applying migrations", "uv", "run", "python", "backend/manage.py", "migrate", "--noinput")
         ensure_client(env)
-        if not args.no_hooks:
-            hooks(env)
     except SetupError as e:
         print(str(e), file=sys.stderr)
         return 1
     print("setup: done. Next: `make dev`.")
     if (ROOT / ".claude" / "settings.json").exists():
-        print(TRUST)
+        print(CLOUD if worktree_env.in_cloud() else TRUST)
     return 0
 
 

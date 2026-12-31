@@ -24,6 +24,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import guarded  # noqa: E402
 import setup  # noqa: E402
 import worktree_env  # noqa: E402
 
@@ -99,6 +100,8 @@ def check(copy: Path, what: str) -> tuple[str, ...] | None:
 def merge(number: str) -> int:
     if not number.isdigit():
         raise SystemExit("Give the pull request's number: make merge PR=12")
+    if why := guarded.refusal(f"make merge PR={number}"):
+        raise SystemExit(why)
     pr = json.loads(run("gh", "pr", "view", number, "--json", "headRefOid,baseRefName,state,title"))
     if pr["state"] != "OPEN" or pr["baseRefName"] != "main":
         raise SystemExit(f"Pull request {number} isn't open into main, so there is nothing to merge.")

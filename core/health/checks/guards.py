@@ -527,6 +527,21 @@ def hooks_answer(repo: Repo) -> list[Finding]:
     return [finding(id_, "fail", f"the guard doesn't stop what it must: {said}", GUARD, fix)]
 
 
+@check("guards.hooks-run", AREA, 1)
+def hooks_run(repo: Repo) -> list[Finding]:
+    """Files can be right and the guard still off: some of Claude Code's cloud sessions run no hook of a repo's. It is
+    said, and lowers nothing: it is about this session, not this repo."""
+    if os.environ.get("CLAUDE_CODE_REMOTE") != "true":
+        return []
+    what = (
+        "this is a cloud session. A thread of a project, or a session with several repositories, runs none of a repo's "
+        "hooks, so the guard and the settings that refuse `.env` may be off in it. Git's hooks, the checks and "
+        "GitHub's protection hold as anywhere"
+    )
+    fix = f"run `python3 {GUARD} --here` to see it. Where it is off, keep real keys out of the cloud environment"
+    return [finding("guards.hooks-run", "info", what, "this session", fix)]
+
+
 @check("guards.deny-rules", AREA, 1)
 def deny_rules(repo: Repo) -> list[Finding]:
     permissions = _settings(repo).get("permissions")
