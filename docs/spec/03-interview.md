@@ -25,7 +25,7 @@ The questions, their options and what waits for what are data: `core/interview.t
 | A2 | Users | Who uses it? | (open; plain words become code names) | Roles; a demo login per role |
 | B2 | Data | What sensitive data will it hold? (several) | Personal details · Health or children's data · Payments · None | R-PII; what is at stake |
 | B6 | Data safety | How should the app protect the sensitive data it holds? | The basics · The basics plus extra locks · Only the customer can open it · In my own words | `docs/data-safety.md` (below) |
-| B4 | AI | Will the product itself call AI models? | Yes · No | R-AI: one module calls providers, prompts are versioned, evals run at live settings |
+| B4 | AI | Will the product itself call AI models? | Yes · No | R-AI: one module calls providers and checks what comes back, prompts are versioned, evals run at live settings |
 | C2 | Merge | How do finished changes get into the product? | They go in by themselves, risky ones ask me · Small ones go in by themselves, I approve the rest · I approve every change | Who merges (below) |
 | C3 | Spec gaps | When the spec doesn't say what to do, should agents ask you first or decide? | Ask me first · Decide, note it in the spec and the PR, carry on (recommended when an agent merges) | One line in `docs/facts.md` |
 | E3 | Orgs | Do many organisations share one app, each seeing only its own data? | No · Yes | R-TENANT: scoped queries and a leak test |

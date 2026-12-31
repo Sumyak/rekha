@@ -2,15 +2,21 @@
 R-AI's go-live half).
 
 For each job in backend/modules/ai/live.toml (`[jobs] <job> = <version>`):
-- the prompt `prompts/<job>/v<N>.md` is there;
-- `[settings.<job>]` says the live model, temperature and tools;
-- the eval record `evals/<job>/v<N>.json` (a file of this repo, not a link to one) is for that job and
-  version, ran at exactly those settings, ran each case at least `min_runs` times, passed every case
-  (at least one), failed no safety case, and is `auto` or `manual`; a manual one (image and audio
-  jobs) names its evidence folder, a folder with files under docs/research/ (where the
+- the prompt `prompts/<job>/v<N>.md` and the answer shape `answers/<job>_v<N>.py` are there;
+- `[settings.<job>]` says the live model and `max_tokens`, and whatever else it runs at;
+- `[prices.<model>]` says what each live model costs, and `[limits]` how much a day may cost and how long
+  an answer is kept;
+- the eval record `evals/<job>/v<N>.json` (a file of this repo, not a link to one; `make ai-eval` writes it)
+  is for that job and version, ran at exactly those settings, ran each case at least `min_runs` times,
+  passed every case (at least one), failed no safety case, and is `auto` or `manual`; a manual one (image
+  and audio jobs) names its evidence folder, a folder with files under docs/research/ (where the
   personal-data check reads);
-- the record's `prompt_sha256` is the sha256 of the prompt file, so a prompt reworded after its eval
-  isn't live on the old record.
+- the record's `prompt_sha256`, `answer_sha256` and (not for a manual one) `cases_sha256` are those of the
+  files (the cases with the pictures and other files they name), so a prompt reworded, a shape changed or a
+  case added after the eval isn't live on the old record; and the shape's file takes nothing from the
+  product's other modules, where a change wouldn't show here;
+- the record names the `host` that answered, and that isn't this computer: a trial server proves nothing;
+- a `backup` model has a record of its own, `evals/<job>/v<N>.backup.json`, at the same settings.
 Settings for a job that isn't live are reported too (they would go live unchecked with the job).
 
 What this check is: a stop on going live by mistake (a version bumped, a setting changed, a
@@ -24,13 +30,16 @@ The [[instance]] in tools/checks/ai_gate.toml: `live` (the live.toml paths, glob
 
 from __future__ import annotations
 
+import ast
 import hashlib
+import ipaddress
 import json
 import math
 import re
 import tomllib
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import checklib
 from report import Violation
@@ -67,19 +76,39 @@ def _number(value: Any) -> float | None:
 
 
 def settings_problem(settings: Any) -> str | None:
-    """What is wrong with a job's live settings, or None: a model name, a temperature from 0 to 2, a
-    list of tool names."""
+    """What is wrong with a job's live settings, or None: a model name and max_tokens; a temperature from
+    0 to 2 only where it is given, since many models refuse one."""
     if not isinstance(settings, dict):
-        return "isn't a table of model, temperature and tools"
-    model, temperature, tools = settings.get("model"), settings.get("temperature"), settings.get("tools")
+        return "isn't a table of model, max_tokens and the rest"
+    model, most = settings.get("model"), settings.get("max_tokens")
     if not isinstance(model, str) or not model.strip():
         return "has no model"
-    degrees = _number(temperature)
+    if not isinstance(most, int) or isinstance(most, bool) or most < 1:
+        return "has no max_tokens, a whole number above 0"
+    degrees = _number(settings.get("temperature", 0))
     if degrees is None or not 0 <= degrees <= 2:
-        return "has no temperature from 0 to 2"
-    if not isinstance(tools, list) or not all(isinstance(x, str) for x in tools):
-        return "has no list of tools (an empty list is fine)"
+        return "has a temperature that isn't from 0 to 2"
+    if "backup" in settings and (not isinstance(settings["backup"], str) or settings["backup"] in ("", model)):
+        return "has a backup that isn't another model's name"
     return None
+
+
+def limit_problems(data: dict[str, Any], jobs: dict[str, Any], settings: dict[str, Any]) -> list[str]:
+    """What is wrong with `[limits]` and the live models' `[prices]`: without them nothing stops the bill."""
+    limits, prices, out = data.get("limits"), data.get("prices", {}), []
+    limits = limits if isinstance(limits, dict) else {}
+    if (_number(limits.get("usd_per_day")) or 0) <= 0:
+        out.append("[limits] has no usd_per_day above 0")
+    if (_number(limits.get("keep_answers_days")) or 0) < 1:
+        out.append("[limits] has no keep_answers_days of at least 1")
+    live = [settings.get(job) for job in jobs]
+    models = {m for s in live if isinstance(s, dict) for m in (s.get("model"), s.get("backup")) if m}
+    for model in sorted(str(m) for m in models):
+        price = prices.get(model) if isinstance(prices, dict) else None
+        given = [_number(price.get(k)) for k in ("input", "output")] if isinstance(price, dict) else [None]
+        if any(p is None or p < 0 for p in given):
+            out.append(f'[prices."{model}"] has no input and output price')
+    return out
 
 
 EVIDENCE = "docs/research"
@@ -108,14 +137,56 @@ def _is_own_file(root: Path, rel: str) -> bool:
         return False
 
 
+def on_this_computer(given: str) -> bool:
+    """Whether a record's `host` is this computer (the same test as in backend/modules/ai/evaluate.py)."""
+    bare = given.strip().split("//")[-1]
+    try:
+        name = bare if bare.count(":") > 1 and "[" not in bare else (urlsplit(f"//{bare}").hostname or "")
+        address = ipaddress.ip_address(name)
+        return address.is_loopback or address.is_unspecified
+    except ValueError:  # a name, not a number
+        name = (urlsplit(f"//{bare}").hostname or "").rstrip(".") if "[" not in bare else ""
+        return name in ("", "localhost", "host.docker.internal") or name.endswith(".localhost")
+
+
+def cases_digest(folder: Path, job: str) -> str:
+    """The checksum of a job's cases with the files they name, as `make ai-eval` writes it."""
+    raw = (folder / f"{job}.json").read_bytes()
+    digest = hashlib.sha256(raw)
+    try:
+        names = {str(name) for case in json.loads(raw)["cases"] for name in case.get("files", [])}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        names = set()  # not cases any more, so not the ones that ran either
+    for name in sorted(names):
+        file = folder / "files" / name
+        digest.update(name.encode() + (file.read_bytes() if file.is_file() else b""))
+    return digest.hexdigest()
+
+
+def borrowed(path: Path) -> list[str]:
+    """What an answers file takes from the product's other code, past `modules.ai.provider`."""
+    try:
+        tree = ast.parse(path.read_bytes())
+    except (SyntaxError, ValueError):
+        return []  # the type check says so
+    names: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names += [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names.append("." * node.level + (node.module or ""))
+    ours = ("modules", "config", ".")
+    return sorted({n for n in names if n != "modules.ai.provider" and (n.split(".")[0] in ours or n.startswith("."))})
+
+
 def record_problems(
-    root: Path, folder: str, job: str, version: int, settings: Any, min_runs: int
+    root: Path, folder: str, job: str, version: int, settings: Any, min_runs: int, backup: bool = False
 ) -> list[tuple[str, int | None, str]]:
-    """(path, line, what) for one live job's eval record."""
-    rel = f"{folder}/evals/{job}/v{version}.json"
+    """(path, line, what) for one live job's eval record, or for its backup model's."""
+    rel = f"{folder}/evals/{job}/v{version}{'.backup' if backup else ''}.json"
     path = root / rel
     if not _is_own_file(root, rel):
-        return [(rel, None, f"{job} v{version} is live with no eval record")]
+        return [(rel, None, f"{job} v{version} is live with no eval record{' for its backup' if backup else ''}")]
     text = path.read_text(encoding="utf-8", errors="replace")
     try:
         record = json.loads(text)
@@ -140,10 +211,12 @@ def record_problems(
     if not isinstance(ran_at, dict):
         out.append((rel, at("settings"), "the eval record doesn't say the settings it ran at"))
     elif isinstance(settings, dict):  # live settings missing are reported at live.toml
-        for key in ("model", "temperature", "tools"):
-            live, ran = settings.get(key), ran_at.get(key)
-            same = live == ran if key != "temperature" else _number(live) is not None and _number(live) == _number(ran)
-            if not same:
+        wanted = {k: v for k, v in settings.items() if k != "backup"}
+        if backup:
+            wanted["model"] = settings["backup"]
+        for key in [*wanted, *sorted(set(ran_at) - set(wanted))]:
+            live, ran = wanted.get(key), ran_at.get(key)
+            if live != ran or isinstance(live, bool) != isinstance(ran, bool):
                 out.append((rel, at(key), f"the eval ran at {key} {ran!r}, but {job} is live at {live!r}"))
     given = {key: record.get(key) for key in ("runs_per_case", "cases", "passed", "safety_failed")}
     counts = {k: v for k, v in given.items() if isinstance(v, int) and not isinstance(v, bool) and v >= 0}
@@ -170,6 +243,10 @@ def record_problems(
                 (rel, at("safety_failed"), f"{counts['safety_failed']} safety case(s) failed, so it never goes live")
             )
     kind = record.get("kind")
+    if kind == "auto" and not str(record.get("host") or "").strip():
+        out.append((rel, at("host"), "the eval record doesn't say which provider's `host` answered"))
+    elif kind == "auto" and on_this_computer(str(record["host"])):
+        out.append((rel, at("host"), f"{record['host']} is a trial server on this computer, not the live model"))
     if kind not in ("auto", "manual"):
         out.append((rel, at("kind"), f"the eval record's kind is {kind!r}, not auto or manual"))
     elif kind == "manual":
@@ -183,12 +260,25 @@ def record_problems(
                     f"under {EVIDENCE}/",
                 )
             )
-    digest = record.get("prompt_sha256")
-    prompt = root / folder / "prompts" / job / f"v{version}.md"
-    if not isinstance(digest, str) or not digest:
-        out.append((rel, at("prompt_sha256"), "the eval record doesn't say which prompt text it ran (`prompt_sha256`)"))
-    elif prompt.is_file() and digest.lower() != hashlib.sha256(prompt.read_bytes()).hexdigest():
-        out.append((rel, at("prompt_sha256"), f"prompts/{job}/v{version}.md changed after its eval ran"))
+    held = {
+        "prompt_sha256": (f"prompts/{job}/v{version}.md", "prompt text"),
+        "answer_sha256": (f"answers/{job}_v{version}.py", "answer shape"),
+    }
+    if kind != "manual":
+        held["cases_sha256"] = (f"eval_cases/{job}.json", "cases")
+    for key, (name, what) in held.items():
+        digest, file = record.get(key), root / folder / name
+        if not isinstance(digest, str) or not digest:
+            out.append((rel, at(key), f"the eval record doesn't say which {what} it ran (`{key}`)"))
+            continue
+        if not file.is_file():
+            if key == "cases_sha256":  # a missing prompt or shape is reported at live.toml
+                out.append((rel, at(key), f"{name} isn't there"))
+            continue
+        now = cases_digest(file.parent, job) if key == "cases_sha256" else hashlib.sha256(file.read_bytes()).hexdigest()
+        if digest.lower() != now:
+            what = f"{name}{' or a file it names' if key == 'cases_sha256' else ''}"
+            out.append((rel, at(key), f"{what} changed after its eval ran"))
     return out
 
 
@@ -210,11 +300,22 @@ def live_problems(root: Path, rel: str, min_runs: int) -> list[tuple[str, int | 
             continue
         if not (root / folder / "prompts" / job / f"v{version}.md").is_file():
             out.append((rel, line, f"{job} v{version} is live, but prompts/{job}/v{version}.md isn't there"))
+        if not (root / folder / "answers" / f"{job}_v{version}.py").is_file():
+            out.append((rel, line, f"{job} v{version} is live, but answers/{job}_v{version}.py isn't there"))
+        elif names := borrowed(root / folder / "answers" / f"{job}_v{version}.py"):
+            what = (
+                f"answers/{job}_v{version}.py takes {', '.join(names)} from other files, which its eval doesn't cover"
+            )
+            out.append((rel, line, f"{what}: write it out in the file itself"))
         if job not in settings:
-            out.append((rel, line, f"{job} is live with no [settings.{job}] (model, temperature, tools)"))
+            out.append((rel, line, f"{job} is live with no [settings.{job}] (model, max_tokens)"))
         elif bad := settings_problem(settings[job]):
             out.append((rel, _line(text, rf"^\[settings\.{re.escape(job)}\]"), f"[settings.{job}] {bad}"))
         out += record_problems(root, folder, job, version, settings.get(job), min_runs)
+        if isinstance(settings.get(job), dict) and settings[job].get("backup"):
+            out += record_problems(root, folder, job, version, settings[job], min_runs, backup=True)
+    if jobs:
+        out += [(rel, None, what) for what in limit_problems(data, jobs, settings)]
     for job in sorted(set(settings) - set(jobs)):
         out.append(
             (rel, _line(text, rf"^\[settings\.{re.escape(job)}\]"), f"[settings.{job}] is for a job that isn't live")
@@ -244,13 +345,11 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
     folder = checklib.static_prefix(checklib.strings(instance["live"], "live")[0]) or "backend/modules/ai"
     base = f"{folder}/_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     record = {
-        "job": "planted", "version": 1, "settings": {"model": "model-a", "temperature": 0, "tools": []},
+        "job": "planted", "version": 1, "settings": {"model": "model-a", "max_tokens": 500},
         "runs_per_case": 1, "cases": 4, "passed": 4, "safety_failed": 1, "kind": "auto",
     }  # fmt: skip
     files = {
-        f"{base}/live.toml": (
-            '[jobs]\nplanted = 1\n\n[settings.planted]\nmodel = "model-a"\ntemperature = 0\ntools = []\n'
-        ),
+        f"{base}/live.toml": ('[jobs]\nplanted = 1\n\n[settings.planted]\nmodel = "model-a"\nmax_tokens = 500\n'),
         f"{base}/evals/planted/v1.json": json.dumps(record, indent=2) + "\n",
     }
     if not checklib.matches(f"{base}/live.toml", checklib.strings(instance["live"], "live")):

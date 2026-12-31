@@ -18,7 +18,7 @@ BASE = [
     "nightly-on", "nightly-off", "nightly-status",  # R099: the night run on this computer (on and off: the owner's)
 ]  # fmt: skip
 JOBS = ["worker", "new-job", "later"]  # with jobs on (E4)
-AI = ["new-ai-job"]  # with AI on (B4)
+AI = ["ai-eval", "new-ai-job"]  # with AI on (B4)
 OPTIONAL = JOBS + AI
 # Plan 09 (production reads) moved to v0.1 (R064): none of its targets is registered in v0.
 V01 = ["prod-reader", "prod-reader-setup", "prod-reader-check", "prod-views"]

@@ -154,7 +154,7 @@ def test_an_outside_service_the_owner_hasnt_named_is_theirs_to_agree_to():
 def test_a_prompt_goes_live_only_past_the_check():
     t = recipe("add-ai-job")
     assert "`backend/modules/ai/live.toml`" in t and "without a passing eval record" in t
-    assert "Never edit a live prompt version" in t and "made-up data only" in t
+    assert "a version that was evaluated is never edited" in t and "made-up data only" in t
 
 
 def test_one_command_makes_a_module_critical():

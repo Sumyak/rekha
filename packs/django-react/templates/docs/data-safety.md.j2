@@ -51,6 +51,10 @@ Kinds: {% for kind in answers.B2 %}{{ kinds[kind] }}{{ "" if loop.last else ", "
 - **Cards:** let the payment provider take and keep them, and never store a full card number or its security code here. Keep only what the provider gives back, like its own reference and the last four digits.
 {% endif %}
 
+{% if flags.has_ai %}
+- **What AI jobs answered** (`ai`): the checked answer, emptied after the days `backend/modules/ai/live.toml` names (30 unless changed). What was sent isn't kept. It does go to the AI provider: email addresses and phone numbers are masked first, unless a job's settings say it needs them; names and everything else in the text are sent as they are.
+{% endif %}
+
 Nothing else is stored yet: add each table and field here when it is built.
 
 ## What is encrypted, and how

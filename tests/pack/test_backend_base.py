@@ -52,7 +52,7 @@ def test_core_public_api(repo):
     if (repo / "backend/modules/core/later.py").exists():  # plan 08 T7: the later-action record
         expected |= {"later", "Permanent", "NotSent", "KeyConflict"}
     if (repo / "backend/modules/core/append_only.py").exists():
-        expected.add("AppendOnly")
+        expected |= {"AppendOnly", "read_only"}
     if (repo / "backend/modules/core/scoping.py").exists():
         expected |= {
             "ScopedManager",

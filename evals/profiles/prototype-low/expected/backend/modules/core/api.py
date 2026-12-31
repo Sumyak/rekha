@@ -5,6 +5,7 @@ from modules.core.append_only import AppendOnly
 from modules.core.clock import now, today
 from modules.core.events import notify, subscribe
 from modules.core.logging import mask
+from modules.core.read_only import read_only
 
 __all__ = [
     "Adapter",
@@ -12,6 +13,7 @@ __all__ = [
     "mask",
     "notify",
     "now",
+    "read_only",
     "subscribe",
     "today",
 ]

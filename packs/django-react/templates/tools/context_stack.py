@@ -473,7 +473,7 @@ def ways_in(root: Path, module: str) -> list[str]:
 
 LAYERS = "architecture/layers.toml"
 PUBLIC = "api.py"
-NOT_FEATURES = {"tests", "migrations", "management", "__pycache__", "prompts", "evals", "eval_cases"}
+NOT_FEATURES = {"tests", "migrations", "management", "__pycache__", "prompts", "evals", "eval_cases", "answers"}
 FEATURES_UI = "frontend/src/features"
 NOTIFY_HELPERS = ("modules.core.api.notify", "modules.core.events.notify")
 

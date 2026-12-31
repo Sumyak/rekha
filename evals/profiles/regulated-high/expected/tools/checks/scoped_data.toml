@@ -6,6 +6,7 @@
 [[instance]]
 rule = "R-TENANT"
 # Models that are shared by every organisation on purpose, as module.Model, each with a decision.
-exempt = []
+# ai.AiSpend is what AI cost each day, over the whole product: a total with nobody's data in it.
+exempt = ["ai.AiSpend"]
 message = "one organisation's data can reach another"
 fix = "subclass ScopedModel (from modules.core.api), and read and write its rows inside scoped(organisation)"

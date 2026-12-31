@@ -16,7 +16,10 @@ profile = {{ item.rule.fingerprint | toml_str }}
 message = {{ ("the owner's rule: " ~ (item.rule.text | one_line | clause)) | toml_str }}
 {% else %}
 # Models that are shared by every organisation on purpose, as module.Model, each with a decision.
-exempt = []
+{% if flags.has_ai %}
+# ai.AiSpend is what AI cost each day, over the whole product: a total with nobody's data in it.
+{% endif %}
+exempt = [{% if flags.has_ai %}"ai.AiSpend"{% endif %}]
 message = "one organisation's data can reach another"
 {% endif %}
 fix = "subclass ScopedModel (from modules.core.api), and read and write its rows inside scoped(organisation)"

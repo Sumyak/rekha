@@ -67,7 +67,7 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 | Running it | `setup`, `dev`, `worker` *(if E4)*, `db-reset` |
 | Checking | `verify-fast`, `verify`, `e2e`, `verify-full`, and their parts `lint`, `typecheck`, `test` (`ONLY=` for the tests of what you touch); `fix`; `api`; `health` |
 | Finding out | `context`, `screens`, `rules` |
-| Creating | `new-module`, `new-feature`, `new-screen` *(`UNDER=` for the page of one thing, `AT=` for an address of its own)*, `new-adapter`, `new-migration`, `new-workflow`, `new-job` *(if E4; `CRON=` for one at set times, in the product's time zone)*, `new-ai-job` *(if B4)* |
+| Creating | `new-module`, `new-feature`, `new-screen` *(`UNDER=` for the page of one thing, `AT=` for an address of its own)*, `new-adapter`, `new-migration`, `new-workflow`, `new-job` *(if E4; `CRON=` for one at set times, in the product's time zone)*, `new-ai-job` *(if B4; `NEXT=1` for a job's next version)* |
 | Recording | `decision`, `plan`, `plan-clarify`, `plan-resume`, `plan-done`, `rule-activate` |
 | Owner's | `nightly-on`, `nightly-off`, `nightly-status`, `later` *(if E4)*; `merge` *(when the owner merges; `check-pr` is anyone's)* |
 
@@ -99,7 +99,7 @@ backend/
   modules/
     core/                  clock, adapter base, events, jobs and later actions
     accounts/              users, roles (A2), sign-in, a demo login per role
-    ai/                    *(if B4)* the only caller of AI providers; prompts/<job>/v<N>.md; eval cases
+    ai/                    *(if B4)* the only caller of AI providers; prompts, answer shapes, eval cases and records (below)
     <module>/              shape below
   tests/rules/ · tests/architecture/
   seed.py                  made-up demo data; the browser tests make their own copy in their own database (section 05)
@@ -164,6 +164,22 @@ Three kinds, each written by `make new-workflow MODULE=<m> NAME=<f> KIND=<kind> 
   - `later`: something local must happen after the change commits; one later action per step, recorded in the change's own transaction;
   - `external`: a step calls an outside service; the same, and the action's key goes to the provider as its idempotency key. A provider with no key and an unclear result waits for a person (`needs_person`, `outcome_unknown`), never a second call.
   A flow is owned by a module above every module it calls (R043); a step in a peer, a higher module or the flow's own module is refused. With background jobs off only `transaction` exists (R044). Events stay synchronous, for what happens now: anything that must happen reliably after the change commits is a later action. `make later` lists the actions that wait, retries one (`CHECKED=1` for an unknown outcome) and marks one done.
+
+## AI features *(if B4)*
+
+A feature asks through one function, `modules.ai.api.run(job, text, …)`, and what it gets back is a `Proposal` or a `Fallback`, never an error and never an unchecked answer.
+
+- **A job is files, reviewed like code:** a prompt for each version, the shape of its answer with the tools it may use, its eval cases, and its lines in `live.toml` (version, settings, prices, and the owner's daily limit). A version that was evaluated is never edited.
+- **The answer is held to its shape:** every field there and of its own type, none added. Text around the JSON, a cut-off answer or a refusal count as no answer.
+- **Trouble at the provider** is handled in one place: a busy model leads to the backup model at once, a failure or an unusable answer to one more try and then the backup. The backup has evals of its own.
+- **`Fallback` says why** (not live yet, no key, over the day's limit, unavailable, unusable and so on). It has no answer to read, so the type check stops a caller that forgets it, and the app works before any provider is connected.
+- **Money:** the same question isn't paid for twice, one worker at a time asks it, and about the most a request can cost is set aside before it is made (a file by its size), so workers that ask at once can't pass the day's limit together (5 USD until the owner changes it).
+- **Tools only look:** the model's calls are checked against their shape, have a limit, and run where the database refuses a change and a job can't be queued. This stops mistakes, not code written to get round it.
+- **One row a run** holds the job, version, model, tokens, cost and the answer, which is emptied after 30 days. What was sent is neither stored nor logged; email addresses and phone numbers are masked before it goes, unless a job's settings say it needs them.
+- **Never inside a transaction:** asking there raises, so a slow provider can't hold the product's locks.
+- **`make ai-eval NAME=<job>`** asks every case at the live settings, three times each, with the real provider and through the same code, and writes the record R-AI's check wants. Answers from a trial server on this computer are a rehearsal and write none. Cases are checked before the first paid question.
+
+No provider is chosen for the owner: `adapters.py` says what to connect. Answers that stream into a chat, and search by meaning, aren't part of it.
 
 ## The screen map (fixes the pilot's UI breakage)
 

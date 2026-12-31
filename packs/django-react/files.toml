@@ -189,6 +189,19 @@ role = "product"
 when = "flags.has_db"
 
 [[file]]
+src = "templates/backend/modules/core/read_only.py"
+dest = "backend/modules/core/read_only.py"
+kind = "owned"
+when = "flags.has_db"
+
+[[file]]
+src = "templates/backend/modules/core/tests/test_read_only.py"
+dest = "backend/modules/core/tests/test_read_only.py"
+kind = "seeded"
+role = "product"
+when = "flags.has_db"
+
+[[file]]
 src = "templates/backend/modules/core/scoping.py"
 dest = "backend/modules/core/scoping.py"
 kind = "owned"
@@ -553,6 +566,103 @@ when = "flags.has_ai"
 [[file]]
 src = "templates/backend/modules/ai/api.py"
 dest = "backend/modules/ai/api.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/provider.py"
+dest = "backend/modules/ai/provider.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/versions.py"
+dest = "backend/modules/ai/versions.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/runs.py"
+dest = "backend/modules/ai/runs.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/evaluate.py"
+dest = "backend/modules/ai/evaluate.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/models.py.j2"
+dest = "backend/modules/ai/models.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/migrations/__init__.py"
+dest = "backend/modules/ai/migrations/__init__.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/migrations/0001_initial.py.j2"
+dest = "backend/modules/ai/migrations/0001_initial.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/management/__init__.py"
+dest = "backend/modules/ai/management/__init__.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/management/commands/__init__.py"
+dest = "backend/modules/ai/management/commands/__init__.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/management/commands/ai_eval.py"
+dest = "backend/modules/ai/management/commands/ai_eval.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tests/conftest.py"
+dest = "backend/modules/ai/tests/conftest.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tests/test_runs.py"
+dest = "backend/modules/ai/tests/test_runs.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tests/test_evaluate.py"
+dest = "backend/modules/ai/tests/test_evaluate.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tests/test_jobs.py"
+dest = "backend/modules/ai/tests/test_jobs.py"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/answers/__init__.py"
+dest = "backend/modules/ai/answers/__init__.py"
+kind = "seeded"
+role = "product"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/eval_cases/files/.gitkeep"
+dest = "backend/modules/ai/eval_cases/files/.gitkeep"
 kind = "seeded"
 role = "product"
 when = "flags.has_ai"
@@ -588,13 +698,6 @@ when = "flags.has_ai"
 [[file]]
 src = "templates/backend/modules/ai/tests/__init__.py"
 dest = "backend/modules/ai/tests/__init__.py"
-kind = "seeded"
-role = "product"
-when = "flags.has_ai"
-
-[[file]]
-src = "templates/backend/modules/ai/tests/test_api.py"
-dest = "backend/modules/ai/tests/test_api.py"
 kind = "seeded"
 role = "product"
 when = "flags.has_ai"

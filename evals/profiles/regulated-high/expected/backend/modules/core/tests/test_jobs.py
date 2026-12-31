@@ -11,6 +11,7 @@ from django.db import connection, transaction
 from modules.core import jobs, tasks
 from modules.core.api import job
 from modules.core.jobs import defer_once
+from modules.core.read_only import ReadOnly, read_only
 
 BACKEND = Path(__file__).resolve().parents[3]
 
@@ -23,6 +24,26 @@ def test_job_declares_a_task_on_the_default_queue():
     assert add.queue == "default"
     assert add.name.endswith("add")
     assert add(2, 3) == 5  # calling it directly just runs it; `.defer` queues it
+
+
+@pytest.mark.django_db
+def test_nothing_that_only_looks_can_queue_a_job():
+    @job()
+    def tidy_up() -> None: ...
+
+    @job(cron="0 6 * * *")
+    def tidy_daily(timestamp: int) -> None: ...
+
+    ways = [
+        lambda: tidy_up.defer(),
+        lambda: tidy_up.batch_defer({}),
+        lambda: tidy_up.configure(lock="a").defer(),
+        lambda: tidy_daily.defer(timestamp=0),
+    ]
+    for way in ways:
+        with pytest.raises(ReadOnly, match="queued inside read_only"), read_only():
+            way()
+    assert tidy_up.defer() > 0  # afterwards it can
 
 
 def test_job_takes_a_queue():

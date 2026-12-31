@@ -20,7 +20,7 @@ FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
 comma := ,
 need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 
-.PHONY: setup dev worker fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision new-module new-feature new-screen new-adapter new-migration new-job new-ai-job context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate later merge check-pr nightly-on nightly-off nightly-status
+.PHONY: setup dev worker fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision new-module new-feature new-screen new-adapter new-migration new-job new-ai-job ai-eval context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate later merge check-pr nightly-on nightly-off nightly-status
 
 
 setup:
@@ -138,8 +138,14 @@ new-job:
 	@$(TOOL) tools/scaffold/new_job.py "$(MODULE)" "$(NAME)" $(if $(CRON),--cron "$(CRON)")
 
 new-ai-job:
-	$(call need,NAME,make new-ai-job NAME=summarise_order)
-	@$(TOOL) tools/scaffold/new_ai_job.py "$(NAME)"
+	$(call need,NAME,make new-ai-job NAME=summarise_order [NEXT=1])
+	@$(TOOL) tools/scaffold/new_ai_job.py "$(NAME)"$(if $(NEXT), --next)
+
+# Asks the real provider every eval case at the live settings, and writes the record that lets the version go live.
+ai-eval:
+	$(call need,NAME,make ai-eval NAME=summarise_order [BACKUP=1])
+	@$(TOOL) tools/setup.py --db-only
+	@$(UV) python backend/manage.py ai_eval "$(NAME)"$(if $(BACKUP), --backup)
 
 # Context, feature plans, flows and the rule lifecycle.
 

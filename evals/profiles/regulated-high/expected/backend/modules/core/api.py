@@ -7,6 +7,7 @@ from modules.core.events import notify, subscribe
 from modules.core.jobs import job
 from modules.core.later import KeyConflict, NotSent, Permanent, later
 from modules.core.logging import mask
+from modules.core.read_only import read_only
 from modules.core.scoping import (
     ScopedManager,
     ScopedModel,
@@ -33,6 +34,7 @@ __all__ = [
     "notify",
     "now",
     "organisation_in_scope",
+    "read_only",
     "scoped",
     "subscribe",
     "today",

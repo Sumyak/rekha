@@ -29,6 +29,21 @@ from procrastinate.jobs import Status
 from procrastinate.manager import QUEUEING_LOCK_CONSTRAINT, JobManager
 from procrastinate.tasks import configure_task
 
+from modules.core.read_only import refuse_if_read_only
+
+
+def _not_while_looking(task: Any) -> Any:
+    """The task, refusing to be queued inside `read_only()`. The worker queues over a connection of its own,
+    so the database wouldn't refuse it there. Every way to queue a task goes through its `configure`."""
+    configure = task.configure
+
+    def checked(**options: Any) -> Any:
+        refuse_if_read_only(f"The job {task.name} was queued")
+        return configure(**options)
+
+    task.configure = checked
+    return task
+
 
 def job(*, queue: str = "default", tries: int = 1, cron: str | None = None) -> Callable[..., Any]:
     """Declare a function as a background job on `queue`. One that fails runs again until it has had `tries`
@@ -44,9 +59,9 @@ def job(*, queue: str = "default", tries: int = 1, cron: str | None = None) -> C
 
     def declare(function: Callable[..., Any]) -> Any:
         if cron is None:
-            return app.task(queue=queue, retry=retry_when)(function)
+            return _not_while_looking(app.task(queue=queue, retry=retry_when)(function))
         one_at_a_time = f"{function.__module__}.{function.__qualname__}"
-        task: Any = app.task(queue=queue, retry=retry_when, lock=one_at_a_time)(function)
+        task: Any = _not_while_looking(app.task(queue=queue, retry=retry_when, lock=one_at_a_time)(function))
         task.cron = cron  # for the module's own test
         app.periodic(cron=cron, tzinfo=settings.TIME_ZONE)(task)
         [scheduled] = [p for p in app.periodic_registry.periodic_tasks.values() if p.task is task]

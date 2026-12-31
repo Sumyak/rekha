@@ -179,3 +179,10 @@ A behaviour rule has up to three more lines: `- Entry points:` (the ways in it i
 ## `core_later_action`: work to do later (a table, with background jobs on)
 
 `organisation` (with organisations), `name`, `key`, `payload`, `payload_sha`, `status`, `tries`, `next_try_at`, `claim`, `claimed_until`, `last_error`, `created_at`, `updated_at`, `done_at`; one row per name and key (and organisation). Statuses: `waiting`, `done`, `failed`, `needs_person`; a person is needed with `outcome_unknown` or `no_handler` as the error.
+
+## `backend/modules/ai/live.toml` and the eval records *(if B4)*
+
+- **`live.toml`:** `[jobs] <job> = <version>`; `[settings.<job>]` with `model` and `max_tokens`, and optionally `effort`, `temperature` (many models refuse it), `max_chars`, `max_tool_calls`, `send_contacts` and `backup` (a second model); `[prices."<model>"]` with `input` and `output`, in USD for a million tokens; `[limits]` with `usd_per_day` and `keep_answers_days`.
+- **`eval_cases/<job>.json`:** `schema_version`, `job`, `cases`. A case has `name`, `why`, `text` or `files`, `tools` (what each finds), `safety` (true where a wrong answer is dangerous) and `expect`: a field of the answer, and the rules it must meet (`is`, `one_of`, `includes`, `excludes`, `at_most_words`, `at_least`, `at_most`, `count`, `empty`).
+- **`evals/<job>/v<N>.json`,** and `v<N>.backup.json` for the backup model, written by `make ai-eval`: `job`, `version`, `kind` (`auto`, or `manual` with its `evidence` folder), `ran_on`, `host` (who answered; this computer never counts), `settings`, `runs_per_case`, `cases`, `passed`, `safety_failed`, `failed`, `usd`, and `prompt_sha256`, `answer_sha256` and `cases_sha256` (the cases with the files they name).
+- **Tables:** `ai_run`, one row a run: `organisation` (with organisations), `job`, `version`, `fingerprint`, `about`, `status` (`asking`, `answered`, `failed`), `reason`, `model`, `asked`, `tokens_in`, `tokens_out`, `usd`, `answer`, `started_at`, `finished_at`. `ai_spend`, one row a day: `day`, `usd`, `requests`.
