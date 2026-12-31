@@ -23,7 +23,7 @@
     ".claude/skills/add-ai-job/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "39fc13080ac6973df455bedc3e2069a73f0f0c5f39f124253e8a7edd6ecbb905"
+      "sha256": "6a9f579cf7ff1c9926a78721ca0cefa07e6eb7f0dce5d7e298156aaefbea7e0e"
     },
     ".claude/skills/add-check/SKILL.md": {
       "kind": "seeded",
@@ -53,7 +53,7 @@
     ".claude/skills/add-workflow/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "a336a50aeb31bf58d3c1e18a5f3aeaf0b7dd38c1af4ca505ebca139f9686d9cd"
+      "sha256": "8b15d56d3850f4b6f3232f7748dfed730a165494ece13606a45248958b228949"
     },
     ".claude/skills/design/SKILL.md": {
       "kind": "seeded",
@@ -602,7 +602,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "98ae55f5539265c7746dcc67cf27ebbb5034bb540b5efd282a3871650dedcce3"
+      "sha256": "e6c4c1eded64e7cc4b40994cb5cff22dcde03e4ad3e9ec16bffeda59fb59b187"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -987,7 +987,7 @@
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "63a9be81b91efedaa53e9dc6c47519966b9664322de94bd79156614f9d1f9320"
+      "sha256": "f7bcb07faeb29b8e8a9e49d01d744a7342844f8e0e73cae04960d89c806c6ad7"
     },
     "backend/modules/core/CLAUDE.md": {
       "kind": "seeded",
@@ -1082,7 +1082,7 @@
     "backend/modules/core/later.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "524ea31762c6f0eb092ca5b6a5788542375345f3ef4f605a59de8a881743b507"
+      "sha256": "1729e5bb7819f24389f5b7430c782d36a28e6daa221584521afab7ee120a6791"
     },
     "backend/modules/core/logging.py": {
       "kind": "seeded",
@@ -1167,7 +1167,7 @@
     "backend/modules/core/tests/test_later.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "360129e0480b7de7cc6f60c71c2e1f473187d9a11294be5ab10c5aa6225480a7"
+      "sha256": "b99dc29e9e60c113dedb22a82a5292ae8ee9173a7756dba4ceb06c62133a15bc"
     },
     "backend/modules/core/tests/test_logging.py": {
       "kind": "seeded",

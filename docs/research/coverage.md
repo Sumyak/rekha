@@ -22,8 +22,8 @@ Checked against the code on 31 Dec 2026 (R114, R115). **Held** means that a chec
 | Browser tests wipe the seed data | Held | A database of their own |
 | Rows and files left by deploys, dead workers and old jobs | Held since R115 | Uploads are in the database, `/api/health/jobs` fails when no worker is there, and each night old jobs, files no record holds and expired sessions are deleted |
 | A job done twice, or lost with its worker | Held | Later actions: one row for each key, tried again, a person when it isn't clear |
-| The feature isn't told when a later action gives up | Open | Passed on to the back end work on large apps |
-| Two people change one record and the last one wins; a double click makes two | Open | The same |
+| The feature isn't told when a later action gives up | Held where the feature asks | `@later(..., gave_up=…)`: core calls it once when no more tries come. That a feature needs one is only told |
+| Two people change one record and the last one wins; a double click makes two | Open | Being tried on the back end (`evals/probes/backend/`, jobs `edit` and `double`) |
 | Another customer's data in a query | Held | `ScopedModel` refuses a query outside its organisation (R-TENANT) |
 | Personal details in logs | Held | A filter on every line, and `pii-guard` (R-PII). An address's own query isn't checked beyond emails and phone numbers |
 | Who looked at a sensitive record | Open | Nothing records it. Worth building before a product with health data goes live |
