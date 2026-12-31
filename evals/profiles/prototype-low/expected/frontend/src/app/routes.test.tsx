@@ -92,6 +92,33 @@ describe("signing in", () => {
     }
   });
 
+  it("opens the screen they asked for, or their own home when it isn't one of theirs", async () => {
+    for (const role of roles) {
+      for (const s of screens) {
+        server.use(
+          http.post("*/_allauth/browser/v1/auth/login", () => {
+            signedInAs(role);
+            return HttpResponse.json({ status: 200 });
+          }),
+        );
+        document.cookie = "csrftoken=t; path=/";
+        const router = renderAt(`${s.to}?saved=yes`);
+        await userEvent.type(await screen.findByLabelText("Email"), `${role}@example.test`);
+        await userEvent.type(screen.getByLabelText("Password"), "pw");
+        await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+        const theirs = s.roles.includes(role);
+        expect(
+          await screen.findByRole("heading", { level: 1, name: theirs ? s.label : "Home" }),
+        ).toBeInTheDocument();
+        expect(router.state.location.href).toBe(
+          theirs ? `${s.to}?saved=yes` : homeScreenFor(role)?.to,
+        );
+        document.body.innerHTML = "";
+        server.resetHandlers();
+      }
+    }
+  });
+
   it("says so in words when the email and password don't match", async () => {
     document.cookie = "csrftoken=t; path=/";
     server.use(

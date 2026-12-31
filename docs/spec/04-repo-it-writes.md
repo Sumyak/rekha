@@ -174,6 +174,8 @@ The pilot's 60 link, tab and stale-label fixes came from having no single source
 - **One canonical page per entity,** reached only through `links.ts`.
 - **`make screens <name>`** lists every screen and link that points to a screen, for the impact list in the task flow.
 - **The server enforces the same role map.** Hiding a menu item isn't protection.
+- **A saved address opens its own screen.** Somebody who is signed out signs in first and then lands there, or on their own home if the screen isn't one of theirs.
+- **A screen somebody comes back to asks the server again,** since other people change the same data meanwhile.
 
 ## The two pages every session reads
 
