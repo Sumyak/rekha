@@ -1,14 +1,22 @@
 // Each role sees exactly its menus and tabs, and the server agrees (R-ROLES): signed in as each role,
 // the main menu is the committed snapshot (`__snapshots__/menu.<role>.aria.yml`, written from nav.ts by
-// `make api`), every menu item and tab opens a real page (not "doesn't exist", not an error), and the
-// screens of other roles send the person home. The server's half is backend/tests/rules/test_api_roles.py.
+// `make api`), every menu item, tab and page no menu shows opens a real page (not "doesn't exist", not
+// an error), and the screens of other roles send the person home. The server's half is backend/tests/rules/test_api_roles.py.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import type { Page } from "@playwright/test";
 
-import { homeScreenFor, screens, screensFor } from "../../src/app/nav";
+import {
+  homeScreenFor,
+  inMenu,
+  menuFor,
+  screens,
+  screensFor,
+  type Screen,
+} from "../../src/app/nav";
 import { roles } from "../../src/shared/roles";
+import { addressOf } from "../../src/test/address";
 import { expect, test, useSeedRestore } from "../fixtures";
 
 useSeedRestore();
@@ -27,6 +35,23 @@ async function settled(page: Page) {
   await expect(page.locator('main [data-state="loading"]')).toHaveCount(0, { timeout: 15_000 });
 }
 
+/** A page that opened: it has its heading and its answer, and is neither missing nor an error. */
+async function opened(page: Page, to: string) {
+  await expect(page).toHaveURL(ending(to));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await settled(page);
+  await expect(page.getByText("That page doesn't exist")).toHaveCount(0);
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
+}
+
+async function openTabs(page: Page, screen: Screen) {
+  for (const tab of screen.tabs ?? []) {
+    const to = addressOf(tab.to);
+    await page.getByRole("navigation", { name: "Sections" }).locator(`a[href="${to}"]`).click();
+    await opened(page, to);
+  }
+}
+
 for (const role of roles) {
   test(`${role}: the menu is the committed one, and every item and tab opens`, async ({
     page,
@@ -40,23 +65,17 @@ for (const role of roles) {
     const menu = page.getByRole("navigation", { name: "Main" });
     await expect(menu).toMatchAriaSnapshot(snapshot(role));
 
-    for (const screen of screensFor(role)) {
+    for (const screen of menuFor(role)) {
       await menu.locator(`a[href="${screen.to}"]`).click();
-      await expect(page).toHaveURL(ending(screen.to));
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await settled(page);
-      await expect(page.getByText("That page doesn't exist")).toHaveCount(0);
-      await expect(page.locator('main [role="alert"]')).toHaveCount(0);
-      for (const tab of screen.tabs ?? []) {
-        await page
-          .getByRole("navigation", { name: "Sections" })
-          .locator(`a[href="${tab.to}"]`)
-          .click();
-        await expect(page).toHaveURL(ending(tab.to));
-        await settled(page);
-        await expect(page.getByText("That page doesn't exist")).toHaveCount(0);
-        await expect(page.locator('main [role="alert"]')).toHaveCount(0);
-      }
+      await opened(page, screen.to);
+      await openTabs(page, screen);
+    }
+    // A page no menu shows opens at its own address. The seed data may not hold the one thing it is about:
+    // the page then says there is no such thing, which is no error.
+    for (const screen of screensFor(role).filter((s) => !inMenu(s))) {
+      await page.goto(addressOf(screen.to));
+      await opened(page, addressOf(screen.to));
+      await openTabs(page, screen);
     }
   });
 
@@ -64,7 +83,7 @@ for (const role of roles) {
     await asRole(role);
     const home = homeScreenFor(role);
     for (const screen of screens.filter((s) => !s.roles.includes(role))) {
-      await page.goto(screen.to);
+      await page.goto(addressOf(screen.to));
       await expect(page).toHaveURL(ending(home?.to ?? "/"));
     }
   });

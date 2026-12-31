@@ -112,6 +112,16 @@ def tomllib_layers(repo: Path) -> list[list[str]]:
     return tomllib.loads((repo / "architecture/layers.toml").read_text())["layers"]
 
 
+def test_a_second_module_above_the_same_one_says_how_to_put_them_side_by_side(copy):
+    repo = copy("full-high")
+    assert scaffold(repo, "new_module.py", "returns", "--above", "accounts").returncode == 0
+    done = scaffold(repo, "new_module.py", "loans", "--above", "accounts")
+    assert done.returncode == 0 and "It sits below `returns`, which may call it" in done.stdout, done.stdout
+    assert '["returns", "loans"] (and take the row ["loans"] out)' in done.stdout
+    top = scaffold(repo, "new_module.py", "board", "--above", tomllib_layers(repo)[0][0])
+    assert top.returncode == 0 and "It sits below" not in top.stdout
+
+
 def test_a_module_with_no_above_goes_just_above_accounts(copy):
     repo = copy("min-low")
     assert scaffold(repo, "new_module.py", "billing").returncode == 0

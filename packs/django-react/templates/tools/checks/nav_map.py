@@ -5,9 +5,15 @@ An [[instance]] in tools/checks/nav_map.toml has an `aspect`:
     aspect = "nav"    R-NAV: every screen is in the map and the reverse. Every screen and tab path has a route
                       file, and every route file a screen or tab; ids and paths are unique; every role has
                       one home screen it has; one screen per entity, and an entity for every canonical
-                      screen; every screen is in some role's menu; the menu and the tabs are built from the
-                      map (screensFor, `.tabs`); the manifest test nav.test.ts is still there. And nothing else
-                      writes a screen's path or label: a string that is a screen's path (or starts with it)
+                      screen; every screen is some role's; a page no menu shows (`/orders/$orderId`, or
+                      `/orders/new` when it has `under`) names the screen it is reached from, shares a role with it,
+                      and people can get to it: from what everyone gets (the shell, the public pages, the screens in
+                      a menu), through the link helpers that the files of each page use, or from outside
+                      (`openedFrom`); every link helper goes to a page and is used; every file of src/features and
+                      src/shared is some page's; a route file with others under it shows them (`<Outlet />`);
+                      the menu and the tabs are built from the map (menuFor, `.tabs`); the manifest test
+                      nav.test.ts is still there. And nothing else writes a screen's path or label: a string
+                      that is a screen's path (or starts with it)
                       outside nav.ts and links.ts, and a screen's label written as a link's text or name, a
                       page heading (h1) or a `label:`/`title:` of a hand-made item, are refused, since that is
                       how a renamed screen leaves stale links and labels behind. A lazy half alone
@@ -34,6 +40,7 @@ import json
 import re
 import sys
 from collections.abc import Container
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -89,11 +96,6 @@ def routes_of(root: Path, universe: list[str]) -> list[uilib.Route]:
     return uilib.routes(root, universe)
 
 
-def pathless(path: str) -> bool:
-    """A layout route with no address of its own (`/_authed`): its children are the pages."""
-    return any(part.startswith("_") for part in path.strip("/").split("/") if part)
-
-
 def check_nav(instance: dict[str, Any], root: Path, universe: list[str], scoped: list[str] | None) -> list[Violation]:
     found: list[Violation] = []
 
@@ -103,7 +105,7 @@ def check_nav(instance: dict[str, Any], root: Path, universe: list[str], scoped:
     mapped = uilib.read_map(root)
     exempt = set(checklib.strings(instance.get("public_routes"), "public_routes"))
     routes = routes_of(root, universe)
-    by_path = {uilib.normal(r.path): r for r in routes if r.path}
+    by_path = {uilib.address(r.path) for r in routes if r.path and not uilib.layout_only(r.path)}
 
     # Every screen and tab has a route (the map side).
     seen_ids: dict[str, int] = {}
@@ -152,16 +154,18 @@ def check_nav(instance: dict[str, Any], root: Path, universe: list[str], scoped:
                     "put components in src/features, or start the file's name with `-` so the router skips it",
                 )
             continue
-        path = uilib.normal(r.path)
-        if path in exempt or pathless(path):
+        path = uilib.address(r.path)
+        if path in exempt or uilib.layout_only(r.path):
             continue
         if path not in seen_to:
             add(
                 r.file,
                 r.line,
                 f"the route `{r.path}` is in no screen's entry or tabs in nav.ts",
-                "add the screen to nav.ts (`make new-screen`), or give the route to a screen as a tab",
+                "add the screen to nav.ts (`make new-screen`; the page of one thing too, with UNDER=<the screen it is "
+                "reached from>), or give the route to a screen as a tab, or delete the file if nothing needs the page",
             )
+    found += hidden_behind(instance, root, routes, universe, scoped)
 
     # A route made by hand (createRoute) is outside the route files, so the map never sees it.
     for rel in uilib.ui_files(universe):
@@ -171,7 +175,7 @@ def check_nav(instance: dict[str, Any], root: Path, universe: list[str], scoped:
             or rel.endswith("/routes/__root.tsx")
         ):
             continue
-        code = strip_comments((root / rel).read_text(encoding="utf-8", errors="replace"))
+        code = uilib.code_of(root, rel)
         hand = re.search(r"(?<![\w.])(?:createRoute|createRootRoute|createLazyRoute)\s*\(|\.addChildren\s*\(", code)
         if hand:
             add(
@@ -235,22 +239,21 @@ def check_nav(instance: dict[str, Any], root: Path, universe: list[str], scoped:
                 "give the entity's page canonicalFor, or remove the entity",
             )
 
-    # Every screen is in some menu.
+    # Every screen is some role's, and can be reached: in a menu, or by a link to the page of one thing.
     for s in mapped.screens:
         if not s.roles:
-            add(
-                uilib.NAV,
-                s.line,
-                f"`{s.id}` is in no role's menu, so nobody can reach it",
-                "name the roles that have it",
-            )
+            add(uilib.NAV, s.line, f"`{s.id}` is no role's, so nobody can reach it", "name the roles that have it")
+    for line, what, fix in reached_from(mapped):
+        add(uilib.NAV, line, what, fix)
+    for rel, line, what, fix in cannot_be_reached(root, universe, mapped, routes, exempt):
+        add(rel, line, what, fix)
 
     # The menu and the tabs are built from the map.
-    for rel, needle, what in ((MENU, r"\bscreensFor\(", "screensFor"), (TABS, r"\.tabs\b", "the screen's tabs")):
+    for rel, needle, what in ((MENU, r"\bmenuFor\(", "menuFor"), (TABS, r"\.tabs\b", "the screen's tabs")):
         text = (root / rel).read_text(encoding="utf-8", errors="replace") if (root / rel).is_file() else None
         if text is None:
             add(rel, None, "the file is missing, so there may be no menu built from the map", "restore it from git")
-        elif not re.search(needle, strip_comments(text)):
+        elif not re.search(needle, uilib.strip_comments(text)):
             add(
                 rel,
                 1,
@@ -268,23 +271,423 @@ def check_nav(instance: dict[str, Any], root: Path, universe: list[str], scoped:
     return found
 
 
+# --- the page of one thing, and what leads to a page ----------------------------------------------------------
+
+
+def reached_from(mapped: uilib.ScreenMap) -> list[tuple[int, str, str]]:
+    """(line, what, fix) for each screen whose `under`, `openedFrom`, `homeFor` or tabs don't fit it."""
+    out: list[tuple[int, str, str]] = []
+    by_id = {s.id: s for s in mapped.screens}
+    for s in mapped.screens:
+        parts = uilib.params(s.to)
+        for tab in s.tabs:
+            to = str(tab.get("to", ""))
+            if sorted(uilib.params(to)) != sorted(parts):
+                out.append(
+                    (
+                        s.line,
+                        f"the tab `{tab.get('id', '?')}` of `{s.id}` goes to `{to}`, which hasn't the same `$` parts "
+                        f"as `{s.to}`, so the tab can't open it",
+                        "a page of one thing is a screen of its own, not a tab: "
+                        f"`make new-screen NAME=<name> UNDER={s.id} ...`",
+                    )
+                )
+        if s.opened_from is not None and (s.in_menu or not s.opened_from.strip()):
+            out.append(
+                (
+                    s.line,
+                    f"`{s.id}` has `openedFrom`, but " + ("it is in the menu" if s.in_menu else "it is empty"),
+                    "remove `openedFrom`"
+                    if s.in_menu
+                    else 'say in words where the page opens from: openedFrom: "the order email"',
+                )
+            )
+        if s.in_menu:
+            continue
+        if s.home_for:
+            out.append(
+                (
+                    s.line,
+                    f"`{s.id}` is the home of {', '.join(s.home_for)}, but no menu shows it"
+                    + (" and its address needs a number, so nobody can land on it" if s.detail else ""),
+                    "give homeFor to a screen in the menu (no `$` in its address, no `under`)",
+                )
+            )
+        parent = by_id.get(s.under or "")
+        if parent is None:
+            out.append(
+                (
+                    s.line,
+                    f"`{s.id}` is the page of one thing (`{s.to}`), and "
+                    + (f"its `under` names `{s.under}`, which isn't a screen" if s.under else "it has no `under`"),
+                    'write under: "<the id of the screen it is reached from>", which its breadcrumb leads back to',
+                )
+            )
+            continue
+        if s.roles and parent.roles and not set(s.roles) & set(parent.roles):
+            out.append(
+                (
+                    s.line,
+                    f"`{s.id}` is for {', '.join(s.roles)}, and `{parent.id}`, which it is under, is for "
+                    f"{', '.join(parent.roles)}, so nobody who opens one can open the other",
+                    "name a screen in `under` that its roles have, or give both a role in common",
+                )
+            )
+        missing = [p for p in uilib.params(parent.to) if p not in parts]
+        if missing:
+            out.append(
+                (
+                    s.line,
+                    f"`{s.id}` is under `{parent.id}` (`{parent.to}`), but `{s.to}` doesn't say which one, so its "
+                    "breadcrumb can't lead back",
+                    f"put {', '.join(f'${p}' for p in missing)} in its address, or name another screen in `under`",
+                )
+            )
+        trail, at = [s.id], parent
+        while at.under in by_id and at.id not in trail:
+            trail.append(at.id)
+            at = by_id[at.under]
+        if at.id in trail:
+            out.append(
+                (
+                    s.line,
+                    f"`{s.id}` is under itself ({' > '.join([*trail, at.id])}), so no menu leads to it",
+                    "name the screen in a menu that it is reached from",
+                )
+            )
+    return out
+
+
+# --- what people can get to -----------------------------------------------------------------------------------
+
+MANIFEST = ".rekha/manifest.json"
+FEATURES, SHARED = "frontend/src/features/", "frontend/src/shared/"
+
+
+@dataclass
+class Walk:
+    """What a person can get to by clicking, and what is there that nobody can. It starts from what everyone gets
+    (main.tsx, the root route with the shell, the public pages, each screen in a menu) and what opens from outside
+    (`openedFrom`), follows the imports of each page's route file, and opens the pages that the link helpers used
+    in those files go to, until nothing is added."""
+
+    opened: set[str]  # the addresses it got to
+    uses: dict[str, set[str]]  # file -> the link helpers it uses, whether or not anyone sees it
+    pages: dict[str, list[str]]  # file -> the screens nobody can get to whose page holds it
+    left_over: list[str]  # files of src/features and src/shared that no route or entry file imports
+
+
+def helpers_used(fact: dict[str, Any], rel: str, names: set[str], universe: set[str]) -> set[str]:
+    """The link helpers a file uses in its code: imported and used, not only imported or named in a text."""
+    if "words" in fact:
+        return names & fact["words"]
+    refs, out = fact["refs"], set()
+    for imp in fact["imports"]:
+        if imp.get("type") or not imp["source"].startswith("."):
+            continue
+        for n in imp["names"]:
+            if imp.get("from"):  # passed on: under the same name it counts where that is used, else here
+                out |= {n["imported"]} & names if n["local"] != n["imported"] else set()
+            elif n["local"] in refs:
+                whole = n["imported"] == "*" and uilib.resolve(rel, imp["source"], universe) == uilib.LINKS
+                out |= names & set(fact["members"]) if whole else names & {n["imported"]}
+    return out
+
+
+def entry_files(root: Path, ui: set[str]) -> list[str]:
+    """What the browser starts: the scripts index.html names."""
+    page = root / "frontend" / "index.html"
+    text = page.read_text(encoding="utf-8", errors="replace") if page.is_file() else ""
+    named = ["frontend" + s for s in re.findall(r"""<script[^>]*\bsrc=["'](/src/[^"']+)""", text)]
+    return [f for f in dict.fromkeys(["frontend/src/main.tsx", *named]) if f in ui]
+
+
+def walk(
+    root: Path,
+    universe: list[str],
+    mapped: uilib.ScreenMap,
+    routes: list[uilib.Route],
+    exempt: set[str],
+    helpers: list[Helper],
+) -> Walk:
+    ui = {f for f in uilib.ui_files(universe) if (root / f).is_file()}
+    by_file = uilib.link_facts(root, sorted(ui))
+    names = {h.name for h in helpers}
+    uses = {f: helpers_used(by_file[f], f, names, ui) for f in ui if f != uilib.LINKS}
+    goes_to: dict[str, set[str]] = {}
+    for h in helpers:
+        goes_to.setdefault(h.name, set()).add(h.to)
+    owner = owners(mapped)
+    by_id = {s.id: s for s in mapped.screens}
+    stems = {uilib.stem(r.file): r for r in routes}
+
+    def files_of(address: str) -> list[str]:
+        """The route files that make the page at an address, with the frames around it."""
+        own = [r for r in routes if r.path and uilib.address(r.path) == address]
+        around = [f for s, f in stems.items() if any(uilib.stem(r.file).startswith(s + ".") for r in own)]
+        return [part for r in (*own, *around) for part in r.parts]
+
+    opened: set[str] = set()
+    seen: dict[str, None] = {}
+    todo = [
+        uilib.normal(s.to) for s in mapped.screens if s.opened_from or (s.in_menu and s.roles)
+    ]  # the menu of any role
+    always = [r for r in routes if r.path is None or uilib.layout_only(r.path) or uilib.address(r.path) in exempt]
+    start = [*entry_files(root, ui), *(part for r in always for part in r.parts)]
+    while start or todo:
+        before = len(seen)
+        for f in start:
+            if f not in seen:
+                seen[f] = None
+                uilib.follow([f], seen, ui, by_file, types=False)
+        start = []
+        for f in list(seen)[before:]:
+            todo += [to for name in uses.get(f, ()) for to in goes_to[name]]
+        while todo:
+            address = todo.pop()
+            if address in opened:
+                continue
+            opened.add(address)
+            start += files_of(address)
+            screen = owner.get(address)
+            if screen:  # its tabs are links on it, and its breadcrumb leads back to what it is under
+                todo += [uilib.normal(to) for to in (screen.to, *(str(t.get("to", "")) for t in screen.tabs))]
+                if screen.under in by_id:
+                    todo.append(uilib.normal(by_id[screen.under].to))
+
+    pages: dict[str, list[str]] = {}
+    for s in mapped.screens:
+        if uilib.normal(s.to) not in opened:
+            own = dict.fromkeys(files_of(uilib.normal(s.to)))
+            uilib.follow(list(own), own, ui, by_file, types=False)
+            for f in own:
+                pages.setdefault(f, []).append(s.id)
+    everything = dict.fromkeys([*entry_files(root, ui), *(part for r in routes for part in r.parts)])
+    uilib.follow(list(everything), everything, ui, by_file)
+    written_by_rekha = manifest_files(root)
+    left = [
+        f
+        for f in sorted(ui - set(everything))
+        if f.startswith(FEATURES) or (f.startswith(SHARED) and f not in written_by_rekha)
+    ]
+    return Walk(opened, uses, pages, left)
+
+
+def manifest_files(root: Path) -> set[str]:
+    """The files Rekha wrote: a shared part it gives every app (the dialog, the table) may wait for its first use."""
+    try:
+        return set(json.loads((root / MANIFEST).read_text(encoding="utf-8"))["files"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
+def owners(mapped: uilib.ScreenMap) -> dict[str, uilib.Screen]:
+    """address -> the screen it belongs to, tabs included."""
+    out = {uilib.normal(str(t.get("to", ""))): s for s in mapped.screens for t in s.tabs}
+    return out | {uilib.normal(s.to): s for s in mapped.screens}
+
+
+def short(rel: str) -> str:
+    return rel.removeprefix("frontend/")
+
+
+def cannot_be_reached(
+    root: Path, universe: list[str], mapped: uilib.ScreenMap, routes: list[uilib.Route], exempt: set[str]
+) -> list[tuple[str, int, str, str]]:
+    """(file, line, what, fix) for each page nobody can get to, each link helper that goes to no page or that nothing
+    uses, and each file no page shows. A helper named for its screen's entity may wait for its first use when the
+    page is reached without it, in a menu or from outside: `make new-screen` has just written it."""
+    helpers = link_helpers(root)
+    seen = walk(root, universe, mapped, routes, exempt, helpers)
+    called = {name for names in seen.uses.values() for name in names}
+    for _ in helpers:  # one that calls another: orderLink is used when a used openOrderLink calls it
+        called |= {c for h in helpers if h.name in called for c in h.calls}
+    owner = owners(mapped)
+    out: list[tuple[str, int, str, str]] = []
+    for s in mapped.screens:
+        at = uilib.normal(s.to)
+        if s.in_menu or at in seen.opened:
+            continue
+        own = [h for h in helpers if h.to == at]
+        link = next((h.name for h in own if not h.calls), helper_name(s.canonical_for or s.id))
+        only = where_linked(s, own, seen, called)
+        what = f"`{s.id}` (`{s.to}`) is in no menu, and " + (only or "no page links to it") + ", so nobody can reach it"
+        args = ", ".join(uilib.params(s.to))
+        fix = (
+            ("" if own else f"add the helper `{link}` to src/shared/links.ts, and ")
+            + f"link to it on a page people get to (`{s.under or 'its list'}`): <Link {{...{link}({args})}}>. "
+            'If it opens from outside the app, say where in nav.ts: openedFrom: "the order email". If nobody needs '
+            "the page any more, remove the screen, its route file, its helper and its feature folder"
+        )
+        out.append((uilib.NAV, s.line, what, fix))
+    told: set[str] = set()
+    for h in helpers:
+        screen = owner.get(h.to)
+        if screen is None:
+            if h.to not in exempt:
+                out.append(
+                    (
+                        uilib.LINKS,
+                        h.line,
+                        f"`{h.name}` goes to `{h.to}`, which is no screen or tab in nav.ts",
+                        "remove the helper and what still uses it, or add the screen (`make new-screen`)",
+                    )
+                )
+            continue
+        if h.name in called or h.name in told or (h.to not in seen.opened and not h.calls):
+            continue  # used, or said above: nobody can reach its page
+        if screen.in_menu and screen.canonical_for and h.name == helper_name(screen.canonical_for):
+            continue
+        if screen.opened_from and h.name == helper_name(screen.canonical_for or screen.id):
+            continue  # the scaffold wrote it, and nothing in the app needs it
+        told.add(h.name)
+        out.append(
+            (
+                uilib.LINKS,
+                h.line,
+                f"nothing uses `{h.name}`, so it is left over",
+                "remove it, or link to the page with it",
+            )
+        )
+    return out + leftovers(root, universe, seen.left_over)
+
+
+def where_linked(s: uilib.Screen, own: list[Helper], seen: Walk, called: set[str]) -> str | None:
+    """Where the links to a page nobody can reach are, in words; None when there is none."""
+    names = {h.name for h in own}
+    files = sorted(f for f, used in seen.uses.items() if used & names)
+    if not files:
+        waiting = [h.name for h in own if h.calls and h.name not in called]
+        return f"only `{waiting[0]}` in links.ts leads to it, which nothing uses" if waiting else None
+    first = files[0]
+    if len(files) == 1:
+        start = f"the only link to it is in {short(first)}"
+    else:
+        start = f"the links to it are in {', '.join(short(f) for f in files[:3])}{' and more' if files[3:] else ''}"
+    pages = list(dict.fromkeys(p for f in files for p in seen.pages.get(f, [])))
+    others = [p for p in pages if p != s.id]
+    if not pages:
+        return f"{start}, which no page shows"
+    if not others:
+        return f"{start}, on the page itself"
+    return f"{start}, on {', '.join(f'`{p}`' for p in others)}, which nobody can reach either"
+
+
+def leftovers(root: Path, universe: list[str], files: list[str]) -> list[tuple[str, int, str, str]]:
+    """One line for a feature folder that no page uses at all, else one for each file."""
+    out: list[tuple[str, int, str, str]] = []
+    left = set(files)
+    advice = "or use it on a page. What only tests need goes in src/test/"
+    folders: dict[str, list[str]] = {}
+    for f in uilib.ui_files(universe):
+        if f.startswith(FEATURES) and f.count("/") > FEATURES.count("/") and (root / f).is_file():
+            folders.setdefault("/".join(f.split("/")[:4]), []).append(f)
+    for folder, inside in folders.items():
+        if set(inside) <= left:
+            left -= set(inside)
+            view = next((f for f in inside if f.endswith("/View.tsx")), inside[0])
+            out.append(
+                (
+                    view,
+                    1,
+                    f"no page uses anything in {short(folder)}/, so the folder is left over",
+                    f"delete the folder with its tests, {advice}",
+                )
+            )
+    for f in sorted(left):
+        out.append((f, 1, "no page uses this file, so it is left over", f"delete it with its test, {advice}"))
+    return out
+
+
+def hidden_behind(
+    instance: dict[str, Any], root: Path, routes: list[uilib.Route], universe: list[str], scoped: list[str] | None
+) -> list[Violation]:
+    """A route file with others under it (`orders.tsx` beside `orders.$orderId.tsx`) is the frame around them: when
+    it has no `<Outlet />`, the address of an order shows the list."""
+    everything = set(universe)
+    stems = {uilib.stem(r.file): r.file for r in routes if r.path}
+    found: list[Violation] = []
+    for r in routes:
+        own = uilib.stem(r.file)
+        under = sorted(f for s, f in stems.items() if s.startswith(own + "."))
+        if r.path is None or not under or (scoped is not None and not {r.file, *under} & set(scoped)):
+            continue
+        if uilib.shows_pages_under(root, r.parts, everything):
+            continue
+        base = Path(r.file)
+        found.append(
+            Violation(
+                instance["rule"],
+                r.file,
+                r.line,
+                f"{instance['message']}: `{base.name}` is the frame around {', '.join(Path(f).name for f in under)}, "
+                "and it has no <Outlet />, so their addresses show this page instead",
+                f'rename it to {base.stem}.index{base.suffix} with createFileRoute("{uilib.normal(r.path)}/"), so it '
+                "is a page of its own; or, when it should stay around them, put <Outlet /> where they go",
+            )
+        )
+    return found
+
+
 # --- nothing else writes a screen's path or label -------------------------------------------------------------
 
 LINKISH = ("Link", "NavLink", "a")
 NAMING_ATTRS = ("aria-label", "title")
 NAMING_PROPS = ("label", "title")
-LINK_HELPER = re.compile(r"export\s+function\s+(\w+)\s*\([^)]*\)[^{]*\{\s*return\s*\{\s*to:\s*[\"']([^\"']+)[\"']")
+TOP_LEVEL = re.compile(r"^(export\s+)?(?:async\s+)?(?:function|const)\s+(\w+)", re.M)
+ADDRESS = re.compile(r"([\"'`])(/(?:(?!\$\{|\1)[^\n])*)\1")
 
 
 def fold(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def link_helpers(root: Path) -> dict[str, str]:
-    """path -> the links.ts helper that returns it (`/orders` -> `ordersLink`)."""
+def helper_name(entity: str) -> str:
+    """The link helper of an entity or a screen id: `count_item` -> `countItemLink` (tools/screens.py says the same)."""
+    first, *rest = re.split(r"[_-]", entity)
+    return first + "".join(part.capitalize() for part in rest) + "Link"
+
+
+@dataclass
+class Helper:
+    name: str
+    to: str
+    line: int
+    calls: set[str]  # the other helpers it calls, when it has no address of its own
+
+
+def link_helpers(root: Path) -> list[Helper]:
+    """Each function links.ts exports with the addresses written in it (`orderLink`, `/orders/$orderId`), however it
+    is written: any text in it that starts with `/` is one. One that calls another goes where that one goes. One that
+    puts its address together (`homeLink`) isn't here."""
     path = root / uilib.LINKS
-    text = strip_comments(path.read_text(encoding="utf-8", errors="replace")) if path.is_file() else ""
-    return {uilib.normal(m.group(2)): m.group(1) for m in LINK_HELPER.finditer(text)}
+    text = uilib.strip_comments(path.read_text(encoding="utf-8", errors="replace")) if path.is_file() else ""
+    starts = list(TOP_LEVEL.finditer(text))
+    bodies: dict[str, str] = {}
+    for m, after in zip(starts, [*starts[1:], None], strict=True):
+        bodies[m.group(2)] = text[m.end() : after.start() if after else len(text)]
+    direct = {n: [uilib.normal(g.group(2)) for g in ADDRESS.finditer(b)] for n, b in bodies.items()}
+    calls = {n: {o for o in bodies if o != n and re.search(rf"\b{re.escape(o)}\b", b)} for n, b in bodies.items()}
+
+    def goes_to(name: str, seen: tuple[str, ...] = ()) -> list[str]:
+        further = [to for o in sorted(calls[name]) if o not in seen for to in goes_to(o, (*seen, name))]
+        return list(dict.fromkeys(direct[name] + further))
+
+    exported = {m.group(2) for m in starts if m.group(1)}
+    return [
+        Helper(m.group(2), to, text.count("\n", 0, m.start()) + 1, calls[m.group(2)] & exported)
+        for m in starts
+        if m.group(1)
+        for to in goes_to(m.group(2))
+    ]
+
+
+def helper_for(text: str, page: str, helpers: list[Helper]) -> str | None:
+    """The helper for a path written by hand: `/orders/` (the start of a template) is the page of one order."""
+    at = uilib.normal(text)
+    one = [h.name for h in helpers if h.to == at] or [h.name for h in helpers if h.to.startswith(at + "/$")]
+    named = one if text != page else []
+    return next(iter(named or [h.name for h in helpers if h.to == page]), None)
 
 
 def written_elsewhere(
@@ -307,6 +710,9 @@ def written_elsewhere(
 
     paths: dict[str, str] = {}
     labels: dict[str, list[str]] = {}
+    # A page no menu shows is often called what it holds ("Order"): only a link or a heading that says just that.
+    common = {fold(s.label) for s in mapped.screens if not s.in_menu}
+    common -= {fold(s.label) for s in mapped.screens if s.in_menu}
     for s in mapped.screens:
         paths.setdefault(uilib.normal(s.to), s.id)
         labels.setdefault(fold(s.label), []).append(s.id)
@@ -321,7 +727,7 @@ def written_elsewhere(
     helpers = link_helpers(root)
     # A route file names its own path in createFileRoute (or createLazyFileRoute, in a lazy half).
     own = {
-        r.file: uilib.normal(r.path)
+        r.file: uilib.address(r.path)
         for r in (uilib.read_route(root, f) for f in uilib.route_files(universe) if (root / f).is_file())
         if r.path
     }
@@ -344,7 +750,7 @@ def written_elsewhere(
     ]
     need_facts: list[str] = []
     for rel in candidates:
-        code = strip_comments((root / rel).read_text(encoding="utf-8", errors="replace"))
+        code = uilib.code_of(root, rel)
         if any(p in code for p in paths):
             for value, line in uilib.string_literals(code):
                 text = value.strip()
@@ -352,13 +758,13 @@ def written_elsewhere(
                     if (text == p or text.startswith((p + "/", p + "?", p + "#"))) and uilib.normal(text) != own.get(
                         rel
                     ):
-                        helper = helpers.get(p)
+                        helper = helper_for(text, p, helpers)
                         add(
                             rel,
                             line,
                             f"the path `{text}` of the screen `{who}` is written here; a screen's path is written "
                             "only in nav.ts and src/shared/links.ts",
-                            f"use {helper}() from src/shared/links.ts"
+                            f"use {helper}(...) from src/shared/links.ts"
                             if helper
                             else "add a helper for it to src/shared/links.ts and use that (or read `to` from nav.ts)",
                         )
@@ -376,51 +782,28 @@ def written_elsewhere(
             if linkish:
                 for name in NAMING_ATTRS:
                     a = attrs.get(name)
-                    if a and a["kind"] == "str" and fold(a["value"]) in labels:
+                    if a and a["kind"] == "str" and fold(a["value"]) in labels.keys() - common:
                         hits.append((el["line"], a["value"], f"a link's {name}"))
         for prop in fact.get("props", []):
-            if prop["key"] in NAMING_PROPS and fold(prop["value"]) in labels:
+            if prop["key"] in NAMING_PROPS and fold(prop["value"]) in labels.keys() - common:
                 hits.append((prop["line"], prop["value"], f"a hand-made item's `{prop['key']}`"))
         for line, text, where in hits:
             ids = labels[fold(text)]
+            read = f'screenById("{ids[0].split(",")[0]}")?.label'
             add(
                 rel,
                 line,
                 f"the label `{' '.join(text.split())}` of `{', '.join(ids)}` is written here as {where}, so renaming "
                 "the screen in nav.ts leaves it stale",
-                f'read it from the map: screenById("{ids[0].split(",")[0]}")?.label (the menu, tabs and breadcrumbs '
-                "already do), or word it so it isn't the screen's name",
+                (
+                    f"pass it in from the route file, which reads it from the map ({read}; src/features and "
+                    "src/shared can't), "
+                    if rel.startswith((FEATURES, SHARED))
+                    else f"read it from the map: {read} (the menu, tabs and breadcrumbs already do), "
+                )
+                + "or word it so it isn't only the screen's name",
             )
     return found
-
-
-def strip_comments(text: str) -> str:
-    """TypeScript or JavaScript without its comments (strings that look like them are left alone)."""
-    out, i, quote = [], 0, ""
-    while i < len(text):
-        two = text[i : i + 2]
-        if quote:
-            out.append(text[i])
-            if text[i] == "\\":
-                out.append(text[i + 1 : i + 2])
-                i += 1
-            elif text[i] == quote:
-                quote = ""
-        elif text[i] in "\"'`":
-            quote = text[i]
-            out.append(text[i])
-        elif two == "//":
-            end = text.find("\n", i)
-            i = len(text) if end < 0 else end - 1
-        elif two == "/*":
-            end = text.find("*/", i + 2)
-            blank = text[i : len(text) if end < 0 else end + 2]
-            out.append(re.sub(r"[^\n]", " ", blank))
-            i = len(text) if end < 0 else end + 1
-        else:
-            out.append(text[i])
-        i += 1
-    return "".join(out)
 
 
 # --- R-ROLES --------------------------------------------------------------------------------------------------
@@ -445,7 +828,7 @@ def backend_roles(root: Path) -> list[str] | None:
 
 def guard_problem(route: uilib.Route, text: str, screen_ids: dict[str, str], owner: str | None) -> str | None:
     """Why a route's guard isn't one, or None."""
-    code = strip_comments(text)
+    code = uilib.strip_comments(text)
     if route.lazy:
         return (
             "it is a lazy half with no route file beside it, and a lazy half can't hold a `beforeLoad`, "
@@ -529,7 +912,7 @@ def check_frontend_roles(
     # Each role's committed menu.
     for role in mapped.roles:
         rel = f"{SNAPSHOTS}/menu.{role}.aria.yml"
-        want = snapshot_text([s for s in mapped.screens if role in s.roles])
+        want = snapshot_text([s for s in mapped.screens if role in s.roles and s.in_menu])
         if not (root / rel).is_file():
             add(rel, None, f"no menu snapshot for `{role}`", "run `make api`, which writes one per role from nav.ts")
         elif (root / rel).read_text(encoding="utf-8") != want:
@@ -551,10 +934,10 @@ def check_frontend_roles(
     for r in routes_of(root, universe):
         if scoped is not None and r.file not in scoped:
             continue
-        if r.path is None or uilib.normal(r.path) in exempt or pathless(r.path):
+        if r.path is None or uilib.address(r.path) in exempt or uilib.layout_only(r.path):
             continue
         problem = guard_problem(
-            r, (root / r.file).read_text(encoding="utf-8", errors="replace"), ids, owners.get(uilib.normal(r.path))
+            r, (root / r.file).read_text(encoding="utf-8", errors="replace"), ids, owners.get(uilib.address(r.path))
         )
         if problem:
             guard = (
@@ -819,14 +1202,16 @@ UNKNOWN_SCREEN = (
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
-    """R-NAV: a route no screen has, and a screen's label and path written outside the map. R-ROLES: a route
-    with no guard, and API routes anyone, or a foreign check, or a screen that doesn't exist, lets in."""
+    """R-NAV: a route no screen has, one more of those under a layout with no address, and a screen's label and path
+    written outside the map. R-ROLES: a route with no guard, and API routes anyone, or a foreign
+    check, or a screen that doesn't exist, lets in."""
     validate(instance)
     tag = f"planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     route = f"{uilib.ROUTES}/{tag}.tsx"
     files = {route: ROUTE.replace("@PATH@", tag.replace("_", "-"))}
     if instance["aspect"] == "nav":
         first = uilib.read_map(root).screens[0]
+        files[f"{uilib.ROUTES}/_{tag}.page.tsx"] = ROUTE.replace("@PATH@", f"_{tag}/{tag.replace('_', '-')}-page")
         files[f"frontend/src/features/{tag}/written.tsx"] = (
             f"export const Planted = () => <h1>{{{json.dumps(first.label)}}}</h1>;\n"
             f"export const where = {json.dumps(first.to)};\n"

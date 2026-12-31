@@ -6,8 +6,10 @@ router) and asks two things:
 
 - Does the screen show data? Yes when what the route reaches calls `useQuery`, `useSuspenseQuery`,
   `useInfiniteQuery`, `useQueries`, `useLoaderData`, `fetch`, has a `loader:`, or imports the generated API
-  client (`shared/api`) or `shared/http`.
-- Which states does it handle? A state is handled when the screen renders the shared component for it
+  client (`shared/api`) or `shared/http`. A page that only sends (a form with a mutation and no query) shows none:
+  a type, a `...Mutation` or `...QueryKey`, or a client function that isn't a GET is no sign of data.
+- Which states does it handle? (On the page of one thing, "empty" is: there is no such thing.)
+  A state is handled when the screen renders the shared component for it
   (`LoadingState` or `Skeleton`, `EmptyState`, `ErrorState`, imported from `src/shared/ui`), and, for a
   screen that shows data, reads the query's error and loading (`isError`, `error`, `status`, `isPending`, ...).
 
@@ -28,7 +30,6 @@ from pathlib import Path
 from typing import Any
 
 import checklib
-import nav_map
 import uilib
 from report import Violation
 
@@ -44,6 +45,7 @@ QUERY_HOOKS = {
 }
 ERROR_READS = {"isError", "error", "status", "isLoadingError", "isRefetchError", "failureReason"}
 LOADING_READS = {"isPending", "isLoading", "status", "isInitialLoading", "fetchStatus"}
+SDK = "frontend/src/shared/api/sdk.gen.ts"
 DATA_SOURCES = ("frontend/src/shared/api", "frontend/src/shared/http")
 # Packages that fetch: a screen that imports one shows data. The query client's own fetching methods count too.
 DATA_PACKAGES = (
@@ -104,24 +106,60 @@ def renders(
     return any(el["name"] in local for el in by_file[importer]["jsx"])
 
 
-def data_signals(fact: dict[str, Any], importer: str, text: str) -> list[str]:
+GENERATED = re.compile(r"^export const (\w+)\b", re.M)
+
+
+def sending_functions(root: Path) -> set[str]:
+    """The generated client's functions that send: each asks with one method (`.post<`), and it isn't GET."""
+    path = root / SDK
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    starts = list(GENERATED.finditer(text))
+    out = set()
+    for m, after in zip(starts, [*starts[1:], None], strict=True):
+        methods = set(
+            re.findall(r"\bclient\)\.(?:sse\.)?(\w+)<", text[m.start() : after.start() if after else len(text)])
+        )
+        if methods and not methods & {"get", "request"}:
+            out.add(m.group(1))
+    return out
+
+
+def brings_data(imp: dict[str, Any], sends: set[str]) -> bool:
+    """Whether an import from the API client can bring data in: anything but types and what only sends."""
+    if imp.get("type"):
+        return False
+    names = [n["imported"] for n in imp["names"]]
+    return not names or any(n not in sends and not n.endswith(("Mutation", "QueryKey")) for n in names)
+
+
+def data_signals(
+    fact: dict[str, Any], importer: str, text: str, sends: set[str], tops: list[dict[str, Any]]
+) -> list[str]:
+    """What shows that the statements a page uses of a file (`tops`) bring data in."""
     out = []
+    names = {ref for top in tops for ref in top["refs"]}
     for imp in fact["imports"]:
+        if imp["names"] and not imp.get("from"):
+            imp = {**imp, "names": [n for n in imp["names"] if n["local"] in names]}
+            if not imp["names"]:
+                continue
         if imp["source"].startswith("@tanstack/react-query") and any(
             n["imported"] in QUERY_HOOKS for n in imp["names"]
         ):
             out.append("calls a query hook")
         target = uilib.target_path(importer, imp["source"])
-        if target and target.startswith(DATA_SOURCES):
+        if target and target.startswith(DATA_SOURCES) and brings_data(imp, sends):
             out.append("imports the API client")
         if imp["source"] == "axios" or imp["source"].startswith(DATA_PACKAGES):
             out.append(f"imports {imp['source']}")
     for call in fact["calls"]:
+        if not any(top["start"] <= call["line"] <= top["end"] for top in tops):
+            continue
         if call["name"] in QUERY_HOOKS | FETCH_CALLS | {"useLoaderData"} or (
             call["name"] == "fetch" and call["object"] in (None, "window", "globalThis", "self")
         ):
             out.append(f"calls {call['name']}()")
-    if re.search(r"(?<![\w.])loader\s*:", nav_map.strip_comments(text)):
+    if re.search(r"(?<![\w.])loader\s*:", uilib.strip_comments(text)):
         out.append("has a route loader")
     return out
 
@@ -138,7 +176,10 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     owners |= {uilib.normal(str(t.get("to", ""))): s for s in mapped.screens for t in s.tabs}
     found: list[Violation] = []
     by_file = uilib.facts(root, ui)
+    sends = sending_functions(root)
     routes = uilib.routes(root, universe_list)
+    # `orders.tsx` beside `orders.index.tsx` is the frame around the screen; the index file is the screen.
+    indexed = {uilib.address(r.path) for r in routes if r.path and r.path.endswith("/")}
     for instance in instances:
         shared = checklib.strings(instance.get("shared_ui"), "shared_ui")
         stop = tuple(checklib.strings(instance.get("stop"), "stop"))
@@ -153,16 +194,24 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         for route in routes:
             # The route file and its lazy half (`x.lazy.tsx`, which the router joins to it) are one screen.
             parts = [f for f in route.parts if f in by_file]
-            if route.path is None or uilib.normal(route.path) in ("/", "/sign-in") or nav_map.pathless(route.path):
+            if route.path is None or uilib.layout_only(route.path):
+                continue
+            at = uilib.address(route.path)
+            if at in ("/", "/sign-in") or (at in indexed and not route.path.endswith("/")):
                 continue
             if not parts:
                 continue
             reach = list(dict.fromkeys(f for part in parts for f in uilib.closure(part, ui_set, by_file, stop)))
             if changed is not None and not changed & set(reach):
                 continue
-            screen = owners.get(uilib.normal(route.path))
+            screen = owners.get(at)
             texts = {f: (root / f).read_text(encoding="utf-8", errors="replace") for f in reach}
-            signals = sorted({s for f in reach for s in data_signals(by_file[f], f, texts[f])})
+            used = uilib.parts_in_use(parts, ui_set, by_file, stop)
+            signals = sorted(
+                f"{s} in {f.removeprefix('frontend/')}"
+                for f in reach
+                for s in set(data_signals(by_file[f], f, texts[f], sends, used.get(f, [])))
+            )
             handled = {state: any(renders(f, by_file, names[state], shared, ui_set) for f in reach) for state in STATES}
             reads = {n for f in reach for n in by_file[f]["members"]}
             declared = [] if screen is None or screen.states is None else screen.states

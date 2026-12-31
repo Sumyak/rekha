@@ -1,0 +1,34 @@
+import { EmptyState } from "../../shared/ui/EmptyState";
+import { ErrorState } from "../../shared/ui/ErrorState";
+import { LoadingState } from "../../shared/ui/Skeleton";
+import type { Entry, Status } from "./logic";
+
+type Props = {
+  title: string;
+  status: Status;
+  entry: Entry | null;
+  onRetry: () => void;
+};
+
+/** The page's picture of its state: props in, events out. No fetching here. */
+export function @PASCAL@View(props: Props) {
+  const { title, status, entry, onRetry } = props;
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-medium">{title}</h1>
+      {status === "loading" ? <LoadingState /> : null}
+      {status === "error" ? <ErrorState onRetry={onRetry} /> : null}
+      {status === "empty" ? (
+        <EmptyState title="There is nothing here">
+          It may have been removed, or the link to it may be wrong.
+        </EmptyState>
+      ) : null}
+      {entry ? (
+        <dl className="flex flex-col gap-1">
+          <dt className="text-sm text-ink-muted">Name</dt>
+          <dd>{entry.name}</dd>
+        </dl>
+      ) : null}
+    </div>
+  );
+}

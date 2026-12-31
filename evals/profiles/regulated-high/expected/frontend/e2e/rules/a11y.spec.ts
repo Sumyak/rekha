@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 
 import { screensFor } from "../../src/app/nav";
 import { roles } from "../../src/shared/roles";
+import { addressOf } from "../../src/test/address";
 import { expect, test, useSeedRestore } from "../fixtures";
 import { screenshot } from "../screenshot";
 
@@ -54,7 +55,7 @@ for (const role of roles) {
       asRole,
     }) => {
       await asRole(role);
-      await page.goto(screen.to);
+      await page.goto(addressOf(screen.to));
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await checkPage(page, `${screen.id} as ${role}`);
       await screenshot(page, `${screen.id}-${role}`);

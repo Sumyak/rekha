@@ -206,6 +206,11 @@ def test_every_scaffold_writes_files_that_pass_the_format_and_lint_checks(case, 
         f"{lower}.charge",
     )
     scaffold(repo, "new_screen.py", screen, "--roles", first_role, "--entity", entity, "--no-build")
+    one = ("one_" + tail)[:40].rstrip("_")  # the page of one of them, and one more page under that
+    scaffold(repo, "new_screen.py", one, "--under", screen, "--roles", first_role, "--no-build")
+    at = "/" + screen.replace("_", "-") + "/:whichOne/its-" + screen.replace("_", "-") + "/:anotherOne"
+    under = ["--under", screen, "--roles", first_role, "--at", at, "--no-build"]
+    scaffold(repo, "new_screen.py", ("two_" + tail)[:40].rstrip("_"), *under)
     assert not (problems := format_problems(repo)), "\n".join(problems)
 
 

@@ -104,7 +104,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 | R-APPEND *(if B5)* | Named records are never changed or deleted | `immutable-record` | Postgres triggers, with tests that try to break them |
 | R-STAGE *(if pilot)* | No new feature switches or "off by default" without the owner | `banned-api` | |
 | R-ASK | Ask-first items wait for the owner | `ask-gate` | Below |
-| R-NAV *(if UI)* | Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen | `nav-map` | |
+| R-NAV *(if UI)* | Every screen is in the screen map, and the reverse, and people can reach it; one canonical page per entity; every role has a home screen | `nav-map` | |
 | R-LINKS *(if UI, warns)* | Links only through `links.ts` and typed routes | `banned-api` | |
 | R-ROLES *(if UI)* | Each role sees exactly its menus and tabs, and the server agrees | `nav-map` | A menu snapshot per role; every API operation tested as each role, by the auth that really guards it. An API address opens to people who aren't signed in only by a decision of the owner's that names it (`open to anyone: `) |
 | R-A11Y *(if UI)* | No serious accessibility failures | `a11y` | axe on every screen as each role; a keyboard-only run of the first flow |

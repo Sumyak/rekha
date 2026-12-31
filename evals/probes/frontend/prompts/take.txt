@@ -1,0 +1,8 @@
+Staff take orders over the phone and need a screen for it. Please add "New order" to the menu of owners and staff, at the address /orders/new.
+
+- "Customer": a box where you type part of the name and pick one of the names that come up. Our shops have a few hundred customers each.
+- "Pickup time": one of the shop's pickup slots that are still to come, or nothing.
+- For each line "Product", "Quantity" and "Price" (of one, in euros, like 4.50), a button "Add line" for another one, and the total while you type.
+- The button "Place order". After it you land on the order's own page, at /orders/ and its number, with the customer, the lines and the total.
+
+When something isn't right, say so next to the box it is about. The wifi in our shops drops out several times a day, and the customer is on the phone while staff type.

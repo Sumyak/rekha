@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+
+import { idFrom, statusOf } from "./logic";
+
+describe("idFrom", () => {
+  it.each([
+    ["1", 1],
+    ["50000", 50000],
+    ["0", null],
+    ["-1", null],
+    ["1.5", null],
+    ["abc", null],
+    ["", null],
+    ["99999999999999999999", null],
+  ])("%s -> %s", (address, id) => {
+    expect(idFrom(address)).toBe(id);
+  });
+});
+
+describe("statusOf", () => {
+  const rows = [
+    { loading: true, failed: false, found: false, status: "loading" },
+    { loading: false, failed: false, found: false, status: "empty" },
+    { loading: false, failed: false, found: true, status: "ready" },
+    { loading: false, failed: true, found: false, status: "error" },
+    { loading: true, failed: true, found: false, status: "error" },
+  ] as const;
+  it.each(rows)("loading=$loading failed=$failed found=$found -> $status", (row) => {
+    expect(statusOf(row)).toBe(row.status);
+  });
+});

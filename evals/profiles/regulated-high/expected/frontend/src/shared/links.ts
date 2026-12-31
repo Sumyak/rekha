@@ -1,5 +1,6 @@
 // One link helper per entity, and the only place a path is written. Anything that points to a
-// page calls a helper from here; `app/nav.ts` lists the screens the paths belong to.
+// page calls a helper from here; `app/nav.ts` lists the screens the paths belong to. Remove a helper
+// with its page: `make verify` names one that goes nowhere or that nothing uses.
 import type { Role } from "./roles";
 
 // entities:begin (`make new-screen ... ENTITY=x` adds one line here)

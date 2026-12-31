@@ -1,4 +1,5 @@
-// Every screen with the server slow, with it answering an empty list and with it answering 500 (R-STATES):
+// Every screen with the server slow, with it answering an empty list (404 on the page of one thing, which
+// says there is no such thing) and with it answering 500 (R-STATES):
 // a screen that asks the server for data shows the loading, empty and error states, and its entry in nav.ts
 // declares all three. A screen that asks for nothing is judged by what it declares (tools/checks/ui_states.py
 // reads the code for that half). Where an endpoint's empty answer isn't a bare list, say so in
@@ -10,9 +11,10 @@ import { delay, http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { roles } from "../shared/roles";
+import { addressOf } from "../test/address";
 import { server, signedInAs } from "../test/msw";
 import { emptyAnswers } from "../test/states";
-import { screens, type Screen } from "./nav";
+import { isDetail, screens, type Screen } from "./nav";
 import { createAppRouter } from "./router";
 
 const ME = "/api/accounts/me";
@@ -49,10 +51,13 @@ function slow() {
   );
 }
 
-function empty() {
+function empty(s: Screen) {
   server.use(
     anything(({ request }) => {
       const { pathname } = new URL(request.url);
+      if (isDetail(s) && !(pathname in emptyAnswers)) {
+        return HttpResponse.json({ detail: "There is no such thing." }, { status: 404 });
+      }
       return HttpResponse.json(emptyAnswers[pathname] ?? []);
     }),
   );
@@ -81,15 +86,15 @@ describe.each(screens)("$id", (s) => {
 
   it("shows the loading state while the server is slow", async () => {
     slow();
-    show(s.to, role);
+    show(addressOf(s.to), role);
     await heading();
     await settle();
     if (asked.length > 0) expect(await stateShown("loading")).toHaveAttribute("role", "status");
   });
 
   it("shows the empty state when there is nothing", async () => {
-    empty();
-    show(s.to, role);
+    empty(s);
+    show(addressOf(s.to), role);
     await heading();
     await settle();
     if (asked.length > 0) await stateShown("empty");
@@ -97,7 +102,7 @@ describe.each(screens)("$id", (s) => {
 
   it("shows the error state, with a way to try again, when the server fails", async () => {
     failing();
-    show(s.to, role);
+    show(addressOf(s.to), role);
     await heading();
     await settle();
     if (asked.length > 0) {
@@ -108,8 +113,8 @@ describe.each(screens)("$id", (s) => {
   });
 
   it("declares every state when it asks the server for data", async () => {
-    empty();
-    show(s.to, role);
+    empty(s);
+    show(addressOf(s.to), role);
     await heading();
     await settle();
     if (asked.length > 0) expect([...s.states].sort()).toEqual(["empty", "error", "loading"]);

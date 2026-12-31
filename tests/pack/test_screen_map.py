@@ -171,7 +171,7 @@ def test_new_screen_writes_route_nav_entry_link_and_states(copy, rendered):
     done = new_screen(repo, "orders", "--roles", "owner,staff", "--entity", "order")
     assert done.returncode == 0, done.stderr
     for rel in (
-        "frontend/src/app/routes/orders.tsx",
+        "frontend/src/app/routes/orders.index.tsx",
         "frontend/src/features/orders/View.tsx",
         "frontend/src/features/orders/View.test.tsx",
         "frontend/src/features/orders/logic.ts",
@@ -214,6 +214,207 @@ def test_new_screen_for_a_role_that_does_not_exist_or_a_name_that_clashes_writes
         assert tree(repo) == before, args
 
 
+def test_the_page_of_one_thing_is_a_screen_no_menu_shows(copy, rendered):
+    repo = copy(rendered("full-high"))
+    assert new_screen(repo, "orders", "--roles", "owner,staff").returncode == 0
+    done = new_screen(repo, "order", "--under", "orders", "--roles", "owner")
+    assert done.returncode == 0 and "No menu shows it" in done.stdout, done.stdout + done.stderr
+    route = (repo / "frontend/src/app/routes/orders.$orderId.tsx").read_text()
+    assert 'createFileRoute("/orders/$orderId")' in route and "{ orderId: which } = Route.useParams()" in route
+    assert (
+        "export function orderLink(orderId: number | string) {" in (repo / "frontend/src/shared/links.ts").read_text()
+    )
+    _, screens = screens_tool().read_map(repo)
+    order = next(s for s in screens if s["id"] == "order")
+    assert order["to"] == "/orders/$orderId" and order["under"] == "orders" and order["canonicalFor"] == "order"
+    # the server knows it, so `require_screen("order")` works; the menu doesn't show it
+    assert json.loads((repo / "backend/modules/accounts/role_screens.json").read_text())["owner"][-1] == "order"
+    menu = (repo / "frontend/e2e/rules/__snapshots__/menu.owner.aria.yml").read_text()
+    assert "/orders" in menu and "$" not in menu
+    assert 'page under it: order ("Order") at /orders/$orderId' in tool(repo, "screens.py", "orders").stdout
+    shown = tool(repo, "screens.py", "order").stdout
+    assert "reached from orders" in shown and "orderLink(orderId)" in shown
+
+
+def test_a_page_under_a_plain_route_file_makes_that_one_a_page_too(copy, rendered):
+    """`place-order.tsx` would be the frame around `place-order.$receiptId.tsx`, and hide it."""
+    repo = copy(rendered("full-high"))
+    routes = repo / "frontend/src/app/routes"
+    done = new_screen(repo, "receipt", "--under", "place_order", "--roles", "staff")
+    assert done.returncode == 0 and "renamed" in done.stdout, done.stdout + done.stderr
+    assert (routes / "place-order.$receiptId.tsx").is_file() and not (routes / "place-order.tsx").exists()
+    assert 'createFileRoute("/place-order/")' in (routes / "place-order.index.tsx").read_text()
+    # and one more under that page: it becomes an index file as well
+    at = ("--at", "/place-order/:receiptId/lines/:lineId")
+    assert new_screen(repo, "line", "--under", "receipt", "--roles", "staff", *at).returncode == 0
+    assert 'createFileRoute("/place-order/$receiptId/")' in (routes / "place-order.$receiptId.index.tsx").read_text()
+    assert (routes / "place-order.$receiptId.lines.$lineId.tsx").is_file()
+    links = (repo / "frontend/src/shared/links.ts").read_text()
+    assert "export function lineLink(receiptId: number | string, lineId: number | string) {" in links
+
+
+def test_an_address_can_be_chosen(copy, rendered):
+    repo = copy(rendered("full-high"))
+    done = new_screen(repo, "new_order", "--at", "/orders/new", "--roles", "owner", "--entity", "new_order")
+    assert done.returncode == 0, done.stderr
+    assert 'createFileRoute("/orders/new/")' in (repo / "frontend/src/app/routes/orders.new.index.tsx").read_text()
+    assert 'return { to: "/orders/new" } as const;' in (repo / "frontend/src/shared/links.ts").read_text()
+    assert "/orders/new" in (repo / "frontend/e2e/rules/__snapshots__/menu.owner.aria.yml").read_text()
+
+
+def test_an_ordinary_address_under_a_screen_stays_out_of_the_menu(copy, rendered):
+    """`UNDER=` with a whole address: `/orders/new` belongs to the list, so it needn't fill the menu. A dash in the
+    name is the same name."""
+    repo = copy(rendered("full-high"))
+    assert new_screen(repo, "orders", "--roles", "owner,staff").returncode == 0
+    done = new_screen(repo, "new-order", "--under", "orders", "--at", "/orders/new", "--roles", "owner")
+    assert done.returncode == 0 and "<Link {...newOrderLink()}>" in done.stdout, done.stdout + done.stderr
+    assert "staff can open `orders` and not this page" in done.stdout
+    assert (repo / "frontend/src/features/new_order/useNewOrder.ts").is_file()
+    _, screens = screens_tool().read_map(repo)
+    new = next(s for s in screens if s["id"] == "new-order")
+    assert new["under"] == "orders" and new["to"] == "/orders/new" and new["canonicalFor"] is None
+    assert "/orders/new" not in (repo / "frontend/e2e/rules/__snapshots__/menu.owner.aria.yml").read_text()
+    shown = tool(repo, "screens.py", "new-order").stdout
+    assert "in no menu, reached from orders" in shown and "link to it with newOrderLink()" in shown
+
+
+def test_a_page_about_something_already_shown_is_no_entitys_page(copy, rendered):
+    """The page to change an order isn't the page of an `edit_order`: it has its helper, and no entity."""
+    repo = copy(rendered("full-high"))
+    assert new_screen(repo, "orders", "--roles", "owner,staff").returncode == 0
+    order = new_screen(repo, "order", "--under", "orders", "--roles", "owner,staff")
+    assert order.returncode == 0 and "can open" not in order.stdout  # the same roles: nothing to say
+    at = ("--at", "/orders/:orderId/edit")
+    assert new_screen(repo, "edit_order", "--under", "order", "--roles", "owner", *at).returncode == 0
+    links = (repo / "frontend/src/shared/links.ts").read_text()
+    assert "export function editOrderLink(orderId: number | string) {" in links
+    assert '["place_order", "order"]' in links
+    again = new_screen(repo, "edit_orders", "--under", "order", "--roles", "owner", *at)
+    assert again.returncode == 2 and "already a screen" in again.stderr
+
+
+FRAME = (
+    'import { createFileRoute@AND@ } from "@tanstack/react-router";\n\n@IMPORT@'
+    'export const Route = createFileRoute("/place-order")({@COMPONENT@});\n'
+)
+OUTLET = 'import { Outlet } from "@tanstack/react-router";\n\nexport const Frame = () => <Outlet />;\n'
+
+
+@pytest.mark.parametrize(
+    ("files", "stays"),
+    [
+        (  # the frame's component is in a file of its own
+            {
+                "app/routes/place-order.tsx": FRAME.replace("@AND@", "")
+                .replace("@IMPORT@", 'import { Frame } from "../../features/place_order/Frame";\n\n')
+                .replace("@COMPONENT@", " component: Frame "),
+                "features/place_order/Frame.tsx": OUTLET,
+            },
+            True,
+        ),
+        (  # the guard here, the frame in the lazy half
+            {
+                "app/routes/place-order.tsx": FRAME.replace("@AND@", "")
+                .replace("@IMPORT@", "")
+                .replace("@COMPONENT@", ""),
+                "app/routes/place-order.lazy.tsx": (
+                    'import { createLazyFileRoute, Outlet } from "@tanstack/react-router";\n'
+                    'export const Route = createLazyFileRoute("/place-order")({ component: () => <Outlet /> });\n'
+                ),
+            },
+            True,
+        ),
+        (  # a page in a lazy half: both files are renamed
+            {
+                "app/routes/place-order.tsx": FRAME.replace("@AND@", "")
+                .replace("@IMPORT@", "")
+                .replace("@COMPONENT@", ""),
+                "app/routes/place-order.lazy.tsx": 'import { createLazyFileRoute } from "@tanstack/react-router";\n\n'
+                'export const Route = createLazyFileRoute("/place-order")({ component: () => <p>One</p> });\n',
+            },
+            False,
+        ),
+    ],
+    ids=["imported", "lazy", "a-lazy-page"],
+)
+def test_the_scaffold_knows_a_frame_as_the_check_does(copy, rendered, files, stays):
+    repo = copy(rendered("full-high"))
+    for rel, text in files.items():
+        (repo / "frontend/src" / rel).write_text(text)
+    routes = repo / "frontend/src/app/routes"
+    if stays:  # with a page of its own beside it
+        (routes / "place-order.index.tsx").write_text(
+            FRAME.replace("@AND@", "").replace("@IMPORT@", "").replace("@COMPONENT@", "")
+        )
+    before = {f: (repo / "frontend/src" / f).read_text() for f in files}
+    done = new_screen(repo, "receipt", "--under", "place_order", "--roles", "staff")
+    assert done.returncode == 0, done.stderr
+    if stays:
+        assert "renamed" not in done.stdout and before == {f: (repo / "frontend/src" / f).read_text() for f in files}
+    else:
+        assert not (routes / "place-order.tsx").exists() and not (routes / "place-order.lazy.tsx").exists()
+        for half in ("place-order.index.tsx", "place-order.index.lazy.tsx"):
+            assert '("/place-order/")' in (routes / half).read_text()
+
+
+def test_a_renamed_page_is_named_anew_where_its_search_is_read(copy, rendered):
+    repo = copy(rendered("full-high"))
+    feature = repo / "frontend/src/features/place_order"
+    (feature / "search.ts").write_text(
+        'const api = getRouteApi("/place-order");\n'
+        "export const a = () => useSearch({ from: '/place-order' });\n"
+        'export const b = "/place-order";\nexport const c = { from: "/place-orders" };\n'
+    )
+    done = new_screen(repo, "receipt", "--under", "place_order", "--roles", "staff")
+    assert done.returncode == 0 and "changed frontend/src/features/place_order/search.ts" in done.stdout, done.stdout
+    assert (feature / "search.ts").read_text() == (
+        'const api = getRouteApi("/place-order/");\n'
+        "export const a = () => useSearch({ from: '/place-order/' });\n"
+        'export const b = "/place-order";\nexport const c = { from: "/place-orders" };\n'
+    )
+
+
+def test_a_failed_build_shows_what_is_wrong_first(tmp_path, monkeypatch):
+    tool_ = load_tool("tools/scaffold/new_screen.py")
+    (tmp_path / "frontend/node_modules").mkdir(parents=True)
+    failed = subprocess.CompletedProcess(
+        [], 1, stdout="", stderr="Unexpected token in links.ts\n" + "at somewhere\n" * 500
+    )
+    monkeypatch.setattr(tool_.subprocess, "run", lambda *a, **k: failed)
+    said = tool_.regenerate_route_tree(tmp_path)
+    assert "Unexpected token in links.ts" in said and len(said) < 2000
+
+
+def test_new_screen_refuses_an_address_that_cannot_work_and_writes_nothing(copy, rendered):
+    repo = copy(rendered("full-high"))
+    assert new_screen(repo, "orders", "--roles", "owner").returncode == 0
+    assert new_screen(repo, "order", "--under", "orders", "--roles", "owner").returncode == 0
+    before = tree(repo)
+    refusals = [
+        (["bill", "--at", "orders/bill"], "isn't an address"),
+        (["bill", "--at", "/orders/Bill"], "isn't an address"),
+        (["bill", "--at", "/sign-in/bill"], "isn't an address"),
+        (["bill", "--at", "/orders/index"], "isn't an address"),
+        (["bill", "--at", "/orders/:id/:id", "--under", "orders"], "isn't an address"),
+        (["bill", "--at", "/orders/:billId"], "UNDER="),
+        (["bill", "--at", "/orders/:class", "--under", "orders"], "`class` is a word of TypeScript"),
+        (["bill", "--at", "/orders/:new", "--under", "orders"], ":newId"),
+        (["bill", "--at", "/api/keys"], "the server's own"),
+        (["api"], "the server's own"),
+        (["bill", "--under", "nothing"], "isn't a screen"),
+        (["bill", "--under", "order"], "AT=/orders/:orderId/<word>/:billId"),
+        (["bill", "--under", "order", "--at", "/bills/:billId"], ":orderId"),
+        (["bill", "--under", "orders", "--at", "/orders/:billId"], "already a screen"),  # the same as :orderId
+        (["bill", "--at", "/orders"], "already a screen"),
+        (["bill", "--under", "orders", "--at", "/orders/:orderId/bill", "--entity", "order"], "takes over"),
+    ]
+    for args, words in refusals:
+        done = new_screen(repo, *args, "--roles", "owner")
+        assert done.returncode == 2 and words in done.stderr and "Fix:" in done.stderr, (args, done.stderr)
+        assert tree(repo) == before, args
+
+
 def test_new_screen_twice_is_refused(copy, rendered):
     repo = copy(rendered("min-low"))
     assert new_screen(repo, "orders", "--roles", "staff").returncode == 0
@@ -233,7 +434,7 @@ def test_new_screen_lays_role_lists_out_the_way_prettier_will(copy, odd):
 def test_the_first_screen_is_the_same_shape_new_screen_writes(rendered):
     repo = rendered("min-low")
     common = load_tool("tools/scaffold/scaffold_common.py")
-    tokens = {"NAME": "count_item", "PASCAL": "CountItem", "KEBAB": "count-item"}
+    tokens = {"NAME": "count_item", "PASCAL": "CountItem", "KEBAB": "count-item", "ROUTE": '"/count-item"'}
     pairs = {
         "route.tsx": "frontend/src/app/routes/count-item.tsx",
         "View.tsx": "frontend/src/features/count_item/View.tsx",
@@ -292,14 +493,32 @@ def test_route_tree_is_fresh_for_six_roles_and_odd_names(odd):
         compose_down(odd)
 
 
+LINK_IMPORTS = """import { Link } from "@tanstack/react-router";
+
+import { orderLink } from "../../shared/links";
+"""
+LINKED = """<Td>
+                    <Link {...orderLink(entry.id)}>{entry.name}</Link>
+                  </Td>"""
+
+
 @pytest.mark.sample
 def test_new_screen_then_verify_passes(copy, rendered):
     repo = copy(rendered("full-high"))
     try:
         make_setup(repo)
-        done = run(repo, "make", "new-screen", "NAME=orders", "ROLES=owner,staff", "ENTITY=order")
+        done = run(repo, "make", "new-screen", "NAME=orders", "ROLES=owner,staff")
         assert done.returncode == 0, done.stdout + done.stderr
-        assert "'./routes/orders'" in (repo / "frontend/src/app/routeTree.gen.ts").read_text()  # the router rewrote it
+        done = run(repo, "make", "new-screen", "NAME=new_order", "ROLES=owner", "AT=/orders/new", "ENTITY=new_order")
+        assert done.returncode == 0, done.stdout + done.stderr
+        done = run(repo, "make", "new-screen", "NAME=order", "UNDER=orders", "ROLES=owner,staff")
+        assert done.returncode == 0, done.stdout + done.stderr
+        view = repo / "frontend/src/features/orders/View.tsx"
+        text = view.read_text().replace("<Td>{entry.name}</Td>", LINKED)
+        view.write_text(LINK_IMPORTS + text)
+        assert (
+            "'./routes/orders.index'" in (repo / "frontend/src/app/routeTree.gen.ts").read_text()
+        )  # the router rewrote it
         done = run(repo, "make", "verify", timeout=1800)
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     finally:
