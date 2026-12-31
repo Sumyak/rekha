@@ -257,7 +257,7 @@ def read_map(root: Path) -> ScreenMap:
 
 # `createLazyFileRoute` too: a `x.lazy.tsx` with no `x.tsx` beside it still makes a route (the router adds the rest).
 CREATE_ROUTE = re.compile(r"\bcreate(Lazy)?FileRoute\(\s*([\"'`])([^\"'`]*)\2\s*\)")
-REQUIRE_SCREEN = re.compile(r"\brequireScreen\(\s*[\w.]+\s*,\s*([A-Za-z_$][\w$]*|\"[^\"]*\"|'[^']*')\s*\)")
+REQUIRE_SCREEN = re.compile(r"\brequireScreen\(\s*[\w.]+\s*,\s*([A-Za-z_$][\w$]*|\"[^\"]*\"|'[^']*')\s*(?:,[^()]*)?\)")
 CONSTANT = r"\b(?:const|let|var)\s+{name}\s*(?::[^=]+)?=\s*([\"'])([^\"']*)\1"
 
 

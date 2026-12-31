@@ -28,9 +28,16 @@ export async function currentRole(queryClient: QueryClient): Promise<Role | null
   }
 }
 
-/** Use as a route's `beforeLoad`: lets the right roles in and sends everyone else on their way. */
-export async function requireScreen(queryClient: QueryClient, id: string): Promise<void> {
+/**
+ * Use as a route's `beforeLoad`: lets the right roles in and sends everyone else on their way.
+ * `address` is the one they asked for (`location.href`): signing in takes them there.
+ */
+export async function requireScreen(
+  queryClient: QueryClient,
+  id: string,
+  address: string,
+): Promise<void> {
   const decision = decide(screenById(id), await currentRole(queryClient));
-  if (decision.kind === "sign-in") throw redirect(signInLink());
+  if (decision.kind === "sign-in") throw redirect(signInLink(address));
   if (decision.kind === "home") throw redirect(homeLink(decision.role));
 }

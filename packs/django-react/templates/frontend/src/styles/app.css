@@ -16,6 +16,12 @@
     line-height: var(--text-base--line-height);
   }
 
+  /* A browser never makes a fieldset narrower than its content: one long name in a form would make
+     a phone's whole page scroll sideways. */
+  fieldset {
+    min-width: 0;
+  }
+
   /* One focus ring for everything a keyboard can reach. */
   :focus-visible {
     outline: 3px solid var(--color-accent);

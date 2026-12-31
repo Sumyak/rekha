@@ -8,7 +8,8 @@ import { requireScreen } from "../shell/guard";
 const SCREEN_ID = "@KEBAB@";
 
 export const Route = createFileRoute("/@KEBAB@")({
-  beforeLoad: ({ context }) => requireScreen(context.queryClient, SCREEN_ID),
+  beforeLoad: ({ context, location }) =>
+    requireScreen(context.queryClient, SCREEN_ID, location.href),
   component: @PASCAL@Screen,
 });
 

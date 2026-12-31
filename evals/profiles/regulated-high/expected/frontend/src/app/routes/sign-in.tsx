@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState, type SubmitEvent } from "react";
 
 import { AuthError, signIn } from "../../shared/auth";
@@ -26,6 +26,7 @@ function text(form: FormData, name: string): string {
 function SignInPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
 
@@ -43,7 +44,10 @@ function SignInPage() {
           "You're signed in, but your account has no role yet. Ask the person who runs the app.",
         );
       } else {
-        await navigate(homeLink(role));
+        const { next } = router.state.location.state;
+        // The screen they asked for; its own guard sends them home if it isn't one of theirs.
+        if (next === undefined) await navigate(homeLink(role));
+        else router.history.replace(next);
       }
     } catch (caught) {
       setError(caught instanceof AuthError ? caught.message : "Something went wrong. Try again.");

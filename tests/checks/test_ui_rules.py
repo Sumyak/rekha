@@ -783,7 +783,8 @@ LAZY_SCREEN = {
         'import { createFileRoute } from "@tanstack/react-router";\n\n'
         'import { requireScreen } from "../shell/guard";\n\n'
         'export const Route = createFileRoute("/reports")({\n'
-        '  beforeLoad: ({ context }) => requireScreen(context.queryClient, "reports"),\n'
+        "  beforeLoad: ({ context, location }) =>\n"
+        '    requireScreen(context.queryClient, "reports", location.href),\n'
         "});\n"
     ),
     "frontend/src/app/routes/reports.lazy.tsx": (

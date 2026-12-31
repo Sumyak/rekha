@@ -592,7 +592,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "efe60cc0429052b71755da2a70df74cf64cb4de45da01959f37ef5ba20412aea"
+      "sha256": "41a03a61e3e4816ee054fb566c97c81ab2c9cff226f19e3543b22986acf7ffd9"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1352,12 +1352,12 @@
     "frontend/src/app/router.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "b5c82d65072673d6e9ca26d1146680cffba1e6335ba39ccf50b264f85f990bba"
+      "sha256": "5f44b8deb439f4664f6054ec8ceb0064717c274915be929b80966f09457efe41"
     },
     "frontend/src/app/routes.test.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "431034ba111669f552d9dbcc94bd814ecae63d8fcd7c930053c28d364565d731"
+      "sha256": "5dd2cd6f809025022e92191bd7ba7c4d39318f5f257d5e33ed910bc314c792a3"
     },
     "frontend/src/app/routes/__root.tsx": {
       "kind": "seeded",
@@ -1367,12 +1367,12 @@
     "frontend/src/app/routes/book-slot.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "74f346be0e2986fe753b753a9d4f8d09d12a26b2ad5c9e7fe40139f1b4c943ed"
+      "sha256": "4f4131025d9d9514892c82ad584a3d6cf8bdb9b26253fa0610a390a36a0dca35"
     },
     "frontend/src/app/routes/customer.home.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "307626b6b0ea3536e9979bdcc128ee41b9aaf47f5ee0cd6c58aac7e5161d5a34"
+      "sha256": "5f0bd519d205a54d30edacd1553d73dec6f8652def518b90d74574644f40ba79"
     },
     "frontend/src/app/routes/index.tsx": {
       "kind": "seeded",
@@ -1382,12 +1382,12 @@
     "frontend/src/app/routes/owner.home.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "5f3d7572ddacfc7f1d3affaa7d31832a643ee958d63ff87d4fe3814988202e96"
+      "sha256": "e9a7dbcf41c208e45fa20f69a0cdb20e0cab603696fd1d82c8a03b175be433af"
     },
     "frontend/src/app/routes/sign-in.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "5ba8a57a502dcfccc385ce51db58d496a56630d93e36aa2b3dd5f0f106e5865c"
+      "sha256": "bc55301587c9d793bc62c801252176d40875e9b60567a8a5a486b0441ee48ca9"
     },
     "frontend/src/app/shell/Breadcrumbs.tsx": {
       "kind": "seeded",
@@ -1422,7 +1422,7 @@
     "frontend/src/app/shell/guard.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "c0504dff1cc24271be3e3170ca3a3840e5692b41f0a85ca30f822766da4993f7"
+      "sha256": "1793c0dd612d4583cbc392bf08a345da0c738b4306174990c9d2663110ae0aa5"
     },
     "frontend/src/app/states.test.tsx": {
       "kind": "owned",
@@ -1462,7 +1462,7 @@
     "frontend/src/main.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ec69c1d866eead23367841b9009c43884dba1fa44110ba7ae56d7dc19e1c1d4a"
+      "sha256": "fe7f07450591450018036f0a2885d415f6e18a57772a5b893e1be8f4e7584ca7"
     },
     "frontend/src/shared/auth.test.ts": {
       "kind": "seeded",
@@ -1482,7 +1482,7 @@
     "frontend/src/shared/links.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "400e6eebd5514369168c657130adbfc1ccc6270158b04ecc7fdcbd23cfdf217f"
+      "sha256": "ccb746202a5f84c8ed71df8ac065e48293daebb3184254e5d635e78cd811e1ae"
     },
     "frontend/src/shared/roles.test.ts": {
       "kind": "seeded",
@@ -1547,7 +1547,7 @@
     "frontend/src/styles/app.css": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "c958a1d5d14264299d94c2f872d72e6aa4100e271dd880d27dd4c00979221806"
+      "sha256": "f3caf9d4dca334366c1cc8fa52ad3244d7f2a10266e109bf20015e853e01bf2b"
     },
     "frontend/src/styles/theme.css": {
       "kind": "seeded",
