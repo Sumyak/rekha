@@ -1,0 +1,35 @@
+import { skipToken, useQuery } from "@tanstack/react-query";
+
+import { idFrom, statusOf, type Entry } from "./logic";
+
+/**
+ * The page's state and data, looked up again every half minute while the page is open
+ * (`app/queryClient.ts`), so never let new data overwrite what somebody is typing. For now it finds
+ * nothing: once this page has an endpoint in the backend and `make api` has generated its client, ask
+ * that instead of the placeholder. A 404 is an answer (there is no such thing) and not a failure, so
+ * call the client's own function, with `showOrder` standing for yours:
+ *
+ *   async function find(id: number, signal: AbortSignal) {
+ *     const { data, error, response } = await showOrder({ path: { order_id: id }, signal });
+ *     if (data) return data;
+ *     if (response?.status === 404) return null;
+ *     throw new Error("The server didn't answer.", { cause: error });
+ *   }
+ */
+export function use@PASCAL@(address: string) {
+  const id = idFrom(address);
+  const query = useQuery({
+    queryKey: ["@NAME@", id],
+    queryFn: id === null ? skipToken : () => Promise.resolve<Entry | null>(null),
+  });
+  const entry = query.data ?? null;
+  return {
+    status: statusOf({
+      loading: id !== null && query.isPending,
+      failed: query.isLoadingError, // not `isError`: a failed refresh keeps what is on the page
+      found: entry !== null,
+    }),
+    entry,
+    onRetry: () => void query.refetch(),
+  };
+}

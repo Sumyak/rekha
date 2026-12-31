@@ -2,12 +2,12 @@ import { Link } from "@tanstack/react-router";
 
 import type { Role } from "../../shared/roles";
 import { EmptyState } from "../../shared/ui/EmptyState";
-import { homeScreenFor, screensFor } from "../nav";
+import { homeScreenFor, menuFor } from "../nav";
 
 /** A role's landing page: where to go next, from the screen map. Make it the team's own. */
 export function Home({ role }: { role: Role }) {
   const home = homeScreenFor(role);
-  const others = screensFor(role).filter((screen) => screen.id !== home?.id);
+  const others = menuFor(role).filter((screen) => screen.id !== home?.id);
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-medium">{home?.label ?? ""}</h1>

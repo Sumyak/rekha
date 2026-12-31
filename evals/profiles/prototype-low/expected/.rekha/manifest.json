@@ -33,12 +33,12 @@
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "884b95451449965223a2a621aa249ce83a0dcb01fd28a760d522a93a43c4590e"
+      "sha256": "6d0b4bcc88481ae442ccaa8a62427e8f5ba1905a55100f64b95df2bd3c3fb201"
     },
     ".claude/skills/add-screen/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "086ab34705d19902e5e0f6dca2826774c3d69f56c41356e97f62ac38bcf0c325"
+      "sha256": "043c4e870f22da63528090d54379a910a931856abe659dd4977236cc2e4f1b0b"
     },
     ".claude/skills/add-workflow/SKILL.md": {
       "kind": "seeded",
@@ -592,7 +592,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7b3167662d9b71abf04d77d6722de1cd595f5eb17bb3798998b1d80f57a3bcef"
+      "sha256": "c02cd40e156e6685567ac01d7f4020a73b098d96f416682ddb1bb0ad713589c6"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -607,7 +607,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "db5e2435bba8a3e8417485152e0d3486bc8ef5c1b9c416ac0a250f7e178077b7"
+      "sha256": "b2deb6a2715e75b825747172cca645e80eb4f5a94bdf59bd8ed0269388f8d6fb"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -1237,7 +1237,7 @@
     "docs/rules.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "cbae9557f3bb67c2d349cdf4e1a1609650705e466873a816082177a0ac1fbf89"
+      "sha256": "b47d15752998648e77a41c88434515ff2e30d73f326c95feae5ca36a58240fcc"
     },
     "docs/spec/bookings.md": {
       "kind": "seeded",
@@ -1267,7 +1267,7 @@
     "frontend/e2e/fixtures.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "59a20e5958b3474760e144a111e5064375581bcd3c832886bc8a19eda931eaa0"
+      "sha256": "0d108482213b22a009f11ab93026ab122b096fc0fbd4ab8b36699ae3715e6b34"
     },
     "frontend/e2e/global-setup.ts": {
       "kind": "seeded",
@@ -1287,17 +1287,17 @@
     "frontend/e2e/rules/a11y.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d41f33895451635c4cd935b957d77f49e86888ff2e860fad6917c25f7db20460"
+      "sha256": "76ccf020c9276604813608de529a76d44d32d76fd01e9da5742900f17f999c61"
     },
     "frontend/e2e/rules/keyboard.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "53dba10c0f377d50004371905c4f35d46108d79b0e0da7c074c99d9cc0a8b6ef"
+      "sha256": "67c8a458ee67d87c3338dd0c8bcda771f238792966e02ced4d98c0ebfd35def9"
     },
     "frontend/e2e/rules/roles.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "dc08b675ad92c88c622c41fe952556bda095a14772cfaff0f3c0997b2cd46c41"
+      "sha256": "a9be446460ca89ddb82a1059d9c8ca2a546cb4473ee92fa21f2133be724dd7fb"
     },
     "frontend/e2e/screenshot.ts": {
       "kind": "seeded",
@@ -1337,22 +1337,22 @@
     "frontend/src/app/nav.test.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "942996952cfb099121e152e0f2dbafe407400a58793d270e6431252a241d059d"
+      "sha256": "9108ee86ab3f727cd859af38ab589568ace3d2c8b898a55c4ea5147bd31b43b2"
     },
     "frontend/src/app/nav.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "e8fc0797a460d9630cb87de9d24b72210a8fdc474c422e11c8dc2d0191d1cec3"
+      "sha256": "2a49bae77aab105653f0c7a3c6a056f42e294b6b86794e994a58a26e43ced96c"
     },
     "frontend/src/app/queryClient.test.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "0b13eb2196959fdb9d4e91bd372fbf855c6a766bfc874a5fac18ecb81e1cb6b8"
+      "sha256": "d13cd23cd3d615e81b1a76b43273a7a68264dcdda441e9cd61b3b9ca85576a51"
     },
     "frontend/src/app/queryClient.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "088e26bcfb6379a2124a33211617edb2ab94357a277bbb427cac2feab68760fd"
+      "sha256": "fe663f5f3e58c3a5b767dda0b96f028f4262eaa981b81adcca291e200fe36198"
     },
     "frontend/src/app/routeTree.gen.ts": {
       "kind": "seeded",
@@ -1362,12 +1362,12 @@
     "frontend/src/app/router.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "5f44b8deb439f4664f6054ec8ceb0064717c274915be929b80966f09457efe41"
+      "sha256": "afa8210e824bec034e8af040b82aa78d9586774026a047fe3b2470ae55958f84"
     },
     "frontend/src/app/routes.test.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "5dd2cd6f809025022e92191bd7ba7c4d39318f5f257d5e33ed910bc314c792a3"
+      "sha256": "ae017cac6993910d5cfcd18b8182a30d60e36c7f8aa5e8b5bdbf2f979794d43d"
     },
     "frontend/src/app/routes/__root.tsx": {
       "kind": "seeded",
@@ -1402,22 +1402,22 @@
     "frontend/src/app/shell/Breadcrumbs.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "aa870f163f5567323d768d7b49faf577c7bdd16a37f163124cb2920eda98805f"
+      "sha256": "28f3e4de29af6d1a9f6172416f04f31887f4ec023a5f3d4e1b62270669097289"
     },
     "frontend/src/app/shell/Home.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "312270f63e8e5b87d859084c7fae67634d4276b08879ec73b5519ef34592229d"
+      "sha256": "96556748262c17fe80399832a0ccd3eb6da04bbcd75ba75ea4febb9c9663dd5d"
     },
     "frontend/src/app/shell/Menu.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "d97a837f1c19f5e67470c6484070d2412e65926b19f22c2c40558e6c3b9230b8"
+      "sha256": "daf5119eeedfee15a907db4210fc77d40629340a65ca4a3b870a4def5c3622fb"
     },
     "frontend/src/app/shell/Shell.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "6373f6db6d757b24a5ffd7106a28620d02a4ff902bd3f2ac5395a918fb1bdb9e"
+      "sha256": "3eadeff9abaf0facaf0413f768e127ad1b1121a5824b3ea536d8bbb092b32b7a"
     },
     "frontend/src/app/shell/StaleNote.tsx": {
       "kind": "seeded",
@@ -1427,7 +1427,7 @@
     "frontend/src/app/shell/Tabs.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "f7673fff6334e68f90e8c547c888d9c408d87ac0e3ec536d588a8427f816aaaa"
+      "sha256": "131ceedab0b674b25c887a5b9654e6a94ef728a23db07b20154d67a00365b44b"
     },
     "frontend/src/app/shell/guard.test.ts": {
       "kind": "seeded",
@@ -1442,12 +1442,12 @@
     "frontend/src/app/states.test.tsx": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "aed7ffa59c173dbe91b3db3f20c636d243dca50e2518f39c702716fd717adc9f"
+      "sha256": "f3c894ff047c8b3f7c9664a378c4867a130e53a04523fadb793a9a581683de3b"
     },
     "frontend/src/features/book_slot/View.test.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "5811952d7043ff83923ff7d42b9a55c8ee00d9bf177efd63eb81e4d6f51afb90"
+      "sha256": "29fea671d69882711e4001e626ebe7c6124d85e11e9655be4d2f9c56b616b64d"
     },
     "frontend/src/features/book_slot/View.tsx": {
       "kind": "seeded",
@@ -1497,7 +1497,7 @@
     "frontend/src/shared/links.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ccb746202a5f84c8ed71df8ac065e48293daebb3184254e5d635e78cd811e1ae"
+      "sha256": "4e79a7f673b9241eb36e333979e81580b52516fb9185bcbf58a5d12c7cadfcbf"
     },
     "frontend/src/shared/roles.test.ts": {
       "kind": "seeded",
@@ -1544,6 +1544,11 @@
       "mode": "644",
       "sha256": "8f251f7a4b15f57719f609ab1717a40c9f4294fa7d196d60a1a0ddf365246c9d"
     },
+    "frontend/src/shared/ui/Select.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "583f9a64e5246d96dff87b0a5d8cfc21a19f2695fd343894b1edb90d7749edb5"
+    },
     "frontend/src/shared/ui/Skeleton.tsx": {
       "kind": "seeded",
       "mode": "644",
@@ -1569,10 +1574,20 @@
       "mode": "644",
       "sha256": "7ce176f01d743952bebdd31a9977c72d71e9823c3420207c5da94d10ea68bb8a"
     },
+    "frontend/src/test/address.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "13162d44e54b482abc64eca1994686130aabc9f5b62d53e8be0a5a2b423487af"
+    },
     "frontend/src/test/msw.ts": {
       "kind": "seeded",
       "mode": "644",
       "sha256": "9f31858095e3bacee43a772e8252d474da6cc9985b4a40ba7a8043cf5c66fda2"
+    },
+    "frontend/src/test/render.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "95590b66fb7b3ecfdadf44b979ca1c849974d78a3b53bf9133084c5a7f73fb8b"
     },
     "frontend/src/test/setup.ts": {
       "kind": "seeded",
@@ -1582,7 +1597,7 @@
     "frontend/src/test/states.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "4a201c36499e241df4539475cfd92dd2f7ab0e68734254dde42a44c257e647f1"
+      "sha256": "7f4351d7f0f010f6956fa7ac09091785ca53c2f07a1ef765da55938ea6e63e80"
     },
     "frontend/src/vite-env.d.ts": {
       "kind": "seeded",
@@ -1707,7 +1722,7 @@
     "tools/checks/rules.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "4ef509a3935115394eaa5e6e1da8bd1b595ce04f4f0eea80382d5f52b66b9928"
+      "sha256": "95a9d7710ff6d89d92fad55186602e87dd8c464091741bf7ffd8929213b8866c"
     },
     "tools/checks/sast.toml": {
       "kind": "owned",

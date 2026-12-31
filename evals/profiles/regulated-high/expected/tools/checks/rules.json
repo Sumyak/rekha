@@ -201,7 +201,7 @@
   {
     "id": "R-NAV",
     "slug": "r_nav",
-    "text": "Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen",
+    "text": "Every screen is in the screen map, and the reverse, and people can reach it; one canonical page per entity; every role has a home screen",
     "source": "default",
     "state": "active",
     "capabilities": [

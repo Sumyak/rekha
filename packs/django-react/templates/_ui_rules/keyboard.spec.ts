@@ -1,6 +1,6 @@
 // The first flow with the keyboard only (R-A11Y): the skip link comes first, every stop of Tab shows where
 // the focus is, the menu can be reached and used, and Tab never gets stuck.
-import { homeScreenFor, screensFor } from "../../src/app/nav";
+import { homeScreenFor, menuFor } from "../../src/app/nav";
 import { roles } from "../../src/shared/roles";
 import { expect, test, useSeedRestore } from "../fixtures";
 
@@ -45,7 +45,7 @@ test(`${role}: Tab reaches the skip link, then the menu, with the focus always v
     "every stop shows where the focus is",
   ).toEqual([]);
   const reached = stops.map((s) => s.href);
-  for (const screen of screensFor(role)) {
+  for (const screen of menuFor(role)) {
     expect(reached, `Tab reaches the menu item for ${screen.id}`).toContain(screen.to);
   }
 });
@@ -54,7 +54,7 @@ test(`${role}: Enter opens a menu item`, async ({ page, asRole }) => {
   await asRole(role);
   await page.goto(homeScreenFor(role)?.to ?? "/");
   const menu = page.getByRole("navigation", { name: "Main" });
-  for (const screen of screensFor(role)) {
+  for (const screen of menuFor(role)) {
     await menu.locator(`a[href="${screen.to}"]`).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`${screen.to}$`));

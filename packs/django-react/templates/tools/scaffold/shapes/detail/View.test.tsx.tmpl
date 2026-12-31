@@ -1,0 +1,33 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import { render } from "../../test/render";
+import { @PASCAL@View as View } from "./View";
+
+describe("@PASCAL@View", () => {
+  it("says it is loading", () => {
+    render(<View title="Thing 1" status="loading" entry={null} onRetry={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading");
+  });
+
+  it("says there is no such thing", () => {
+    render(<View title="Thing 1" status="empty" entry={null} onRetry={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "There is nothing here" })).toBeInTheDocument();
+  });
+
+  it("shows the error and lets the person try again", async () => {
+    const onRetry = vi.fn();
+    render(<View title="Thing 1" status="error" entry={null} onRetry={onRetry} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("shows the thing, with its number in the heading", () => {
+    const entry = { id: 1, name: "First" };
+    render(<View title="Thing 1" status="ready" entry={entry} onRetry={vi.fn()} />);
+    expect(screen.getByRole("heading", { level: 1, name: "Thing 1" })).toBeInTheDocument();
+    expect(screen.getByText("First")).toBeInTheDocument();
+  });
+});

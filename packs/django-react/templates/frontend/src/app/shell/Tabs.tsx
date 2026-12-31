@@ -12,6 +12,7 @@ export function Tabs({ screen }: { screen: Screen | undefined }) {
           <li key={tab.id}>
             <Link
               to={tab.to}
+              params={(here) => here}
               className="flex min-h-11 items-center px-3 text-base text-ink hover:bg-accent-soft aria-[current=page]:border-b-2 aria-[current=page]:border-accent aria-[current=page]:font-medium"
             >
               {tab.label}

@@ -258,9 +258,168 @@ def test_r_nav_catches_a_screen_path_typed_outside_the_map(rendered, tmp_path, c
 )
 def test_strings_that_only_look_like_a_screen_path_are_fine(rendered, tmp_path, code):
     repo = copy_of(rendered("full-high"), tmp_path)
+    use(repo, "place_order", "./where")
     with planting(repo, {"frontend/src/features/place_order/where.ts": code}) as files:
         done = run_checks(repo, "nav-map", *files)
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+# --- the page of one thing: `/orders/$orderId`, under `/orders` ---
+
+
+ORDER_LINK = (
+    'import { orderLink } from "../../shared/links";\n\nexport const toOrder = (id: number) => orderLink(id);\n'
+)
+LINKS_TS = "frontend/src/shared/links.ts"
+
+
+def use(repo: Path, feature: str, source: str) -> None:
+    """The feature's View imports `source`, so the page shows it (nothing else is needed for the checks)."""
+    view = repo / f"frontend/src/features/{feature}/View.tsx"
+    view.write_text(f'import "{source}";\n' + view.read_text())
+
+
+@pytest.fixture
+def orders(rendered, tmp_path) -> Path:
+    """`full-high` with a list of orders, and the page of one order that the list links to."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    for args in (["orders", "--roles", "owner,staff"], ["order", "--under", "orders", "--roles", "owner,staff"]):
+        done = subprocess.run(
+            [sys.executable, "tools/scaffold/new_screen.py", "--no-build", *args],
+            cwd=repo,
+            text=True,
+            capture_output=True,
+        )
+        assert done.returncode == 0, done.stderr
+    (repo / "frontend/src/features/orders/where.ts").write_text(ORDER_LINK)
+    use(repo, "orders", "./where")
+    return repo
+
+
+def test_a_page_of_one_thing_that_is_linked_to_is_clean(orders):
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_page_of_one_thing_nothing_links_to_is_caught(orders):
+    """The owner's "it left dangling pages": no menu shows it, so without a link nobody can open it."""
+    link = orders / "frontend/src/features/orders/where.ts"
+    link.rename(link.with_name("where.test.ts"))  # a test that uses the helper takes nobody there
+    view = orders / "frontend/src/features/orders/View.tsx"
+    view.write_text(view.read_text().replace('import "./where";\n', ""))
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 1 and "nobody can reach it" in done.stdout, done.stdout + done.stderr
+    assert "<Link {...orderLink(orderId)}>" in done.stdout and "(`orders`)" in done.stdout
+    text = (orders / LINKS_TS).read_text()
+    (orders / LINKS_TS).write_text(text[: text.index("export function orderLink")] + "// links:end\n")
+    done = run_checks(orders, "nav-map")
+    assert "add the helper `orderLink`" in done.stdout, done.stdout
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "words"),
+    [
+        ('    under: "orders",\n', "", "has no `under`"),
+        ('under: "orders"', 'under: "nothing"', "names `nothing`, which isn't a screen"),
+        ('under: "orders"', 'under: "order"', "is under itself"),
+        (
+            '    to: "/orders",\n',
+            '    to: "/orders",\n    under: "order",\n',
+            "but `/orders` doesn't say which one",
+        ),
+        (
+            '    to: "/orders",\n',
+            '    to: "/orders",\n    openedFrom: "the order email",\n',
+            "has `openedFrom`, but it is in the menu",
+        ),
+        ('under: "orders"', 'under: "orders",\n    openedFrom: " "', "has `openedFrom`, but it is empty"),
+        ('under: "orders"', 'under: "customer-home"', "nobody who opens one can open the other"),
+        ('under: "orders"', 'under: "orders",\n    homeFor: ["owner"]', "nobody can land on it"),
+        (
+            '    to: "/orders",\n',
+            '    to: "/orders",\n    tabs: [{ id: "one", label: "One", to: "/orders/$orderId" }],\n',
+            "a page of one thing is a screen of its own, not a tab",
+        ),
+    ],
+)
+def test_the_map_says_where_the_page_of_one_thing_is_reached_from(orders, old, new, words):
+    nav = orders / NAV
+    text = nav.read_text()
+    assert text.count(old) == 1
+    nav.write_text(text.replace(old, new))
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 1 and words in done.stdout and "Fix:" in done.stdout, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize(
+    ("helper", "words"),
+    [
+        (
+            'export function oldOrdersLink() {\n  return { to: "/old-orders" } as const;\n}\n',
+            "no screen or tab in nav.ts",
+        ),
+        ('export const allOrdersLink = () => ({ to: "/orders" }) as const;\n', "nothing uses `allOrdersLink`"),
+        (
+            "export function lastOrderLink(orderId: number) {\n  const id = String(orderId);\n"
+            '  return { to: "/orders/$orderId", params: { orderId: id } } as const;\n}\n',
+            "nothing uses `lastOrderLink`",
+        ),
+    ],
+)
+def test_a_link_helper_that_is_left_over_is_caught(orders, helper, words):
+    links = orders / LINKS_TS
+    links.write_text(links.read_text() + "\n" + helper)
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 1 and broken(done, "R-NAV"), done.stdout + done.stderr
+    assert words in done.stdout and "Fix: remove" in done.stdout, done.stdout
+
+
+def test_a_deleted_screen_leaves_nothing_behind_unseen(orders):
+    """Take the orders out of the map alone: the route files, the link and the page under it are all named."""
+    nav = orders / NAV
+    text = nav.read_text()
+    start, end = text.index('  {\n    id: "orders"'), text.index('  {\n    id: "order",')
+    nav.write_text(text[:start] + text[end:])
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 1 and "routes/orders.index.tsx" in done.stdout, done.stdout
+    assert "names `orders`, which isn't a screen" in done.stdout and "delete the file" in done.stdout
+
+
+PAGE = (
+    'import { createFileRoute } from "@tanstack/react-router";\n\n'
+    'export const Route = createFileRoute("@PATH@")({ component: () => null });\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "path"),
+    [
+        ("_page.reports.$reportId.tsx", "/_page/reports/$reportId"),
+        ("(shop).reports.tsx", "/(shop)/reports"),
+        ("orders_.reports.tsx", "/orders_/reports"),
+    ],
+)
+def test_a_page_under_a_layout_with_no_address_is_a_page_like_any_other(orders, file, path):
+    """`_page.` in front of a route file's name kept a whole page out of the map, its roles and its states."""
+    with planting(orders, {f"frontend/src/app/routes/{file}": PAGE.replace("@PATH@", path)}) as files:
+        done = run_checks(orders, "nav-map", *files)
+        assert broken(done, "R-NAV") and broken(done, "R-ROLES"), done.stdout + done.stderr
+    layout = {"frontend/src/app/routes/_page.tsx": PAGE.replace("@PATH@", "/_page")}
+    with planting(orders, layout) as files:  # the layout itself has no address, so it is no page
+        assert run_checks(orders, "nav-map", *files).returncode == 0
+
+
+def test_a_list_that_hides_the_page_under_it_is_caught(orders):
+    """The owner's "the routing was not correct": `orders.tsx` is the frame around `orders.$orderId.tsx`."""
+    routes = orders / "frontend/src/app/routes"
+    text = (routes / "orders.index.tsx").read_text().replace('"/orders/"', '"/orders"')
+    (routes / "orders.index.tsx").unlink()
+    (routes / "orders.tsx").write_text(text)
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 1 and "their addresses show this page instead" in done.stdout, done.stdout + done.stderr
+    assert "rename it to orders.index.tsx" in done.stdout
+    (routes / "orders.tsx").write_text(text.replace("return <OrdersView", "return <Outlet /> && <OrdersView"))
+    assert run_checks(orders, "nav-map").returncode == 0
 
 
 def test_a_failing_facts_run_says_the_fix(rendered, monkeypatch):
@@ -592,7 +751,7 @@ BYPASS = [
         "nav-map",
         "R-NAV",
         {
-            "frontend/src/features/zz/a.tsx": 'import { Button } from "../../shared/ui/Button";\nimport { EmptyState } from "../../shared/ui/EmptyState";\nexport const A = () => <EmptyState title="Place order" action={<Button>Place order</Button>} />;'
+            "frontend/src/app/zz.tsx": 'import { Button } from "../shared/ui/Button";\nimport { EmptyState } from "../shared/ui/EmptyState";\nexport const A = () => <EmptyState title="Place order" action={<Button>Place order</Button>} />;'
         },
         None,
     ),
@@ -879,6 +1038,88 @@ def test_a_screen_whose_component_is_in_its_lazy_half_is_judged_by_it(installed,
         done = run_checks(repo, "ui-states", *files)
     if words is None:
         assert done.returncode == 0, done.stdout + done.stderr
+    else:
+        assert_warned(done, words)
+
+
+SDK = """import type { Options } from './types.gen';
+
+export const listThings = (o?: Options) => (o?.client ?? client).get<A, B>({ url: '/api/things' });
+
+export const addThing = (o: Options) => (o.client ?? client).post<A, B>({ url: '/api/things', ...o });
+"""
+SENDS = """import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+@IMPORT@
+
+export function useNewThing() {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: @SEND@, onSuccess: () => client.invalidateQueries() });
+}
+"""
+
+
+@pytest.mark.sample
+@pytest.mark.parametrize(
+    ("take", "send", "words"),
+    [
+        ('import { addThing } from "../../shared/api";', "addThing", None),
+        (
+            'import { addThingMutation, listThingsQueryKey } from "../../shared/api/@tanstack/react-query.gen";',
+            "addThingMutation",
+            None,
+        ),
+        (
+            'import type { Thing } from "../../shared/api";\nimport { addThing } from "../../shared/api";',
+            "addThing",
+            None,
+        ),
+        (
+            'import { useQuery } from "@tanstack/react-query";\nimport { addThing, listThings } from "../../shared/api";\n\n'
+            "export function useThings() {\n"
+            '  return useQuery({ queryKey: ["things"], queryFn: () => listThings() });\n}',
+            "addThing",
+            None,
+        ),
+        (
+            'import { listThings } from "../../shared/api";',
+            "listThings",
+            "imports the API client in src/features/place",
+        ),
+        ('import * as api from "../../shared/api";', "api.addThing", "imports the API client"),
+    ],
+    ids=[
+        "a-function-that-sends",
+        "a-generated-mutation",
+        "with-its-type",
+        "beside-a-query-for-another-page",
+        "a-function-that-asks",
+        "all-of-it",
+    ],
+)
+def test_a_form_that_only_sends_has_no_states_to_show(installed, tmp_path, take, send, words):
+    """A page to add something asks the server for nothing: there is no loading, empty or error to handle."""
+    repo = copy_of(installed("full-high"), tmp_path)
+    (repo / "frontend/node_modules").symlink_to(installed("full-high") / "frontend/node_modules")
+    (repo / "frontend/src/shared/api/sdk.gen.ts").write_text(SDK)
+    folder = repo / "frontend/src/features/place_order"
+    (folder / "usePlaceOrder.ts").unlink()
+    (folder / "useNewThing.ts").write_text(SENDS.replace("@IMPORT@", take).replace("@SEND@", send))
+    route = repo / "frontend/src/app/routes/place-order.tsx"
+    route.write_text(
+        'import { createFileRoute } from "@tanstack/react-router";\n\n'
+        'import { useNewThing } from "../../features/place_order/useNewThing";\n\n'
+        'export const Route = createFileRoute("/place-order")({ component: Page });\n\n'
+        "function Page() {\n  const add = useNewThing();\n"
+        "  return <button onClick={() => add.mutate({})}>Add</button>;\n}\n"
+    )
+    nav = repo / NAV
+    head, at, rest = nav.read_text().partition('canonicalFor: "place_order"')
+    assert at
+    nav.write_text(head + at + rest.replace('states: ["loading", "empty", "error"]', "states: []", 1))
+    done = run_checks(repo, "ui-states")
+    if words is None:
+        assert done.returncode == 0 and "R-STATES" not in done.stdout, done.stdout + done.stderr
     else:
         assert_warned(done, words)
 

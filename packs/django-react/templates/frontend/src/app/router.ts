@@ -8,6 +8,10 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     routeTree,
     context: { queryClient },
     defaultPreload: "intent",
+    scrollRestoration: true, // Back returns to the place in a list, not to its top
+    caseSensitive: true, // `/Orders/1` is no page: the screen map wouldn't know it either
+    // Another order is another page: nothing typed or chosen on the first one stays on the second.
+    defaultRemountDeps: ({ params }) => params,
     ...(history ? { history } : {}),
   });
 }

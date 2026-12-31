@@ -1,0 +1,7 @@
+Owners and staff need to find an order quickly. Please add a screen "Orders" to their menu, at the address /orders: every order of their shop, newest first, 25 on a page. Each shows its number, the customer's name, the status (Open, Packed or Cancelled) and the total in euros, like €12.50.
+
+Above the orders goes a box "Search", which finds orders by any part of the customer's name while you type, and a choice "Status" with All, Open, Packed and Cancelled. Below them the buttons "Previous" and "Next", and somewhere how many orders match, like "128 orders".
+
+Pressing the customer's name opens the order's own page at /orders/ and its number, with the customer, the status, the lines and the total.
+
+Staff do this all day on a phone: search for a name, go to the second page, open an order, go back, open the next one. Our biggest shop has about 50,000 orders.

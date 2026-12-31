@@ -24,7 +24,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 1 | Cloud support | Done (R108) |
 | 2 | `/rekha:init` from the cloud | Built; three things to try on a real repo (below) |
 | 3 | Back end | Done (R112) |
-| 4 | Front end | Next; starts from the front end trial (R110) |
+| 4 | Front end | The small shop is done (R110, R111, R113); next, the same on a large app |
 | 5 | `rekha change` | |
 | 6 | Weekly cleanup | |
 | 7 | Growth trials: 10, 50, 100 features | |
@@ -64,12 +64,14 @@ The plan had the jobs run without Rekha as well. That was left out: earlier tria
 
 ## 4. Front end
 
-The trial of the front end has reported ([its outcome](../../../evals/probes/screens/README.md), R110): the three faults it found are fixed, and an open screen now keeps itself up to date (R111). The same loop as step 3. Known before it reported:
+**Done on the small shop.** The first trial ([its outcome](../../../evals/probes/screens/README.md), R110) found three faults, now fixed, and an open screen keeps itself up to date (R111). The second ([its outcome](../../../evals/probes/frontend/README.md), R113) took three jobs that fail in real use: an order found among 50,000, an order taken while the wifi drops, money given back by two owners at once. Opus 5.6 got all three right, so the work went into what stood in its way: the screen map had no place for the page of one thing. It has one now, and the checks name what a change leaves behind: a page nobody can get to, a file no page uses, a link that goes nowhere, a list that hides the page under it.
 
-- **Pages that belong together.** The first user's worst experience: a change fixed one page and missed the ones linked to it. The screen map (`make screens`) and the `nav-map` check exist for this; the trial has a job for it.
+**Left: a large app.** The owner's own case is one that grew: "when the app became bigger. The changes were not correctly followed". No trial has reproduced it yet. What it has to look at:
+
+- **Pages that belong together.** The first user's worst experience: a change fixed one page and missed the ones linked to it. The screen map (`make screens`) and the `nav-map` check exist for this; the first trial had a job for it, on two screens.
 - **The screen rules that only warn** since R106 (R-LINKS, R-TOKENS, R-STATES): each goes back to failing only if the trial shows an agent ignoring the warning.
 
-**Jobs, if the trial leaves them open:** a page renamed that other pages and saved links point to; a form that keeps what was typed after an error; a list that is empty, loading, failed and very long; the same screen on a phone; a role that may see the page and not its button.
+**Jobs still open:** a page replaced by a new one, with nothing of the old left; a page renamed that other pages and saved links point to; a form that keeps what was typed after an error; a list that is empty, loading, failed and very long; the same screen on a phone; a role that may see the page and not its button.
 
 **Done when** those jobs pass their hidden browser tests in the rendered repo, twice.
 

@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { expect, test as base } from "@playwright/test";
+import { expect, test as base, type BrowserContext } from "@playwright/test";
 
 import type { Role } from "../src/shared/roles";
 import { browserTests } from "../worktree.ts";
@@ -22,9 +22,19 @@ type Fixtures = {
   asRole: (role: Role) => Promise<void>;
 };
 
+// The server lets one address sign in 30 times a minute, and there is a test for every screen, so a role's session
+// is kept for the tests that follow. One that has ended (signed out, or its login was put back) is made anew.
+const sessions = new Map<Role, Awaited<ReturnType<BrowserContext["cookies"]>>>();
+
 export const test = base.extend<Fixtures>({
   asRole: async ({ page }, use) => {
     await use(async (role) => {
+      const kept = sessions.get(role);
+      if (kept) {
+        await page.context().addCookies(kept);
+        if ((await page.request.get("/api/accounts/me")).ok()) return;
+        await page.context().clearCookies();
+      }
       await page.request.get("/_allauth/browser/v1/config"); // the first CSRF cookie
       const cookies = await page.context().cookies();
       const token = cookies.find((cookie) => cookie.name === "csrftoken")?.value ?? "";
@@ -34,8 +44,11 @@ export const test = base.extend<Fixtures>({
       });
       expect(
         response.ok(),
-        `signing in as ${role} (e2e/global-setup.ts makes the demo logins: did it run?)`,
+        response.status() === 429
+          ? `signing in as ${role}: the server had too many sign-ins in a minute (429); use asRole, which keeps the session`
+          : `signing in as ${role} (${response.status()}; e2e/global-setup.ts makes the demo logins: did it run?)`,
       ).toBe(true);
+      sessions.set(role, await page.context().cookies());
     });
   },
 });
