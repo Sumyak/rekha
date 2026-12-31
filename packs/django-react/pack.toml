@@ -53,6 +53,7 @@ new-adapter = "tools/scaffold/new_adapter.py"
 new-migration = "tools/scaffold/new_migration.py"
 new-job = "tools/scaffold/new_job.py"
 new-ai-job = "tools/scaffold/new_ai_job.py"
+ai-eval = "manage.py ai_eval"
 # Plan 08 (registered in its T0; a target whose script isn't built yet says so and exits 2).
 context = "tools/context.py"
 plan = "tools/plan.py new"
@@ -199,7 +200,7 @@ check = "tools/checks/run.py pii-guard: a scan of tests, fixtures, seed data and
 template = "checks/ai_gate.toml.j2"
 planted = "planted/rule.py.j2"
 planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_gate.py"
-check = "tools/checks/run.py ai-gate: every job in backend/modules/ai/live.toml has an eval record at its live model, temperature and tools, with at least 3 runs per case, every case passed and no safety case failed, the sha256 of the prompt text it ran, and a manual eval's evidence folder under docs/research/"
+check = "tools/checks/run.py ai-gate: every job in backend/modules/ai/live.toml (and its backup model) has an eval record at its live settings, with at least 3 runs per case, every case passed and no safety case failed, the sha256 of the prompt, answer shape and cases it ran, its price and the day's limit, and a manual eval's evidence folder under docs/research/"
 
 [capabilities.ask-gate]
 template = "checks/ask_gate.toml.j2"

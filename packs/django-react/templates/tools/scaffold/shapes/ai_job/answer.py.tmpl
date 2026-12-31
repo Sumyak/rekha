@@ -1,0 +1,18 @@
+"""What `@NAME@` v@V@ answers. Each field is one thing the caller uses; a choice is a `Literal[...]`, a text has a
+`max_length`, and "can't tell" is a value of its own. A new shape is a new version's file."""
+
+from pydantic import Field
+
+from modules.ai.provider import StrictAnswer
+
+
+class Answer(StrictAnswer):
+    summary: str = Field(max_length=500)
+    needs_person: bool  # the model isn't sure, or the text asks for something only a person may decide
+
+    EXAMPLE = {"summary": "A made-up answer.", "needs_person": False}
+
+
+# What the model may look up while it answers, if anything: Tool(name, description, arguments), from
+# modules.ai.provider. The caller passes the functions: run("@NAME@", text, tools={"find_order": find_order}).
+TOOLS = ()

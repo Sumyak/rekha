@@ -75,7 +75,7 @@ moments = [6]
 
 [[rule]]
 id = "R-AI"
-text = "Only the AI module calls providers; a prompt goes live only after a passing eval run at live settings (model, temperature, tools), several runs per case; failing safety cases block; image and audio jobs need a recorded manual eval with an evidence folder"
+text = "Only the AI module calls providers; a prompt goes live only after a passing eval run at its live settings, several runs per case, that `make ai-eval` records; failing safety cases block; what comes back is a Proposal or a Fallback, never an unchecked answer; image and audio jobs need a recorded manual eval with an evidence folder"
 when = "answers.B4"
 because = ["B4"]
 checks = [{ capability = "boundary" }, { capability = "ai-gate" }]

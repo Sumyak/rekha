@@ -2,15 +2,18 @@
 R-AI's go-live half).
 
 For each job in backend/modules/ai/live.toml (`[jobs] <job> = <version>`):
-- the prompt `prompts/<job>/v<N>.md` is there;
-- `[settings.<job>]` says the live model, temperature and tools;
-- the eval record `evals/<job>/v<N>.json` (a file of this repo, not a link to one) is for that job and
-  version, ran at exactly those settings, ran each case at least `min_runs` times, passed every case
-  (at least one), failed no safety case, and is `auto` or `manual`; a manual one (image and audio
-  jobs) names its evidence folder, a folder with files under docs/research/ (where the
+- the prompt `prompts/<job>/v<N>.md` and the answer shape `answers/<job>_v<N>.py` are there;
+- `[settings.<job>]` says the live model and `max_tokens`, and whatever else it runs at;
+- `[prices.<model>]` says what each live model costs, and `[limits]` how much a day may cost and how long
+  an answer is kept;
+- the eval record `evals/<job>/v<N>.json` (a file of this repo, not a link to one; `make ai-eval` writes it)
+  is for that job and version, ran at exactly those settings, ran each case at least `min_runs` times,
+  passed every case (at least one), failed no safety case, and is `auto` or `manual`; a manual one (image
+  and audio jobs) names its evidence folder, a folder with files under docs/research/ (where the
   personal-data check reads);
-- the record's `prompt_sha256` is the sha256 of the prompt file, so a prompt reworded after its eval
-  isn't live on the old record.
+- the record's `prompt_sha256`, `answer_sha256` and (not for a manual one) `cases_sha256` are those of the
+  files, so a prompt reworded, a shape changed or a case added after the eval isn't live on the old record;
+- a `backup` model has a record of its own, `evals/<job>/v<N>.backup.json`, at the same settings.
 Settings for a job that isn't live are reported too (they would go live unchecked with the job).
 
 What this check is: a stop on going live by mistake (a version bumped, a setting changed, a
@@ -67,19 +70,39 @@ def _number(value: Any) -> float | None:
 
 
 def settings_problem(settings: Any) -> str | None:
-    """What is wrong with a job's live settings, or None: a model name, a temperature from 0 to 2, a
-    list of tool names."""
+    """What is wrong with a job's live settings, or None: a model name and max_tokens; a temperature from
+    0 to 2 only where it is given, since many models refuse one."""
     if not isinstance(settings, dict):
-        return "isn't a table of model, temperature and tools"
-    model, temperature, tools = settings.get("model"), settings.get("temperature"), settings.get("tools")
+        return "isn't a table of model, max_tokens and the rest"
+    model, most = settings.get("model"), settings.get("max_tokens")
     if not isinstance(model, str) or not model.strip():
         return "has no model"
-    degrees = _number(temperature)
+    if not isinstance(most, int) or isinstance(most, bool) or most < 1:
+        return "has no max_tokens, a whole number above 0"
+    degrees = _number(settings.get("temperature", 0))
     if degrees is None or not 0 <= degrees <= 2:
-        return "has no temperature from 0 to 2"
-    if not isinstance(tools, list) or not all(isinstance(x, str) for x in tools):
-        return "has no list of tools (an empty list is fine)"
+        return "has a temperature that isn't from 0 to 2"
+    if "backup" in settings and (not isinstance(settings["backup"], str) or settings["backup"] in ("", model)):
+        return "has a backup that isn't another model's name"
     return None
+
+
+def limit_problems(data: dict[str, Any]) -> list[str]:
+    """What is wrong with `[limits]` and the live models' `[prices]`: without them nothing stops the bill."""
+    limits, prices, out = data.get("limits"), data.get("prices", {}), []
+    limits = limits if isinstance(limits, dict) else {}
+    if (_number(limits.get("usd_per_day")) or 0) <= 0:
+        out.append("[limits] has no usd_per_day above 0")
+    if (_number(limits.get("keep_answers_days")) or 0) < 1:
+        out.append("[limits] has no keep_answers_days of at least 1")
+    settings = [data["settings"].get(job) for job in data["jobs"]] if data.get("settings") else []
+    models = {m for s in settings if isinstance(s, dict) for m in (s.get("model"), s.get("backup")) if m}
+    for model in sorted(str(m) for m in models):
+        price = prices.get(model) if isinstance(prices, dict) else None
+        given = [_number(price.get(k)) for k in ("input", "output")] if isinstance(price, dict) else [None]
+        if any(p is None or p < 0 for p in given):
+            out.append(f'[prices."{model}"] has no input and output price')
+    return out
 
 
 EVIDENCE = "docs/research"
@@ -109,13 +132,13 @@ def _is_own_file(root: Path, rel: str) -> bool:
 
 
 def record_problems(
-    root: Path, folder: str, job: str, version: int, settings: Any, min_runs: int
+    root: Path, folder: str, job: str, version: int, settings: Any, min_runs: int, backup: bool = False
 ) -> list[tuple[str, int | None, str]]:
-    """(path, line, what) for one live job's eval record."""
-    rel = f"{folder}/evals/{job}/v{version}.json"
+    """(path, line, what) for one live job's eval record, or for its backup model's."""
+    rel = f"{folder}/evals/{job}/v{version}{'.backup' if backup else ''}.json"
     path = root / rel
     if not _is_own_file(root, rel):
-        return [(rel, None, f"{job} v{version} is live with no eval record")]
+        return [(rel, None, f"{job} v{version} is live with no eval record{' for its backup' if backup else ''}")]
     text = path.read_text(encoding="utf-8", errors="replace")
     try:
         record = json.loads(text)
@@ -140,10 +163,12 @@ def record_problems(
     if not isinstance(ran_at, dict):
         out.append((rel, at("settings"), "the eval record doesn't say the settings it ran at"))
     elif isinstance(settings, dict):  # live settings missing are reported at live.toml
-        for key in ("model", "temperature", "tools"):
-            live, ran = settings.get(key), ran_at.get(key)
-            same = live == ran if key != "temperature" else _number(live) is not None and _number(live) == _number(ran)
-            if not same:
+        wanted = {k: v for k, v in settings.items() if k != "backup"}
+        if backup:
+            wanted["model"] = settings["backup"]
+        for key in [*wanted, *sorted(set(ran_at) - set(wanted))]:
+            live, ran = wanted.get(key), ran_at.get(key)
+            if live != ran or isinstance(live, bool) != isinstance(ran, bool):
                 out.append((rel, at(key), f"the eval ran at {key} {ran!r}, but {job} is live at {live!r}"))
     given = {key: record.get(key) for key in ("runs_per_case", "cases", "passed", "safety_failed")}
     counts = {k: v for k, v in given.items() if isinstance(v, int) and not isinstance(v, bool) and v >= 0}
@@ -183,12 +208,21 @@ def record_problems(
                     f"under {EVIDENCE}/",
                 )
             )
-    digest = record.get("prompt_sha256")
-    prompt = root / folder / "prompts" / job / f"v{version}.md"
-    if not isinstance(digest, str) or not digest:
-        out.append((rel, at("prompt_sha256"), "the eval record doesn't say which prompt text it ran (`prompt_sha256`)"))
-    elif prompt.is_file() and digest.lower() != hashlib.sha256(prompt.read_bytes()).hexdigest():
-        out.append((rel, at("prompt_sha256"), f"prompts/{job}/v{version}.md changed after its eval ran"))
+    held = {
+        "prompt_sha256": (f"prompts/{job}/v{version}.md", "prompt text"),
+        "answer_sha256": (f"answers/{job}_v{version}.py", "answer shape"),
+    }
+    if kind != "manual":
+        held["cases_sha256"] = (f"eval_cases/{job}.json", "cases")
+    for key, (name, what) in held.items():
+        digest, file = record.get(key), root / folder / name
+        if not isinstance(digest, str) or not digest:
+            out.append((rel, at(key), f"the eval record doesn't say which {what} it ran (`{key}`)"))
+        elif not file.is_file():
+            if key == "cases_sha256":  # a missing prompt or shape is reported at live.toml
+                out.append((rel, at(key), f"{name} isn't there"))
+        elif digest.lower() != hashlib.sha256(file.read_bytes()).hexdigest():
+            out.append((rel, at(key), f"{name} changed after its eval ran"))
     return out
 
 
@@ -210,11 +244,18 @@ def live_problems(root: Path, rel: str, min_runs: int) -> list[tuple[str, int | 
             continue
         if not (root / folder / "prompts" / job / f"v{version}.md").is_file():
             out.append((rel, line, f"{job} v{version} is live, but prompts/{job}/v{version}.md isn't there"))
+        if not (root / folder / "answers" / f"{job}_v{version}.py").is_file():
+            out.append((rel, line, f"{job} v{version} is live, but answers/{job}_v{version}.py isn't there"))
         if job not in settings:
-            out.append((rel, line, f"{job} is live with no [settings.{job}] (model, temperature, tools)"))
+            out.append((rel, line, f"{job} is live with no [settings.{job}] (model, max_tokens)"))
         elif bad := settings_problem(settings[job]):
             out.append((rel, _line(text, rf"^\[settings\.{re.escape(job)}\]"), f"[settings.{job}] {bad}"))
         out += record_problems(root, folder, job, version, settings.get(job), min_runs)
+        if isinstance(settings.get(job), dict) and settings[job].get("backup"):
+            out += record_problems(root, folder, job, version, settings[job], min_runs, backup=True)
+    if jobs:
+        out += [(rel, None, what) for what in limit_problems({"limits": data.get("limits"), "prices": data.get("prices"),
+                                                              "jobs": jobs, "settings": settings})]  # fmt: skip
     for job in sorted(set(settings) - set(jobs)):
         out.append(
             (rel, _line(text, rf"^\[settings\.{re.escape(job)}\]"), f"[settings.{job}] is for a job that isn't live")
@@ -244,12 +285,12 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
     folder = checklib.static_prefix(checklib.strings(instance["live"], "live")[0]) or "backend/modules/ai"
     base = f"{folder}/_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     record = {
-        "job": "planted", "version": 1, "settings": {"model": "model-a", "temperature": 0, "tools": []},
+        "job": "planted", "version": 1, "settings": {"model": "model-a", "max_tokens": 500},
         "runs_per_case": 1, "cases": 4, "passed": 4, "safety_failed": 1, "kind": "auto",
     }  # fmt: skip
     files = {
         f"{base}/live.toml": (
-            '[jobs]\nplanted = 1\n\n[settings.planted]\nmodel = "model-a"\ntemperature = 0\ntools = []\n'
+            '[jobs]\nplanted = 1\n\n[settings.planted]\nmodel = "model-a"\nmax_tokens = 500\n'
         ),
         f"{base}/evals/planted/v1.json": json.dumps(record, indent=2) + "\n",
     }

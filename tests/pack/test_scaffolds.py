@@ -299,7 +299,7 @@ def test_ai_module_only_with_b4(rendered, copy):
     low, high = rendered("min-low"), rendered("full-high")
     assert not (low / "backend/modules/ai").exists() and not (low / "tools/scaffold/new_ai_job.py").exists()
     ai = high / "backend/modules/ai"
-    for rel in ("api.py", "adapters.py", "live.toml", "AGENTS.md", "CLAUDE.md", "prompts", "eval_cases", "evals"):
+    for rel in ("api.py", "adapters.py", "live.toml", "AGENTS.md", "CLAUDE.md", "prompts", "eval_cases", "evals", "answers"):
         assert (ai / rel).exists(), rel
     assert "modules.ai" in (high / "backend/config/settings/base.py").read_text()
     assert "modules.ai" not in (low / "backend/config/settings/base.py").read_text()
@@ -309,7 +309,15 @@ def test_ai_module_only_with_b4(rendered, copy):
     cases = json.loads((repo / "backend/modules/ai/eval_cases/summarise_order.json").read_text())
     assert cases["job"] == "summarise_order" and cases["cases"] == []
     assert scaffold(repo, "new_ai_job.py", "summarise_order").returncode == 2
-    assert "summarise_order" not in (repo / "backend/modules/ai/live.toml").read_text()  # not live until evaluated
+    live = tomllib.loads((repo / "backend/modules/ai/live.toml").read_text())
+    assert live["jobs"] == {} and live["limits"]["usd_per_day"] > 0  # not live until evaluated
+    # The next version is a copy beside the last one: an evaluated version is never edited.
+    (repo / "backend/modules/ai/prompts/summarise_order/v1.md").write_text("Sum it up.\n")
+    assert scaffold(repo, "new_ai_job.py", "summarise_order", "--next").returncode == 0
+    assert (repo / "backend/modules/ai/prompts/summarise_order/v2.md").read_text() == "Sum it up.\n"
+    assert "`summarise_order` v2 answers" in (repo / "backend/modules/ai/answers/summarise_order_v2.py").read_text()
+    done = scaffold(repo, "new_ai_job.py", "count_boxes", "--next")
+    assert done.returncode == 2 and "no AI job `count_boxes`" in done.stderr
 
 
 def test_only_ai_api_names_a_provider_package(repo):

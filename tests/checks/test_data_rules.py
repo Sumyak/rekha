@@ -84,7 +84,7 @@ def test_full_high_data(rendered):
         ("R-APPEND", "orders.Receipt"),
         ("R-NEVER-2", "orders.PackedOrder"),
     ]
-    assert [(i["rule"], i["exempt"]) for i in instances(repo, "scoped-data")] == [("R-TENANT", [])]
+    assert [(i["rule"], i["exempt"]) for i in instances(repo, "scoped-data")] == [("R-TENANT", ["ai.AiSpend"])]
     [gate] = instances(repo, "ai-gate")
     assert gate["rule"] == "R-AI" and gate["min_runs"] == 3 and "backend/modules/ai/live.toml" in gate["live"]
     planted = repo / "backend/tests/rules/planted"
@@ -529,7 +529,7 @@ def test_r_tenant_allows_scoped_models_and_the_places_left_out(tmp_path, rendere
 def test_an_exempt_model_passes(tmp_path, rendered):
     repo = copy_of(rendered("full-high"), tmp_path)
     data = repo / "tools/checks/scoped_data.toml"
-    data.write_text(data.read_text().replace("exempt = []", 'exempt = ["orders.Currency"]'))
+    data.write_text(data.read_text().replace('exempt = ["ai.AiSpend"]', 'exempt = ["ai.AiSpend", "orders.Currency"]'))
     with planting(
         repo,
         {"backend/modules/orders/zz.py": "from django.db import models\n\n\nclass Currency(models.Model):\n    pass\n"},
@@ -562,22 +562,25 @@ def test_a_scoped_data_never_names_its_models(tmp_path):
 
 # --- R-AI: the go-live gate ------------------------------------------------------------------------------------------
 
-SETTINGS = {"model": "model-a", "temperature": 0.2, "tools": ["lookup_order"]}
-PROMPT = "Summarise the order in one line.\n"
-DIGEST = hashlib.sha256(PROMPT.encode()).hexdigest()
+SETTINGS = {"model": "model-a", "max_tokens": 500, "effort": "low"}
+PROMPT, SHAPE, CASES = "Summarise the order in one line.\n", "# the shape\n", '{"cases": [1]}\n'
+DIGEST, SHAPE_DIGEST, CASES_DIGEST = (hashlib.sha256(t.encode()).hexdigest() for t in (PROMPT, SHAPE, CASES))
+LIMITS = "\n[limits]\nusd_per_day = 5\nkeep_answers_days = 30\n"
+PRICES = "".join(f"\n[prices.{m}]\ninput = 2.0\noutput = 10.0\n" for m in ("model-a", "model-b"))
 
 
 def go_live(repo: Path, record: dict | None, settings: dict | None = SETTINGS, prompt: bool = True) -> None:
     ai = repo / "backend/modules/ai"
     live = "[jobs]\nsummarise_order = 2\n"
     if settings is not None:
-        tools = ", ".join(json.dumps(t) for t in settings["tools"])
-        model, temperature = json.dumps(settings["model"]), settings["temperature"]
-        live += f"\n[settings.summarise_order]\nmodel = {model}\ntemperature = {temperature}\ntools = [{tools}]\n"
-    (ai / "live.toml").write_text(live)
+        lines = "".join(f"{key} = {json.dumps(value)}\n" for key, value in settings.items())
+        live += f"\n[settings.summarise_order]\n{lines}"
+    (ai / "live.toml").write_text(live + LIMITS + PRICES)
+    (ai / "eval_cases/summarise_order.json").write_text(CASES)
     if prompt:
         (ai / "prompts/summarise_order").mkdir(parents=True, exist_ok=True)
         (ai / "prompts/summarise_order/v2.md").write_text(PROMPT)
+        (ai / "answers/summarise_order_v2.py").write_text(SHAPE)
     if record is not None:
         (ai / "evals/summarise_order").mkdir(parents=True, exist_ok=True)
         (ai / "evals/summarise_order/v2.json").write_text(json.dumps(record, indent=2) + "\n")
@@ -587,6 +590,7 @@ def record(**changes) -> dict:
     base = {
         "job": "summarise_order", "version": 2, "settings": dict(SETTINGS), "runs_per_case": 3,
         "cases": 12, "passed": 12, "safety_failed": 0, "kind": "auto", "prompt_sha256": DIGEST,
+        "answer_sha256": SHAPE_DIGEST, "cases_sha256": CASES_DIGEST,
     }  # fmt: skip
     return {key: value for key, value in (base | changes).items() if value is not ...}
 
@@ -598,7 +602,7 @@ def test_a_live_prompt_with_a_passing_record_at_its_settings_passes(tmp_path, re
     assert done.returncode == 0, done.stdout
     (repo / "docs/research/summarise-photos").mkdir(parents=True)
     (repo / "docs/research/summarise-photos/cases.md").write_text("Six made-up photos of shop receipts, checked.\n")
-    go_live(repo, record(kind="manual", evidence="docs/research/summarise-photos"))
+    go_live(repo, record(kind="manual", evidence="docs/research/summarise-photos", cases_sha256=...))
     assert run_checks(repo, "ai-gate").returncode == 0
 
 
@@ -612,7 +616,7 @@ def test_a_live_prompt_with_a_passing_record_at_its_settings_passes(tmp_path, re
         ({"cases": 0, "passed": 0}, "the eval ran no cases"),
         ({"settings": SETTINGS | {"model": "model-b"}}, "the eval ran at model 'model-b'"),
         ({"settings": SETTINGS | {"temperature": 0.7}}, "the eval ran at temperature 0.7"),
-        ({"settings": SETTINGS | {"tools": []}}, "the eval ran at tools []"),
+        ({"settings": {"model": "model-a", "max_tokens": 500}}, "the eval ran at effort None"),
         ({"version": 1}, "the eval record is for summarise_order v1"),
         ({"kind": "manual"}, "a manual eval needs its evidence folder"),
         ({"kind": "manual", "evidence": "docs/research/missing"}, "a manual eval needs its evidence folder"),
@@ -634,12 +638,16 @@ def test_a_live_prompt_with_a_passing_record_at_its_settings_passes(tmp_path, re
         ({"job": "summarise_orders"}, "the eval record is for summarise_orders v2"),
         ({"version": True}, "the eval record is for summarise_order vTrue"),
         ({"settings": "model-a"}, "doesn't say the settings it ran at"),
-        ({"settings": SETTINGS | {"temperature": True}}, "the eval ran at temperature True"),
+        ({"settings": SETTINGS | {"max_tokens": True}}, "the eval ran at max_tokens True"),
         ({"passed": 13}, "13 of 12 cases passed"),
         ({"runs_per_case": 3.0}, "`runs_per_case` isn't a whole number"),
         ({"kind": "vibes"}, "not auto or manual"),
         ({"safety_failed": True}, "`safety_failed` isn't a whole number"),
-        ({"prompt_sha256": "0" * 64}, "changed after its eval ran"),
+        ({"prompt_sha256": "0" * 64}, "prompts/summarise_order/v2.md changed after its eval ran"),
+        ({"answer_sha256": "0" * 64}, "answers/summarise_order_v2.py changed after its eval ran"),
+        ({"answer_sha256": ...}, "doesn't say which answer shape it ran"),
+        ({"cases_sha256": "0" * 64}, "eval_cases/summarise_order.json changed after its eval ran"),
+        ({"cases_sha256": ...}, "doesn't say which cases it ran"),
     ],
 )
 def test_live_prompt_without_record_or_with_a_failed_safety_case_fails(tmp_path, rendered, changes, words):
@@ -654,7 +662,7 @@ def test_live_prompt_without_record_or_with_a_failed_safety_case_fails(tmp_path,
     go_live(repo, None if changes is None else record(**changes))
     done = run_checks(repo, "ai-gate")
     assert done.returncode == 1 and words in done.stdout, done.stdout
-    assert broken(done, "R-AI") and "Fix: run the job's evals at its live settings" in done.stdout
+    assert broken(done, "R-AI") and "then run `make ai-eval NAME=<job>`" in done.stdout
 
 
 def test_live_settings_and_prompt_must_be_there(tmp_path, rendered):
@@ -663,13 +671,14 @@ def test_live_settings_and_prompt_must_be_there(tmp_path, rendered):
     done = run_checks(repo, "ai-gate")
     assert "is live with no [settings.summarise_order]" in done.stdout
     assert "prompts/summarise_order/v2.md isn't there" in done.stdout
+    assert "answers/summarise_order_v2.py isn't there" in done.stdout
     assert broken(done, "R-AI")[:1] == ["backend/modules/ai/live.toml:2"], done.stdout
 
 
 def test_settings_for_a_job_that_isnt_live_fail(tmp_path, rendered):
     repo = copy_of(rendered("full-high"), tmp_path)
     (repo / "backend/modules/ai/live.toml").write_text(
-        '[jobs]\n\n[settings.later]\nmodel = "m"\ntemperature = 0\ntools = []\n'
+        '[jobs]\n\n[settings.later]\nmodel = "m"\nmax_tokens = 9\n'
     )
     done = run_checks(repo, "ai-gate")
     assert done.returncode == 1 and "[settings.later] is for a job that isn't live" in done.stdout
@@ -684,7 +693,7 @@ def test_a_prompt_changed_after_its_eval_is_not_live(tmp_path, rendered):
     prompt.write_text(PROMPT + "Add the buyer's name.\n")
     done = run_checks(repo, "ai-gate")
     assert done.returncode == 1 and "prompts/summarise_order/v2.md changed after its eval ran" in done.stdout
-    assert broken(done, "R-AI") == ["backend/modules/ai/evals/summarise_order/v2.json:16"], done.stdout
+    assert broken(done, "R-AI") == ["backend/modules/ai/evals/summarise_order/v2.json:14"], done.stdout
 
 
 def test_live_toml_changed_without_a_new_record_fails(tmp_path, rendered):
@@ -695,8 +704,13 @@ def test_live_toml_changed_without_a_new_record_fails(tmp_path, rendered):
     for old, new, words in (
         ("summarise_order = 2", "summarise_order = 3", "summarise_order v3 is live with no eval record"),
         ('model = "model-a"', 'model = "model-b"', "the eval ran at model 'model-a', but summarise_order is live at"),
-        ("temperature = 0.2", "temperature = 1", "the eval ran at temperature 0.2"),
-        ('tools = ["lookup_order"]', 'tools = ["lookup_order", "refund"]', "the eval ran at tools ['lookup_order']"),
+        ("max_tokens = 500", "max_tokens = 900", "the eval ran at max_tokens 500"),
+        ("max_tokens = 500", "max_tokens = 500\ntemperature = 0.2", "the eval ran at temperature None"),
+        ("max_tokens = 500", 'max_tokens = 500\nbackup = "model-b"', "with no eval record for its backup"),
+        ("max_tokens = 500\n", "", "has no max_tokens"),
+        ("usd_per_day = 5", "usd_per_day = 0", "[limits] has no usd_per_day above 0"),
+        ("keep_answers_days = 30", "", "[limits] has no keep_answers_days"),
+        ("[prices.model-a]", "[prices.model-c]", '[prices."model-a"] has no input and output price'),
         ("[jobs]\n", "[jobs]\nother_job = 2\n", "other_job v2 is live with no eval record"),
     ):
         assert old in passing
@@ -724,9 +738,18 @@ def test_a_record_reached_through_a_link_is_no_record(tmp_path, rendered):
     assert done.returncode == 1 and "summarise_order v2 is live with no eval record" in done.stdout, done.stdout
 
 
-def test_the_ai_module_runs_at_the_live_settings(rendered):
-    api = (rendered("full-high") / "backend/modules/ai/api.py").read_text()
-    assert "def live_settings(" in api and "complete(prompt, text, live_settings(job))" in api
+def test_a_backup_model_needs_its_own_record(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    go_live(repo, record(), settings=SETTINGS | {"backup": "model-b"})
+    backup = repo / "backend/modules/ai/evals/summarise_order/v2.backup.json"
+    backup.write_text(json.dumps(record()))
+    done = run_checks(repo, "ai-gate")
+    assert done.returncode == 1 and "the eval ran at model 'model-a', but summarise_order is live at 'model-b'" in (
+        done.stdout
+    )
+    backup.write_text(json.dumps(record(settings=SETTINGS | {"model": "model-b"})))
+    done = run_checks(repo, "ai-gate")
+    assert done.returncode == 0, done.stdout
 
 
 # --- in installed repos (the sample tests) ---------------------------------------------------------------------------
