@@ -507,10 +507,17 @@ def test_core_s_periodic_jobs_are_ways_in(rendered):
     repo = rendered("full-high")
     assert (repo / "backend/modules/core/tasks.py").is_file()
     assert [w for w in stack.ways_in(repo, "core") if w.startswith("job:")] == [
+        "job:core.delete_leftovers",
+        "job:core.delete_old_jobs",
         "job:core.retry_stalled_jobs",
         "job:core.run_later_action",
         "job:core.sweep_later_actions",
     ]
+
+
+def test_old_ai_answers_go_each_night_where_there_are_jobs(rendered):
+    stack = load_tool("tools/context_stack.py")
+    assert "job:ai.empty_answers" in stack.ways_in(rendered("full-high"), "ai")
 
 
 def test_the_snapshot_lands_where_a_rendered_repo_ignores_it(rendered, tmp_path):

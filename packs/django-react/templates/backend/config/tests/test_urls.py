@@ -1,3 +1,7 @@
+import pytest
+
+
+@pytest.mark.django_db
 def test_health_says_ok_without_signing_in(client):
     response = client.get("/api/health")
     assert response.status_code == 200

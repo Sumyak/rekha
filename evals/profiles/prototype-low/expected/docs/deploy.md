@@ -4,6 +4,16 @@ last_verified: 2026-12-20
 # Deploying
 
 No host is chosen yet, so no pipeline is written. The live site is one service on one domain that serves the API and the built React app (`backend/config/settings/production.py`), on Postgres 17.
+## Know when it is down
+
+Give an uptime checker (many are free) this address, and the owner's email to write to: nobody else says that the live site stopped.
+
+- `/api/health` fails when the app or its database is down. It suits the host's own check of a new release too, also without HTTPS; the host name it asks for must be in `ALLOWED_HOSTS`.
+
+## Uploaded files
+
+They are in the database, and so in its backups, up to 20 MB each (`FILE_MAX_BYTES` in `backend/config/settings/base.py`). With many or large files the database grows and its backups slow down: then the owner chooses a file service, and its storage class goes into `STORAGES` there. Features stay as they are; the files already kept are copied over once.
+
 ## The nightly run
 
 On GitHub, `.github/workflows/nightly.yml` runs every check on `main` each night (`make verify-full`), and on Mondays `make health` too. What isn't right becomes an issue labelled `rekha-nightly`, one for each of these; it closes when the same check passes again. An issue says which check it was and how to run it again; what the check printed is in the run's log on the Actions page. In a public repo everybody can read both, so no check may print a real secret or a real person's details. It needs GitHub Actions switched on, and in a private repo it uses the plan's minutes. Nothing notices when it stops running: look at the repo's Actions page now and then.

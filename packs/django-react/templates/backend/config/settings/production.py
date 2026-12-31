@@ -23,6 +23,8 @@ def database_from_url(url: str) -> dict[str, object]:
         "HOST": parts.hostname or "",
         "PORT": str(parts.port or 5432),
         "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,  # after the database restarts, no request gets a dead connection
+        "OPTIONS": {"connect_timeout": 10},
     }
 
 
@@ -40,6 +42,7 @@ EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
 # HTTPS only, and cookies that never travel over plain HTTP. The host terminates TLS and says so
 # in the X-Forwarded-Proto header.
 SECURE_SSL_REDIRECT = True
+SECURE_REDIRECT_EXEMPT = [r"^api/health"]  # a host asks these from inside, without HTTPS
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True

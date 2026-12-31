@@ -47,12 +47,14 @@ def test_core_public_api(repo):
     )
     expected = {"now", "today", "Adapter", "mask", "notify", "subscribe"}
     if (repo / "backend/modules/core/jobs.py").exists():
-        expected.add("job")
-        assert "from modules.core.jobs import job" in (repo / "backend/modules/core/api.py").read_text()
+        expected |= {"job", "trouble_with_jobs"}
+        assert (
+            "from modules.core.jobs import job, trouble_with_jobs" in (repo / "backend/modules/core/api.py").read_text()
+        )
     if (repo / "backend/modules/core/later.py").exists():  # plan 08 T7: the later-action record
         expected |= {"later", "Permanent", "NotSent", "KeyConflict"}
     if (repo / "backend/modules/core/append_only.py").exists():
-        expected |= {"AppendOnly", "read_only"}
+        expected |= {"AppendOnly", "read_only", "send_file"}
     if (repo / "backend/modules/core/scoping.py").exists():
         expected |= {
             "ScopedManager",

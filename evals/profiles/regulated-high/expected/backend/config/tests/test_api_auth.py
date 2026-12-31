@@ -23,7 +23,8 @@ def opened_by_the_owner() -> set[str]:
     return set(decision.open_to_anyone(ROOT))
 
 
-PUBLIC = {"get_health"} | opened_by_the_owner()  # operation ids anyone may call, signed in or not
+# Operation ids anyone may call, signed in or not. `ask_` is the same address asked with HEAD.
+PUBLIC = {"get_health", "ask_health", "get_jobs_health", "ask_jobs_health"} | opened_by_the_owner()
 
 
 def operations() -> Iterator[tuple[str, str, dict]]:

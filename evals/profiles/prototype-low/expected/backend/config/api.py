@@ -5,6 +5,7 @@ and a module's `api.py` stays the only thing other modules import.
 """
 
 from django.conf import settings
+from django.db import DatabaseError, connection
 from ninja import NinjaAPI, Schema
 
 from modules.accounts.api import Role, require_role
@@ -26,9 +27,20 @@ class Health(Schema):
     status: str
 
 
-@api.get("/health", response=Health, auth=None, operation_id="get_health", tags=["health"], summary="Is the app up?")
-def health(request) -> dict[str, str]:
-    return {"status": "ok"}
+# For the host and for an uptime checker (docs/deploy.md): anyone may ask, so the answer is no more than a word.
+# Many checkers ask with HEAD.
+UP = {200: Health, 503: Health}
+
+
+@api.api_operation(["HEAD"], "/health", response=UP, auth=None, operation_id="ask_health", include_in_schema=False)
+@api.get("/health", response=UP, auth=None, operation_id="get_health", tags=["health"], summary="Is the app up?")
+def health(request) -> tuple[int, dict[str, str]]:
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except DatabaseError:
+        return 503, {"status": "no database"}
+    return 200, {"status": "ok"}
 
 
 # routers:begin (`make new-feature` adds one line here)

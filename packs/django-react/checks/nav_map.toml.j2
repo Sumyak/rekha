@@ -21,7 +21,7 @@ aspect = "roles"
 public_routes = ["/", "/sign-in"]
 # API functions that may have `auth=None`, in backend/config/api.py. The owner opens one more with a decision whose
 # `- What changed:` says open to anyone: `<operation id>`; it isn't added here.
-public_api = ["health"]
+public_api = ["health"{% if flags.has_jobs %}, "jobs_health"{% endif %}]
 # What backend/config/urls.py may route besides the API: allauth's browser endpoints and the built frontend.
 django_urls = ["api.urls", "allauth.headless.urls", ", frontend)"]
 message = "a role can reach what the map doesn't give it"

@@ -52,7 +52,7 @@ def test_every_module_folder_is_in_the_layer_map_and_the_reverse():
 
 
 def test_installed_apps_list_the_modules_in_the_layer_maps_order():
-    installed = [app for app in settings.INSTALLED_APPS if app.startswith("modules.")]
+    installed = [app for app in settings.INSTALLED_APPS if app.startswith("modules.") and app.count(".") == 1]
     assert installed == [f"modules.{m}" for m in modules_top_to_bottom()]
 
 

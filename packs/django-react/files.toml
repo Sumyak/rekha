@@ -201,6 +201,13 @@ kind = "seeded"
 role = "product"
 when = "flags.has_db"
 
+# Uploaded files, kept in the database (R115).
+[[tree]]
+src = "templates/backend/modules/core/files"
+dest = "backend/modules/core/files"
+kind = "owned"
+when = "flags.has_db"
+
 [[file]]
 src = "templates/backend/modules/core/scoping.py"
 dest = "backend/modules/core/scoping.py"
@@ -580,6 +587,12 @@ src = "templates/backend/modules/ai/versions.py"
 dest = "backend/modules/ai/versions.py"
 kind = "owned"
 when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tasks.py"
+dest = "backend/modules/ai/tasks.py"
+kind = "owned"
+when = "flags.has_ai and flags.has_jobs"
 
 [[file]]
 src = "templates/backend/modules/ai/runs.py"
