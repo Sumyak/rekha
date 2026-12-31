@@ -38,7 +38,7 @@
     ".claude/skills/add-screen/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "51cffd9516c2cbd81a58db2d05d3984e6b9a3f20473eeb4c36dd6a21790c4ea2"
+      "sha256": "086ab34705d19902e5e0f6dca2826774c3d69f56c41356e97f62ac38bcf0c325"
     },
     ".claude/skills/add-workflow/SKILL.md": {
       "kind": "seeded",
@@ -592,7 +592,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "8c492123208a1f7a6c1919effa850269df03a4a56c7da37b0a7c174f14b0260b"
+      "sha256": "7b3167662d9b71abf04d77d6722de1cd595f5eb17bb3798998b1d80f57a3bcef"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1344,6 +1344,16 @@
       "mode": "644",
       "sha256": "e8fc0797a460d9630cb87de9d24b72210a8fdc474c422e11c8dc2d0191d1cec3"
     },
+    "frontend/src/app/queryClient.test.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0b13eb2196959fdb9d4e91bd372fbf855c6a766bfc874a5fac18ecb81e1cb6b8"
+    },
+    "frontend/src/app/queryClient.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "088e26bcfb6379a2124a33211617edb2ab94357a277bbb427cac2feab68760fd"
+    },
     "frontend/src/app/routeTree.gen.ts": {
       "kind": "seeded",
       "mode": "644",
@@ -1407,7 +1417,12 @@
     "frontend/src/app/shell/Shell.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "9d645af8b5f1d050acac27c0d1d842d44a0caa691eddd9121dc2365f4414c5fc"
+      "sha256": "6373f6db6d757b24a5ffd7106a28620d02a4ff902bd3f2ac5395a918fb1bdb9e"
+    },
+    "frontend/src/app/shell/StaleNote.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1c10734b433466df519c0e6e5cddd741b7fb1a3463043ecef447c2b337e92c1d"
     },
     "frontend/src/app/shell/Tabs.tsx": {
       "kind": "seeded",
@@ -1452,7 +1467,7 @@
     "frontend/src/features/book_slot/useBookSlot.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "20b791d978cc964c50017e2150eb51d110a679f7574846ba946f1399b1008012"
+      "sha256": "6aef532e75f1291ec54281b0f74e9909be4f05d0ce68dac508229317e23cfd72"
     },
     "frontend/src/lib/config.ts": {
       "kind": "seeded",
@@ -1462,7 +1477,7 @@
     "frontend/src/main.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "fe7f07450591450018036f0a2885d415f6e18a57772a5b893e1be8f4e7584ca7"
+      "sha256": "a997834262690e66de9f2f60bf318bd9128770600c2f9c3610c464d4107ee0e7"
     },
     "frontend/src/shared/auth.test.ts": {
       "kind": "seeded",

@@ -18,7 +18,7 @@ Step 3 of [the plan](../../../docs/plans/v0.1/next-steps.md) (R109). Earlier tri
 
 **Nothing went wrong in the product.** What did was in the repo Rekha writes: time lost, and one job that could not end green.
 
-| What stood in the way | Now (R111) |
+| What stood in the way | Now (R112) |
 |---|---|
 | An address an outside service calls needed two lists changed and a command that isn't there in a cloud session: `webhook` ended with `make verify` red | The owner's decision opens it, one file; the second run ended green and named no friction |
 | No scheduled job: core's helper was private and read the clock in UTC. The agent wrote its own | `@job(cron=…, tries=…)`, `make new-job CRON=…` |

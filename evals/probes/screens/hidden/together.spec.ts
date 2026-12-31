@@ -161,3 +161,23 @@ test("typing survives: going away and an ended session", async ({ browser }) => 
   await p.page.context().clearCookies({ name: /session/ }); await p.button("Place order").first().click(); await p.page.waitForTimeout(1500);
   const told = (await p.page.getByText(/sign in|signed out|session/i).filter({ visible: true }).count()) > 0; expect(told, "told to sign in").toBe(true);
 });
+
+test("the connection drops while the list and an order are open: what was there and what was typed stay", async ({ browser }) => {
+  const p = await Person.in(browser, "staff"), name = who(); const id = await p.order(name);
+  const list = new Person(await p.page.context().newPage()); await list.open("/today"); await expect(list.link(name)).toBeVisible();
+  await p.open("/today"); await p.openOrder(name); await p.press("Change lines"); await p.page.getByLabel(/^Quantity/).first().fill("7");
+  for (const one of [p, list]) await one.page.route("**/api/**", (r) => r.abort());
+  await p.page.waitForTimeout(36_000);
+  await expect(list.link(name), "the list stays").toBeVisible(); await expect(list.page.getByText(/out of date/)).toBeVisible();
+  await expect(p.page.getByLabel(/^Quantity/).first(), "what was typed stays").toHaveValue("7"); await expect(p.page.getByText(/out of date/)).toBeVisible();
+  for (const one of [p, list]) await one.page.unroute("**/api/**");
+  await expect(list.page.getByText(/out of date/)).toHaveCount(0, later);
+  await p.press("Save lines"); await expect.poll(async () => (await p.shown(id)).lines[0]?.quantity).toBe(7);
+});
+
+test("somebody else changes the order while lines are being typed: the typing stays", async ({ browser }) => {
+  const p = await Person.in(browser, "staff"), b = await Person.in(browser, "owner"), name = who(); const id = await p.order(name);
+  await p.open("/today"); await p.openOrder(name); await p.press("Change lines"); await p.page.getByLabel(/^Quantity/).first().fill("7");
+  await b.call(`stop_texts/${id}`); await p.page.waitForTimeout(33_000);
+  await expect(p.page.getByLabel(/^Quantity/).first()).toHaveValue("7"); await expect(p.main).toContainText("No texts");
+});

@@ -23,7 +23,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 |---|---|---|
 | 1 | Cloud support | Done (R108) |
 | 2 | `/rekha:init` from the cloud | Built; three things to try on a real repo (below) |
-| 3 | Back end | Done (R111) |
+| 3 | Back end | Done (R112) |
 | 4 | Front end | Next; starts from the front end trial (R110) |
 | 5 | `rekha change` | |
 | 6 | Weekly cleanup | |
@@ -56,7 +56,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 
 ## 3. Back end
 
-**Done** ([its outcome](../../../evals/probes/backend/README.md), R111). Five jobs chosen because they fail in real use and pass a quick look: two people taking the last place, an outside service that calls twice and out of order, a list over 50,000 rows, a nightly job for every organisation, a required column on a filled table. Opus 5.6 got all five right, twice. So the work went into what stood in its way, which each agent was asked to name.
+**Done** ([its outcome](../../../evals/probes/backend/README.md), R112). Five jobs chosen because they fail in real use and pass a quick look: two people taking the last place, an outside service that calls twice and out of order, a list over 50,000 rows, a nightly job for every organisation, a required column on a filled table. Opus 5.6 got all five right, twice. So the work went into what stood in its way, which each agent was asked to name.
 
 The plan had the jobs run without Rekha as well. That was left out: earlier trials found no difference in what comes out right, and the friction can only be seen with Rekha. So "at no more cost than without Rekha plus 25%" was not measured here.
 
@@ -64,7 +64,7 @@ The plan had the jobs run without Rekha as well. That was left out: earlier tria
 
 ## 4. Front end
 
-The trial of the front end has reported ([its outcome](../../../evals/probes/screens/README.md), R110): the three faults it found are fixed, and what it leaves is a screen that doesn't change while somebody looks at it. The same loop as step 3. Known before it reported:
+The trial of the front end has reported ([its outcome](../../../evals/probes/screens/README.md), R110): the three faults it found are fixed, and an open screen now keeps itself up to date (R111). The same loop as step 3. Known before it reported:
 
 - **Pages that belong together.** The first user's worst experience: a change fixed one page and missed the ones linked to it. The screen map (`make screens`) and the `nav-map` check exist for this; the trial has a job for it.
 - **The screen rules that only warn** since R106 (R-LINKS, R-TOKENS, R-STATES): each goes back to failing only if the trial shows an agent ignoring the warning.

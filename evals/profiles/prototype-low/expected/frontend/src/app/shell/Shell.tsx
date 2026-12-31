@@ -10,6 +10,7 @@ import { Button } from "../../shared/ui/Button";
 import { screenAt } from "../nav";
 import { Breadcrumbs, crumbsFor } from "./Breadcrumbs";
 import { Menu } from "./Menu";
+import { StaleNote } from "./StaleNote";
 import { Tabs } from "./Tabs";
 
 /** The frame around every screen: skip link, header, menu, breadcrumbs, tabs and the page itself. */
@@ -78,6 +79,7 @@ export function Shell() {
         <main id="main" tabIndex={-1} className="min-w-0 flex-1">
           {me ? <Breadcrumbs crumbs={crumbsFor(me.role, found)} /> : null}
           <Tabs screen={found?.screen} />
+          <StaleNote />
           <Outlet />
         </main>
       </div>
