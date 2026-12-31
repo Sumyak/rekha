@@ -201,6 +201,13 @@ kind = "seeded"
 role = "product"
 when = "flags.has_db"
 
+# Uploaded files, kept in the database (R115).
+[[tree]]
+src = "templates/backend/modules/core/files"
+dest = "backend/modules/core/files"
+kind = "owned"
+when = "flags.has_db"
+
 [[file]]
 src = "templates/backend/modules/core/scoping.py"
 dest = "backend/modules/core/scoping.py"

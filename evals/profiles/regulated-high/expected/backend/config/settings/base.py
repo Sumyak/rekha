@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "allauth.headless",
     "ninja",
     "procrastinate.contrib.django",
+    "modules.core.files",  # a part of core with a table of its own
     # modules:begin (the product's modules and the pack's own, top to bottom as in architecture/layers.toml)
     "modules.reports",
     "modules.orders",
@@ -114,6 +115,14 @@ ACCOUNT_SIGNUP_ENABLED = False
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
+
+# Uploaded files go into the database (modules/core/files/storage.py): a server's own disk is wiped by the
+# next release, and the worker can't read it.
+STORAGES = {
+    "default": {"BACKEND": "modules.core.files.storage.DatabaseStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+FILE_MAX_BYTES = 20 * 1024**2
 
 # Logging: one console handler, and every line it writes has email addresses and phone numbers masked
 # (modules/core/logging.py, R-PII). Django's own loggers are pointed at it too, so none writes past it.

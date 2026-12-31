@@ -16,20 +16,25 @@ The rest is what core's later actions (`later.py`, `tasks.py`) need from the que
 """
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from django.conf import settings
-from django.db import transaction
+from django.db import DatabaseError, transaction
+from django.db.models import Q
 from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 from procrastinate.contrib.django.django_connector import DjangoConnector
+from procrastinate.contrib.django.models import ProcrastinateJob, ProcrastinateWorker
 from procrastinate.exceptions import AlreadyEnqueued, UniqueViolation
 from procrastinate.jobs import Status
 from procrastinate.manager import QUEUEING_LOCK_CONSTRAINT, JobManager
 from procrastinate.tasks import configure_task
 
+from modules.core.clock import now
 from modules.core.read_only import refuse_if_read_only
+
+LATE_AFTER = timedelta(minutes=15)  # a job that should have started this long ago says the worker can't keep up
 
 
 def _not_while_looking(task: Any) -> Any:
@@ -78,7 +83,7 @@ def job(*, queue: str = "default", tries: int = 1, cron: str | None = None) -> C
 
 
 def periodic(cron: str, *, lock: str) -> Callable[..., Any]:
-    """core's own, for its two jobs in `tasks.py`; a module's scheduled job is `@job(cron=...)`.
+    """core's own, for its jobs in `tasks.py`; a module's scheduled job is `@job(cron=...)`.
 
     Declare a function as a job the worker queues on `cron` (UTC), with at most one waiting at a time
     (the queueing lock `lock`). It takes the moment it was queued for: `timestamp: int`."""
@@ -111,6 +116,26 @@ def defer_once(task: Any, *, lock: str, at: datetime | None = None, **arguments:
     except AlreadyEnqueued:
         return False
     return True
+
+
+def trouble_with_jobs() -> str:
+    """Why background jobs aren't being done, in a word or two; empty when they are. `/api/health/jobs` says it."""
+    try:
+        if not ProcrastinateWorker.objects.filter(last_heartbeat__gte=now() - timedelta(minutes=2)).exists():
+            return "no worker"
+        before = now() - LATE_AFTER
+        due = Q(scheduled_at__isnull=True) | Q(scheduled_at__lt=before)
+        queued = Q(procrastinateevent__type="deferred", procrastinateevent__at__lt=before)
+        return "late" if ProcrastinateJob.objects.filter(due, queued, status="todo").exists() else ""
+    except DatabaseError:
+        return "no database"
+
+
+async def delete_finished() -> None:
+    """Delete the queue's old rows, which otherwise slow it down as they pile up: finished jobs after 10 days,
+    failed ones, which somebody may still look into, after 90."""
+    await app.job_manager.delete_old_jobs(nb_hours=10 * 24, include_cancelled=True, include_aborted=True)
+    await app.job_manager.delete_old_jobs(nb_hours=90 * 24, include_failed=True)
 
 
 async def stalled_jobs() -> list[Any]:

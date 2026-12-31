@@ -33,7 +33,7 @@ def product_models() -> list[Any]:
     return [
         m
         for m in apps.get_models()
-        if m.__module__.startswith("modules.") and m._meta.app_label not in ("accounts", "core")
+        if m.__module__.startswith("modules.") and m._meta.app_label not in ("accounts", "core", "core_files")
     ]
 
 

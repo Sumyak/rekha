@@ -1,0 +1,56 @@
+# What a new repo holds of the pilot's lessons, and of what an AI product needs
+
+Checked against the code on 31 Dec 2026 (R114, R115). **Held** means that a check, a scaffold or the structure does it, with a test. **Page** means that agents are only told. **Open** means that nothing does it yet. Product details are left out (R010).
+
+## The pilot's lessons
+
+| Lesson (`pilot-lessons.md`) | State | How |
+|---|---|---|
+| A rule holds in one path and breaks in another | Held | Each rule in `docs/rules.md` lists its ways in, and the check fails while one has no test; the page says to look for them |
+| Tests pass, the real flow is broken | Held in part | `make e2e` signs in and walks in a real browser, with a database of its own and seeded people for each role. Which flows it walks is up to the change |
+| Broken links, tabs and labels; pages left behind by a redesign | Held | One screen map, typed links, and `nav-map` fails for a page nobody can reach (R-NAV, R113); a raw address only warns (R-LINKS) |
+| A change in one screen doesn't reach the others | Held in part | Shared data by key, and an open screen asks again (R110, R111). Being tried on a large app |
+| The same helper copied | Open | Weekly cleanup, section 12 |
+| A module reaching into another | Held | `boundary` (R-LAYERS), with no exception ever needed |
+| Old tests left behind, tests weakened | Held | The whole suite in `make verify`; `test-integrity` compares with `main` (R-TESTS) |
+| Suite too slow | Held in part | `make test ONLY=` and `make health`'s times; the size it was a problem at isn't tried |
+| CI stopped and nobody saw | Held | `make merge` runs the checks on the owner's computer; the night run opens an issue |
+| One decision log that always clashes | Held | One file a decision, numbered by a script |
+| A merge that is only green alone | Held | `make merge` checks the change as `main` would be with it |
+| Parallel work on one database | Held | A database and ports for each work folder |
+| Browser tests wipe the seed data | Held | A database of their own |
+| Rows and files left by deploys, dead workers and old jobs | Held since R115 | Uploads are in the database, `/api/health/jobs` fails when no worker is there, old jobs are deleted at night |
+| A job done twice, or lost with its worker | Held | Later actions: one row for each key, tried again, a person when it isn't clear |
+| The feature isn't told when a later action gives up | Open | Passed on to the back end work on large apps |
+| Two people change one record and the last one wins; a double click makes two | Open | The same |
+| Another customer's data in a query | Held | `ScopedModel` refuses a query outside its organisation (R-TENANT) |
+| Personal details in logs | Held | A filter on every line, and `pii-guard` (R-PII). An address's own query isn't checked beyond emails and phone numbers |
+| Who looked at a sensitive record | Open | Nothing records it. Worth building before a product with health data goes live |
+| An endpoint open by accident | Held | Closed by default; only the owner's decision opens one (R112) |
+| Things made outside the repo and forgotten | Page | `docs/cleanup.md`; no check lists what is overdue |
+| Deployed, and nobody looked | Page | `docs/deploy.md`: two addresses for an uptime checker. No host is chosen, so nothing looks after a merge |
+| Look before answering, find the cause, see the test fail first | Left out | The process skills went with R106: Opus 5.6 did this without them. Two questions for the one reviewer stay |
+| Reads of live data, a bot, a builder that runs alone, its budgets and watchdog | Later | Section 12: off in version 0 |
+
+## What an AI product needs
+
+| Need | State | How |
+|---|---|---|
+| An answer that can be used, or none | Held | `run` gives a `Proposal` whose answer fits its shape, or a `Fallback`; the type check stops a caller who forgets it |
+| AI proposes, code or a person decides | Page, and the shape of the code | The record keeps the run an answer came from; no tool can change anything |
+| The provider is down, slow, busy or refuses | Held | Another try, a backup model with evals of its own, an end after three minutes |
+| Another provider or model | Held | One adapter file; model, prices and settings in `live.toml` |
+| A prompt change that makes things worse | Held | Versions are never edited; `make ai-eval` asks the real model at the live settings, and `ai-gate` wants its record |
+| A dangerous answer | Held | A safety case that fails once keeps the version off |
+| The bill | Held | A day's limit, set aside before each request; each question paid for once; cost in each run's row |
+| Customers' words | Held | Not logged, not stored; contact details masked; answers emptied after 30 days |
+| Text that gives the model orders | Held in part | Tools look up and nothing else, their arguments are checked, what they find is capped. A misleading answer is still possible: it is a proposal |
+| Pictures, PDFs, recordings | Held | Sent with the text; a manual eval with its evidence where no rule can judge |
+| Work that takes long | Held | Asking inside a transaction is refused; the skill shows it as a later action |
+| Tests that cost nothing and need no key | Held | The fake model and `ai.scripted` |
+| An answer that streams into a chat; a talk that remembers | Open | Not built until a product asks for it |
+| Search by meaning | Open | The same |
+
+## What the lighter Rekha dropped (R106)
+
+None of the checks above went. What went is process: the risk levels, roles, typed approvals, five of six reviewers and four skills, after trials in which leaving them out broke no rule (`large-app.md`). Seven checks for house style warn where they used to stop: R-CLOCK, R-ENV, R-LOGS, R-LINKS, R-TOKENS, R-STATES and R-TODO.

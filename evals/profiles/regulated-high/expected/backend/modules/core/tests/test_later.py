@@ -1039,6 +1039,39 @@ def test_stalled_job_is_retried_by_the_periodic_task():
 
 
 @REAL
+def test_the_queues_old_rows_are_deleted_each_night():
+    old = [("succeeded", 11), ("succeeded", 9), ("failed", 11), ("failed", 91), ("todo", 91)]
+    with connection.cursor() as cursor:
+        for status, days in old:
+            cursor.execute(
+                "INSERT INTO procrastinate_jobs (queue_name, task_name, status) VALUES ('default', %s, 'todo') "
+                "RETURNING id",
+                [f"{status} {days}"],
+            )
+            job_id = cursor.fetchall()[0][0]
+            cursor.execute(
+                "UPDATE procrastinate_jobs SET status = %s::procrastinate_job_status WHERE id = %s", [status, job_id]
+            )
+            cursor.execute(
+                "INSERT INTO procrastinate_events (job_id, type) SELECT %s, %s::procrastinate_job_event_type "
+                "WHERE %s <> 'todo'",
+                [job_id, status if status != "todo" else "deferred", status],
+            )
+            cursor.execute(
+                "UPDATE procrastinate_events SET at = NOW() - make_interval(days => %s) WHERE job_id = %s",
+                [days, job_id],
+            )
+
+    async def once() -> None:
+        await tasks.delete_old_jobs(timestamp=0)
+
+    async_to_sync(once)()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT task_name FROM procrastinate_jobs WHERE task_name LIKE '% %' ORDER BY id")
+        assert [name for (name,) in cursor.fetchall()] == ["succeeded 9", "failed 11", "todo 91"]
+
+
+@REAL
 def test_a_stalled_job_whose_action_has_a_waiting_job_is_closed(clock):
     """The sweep queued a new job before the stalled one was retried: the queueing lock allows one waiting
     job, so the stalled one is closed (failed) and the waiting one does the work."""

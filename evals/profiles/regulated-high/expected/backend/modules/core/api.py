@@ -4,7 +4,8 @@ from modules.core.adapters import Adapter
 from modules.core.append_only import AppendOnly
 from modules.core.clock import now, today
 from modules.core.events import notify, subscribe
-from modules.core.jobs import job
+from modules.core.files.send import send_file
+from modules.core.jobs import job, trouble_with_jobs
 from modules.core.later import KeyConflict, NotSent, Permanent, later
 from modules.core.logging import mask
 from modules.core.read_only import read_only
@@ -36,7 +37,9 @@ __all__ = [
     "organisation_in_scope",
     "read_only",
     "scoped",
+    "send_file",
     "subscribe",
     "today",
+    "trouble_with_jobs",
     "unscoped",
 ]

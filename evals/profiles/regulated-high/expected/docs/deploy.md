@@ -8,6 +8,17 @@ No host is chosen yet, so no pipeline is written. The live site is one service o
 
 **When a release adds a later action.** Release the worker first, or the two together. A worker that doesn't have an action's handler yet can't run it, so it leaves the action to a person (`no_handler`): `make later` lists it, and its retry (`--retry <id>`) runs it once the new worker is up. Nothing is lost; releasing the worker first means nobody has to do that. An action another worker is running is left to that worker; one a dead worker had already called a provider for is `outcome_unknown` instead, so check the provider before retrying it.
 
+## Know when it is down
+
+Give an uptime checker (many are free) these two addresses, and the owner's email to write to: nobody else says that the live site stopped.
+
+- `/api/health` fails when the app or its database is down. It suits the host's own check of a new release too.
+- `/api/health/jobs` fails when no worker is running (`no worker`) or a job waits more than 15 minutes past its time (`late`). The app itself looks fine then. Don't give this one to the host's check of the app: restarting the app doesn't help.
+
+## Uploaded files
+
+They are in the database, and so in its backups, up to 20 MB each (`FILE_MAX_BYTES` in `backend/config/settings/base.py`). With many or large files the database grows and its backups slow down: then the owner chooses a file service, and its storage class goes into `STORAGES` there. Features stay as they are; the files already kept are copied over once.
+
 ## The nightly run
 
 On GitHub, `.github/workflows/nightly.yml` runs every check on `main` each night (`make verify-full`) and the audit of the packages, and on Mondays `make health` too. What isn't right becomes an issue labelled `rekha-nightly`, one for each of these; it closes when the same check passes again. An issue says which check it was and how to run it again; what the check printed is in the run's log on the Actions page. In a public repo everybody can read both, so no check may print a real secret or a real person's details. It needs GitHub Actions switched on, and in a private repo it uses the plan's minutes. Nothing notices when it stops running: look at the repo's Actions page now and then.

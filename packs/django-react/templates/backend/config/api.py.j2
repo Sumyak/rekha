@@ -5,9 +5,13 @@ and a module's `api.py` stays the only thing other modules import.
 """
 
 from django.conf import settings
+from django.db import DatabaseError, connection
 from ninja import NinjaAPI, Schema
 
 from modules.accounts.api import Role, require_role
+{% if flags.has_jobs %}
+from modules.core.api import trouble_with_jobs
+{% endif %}
 
 # Closed by default: a route that doesn't say `auth=` still needs a signed-in user with one of the
 # product's roles (401 without a session, 403 for anyone else). Narrow a route to the roles whose
@@ -26,9 +30,27 @@ class Health(Schema):
     status: str
 
 
-@api.get("/health", response=Health, auth=None, operation_id="get_health", tags=["health"], summary="Is the app up?")
-def health(request) -> dict[str, str]:
-    return {"status": "ok"}
+# For the host and for an uptime checker (docs/deploy.md): anyone may ask, so the answer is no more than a word.
+UP = {200: Health, 503: Health}
+
+
+@api.get("/health", response=UP, auth=None, operation_id="get_health", tags=["health"], summary="Is the app up?")
+def health(request) -> tuple[int, dict[str, str]]:
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except DatabaseError:
+        return 503, {"status": "no database"}
+    return 200, {"status": "ok"}
+{% if flags.has_jobs %}
+
+
+@api.get("/health/jobs", response=UP, auth=None, operation_id="get_jobs_health", tags=["health"])
+def jobs_health(request) -> tuple[int, dict[str, str]]:
+    """Are background jobs being done? The app itself looks fine when its worker is dead."""
+    trouble = trouble_with_jobs()
+    return (503, {"status": trouble}) if trouble else (200, {"status": "ok"})
+{% endif %}
 
 
 # routers:begin (`make new-feature` adds one line here)

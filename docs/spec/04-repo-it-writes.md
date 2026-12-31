@@ -97,7 +97,7 @@ docs/
 backend/
   config/settings/{base,local,test,production}.py · config/env.py (only file that reads env)
   modules/
-    core/                  clock, adapter base, events, jobs and later actions
+    core/                  clock, adapter base, events, jobs and later actions, uploaded files
     accounts/              users, roles (A2), sign-in, a demo login per role
     ai/                    *(if B4)* the only caller of AI providers; prompts, answer shapes, eval cases and records (below)
     <module>/              shape below
@@ -180,6 +180,14 @@ A feature asks through one function, `modules.ai.api.run(job, text, …)`, and w
 - **`make ai-eval NAME=<job>`** asks every case at the live settings, three times each, with the real provider and through the same code, and writes the record R-AI's check wants. Answers from a trial server on this computer are a rehearsal and write none. Cases are checked before the first paid question.
 
 No provider is chosen for the owner: `adapters.py` says what to connect. Answers that stream into a chat, and search by meaning, aren't part of it.
+
+## What keeps running after a release
+
+A new release wipes a server's own disk, and an app looks fine while its worker is dead. So a new repo comes with (R115):
+
+- **Uploaded files in the database.** A feature writes a plain `FileField`. A file is saved with its row or not at all, the worker can read it, it is in the backups, and it goes when its record is deleted. Its kept name is random. It has no address: an endpoint finds the record as this user may and returns `send_file`, which lets the browser show pictures and PDFs and makes it download anything else. 20 MB is the most, until `FILE_MAX_BYTES` changes. For many or large files the owner chooses a file service: one setting, and no feature changes.
+- **Two addresses for an uptime checker.** `/api/health` fails when the app can't reach its database. `/api/health/jobs` *(if E4)* fails when no worker has been seen for 2 minutes, or a job waits more than 15 minutes past its time. Anyone may ask, so they answer with a word. Which checker, and whom it writes to, is the owner's (`docs/deploy.md`).
+- **A queue that stays small** *(if E4)*. Each night the worker deletes finished jobs older than 10 days and failed ones older than 90. A later action's own row stays.
 
 ## The screen map (fixes the pilot's UI breakage)
 
