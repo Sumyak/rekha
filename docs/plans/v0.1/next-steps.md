@@ -104,7 +104,7 @@ The plan had the jobs run without Rekha as well. That was left out: earlier tria
 **Build, in two parts**
 
 1. **`make cleanup`, no AI:** one list, each item with where and what to do.
-   - rows in `docs/cleanup.md` past their date (and a check of the page's shape, which nothing checks today);
+   - rows in `docs/cleanup.md` past their date and helpers written twice (`make health` lists both since R117);
    - code nothing uses, and packages nothing imports, back end and front end. Candidates: vulture and deptry for Python, knip for TypeScript. Tried first on the two sample repos: a tool that reports the scaffolds, migrations, settings or test fixtures as dead gets a list of what to leave out, or isn't taken;
    - TODOs whose date has passed or whose task is closed (R-TODO already asks each to have one);
    - branches and preview databases left behind on this computer: listed, never removed.
