@@ -7,7 +7,8 @@ router) and asks two things:
 - Does the screen show data? Yes when what the route reaches calls `useQuery`, `useSuspenseQuery`,
   `useInfiniteQuery`, `useQueries`, `useLoaderData`, `fetch`, has a `loader:`, or imports the generated API
   client (`shared/api`) or `shared/http`.
-- Which states does it handle? A state is handled when the screen renders the shared component for it
+- Which states does it handle? (On the page of one thing, "empty" is: there is no such thing.)
+  A state is handled when the screen renders the shared component for it
   (`LoadingState` or `Skeleton`, `EmptyState`, `ErrorState`, imported from `src/shared/ui`), and, for a
   screen that shows data, reads the query's error and loading (`isError`, `error`, `status`, `isPending`, ...).
 
@@ -139,6 +140,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     found: list[Violation] = []
     by_file = uilib.facts(root, ui)
     routes = uilib.routes(root, universe_list)
+    # `orders.tsx` beside `orders.index.tsx` is the frame around the screen; the index file is the screen.
+    indexed = {uilib.address(r.path) for r in routes if r.path and r.path.endswith("/")}
     for instance in instances:
         shared = checklib.strings(instance.get("shared_ui"), "shared_ui")
         stop = tuple(checklib.strings(instance.get("stop"), "stop"))
@@ -153,14 +156,17 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         for route in routes:
             # The route file and its lazy half (`x.lazy.tsx`, which the router joins to it) are one screen.
             parts = [f for f in route.parts if f in by_file]
-            if route.path is None or uilib.normal(route.path) in ("/", "/sign-in") or nav_map.pathless(route.path):
+            if route.path is None or uilib.layout_only(route.path):
+                continue
+            at = uilib.address(route.path)
+            if at in ("/", "/sign-in") or (at in indexed and not route.path.endswith("/")):
                 continue
             if not parts:
                 continue
             reach = list(dict.fromkeys(f for part in parts for f in uilib.closure(part, ui_set, by_file, stop)))
             if changed is not None and not changed & set(reach):
                 continue
-            screen = owners.get(uilib.normal(route.path))
+            screen = owners.get(at)
             texts = {f: (root / f).read_text(encoding="utf-8", errors="replace") for f in reach}
             signals = sorted({s for f in reach for s in data_signals(by_file[f], f, texts[f])})
             handled = {state: any(renders(f, by_file, names[state], shared, ui_set) for f in reach) for state in STATES}

@@ -8,6 +8,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     routeTree,
     context: { queryClient },
     defaultPreload: "intent",
+    scrollRestoration: true, // Back returns to the place in a list, not to its top
     ...(history ? { history } : {}),
   });
 }

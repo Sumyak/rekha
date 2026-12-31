@@ -1,0 +1,10 @@
+Please add a page for one order, at /orders/ and its number, for owners and staff of that shop: the customer, the lines, the total, the status (Open, Packed or Cancelled) and its payment (Pending, Paid or Refunded, and how much was given back so far, like €12.50).
+
+- "Cancel order", for owners and staff, while the order is open.
+- "Refund", only for owners, once the order is paid. It opens a window that asks for the "Amount" in euros, filled in with everything that is left to give back, and the button "Give back" in it does it. An order can be refunded in parts until everything has been given back, and never for more than was paid. It is Refunded once everything has been given back.
+
+I give the money back on the card machine myself: this only writes it down in our books, so nothing goes to the payment provider. Staff see what was given back, and must never be able to do it.
+
+On the owner's home page I want to see "Refunded this week" with the amount.
+
+My husband and I are both owners and often have the same order open on two computers.

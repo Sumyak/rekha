@@ -263,6 +263,148 @@ def test_strings_that_only_look_like_a_screen_path_are_fine(rendered, tmp_path, 
     assert done.returncode == 0, done.stdout + done.stderr
 
 
+# --- the page of one thing: `/orders/$orderId`, under `/orders` ---
+
+
+ORDER_LINK = (
+    'import { orderLink } from "../../shared/links";\n\nexport const toOrder = (id: number) => orderLink(id);\n'
+)
+LINKS_TS = "frontend/src/shared/links.ts"
+
+
+@pytest.fixture
+def orders(rendered, tmp_path) -> Path:
+    """`full-high` with a list of orders, and the page of one order that the list links to."""
+    repo = copy_of(rendered("full-high"), tmp_path)
+    for args in (["orders", "--roles", "owner,staff"], ["order", "--under", "orders", "--roles", "owner,staff"]):
+        done = subprocess.run(
+            [sys.executable, "tools/scaffold/new_screen.py", "--no-build", *args],
+            cwd=repo,
+            text=True,
+            capture_output=True,
+        )
+        assert done.returncode == 0, done.stderr
+    (repo / "frontend/src/features/orders/where.ts").write_text(ORDER_LINK)
+    return repo
+
+
+def test_a_page_of_one_thing_that_is_linked_to_is_clean(orders):
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_page_of_one_thing_nothing_links_to_is_caught(orders):
+    """The owner's "it left dangling pages": no menu shows it, so without a link nobody can open it."""
+    link = orders / "frontend/src/features/orders/where.ts"
+    link.rename(link.with_name("where.test.ts"))  # a test that uses the helper takes nobody there
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 1 and "nobody can reach it" in done.stdout, done.stdout + done.stderr
+    assert "<Link {...orderLink(orderId)}>" in done.stdout and "(`orders`)" in done.stdout
+    text = (orders / LINKS_TS).read_text()
+    (orders / LINKS_TS).write_text(text[: text.index("export function orderLink")] + "// links:end\n")
+    done = run_checks(orders, "nav-map")
+    assert "add the helper `orderLink`" in done.stdout, done.stdout
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "words"),
+    [
+        ('    under: "orders",\n', "", "has no `under`"),
+        ('under: "orders"', 'under: "nothing"', "names `nothing`, which isn't a screen"),
+        ('under: "orders"', 'under: "order"', "is under itself"),
+        (
+            '    to: "/orders",\n',
+            '    to: "/orders",\n    under: "order",\n',
+            "has `under`, but its address has no `$`",
+        ),
+        ('under: "orders"', 'under: "orders",\n    homeFor: ["owner"]', "nobody can land on it"),
+        (
+            '    to: "/orders",\n',
+            '    to: "/orders",\n    tabs: [{ id: "one", label: "One", to: "/orders/$orderId" }],\n',
+            "a page of one thing is a screen of its own, not a tab",
+        ),
+    ],
+)
+def test_the_map_says_where_the_page_of_one_thing_is_reached_from(orders, old, new, words):
+    nav = orders / NAV
+    text = nav.read_text()
+    assert text.count(old) == 1
+    nav.write_text(text.replace(old, new))
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 1 and words in done.stdout and "Fix:" in done.stdout, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize(
+    ("helper", "words"),
+    [
+        (
+            'export function oldOrdersLink() {\n  return { to: "/old-orders" } as const;\n}\n',
+            "no screen or tab in nav.ts",
+        ),
+        ('export const allOrdersLink = () => ({ to: "/orders" }) as const;\n', "nothing uses `allOrdersLink`"),
+        (
+            "export function lastOrderLink(orderId: number) {\n  const id = String(orderId);\n"
+            '  return { to: "/orders/$orderId", params: { orderId: id } } as const;\n}\n',
+            "nothing uses `lastOrderLink`",
+        ),
+    ],
+)
+def test_a_link_helper_that_is_left_over_is_caught(orders, helper, words):
+    links = orders / LINKS_TS
+    links.write_text(links.read_text() + "\n" + helper)
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 1 and broken(done, "R-NAV"), done.stdout + done.stderr
+    assert words in done.stdout and "Fix: remove" in done.stdout, done.stdout
+
+
+def test_a_deleted_screen_leaves_nothing_behind_unseen(orders):
+    """Take the orders out of the map alone: the route files, the link and the page under it are all named."""
+    nav = orders / NAV
+    text = nav.read_text()
+    start, end = text.index('  {\n    id: "orders"'), text.index('  {\n    id: "order",')
+    nav.write_text(text[:start] + text[end:])
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 1 and "routes/orders.index.tsx" in done.stdout, done.stdout
+    assert "names `orders`, which isn't a screen" in done.stdout and "delete the file" in done.stdout
+
+
+PAGE = (
+    'import { createFileRoute } from "@tanstack/react-router";\n\n'
+    'export const Route = createFileRoute("@PATH@")({ component: () => null });\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "path"),
+    [
+        ("_page.reports.$reportId.tsx", "/_page/reports/$reportId"),
+        ("(shop).reports.tsx", "/(shop)/reports"),
+        ("orders_.reports.tsx", "/orders_/reports"),
+    ],
+)
+def test_a_page_under_a_layout_with_no_address_is_a_page_like_any_other(orders, file, path):
+    """`_page.` in front of a route file's name kept a whole page out of the map, its roles and its states."""
+    with planting(orders, {f"frontend/src/app/routes/{file}": PAGE.replace("@PATH@", path)}) as files:
+        done = run_checks(orders, "nav-map", *files)
+        assert broken(done, "R-NAV") and broken(done, "R-ROLES"), done.stdout + done.stderr
+    layout = {"frontend/src/app/routes/_page.tsx": PAGE.replace("@PATH@", "/_page")}
+    with planting(orders, layout) as files:  # the layout itself has no address, so it is no page
+        assert run_checks(orders, "nav-map", *files).returncode == 0
+
+
+def test_a_list_that_hides_the_page_under_it_is_caught(orders):
+    """The owner's "the routing was not correct": `orders.tsx` is the frame around `orders.$orderId.tsx`."""
+    routes = orders / "frontend/src/app/routes"
+    text = (routes / "orders.index.tsx").read_text().replace('"/orders/"', '"/orders"')
+    (routes / "orders.index.tsx").unlink()
+    (routes / "orders.tsx").write_text(text)
+    done = run_checks(orders, "nav-map")
+    assert done.returncode == 1 and "their addresses show this page instead" in done.stdout, done.stdout + done.stderr
+    assert "rename it to orders.index.tsx" in done.stdout
+    (routes / "orders.tsx").write_text(text.replace("return <OrdersView", "return <Outlet /> && <OrdersView"))
+    assert run_checks(orders, "nav-map").returncode == 0
+
+
 def test_a_failing_facts_run_says_the_fix(rendered, monkeypatch):
     """Every message ends with a Fix: line, also when Node itself fails on the frontend."""
     from tests.pack.conftest import load_tool

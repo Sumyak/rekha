@@ -1,0 +1,21 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+import { use@PASCAL@ } from "../../features/@NAME@/use@PASCAL@";
+import { @PASCAL@View } from "../../features/@NAME@/View";
+import { screenById } from "../nav";
+import { requireScreen } from "../shell/guard";
+
+const SCREEN_ID = "@KEBAB@";
+
+export const Route = createFileRoute(@ROUTE@)({
+  beforeLoad: ({ context, location }) =>
+    requireScreen(context.queryClient, SCREEN_ID, location.href),
+  component: @PASCAL@Screen,
+});
+
+function @PASCAL@Screen() {
+  const { @PARAM@: which } = Route.useParams();
+  const state = use@PASCAL@(which);
+  const title = `${screenById(SCREEN_ID)?.label ?? ""} ${which}`;
+  return <@PASCAL@View title={title} {...state} />;
+}

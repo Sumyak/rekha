@@ -78,7 +78,7 @@ export function Shell() {
         </p>
       ) : null}
       <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 md:flex-row md:gap-8 md:p-6">
-        {me ? <Menu role={me.role} /> : null}
+        {me ? <Menu role={me.role} screen={found?.screen} /> : null}
         <main id="main" tabIndex={-1} className="min-w-0 flex-1">
           {me ? <Breadcrumbs crumbs={crumbsFor(me.role, found)} /> : null}
           <Tabs screen={found?.screen} />

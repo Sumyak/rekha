@@ -141,9 +141,9 @@ Every rule this repo keeps, one entry each: what it says, the kind of check that
 - Why: a Rekha default
 
 <a name="r-nav"></a>
-### R-NAV: Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen
+### R-NAV: Every screen is in the screen map, and the reverse, and people can reach it; one canonical page per entity; every role has a home screen
 - Capability: nav-map
-- Check: tools/checks/run.py nav-map: nav.ts is read as plain data and compared with the route files (lazy halves too), the roles, role_screens.json, the menu snapshots, each route's requireScreen guard and the API's auth (closed by default; only require_screen and require_role narrow it), and no screen's path or label is written outside nav.ts and links.ts (as a string, a link's text or name, a page heading or a hand-made item's label); frontend/src/app/nav.test.ts and the Playwright spec e2e/rules/roles.spec.ts check the same in the router and the browser, and backend/tests/rules/test_api_roles.py calls every API route as every role
+- Check: tools/checks/run.py nav-map: nav.ts is read as plain data and compared with the route files (lazy halves too), the roles, role_screens.json, the menu snapshots, each route's requireScreen guard and the API's auth (closed by default; only require_screen and require_role narrow it), the page of one thing names the screen it is reached from and some page links to it, no link helper is left over, no route file hides the ones under it, and no screen's path or label is written outside nav.ts and links.ts (as a string, a link's text or name, a page heading or a hand-made item's label); frontend/src/app/nav.test.ts and the Playwright spec e2e/rules/roles.spec.ts check the same in the router and the browser, and backend/tests/rules/test_api_roles.py calls every API route as every role
 - Planted violation: backend/tests/rules/planted/r_nav.py
 - Why: a Rekha default
 
@@ -157,7 +157,7 @@ Every rule this repo keeps, one entry each: what it says, the kind of check that
 <a name="r-roles"></a>
 ### R-ROLES: Each role sees exactly its menus and tabs, and the server agrees
 - Capability: nav-map
-- Check: tools/checks/run.py nav-map: nav.ts is read as plain data and compared with the route files (lazy halves too), the roles, role_screens.json, the menu snapshots, each route's requireScreen guard and the API's auth (closed by default; only require_screen and require_role narrow it), and no screen's path or label is written outside nav.ts and links.ts (as a string, a link's text or name, a page heading or a hand-made item's label); frontend/src/app/nav.test.ts and the Playwright spec e2e/rules/roles.spec.ts check the same in the router and the browser, and backend/tests/rules/test_api_roles.py calls every API route as every role
+- Check: tools/checks/run.py nav-map: nav.ts is read as plain data and compared with the route files (lazy halves too), the roles, role_screens.json, the menu snapshots, each route's requireScreen guard and the API's auth (closed by default; only require_screen and require_role narrow it), the page of one thing names the screen it is reached from and some page links to it, no link helper is left over, no route file hides the ones under it, and no screen's path or label is written outside nav.ts and links.ts (as a string, a link's text or name, a page heading or a hand-made item's label); frontend/src/app/nav.test.ts and the Playwright spec e2e/rules/roles.spec.ts check the same in the router and the browser, and backend/tests/rules/test_api_roles.py calls every API route as every role
 - Planted violation: backend/tests/rules/planted/r_roles.py
 - Why: a Rekha default
 

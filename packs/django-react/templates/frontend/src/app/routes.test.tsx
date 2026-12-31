@@ -9,8 +9,9 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
 import { roleName, roles } from "../shared/roles";
+import { addressOf } from "../test/address";
 import { server, signedInAs } from "../test/msw";
-import { homeScreenFor, screens, screensFor } from "./nav";
+import { above, homeScreenFor, isDetail, menuFor, screens, screensFor, type Screen } from "./nav";
 import { createAppRouter } from "./router";
 
 function renderAt(path: string) {
@@ -26,25 +27,31 @@ function renderAt(path: string) {
 
 const heading = () => screen.findByRole("heading", { level: 1 });
 
+/** A screen's heading is its label; the page of one thing says which one after it ("Order 1"). */
+const isHeadingOf = (s: Screen) => (name: string) =>
+  isDetail(s) ? name.startsWith(s.label) : name === s.label;
+
 describe("screens", () => {
   for (const role of roles) {
     for (const s of screensFor(role)) {
       it(`${s.id}: ${role} sees it, with the main menu and no other role's screens`, async () => {
         signedInAs(role);
-        renderAt(s.to);
+        renderAt(addressOf(s.to));
         expect(await heading()).toHaveTextContent(s.label);
         const menu = within(screen.getByRole("navigation", { name: "Main" }));
         expect(menu.getAllByRole("link").map((a) => a.textContent)).toEqual(
-          screensFor(role).map((x) => x.label),
+          menuFor(role).map((x) => x.label),
         );
-        expect(menu.getByRole("link", { current: "page" })).toHaveTextContent(s.label);
+        const lit = [...above(s), s].filter((x) => !isDetail(x) && x.roles.includes(role));
+        const current = menu.queryAllByRole("link", { current: "page" });
+        expect(current.map((a) => a.textContent)).toEqual(lit.map((x) => x.label));
       });
     }
 
     for (const s of screens.filter((x) => !x.roles.includes(role))) {
       it(`${s.id}: ${role} is sent to their own home`, async () => {
         signedInAs(role);
-        const router = renderAt(s.to);
+        const router = renderAt(addressOf(s.to));
         await heading();
         expect(router.state.location.pathname).toBe(homeScreenFor(role)?.to);
       });
@@ -53,7 +60,7 @@ describe("screens", () => {
 
   it("sends someone who is signed out to the sign-in page, from any screen", async () => {
     for (const s of screens) {
-      const router = renderAt(s.to);
+      const router = renderAt(addressOf(s.to));
       expect(await heading()).toHaveTextContent("Sign in");
       expect(router.state.location.pathname).toBe("/sign-in");
       document.body.innerHTML = "";
@@ -102,16 +109,16 @@ describe("signing in", () => {
           }),
         );
         document.cookie = "csrftoken=t; path=/";
-        const router = renderAt(`${s.to}?saved=yes`);
+        const router = renderAt(`${addressOf(s.to)}?saved=yes`);
         await userEvent.type(await screen.findByLabelText("Email"), `${role}@example.test`);
         await userEvent.type(screen.getByLabelText("Password"), "pw");
         await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
         const theirs = s.roles.includes(role);
         expect(
-          await screen.findByRole("heading", { level: 1, name: theirs ? s.label : "Home" }),
+          await screen.findByRole("heading", { level: 1, name: theirs ? isHeadingOf(s) : "Home" }),
         ).toBeInTheDocument();
         expect(router.state.location.href).toBe(
-          theirs ? `${s.to}?saved=yes` : homeScreenFor(role)?.to,
+          theirs ? `${addressOf(s.to)}?saved=yes` : homeScreenFor(role)?.to,
         );
         document.body.innerHTML = "";
         server.resetHandlers();

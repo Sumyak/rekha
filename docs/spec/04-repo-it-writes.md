@@ -67,7 +67,7 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 | Running it | `setup`, `dev`, `worker` *(if E4)*, `db-reset` |
 | Checking | `verify-fast`, `verify`, `e2e`, `verify-full`, and their parts `lint`, `typecheck`, `test` (`ONLY=` for the tests of what you touch); `fix`; `api`; `health` |
 | Finding out | `context`, `screens`, `rules` |
-| Creating | `new-module`, `new-feature`, `new-screen`, `new-adapter`, `new-migration`, `new-workflow`, `new-job` *(if E4; `CRON=` for one at set times, in the product's time zone)*, `new-ai-job` *(if B4)* |
+| Creating | `new-module`, `new-feature`, `new-screen` *(`UNDER=` for the page of one thing, `AT=` for an address of its own)*, `new-adapter`, `new-migration`, `new-workflow`, `new-job` *(if E4; `CRON=` for one at set times, in the product's time zone)*, `new-ai-job` *(if B4)* |
 | Recording | `decision`, `plan`, `plan-clarify`, `plan-resume`, `plan-done`, `rule-activate` |
 | Owner's | `nightly-on`, `nightly-off`, `nightly-status`, `later` *(if E4)*; `merge` *(when the owner merges; `check-pr` is anyone's)* |
 
@@ -170,11 +170,14 @@ Three kinds, each written by `make new-workflow MODULE=<m> NAME=<f> KIND=<kind> 
 The pilot's 60 link, tab and stale-label fixes came from having no single source of truth.
 
 - **`nav.ts` lists every screen once:** its label, link, the roles that see it, its tabs, and the entity it's the canonical page for.
+- **The page of one thing, such as one order, is a screen like any other** (R113). Its address holds a `$` (`/orders/$orderId`), it names the screen it is reached from (`under`), and no menu shows it. It has its own roles, states and guard, the server knows it by its id, its breadcrumb leads back, and the menu keeps the screen it came from lit. An address that is written out in the map comes first: `/orders/new` is never the order called "new".
 - **Menus, tabs, breadcrumbs and route guards are all built from it.** No label or path is written anywhere else.
 - **One canonical page per entity,** reached only through `links.ts`.
-- **`make screens <name>`** lists every screen and link that points to a screen, for the impact list in the task flow.
+- **Nothing is left over** (R113). A page of one thing that no page links to, a link helper that goes to no page or that nothing uses, and a route file that isn't in the map each fail. So does a list whose route file hides the pages under it, `orders.tsx` beside `orders.$orderId.tsx`: the scaffold writes `orders.index.tsx`.
+- **`make screens <name>`** lists every screen and link that points to a screen, and the pages under it, for the impact list in the task flow.
 - **The server enforces the same role map.** Hiding a menu item isn't protection.
 - **A saved address opens its own screen.** Somebody who is signed out signs in first and then lands there, or on their own home if the screen isn't one of theirs.
+- **Back returns to the place in a list,** not to its top (R113).
 - **An open screen keeps itself up to date:** it asks the server again every 30 seconds while somebody looks at it, and at once when they come back to it, since other people change the same data meanwhile (R111). A hidden tab doesn't ask. When that fails, what was shown stays, with a line that it may be out of date. One place sets it, `app/queryClient.ts`; a query too heavy for it opts out.
 
 ## The two pages every session reads

@@ -15,4 +15,4 @@ description: "Use when creating a new module (a Django app with its own tables a
    - Finish the work inside `scoped(org)` and never `yield` there.
    - Fixtures and `loaddata` need `unscoped("why")`.
    - Deleting a user or an organisation needs a scope.
-6. **The first feature:** `make new-feature MODULE=<name> NAME=<feature>` (`ENDPOINT=no` when nothing calls it over HTTP).
+6. **The first feature:** `make new-feature MODULE=<name> NAME=<feature>` (`ENDPOINT=no` when nothing calls it over HTTP). A route takes its search parameters as one schema: `filters: Query[OrderFilters]`.

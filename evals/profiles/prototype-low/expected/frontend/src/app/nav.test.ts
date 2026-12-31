@@ -1,13 +1,24 @@
 // The screen map's manifest tests (R-NAV): every screen has a route and every route a screen,
 // every role has a home, one canonical page per entity, and the server's copy is in step.
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import roleScreens from "../../../backend/modules/accounts/role_screens.json";
 import { entities } from "../shared/links";
 import { roles } from "../shared/roles";
-import { homeScreenFor, screenAt, screenById, screens, screensFor } from "./nav";
+import { addressOf } from "../test/address";
+import {
+  homeScreenFor,
+  isDetail,
+  menuFor,
+  screenAt,
+  screenById,
+  screens,
+  screensFor,
+  type Screen,
+} from "./nav";
 import { createAppRouter } from "./router";
+import { crumbsFor } from "./shell/Breadcrumbs";
 
 const NOT_SCREENS = ["/", "/sign-in"]; // routes that are not pages of the map
 
@@ -41,12 +52,21 @@ describe("the screen map", () => {
 
   it("finds a screen from a path, tabs included", () => {
     for (const screen of screens) {
-      expect(screenAt(screen.to)?.screen).toBe(screen);
-      expect(screenAt(`${screen.to}/`)?.screen).toBe(screen);
-      for (const tab of screen.tabs ?? []) expect(screenAt(tab.to)).toEqual({ screen, tab });
+      expect(screenAt(addressOf(screen.to))?.screen).toBe(screen);
+      expect(screenAt(`${addressOf(screen.to)}/`)?.screen).toBe(screen);
+      for (const tab of screen.tabs ?? []) {
+        expect(screenAt(addressOf(tab.to))).toEqual({ screen, tab });
+      }
     }
     expect(screenAt("/no-such-page")).toBeUndefined();
     expect(screenById("no-such-id")).toBeUndefined();
+  });
+
+  it("has a screen to go back to from every page of one thing", () => {
+    for (const screen of screens) {
+      expect(screen.under === undefined, screen.id).toBe(!isDetail(screen));
+      if (screen.under !== undefined) expect(screenById(screen.under), screen.id).toBeDefined();
+    }
   });
 
   it("is the server's map too: role_screens.json is written from it", () => {
@@ -54,5 +74,45 @@ describe("the screen map", () => {
       roles.map((role) => [role, screensFor(role).map((s) => s.id)]),
     );
     expect(roleScreens).toEqual(expected);
+  });
+});
+
+describe("the page of one thing", () => {
+  const role = roles[0];
+  const things = { id: "things", label: "Things", to: "/things", roles: [role] };
+  const thing = { id: "thing", label: "Thing", to: "/things/$thingId", under: "things" };
+  const planted = [
+    things,
+    { ...thing, roles: [role] },
+    { id: "new-thing", label: "New thing", to: "/things/new", roles: [role] },
+  ] as unknown as Screen[]; // no route makes these addresses, so the types would refuse them
+
+  beforeEach(() => {
+    screens.push(...planted);
+  });
+  afterEach(() => {
+    screens.length -= planted.length;
+  });
+
+  it("is a screen the role has, and no item of its menu", () => {
+    expect(screensFor(role).map((s) => s.id)).toContain("thing");
+    expect(menuFor(role).map((s) => s.id)).not.toContain("thing");
+    expect(menuFor(role).map((s) => s.id)).toContain("new-thing");
+  });
+
+  it("opens at any number, and never at an address that is written out in the map", () => {
+    expect(screenAt("/things/7")?.screen.id).toBe("thing");
+    expect(screenAt("/things/new")?.screen.id).toBe("new-thing");
+    expect(screenAt("/things")?.screen.id).toBe("things");
+    expect(screenAt("/things/7/more")).toBeUndefined();
+  });
+
+  it("leads back to the screen it is reached from", () => {
+    const home = homeScreenFor(role)?.label;
+    expect(crumbsFor(role, screenAt("/things/7")).map((crumb) => crumb.label)).toEqual([
+      home,
+      "Things",
+      "Thing",
+    ]);
   });
 });

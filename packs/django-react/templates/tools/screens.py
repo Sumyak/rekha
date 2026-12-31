@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The screen map, read from the frontend: list what points to a screen, and keep the server's copy in step.
 
-    tools/screens.py NAME                  every screen named NAME (id, entity or label) and what points to it
+    tools/screens.py NAME                  every screen named NAME (id, entity or label), what points to it, and
+                                           the pages of one thing that are reached from it
     tools/screens.py --write-role-screens  write backend/modules/accounts/role_screens.json from frontend/src/app/nav.ts
     tools/screens.py --check-role-screens  exit 1 when that file is out of step with nav.ts
 
@@ -41,6 +42,7 @@ class Screen(TypedDict):
     roles: list[str]
     homeFor: list[str]
     canonicalFor: str | None
+    under: str | None
     tabs: list[Tab]
 
 
@@ -128,6 +130,7 @@ def parse_screens(text: str, roles: list[str]) -> list[Screen]:
                 roles=screen_roles,
                 homeFor=_strings(obj.get("homeFor", "[]")),
                 canonicalFor=_strings(obj["canonicalFor"])[0] if "canonicalFor" in obj else None,
+                under=_strings(obj["under"])[0] if "under" in obj else None,
                 tabs=[Tab(id=_strings(t["id"])[0], to=_strings(t["to"])[0]) for t in tabs],
             )
         )
@@ -159,14 +162,20 @@ def role_screens_text(mapping: dict[str, list[str]]) -> str:
     return "{\n" + ",\n".join(lines) + "\n}\n"
 
 
+def params(to: str) -> list[str]:
+    """The `$` parts of an address: `/orders/$orderId` -> ["orderId"]. A screen with one is the page of one thing."""
+    return re.findall(r"\$(\w+)", to)
+
+
 def menu_snapshots(root: Path = ROOT) -> dict[Path, str]:
-    """Each role's menu as Playwright writes an aria snapshot: the committed menu roles.spec.ts compares."""
+    """Each role's menu as Playwright writes an aria snapshot: the committed menu roles.spec.ts compares. No menu
+    holds the page of one thing: it has no address until somebody picks one."""
     roles, screens = read_map(root)
     out: dict[Path, str] = {}
     for role in roles:
         lines = ["- list:"]
         for s in screens:
-            if role in s["roles"]:
+            if role in s["roles"] and not params(s["to"]):
                 lines += [
                     "    - listitem:",
                     f"        - link {json.dumps(s['label'], ensure_ascii=False)}:",
@@ -256,14 +265,18 @@ def describe(name: str, root: Path = ROOT) -> str:
         out.append(
             f"  roles: {', '.join(map(str, s['roles']))}  (menus, breadcrumbs and route guards are built from the map)"
         )
+        if s["under"]:
+            out.append(f"  the page of one thing, reached from {s['under']} (its breadcrumb leads back there)")
         if s["homeFor"]:
             out.append(f"  home screen for: {', '.join(map(str, s['homeFor']))}")
         if s["canonicalFor"]:
-            out.append(
-                f"  the one page for {s['canonicalFor']}: link to it with {helper_name(str(s['canonicalFor']))}()"
-            )
+            link = f"{helper_name(str(s['canonicalFor']))}({', '.join(params(s['to']))})"
+            out.append(f"  the one page for {s['canonicalFor']}: link to it with {link}")
         for tab in s["tabs"]:
             out.append(f"  tab {tab['id']} at {tab['to']}")
+        for child in screens:
+            if child["under"] == s["id"]:
+                out.append(f'  page under it: {child["id"]} ("{child["label"]}") at {child["to"]}')
         needles = [f'"{s["id"]}"', f'"{s["to"]}"']
         if s["canonicalFor"]:
             needles.append(f"{helper_name(str(s['canonicalFor']))}(")

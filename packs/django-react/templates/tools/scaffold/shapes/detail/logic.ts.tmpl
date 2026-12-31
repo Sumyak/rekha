@@ -1,0 +1,17 @@
+// Pure rules for this page: plain values in, plain values out. No clock, fetch or environment.
+
+export type Entry = { id: number; name: string };
+
+export type Status = "loading" | "error" | "empty" | "ready";
+
+/** The number in the address, or null when it can't be one: nobody has to ask the server for "abc". */
+export function idFrom(address: string): number | null {
+  return /^[1-9]\d{0,14}$/.test(address) ? Number(address) : null;
+}
+
+/** What the page shows, given what the data layer knows. "empty" is: there is no such thing. */
+export function statusOf(input: { loading: boolean; failed: boolean; found: boolean }): Status {
+  if (input.failed) return "error";
+  if (input.loading) return "loading";
+  return input.found ? "ready" : "empty";
+}

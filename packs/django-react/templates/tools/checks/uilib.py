@@ -201,7 +201,13 @@ class Screen:
     canonical_for: str | None = None
     home_for: list[str] = field(default_factory=list)
     states: list[str] | None = None
+    under: str | None = None  # for the page of one thing: the id of the screen it is reached from
     line: int = 1
+
+    @property
+    def detail(self) -> bool:
+        """The page of one thing: its address has a `$` part (`/orders/$orderId`), so no menu can link to it."""
+        return bool(params(self.to))
 
 
 @dataclass
@@ -233,6 +239,8 @@ def read_map(root: Path) -> ScreenMap:
         for key in ("id", "label", "to"):
             if not isinstance(entry.get(key), str) or not entry[key]:
                 raise checklib.DataError(f'{where} has no `{key}` as text. Fix: add {key}: "…" to it.')
+        if not isinstance(entry.get("under", ""), str):
+            raise checklib.DataError(f'{where}: `under` is the id of one screen. Fix: write it as under: "orders".')
         line = nav_text.count("\n", 0, nav_text.find(json.dumps(entry["id"]))) + 1
         screens.append(
             Screen(
@@ -244,6 +252,7 @@ def read_map(root: Path) -> ScreenMap:
                 canonical_for=entry.get("canonicalFor"),
                 home_for=_list_of_text(entry.get("homeFor", []), f"{where} `homeFor`"),
                 states=_list_of_text(entry["states"], f"{where} `states`") if "states" in entry else None,
+                under=entry.get("under"),
                 line=line,
             )
         )
@@ -319,6 +328,24 @@ def routes(root: Path, universe: list[str]) -> list[Route]:
 
 def normal(path: str) -> str:
     return path if len(path) <= 1 else path.rstrip("/")
+
+
+def params(path: str) -> list[str]:
+    """The `$` parts of an address: `/orders/$orderId` -> ["orderId"]."""
+    return re.findall(r"\$(\w*)", path)
+
+
+def layout_only(path: str) -> bool:
+    """A layout with no address of its own (`/_signed-in`, `/(shop)`). The routes under it are pages like any
+    other; `/_signed-in/` is the page at the top of it."""
+    return path.rsplit("/", 1)[-1].startswith(("_", "("))
+
+
+def address(path: str) -> str:
+    """What the browser shows for the path a route file names. The router leaves out a part that starts with `_`
+    or is in brackets, and the `_` at the end of one: `/_signed-in/orders_/$orderId` opens at `/orders/$orderId`."""
+    parts = [p for p in path.split("/") if p and not p.startswith(("_", "("))]
+    return "/" + "/".join(p.rstrip("_") for p in parts)
 
 
 # --- facts from the code ---------------------------------------------------------------------------------------

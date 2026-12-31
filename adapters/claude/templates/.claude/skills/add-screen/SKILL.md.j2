@@ -5,8 +5,9 @@ description: "Use when adding a screen, a page, or a tab to the app."
 
 # Add a screen
 
-1. **Scaffold:** `make new-screen NAME=<name> ROLES=<role>,<role>` (`ENTITY=<entity>` when it is the one canonical page for something). It writes the route, the entry in `frontend/src/app/nav.ts`, the link helper in `frontend/src/shared/links.ts` and the states.
-2. **One source:** a screen's label, path and roles live in `frontend/src/app/nav.ts` only. Read a label with `screenById(id)?.label`; link with the helper. Relative imports only: the boundary check judges a file by its path.
-3. **Roles:** list only those that should see it. The server enforces the same map, and hiding a menu item protects nothing. `make api` rewrites the generated menu snapshots after you change a screen's roles: check the diff shows it only where you meant it.
-4. **States:** loading, empty and error, each built; long text and many items too. An open screen asks the server again every half minute: show the error state for `isLoadingError`, so one failed refresh never wipes the page, and never let new data overwrite what somebody is typing. The `design` skill has the rest.
-5. **Impact:** `make screens NAME=<name>` lists every link that points here.
+1. **Scaffold:** `make new-screen NAME=<name> ROLES=<role>,<role>` (`ENTITY=<entity>` when it is the one canonical page for something; `AT=/orders/new` for another address than its name). It writes the route, the entry in `frontend/src/app/nav.ts`, the link helper in `frontend/src/shared/links.ts` and the states.
+2. **The page of one thing,** such as one order: `make new-screen NAME=order UNDER=orders ROLES=<role>,<role>` opens at the address of `orders` and then the order's number. It is a screen like any other, but no menu shows it: link to it from `orders` with `orderLink(order.id)`, or `make verify` says nobody can reach it. Its "empty" is: there is no such thing (the server answered 404).
+3. **One source:** a screen's label, path and roles live in `frontend/src/app/nav.ts` only. Read a label with `screenById(id)?.label`; link with the helper. Relative imports only: the boundary check judges a file by its path.
+4. **Roles:** list only those that should see it. The server enforces the same map, and hiding a menu item protects nothing. `make api` rewrites the generated menu snapshots after you change a screen's roles: check the diff shows it only where you meant it.
+5. **States:** loading, empty and error, each built; long text and many items too. An open screen asks the server again every half minute: show the error state for `isLoadingError`, so one failed refresh never wipes the page, and never let new data overwrite what somebody is typing. The `design` skill has the rest.
+6. **Impact:** `make screens NAME=<name>` lists every link that points here, and the pages under it. A page that is replaced goes away whole, in the same change: its route file, its entry, its helper and its feature folder.
