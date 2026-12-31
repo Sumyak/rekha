@@ -1,4 +1,5 @@
-"""What waits for the owner, listed and never part of a level: notes and questions nobody has sorted, plans that need a
+"""What waits for the owner, listed and never part of a level: notes and questions nobody has sorted, things made
+outside the repo and still there, plans that need a
 recheck, later actions that need a person, and what was merged since the owner last looked.
 
 Written by Rekha; standard library only.
@@ -15,6 +16,7 @@ from health.registry import check
 from health.repo import CantCheck, Repo
 
 LEARNED, PARKED, PLANS = "docs/handoffs/learned.md", "docs/parked.md", "docs/plans/active"
+CLEANUP = "docs/cleanup.md"
 LATER = "backend/modules/core/management/commands/later_actions.py"
 LATER_S, UNKNOWN = 60, "outcome_unknown"
 TEXT = 300  # characters of a pick or an action shown
@@ -63,6 +65,24 @@ def parked(repo: Repo) -> list[Finding]:
     oldest = f", the oldest since {days[0]}" if days else ""
     what = f"{_number(len(rows), 'question')} you put off {'is' if len(rows) == 1 else 'are'} still open{oldest}"
     return [_line("knowledge.parked", what, PARKED, "answer the ones you can, and tell your agent")]
+
+
+@check("knowledge.cleanup", "knowledge", None)
+def cleanup(repo: Repo) -> list[Finding]:
+    """What was made outside the repo for a while, and is past the day it was to be gone by, or has no such day."""
+    out = []
+    for line in _text(repo, CLEANUP).splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not line.strip().startswith("|") or len(cells) < 4 or cells[0] == "What it is" or not cells[0].strip("-: "):
+            continue
+        name, place = cells[0][:TEXT], cells[1][:TEXT] or "it doesn't say where"
+        day = re.search(r"\b\d{4}-\d{2}-\d{2}\b", cells[-1])
+        if day and day.group() >= repo.today.isoformat():
+            continue
+        late = f"was to be gone by {day.group()}" if day else "has no day it is to be gone by"
+        fix = "remove it, or have your agent do it with your yes, then take its row out; or write a later day"
+        out.append(_line("knowledge.cleanup", f"“{name}” ({place}) {late}", CLEANUP, fix))
+    return out
 
 
 # --- the feature plans -----------------------------------------------------------------------------------------------

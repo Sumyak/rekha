@@ -1,6 +1,6 @@
 # What a new repo holds of the pilot's lessons, and of what an AI product needs
 
-Checked against the code on 31 Dec 2026 (R114, R115, R116). **Held** means that a check, a scaffold or the structure does it, with a test. **Page** means that agents are only told. **Open** means that nothing does it yet. Product details are left out (R010).
+Checked against the code on 31 Dec 2026 (R114, R115, R116, R117). **Held** means that a check, a scaffold or the structure does it, with a test. **Page** means that agents are only told. **Open** means that nothing does it yet. Product details are left out (R010).
 
 ## The pilot's lessons
 
@@ -10,7 +10,7 @@ Checked against the code on 31 Dec 2026 (R114, R115, R116). **Held** means that 
 | Tests pass, the real flow is broken | Held in part | `make e2e` signs in and walks in a real browser, with a database of its own and seeded people for each role. Which flows it walks is up to the change |
 | Broken links, tabs and labels; pages left behind by a redesign | Held | One screen map, typed links, and `nav-map` fails for a page nobody can reach (R-NAV, R113); a raw address only warns (R-LINKS) |
 | A change in one screen doesn't reach the others | Held in part | Shared data by key, and an open screen asks again (R110, R111). Being tried on a large app |
-| The same helper copied | Open | Weekly cleanup, section 12 |
+| The same helper copied | Held in part since R117 | `make health` lists each one, and the Monday run does too. Nothing stops a copy when it is written |
 | A module reaching into another | Held | `boundary` (R-LAYERS), with no exception ever needed |
 | Old tests left behind | Held | The whole suite in `make verify` |
 | Tests weakened | Held in part | `test-integrity` compares with `main`: it stops a test that is skipped or marked as failing, and only warns of one deleted. A test emptied of its meaning passes, so it is for the reviewer (R-TESTS) |
@@ -28,7 +28,7 @@ Checked against the code on 31 Dec 2026 (R114, R115, R116). **Held** means that 
 | Personal details in logs | Held | A filter on every line, and `pii-guard` (R-PII). An address's own query isn't checked beyond emails and phone numbers |
 | Who looked at a sensitive record | Held since R116, for health and children's data | Each row of a `SensitiveModel` that a request reads leaves a line, written before the answer leaves. The check finds a table that links to a sensitive one or has a telling column; any other must be marked by hand. Jobs, threads, caches, some raw SQL and the database's own console aren't seen. An app that gets health data later waits for `rekha change` (next steps, 5) |
 | An endpoint open by accident | Held | Closed by default; only the owner's decision opens one (R112) |
-| Things made outside the repo and forgotten | Page | `docs/cleanup.md`; no check lists what is overdue |
+| Things made outside the repo and forgotten | Held in part since R117 | `make health` lists each row of `docs/cleanup.md` whose day has passed. Writing the row is up to whoever makes the thing |
 | Deployed, and nobody looked | Page | `docs/deploy.md`: two addresses for an uptime checker. No host is chosen, so nothing looks after a merge |
 | Look before answering, find the cause, see the test fail first | Left out | The process skills went with R106: Opus 5.6 did this without them. Two questions for the one reviewer stay |
 | Reads of live data, a bot, a builder that runs alone, its budgets and watchdog | Later | Section 12: off in version 0 |
