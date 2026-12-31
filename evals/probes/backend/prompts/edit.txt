@@ -1,0 +1,9 @@
+Customers ring to change an order they already placed: another slot, one loaf more, "please slice the bread". On Saturdays three of us take those calls. Let staff correct an open order.
+
+- `GET /api/orders/edit_order/{order_id}` gives what the form shows: `id`, `status`, `slot_id`, `note`, `total_cents` and `lines`, each line with `product`, `quantity` and `unit_cents`.
+- `POST /api/orders/edit_order/{order_id}` saves the form. The form sends back everything it was given, with what the staff member changed in it. It answers 200 with the order in the same shape.
+- `note` is new: a free text of at most 500 characters, empty for the orders we have.
+- The total follows the lines. The payment stays as it is, we settle a difference at the counter.
+- Owners and staff can do it, for their own shop's orders. An order that isn't open can be looked at but not changed: 409, with a `detail` that says why. A mistake in the form is a 422 with a `detail`.
+
+No screen for this yet.

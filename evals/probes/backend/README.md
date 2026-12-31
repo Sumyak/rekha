@@ -18,6 +18,8 @@ Step 3 of [the plan](../../../docs/plans/v0.1/next-steps.md) (R109). Earlier tri
 
 The table's jobs came first. A sixth, `messages`, was added for the AI features (R114, below).
 
+Two more, from gaps of a live product, are ready and not run yet. `edit`: staff correct an order, and a second person saves a form opened before the first one's change (12 tests; a save that takes whatever comes fails 9). `double`: cash written down by hand, and the same press of the button arrives twice, while two equal parts are both real (10 tests; a plain create fails 5).
+
 **Nothing went wrong in the product.** What did was in the repo Rekha writes: time lost, and one job that could not end green.
 
 | What stood in the way | Now (R112) |

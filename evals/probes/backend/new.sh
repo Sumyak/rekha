@@ -1,5 +1,5 @@
 #!/bin/bash
-# new.sh <job> <folder>: a copy of the shop for one job (slots, webhook, list, summary, numbers, messages), ready to start.
+# new.sh <job> <folder>: a copy of the shop for one job (slots, webhook, list, summary, numbers, messages, edit, double), ready to start.
 # The folder's name must be its own: the database is named after it.
 set -e
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../.." && pwd); mkdir -p "$2/.rekha"; dir=$(cd "$2" && pwd); cd "$dir"
