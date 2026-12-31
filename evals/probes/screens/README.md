@@ -20,7 +20,7 @@ The owner asked on 2026-12-31 whether the small app of the earlier trials was su
 
 - **Every connected place followed in both shops:** no screen kept the old word, the old address still opened, and a new price reached the list, the order, the home page and the reports without a reload. Neither needed Rekha's instructions for it.
 - **Only the Rekha shop was safe when two people worked at once.** In the other one, staff who saved an order's lines while the owner changed prices brought the old price back with no word; an order was marked paid at a total nobody had seen; and a double press on "Change prices" said that 0 orders had changed. One run each: a direction, not a rate.
-- **Three faults were Rekha's own,** in the starter code both shops share, and are fixed (R109):
+- **Three faults were Rekha's own,** in the starter code both shops share, and are fixed (R110):
   - Somebody who opened a saved address while signed out landed on the home page after signing in.
   - Screens weren't refreshed when somebody came back to them. Both developers had switched that on for their own screens, against the starter code's default.
   - On a phone, one long name in a form with a `fieldset` made the whole page scroll sideways. It was the one failure of the 12 tests on the earlier app.

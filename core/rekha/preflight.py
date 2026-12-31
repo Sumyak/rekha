@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -21,6 +22,9 @@ INSTALL = {
     "gh": "install the GitHub CLI: https://cli.github.com/",
 }
 IGNORED = {".DS_Store"}
+# A Claude Code cloud session keeps other Node majors beside its default (the rendered tools/worktree_env.py has the
+# same line, and `make` puts the right one first).
+NODES = "/opt/node{}/bin"
 GH_TIMEOUT = 20  # seconds; `gh auth status` may reach the network
 STATES = ("empty", "new-git", "has-profile", "unfinished-setup", "has-draft", "not-empty")
 DRAFT_FILES = {"profile.draft.json", "profile.draft.backup.json"}  # every save writes both
@@ -32,6 +36,7 @@ class PreflightReport:
     state: str  # one of STATES
     missing: list[tuple[str, str]]  # (tool, install command)
     gh_logged_in: bool
+    cloud: bool = False  # a Claude Code cloud session: the skill's cloud part applies
 
     @property
     def ok(self) -> bool:
@@ -40,6 +45,10 @@ class PreflightReport:
 
 Which = Callable[[str], str | None]
 Run = Callable[..., Any]
+
+
+def in_cloud() -> bool:
+    return os.environ.get("CLAUDE_CODE_REMOTE") == "true"
 
 
 def has_commit(folder: Path, which: Which | None = None, run: Run | None = None) -> bool:
@@ -116,6 +125,8 @@ def node_problem(pack: Pack, which: Which, run: Run) -> str | None:
     found = re.match(r"v?(\d+)\.", done.stdout.strip()) if done.returncode == 0 else None
     if found is None or int(found.group(1)) >= need:
         return None
+    if in_cloud() and os.path.isfile(NODES.format(need) + "/node"):
+        return None
     return (
         f"Node {done.stdout.strip().removeprefix('v')} is too old: this needs Node {need} or newer. "
         f"Install Node {need} LTS from https://nodejs.org/en/download (on a Mac with Homebrew: `brew upgrade node`), "
@@ -127,6 +138,8 @@ def docker_problem(which: Which, run: Run) -> str | None:
     """Docker is installed but not running (`docker info` fails): what to do, in plain words. A docker that can't be
     asked at all is left to `make setup`, which says the same when it needs the database."""
     if which("docker") is None:
+        return None
+    if in_cloud() and which("dockerd"):  # installed there and stopped, always: `make setup` starts it
         return None
     try:
         done = run(["docker", "info"], capture_output=True, text=True, timeout=GH_TIMEOUT)
@@ -143,6 +156,33 @@ DOCKER_DOWN = (
 )
 
 
+NO_REPO = (
+    "this session has no GitHub repo to push to, and a cloud session keeps only what is pushed. Create a new, empty, "
+    "private repo on GitHub (https://github.com/new, with nothing ticked), start a cloud session on it, and run "
+    "/rekha:init there"
+)
+
+
+def has_origin(folder: Path, run: Run) -> bool:
+    ask = ["git", "-C", str(folder), "remote", "get-url", "origin"]
+    try:
+        return run(ask, capture_output=True, text=True, timeout=GH_TIMEOUT).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def gh_works(which: Which, run: Run) -> bool:
+    """`gh` is signed in. A cloud session signs it in for GitHub's plain calls only, and `gh auth status` calls that
+    invalid: there, a call that works is the answer."""
+    ask = ["gh", "api", "user", "--silent"] if in_cloud() else ["gh", "auth", "status"]
+    if which("gh") is None:
+        return False
+    try:
+        return run(ask, capture_output=True, text=True, timeout=GH_TIMEOUT).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def preflight(folder: Path, pack: Pack, *, which: Which | None = None, run: Run | None = None) -> PreflightReport:
     which = which or shutil.which
     run = run or subprocess.run
@@ -154,15 +194,10 @@ def preflight(folder: Path, pack: Pack, *, which: Which | None = None, run: Run 
         missing.append(("node", old))
     if "docker" in tools and (down := docker_problem(which, run)):
         missing.append(("docker", down))
-    gh_logged_in = False
-    if which("gh") is not None:
-        try:
-            gh_logged_in = (
-                run(["gh", "auth", "status"], capture_output=True, text=True, timeout=GH_TIMEOUT).returncode == 0
-            )
-        except (OSError, subprocess.SubprocessError):
-            gh_logged_in = False
-    return PreflightReport(state=_state(folder, which, run), missing=missing, gh_logged_in=gh_logged_in)
+    if in_cloud() and which("git") and not has_origin(folder, run):
+        missing.append(("a GitHub repo", NO_REPO))
+    signed_in = gh_works(which, run)
+    return PreflightReport(_state(folder, which, run), missing, gh_logged_in=signed_in, cloud=in_cloud())
 
 
 def describe(report: PreflightReport) -> str:
@@ -191,10 +226,11 @@ def describe(report: PreflightReport) -> str:
     else:
         lines.append(f"Folder: {report.state}.")
     if report.missing:
-        lines.append("Tools to install or update:")
+        lines.append("Missing:" if report.cloud else "Tools to install or update:")
         lines += [f"- {tool}: {how}" for tool, how in report.missing]
     if not report.gh_logged_in:
-        lines.append("gh: not logged in. Fix: run `gh auth login`.")
+        fix = "connect GitHub to Claude at https://claude.ai/connect-github" if report.cloud else "run `gh auth login`"
+        lines.append(f"gh: not logged in. Fix: {fix}.")
     if report.ok:
         lines.append("Everything is ready for /rekha:init.")
     return "\n".join(lines)

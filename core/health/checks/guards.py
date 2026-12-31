@@ -156,6 +156,11 @@ def why_unread(repo: Repo) -> str:
     """The fix for a GitHub that didn't answer: no `gh`, not logged in, or logged in without the rights."""
 
     def work() -> str:
+        if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
+            return (
+                "a cloud session's GitHub login may not read this: look at Settings › Branches on GitHub, or run "
+                "`make health` on a computer where `gh` is signed in as the owner"
+            )
         done = repo.run(["gh", "auth", "status", "--hostname", "github.com"], 60)
         if done.returncode == 127:
             return "install GitHub's command (https://cli.github.com), run `gh auth login`, then `make health` again"

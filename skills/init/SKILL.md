@@ -17,6 +17,15 @@ Rules that hold the whole way through:
 - Plain words to the owner: no jargon, no file paths unless asked. Say what they will see.
 - Never use `--no-verify`, never force-push, never commit to a branch the owner did not agree to. Nothing is pushed, no GitHub repo is created and no protection is switched on without the owner's yes to that very step.
 
+**In a cloud session** (step 1's answer says `"cloud": true`) the owner may have no terminal, and nothing is kept but what is pushed. The steps are the same, with these differences, which win over the step's own words:
+- Step 1: nobody can install a tool there, and `gh auth login` doesn't apply. Tell the owner what `message` says and stop until it is put right; without a GitHub repo to push to, no question is asked. Then say that this is best done in one sitting: until step 9's push, an ended session takes the answers and the setup with it.
+- Step 3: without the question tool, ask each round in plain chat: the same questions and options, numbered, the recommended one first.
+- Steps 7 and 11: nobody trusts a folder there; leave that out.
+- Step 8: the folder is a clone of the owner's GitHub repo, so the remote is there. Create none, and don't offer "on this computer only".
+- Step 9: the push is yours. Ask for one yes to both: to `main`, or, where that is refused, to this session's own branch, which the owner then renames to `main` on GitHub (Settings › General › Default branch; it is the repo's first branch). After the yes run `git push -u origin main`; if GitHub or the guard refuses it, `git push origin main:<this session's branch>`.
+- What steps 9 and 10 give the owner for their terminal, give as a page on GitHub. The red marks go off under Settings › Actions › General: disable Actions. The protection goes on under Settings › Branches, for `main`: require a pull request, with no approvals required (nobody can approve their own); require the checks `verify` and `e2e`; require branches to be up to date. GitHub may offer those checks only once they have run, so this can wait for the first pull request: say so on the to-do list.
+- Step 11, where GitHub's checks don't run and the owner approves changes: an agent runs `make check-pr PR=<number>` on each pull request and says what it found, and the owner then merges it on GitHub, with the merge button. Where changes go in by themselves, the agent runs `make merge` as the step says. The night run and seeing the app with `make dev` need a computer.
+
 ### 1. Preflight
 
 Run `rekha check preflight --json` in the folder. Its `state` decides:
