@@ -17,6 +17,15 @@ Rules that hold the whole way through:
 - Plain words to the owner: no jargon, no file paths unless asked. Say what they will see.
 - Never use `--no-verify`, never force-push, never commit to a branch the owner did not agree to. Nothing is pushed, no GitHub repo is created and no protection is switched on without the owner's yes to that very step.
 
+**In a cloud session** (step 1's answer says `"cloud": true`) the owner may have no terminal, and nothing is kept but what is pushed. The steps are the same, with these differences:
+- Say before the first question that it is best done in one sitting: until step 9's push, an ended session takes the answers and the setup with it.
+- Without the question tool, ask each round in plain chat: the same questions and options, numbered, the recommended one first.
+- The folder is a clone of the owner's empty GitHub repo, so step 8's remote is already there: create none. If `git remote get-url origin` finds none, the owner creates an empty private repo on GitHub and starts a session on it.
+- Nobody trusts a folder there: leave that out of steps 7 and 11.
+- Step 9's push is yours, on the owner's yes. If the session may push only a branch of its own, push the same commit there (`git push origin main:<branch>`). It is the repo's first branch, so the owner renames it to `main` on GitHub: Settings › General › Default branch.
+- What the other steps give the owner for their terminal, give as a page on GitHub: the red marks go off under Settings › Actions › General (disable Actions); the protection goes on under Settings › Branches (`main`: a pull request, and the checks `verify` and `e2e`).
+- In the report, where GitHub's checks don't run: an agent runs `make check-pr PR=<number>` on each pull request and says what it found, and the owner merges it on GitHub. The night run and seeing the app with `make dev` need a computer.
+
 ### 1. Preflight
 
 Run `rekha check preflight --json` in the folder. Its `state` decides:

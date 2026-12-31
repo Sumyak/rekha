@@ -212,7 +212,6 @@ def test_a_guard_this_computers_python_cannot_run_fails(guarded):
 
 
 def test_a_cloud_session_is_told_the_guard_may_be_off_and_the_level_stays(guarded, monkeypatch):
-    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
     assert found(guarded, "guards.hooks-run") == []
     monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
     [f] = found(guarded, "guards.hooks-run")
@@ -475,6 +474,14 @@ def test_what_github_does_not_say_is_unknown(logged_in, fix, guarded, gh):
     on_github(guarded)
     [f] = found(guarded, SERVER)
     assert f.status == "unknown" and fix in f.fix
+
+
+def test_in_a_cloud_session_nobody_is_told_to_sign_in(guarded, gh, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    gh(logged_in=False, protection=(1, {"message": "Not Found"}))
+    on_github(guarded)
+    [f] = found(guarded, SERVER)
+    assert f.status == "unknown" and "Settings › Branches" in f.fix and "auth login" not in f.fix
 
 
 @pytest.mark.parametrize(

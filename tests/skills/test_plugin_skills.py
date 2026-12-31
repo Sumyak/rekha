@@ -588,5 +588,13 @@ def test_init_report_gives_the_owner_make_merge_there():
     assert "Nothing runs at night there until they type `make nightly-on`" in there and "never run it yourself" in there
 
 
+def test_init_says_what_differs_in_a_cloud_session():
+    """R108: no terminal, no question tool in a project's thread, the remote is there, and only a push is kept."""
+    part = INIT[INIT.index("**In a cloud session**") : INIT.index("### 1. Preflight")]
+    for said in ("one sitting", "plain chat", "create none", "make check-pr PR=<number>", "Settings › Branches"):
+        assert said in part, said
+    assert "on the owner's yes" in part and "gh auth login" not in part
+
+
 def test_health_says_what_make_merge_stands_for():
     assert "make merge" in HEALTH and "GitHub's checks don't run" in HEALTH

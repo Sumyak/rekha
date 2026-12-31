@@ -22,8 +22,8 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | Step | What | State |
 |---|---|---|
 | 1 | Cloud support | Done (R108) |
-| 2 | `/rekha:init` from the cloud | Next |
-| 3 | Back end | |
+| 2 | `/rekha:init` from the cloud | Built; a real owner's run is left |
+| 3 | Back end | Next |
 | 4 | Front end | Starts from the running front end trial |
 | 5 | `rekha change` | |
 | 6 | Weekly cleanup | |

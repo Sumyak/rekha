@@ -67,3 +67,9 @@ def copy(repo: Path, tmp_path: Path) -> Path:
     shutil.copytree(repo, out, symlinks=True)
     _chmod_tree(out, writable=True)
     return out
+
+
+@pytest.fixture(autouse=True)
+def _no_cloud_session(monkeypatch):
+    """As in tests/conftest.py: a cloud session's own variable never decides what a test sees."""
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)

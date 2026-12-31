@@ -336,7 +336,8 @@ def test_has_draft_offers_to_resume(tmp_path, cli, capsys):
 def test_preflight_cli_json(tmp_path, cli, capsys):
     assert main(["check", "preflight", str(tmp_path), "--pack", "pack-mini", "--json"]) == 0
     shown = json.loads(capsys.readouterr().out)
-    assert shown == {"state": "empty", "ok": True, "missing": [], "gh_logged_in": True, "message": shown["message"]}
+    said = {"state": "empty", "ok": True, "missing": [], "gh_logged_in": True, "cloud": False}
+    assert shown == said | {"message": shown["message"]}
 
 
 def test_preflight_cli_defaults_to_the_current_folder(tmp_path, cli, capsys, monkeypatch):
@@ -426,3 +427,53 @@ def test_missing_docker_is_still_the_install_message(tmp_path):
         tmp_path, DJANGO_REACT, which=lambda t: None if t == "docker" else every_tool(t), run=node_says("v24.1.0")
     )
     assert dict(r.missing)["docker"].startswith("install Docker")
+
+
+# --- a Claude Code cloud session (R108): seen there with Node 22 first, Docker stopped, `gh auth status` red ----
+
+
+def cloud_says(calls: list, signed_in: bool = True):
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[0] == "node":
+            return subprocess.CompletedProcess(cmd, 0, "v22.24.0\n", "")
+        if cmd[0] == "docker" or cmd[:2] == ["gh", "auth"]:
+            return subprocess.CompletedProcess(cmd, 1, "", "")
+        if cmd[0] == "gh":
+            return subprocess.CompletedProcess(cmd, 0 if signed_in else 1, "", "")
+        return REAL_RUN(cmd, **kwargs)
+
+    return run
+
+
+@pytest.fixture
+def cloud(tmp_path, monkeypatch):
+    (tmp_path / "node24").mkdir()
+    (tmp_path / "node24/node").write_text("")
+    monkeypatch.setattr("rekha.preflight.NODES", str(tmp_path / "node{}"))
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    return load_pack(rekha.ROOT, "django-react")
+
+
+def test_a_cloud_session_is_ready_as_it_comes(tmp_path, cloud, monkeypatch):
+    report = preflight(tmp_path / "new", cloud, which=every_tool, run=cloud_says([]))
+    assert report.ok and report.cloud, describe(report)
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE")
+    report = preflight(tmp_path / "new", cloud, which=every_tool, run=cloud_says([]))
+    assert {tool for tool, _ in report.missing} == {"node", "docker"} and not report.gh_logged_in
+    assert not report.cloud
+
+
+def test_a_cloud_session_still_says_what_is_really_missing(tmp_path, cloud):
+    (tmp_path / "node24/node").unlink()
+    no_docker = lambda tool: None if tool in ("docker", "dockerd") else every_tool(tool)  # noqa: E731
+    report = preflight(tmp_path / "new", cloud, which=no_docker, run=cloud_says([], signed_in=False))
+    assert {tool for tool, _ in report.missing} == {"node", "docker"}
+    assert "claude.ai/connect-github" in describe(report) and "gh auth login" not in describe(report)
+
+
+def test_the_repo_looks_for_node_where_preflight_does():
+    from rekha.preflight import NODES
+
+    tool = rekha.ROOT / "packs/django-react/templates/tools/worktree_env.py"
+    assert f'NODES = "{NODES}"' in tool.read_text()

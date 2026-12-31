@@ -38,7 +38,7 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 
 **The order, and each step in detail, is in [the next steps](../plans/v0.1/next-steps.md) (R109).** The first user's own setup can start at any time and holds nothing up; what it shows goes to the front.
 
-- Building in the cloud (R108): a repo Rekha wrote sets itself up, checks itself and keeps `main` safe in a cloud session. Next: `/rekha:init` from one.
+- Building in the cloud (R108): a repo Rekha wrote sets itself up, checks itself and keeps `main` safe in a cloud session, and `/rekha:init` starts one there.
 - The back end, then the front end: trials on jobs that go wrong in real use, and the worst fixed first.
 - Fixes from the first user's first week, each with a test.
 - `rekha change`: an answer changed after `init` (R033).
