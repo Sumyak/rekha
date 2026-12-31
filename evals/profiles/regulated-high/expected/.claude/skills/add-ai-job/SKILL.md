@@ -15,7 +15,7 @@ Only `backend/modules/ai/` calls AI providers, and every job goes through its `r
 6. **Going live:** connect the provider in `backend/modules/ai/adapters.py` if nobody has (a new service is the owner's choice, and so is the daily limit). Its key is a setting read with `env.secret`, which takes it from the file `<NAME>_FILE` names, so it never shows in a command or a log. Put the version, settings and prices in `backend/modules/ai/live.toml`, then `make ai-eval NAME=<job>`, which writes the record. `make verify` refuses the version without a passing eval record, or with a failed safety case. Answers from a trial server on this computer are a rehearsal, and write none. Without the real provider's key, leave the job out of that file: callers get a `Fallback`, and the report opens with what the owner must run.
 7. **Pictures and recordings** get a manual evaluation where a rule can't judge the answer, with its evidence in `docs/research/`.
 
-The later action, in the feature's `workflow.py`:
+The later action, in the feature's flow:
 
 ```python
 @later("orders.sort_message.sort", tries=4, outside=True)

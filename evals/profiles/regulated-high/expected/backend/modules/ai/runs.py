@@ -13,22 +13,22 @@ shape, or with a `Fallback` that says why there is none.
 - A busy provider: the backup model at once. Unavailable, or an answer that doesn't fit: the same model
   once more, then the backup. A request the provider rejects: not again.
 - With organisations (E3), it is called inside `scoped(organisation)`, like any work on their rows.
-- The most a request can cost is set aside before it is made, so the day's limit holds, also when several
-  workers ask at once.
+- About the most a request can cost is set aside before it is made, and what it did cost is put in its
+  place, so several workers can't pass the day's limit together. One that got no answer counts as nothing.
 - No text that was sent, and no answer, is written to a log.
 Written by Rekha.
 """
 
+import json
 import logging
-import traceback
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import astuple, dataclass, field, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import F, Model
 from django.utils.crypto import salted_hmac
 
@@ -46,11 +46,14 @@ from modules.ai.provider import (
     StrictAnswer,
     Turn,
     use_tool,
+    where_it_failed,
 )
 from modules.ai.versions import JobNotLive, Unusable, Version, limits, live_version, read_answer, usd
 from modules.core import api as core
 
 logger = logging.getLogger(__name__)
+ONE_AT_A_TIME = "ai_run_one_at_a_time"  # the constraint in models.py
+MOST_TOKENS = 100_000_000  # no request has more: a larger number is a mistake of the adapter
 LOST_AFTER = timedelta(minutes=15)  # a run whose worker died: the question may be asked again
 TIME_FOR_ALL_TRIES = timedelta(minutes=3)
 
@@ -95,6 +98,7 @@ class Used:
     tokens_out: int = 0
     usd: float = 0.0
     limited: bool = False  # the product's runs keep to the day's limit; the evals are asked for by a person
+    stop_at: datetime | None = None  # no further request after it, also in the middle of a tool's questions
 
 
 @dataclass(frozen=True)
@@ -123,17 +127,20 @@ def ask(
     used.model = settings.model
     calls = 0
     while True:
+        if used.stop_at and core.now() >= used.stop_at:
+            raise Unusable("too_slow")
         with _set_aside(question, used) as spent:
             used.asked += 1
             reply = adapter.ask(question)
-            spent.append(usd(settings.model, reply.tokens_in, reply.tokens_out))
-        used.tokens_in += reply.tokens_in
-        used.tokens_out += reply.tokens_out
+            tokens_in, tokens_out = (min(max(0, n), MOST_TOKENS) for n in (reply.tokens_in, reply.tokens_out))
+            spent.append(usd(settings.model, tokens_in, tokens_out))
+        used.tokens_in += tokens_in
+        used.tokens_out += tokens_out
         used.usd += spent[0]
         if reply.stop == "done":
             return read_answer(reply.text, version.shape)
         if reply.stop != "tools" or not reply.calls:
-            raise Unusable(reply.stop)
+            raise Unusable(str(reply.stop)[:40] or "no_stop")
         calls += len(reply.calls)
         if calls > settings.max_tool_calls:
             raise Unusable("too_many_tool_calls")
@@ -148,14 +155,18 @@ class OverLimit(Exception):
 
 @contextmanager
 def _set_aside(question: Question, used: Used) -> Iterator[list[float]]:
-    """The most this request is likely to cost, taken from the day's money before it is made, and what it did
+    """About the most this request can cost, taken from the day's money before it is made, and what it did
     cost put in its place after. So workers that ask at the same moment can't pass the limit together."""
     spent: list[float] = []
     if not used.limited:
         yield spent
         return
-    given = [question.prompt, question.text, *(r.text for turn in question.turns for r in turn.results)]
-    tokens = sum(len(text.encode()) for text in given) // 3 + 3000 * len(question.files) + 1000
+    given = [question.prompt, question.text, json.dumps(question.schema)]
+    given += [t.description + json.dumps(t.arguments.model_json_schema()) for t in question.tools]
+    for turn in question.turns:
+        given += [turn.reply.text, *(c.arguments for c in turn.reply.calls), *(r.text for r in turn.results)]
+    size = sum(len(text.encode(errors="replace")) for text in given)
+    tokens = size // 3 + sum(f.most_tokens for f in question.files) + 1000
     most = round(usd(question.settings.model, tokens, question.settings.max_tokens), 6)
     day, first_today = AiSpend.objects.get_or_create(day=core.today())
     today = AiSpend.objects.filter(pk=day.pk)
@@ -169,18 +180,25 @@ def _set_aside(question: Question, used: Used) -> Iterator[list[float]]:
         today.update(usd=F("usd") + round(sum(spent) - most, 6), requests=F("requests") + 1)
 
 
-def material_for(version: Version, text: str, files: Sequence[InputFile], finders: Finders) -> Material:
-    """The input as it is sent: contact details masked, unless the job's settings say it needs them."""
+def material_for(
+    version: Version, text: str, files: Sequence[InputFile], finders: Finders, answers: str = ""
+) -> Material:
+    """The input as it is sent: contact details masked, unless the job's settings say it needs them. `answers`
+    is who answers. Its fingerprint is that of everything an answer depends on, so none is given again after a
+    prompt, a shape or the provider changed."""
     wanted = sorted(t.name for t in version.tools)
     if sorted(finders) != wanted:
         raise ValueError(
             f"The AI job `{version.job}` was given the tools {sorted(finders)}, and v{version.number} has {wanted}. "
             f"Fix: pass a function for each tool in answers/{version.job}_v{version.number}.py."
         )
-    sent = text if version.settings.send_contacts else core.mask(text)
-    parts = [version.job, version.number, astuple(version.settings), sent, [(f.media_type, f.sha256) for f in files]]
+    if not version.settings.send_contacts:
+        text, files = core.mask(text), [replace(f, name=core.mask(f.name)) for f in files]
+    told = [version.prompt, version.shape.model_json_schema(), [t.description for t in version.tools]]
+    asked = [text, [(f.media_type, f.sha256) for f in files]]
+    parts = [version.job, version.number, astuple(version.settings), told, asked, answers]
     digest = salted_hmac("modules.ai", repr(parts), algorithm="sha256").hexdigest()
-    return Material(text=sent, files=tuple(files), finders=finders, fingerprint=digest)
+    return Material(text=text, files=tuple(files), finders=finders, fingerprint=digest)
 
 
 def run(
@@ -198,33 +216,48 @@ def run(
     except JobNotLive as e:
         logger.warning("%s", e, exc_info=True)
         return Fallback(Reason.NOT_LIVE)
-    material = material_for(version, text, files, tools or {})
+    try:
+        adapter, broken = ModelAdapter.build(), ""
+        answers = f"{type(adapter).__name__} {adapter.host}"
+    except NotConnected:
+        return Fallback(Reason.NOT_CONNECTED)
+    except Exception as e:  # its settings, or the provider's own package
+        adapter, answers, broken = None, "", where_it_failed(e)
+    if adapter is None:
+        logger.error("The AI adapter can't be made: %s", broken)
+        return Fallback(Reason.UNAVAILABLE)
+    material = material_for(version, text, files, tools or {}, answers)
     if not text.strip() and not files:
         return Fallback(Reason.NO_INPUT)
     if len(material.text) > version.settings.max_chars:
         return Fallback(Reason.TOO_LONG)
     # What a tool finds changes from one minute to the next, so an answer that used one isn't given again.
-    if not again and not tools and (known := _answered(version, material)):
+    may_repeat = not again and not tools
+    if may_repeat and (known := _answered(version, material)):
         return known
     row = _begin(version, material, about)
     if row is None:
         return Fallback(Reason.IN_PROGRESS)
-    used, answer, reason, code = Used(limited=True), None, Reason.UNAVAILABLE, "stopped"
+    if may_repeat and (known := _answered(version, material)):  # another worker got it a moment ago
+        row.delete()
+        return known
+    used = Used(limited=True, stop_at=core.now() + TIME_FOR_ALL_TRIES)
+    answer, reason, code, kept = None, Reason.UNAVAILABLE, "stopped", False
     try:
-        answer, reason, code = _try(version, material, used)
+        answer, reason, code = _try(version, material, used, adapter)
     finally:  # a worker that is told to stop says so, and what it spent counts
-        _finish(row, used, answer, code)
-    return Fallback(reason, row.pk) if answer is None else Proposal(answer, row.pk)
+        kept = _finish(row, used, answer, code)
+    return Proposal(answer, row.pk) if answer is not None and kept else Fallback(reason, row.pk)
 
 
-def _try(version: Version, material: Material, used: Used) -> tuple[StrictAnswer | None, Reason, str]:
+def _try(
+    version: Version, material: Material, used: Used, adapter: ModelAdapter
+) -> tuple[StrictAnswer | None, Reason, str]:
     """The tries, in order: (the answer or None, the reason there is none, its short code)."""
-    adapter = ModelAdapter.build()
-    stop_at = core.now() + TIME_FOR_ALL_TRIES
     reason, code = Reason.UNAVAILABLE, "unavailable"
     for settings in filter(None, (version.settings, version.backup)):
         for _ in range(2):
-            if core.now() >= stop_at:
+            if used.stop_at and core.now() >= used.stop_at:
                 return None, reason, code
             where = ""
             try:
@@ -239,8 +272,7 @@ def _try(version: Version, material: Material, used: Used) -> tuple[StrictAnswer
                 reason, code = Reason.UNAVAILABLE, e.code
             except Exception as e:  # the adapter let one of the provider's own errors through
                 reason, code = Reason.UNAVAILABLE, type(e).__name__[:40]
-                last = traceback.extract_tb(e.__traceback__)[-1]
-                where = f" at {last.filename}:{last.lineno}"  # never its message, which may repeat the text
+                where = f" ({where_it_failed(e)})"
             if reason == Reason.OVER_LIMIT:
                 logger.error(
                     "AI has reached the day's $%s (live.toml): %s isn't asked", limits().usd_per_day, version.job
@@ -255,8 +287,12 @@ def _try(version: Version, material: Material, used: Used) -> tuple[StrictAnswer
 def _answered(version: Version, material: Material) -> Proposal | None:
     """The answer this very question got before, while it is kept."""
     rows = AiRun.objects.filter(fingerprint=material.fingerprint, status=AiRun.Status.ANSWERED, answer__isnull=False)
-    row = rows.order_by("-started_at").first()
-    return Proposal(version.shape.model_validate(row.answer, strict=False), row.pk) if row else None
+    kept_since = core.now() - timedelta(days=limits().keep_answers_days)
+    row = rows.filter(finished_at__gte=kept_since).order_by("-started_at").first()
+    try:
+        return Proposal(read_answer(json.dumps(row.answer), version.shape), row.pk) if row else None
+    except Unusable:  # the shape's own checks changed since
+        return None
 
 
 def _begin(version: Version, material: Material, about: Model | None) -> AiRun | None:
@@ -274,7 +310,9 @@ def _begin(version: Version, material: Material, about: Model | None) -> AiRun |
     try:
         with transaction.atomic(durable=True):
             row.save()
-    except IntegrityError:
+    except IntegrityError as e:
+        if ONE_AT_A_TIME not in str(e):  # no organisation, say: a mistake in the code, not another worker
+            raise
         return None
     except RuntimeError:
         raise RuntimeError(
@@ -284,14 +322,26 @@ def _begin(version: Version, material: Material, about: Model | None) -> AiRun |
     return row
 
 
-def _finish(row: AiRun, used: Used, answer: StrictAnswer | None, code: str) -> None:
+def _finish(row: AiRun, used: Used, answer: StrictAnswer | None, code: str) -> bool:
+    """Write the run's outcome. False when the database can't keep it: then the run failed, and says so."""
     row.status = AiRun.Status.FAILED if answer is None else AiRun.Status.ANSWERED
     row.reason, row.model = code, used.model or row.model
     row.asked, row.tokens_in, row.tokens_out = used.asked, used.tokens_in, used.tokens_out
     row.usd = round(used.usd, 6)  # pyright: ignore[reportAttributeAccessIssue]
-    row.answer = None if answer is None else answer.model_dump(mode="json")
+    # As the model wrote it, so it can be read again: by its own field names, without what the shape computes.
+    row.answer = None if answer is None else answer.model_dump(mode="json", by_alias=True, round_trip=True)
     row.finished_at = core.now()
-    row.save()
+    try:
+        with transaction.atomic():
+            row.save()
+        return True
+    except (DatabaseError, ValueError) as e:
+        failed = where_it_failed(e)
+    logger.error("AI run %s of %s can't be saved: %s", row.pk, row.job, failed)
+    AiRun.objects.filter(pk=row.pk).update(
+        status=AiRun.Status.FAILED, reason="not_saved", asked=used.asked, answer=None, finished_at=core.now()
+    )
+    return False
 
 
 def empty_old_answers() -> int:

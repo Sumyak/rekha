@@ -12,6 +12,7 @@ Written by Rekha.
 
 import importlib
 import json
+import math
 import re
 import tomllib
 from dataclasses import dataclass, replace
@@ -136,15 +137,34 @@ def _no_number(name: str) -> Any:
     raise ValueError(f"{name} isn't JSON")
 
 
+def _finite(digits: str) -> float:
+    number = float(digits)
+    if not math.isfinite(number):  # 1e999
+        raise ValueError("a number is too large")
+    return number
+
+
+def _can_be_kept(value: Any) -> bool:
+    """Whether the database can keep it: no text in it has a NUL or half a character."""
+    if isinstance(value, dict):
+        return all(_can_be_kept(part) for pair in value.items() for part in pair)
+    if isinstance(value, list):
+        return all(map(_can_be_kept, value))
+    return not isinstance(value, str) or not any(c == "\0" or "\ud800" <= c <= "\udfff" for c in value)
+
+
 def read_answer(text: str, shape: type[StrictAnswer]) -> StrictAnswer:
     """The model's text as the job's answer, or `Unusable`: JSON and nothing around it (one code fence is
-    fine), no key twice, no NaN, every field there and of its own type, no field the shape doesn't name."""
+    fine), no key twice, no NaN, nothing the database can't keep, every field there and of its own type, no
+    field the shape doesn't name."""
     fenced = FENCED.fullmatch(text)
     body = fenced.group(1) if fenced else text
     try:
-        json.loads(body, object_pairs_hook=_once, parse_constant=_no_number)
+        kept = _can_be_kept(json.loads(body, object_pairs_hook=_once, parse_constant=_no_number, parse_float=_finite))
     except (ValueError, RecursionError):
         raise Unusable("not_json") from None
+    if not kept:
+        raise Unusable("odd_characters")
     try:
         return shape.model_validate_json(body)
     except ValidationError:

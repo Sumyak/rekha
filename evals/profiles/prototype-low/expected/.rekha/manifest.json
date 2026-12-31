@@ -592,7 +592,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "35682afb2807cb0dceeba69a6cecd8eceba6cc088d305052abeb9bacd7685ba4"
+      "sha256": "4e18e69ea2996240b2eea26facf52da03ef263cfbde7c1782fb71103d8b8b1f4"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -957,7 +957,7 @@
     "backend/modules/core/read_only.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f84075bb23cc31e373532b0a477d8a25dc21c9dbc22b552726927725be6a7faf"
+      "sha256": "f81ca3ebbd0e6630748a0a712b66bb0ec6f1da276b6469e9b70ce5c42b4484c4"
     },
     "backend/modules/core/tests/__init__.py": {
       "kind": "seeded",
@@ -988,6 +988,11 @@
       "kind": "seeded",
       "mode": "644",
       "sha256": "fedbbf3d14374c8ec01c4e03d4ca2d79c45f1fb7c0858eb26b1c8b4da3ed1c4d"
+    },
+    "backend/modules/core/tests/test_read_only.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9ae7dc2d88381abda9de6adce81ec0c8c41bcb135af135d786ce998122a34445"
     },
     "backend/seed.py": {
       "kind": "seeded",

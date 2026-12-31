@@ -16,7 +16,7 @@ Only `backend/modules/ai/` calls AI providers, and every job goes through its `r
 7. **Pictures and recordings** get a manual evaluation where a rule can't judge the answer, with its evidence in `docs/research/`.
 {% if flags.has_jobs %}
 
-The later action, in the feature's `workflow.py`:
+The later action, in the feature's flow:
 
 ```python
 @later("orders.sort_message.sort", tries=4, outside=True)

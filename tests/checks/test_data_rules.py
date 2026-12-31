@@ -647,9 +647,12 @@ def test_a_live_prompt_with_a_passing_record_at_its_settings_passes(tmp_path, re
         ({"prompt_sha256": "0" * 64}, "prompts/summarise_order/v2.md changed after its eval ran"),
         ({"answer_sha256": "0" * 64}, "answers/summarise_order_v2.py changed after its eval ran"),
         ({"answer_sha256": ...}, "doesn't say which answer shape it ran"),
-        ({"cases_sha256": "0" * 64}, "eval_cases/summarise_order.json changed after its eval ran"),
+        ({"cases_sha256": "0" * 64}, "eval_cases/summarise_order.json or a file it names changed after its eval ran"),
         ({"cases_sha256": ...}, "doesn't say which cases it ran"),
         ({"host": ""}, "doesn't say which provider's `host` answered"),
+        ({"host": "http://127.0.0.1:8899"}, "is a trial server on this computer"),
+        ({"host": "::1"}, "is a trial server on this computer"),
+        ({"host": "localhost.:80"}, "is a trial server on this computer"),
     ],
 )
 def test_live_prompt_without_record_or_with_a_failed_safety_case_fails(tmp_path, rendered, changes, words):
@@ -665,6 +668,27 @@ def test_live_prompt_without_record_or_with_a_failed_safety_case_fails(tmp_path,
     done = run_checks(repo, "ai-gate")
     assert done.returncode == 1 and words in done.stdout, done.stdout
     assert broken(done, "R-AI") and "then run `make ai-eval NAME=<job>`" in done.stdout
+
+
+def test_the_record_covers_the_cases_files_and_the_whole_shape(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    ai = repo / "backend/modules/ai"
+    cases = b'{"cases": [{"files": ["a.png"]}]}'
+    digest = hashlib.sha256(cases + b"a.png" + b"one picture").hexdigest()
+    go_live(repo, record(cases_sha256=digest))
+    (ai / "eval_cases/summarise_order.json").write_bytes(cases)
+    (ai / "eval_cases/files/a.png").write_bytes(b"one picture")
+    assert run_checks(repo, "ai-gate").returncode == 0
+    (ai / "eval_cases/files/a.png").write_bytes(b"another picture")
+    done = run_checks(repo, "ai-gate")
+    assert done.returncode == 1 and "or a file it names changed after its eval ran" in done.stdout, done.stdout
+    (ai / "eval_cases/files/a.png").write_bytes(b"one picture")
+    shape = SHAPE + "\nfrom modules.ai.answers.shared import Line\nfrom . import more\n"
+    (ai / "answers/summarise_order_v2.py").write_text(shape)
+    go = record(cases_sha256=digest, answer_sha256=hashlib.sha256(shape.encode()).hexdigest())
+    (ai / "evals/summarise_order/v2.json").write_text(json.dumps(go, indent=2))
+    done = run_checks(repo, "ai-gate")
+    assert done.returncode == 1 and "takes ., modules.ai.answers.shared from other files" in done.stdout, done.stdout
 
 
 def test_live_settings_and_prompt_must_be_there(tmp_path, rendered):

@@ -9,6 +9,7 @@ import pytest
 from django.core.management import CommandError, call_command
 
 from modules.ai import api as ai
+from modules.ai import evaluate
 from modules.ai.adapters import ModelAdapter
 from modules.ai.evaluate import BadCases, load_cases, unmet
 
@@ -59,15 +60,58 @@ def test_an_unusable_answer_fails_and_the_backup_has_its_own_record(job: Job, re
     assert not (job.folder / "evals/sum_up/v1.json").exists()
 
 
-def test_a_provider_that_gives_nothing_writes_nothing(job: Job):
+def test_a_provider_that_gives_nothing_writes_nothing(job: Job, monkeypatch: pytest.MonkeyPatch):
+    def no_key(self: Any, question: Any) -> Any:
+        raise ai.NotConnected
+
+    monkeypatch.setattr(ModelAdapter, "ask", no_key)
     write(job, CASE)
-    with pytest.raises(CommandError, match="not_connected"):  # the real adapter, as it comes
+    with pytest.raises(CommandError, match="not_connected"):
         call_command("ai_eval", "sum_up")
     assert not (job.folder / "evals").exists()
 
 
+def test_a_busy_moment_does_not_throw_the_whole_eval_away(job: Job, monkeypatch: pytest.MonkeyPatch):
+    waited: list[float] = []
+    replies: list[Any] = [ai.Busy(), FIRE, ai.Unavailable(), ai.Busy(), FIRE, FIRE]
+
+    def ask(self: Any, question: Any) -> Any:
+        given = replies.pop(0)
+        if isinstance(given, Exception):
+            raise given
+        return given
+
+    monkeypatch.setattr(evaluate.time, "sleep", waited.append)
+    monkeypatch.setattr(ModelAdapter, "ask", ask)
+    monkeypatch.setattr(ModelAdapter, "host", "api.example.test")
+    write(job, CASE)
+    call_command("ai_eval", "sum_up")
+    assert record(job)["passed"] == 1 and waited == [5, 5, 20]
+
+
+def test_the_record_covers_the_files_the_cases_name(job: Job, real_adapter: list[Any]):
+    (job.folder / "eval_cases/files/a.png").write_bytes(b"made up")
+    write(job, CASE | {"files": ["a.png"]})
+    real_adapter += [FIRE] * 3
+    call_command("ai_eval", "sum_up")
+    cases = (job.folder / "eval_cases/sum_up.json").read_bytes()
+    assert record(job)["cases_sha256"] == hashlib.sha256(cases + b"a.png" + b"made up").hexdigest()
+
+
 @pytest.mark.parametrize(
-    "address", ["", "http://127.0.0.1:8899", "localhost:1", "http://[::1]:80/v1", "http://0.0.0.0:1"]
+    "address",
+    [
+        "",
+        "http://127.0.0.1:8899",
+        "localhost:1",
+        "localhost.",
+        "http://[::1]:80/v1",
+        "::1",
+        "http://0.0.0.0:1",
+        "http://me@localhost/",
+        "host.docker.internal:80",
+        "models.localhost",
+    ],  # fmt: skip
 )
 def test_a_trial_server_is_a_rehearsal(
     job: Job, real_adapter: list[Any], monkeypatch: pytest.MonkeyPatch, address: str
@@ -98,6 +142,8 @@ def test_a_tool_finds_what_the_case_says(job: Job, real_adapter: list[Any], db: 
         ({"expect": {"urgent": {"looks": True}}}, "`looks` isn't a rule"),
         ({"expect": {"summary": {"includes": "fire"}}}, "can't be held against"),
         ({"expect": {"summary": {"excludes": []}}}, "can't be held against"),
+        ({"expect": {"summary": {"includes": [12]}}}, "can't be held against"),
+        ({"expect": {"summary": {"count": True}}}, "can't be held against"),
         ({"text": ""}, "no `text` and no `files`"),
         ({"files": ["gone.png"]}, "files/gone.png isn't there"),
         ({"tools": {"find_order": "x"}}, "each of the job's tools"),

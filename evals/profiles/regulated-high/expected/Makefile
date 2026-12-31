@@ -144,6 +144,7 @@ new-ai-job:
 # Asks the real provider every eval case at the live settings, and writes the record that lets the version go live.
 ai-eval:
 	$(call need,NAME,make ai-eval NAME=summarise_order [BACKUP=1])
+	@$(TOOL) tools/setup.py --db-only
 	@$(UV) python backend/manage.py ai_eval "$(NAME)"$(if $(BACKUP), --backup)
 
 # Context, feature plans, flows and the rule lifecycle.

@@ -69,3 +69,5 @@ So the old one was not wrong here: Opus 5.6 built the missing parts itself (a ru
 | A later action that gives up doesn't tell the feature, so a record could wait for ever (both) | Open: passed on to the back end work on large apps |
 
 One run each, so time and tokens are a direction and not a rate; the author of the tests wrote the change.
+
+A fresh reviewer then attacked the changed code for real and found 11 faults, now fixed with a test each. The three worst: an answer with a character Postgres can't keep raised instead of falling back; a tool that queued a job got it run, since the worker queues over a connection of its own; and ten large files at once passed the day's limit six times over, because each file counted as 3,000 tokens. The two runs above are from before these fixes.

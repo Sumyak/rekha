@@ -23,7 +23,7 @@
     ".claude/skills/add-ai-job/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "30a07c20473703be8308e41e9cd0991f3dfce2db9fcfbc92c0a5ca1194ad769b"
+      "sha256": "39fc13080ac6973df455bedc3e2069a73f0f0c5f39f124253e8a7edd6ecbb905"
     },
     ".claude/skills/add-check/SKILL.md": {
       "kind": "seeded",
@@ -602,7 +602,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "27bfa8de5a2459c515259cbc4fe785fef7c636c1a60c9453b57c283e3be19e16"
+      "sha256": "b4f6209fcc30753820d344aa22d7808cddeb4d5f0498706450b761ae49cb41d7"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -617,7 +617,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "9323ef6d82ee98a2cf677bdc356f2790e1ed4be3f0764ba05e9fa1d9404f0f8a"
+      "sha256": "d4c64bf35d9d388cac78a59825c3700dafd840e239af14b17417de588482db8d"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -847,7 +847,7 @@
     "backend/modules/ai/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "13b1074ae21ef2f2ee16a4435f830c754a313b0948fc5d330313617fc63e71f5"
+      "sha256": "c55d8b13beec2c6f4fdf383a16ae79f6d4d60965e2d2ce818a74f3b60de7b472"
     },
     "backend/modules/ai/CLAUDE.md": {
       "kind": "seeded",
@@ -892,7 +892,7 @@
     "backend/modules/ai/evaluate.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "94d87ffcb2de00bd90d1ed72f5f705f7d82ec6fbfb91604ffc175bc705dd4254"
+      "sha256": "9c62ae9d1442641cc460f83b97fd22575fcb1c67f0dc14d845dd85ce2d02766d"
     },
     "backend/modules/ai/live.toml": {
       "kind": "seeded",
@@ -937,12 +937,12 @@
     "backend/modules/ai/provider.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "43392325d3c8a7bb55282a9b8a08fd02ed49485bd12a10b8c25c9fd40bb17a0e"
+      "sha256": "2ea467b162318d51cd2770d10a5f6e7ef05916fab4f0d2292df27770b239bae8"
     },
     "backend/modules/ai/runs.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "ebe17dac3149a3157df9d1cd237f5668b2b881d16f4bf85d4879c30696d6829c"
+      "sha256": "340222f984f7982244c7e6150f9a626fb6b8d463bc08fca43d061c46f64035c3"
     },
     "backend/modules/ai/tests/__init__.py": {
       "kind": "seeded",
@@ -957,7 +957,7 @@
     "backend/modules/ai/tests/test_evaluate.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "560efc2bef40670b6f3d01cc1d3d90d5f4b5a85ab0f337650b5855a6377ea4a0"
+      "sha256": "f21c7ff9b21ca361f33c5e972889ff455f5fe68c2018252a2e94d4dafa68ed87"
     },
     "backend/modules/ai/tests/test_jobs.py": {
       "kind": "owned",
@@ -967,12 +967,12 @@
     "backend/modules/ai/tests/test_runs.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "bd1ecadc240744872ff976c2da261c20856a03da66fbb0a591738730987d5e94"
+      "sha256": "429b7d5c18236ec28d08b8af0e3539febe3876393f5d1156583547a7811366d2"
     },
     "backend/modules/ai/versions.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e73406ced22bbc46961176f13f122a175c1a0c897cada070751abcac0863f435"
+      "sha256": "780348640a4530452c4efc4ef71251299a23b64d7621c7a46762ddc54b0a1bc4"
     },
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
@@ -1022,7 +1022,7 @@
     "backend/modules/core/jobs.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "3a3ee521fb9f581f7c2a7362902a30140af83ced60b3ee506407bfd8d8709351"
+      "sha256": "2ac7f63577bb07aba7bc4e40f72a2825a0d5a97a9d0f6dac53e790dc6afc2602"
     },
     "backend/modules/core/later.py": {
       "kind": "owned",
@@ -1067,7 +1067,7 @@
     "backend/modules/core/read_only.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f84075bb23cc31e373532b0a477d8a25dc21c9dbc22b552726927725be6a7faf"
+      "sha256": "f81ca3ebbd0e6630748a0a712b66bb0ec6f1da276b6469e9b70ce5c42b4484c4"
     },
     "backend/modules/core/scoping.py": {
       "kind": "owned",
@@ -1107,7 +1107,7 @@
     "backend/modules/core/tests/test_jobs.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "5341764a61dbce0ff687812429a87c89e196df28f544a70121a1f5b6b41aebad"
+      "sha256": "311eb44a8045fce21603ccf5750fb25910b335baa91e40428f636b5ca176a0ed"
     },
     "backend/modules/core/tests/test_later.py": {
       "kind": "owned",
@@ -1118,6 +1118,11 @@
       "kind": "seeded",
       "mode": "644",
       "sha256": "fedbbf3d14374c8ec01c4e03d4ca2d79c45f1fb7c0858eb26b1c8b4da3ed1c4d"
+    },
+    "backend/modules/core/tests/test_read_only.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9ae7dc2d88381abda9de6adce81ec0c8c41bcb135af135d786ce998122a34445"
     },
     "backend/modules/orders/AGENTS.md": {
       "kind": "seeded",

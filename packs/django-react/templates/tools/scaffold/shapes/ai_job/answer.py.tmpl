@@ -1,5 +1,8 @@
-"""What `@NAME@` v@V@ answers. Each field is one thing the caller uses; a choice is a `Literal[...]`, a text has a
-`max_length`, and "can't tell" is a value of its own. A new shape is a new version's file."""
+"""What `@NAME@` v@V@ answers.
+
+Each field is one thing the caller uses; a choice is a `Literal[...]`, a text has a `max_length`, and "can't
+tell" is a value of its own. Everything is written out here, since the evals cover this file and no other. A
+new shape is a new version's file."""
 
 from pydantic import Field
 
@@ -14,5 +17,5 @@ class Answer(StrictAnswer):
 
 
 # What the model may look up while it answers, if anything: Tool(name, description, arguments), from
-# modules.ai.provider. The caller passes the functions: run("@NAME@", text, tools={"find_order": find_order}).
+# modules.ai.provider. The caller passes the functions: run(..., tools={"find_order": find_order}).
 TOOLS = ()

@@ -19,16 +19,19 @@ Written by Rekha.
 """
 
 import hashlib
+import ipaddress
 import json
 import mimetypes
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from modules.ai import versions
 from modules.ai.adapters import ModelAdapter
-from modules.ai.provider import InputFile, LiveSettings, StrictAnswer
-from modules.ai.runs import Used, ask, material_for
+from modules.ai.provider import Busy, InputFile, LiveSettings, StrictAnswer, Unavailable
+from modules.ai.runs import Material, Used, ask, material_for
 from modules.ai.versions import Unusable, Version
 from modules.core.api import today
 
@@ -55,6 +58,7 @@ RULES: dict[str, tuple[type | tuple[type, ...], Callable[[Any, Any], bool]]] = {
 }
 CASE = {"name", "why", "safety", "text", "files", "tools", "expect"}
 _MISSING = object()
+WAITS = (5, 20, 60)  # seconds, when the provider is busy: a whole eval isn't thrown away for it
 
 
 class BadCases(Exception):
@@ -105,9 +109,16 @@ def _case_problems(case: Any, shape: type[StrictAnswer], tools: tuple[str, ...])
         for rule, wanted in rules.items():
             if rule not in RULES:
                 out.append(f"`{rule}` isn't a rule: {', '.join(RULES)}")
-            elif not isinstance(wanted, RULES[rule][0]) or (rule in ("includes", "excludes", "one_of") and not wanted):
+            elif not _fits_rule(rule, wanted):
                 out.append(f"`{path}`: `{rule}` can't be held against {wanted!r}")
     return out
+
+
+def _fits_rule(rule: str, wanted: Any) -> bool:
+    if rule in ("includes", "excludes"):
+        return isinstance(wanted, list) and bool(wanted) and all(isinstance(w, str) and w for w in wanted)
+    number = not isinstance(wanted, bool) or rule in ("is", "empty")
+    return isinstance(wanted, RULES[rule][0]) and number and (rule != "one_of" or bool(wanted))
 
 
 def _at(answer: Any, path: str) -> Any:
@@ -141,6 +152,15 @@ def _finds(what: Any) -> Callable[..., Any]:
     return lambda **arguments: what
 
 
+def _ask(version: Version, material: Material, settings: LiveSettings, used: Used, adapter: ModelAdapter) -> Any:
+    for wait in WAITS:
+        try:
+            return ask(version, material, settings, used, adapter)
+        except (Busy, Unavailable):
+            time.sleep(wait)
+    return ask(version, material, settings, used, adapter)
+
+
 def evaluate(
     version: Version,
     settings: LiveSettings,
@@ -160,7 +180,7 @@ def evaluate(
         problems: list[str] = []
         for _ in range(runs_per_case):
             try:
-                problems += unmet(ask(version, material, settings, used, adapter), case["expect"])
+                problems += unmet(_ask(version, material, settings, used, adapter), case["expect"])
             except Unusable as e:
                 problems.append(f"no usable answer: {e.code}")
         say(f"{'FAILED' if problems else 'passed'}  {case['name']}")
@@ -185,15 +205,20 @@ def evaluate(
         "usd": round(used.usd, 4),
         "prompt_sha256": _sha256(folder / "prompts" / version.job / f"v{version.number}.md"),
         "answer_sha256": _sha256(folder / "answers" / f"{version.job}_v{version.number}.py"),
-        "cases_sha256": _sha256(cases_file(version.job)),
+        "cases_sha256": _cases_sha256(version.job, cases),
     }
 
 
 def on_this_computer(given: str) -> bool:
     """Whether an adapter's `host` names no real provider: none given, or this computer."""
-    host = given.split("//")[-1].split("/")[0].casefold()
-    name = host[1:].split("]")[0] if host.startswith("[") else host.rsplit(":", 1)[0]
-    return name in ("", "localhost", "::1") or name.startswith(("127.", "0.")) or name.endswith(".localhost")
+    bare = given.strip().split("//")[-1]
+    try:
+        name = bare if bare.count(":") > 1 and "[" not in bare else (urlsplit(f"//{bare}").hostname or "")
+        address = ipaddress.ip_address(name)
+        return address.is_loopback or address.is_unspecified
+    except ValueError:  # a name, not a number
+        name = (urlsplit(f"//{bare}").hostname or "").rstrip(".") if "[" not in bare else ""
+        return name in ("", "localhost", "host.docker.internal") or name.endswith(".localhost")
 
 
 def record_file(version: Version, backup: bool = False) -> Path:
@@ -203,6 +228,14 @@ def record_file(version: Version, backup: bool = False) -> Path:
 def _file(name: str) -> InputFile:
     media_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
     return InputFile(name, media_type, (versions.AI_DIR / "eval_cases" / "files" / name).read_bytes())
+
+
+def _cases_sha256(job: str, cases: list[dict[str, Any]]) -> str:
+    """The checksum of the cases with the files they name; the ai-gate check makes the same one."""
+    digest = hashlib.sha256(cases_file(job).read_bytes())
+    for name in sorted({name for case in cases for name in case.get("files", [])}):
+        digest.update(name.encode() + (versions.AI_DIR / "eval_cases" / "files" / name).read_bytes())
+    return digest.hexdigest()
 
 
 def _sha256(path: Path) -> str:

@@ -195,6 +195,13 @@ kind = "owned"
 when = "flags.has_db"
 
 [[file]]
+src = "templates/backend/modules/core/tests/test_read_only.py"
+dest = "backend/modules/core/tests/test_read_only.py"
+kind = "seeded"
+role = "product"
+when = "flags.has_db"
+
+[[file]]
 src = "templates/backend/modules/core/scoping.py"
 dest = "backend/modules/core/scoping.py"
 kind = "owned"

@@ -12,7 +12,10 @@ For each job in backend/modules/ai/live.toml (`[jobs] <job> = <version>`):
   and audio jobs) names its evidence folder, a folder with files under docs/research/ (where the
   personal-data check reads);
 - the record's `prompt_sha256`, `answer_sha256` and (not for a manual one) `cases_sha256` are those of the
-  files, so a prompt reworded, a shape changed or a case added after the eval isn't live on the old record;
+  files (the cases with the pictures and other files they name), so a prompt reworded, a shape changed or a
+  case added after the eval isn't live on the old record; and the shape's file takes nothing from the
+  product's other modules, where a change wouldn't show here;
+- the record names the `host` that answered, and that isn't this computer: a trial server proves nothing;
 - a `backup` model has a record of its own, `evals/<job>/v<N>.backup.json`, at the same settings.
 Settings for a job that isn't live are reported too (they would go live unchecked with the job).
 
@@ -27,13 +30,16 @@ The [[instance]] in tools/checks/ai_gate.toml: `live` (the live.toml paths, glob
 
 from __future__ import annotations
 
+import ast
 import hashlib
+import ipaddress
 import json
 import math
 import re
 import tomllib
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import checklib
 from report import Violation
@@ -131,6 +137,48 @@ def _is_own_file(root: Path, rel: str) -> bool:
         return False
 
 
+def on_this_computer(given: str) -> bool:
+    """Whether a record's `host` is this computer (the same test as in backend/modules/ai/evaluate.py)."""
+    bare = given.strip().split("//")[-1]
+    try:
+        name = bare if bare.count(":") > 1 and "[" not in bare else (urlsplit(f"//{bare}").hostname or "")
+        address = ipaddress.ip_address(name)
+        return address.is_loopback or address.is_unspecified
+    except ValueError:  # a name, not a number
+        name = (urlsplit(f"//{bare}").hostname or "").rstrip(".") if "[" not in bare else ""
+        return name in ("", "localhost", "host.docker.internal") or name.endswith(".localhost")
+
+
+def cases_digest(folder: Path, job: str) -> str:
+    """The checksum of a job's cases with the files they name, as `make ai-eval` writes it."""
+    raw = (folder / f"{job}.json").read_bytes()
+    digest = hashlib.sha256(raw)
+    try:
+        names = {str(name) for case in json.loads(raw)["cases"] for name in case.get("files", [])}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        names = set()  # not cases any more, so not the ones that ran either
+    for name in sorted(names):
+        file = folder / "files" / name
+        digest.update(name.encode() + (file.read_bytes() if file.is_file() else b""))
+    return digest.hexdigest()
+
+
+def borrowed(path: Path) -> list[str]:
+    """What an answers file takes from the product's other code, past `modules.ai.provider`."""
+    try:
+        tree = ast.parse(path.read_bytes())
+    except (SyntaxError, ValueError):
+        return []  # the type check says so
+    names: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names += [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names.append("." * node.level + (node.module or ""))
+    ours = ("modules", "config", ".")
+    return sorted({n for n in names if n != "modules.ai.provider" and (n.split(".")[0] in ours or n.startswith("."))})
+
+
 def record_problems(
     root: Path, folder: str, job: str, version: int, settings: Any, min_runs: int, backup: bool = False
 ) -> list[tuple[str, int | None, str]]:
@@ -197,6 +245,8 @@ def record_problems(
     kind = record.get("kind")
     if kind == "auto" and not str(record.get("host") or "").strip():
         out.append((rel, at("host"), "the eval record doesn't say which provider's `host` answered"))
+    elif kind == "auto" and on_this_computer(str(record["host"])):
+        out.append((rel, at("host"), f"{record['host']} is a trial server on this computer, not the live model"))
     if kind not in ("auto", "manual"):
         out.append((rel, at("kind"), f"the eval record's kind is {kind!r}, not auto or manual"))
     elif kind == "manual":
@@ -220,11 +270,15 @@ def record_problems(
         digest, file = record.get(key), root / folder / name
         if not isinstance(digest, str) or not digest:
             out.append((rel, at(key), f"the eval record doesn't say which {what} it ran (`{key}`)"))
-        elif not file.is_file():
+            continue
+        if not file.is_file():
             if key == "cases_sha256":  # a missing prompt or shape is reported at live.toml
                 out.append((rel, at(key), f"{name} isn't there"))
-        elif digest.lower() != hashlib.sha256(file.read_bytes()).hexdigest():
-            out.append((rel, at(key), f"{name} changed after its eval ran"))
+            continue
+        now = cases_digest(file.parent, job) if key == "cases_sha256" else hashlib.sha256(file.read_bytes()).hexdigest()
+        if digest.lower() != now:
+            what = f"{name}{' or a file it names' if key == 'cases_sha256' else ''}"
+            out.append((rel, at(key), f"{what} changed after its eval ran"))
     return out
 
 
@@ -248,6 +302,11 @@ def live_problems(root: Path, rel: str, min_runs: int) -> list[tuple[str, int | 
             out.append((rel, line, f"{job} v{version} is live, but prompts/{job}/v{version}.md isn't there"))
         if not (root / folder / "answers" / f"{job}_v{version}.py").is_file():
             out.append((rel, line, f"{job} v{version} is live, but answers/{job}_v{version}.py isn't there"))
+        elif names := borrowed(root / folder / "answers" / f"{job}_v{version}.py"):
+            what = (
+                f"answers/{job}_v{version}.py takes {', '.join(names)} from other files, which its eval doesn't cover"
+            )
+            out.append((rel, line, f"{what}: write it out in the file itself"))
         if job not in settings:
             out.append((rel, line, f"{job} is live with no [settings.{job}] (model, max_tokens)"))
         elif bad := settings_problem(settings[job]):

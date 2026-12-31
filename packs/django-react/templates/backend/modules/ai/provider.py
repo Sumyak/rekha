@@ -8,6 +8,8 @@ backup model, the record, the limits) is done around it, in `runs.py`. Written b
 import hashlib
 import json
 import logging
+import re
+import traceback
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
@@ -18,6 +20,7 @@ from modules.core.api import mask, read_only
 
 logger = logging.getLogger(__name__)
 TOOL_RESULT_CHARS = 20_000
+PDF_PAGES = re.compile(rb"/Count\s+(\d{1,6})")
 type Finders = Mapping[str, Callable[..., Any]]  # the function behind each tool, by its name
 
 
@@ -84,6 +87,14 @@ class InputFile:
     def sha256(self) -> str:
         return hashlib.sha256(self.data).hexdigest()
 
+    @property
+    def most_tokens(self) -> int:
+        """About the most it is read as: a picture by its kind, the rest by its size, a PDF by its pages too."""
+        if self.media_type.startswith("image/"):
+            return 6_000
+        pages = [int(n) for n in PDF_PAGES.findall(self.data)] if self.media_type == "application/pdf" else []
+        return max(6_000, len(self.data) // 60, 3_000 * min(max(pages, default=0), 1_000))
+
 
 @dataclass(frozen=True)
 class Tool:
@@ -149,11 +160,17 @@ class Question:
         return self.shape.model_json_schema()
 
 
+def where_it_failed(error: BaseException) -> str:
+    """An error for the log: its type and the line, never its message, which may repeat a customer's words."""
+    frames = traceback.extract_tb(error.__traceback__)
+    return f"{type(error).__name__}{f' at {frames[-1].filename}:{frames[-1].lineno}' if frames else ''}"
+
+
 def use_tool(call: ToolCall, tools: tuple[Tool, ...], finders: Finders, *, send_contacts: bool) -> ToolResult:
     """Run one tool the model asked for. Its function takes the arguments as the shape checked them, and
-    returns text, or data that can be written as JSON. It runs inside `read_only()`: the database refuses a
-    change. It never sends anything either: an answer is a proposal, and code acts on it. What goes wrong is
-    told to the model in a few plain words."""
+    returns text, or data that can be written as JSON. It runs inside `read_only()`: a
+    change or a queued job is refused. It must not send anything either: an answer is a proposal, and code
+    acts on it. What goes wrong is told to the model in a few plain words."""
     tool = next((t for t in tools if t.name == call.name), None)
     if tool is None:
         return ToolResult(call.id, "There is no such tool.", failed=True)
@@ -162,12 +179,15 @@ def use_tool(call: ToolCall, tools: tuple[Tool, ...], finders: Finders, *, send_
     except ValidationError as e:
         wrong = ", ".join(sorted({".".join(str(p) for p in x["loc"]) or "the whole" for x in e.errors()}))
         return ToolResult(call.id, f"The arguments don't fit the tool: {wrong}.", failed=True)
+    text, failed = "", None
     try:
         with read_only():
             found = finders[tool.name](**{name: getattr(arguments, name) for name in type(arguments).model_fields})
             text = found if isinstance(found, str) else json.dumps(found, default=str, ensure_ascii=False)
     except Exception as e:  # whatever it is, the model gets no details and the run goes on
-        logger.warning("The AI tool %s failed: %s", tool.name, type(e).__name__, exc_info=True)
+        failed = where_it_failed(e)
+    if failed:
+        logger.warning("The AI tool %s failed: %s", tool.name, failed)
         return ToolResult(call.id, "The tool failed.", failed=True)
     if len(text) > TOOL_RESULT_CHARS:
         text = text[:TOOL_RESULT_CHARS] + "\n[cut: the rest is left out]"
