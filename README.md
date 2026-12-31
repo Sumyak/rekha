@@ -46,6 +46,16 @@ claude --plugin-dir ~/rekha
 
 **Afterwards,** open `claude` in that folder. It asks whether you trust the folder, with "No, exit" marked: press the down arrow to "Yes, I trust this folder", then Enter. Then say what to build first. `make dev` in a terminal there starts the app and prints its address. Rekha itself is no longer needed for that.
 
+### Without a computer: in Claude's cloud
+
+New, and not yet tried by an owner from start to end. Nothing to install; you need a paid Claude plan and a GitHub account connected to it.
+
+1. **Turn Rekha on for your account,** once: on [claude.ai/customize/plugins](https://claude.ai/customize/plugins) click **Add**, then **Add marketplace**, then **Add from a repository**, give this page's address, and add `rekha` from it.
+2. **Make an empty private repo** on [GitHub](https://github.com/new), named after your product, with nothing ticked.
+3. **Start a cloud session on it** at [claude.ai/code](https://claude.ai/code) and type `/rekha:init`. Answer in one sitting: until the setup is on GitHub, a session that ends takes your answers with it.
+
+You can build and merge from there. To see the app running, use a computer for now.
+
 ## Not built yet
 
 - Parts of the nightly run. On GitHub, every check runs every night and `make health` every Monday, and what isn't right becomes a GitHub issue. Without GitHub, or where its checks don't run, your own computer runs the same once you type `make nightly-on` in a terminal (macOS and Linux; on Windows it says how to set it up by hand); until then nothing runs at night. On a computer, `make health` says when the last night run is more than two days old; nothing on GitHub notices when the nightly run itself stops, and nothing cleans up.

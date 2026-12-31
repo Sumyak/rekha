@@ -88,7 +88,7 @@ People build in Claude Code's cloud sessions and in a project's cloud threads, s
 
 What the guard does there is in section 05.
 
-**`/rekha:init` from a cloud session** works on a session opened on a new, empty GitHub repo. Preflight knows what a cloud session looks like: another Node beside the default, Docker stopped, and a GitHub login that takes plain calls only (`gh auth status` calls it invalid). The skill has one part on what differs there: questions in plain chat where there is no question tool, no remote to create, GitHub's own pages where a computer's owner gets a line for their terminal, and `make check-pr` before the owner merges on GitHub. The person turns the plugin on for their Claude account first; a cloud session has none of a computer's plugins. Not tried yet: a real owner's interview there, and whether a session may push the first `main` itself.
+**`/rekha:init` from a cloud session** works on a session opened on a new, empty GitHub repo. Preflight knows what a cloud session looks like: another Node beside the default, Docker stopped (setup starts it), and a GitHub login that takes plain calls only (`gh auth status` calls it invalid). Without a GitHub repo to push to it stops before the first question, since only what is pushed is kept. The skill has one part on what differs there: questions in plain chat where there is no question tool, no remote to create, GitHub's own pages where a computer's owner gets a line for their terminal, and `make check-pr` before the owner merges on GitHub. The person turns the plugin on for their Claude account first; a cloud session has none of a computer's plugins. Not tried yet: a real owner's interview there, and whether a session may push the first `main` itself.
 
 ## Adding a rule later
 

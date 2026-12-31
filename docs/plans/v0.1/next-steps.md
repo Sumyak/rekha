@@ -22,7 +22,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | Step | What | State |
 |---|---|---|
 | 1 | Cloud support | Done (R108) |
-| 2 | `/rekha:init` from the cloud | Built; a real owner's run is left |
+| 2 | `/rekha:init` from the cloud | Built; three things to try on a real repo (below) |
 | 3 | Back end | Next |
 | 4 | Front end | Starts from the running front end trial |
 | 5 | `rekha change` | |
@@ -38,20 +38,17 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 
 **The person sees:** they open a cloud session on a new, empty GitHub repo, run `/rekha:init`, answer the same questions, and get a pull request, or a first commit, with the finished setup.
 
-**What stands in the way today** (read in the code, not yet tried):
+**What stood in the way** (tried 31 Dec 2026): preflight turned every cloud session away, over Node 22 as the default, Docker stopped, and `gh auth status`, which calls a working login invalid there. The skill sent the owner to a terminal in five places, and told them to trust a folder.
 
-- Preflight fails on three things a cloud session has: Node 22 as the default, Docker stopped, and `gh auth status`, which can call a working login invalid there.
-- Its fixes are for a person at a computer ("Open Docker Desktop", "open a new terminal window").
-- The skill ends by committing to `main` and pushing. A cloud session may be allowed to push only its own branch.
-- The last step tells the owner to open `claude` in the folder and trust it. There is no such step in the cloud.
-- The plugin itself: a cloud thread has the plugins enabled on the person's account, not those of a computer.
+**Built**
 
-**Build**
+- `core/rekha/preflight.py` knows a cloud session. It accepts the Node beside the default one, leaves Docker to `make setup`, asks GitHub with one plain call, and stops before the first question where there is no GitHub repo to push to.
+- `skills/init/SKILL.md`: one part on what differs in the cloud.
+- README: how to start from the cloud.
 
-- `core/rekha/preflight.py`: in a cloud session (`CLAUDE_CODE_REMOTE`), use the Node beside the default one, start Docker, and ask GitHub with one REST call (`gh api user`) instead of `gh auth status`. The rules are the ones `tools/worktree_env.py` and `tools/setup.py` have since R108; both places get one test that they agree.
-- `skills/init/SKILL.md`: one short cloud part. The first commit goes to `main` if the push is let through (nothing is there yet). If it is refused, the setup goes on the session's branch and the owner merges the pull request.
-- `rekha identities` and `tools/merge.py --protect` use `gh api` only.
-- README: how to turn the plugin on for cloud sessions, once tried.
+**Tried** in an untouched cloud container: preflight, the answers of a sample profile, the render, `make setup` (14 s), `make verify` (62 s), the first commit, and its push to a remote on the same machine.
+
+**Left:** a push to a real, empty GitHub repo (may a session push the first `main` itself?), the plugin turned on for a Claude account, and the interview as a conversation there.
 
 **Done when** a scripted interview (`rekha interview --answers`) in an untouched cloud container goes from preflight to a pushed setup with no step by hand, `make verify` passes there, and the same skill still passes its tests on a computer.
 

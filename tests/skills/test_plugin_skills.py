@@ -591,9 +591,13 @@ def test_init_report_gives_the_owner_make_merge_there():
 def test_init_says_what_differs_in_a_cloud_session():
     """R108: no terminal, no question tool in a project's thread, the remote is there, and only a push is kept."""
     part = INIT[INIT.index("**In a cloud session**") : INIT.index("### 1. Preflight")]
-    for said in ("one sitting", "plain chat", "create none", "make check-pr PR=<number>", "Settings › Branches"):
+    for said in ("one sitting", "plain chat", "Create none", "Settings › Branches", "branches to be up to date"):
         assert said in part, said
-    assert "on the owner's yes" in part and "gh auth login" not in part
+    # They win over the steps, so each step that would send the owner to a terminal is named.
+    assert "win over the step's own words" in part and "`gh auth login` doesn't apply" in part
+    assert "one yes to both" in part and "no approvals required" in part
+    assert "the owner approves changes: an agent runs `make check-pr PR=<number>`" in part
+    assert "Where changes go in by themselves, the agent runs `make merge`" in part
 
 
 def test_health_says_what_make_merge_stands_for():

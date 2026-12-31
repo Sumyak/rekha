@@ -156,6 +156,21 @@ DOCKER_DOWN = (
 )
 
 
+NO_REPO = (
+    "this session has no GitHub repo to push to, and a cloud session keeps only what is pushed. Create a new, empty, "
+    "private repo on GitHub (https://github.com/new, with nothing ticked), start a cloud session on it, and run "
+    "/rekha:init there"
+)
+
+
+def has_origin(folder: Path, run: Run) -> bool:
+    ask = ["git", "-C", str(folder), "remote", "get-url", "origin"]
+    try:
+        return run(ask, capture_output=True, text=True, timeout=GH_TIMEOUT).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def gh_works(which: Which, run: Run) -> bool:
     """`gh` is signed in. A cloud session signs it in for GitHub's plain calls only, and `gh auth status` calls that
     invalid: there, a call that works is the answer."""
@@ -179,6 +194,8 @@ def preflight(folder: Path, pack: Pack, *, which: Which | None = None, run: Run 
         missing.append(("node", old))
     if "docker" in tools and (down := docker_problem(which, run)):
         missing.append(("docker", down))
+    if in_cloud() and which("git") and not has_origin(folder, run):
+        missing.append(("a GitHub repo", NO_REPO))
     signed_in = gh_works(which, run)
     return PreflightReport(_state(folder, which, run), missing, gh_logged_in=signed_in, cloud=in_cloud())
 
@@ -209,7 +226,7 @@ def describe(report: PreflightReport) -> str:
     else:
         lines.append(f"Folder: {report.state}.")
     if report.missing:
-        lines.append("Tools to install or update:")
+        lines.append("Missing:" if report.cloud else "Tools to install or update:")
         lines += [f"- {tool}: {how}" for tool, how in report.missing]
     if not report.gh_logged_in:
         fix = "connect GitHub to Claude at https://claude.ai/connect-github" if report.cloud else "run `gh auth login`"

@@ -452,6 +452,9 @@ def cloud(tmp_path, monkeypatch):
     (tmp_path / "node24/node").write_text("")
     monkeypatch.setattr("rekha.preflight.NODES", str(tmp_path / "node{}"))
     monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    git_init(tmp_path / "new")
+    origin = ["remote", "add", "origin", "https://github.com/example-owner/example-shop.git"]
+    REAL_RUN(["git", "-C", str(tmp_path / "new"), *origin], check=True)
     return load_pack(rekha.ROOT, "django-react")
 
 
@@ -462,6 +465,18 @@ def test_a_cloud_session_is_ready_as_it_comes(tmp_path, cloud, monkeypatch):
     report = preflight(tmp_path / "new", cloud, which=every_tool, run=cloud_says([]))
     assert {tool for tool, _ in report.missing} == {"node", "docker"} and not report.gh_logged_in
     assert not report.cloud
+
+
+def test_a_cloud_session_with_no_repo_to_push_to_is_told_before_the_interview(tmp_path, cloud, monkeypatch):
+    for folder in (tmp_path / "bare", tmp_path / "plain"):
+        folder.mkdir()
+    git_init(tmp_path / "bare")
+    for folder in ("bare", "plain"):
+        report = preflight(tmp_path / folder, cloud, which=every_tool, run=cloud_says([]))
+        assert not report.ok and "start a cloud session on it" in describe(report)
+        assert [what for what, _ in report.missing] == ["a GitHub repo"]
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE")
+    assert preflight(tmp_path / "bare", PACK, which=every_tool, run=gh_says(0)).ok  # a computer keeps it
 
 
 def test_a_cloud_session_still_says_what_is_really_missing(tmp_path, cloud):
