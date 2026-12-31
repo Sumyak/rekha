@@ -175,7 +175,7 @@ The pilot's 60 link, tab and stale-label fixes came from having no single source
 - **`make screens <name>`** lists every screen and link that points to a screen, for the impact list in the task flow.
 - **The server enforces the same role map.** Hiding a menu item isn't protection.
 - **A saved address opens its own screen.** Somebody who is signed out signs in first and then lands there, or on their own home if the screen isn't one of theirs.
-- **A screen somebody comes back to asks the server again,** since other people change the same data meanwhile.
+- **An open screen keeps itself up to date:** it asks the server again every 30 seconds while somebody looks at it, and at once when they come back to it, since other people change the same data meanwhile (R111). A hidden tab doesn't ask. When that fails, what was shown stays, with a line that it may be out of date. One place sets it, `app/queryClient.ts`; a query too heavy for it opts out.
 
 ## The two pages every session reads
 

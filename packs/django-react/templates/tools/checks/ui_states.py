@@ -198,7 +198,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                         route.file,
                         route.line,
                         f"{who} shows data but never reads the query's error (isError, error or status)",
-                        "read isError from the query and show an ErrorState with a way to try again",
+                        "read isLoadingError from the query and show an ErrorState with a way to try again",
                     )
                 if not reads & LOADING_READS:
                     add(
