@@ -34,9 +34,12 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 3. **The first flow is built** in the new repo. The owner tries it.
 4. **Lessons from that flow** go back into Rekha the same way. This loop repeats for each flow.
 
-## v0.1: what the first user's real use shows
+## v0.1: what the trials and the first real use show
+
+**The order, and each step in detail, is in [the next steps](../plans/v0.1/next-steps.md) (R109).** The first user's own setup can start at any time and holds nothing up; what it shows goes to the front.
 
 - Building in the cloud (R108): a repo Rekha wrote sets itself up, checks itself and keeps `main` safe in a cloud session. Next: `/rekha:init` from one.
+- The back end, then the front end: trials on jobs that go wrong in real use, and the worst fixed first.
 - Fixes from the first user's first week, each with a test.
 - `rekha change`: an answer changed after `init` (R033).
 - The other two sample profiles and the toy second pack (section 11).
