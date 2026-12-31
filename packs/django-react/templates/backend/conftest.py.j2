@@ -22,17 +22,41 @@ def django_db_modify_db_settings(django_db_modify_db_settings_parallel_suffix: N
         yield
 
 
+{% if answers.E3 %}
+@pytest.fixture
+def organisation(db) -> Any:
+    """The test's organisation: the one `client_as` signs people in to."""
+    from modules.accounts.api import Organisation
+
+    return Organisation.objects.create(name="Test organisation")
+
+
+@pytest.fixture
+def client_as(organisation: Any) -> Callable[..., Client]:
+    """`client_as(role)` -> a test client signed in as a new user with that role (each call is a new user), of the
+    test's `organisation`; `client_as(role, organisation=other)` is a user of another one."""
+{% else %}
 @pytest.fixture
 def client_as(db) -> Callable[..., Client]:
     """`client_as(role)` -> a test client signed in as a new user with that role (each call is a new user)."""
+{% endif %}
     from modules.accounts.api import create_user
 
     made = 0
 
+{% if answers.E3 %}
+    own = organisation
+
+    def sign_in(role: str, organisation: Any = own, **options: object) -> Client:
+        nonlocal made
+        made += 1
+        user = create_user(f"{role}-{made}@example.test", role, password=DEMO_PASSWORD, organisation=organisation)
+{% else %}
     def sign_in(role: str, **options: object) -> Client:
         nonlocal made
         made += 1
         user = create_user(f"{role}-{made}@example.test", role, password=DEMO_PASSWORD)
+{% endif %}
         client = Client(**options)  # type: ignore[arg-type]
         client.force_login(user)
         return client
