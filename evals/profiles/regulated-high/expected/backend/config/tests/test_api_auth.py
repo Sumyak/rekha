@@ -2,13 +2,28 @@
 unless it is on PUBLIC. A route that forgets `auth=` is still closed (config/api.py's default), so
 hiding a screen in the menu is never the only thing keeping a role out."""
 
+import importlib
+import sys
 from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 
 import pytest
 
 from config.api import api
 
-PUBLIC = {"get_health"}  # operation ids anyone may call, signed in or not
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def opened_by_the_owner() -> set[str]:
+    """The operation ids the owner's decisions open to anyone: tools/decision.py reads them."""
+    if str(ROOT / "tools") not in sys.path:
+        sys.path.append(str(ROOT / "tools"))
+    decision: Any = importlib.import_module("decision")  # by name: the type checker reads backend/ only
+    return set(decision.open_to_anyone(ROOT))
+
+
+PUBLIC = {"get_health"} | opened_by_the_owner()  # operation ids anyone may call, signed in or not
 
 
 def operations() -> Iterator[tuple[str, str, dict]]:
@@ -23,8 +38,9 @@ def test_every_route_but_the_public_ones_needs_a_signed_in_role():
             assert not operation.get("security"), f"{path} is listed as public"
         else:
             assert operation.get("security"), (
-                f"{method.upper()} {path} is open to anyone. Fix: drop its `auth=None`, or add its "
-                "operation id to PUBLIC in this file with a decision saying why."
+                f"{method.upper()} {path} is open to anyone. Fix: drop its `auth=None`. If it has to be "
+                "open (an outside service calls it), the owner decides: `make decision`, with their words and, on "
+                f"`- What changed:`, open to anyone: `{operation['operationId']}`."
             )
 
 

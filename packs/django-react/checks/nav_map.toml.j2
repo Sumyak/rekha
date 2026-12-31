@@ -19,7 +19,8 @@ fix = "keep frontend/src/app/nav.ts, the route files and the menu in step (`make
 aspect = "roles"
 # Frontend routes anyone may open, signed in or not.
 public_routes = ["/", "/sign-in"]
-# API functions that may have `auth=None`, in backend/config/api.py. Opening one more is the owner's decision.
+# API functions that may have `auth=None`, in backend/config/api.py. The owner opens one more with a decision whose
+# `- What changed:` says open to anyone: `<operation id>`; it isn't added here.
 public_api = ["health"]
 # What backend/config/urls.py may route besides the API: allauth's browser endpoints and the built frontend.
 django_urls = ["api.urls", "allauth.headless.urls", ", frontend)"]

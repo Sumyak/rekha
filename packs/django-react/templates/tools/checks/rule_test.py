@@ -784,6 +784,17 @@ def _one(
         )
 
 
+def pending_rules(root: Path, module: str) -> list[str]:
+    """The module's behaviour rules that aren't switched on yet: a new way in is checked against each."""
+    states = {rule["id"]: rule["state"] for rule in checklib.load_rules(root)}
+    ours = [
+        e.id
+        for e in registry.parse((root / RULES_MD).read_text(encoding="utf-8"))
+        if any(cap == CAPABILITY and "module" in params for cap, params in e.checks) and _module(e) == module
+    ]
+    return [rule for rule in ours if states.get(rule) == "pending"]
+
+
 def _pending(entry: registry.Entry, module: str, root: Path, broken: Report) -> None:
     """A pending rule whose module has a way in it wasn't checked against (plan 08 T9)."""
     ways = ways_in(root, module)

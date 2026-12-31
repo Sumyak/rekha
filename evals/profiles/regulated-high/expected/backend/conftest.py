@@ -1,6 +1,7 @@
 """Shared pytest fixtures. Module-specific ones live in that module's `tests/conftest.py`."""
 
 from collections.abc import Callable, Iterator
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -23,21 +24,59 @@ def django_db_modify_db_settings(django_db_modify_db_settings_parallel_suffix: N
 
 
 @pytest.fixture
-def client_as(db) -> Callable[..., Client]:
-    """`client_as(role)` -> a test client signed in as a new user with that role (each call is a new user)."""
+def organisation(db) -> Any:
+    """The test's organisation: the one `client_as` signs people in to."""
+    from modules.accounts.api import Organisation
+
+    return Organisation.objects.create(name="Test organisation")
+
+
+@pytest.fixture
+def client_as(organisation: Any) -> Callable[..., Client]:
+    """`client_as(role)` -> a test client signed in as a new user with that role (each call is a new user), of the
+    test's `organisation`; `client_as(role, organisation=other)` is a user of another one."""
     from modules.accounts.api import create_user
 
     made = 0
 
-    def sign_in(role: str, **options: object) -> Client:
+    own = organisation
+
+    def sign_in(role: str, organisation: Any = own, **options: object) -> Client:
         nonlocal made
         made += 1
-        user = create_user(f"{role}-{made}@example.test", role, password=DEMO_PASSWORD)
+        user = create_user(f"{role}-{made}@example.test", role, password=DEMO_PASSWORD, organisation=organisation)
         client = Client(**options)  # type: ignore[arg-type]
         client.force_login(user)
         return client
 
     return sign_in
+
+
+@pytest.fixture
+def before_migration(transactional_db: None) -> Iterator[Callable[[str, str], Any]]:
+    """For testing a migration on data that already exists:
+
+        old = before_migration("orders", "0001_initial")      # the tables as that migration left them, empty
+        old.get_model("orders", "Order").objects.create(...)  # a row from then, with its organisation_id
+        old.migrate()                                         # the later migrations run over it
+
+    After the test every migration is on again."""
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+
+    latest = MigrationExecutor(connection).loader.graph.leaf_nodes()
+
+    def forward() -> None:
+        MigrationExecutor(connection).migrate(latest)
+
+    def back(app: str, name: str) -> Any:
+        executor = MigrationExecutor(connection)
+        executor.migrate([(app, name)])
+        apps = MigrationExecutor(connection).loader.project_state([(app, name)]).apps
+        return SimpleNamespace(get_model=apps.get_model, migrate=forward)
+
+    yield back
+    forward()
 
 
 @pytest.fixture

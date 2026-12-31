@@ -1,6 +1,7 @@
 """Shared pytest fixtures. Module-specific ones live in that module's `tests/conftest.py`."""
 
 from collections.abc import Callable, Iterator
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -38,6 +39,33 @@ def client_as(db) -> Callable[..., Client]:
         return client
 
     return sign_in
+
+
+@pytest.fixture
+def before_migration(transactional_db: None) -> Iterator[Callable[[str, str], Any]]:
+    """For testing a migration on data that already exists:
+
+        old = before_migration("orders", "0001_initial")      # the tables as that migration left them, empty
+        old.get_model("orders", "Order").objects.create(...)  # a row from then
+        old.migrate()                                         # the later migrations run over it
+
+    After the test every migration is on again."""
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+
+    latest = MigrationExecutor(connection).loader.graph.leaf_nodes()
+
+    def forward() -> None:
+        MigrationExecutor(connection).migrate(latest)
+
+    def back(app: str, name: str) -> Any:
+        executor = MigrationExecutor(connection)
+        executor.migrate([(app, name)])
+        apps = MigrationExecutor(connection).loader.project_state([(app, name)]).apps
+        return SimpleNamespace(get_model=apps.get_model, migrate=forward)
+
+    yield back
+    forward()
 
 
 @pytest.fixture

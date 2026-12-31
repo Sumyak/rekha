@@ -44,6 +44,30 @@ class ScaffoldError(Exception):
     """Something to tell the person in plain words, with its fix. The scripts print it and exit 2."""
 
 
+def say_pending_rules(root: Path, module: str, way: str) -> None:
+    """After a new way in (a route, a job): the module's rules that wait to be switched on, which `make verify` would
+    otherwise ask about at the end."""
+    checks = str(root / "tools" / "checks")
+    if checks not in sys.path:
+        sys.path.append(checks)
+    try:
+        import checklib  # tools/checks/checklib.py, registry.py and rule_test.py
+        import registry
+        import rule_test
+    except ImportError:
+        return
+    try:
+        rules = rule_test.pending_rules(root, module)
+    except (OSError, checklib.DataError, registry.RegistryError):
+        return  # `make verify` says what is wrong with the rule files
+    for rule in rules:
+        print(
+            f"{rule} (docs/rules.md) isn't switched on yet. If it applies to {way}, write its test and run "
+            f"`make rule-activate RULE={rule} TARGET={module}`; if not, add {way} to the `checked:` list on its "
+            "`- Entry points:` line. `make verify` asks for one of the two."
+        )
+
+
 def check_name(name: str, what: str, *, reserved: set[str]) -> str:
     if not NAME_RE.fullmatch(name):
         raise ScaffoldError(

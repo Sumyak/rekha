@@ -263,6 +263,37 @@ def test_new_job_and_tasks_py_only_with_e4(rendered, copy):
     assert scaffold(repo, "new_job.py", "orders", "send_reminders").returncode == 2
 
 
+def test_a_job_at_set_times(copy):
+    repo = copy("full-high")
+    assert scaffold(repo, "new_job.py", "orders", "count_stock", "--cron", "0 6 * * *").returncode == 0
+    source = (repo / "backend/modules/orders/tasks.py").read_text()
+    assert '@job(cron="0 6 * * *", tries=3)\ndef count_stock(timestamp: int) -> None:' in source
+    assert '"0 6 * * *"' in (repo / "backend/modules/orders/tests/test_job_count_stock.py").read_text()
+    before = tree(repo)
+    for wrong in ("at six", "0 6 * *", '0 6 * * *") #'):
+        done = scaffold(repo, "new_job.py", "orders", "other", "--cron", wrong)
+        assert done.returncode == 2 and "isn't a cron line. Fix:" in done.stderr
+    assert tree(repo) == before
+
+
+def test_a_new_way_in_says_which_rules_wait_for_it(copy):
+    """`make verify` stops on a pending rule that a new route or job wasn't checked against: say so at once."""
+    repo = copy("full-high")
+    rules = json.loads((repo / "tools/checks/rules.json").read_text())
+    text = (repo / "docs/rules.md").read_text()
+    waiting = [r["id"] for r in rules if r["state"] == "pending" and r["id"].startswith("R-NEVER")]
+    waiting = [i for i in waiting if "module `orders`" in text.split(f"### {i}:")[1].split("### ")[0]]
+    assert waiting
+    for argv in (("new_feature.py", "orders", "list_orders"), ("new_job.py", "orders", "tidy_up")):
+        done = scaffold(repo, *argv)
+        assert done.returncode == 0, done.stderr
+        for rule in waiting:
+            assert f"{rule} (docs/rules.md) isn't switched on yet" in done.stdout
+            assert f"make rule-activate RULE={rule} TARGET=orders" in done.stdout
+    quiet = scaffold(repo, "new_feature.py", "orders", "add_up", "--no-endpoint")  # no route, so no new way in
+    assert quiet.returncode == 0 and "switched on" not in quiet.stdout
+
+
 def test_ai_module_only_with_b4(rendered, copy):
     low, high = rendered("min-low"), rendered("full-high")
     assert not (low / "backend/modules/ai").exists() and not (low / "tools/scaffold/new_ai_job.py").exists()
@@ -293,6 +324,7 @@ def test_scaffold_files_are_stdlib_only(repo):
         mods = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}
         mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
         own = {"scaffold_common", "worktree_env", "screens", "new_feature"}  # the scaffolds' own files
+        own |= {"checklib", "registry", "rule_test"}  # and the checks' (tools/checks), for the rules that wait
         assert mods <= set(sys.stdlib_module_names) | own, (path, mods)
 
 

@@ -17,8 +17,9 @@ An [[instance]] in tools/checks/nav_map.toml has an `aspect`:
                       role's committed menu snapshot is what the map gives it; each route's `beforeLoad`
                       returns `requireScreen` for the screen that owns its path (the paths in `public_routes`
                       are open); and every route of the API is closed by default: no `auth=None` outside the
-                      `public_api` functions, only `require_screen("<a screen of the map>")` or
-                      `require_role(...)` where it narrows, and no Django URL outside `django_urls`.
+                      `public_api` functions and what a decision of the owner's opens to
+                      anyone, only `require_screen("<a screen of the map>")` or `require_role(...)` where it
+                      narrows, and no Django URL outside `django_urls`.
 
 `public_routes` (frontend paths that are not screens), `public_api` (functions that may be open) and
 `django_urls` (what urls.py may name) are the exceptions; a change to one is the owner's decision. The
@@ -31,6 +32,8 @@ from __future__ import annotations
 import ast
 import json
 import re
+import sys
+from collections.abc import Container
 from pathlib import Path
 from typing import Any
 
@@ -623,8 +626,25 @@ def ninja_names(tree: ast.Module) -> tuple[set[str], set[str]]:
     return apis, routers
 
 
+def _operation_id(route: ast.Call, name: str) -> str:
+    """The route's operation id, or its function's name when it gives none written out."""
+    given = _kw(route, "operation_id")
+    value = given.value if given is not None else None
+    return value.value if isinstance(value, ast.Constant) and isinstance(value.value, str) else name
+
+
+def opened_by_a_decision(root: Path) -> dict[str, str]:
+    """The operation ids a decision of the owner's opens to anyone (tools/decision.py)."""
+    tools = str(Path(__file__).resolve().parents[1])
+    if tools not in sys.path:
+        sys.path.append(tools)
+    import decision  # tools/decision.py
+
+    return decision.open_to_anyone(root)
+
+
 def scan_api(
-    text: str, rel: str, screen_ids: set[str], public: set[str], in_config: bool
+    text: str, rel: str, screen_ids: set[str], public: set[str], in_config: bool, opened: Container[str] = ()
 ) -> list[tuple[int, str, str]]:
     """(line, what, fix) for each route or router of this file that isn't closed by the roles."""
     tree = checklib.parse(text)
@@ -683,13 +703,15 @@ def scan_api(
                     if auth is None:
                         continue
                     if isinstance(auth.value, ast.Constant) and auth.value.value is None:
-                        if in_config and node.name in public:
+                        if (in_config and node.name in public) or _operation_id(deco, node.name) in opened:
                             continue
                         out.append(
                             (
                                 node.lineno,
                                 f"the route `{node.name}` has `auth=None`, so anyone can call it, signed in or not",
-                                fix_auth + ", or ask the owner to make it public",
+                                f"{fix_auth}. If it has to be open (an outside service calls it), the owner decides: "
+                                "`make decision`, with their words and, on `- What changed:`, "
+                                f"open to anyone: `{_operation_id(deco, node.name)}`",
                             )
                         )
                         continue
@@ -737,6 +759,7 @@ def check_api(instance: dict[str, Any], root: Path, universe: list[str], scoped:
     ids = {s.id for s in mapped.screens}
     public = set(checklib.strings(instance.get("public_api"), "public_api"))
     django_urls = checklib.strings(instance.get("django_urls"), "django_urls")
+    opened = opened_by_a_decision(root)
     found: list[Violation] = []
     for rel in universe:
         if not rel.startswith("backend/") or not rel.endswith(".py") or "/tests/" in rel or "/migrations/" in rel:
@@ -747,7 +770,7 @@ def check_api(instance: dict[str, Any], root: Path, universe: list[str], scoped:
         if rel.endswith("urls.py"):
             hits = scan_urls(text, django_urls)
         elif re.search(r"\bninja\b|\badd_router\b|\badd_api_operation\b", text):
-            hits = scan_api(text, rel, ids, public, rel == "backend/config/api.py")
+            hits = scan_api(text, rel, ids, public, rel == "backend/config/api.py", opened)
         else:
             continue
         for line, what, fix in hits:
@@ -761,7 +784,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     everything = checklib.checked(checklib.all_files(root))
     universe = sorted({*everything, *(f for f in (files or []) if (root / f).is_file())})
     wide = {uilib.NAV, uilib.ROLES, uilib.LINKS, uilib.ROLE_SCREENS}  # a change here can change every route's result
-    scoped = None if files is None or wide & set(files) else checklib.checked(files)
+    whole = files is None or wide & set(files) or any(f.startswith("docs/decisions/") for f in files)
+    scoped = None if whole else checklib.checked(files or [])
     found: list[Violation] = []
     for instance in instances:
         if instance["aspect"] == "nav":

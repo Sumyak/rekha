@@ -322,6 +322,51 @@ def test_r_roles_catches_an_api_opened_up(rendered, tmp_path, text, words):
     assert "Fix:" in done.stdout
 
 
+OPEN_ROUTE = """from ninja import Router
+
+r = Router()
+
+
+@r.post("/events", auth=None, operation_id="take_event")
+def take(request):
+    return 1
+"""
+DECISION = """# 00{n} · Take the provider's notifications
+- Date: 2027-02-03
+- Modules: orders
+{more}- The owner's words: {words}
+- What changed: {changed}
+"""
+
+
+@pytest.mark.parametrize(
+    ("words", "changed", "newer", "passes"),
+    [
+        ('"take their notifications"', "open to anyone: `take_event`; its signature is checked", False, True),
+        ('"take their notifications"', "docs/spec/orders.md; `take_event` is new", False, False),
+        ('"take their notifications"', "open to anyone: `take_events`", False, False),
+        ("", "open to anyone: `take_event`", False, False),
+        ('"take their notifications"', "open to anyone: `take_event`", True, False),  # a newer decision replaced it
+    ],
+)
+def test_an_address_is_open_only_with_the_owners_decision(rendered, tmp_path, words, changed, newer, passes):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    decisions = repo / "docs/decisions"
+    (decisions / "0098-take-events.md").write_text(DECISION.format(n=98, more="", words=words, changed=changed))
+    if newer:
+        text = DECISION.format(n=99, more="- Supersedes: 0098\n", words='"stop that"', changed="closed again")
+        (decisions / "0099-no-events.md").write_text(text)
+    file = "backend/modules/orders/zz_open.py"
+    with planting(repo, {file: OPEN_ROUTE}) as files:
+        done = run_checks(repo, "nav-map", *files)
+        assert (done.returncode == 0) == passes, done.stdout + done.stderr
+        if not passes:
+            assert broken(done, "R-ROLES") and "open to anyone: `take_event`" in done.stdout
+        # the decision alone changed: the route is looked at again
+        again = run_checks(repo, "nav-map", "docs/decisions/0098-take-events.md")
+        assert again.returncode == done.returncode, again.stdout + again.stderr
+
+
 # --- in installed repos (the sample tests) ----------------------------------------------------------------------
 
 BYPASS = [

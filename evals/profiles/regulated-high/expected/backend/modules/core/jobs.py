@@ -7,6 +7,9 @@
 
     send_reminders.defer(order_id=7)    # queue it; the worker (`make worker`) runs it
 
+    @job(cron="0 6 * * *", tries=3)    # the worker queues it itself, every morning at 6
+    def make_summaries(timestamp: int) -> None: ...
+
 Every module declares its jobs in its own `tasks.py`; the worker finds them there. Only this
 file imports Procrastinate, so moving to Django's own task system later changes one file.
 The rest is what core's later actions (`later.py`, `tasks.py`) need from the queue.
@@ -16,7 +19,9 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
+from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 from procrastinate.contrib.django.django_connector import DjangoConnector
 from procrastinate.exceptions import AlreadyEnqueued, UniqueViolation
@@ -25,13 +30,31 @@ from procrastinate.manager import QUEUEING_LOCK_CONSTRAINT, JobManager
 from procrastinate.tasks import configure_task
 
 
-def job(*, queue: str = "default") -> Callable[..., Any]:
-    """Declare a function as a background job on `queue`."""
-    return app.task(queue=queue)
+def job(*, queue: str = "default", tries: int = 1, cron: str | None = None) -> Callable[..., Any]:
+    """Declare a function as a background job on `queue`. One that fails runs again until it has had `tries`
+    runs, a minute later, then two, then three.
+
+    With `cron` the worker queues it itself at those times, read in the product's time zone (`TIME_ZONE`), never
+    two of it at once. It takes the moment it was queued for, `timestamp: int` (seconds since 1970), so a run that
+    starts late still knows its day. A worker that is down for more than 10 minutes at that time skips it: a job
+    that may not miss a day names later times too ("0 6-9 * * *") and does nothing when its work is done."""
+    retry_when = RetryStrategy(max_attempts=tries - 1, wait=60, linear_wait=60) if tries > 1 else False
+
+    def declare(function: Callable[..., Any]) -> Any:
+        if cron is None:
+            return app.task(queue=queue, retry=retry_when)(function)
+        one_at_a_time = f"{function.__module__}.{function.__qualname__}"
+        task: Any = app.task(queue=queue, retry=retry_when, lock=one_at_a_time)(function)
+        task.cron = cron  # for the module's own test
+        return app.periodic(cron=cron, tzinfo=settings.TIME_ZONE)(task)
+
+    return declare
 
 
 def periodic(cron: str, *, lock: str) -> Callable[..., Any]:
-    """Declare a function as a job the worker queues on `cron` (UTC), with at most one waiting at a time
+    """core's own, for its two jobs in `tasks.py`; a module's scheduled job is `@job(cron=...)`.
+
+    Declare a function as a job the worker queues on `cron` (UTC), with at most one waiting at a time
     (the queueing lock `lock`). It takes the moment it was queued for: `timestamp: int`."""
 
     def declare(function: Callable[..., Any]) -> Any:
