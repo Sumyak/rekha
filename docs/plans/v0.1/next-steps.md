@@ -64,7 +64,7 @@ The plan had the jobs run without Rekha as well. That was left out: earlier tria
 
 ## 4. Front end
 
-**Done on the small shop.** The first trial ([its outcome](../../../evals/probes/screens/README.md), R110) found three faults, now fixed, and an open screen keeps itself up to date (R111). The second ([its outcome](../../../evals/probes/frontend/README.md), R113) took three jobs that fail in real use: an order found among 50,000, an order taken while the wifi drops, money given back by two owners at once. Opus 5.6 got all three right, so the work went into what stood in its way: the screen map had no place for the page of one thing. It has one now, and the checks name what a change leaves behind: a page nobody can reach, a link that goes nowhere, a list that hides the page under it.
+**Done on the small shop.** The first trial ([its outcome](../../../evals/probes/screens/README.md), R110) found three faults, now fixed, and an open screen keeps itself up to date (R111). The second ([its outcome](../../../evals/probes/frontend/README.md), R113) took three jobs that fail in real use: an order found among 50,000, an order taken while the wifi drops, money given back by two owners at once. Opus 5.6 got all three right, so the work went into what stood in its way: the screen map had no place for the page of one thing. It has one now, and the checks name what a change leaves behind: a page nobody can get to, a file no page uses, a link that goes nowhere, a list that hides the page under it.
 
 **Left: a large app.** The owner's own case is one that grew: "when the app became bigger. The changes were not correctly followed". No trial has reproduced it yet. What it has to look at:
 

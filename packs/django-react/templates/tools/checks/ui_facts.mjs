@@ -1,8 +1,10 @@
 // What the UI rules read from the frontend's code, run by tools/checks/uilib.py with Node. It reads on stdin
 //   {"frontend": "<the frontend folder>", "files": ["src/a.tsx"]}
 // and prints a JSON object, file -> facts (or {"error"} for a file that can't be parsed):
-//   imports  [{source, names, line}]         every import, export-from, import() and require() of a text path;
-//            names: [{imported, local}]
+//   imports  [{source, names, line, type, from}]  every import, export-from, import(), require(), import.meta.glob()
+//            and new URL(…, import.meta.url) of a text path; names: [{imported, local}], imported is "*" for all of
+//            it; type: only its types are taken; from: true for an export-from
+//   refs     {name: first line}              names the code uses as values: not an import's own, a type or JSX text
 //   strings  [{value, line}]                 every string and template text in the code (not comments)
 //   jsx      [{name, line, attrs, spread, named, classes, depth}]  every JSX element:
 //            attrs   {name: {kind: "str"|"lit"|"expr"|"flag", value}}
@@ -11,6 +13,8 @@
 //            classes the class names written in its className, however built
 //            text    the text written inside it (its own and its children's), spaces folded
 //   calls    [{name, object, line, arg0}]    every call by name (`a.b(x)` -> name b, object a); arg0 if text
+//   tops     [{names, start, end, refs}]     every statement of the file that isn't an import: the names it declares
+//            ("default" for the default export; none for one that just runs), its lines, and the values it uses
 //   members  {name: first line}             names read as `.name` or taken out by destructuring (`.isError`, `{ error }`)
 //   props    [{key, value, line}]           every object property whose value is plain text (`label: "Orders"`)
 // It uses the frontend's own TypeScript parser, so what the checks see is what the build compiles.
@@ -24,6 +28,29 @@ const request = JSON.parse(readFileSync(0, "utf8"));
 const require = createRequire(join(request.frontend, "package.json"));
 const loaded = await import(pathToFileURL(require.resolve("typescript-eslint")).href);
 const { parser } = loaded.default ?? loaded;
+
+/** The names a statement at the top of a file declares, as others import them. */
+function declared(node) {
+  if (node.type === "ExportDefaultDeclaration") return ["default", ...(node.declaration.id ? [node.declaration.id.name] : [])];
+  if (node.type === "ExportNamedDeclaration") {
+    return node.declaration ? declared(node.declaration) : node.specifiers.map((s) => s.exported.name ?? s.exported.value);
+  }
+  if (node.type === "VariableDeclaration") return node.declarations.flatMap((d) => namesIn(d.id));
+  return node.id?.name ? [node.id.name] : [];
+}
+const namesIn = (pattern) =>
+  pattern.type === "Identifier" ? [pattern.name] : children(pattern).flatMap((child) => namesIn(child));
+
+/** Nodes that hold only types: a name in them runs nothing. The others that start with TS hold code. */
+const HOLDS_CODE = /^TS(AsExpression|SatisfiesExpression|NonNullExpression|InstantiationExpression|TypeAssertion|Enum|ParameterProperty|ExportAssignment|Module)/;
+const isType = (node) => node.type.startsWith("TS") && !HOLDS_CODE.test(node.type);
+const onlyTypes = (node, kind) =>
+  node[kind] === "type" || (node.specifiers?.length > 0 && node.specifiers.every((s) => s[kind] === "type"));
+/** The names that say which field or part is meant, and use no value: `a.name`, `{ name: 1 }`, `<div name>`. */
+const isLabel = (node, child) =>
+  (node.type === "MemberExpression" && node.property === child && !node.computed) ||
+  (["Property", "MethodDefinition", "PropertyDefinition"].includes(node.type) &&
+    node.key === child && node.value !== child && !node.computed && !node.shorthand);
 
 const SKIP = new Set(["parent", "loc", "range", "tokens", "comments", "tsType"]);
 const children = (node) =>
@@ -133,23 +160,32 @@ function facts(text, file) {
     range: true,
     loc: true,
   }).ast;
-  const out = { imports: [], strings: [], jsx: [], calls: [], members: {}, props: [] };
+  const out = { imports: [], strings: [], jsx: [], calls: [], members: {}, props: [], refs: {}, tops: [] };
   const members = Object.create(null);
+  const refs = Object.create(null);
+  let uses = new Set(); // of the statement being read
   const seen = (name, line) => {
     if (!(name in members)) members[name] = line;
   };
-  const walk = (node, depth) => {
+  const walk = (node, depth, inType) => { // inType: the names in here run nothing
     const line = node.loc.start.line;
     switch (node.type) {
       case "ImportDeclaration":
         out.imports.push({
           source: node.source.value,
           names: node.specifiers.map((s) => ({
-            imported: s.type === "ImportSpecifier" ? (s.imported.name ?? s.imported.value) : "default",
+            imported:
+              s.type === "ImportSpecifier"
+                ? (s.imported.name ?? s.imported.value)
+                : s.type === "ImportNamespaceSpecifier"
+                  ? "*"
+                  : "default",
             local: s.local.name,
           })),
           line,
+          type: onlyTypes(node, "importKind"),
         });
+        inType = true;
         break;
       case "ExportNamedDeclaration":
       case "ExportAllDeclaration":
@@ -161,7 +197,20 @@ function facts(text, file) {
               local: s.exported.name ?? s.exported.value,
             })),
             line,
+            type: onlyTypes(node, "exportKind"),
+            from: true,
           });
+          inType = true;
+        }
+        break;
+      case "Identifier":
+        if (inType) break;
+        uses.add(node.name);
+        if (!(node.name in refs)) refs[node.name] = line;
+        break;
+      case "NewExpression":
+        if (node.callee.name === "URL" && node.arguments[1]?.object?.type === "MetaProperty" && plain(node.arguments[0])) {
+          out.imports.push({ source: plain(node.arguments[0]), names: [], line });
         }
         break;
       case "ImportExpression": {
@@ -204,10 +253,14 @@ function facts(text, file) {
         if (callee.type === "Identifier" && callee.name === "require" && call.arg0 !== null) {
           out.imports.push({ source: call.arg0, names: [], line });
         }
+        if (callee.type === "MemberExpression" && callee.object.type === "MetaProperty" && callee.property.name === "glob") {
+          for (const source of stringsIn(node.arguments[0])) out.imports.push({ source, names: [], line });
+        }
         break;
       }
       case "JSXElement": {
         const { attrs, spread } = attrsOf(node.openingElement);
+        uses.add(jsxName(node.openingElement.name).split(".")[0]);
         const classes = [];
         for (const attr of node.openingElement.attributes) {
           if (attr.type === "JSXAttribute" && attr.name.name === "className" && attr.value) stringsIn(attr.value, classes);
@@ -226,10 +279,19 @@ function facts(text, file) {
       }
       default:
     }
-    for (const child of children(node)) walk(child, node.type === "JSXElement" ? depth + 1 : depth);
+    for (const child of children(node)) {
+      const quiet = inType || isType(child) || isLabel(node, child);
+      walk(child, node.type === "JSXElement" ? depth + 1 : depth, quiet);
+    }
   };
-  walk(ast, 0);
+  for (const node of ast.body) {
+    uses = new Set();
+    walk(node, 0, false);
+    if (node.type === "ImportDeclaration" || node.source) continue;
+    out.tops.push({ names: declared(node), start: node.loc.start.line, end: node.loc.end.line, refs: [...uses] });
+  }
   out.members = members;
+  out.refs = refs;
   return out;
 }
 

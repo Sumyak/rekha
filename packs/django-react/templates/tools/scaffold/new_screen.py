@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """make new-screen NAME=orders ROLES=owner,staff [ENTITY=order] [AT=/orders]: a screen in the menu of some roles.
 make new-screen NAME=order UNDER=orders ROLES=owner,staff [ENTITY=order] [AT=/orders/:orderId]: the page of one
-thing, which no menu shows, opened from the screen `orders`.
+thing, which no menu shows, opened from the screen `orders`. AT=/orders/new with UNDER=orders: a page at an
+ordinary address that no menu shows either.
 
 Writes the screen's route (frontend/src/app/routes/) and its feature folder
 (frontend/src/features/<name>/: View, use<Name>, logic, tests, with a stub for each of loading,
 empty and error), adds the screen to frontend/src/app/nav.ts, and, when the screen is the one page
-for an entity, the entity and its link helper to frontend/src/shared/links.ts. The page of one thing
-always gets a helper: without a link nobody can reach it. AT= is the address, when it isn't
+for an entity, the entity and its link helper to frontend/src/shared/links.ts. A page under another
+always gets a helper: without a link nobody can reach it. It is the one page for what it is named after
+when its address ends in which one (`/orders/:orderId`) and no page of one thing is above it; for
+another (`edit_order`), ENTITY= says so. AT= is the address, when it isn't
 /<name> or <the parent's address>/:<name>Id; a part with `:` takes any value (`:` and not the
 router's `$`, which make would read as its own). Then it writes
 backend/modules/accounts/role_screens.json from the map, and (when the frontend is installed) lets
@@ -15,7 +18,7 @@ the router rewrite its route tree.
 
 A route file is named for its address: `orders.index.tsx`, `orders.$orderId.tsx`. The router treats a
 plain `orders.tsx` as the frame around every `orders.*.tsx`, so one that is there already is renamed
-to `orders.index.tsx` when the first page under it is made.
+to `orders.index.tsx` when the first page under it is made, unless it is their frame (`<Outlet />`).
 
 Written by Rekha; standard library only.
 """
@@ -23,6 +26,7 @@ Written by Rekha; standard library only.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import re
 import subprocess
@@ -35,13 +39,24 @@ sys.path.append(str(Path(__file__).resolve().parent))
 from scaffold_common import ROOT, ScaffoldError, check_free, check_name, fail, fill, shape_text, title, write_new  # noqa: E402
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "checks"))
 import screens  # noqa: E402
+
+uilib = importlib.import_module("uilib")  # tools/checks/: how the checks read the routes
 
 ROUTES = Path("frontend/src/app/routes")
 FEATURES = Path("frontend/src/features")
 LINKS = Path("frontend/src/shared/links.ts")
 # "/" and "/sign-in" are the frontend's own routes; the router reads the words in a file name its own way
 WORDS = {"index", "route", "lazy", "loader", "component"}
+# The server's own addresses: the browser never shows a page there
+SERVER = {"api"}
+# A `:` part becomes the name of an argument in links.ts and of a variable in the route file
+NOT_A_NAME = set(
+    "arguments await break case catch class const continue debugger default delete do else enum eval export extends "
+    "false finally for function if implements import in instanceof interface let new null package private protected "
+    "public return static super switch this throw true try typeof undefined var void while with yield".split()
+)
 RESERVED_SCREENS = {"sign_in", *WORDS}
 CREATED = re.compile(r"(\bcreate(?:Lazy)?FileRoute\(\s*[\"'])([^\"']*)([\"'])")
 WIDTH = 100  # .prettierrc's printWidth: lines are laid out the way Prettier will leave them
@@ -57,6 +72,8 @@ class Plan:
     renames: list[tuple[Path, Path]]  # the plain route files above it, which must not become its frame
     entity: str | None
     entities: list[str]
+    helper: str | None  # its function in links.ts
+    parent: screens.Screen | None
 
 
 def feature_files(name: str) -> dict[str, Path]:
@@ -143,6 +160,12 @@ def address(name: str, at: str | None, parent: screens.Screen | None) -> str:
     parts = to.split("/")[1:]
     wrong = not to.startswith("/") or any(not PART_RE.fullmatch(p) or p.replace("-", "_") in WORDS for p in parts)
     names = screens.params(to)
+    reserved = [n for n in names if n in NOT_A_NAME]
+    if reserved:
+        raise ScaffoldError(
+            f"AT={at}: `{reserved[0]}` is a word of TypeScript, so the page's code can't call the part that. "
+            f"Fix: name what it holds, like :{reserved[0]}Id."
+        )
     if wrong or parts[0] == "sign-in" or len(set(names)) != len(names):
         raise ScaffoldError(
             f"AT={at} isn't an address a screen can have: parts of small letters and digits with one - between words, "
@@ -153,11 +176,6 @@ def address(name: str, at: str | None, parent: screens.Screen | None) -> str:
         raise ScaffoldError(
             f"AT={at} has a part that takes any value, so it is the page of one thing. "
             "Fix: say which screen it is reached from: UNDER=<its id in nav.ts>."
-        )
-    if parent is not None and not names:
-        raise ScaffoldError(
-            f"AT={at} opens as it is written, so it is a screen in the menu. Fix: leave UNDER= out, or, for the page "
-            f"of one thing, name the part that says which one: AT={at.rstrip('/')}/:{camel_word(name)}Id."
         )
     missing = [p for p in screens.params(parent["to"]) if p not in names] if parent else []
     if parent and missing:
@@ -178,15 +196,16 @@ def route_files(root: Path, to: str) -> tuple[Path, list[tuple[Path, Path]]]:
     """The route file for an address, and the plain files above it to rename (see the top of this file)."""
     parts = to.strip("/").split("/")
     stem = ".".join(parts)
+    source = {p.relative_to(root).as_posix() for p in (root / "frontend/src").rglob("*.ts*")}
     children = any((root / ROUTES).glob(f"{glob_escape(stem)}.*.tsx"))
     plain = "$" in parts[-1] and not children
     renames = []
     for n in range(1, len(parts)):
         above = ".".join(parts[:n])
-        for half in ("", ".lazy"):
-            old = ROUTES / f"{above}{half}.tsx"
-            if (root / old).is_file() and "<Outlet" not in (root / old).read_text(encoding="utf-8"):
-                renames.append((old, ROUTES / f"{above}.index{half}.tsx"))
+        halves = [half for half in ("", ".lazy") if (root / ROUTES / f"{above}{half}.tsx").is_file()]
+        files = [(ROUTES / f"{above}{half}.tsx").as_posix() for half in halves]
+        if files and not uilib.shows_pages_under(root, files, source):
+            renames += [(ROUTES / f"{above}{half}.tsx", ROUTES / f"{above}.index{half}.tsx") for half in halves]
     return ROUTES / (f"{stem}.tsx" if plain else f"{stem}.index.tsx"), renames
 
 
@@ -199,6 +218,7 @@ def plan(
     root: Path, name: str, role_list: list[str], entity: str | None, under: str | None = None, at: str | None = None
 ) -> Plan:
     """Check every input and say what will be written, before anything is."""
+    name, entity = name.replace("-", "_"), entity.replace("-", "_") if entity else None
     check_name(name, "screen", reserved=RESERVED_SCREENS)
     kebab = name.replace("_", "-")
     known_roles, known_screens = screens.read_map(root)
@@ -223,6 +243,12 @@ def plan(
             "Fix: name the screen the page is opened from, or make that one first."
         )
     to = address(name, at, parent)
+    first = to.split("/")[1]
+    if first in SERVER:
+        raise ScaffoldError(
+            f"`{to}` starts with /{first}, which is the server's own, so a browser never gets the page there. "
+            "Fix: give it another address: AT=/<word>."
+        )
     taken = next(
         (s for s in known_screens if s["id"] == kebab or any(same_place(p["to"], to) for p in (s, *s["tabs"]))), None
     )
@@ -231,7 +257,9 @@ def plan(
             f"There is already a screen called `{kebab}` or at `{to}` in nav.ts: `{taken['id']}` at {taken['to']}. "
             "Fix: choose another name or address."
         )
-    entity = entity or (name if parent else None)  # the page of one thing always has a helper
+    own_page = parent and "$" in to.split("/")[-1] and not screens.params(parent["to"])
+    entity = entity or (name if own_page else None)  # `/orders/$orderId` is the page for an order; its edit page isn't
+    link = helper(entity or name) if entity or parent else None  # a page under another always has a helper
     links = (root / LINKS).read_text(encoding="utf-8")
     entities = re.findall(r'"([^"]+)"', _block(links, "// entities:begin", "// entities:end"))
     if entity:
@@ -246,11 +274,13 @@ def plan(
             )
     if f"  {screens.SCREENS_END}" not in (root / screens.NAV).read_text(encoding="utf-8"):
         raise ScaffoldError(f"{screens.NAV} has no `{screens.SCREENS_END}` marker. Fix: put it back.")
-    if entity and f"export function {helper(entity)}(" in links:
-        raise ScaffoldError(f"`{helper(entity)}` already exists in shared/links.ts. Fix: choose another entity name.")
+    if link and re.search(rf"^export (?:function|const) {link}\b", links, re.M):
+        raise ScaffoldError(
+            f"`{link}` already exists in shared/links.ts. Fix: choose another {'entity ' if entity else ''}name."
+        )
     route, renames = route_files(root, to)
     check_free(root, [route, *feature_files(name).values(), *(new for _, new in renames)])
-    return Plan(kebab, to, route, renames, entity, entities)
+    return Plan(kebab, to, route, renames, entity, entities, link, parent)
 
 
 def _block(text: str, begin: str, end: str) -> str:
@@ -276,6 +306,7 @@ def create(
 ) -> list[Path]:
     """Write the screen; returns the files written. Nothing is written if any input is refused."""
     info = plan(root, name, role_list, entity, under, at)
+    name = name.replace("-", "_")
     params = screens.params(info.to)
     indexed = info.route.name.endswith(".index.tsx")
     tokens = {
@@ -293,6 +324,8 @@ def create(
         (root / new).write_text(CREATED.sub(lambda m: f"{m[1]}{m[2]}/{m[3]}", text, count=1), encoding="utf-8")
         (root / old).unlink()
         print(f"renamed {old.as_posix()} to {new.name}: it is a page beside the new one, not the frame around it")
+        for rel in name_the_index(root, uilib.stem(old.as_posix())):
+            print(f"changed {rel}: that page's name in the router ends with a / now")
 
     nav = root / screens.NAV
     text = nav.read_text(encoding="utf-8")
@@ -301,17 +334,53 @@ def create(
     entry = nav_entry(info.kebab, title(name), info.to, role_list, info.entity, parent)
     nav.write_text(text.replace(marker, entry + "\n" + marker, 1), encoding="utf-8")
 
-    if info.entity:
+    if info.helper:
         links_path = root / LINKS
         links = links_path.read_text(encoding="utf-8")
-        old = f"{_block(links, '// entities:begin', '// entities:end')}"
-        links = links.replace(old, entities_declaration([*info.entities, info.entity]) + "\n", 1)
-        function = link_function(helper(info.entity), info.to)
+        if info.entity:
+            block = f"{_block(links, '// entities:begin', '// entities:end')}"
+            links = links.replace(block, entities_declaration([*info.entities, info.entity]) + "\n", 1)
+        function = link_function(info.helper, info.to)
         links = links.replace("// links:end", f"\n{function}// links:end", 1)
         links_path.write_text(links, encoding="utf-8")
 
     screens.write_role_screens(root)
     return written
+
+
+def still_to_link(info: Plan, role_list: list[str]) -> list[str]:
+    """What is left to do for a page no menu shows."""
+    if not info.helper or not info.parent:
+        return []
+    out = [
+        f"No menu shows it, so link to it from `{info.parent['id']}`: "
+        f"<Link {{...{info.helper}({', '.join(screens.params(info.to))})}}> (src/shared/links.ts). `make verify` says "
+        "nobody can reach it until a page that people get to does."
+    ]
+    without = [r for r in info.parent["roles"] if r not in role_list]
+    if without:
+        out.append(
+            f"{', '.join(without)} can open `{info.parent['id']}` and not this page, so show them no link to it "
+            "(or add them to its roles in nav.ts, then run `make api`)."
+        )
+    return out
+
+
+def name_the_index(root: Path, stem: str) -> list[str]:
+    """A page's name in the router is its route file's path: `orders.tsx` is `/orders`, and `orders.index.tsx` is
+    `/orders/`. After the rename, the code that asks for its search or numbers by that name says the new one."""
+    path = re.escape("/" + stem.replace(".", "/"))
+    by_name = re.compile(rf"(\bfrom\s*:\s*|\bgetRouteApi\(\s*)([\"']){path}\2")
+    changed = []
+    for file in sorted((root / "frontend/src").rglob("*.ts*")):
+        if file.name == "routeTree.gen.ts":
+            continue
+        text = file.read_text(encoding="utf-8")
+        new = by_name.sub(lambda m: f"{m[0][:-1]}/{m[2]}", text)
+        if new != text:
+            file.write_text(new, encoding="utf-8")
+            changed.append(file.relative_to(root).as_posix())
+    return changed
 
 
 def regenerate_route_tree(root: Path) -> str | None:
@@ -331,7 +400,7 @@ def regenerate_route_tree(root: Path) -> str | None:
     if done.returncode != 0:
         return (
             "The route tree wasn't rewritten: `pnpm --dir frontend build` failed:\n"
-            + (done.stdout + done.stderr)[-600:]
+            + (done.stderr + done.stdout).strip()[:1500]  # what is wrong comes first, then the builder's own trail
         )
     return None
 
@@ -349,6 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     role_list = [r.strip() for r in args.roles.split(",") if r.strip()]
     try:
+        info = plan(ROOT, args.name, role_list, args.entity, args.under, args.at)
         written = create(ROOT, args.name, role_list, args.entity, args.under, args.at)
     except (ScaffoldError, screens.ScreenMapError) as e:
         return fail(ScaffoldError(str(e)))
@@ -361,13 +431,10 @@ def main(argv: list[str] | None = None) -> int:
             print(problem, file=sys.stderr)
             return 1
         print("Rewrote frontend/src/app/routeTree.gen.ts.")
-    print(f"Next: replace the placeholder in features/{args.name}/use{pascal(args.name)}.ts with the real data.")
-    if args.under:
-        link = helper(args.entity or args.name)
-        print(
-            f"No menu shows it, so link to it from `{args.under.replace('_', '-')}`: <Link {{...{link}(...)}}> "
-            "(src/shared/links.ts). `make verify` says nobody can reach it until something does."
-        )
+    name = args.name.replace("-", "_")
+    print(f"Next: replace the placeholder in features/{name}/use{pascal(name)}.ts with the real data.")
+    for line in still_to_link(info, role_list):
+        print(line)
     return 0
 
 

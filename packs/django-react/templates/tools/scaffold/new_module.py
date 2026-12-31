@@ -536,6 +536,22 @@ def make_critical(root: Path, name: str, above: str | None, today: str | None = 
     ]
 
 
+def side_by_side(root: Path, name: str) -> str | None:
+    """What to say when the row above the new module held the place first: two modules made with the same ABOVE are
+    stacked, and the one on top may call the other. That is a choice, so it is said out loud."""
+    layers = read_layers(root)
+    at = next(i for i, layer in enumerate(layers) if name in layer)
+    if at == 0:
+        return None
+    above = layers[at - 1]
+    row = json.dumps([*above, name], ensure_ascii=False)
+    names = ", ".join(f"`{m}`" for m in above)
+    return (
+        f"It sits below {names}, which may call it. To have them side by side, neither calling the other, put them in "
+        f"one row of `layers` in architecture/layers.toml: {row} (and take the row [{json.dumps(name)}] out)."
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Write a new module in the standard shape.")
     parser.add_argument("name", help="the module's name, like orders")
@@ -571,6 +587,9 @@ def main(argv: list[str] | None = None) -> int:
         f"The `{args.name}` module is in architecture/layers.toml and INSTALLED_APPS. "
         f"Next: write docs/spec/{args.name}.md, then `make new-feature MODULE={args.name} NAME=...`."
     )
+    beside = side_by_side(ROOT, args.name)
+    if beside:
+        print(beside)
     return 0
 
 

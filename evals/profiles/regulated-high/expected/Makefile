@@ -119,8 +119,8 @@ new-feature:
 	@$(TOOL) tools/scaffold/new_feature.py "$(MODULE)" "$(NAME)"$(if $(filter no,$(ENDPOINT)), --no-endpoint)
 
 new-screen:
-	$(call need,NAME,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order] [AT=/orders/new] [UNDER=orders for the page of one order])
-	$(call need,ROLES,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order] [AT=/orders/new] [UNDER=orders for the page of one order])
+	$(call need,NAME,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order] [AT=/orders/new] [UNDER=orders for a page no menu shows])
+	$(call need,ROLES,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order] [AT=/orders/new] [UNDER=orders for a page no menu shows])
 	@$(TOOL) tools/scaffold/new_screen.py "$(NAME)" --roles "$(ROLES)" $(if $(ENTITY),--entity "$(ENTITY)") $(if $(UNDER),--under "$(UNDER)") $(if $(AT),--at "$(AT)")
 
 new-adapter:

@@ -215,7 +215,7 @@ check = "tools/checks/run.py log-shape: every log call at warning or above insid
 # T6 (plan 03): the UI rules
 template = "checks/nav_map.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py nav-map: nav.ts is read as plain data and compared with the route files (lazy halves too), the roles, role_screens.json, the menu snapshots, each route's requireScreen guard and the API's auth (closed by default; only require_screen and require_role narrow it), the page of one thing names the screen it is reached from and some page links to it, no link helper is left over, no route file hides the ones under it, and no screen's path or label is written outside nav.ts and links.ts (as a string, a link's text or name, a page heading or a hand-made item's label); frontend/src/app/nav.test.ts and the Playwright spec e2e/rules/roles.spec.ts check the same in the router and the browser, and backend/tests/rules/test_api_roles.py calls every API route as every role"
+check = "tools/checks/run.py nav-map: nav.ts is read as plain data and compared with the route files (lazy halves too), the roles, role_screens.json, the menu snapshots, each route's requireScreen guard and the API's auth (closed by default; only require_screen and require_role narrow it), a page no menu shows names the screen it is reached from, shares a role with it and can be reached (from the shell, the public pages and the menus' screens, through the links each page's files use, or from outside with openedFrom), no link helper and no file of src/features or src/shared is left over, no route file hides the ones under it, and no screen's path or label is written outside nav.ts and links.ts (as a string, a link's text or name, a page heading or a hand-made item's label); frontend/src/app/nav.test.ts and the Playwright spec e2e/rules/roles.spec.ts check the same in the router and the browser, and backend/tests/rules/test_api_roles.py calls every API route as every role"
 
 # T7: dependency and code security. Exceptions to R-COOLDOWN, R-CVE, R-SAST and the secret scan are
 # entries in .rekha/exceptions.toml with a reason, the day written, an expiry at most 90 days later and
@@ -266,7 +266,7 @@ check = "tools/checks/run.py design-tokens: every string, class and style of the
 # T6 (plan 03): the UI rules
 template = "checks/ui_states.toml.j2"
 planted = "planted/rule.py.j2"
-check = "tools/checks/run.py ui-states: each route's imports are followed, and a screen that shows data must declare and render loading, empty and error (the shared LoadingState, EmptyState and ErrorState); frontend/src/app/states.test.tsx renders each screen slow, empty and failing"
+check = "tools/checks/run.py ui-states: each route's imports are followed, and a screen that shows data must declare and render loading, empty and error (the shared LoadingState, EmptyState and ErrorState; a form that only sends shows none); frontend/src/app/states.test.tsx renders each screen slow, empty and failing"
 
 [capabilities.a11y]
 # T6 (plan 03): the UI rules

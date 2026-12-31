@@ -1,9 +1,15 @@
 // Every screen, as each role that has it, rendered through the real router with the server faked
 // by MSW; and what happens to everyone else.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
-import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -11,7 +17,16 @@ import { describe, expect, it } from "vitest";
 import { roleName, roles } from "../shared/roles";
 import { addressOf } from "../test/address";
 import { server, signedInAs } from "../test/msw";
-import { above, homeScreenFor, isDetail, menuFor, screens, screensFor, type Screen } from "./nav";
+import {
+  above,
+  homeScreenFor,
+  inMenu,
+  isDetail,
+  menuFor,
+  screens,
+  screensFor,
+  type Screen,
+} from "./nav";
 import { createAppRouter } from "./router";
 
 function renderAt(path: string) {
@@ -42,7 +57,7 @@ describe("screens", () => {
         expect(menu.getAllByRole("link").map((a) => a.textContent)).toEqual(
           menuFor(role).map((x) => x.label),
         );
-        const lit = [...above(s), s].filter((x) => !isDetail(x) && x.roles.includes(role));
+        const lit = [...above(s), s].filter((x) => inMenu(x) && x.roles.includes(role));
         const current = menu.queryAllByRole("link", { current: "page" });
         expect(current.map((a) => a.textContent)).toEqual(lit.map((x) => x.label));
       });
@@ -58,14 +73,13 @@ describe("screens", () => {
     }
   }
 
-  it("sends someone who is signed out to the sign-in page, from any screen", async () => {
-    for (const s of screens) {
+  for (const s of screens) {
+    it(`${s.id}: someone who is signed out is sent to the sign-in page`, async () => {
       const router = renderAt(addressOf(s.to));
       expect(await heading()).toHaveTextContent("Sign in");
       expect(router.state.location.pathname).toBe("/sign-in");
-      document.body.innerHTML = "";
-    }
-  });
+    });
+  }
 
   it("answers an unknown path with a plain 'doesn't exist' page", async () => {
     signedInAs(roles[0]);
@@ -73,6 +87,50 @@ describe("screens", () => {
     expect(
       await screen.findByRole("heading", { name: "That page doesn't exist" }),
     ).toBeInTheDocument();
+  });
+
+  it("knows an address only as it is written in the screen map", async () => {
+    signedInAs(roles[0]);
+    renderAt((homeScreenFor(roles[0])?.to ?? "/").toUpperCase());
+    expect(
+      await screen.findByRole("heading", { name: "That page doesn't exist" }),
+    ).toBeInTheDocument();
+  });
+
+  it("starts afresh on the page of another thing, and keeps what is typed between its tabs", async () => {
+    const root = createRootRoute();
+    const thing = createRoute({
+      getParentRoute: () => root,
+      path: "/things/$thingId",
+      component: () => (
+        <>
+          <input aria-label="Note" />
+          <Outlet />
+        </>
+      ),
+    });
+    const more = createRoute({ getParentRoute: () => thing, path: "/more" });
+    const { defaultRemountDeps } = createAppRouter(new QueryClient()).options;
+    const history = createMemoryHistory({ initialEntries: ["/things/1"] });
+    const router = createRouter({
+      routeTree: root.addChildren([thing.addChildren([more])]),
+      history,
+      defaultRemountDeps: (page): unknown => defaultRemountDeps?.(page as never),
+    });
+    const goTo = async (path: string) => {
+      act(() => {
+        history.push(path);
+      });
+      await waitFor(() => {
+        expect(router.state.resolvedLocation?.pathname).toBe(path);
+      });
+    };
+    render(<RouterProvider router={router} />);
+    await userEvent.type(await screen.findByLabelText("Note"), "for the first one");
+    await goTo("/things/1/more");
+    expect(screen.getByLabelText("Note")).toHaveValue("for the first one");
+    await goTo("/things/2");
+    expect(screen.getByLabelText("Note")).toHaveValue("");
   });
 });
 
@@ -99,9 +157,11 @@ describe("signing in", () => {
     }
   });
 
-  it("opens the screen they asked for, or their own home when it isn't one of theirs", async () => {
-    for (const role of roles) {
-      for (const s of screens) {
+  // A test for each screen and role: the time one test may take doesn't shrink as the app grows.
+  for (const role of roles) {
+    for (const s of screens) {
+      const theirs = s.roles.includes(role);
+      it(`${s.id}: ${role} lands on ${theirs ? "it" : "their own home"} when they asked for it`, async () => {
         server.use(
           http.post("*/_allauth/browser/v1/auth/login", () => {
             signedInAs(role);
@@ -113,18 +173,15 @@ describe("signing in", () => {
         await userEvent.type(await screen.findByLabelText("Email"), `${role}@example.test`);
         await userEvent.type(screen.getByLabelText("Password"), "pw");
         await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-        const theirs = s.roles.includes(role);
         expect(
           await screen.findByRole("heading", { level: 1, name: theirs ? isHeadingOf(s) : "Home" }),
         ).toBeInTheDocument();
         expect(router.state.location.href).toBe(
           theirs ? `${addressOf(s.to)}?saved=yes` : homeScreenFor(role)?.to,
         );
-        document.body.innerHTML = "";
-        server.resetHandlers();
-      }
+      });
     }
-  });
+  }
 
   it("says so in words when the email and password don't match", async () => {
     document.cookie = "csrftoken=t; path=/";

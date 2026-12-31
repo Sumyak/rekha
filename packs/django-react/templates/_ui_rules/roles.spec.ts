@@ -1,6 +1,6 @@
 // Each role sees exactly its menus and tabs, and the server agrees (R-ROLES): signed in as each role,
 // the main menu is the committed snapshot (`__snapshots__/menu.<role>.aria.yml`, written from nav.ts by
-// `make api`), every menu item, tab and page of one thing opens a real page (not "doesn't exist", not
+// `make api`), every menu item, tab and page no menu shows opens a real page (not "doesn't exist", not
 // an error), and the screens of other roles send the person home. The server's half is backend/tests/rules/test_api_roles.py.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,7 @@ import type { Page } from "@playwright/test";
 
 import {
   homeScreenFor,
-  isDetail,
+  inMenu,
   menuFor,
   screens,
   screensFor,
@@ -70,9 +70,9 @@ for (const role of roles) {
       await opened(page, screen.to);
       await openTabs(page, screen);
     }
-    // No menu links to the page of one thing, so it opens at an address of its own. The seed data may not
-    // hold that one: the page then says there is no such thing, which is no error.
-    for (const screen of screensFor(role).filter(isDetail)) {
+    // A page no menu shows opens at its own address. The seed data may not hold the one thing it is about:
+    // the page then says there is no such thing, which is no error.
+    for (const screen of screensFor(role).filter((s) => !inMenu(s))) {
       await page.goto(addressOf(screen.to));
       await opened(page, addressOf(screen.to));
       await openTabs(page, screen);

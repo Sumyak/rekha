@@ -262,6 +262,130 @@ def test_an_address_can_be_chosen(copy, rendered):
     assert "/orders/new" in (repo / "frontend/e2e/rules/__snapshots__/menu.owner.aria.yml").read_text()
 
 
+def test_an_ordinary_address_under_a_screen_stays_out_of_the_menu(copy, rendered):
+    """`UNDER=` with a whole address: `/orders/new` belongs to the list, so it needn't fill the menu. A dash in the
+    name is the same name."""
+    repo = copy(rendered("full-high"))
+    assert new_screen(repo, "orders", "--roles", "owner,staff").returncode == 0
+    done = new_screen(repo, "new-order", "--under", "orders", "--at", "/orders/new", "--roles", "owner")
+    assert done.returncode == 0 and "<Link {...newOrderLink()}>" in done.stdout, done.stdout + done.stderr
+    assert "staff can open `orders` and not this page" in done.stdout
+    assert (repo / "frontend/src/features/new_order/useNewOrder.ts").is_file()
+    _, screens = screens_tool().read_map(repo)
+    new = next(s for s in screens if s["id"] == "new-order")
+    assert new["under"] == "orders" and new["to"] == "/orders/new" and new["canonicalFor"] is None
+    assert "/orders/new" not in (repo / "frontend/e2e/rules/__snapshots__/menu.owner.aria.yml").read_text()
+    shown = tool(repo, "screens.py", "new-order").stdout
+    assert "in no menu, reached from orders" in shown and "link to it with newOrderLink()" in shown
+
+
+def test_a_page_about_something_already_shown_is_no_entitys_page(copy, rendered):
+    """The page to change an order isn't the page of an `edit_order`: it has its helper, and no entity."""
+    repo = copy(rendered("full-high"))
+    assert new_screen(repo, "orders", "--roles", "owner,staff").returncode == 0
+    order = new_screen(repo, "order", "--under", "orders", "--roles", "owner,staff")
+    assert order.returncode == 0 and "can open" not in order.stdout  # the same roles: nothing to say
+    at = ("--at", "/orders/:orderId/edit")
+    assert new_screen(repo, "edit_order", "--under", "order", "--roles", "owner", *at).returncode == 0
+    links = (repo / "frontend/src/shared/links.ts").read_text()
+    assert "export function editOrderLink(orderId: number | string) {" in links
+    assert '["place_order", "order"]' in links
+    again = new_screen(repo, "edit_orders", "--under", "order", "--roles", "owner", *at)
+    assert again.returncode == 2 and "already a screen" in again.stderr
+
+
+FRAME = (
+    'import { createFileRoute@AND@ } from "@tanstack/react-router";\n\n@IMPORT@'
+    'export const Route = createFileRoute("/place-order")({@COMPONENT@});\n'
+)
+OUTLET = 'import { Outlet } from "@tanstack/react-router";\n\nexport const Frame = () => <Outlet />;\n'
+
+
+@pytest.mark.parametrize(
+    ("files", "stays"),
+    [
+        (  # the frame's component is in a file of its own
+            {
+                "app/routes/place-order.tsx": FRAME.replace("@AND@", "")
+                .replace("@IMPORT@", 'import { Frame } from "../../features/place_order/Frame";\n\n')
+                .replace("@COMPONENT@", " component: Frame "),
+                "features/place_order/Frame.tsx": OUTLET,
+            },
+            True,
+        ),
+        (  # the guard here, the frame in the lazy half
+            {
+                "app/routes/place-order.tsx": FRAME.replace("@AND@", "")
+                .replace("@IMPORT@", "")
+                .replace("@COMPONENT@", ""),
+                "app/routes/place-order.lazy.tsx": (
+                    'import { createLazyFileRoute, Outlet } from "@tanstack/react-router";\n'
+                    'export const Route = createLazyFileRoute("/place-order")({ component: () => <Outlet /> });\n'
+                ),
+            },
+            True,
+        ),
+        (  # a page in a lazy half: both files are renamed
+            {
+                "app/routes/place-order.tsx": FRAME.replace("@AND@", "")
+                .replace("@IMPORT@", "")
+                .replace("@COMPONENT@", ""),
+                "app/routes/place-order.lazy.tsx": 'import { createLazyFileRoute } from "@tanstack/react-router";\n\n'
+                'export const Route = createLazyFileRoute("/place-order")({ component: () => <p>One</p> });\n',
+            },
+            False,
+        ),
+    ],
+    ids=["imported", "lazy", "a-lazy-page"],
+)
+def test_the_scaffold_knows_a_frame_as_the_check_does(copy, rendered, files, stays):
+    repo = copy(rendered("full-high"))
+    for rel, text in files.items():
+        (repo / "frontend/src" / rel).write_text(text)
+    routes = repo / "frontend/src/app/routes"
+    if stays:  # with a page of its own beside it
+        (routes / "place-order.index.tsx").write_text(
+            FRAME.replace("@AND@", "").replace("@IMPORT@", "").replace("@COMPONENT@", "")
+        )
+    before = {f: (repo / "frontend/src" / f).read_text() for f in files}
+    done = new_screen(repo, "receipt", "--under", "place_order", "--roles", "staff")
+    assert done.returncode == 0, done.stderr
+    if stays:
+        assert "renamed" not in done.stdout and before == {f: (repo / "frontend/src" / f).read_text() for f in files}
+    else:
+        assert not (routes / "place-order.tsx").exists() and not (routes / "place-order.lazy.tsx").exists()
+        for half in ("place-order.index.tsx", "place-order.index.lazy.tsx"):
+            assert '("/place-order/")' in (routes / half).read_text()
+
+
+def test_a_renamed_page_is_named_anew_where_its_search_is_read(copy, rendered):
+    repo = copy(rendered("full-high"))
+    feature = repo / "frontend/src/features/place_order"
+    (feature / "search.ts").write_text(
+        'const api = getRouteApi("/place-order");\n'
+        "export const a = () => useSearch({ from: '/place-order' });\n"
+        'export const b = "/place-order";\nexport const c = { from: "/place-orders" };\n'
+    )
+    done = new_screen(repo, "receipt", "--under", "place_order", "--roles", "staff")
+    assert done.returncode == 0 and "changed frontend/src/features/place_order/search.ts" in done.stdout, done.stdout
+    assert (feature / "search.ts").read_text() == (
+        'const api = getRouteApi("/place-order/");\n'
+        "export const a = () => useSearch({ from: '/place-order/' });\n"
+        'export const b = "/place-order";\nexport const c = { from: "/place-orders" };\n'
+    )
+
+
+def test_a_failed_build_shows_what_is_wrong_first(tmp_path, monkeypatch):
+    tool_ = load_tool("tools/scaffold/new_screen.py")
+    (tmp_path / "frontend/node_modules").mkdir(parents=True)
+    failed = subprocess.CompletedProcess(
+        [], 1, stdout="", stderr="Unexpected token in links.ts\n" + "at somewhere\n" * 500
+    )
+    monkeypatch.setattr(tool_.subprocess, "run", lambda *a, **k: failed)
+    said = tool_.regenerate_route_tree(tmp_path)
+    assert "Unexpected token in links.ts" in said and len(said) < 2000
+
+
 def test_new_screen_refuses_an_address_that_cannot_work_and_writes_nothing(copy, rendered):
     repo = copy(rendered("full-high"))
     assert new_screen(repo, "orders", "--roles", "owner").returncode == 0
@@ -274,7 +398,10 @@ def test_new_screen_refuses_an_address_that_cannot_work_and_writes_nothing(copy,
         (["bill", "--at", "/orders/index"], "isn't an address"),
         (["bill", "--at", "/orders/:id/:id", "--under", "orders"], "isn't an address"),
         (["bill", "--at", "/orders/:billId"], "UNDER="),
-        (["bill", "--at", "/bills", "--under", "orders"], "leave UNDER= out"),
+        (["bill", "--at", "/orders/:class", "--under", "orders"], "`class` is a word of TypeScript"),
+        (["bill", "--at", "/orders/:new", "--under", "orders"], ":newId"),
+        (["bill", "--at", "/api/keys"], "the server's own"),
+        (["api"], "the server's own"),
         (["bill", "--under", "nothing"], "isn't a screen"),
         (["bill", "--under", "order"], "AT=/orders/:orderId/<word>/:billId"),
         (["bill", "--under", "order", "--at", "/bills/:billId"], ":orderId"),

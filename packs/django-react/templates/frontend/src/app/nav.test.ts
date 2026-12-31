@@ -62,9 +62,9 @@ describe("the screen map", () => {
     expect(screenById("no-such-id")).toBeUndefined();
   });
 
-  it("has a screen to go back to from every page of one thing", () => {
+  it("has a screen to go back to from every page no menu shows", () => {
     for (const screen of screens) {
-      expect(screen.under === undefined, screen.id).toBe(!isDetail(screen));
+      if (isDetail(screen)) expect(screen.under, screen.id).toBeDefined();
       if (screen.under !== undefined) expect(screenById(screen.under), screen.id).toBeDefined();
     }
   });
@@ -84,7 +84,8 @@ describe("the page of one thing", () => {
   const planted = [
     things,
     { ...thing, roles: [role] },
-    { id: "new-thing", label: "New thing", to: "/things/new", roles: [role] },
+    { id: "new-thing", label: "New thing", to: "/things/new", under: "things", roles: [role] },
+    { id: "all-things", label: "All things", to: "/things/all", roles: [role] },
   ] as unknown as Screen[]; // no route makes these addresses, so the types would refuse them
 
   beforeEach(() => {
@@ -96,8 +97,10 @@ describe("the page of one thing", () => {
 
   it("is a screen the role has, and no item of its menu", () => {
     expect(screensFor(role).map((s) => s.id)).toContain("thing");
-    expect(menuFor(role).map((s) => s.id)).not.toContain("thing");
-    expect(menuFor(role).map((s) => s.id)).toContain("new-thing");
+    const menu = menuFor(role).map((s) => s.id);
+    expect(menu).toEqual(expect.arrayContaining(["things", "all-things"]));
+    expect(menu).not.toContain("thing");
+    expect(menu).not.toContain("new-thing"); // `under` alone keeps an ordinary address out of it
   });
 
   it("opens at any number, and never at an address that is written out in the map", () => {
@@ -113,6 +116,11 @@ describe("the page of one thing", () => {
       home,
       "Things",
       "Thing",
+    ]);
+    expect(crumbsFor(role, screenAt("/things/new")).map((crumb) => crumb.label)).toEqual([
+      home,
+      "Things",
+      "New thing",
     ]);
   });
 });

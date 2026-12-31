@@ -31,4 +31,6 @@ Found while building this: with a link in it, a screen's own test failed for wan
 
 What it can't show: one run each, so the costs are a direction and not a rate; the author of the tests also wrote the prompts; there was no version without Rekha; the agents ran in the cloud as subagents, where no hooks run and no reviewer can be started. And the shop is small: the owner's own trouble, pages left dangling in an app that had grown, needs a large one. One hidden test was wrong and was corrected: it chose a pickup time that was in the shop already and not the one it had made, so `take` first scored 12.
 
+Open: two folders with the same last name share a database and ports, so two runs of one job at once need folders with different names (`new.sh take /tmp/a/take1`, `/tmp/b/take2`).
+
 Named by an agent and left as it is: `make verify` doesn't run the browser tests, and `AGENTS.md` lists `make e2e` without saying when; the demo data has no orders; `tools/checks/run.py all` run by hand, outside `make`, finds another pnpm.

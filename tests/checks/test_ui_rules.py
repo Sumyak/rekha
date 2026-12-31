@@ -258,6 +258,7 @@ def test_r_nav_catches_a_screen_path_typed_outside_the_map(rendered, tmp_path, c
 )
 def test_strings_that_only_look_like_a_screen_path_are_fine(rendered, tmp_path, code):
     repo = copy_of(rendered("full-high"), tmp_path)
+    use(repo, "place_order", "./where")
     with planting(repo, {"frontend/src/features/place_order/where.ts": code}) as files:
         done = run_checks(repo, "nav-map", *files)
     assert done.returncode == 0, done.stdout + done.stderr
@@ -270,6 +271,12 @@ ORDER_LINK = (
     'import { orderLink } from "../../shared/links";\n\nexport const toOrder = (id: number) => orderLink(id);\n'
 )
 LINKS_TS = "frontend/src/shared/links.ts"
+
+
+def use(repo: Path, feature: str, source: str) -> None:
+    """The feature's View imports `source`, so the page shows it (nothing else is needed for the checks)."""
+    view = repo / f"frontend/src/features/{feature}/View.tsx"
+    view.write_text(f'import "{source}";\n' + view.read_text())
 
 
 @pytest.fixture
@@ -285,6 +292,7 @@ def orders(rendered, tmp_path) -> Path:
         )
         assert done.returncode == 0, done.stderr
     (repo / "frontend/src/features/orders/where.ts").write_text(ORDER_LINK)
+    use(repo, "orders", "./where")
     return repo
 
 
@@ -297,6 +305,8 @@ def test_a_page_of_one_thing_nothing_links_to_is_caught(orders):
     """The owner's "it left dangling pages": no menu shows it, so without a link nobody can open it."""
     link = orders / "frontend/src/features/orders/where.ts"
     link.rename(link.with_name("where.test.ts"))  # a test that uses the helper takes nobody there
+    view = orders / "frontend/src/features/orders/View.tsx"
+    view.write_text(view.read_text().replace('import "./where";\n', ""))
     done = run_checks(orders, "nav-map")
     assert done.returncode == 1 and "nobody can reach it" in done.stdout, done.stdout + done.stderr
     assert "<Link {...orderLink(orderId)}>" in done.stdout and "(`orders`)" in done.stdout
@@ -315,8 +325,15 @@ def test_a_page_of_one_thing_nothing_links_to_is_caught(orders):
         (
             '    to: "/orders",\n',
             '    to: "/orders",\n    under: "order",\n',
-            "has `under`, but its address has no `$`",
+            "but `/orders` doesn't say which one",
         ),
+        (
+            '    to: "/orders",\n',
+            '    to: "/orders",\n    openedFrom: "the order email",\n',
+            "has `openedFrom`, but it is in the menu",
+        ),
+        ('under: "orders"', 'under: "orders",\n    openedFrom: " "', "has `openedFrom`, but it is empty"),
+        ('under: "orders"', 'under: "customer-home"', "nobody who opens one can open the other"),
         ('under: "orders"', 'under: "orders",\n    homeFor: ["owner"]', "nobody can land on it"),
         (
             '    to: "/orders",\n',
@@ -734,7 +751,7 @@ BYPASS = [
         "nav-map",
         "R-NAV",
         {
-            "frontend/src/features/zz/a.tsx": 'import { Button } from "../../shared/ui/Button";\nimport { EmptyState } from "../../shared/ui/EmptyState";\nexport const A = () => <EmptyState title="Place order" action={<Button>Place order</Button>} />;'
+            "frontend/src/app/zz.tsx": 'import { Button } from "../shared/ui/Button";\nimport { EmptyState } from "../shared/ui/EmptyState";\nexport const A = () => <EmptyState title="Place order" action={<Button>Place order</Button>} />;'
         },
         None,
     ),
@@ -1021,6 +1038,88 @@ def test_a_screen_whose_component_is_in_its_lazy_half_is_judged_by_it(installed,
         done = run_checks(repo, "ui-states", *files)
     if words is None:
         assert done.returncode == 0, done.stdout + done.stderr
+    else:
+        assert_warned(done, words)
+
+
+SDK = """import type { Options } from './types.gen';
+
+export const listThings = (o?: Options) => (o?.client ?? client).get<A, B>({ url: '/api/things' });
+
+export const addThing = (o: Options) => (o.client ?? client).post<A, B>({ url: '/api/things', ...o });
+"""
+SENDS = """import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+@IMPORT@
+
+export function useNewThing() {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: @SEND@, onSuccess: () => client.invalidateQueries() });
+}
+"""
+
+
+@pytest.mark.sample
+@pytest.mark.parametrize(
+    ("take", "send", "words"),
+    [
+        ('import { addThing } from "../../shared/api";', "addThing", None),
+        (
+            'import { addThingMutation, listThingsQueryKey } from "../../shared/api/@tanstack/react-query.gen";',
+            "addThingMutation",
+            None,
+        ),
+        (
+            'import type { Thing } from "../../shared/api";\nimport { addThing } from "../../shared/api";',
+            "addThing",
+            None,
+        ),
+        (
+            'import { useQuery } from "@tanstack/react-query";\nimport { addThing, listThings } from "../../shared/api";\n\n'
+            "export function useThings() {\n"
+            '  return useQuery({ queryKey: ["things"], queryFn: () => listThings() });\n}',
+            "addThing",
+            None,
+        ),
+        (
+            'import { listThings } from "../../shared/api";',
+            "listThings",
+            "imports the API client in src/features/place",
+        ),
+        ('import * as api from "../../shared/api";', "api.addThing", "imports the API client"),
+    ],
+    ids=[
+        "a-function-that-sends",
+        "a-generated-mutation",
+        "with-its-type",
+        "beside-a-query-for-another-page",
+        "a-function-that-asks",
+        "all-of-it",
+    ],
+)
+def test_a_form_that_only_sends_has_no_states_to_show(installed, tmp_path, take, send, words):
+    """A page to add something asks the server for nothing: there is no loading, empty or error to handle."""
+    repo = copy_of(installed("full-high"), tmp_path)
+    (repo / "frontend/node_modules").symlink_to(installed("full-high") / "frontend/node_modules")
+    (repo / "frontend/src/shared/api/sdk.gen.ts").write_text(SDK)
+    folder = repo / "frontend/src/features/place_order"
+    (folder / "usePlaceOrder.ts").unlink()
+    (folder / "useNewThing.ts").write_text(SENDS.replace("@IMPORT@", take).replace("@SEND@", send))
+    route = repo / "frontend/src/app/routes/place-order.tsx"
+    route.write_text(
+        'import { createFileRoute } from "@tanstack/react-router";\n\n'
+        'import { useNewThing } from "../../features/place_order/useNewThing";\n\n'
+        'export const Route = createFileRoute("/place-order")({ component: Page });\n\n'
+        "function Page() {\n  const add = useNewThing();\n"
+        "  return <button onClick={() => add.mutate({})}>Add</button>;\n}\n"
+    )
+    nav = repo / NAV
+    head, at, rest = nav.read_text().partition('canonicalFor: "place_order"')
+    assert at
+    nav.write_text(head + at + rest.replace('states: ["loading", "empty", "error"]', "states: []", 1))
+    done = run_checks(repo, "ui-states")
+    if words is None:
+        assert done.returncode == 0 and "R-STATES" not in done.stdout, done.stdout + done.stderr
     else:
         assert_warned(done, words)
 

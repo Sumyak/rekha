@@ -6,7 +6,7 @@ import { above, homeScreenFor, type Place, type RoutePath } from "../nav";
 type Crumb = { label: string; to?: RoutePath };
 
 /**
- * Home > screen > tab, from the screen map, and for the page of one thing Home > the screen it is
+ * Home > screen > tab, from the screen map, and for a page no menu shows Home > the screen it is
  * reached from > page. Nothing on a home screen: it is the top.
  */
 export function crumbsFor(role: Role, found: Place | undefined): Crumb[] {

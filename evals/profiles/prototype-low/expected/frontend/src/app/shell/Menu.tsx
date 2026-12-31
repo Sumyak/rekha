@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { Role } from "../../shared/roles";
 import { above, menuFor, type Screen } from "../nav";
 
-/** The main menu: the screens this role has, from the screen map. On the page of one thing, the
+/** The main menu: the screens this role has, from the screen map. On a page no menu shows, the
  * screen it is reached from stays lit. */
 export function Menu({ role, screen }: { role: Role; screen: Screen | undefined }) {
   const lit = screen ? (above(screen)[0] ?? screen).id : undefined;

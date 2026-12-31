@@ -14,10 +14,9 @@ import type { FileRoutesByTo } from "./routeTree.gen";
 
 /** A path that really is a route: a link to a page that doesn't exist is a compile error. */
 export type RoutePath = keyof FileRoutesByTo;
-/** The address of the page of one thing, with a `$` where its number goes: `/orders/$orderId`. */
-export type DetailPath = Extract<RoutePath, `${string}$${string}`>;
-/** An address that opens as it is written, so a menu can link to it. */
-export type MenuPath = Exclude<RoutePath, DetailPath>;
+/** An address that opens as it is written, so a menu can link to it. The page of one thing has none: a `$` stands
+ * where its number goes (`/orders/$orderId`). */
+export type MenuPath = Exclude<RoutePath, `${string}$${string}`>;
 
 /** What a screen must handle besides showing data. Each declared state is rendered by a test. */
 export type ScreenState = "loading" | "empty" | "error";
@@ -39,17 +38,21 @@ export type MenuScreen = Common & {
   /** Where these roles land after signing in. Every role has exactly one. */
   homeFor?: readonly Role[];
   under?: never;
+  openedFrom?: never;
 };
 
-/** The page of one thing, such as one order. No menu shows it: other pages link to it. */
-export type DetailScreen = Common & {
-  to: DetailPath;
+/** A page no menu shows, because other pages link to it: the page of one thing, such as one order, and any
+ * other that belongs to a screen, such as `/orders/new`. */
+export type LinkedScreen = Common & {
+  to: RoutePath;
   /** The id of the screen it is reached from: its breadcrumb, and the menu item that stays lit. */
   under: string;
+  /** Where it opens from when no page links to it, in words: "the order email". */
+  openedFrom?: string;
   homeFor?: never;
 };
 
-export type Screen = MenuScreen | DetailScreen;
+export type Screen = MenuScreen | LinkedScreen;
 
 export const screens: Screen[] = [
   // screens:begin (`make new-screen` adds entries here)
@@ -83,8 +86,13 @@ export function screenById(id: string): Screen | undefined {
 }
 
 /** Whether a screen is the page of one thing: its address holds a `$`. */
-export function isDetail(screen: Screen): screen is DetailScreen {
+export function isDetail(screen: Screen): boolean {
   return screen.to.includes("$");
+}
+
+/** Whether the menu shows a screen: not when it is reached from another (`under`). */
+export function inMenu(screen: Screen): screen is MenuScreen {
+  return screen.under === undefined;
 }
 
 /** Every screen a role may open, in map order. */
@@ -92,12 +100,12 @@ export function screensFor(role: Role): Screen[] {
   return screens.filter((screen) => screen.roles.includes(role));
 }
 
-/** The screens a role sees in its menu, in map order: its screens without the pages of one thing. */
+/** The screens a role sees in its menu, in map order. */
 export function menuFor(role: Role): MenuScreen[] {
-  return screensFor(role).filter((screen) => !isDetail(screen));
+  return screensFor(role).filter(inMenu);
 }
 
-/** The screens a page of one thing is reached through (`under`), the menu's one first. */
+/** The screens a page is reached through (`under`), the menu's one first. */
 export function above(screen: Screen): Screen[] {
   const parent = screen.under === undefined ? undefined : screenById(screen.under);
   return parent ? [...above(parent), parent] : [];
