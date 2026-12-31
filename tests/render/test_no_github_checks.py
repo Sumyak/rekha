@@ -64,7 +64,7 @@ def shop(tmp_path: Path) -> Path:
     git(tmp_path, "clone", "-q", str(origin), str(repo))
     git(repo, "switch", "-qC", "main")
     (repo / "tools").mkdir()
-    for name in ("merge.py", "setup.py", "worktree_env.py"):
+    for name in ("merge.py", "setup.py", "worktree_env.py", "guarded.py", "db_reset.py"):
         (repo / "tools" / name).write_bytes((MERGE.parent / name).read_bytes())
     (repo / "docker-compose.yml").write_text("services: {}\n")
     (repo / ".gitignore").write_text("__pycache__/\n")
@@ -93,14 +93,15 @@ def shop(tmp_path: Path) -> Path:
 
 
 def merge(
-    repo: Path, *args: str, audit: int = 0, state: str = "OPEN", more: dict[str, str] | None = None
+    repo: Path, *args: str, audit: int = 0, state: str = "open", more: dict[str, str] | None = None
 ) -> tuple[int, str, list[str]]:
     """`tools/merge.py ARGS`: its exit code, what it printed, and each command it ran, in order."""
     folder, log = repo.parent / "bin", repo.parent / "ran.log"
     folder.mkdir(exist_ok=True)
-    pr = {"headRefOid": git(repo, "rev-parse", "work"), "baseRefName": "main", "state": state, "title": "Totals"}
+    pr = {"head": {"sha": git(repo, "rev-parse", "work")}, "base": {"ref": "main"}, "state": state, "title": "Totals"}
     fakes = {
-        "gh": f'case "$2" in view) echo \'{json.dumps(pr)}\' ;; *) echo "gh $*" >> "{log}" ;; esac\n'
+        "gh": f'case "$*" in "api repos/{{owner}}/{{repo}}/pulls/12") echo \'{json.dumps(pr)}\' ;;\n'
+        f'*) echo "gh $*" >> "{log}" ;; esac\n'
         f'cat >> "{log}.in"\n',
         "uv": f'echo "uv $*" >> "{log}"\nexit {audit}\n',
         "docker": f'echo "docker $*" >> "{log}.docker"\n',
@@ -123,10 +124,17 @@ def test_it_checks_the_change_together_with_todays_main_and_then_merges(shop):
         "setup change.txt later.txt",
         "verify-full change.txt later.txt",
         "uv run python -P tools/checks/dep_audit.py",
-        f"gh pr merge 12 --merge --match-head-commit {head}",  # GitHub refuses if the branch moved since
+        # GitHub refuses if the branch moved since
+        f"gh api -X PUT repos/{{owner}}/{{repo}}/pulls/12/merge -f merge_method=merge -f sha={head}",
     ]
     assert not (shop / "change.txt").exists() and git(shop, "status", "--short") == ""  # checked in a copy
     assert len(git(shop, "worktree", "list").splitlines()) == 1
+
+
+def test_only_checking_merges_nothing_and_says_what_was_checked(shop):
+    code, said, ran = merge(shop, "12", "--check")
+    assert code == 0 and "Nothing is merged" in said and git(shop, "rev-parse", "work")[:7] in said, said
+    assert len(ran) == 3 and not [line for line in ran if line.startswith("gh ")]
 
 
 def test_the_copy_has_a_database_of_its_own_and_takes_it_away(shop):
@@ -169,9 +177,9 @@ def test_a_red_check_merges_nothing(shop, red):
 
 def test_it_merges_only_an_open_pull_request_by_its_number(shop):
     for args, state, why in (
-        (["12"], "MERGED", "isn't open into main"),
-        (["work"], "OPEN", "number"),
-        ([], "OPEN", ""),
+        (["12"], "closed", "isn't open into main"),
+        (["work"], "open", "number"),
+        ([], "open", ""),
     ):
         code, said, ran = merge(shop, *args, state=state)
         assert code == 1 and why in said and ran == [], (args, said)

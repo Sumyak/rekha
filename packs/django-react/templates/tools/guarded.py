@@ -5,11 +5,11 @@ Claude Code runs the guard before each tool call (.claude/settings.json), but no
 project, and a cloud session with several repositories, run none of a repo's hooks. A git hook and `make` run in every
 session, so the two steps that change `main` for good ask here too:
 
-    tools/guarded.py --push      git's pre-push hook, through pre-commit, which names the branch pushed to
+    tools/guarded.py --push      git's pre-push hook (`make setup` installs it), given git's own list of what is pushed
     tools/merge.py               `make merge`, through `refusal`
 
-A person is never stopped. An agent gets the guard's own words, from the guard's own settings. The first push of a new
-branch is let through, `main` too: nothing is there yet that it could change.
+A person in their own terminal is never stopped. An agent gets the guard's own words, from the guard's own settings. The
+first push of a new branch is let through, `main` too: nothing is there yet that it could change.
 
 Written by Rekha; standard library only.
 """
@@ -38,24 +38,20 @@ def refusal(command: str) -> str:
     return done.stderr.strip() if done.returncode == 2 else ""
 
 
-def is_there(url: str, branch: str) -> bool:
-    """Whether the remote has this branch. A remote that gives no answer counts as having it."""
-    done = subprocess.run(
-        ["git", "ls-remote", "--exit-code", url, branch], cwd=ROOT, text=True, capture_output=True, check=False
-    )
-    return done.returncode != 2
-
-
-def push() -> int:
-    branch, url = os.environ.get("PRE_COMMIT_REMOTE_BRANCH", ""), os.environ.get("PRE_COMMIT_REMOTE_URL", "")
-    why = refusal(f"git push origin HEAD:{branch}") if branch else ""
-    if not why or not is_there(url, branch):
-        return 0
-    print(why, file=sys.stderr)
-    return 1
+def push(refs: str) -> int:
+    """`refs` as git gives them to the hook: `<local ref> <local sha> <remote ref> <remote sha>`, one line each."""
+    for line in refs.splitlines():
+        local, sent, there, replaced = line.split()
+        if not replaced.strip("0"):  # all zeros: the remote has no such branch yet
+            continue
+        deleted = not sent.strip("0")
+        if why := refusal(f"git push origin --delete {there}" if deleted else f"git push origin {local}:{there}"):
+            print(why, file=sys.stderr)
+            return 1
+    return 0
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["--push"]:
+    if sys.argv[1:2] != ["--push"]:
         raise SystemExit(__doc__)
-    raise SystemExit(push())
+    raise SystemExit(push(sys.stdin.read()))

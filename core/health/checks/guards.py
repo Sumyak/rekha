@@ -508,7 +508,20 @@ def _git_hooks(repo: Repo) -> list[Finding]:
         elif not os.access(path, os.X_OK):
             fix = f"run `chmod 755 {path.relative_to(repo.root) if path.is_relative_to(repo.root) else path}`"
             out.append(finding(id_, "fail", f"the {stage} hook can't be run, so git skips it", where, fix))
-    return out
+    return out or _push_hook(folder / "pre-push.legacy", setup)
+
+
+def _push_hook(path: Path, setup: str) -> list[Finding]:
+    """The part of the pre-push hook that keeps an agent off main where Claude Code doesn't run the guard."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    if re.search(r"^(?!\s*#).*tools/guarded\.py --push", text, re.M) and os.access(path, os.X_OK):
+        return []
+    what = "nothing but the guard stops an agent's push to main, and the guard doesn't run in every cloud session"
+    fix = f"add the line that starts tools/guarded.py --push to your own hook, {path}" if text else setup
+    return [finding("guards.hooks-installed", "fail", what, "git's pre-push hook", fix)]
 
 
 @check("guards.hooks-answer", AREA, 1)

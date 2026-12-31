@@ -20,7 +20,7 @@ FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
 comma := ,
 need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 
-.PHONY: setup dev worker fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision new-module new-feature new-screen new-adapter new-migration new-job new-ai-job context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate later merge nightly-on nightly-off nightly-status
+.PHONY: setup dev worker fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision new-module new-feature new-screen new-adapter new-migration new-job new-ai-job context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate later merge check-pr nightly-on nightly-off nightly-status
 
 
 setup:
@@ -51,6 +51,11 @@ db-reset:
 merge:
 	$(call need,PR,make merge PR=12)
 	@$(TOOL) tools/merge.py "$(PR)"
+
+# The same checks, and nothing merged: for an agent, where merging is the owner's.
+check-pr:
+	$(call need,PR,make check-pr PR=12)
+	@$(TOOL) tools/merge.py "$(PR)" --check
 
 # R099: the night run on this computer, where GitHub doesn't run it (docs/deploy.md). On and off change this computer's
 # scheduler, so they are the owner's, in a terminal: the script refuses a coding agent. Status is anyone's.

@@ -82,8 +82,9 @@ People build in Claude Code's cloud sessions and in a project's cloud threads, s
 
 - **Node:** the session's default can be older than the repo needs. Where the right one is beside it (`/opt/node<major>/bin`), every `make` command puts it first on PATH.
 - **Docker:** installed and stopped. Setup starts it. On a person's own computer it never does; it asks.
-- **The tests' browser:** its download can be blocked by the session's network. The browser tests then use the Chrome that is there (`CHROME_PATH`).
+- **The tests' browser:** its download can be blocked by the session's network. The browser tests there then use the Chrome that is there (`CHROME_PATH`).
 - **Git's hooks** go in right after the Python packages, before anything that can fail, so a setup that stops half way still checks commits and pushes.
+- **GitHub:** a cloud session lets only GitHub's REST calls through, so Rekha's tools use `gh api`, never `gh pr`.
 
 What the guard does there is in section 05. Starting a new repo from a cloud session (`/rekha:init`) isn't tested yet.
 

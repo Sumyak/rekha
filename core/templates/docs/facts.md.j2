@@ -34,7 +34,7 @@ Written from `.rekha/profile.json`: change the answer there and render again, ne
 ## Decides
 
 - {{ deciders[answers.C1] }} {{ spec_gaps[gaps] }} Work comes from {{ sources[answers.D1] }}. Reports: {{ reports[answers.C4] }}.
-- {{ merging[answers.C2] }}{% if unchecked %} GitHub's checks don't run here: `make merge PR=<n>` runs them on this computer and merges.{% endif %}
+- {{ merging[answers.C2] }}{% if unchecked %} GitHub's checks don't run here: `make merge PR=<n>` runs them on this computer and merges.{% if answers.C2 != "agent" %} `make check-pr PR=<n>` only runs them: do that before you hand the owner a pull request.{% endif %}{% endif %}
 
 {% if answers.S1 == "production" %}
 - The product is live. New behaviour goes out behind a switch, with a plan for turning it on.

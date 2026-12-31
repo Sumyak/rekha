@@ -270,7 +270,7 @@ def browser(env: dict[str, str]) -> None:
     print("setup: installing the browser the end-to-end tests use (Chromium; quick if it is already there)", flush=True)
     argv = ("pnpm", "--dir", "frontend", "exec", "playwright", "install", "chromium")
     chrome = env.get("CHROME_PATH", "")
-    if not os.path.isfile(chrome):
+    if not worktree_env.in_cloud() or not os.path.isfile(chrome):
         step(env, "downloading it", *argv)
     elif run(env, *argv, capture=True).returncode != 0:
         print(f"setup: it can't be downloaded here, so the end-to-end tests use {chrome}", flush=True)
@@ -333,6 +333,28 @@ def ensure_client(env: dict[str, str]) -> None:
         step(env, "generating the API client from the backend's schema", "uv", "run", "python", "-P", "tools/api.py")
 
 
+# pre-commit's own hook runs this one first, with git's whole list of what is pushed.
+PUSH_HOOK = """\
+#!/bin/sh
+# Written by `make setup`: an agent doesn't push to main, also where the guard doesn't run (tools/guarded.py).
+exec uv run --no-project python -P .rekha/tools.pyz tools/guarded.py --push "$@"
+"""
+
+
+def push_hook(env: dict[str, str]) -> None:
+    said = run(env, "git", "rev-parse", "--git-path", "hooks", capture=True).stdout.strip()
+    path = ROOT / said / "pre-push.legacy"
+    if said and path.parent.is_dir() and (not path.exists() or "tools/guarded.py" in path.read_text(errors="replace")):
+        path.write_text(PUSH_HOOK, encoding="utf-8")
+        path.chmod(0o755)
+    elif said and path.exists():
+        print(
+            f"setup: you have a pre-push hook of your own ({path}), and it stays as it is. An agent's push to main is "
+            "refused only by the guard then; to have both, let yours start tools/guarded.py --push too.",
+            flush=True,
+        )
+
+
 def git_top(env: dict[str, str]) -> str | None:
     """The top folder of the git repo this folder is in, or None (not in one, or no git)."""
     if shutil.which("git", path=env.get("PATH")) is None:
@@ -393,6 +415,7 @@ def hooks(env: dict[str, str]) -> None:
         "--hook-type",
         "pre-push",
     )
+    push_hook(env)
 
 
 TRUST = (
@@ -428,8 +451,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         ensure_git_repo(env)
         install_python(env)
+        no_hooks = None
         if not args.no_hooks:
-            hooks(env)  # before anything that can fail: work goes on after a failed setup, and the hooks check it
+            try:
+                hooks(env)  # before anything that can fail: work goes on after a failed setup, and the hooks check it
+            except SetupError as e:  # git's hooks are set to another folder: said at the end
+                no_hooks = e
         env = install_frontend(env)
         scanners(env)
         if not args.no_db:
@@ -437,6 +464,8 @@ def main(argv: list[str] | None = None) -> int:
             if (ROOT / "backend" / "manage.py").exists():
                 step(env, "applying migrations", "uv", "run", "python", "backend/manage.py", "migrate", "--noinput")
         ensure_client(env)
+        if no_hooks:
+            raise no_hooks
     except SetupError as e:
         print(str(e), file=sys.stderr)
         return 1

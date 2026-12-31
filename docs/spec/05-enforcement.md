@@ -42,12 +42,12 @@ One Python file, standard library only, beside its settings (`guard.json`) and s
 
 **It doesn't run everywhere (R108).** Claude Code runs a repo's hooks, and its `deny` rules, on a computer and in a cloud session of one repository. A cloud thread of a project, and a cloud session with several repositories, run neither, by design. So:
 
-- the two steps that change `main` ask the guard again themselves, whatever started them: git's pre-push hook, and `make merge` (`tools/guarded.py`). A person is never stopped, and neither is the first push of a new branch;
+- the two steps that change `main` ask the guard again themselves, whatever started them: a push, and `make merge` (`tools/guarded.py`). For a push it is a hook of its own, `.git/hooks/pre-push.legacy`, which gets every branch, forced pushes and deletions too: pre-commit runs none of its hooks for some of those. A person in their own terminal is never stopped, and neither is the first push of a new branch;
 - `python3 .claude/guard/guard.py --here` says whether it runs in this session: the guard refuses that very call, so an answer from the file means it is off. `make setup` and `make health` say so in a cloud session;
 - the page says that what the facts keep for the owner is the owner's with or without a guard;
 - the rest has nothing to protect there: `.env` isn't in the clone, the database is the session's own, and real keys don't belong in a cloud environment (section 07).
 
-What is left open: a push of several branches at once shows the hook only the first, a merge through GitHub's own commands isn't asked about, and an owner's "never run this without me" is only words there. Branch protection is what holds.
+What is left open: a merge through GitHub's own commands isn't asked about, and an owner's "never run this without me" is only words there. Branch protection is what holds.
 
 ## The verify ladder
 
@@ -90,7 +90,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 | Id | Rule | Capability | Check (Django + React pack) |
 |---|---|---|---|
 | R-SECRETS | Never read `.env` files or print secrets | `deny-read`, `secret-scan` | The guard; gitleaks over what git would commit |
-| R-GIT | No force-push, no `--no-verify`, no commits to main | `git-guard` | The guard; the pre-push hook, for a push to `main`; branch protection |
+| R-GIT | No force-push, no `--no-verify`, no commits to main | `git-guard` | The guard; the pre-push hook, for any push to `main`; branch protection |
 | R-TESTS | Never skip or delete a test to get green | `test-integrity` | Compared with `main`: a new skip, xfail, only or todo fails; a deleted test file is named for the owner |
 | R-GEN | Never edit generated files | `generated-path` | A generated file changes only together with what it is made from; the drift steps rebuild it |
 | R-MIGR *(if DB)* | Never edit a committed migration | `immutable-path` | A migration that is on `main` never changes; a merged decision doesn't either |
@@ -228,6 +228,7 @@ Rekha is not a scanner. It wires the free tools into the moments above, and neve
 A private repository on a free account can be left without Actions and without branch protection (R086). The profile says so (`identities.github_checks: false`), and `docs/facts.md` tells the agents.
 
 - **`make merge PR=12`** (`tools/merge.py`) makes a copy of `main` with the pull request merged into it, runs `make setup`, `make verify-full` and the audit there, and merges only if all pass and neither `main` nor the branch has moved since. The copy is a clone with a database, ports and git hooks of its own, and goes away at the end. `main` is never checked with the owner's own folder in the way.
+- **`make check-pr PR=12`** runs the same and merges nothing. An agent may, also where the owner merges: an owner who works only in the cloud has no terminal for `make merge`, so the agent checks the pull request and the owner merges it on GitHub.
 - **Who runs it:** the agent where C2 lets agents merge, else the owner. The guard refuses it to an agent when the owner merges.
 - **The nightly run** can be put on the owner's computer (`make nightly-on`, section 10).
 

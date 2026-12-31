@@ -8,7 +8,7 @@
     ".claude/guard/guard.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "ab786d1408b960b537232f0746eeb04541a66f3b0f0e3d1e429ef240c612f380"
+      "sha256": "8d2a0e602e7d8d1b487747681c5a5bd912bfcdf1cc2f398e9b04d8fef56c9348"
     },
     ".claude/settings.json": {
       "kind": "owned",
@@ -582,7 +582,7 @@
     ".pre-commit-config.yaml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "94fa9d92c8754a669cd86b087d7d0611ec0d6ca2d4fe900fe945d669964ae837"
+      "sha256": "c5574a388d6d0a43fe5abec38275e98bb6728e450f724ba240c298cbaf6ca70f"
     },
     ".rekha/exceptions.toml": {
       "kind": "seeded",
@@ -592,7 +592,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "ba077d36fdd3c3098ed467bc15a5e3382628a165e2a08e84869f8319d059cc5f"
+      "sha256": "58e013f982bd2319662697090746f247acc650f58e9385561bcd8e830915f60d"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -607,7 +607,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d791285414fe4d7744ab44c14fcb362afd97e66e0b7210fc365237b59779d8b9"
+      "sha256": "a0937f7ac6b670ce844997a54353c1f66e8cd2c93b85e0f968cfe66acd293d4f"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -1327,7 +1327,7 @@
     "frontend/playwright.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1506f91948e353d0094e84521b43a1642e85546b2c1732858e532deed6015dfc"
+      "sha256": "761384029c09aa94b848ca56471f30461f9c6013e9255dffaec028b07f793ebc"
     },
     "frontend/src/app/context.ts": {
       "kind": "seeded",

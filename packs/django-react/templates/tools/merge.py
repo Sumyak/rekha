@@ -3,6 +3,7 @@
 request as main would be with it, in a throwaway copy, then merges it. Nothing merges when a check is red.
 
     make merge PR=12
+    make check-pr PR=12     only the checks: an agent runs it where merging is the owner's
 
 The copy is a clone in the computer's temporary folder, not a git worktree: `make setup` installs git hooks, and a
 worktree would point the hooks of this folder at the copy. It has a database and ports of its own, and all of it goes
@@ -30,6 +31,7 @@ import worktree_env  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = ("verify", "e2e")
+PULLS = "repos/{owner}/{repo}/pulls"  # `gh` fills in this repository's own
 STEPS = (  # what the pull request workflow runs, and the nightly tests
     ("make", "setup"),
     ("make", "verify-full"),
@@ -97,15 +99,16 @@ def check(copy: Path, what: str) -> tuple[str, ...] | None:
     return None
 
 
-def merge(number: str) -> int:
+def merge(number: str, *, only_check: bool = False) -> int:
     if not number.isdigit():
         raise SystemExit("Give the pull request's number: make merge PR=12")
-    if why := guarded.refusal(f"make merge PR={number}"):
+    if not only_check and (why := guarded.refusal(f"make merge PR={number}")):
         raise SystemExit(why)
-    pr = json.loads(run("gh", "pr", "view", number, "--json", "headRefOid,baseRefName,state,title"))
-    if pr["state"] != "OPEN" or pr["baseRefName"] != "main":
+    # `gh api`, never `gh pr`: a cloud session lets only GitHub's REST calls through.
+    pr = json.loads(run("gh", "api", f"{PULLS}/{number}"))
+    if pr["state"] != "open" or pr["base"]["ref"] != "main":
         raise SystemExit(f"Pull request {number} isn't open into main, so there is nothing to merge.")
-    head = pr["headRefOid"]
+    head = pr["head"]["sha"]
     run("git", "fetch", "-q", "origin", "main", f"pull/{number}/head")
     main = run("git", "rev-parse", "refs/remotes/origin/main")
     name, project = free_name(number)
@@ -118,12 +121,19 @@ def merge(number: str) -> int:
         finally:
             take_away(copy, project)
     if red:
-        print(f"\nNot merged: `{' '.join(red)}` failed on pull request {number}.", file=sys.stderr)
+        print(
+            f"\n{'Not right' if only_check else 'Not merged'}: `{' '.join(red)}` failed on pull request {number}.",
+            file=sys.stderr,
+        )
         return 1
     if run("git", "ls-remote", "origin", "refs/heads/main").split()[0] != main:
         raise SystemExit("Not merged: main moved while the checks ran. Fix: run this again.")
+    if only_check:
+        print(f"Every check passed on pull request {number} at {head[:7]}, with main at {main[:7]}. Nothing is merged.")
+        print("The owner merges it, on GitHub too, while both are still there.")
+        return 0
     # GitHub refuses if the branch moved since these checks ran.
-    run("gh", "pr", "merge", number, "--merge", "--match-head-commit", head)
+    run("gh", "api", "-X", "PUT", f"{PULLS}/{number}/merge", "-f", "merge_method=merge", "-f", f"sha={head}")
     print(f"Merged pull request {number}: every check passed on this computer.")
     return 0
 
@@ -150,4 +160,6 @@ if __name__ == "__main__":
     given = sys.argv[1:]
     if "--protect" in given:
         raise SystemExit(protect("--apply" in given))
-    raise SystemExit(merge(given[0] if given else ""))
+    only_check = "--check" in given
+    numbers = [a for a in given if a != "--check"]
+    raise SystemExit(merge(numbers[0] if numbers else "", only_check=only_check))

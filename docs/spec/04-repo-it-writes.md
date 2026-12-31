@@ -69,7 +69,7 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 | Finding out | `context`, `screens`, `rules` |
 | Creating | `new-module`, `new-feature`, `new-screen`, `new-adapter`, `new-migration`, `new-workflow`, `new-job` *(if E4)*, `new-ai-job` *(if B4)* |
 | Recording | `decision`, `plan`, `plan-clarify`, `plan-resume`, `plan-done`, `rule-activate` |
-| Owner's | `nightly-on`, `nightly-off`, `nightly-status`, `later` *(if E4)*; `merge` *(when the owner merges)* |
+| Owner's | `nightly-on`, `nightly-off`, `nightly-status`, `later` *(if E4)*; `merge` *(when the owner merges; `check-pr` is anyone's)* |
 
 ## The tree
 

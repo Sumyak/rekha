@@ -505,6 +505,9 @@ def check_words(words: list[str], cwd: Path, config: dict) -> None:
         if script:
             check_command(script, cwd, config)
             return
+    script = started(words)
+    if script[0].endswith(".claude/guard/guard.py") and "--here" in script:
+        raise Refuse("The guard runs in this session: it answered this call.")
     check_guard_files(words, cwd)
     check_secrets(words, cwd, config)
     check_production(words, config)
@@ -615,8 +618,6 @@ def check_unreadable(text: str, config: dict) -> None:
 def check_call(tool: str, call: dict, cwd: Path, config: dict) -> None:
     START[0] = cwd
     if tool in ("Bash", "Monitor"):
-        if HERE_RUNS.fullmatch(str(call.get("command") or "")):
-            raise Refuse("The guard runs in this session: it answered this call.")
         check_command(str(call.get("command") or ""), cwd, config)
         return
     path = str(call.get("file_path") or call.get("notebook_path") or call.get("path") or "")
@@ -628,9 +629,6 @@ def check_call(tool: str, call: dict, cwd: Path, config: dict) -> None:
             raise secret_stop("This search")
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit") and guards_own(path, cwd):
         raise Refuse(f"This changes the guard or its settings. {OWNER}")
-
-
-HERE_RUNS = re.compile(r"\s*python3 (\S*/)?\.claude/guard/guard\.py --here\s*")
 
 
 def self_check() -> int:

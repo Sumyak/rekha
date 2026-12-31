@@ -70,6 +70,7 @@ def git_hooks(root: Path) -> None:
     for stage in ("pre-commit", "pre-push"):
         python = shlex.quote(str(root / ".venv/bin/python"))
         script(root / ".git/hooks" / stage, PRE_COMMIT.format(python=python, stage=stage))
+    script(root / ".git/hooks/pre-push.legacy", "#!/bin/sh\nexec python3 tools/guarded.py --push\n")
 
 
 def report(root: Path, *ids: str) -> Report:
@@ -217,6 +218,16 @@ def test_a_cloud_session_is_told_the_guard_may_be_off_and_the_level_stays(guarde
     [f] = found(guarded, "guards.hooks-run")
     assert f.status == "info" and "may be off" in f.what and "--here" in f.fix
     assert level_of(report(guarded)) == 1
+
+
+@pytest.mark.parametrize("theirs", [None, "#!/bin/sh\ngit lfs pre-push\n", "#!/bin/sh\n# tools/guarded.py --push\n"])
+def test_a_push_hook_that_no_longer_asks_the_guard_fails(theirs, guarded):
+    path = guarded / ".git/hooks/pre-push.legacy"
+    path.unlink()
+    if theirs:
+        script(path, theirs)
+    [f] = failing(guarded, "guards.hooks-installed")
+    assert "push to main" in f.what and ("your own hook" if theirs else "make setup") in f.fix
 
 
 SETTINGS_BROKEN = {

@@ -326,7 +326,9 @@ def test_the_hook_answers_claude_code(repo: Path, tmp_path: Path) -> None:
 def test_it_can_be_asked_whether_it_runs_in_this_session(repo: Path) -> None:
     """The hook refuses the question, so an answer from the file itself means no hook ran."""
     asked = "python3 .claude/guard/guard.py --here"
-    assert "runs in this session" in refused("Bash", {"command": asked}, repo)
+    ways = (asked, f"cd {repo} && {asked} 2>&1; echo $?", 'python3 "$CLAUDE_PROJECT_DIR/.claude/guard/guard.py" --here')
+    for command in ways:
+        assert "runs in this session" in refused("Bash", {"command": command}, repo), command
     assert not refused("Bash", {"command": f"echo '{asked}'"}, repo)
     done = subprocess.run(["python3", str(GUARD), "--here"], capture_output=True, text=True)
     assert done.returncode == 1 and "does NOT run in this session" in done.stdout

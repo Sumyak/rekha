@@ -14,6 +14,7 @@ BASE = [
     "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",
     "plan-clarify",  # plan 08 T10: the clarify step (R069)
     "merge",  # R086: where GitHub's checks don't run
+    "check-pr",  # R108: the same checks, for an agent where the owner merges
     "nightly-on", "nightly-off", "nightly-status",  # R099: the night run on this computer (on and off: the owner's)
 ]  # fmt: skip
 JOBS = ["worker", "new-job", "later"]  # with jobs on (E4)
