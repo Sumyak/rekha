@@ -42,6 +42,15 @@ Keys are only in the host's settings, never in the database or this repo. Who ca
 
 Each role sees only what its work needs, checked on the server and not only on the screen. Write here what each role may see, as it is built.
 
+## Who looked at it
+
+The app writes this down by itself. A table that says something about a person is a `SensitiveModel` (`modules.core.api`), and each of its rows that a request reads leaves a line: who, which record, when, and which part of the app. The line is written before the answer leaves; if it can't be, nothing is shown. The app refuses to change or delete a line, and a line holds ids, never the details. `make seen RECORD=patients.Patient:12` says who was shown one record, and `make seen USER_ID=5` what one person was shown.
+
+- **`make verify` stops a table that looks like it is about a person and isn't one:** it links to a sensitive table, or is one user's own, or has a column like a date of birth or a diagnosis. Other tables about a person are for whoever writes them to mark.
+- **It says what the app read for somebody, not what they read on the screen.** A list shows as all its records. A count or a sum leaves no line, and neither do ids alone, even the ids of everyone with one illness.
+- **It doesn't see** background jobs, someone who opens the database itself, a thread that a request starts, rows kept in a cache for the next request, database views and some raw SQL: the notes in `backend/modules/core/seen/sensitive.py` say which. A file made for somebody by a job, like an export: make its table a `SensitiveModel`, and who fetched it is written down.
+- **How long the lines are kept:** not decided yet. Until the owner decides, all of them.
+
 ## How long it is kept
 
 Not decided yet. The owner sets the rule.

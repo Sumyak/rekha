@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "ninja",
     "procrastinate.contrib.django",
     "modules.core.files",  # a part of core with a table of its own
+    "modules.core.seen",  # another: who looked at which sensitive record
     # modules:begin (the product's modules and the pack's own, top to bottom as in architecture/layers.toml)
     "modules.reports",
     "modules.orders",
@@ -45,6 +46,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    "modules.core.seen.sensitive.SeenMiddleware",  # stays last: it writes down who read which sensitive record
 ]
 
 ROOT_URLCONF = "config.urls"

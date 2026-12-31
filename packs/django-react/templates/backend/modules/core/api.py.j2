@@ -5,6 +5,8 @@
 {% if answers.E3 %}
 {% set names = names + ["ScopedManager", "ScopedModel", "ScopedQuerySet", "UnscopedQuery", "organisation_in_scope", "scoped", "unscoped"] %}
 {% endif %}
+{% set seen = 'health-children' in (answers.B2 | default([])) %}
+{% if seen %}{% set names = names + ["SensitiveManager", "SensitiveModel", "SensitiveQuerySet", "unnamed", "who_saw"] %}{% endif %}
 
 from modules.core.adapters import Adapter
 {% if flags.has_db %}
@@ -33,6 +35,9 @@ from modules.core.scoping import (
     scoped,
     unscoped,
 )
+{% endif %}
+{% if seen %}
+from modules.core.seen.sensitive import SensitiveManager, SensitiveModel, SensitiveQuerySet, unnamed, who_saw
 {% endif %}
 
 __all__ = [

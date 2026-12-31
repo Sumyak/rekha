@@ -912,7 +912,7 @@
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "f4edfa0d416466af97d796b319e540e3aab41af5b9bbbb013e0d17a519c9a1bf"
+      "sha256": "3985c12fa8fa2e75d6a2c98352012c657f3e4556db66ca19667c4d44b4969a4c"
     },
     "backend/modules/core/CLAUDE.md": {
       "kind": "seeded",
@@ -1217,7 +1217,7 @@
     "backend/tests/rules/test_registry.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "703ddf784b5d188f20c72ff6f0b5bfe739ec8b0f43280676a4610fe2250c7a6e"
+      "sha256": "13979c729264931dd6ba2e27a802e9ced5ead497041913bb3124256b0e8d8d1c"
     },
     "backend/tests/test_seed.py": {
       "kind": "seeded",

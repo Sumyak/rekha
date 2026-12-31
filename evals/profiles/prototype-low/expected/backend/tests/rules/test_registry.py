@@ -54,6 +54,8 @@ RECORDED = (
     "backend/tests/rules/",
     "backend/modules/core/scoping.py",
     "backend/modules/core/append_only.py",
+    "backend/modules/core/seen/",
+    "backend/tests/test_seen.py",
     "backend/modules/core/apps.py",
     "backend/modules/core/later.py",
     "backend/modules/core/models.py",

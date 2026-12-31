@@ -20,7 +20,7 @@ FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
 comma := ,
 need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 
-.PHONY: setup dev worker fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision new-module new-feature new-screen new-adapter new-migration new-job new-ai-job ai-eval context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate later merge check-pr nightly-on nightly-off nightly-status
+.PHONY: setup dev worker fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision new-module new-feature new-screen new-adapter new-migration new-job new-ai-job ai-eval context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate later seen merge check-pr nightly-on nightly-off nightly-status
 
 
 setup:
@@ -185,3 +185,6 @@ rule-activate:
 
 later:
 	@$(TOOL) tools/setup.py --db-only && $(UV) python backend/manage.py later_actions $(if $(RETRY),--retry "$(RETRY)") $(if $(DONE),--done "$(DONE)") $(if $(CHECKED),--checked)
+
+seen:
+	@$(TOOL) tools/setup.py --db-only && $(UV) python backend/manage.py seen $(if $(RECORD),--record "$(RECORD)") $(if $(USER_ID),--user "$(USER_ID)") $(if $(DAYS),--days "$(DAYS)")
