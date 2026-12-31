@@ -13,14 +13,16 @@ shape, or with a `Fallback` that says why there is none.
 - A busy provider: the backup model at once. Unavailable, or an answer that doesn't fit: the same model
   once more, then the backup. A request the provider rejects: not again.
 - With organisations (E3), it is called inside `scoped(organisation)`, like any work on their rows.
-- Past the day's limit nothing is asked. No text that was sent, and no answer, is written to a log.
+- The most a request can cost is set aside before it is made, so the day's limit holds, also when several
+  workers ask at once.
+- No text that was sent, and no answer, is written to a log.
 Written by Rekha.
 """
 
 import logging
 import traceback
-from collections.abc import Sequence
-from contextlib import nullcontext
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import astuple, dataclass, field, replace
 from datetime import timedelta
 from enum import StrEnum
@@ -92,6 +94,7 @@ class Used:
     tokens_in: int = 0
     tokens_out: int = 0
     usd: float = 0.0
+    limited: bool = False  # the product's runs keep to the day's limit; the evals are asked for by a person
 
 
 @dataclass(frozen=True)
@@ -120,11 +123,13 @@ def ask(
     used.model = settings.model
     calls = 0
     while True:
-        used.asked += 1
-        reply = adapter.ask(question)
+        with _set_aside(question, used) as spent:
+            used.asked += 1
+            reply = adapter.ask(question)
+            spent.append(usd(settings.model, reply.tokens_in, reply.tokens_out))
         used.tokens_in += reply.tokens_in
         used.tokens_out += reply.tokens_out
-        used.usd += usd(settings.model, reply.tokens_in, reply.tokens_out)
+        used.usd += spent[0]
         if reply.stop == "done":
             return read_answer(reply.text, version.shape)
         if reply.stop != "tools" or not reply.calls:
@@ -135,6 +140,33 @@ def ask(
         contacts = settings.send_contacts
         results = tuple(use_tool(c, version.tools, material.finders, send_contacts=contacts) for c in reply.calls)
         question = replace(question, turns=(*question.turns, Turn(reply, results)))
+
+
+class OverLimit(Exception):
+    """The request could pass the day's limit, so it isn't made."""
+
+
+@contextmanager
+def _set_aside(question: Question, used: Used) -> Iterator[list[float]]:
+    """The most this request is likely to cost, taken from the day's money before it is made, and what it did
+    cost put in its place after. So workers that ask at the same moment can't pass the limit together."""
+    spent: list[float] = []
+    if not used.limited:
+        yield spent
+        return
+    given = [question.prompt, question.text, *(r.text for turn in question.turns for r in turn.results)]
+    tokens = sum(len(text.encode()) for text in given) // 3 + 3000 * len(question.files) + 1000
+    most = round(usd(question.settings.model, tokens, question.settings.max_tokens), 6)
+    day, first_today = AiSpend.objects.get_or_create(day=core.today())
+    today = AiSpend.objects.filter(pk=day.pk)
+    if first_today:
+        empty_old_answers()
+    if not today.filter(usd__lte=round(limits().usd_per_day - most, 6)).update(usd=F("usd") + most):
+        raise OverLimit
+    try:
+        yield spent
+    finally:
+        today.update(usd=F("usd") + round(sum(spent) - most, 6), requests=F("requests") + 1)
 
 
 def material_for(version: Version, text: str, files: Sequence[InputFile], finders: Finders) -> Material:
@@ -174,13 +206,10 @@ def run(
     # What a tool finds changes from one minute to the next, so an answer that used one isn't given again.
     if not again and not tools and (known := _answered(version, material)):
         return known
-    if _spent_today() >= limits().usd_per_day:
-        logger.error("AI has reached the day's limit of $%s (live.toml): %s isn't asked", limits().usd_per_day, job)
-        return Fallback(Reason.OVER_LIMIT)
     row = _begin(version, material, about)
     if row is None:
         return Fallback(Reason.IN_PROGRESS)
-    used, answer, reason, code = Used(), None, Reason.UNAVAILABLE, "stopped"
+    used, answer, reason, code = Used(limited=True), None, Reason.UNAVAILABLE, "stopped"
     try:
         answer, reason, code = _try(version, material, used)
     finally:  # a worker that is told to stop says so, and what it spent counts
@@ -202,6 +231,8 @@ def _try(version: Version, material: Material, used: Used) -> tuple[StrictAnswer
                 return ask(version, material, settings, used, adapter), reason, ""
             except Unusable as e:
                 reason, code = Reason.UNUSABLE, e.code
+            except OverLimit:
+                reason, code = Reason.OVER_LIMIT, "over_limit"
             except NotConnected as e:
                 return None, Reason.NOT_CONNECTED, e.code
             except ProviderError as e:
@@ -210,6 +241,11 @@ def _try(version: Version, material: Material, used: Used) -> tuple[StrictAnswer
                 reason, code = Reason.UNAVAILABLE, type(e).__name__[:40]
                 last = traceback.extract_tb(e.__traceback__)[-1]
                 where = f" at {last.filename}:{last.lineno}"  # never its message, which may repeat the text
+            if reason == Reason.OVER_LIMIT:
+                logger.error(
+                    "AI has reached the day's $%s (live.toml): %s isn't asked", limits().usd_per_day, version.job
+                )
+                break  # the backup may cost less
             logger.warning("AI job %s v%s on %s: %s%s", version.job, version.number, settings.model, code, where)
             if code in (Busy.code, Refused.code):
                 break  # this model won't answer now: the backup, if there is one
@@ -221,11 +257,6 @@ def _answered(version: Version, material: Material) -> Proposal | None:
     rows = AiRun.objects.filter(fingerprint=material.fingerprint, status=AiRun.Status.ANSWERED, answer__isnull=False)
     row = rows.order_by("-started_at").first()
     return Proposal(version.shape.model_validate(row.answer, strict=False), row.pk) if row else None
-
-
-def _spent_today() -> float:
-    row = AiSpend.objects.filter(day=core.today()).first()
-    return float(row.usd) if row else 0.0
 
 
 def _begin(version: Version, material: Material, about: Model | None) -> AiRun | None:
@@ -261,15 +292,11 @@ def _finish(row: AiRun, used: Used, answer: StrictAnswer | None, code: str) -> N
     row.answer = None if answer is None else answer.model_dump(mode="json")
     row.finished_at = core.now()
     row.save()
-    today, first_today = AiSpend.objects.get_or_create(day=core.today())
-    AiSpend.objects.filter(pk=today.pk).update(usd=F("usd") + row.usd, runs=F("runs") + 1)
-    if first_today:
-        empty_old_answers()
 
 
 def empty_old_answers() -> int:
     """Empty the answers older than live.toml's `keep_answers_days`, for every organisation. The day's first
-    run does it."""
+    request does it."""
     before = core.now() - timedelta(days=limits().keep_answers_days)
     everyone: Any = getattr(core, "unscoped", None)  # there with organisations (E3)
     with everyone("emptying old AI answers") if everyone else nullcontext():

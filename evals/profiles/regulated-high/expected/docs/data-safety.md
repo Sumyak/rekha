@@ -24,6 +24,8 @@ Kinds: personal details, health or children's data.
 
 - **People who sign in** (`accounts`): their email address, not encrypted by the app, and their password as a one-way hash, never the password itself.
 
+- **What AI jobs answered** (`ai`): the checked answer, emptied after the days `backend/modules/ai/live.toml` names (30 unless changed). What was sent isn't kept. It does go to the AI provider: email addresses and phone numbers are masked first, unless a job's settings say it needs them; names and everything else in the text are sent as they are.
+
 Nothing else is stored yet: add each table and field here when it is built.
 
 ## What is encrypted, and how

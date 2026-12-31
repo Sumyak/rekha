@@ -18,6 +18,12 @@ class ModelAdapter(Adapter):
     name = "model"
     timeout_s = 60.0
 
+    @property
+    def host(self) -> str:
+        """The host that answers, like "api.example.com" (from the settings, where they name it). An eval record
+        says it, so a pass on a trial server on this computer never counts as one on the real model."""
+        return ""
+
     def ask(self, question: Question) -> Reply:
         """One request to the provider, and its response as a `Reply`.
 

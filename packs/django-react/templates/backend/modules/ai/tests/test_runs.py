@@ -151,7 +151,23 @@ def test_the_day_has_a_limit(job: Job):
     with ai.scripted(costly, GOOD) as asked:
         ai.run("sum_up", "Order 12.")
         assert fallback(ai.run("sum_up", "Order 13.")) == ai.Reason.OVER_LIMIT
-        assert len(asked) == 2
+        assert len(asked) == 1  # the second try would have passed it too
+
+
+def test_a_request_that_could_pass_the_limit_is_not_made(job: Job):
+    AiSpend.objects.create(day=core.today(), usd=4.96)  # 500 tokens out are $0.05 at model-a's price
+    with ai.scripted() as asked:
+        assert answer(ai.run("sum_up", "Order 12."))
+        assert [q.settings.model for q in asked] == ["model-b"]  # the backup is cheaper, and still fits
+        AiSpend.objects.update(usd=4.9999)
+        assert fallback(ai.run("sum_up", "Order 13.")) == ai.Reason.OVER_LIMIT
+    assert len(asked) == 1 and float(AiSpend.objects.get().usd) == 4.9999
+
+
+def test_what_was_set_aside_comes_back_when_nothing_was_spent(job: Job):
+    with ai.scripted(*[ai.Unavailable()] * 4):
+        ai.run("sum_up", "Order 12.")
+    assert float(AiSpend.objects.get().usd) == 0 and AiSpend.objects.get().requests == 4
 
 
 def test_nothing_that_was_sent_is_kept_or_logged(job: Job, caplog: pytest.LogCaptureFixture):
@@ -208,8 +224,8 @@ def test_a_tool_finds_things_and_cannot_change_any(job: Job):
     with ai.scripted(A_CALL, GOOD) as asked:
         assert answer(ai.run("sum_up", "Order 13.", tools={"find_order": change_it}))
     assert asked[1].turns[0].results[0].failed
-    assert AiSpend.objects.get().runs == 1  # the run's own row alone: the database refused the tool's
-    AiSpend.objects.update(runs=5)  # and writing works again afterwards
+    assert AiSpend.objects.get().requests == 2  # the run's own row alone: the database refused the tool's
+    AiSpend.objects.update(requests=5)  # and writing works again afterwards
 
 
 @pytest.mark.parametrize(

@@ -5,11 +5,27 @@ description: "Use when adding or changing an AI job: a prompt, a model, or anyth
 
 # Add an AI job
 
-Only `backend/modules/ai/` calls AI providers.
+Only `backend/modules/ai/` calls AI providers, and every job goes through its `run`, which checks the answer's shape, tries again or asks the backup model, keeps the day's spending limit and records the run.
 
-1. **Scaffold:** `make new-ai-job NAME=<job>` writes the job, its first prompt version and its eval cases.
-2. **Never edit a live prompt version:** add the next one beside it.
-3. **Output** is checked against a strict shape; a failed or malformed answer leads to a safe fallback, never a guess. Tests use the fake provider.
-4. **Eval cases** hold the ones where a wrong answer is dangerous, with made-up data only.
-5. **Before it goes live:** run the evals at the live settings (model, temperature, tools), several times per case, old version against new. Image and audio jobs get a manual evaluation with its evidence in `docs/research/`. The key comes from a file named in a variable, so it never shows in a command or a log.
-6. **Going live** is an edit of `backend/modules/ai/live.toml`. `make verify` refuses it without a passing eval record, or with a failed safety case.
+1. **Scaffold:** `make new-ai-job NAME=<job>` writes the prompt, the answer's shape and the eval cases. To change a job, `NEXT=1` writes its next version beside the last: a version that was evaluated is never edited.
+2. **The answer's shape** (in `backend/modules/ai/answers/`) has one field for each thing the caller uses. "Can't tell" is a value of its own. Tools the model may look things up with are declared there too; the caller passes their functions, and they can only read.
+3. **The caller** asks outside any transaction; when nobody waits for the answer, in a later action recorded with the change (below). It writes the `Fallback` branch first: the feature still works, or says a person must look. A danger is decided by code or a person; the AI may only add a warning. What is saved from a `Proposal` is marked as AI's, with its `run_id`.
+4. **Tests** use the fake model: `with ai.scripted(...)` lines up an answer, a wrong one, or an error. Test the `Fallback` branch.
+5. **Eval cases** are the ones where a wrong answer is dangerous first, with made-up data only, and include a text that tries to give the model orders.
+6. **Going live:** connect the provider in `backend/modules/ai/adapters.py` if nobody has (a new service is the owner's choice, and so is the daily limit). Its key is a setting read with `env.secret`, which takes it from the file `<NAME>_FILE` names, so it never shows in a command or a log. Put the version, settings and prices in `backend/modules/ai/live.toml`, then `make ai-eval NAME=<job>`, which writes the record. `make verify` refuses the version without a passing eval record, or with a failed safety case. Answers from a trial server on this computer are a rehearsal, and write none. Without the real provider's key, leave the job out of that file: callers get a `Fallback`, and the report opens with what the owner must run.
+7. **Pictures and recordings** get a manual evaluation where a rule can't judge the answer, with its evidence in `docs/research/`.
+
+The later action, in the feature's `workflow.py`:
+
+```python
+@later("orders.sort_message.sort", tries=4, outside=True)
+def sort(*, key: str, message_id: int) -> None:
+    message = Message.objects.get(pk=message_id)
+    result = ai.run("sort_message", message.text, about=message)
+    if isinstance(result, ai.Fallback):
+        if result.reason == ai.Reason.IN_PROGRESS:
+            raise NotSent("in_progress")  # another worker is asking the same: try again later
+        ...  # a person sorts it: save that
+    else:
+        ...  # save the proposal, with result.run_id, only if the message still waits for it
+```

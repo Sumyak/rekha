@@ -589,7 +589,8 @@ def go_live(repo: Path, record: dict | None, settings: dict | None = SETTINGS, p
 def record(**changes) -> dict:
     base = {
         "job": "summarise_order", "version": 2, "settings": dict(SETTINGS), "runs_per_case": 3,
-        "cases": 12, "passed": 12, "safety_failed": 0, "kind": "auto", "prompt_sha256": DIGEST,
+        "cases": 12, "passed": 12, "safety_failed": 0, "kind": "auto", "host": "api.example.test",
+        "prompt_sha256": DIGEST,
         "answer_sha256": SHAPE_DIGEST, "cases_sha256": CASES_DIGEST,
     }  # fmt: skip
     return {key: value for key, value in (base | changes).items() if value is not ...}
@@ -648,6 +649,7 @@ def test_a_live_prompt_with_a_passing_record_at_its_settings_passes(tmp_path, re
         ({"answer_sha256": ...}, "doesn't say which answer shape it ran"),
         ({"cases_sha256": "0" * 64}, "eval_cases/summarise_order.json changed after its eval ran"),
         ({"cases_sha256": ...}, "doesn't say which cases it ran"),
+        ({"host": ""}, "doesn't say which provider's `host` answered"),
     ],
 )
 def test_live_prompt_without_record_or_with_a_failed_safety_case_fails(tmp_path, rendered, changes, words):
@@ -677,9 +679,7 @@ def test_live_settings_and_prompt_must_be_there(tmp_path, rendered):
 
 def test_settings_for_a_job_that_isnt_live_fail(tmp_path, rendered):
     repo = copy_of(rendered("full-high"), tmp_path)
-    (repo / "backend/modules/ai/live.toml").write_text(
-        '[jobs]\n\n[settings.later]\nmodel = "m"\nmax_tokens = 9\n'
-    )
+    (repo / "backend/modules/ai/live.toml").write_text('[jobs]\n\n[settings.later]\nmodel = "m"\nmax_tokens = 9\n')
     done = run_checks(repo, "ai-gate")
     assert done.returncode == 1 and "[settings.later] is for a job that isn't live" in done.stdout
 
@@ -693,7 +693,7 @@ def test_a_prompt_changed_after_its_eval_is_not_live(tmp_path, rendered):
     prompt.write_text(PROMPT + "Add the buyer's name.\n")
     done = run_checks(repo, "ai-gate")
     assert done.returncode == 1 and "prompts/summarise_order/v2.md changed after its eval ran" in done.stdout
-    assert broken(done, "R-AI") == ["backend/modules/ai/evals/summarise_order/v2.json:14"], done.stdout
+    assert broken(done, "R-AI") == ["backend/modules/ai/evals/summarise_order/v2.json:15"], done.stdout
 
 
 def test_live_toml_changed_without_a_new_record_fails(tmp_path, rendered):

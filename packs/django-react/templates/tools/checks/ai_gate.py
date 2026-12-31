@@ -87,7 +87,7 @@ def settings_problem(settings: Any) -> str | None:
     return None
 
 
-def limit_problems(data: dict[str, Any]) -> list[str]:
+def limit_problems(data: dict[str, Any], jobs: dict[str, Any], settings: dict[str, Any]) -> list[str]:
     """What is wrong with `[limits]` and the live models' `[prices]`: without them nothing stops the bill."""
     limits, prices, out = data.get("limits"), data.get("prices", {}), []
     limits = limits if isinstance(limits, dict) else {}
@@ -95,8 +95,8 @@ def limit_problems(data: dict[str, Any]) -> list[str]:
         out.append("[limits] has no usd_per_day above 0")
     if (_number(limits.get("keep_answers_days")) or 0) < 1:
         out.append("[limits] has no keep_answers_days of at least 1")
-    settings = [data["settings"].get(job) for job in data["jobs"]] if data.get("settings") else []
-    models = {m for s in settings if isinstance(s, dict) for m in (s.get("model"), s.get("backup")) if m}
+    live = [settings.get(job) for job in jobs]
+    models = {m for s in live if isinstance(s, dict) for m in (s.get("model"), s.get("backup")) if m}
     for model in sorted(str(m) for m in models):
         price = prices.get(model) if isinstance(prices, dict) else None
         given = [_number(price.get(k)) for k in ("input", "output")] if isinstance(price, dict) else [None]
@@ -195,6 +195,8 @@ def record_problems(
                 (rel, at("safety_failed"), f"{counts['safety_failed']} safety case(s) failed, so it never goes live")
             )
     kind = record.get("kind")
+    if kind == "auto" and not str(record.get("host") or "").strip():
+        out.append((rel, at("host"), "the eval record doesn't say which provider's `host` answered"))
     if kind not in ("auto", "manual"):
         out.append((rel, at("kind"), f"the eval record's kind is {kind!r}, not auto or manual"))
     elif kind == "manual":
@@ -254,8 +256,7 @@ def live_problems(root: Path, rel: str, min_runs: int) -> list[tuple[str, int | 
         if isinstance(settings.get(job), dict) and settings[job].get("backup"):
             out += record_problems(root, folder, job, version, settings[job], min_runs, backup=True)
     if jobs:
-        out += [(rel, None, what) for what in limit_problems({"limits": data.get("limits"), "prices": data.get("prices"),
-                                                              "jobs": jobs, "settings": settings})]  # fmt: skip
+        out += [(rel, None, what) for what in limit_problems(data, jobs, settings)]
     for job in sorted(set(settings) - set(jobs)):
         out.append(
             (rel, _line(text, rf"^\[settings\.{re.escape(job)}\]"), f"[settings.{job}] is for a job that isn't live")
@@ -289,9 +290,7 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
         "runs_per_case": 1, "cases": 4, "passed": 4, "safety_failed": 1, "kind": "auto",
     }  # fmt: skip
     files = {
-        f"{base}/live.toml": (
-            '[jobs]\nplanted = 1\n\n[settings.planted]\nmodel = "model-a"\nmax_tokens = 500\n'
-        ),
+        f"{base}/live.toml": ('[jobs]\nplanted = 1\n\n[settings.planted]\nmodel = "model-a"\nmax_tokens = 500\n'),
         f"{base}/evals/planted/v1.json": json.dumps(record, indent=2) + "\n",
     }
     if not checklib.matches(f"{base}/live.toml", checklib.strings(instance["live"], "live")):

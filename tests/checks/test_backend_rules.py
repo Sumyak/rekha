@@ -1413,6 +1413,15 @@ def test_entry_lines_are_optional_and_come_after_why():
     assert raised.value.line == 5 and "`- Why: ...`" in str(raised.value)
 
 
+def test_a_way_in_is_read_as_make_context_prints_it_too():
+    registry = load_tool("tools/checks/registry.py")
+    text = (
+        ENTRY.format("rule-test (module `orders`)") + "- Entry points: `later:orders.cancel.refund`; job:orders.tidy\n"
+    )
+    [entry] = registry.parse(text)
+    assert entry.entry_points == ["later:orders.cancel.refund", "job:orders.tidy"]
+
+
 @pytest.mark.parametrize(
     ("line", "words"),
     [

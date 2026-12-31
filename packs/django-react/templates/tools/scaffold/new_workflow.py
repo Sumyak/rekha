@@ -214,6 +214,11 @@ def _check_kind(kind: str, steps: list[Step]) -> None:
             f"{', '.join(outside)} takes `{KEY_ARGUMENT}`, so it calls an outside service, and a call made again "
             "must not act twice. Fix: KIND=external, whose handler passes its key on."
         )
+    if asked := [s.dotted for s in steps if s.module == "ai"]:
+        raise ScaffoldError(
+            f"{', '.join(asked)} asks an AI, which has no kind here: it is asked outside a transaction, and what comes "
+            "back is saved after. Fix: write that later action by hand, as the add-ai-job skill shows."
+        )
     if kind == "external" and not outside:
         names = ", ".join(s.dotted for s in steps)
         raise ScaffoldError(

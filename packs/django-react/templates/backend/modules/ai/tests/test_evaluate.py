@@ -9,6 +9,7 @@ import pytest
 from django.core.management import CommandError, call_command
 
 from modules.ai import api as ai
+from modules.ai.adapters import ModelAdapter
 from modules.ai.evaluate import BadCases, load_cases, unmet
 
 from .conftest import FIND, Answer, Job
@@ -61,6 +62,20 @@ def test_an_unusable_answer_fails_and_the_backup_has_its_own_record(job: Job, re
 def test_a_provider_that_gives_nothing_writes_nothing(job: Job):
     write(job, CASE)
     with pytest.raises(CommandError, match="not_connected"):  # the real adapter, as it comes
+        call_command("ai_eval", "sum_up")
+    assert not (job.folder / "evals").exists()
+
+
+@pytest.mark.parametrize(
+    "address", ["", "http://127.0.0.1:8899", "localhost:1", "http://[::1]:80/v1", "http://0.0.0.0:1"]
+)
+def test_a_trial_server_is_a_rehearsal(
+    job: Job, real_adapter: list[Any], monkeypatch: pytest.MonkeyPatch, address: str
+):
+    monkeypatch.setattr(ModelAdapter, "host", address)
+    write(job, CASE)
+    real_adapter += [FIRE] * 3
+    with pytest.raises(CommandError, match="A rehearsal"):
         call_command("ai_eval", "sum_up")
     assert not (job.folder / "evals").exists()
 

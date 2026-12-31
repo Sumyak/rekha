@@ -54,3 +54,17 @@ def test_an_empty_value_still_wins_over_a_default(env, monkeypatch):
     monkeypatch.setenv("APP_TEST_EMPTY", "")
     assert env.str("APP_TEST_EMPTY", "fallback") == ""
     assert env.list("APP_TEST_EMPTY", ["x"]) == []
+
+
+def test_a_key_comes_from_the_file_its_variable_names(env, monkeypatch, tmp_path):
+    monkeypatch.setenv("APP_TEST_KEY", "from the shell")
+    assert env.secret("APP_TEST_KEY") == "from the shell"
+    (tmp_path / "key").write_text("from the file\n")
+    monkeypatch.setenv("APP_TEST_KEY_FILE", str(tmp_path / "key"))
+    assert env.secret("APP_TEST_KEY") == "from the file"
+    (tmp_path / "key").write_text("")
+    for path in ("key", "gone"):
+        monkeypatch.setenv("APP_TEST_KEY_FILE", str(tmp_path / path))
+        with pytest.raises(MissingSetting, match="APP_TEST_KEY_FILE names a"):
+            env.secret("APP_TEST_KEY")
+    assert env.secret("APP_TEST_OTHER_KEY", "") == ""

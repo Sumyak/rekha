@@ -8,7 +8,7 @@ from typing import Any
 from django.core.management.base import BaseCommand, CommandError
 
 from modules.ai.adapters import ModelAdapter
-from modules.ai.evaluate import BadCases, evaluate, record_file
+from modules.ai.evaluate import BadCases, evaluate, on_this_computer, record_file
 from modules.ai.provider import ProviderError
 from modules.ai.versions import JobNotLive, live_version
 
@@ -38,6 +38,13 @@ class Command(BaseCommand):
                 f"The provider gave no answer ({e.code}), so nothing was written. Fix: connect it in "
                 "backend/modules/ai/adapters.py and set its key, or try again later."
             ) from None
+        if on_this_computer(record["host"]):
+            self.stdout.write(f"{record['passed']} of {record['cases']} cases passed.")
+            raise CommandError(
+                f"A rehearsal: nothing was written, since `{record['host'] or 'nobody named'}` answered, not the "
+                "real model. Fix: run it with the provider's own address and key (ModelAdapter.host in "
+                "backend/modules/ai/adapters.py says which host answers)."
+            )
         path = record_file(version, options["backup"])
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

@@ -7,4 +7,4 @@ rule = "R-AI"
 live = ["backend/modules/ai/live.toml", "backend/modules/ai/**/live.toml"]
 min_runs = 3
 message = "an AI prompt is live without a passing eval at its live settings"
-fix = "run the job's evals at its live settings, then put the same version and settings in backend/modules/ai/live.toml"
+fix = "put the version and settings that should be live in backend/modules/ai/live.toml, then run `make ai-eval NAME=<job>`, which writes the record; an evaluated version is never edited (make new-ai-job NAME=<job> NEXT=1)"

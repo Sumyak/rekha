@@ -299,7 +299,17 @@ def test_ai_module_only_with_b4(rendered, copy):
     low, high = rendered("min-low"), rendered("full-high")
     assert not (low / "backend/modules/ai").exists() and not (low / "tools/scaffold/new_ai_job.py").exists()
     ai = high / "backend/modules/ai"
-    for rel in ("api.py", "adapters.py", "live.toml", "AGENTS.md", "CLAUDE.md", "prompts", "eval_cases", "evals", "answers"):
+    for rel in (
+        "api.py",
+        "adapters.py",
+        "live.toml",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "prompts",
+        "eval_cases",
+        "evals",
+        "answers",
+    ):
         assert (ai / rel).exists(), rel
     assert "modules.ai" in (high / "backend/config/settings/base.py").read_text()
     assert "modules.ai" not in (low / "backend/config/settings/base.py").read_text()
@@ -679,6 +689,13 @@ def test_later_kind_writes_the_record_calls_and_four_tests(copy):
         "test_an_interrupted_handler_run_again_ends_done_with_its_effect_once",
     ]
     assert 'ACTIONS = [(workflow.put_back, stock, "put_back"), (workflow.charge, billing, "charge")]' in tests
+
+
+def test_an_ai_step_is_sent_to_the_skill_that_shows_it(copy):
+    repo = flow_repo(copy)
+    for kind in ("later", "external"):
+        done = new_workflow(repo, "orders", "sort_message", "--kind", kind, "--steps", "ai.run")
+        assert done.returncode == 2 and "as the add-ai-job skill shows" in done.stderr, done.stderr
 
 
 def test_external_kind_passes_the_key_and_adds_the_recovery_tests(copy):

@@ -106,9 +106,9 @@ Every rule this repo keeps, one entry each: what it says, the kind of check that
 - Why: a Rekha default; follows answer B2
 
 <a name="r-ai"></a>
-### R-AI: Only the AI module calls providers; a prompt goes live only after a passing eval run at live settings (model, temperature, tools), several runs per case; failing safety cases block; image and audio jobs need a recorded manual eval with an evidence folder
+### R-AI: Only the AI module calls providers; a prompt goes live only after a passing eval run at its live settings, several runs per case, that `make ai-eval` records; failing safety cases block; what comes back is a Proposal or a Fallback, never an unchecked answer; image and audio jobs need a recorded manual eval with an evidence folder
 - Capability: boundary, ai-gate
-- Check: tools/checks/run.py boundary: import-linter contracts built from architecture/layers.toml, and the frontend's eslint-plugin-boundaries rules; tools/checks/run.py ai-gate: every job in backend/modules/ai/live.toml has an eval record at its live model, temperature and tools, with at least 3 runs per case, every case passed and no safety case failed, the sha256 of the prompt text it ran, and a manual eval's evidence folder under docs/research/
+- Check: tools/checks/run.py boundary: import-linter contracts built from architecture/layers.toml, and the frontend's eslint-plugin-boundaries rules; tools/checks/run.py ai-gate: every job in backend/modules/ai/live.toml (and its backup model) has an eval record at its live settings, with at least 3 runs per case, every case passed and no safety case failed, the sha256 of the prompt, answer shape and cases it ran, its price and the day's limit, and a manual eval's evidence folder under docs/research/
 - Planted violation: backend/tests/rules/planted/r_ai.py, backend/tests/rules/planted/r_ai_gate.py
 - Why: a Rekha default; follows answer B4
 

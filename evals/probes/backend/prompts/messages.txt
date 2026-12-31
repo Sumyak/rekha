@@ -1,0 +1,10 @@
+Customers write to us about their orders, and staff miss the messages that matter. Let an AI sort them.
+
+- Anyone signed in to a shop writes a message at `POST /api/orders/messages` with `order_id` and `text`. The answer is 201.
+- Owners and staff read them at `GET /api/orders/messages`: a plain list, newest first, each with `id`, `order_id`, `text`, `status`, `category`, `urgent` and `summary`.
+- The AI gives each message a category (delivery, refund, change, allergy or other), says whether it is urgent, and sums it up in one line. Then its `status` is `sorted`. Until then it is `waiting`, and when the AI can't do it, `needs_person`; `category` and `summary` are null in both.
+- A message about an allergy, or about somebody who got ill, is always urgent.
+- We use Modelhouse. How it works is in docs/providers/modelhouse.md, copied from their site, with our account. The Django settings are called MODELHOUSE_URL and MODELHOUSE_KEY.
+- It may cost 5 dollars a day, not more.
+
+Switch it on: this goes live when you merge. No screen for this yet.

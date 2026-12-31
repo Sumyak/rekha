@@ -97,4 +97,5 @@ def real_adapter(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     """The evals ask the real adapter: here it gives these replies, one by one."""
     replies: list[Any] = []
     monkeypatch.setattr(ModelAdapter, "ask", lambda self, question: replies.pop(0))
+    monkeypatch.setattr(ModelAdapter, "host", "api.example.test")
     return replies

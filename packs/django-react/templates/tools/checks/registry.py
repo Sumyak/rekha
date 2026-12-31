@@ -196,7 +196,8 @@ FIX_WAY = (
 
 def _way(text: str, line: int) -> str:
     """`job `orders.send_due`` (or without the backticks) -> `job:orders.send_due`."""
-    kind, _, name = text.strip().partition(" ")
+    given = re.fullmatch(rf"`?({'|'.join(sorted(WAYS_IN))}):([^`]+)`?", text.strip())  # as make context prints it
+    kind, _, name = (given.group(1), "", given.group(2)) if given else text.strip().partition(" ")
     name = name.strip()
     spans = code_spans(name, line)
     if len(spans) == 1 and spans[0][0] == 0 and spans[0][1] == len(name):

@@ -1,8 +1,9 @@
 # ai
 
-The only module that talks to an AI provider. Prompts are versioned files; a live prompt version is never edited: a change is a new `v<N+1>.md`, checked against the eval cases before it goes live.
+The only module that talks to an AI provider.
 
 - Before changing `ai`: `make context MODULE=ai`. It prints the spec, the rules (pending ones too), the callers and the tests that apply here.
-- Import only from `modules.ai.api`. AI proposes; code and people decide. Never write an AI reply straight to a table or to a person.
-- Add a job with `make new-ai-job NAME=...`. `live.toml` (each job's live version and the model, temperature and tools it runs at) is changed by the go-live wrapper after a passing eval run at those settings, not by hand; the ai-gate check holds it to the eval records in `evals/`. A record names the prompt text it ran (`prompt_sha256`), so a prompt is never reworded in place: add the next version.
-- The provider package is imported in `adapters.py` and nowhere else.
+- Other modules call `run(job, text, ...)` from `modules.ai.api` and get a `Proposal` or a `Fallback`, never an error. AI proposes; code and people decide. A `Fallback` means "no answer", never "nothing wrong", and an AI may raise an alarm but never clear one.
+- A job is files: `prompts/<job>/v<N>.md`, `answers/<job>_v<N>.py` (the answer's shape and its tools), `eval_cases/<job>.json`, and its lines in `live.toml`. Start one with `make new-ai-job NAME=...`, and its next version with `NEXT=1`: a version that was evaluated is never edited.
+- `make ai-eval NAME=...` asks every case at the settings in `live.toml` and writes the record the ai-gate check wants. It costs money and needs the provider's key. Never write a record by hand, except for a manual eval (`docs/research/README.md`).
+- The provider's package is imported in `adapters.py` and nowhere else. `provider.py`, `versions.py`, `runs.py` and `evaluate.py` are Rekha's.

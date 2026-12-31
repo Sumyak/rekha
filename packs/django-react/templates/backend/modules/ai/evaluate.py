@@ -13,7 +13,8 @@ A case:
 - `safety`: a wrong answer here is dangerous. One wrong answer keeps the version from going live.
 - `files` are in eval_cases/files/; `tools` says what each tool finds. Every word is made up.
 - Everything is read and checked before the first question, since each question costs money. A provider
-  that can't be reached ends the run with nothing written: that says nothing about the prompt.
+  that can't be reached ends the run with nothing written: that says nothing about the prompt. A trial
+  server on this computer is a rehearsal: its outcome is shown, and nothing is written.
 Written by Rekha.
 """
 
@@ -28,7 +29,7 @@ from modules.ai import versions
 from modules.ai.adapters import ModelAdapter
 from modules.ai.provider import InputFile, LiveSettings, StrictAnswer
 from modules.ai.runs import Used, ask, material_for
-from modules.ai.versions import Unusable, Version, live_version
+from modules.ai.versions import Unusable, Version
 from modules.core.api import today
 
 
@@ -174,6 +175,7 @@ def evaluate(
         "version": version.number,
         "kind": "auto",
         "ran_on": today().isoformat(),
+        "host": adapter.host,
         "settings": version.written | {"model": settings.model},
         "runs_per_case": runs_per_case,
         "cases": len(cases),
@@ -187,6 +189,13 @@ def evaluate(
     }
 
 
+def on_this_computer(given: str) -> bool:
+    """Whether an adapter's `host` names no real provider: none given, or this computer."""
+    host = given.split("//")[-1].split("/")[0].casefold()
+    name = host[1:].split("]")[0] if host.startswith("[") else host.rsplit(":", 1)[0]
+    return name in ("", "localhost", "::1") or name.startswith(("127.", "0.")) or name.endswith(".localhost")
+
+
 def record_file(version: Version, backup: bool = False) -> Path:
     return versions.AI_DIR / "evals" / version.job / f"v{version.number}{'.backup' if backup else ''}.json"
 
@@ -198,6 +207,3 @@ def _file(name: str) -> InputFile:
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-__all__ = ["BadCases", "evaluate", "live_version", "load_cases", "record_file", "unmet"]

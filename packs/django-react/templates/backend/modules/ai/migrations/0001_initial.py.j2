@@ -34,7 +34,7 @@ class Migration(migrations.Migration):
                     "usd",
                     models.DecimalField(decimal_places=6, default=0, max_digits=12),
                 ),
-                ("runs", models.PositiveIntegerField(default=0)),
+                ("requests", models.PositiveIntegerField(default=0)),
             ],
             options={
                 "db_table": "ai_spend",

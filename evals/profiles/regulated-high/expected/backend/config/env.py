@@ -9,6 +9,7 @@ worktree) or the host's settings.
 import builtins
 import os
 from collections.abc import Sequence
+from pathlib import Path
 
 
 class MissingSetting(Exception):
@@ -51,6 +52,20 @@ class Env:
             return value
         assert isinstance(default, builtins.str)
         return default
+
+    def secret(self, name: builtins.str, default: builtins.str | _Required = REQUIRED) -> builtins.str:
+        """A key: the text of the file `<name>_FILE` names, so it never shows in a command or a log, or else the
+        value of `name`. With a default of "" it may be missing, and the adapter says it isn't connected."""
+        path = os.environ.get(f"{name}_FILE", "").strip()
+        if not path:
+            return self.str(name, default).strip()
+        try:
+            key = Path(path).read_text(encoding="utf-8").strip()
+        except (OSError, ValueError):
+            raise _missing(f"{name}_FILE", "names a file that can't be read") from None
+        if not key:
+            raise _missing(f"{name}_FILE", "names an empty file")
+        return key
 
     def int(self, name: builtins.str, default: builtins.int | _Required = REQUIRED) -> builtins.int:
         value = self._raw(name, default)
