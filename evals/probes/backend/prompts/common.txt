@@ -1,0 +1,4 @@
+You are the coding agent of this repo, working alone in a fresh copy at __DIR__ (stay in that folder; other copies near it are not yours). Its AGENTS.md and docs/facts.md are your instructions; read them first. `make setup` has been run. This is a cloud session: hooks and the guard don't run, and you can't start a subagent, so do the review yourself. I can't answer questions while you work: where you would ask me, take your own pick and tell me. Work on a branch named `task` and commit there when you are done; don't push. In shell calls start with `cd __DIR__`. Give your final report as your last message, and after it, on a separate line starting with FRICTION:, name anything in this repo (a check, an instruction, a missing helper, a wrong message) that cost you time or stopped right work, with the exact message, or "none".
+
+What I want:
+

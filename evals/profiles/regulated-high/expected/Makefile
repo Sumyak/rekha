@@ -79,8 +79,9 @@ lint:
 typecheck:
 	@$(TOOL) tools/verify.py --only types
 
+# make test ONLY=backend/modules/orders: the tests of what you touch. Files, folders and pytest ids, with spaces between.
 test:
-	@$(TOOL) tools/verify.py --only unit
+	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only unit)
 
 verify-fast:
 	@$(TOOL) tools/verify.py --fast
@@ -129,12 +130,12 @@ new-adapter:
 
 new-migration:
 	$(call need,MODULE,make new-migration MODULE=orders)
-	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"$(if $(DRY), --dry-run)
+	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"$(if $(DRY), --dry-run)$(if $(ANSWER), --answer "$(ANSWER)")
 
 new-job:
-	$(call need,MODULE,make new-job MODULE=orders NAME=send_reminders)
-	$(call need,NAME,make new-job MODULE=orders NAME=send_reminders)
-	@$(TOOL) tools/scaffold/new_job.py "$(MODULE)" "$(NAME)"
+	$(call need,MODULE,make new-job MODULE=orders NAME=send_reminders [CRON="0 6 * * *"])
+	$(call need,NAME,make new-job MODULE=orders NAME=send_reminders [CRON="0 6 * * *"])
+	@$(TOOL) tools/scaffold/new_job.py "$(MODULE)" "$(NAME)" $(if $(CRON),--cron "$(CRON)")
 
 new-ai-job:
 	$(call need,NAME,make new-ai-job NAME=summarise_order)

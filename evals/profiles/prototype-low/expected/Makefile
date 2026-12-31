@@ -75,8 +75,9 @@ lint:
 typecheck:
 	@$(TOOL) tools/verify.py --only types
 
+# make test ONLY=backend/modules/orders: the tests of what you touch. Files, folders and pytest ids, with spaces between.
 test:
-	@$(TOOL) tools/verify.py --only unit
+	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only unit)
 
 verify-fast:
 	@$(TOOL) tools/verify.py --fast
@@ -125,7 +126,7 @@ new-adapter:
 
 new-migration:
 	$(call need,MODULE,make new-migration MODULE=orders)
-	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"$(if $(DRY), --dry-run)
+	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"$(if $(DRY), --dry-run)$(if $(ANSWER), --answer "$(ANSWER)")
 
 # Context, feature plans, flows and the rule lifecycle.
 

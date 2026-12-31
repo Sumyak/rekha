@@ -94,8 +94,8 @@ def test_rules_json_marks_pending_and_prose_only_rules(rendered):
 
 def test_check_tools_are_stdlib_only(repo):
     # rule_test.py asks tools/context_stack.py for a module's ways in (the one resolver, plan 08 T9), so that
-    # file is held to the same rule
-    checked = [*(repo / "tools/checks").glob("*.py"), repo / "tools/context_stack.py"]
+    # file is held to the same rule; nav_map.py asks tools/decision.py which addresses the owner opened
+    checked = [*(repo / "tools/checks").glob("*.py"), repo / "tools/context_stack.py", repo / "tools/decision.py"]
     for path in [*checked, repo / "backend/tests/rules/harness.py"]:
         tree = ast.parse(path.read_text())
         mods = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}

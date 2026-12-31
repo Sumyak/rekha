@@ -183,6 +183,38 @@ def test_evidence_takes_ids_only_and_needs_some(tmp_path):
     assert not (root / ".rekha/logs/verify.jsonl").exists()  # evidence isn't a verify run: nothing is logged
 
 
+def only(root: Path, *paths: str) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if k != "APP_DB_NAME"}
+    argv = [sys.executable, "tools/verify.py", "--tests", *paths]
+    return subprocess.run(argv, cwd=root, env=env, text=True, capture_output=True, timeout=120)
+
+
+def test_only_the_tests_that_are_named_run(tmp_path):
+    """`make test ONLY=...`: what the page asks for while building, "only the tests of what you touch"."""
+    root = repo_with_tests(tmp_path / "shop")
+    done = only(root, f"{TESTS}::test_passes", f"{TESTS}::test_db_name")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (root / "ran.txt").read_text() == "test_passes\n"
+    assert json.loads((root / "db.json").read_text())  # with the unit step's database
+    assert only(root, f"{TESTS}::test_slow").returncode == 0  # named by its id, so it runs
+    whole = only(root, "backend/modules/orders")
+    assert whole.returncode == 1 and "2 failed" in whole.stdout and "1 deselected" in whole.stdout  # not the slow one
+
+
+def test_only_the_tests_that_are_named_needs_tests_that_exist(tmp_path):
+    root = repo_with_tests(tmp_path / "shop")
+    (root / "docs").mkdir(exist_ok=True)
+    for paths, words in (
+        ([f"{TESTS}::test_nothing_of_that_name"], ""),
+        (["backend/modules/nope"], "there is no backend/modules/nope. Fix:"),
+        (["docs"], "docs holds no unit tests. Fix:"),
+        ([TESTS, "--fast"], "Fix: drop the other options"),
+    ):
+        done = only(root, *paths)
+        assert done.returncode != 0 and words in done.stderr, (paths, done.stdout + done.stderr)
+    assert not (root / "ran.txt").exists()
+
+
 @pytest.mark.sample
 def test_resume_lists_a_passing_item_whose_test_now_fails_and_exits_1(rendered, tmp_path):
     """The whole path in a rendered repo, with its real database: a plan claims a test passes; resume runs it

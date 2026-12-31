@@ -76,7 +76,7 @@ role = "product"
 mode = "755"
 
 [[file]]
-src = "templates/backend/conftest.py"
+src = "templates/backend/conftest.py.j2"
 dest = "backend/conftest.py"
 kind = "seeded"
 role = "product"

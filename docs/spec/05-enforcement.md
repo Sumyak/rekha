@@ -106,7 +106,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 | R-ASK | Ask-first items wait for the owner | `ask-gate` | Below |
 | R-NAV *(if UI)* | Every screen is in the screen map, and the reverse; one canonical page per entity; every role has a home screen | `nav-map` | |
 | R-LINKS *(if UI, warns)* | Links only through `links.ts` and typed routes | `banned-api` | |
-| R-ROLES *(if UI)* | Each role sees exactly its menus and tabs, and the server agrees | `nav-map` | A menu snapshot per role; every API operation tested as each role, by the auth that really guards it |
+| R-ROLES *(if UI)* | Each role sees exactly its menus and tabs, and the server agrees | `nav-map` | A menu snapshot per role; every API operation tested as each role, by the auth that really guards it. An API address opens to people who aren't signed in only by a decision of the owner's that names it (`open to anyone: `) |
 | R-A11Y *(if UI)* | No serious accessibility failures | `a11y` | axe on every screen as each role; a keyboard-only run of the first flow |
 | R-TOKENS *(if UI, warns)* | Styles only from the design tokens and shared components | `design-tokens` | |
 | R-STATES *(if UI, warns)* | Every screen handles loading, empty and error | `ui-states` | |

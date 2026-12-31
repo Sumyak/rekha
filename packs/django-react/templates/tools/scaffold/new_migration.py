@@ -46,12 +46,24 @@ def check_module(root: Path, module: str) -> None:
         raise ScaffoldError(f"There's no module `{module}`. Fix: use one of the modules in architecture/layers.toml.")
 
 
+def answered(answers: str) -> str:
+    """What Django's questions are given to read: one answer a line."""
+    return "".join(f"{answer}\n" for answer in answers.split())
+
+
+def nobody_answered(module: str, dry: str = "") -> ScaffoldError:
+    return ScaffoldError(
+        "Django asks the question above, and nobody is at the keyboard. Fix: choose, and run it again with the "
+        f'answer, like `make new-migration MODULE={module}{dry} ANSWER=2` (more questions: ANSWER="2 y").'
+    )
+
+
 def preview(root: Path, module: str) -> list[str]:
     """The files `create` would write, from makemigrations' dry run, as paths from the repo's top."""
     return [rel for rel, _ in previews(root, module)]
 
 
-def previews(root: Path, module: str) -> list[tuple[str, str | None]]:
+def previews(root: Path, module: str, answers: str = "") -> list[tuple[str, str | None]]:
     """(path, text) of each file `create` would write; the text is None when the dry run didn't print it."""
     check_module(root, module)
     env = {**os.environ, **worktree_env.current(), "PYTHONDONTWRITEBYTECODE": "1"}  # no __pycache__ either
@@ -61,9 +73,13 @@ def previews(root: Path, module: str) -> list[tuple[str, str | None]]:
         cwd=root,
         env=env,
         check=False,
+        input=answered(answers),
         capture_output=True,
         text=True,
     )
+    if "EOFError" in done.stderr:
+        print(done.stdout, flush=True)
+        raise nobody_answered(module, " DRY=1")
     if done.returncode != 0:
         sys.stderr.write(done.stdout + done.stderr)
         raise ScaffoldError("makemigrations failed (see above). Fix that, then run the preview again.")
@@ -111,13 +127,21 @@ def report(root: Path, verb: str, files: list[tuple[str, str | None]]) -> list[s
     return out
 
 
-def create(root: Path, module: str) -> list[Path]:
+def create(root: Path, module: str, answers: str = "") -> list[Path]:
     check_module(root, module)
     env = {**os.environ, **worktree_env.current()}
     before = migration_files(root)
-    done = subprocess.run(
-        ["uv", "run", "python", "backend/manage.py", "makemigrations", module], cwd=root, env=env, check=False
-    )
+    command = ["uv", "run", "python", "backend/manage.py", "makemigrations", module]
+    if answers or not sys.stdin.isatty():  # nobody at the keyboard: Django's questions get ANSWER's answers
+        done = subprocess.run(
+            command, cwd=root, env=env, check=False, input=answered(answers), capture_output=True, text=True
+        )
+        print(done.stdout, flush=True)
+        if "EOFError" in done.stderr:
+            raise nobody_answered(module)
+        sys.stderr.write(done.stderr)
+    else:
+        done = subprocess.run(command, cwd=root, env=env, check=False)
     if done.returncode != 0:
         raise ScaffoldError("makemigrations failed (see above). Fix that, then run `make new-migration` again.")
     new = sorted(migration_files(root) - before)
@@ -130,10 +154,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Write the migration for a module's model changes.")
     parser.add_argument("module")
     parser.add_argument("--dry-run", action="store_true", help="print the file it would write; write nothing")
+    parser.add_argument("--answer", default="", help="what to answer when Django asks, in order, like 2")
     args = parser.parse_args(argv)
     if args.dry_run:
         try:
-            files = previews(ROOT, args.module)
+            files = previews(ROOT, args.module, args.answer)
         except ScaffoldError as e:
             return fail(e)
         if not files:
@@ -142,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
             print(line)
         return 0
     try:
-        new = create(ROOT, args.module)
+        new = create(ROOT, args.module, args.answer)
     except ScaffoldError as e:
         return fail(e)
     for line in report(ROOT, "wrote", [(p.relative_to(ROOT).as_posix(), p.read_text("utf-8")) for p in new]):

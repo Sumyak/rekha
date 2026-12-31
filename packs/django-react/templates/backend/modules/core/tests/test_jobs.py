@@ -1,5 +1,9 @@
 import ast
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from django.db import connection, transaction
@@ -26,6 +30,59 @@ def test_job_takes_a_queue():
     def send() -> None: ...
 
     assert send.queue == "mail"
+
+
+def test_a_job_that_fails_runs_again_until_its_tries_are_used_up():
+    @job(tries=3)
+    def send_again() -> None: ...
+
+    @job()
+    def once() -> None: ...
+
+    def wait_after(attempts: int) -> Any:  # Procrastinate counts the runs before the one that failed
+        failed: Any = SimpleNamespace(attempts=attempts)
+        decision = send_again.retry_strategy.get_retry_decision(exception=ValueError(), job=failed)
+        return decision and round((decision.retry_at - datetime.now(UTC)).total_seconds())
+
+    assert [wait_after(n) for n in range(3)] == [60, 120, None]
+    assert once.retry_strategy is None
+
+
+@pytest.fixture
+def periodic_jobs() -> Iterator[dict[Any, Any]]:
+    """The worker's list of scheduled jobs, without the ones the test adds once it is over."""
+    registered = jobs.app.periodic_registry.periodic_tasks
+    before = dict(registered)
+    yield registered
+    registered.clear()
+    registered.update(before)
+
+
+def test_a_job_with_a_cron_is_queued_in_the_products_time_zone(settings, periodic_jobs):
+    settings.TIME_ZONE = "Asia/Kolkata"
+
+    @job(cron="0 6 * * *")
+    def wake(timestamp: int) -> None: ...
+
+    [scheduled] = [p for p in periodic_jobs.values() if p.task is wake]
+    noon = datetime(2030, 1, 2, 12, tzinfo=UTC).timestamp()
+    assert (
+        scheduled.croniter.get_next(ret_type=float, start_time=noon)
+        == datetime(2030, 1, 3, 0, 30, tzinfo=UTC).timestamp()
+    )
+    assert wake.lock.endswith("wake") and wake.cron == "0 6 * * *"  # never two at once
+
+
+@pytest.mark.parametrize("cron", ["0 25 * * *", "0 6 * * monday", "at six", "0 6 30 2 *", ""])
+def test_a_cron_that_names_no_time_is_refused_where_it_is_written(cron, periodic_jobs):
+    """Found by the worker, it would stop the worker, and every other job with it."""
+
+    def never(timestamp: int) -> None: ...
+
+    never.__name__ = f"never_{len(jobs.app.tasks)}"  # a name is registered once
+    never.__qualname__ = never.__name__
+    with pytest.raises(ValueError, match="names no time"):
+        job(cron=cron)(never)
 
 
 def waiting(lock: str) -> int:

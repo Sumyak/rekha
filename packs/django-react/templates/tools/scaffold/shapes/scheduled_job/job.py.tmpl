@@ -1,0 +1,11 @@
+
+
+@job(cron="@CRON@", tries=3)
+def @NAME@(timestamp: int) -> None:
+    """@TITLE@.
+
+    The worker (`make worker`) queues it itself at these times, in the product's time zone. `timestamp` is the moment
+    it was queued for, so a run that starts late still knows its day. A second run for the same day must do no harm:
+    a failed one runs again, and when the clocks go back a time in that hour comes twice.
+    """
+    raise NotImplementedError("Write the job here.")

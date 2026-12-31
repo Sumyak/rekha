@@ -172,13 +172,47 @@ def _has_organisation(model: Any) -> bool:
     return target is not None and target._meta.label == ORGANISATION_MODEL
 
 
-def _other_organisations(target: Any, lookup: dict[str, Any], organisation_id: Any) -> bool:
-    """Whether the `target` row a key names can't be linked from `organisation_id`'s rows. A scoped row
-    must be that organisation's; a shared row (a user) may also belong to no organisation."""
+def _other_organisations(target: Any, key: Any, values: set[Any], organisation_id: Any) -> bool:
+    """Whether any `target` row whose `key` is in `values` can't be linked from `organisation_id`'s rows. A
+    scoped row must be that organisation's; a shared row (a user) may also belong to no organisation."""
+    if len(values) == 1:  # it may be an expression, which `in` doesn't take on every kind of key
+        named = _every(target).filter(**{key.attname: next(iter(values))})
+    else:
+        named = _every(target).filter(**{f"{key.attname}__in": values})
     if issubclass(target, ScopedModel):
-        return not _every(target).filter(**lookup, organisation_id=organisation_id).exists()
-    owner = _every(target).filter(**lookup).values_list("organisation_id", flat=True).first()
-    return owner is not None and owner != organisation_id
+        return named.filter(organisation_id=organisation_id).count() < len(values)
+    return named.exclude(organisation_id=organisation_id).exclude(organisation_id__isnull=True).exists()
+
+
+def _stamp(objs: list[Any], org: Any) -> None:
+    """Fill in the organisation in scope on rows of one table; refuse another organisation's row, or a link to
+    one. One query for each link of the table, however many rows there are."""
+    links: dict[Any, set[Any]] = {}  # (the link, the organisation of the rows) -> the keys named
+    for obj in objs:
+        if org is not _ALL:
+            if obj.organisation_id is None:
+                obj.organisation_id = org
+            elif obj.organisation_id != org:
+                raise _refuse(obj._meta.label, "a row of another organisation was written", "write it in its own scope")
+        if obj.organisation_id is None:
+            continue  # unscoped() without an organisation: the database refuses the empty column
+        for field in obj._meta.concrete_fields:
+            value = getattr(obj, field.attname)
+            if value is None or field.attname == "organisation_id":
+                continue
+            if (field.many_to_one or field.one_to_one) and _has_organisation(field.related_model):
+                if hasattr(value, "resolve_expression"):  # F(), a subquery: only the database knows, so on its own
+                    links[field, obj.organisation_id, len(links)] = {value}
+                else:
+                    key = field.target_field.get_prep_value(value)  # "7" and 7 name one row
+                    links.setdefault((field, obj.organisation_id, None), set()).add(key)
+    for (field, organisation_id, _), values in links.items():
+        if _other_organisations(field.related_model, field.target_field, values, organisation_id):
+            raise _refuse(
+                objs[0]._meta.label,
+                f"`{field.name}` links to another organisation's {field.related_model._meta.label} row",
+                "link only rows of the same organisation",
+            )
 
 
 class ScopedQuerySet(models.QuerySet):
@@ -238,8 +272,9 @@ class ScopedQuerySet(models.QuerySet):
                 "name `organisation` in unique_fields (a unique constraint on the organisation and the key), "
                 "or change the rows with bulk_update()",
             )
-        for obj in objs:
-            obj.stamp(org)
+        for obj in objs:  # a link to a row saved after it was set: its key is filled in now, so it is checked too
+            obj._prepare_related_fields_for_save(operation_name="bulk_create")
+        _stamp(objs, org)
         return super().bulk_create(
             objs,
             batch_size=batch_size,
@@ -254,8 +289,10 @@ class ScopedQuerySet(models.QuerySet):
         if set(ORGANISATION) & set(fields):
             raise _refuse(self.model._meta.label, "rows can't be moved to another organisation", "make new rows")
         org = _in_scope(self.model._meta.label)
+        written = [self.model._meta.get_field(name) for name in fields]
         for obj in objs:
-            obj.stamp(org)
+            obj._prepare_related_fields_for_save(operation_name="bulk_update", fields=written)
+        _stamp(objs, org)
         return super().bulk_update(objs, fields, *args, **kwargs)
 
 
@@ -329,34 +366,9 @@ class ScopedModel(models.Model):
             )
         return errors
 
-    def stamp(self, org: Any) -> None:
-        """Fill in the organisation in scope; refuse another organisation's row, or a link to one."""
-        if org is not _ALL:
-            if self.organisation_id is None:
-                self.organisation_id = org
-            elif self.organisation_id != org:
-                raise _refuse(
-                    self._meta.label, "a row of another organisation was written", "write it in its own scope"
-                )
-        if self.organisation_id is None:
-            return  # unscoped() without an organisation: the database refuses the empty column
-        for field in self._meta.concrete_fields:
-            target: Any = field.related_model if field.many_to_one or field.one_to_one else None
-            value = getattr(self, field.attname)
-            if value is None or field.attname == "organisation_id" or not _has_organisation(target):
-                continue
-            key = getattr(field, "target_field", None)
-            lookup = {key.attname if key is not None else "pk": value}
-            if _other_organisations(target, lookup, self.organisation_id):
-                raise _refuse(
-                    self._meta.label,
-                    f"`{field.name}` links to another organisation's {target._meta.label} row",
-                    "link only rows of the same organisation",
-                )
-
     def save_base(self, *args: Any, **kwargs: Any) -> None:
         # Every save goes through here (save(), and a row saved without it).
-        self.stamp(_in_scope(self._meta.label))
+        _stamp([self], _in_scope(self._meta.label))
         super().save_base(*args, **kwargs)
 
     def delete(self, *args: Any, **kwargs: Any) -> Any:

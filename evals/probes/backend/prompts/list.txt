@@ -1,0 +1,8 @@
+Shops need a list of their orders: `GET /api/orders/list_orders`, newest first, 50 on a page.
+
+- `?page=2` gives the next page, `?status=open` only orders with that status, `?q=mar` only orders whose customer's name holds that text, in any case.
+- The answer is `{"total": 128, "orders": [...]}`. `total` is how many orders match. Each order has `id`, `status`, `created_at`, `customer_name`, `items` (all its lines' quantities added up) and `total_cents`.
+
+Owners and staff open it first thing every morning, and our biggest shop has about 50,000 orders, so it has to be quick there.
+
+No screen for this yet.

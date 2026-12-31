@@ -22,7 +22,7 @@ from django.core import serializers
 from django.core.exceptions import FieldError
 from django.core.signals import request_finished, request_started
 from django.db import DatabaseError, close_old_connections, connection, models, transaction
-from django.db.models import Count, Exists, F, OuterRef, Prefetch, ProtectedError, Subquery
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, ProtectedError, Subquery, Value
 from django.db.models.signals import post_save
 
 from modules.accounts.api import Organisation, Role, create_user
@@ -138,6 +138,62 @@ def test_a_row_is_written_for_the_organisation_in_scope(shops):
             Shelf(name="theirs", organisation=b).save()
         with pytest.raises(UnscopedQuery, match="a row of another organisation was written"):
             Shelf.objects.bulk_create([Shelf(name="theirs", organisation=b)])
+
+
+def test_many_rows_at_once_cost_the_same_queries_as_a_few(shops, django_assert_num_queries):
+    a, Shelf, Box = shops.a, shops.Shelf, shops.Box
+    with scoped(a):
+        few, many = (Shelf.objects.bulk_create(Shelf(name=str(n)) for n in range(size)) for size in (2, 200))
+        for shelves in (few, many):
+            with django_assert_num_queries(2):  # one for the links to the shelves, one for the rows
+                boxes = Box.objects.bulk_create(Box(shelf=shelf) for shelf in shelves)
+            with django_assert_num_queries(2):
+                Box.objects.bulk_update(boxes, ["label"])
+
+
+def test_one_wrong_link_among_many_rows_is_refused(shops):
+    a, b, Shelf, Box = shops.a, shops.b, shops.Shelf, shops.Box
+    refused = pytest.raises(UnscopedQuery, match="`shelf` links to another organisation's core.ScopeShelf row")
+    with scoped(b):
+        theirs = Shelf.objects.create(name="theirs")
+    with scoped(a):
+        mine = Shelf.objects.create(name="mine")
+        with refused:
+            Box.objects.bulk_create([Box(shelf=mine), Box(shelf=theirs), Box(shelf=mine)])
+        made = Box.objects.bulk_create([Box(shelf_id=str(mine.pk)), Box(shelf=mine)])  # "7" and 7 are one shelf
+        assert len(made) == 2
+        made[1].shelf = theirs
+        with refused:
+            Box.objects.bulk_update(made, ["shelf"])
+
+
+def test_a_link_given_as_an_expression_is_checked_too(world):
+    """Only the database knows which row an expression names."""
+    Box, theirs, mine = world.Box, world.user_b.pk, world.user_a.pk
+    with scoped(world.a):
+        for user in (Value(theirs), Subquery(get_user_model().objects.filter(pk=theirs).values("pk")[:1])):
+            refused = pytest.raises(UnscopedQuery, match="links to another organisation's accounts.User row")
+            with refused:
+                Box(shelf=world.shelf_a, buyer_id=user).save()
+            with refused:
+                Box.objects.bulk_create(
+                    [Box(shelf=world.shelf_a, buyer_id=mine), Box(shelf=world.shelf_a, buyer_id=user)]
+                )
+            world.box_a.buyer_id = user
+            with refused:
+                Box.objects.bulk_update([world.box_a], ["buyer"])
+        Box(shelf=world.shelf_a, buyer_id=Value(mine), label="ours").save()
+        assert Box.objects.get(label="ours").buyer_id == mine
+
+
+def test_a_link_to_a_row_saved_after_it_was_set_is_checked_too(shops):
+    a, b, Shelf, Box = shops.a, shops.b, shops.Shelf, shops.Box
+    shelf = Shelf(name="saved later, in the other organisation")
+    box = Box(shelf=shelf)  # no key to check yet
+    with scoped(b):
+        shelf.save()
+    with scoped(a), pytest.raises(UnscopedQuery, match="`shelf` links to another organisation's core.ScopeShelf row"):
+        Box.objects.bulk_create([box])
 
 
 def test_rows_cannot_move_to_another_organisation(shops):

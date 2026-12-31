@@ -18,6 +18,7 @@ from ninja import NinjaAPI, Router
 
 from config.api import api
 from config.tests.test_api_auth import PUBLIC
+from modules.accounts import api as accounts
 from modules.accounts.api import Role, RoleAuth, create_user, require_role
 
 PASSWORD = "role-check-not-a-secret"
@@ -32,7 +33,8 @@ def operations(of: NinjaAPI = api) -> list[tuple[str, str, Any]]:
         for path, view in router.path_operations.items():
             for operation in view.operations:
                 for method in operation.methods:
-                    full = "/api/" + (prefix + "/" if prefix else "") + path.lstrip("/")
+                    # As Ninja joins them: a route at "" is the prefix itself, with no slash after it.
+                    full = re.sub("/+", "/", "/api/" + "/".join(part for part in (prefix, path) if part))
                     found.append((method.lower(), re.sub(r"\{[^}]+\}", "1", full), operation))
     return found
 
@@ -54,10 +56,13 @@ def allowed_roles(operation: Any) -> frozenset[str] | None:
 
 @pytest.fixture
 def clients(db) -> dict[str, Client]:
+    # Where organisations share the app, everyone signed in belongs to one: a route may refuse who doesn't.
+    organisations = getattr(accounts, "Organisation", None)
+    own = {"organisation": organisations.objects.create(name="Role check")} if organisations else {}
     out: dict[str, Client] = {}
     for role in Role:
         client = Client(raise_request_exception=False)
-        client.force_login(create_user(f"{role.value}@example.test", role, password=PASSWORD))
+        client.force_login(create_user(f"{role.value}@example.test", role, password=PASSWORD, **own))
         out[role.value] = client
     return out
 
@@ -86,8 +91,8 @@ def check_signed_out(method: str, path: str, operation: Any) -> None:
     name = f"{method.upper()} {path} ({operation.operation_id})"
     if allowed_roles(operation) is None:
         assert operation.operation_id in PUBLIC, (
-            f"{name} is open to anyone. Fix: close it with `require_screen`, or add it to PUBLIC in "
-            "config/tests/test_api_auth.py with the owner's decision."
+            f"{name} is open to anyone. Fix: close it with `require_screen`; opening it is "
+            "the owner's decision (docs/decisions/README.md)."
         )
     else:
         assert status == 401, f"{name} answered a signed-out request with {status}, not 401"
@@ -127,6 +132,7 @@ CLOSED = {
     "closed_under_an_open_router": {ONE},
     "closed_where_it_is_mounted": {ONE},
     "closed_by_the_api": set(Role),
+    "closed_at_its_prefix": {ONE},
 }
 
 
@@ -150,6 +156,9 @@ def made_up() -> NinjaAPI:
     route(plain, "closed_by_the_api")
     route(mounted_open, "opened_where_it_is_mounted")
     route(mounted_closed, "closed_where_it_is_mounted")
+    bare = Router()  # its one route is the prefix itself: /api/bare, with no slash after it
+    bare.get("", operation_id="closed_at_its_prefix", auth=require_role(ONE))(lambda request: {"ok": True})
+    made.add_router("/bare", bare)
     made.add_router("/plain", plain)
     made.add_router("/mounted-open", mounted_open, auth=None)
     made.add_router("/mounted-closed", mounted_closed, auth=require_role(ONE))

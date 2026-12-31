@@ -10,6 +10,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from tests.pack.conftest import TEMPLATES, load_tool
 from tests.skills.render_helpers import repo_variants, skill_text
 
@@ -198,6 +200,28 @@ def with_old_charge(tmp_path: Path) -> Path:
     (tmp_path / "backend/modules/billing/migrations").mkdir(parents=True, exist_ok=True)
     (tmp_path / "backend/modules/billing/migrations/0001_initial.py").write_text(TABLE)
     return tmp_path
+
+
+@pytest.mark.parametrize("argv", [["billing"], ["billing", "--dry-run"]])
+def test_a_question_nobody_answers_says_how_to_answer_it(argv, tmp_path, monkeypatch, capsys):
+    """A column that becomes required makes Django ask; in a cloud session nobody is at the keyboard."""
+    tool = load_tool("tools/scaffold/new_migration.py")
+    given: list[str] = []
+
+    def fake_run(cmd, **kw):
+        given.append(kw["input"])
+        if kw["input"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="No changes detected\n", stderr="")
+        return subprocess.CompletedProcess(cmd, 1, stdout="1) Provide\n2) Ignore\n", stderr="EOFError: EOF\n")
+
+    monkeypatch.setattr(tool.subprocess, "run", fake_run)
+    monkeypatch.setattr(tool, "module_names", lambda root: ["billing"])
+    monkeypatch.setattr(tool, "ROOT", fake_repo(tmp_path))
+    assert tool.main(argv) == 2
+    said = capsys.readouterr()
+    assert "2) Ignore" in said.out and "ANSWER=2" in said.err and "EOFError" not in said.err
+    assert tool.main([*argv, "--answer", "2 y"]) == 0
+    assert given == ["", "2\ny\n"]
 
 
 def test_the_makefile_passes_dry_through(rendered):

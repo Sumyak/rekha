@@ -28,7 +28,7 @@ The owner's nevers that touch this module (all of them are in `docs/rules.md`):
 
 ## Current behaviour set by agents
 
-Where this page didn't say and an agent chose (R068), one line each: "Current behaviour (agent default, YYYY-MM-DD, PR #n): what it does, and why". A line here grants nothing, and gives way to any owner decision on the same point.
+Where this page didn't say and an agent chose (R068), one line each: "Current behaviour (agent default, YYYY-MM-DD, PR #n): what it does, and why" (leave the PR out when there is none yet). A line here grants nothing, and gives way to any owner decision on the same point.
 
 None yet.
 

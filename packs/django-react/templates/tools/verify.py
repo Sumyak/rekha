@@ -7,6 +7,7 @@ at the first failure (sections 04 and 05).
     tools/verify.py --full         verify plus browser and slow tests, tests in parallel shards
     tools/verify.py --full --without STEP   all of --full but one step
     tools/verify.py --only lint    one step or group by name, whatever the level
+    tools/verify.py --tests A B    only these tests: files, folders or pytest ids (make test ONLY="A B")
     tools/verify.py --fast --only lint --files A B   only these files (the pre-commit hook's staged files)
     tools/verify.py --evidence <test id> [<test id> ...]   run exactly these pytest ids (tools/plan.py calls it)
 
@@ -465,6 +466,34 @@ def evidence(ids: list[str]) -> int:
     return 0
 
 
+def only_tests(names: list[str]) -> int:
+    """`make test ONLY=...`: the tests in these files and folders, or with these pytest ids, run as the unit steps run
+    theirs (the same command, database and settings)."""
+    missing = [n for n in names if not (ROOT / n.split("::", 1)[0]).exists()]
+    sides = {"unit-py": "backend/", "unit-ts": "frontend/"}
+    strange = [n for n in names if n not in missing and not f"{n}/".startswith(tuple(sides.values()))]
+    if missing or strange:
+        what = f"there is no {missing[0]}" if missing else f"{strange[0]} holds no unit tests"
+        print(f"{what}. Fix: name files or folders in backend/ or frontend/, from the repo's root.", file=sys.stderr)
+        return 2
+    worst, env = 0, base_env()
+    for step in load_steps():
+        wanted = [n for n in names if f"{n}/".startswith(sides.get(step["id"], "\0"))]
+        if not wanted:
+            continue
+        if step.get("db"):
+            db_up, said = ensure_db()
+            if not db_up:
+                print(not_run_message(step["id"], said, "the same command"), flush=True)
+                return 1
+        cwd = step.get("cwd", ".")
+        by_id = any("::" in n for n in wanted)  # a test named by its id runs, also a slow one
+        argv = (_without_marker(step["run"]) if by_id else list(step["run"])) + _relative_to(wanted, cwd)
+        print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
+        worst = run_command(argv, cwd, env) or worst  # pytest's 5, nothing collected, is no pass here
+    return 1 if worst else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the verify ladder.")
     level = parser.add_mutually_exclusive_group()
@@ -484,7 +513,13 @@ def main(argv: list[str] | None = None) -> int:
         metavar="TEST_ID",
         help="run exactly these pytest ids with the unit tests' database; report each as passed, failed or not found",
     )
+    parser.add_argument("--tests", nargs="+", metavar="PATH", help="run only these unit tests, and nothing else")
     args = parser.parse_args(argv)
+    if args.tests:
+        if args.fast or args.full or args.only or args.files is not None or args.base or args.evidence is not None:
+            print("--tests runs only the tests it is given. Fix: drop the other options.", file=sys.stderr)
+            return 2
+        return only_tests(args.tests)
     if args.evidence is not None:
         if args.fast or args.full or args.only or args.files is not None or args.base:
             print("--evidence runs only the test ids it is given. Fix: drop the other options.", file=sys.stderr)

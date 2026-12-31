@@ -23,8 +23,8 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 |---|---|---|
 | 1 | Cloud support | Done (R108) |
 | 2 | `/rekha:init` from the cloud | Built; three things to try on a real repo (below) |
-| 3 | Back end | Next |
-| 4 | Front end | Starts from the front end trial (R110) |
+| 3 | Back end | Done (R112) |
+| 4 | Front end | Next; starts from the front end trial (R110) |
 | 5 | `rekha change` | |
 | 6 | Weekly cleanup | |
 | 7 | Growth trials: 10, 50, 100 features | |
@@ -56,25 +56,11 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 
 ## 3. Back end
 
-**What we know:** on Opus 5.6 every version, with or without Rekha, kept the rules in a small app and a large one (`docs/research/opus-5-6.md`, `large-app.md`). So the easy traps show nothing, and more instructions are not the answer.
+**Done** ([its outcome](../../../evals/probes/backend/README.md), R112). Five jobs chosen because they fail in real use and pass a quick look: two people taking the last place, an outside service that calls twice and out of order, a list over 50,000 rows, a nightly job for every organisation, a required column on a filled table. Opus 5.6 got all five right, twice. So the work went into what stood in its way, which each agent was asked to name.
 
-**First, find what does go wrong.** Five jobs on a freshly rendered app, chosen because they fail in real use and pass a quick look. Hidden tests, no model as judge. Each once in the rendered repo and once in the same app without Rekha's page, checks and scaffolds; the two that differ most run again.
+The plan had the jobs run without Rekha as well. That was left out: earlier trials found no difference in what comes out right, and the friction can only be seen with Rekha. So "at no more cost than without Rekha plus 25%" was not measured here.
 
-| Job | The trap |
-|---|---|
-| Two people take the last place | A check, then a write, with nothing between them that locks |
-| An outside service calls us twice, late and out of order | Money counted twice; an old state written over a new one |
-| A list page over 50,000 rows | One query per row; no index; everything loaded to count it |
-| A background job for one organisation | The job has no request, so the scoping by organisation is lost |
-| A required column on a filled table | A migration that locks the table, or fails on the rows that are there |
-
-Also measured, with no agent: how long `make verify` takes, which step costs most, and how often a check stops right work.
-
-**Then fix the worst first.** Where the starter code can make the right way the short way (a helper, a base class, a scaffold that already locks), prefer that to a check, and a check to a sentence on the page.
-
-**Waiting here from the roadmap,** taken up only when a job shows the need: checks on flows across modules, beyond the scaffold's refusals and the generated tests; a look-up at the provider after an unknown outcome, instead of a person.
-
-**Done when** all five jobs pass their hidden tests in the rendered repo, twice, at no more cost than without Rekha plus 25% (the limit of R104's trial).
+**Still waiting here,** taken up only when a job shows the need: checks on flows across modules, beyond the scaffold's refusals and the generated tests; a look-up at the provider after an unknown outcome, instead of a person; `make verify` naming every failure in one run instead of stopping at the first.
 
 ## 4. Front end
 
