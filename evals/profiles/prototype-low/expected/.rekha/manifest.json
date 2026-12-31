@@ -627,7 +627,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "83641308b247fe979dee54d99c45fa1064a11a12463e7f32b6a92477963f24bf"
+      "sha256": "418c46037a7ed2b876870cdf23feb81b49c8edcdf28b532f1f100480d5e4109e"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",
@@ -667,7 +667,7 @@
     "backend/config/settings/production.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "d89ab2c74a041f28d530ff9d07dfc8e393194f6ab5ddfa01fbf0a44c27b3023c"
+      "sha256": "2cfe67526ed6c6a98a442e7d84caf5b62e60feb3c936e36efbd5b41cba8af3c9"
     },
     "backend/config/settings/test.py": {
       "kind": "seeded",
@@ -682,7 +682,7 @@
     "backend/config/tests/test_api_auth.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "80f9609396860eb80d0134b82ec752d438906842be823b819ec0a872c8fa037e"
+      "sha256": "32f788a83bc9e28def70a6edc733a53b99feb42b49e75637c249199dc455de80"
     },
     "backend/config/tests/test_browser_database.py": {
       "kind": "seeded",
@@ -702,7 +702,7 @@
     "backend/config/tests/test_health.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "7de78d94c5676cba75e21e658e94d6afb86fff83b60858414384c57823e1124e"
+      "sha256": "221fad34778435598e9f6016accbdbde0efb25ff6b56010c62bd8cea5cd16798"
     },
     "backend/config/tests/test_openapi_export.py": {
       "kind": "seeded",
@@ -912,7 +912,7 @@
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "0088afd8480531d00810ede058cb32ba8a1c18904f994e7acdc1817837d11069"
+      "sha256": "f4edfa0d416466af97d796b319e540e3aab41af5b9bbbb013e0d17a519c9a1bf"
     },
     "backend/modules/core/CLAUDE.md": {
       "kind": "seeded",
@@ -962,7 +962,7 @@
     "backend/modules/core/files/apps.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "a12921caea2961b7c8953fa8707054ba416254530df122bf5b79404a3672bc2a"
+      "sha256": "6182eb8745044b885c2cd64f341948ac3c3488e64c9b252616129b64bcd5f199"
     },
     "backend/modules/core/files/migrations/0001_initial.py": {
       "kind": "owned",
@@ -982,12 +982,12 @@
     "backend/modules/core/files/send.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "a468659029736f3451e652edf31f28ffe5e668c90e363c34e8fe94cd7e330a5b"
+      "sha256": "6f2d365eec9a5ec977b33e2c6a8e32075f92465cd9243ccce3b3266a943eabf3"
     },
     "backend/modules/core/files/storage.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "967db382207c73e83c7ab03880f6b9bd3cf4a9554786f548ffb0ba0866346771"
+      "sha256": "db3c8c0f41e321b4cd01734bed4c1f308964c7241d6ff2ae08187629edaebbff"
     },
     "backend/modules/core/files/tests/__init__.py": {
       "kind": "owned",
@@ -997,7 +997,7 @@
     "backend/modules/core/files/tests/test_files.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "9e074385175ac29a5872d9a125cd6d127df12b3908d27c41fab15c243b673e76"
+      "sha256": "fe71da7c4acbc35077e462c46dca92298b84690238098f01775ff68272fa0556"
     },
     "backend/modules/core/logging.py": {
       "kind": "seeded",
@@ -1247,7 +1247,7 @@
     "docs/deploy.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "9358c1ee712afbc55837f2663d31db4c488aaed3c5007ad45c61c13d71d7511d"
+      "sha256": "c4d506c174418318d48eca22a3e6f9889ea49640c80d39559f103acabee505f0"
     },
     "docs/design.md": {
       "kind": "seeded",

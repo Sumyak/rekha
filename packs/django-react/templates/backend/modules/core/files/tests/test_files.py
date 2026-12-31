@@ -1,23 +1,28 @@
-"""Uploaded files: kept in the database, sent safely, gone with their record (storage.py). Written by Rekha."""
+"""Uploaded files: kept in the database, sent safely, deleted once no record holds them. Written by Rekha."""
 
 from collections.abc import Iterator
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.db import connection, models, transaction
-from django.db.models.signals import post_delete
+from django.db import connection, models
 from django.test.utils import isolate_apps
 
+from modules.core.clock import now
 from modules.core.files import storage
-from modules.core.files.apps import delete_its_files
 from modules.core.files.models import StoredFile
 from modules.core.files.send import send_file
 from modules.core.files.storage import DatabaseStorage, FileTooLarge
 
 pytestmark = pytest.mark.django_db
+
+
+class Shown(models.Manager):
+    def get_queryset(self) -> Any:
+        return super().get_queryset().filter(hidden=False)
 
 
 @pytest.fixture
@@ -27,16 +32,17 @@ def receipts(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
 
         class Receipt(models.Model):
             photo = models.FileField()
+            hidden = models.BooleanField(default=False)
+            objects = Shown()
 
             class Meta:
+                base_manager_name = "objects"
                 app_label = "core_files"
 
     monkeypatch.setattr(storage, "apps", SimpleNamespace(get_models=lambda: [Receipt]))
-    post_delete.connect(delete_its_files, sender=Receipt)
     with connection.schema_editor() as editor:
         editor.create_model(Receipt)
     yield Receipt
-    post_delete.disconnect(delete_its_files, sender=Receipt)
 
 
 def test_a_file_is_kept_in_the_database_under_a_name_that_says_nothing(receipts: Any):
@@ -58,23 +64,36 @@ def test_a_file_too_large_is_refused_and_nothing_is_kept(settings: Any):
     assert refused.value.status_code == 413 and StoredFile.objects.count() == 1
 
 
-def test_a_deleted_record_takes_its_file_with_it(receipts: Any):
-    first, second = receipts(), receipts()
-    first.photo.save("a.png", ContentFile(b"a"))
-    second.photo.save("b.png", ContentFile(b"b"))
-    copy = receipts.objects.create(photo=second.photo.name)
-    with pytest.raises(RuntimeError), transaction.atomic():
-        receipts.objects.all().delete()
-        raise RuntimeError
-    assert StoredFile.objects.count() == 2  # the delete didn't go through, so nothing is lost
-    receipts.objects.filter(pk__in=[first.pk, second.pk]).delete()
-    assert [f.name for f in StoredFile.objects.all()] == [copy.photo.name]  # another record still holds it
-    copy.delete()
-    assert not StoredFile.objects.exists()
+def test_only_a_file_no_record_holds_is_deleted(receipts: Any):
+    def stored(name: str, **fields: Any) -> Any:
+        receipt = receipts(**fields)
+        receipt.photo.save(name, ContentFile(name.encode()))
+        return receipt
+
+    deleted, replaced, kept, hidden = stored("a"), stored("b"), stored("c"), stored("d", hidden=True)
+    default_storage.save("never saved", ContentFile(b"e"))
+    receipts.objects.create(photo=deleted.photo.name)  # another record holds the same one
+    deleted.delete()
+    replaced.photo = ContentFile(b"new", name="b")
+    replaced.save()
+    assert storage.delete_unused() == 0  # they are from today: a record may be on its way
+    StoredFile.objects.update(created_at=now() - timedelta(days=2))
+    assert storage.delete_unused() == 2  # the replaced one and the one never saved
+    assert [bytes(f.data) for f in StoredFile.objects.order_by("pk")] == [b"a", b"c", b"d", b"new"]
+    assert kept.photo.read() == b"c" and hidden.photo.read() == b"d"
+
+
+def test_without_a_worker_the_first_upload_of_the_day_cleans_up(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(storage, "NIGHTLY", False)
+    old = default_storage.save("a", ContentFile(b"a"))
+    StoredFile.objects.update(created_at=now() - timedelta(days=2))
+    new = default_storage.save("b", ContentFile(b"b"))
+    assert not default_storage.exists(old) and default_storage.exists(new)
 
 
 @pytest.mark.parametrize(
-    ("name", "shown"), [("a.png", True), ("a.pdf", True), ("a.html", False), ("a.svg", False), ("a", False)]
+    ("name", "shown"),
+    [("a.png", True), ("a.pdf", True), ("a.html", False), ("a.svg", False), ("a.pdf.gz", False), ("a", False)],
 )
 def test_only_harmless_kinds_are_shown_in_the_page(receipts: Any, name: str, shown: bool):
     receipt = receipts()

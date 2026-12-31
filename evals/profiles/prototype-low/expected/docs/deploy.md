@@ -8,7 +8,7 @@ No host is chosen yet, so no pipeline is written. The live site is one service o
 
 Give an uptime checker (many are free) this address, and the owner's email to write to: nobody else says that the live site stopped.
 
-- `/api/health` fails when the app or its database is down. It suits the host's own check of a new release too.
+- `/api/health` fails when the app or its database is down. It suits the host's own check of a new release too, also without HTTPS; the host name it asks for must be in `ALLOWED_HOSTS`.
 
 ## Uploaded files
 

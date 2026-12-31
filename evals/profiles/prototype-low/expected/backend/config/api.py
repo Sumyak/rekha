@@ -28,9 +28,11 @@ class Health(Schema):
 
 
 # For the host and for an uptime checker (docs/deploy.md): anyone may ask, so the answer is no more than a word.
+# Many checkers ask with HEAD.
 UP = {200: Health, 503: Health}
 
 
+@api.api_operation(["HEAD"], "/health", response=UP, auth=None, operation_id="ask_health", include_in_schema=False)
 @api.get("/health", response=UP, auth=None, operation_id="get_health", tags=["health"], summary="Is the app up?")
 def health(request) -> tuple[int, dict[str, str]]:
     try:

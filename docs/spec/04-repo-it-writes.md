@@ -185,9 +185,9 @@ No provider is chosen for the owner: `adapters.py` says what to connect. Answers
 
 A new release wipes a server's own disk, and an app looks fine while its worker is dead. So a new repo comes with (R115):
 
-- **Uploaded files in the database.** A feature writes a plain `FileField`. A file is saved with its row or not at all, the worker can read it, it is in the backups, and it goes when its record is deleted. Its kept name is random. It has no address: an endpoint finds the record as this user may and returns `send_file`, which lets the browser show pictures and PDFs and makes it download anything else. 20 MB is the most, until `FILE_MAX_BYTES` changes. For many or large files the owner chooses a file service: one setting, and no feature changes.
+- **Uploaded files in the database.** A feature writes a plain `FileField`. A release doesn't lose the file, the worker can read it, and it is in the backups. A file that no record holds any more (deleted, replaced, never saved) is deleted within two days. Its kept name is random. It has no address: an endpoint finds the record as this user may and returns `send_file`, which lets the browser show pictures and PDFs and makes it download anything else. 20 MB is the most, until `FILE_MAX_BYTES` changes. For many or large files the owner chooses a file service: one setting, and no feature changes.
 - **Two addresses for an uptime checker.** `/api/health` fails when the app can't reach its database. `/api/health/jobs` *(if E4)* fails when no worker has been seen for 2 minutes, or a job waits more than 15 minutes past its time. Anyone may ask, so they answer with a word. Which checker, and whom it writes to, is the owner's (`docs/deploy.md`).
-- **A queue that stays small** *(if E4)*. Each night the worker deletes finished jobs older than 10 days and failed ones older than 90. A later action's own row stays.
+- **A queue that stays small** *(if E4)*. Each night the worker deletes finished jobs older than 10 days and failed ones older than 90. A later action's own row stays. Unused files, expired sessions and old AI answers go the same night; without background jobs, unused files go with the day's first upload.
 
 ## The screen map (fixes the pilot's UI breakage)
 

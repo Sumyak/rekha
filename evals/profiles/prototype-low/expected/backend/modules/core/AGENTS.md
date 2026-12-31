@@ -7,7 +7,7 @@ Shared plumbing every module may use: the clock, the base class for outside serv
 - Ask for the time with `now()` and `today()`; never call `datetime.now()` elsewhere. Tests move the clock with `time_machine`.
 - An adapter needs a real class and a `fake()`; `Adapter.build()` picks the fake in tests and local runs.
 - Events are synchronous: a failing handler raises to whoever called `notify`. A module's subscribers live in `<module>/handlers.py`, which `apps.py` loads in every process.
-- An uploaded file is a plain `models.FileField()`: it is kept in the database (`files/storage.py`), so a release doesn't lose it, and goes with its record. It has no address: an endpoint finds the record as this user may, then returns `send_file(record.photo, name)`.
+- An uploaded file is a plain `models.FileField()`: it is kept in the database (`files/storage.py`), so a release doesn't lose it. Replacing one is `record.photo = upload` and `save()`; a file that no record's `FileField` holds is deleted within two days, so keep its name nowhere else. It has no address: an endpoint finds the record as this user may, then returns `send_file(record.photo, name)`.
 - Every log line passes through `logging.py`'s filter, which masks emails and phone numbers. Still log ids, never a person's details; `mask()` hides them where text must be shown.
 - A table whose rows never change or get deleted gets `AppendOnly("module.Model")` in its migration, after the table is made: a Postgres trigger then refuses every UPDATE, DELETE and TRUNCATE. A correction is a new row pointing to the old one.
 - `append_only.py`, `apps.py`, `files/` and, where organisations share the app, the organisation guard (scoping.py) are Rekha's: change them only when the owner asked for it.

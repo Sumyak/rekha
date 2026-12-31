@@ -589,6 +589,12 @@ kind = "owned"
 when = "flags.has_ai"
 
 [[file]]
+src = "templates/backend/modules/ai/tasks.py"
+dest = "backend/modules/ai/tasks.py"
+kind = "owned"
+when = "flags.has_ai and flags.has_jobs"
+
+[[file]]
 src = "templates/backend/modules/ai/runs.py"
 dest = "backend/modules/ai/runs.py"
 kind = "owned"

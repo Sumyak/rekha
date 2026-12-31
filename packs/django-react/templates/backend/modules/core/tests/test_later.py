@@ -24,6 +24,7 @@ import pytest
 import time_machine
 from asgiref.sync import async_to_sync
 from django.apps import apps
+from django.contrib.sessions.models import Session
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, Error, IntegrityError, connection, connections, transaction
@@ -33,6 +34,7 @@ from modules.core import jobs as core_jobs
 from modules.core import later as core_later
 from modules.core import tasks
 from modules.core.api import KeyConflict, NotSent, Permanent, later, now
+from modules.core.files.models import StoredFile
 from modules.core.models import ORGANISATIONS, LaterAction
 
 pytestmark = pytest.mark.django_db
@@ -1036,6 +1038,16 @@ def test_stalled_job_is_retried_by_the_periodic_task():
     assert [status for status, _, _ in jobs(action)] == ["doing"]
     retry_stalled_jobs()
     assert [status for status, _, _ in jobs(action)] == ["todo"]
+
+
+@REAL
+def test_leftovers_are_deleted_each_night():
+    StoredFile.objects.create(name="a", data=b"a", size=1, created_at=now() - timedelta(days=2))
+    for key, days in (("old", -1), ("new", 1)):
+        Session.objects.create(session_key=key, session_data="", expire_date=now() + timedelta(days=days))
+    tasks.delete_leftovers(timestamp=0)
+    assert not StoredFile.objects.exists()
+    assert [s.session_key for s in Session.objects.all()] == ["new"]
 
 
 @REAL

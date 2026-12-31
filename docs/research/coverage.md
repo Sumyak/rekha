@@ -12,14 +12,15 @@ Checked against the code on 31 Dec 2026 (R114, R115). **Held** means that a chec
 | A change in one screen doesn't reach the others | Held in part | Shared data by key, and an open screen asks again (R110, R111). Being tried on a large app |
 | The same helper copied | Open | Weekly cleanup, section 12 |
 | A module reaching into another | Held | `boundary` (R-LAYERS), with no exception ever needed |
-| Old tests left behind, tests weakened | Held | The whole suite in `make verify`; `test-integrity` compares with `main` (R-TESTS) |
+| Old tests left behind | Held | The whole suite in `make verify` |
+| Tests weakened | Held in part | `test-integrity` compares with `main`: it stops a test that is skipped or marked as failing, and only warns of one deleted. A test emptied of its meaning passes, so it is for the reviewer (R-TESTS) |
 | Suite too slow | Held in part | `make test ONLY=` and `make health`'s times; the size it was a problem at isn't tried |
-| CI stopped and nobody saw | Held | `make merge` runs the checks on the owner's computer; the night run opens an issue |
+| CI stopped and nobody saw | Held in part | `make merge` runs the checks itself, and the night run opens an issue. `make health` says when the owner's own night run stopped; nothing says it of GitHub's |
 | One decision log that always clashes | Held | One file a decision, numbered by a script |
-| A merge that is only green alone | Held | `make merge` checks the change as `main` would be with it |
+| A merge that is only green alone | Held with `make merge` | It checks the change as `main` would be with it. A merge by GitHub's button doesn't |
 | Parallel work on one database | Held | A database and ports for each work folder |
 | Browser tests wipe the seed data | Held | A database of their own |
-| Rows and files left by deploys, dead workers and old jobs | Held since R115 | Uploads are in the database, `/api/health/jobs` fails when no worker is there, old jobs are deleted at night |
+| Rows and files left by deploys, dead workers and old jobs | Held since R115 | Uploads are in the database, `/api/health/jobs` fails when no worker is there, and each night old jobs, files no record holds and expired sessions are deleted |
 | A job done twice, or lost with its worker | Held | Later actions: one row for each key, tried again, a person when it isn't clear |
 | The feature isn't told when a later action gives up | Open | Passed on to the back end work on large apps |
 | Two people change one record and the last one wins; a double click makes two | Open | The same |
@@ -43,7 +44,7 @@ Checked against the code on 31 Dec 2026 (R114, R115). **Held** means that a chec
 | A prompt change that makes things worse | Held | Versions are never edited; `make ai-eval` asks the real model at the live settings, and `ai-gate` wants its record |
 | A dangerous answer | Held | A safety case that fails once keeps the version off |
 | The bill | Held | A day's limit, set aside before each request; each question paid for once; cost in each run's row |
-| Customers' words | Held | Not logged, not stored; contact details masked; answers emptied after 30 days |
+| Customers' words | Held | Not logged, not stored; contact details masked; answers emptied after 30 days, each night where there are background jobs |
 | Text that gives the model orders | Held in part | Tools look up and nothing else, their arguments are checked, what they find is capped. A misleading answer is still possible: it is a proposal |
 | Pictures, PDFs, recordings | Held | Sent with the text; a manual eval with its evidence where no rule can judge |
 | Work that takes long | Held | Asking inside a transaction is refused; the skill shows it as a later action |

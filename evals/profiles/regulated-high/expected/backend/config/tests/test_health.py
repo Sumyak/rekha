@@ -35,6 +35,7 @@ def queue(minutes_ago: int, status: str = "todo", at: int | None = None) -> None
 
 def test_the_app_is_up_only_with_its_database(client: Any, monkeypatch: pytest.MonkeyPatch):
     assert client.get("/api/health").json() == {"status": "ok"}
+    assert client.head("/api/health").status_code == 200  # how many checkers ask
 
     def gone() -> Any:
         raise DatabaseError("made up")
@@ -64,3 +65,4 @@ def test_a_dead_or_slow_worker_is_noticed(client: Any, beats: list[int], jobs: l
         queue(**given)
     answer = client.get("/api/health/jobs")
     assert answer.json() == {"status": word} and answer.status_code == (200 if word == "ok" else 503)
+    assert client.head("/api/health/jobs").status_code == answer.status_code

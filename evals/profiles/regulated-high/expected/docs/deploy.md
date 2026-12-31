@@ -12,8 +12,8 @@ No host is chosen yet, so no pipeline is written. The live site is one service o
 
 Give an uptime checker (many are free) these two addresses, and the owner's email to write to: nobody else says that the live site stopped.
 
-- `/api/health` fails when the app or its database is down. It suits the host's own check of a new release too.
-- `/api/health/jobs` fails when no worker is running (`no worker`) or a job waits more than 15 minutes past its time (`late`). The app itself looks fine then. Don't give this one to the host's check of the app: restarting the app doesn't help.
+- `/api/health` fails when the app or its database is down. It suits the host's own check of a new release too, also without HTTPS; the host name it asks for must be in `ALLOWED_HOSTS`.
+- `/api/health/jobs` fails when no worker is running (`no worker`) or a job waits more than 15 minutes past its time (`late`: the worker is busy, or stuck). The app itself looks fine then. A release stops the worker for a moment, so have the checker write only when it failed for 5 minutes. Don't give this one to the host's check of the app: restarting the app doesn't help.
 
 ## Uploaded files
 

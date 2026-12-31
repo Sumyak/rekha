@@ -1,40 +1,40 @@
-"""Where uploaded files live: in the database, so a new release doesn't lose them (it wipes a server's own
-disk) and the worker, a server of its own, can read them. They are in the database's backups too.
+"""Where uploaded files live: in the database. A new release wipes a server's own disk, and another server (a
+worker, say) couldn't read it. They are in the database's backups too.
 
-    class Receipt(ScopedModel):
-        photo = models.FileField()                 # that is all: settings.STORAGES sends it here
+    photo = models.FileField()                     # in a model: that is all, settings.STORAGES sends it here
 
-    receipt.photo.save(upload.name, upload)        # part of the transaction it runs in, like the row itself
+    receipt.photo = upload                         # a new file, or one in place of the old
+    receipt.save()
     return send_file(receipt.photo, "receipt.png") # an endpoint, once it has found the receipt for this user
 
 - No file has a public address: an endpoint finds the record as this user may, and sends the file.
 - The name kept is random. A person's own file name can hold their details: keep it in a field if it is needed.
-- Deleting a record deletes its files. Replacing one doesn't: `receipt.photo.delete(save=False)` first.
+- A file that no record's FileField holds any more is deleted within two days: its record was deleted, it was
+  replaced, or its record was never saved. So never keep a file's name anywhere but in a FileField.
 - A file over settings.FILE_MAX_BYTES is refused (413 from an endpoint).
 
 For many or large files, choose a file service and name its storage class in settings.STORAGES: features
 stay as they are. Written by Rekha.
 """
 
-import importlib.util
 import re
-from contextlib import nullcontext
+from datetime import timedelta
 from pathlib import PurePath
-from typing import Any
 from uuid import uuid4
 
 from django.apps import apps
 from django.conf import settings
 from django.core.files.base import ContentFile, File
 from django.core.files.storage import Storage
-from django.db import transaction
-from django.db.models import FileField
-from django.db.models.fields.files import FieldFile
+from django.db.models import Exists, FileField, OuterRef, QuerySet
 from ninja.errors import HttpError
 
+from modules.core.clock import now, today
 from modules.core.files.models import StoredFile
 
 SUFFIX = re.compile(r"\.[a-z0-9]{1,8}")
+# With background jobs core's tasks.py calls delete_unused each night; without, the day's first upload does.
+NIGHTLY = apps.is_installed("procrastinate.contrib.django")
 
 
 class FileTooLarge(HttpError):
@@ -55,6 +55,8 @@ class DatabaseStorage(Storage):
         data = data.encode() if isinstance(data, str) else bytes(data)
         if len(data) > settings.FILE_MAX_BYTES:
             raise FileTooLarge
+        if not NIGHTLY and not StoredFile.objects.filter(created_at__date=today()).exists():
+            delete_unused()
         StoredFile.objects.create(name=name, data=data, size=len(data))
         return name
 
@@ -82,25 +84,13 @@ class DatabaseStorage(Storage):
         raise ValueError("A stored file has no address. Fix: send it from an endpoint, with send_file().")
 
 
-def delete_unused(file: FieldFile) -> None:
-    """Delete a deleted record's file, unless another record holds the same one."""
-    if not file or not file.name or _held(file.name):
-        return
-    if isinstance(file.storage, DatabaseStorage):
-        file.storage.delete(file.name)  # comes back if the transaction doesn't go through
-    else:
-        name, storage = file.name, file.storage
-        transaction.on_commit(lambda: storage.delete(name))
-
-
-def _held(name: str) -> bool:
-    everyone: Any = nullcontext()
-    if importlib.util.find_spec("modules.core.scoping"):  # organisations (E3)
-        everyone = importlib.import_module("modules.core.scoping").unscoped("a deleted record's file")
-    with everyone:
-        return any(
-            model._base_manager.filter(**{field.name: name}).exists()
-            for model in apps.get_models()
-            for field in model._meta.concrete_fields
-            if isinstance(field, FileField)
-        )
+def delete_unused() -> int:
+    """Delete the files no record holds, and say how many. Yesterday's and today's stay: a record may still
+    be on its way to being saved. It reads every row, whatever a model's own manager hides."""
+    unused = StoredFile.objects.filter(created_at__lt=now() - timedelta(days=1))
+    for model in apps.get_models():
+        for field in model._meta.concrete_fields:
+            if isinstance(field, FileField):
+                holders = QuerySet(model).filter(**{field.name: OuterRef("name")})
+                unused = unused.filter(~Exists(holders))
+    return unused.delete()[0]
