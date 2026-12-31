@@ -37,6 +37,8 @@ One level for the repo. Each needs the ones below it: a level is reached when no
 
 - **What is at stake has grown:** the code now holds people's data, health data or payments that no answer mentions. It is a proposal: names in code can mislead, and only the owner knows (section 03).
 - **What the owner should read:** decisions merged since they last looked, and what agents picked where the spec didn't say. `make health SEEN=1` in the owner's own terminal takes them off the list; the guard refuses it to agents.
+- **Copied helpers** (R117): a function that is written twice, whatever it and its variables are called, or a private one that two modules have under one name and nearly the same. A change to one doesn't reach the other.
+- **Things made outside the repo** (R117) whose day in `docs/cleanup.md` has passed, or that have no day.
 - Lessons and parked questions that wait, plans whose done items may not hold any more, later actions that need a person, a check run that got a quarter slower, and the night run's state.
 
 ## What the words mean
@@ -84,11 +86,11 @@ One level for the repo. Each needs the ones below it: a level is reached when no
 
 ## Cleanup
 
-Anything an agent or a person creates outside the repo for a while (test data, an open database proxy, a temporary key, a one-off job) gets a row in `docs/cleanup.md` at the moment it's created: what, where, who, and the remove-by date. Agents never delete anything in production; they remind the owner. Nothing checks the page yet, and it says so.
+Anything an agent or a person creates outside the repo for a while (test data, an open database proxy, a temporary key, a one-off job) gets a row in `docs/cleanup.md` at the moment it's created: what, where, who, and the remove-by date. Agents never delete anything in production; they remind the owner. `make health` lists each row whose day has passed; a thing nobody wrote down stays unseen.
 
 Claude Code's own memory is off in every rendered repo (`autoMemoryEnabled: false`, R045): it keeps notes on one computer, where no other session or person sees them. What a session learned goes in the repo.
 
-**Later (v0.1):** overdue rows, dead code and unused packages, a rule for old TODOs, a weekly cleanup agent that opens small pull requests, and a watchdog that says when the night run stops.
+**Later (v0.1):** dead code and unused packages, a rule for old TODOs, a weekly cleanup agent that opens small pull requests, and a watchdog that says when the night run stops.
 
 ## The readiness score, for a repo Rekha didn't set up (R100)
 

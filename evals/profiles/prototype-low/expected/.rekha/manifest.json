@@ -592,7 +592,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "45cf6263fbb6f6e758ad47af33d4040ccab027703ecdb9094b21e1545a4cc707"
+      "sha256": "ed9307160621a7243be7ffacd27daaa2dcd0e422daef90ae67df8c6a4ba0f06f"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1232,7 +1232,7 @@
     "docs/cleanup.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "148f5ca0fc2f5d652cfa14ec497fdb81ca4a198abbc06851e01c1e4cae96cb33"
+      "sha256": "ca437fdef070bc0840a3d98c7107d8cfdb5f4099b5313bb977419381e6a03844"
     },
     "docs/decisions/0001-initial-setup.md": {
       "kind": "seeded",

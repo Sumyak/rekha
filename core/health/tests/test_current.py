@@ -557,6 +557,44 @@ def test_lessons_and_parked_questions_are_counted(ready):
     )
 
 
+def test_what_was_to_be_gone_is_listed(ready):
+    assert found(ready, "knowledge.cleanup") == []
+    with (ready / "docs/cleanup.md").open("a") as f:
+        f.write("| a test key | the mail service | agent | 2026-01-31 |\n")
+        f.write("| a proxy | the host | agent | 2099-01-31 |\n| test data | the host | agent | soon |\n")
+    late, undated = found(ready, "knowledge.cleanup")
+    assert "a test key" in late.what and "gone by 2026-01-31" in late.what and late.status == "info"
+    assert "test data" in undated.what and "no day" in undated.what
+
+
+def test_a_helper_written_again_is_listed(ready):
+    assert found(ready, "rules.copied-helpers") == []
+    helper = (
+        'def {name}({a}):\n    """{doc}"""\n    whole, rest = divmod({a}, 100)\n    if rest:\n'
+        '        return f"{{whole}}.{{rest:02d}}"\n    return str(whole){more}\n'
+    )
+    made = [("one", "price", "cents", ""), ("two", "as_money", "amount", ""), ("three", "_money", "amount", " + '!'")]
+    made += [("four", "_money", "amount", " + '?'")]
+    for module, name, a, more in made:
+        folder = ready / "backend/modules" / module
+        (folder / "tests").mkdir(parents=True)
+        (folder / "money.py").write_text(helper.format(name=name, a=a, doc=module, more=more))
+        (folder / "tests/test_money.py").write_text(helper.format(name="same", a="a", doc="", more=""))
+    other = (
+        "def _money(row):\n    for name in sorted(row):\n        print(name, row[name], len(row), max(row), min(row))\n"
+    )
+    (ready / "backend/modules/one/other.py").write_text(other)  # the name alone says nothing
+    src = ready / "frontend/src/features"
+    for screen, name in (("a", "initials"), ("b", "letters")):
+        (src / screen).mkdir(parents=True)
+        body = f"function {name}(who: string) {{\n  const parts = who.split(' ');\n  const first = parts[0];\n"
+        (src / screen / "List.tsx").write_text(f"{body}  return first.slice(0, 1);\n}}\n")
+    said = [f.what for f in found(ready, "rules.copied-helpers")]
+    assert len(said) == 3 and any("`_money` is written, with small differences, 2 times" in s for s in said)
+    assert any("`price` is written 2 times" in s for s in said) or any("`as_money` is written 2" in s for s in said)
+    assert any("`initials` is written 2 times" in s for s in said)
+
+
 PLAN = """# Plan: cancel
 - Task: #212
 - Status: active
