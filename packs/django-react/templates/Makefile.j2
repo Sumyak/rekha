@@ -20,7 +20,7 @@ FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
 comma := ,
 need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 
-.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job ai-eval{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %} merge check-pr nightly-on nightly-off nightly-status
+.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %}{% if flags.has_ai %} new-ai-job ai-eval{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_jobs %} later{% endif %}{% if 'health-children' in (answers.B2 | default([])) %} seen{% endif %} merge check-pr nightly-on nightly-off nightly-status
 
 
 setup:
@@ -192,4 +192,9 @@ rule-activate:
 
 later:
 	@$(TOOL) tools/setup.py --db-only && $(UV) python backend/manage.py later_actions $(if $(RETRY),--retry "$(RETRY)") $(if $(DONE),--done "$(DONE)") $(if $(CHECKED),--checked)
+{% endif %}
+{% if 'health-children' in (answers.B2 | default([])) %}
+
+seen:
+	@$(TOOL) tools/setup.py --db-only && $(UV) python backend/manage.py seen $(if $(RECORD),--record "$(RECORD)") $(if $(USER_ID),--user "$(USER_ID)") $(if $(DAYS),--days "$(DAYS)")
 {% endif %}

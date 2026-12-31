@@ -1,6 +1,6 @@
 # What a new repo holds of the pilot's lessons, and of what an AI product needs
 
-Checked against the code on 31 Dec 2026 (R114, R115). **Held** means that a check, a scaffold or the structure does it, with a test. **Page** means that agents are only told. **Open** means that nothing does it yet. Product details are left out (R010).
+Checked against the code on 31 Dec 2026 (R114, R115, R116). **Held** means that a check, a scaffold or the structure does it, with a test. **Page** means that agents are only told. **Open** means that nothing does it yet. Product details are left out (R010).
 
 ## The pilot's lessons
 
@@ -26,7 +26,7 @@ Checked against the code on 31 Dec 2026 (R114, R115). **Held** means that a chec
 | Two people change one record and the last one wins; a double click makes two | Open | The same |
 | Another customer's data in a query | Held | `ScopedModel` refuses a query outside its organisation (R-TENANT) |
 | Personal details in logs | Held | A filter on every line, and `pii-guard` (R-PII). An address's own query isn't checked beyond emails and phone numbers |
-| Who looked at a sensitive record | Open | Nothing records it. Worth building before a product with health data goes live |
+| Who looked at a sensitive record | Held since R116, for health and children's data | Each row of a `SensitiveModel` that a request reads leaves a line, written before the answer leaves. The check finds a table that links to a sensitive one or has a telling column; any other must be marked by hand. Jobs, threads, caches, some raw SQL and the database's own console aren't seen. An app that gets health data later waits for `rekha change` (next steps, 5) |
 | An endpoint open by accident | Held | Closed by default; only the owner's decision opens one (R112) |
 | Things made outside the repo and forgotten | Page | `docs/cleanup.md`; no check lists what is overdue |
 | Deployed, and nobody looked | Page | `docs/deploy.md`: two addresses for an uptime checker. No host is chosen, so nothing looks after a merge |

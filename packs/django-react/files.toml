@@ -208,6 +208,19 @@ dest = "backend/modules/core/files"
 kind = "owned"
 when = "flags.has_db"
 
+# Who looked at which sensitive record (R116): only where the owner says there is health data.
+[[tree]]
+src = "templates/backend/modules/core/seen"
+dest = "backend/modules/core/seen"
+kind = "owned"
+when = "'health-children' in (answers.B2 | default([]))"
+
+[[file]]
+src = "templates/backend/tests/test_seen.py.j2"
+dest = "backend/tests/test_seen.py"
+kind = "owned"
+when = "'health-children' in (answers.B2 | default([]))"
+
 [[file]]
 src = "templates/backend/modules/core/scoping.py"
 dest = "backend/modules/core/scoping.py"

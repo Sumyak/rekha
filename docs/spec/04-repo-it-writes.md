@@ -189,6 +189,14 @@ A new release wipes a server's own disk, and an app looks fine while its worker 
 - **Two addresses for an uptime checker.** `/api/health` fails when the app can't reach its database. `/api/health/jobs` *(if E4)* fails when no worker has been seen for 2 minutes, or a job waits more than 15 minutes past its time. Anyone may ask, so they answer with a word. Which checker, and whom it writes to, is the owner's (`docs/deploy.md`).
 - **A queue that stays small** *(if E4)*. Each night the worker deletes finished jobs older than 10 days and failed ones older than 90. A later action's own row stays. Unused files, expired sessions and old AI answers go the same night; without background jobs, unused files go with the day's first upload.
 
+## Who looked at a sensitive record
+
+*(if B2 has health or children's data; R116.)* A table about a person is a `SensitiveModel`, and the app writes down by itself who was shown which of its rows, when and through which route, before the answer leaves. If it can't be written, nothing is shown. The lines hold ids only, and the database refuses to change or delete one. `make seen` reads them.
+
+- **No feature has to remember it.** It is written where Django makes a row, so a row reached through another table, a prefetch or a streamed answer is noted too. A query that gives back loose columns, which can't be tied to a record, is refused; so are the least and the greatest of a column, which are somebody's own. Counts, sums and ids pass. For numbers about a group there is `unnamed("why")`, which leaves one line with the reason.
+- **A forgotten table is found.** Django's own checks and `make verify` stop a table that links to a sensitive one, is one user's own, or has a column such as a date of birth, and isn't marked. It may say `not_sensitive = "why"`.
+- **Not seen:** jobs, commands and the database's own console; a thread a request starts; rows cached for the next request; database views, a `RawSQL()` part and raw SQL with the table's name in quotes; a streamed answer from an `async` generator. A line says what the app read for somebody, not what they looked at on the screen.
+
 ## The screen map (fixes the pilot's UI breakage)
 
 The pilot's 60 link, tab and stale-label fixes came from having no single source of truth.

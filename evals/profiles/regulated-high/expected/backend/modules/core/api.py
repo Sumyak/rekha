@@ -18,6 +18,7 @@ from modules.core.scoping import (
     scoped,
     unscoped,
 )
+from modules.core.seen.sensitive import SensitiveManager, SensitiveModel, SensitiveQuerySet, unnamed, who_saw
 
 __all__ = [
     "Adapter",
@@ -28,6 +29,9 @@ __all__ = [
     "ScopedManager",
     "ScopedModel",
     "ScopedQuerySet",
+    "SensitiveManager",
+    "SensitiveModel",
+    "SensitiveQuerySet",
     "UnscopedQuery",
     "job",
     "later",
@@ -41,5 +45,7 @@ __all__ = [
     "subscribe",
     "today",
     "trouble_with_jobs",
+    "unnamed",
     "unscoped",
+    "who_saw",
 ]
