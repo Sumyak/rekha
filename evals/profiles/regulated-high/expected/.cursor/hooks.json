@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "matcher": "Shell|Read|Write|Delete|Grep",
+        "command": "python3 \"${CURSOR_PROJECT_DIR}/.claude/guard/guard.py\"",
+        "timeout": 10
+      }
+    ]
+  }
+}

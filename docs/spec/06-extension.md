@@ -44,12 +44,19 @@ Every pack must provide:
 
 ## An agent adapter (`adapters/<tool>/`)
 
-| Item | Claude Code (v0) | Others (later) |
-|---|---|---|
-| Pages | `AGENTS.md`; `CLAUDE.md` = `@AGENTS.md` and `@docs/facts.md` | Codex and Cursor read `AGENTS.md`; Gemini CLI needs an opt-in (unverified). `AGENTS.md` names the facts page, for tools that don't import |
-| The guard | `.claude/settings.json` runs `.claude/guard/guard.py` before each tool call | One plain script that reads a tool call as JSON and refuses with exit code 2; `.codex/hooks.json` and `.cursor/hooks.json` can call the same one (to verify per tool) |
-| Permissions | Deny rules for secrets files | Per tool |
-| Skills | `.claude/skills/` | Skills are an open format |
+Four are built, and every new repo gets all four, with no question: nobody knows at the start who will open it, or with what. A folder holds the tool's settings and a `README.md` with what the tool can't do.
+
+| Item | Claude Code | Codex | Cursor (Grok Build) | Gemini CLI and Antigravity |
+|---|---|---|---|---|
+| Pages | `AGENTS.md`; `CLAUDE.md` = `@AGENTS.md` and `@docs/facts.md` | `AGENTS.md`, which names the facts page | `AGENTS.md` | `.gemini/settings.json` names `CLAUDE.md`; Antigravity reads `AGENTS.md` |
+| What runs the guard | `.claude/settings.json` | `.codex/hooks.json` | `.cursor/hooks.json`; its terminal program `.claude/settings.json` | `.gemini/settings.json`; `.agents/hooks.json` |
+| Permissions | Deny rules for secrets files | The person's own | Its terminal program keeps to Claude Code's deny rules | The person's own |
+| Skills | `.claude/skills/` | `.agents/skills`, a link to it | Either one, each skill once | `.agents/skills` |
+| Before it works | Trust the folder | Trust the folder, and the guard in `/hooks` | Trust the folder | Trust the folder |
+
+**One guard.** `.claude/guard/guard.py` takes a call in any of these programs' words, turns it into Claude Code's (`calls_in`), and judges that. So a rule is written once. It refuses with exit code 2, and for Antigravity with the answer it asks for. None of the files that run it may be changed by an agent.
+
+**What was tried** (`docs/research/other-agents.md`): Codex, Gemini CLI and Cursor's terminal program ran for real, with scripted answers in place of a model. Of Cursor's app only the code that runs hooks did, and Antigravity was built from its documentation.
 
 **The floor for every agent, and for people:** git hooks, `make verify`, CI and branch protection. The guard only adds an earlier stop on top.
 

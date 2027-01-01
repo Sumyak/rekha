@@ -10,7 +10,16 @@ import pytest
 
 from tests.pack.conftest import load_tool
 
-AGENT_ENV = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "CODEX_SANDBOX", "CURSOR_AGENT")
+AGENT_ENV = (
+    "CLAUDECODE",
+    "CLAUDE_CODE_SESSION_ID",
+    "AI_AGENT",
+    "CODEX_SANDBOX",
+    "CODEX_THREAD_ID",
+    "CURSOR_AGENT",
+    "GROK_AGENT",
+    "GEMINI_CLI",
+)
 SHELL_ENV = (
     "ENVIRONMENT",
     "DJANGO_SETTINGS_MODULE",

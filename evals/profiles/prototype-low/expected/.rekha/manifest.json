@@ -1,5 +1,15 @@
 {
   "files": {
+    ".agents/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "0dd4112c4f5ee8d4b94ba6de78170d015f034c00f22f625f69c881fa1e2c186d"
+    },
+    ".agents/skills": {
+      "kind": "owned",
+      "mode": "link",
+      "sha256": "722a918d6dee037f575ef1bf214371f14f77047e71bd75cff39f182b2ba9f6b0"
+    },
     ".claude/guard/guard.json": {
       "kind": "owned",
       "mode": "644",
@@ -8,12 +18,12 @@
     ".claude/guard/guard.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e599bb5deff7a3bab8ea9523cf00c69e693610a5eb8b2d4c4415cf8d9788e7fa"
+      "sha256": "125d4b134d50d4dc80c30987f70483d797a5033741673de14fa887e91e055b82"
     },
     ".claude/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "96b292aa94b31e9c5b2f13e39a3f4cdc360ce9cec9d2938887d74cd1c9818f83"
+      "sha256": "36b317f669f0419eef44de7d84601b9f567805707146d784ad6ffc295d2809f3"
     },
     ".claude/skills/add-adapter/SKILL.md": {
       "kind": "seeded",
@@ -559,6 +569,21 @@
       "sha256": "b0dcf4918935b795f4eda9821579b9902119235ff4447f687a30286e7d0925fd",
       "source": "github.com/anthropics/skills"
     },
+    ".codex/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c605d7d9d6a978e6fccd626d33cee625b1d63c6f8c0fabe8137b577e436ac9c6"
+    },
+    ".cursor/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "45cab16a717bde58f93b3171619cf0340dbca8dfe9331fd32e82f092a57c62c9"
+    },
+    ".gemini/settings.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "1106d81c52748abd67eeea5876f01d8d4d259a98dbbaf13faed3ebad9c962f17"
+    },
     ".github/ISSUE_TEMPLATE/task.yml": {
       "kind": "seeded",
       "mode": "644",
@@ -597,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "fe689dcc7691ceae18175511a5f417bd799ef8e718cee6e037ced54270d2df19"
+      "sha256": "5e2bfbca71eb243b041829c01f6ab7d8704f77a4f9c49c4e5dfb62878a2937d7"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1835,6 +1860,6 @@
       "sha256": "d64570277d4b50d6d945d00dff297cc6d20f2d75c35f871a049865444bfaaa11"
     }
   },
-  "profile_sha256": "e5bb341344d8cd604f17757d723de9f0ab22fe48c2464c6e9445dc125d92ec8a",
+  "profile_sha256": "3dcad1c7a4a563c934f2ef828961c58e79eac5e54aaa259a839d6c556b89f153",
   "schema_version": 1
 }

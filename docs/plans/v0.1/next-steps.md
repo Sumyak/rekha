@@ -31,7 +31,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 8 | The Node pack | |
 | 9 | `/rekha:adopt` | Needs 8 for the second user |
 | 10 | `/rekha:upgrade` | |
-| 11 | Codex, Cursor and Gemini | |
+| 11 | Codex, Cursor and Gemini | Done (RNEXT, `docs/research/other-agents.md`) |
 | 12 | Public release | Needs the owner |
 
 ## 2. `/rekha:init` from the cloud
@@ -159,6 +159,16 @@ A back end in Node and TypeScript with React, for the second user, and the proof
 `AGENTS.md` and git's hooks already work for them. For each tool: how it loads the page, whether a hook can stop a call and what it receives, where permissions live, how skills load. **Looked up in its own docs and tried, at the time:** these change every few months. Then one folder in `adapters/` with its settings, calling the same `guard.py` through a small translation of the call.
 
 **Done when,** for each tool, the guard's test table passes through its translation, one real session refuses a push to `main`, and what the tool can't do is written in the adapter's page and said by `make health`.
+
+**Done (1 Jan 2027, RNEXT)** ([the outcome](../../research/other-agents.md)). Before it, each program could push to `main`, and Gemini CLI read no page of ours. Now the guard's table gives the same answers in every program's words. Codex, Gemini CLI and Cursor's terminal program, which ran for real, each refused the push.
+
+**What came out differently from the plan**
+
+- **No real model answered.** The cloud has no sign-in to any of them, so scripted answers stood in for the model. Cursor's app was tried only through its own hook code.
+- **Cursor is now Grok Build, and Google has a second program,** Antigravity, for personal accounts. It is built from its documentation and was never run.
+- **Each needs a person to trust the folder first.** Until then the guard is silent there. `make setup` and `make health` say so.
+
+**The owner's:** one try of each program they use, signed in: trust the folder, then ask it to run `python3 .claude/guard/guard.py --here`. It must be refused.
 
 ## 12. Public release
 

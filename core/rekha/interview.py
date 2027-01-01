@@ -42,7 +42,7 @@ from rekha.rules import profile_flags, resolve_rules
 DRAFT = Path(".rekha/profile.draft.json")
 PROFILE = Path(".rekha/profile.json")
 DEFAULT_PACK = "django-react"
-DEFAULT_ADAPTERS = ["claude"]
+DEFAULT_ADAPTERS = ["claude", "codex", "cursor", "gemini"]  # every repo: nobody knows who will open it, or with what
 SOURCES = ("owner", "default")
 MAX_ROUND = 4  # the question tool's limit
 RECOMMENDED = " (Recommended)"

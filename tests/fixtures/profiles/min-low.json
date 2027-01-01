@@ -2,7 +2,12 @@
   "schema_version": 1,
   "rekha_version": "0.1.0",
   "pack": "django-react",
-  "adapters": ["claude"],
+  "adapters": [
+    "claude",
+    "codex",
+    "cursor",
+    "gemini"
+  ],
   "answers": {
     "A0": "Shelf Counter",
     "A1": "A stock list for one small shop: staff count what's on the shelves.",

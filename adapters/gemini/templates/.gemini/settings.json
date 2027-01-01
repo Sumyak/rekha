@@ -1,0 +1,20 @@
+{
+  "context": {
+    "fileName": ["CLAUDE.md"]
+  },
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "run_shell_command|read_file|read_many_files|write_file|replace|grep_search",
+        "hooks": [
+          {
+            "name": "guard",
+            "type": "command",
+            "command": "python3 \"$GEMINI_PROJECT_DIR/.claude/guard/guard.py\"",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}

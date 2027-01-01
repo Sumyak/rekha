@@ -23,7 +23,7 @@ The numbers are those `core/rules.toml` uses. Moments 2 and 3 (a formatter after
 
 ## The guard
 
-One Python file, standard library only, beside its settings (`guard.json`) and switched on in `.claude/settings.json`. It is one of Rekha's owned files and holds no approval: what it refuses, the owner does in their own terminal.
+One Python file, standard library only, beside its settings (`guard.json`) and switched on in `.claude/settings.json`, and for Codex, Cursor, Gemini CLI and Antigravity in a file of their own (section 06). It is one of Rekha's owned files and holds no approval: what it refuses, the owner does in their own terminal.
 
 **It refuses:**
 - reading, printing or copying a secrets file (`.env`, private keys, a CLI's stored login), but not naming one, or an example file;
@@ -39,6 +39,8 @@ One Python file, standard library only, beside its settings (`guard.json`) and s
 **It is not a wall** against someone who wants past it: a script an agent writes and then runs isn't read. The wall is branch protection, and keeping production keys off the computer agents work on (section 07).
 
 **It fails open for its own faults and says so:** a crash lets the call through with a note. `make health` sends it planted calls with the same `python3` Claude Code uses, so a guard that is silently off is found.
+
+**Other programs need trust first.** Codex, Cursor, Gemini CLI and Antigravity ignore a repo's hooks until the person trusts the folder, and Codex the guard too. `make setup` says so, and `make health` what the guard can't do in the ones it finds on this computer.
 
 **It doesn't run everywhere (R108).** Claude Code runs a repo's hooks, and its `deny` rules, on a computer and in a cloud session of one repository. A cloud thread of a project, and a cloud session with several repositories, run neither, by design. So:
 

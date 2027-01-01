@@ -31,7 +31,16 @@ from pathlib import Path
 RECORD = "owned.json"
 MAX_RECORD = 1024 * 1024
 # Set by coding agents in the shells they start (as tools/db_reset.py has them).
-AGENT_ENV = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "CODEX_SANDBOX", "CURSOR_AGENT")
+AGENT_ENV = (
+    "CLAUDECODE",
+    "CLAUDE_CODE_SESSION_ID",
+    "AI_AGENT",
+    "CODEX_SANDBOX",
+    "CODEX_THREAD_ID",
+    "CURSOR_AGENT",
+    "GROK_AGENT",
+    "GEMINI_CLI",
+)
 
 
 def user_home() -> Path:

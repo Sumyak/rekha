@@ -22,14 +22,16 @@ import rekha
 from rekha import toolbox, unpack
 from rekha.context import CONTEXT_KEYS, build_context, check_dest, planted_dest
 from rekha.expr import ExprError, evaluate, truth
-from rekha.fsutil import atomic_write_bytes
+from rekha.fsutil import atomic_write_bytes, write_link
 from rekha.manifest import (
     KINDS,
+    LINK,
     MODES,
     Drift,
     Manifest,
     ManifestError,
     check_rel_path,
+    content,
     file_drift,
     sha256_bytes,
 )
@@ -416,8 +418,8 @@ def pack_tools(planned: list[Planned]) -> tuple[list[Planned], dict[str, tuple[b
 # --- writing -----------------------------------------------------------------------------------
 
 
-def _check_target(out: Path, rel: str) -> None:
-    """Refuse to write through a symlink, or where a folder sits."""
+def _check_target(out: Path, rel: str, mode: str = "644") -> None:
+    """Refuse to write through a symlink, or where a folder sits. A link of Rekha's own may be there already."""
     path = out
     parts = rel.split("/")
     for part in parts[:-1]:
@@ -429,6 +431,8 @@ def _check_target(out: Path, rel: str) -> None:
         if path.exists() and not path.is_dir():
             raise RenderError(f"{rel}: {path} is a file where a folder should be. Fix: move it away.")
     path = path / parts[-1]
+    if path.is_symlink() and mode == LINK:
+        return
     if path.is_symlink():
         raise RenderError(f"{rel}: {path} is a symlink. Fix: remove the link; Rekha writes plain files only.")
     if path.is_dir():
@@ -533,7 +537,7 @@ def render(
     drift: list[Drift] = []
     produced = {p.dest for p in planned}
     for p in planned:
-        _check_target(out, p.dest)
+        _check_target(out, p.dest, p.mode)
         target = out / p.dest
         entry = manifest.get(p.dest)
         if p.kind == "seeded":
@@ -549,13 +553,13 @@ def render(
                 drift.append(Drift(p.dest, p.kind, "changed"))
             continue  # never rewritten: a model that changed gets a new migration
         if entry is None:
-            if target.exists() and target.read_bytes() != p.data:
+            if (target.exists() or target.is_symlink()) and content(target, p.mode) != p.data:
                 drift.append(Drift(p.dest, p.kind, "changed"))  # a file Rekha didn't write is in the way
             writes.append(p)
             continue
         state = file_drift(target, entry)
         if state == "changed" and keep_edits and entry.kind == "owned":
-            manifest.files[p.dest] = replace(entry, sha256=sha256_bytes(target.read_bytes()), edited="yes")
+            manifest.files[p.dest] = replace(entry, sha256=sha256_bytes(content(target, p.mode) or b""), edited="yes")
             kept_edited.append(p.dest)
             continue
         if state:
@@ -586,7 +590,7 @@ def render(
         entry = manifest.files[rel]
         if rel in produced or entry.kind == "seeded":
             continue
-        _check_target(out, rel)
+        _check_target(out, rel, entry.mode)
         removals.append(rel)
         if entry.edited and not overwrite_owned:  # the team's own version: theirs from now on
             own.append(rel)
@@ -602,11 +606,14 @@ def render(
 
     out.mkdir(parents=True, exist_ok=True)
     for p in writes:
-        atomic_write_bytes(out / p.dest, p.data, mode=int(p.mode, 8))
+        if p.mode == LINK:
+            write_link(out / p.dest, p.data.decode("utf-8"))
+        else:
+            atomic_write_bytes(out / p.dest, p.data, mode=int(p.mode, 8))
         manifest.record(p.dest, p.kind, p.data, p.mode, **p.meta)
     for rel in removals:
         target = out / rel
-        if rel not in kept and target.is_file() and not target.is_symlink():
+        if rel not in kept and content(target, manifest.files[rel].mode) is not None:
             target.unlink()
         manifest.remove(rel)
         prune_empty_parents(out, rel)

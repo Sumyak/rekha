@@ -281,7 +281,7 @@ def test_a_file_of_rekhas_the_team_made_its_own_is_kept_and_named(high):
 
 def test_before_the_first_commit_it_needs_no_decision(rendered, tmp_path):
     repo = tmp_path / "repo"
-    shutil.copytree(rendered["regulated-high"], repo, ignore=shutil.ignore_patterns(".git"))
+    shutil.copytree(rendered["regulated-high"], repo, symlinks=True, ignore=shutil.ignore_patterns(".git"))
     git(repo, "init", "-qb", "main")
     done = apply(repo, "S1", "prototype", words=None)
     assert done.decision is None and done.plan is None
@@ -419,7 +419,7 @@ def test_a_kept_migration_is_not_called_new_when_its_answer_comes_back(high):
 
 def test_a_folder_inside_another_repo_is_refused(rendered, tmp_path):
     repo = tmp_path / "mono/app"
-    shutil.copytree(rendered["regulated-high"], repo, ignore=shutil.ignore_patterns(".git"))
+    shutil.copytree(rendered["regulated-high"], repo, symlinks=True, ignore=shutil.ignore_patterns(".git"))
     git(tmp_path / "mono", "init", "-qb", "main")
     git(tmp_path / "mono", "add", "-A")
     with pytest.raises(change.ChangeError, match="one of its own"):

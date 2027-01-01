@@ -16,6 +16,7 @@ import os
 import plistlib
 import re
 import shlex
+import shutil
 import stat
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -273,6 +274,13 @@ def _owned(repo: Repo, rel: str, entry: dict[str, Any]) -> Finding | None:
     def right(data: bytes) -> bool:
         return hashlib.sha256(data).hexdigest() == entry.get("sha256")
 
+    if entry.get("mode") == "link":
+        # git writes a plain file with the target in it where links are off
+        there = os.readlink(path).encode() if path.is_symlink() else path.read_bytes() if path.is_file() else None
+        if there is not None and right(there):
+            return None
+        fix = f"run `git checkout HEAD -- {rel}`, or write it again: `rekha render --profile {PROFILE}`"
+        return finding(id_, "fail", "this link of Rekha's is missing or points elsewhere", rel, fix)
     if not path.is_file() or path.resolve() != repo.root.resolve() / rel:
         back = gitread.restore(repo, rel, right)
         what = "this file of Rekha's is missing"
@@ -558,6 +566,57 @@ def hooks_run(repo: Repo) -> list[Finding]:
     )
     fix = f"run `python3 {GUARD} --here` to see it. Where it is off, keep real keys out of the cloud environment"
     return [finding("guards.hooks-run", "info", what, "this session", fix)]
+
+
+# The other programs that run the guard: the file that makes them, the commands they are started with and the folder
+# they keep in the home folder (a desktop app has no command), and what the guard can't do there. Rekha's adapters/<tool>/README.md says where each comes from.
+OTHER_AGENTS = (
+    (
+        ".codex/hooks.json",
+        ("codex", "~/.codex"),
+        "Codex runs the guard only once you trust this folder and the guard itself, and never in its cloud. It doesn't "
+        "see what Codex types into a program that already runs",
+        "open `codex` in this folder, say that you trust it, then `/hooks` and trust the guard; again when "
+        ".codex/hooks.json changes",
+    ),
+    (
+        ".cursor/hooks.json",
+        ("cursor", "cursor-agent", "grok", "~/.cursor", "~/.grok"),
+        "Cursor (Grok Build) runs the guard only in a folder you trust. The guard doesn't see what it types into a "
+        "program that already runs, and in its cloud not the first look around",
+        "trust this folder when it asks (`/hooks-trust` in the terminal program)",
+    ),
+    (
+        ".gemini/settings.json",
+        ("gemini", "~/.gemini"),
+        "Gemini CLI reads this repo's settings only in a folder you trust: without it there is no guard and no page of "
+        "rules, and `--skip-trust` lets it work like that",
+        "open `gemini` in this folder and trust it; in a script set GEMINI_CLI_TRUST_WORKSPACE=true, and leave out "
+        "--skip-trust",
+    ),
+    (
+        ".agents/hooks.json",
+        ("agy",),
+        "Antigravity runs the guard only in a folder you trust, and goes on without it when it fails. Rekha has this "
+        "from its documentation only, and never saw it run",
+        "trust this folder when it asks, then ask it to run `python3 .claude/guard/guard.py --here`: it must be "
+        "refused",
+    ),
+)
+
+
+def _here(sign: str) -> bool:
+    return Path(sign).expanduser().is_dir() if sign.startswith("~") else shutil.which(sign) is not None
+
+
+@check("guards.other-agents", AREA, 1)
+def other_agents(repo: Repo) -> list[Finding]:
+    """What the guard can't do in the other programs on this computer. It is said, and lowers nothing."""
+    return [
+        finding("guards.other-agents", "info", what, rel, fix)
+        for rel, signs, what, fix in OTHER_AGENTS
+        if (repo.root / rel).is_file() and any(map(_here, signs))
+    ]
 
 
 @check("guards.deny-rules", AREA, 1)
