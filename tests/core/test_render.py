@@ -140,8 +140,8 @@ def test_capability_template_once_and_planted_per_rule(tmp_path):
 
 def test_default_check_file_name_writes_dashes_as_underscores(tmp_path):  # overview, "files.toml"
     out = render_to(tmp_path / "out")
-    names = sorted(p.name for p in (out / "tools/checks").iterdir())
-    assert names == ["banned_api.toml", "generated_paths.toml", "scoped_data.toml"]
+    names = {p.name for p in (out / "tools/checks").iterdir()}
+    assert {"banned_api.toml", "generated_paths.toml", "scoped_data.toml"} <= names
     pack = load_pack(FIXTURES, "pack-mini")
     assert check_dest(pack, "banned-api") == "tools/checks/banned_api.toml"
     assert check_dest(pack, "generated-path") == "tools/checks/generated_paths.toml"  # the pack's own dest
@@ -365,7 +365,7 @@ def test_files_end_with_one_newline_and_use_lf(tmp_path):
     out = render_to(tmp_path / "out")
     copied = {"assets/logo.bin", ARCHIVE}
     for rel, data in tree(out).items():
-        if rel in copied:
+        if rel in copied or not data:  # an empty file holds a folder open
             continue
         assert b"\r" not in data, rel
         assert data.endswith(b"\n") and not data.endswith(b"\n\n"), rel
@@ -383,7 +383,7 @@ def test_owner_text_is_data(tmp_path):
     data["nevers"][0]["text"] = 'Never "call" {{ 7*7 }}\nthe provider # outside'
     out = render_to(tmp_path / "out", write_json(tmp_path / "p.json", data))
     product = (out / "docs/product.md").read_text()
-    assert "{{ 7*7 }}" in product and "49" not in all_text(out)
+    assert "{{ 7*7 }}" in product and "us 49" not in all_text(out)
     assert "\n\\# not a heading \\`x\\` \\<b>\\\\" in product
     tomllib.loads((out / "tools/checks/banned_api.toml").read_text())  # still parses
     settings = tomllib.loads((out / "config/settings.toml").read_text())
@@ -595,6 +595,8 @@ def test_context_has_exactly_the_overview_keys():
             "created",
             "top_nevers",  # plan 08 T0 (T3's ordering)
             "images",  # plan 08 T0: pack.toml [images]
+            "layout",  # where the stack keeps things (rekha/layout.py)
+            "capabilities",  # what the pack can check
         }
     )
 

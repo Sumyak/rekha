@@ -22,6 +22,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from rekha import CORE
 from rekha.pack import Pack
 from rekha.profile import Problem
 from rekha.shared import TOOLS, rules_tool
@@ -41,25 +42,27 @@ def _stack(layout: dict[str, Any]) -> ModuleType:
 
 
 @functools.cache
-def _load(path: Path, layout: str) -> ModuleType:
-    """The pack's check, loaded from its file with the files beside it. What it imports there is taken out of
+def _load(path: Path, beside: tuple[str, ...], layout: str) -> ModuleType:
+    """The pack's check, loaded from its file with the files that will be beside it, whatever layer has
+    them. What it imports there is taken out of
     `sys.modules` again, so no name of the pack's shadows another module's. There is no repo yet, so the check's
     `stack` (tools/stack.py) gets the pack's own layout (JSON, as the cache's key)."""
-    folder, before = str(path.parent), set(sys.modules)
+    before = set(sys.modules)
     spec = importlib.util.spec_from_file_location(f"rekha_pack_{path.stem}", path)
     if spec is None or spec.loader is None:  # pragma: no cover - load_pack checked the file is there
         raise ImportError(f"can't load {path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # dataclasses look their module up there
     sys.modules["stack"] = _stack(json.loads(layout))
-    sys.path.insert(0, folder)
+    sys.path[:0] = beside
     try:
         spec.loader.exec_module(module)
     finally:
-        sys.path.remove(folder)
+        for folder in beside:
+            sys.path.remove(folder)
         del sys.modules["stack"]
         for name in set(sys.modules) - before - {spec.name}:
-            if str(getattr(sys.modules[name], "__file__", None) or "").startswith(folder):
+            if str(getattr(sys.modules[name], "__file__", None) or "").startswith(beside):
                 del sys.modules[name]
     return module
 
@@ -70,7 +73,9 @@ def pack_check(pack: Pack, capability: str) -> ModuleType | None:
     if how is None or not how.prove:
         return None
     _, folder, rel = pack.source(how.prove)
-    return _load(folder / rel, json.dumps(pack.layout))
+    layers = dict.fromkeys((folder, pack.root, *pack.parts.values(), CORE))
+    beside = tuple(str((layer / rel).parent) for layer in layers)
+    return _load(folder / rel, beside, json.dumps(pack.layout))
 
 
 def looks_for(never: dict[str, Any], pack: Pack) -> str | None:
