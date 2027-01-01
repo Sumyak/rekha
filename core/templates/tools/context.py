@@ -430,10 +430,13 @@ def header(repo: Repo, module: str) -> str:
     layer_rows: list[list[str]] = repo.layers["layers"]
     index = next((i for i, row in enumerate(layer_rows, 1) if module in row), None)
     parts = [module, f"layer {index} of {len(layer_rows)}" if index else "not in architecture/layers.toml"]
+    if not layer_rows:
+        parts = [module]  # a stack without the check on borders has no layers
     if module in repo.layers["critical"]:
         parts.append("critical")
     below = [m for row in layer_rows[index:] for m in row] if index else []
-    parts.append("may call: " + (", ".join(below) if below else "none"))
+    if layer_rows:
+        parts.append("may call: " + (", ".join(below) if below else "none"))
     callers = sorted(
         {m for link in repo.links(module) if link.sure and (m := repo.reads.module_of(repo.root, link.path))}
     )

@@ -164,6 +164,10 @@ class Repo:
         """Where this repo's stack keeps things (tools/stack.py)."""
         return self.tool("tools/stack.py")
 
+    def can_check(self, capability: str) -> bool:
+        """Whether the repo's stack has this kind of check at all (a list from before stack.toml said so has all)."""
+        return capability in self.stack.STACK.get("capabilities", [capability])
+
     def node_folders(self) -> list[str]:
         """The folders of the app that have packages of Node's."""
         return [s["folder"] for s in self.stack.SIDES.values() if (self.root / s["folder"] / "package.json").is_file()]

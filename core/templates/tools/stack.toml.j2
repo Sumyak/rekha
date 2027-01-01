@@ -3,6 +3,8 @@
 {% for key, value in layout.items() if key not in ("run", "sides", "browser_env") %}
 {{ key }} = {{ value | tojson }}
 {% endfor %}
+# What the stack has checks for. Rekha's standard rules without one aren't in this repo.
+capabilities = {{ capabilities | tojson }}
 {% for table in ["run", "browser_env"] %}
 
 [{{ table }}]

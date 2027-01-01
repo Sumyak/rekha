@@ -145,7 +145,6 @@ mode = "755"
 src = "templates/tools/db_reset.py"
 dest = "tools/db_reset.py"
 kind = "owned"
-when = "flags.has_db"
 mode = "755"
 
 [[file]]
@@ -375,3 +374,80 @@ src = "templates/tools/checks/sql_changes.py"
 dest = "tools/checks/sql_changes.py"
 kind = "owned"
 when = "'.sql' in layout.migrations | join(' ')"
+
+# ---- what every repo starts with, whatever its stack --------------------------------------------------
+
+[[file]]
+src = "templates/AGENTS.md.j2"
+dest = "AGENTS.md"
+kind = "seeded"
+role = "instruction"
+
+# Owned: it names the commits Rekha copied the outside skills from, so it changes when they do (SQ15: always rendered).
+[[file]]
+src = "templates/NOTICE.md.j2"
+dest = "NOTICE.md"
+kind = "owned"
+
+[[file]]
+src = "templates/architecture/layers.toml.j2"
+dest = "architecture/layers.toml"
+kind = "seeded"
+role = "product"
+when = "'boundary' in capabilities"
+
+[[file]]
+src = "templates/docker-compose.yml.j2"
+dest = "docker-compose.yml"
+kind = "seeded"
+role = "product"
+when = "'postgres' in images"
+
+[[file]]
+src = "templates/docs/cleanup.md.j2"
+dest = "docs/cleanup.md"
+kind = "seeded"
+role = "instruction"
+
+[[file]]
+src = "templates/docs/glossary.md.j2"
+dest = "docs/glossary.md"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/docs/product.md.j2"
+dest = "docs/product.md"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/docs/research/README.md.j2"
+dest = "docs/research/README.md"
+kind = "seeded"
+role = "instruction"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/docs/spec/module.md.j2"
+dest = "docs/spec/{{ module }}.md"
+kind = "seeded"
+role = "product"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/renovate.json.j2"
+dest = "renovate.json"
+kind = "owned"
+
+[[file]]
+src = "templates/.github/workflows/verify.yml.j2"
+dest = ".github/workflows/verify.yml"
+kind = "owned"
+
+# The nightly run (section 10), on GitHub: tools/health/nightly.py with the same actions as verify.yml.
+[[file]]
+src = "templates/.github/workflows/nightly.yml.j2"
+dest = ".github/workflows/nightly.yml"
+kind = "owned"

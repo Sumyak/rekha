@@ -42,6 +42,7 @@ from registry import RULE_ID
 from report import Violation
 
 PATH = ".rekha/exceptions.toml"
+TAKES_EXCEPTIONS = {"R-COOLDOWN", "R-CVE", "R-SAST", "R-SECRETS"}  # the rules that read the list
 DECISIONS = "docs/decisions"
 DECISION_FILE = re.compile(rf"({checklib.DECISION_ID.pattern})-[a-z0-9][a-z0-9-]*\.md$")
 DECIDED = re.compile(r"^[ \t]*[-*][ \t]+Date:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]*$", re.M)  # as `make decision` writes it

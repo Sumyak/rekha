@@ -14,6 +14,7 @@ What the guard keeps is tried in the guards area. Written by Rekha; standard lib
 from __future__ import annotations
 
 import ast
+import re
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -231,7 +232,7 @@ def every_rule_has_a_check(repo: Repo) -> list[Finding]:
 
 
 def _table_fix(repo: Repo, b: Behaviour) -> str:
-    name = f"test_{repo.tool(RULE_TEST).slug(b.rule)}_table"
+    name = f"test_{_slug(b.rule)}_table"
     return f"have the agent write `{name}` in the module's tests, one row for each case (the add-check skill says how)"
 
 
@@ -254,9 +255,13 @@ def _planted_files(repo: Repo) -> dict[tuple[str, str], str]:
     return files
 
 
+def _slug(rule: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", rule.lower()).strip("_")
+
+
 def planted_file(repo: Repo, rule: str, capability: str) -> str:
     """Where a rule's planted test is: r_clock.py, and r_secrets_scan.py for a capability with a file of its own."""
-    name = _SPLIT.get((rule, capability)) or repo.tool(RULE_TEST).slug(rule)
+    name = _SPLIT.get((rule, capability)) or _slug(rule)
     return f"{proof.planted_dir(repo)}/{name}.py"
 
 
@@ -307,7 +312,7 @@ def _unproven(repo: Repo, triple: Triple, got: Proof | None) -> Finding:
             what = "it has no planted test, so nothing shows its check works"
             fix = _add_check(repo, where)
         else:
-            run = f"uv run python tools/verify.py --evidence {where}::test_{repo.tool(RULE_TEST).slug(rule)}_is_caught"
+            run = f"uv run python tools/verify.py --evidence {where}::test_{_slug(rule)}_is_caught"
             what = (
                 f"its planted test failed: the check no longer catches the example it must catch{detail}"
                 if got.outcome == "failed"
@@ -353,7 +358,7 @@ def none_empty(repo: Repo) -> list[Finding]:
 @check("rules.lifecycle", AREA, 2)
 def lifecycle(repo: Repo) -> list[Finding]:
     """A rule that waits for code fails from the day the code is there, by the checks' own tests of "there"."""
-    lib, tool = repo.tool(CHECKLIB), repo.tool(RULE_TEST)
+    lib = repo.tool(CHECKLIB)
     id_, out = "rules.lifecycle", []
     waiting = [r for r in rows(repo) if r["waiting"] and r["state"] != "prose-only"]
 
@@ -369,12 +374,12 @@ def lifecycle(repo: Repo) -> list[Finding]:
             late(rule, model, "which is written now", f"{path}:{line}")
         if BEHAVIOUR in row["capabilities"]:
             for target in row["waiting"]:
-                if tool.unwritten(row["id"], target, repo.root) is None:
+                if repo.tool(RULE_TEST).unwritten(row["id"], target, repo.root) is None:
                     late(row["id"], target, "whose table test is written now", f"{repo.stack.MODULES}/{target}/")
     pending = {r["id"] for r in waiting if BEHAVIOUR in r["capabilities"]}
     if pending:
         try:
-            broken = tool.check(lib.active_instances(BEHAVIOUR, repo.root), None, repo.root)
+            broken = repo.tool(RULE_TEST).check(lib.active_instances(BEHAVIOUR, repo.root), None, repo.root)
         except Exception as exc:
             if not is_data_error(exc):
                 raise

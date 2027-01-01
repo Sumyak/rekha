@@ -12,12 +12,6 @@ dest = "Makefile"
 kind = "owned"
 
 [[file]]
-src = "templates/docker-compose.yml.j2"
-dest = "docker-compose.yml"
-kind = "seeded"
-role = "product"
-
-[[file]]
 src = "templates/.gitignore"
 dest = ".gitignore"
 kind = "seeded"
@@ -339,12 +333,6 @@ when = "answers.E3"
 
 # The layer map. `make new-module` edits its `layers` line, so it is the team's after init.
 
-[[file]]
-src = "templates/architecture/layers.toml.j2"
-dest = "architecture/layers.toml"
-kind = "seeded"
-role = "product"
-
 # Every module the interview named, written from the same shape files `make new-module` copies
 # (tools/scaffold/shapes): the _module wrappers include them, so the two can't differ.
 
@@ -416,14 +404,6 @@ as = "module"
 [[file]]
 src = "templates/tools/scaffold/shapes/module/tests__init__.py.tmpl"
 dest = "backend/modules/{{ module }}/tests/__init__.py"
-kind = "seeded"
-role = "product"
-for_each = "modules.layers | sum(start=[])"
-as = "module"
-
-[[file]]
-src = "templates/docs/spec/module.md.j2"
-dest = "docs/spec/{{ module }}.md"
 kind = "seeded"
 role = "product"
 for_each = "modules.layers | sum(start=[])"
@@ -762,29 +742,6 @@ role = "product"
 # Docs are the team's after init (seeded); the dependency settings are Rekha's (owned: pyproject.toml,
 # pnpm-workspace.yaml and package.json are listed above).
 
-[[file]]
-src = "templates/AGENTS.md.j2"
-dest = "AGENTS.md"
-kind = "seeded"
-role = "instruction"
-
-[[file]]
-src = "templates/renovate.json.j2"
-dest = "renovate.json"
-kind = "owned"
-
-[[file]]
-src = "templates/docs/product.md.j2"
-dest = "docs/product.md"
-kind = "seeded"
-role = "product"
-
-[[file]]
-src = "templates/docs/glossary.md.j2"
-dest = "docs/glossary.md"
-kind = "seeded"
-role = "product"
-
 # R083: the owner's answer on protecting sensitive data (B6), and what is still open.
 [[file]]
 src = "templates/docs/data-safety.md.j2"
@@ -798,25 +755,6 @@ src = "templates/docs/deploy.md.j2"
 dest = "docs/deploy.md"
 kind = "seeded"
 role = "product"
-
-[[file]]
-src = "templates/docs/cleanup.md.j2"
-dest = "docs/cleanup.md"
-kind = "seeded"
-role = "instruction"
-
-[[file]]
-src = "templates/docs/research/README.md.j2"
-dest = "docs/research/README.md"
-kind = "seeded"
-role = "instruction"
-when = "flags.has_ai"
-
-# Owned: it names the commits Rekha copied the outside skills from, so it changes when they do (SQ15: always rendered).
-[[file]]
-src = "templates/NOTICE.md.j2"
-dest = "NOTICE.md"
-kind = "owned"
 
 # ---- plan 03: the rule checks ----------------------------------------------------------------------
 # tools/checks holds a runner per capability; its data files (tools/checks/<capability>.toml) and the
@@ -913,17 +851,6 @@ when = "'nav-map' in checks_by_capability"
 # ---- plan 03 T8: the commit and pull request moments ------------------------------------------------------
 # The git hooks (pre-commit on the staged files, pre-push `make verify-fast`), the pull request workflow,
 # and R-PR's runner (its data file and planted test come from pack.toml). All Rekha's (owned).
-
-[[file]]
-src = "templates/.github/workflows/verify.yml.j2"
-dest = ".github/workflows/verify.yml"
-kind = "owned"
-
-# The nightly run (section 10), on GitHub: tools/health/nightly.py with the same actions as verify.yml.
-[[file]]
-src = "templates/.github/workflows/nightly.yml.j2"
-dest = ".github/workflows/nightly.yml"
-kind = "owned"
 
 # The checks that compare a change with main, and what they share.
 

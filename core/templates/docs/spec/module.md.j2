@@ -27,9 +27,9 @@ Written from the interview on {{ created }}; correct it as the module grows.
 } %}
 - Who uses it: {{ modules.first_roles | join(", ") }} ({{ from[modules.first_roles_from] }}).
 {% if answers.A3 is defined and answers.A3 %}
-- Starts the first flow: {{ answers.A3 | one_line | md_escape | sentence }} Its first feature is `{{ modules.first_feature }}` (`backend/modules/{{ module }}/{{ modules.first_feature }}/`).
+- Starts the first flow: {{ answers.A3 | one_line | md_escape | sentence }} Its first feature is `{{ modules.first_feature }}` (`{{ layout.modules }}/{{ module }}/{{ modules.first_feature }}/`).
 {% else %}
-- Starts the first flow, which the interview hasn't described yet. Its first feature is `{{ modules.first_feature }}` (`backend/modules/{{ module }}/{{ modules.first_feature }}/`).
+- Starts the first flow, which the interview hasn't described yet. Its first feature is `{{ modules.first_feature }}` (`{{ layout.modules }}/{{ module }}/{{ modules.first_feature }}/`).
 {% endif %}
 {% else %}
 - Who uses it: not said yet. The product's users are {{ roles | join(", ") }}.

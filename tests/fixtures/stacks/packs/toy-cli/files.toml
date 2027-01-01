@@ -31,21 +31,6 @@ dest = "eslint.config.js"
 kind = "owned"
 
 [[file]]
-src = "templates/renovate.json.j2"
-dest = "renovate.json"
-kind = "owned"
-
-[[file]]
-src = "templates/AGENTS.md.j2"
-dest = "AGENTS.md"
-kind = "seeded"
-
-[[file]]
-src = "templates/docs/product.md.j2"
-dest = "docs/product.md"
-kind = "seeded"
-
-[[file]]
 src = "templates/src/main.js.j2"
 dest = "src/main.js"
 kind = "seeded"

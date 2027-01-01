@@ -23,7 +23,7 @@ Renovate moves the packages below to newer releases, on its own: no task asked f
 
 ## How it was checked
 
-The full verify workflow runs on this pull request: `make verify` and the browser tests (`make e2e`). No agent reviewed it and nobody tried the app by hand.
+The full verify workflow runs on this pull request: `make verify`{% if flags.has_ui %} and the browser tests (`make e2e`){% endif %}. No agent reviewed it and nobody tried the app by hand.
 
 ## Picks made for you
 
@@ -31,7 +31,7 @@ None
 
 ## For you to do
 
-Merge it only once every check passed. Read the release notes below first, and try the app (`make dev`) when they change what people see.
+Merge it only once every check passed. Read the release notes below first{% if "dev" in commands %}, and try the app (`make dev`) when they change what people see{% endif %}.
 
 ## From Renovate
 

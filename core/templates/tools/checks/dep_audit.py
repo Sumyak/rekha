@@ -48,7 +48,6 @@ from report import Violation, format_violation  # noqa: E402
 
 CAPABILITY = "dep-audit"
 RULE = "R-CVE"
-TAKES_EXCEPTIONS = {"R-COOLDOWN", "R-CVE", "R-SAST", "R-SECRETS"}
 LOG = ".rekha/logs/audit.json"
 REPORT = ".rekha/logs/audit/osv-scanner.json"
 MANIFEST_OF = {"uv.lock": "pyproject.toml", "pnpm-lock.yaml": "pnpm-workspace.yaml"}
@@ -182,14 +181,14 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         validate(instance)
         if files is None or exceptions.PATH in files:
             found += exceptions.problems(instance["rule"], root)
-            for line, what in exceptions.orphans(TAKES_EXCEPTIONS, root):
+            for line, what in exceptions.orphans(exceptions.TAKES_EXCEPTIONS, root):
                 found.append(
                     Violation(
                         instance["rule"],
                         exceptions.PATH,
                         line,
                         f"{what}, so nothing reads it",
-                        f"name one of {', '.join(sorted(TAKES_EXCEPTIONS))}, or remove it",
+                        f"name one of {', '.join(sorted(exceptions.TAKES_EXCEPTIONS))}, or remove it",
                     )
                 )
         reports = checklib.strings(instance["reports"], "reports")

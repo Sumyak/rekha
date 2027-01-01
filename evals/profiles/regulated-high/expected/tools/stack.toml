@@ -12,6 +12,8 @@ proxied = ["/api/", "/_allauth/"]
 migrations = ["backend/**/migrations/**/*.py"]
 tables = ["backend/modules/*/models.py", "backend/modules/*/models/*.py"]
 shared = ["backend/modules/core/", "architecture/", "tools/", "backend/config/", ".github/", "Makefile", "docker-compose.yml", "pyproject.toml", "uv.lock", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "renovate.json", "frontend/src/shared/", "frontend/src/app/routes/", "frontend/src/routes/", "frontend/package.json", "frontend/src/app/nav.ts", "frontend/src/shared/roles.ts"]
+# What the stack has checks for. Rekha's standard rules without one aren't in this repo.
+capabilities = ["a11y", "ai-gate", "ask-gate", "banned-api", "boundary", "deny-read", "dep-audit", "dep-cooldown", "dep-lock", "design-tokens", "doc-fresh", "generated-path", "git-guard", "immutable-path", "immutable-record", "log-shape", "nav-map", "pii-guard", "pr-shape", "rule-test", "sast", "scoped-data", "secret-scan", "test-integrity", "ui-states"]
 
 [run]
 migrate = ["uv", "run", "python", "backend/manage.py", "migrate", "--noinput"]

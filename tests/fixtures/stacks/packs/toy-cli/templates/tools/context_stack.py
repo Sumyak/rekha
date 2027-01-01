@@ -92,7 +92,7 @@ def public_api(root: Path, module: str) -> list[dict[str, Any]]:
         made = {m[1]: m for m in MADE.finditer(_read(Path(root) / file))}
         line = _read(Path(root) / file).count("\n", 0, made[name].start()) + 1 if name in made else 1
         whole = said or public_names(_read(Path(root) / file)).get(name, name)
-        out.append({"name": name, "signature": whole, "home": file.as_posix(), "file": file.as_posix(), "line": line})
+        out.append({"name": name, "signature": whole, "source": file.as_posix(), "line": line, "sure": name in made, "home": home and file.as_posix() or "", "real": name})
     return out
 
 
