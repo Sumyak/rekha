@@ -95,18 +95,20 @@ What the guard does there is in section 05.
 
 The owner says "we will take payments after all". `rekha change B2 '["personal", "payments"]'` prints what follows and writes nothing: the answer before and after, other answers that come, go or are now better otherwise, what is at stake, which rules are checked from now on and which no longer, the files that change, every place a person must change, and the work left. On the owner's yes, `--apply` with their words writes it on a branch.
 
-**How it knows.** It plans the render twice, with the old answer and with the new one. What differs is what the answer decides, and nothing else. It refuses where the files aren't the ones this Rekha writes for the profile as it is, so no upgrade rides along.
+**How it knows.** It plans the render twice, with the old answer and with the new one. What differs is what the answer decides, and nothing else. It refuses where the files aren't the ones this Rekha writes for the profile as it is, so no upgrade rides along, and where somebody edited one of them, so no edit is passed over.
 
 | What | What `--apply` does |
 |---|---|
 | Rekha's own files | The render writes them; a file the team made its own stays and is listed |
-| The team's files | **Only the lines Rekha wrote and nobody touched since** change. Any other place that would have to change stays as it is and is listed with its line |
+| The team's files | **Only the lines Rekha wrote and nobody touched since** change. Any other place that would have to change stays as it is and is listed with its line; for a file the team moved, what it needs is listed |
 | A file written for the old answer | Goes if nobody ever changed it, else it is listed |
 | Migrations | Never rewritten and never removed, since a database may have run them. A model that changed gets a new one |
 | Tables whose code goes | Listed: they stay, with what they hold, until somebody deletes them on a yes |
 | A name that is gone (the product's, a role's), and an import of what Rekha's modules no longer offer | Listed, wherever the team's files still have it |
 | The record | A decision with the owner's words, and a plan in `docs/plans/active/` when work is left |
 
+- **All or nothing.** If it stops on the way, every file is put back as it was.
+- **Who may merge** (C2) changes for agents only once the owner has merged it: the guard reads main's settings (section 05).
 - **On a branch, with nothing uncommitted, never on `main`.** Before the first commit it needs neither words nor a decision.
 - **The work no render can do** is in `core/change.toml`, a few lines for each question: accounts that hold a role that goes, the three migrations that give stored rows an organisation, data that is now sensitive.
 - **Not changed here:** a never (`add-check`), a module (`make new-module`), and an answer v0 can't build, refused in the interview's own words.

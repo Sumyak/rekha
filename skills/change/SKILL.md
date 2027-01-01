@@ -42,7 +42,7 @@ Only a clear yes goes on. Where the owner's own first sentence already said exac
 ### 3. Write it
 
 1. Start from the newest `main`, on a branch of its own, with nothing uncommitted.
-2. Run the same line with `--apply --words "<the owner's words>"`. It writes the answer, Rekha's own files, the lines in the team's files that Rekha wrote and nobody touched, a decision with those words, and a plan where work is left. Where it reverses an earlier decision, name that one on a `- Supersedes:` line.
+2. Run the same line with `--apply --words "<the owner's words>"`. It writes the answer, Rekha's own files, the lines in the team's files that Rekha wrote and nobody touched, a decision with those words, and a plan where work is left. If it stops on the way, every file is as it was: do what it says, and never make the change by hand instead. Where it reverses an earlier decision, name that one on a `- Supersedes:` line.
 3. Do what "To change by hand" lists; a line about something the team has since removed needs nothing. Then write the migrations the plan names, and run the commands its last line names, in order: the app can't start before. `make setup` also migrates the local database.
 4. Do the rest of the plan, one item at a time. Where an item changes or deletes stored data, or asks the owner something, ask first, all of it at once. What can't be finished now stays in the plan, and the plan stays open.
 5. `make verify` until it passes, then the repo's usual review and pull request. Say in it which answer changed and what is left.

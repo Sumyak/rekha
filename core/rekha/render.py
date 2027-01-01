@@ -479,7 +479,7 @@ def rules_md_notes(rendered: str, current: str) -> list[RuleNote]:
     return notes
 
 
-def _prune_empty_parents(out: Path, rel: str) -> None:
+def prune_empty_parents(out: Path, rel: str) -> None:
     path = (out / rel).parent
     while path != out and path.is_dir() and not any(path.iterdir()):
         path.rmdir()
@@ -581,16 +581,20 @@ def render(
         notes = rules_md_notes(fresh, rules_md.read_text(encoding="utf-8", errors="replace"))
 
     removals: list[str] = []
+    own: list[str] = []
     for rel in sorted(manifest.files):
         entry = manifest.files[rel]
         if rel in produced or entry.kind == "seeded":
             continue
         _check_target(out, rel)
+        removals.append(rel)
+        if entry.edited and not overwrite_owned:  # the team's own version: theirs from now on
+            own.append(rel)
+            continue
         state = file_drift(out / rel, entry)
         if state == "changed":
             drift.append(Drift(rel, entry.kind, "changed"))
-        removals.append(rel)
-    kept = {rel for rel in removals if committed and is_migration(rel)}  # the table is still in the database
+    kept = {*own, *(rel for rel in removals if committed and is_migration(rel))}  # a migration's table is still there
 
     drift.sort(key=lambda d: d.path)
     if drift and not overwrite_owned:
@@ -605,7 +609,7 @@ def render(
         if rel not in kept and target.is_file() and not target.is_symlink():
             target.unlink()
         manifest.remove(rel)
-        _prune_empty_parents(out, rel)
+        prune_empty_parents(out, rel)
     manifest.profile_sha256 = profile_sha256(json.loads(Path(profile_path).read_text(encoding="utf-8")))
     manifest.save(out)
     if tools:
@@ -613,8 +617,8 @@ def render(
     return RenderResult(
         written=[p.dest for p in writes],
         kept_seeded=kept_seeded,
-        removed=removals,
+        removed=[rel for rel in removals if rel not in own],
         drift=sorted(drift + replaced_edited, key=lambda d: d.path) if overwrite_owned else [],
-        kept_edited=kept_edited,
+        kept_edited=[*kept_edited, *own],
         notes=notes,
     )

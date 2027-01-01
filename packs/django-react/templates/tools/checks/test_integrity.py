@@ -37,7 +37,8 @@ def count(data: bytes | None) -> int:
     return len(MARKERS.findall((data or b"").decode("utf-8", errors="replace")))
 
 
-MANIFEST = ".rekha/manifest.json"
+MANIFEST, PROFILE = ".rekha/manifest.json", ".rekha/profile.json"
+RULE_TESTS = "backend/tests/rules/"
 
 
 def entry(manifest: bytes | None, path: str) -> dict[str, Any]:
@@ -50,18 +51,19 @@ def entry(manifest: bytes | None, path: str) -> dict[str, Any]:
 
 
 def rendered(change: against_main.Change, path: str) -> bool:
-    """Whether Rekha's own render wrote this new file just so. One that comes with a changed answer or a new never
+    """Whether Rekha's own render wrote this new test of a rule just so, with an answer or a never that changed: it
     waits, with a skip, for code that isn't written yet."""
     listed = entry(change.now(MANIFEST), path)
-    return listed.get("kind") == "owned" and listed.get("sha256") == hashlib.sha256(change.now(path)).hexdigest()
+    ours = listed.get("kind") == "owned" and listed.get("sha256") == hashlib.sha256(change.now(path)).hexdigest()
+    return ours and path.startswith(RULE_TESTS) and answers(change.now(PROFILE)) != answers(change.before(PROFILE))
 
 
-def left_with_the_answer(change: against_main.Change, path: str) -> bool:
-    """Whether a changed answer took this file away: it was as Rekha wrote it, and the manifest has dropped it. One
-    that somebody deletes stays listed."""
-    was = entry(change.before(MANIFEST), path).get("sha256")
-    untouched = was == hashlib.sha256(change.before(path) or b"").hexdigest()
-    return untouched and not entry(change.now(MANIFEST), path)
+def answers(profile: bytes | None) -> tuple[Any, Any]:
+    try:
+        data = json.loads(profile or b"{}")
+        return data.get("answers"), data.get("nevers")
+    except (ValueError, AttributeError):
+        return None, None
 
 
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
@@ -71,11 +73,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         globs = against_main.globs(i, CAPABILITY)
         if i.get("deleted"):
             gone = change.touched(globs, "D")
-            found += [
-                Violation(i["rule"], p, None, i["message"], i["fix"], warn=True)
-                for p in gone
-                if not left_with_the_answer(change, p)
-            ]
+            found += [Violation(i["rule"], p, None, i["message"], i["fix"], warn=True) for p in gone]
             continue
         for path in change.touched(globs, "AM"):
             now, before = change.now(path), change.before(path)

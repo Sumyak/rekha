@@ -47,6 +47,11 @@ when = "after"
 says = "The owner picks the AI provider and puts its key in the host's settings before the first AI job goes live."
 
 [[work]]
+question = "C2"
+when = "after == 'agent'"
+says = "The owner merges this one themselves: agents may merge from then on, and not before."
+
+[[work]]
 question = "E3"
 when = "after"
 says = "Every table that holds an organisation's rows gets its organisation, in three steps, each its own migration: the column, empty allowed; then a fill of the rows already there (ask the owner which organisation they belong to); then no longer empty."
@@ -69,7 +74,7 @@ says = "Accounts that belong to no organisation were refused every organisation'
 [[work]]
 question = "E3"
 when = "not after"
-says = "Read the spec pages, docs/data-safety.md and the texts on the screens for sentences about organisations (`git grep -i`): the list by hand finds them only where code uses them."
+says = "Read the spec pages, docs/data-safety.md and the texts on the screens for sentences about organisations, and the TypeScript for code (`git grep -i organisation`): the list by hand finds only Python that uses the name."
 
 [[work]]
 question = "E4"

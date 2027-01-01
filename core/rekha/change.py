@@ -14,6 +14,8 @@ import functools
 import re
 import subprocess
 import tomllib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
 from difflib import SequenceMatcher
@@ -21,12 +23,13 @@ from pathlib import Path
 from typing import Any
 
 import rekha
-from rekha import interview
+from rekha import interview, unpack
 from rekha.context import build_context
 from rekha.derive import derive
 from rekha.expr import truth
 from rekha.fsutil import atomic_write_bytes, atomic_write_text
-from rekha.manifest import Manifest, sha256_bytes
+from rekha.manifest import PATH as MANIFEST_PATH
+from rekha.manifest import Manifest, file_drift, sha256_bytes
 from rekha.pack import Pack, load_pack
 from rekha.preflight import has_commit
 from rekha.profile import (
@@ -39,7 +42,17 @@ from rekha.profile import (
     read_json_object,
     validate_profile,
 )
-from rekha.render import RULES_MD, Planned, RenderResult, is_migration, pack_tools, plan, render, rules_md_rules
+from rekha.render import (
+    RULES_MD,
+    Planned,
+    RenderResult,
+    is_migration,
+    pack_tools,
+    plan,
+    prune_empty_parents,
+    render,
+    rules_md_rules,
+)
 from rekha.shared import repo_tool
 
 SHOWN = 40  # places listed for one kind of finding; the rest are counted
@@ -47,6 +60,8 @@ DECISIONS = "docs/decisions/"  # a merged decision never changes
 HISTORY = (DECISIONS, "docs/plans/", "docs/handoffs/", ".rekha/")  # what was said then, and Rekha's own files
 GENERATED = re.compile(r"\.gen\.\w+$")  # the repo's own commands write these again (`make api`)
 YOUR_VERSION = "your own version of a file of Rekha's: make the change in it yourself"
+UNORDERED = ("B2", "B5", "H1")  # lists whose order says nothing
+GONE = "moved or taken out since; where it is now"
 OUTLIVED = "written for the old answer and changed since: take out what no longer applies"
 ELSEWHERE = {
     "B3": "a never is added or changed with the repo's add-check skill, which also writes its check",
@@ -234,6 +249,33 @@ def _check_rendered(old: dict[str, Planned], manifest: Manifest, repo: Path) -> 
         )
 
 
+def _check_ours(old: dict[str, Planned], new: dict[str, Planned], manifest: Manifest, repo: Path) -> None:
+    """Each file of Rekha's is as it was written, or the change would pass over what somebody did to it, and no file
+    of the team's is where a new one of Rekha's goes."""
+    drifted = [
+        dest
+        for dest, entry in sorted(manifest.files.items())
+        if entry.kind == "owned" and dest in old and not GENERATED.search(dest) and file_drift(repo / dest, entry)
+    ]
+    if drifted:
+        raise ChangeError(
+            f"{drifted[0]} was changed by hand{f' (and {len(drifted) - 1} more)' if len(drifted) > 1 else ''}, and "
+            f"Rekha writes it. Fix: take the edit back (`git log -- {drifted[0]}`). Or keep it as your own version: "
+            f"`{interview.RENDER_NEXT} --keep-edits`, in a pull request of its own, then change the answer."
+        )
+    for dest, p in new.items():
+        target = repo / dest
+        if (
+            p.kind != "owned"
+            or manifest.get(dest)
+            or is_migration(dest)
+            or not (target.exists() or target.is_symlink())
+        ):
+            continue
+        if target.is_symlink() or not target.is_file() or target.read_bytes() != p.data:
+            raise ChangeError(f"{dest} is a file of yours, and Rekha would write its own there. Fix: move yours first.")
+
+
 def preview(profile_path: Path, qid: str, value: str, rekha_root: Path | None = None) -> Change:
     """What changing the answer would do. Reads only."""
     root = rekha_root or rekha.ROOT
@@ -249,13 +291,20 @@ def preview(profile_path: Path, qid: str, value: str, rekha_root: Path | None = 
     if isinstance(given, str):  # `yes` is meant as `Yes`
         given = next((o for o in question.options if o.casefold() == given.casefold()), given)
     after = interview.normalize(question, given)
-    if after == before:
+    same_set = qid in UNORDERED and sorted(after) == sorted(before or [])
+    if after == before or same_set:
         raise ChangeError(f"{qid} already is {interview.label_of(question, before)}, so there is nothing to change.")
     new_data = _with_answer(data, qid, after, pack)
     old, new = _planned(data, pack, root), _planned(new_data, pack, root)
     manifest = Manifest.load(repo)
     _check_rendered(old, manifest, repo)
+    _check_ours(old, new, manifest, repo)
 
+    top = _git(repo, "rev-parse", "--show-toplevel")
+    if top and Path(top.strip()).resolve() != repo and _git(repo, "ls-files", ".rekha"):
+        raise ChangeError(
+            f"{repo} is a folder inside the git repo {top.strip()}. Rekha's repo has to be one of its own."
+        )
     committed = has_commit(repo)
     said = [derive(Profile.from_dict(d)).stakes_said for d in (data, new_data)]
     rules = [rules_md_rules(p[RULES_MD].data.decode("utf-8")) if RULES_MD in p else {} for p in (old, new)]
@@ -281,7 +330,8 @@ def preview(profile_path: Path, qid: str, value: str, rekha_root: Path | None = 
         folder = dest.split("migrations/")[0]  # its app, for a migration
         stays = any(d.startswith(folder) and d.endswith("/models.py") or d == f"{folder}apps.py" for d in new)
         _one_file(change, repo, manifest, dest, was, will, committed=committed, app_stays=stays)
-    _still_there(change, repo, manifest, old, new, _name_gone(qid, before, after))
+    word = "organisation" if qid == "E3" and not after else None
+    _still_there(change, repo, manifest, old, new, _name_gone(qid, before, after), word)
     if qid == "E3":  # the column is on every table of the team's that holds an organisation's rows
         ours = [p for p in _tracked(repo) if is_migration(p) and p not in old]
         change.kept_migrations = sorted({*change.kept_migrations, *ours})
@@ -346,19 +396,19 @@ def _one_file(
     target = repo / dest
     there = target.is_file() or target.is_symlink()
     if is_migration(dest) and committed:
-        if was and there:
+        if was or there:  # one that isn't there any more was renamed or squashed into another
             change.kept_migrations.append(dest)
-            if will is None:
+            if was and will is None:
                 app = dest.split("/migrations/")[0].rsplit("/", 1)[-1]
                 models = re.findall(r'CreateModel\(\s*name="(\w+)"', was.data.decode("utf-8", "replace"))
                 (change.dropped if app_stays else change.tables).extend(f"{app}.{m}" for m in models)
-        elif will:
+        else:
             change.created.append(dest)
         return
     if some.kind != "seeded":
         entry = manifest.get(dest)
         if entry is not None and entry.edited:
-            change.by_hand.append(Place(dest, 0, YOUR_VERSION))
+            change.by_hand.append(Place(dest, 0, YOUR_VERSION if will else OUTLIVED))
         else:
             verb = "new" if was is None else "goes" if will is None else "changes"
             change.owned.append(f"{dest} ({verb})")
@@ -372,7 +422,11 @@ def _one_file(
             change.created.append(dest)
         return
     if not there:
-        return  # the team took it out
+        if will:
+            _, places = merge(dest, was.data.decode("utf-8"), will.data.decode("utf-8"), "")
+            wanted = list(dict.fromkeys(p.says for p in places))
+            change.by_hand += [Place(dest, 0, f"{GONE}: {says}") for says in wanted]
+        return
     current = _text(target)
     if will is None:
         if target.is_symlink() or target.read_bytes() != was.data:
@@ -391,15 +445,12 @@ def _one_file(
 
 def _name_gone(qid: str, before: Any, after: Any) -> re.Pattern[str] | None:
     """A name that is gone, to look for in the team's files: the product's as it is, a role's only as code writes
-    one (`"staff"`, `Role.STAFF`), since most roles are everyday words too, and an account's or a row's
-    `.organisation`."""
+    one (`"staff"`, `Role.STAFF`), since most roles are everyday words too."""
     if qid == "A0":
         return re.compile(rf"(?<!\w){re.escape(before)}(?!\w)")
     if qid == "A2" and (gone := [b for b in before if b not in after]):
         names = "|".join(re.escape(g) for g in gone)
         return re.compile(rf"""(["'`])(?:{names})\1|(?<=\.)(?:{names.upper()})\b""")
-    if qid == "E3" and not after:
-        return re.compile(r"(?<=\.)organisation(?:_id)?\b")
     return None
 
 
@@ -422,23 +473,26 @@ def _still_there(
     old: dict[str, Planned],
     new: dict[str, Planned],
     name: re.Pattern[str] | None,
+    word: str | None = None,
 ) -> None:
     """Each place in the team's files that, once the change is made, still says a name that is gone, or imports
-    what Rekha's modules no longer offer."""
+    what Rekha's modules no longer offer, or whose Python uses a name with `word` in it."""
     was, will = _exports(old), _exports(new)
     offers = {m: was[m] - will[m] if m in will else None for m in was if was[m] - will.get(m, set()) or m not in will}
     known = {(p.path, p.line) for p in change.by_hand}
     for path in _tracked(repo):
         entry = manifest.get(path)
-        if path.startswith(HISTORY) or is_migration(path) or path in change.deleted:
+        if path.startswith(HISTORY) or is_migration(path) or GENERATED.search(path) or path in change.deleted:
             continue
         if entry is not None and entry.kind != "seeded":
             continue
-        code = path.endswith(".py") and bool(offers)
+        code = path.endswith(".py") and bool(offers or word)
         if not name and not code:
             continue
         text = (change.merged[path].decode("utf-8") if path in change.merged else _text(repo / path)) or ""
         places = _imports(text, offers) if code else []
+        if code and word:
+            places += [(n, f"uses {used}") for n, used in _uses(text, word) if n not in {line for line, _ in places}]
         for n, line in enumerate(text.splitlines() if name else [], start=1):
             if name and (found := name.search(line)):
                 places.append((n, f"still says {found.group()}"))
@@ -466,17 +520,36 @@ def _imports(text: str, offers: dict[str, set[str] | None]) -> list[tuple[int, s
     return out
 
 
+def _uses(text: str, word: str) -> list[tuple[int, str]]:
+    """Each line whose code has a name with `word` in it: a variable, an attribute, an argument, a lookup, or a
+    string that is only a name. Comments and sentences don't count."""
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return []
+    found: dict[int, str] = {}
+    for node in ast.walk(tree):
+        names = [getattr(node, field, None) for field in ("id", "attr", "arg", "name", "value")]
+        for name in names:
+            if isinstance(name, str) and re.fullmatch(r"[\w.]+", name) and word in name.casefold():
+                found.setdefault(getattr(node, "lineno", 0), name)
+    return sorted(found.items())
+
+
 # --- writing it --------------------------------------------------------------------------------
 
 
 def _check_branch(repo: Path) -> None:
     branch = (_git(repo, "symbolic-ref", "--short", "-q", "HEAD") or "").strip()
-    if branch in ("", "main", "master"):
+    default = (_git(repo, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD") or "").strip()
+    if branch in ("", "main", "master", default.removeprefix("origin/")):
         raise ChangeError(
             f"A changed answer goes through a pull request, and this is {branch or 'no branch'}. "
             "Fix: git switch -c change-setup, then run it again."
         )
-    if _git(repo, "status", "--porcelain") != "":
+    if _git(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
+        raise ChangeError("A merge is under way here. Fix: finish it first (`git merge --continue`).")
+    if _git(repo, "status", "--porcelain", "--untracked-files=all") != "":
         raise ChangeError("There is work here that isn't committed. Fix: commit it first, so this change stands alone.")
 
 
@@ -493,28 +566,57 @@ def apply(
             raise ChangeError('The owner\'s own words are the yes. Fix: add --words "<what they said>".')
         _check_branch(repo)
     change = preview(profile_path, qid, value, rekha_root)
-    original = profile_path.read_bytes()
-    manifest = Manifest.load(repo)
-    manifest_was = copy.deepcopy(manifest)
-    for dest in [*change.created, *change.deleted]:
-        manifest.remove(dest)  # so that the render writes it, now or when the answer is changed back
-    atomic_write_text(profile_path, dump_profile(change.data))
-    manifest.save(repo)
+    with _all_or_nothing(repo, change):
+        manifest = Manifest.load(repo)
+        for dest in [*change.created, *change.deleted]:
+            manifest.remove(dest)  # so that the render writes it, now or when the answer is changed back
+        atomic_write_text(profile_path, dump_profile(change.data))
+        manifest.save(repo)
+        result = render(profile_path, repo, rekha_root=rekha_root)
+        for dest, data in change.merged.items():
+            mode = (repo / dest).stat().st_mode & 0o777
+            atomic_write_bytes(repo / dest, data, mode=mode)
+        for dest in change.deleted:
+            (repo / dest).unlink(missing_ok=True)
+        if not committed:
+            return Applied(change, result, None, None)
+        decision = _write_decision(repo, change, words or "", today)
+        return Applied(change, result, decision, _write_plan(repo, change))
+
+
+@contextmanager
+def _all_or_nothing(repo: Path, change: Change) -> Iterator[None]:
+    """A change that fails on the way leaves every file as it was."""
+
+    def written() -> set[str]:
+        folders = [repo / DECISIONS, repo / "docs/plans/active"]
+        found = {f.relative_to(repo).as_posix() for folder in folders if folder.is_dir() for f in folder.iterdir()}
+        return found | touched
+
+    touched = {
+        *Manifest.load(repo).files,
+        MANIFEST_PATH.as_posix(),
+        interview.PROFILE.as_posix(),
+        *change.created,
+        *change.merged,
+    }
+    touched |= {line.rsplit(" (", 1)[0] for line in change.owned}
+    before = {p: (f.read_bytes(), f.stat().st_mode & 0o777) for p in written() if (f := repo / p).is_file()}
     try:
-        result = render(profile_path, repo, keep_edits=True, rekha_root=rekha_root)
-    except BaseException:
-        atomic_write_bytes(profile_path, original, mode=0o644)
-        manifest_was.save(repo)
+        yield
+    except BaseException as e:
+        for path in written():
+            file = repo / path
+            if path not in before and file.is_file():
+                file.unlink()
+                prune_empty_parents(repo, path)
+            elif path in before and (not file.is_file() or file.read_bytes() != before[path][0]):
+                atomic_write_bytes(file, before[path][0], mode=before[path][1])
+        if (repo / unpack.ARCHIVE).is_file():
+            unpack.unpack(repo)
+        if isinstance(e, (OSError, ValueError, LookupError, SystemExit)):
+            raise ChangeError(f"It stopped on the way, and every file is as it was before. What stopped it: {e}") from e
         raise
-    for dest, data in change.merged.items():
-        mode = (repo / dest).stat().st_mode & 0o777
-        atomic_write_bytes(repo / dest, data, mode=mode)
-    for dest in change.deleted:
-        (repo / dest).unlink(missing_ok=True)
-    if not committed:
-        return Applied(change, result, None, None)
-    decision = _write_decision(repo, change, words or "", today)
-    return Applied(change, result, decision, _write_plan(repo, change))
 
 
 def _write_decision(repo: Path, change: Change, words: str, today: date) -> str:
@@ -662,5 +764,6 @@ def next_steps(change: Change) -> str:
     """What brings the repo up to date, in an order that works: `make setup` runs the app, which can't start while
     code still imports what is gone, and needs the files `make api` makes."""
     lock = ["uv lock"] if "pyproject.toml" in change.merged else []
-    hand = ["the changes by hand and the new migrations"] if change.by_hand or change.kept_migrations else []
-    return ", ".join([*hand, *(f"`{c}`" for c in [*lock, "make api", "make setup"])])
+    hand = ["the changes by hand"] if change.by_hand else []
+    new = ["the new migrations"] if change.kept_migrations else []
+    return ", ".join([*hand, *new, *(f"`{c}`" for c in [*lock, "make api", "make setup"])])

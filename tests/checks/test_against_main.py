@@ -73,24 +73,30 @@ def listed(repo: Path, path: str, entry: dict[str, str] | None) -> None:
     manifest.write_text(json.dumps(data))
 
 
-def test_a_test_rekha_takes_away_with_an_answer_is_no_finding(repo):
-    """`rekha change` drops a file with its entry; whoever deletes one leaves the entry, and is told."""
-    path = "backend/tests/test_seed.py"
-    (repo / path).unlink()
-    assert f"R-TESTS broken in {path}" in run_checks(repo, "test-integrity").stdout
-    listed(repo, path, None)
-    assert "No rule broken." in run_checks(repo, "test-integrity").stdout
-
-
-def test_a_test_rekha_writes_may_wait_with_a_skip(repo):
-    path = "backend/tests/test_waits.py"
+def test_a_rule_test_rekha_writes_with_a_changed_answer_may_wait_with_a_skip(repo):
     text = "import pytest\n\n\n@pytest.mark.skip\ndef test_later():\n    assert True\n"
-    (repo / path).write_text(text)
-    assert run_checks(repo, "test-integrity").returncode == 1
-    listed(repo, path, {"kind": "owned", "sha256": hashlib.sha256(text.encode()).hexdigest()})
-    assert run_checks(repo, "test-integrity").returncode == 0
-    (repo / path).write_text(text + "\n\n" + text.split("\n\n\n")[1].replace("later", "never"))
-    assert run_checks(repo, "test-integrity").returncode == 1
+    entry = {"kind": "owned", "sha256": hashlib.sha256(text.encode()).hexdigest()}
+    rule, other = "backend/tests/rules/test_waits.py", "backend/modules/orders/tests/test_waits.py"
+
+    def passes() -> bool:
+        return run_checks(repo, "test-integrity").returncode == 0
+
+    (repo / rule).write_text(text)
+    assert not passes()
+    listed(repo, rule, entry)
+    assert not passes()  # the manifest alone says nothing: anybody can write in it
+    profile = repo / ".rekha/profile.json"
+    data = json.loads(profile.read_text())
+    data["answers"]["A1"] = "Something else."
+    profile.write_text(json.dumps(data))
+    assert passes()
+    (repo / rule).write_text(text + "\n\ndef test_more():\n    assert True\n")
+    assert not passes()
+    (repo / rule).unlink()
+    (repo / other).parent.mkdir(parents=True, exist_ok=True)
+    (repo / other).write_text(text)
+    listed(repo, other, entry)
+    assert not passes()
 
 
 def test_a_migration_on_main_never_changes(repo):

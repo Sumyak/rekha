@@ -28,7 +28,7 @@ One Python file, standard library only, beside its settings (`guard.json`) and s
 **It refuses:**
 - reading, printing or copying a secrets file (`.env`, private keys, a CLI's stored login), but not naming one, or an example file;
 - pushing to `main`, force-pushing over it, and pushing every branch at once;
-- merging a pull request, by `gh` or `make merge`, when the owner merges (C2);
+- merging a pull request, by `gh` or `make merge`, when the owner merges (C2), here or on `main`: a branch can't give agents that right;
 - deleting a GitHub repository or what protects it;
 - deleting a database that isn't a test database, a Docker volume, the project, its history, or files outside this work;
 - a command that acts on the live system, and a command the owner named in a "never without me" (`owner_commands`);

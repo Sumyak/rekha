@@ -210,24 +210,26 @@ def test_what_still_uses_the_organisation_is_listed(high):
     path = "backend/modules/orders/mine.py"
     (high / path).write_text("def mine(user):\n    return user.organisation\n\n\n# one organisation\n")
     done = apply_after_save(high, "E3", "No")
-    assert [str(p) for p in done.change.by_hand if p.path == path] == [f"{path}:2: still says organisation"]
+    assert [str(p) for p in done.change.by_hand if p.path == path] == [f"{path}:2: uses organisation"]
     assert any("belong to no organisation" in w for w in change.left(done.change))
     assert "- Modules: " in (text := (high / str(done.decision)).read_text("utf-8")) and "orders" in text
 
 
 def test_an_organisation_reaches_every_module_with_tables(low):
     """And `yes` is meant as `Yes`."""
-    path = "backend/modules/orders/migrations/0001_initial.py"
-    (low / path).parent.mkdir(parents=True)
+    path = "backend/modules/bookings/migrations/0001_initial.py"
+    (low / path).parent.mkdir(exist_ok=True)
     (low / path).write_text("")
     done = apply_after_save(low, "E3", "yes")
-    assert any("make new-migration" in w and "orders" in w for w in change.left(done.change))
-    assert "orders" in (low / str(done.decision)).read_text("utf-8").split("- Modules: ")[1].split("\n")[0]
+    assert any("make new-migration" in w and "bookings" in w for w in change.left(done.change))
+    assert "bookings" in (low / str(done.decision)).read_text("utf-8").split("- Modules: ")[1].split("\n")[0]
 
 
 def test_the_next_steps_start_with_what_the_app_cant_start_without(high):
-    by_hand = "the changes by hand and the new migrations, `make api`, `make setup`"
-    assert change.next_steps(apply(high, "E3", "No").change) == by_hand
+    (high / "backend/modules/orders/mine.py").write_text("from modules.core.api import ScopedModel\n")
+    done = apply_after_save(high, "E3", "No")
+    first = "the changes by hand, the new migrations"
+    assert change.next_steps(done.change) == f"{first}, `make api`, `make setup`"
 
 
 def test_the_next_steps_without_work_by_hand(low):
@@ -334,3 +336,120 @@ def test_every_row_of_work_names_a_question_and_reads():
     for row in change._work():
         interview.question(row["question"])
         change.truth(row["when"], values)
+
+
+# --- what a fresh reviewer broke ----------------------------------------------------------------
+
+
+def refused(repo: Path, qid: str, value: str) -> str:
+    """What it says when it refuses, and that nothing at all was written."""
+    before = files(repo)
+    with pytest.raises(change.ChangeError) as e:
+        apply(repo, qid, value)
+    assert files(repo) == before and git(repo, "status", "--porcelain") == ""
+    return str(e.value)
+
+
+def test_an_edit_in_a_file_of_rekhas_is_never_passed_over(low):
+    """It was recorded as the team's own: a weakened check went green, and the new answer never reached it."""
+    path = low / "tools/checks/dep_cooldown.toml"
+    path.write_text(path.read_text("utf-8") + "# note\n")
+    save(low)
+    assert "dep_cooldown.toml was changed by hand" in refused(low, "B2", '["personal", "payments"]')
+    with pytest.raises(change.ChangeError, match="was changed by hand"):
+        change.preview(profile(low), "B2", '["personal", "payments"]')
+
+
+def test_the_teams_own_version_stays_when_its_answer_goes(high):
+    path = "backend/modules/ai/provider.py"
+    (high / path).write_text((high / path).read_text("utf-8") + "# ours\n")
+    render(profile(high), high, keep_edits=True)
+    done = apply_after_save(high, "B4", "No")
+    assert (high / path).read_text("utf-8").endswith("# ours\n")
+    assert f"{path}: {change.OUTLIVED}" in [str(p) for p in done.change.by_hand]
+
+
+@pytest.mark.parametrize("where", ["decision", "plan", "file"])
+def test_a_failure_on_the_way_leaves_every_file_as_it_was(high, monkeypatch, where):
+    def stop(*_args: object, **_kwargs: object) -> None:
+        raise OSError("no room")
+
+    if where == "file":
+        real = change.atomic_write_bytes
+        calls = []
+
+        def third_time(path: Path, data: bytes, mode: int) -> None:
+            calls.append(path)
+            stop() if len(calls) == 3 else real(path, data, mode=mode)
+
+        monkeypatch.setattr(change, "atomic_write_bytes", third_time)
+    else:
+        monkeypatch.setattr(change, f"_write_{where}", stop)
+    assert "every file is as it was before. What stopped it: no room" in refused(high, "E3", "No")
+
+
+def test_a_layers_file_that_cant_be_read_stops_it_whole(low):
+    path = low / "architecture/layers.toml"
+    path.write_text(path.read_text("utf-8") + "oops = \n")
+    save(low)
+    assert "What stopped it" in refused(low, "E3", "Yes")
+
+
+def test_a_file_the_team_moved_is_named_with_what_it_needs(low):
+    git(low, "mv", "backend/config/settings/base.py", "backend/config/settings/common.py")
+    done = apply_after_save(low, "B2", '["personal", "health-children"]')
+    said = [str(p) for p in done.change.by_hand if p.path.endswith("settings/base.py")]
+    assert said and all(change.GONE in s for s in said) and "modules.core.seen" in " ".join(said)
+
+
+def test_a_first_migration_the_team_renamed_is_not_written_again(low):
+    folder = low / "backend/modules/accounts/migrations"
+    git(low, "mv", str(folder / "0001_initial.py"), str(folder / "0001_squashed.py"))
+    done = apply_after_save(low, "E3", "Yes")
+    assert sorted(p.name for p in folder.glob("0*.py")) == ["0001_squashed.py"]
+    assert any("make new-migration" in w and "accounts" in w for w in change.left(done.change))
+
+
+def test_a_kept_migration_is_not_called_new_when_its_answer_comes_back(high):
+    apply(high, "B4", "No")
+    done = apply_after_save(high, "B4", "Yes")
+    path = "backend/modules/ai/migrations/0001_initial.py"
+    assert path not in done.change.created and path in done.change.kept_migrations
+
+
+def test_a_folder_inside_another_repo_is_refused(rendered, tmp_path):
+    repo = tmp_path / "mono/app"
+    shutil.copytree(rendered["regulated-high"], repo, ignore=shutil.ignore_patterns(".git"))
+    git(tmp_path / "mono", "init", "-qb", "main")
+    git(tmp_path / "mono", "add", "-A")
+    with pytest.raises(change.ChangeError, match="one of its own"):
+        change.preview(profile(repo), "B4", "No")
+
+
+def test_a_file_of_the_teams_in_the_way_is_said_before_anything_is_written(low):
+    (low / "backend/modules/core/scoping.py").write_text("OURS = 1\n")
+    save(low)
+    assert "scoping.py is a file of yours" in refused(low, "E3", "Yes")
+
+
+def test_every_way_python_names_an_organisation_is_listed(high):
+    path = "backend/modules/orders/mine.py"
+    lines = ["r.filter(organisation_id=2, name='x')", "# an organisation", "api.Organisation", "r.only('organisation')"]
+    (high / path).write_text("\n".join(lines) + "\n")
+    done = apply_after_save(high, "E3", "No")
+    assert [p.line for p in done.change.by_hand if p.path == path] == [1, 3, 4]
+
+
+def test_it_goes_on_no_branch_that_is_main_and_over_no_half_merge(high):
+    git(high, "update-ref", "refs/remotes/origin/change-setup", "HEAD")
+    git(high, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/change-setup")
+    assert "this is change-setup" in refused(high, "B4", "No")
+    git(high, "symbolic-ref", "-d", "refs/remotes/origin/HEAD")
+    (high / ".git/MERGE_HEAD").write_text(git(high, "rev-parse", "HEAD"))
+    assert "A merge is under way" in refused(high, "B4", "No")
+
+
+def test_another_order_is_no_change(high):
+    now = json.loads(profile(high).read_text("utf-8"))["answers"]["H1"]
+    assert len(now) > 1
+    assert "already is" in refused(high, "H1", json.dumps(now[::-1]))
