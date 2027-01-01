@@ -16,7 +16,7 @@
 | Skill | When | What it adds to the command it wraps |
 |---|---|---|
 | `add-module` | A new module | Where it sits in the layers, its spec page, whether it is critical |
-| `add-screen` *(if UI)* | A new screen, or the page of one thing | The screen map entry, its link helper, the menu snapshots, its states; what goes away with a replaced page |
+| `add-screen` *(if UI)* | A new screen, the page of one thing, or a page that moves or goes | The screen map entry, its link helper, the menu snapshots, its states; what goes away with a replaced page, and its old address |
 | `add-adapter` | An outside service | Asking about a new service, the fake, time limits, who pays |
 | `add-migration` *(if DB)* | A database change | Which ones wait for the owner; changing stored data in safe steps |
 | `add-job` *(if E4)* | Work later or on a schedule | Running twice, failing, times and zones |

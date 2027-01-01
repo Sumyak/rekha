@@ -147,7 +147,7 @@ def api_repo(tmp_path):
     """A tiny repo with the pack's tools, a committed client, and `uv` and `pnpm` that are fakes."""
     repo = tmp_path / "shop"
     (repo / "tools").mkdir(parents=True)
-    for name in ("api.py", "screens.py", "worktree_env.py"):
+    for name in ("api.py", "routes.py", "screens.py", "worktree_env.py"):
         shutil.copy(TEMPLATES / "tools" / name, repo / "tools" / name)
     (repo / "frontend/src/shared/api").mkdir(parents=True)
     (repo / "frontend/src/shared/api/old.gen.ts").write_text("// the old client\n")
@@ -250,10 +250,12 @@ def fake_build(bin_dir: Path, body: str, exit_code: int = 0) -> None:
     fake_tool(bin_dir, "pnpm", f"import pathlib\ntree = pathlib.Path({TREE!r})\n{body}\nsys.exit({exit_code})\n")
 
 
-def run_routes(repo: Path, bin_dir: Path, *, only_fakes: bool = False) -> subprocess.CompletedProcess[str]:
+def run_routes(
+    repo: Path, bin_dir: Path, *args: str, only_fakes: bool = False
+) -> subprocess.CompletedProcess[str]:
     path = str(bin_dir) if only_fakes else f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
     return subprocess.run(
-        [sys.executable, "tools/routes.py", "--check"],
+        [sys.executable, "tools/routes.py", *(args or ("--check",))],
         cwd=repo,
         env={**os.environ, "PATH": path},
         text=True,
@@ -321,6 +323,34 @@ def test_routes_check_says_so_when_there_is_no_committed_tree(routes_repo):
     assert not (repo / TREE).exists()  # still a check: it doesn't write the file for you
 
 
+def write_routes(routes_repo) -> subprocess.CompletedProcess[str]:
+    """`tools/routes.py` without --check, called as `make api` calls it."""
+    repo, bin_dir = routes_repo
+    code = "import sys; sys.path.insert(0, 'tools'); import routes; sys.exit(routes.main([]))"
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    return subprocess.run([sys.executable, "-c", code], cwd=repo, env=env, text=True, capture_output=True, check=False)
+
+
+def test_the_route_tree_is_written_again_whatever_is_in_it(routes_repo):
+    repo, bin_dir = routes_repo
+    fake_build(bin_dir, f"tree.write_text({WITH_A_NEW_ROUTE!r})")
+    (repo / TREE).write_text("<<<<<<< HEAD\n=======\n>>>>>>> other\n")  # as a merge leaves it
+    done = write_routes(routes_repo)
+    assert done.returncode == 0 and "written" in done.stdout, done.stdout + done.stderr
+    assert (repo / TREE).read_text() == WITH_A_NEW_ROUTE
+    assert "already up to date" in write_routes(routes_repo).stdout
+
+
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_writing_the_route_tree_says_what_the_plugin_only_prints(routes_repo, exit_code):
+    """Two files for one address: the plugin prints the error, leaves the tree and ends well."""
+    repo, bin_dir = routes_repo
+    fake_build(bin_dir, "print('Error: Conflicting paths: a.tsx, b.tsx\\n    at generate (x.js)', file=sys.stderr)", exit_code)
+    done = write_routes(routes_repo)
+    assert done.returncode == 1 and "Conflicting paths: a.tsx, b.tsx\nFix:" in done.stderr, done.stderr
+    assert (repo / TREE).read_text() == COMMITTED
+
+
 # ---- sample runs: install, then the repo's own checks -----------------------------------------------------------
 
 
@@ -363,10 +393,12 @@ def test_the_route_tree_check_passes_on_a_fresh_render_and_catches_a_stale_file(
         assert clean.returncode == 0, clean.stdout + clean.stderr
         tree.write_text(original + "\n// stale\n")
         stale = run(repo, "uv", "run", "python", "tools/routes.py", "--check")
-        assert stale.returncode == 1 and "out of date" in stale.stderr and "pnpm --dir frontend build" in stale.stderr
+        assert stale.returncode == 1 and "out of date" in stale.stderr and "make api" in stale.stderr
         assert (
             tree.read_text() == original + "\n// stale\n"
         )  # the check puts the committed file back, it doesn't fix it
+        fixed = run(repo, "make", "api")
+        assert fixed.returncode == 0 and tree.read_text() == original, fixed.stdout + fixed.stderr
     finally:
         tree.write_text(original)  # the sample repo is shared by the session's other tests
         compose_down(repo)

@@ -7,7 +7,8 @@ at the first failure (sections 04 and 05).
     tools/verify.py --full         verify plus browser and slow tests, tests in parallel shards
     tools/verify.py --full --without STEP   all of --full but one step
     tools/verify.py --only lint    one step or group by name, whatever the level
-    tools/verify.py --tests A B    only these tests: files, folders or pytest ids (make test ONLY="A B")
+    tools/verify.py --tests A B    only these tests: files, folders or pytest ids (make test ONLY="A B";
+                                   a browser test's file runs in the browser)
     tools/verify.py --fast --only lint --files A B   only these files (the pre-commit hook's staged files)
     tools/verify.py --evidence <test id> [<test id> ...]   run exactly these pytest ids (tools/plan.py calls it)
 
@@ -466,19 +467,38 @@ def evidence(ids: list[str]) -> int:
     return 0
 
 
+def _side(name: str) -> str | None:
+    """The step that runs this file's tests: the browser tests are in frontend/e2e/, and vitest knows none of them."""
+    sides = (("backend/", "unit-py"), ("frontend/e2e/", "e2e"), ("frontend/", "unit-ts"))
+    return next((step for folder, step in sides if f"{name}/".startswith(folder)), None)
+
+
+def _browser_filter(name: str) -> str:
+    """Playwright reads a file's name as a pattern for the whole path, so `shop` runs every test in a repo whose
+    folder is called shop. This names one file (`:40` after it is a line) or folder, from the start to the end."""
+    path, line = _without_line(name)
+    whole = f"^{re.escape(str(ROOT / path))}"
+    return f"{whole}/" if (ROOT / path).is_dir() else f"{whole}${line}"
+
+
+def _without_line(name: str) -> tuple[str, str]:
+    """`x.spec.ts:40` -> ("x.spec.ts", ":40")."""
+    found = re.fullmatch(r"(.+\.ts)(:\d+)", name)
+    return (found[1], found[2]) if found else (name.rstrip("/"), "")
+
+
 def only_tests(names: list[str]) -> int:
-    """`make test ONLY=...`: the tests in these files and folders, or with these pytest ids, run as the unit steps run
-    theirs (the same command, database and settings)."""
-    missing = [n for n in names if not (ROOT / n.split("::", 1)[0]).exists()]
-    sides = {"unit-py": "backend/", "unit-ts": "frontend/"}
-    strange = [n for n in names if n not in missing and not f"{n}/".startswith(tuple(sides.values()))]
+    """`make test ONLY=...` and `make e2e ONLY=...`: the tests in these files and folders, or with these pytest ids,
+    run as the steps of the ladder run theirs (the same command, database and settings)."""
+    missing = [n for n in names if not (ROOT / _without_line(n.split("::", 1)[0])[0]).exists()]
+    strange = [n for n in names if n not in missing and _side(n) is None]
     if missing or strange:
-        what = f"there is no {missing[0]}" if missing else f"{strange[0]} holds no unit tests"
+        what = f"there is no {missing[0]}" if missing else f"{strange[0]} holds no tests"
         print(f"{what}. Fix: name files or folders in backend/ or frontend/, from the repo's root.", file=sys.stderr)
         return 2
     worst, env = 0, base_env()
     for step in load_steps():
-        wanted = [n for n in names if f"{n}/".startswith(sides.get(step["id"], "\0"))]
+        wanted = [n for n in names if _side(n) == step["id"]]
         if not wanted:
             continue
         if step.get("db"):
@@ -488,9 +508,13 @@ def only_tests(names: list[str]) -> int:
                 return 1
         cwd = step.get("cwd", ".")
         by_id = any("::" in n for n in wanted)  # a test named by its id runs, also a slow one
-        argv = (_without_marker(step["run"]) if by_id else list(step["run"])) + _relative_to(wanted, cwd)
-        print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
-        worst = run_command(argv, cwd, env) or worst  # pytest's 5, nothing collected, is no pass here
+        if step["id"] == "e2e":  # --no-deps: the rule specs wait for every other one in a whole run only
+            argv = [*step["run"], "--no-deps", *map(_browser_filter, wanted)]
+        else:
+            argv = (_without_marker(step["run"]) if by_id else list(step["run"])) + _relative_to(wanted, cwd)
+        with alone(step["id"]) if step.get("alone") else nullcontext():
+            print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
+            worst = run_command(argv, cwd, env) or worst  # pytest's 5, nothing collected, is no pass here
     return 1 if worst else 0
 
 
@@ -513,7 +537,7 @@ def main(argv: list[str] | None = None) -> int:
         metavar="TEST_ID",
         help="run exactly these pytest ids with the unit tests' database; report each as passed, failed or not found",
     )
-    parser.add_argument("--tests", nargs="+", metavar="PATH", help="run only these unit tests, and nothing else")
+    parser.add_argument("--tests", nargs="+", metavar="PATH", help="run only these tests, and nothing else")
     args = parser.parse_args(argv)
     if args.tests:
         if args.fast or args.full or args.only or args.files is not None or args.base or args.evidence is not None:

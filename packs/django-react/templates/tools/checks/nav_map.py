@@ -9,7 +9,8 @@ An [[instance]] in tools/checks/nav_map.toml has an `aspect`:
                       `/orders/new` when it has `under`) names the screen it is reached from, shares a role with it,
                       and people can get to it: from what everyone gets (the shell, the public pages, the screens in
                       a menu), through the link helpers that the files of each page use, or from outside
-                      (`openedFrom`); every link helper goes to a page and is used; every file of src/features and
+                      (`openedFrom`); an old address that leads to a screen (`movedFrom`) is no page now, is
+                      named once and has the same `$` parts as the new one; every link helper goes to a page and is used; every file of src/features and
                       src/shared is some page's; a route file with others under it shows them (`<Outlet />`);
                       the menu and the tabs are built from the map (menuFor, `.tabs`); the manifest test
                       nav.test.ts is still there. And nothing else writes a screen's path or label: a string
@@ -243,7 +244,7 @@ def check_nav(instance: dict[str, Any], root: Path, universe: list[str], scoped:
     for s in mapped.screens:
         if not s.roles:
             add(uilib.NAV, s.line, f"`{s.id}` is no role's, so nobody can reach it", "name the roles that have it")
-    for line, what, fix in reached_from(mapped):
+    for line, what, fix in [*reached_from(mapped), *moved(mapped, {*by_path, *exempt})]:
         add(uilib.NAV, line, what, fix)
     for rel, line, what, fix in cannot_be_reached(root, universe, mapped, routes, exempt):
         add(rel, line, what, fix)
@@ -355,6 +356,40 @@ def reached_from(mapped: uilib.ScreenMap) -> list[tuple[int, str, str]]:
                     "name the screen in a menu that it is reached from",
                 )
             )
+    return out
+
+
+def moved(mapped: uilib.ScreenMap, live: set[str]) -> list[tuple[int, str, str]]:
+    """(line, what, fix) for each old address (`movedFrom`) that can't lead to its screen. The name of a `$` part
+    doesn't tell two addresses apart: `/stock/$id` is `/stock/$productId`."""
+
+    def shape(path: str) -> str:
+        return re.sub(r"\$\w*", "$", uilib.normal(path))
+
+    now = {shape(p): p for p in live}
+    claimed: dict[str, str] = {}
+    out: list[tuple[int, str, str]] = []
+    for s in mapped.screens:
+        for old in s.moved_from:
+            at = shape(old)
+            if not old.startswith("/") or re.search(r"[?#\s]", old):
+                what, fix = "isn't an address", 'write it as it was, from the root: movedFrom: ["/stock"]'
+            elif at in now:
+                what = f"is a page now (`{now[at]}`), so nobody is sent on from it"
+                fix = "take it out of `movedFrom`, or delete the old page: its route file, its screen and its helper"
+            elif at in claimed:
+                what = f"is in `movedFrom` of `{claimed[at]}` already"
+                fix = "leave it at the one screen it leads to"
+            elif sorted(uilib.params(old)) != sorted(uilib.params(s.to)):
+                what = f"hasn't the same `$` parts as `{s.to}`, so it can't say which one to open"
+                fix = (
+                    "give its parts the names they have in the new address, or put it at the screen that has the "
+                    "same ones"
+                )
+            else:
+                claimed[at] = s.id
+                continue
+            out.append((s.line, f"the old address `{old}` of `{s.id}` {what}", fix))
     return out
 
 

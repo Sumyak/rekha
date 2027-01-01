@@ -352,6 +352,38 @@ def test_the_map_says_where_the_page_of_one_thing_is_reached_from(orders, old, n
 
 
 @pytest.mark.parametrize(
+    ("screen", "old", "words"),
+    [
+        ("orders", '["/sales", "/orders/late"]', None),
+        ("order", '["/sales/$orderId", "/sales/$orderId/more"]', None),
+        ("orders", '["/owner/home"]', "is a page now"),
+        ("order", '["/orders/$id"]', "is a page now (`/orders/$orderId`)"),
+        ("orders", '["/sign-in"]', "is a page now"),
+        ("orders", '["/sales", "/sales"]', "is in `movedFrom` of `orders` already"),
+        ("orders", '["/sales/$orderId"]', "hasn't the same `$` parts as `/orders`"),
+        ("order", '["/sales"]', "hasn't the same `$` parts as `/orders/$orderId`"),
+        ("order", '["/sales/$saleId"]', "hasn't the same `$` parts"),
+        ("orders", '["sales"]', "isn't an address"),
+        ("orders", '["/sales?late=1"]', "isn't an address"),
+    ],
+)
+def test_an_old_address_leads_to_one_screen_that_can_open_it(orders, screen, old, words):
+    nav = orders / NAV
+    text = nav.read_text()
+    assert text.count(f'    id: "{screen}",\n') == 1
+    nav.write_text(text.replace(f'    id: "{screen}",\n', f'    id: "{screen}",\n    movedFrom: {old},\n'))
+    done = run_checks(orders, "nav-map")
+    if words is None:
+        assert done.returncode == 0, done.stdout + done.stderr
+        said = subprocess.run(
+            [sys.executable, "tools/screens.py", screen], cwd=orders, text=True, capture_output=True
+        ).stdout
+        assert "old addresses that lead here: /sales" in said, said
+    else:
+        assert done.returncode == 1 and words in done.stdout and "Fix:" in done.stdout, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize(
     ("helper", "words"),
     [
         (
@@ -1169,14 +1201,14 @@ BROWSER_CASES = [
         "a screen in the menu fails to get its data",
         {"frontend/src/features/place_order/usePlaceOrder.ts": lambda t: FAILING_DATA},
         "e2e/rules/roles.spec.ts",
-        "staff: the menu",
+        "staff: place-order opens from the menu",
         'main [role="alert"]',
     ),
     (
         "a role gets into another role's screen",
         {"frontend/src/app/routes/owner.home.tsx": lambda t: re.sub(r"\n\s*beforeLoad:[^\n]*", "", t)},
         "e2e/rules/roles.spec.ts",
-        "staff: a screen of another role",
+        "staff: owner-home, a screen of another role",
         "toHaveURL",
     ),
     (

@@ -2,9 +2,7 @@
 // the focus is, the menu can be reached and used, and Tab never gets stuck.
 import { homeScreenFor, menuFor } from "../../src/app/nav";
 import { roles } from "../../src/shared/roles";
-import { expect, test, useSeedRestore } from "../fixtures";
-
-useSeedRestore();
+import { expect, test } from "../fixtures";
 
 const role = roles[0];
 const MAX_STOPS = 80;

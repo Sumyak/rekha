@@ -11,10 +11,8 @@ import type { Page } from "@playwright/test";
 import { screensFor } from "../../src/app/nav";
 import { roles } from "../../src/shared/roles";
 import { addressOf } from "../../src/test/address";
-import { expect, test, useSeedRestore } from "../fixtures";
+import { expect, test } from "../fixtures";
 import { screenshot } from "../screenshot";
-
-useSeedRestore();
 
 const BLOCKING = new Set(["serious", "critical"]);
 

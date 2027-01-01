@@ -11,6 +11,7 @@ import {
   homeScreenFor,
   isDetail,
   menuFor,
+  movedTo,
   screenAt,
   screenById,
   screens,
@@ -74,6 +75,65 @@ describe("the screen map", () => {
       roles.map((role) => [role, screensFor(role).map((s) => s.id)]),
     );
     expect(roleScreens).toEqual(expected);
+  });
+});
+
+describe("an address that moved", () => {
+  const role = roles[0];
+  const planted = [
+    {
+      id: "goods",
+      label: "Goods",
+      to: "/moved-goods",
+      roles: [role],
+      movedFrom: ["/old-stock", "/moved-goods/1/all"],
+    },
+    {
+      id: "good",
+      label: "Good",
+      to: "/moved-goods/$shelf/$goodId",
+      under: "goods",
+      roles: [role],
+      movedFrom: ["/old-stock/$goodId/on/$shelf"],
+    },
+  ] as unknown as Screen[]; // no route makes these addresses, so the types would refuse them
+
+  beforeEach(() => {
+    screens.push(...planted);
+  });
+  afterEach(() => {
+    screens.length -= planted.length;
+  });
+
+  it("leads to the screen that says so, with its numbers, search and hash as they were", () => {
+    expect(movedTo("/old-stock")).toBe("/moved-goods");
+    expect(movedTo("/old-stock/")).toBe("/moved-goods");
+    expect(movedTo("/moved-goods/1/all?q=a%20b&page=2#low")).toBe(
+      "/moved-goods?q=a%20b&page=2#low",
+    );
+    expect(movedTo("/old-stock/7%2F8/on/3?page=2")).toBe("/moved-goods/3/7%2F8?page=2");
+  });
+
+  it("is no other address", () => {
+    for (const href of [
+      "/",
+      "/moved-goods",
+      "/moved-goods/1/2",
+      "/old-stock/7",
+      "/old-stocks",
+      "/Old-stock",
+      "/sign-in?next=/old-stock",
+    ]) {
+      expect(movedTo(href), href).toBeUndefined();
+    }
+  });
+
+  it("leads on from every one in the screen map", () => {
+    for (const screen of screens) {
+      for (const from of screen.movedFrom ?? []) {
+        expect(movedTo(addressOf(from)), from).toBe(addressOf(screen.to));
+      }
+    }
   });
 });
 

@@ -33,8 +33,8 @@ export const test = base.extend<Fixtures>({
       if (kept) {
         await page.context().addCookies(kept);
         if ((await page.request.get("/api/accounts/me")).ok()) return;
-        await page.context().clearCookies();
       }
+      await page.context().clearCookies(); // somebody else may be signed in here
       await page.request.get("/_allauth/browser/v1/config"); // the first CSRF cookie
       const cookies = await page.context().cookies();
       const token = cookies.find((cookie) => cookie.name === "csrftoken")?.value ?? "";
