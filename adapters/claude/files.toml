@@ -102,6 +102,15 @@ role = "instruction"
 when = "flags.has_ai"
 mode = "644"
 
+# Plan v0.1, step 6: the weekly cleanup, over `make cleanup`.
+[[file]]
+src = "templates/.claude/skills/cleanup/SKILL.md.j2"
+dest = ".claude/skills/cleanup/SKILL.md"
+kind = "seeded"
+role = "instruction"
+when = "true"
+mode = "644"
+
 # Plan 08 (registered in its T0): the flow skill, written by T12 to `make new-workflow`.
 [[file]]
 src = "templates/.claude/skills/add-workflow/SKILL.md.j2"

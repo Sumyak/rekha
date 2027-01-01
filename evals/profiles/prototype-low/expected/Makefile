@@ -20,7 +20,7 @@ FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
 comma := ,
 need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 
-.PHONY: setup dev fix lint typecheck test verify-fast verify e2e verify-full api health screens db-reset decision new-module new-feature new-screen new-adapter new-migration context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate merge check-pr nightly-on nightly-off nightly-status
+.PHONY: setup dev fix lint typecheck test verify-fast verify e2e verify-full api health cleanup screens db-reset decision new-module new-feature new-screen new-adapter new-migration context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate merge check-pr nightly-on nightly-off nightly-status
 
 
 setup:
@@ -97,6 +97,9 @@ api:
 
 health:
 	@$(UV) python -I tools/health/run.py $(if $(ONLY),--only "$(ONLY)") $(if $(MIN_LEVEL),--min-level "$(MIN_LEVEL)") $(if $(SEEN),--seen)
+
+cleanup:
+	@$(UV) python -I tools/health/cleanup.py
 
 screens:
 	$(call need,NAME,make screens NAME=order)

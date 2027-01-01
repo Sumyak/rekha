@@ -87,7 +87,7 @@ def _alike(found: list[tuple[str, str, str]]) -> list[str]:
 def _functions(text: str) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
     try:
         tree = ast.parse(text)
-    except SyntaxError:
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
         return []  # the checks say so
     return [n for n in tree.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and not n.decorator_list]
 

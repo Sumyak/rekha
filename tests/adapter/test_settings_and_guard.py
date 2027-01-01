@@ -49,7 +49,7 @@ def test_claude_code_gets_no_agents_and_only_the_skills_with_steps_nobody_could_
     claude = rendered("full-high") / ".claude"
     assert sorted(p.name for p in claude.iterdir()) == ["guard", "settings.json", "skills"]
     ours = {p.name for p in (claude / "skills").iterdir()} - {"impeccable", "webapp-testing"}
-    assert ours and all(name == "design" or name.startswith("add-") for name in ours), ours
+    assert ours and all(name in ("design", "cleanup") or name.startswith("add-") for name in ours), ours
 
 
 @pytest.mark.parametrize(("merge", "owner_merges"), [("person", True), ("agent", False)])
