@@ -140,6 +140,8 @@ The owner has updated the plugin and wants its setup in a repo an older one wrot
 - **One version at a time writes a repo.** `rekha render` and `rekha change` refuse a repo another version wrote, and say to upgrade first. A newer Rekha's own files among an older one's leave an app that doesn't start: tried on a repo of a week earlier, `make setup` failed and 7 of 16 quick checks with it.
 - **Rekha's version goes up with every change to what it writes or does.** Claude Code keeps an installed plugin at its version until that number changes, so without it nobody gets the change.
 - **All or nothing, on a branch, with nothing uncommitted,** as `rekha change`. Work left goes into a plan.
+- **A line that stands in a file more than once** is changed only where the lines around it say which one is meant; else the place is listed.
+- **A clone with only the last commits** is refused where the repo keeps no copy of what Rekha wrote: the answer is in the rest of its history.
 - **Too old:** a repo from before the tools were one file (R106).
 
 ## Adding a rule later

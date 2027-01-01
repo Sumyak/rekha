@@ -31,8 +31,10 @@ def load(repo: Path) -> dict[str, bytes]:
         return {}
     try:
         with zipfile.ZipFile(path) as z:
+            if any(info.compress_type != zipfile.ZIP_STORED for info in z.infolist()):
+                return {}  # not one that Rekha wrote
             return {info.filename: z.read(info) for info in z.infolist()}
-    except (OSError, ValueError, zipfile.BadZipFile):
+    except (OSError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile):
         return {}
 
 

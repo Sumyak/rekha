@@ -5,7 +5,10 @@ The older Rekha is made here: a repo of today's in which some files are said to 
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import signal
+import zipfile
 from dataclasses import replace
 from pathlib import Path
 
@@ -100,7 +103,7 @@ def test_a_repo_nobody_worked_in_becomes_todays(older, todays):
     assert done.upgrade.created == [CLEANUP] and done.upgrade.deleted == [GONE]
     same_as(todays, older)
     save(older)
-    assert upgrade.preview(profile(older)).same and apply(older).result is None
+    assert upgrade.preview(profile(older)).same and apply(older).upgrade.same
 
 
 def test_without_apply_nothing_is_written(older, capsys):
@@ -346,3 +349,75 @@ def test_a_tool_that_is_read_by_default_since_comes_along(older):
     profile(older).write_text(json.dumps(data | {"adapters": every[:1]}))
     save(older)
     assert upgrade.preview(profile(older)).data["adapters"] == every
+
+
+def test_a_copy_that_cant_be_read_is_no_copy(older):
+    """Git's history answers then; and a file that isn't one of Rekha's own making is never unpacked."""
+    data = (older / AS_WRITTEN).read_bytes()
+    at = data.index(b"PK\x01\x02") + 10  # how the first file is packed, in the list at the end
+    for how in (99, zipfile.ZIP_DEFLATED):
+        (older / AS_WRITTEN).write_bytes(data[:at] + bytes([how]) + data[at + 1 :])
+        assert written.load(older) == {}
+    edit(older, AGENTS, "\n## ", "\n## Ours\n\nOur words.\n\n## ")
+    save(older)
+    assert upgrade.preview(profile(older)).merged.keys() >= {AGENTS}
+
+
+def test_a_file_rekha_no_longer_writes_and_the_team_changed_becomes_theirs(older):
+    manifest = Manifest.load(older)
+    manifest.files[GONE] = replace(manifest.files[GONE], kind="owned")
+    manifest.save(older)
+    (older / GONE).write_text("Old, and ours.\n")
+    save(older)
+    done = apply(older, keep_edits=True)
+    assert f"{GONE}: {upgrade.NO_LONGER}" in map(str, done.upgrade.by_hand)
+    assert (older / GONE).read_text() == "Old, and ours.\n" and GONE not in Manifest.load(older).files
+
+
+def test_a_file_of_rekhas_that_stays_the_teams_is_named(older):
+    (older / MAKEFILE).write_text((older / MAKEFILE).read_text() + "\nours:\n\ttrue\n")
+    save(older)
+    said = "\n".join(upgrade.page(upgrade.preview(profile(older), keep_edits=True)))
+    assert f"yours stay, with what is new in them:\n- {MAKEFILE}" in said
+
+
+def test_what_a_moved_file_needs_is_there_in_full(older):
+    (older / TABS).rename(older / "frontend/src/app/Moved.tsx")
+    save(older)
+    done = apply(older)
+    assert [p.path for p in done.upgrade.by_hand] == [TABS] and done.places
+    assert "-// 0.1\n" in done.places.read_text()
+
+
+def test_a_clone_of_the_last_commit_says_what_it_lacks(older, tmp_path):
+    (older / AS_WRITTEN).unlink()
+    save(older)
+    edit(older, AGENTS, "\n## ", "\nOurs.\n\n## ")
+    save(older)
+    git(tmp_path, "clone", "-q", "--depth", "1", f"file://{older}", "short")
+    with pytest.raises(change.ChangeError, match="git fetch --unshallow"):
+        upgrade.preview(profile(tmp_path / "short"))
+
+
+def test_told_to_stop_on_the_way_it_puts_every_file_back(older, monkeypatch):
+    before, listened = files(older), signal.getsignal(signal.SIGTERM)
+    monkeypatch.setattr(upgrade, "write_plan", lambda *_a, **_k: os.kill(os.getpid(), signal.SIGTERM))
+    with pytest.raises(change.ChangeError, match="told to stop.*|every file is as it was"):
+        apply(older)
+    assert files(older) == before and signal.getsignal(signal.SIGTERM) is listened
+
+
+def test_a_manifest_left_at_the_older_version_is_work(todays, tmp_path):
+    """A merge that took the older side of it: a render refuses the repo, so the upgrade has to put it right."""
+    repo = tmp_path / "repo"
+    shutil.copytree(todays, repo)
+    manifest = Manifest.load(repo)
+    manifest.rekha_version = "0.1.0"
+    manifest.save(repo)
+    git(repo, "init", "-qb", "upgrade-rekha")
+    save(repo)
+    done = apply(repo)
+    assert not done.upgrade.same and done.plan
+    (repo / done.plan).unlink()
+    render(profile(repo), repo)
+    same_as(todays, repo)

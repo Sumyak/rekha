@@ -20,6 +20,7 @@ import rekha
 from rekha import interview, unpack, written
 from rekha.change import (
     GENERATED,
+    GONE,
     ChangeError,
     Difference,
     Place,
@@ -48,7 +49,7 @@ from rekha.manifest import Entry, Manifest, file_drift, sha256_bytes, version_nu
 from rekha.pack import Pack, load_pack
 from rekha.preflight import has_commit
 from rekha.profile import ProfileError, pack_name_problems, read_json_object, validate_profile
-from rekha.render import RULES_MD, Planned, RenderResult, is_migration, other_version, rules_md_rules
+from rekha.render import RULES_MD, Planned, is_migration, other_version, rules_md_rules
 
 NOTES = rekha.CORE / "upgrades"
 LAST = ("make setup", "make api", "make fix")  # setup first: the installed packages are the older Rekha's
@@ -66,6 +67,7 @@ class Upgrade(Difference):
     notes: list[str]  # what changes for a person, in words
     answers: list[str]  # questions that came or went
     own: dict[str, bytes] = field(default_factory=dict)  # the team's versions of Rekha's files, as they will be
+    carried: list[str] = field(default_factory=list)  # those of them that change, or are the team's from now on
     unknown: list[str] = field(default_factory=list)
     same: bool = False  # nothing to do at all
 
@@ -73,7 +75,6 @@ class Upgrade(Difference):
 @dataclass
 class Upgraded:
     upgrade: Upgrade
-    result: RenderResult | None
     plan: str | None
     places: Path | None  # each place to change by hand, in full
 
@@ -125,6 +126,7 @@ def preview(
             upgrade.work += [c["work"] for c in changes if "work" in c]
 
     bases = written.originals(repo, manifest, manifest.files)
+    _check_history(bases, new, manifest, repo)
     old = {
         dest: Planned(dest, entry.kind, bases[dest], entry.mode, {}, "as written")
         for dest, entry in manifest.files.items()
@@ -149,7 +151,7 @@ def preview(
             else:
                 one_file(upgrade, repo, manifest, dest, None, will, committed=committed)
         elif _their_version(repo, dest, entry, will, drifted):
-            _own_version(upgrade, repo, dest, bases.get(dest), will)
+            _own_version(upgrade, repo, dest, entry, bases.get(dest), will)
         elif entry.kind == "seeded" or (will and will.kind == "seeded"):
             _team_file(upgrade, repo, manifest, dest, entry, old.get(dest), will, committed=committed)
         elif will is None:
@@ -160,10 +162,8 @@ def preview(
     upgrade.work += _two_ends(upgrade, repo, manifest)
     upgrade.by_hand = [p for p in upgrade.by_hand if not _newer_already(p, repo)]
     still_there(upgrade, repo, manifest, old, new, None)
-    nothing = not any(
-        (upgrade.owned, upgrade.merged, upgrade.created, upgrade.deleted, upgrade.by_hand, upgrade.kept_migrations)
-    )
-    upgrade.same = nothing and new_data == data
+    found = (upgrade.owned, upgrade.merged, upgrade.created, upgrade.deleted, upgrade.by_hand, upgrade.kept_migrations)
+    upgrade.same = not any((*found, upgrade.carried)) and new_data == data and before == rekha.__version__
     return upgrade
 
 
@@ -195,6 +195,20 @@ def _check_version(data: dict[str, Any], manifest: Manifest, repo: Path) -> str:
             "up a new folder with the same answers (.rekha/profile.json), then move your own modules over."
         )
     return ".".join(map(str, wrote))
+
+
+def _check_history(bases: dict[str, bytes], new: dict[str, Planned], manifest: Manifest, repo: Path) -> None:
+    """A clone that holds only the last commits can't say what Rekha first wrote, where the repo keeps no copy."""
+    short = (git(repo, "rev-parse", "--is-shallow-repository") or "").strip() == "true"
+    if short and any(
+        e.kind == "seeded" and d not in bases and (d not in new or e.sha256 != sha256_bytes(new[d].data))
+        for d, e in manifest.files.items()
+        if not GENERATED.search(d)
+    ):
+        raise ChangeError(
+            "This clone holds only part of the repo's history, and what Rekha first wrote is in the rest. "
+            "Fix: `git fetch --unshallow`, then run it again."
+        )
 
 
 def _check_edits(drifted: list[str], manifest: Manifest, repo: Path, keep_edits: bool) -> None:
@@ -265,7 +279,9 @@ def _their_version(repo: Path, dest: str, entry: Entry, will: Planned | None, dr
     )
 
 
-def _own_version(upgrade: Upgrade, repo: Path, dest: str, base: bytes | None, will: Planned | None) -> None:
+def _own_version(
+    upgrade: Upgrade, repo: Path, dest: str, entry: Entry, base: bytes | None, will: Planned | None
+) -> None:
     """The team's own version of a file of Rekha's, with what the new Rekha changes carried into it."""
     now = (repo / dest).read_bytes()
     if will is None:
@@ -274,6 +290,8 @@ def _own_version(upgrade: Upgrade, repo: Path, dest: str, base: bytes | None, wi
     upgrade.own[dest] = now
     upgrade.bases[dest] = will.data
     current = read_text(repo / dest)
+    if not entry.edited or will.data not in (base, now):
+        upgrade.carried.append(dest)
     if will.data in (base, now):
         return
     if base is None or current is None:
@@ -303,6 +321,9 @@ def _team_file(
         upgrade.bases[dest] = will.data
     if was is not None:
         one_file(upgrade, repo, manifest, dest, was, will, committed=committed)
+    elif will and not target.exists():
+        upgrade.by_hand.append(Place(dest, 0, f"{GONE}, and {UNKNOWN}"))
+        upgrade.unknown.append(dest)
     elif target.is_file() and not (will and target.read_bytes() == will.data):
         upgrade.by_hand.append(Place(dest, 0, UNKNOWN if will else NO_LONGER))
         if will:
@@ -356,13 +377,13 @@ def apply(
         check_branch(repo, "An upgrade", "upgrade-rekha")
     upgrade = preview(profile_path, keep_edits=keep_edits, answers=answers, rekha_root=rekha_root)
     if upgrade.same:
-        return Upgraded(upgrade, None, None, None)
+        return Upgraded(upgrade, None, None)
     full = _in_full(upgrade, repo)
     with all_or_nothing(repo, upgrade):
-        manifest = Manifest.load(repo)
+        manifest, outlived = Manifest.load(repo), {p.path for p in upgrade.by_hand if p.says == NO_LONGER}
         for dest, entry in list(manifest.files.items()):
             will = upgrade.new.get(dest)
-            if will is None and entry.kind == "seeded":
+            if will is None and (entry.kind == "seeded" or dest in outlived):
                 manifest.remove(dest)  # Rekha no longer writes it: what is left of it is the team's alone
             elif dest in upgrade.own:
                 sha = sha256_bytes((repo / dest).read_bytes())
@@ -370,7 +391,7 @@ def apply(
             elif entry.kind == "seeded" and will and will.kind == "owned" and not (repo / dest).exists():
                 manifest.remove(dest)  # Rekha's from now on, so it is written again
         manifest.save(repo)
-        result = write(profile_path, repo, upgrade, rekha_root)
+        write(profile_path, repo, upgrade, rekha_root)
         _record_own(upgrade, repo)
         plan = write_plan(
             repo,
@@ -380,7 +401,7 @@ def apply(
             task="`/rekha:upgrade`: bring this repo up to the newer Rekha",
             goal=f"The repo works as Rekha {upgrade.after} sets one up, with the team's own changes kept.",
         )
-    return Upgraded(upgrade, result, plan, _write_places(repo, full))
+    return Upgraded(upgrade, plan, _write_places(repo, full))
 
 
 def _record_own(upgrade: Upgrade, repo: Path) -> None:
@@ -434,6 +455,7 @@ def page(upgrade: Upgrade) -> list[str]:
         f"Rekha {upgrade.before} -> {upgrade.after}",
         *some("What changes for you", upgrade.notes),
         *some("Questions", upgrade.answers),
+        *some("Rekha's files that you changed: yours stay, with what is new in them", upgrade.carried),
         *what_changes(upgrade),
     ]
 

@@ -354,6 +354,31 @@ def test_merge_keeps_the_teams_words_under_their_own_heading():
     assert change.merge("f.md", base, new, ours) == (ours.replace("\n## Kept", "\n## Seen\n\nBy whom.\n\n## Kept"), [])
 
 
+def test_merge_never_changes_a_copy_of_the_line_it_means():
+    base = "def a():\n    x = 1\n    return x\n\n\ndef b():\n    x = 1\n    return x\n"
+    new = base.replace("x = 1", "x = 2", 1)
+    ours = "def renamed():\n    x = 1\n    return x\n"  # a is gone, b has another name
+    got, places = change.merge("f.py", base, new, ours)
+    assert got == ours and [p.will for p in places] == [("    x = 2\n",)]
+
+
+def test_merge_drops_no_line_because_it_stands_elsewhere():
+    base = 'OTHER = [\n    "y",\n]\n__all__ = [\n    "x",\n    "z",\n]\n'
+    new, ours = (base.replace('    "z"', f'    "{n}",\n    "z"') for n in ("y", "o"))
+    assert change.merge("f.py", base, new, ours)[0].endswith('"x",\n    "y",\n    "o",\n    "z",\n]\n')
+    base, new = "a\n    save(a)\nb\n", "a\nsave(a)\nb\n"
+    assert len(change.merge("f.py", base, new, "A\n    save(a) # ours\nb\n")[1]) == 1
+
+
+def test_merge_does_nothing_twice():
+    base = "# P\n\n## Who\n\nAs built.\n\n## Kept\n\nAll.\n"
+    new = base.replace("\n## Kept", "\n## Seen\n\nBy whom.\n\n## Kept").replace("As built.\n", "")
+    assert change.merge("f.md", base, new, new) == (new, [])
+    ours = base.replace("\n## Kept", "\n## Seen\n\nOur own.\n\n## Kept")
+    got, places = change.merge("f.md", base, new, ours)
+    assert got.count("## Seen") == 1 and len(places) == 1
+
+
 def test_every_row_of_work_names_a_question_and_reads():
     values: dict[str, Any] = {"before": [], "after": ["x"], "added": ["x"], "gone": ["y"]}
     for row in change._work():

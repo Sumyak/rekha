@@ -12,8 +12,11 @@ import ast
 import copy
 import functools
 import re
+import signal
 import subprocess
+import threading
 import tomllib
+from collections import Counter
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -163,34 +166,58 @@ def merge(path: str, base: str, new: str, current: str) -> tuple[str, list[Place
     for block in SequenceMatcher(None, was, now, autojunk=False).get_matching_blocks():
         at |= {block.a + i: block.b + i for i in range(block.size)}
     at[-1], at[len(was)] = -1, len(now)  # the file's two ends
+    once = {line for line, n in Counter(was).items() if n == 1} & {line for line, n in Counter(now).items() if n == 1}
+
+    def sure(i: int) -> bool:
+        """Whether the lines that match around this one are the same lines, not a copy elsewhere (`return None`)."""
+        for step in (-1, 1):
+            k = i
+            while k in at and at[k] - at[i] == k - i:
+                if k in (-1, len(was)) or was[k] in once:
+                    return True
+                k += step
+        return False
+
     edits: list[tuple[int, int, list[str]]] = []
     places: list[Place] = []
     for tag, i1, i2, j1, j2 in SequenceMatcher(None, was, will, autojunk=False).get_opcodes():
         if tag == "equal":
             continue
-        if path.endswith(".md") and i1 == i2 and (found := _own_section(was, will[j1:j2], i1, at, now)):
+        gone, wanted = was[i1:i2], will[j1:j2]
+        before = max((at[i] for i in range(-1, i1) if i in at), default=-1)
+        after = min((at[i] for i in range(i2, len(was) + 1) if i in at), default=len(now))
+        page = path.endswith(".md")
+        theirs = page and any(x.startswith("#") and x in now and x not in was for x in wanted)
+        if theirs and _holds(now, wanted):
+            continue  # the same section already
+        if page and not theirs and not gone and (found := _own_section(was, wanted, i1, at, now)):
             edits.append((found[0], found[0], found[1]))
             continue
         # The lines themselves, and the one on each side when nothing but an insertion ties them to a place.
-        first, last = (i1, i2 - 1) if i2 > i1 else (i1 - 1, i1)
+        first, last = (i1, i2 - 1) if gone else (i1 - 1, i1)
         spot = [at.get(i) for i in range(first, last + 1)]
         start = spot[0]
-        if start is not None and all(s == start + k for k, s in enumerate(spot)):
-            begin = start if i2 > i1 else start + 1
-            edits.append((begin, begin + i2 - i1, will[j1:j2]))
+        if start is not None and all(s == start + k for k, s in enumerate(spot)) and sure(first) and not theirs:
+            begin = start if gone else start + 1
+            edits.append((begin, begin + len(gone), wanted))
             continue
-        before = max((at[i] for i in range(-1, i1) if i in at), default=-1)
-        after = min((at[i] for i in range(i2, len(was) + 1) if i in at), default=len(now))
-        if will[j1:j2] and "".join(will[j1:j2]) in "".join(now[before + 1 : after]):
-            continue  # the team already wrote it
-        if i1 == i2 and (found := _anywhere(will[j1:j2], now, before, after)):
+        between = now[before + 1 : after]
+        if _holds(between, wanted) if wanted else not "".join(between).strip():
+            continue  # the team already wrote it, or took it out
+        if not gone and (found := _anywhere(wanted, now, before, after)):
             edits.append((found[0], found[0], found[1]))
             continue
-        lines = tuple(was[i1:i2]), tuple(will[j1:j2])
+        lines = tuple(gone), tuple(wanted)
         places.append(Place(path, max(before + 2, 1), _wanted(*lines), *lines))
     for begin, end, lines in reversed(edits):
         now[begin:end] = lines
     return "".join(now), places
+
+
+def _holds(text: list[str], lines: list[str]) -> bool:
+    """Whether `lines` stand in `text`, one after the other; empty lines don't count."""
+    here, want = ([x.rstrip() for x in some if x.strip()] for some in (text, lines))
+    return any(here[i : i + len(want)] == want for i in range(len(here) - len(want) + 1))
 
 
 def _own_section(
@@ -205,7 +232,9 @@ def _own_section(
     last = max((at[j] for j in range(-1, i) if j in at and (j < 0 or was[j].strip())), default=-1)
     theirs = [line for line in now[last + 1 : at[k]] if line.strip()]
     deep = len(text[0]) - len(text[0].lstrip("#"))
-    if not theirs or any(0 < len(x) - len(x.lstrip("#")) < deep for x in theirs) or not now[at[k] - 1].endswith("\n"):
+    if not theirs or not now[at[k] - 1].endswith("\n"):
+        return None
+    if any(0 < len(x) - len(x.lstrip("#")) < deep for x in theirs):
         return None
     text[-1] = text[-1].rstrip("\n") + "\n"
     above = [] if not now[at[k] - 1].strip() else ["\n"]
@@ -214,15 +243,20 @@ def _own_section(
 
 def _anywhere(lines: list[str], now: list[str], before: int, after: int) -> tuple[int, list[str]] | None:
     """Where new lines go whose order says nothing, next to a line of their kind, though the team wrote some there
-    too; and which of them, without those the file has. None for any other line."""
+    too; and which of them, without those that stand there already. None for any other line."""
     for kind in (IMPORT, OFFERED):
         if not all(kind.fullmatch(line.rstrip()) for line in lines):
             continue
         for near, spot in ((before, before + 1), (after, after)):
-            if 0 <= near < len(now) and kind.fullmatch(now[near].rstrip()):
-                top = next((x for x in reversed(now[: near + 1]) if x.strip() and not x[0].isspace()), "")
-                if kind is IMPORT or top.startswith("__all__"):
-                    return spot, [line for line in lines if line not in now]
+            if not (0 <= near < len(now) and kind.fullmatch(now[near].rstrip())):
+                continue
+            if kind is IMPORT:
+                return spot, [line for line in lines if line not in now]
+            outer = [i for i, x in enumerate(now) if x.strip() and not x[0].isspace()]
+            top = max((i for i in outer if i < near), default=0)
+            if now[top].startswith("__all__"):
+                names = now[top : min((i for i in outer if i > near), default=len(now))]
+                return spot, [line for line in lines if line not in names]
     return None
 
 
@@ -508,9 +542,10 @@ def one_file(
         return
     if not there:
         if will:
-            _, places = merge(dest, was.data.decode("utf-8"), will.data.decode("utf-8"), "")
-            wanted = list(dict.fromkeys(p.says for p in places))
-            change.by_hand += [Place(dest, 0, f"{GONE}: {says}") for says in wanted]
+            lines = [p.data.decode("utf-8").splitlines(keepends=True) for p in (was, will)]
+            parts = SequenceMatcher(None, *lines, autojunk=False).get_opcodes()
+            wanted = [(tuple(lines[0][a:b]), tuple(lines[1][c:d])) for tag, a, b, c, d in parts if tag != "equal"]
+            change.by_hand += [Place(dest, 0, f"{GONE}: {_wanted(*w)}", *w) for w in dict.fromkeys(wanted)]
         return
     current = read_text(target)
     if will is None:
@@ -680,7 +715,10 @@ def write(profile_path: Path, repo: Path, change: Difference, rekha_root: Path |
 
 @contextmanager
 def all_or_nothing(repo: Path, change: Difference) -> Iterator[None]:
-    """A change that fails on the way leaves every file as it was."""
+    """A change that fails on the way, or is told to stop, leaves every file as it was."""
+
+    def stop(number: int, _frame: object) -> None:
+        raise SystemExit(f"it was told to stop (signal {number})")
 
     def present() -> set[str]:
         folders = [repo / DECISIONS, repo / "docs/plans/active"]
@@ -697,6 +735,8 @@ def all_or_nothing(repo: Path, change: Difference) -> Iterator[None]:
     }
     touched |= {line.rsplit(" (", 1)[0] for line in change.owned}
     before = {p: (f.read_bytes(), f.stat().st_mode & 0o777) for p in present() if (f := repo / p).is_file()}
+    listens = threading.current_thread() is threading.main_thread()
+    was = signal.signal(signal.SIGTERM, stop) if listens else None  # what ends a command that took too long
     try:
         yield
     except BaseException as e:
@@ -712,6 +752,9 @@ def all_or_nothing(repo: Path, change: Difference) -> Iterator[None]:
         if isinstance(e, (OSError, ValueError, LookupError, SystemExit)):
             raise ChangeError(f"It stopped on the way, and every file is as it was before. What stopped it: {e}") from e
         raise
+    finally:
+        if listens:
+            signal.signal(signal.SIGTERM, was)
 
 
 def _write_decision(repo: Path, change: Change, words: str, today: date) -> str:
