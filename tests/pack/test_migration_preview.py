@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -222,6 +223,62 @@ def test_a_question_nobody_answers_says_how_to_answer_it(argv, tmp_path, monkeyp
     assert "2) Ignore" in said.out and "ANSWER=2" in said.err and "EOFError" not in said.err
     assert tool.main([*argv, "--answer", "2 y"]) == 0
     assert given == ["", "2\ny\n"]
+
+
+def test_the_preview_asks_what_the_real_run_asks(tmp_path):
+    """Django leaves its questions out of a dry run: a required column showed a file without its default, and "needs no
+    yes", where the real run stopped with a question (the growth trials)."""
+    asks = tmp_path / "django/db/migrations/questioner.py"
+    asks.parent.mkdir(parents=True)
+    asks.write_text(
+        "class InteractiveMigrationQuestioner:\n    def __init__(self, dry_run=None): self.dry_run = dry_run\n"
+    )
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "backend/manage.py").write_text(
+        "import sys\nfrom django.db.migrations.questioner import InteractiveMigrationQuestioner as Q\n"
+        "print(Q(dry_run=True).dry_run, sys.argv, __name__)\n"
+    )
+    asking = load_tool("tools/scaffold/new_migration.py").ASKING
+    argv = [sys.executable, "-c", asking, "makemigrations", "billing"]
+    done = subprocess.run(argv, cwd=tmp_path, text=True, capture_output=True)
+    assert done.stdout.strip() == "False ['backend/manage.py', 'makemigrations', 'billing'] __main__", done.stderr
+
+
+@pytest.mark.parametrize("argv", [["billing"], ["billing", "--dry-run"]])
+def test_an_answer_that_stops_django_says_what_to_do_next(argv, tmp_path, monkeypatch, capsys):
+    tool = load_tool("tools/scaffold/new_migration.py")
+    stopped = subprocess.CompletedProcess([], 3, stdout="2) Quit\n", stderr="")
+    monkeypatch.setattr(tool.subprocess, "run", lambda *_, **__: stopped)
+    monkeypatch.setattr(tool, "module_names", lambda root: ["billing"])
+    monkeypatch.setattr(tool, "ROOT", fake_repo(tmp_path))
+    assert tool.main([*argv, "--answer", "2"]) == 2
+    assert "change the field in the model" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("given", "read"),
+    [
+        ("2 y", ["2", "y"]),
+        ("1 ''", ["1", "''"]),
+        ("1 'to do' y", ["1", "'to do'", "y"]),
+        ("1 datetime.date(2026, 1, 1)", ["1", "datetime.date(2026, 1, 1)"]),
+        ("1 don't", ["1", "don't"]),
+    ],
+)
+def test_an_answer_may_hold_spaces(given, read):
+    assert load_tool("tools/scaffold/new_migration.py").answered(given).splitlines() == read
+
+
+def test_a_preview_with_answers_shows_what_they_made(tmp_path, monkeypatch, capsys):
+    """Two answers in the wrong order made `CharField(default=7)`, and the preview said only "needs no yes"."""
+    tool = load_tool("tools/scaffold/new_migration.py")
+    done = subprocess.CompletedProcess([], 0, stdout=DJANGO_DRY_RUN, stderr="")
+    monkeypatch.setattr(tool.subprocess, "run", lambda *_, **__: done)
+    monkeypatch.setattr(tool, "module_names", lambda root: ["billing"])
+    monkeypatch.setattr(tool, "ROOT", fake_repo(tmp_path))
+    assert tool.main(["billing", "--dry-run", "--answer", "1 7"]) == 0
+    said = capsys.readouterr().out
+    assert DJANGO_DRY_RUN in said and said.splitlines()[-1].endswith('make new-migration MODULE=billing ANSWER="1 7"')
 
 
 def test_the_makefile_passes_dry_through(rendered):

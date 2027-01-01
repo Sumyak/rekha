@@ -66,9 +66,14 @@ nightly-status:
 	@$(TOOL) tools/health/schedule.py status
 
 fix:
-	$(UV) ruff format backend
-	$(UV) ruff check --fix backend
-	@if [ -f frontend/package.json ]; then pnpm --dir frontend exec prettier --write . && pnpm --dir frontend exec eslint --fix .; fi
+	@left=0; \
+	$(UV) ruff check --fix backend || left=1; \
+	$(UV) ruff format backend || left=1; \
+	if [ -f frontend/package.json ]; then \
+		pnpm --dir frontend exec prettier --write --list-different . || left=1; \
+		pnpm --dir frontend exec eslint --fix . || left=1; \
+	fi; \
+	exit $$left
 
 lint:
 	@$(TOOL) tools/verify.py --only lint

@@ -30,6 +30,7 @@ ROLE_SCREENS = Path(stack.MODULES, "accounts/role_screens.json")
 SNAPSHOTS = Path("frontend/e2e/rules/__snapshots__")  # each role's menu, for e2e/rules/roles.spec.ts
 RULE_SPECS = "frontend/e2e/rules"  # the browser tests that open every screen
 SOURCES = Path("frontend/src")
+ABOUT_SCREENS = re.compile(r"screen(?!\.)", re.IGNORECASE)  # not `screen.getByText`, a test's
 SCREENS_BEGIN, SCREENS_END = "// screens:begin", "// screens:end"
 SPREAD_ROLES = "...roles"  # `roles: [...roles]` means every role
 
@@ -270,8 +271,8 @@ def browser_tests(names: list[str], root: Path = ROOT) -> tuple[str, str]:
     return RULE_SPECS, rf"(^| )({ids}) as [^:]+: loads |: ({ids})(,| opens )|: the links on ({ids}) lead "
 
 
-def uses(root: Path, needles: list[str]) -> list[str]:
-    """`path:line  text` for each source line holding a needle (generated code and nav.ts are skipped)."""
+def uses(root: Path, screen: str, needles: list[str]) -> list[str]:
+    """`path:line  text` for each source line that names the screen or holds a needle (not generated code or nav.ts)."""
     found: list[str] = []
     skip = {NAV.as_posix()}
     for path in sorted((root / SOURCES).rglob("*.ts*")):
@@ -279,7 +280,10 @@ def uses(root: Path, needles: list[str]) -> list[str]:
         if "/shared/api/" in rel or rel in skip or rel.endswith("routeTree.gen.ts"):
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if any(n in line for n in needles):
+            # `"orders"` is also a list's cache key or a word in a sentence. It means the screen in src/app, in a line
+            # about screens, and in links.ts, where a page that goes leaves its name behind.
+            names = rel.endswith("shared/links.ts") or ("/src/app/" in rel and ".test." not in rel)
+            if any(n in line for n in needles) or (f'"{screen}"' in line and (names or ABOUT_SCREENS.search(line))):
                 found.append(f"{rel}:{number}  {line.strip()}")
     return found
 
@@ -318,10 +322,10 @@ def describe(name: str, root: Path = ROOT) -> str:
         for child in screens:
             if child["under"] == s["id"]:
                 out.append(f'  page under it: {child["id"]} ("{child["label"]}") at {child["to"]}')
-        needles = [f'"{s["id"]}"', f'"{s["to"]}"']
+        needles = [f'"{s["to"]}"']
         if s["canonicalFor"] or not in_menu(s):
             needles.append(f"{helper}(")
-        pointing = uses(root, needles)
+        pointing = uses(root, str(s["id"]), needles)
         out.append("  points to it from:" if pointing else "  nothing outside the map points to it")
         out.extend(f"    {line}" for line in pointing)
     return "\n".join(out)

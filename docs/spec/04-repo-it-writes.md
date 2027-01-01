@@ -156,7 +156,7 @@ A typical change touches one feature folder: endpoint, logic and tests together.
 
 **Everything the render and the scaffolds write passes the repo's own format and lint checks,** at every name length the interview accepts, and nothing is formatted after the write. So the bytes are the same whether or not the formatters are installed.
 
-**`make new-migration … DRY=1`** prints the file it would write, and whether it only adds or needs a yes, with the reason.
+**`make new-migration … DRY=1`** prints the file it would write, and whether it only adds or needs a yes, with the reason. It asks what the real run asks (R131): Django's own dry run leaves its questions out, and then shows a file without the answer.
 
 ## Flows across modules
 

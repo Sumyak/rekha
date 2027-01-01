@@ -1,6 +1,6 @@
 [project]
 name = "rekha"
-version = "0.3.3"
+version = "0.3.4"
 description = "Interviews a product owner, then writes an agent-native repo setup."
 readme = "README.md"
 license = "MIT"

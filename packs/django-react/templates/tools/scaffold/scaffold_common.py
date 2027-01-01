@@ -78,7 +78,12 @@ def check_name(name: str, what: str, *, reserved: set[str]) -> str:
             f"{name!r} is {len(name)} characters; the most for a {what} name is {NAME_MAX}. Fix: choose a shorter name."
         )
     if keyword.iskeyword(name):
-        raise ScaffoldError(f"{name!r} is a Python keyword, so it can't be a {what} name. Fix: choose another name.")
+        raise ScaffoldError(
+            f"{name!r} is a Python keyword, so it can't be a {what} name. Fix: choose another name, "
+            f"like `{name}_page`; the words people read can still be changed."
+            if what == "screen"
+            else f"{name!r} is a Python keyword, so it can't be a {what} name. Fix: choose another name."
+        )
     if name in reserved:
         raise ScaffoldError(
             f"{name!r} is already used by the framework or by Rekha's own modules. Fix: choose another name."

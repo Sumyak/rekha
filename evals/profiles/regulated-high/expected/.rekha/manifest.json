@@ -48,7 +48,7 @@
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "7254254b6a5d91455a525981fa94ec78a7b822ea0fcc2b00d63abcb53b42b584"
+      "sha256": "eed05eebd4161f027becc5dfe7b6c472c070f9b05ee6dae4027aaa19228f6dcd"
     },
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
@@ -632,7 +632,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "54f4c250e5921d572b176122783d28b1e9f924fa95246c192985b535fa1ab39c"
+      "sha256": "c7422669a528dc228674b168188709ff2bd3146d4770ffe63c8e69b5259742e0"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -647,7 +647,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d1b1578da7f5cccf9449c0d4e2efe5dfac75a729f292d3a6739e3b0fdf6699e0"
+      "sha256": "25be271d6fe8c57cf3369ebde525166b3ecd265d0777ef5208cf6588ed2c9099"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -2346,6 +2346,6 @@
     }
   },
   "profile_sha256": "febaf3f32f07ca82134fc52a08294629cf25f4719f00d91f5a33ceb8cc1ef183",
-  "rekha_version": "0.3.3",
+  "rekha_version": "0.3.4",
   "schema_version": 1
 }

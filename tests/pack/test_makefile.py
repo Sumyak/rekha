@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -131,6 +132,24 @@ def test_new_arguments_are_passed_on(rendered):
     assert done.returncode == 0 and "--critical" in done.stdout, done.stdout
     done = run(repo, "make", "-n", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders")
     assert 'tools/rules.py activate --rule "R-NEVER-3" --target "orders"' in done.stdout, done.stdout + done.stderr
+
+
+def test_make_fix_goes_on_past_a_fault_it_cant_mend(rendered, tmp_path):
+    """One undefined name in the back end left the screens unformatted, so an agent ran it three times."""
+    repo, seen = tmp_path / "repo", tmp_path / "seen"
+    shutil.copytree(rendered("full-high"), repo, ignore=shutil.ignore_patterns(".venv", "node_modules"))
+    fakes = tmp_path / "bin"
+    fakes.mkdir()
+    for name, fault in (("uv", 'case "$*" in *"ruff check"*) exit 1;; esac'), ("pnpm", "")):
+        (fakes / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{seen}"\n{fault}\n')
+        (fakes / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}"}
+    done = subprocess.run(["make", "fix"], cwd=repo, env=env, text=True, capture_output=True)
+    assert done.returncode != 0
+    ran = seen.read_text()
+    assert [w in ran for w in ("ruff check --fix", "ruff format", "prettier --write", "eslint --fix")] == [True] * 4, (
+        ran
+    )
 
 
 def test_a_target_missing_its_argument_says_how(rendered, tmp_path):

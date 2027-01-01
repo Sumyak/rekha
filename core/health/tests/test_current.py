@@ -606,6 +606,19 @@ def test_a_helper_written_again_is_listed(ready):
     assert any("`initials` is written 2 times" in s for s in said)
 
 
+def test_the_copies_past_the_first_are_named_too(ready):
+    """It said "15 more helpers are copied" in "the same kinds of place": nobody could find one."""
+    for module in ("one", "two"):
+        folder = ready / "backend/modules" / module
+        folder.mkdir(parents=True)
+        body = "    a = [c for c in text if c.isalpha() and c != '{n}']\n"
+        body += "    return ''.join(sorted(set(a)))[:{n}] + text[{n}:]\n"
+        (folder / "words.py").write_text("\n\n".join(f"def w{n}(text):\n{body.format(n=n)}" for n in range(1, 8)))
+    last = found(ready, "rules.copied-helpers")[-1]
+    assert last.what == "2 more helpers are copied"
+    assert len(re.findall(r"`w\d` \(backend/modules/one/words\.py:\d+\)", str(last.where))) == 2, last.where
+
+
 PLAN = """# Plan: cancel
 - Task: #212
 - Status: active
