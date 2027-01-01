@@ -116,7 +116,7 @@ MANIFEST = ".rekha/manifest.json"
 RULES_MD = Path("docs/rules.md")
 CRITICAL_LINE = re.compile(r"^critical = .*$", re.M)
 CRITICAL_YES = (
-    "- Critical: yes. A mistake here is costly, so its rules live only in pure logic.py files, tested through every "
+    "- Critical: yes. A mistake here is costly, so its rules live only in pure `logic` files, tested through every "
     "way in."
 )
 ENTRY = re.compile(r"^### (\S+): ")  # a rule's entry in docs/rules.md
@@ -508,7 +508,7 @@ def make_critical(root: Path, name: str, above: str | None, today: str | None = 
     changed = sorted(rel for rel, data in now.items() if kept[0].get(rel) != data)
     own = {p.relative_to(root).as_posix() for p in written}
     return written, [
-        f"`{name}` is a critical module now: its rules live only in a pure logic.py, tested through every way in. "
+        f"`{name}` is a critical module now: its rules live only in pure `logic` files, tested through every way in. "
         "Changed with it:",
         *(f"- {rel}" for rel in changed if rel not in own),
         *(f"`make rules`: {line}" for line in said),

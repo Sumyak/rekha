@@ -100,7 +100,7 @@ RULES = [
     ("R-TENANT", "Every query is scoped to one organisation", "scoped-data", "none", "", "default", "active", []),
     ("R-DEPS", "Agents add only real, established packages", "dep-gate", "none", "", "default", "active", []),
     ("R-LOCK", "Installs are locked", "dep-lock", "none", "", "default", "active", []),
-    ("R-LOGS", "Logged errors carry the traceback", "log-shape", "none", "", "default", "active", []),
+    ("R-LOGS", "Logged errors carry the stack trace", "log-shape", "none", "", "default", "active", []),
     ("R-ASK", "Ask-first items wait for the owner", "ask-gate", "none", "", "default", "active", []),
 ]
 

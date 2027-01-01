@@ -107,7 +107,7 @@
   {
     "id": "R-LOGS",
     "slug": "r_logs",
-    "text": "Logged errors carry the traceback",
+    "text": "Logged errors carry the stack trace",
     "source": "default",
     "state": "active",
     "capabilities": [

@@ -55,6 +55,20 @@ def test_a_new_skip_fails_committed_or_not(repo):
     assert run_checks(repo, "test-integrity").returncode == 1
 
 
+def test_a_typescript_test_that_skips_itself_counts(repo):
+    (repo / "frontend/src/kept.test.ts").write_text(
+        'test("x", { skip: true }, () => {});\n'
+        "it('x', { timeout: 5, todo: true }, () => {});\n"
+        'test("x", ({ skip }) => {\n  skip();\n});\n'
+        'test("x", (ctx) => ctx.skip());\n'
+        # and these are no skips
+        'test("skip: a page", () => {\n  const page = { skip: 10, only: 1 };\n});\n'
+        'test("x", { timeout: 5 }, () => {});\nconst options = { skip: 10 };\nreader.skip(2);\n'
+    )
+    done = run_checks(repo, "test-integrity")
+    assert done.returncode == 1 and "(4 more than on main)" in done.stdout, done.stdout
+
+
 def test_a_test_file_that_moves_takes_its_old_skip_along(repo):
     old = repo / "backend/tests/test_kept.py"
     text = "import pytest\n\n\n@pytest.mark.skip\ndef test_kept():\n    assert True\n"

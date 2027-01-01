@@ -60,7 +60,7 @@ moments = [4, 6]
 
 [[rule]]
 id = "R-LOGS"
-text = "Logged errors carry the traceback"
+text = "Logged errors carry the stack trace"
 warn = true
 checks = [{ capability = "log-shape" }]
 moments = [6]
@@ -158,7 +158,7 @@ moments = [6]
 
 [[rule]]
 id = "R-PURE"
-text = "Critical rules live only in `logic.py`, which is pure"
+text = "Critical rules live only in pure `logic` files"
 when = "answers.H1 | length > 0"
 because = ["H1"]
 checks = [{ capability = "banned-api", params_expr = { modules = "answers.H1" } }]

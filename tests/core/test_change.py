@@ -225,12 +225,18 @@ import { ask } from "#modules/ai/api.ts";
 // one organisation
 const said = "an organisation's own"; /* organisation */
 const mine = (o: Row) => o.organisationId === row["organisation_id"];
+export { scoped as of } from "../core/api.ts";
+import * as all from "#modules/core/api.ts";
+const ask = () => import("../ai/api.ts");
 """
     gone = {"core": {"later", "scoped"}, "ai": None}
-    assert change._script_imports(text.replace("../../core", "../../modules/core"), gone) == [
+    assert change._script_imports(text, gone) == [
         (1, "imports later of modules/core, which goes"),
         (2, "imports scoped of modules/core, which goes"),
         (5, "imports modules/ai/api.ts, which goes"),
+        (10, "imports scoped of modules/core, which goes"),
+        (11, "imports all of modules/core, of which later, scoped goes"),
+        (12, "imports modules/ai/api.ts, which goes"),
     ]
     assert change._script_uses(text, "organisation") == [(9, "organisationId")]
 

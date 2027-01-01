@@ -21,7 +21,7 @@ the app = modules (Django apps) with strict borders: own tables, one public api.
 ```
 
 **Critical modules** (interview H1) get stricter checks, not more layers:
-- their rules may live only in `logic.py`, enforced by import bans (R-PURE);
+- their rules may live only in pure `logic` files, enforced by import bans (R-PURE);
 - every rule there has a table test, and a test through each way in;
 - `make verify` runs the browser tests too when one changes.
 

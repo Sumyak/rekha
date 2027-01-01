@@ -92,7 +92,7 @@ Every rule this repo keeps, one entry each: what it says, the kind of check that
 - Why: a Rekha default; a warning, never a failure
 
 <a name="r-logs"></a>
-### R-LOGS: Logged errors carry the traceback
+### R-LOGS: Logged errors carry the stack trace
 - Capability: log-shape
 - Check: tools/checks/run.py log-shape: every log call at warning or above inside an except block passes exc_info, or is logger.exception
 - Planted violation: backend/tests/rules/planted/r_logs.py

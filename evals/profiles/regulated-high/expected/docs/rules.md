@@ -92,7 +92,7 @@ Every rule this repo keeps, one entry each: what it says, the kind of check that
 - Why: a Rekha default; a warning, never a failure
 
 <a name="r-logs"></a>
-### R-LOGS: Logged errors carry the traceback
+### R-LOGS: Logged errors carry the stack trace
 - Capability: log-shape
 - Check: tools/checks/run.py log-shape: every log call at warning or above inside an except block passes exc_info, or is logger.exception
 - Planted violation: backend/tests/rules/planted/r_logs.py
@@ -183,7 +183,7 @@ Every rule this repo keeps, one entry each: what it says, the kind of check that
 - Why: a Rekha default; a warning, never a failure
 
 <a name="r-pure"></a>
-### R-PURE: Critical rules live only in `logic.py`, which is pure
+### R-PURE: Critical rules live only in pure `logic` files
 - Capability: banned-api (modules `orders`, `payments`)
 - Check: tools/checks/run.py banned-api: ruff's banned-api rule for Python names, ESLint for the frontend, a comment scan for TODOs; an owner's never is read as what it names (a package, a function, a web address in the strings that build it, a setting, words)
 - Planted violation: backend/tests/rules/planted/r_pure.py

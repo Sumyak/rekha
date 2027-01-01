@@ -622,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f64cc598790ad2aedc0d3ff4ba768ad64a1eaa0ee96008c01f321d7702f092c4"
+      "sha256": "77784382d91ade8e66d3d5586791bd5c56fa859856682489bdf61724b8b274c9"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1327,7 +1327,7 @@
     "docs/rules.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "08813db1e874e7ef6bf83ca7b32ddabc0012fbfc49b0f8685c86b6e1d487bddf"
+      "sha256": "454beb6e2904803a7e69dafd87cd5bc797ba619bfbc33d2857b1b0e24cb5d201"
     },
     "docs/spec/bookings.md": {
       "kind": "seeded",
@@ -1817,7 +1817,7 @@
     "tools/checks/rules.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "95a9d7710ff6d89d92fad55186602e87dd8c464091741bf7ffd8929213b8866c"
+      "sha256": "7635e4b1249c955382a8909938e30f8c4766a31eac00047112cefe2803dca8ad"
     },
     "tools/checks/sast.toml": {
       "kind": "owned",
@@ -1866,6 +1866,6 @@
     }
   },
   "profile_sha256": "3dcad1c7a4a563c934f2ef828961c58e79eac5e54aaa259a839d6c556b89f153",
-  "rekha_version": "0.3.7",
+  "rekha_version": "0.3.8",
   "schema_version": 1
 }
