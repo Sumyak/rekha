@@ -25,9 +25,13 @@ def _load(name: str) -> ModuleType:
     return module
 
 
-sql, script = _load("sql_changes"), _load("script_changes")
+sql, script, alembic = _load("sql_changes"), _load("script_changes"), _load("alembic_changes")
 
 LEAVES = [
+    "SELECT setval('a', (SELECT max(id) FROM a))",
+    'DO $$ BEGIN\n ALTER TABLE "a" ADD CONSTRAINT "f" FOREIGN KEY ("x") REFERENCES "b"("id");\n'
+    "EXCEPTION\n WHEN duplicate_object THEN null;\nEND $$;",
+    "-- migrate:up\nALTER TABLE a ADD COLUMN b int;\n-- migrate:down\nALTER TABLE a DROP COLUMN b;",
     "",
     "-- drop table a\n/* delete */ CREATE INDEX i ON a (b);",
     "ALTER TABLE \"a\" ADD COLUMN b text NOT NULL DEFAULT 'x; drop table y';",
@@ -74,7 +78,8 @@ ASKS = [
     ("CREATE TABLE z AS WITH x AS (DELETE FROM a RETURNING *) SELECT 1", 1),
     ("DO $$ BEGIN DELETE FROM a; END $$;", 1),
     ("INSERT INTO a VALUES (1) ON CONFLICT (b) DO UPDATE SET c = 1", 1),
-    ("SELECT setval('a', 1)", 1),
+    ("SELECT wipe('a', 1)", 1),
+    ("DO $$ BEGIN\nIF a THEN\nUPDATE a SET b = 1;\nEND IF;\nEND $$", 1),
     ("SELECT a # b; DROP TABLE c", 1),
     ("'unclosed", 1),
 ]
@@ -111,6 +116,8 @@ SEQUELIZE = """module.exports = {{
         'await queryInterface.addColumn("notes", "pinned", { type: Sequelize.BOOLEAN, onDelete: "SET NULL" });',
         'await queryInterface.sequelize.query(`CREATE INDEX "a" ON "b" ("c") WHERE "c" <> \'{}\';`);',
         "// dropTable('x')\n      await queryInterface.createTable('x', {});",
+        "await queryInterface.createTable('x', { action: { type: Sequelize.ENUM('create', 'update', 'delete') } });",
+        "await queryInterface.bulkInsert('permissions', [{ name: 'Delete users' }]);",
     ],
 )
 def test_a_script_is_read_on_its_way_up_only(up):
@@ -124,10 +131,16 @@ def test_a_script_is_read_on_its_way_up_only(up):
         'await queryInterface.changeColumn("notes", "old", {});',
         "await queryInterface.sequelize.query(`\nWITH rows AS (SELECT 1)\nUPDATE notes SET a = ${n}`);",
         "await queryInterface.sequelize.query(schema, { transaction });",
+        "await queryInterface.sequelize.query(fs.readFileSync(path.join(dir, 'x.sql'), 'utf8'));",
+        "await queryInterface.sequelize.query('SELECT wipe_users()');",
+        "await queryInterface.sequelize.query('/* all */ CALL wipe()');",
+        "await queryInterface.sequelize.query('ALTER TABLE ' + name + ' DROP COLUMN b');",
+        "await knex('a').insert(r).onConflict('id').merge();",
+        "await queryRunner.manager.softDelete(User, {});",
     ],
 )
 def test_a_script_that_can_change_what_is_stored(up):
-    assert [line for line, _ in script.changes(SEQUELIZE.format(up=up))] == [4]
+    assert {line for line, _ in script.changes(SEQUELIZE.format(up=up))} == {4}
 
 
 def test_other_ways_to_write_one():
@@ -135,10 +148,20 @@ def test_other_ways_to_write_one():
     knex_down = "exports.down = (knex) => knex.schema.alterTable('a', (t) => { t.dropColumn('b'); });\n"
     assert script.changes(knex)
     assert not script.changes("exports.up = (knex) => knex.schema.table('a', (t) => { t.text('b'); });\n" + knex_down)
+    first = "exports.down = async (knex) => {\n  await knex.schema.createTable('a')\n}\n\n"
+    assert script.changes(first + "exports.up = async (knex) => {\n  await knex.schema.dropTable('a')\n}\n")[0][0] == 6
+    assert script.changes("export async function up(db) {\n  await sql`SELECT wipe()`.execute(db);\n}\n")
     typeorm = "class A1 { public async %s(queryRunner: QueryRunner): Promise<void> { await queryRunner.query(`%s`); } }"
     assert script.changes(typeorm % ("up", 'ALTER TABLE "a" DROP COLUMN "b"'))
     assert not script.changes(typeorm % ("down", 'ALTER TABLE "a" DROP COLUMN "b"'))
     assert script.changes("export const up = async function () {\n  db().mutate('UPDATE a SET b = 1');\n};")[0][0] == 2
+
+
+def test_a_trigger_made_again_in_the_next_string_is_no_loss():
+    drop, make = "await sql`DROP TRIGGER \"t\" ON \"a\";`.execute(db);", "await sql`CREATE TRIGGER \"t\" AFTER INSERT ON \"a\" EXECUTE FUNCTION f();`.execute(db);"  # fmt: skip  # noqa: E501
+    up = "export async function up(db) {\n%s\n}\n"
+    assert script.changes(up % f"{drop}\n{make}") == []
+    assert [line for line, _ in script.changes(up % f"await sql`SELECT 1`;\n{drop}")] == [3]
 
 
 @pytest.mark.parametrize(
@@ -152,3 +175,47 @@ def test_sql_that_a_script_takes_from_elsewhere_waits(call):
 def test_each_readers_own_example_waits():
     """The one a planted test adds (ask_gate.py): a reader that lets it pass lets everything pass."""
     assert sql.changes(sql.PLANTED) and script.changes(script.PLANTED)
+
+
+ALEMBIC = (
+    "import sqlalchemy as sa\nfrom alembic import op\n\n\n"
+    "def upgrade():\n    {up}\n\n\ndef downgrade():\n    op.drop_table('a')\n"
+)
+
+
+@pytest.mark.parametrize(
+    "up",
+    [
+        "pass",
+        "op.add_column('a', sa.Column('b', sa.Text(), nullable=True))",
+        "op.alter_column('a', 'b', existing_type=sa.Text(), nullable=False)",
+        "op.drop_constraint('x', 'a'); op.create_foreign_key('x', 'a', 'b', ['c'], ['id'], ondelete='CASCADE')",
+        "op.execute('CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\"')",
+        "with op.batch_alter_table('a') as batch:\n        batch.add_column(sa.Column('b', sa.Text()))",
+        "op.create_table('a', Column('id', UUID(as_uuid=True)), sa.Column('b', JSONB()))",
+        "if 'b' not in [c['name'] for c in sa.inspect(op.get_bind()).get_columns('a')]:\n        op.add_column('a', b)",
+        "sa.Enum('a', 'b', name='c').create(op.get_bind(), checkfirst=True)",
+    ],
+)
+def test_an_alembic_migration_that_leaves_what_is_stored_alone(up):
+    assert alembic.changes(ALEMBIC.format(up=up)) == []
+
+
+@pytest.mark.parametrize(
+    "up",
+    [
+        "op.drop_column('a', 'b')",
+        "op.alter_column('a', 'b', type_=sa.String(255))",
+        "op.drop_constraint('x', 'a')",
+        'op.execute("UPDATE a SET b = 1")',
+        "op.execute(sa.text(f'DELETE FROM {t}'))",
+        "op.execute(statement)",
+        "move_rows(op.get_bind())",
+        "helpers.move_rows(op.get_bind())",
+        "s = orm.Session(bind=op.get_bind())\n    s.query(User).filter(User.a == 1).update({'a': 2})",
+        "s = Session(bind=op.get_bind())\n    for u in s.query(User):\n        u.email = None\n    s.commit()",
+        "with op.batch_alter_table('a') as batch:\n        batch.drop_column('b')",
+    ],
+)
+def test_an_alembic_migration_that_can_change_what_is_stored(up):
+    assert alembic.changes(ALEMBIC.format(up=up))

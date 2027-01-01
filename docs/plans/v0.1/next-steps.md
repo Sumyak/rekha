@@ -28,8 +28,8 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 5 | `rekha change` | Done (R120) |
 | 6 | Weekly cleanup | Done (R123) |
 | 7 | Growth trials: 10, 50, 100 features | |
-| 8 | The Node pack | The toy pack is done (R128); the Node pack is next |
-| 9 | `/rekha:adopt` | Needs 8 for the second user |
+| 8 | The Node pack | The toy pack is done (R129); the Node pack is next |
+| 9 | `/rekha:adopt` | Built (R128, `docs/research/existing-apps.md`). Left: the second user's repo, with their yes |
 | 10 | `/rekha:upgrade` | Done (R127) |
 | 11 | Codex, Cursor and Gemini | Done (R126, `docs/research/other-agents.md`) |
 | 12 | Public release | Needs the owner |
@@ -135,8 +135,8 @@ A back end in Node and TypeScript with React, for the second user, and the proof
 
 1. **Read:** the stack, the test and lint commands, modules and their imports, the tables, the roles, existing agent pages and decisions. Facts are found; only decisions are asked. Found facts show in the playback as "read from the code".
 2. **Three kinds of file.** Rekha's own (guard, facts, tools) are added. Theirs (`AGENTS.md`, CI, lint settings) are kept, and Rekha's lines are proposed as a diff in the pull request. A file at a path Rekha needs stops the render with a Fix line.
-3. **The ratchet:** `.rekha/ratchet.json` holds, for each rule and file, today's number of violations. A check fails when a number goes up, and writes the lower number when it goes down. New files start at zero. A secret in the code and a hole in tenant scoping are never pinned: they are the first things to fix.
-4. **Commands:** `make` targets wrap the repo's own (`npm test` stays `npm test`).
+3. **The ratchet** (built another way, R128: every check compares with the main branch, so no count is kept): `.rekha/ratchet.json` holds, for each rule and file, today's number of violations. A check fails when a number goes up, and writes the lower number when it goes down. New files start at zero. A secret in the code and a hole in tenant scoping are never pinned: they are the first things to fix.
+4. **Commands:** `make` targets wrap the repo's own (`npm test` stays `npm test`). *(Built without the targets: the page names the app's own commands.)*
 
 **Order inside the step:** a Django and React repo from the open source world first, then a Node one, then the second user's with them watching. Never on a repo without its owner's yes.
 

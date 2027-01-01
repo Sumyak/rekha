@@ -106,6 +106,10 @@ It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.ch
 
 `.rekha/profile.draft.json` has the same shape, partly filled.
 
+## `.rekha/setup.json`: an app that existed, and its owner's answers
+
+Only in an app that `/rekha:adopt` set up, in place of the profile. Its schema is `core/adopt/setup.schema.json`, with an example in `skills/adopt/SKILL.md`. It holds facts (main branch, commands that were seen to work, migrations, tests, env files git holds, other agents' programs) and answers (who merges, ask or decide, sensitive data, stage, ask first, the nevers with their checks). `.rekha/checks.json` and the other files are made from it, never edited.
+
 ## `core/change.toml`: the work a changed answer leaves
 
 `[[work]]` rows for `rekha change` (section 02): `question`, `when` (an expression over `before`, `after`, and for a list `added` and `gone`) and `says`, the work in words, where `{added}` and `{gone}` are filled in. What the command sees by itself, such as a line to change by hand or a table left behind, has no row.

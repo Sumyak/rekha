@@ -1,0 +1,25 @@
+# Written by Rekha: what a pull request changes, against the rules in docs/facts.md. Nothing is installed, the token only
+# reads, and no secrets are used. The app's own tests stay in its own workflows.
+name: rekha
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rekha:
+    name: rekha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the change, with its history (it is compared with {{ main }})
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The checks still catch what they are for
+        run: sh .rekha/check prove
+      - name: The change keeps the rules
+        run: sh .rekha/check

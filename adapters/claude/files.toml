@@ -79,7 +79,7 @@ src = "templates/.claude/skills/add-screen/SKILL.md.j2"
 dest = ".claude/skills/add-screen/SKILL.md"
 kind = "seeded"
 role = "instruction"
-when = "flags.has_ui and 'new-screen' in commands"
+when = "flags.has_ui"
 mode = "644"
 
 [[file]]

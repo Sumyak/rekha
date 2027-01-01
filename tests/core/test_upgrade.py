@@ -335,7 +335,9 @@ def test_the_notes_of_each_version_read(older):
                 note.get("when", "true"),
                 {"answers": {}} if "when" not in note else {"answers": {"B4": True, "E4": True}},
             )
-    assert len(upgrade.preview(profile(older)).notes) == 11
+    # This repo's answers meet every condition, so it hears all of them.
+    every = [note["says"] for _, said in upgrade.release_notes() for note in said["change"]]
+    assert len(upgrade.preview(profile(older)).notes) == len(every)
 
 
 def test_the_whole_change_of_a_file_is_there_for_the_lines_around_a_place(older):

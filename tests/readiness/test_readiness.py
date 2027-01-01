@@ -308,7 +308,9 @@ def test_the_text_report_puts_the_level_and_what_it_does_not_cover_first(repo_of
     assert lines[0] == "Readiness of bare-js: level 0, not guarded yet. Read only: nothing here was changed or run."
     assert lines[1].startswith("Level 1 (Guarded): not reached, ")
     assert "Failing" in lines and lines.index("Failing") < len(lines) - 1
-    assert lines[-1] == "Next: `/rekha:adopt` will set this repo up from this score; it is not built yet."
+    assert (
+        lines[-1] == "Next: `/rekha:adopt` sets this repo up beside what it has, and keeps today's gaps from growing."
+    )
     failing = lines[lines.index("Failing") + 1]
     assert " — " in failing and ". Fix: " in failing
 

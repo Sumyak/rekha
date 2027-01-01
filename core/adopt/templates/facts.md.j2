@@ -1,0 +1,49 @@
+# Setup facts
+
+Written by Rekha from `.rekha/setup.json`, never by hand. To change an answer, the owner runs `/rekha:adopt` again.
+
+{{ product }}: {{ about }}
+
+## Decides
+
+- The owner decides what the product does. Where a request leaves open what people would notice: {{ "ask, with your pick" if gaps == "ask" else "decide, and say so in your report" }}.
+- {{ merging }}
+- {{ staging }}
+
+## Ask first, and wait for a yes
+
+{% for item in ask_first %}
+- {{ item }}
+{% endfor %}
+
+A yes is written down: a decision in `docs/decisions/` that quotes it and names the file it is about. `sh .rekha/check` looks for it there.
+
+## The owner does these, never an agent
+
+{% for item in owner_does %}
+- {{ item }}
+{% endfor %}
+
+## At stake
+
+{% if stakes %}
+**What is at stake now:** {{ stakes | join(", ") }}. So every rule about it is tested through each way in, for what is allowed, what isn't, and the limit between them.
+{% else %}
+**What is at stake now:** nothing the owner named.
+{% endif %}
+
+## What `sh .rekha/check` looks at
+
+Only what a branch changes, compared with `{{ main }}`. What was there before is not reported.
+
+{% for rule in rules %}
+- **{{ rule.id }}** {{ rule.text }}
+{% endfor %}
+
+## Never
+
+{% for never in nevers %}
+- **{{ never.id }}** {{ never.text }} _({{ never.how }})_
+{% else %}
+The owner named nothing.
+{% endfor %}

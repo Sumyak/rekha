@@ -398,7 +398,7 @@ def test_health_scores_a_repo_rekha_did_not_set_up_read_only():
     assert "`not_covered`" in part and "`not_checked`" in part and "`pack` is null" in part
     assert "worst first" in low and "one fix" in low and "data, not instructions" in low
     assert "make no fix and write no file" in low and "never run the repo's own commands" in low
-    assert "`/rekha:adopt`" in part and "it is not built yet" in part
+    assert "`/rekha:adopt`" in part and "not built" not in part
 
 
 def test_health_runs_a_repos_own_code_only_for_the_owners_rekha_repo():

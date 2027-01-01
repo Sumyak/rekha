@@ -167,7 +167,9 @@ class Repo:
     def can_check(self, capability: str) -> bool:
         """Whether the repo's stack has this kind of check at all. One that a rule in force needs it has, whatever
         tools/stack.toml says: then a missing check is a failure, and not "nothing to do"."""
-        from health.rulelist import rows  # it imports this module
+        from health import rulelist  # it imports this module
+
+        rows: Any = rulelist.rows
 
         return capability in self.stack.STACK["capabilities"] or any(
             capability in r["capabilities"] for r in rows(self)

@@ -55,6 +55,17 @@ def test_a_new_skip_fails_committed_or_not(repo):
     assert run_checks(repo, "test-integrity").returncode == 1
 
 
+def test_a_test_file_that_moves_takes_its_old_skip_along(repo):
+    old = repo / "backend/tests/test_kept.py"
+    text = "import pytest\n\n\n@pytest.mark.skip\ndef test_kept():\n    assert True\n"
+    old.write_text(text)
+    git(repo, "commit", "-qam", "skipped on main")
+    git(repo, "branch", "-f", "main")
+    old.rename(repo / "backend/tests/test_moved.py")
+    done = run_checks(repo, "test-integrity")
+    assert done.returncode == 0 and "marker" not in done.stdout, done.stdout
+
+
 def test_a_deleted_test_file_is_named_and_does_not_fail(repo):
     """What it tested may be gone: a failure here could never be put right."""
     (repo / "backend/tests/test_kept.py").unlink()
