@@ -79,7 +79,7 @@ src = "templates/.claude/skills/add-screen/SKILL.md.j2"
 dest = ".claude/skills/add-screen/SKILL.md"
 kind = "seeded"
 role = "instruction"
-when = "flags.has_ui"
+when = "flags.has_ui and 'new-screen' in commands"
 mode = "644"
 
 [[file]]
@@ -95,7 +95,7 @@ src = "templates/.claude/skills/add-migration/SKILL.md.j2"
 dest = ".claude/skills/add-migration/SKILL.md"
 kind = "seeded"
 role = "instruction"
-when = "flags.has_db"
+when = "flags.has_db and 'new-migration' in commands"
 mode = "644"
 
 [[file]]
@@ -103,7 +103,7 @@ src = "templates/.claude/skills/add-job/SKILL.md.j2"
 dest = ".claude/skills/add-job/SKILL.md"
 kind = "seeded"
 role = "instruction"
-when = "flags.has_jobs"
+when = "flags.has_jobs and 'new-job' in commands"
 mode = "644"
 
 [[file]]
@@ -111,7 +111,7 @@ src = "templates/.claude/skills/add-ai-job/SKILL.md.j2"
 dest = ".claude/skills/add-ai-job/SKILL.md"
 kind = "seeded"
 role = "instruction"
-when = "flags.has_ai"
+when = "flags.has_ai and 'new-ai-job' in commands"
 mode = "644"
 
 # Plan v0.1, step 6: the weekly cleanup, over `make cleanup`.

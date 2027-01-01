@@ -199,7 +199,18 @@ def decision_ids(root: Path) -> dict[str, str]:
 
 
 SCRIPTS = (".test.ts", ".test.tsx", ".test.js", ".test.mjs")
-QUOTED = re.compile(r"""\b(?:test|it)(?:\.\w+)*\(\s*(["'`])((?:\\.|(?!\1).)+)\1""", re.S)
+# A comment or a string, whole, or the start of a test that runs: `test(`, `it.only(`, `test.each([...])(`.
+JS_TEST = re.compile(
+    r"""(?P<skip>//[^\n]*|/\*.*?\*/)|(?<![\w.$])(?:test|it)(?P<how>(?:\.\w+)*)(?:\((?P<table>\[[^()]*\])\))?\(\s*"""
+    r"""(?P<q>["'`])(?P<name>(?:\\.|(?!(?P=q)).)+)(?P=q)|(?P<text>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)""",
+    re.S,
+)
+
+
+def _js_tests(text: str) -> list[str]:
+    """The names of the tests a file of JavaScript or TypeScript runs, as written there."""
+    found = [m for m in JS_TEST.finditer(text) if m["name"] and not re.search(r"\.(?:skip|todo)\b", m["how"])]
+    return [re.sub(r"\\(.)", r"\1", m["name"]) for m in found]
 
 
 def test_exists(root: Path, node_id: str) -> bool:
@@ -216,10 +227,10 @@ def test_exists(root: Path, node_id: str) -> bool:
         return False
     if path.endswith(SCRIPTS):
         try:
-            said = QUOTED.findall((root / path).read_text(encoding="utf-8"))
+            said = _js_tests((root / path).read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
             return False
-        return any(rest == text or rest.endswith(f" > {text}") for _, text in said)
+        return any(rest == text or rest.endswith(f" > {text}") for text in said)
     try:
         tree = ast.parse((root / path).read_text(encoding="utf-8"))
     except (OSError, SyntaxError, UnicodeDecodeError, ValueError):

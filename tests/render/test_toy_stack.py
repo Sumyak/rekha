@@ -4,15 +4,17 @@ it doesn't have (spec section 06)."""
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
 
-from rekha.pack import load_pack
+from rekha.pack import PackError, load_pack
 from rekha.profile import load_profile
-from rekha.rules import dropped_rules
-from tests.toy import render_toy, toy_root
+from rekha.rules import unchecked_rules
+from tests.toy import ROOT, render_toy, toy_root
 
 # What only another stack has. The tools are left out: core's serve every stack, and look for a thing before they
 # speak of it; the real run below reads what they say.
@@ -51,9 +53,32 @@ def test_a_make_target_its_pages_name_is_there(toy):
 
 def test_a_rule_without_a_check_is_dropped_and_said(toy, tmp_path):
     pack = load_pack(toy_root(tmp_path / "rekha"), "toy-cli")
-    gone = {rule.id for rule in dropped_rules(load_profile(toy / ".rekha" / "profile.json"), pack)}
+    gone = {rule.id for rule in unchecked_rules(load_profile(toy / ".rekha" / "profile.json"), pack) if rule.whole}
     assert {"R-LAYERS", "R-SAST"} <= gone
     assert not {"R-CLOCK", "R-SECRETS", "R-LOCK"} & gone
+
+
+def test_it_renders_when_the_owner_wants_jobs_and_ai_too(tmp_path):
+    """The stack has neither: no skill and no page speaks of a command it doesn't have."""
+    repo = render_toy(tmp_path, E4=True, B4=True)
+    texts = [(repo / rel).read_text("utf-8") for rel in _texts(repo) if rel != "tools/stack.toml"]
+    named = {m for text in texts for m in re.findall(r"`make ([a-z][a-z-]*)", text)}
+    assert not {"new-job", "new-ai-job", "ai-eval"} & named
+
+
+def test_the_repo_says_what_nobody_checks(toy):
+    said = tomllib.loads((toy / "tools/stack.toml").read_text("utf-8"))["unchecked"]
+    assert {r["id"] for r in said if r["whole"]} >= {"R-LAYERS", "R-CVE", "R-SAST"}
+
+
+def test_a_part_says_what_its_pack_lacks(tmp_path):
+    root = tmp_path / "rekha"
+    shutil.copytree(ROOT / "packs/django-react", root / "packs/django-react", symlinks=True)
+    (root / "parts").symlink_to(ROOT / "parts", target_is_directory=True)
+    path = root / "packs/django-react/pack.toml"
+    path.write_text(re.sub(r"(?m)^sign_in = .*\n|^schema = .*\n", "", path.read_text("utf-8")), encoding="utf-8")
+    with pytest.raises(PackError, match=r"part `react` needs `sign_in` in \[layout\], `schema` in \[layout.run\]"):
+        load_pack(root, "django-react")
 
 
 @pytest.mark.sample
@@ -74,7 +99,8 @@ def test_it_runs_from_nothing_to_the_top_health_level(toy):
     git("commit", "--no-verify", "-m", "Start")
     assert "passed  verify" in make("verify")
     assert "logic.js:1" in make("context", "MODULE=greetings")
-    assert "Level 3: Current" in make("health")
+    health = make("health")
+    assert "Level 3: Current" in health and "can't check this on this stack" in health
     logic = toy / "src/greetings/logic.js"
     logic.write_text(logic.read_text("utf-8") + 'export const page = () => fetch("/x");\n', encoding="utf-8")
     assert "R-NEVER-1 broken in src/greetings/logic.js" in make("verify", code=1)

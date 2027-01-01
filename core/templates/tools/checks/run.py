@@ -32,7 +32,7 @@ import checklib  # noqa: E402
 from report import Violation, format_violation  # noqa: E402
 
 # A change to one of these can change any rule's result, so the whole repo is looked at.
-EVERYTHING = ("tools/checks/**", "architecture/**", ".rekha/profile.json")
+EVERYTHING = ("tools/checks/**", "tools/stack.toml", "architecture/**", ".rekha/profile.json")
 
 
 def capabilities(root: Path) -> list[str]:

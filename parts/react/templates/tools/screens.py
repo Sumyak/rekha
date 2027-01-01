@@ -20,10 +20,13 @@ import sys
 from pathlib import Path
 from typing import TypedDict
 
+sys.path.append(str(Path(__file__).resolve().parent))
+import stack  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 NAV = Path("frontend/src/app/nav.ts")
 ROLES = Path("frontend/src/shared/roles.ts")
-ROLE_SCREENS = Path("backend/modules/accounts/role_screens.json")
+ROLE_SCREENS = Path(stack.MODULES, "accounts/role_screens.json")
 SNAPSHOTS = Path("frontend/e2e/rules/__snapshots__")  # each role's menu, for e2e/rules/roles.spec.ts
 SOURCES = Path("frontend/src")
 SCREENS_BEGIN, SCREENS_END = "// screens:begin", "// screens:end"

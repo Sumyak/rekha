@@ -389,6 +389,7 @@ def test_playback_has_every_part(tmp_path, pack):
         "stage",
         "rules",
         "dropped",
+        "partly",
         "decides",
         "merges",
         "ask_first",

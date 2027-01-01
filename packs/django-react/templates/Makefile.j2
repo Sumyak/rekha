@@ -46,69 +46,14 @@ fix:
 	$(UV) ruff check --fix backend
 	@if [ -f frontend/package.json ]; then pnpm --dir frontend exec prettier --write . && pnpm --dir frontend exec eslint --fix .; fi
 
-{% include "core/partials/make_tools.j2" %}
-
-e2e:
-	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only e2e)
-
-api:
-	@$(TOOL) tools/api.py
-
-screens:
-	$(call need,NAME,make screens NAME=order)
-	@$(TOOL) tools/screens.py "$(NAME)"
-
-new-module:
-	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts] [CRITICAL=1])
-	@$(TOOL) tools/scaffold/new_module.py "$(NAME)" $(if $(ABOVE),--above "$(ABOVE)") $(if $(CRITICAL),--critical)
-
-new-feature:
-	$(call need,MODULE,make new-feature MODULE=orders NAME=place_order [ENDPOINT=no])
-	$(call need,NAME,make new-feature MODULE=orders NAME=place_order [ENDPOINT=no])
-	@$(TOOL) tools/scaffold/new_feature.py "$(MODULE)" "$(NAME)"$(if $(filter no,$(ENDPOINT)), --no-endpoint)
-
-new-screen:
-	$(call need,NAME,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order] [AT=/orders/new] [UNDER=orders for a page no menu shows])
-	$(call need,ROLES,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order] [AT=/orders/new] [UNDER=orders for a page no menu shows])
-	@$(TOOL) tools/scaffold/new_screen.py "$(NAME)" --roles "$(ROLES)" $(if $(ENTITY),--entity "$(ENTITY)") $(if $(UNDER),--under "$(UNDER)") $(if $(AT),--at "$(AT)")
-
-new-adapter:
-	$(call need,MODULE,make new-adapter MODULE=orders NAME=payment_provider)
-	$(call need,NAME,make new-adapter MODULE=orders NAME=payment_provider)
-	@$(TOOL) tools/scaffold/new_adapter.py "$(MODULE)" "$(NAME)"
-
-new-migration:
-	$(call need,MODULE,make new-migration MODULE=orders)
-	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"$(if $(DRY), --dry-run)$(if $(ANSWER), --answer "$(ANSWER)")
-{% if flags.has_jobs %}
-
-new-job:
-	$(call need,MODULE,make new-job MODULE=orders NAME=send_reminders [CRON="0 6 * * *"])
-	$(call need,NAME,make new-job MODULE=orders NAME=send_reminders [CRON="0 6 * * *"])
-	@$(TOOL) tools/scaffold/new_job.py "$(MODULE)" "$(NAME)" $(if $(CRON),--cron "$(CRON)")
-{% endif %}
-{% if flags.has_ai %}
-
-new-ai-job:
-	$(call need,NAME,make new-ai-job NAME=summarise_order [NEXT=1])
-	@$(TOOL) tools/scaffold/new_ai_job.py "$(NAME)"$(if $(NEXT), --next)
-
+{% set ai_eval %}
 # Asks the real provider every eval case at the live settings, and writes the record that lets the version go live.
 ai-eval:
 	$(call need,NAME,make ai-eval NAME=summarise_order [BACKUP=1])
 	@$(TOOL) tools/setup.py --db-only
 	@$(UV) python backend/manage.py ai_eval "$(NAME)"$(if $(BACKUP), --backup)
-{% endif %}
-
-# Context, feature plans, flows and the rule lifecycle.
-
-new-workflow:
-	$(call need,MODULE,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
-	$(call need,NAME,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
-	$(call need,KIND,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
-	$(call need,STEPS,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
-	@$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" --steps "$(STEPS)"
-
+{% endset %}
+{% include "core/partials/make_tools.j2" %}
 {% if flags.has_jobs %}
 
 later:

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "tests/fixtures/stacks/packs/toy-cli"
 
 
-def toy_profile() -> dict[str, Any]:
+def toy_profile(**more: Any) -> dict[str, Any]:
     profile = json.loads((ROOT / "evals/profiles/prototype-low/profile.json").read_text(encoding="utf-8"))
     answers = {
         "A0": "Greeter",
@@ -27,7 +27,7 @@ def toy_profile() -> dict[str, Any]:
     versions = tomllib.loads((PACK / "pack.toml").read_text(encoding="utf-8"))["versions"]
     return profile | {
         "pack": "toy-cli",
-        "answers": profile["answers"] | answers,
+        "answers": profile["answers"] | answers | more,
         "nevers": [never | {"params": {"pattern": "fetch", "allowed": []}}],
         "modules": {"layers": [["greetings"]], "first": "greetings", "first_feature": "greet"},
         "versions": versions | {"uv": profile["versions"]["uv"]},
@@ -42,10 +42,10 @@ def toy_root(at: Path) -> Path:
     return at
 
 
-def render_toy(tmp: Path) -> Path:
+def render_toy(tmp: Path, **answers: Any) -> Path:
     repo = tmp / "greeter"
     (repo / ".rekha").mkdir(parents=True)
     path = repo / ".rekha" / "profile.json"
-    path.write_text(json.dumps(toy_profile()), encoding="utf-8")
+    path.write_text(json.dumps(toy_profile(**answers)), encoding="utf-8")
     render(path, repo, rekha_root=toy_root(tmp / "rekha"))
     return repo

@@ -62,7 +62,7 @@ prove = "templates/tools/checks/banned_api.py"   # optional: the check the inter
 check = "tools/checks/run.py banned-api: …"      # the words docs/rules.md shows
 ```
 
-`core/rekha/layout.py` says what each key of `[layout]` means, and refuses one it doesn't know. A template or a check may be the pack's own, core's (`core:checks/ask_gate.toml.j2`) or a part's (`react:…`).
+`core/rekha/layout.py` says what each key of `[layout]` means, and refuses one it doesn't know. A template or a check may be the pack's own, core's (`core:checks/dep_lock.toml.j2`) or a part's (`react:…`).
 
 It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.check]]` entries, each with exactly `id`, `level` (1 to 3), `what`, `where`, `fix` and `any_of` (a non-empty list of `{ file = "<pattern>", contains = "<text>" }`, `contains` optional). Anything else is refused when the pack loads. Section 10 says what they do.
 

@@ -28,7 +28,6 @@ READERS = {
     ".sql": ("sql_changes",),
     **dict.fromkeys((".js", ".ts", ".mjs", ".cjs", ".mts", ".cts"), ("script_changes",)),
 }
-FILLS = {".sql": "DELETE FROM planted;\n"}  # a planted migration of any other kind is one no reader knows
 
 
 def _lists(instance: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -88,5 +87,5 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
         found[against_main.example_path(glob, tag, root)] = (None, "planted\n")
     for glob in migrations:
         path = against_main.example_path(glob, tag, root)
-        found[path] = (None, FILLS.get(Path(path).suffix, "planted\n"))
+        found[path] = (None, getattr(_reader(path), "PLANTED", "planted\n"))  # one its reader must stop
     return found

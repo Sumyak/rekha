@@ -1,6 +1,6 @@
 # The React front end
 
-A part: a pack takes it with `parts = ["react"]`, and gets the app in `frontend/`, its checks, its `make` commands and its versions. What the pack says itself wins. The part asks these things of the pack's own side:
+A part: a pack takes it with `parts = ["react"]`, and gets the app in `frontend/`, its checks, its `make` commands and its versions. A command, a version, a check or a layout key that the pack says itself wins; a file has one writer. The part asks these things of the pack's own side:
 
 - **The API** is described by an OpenAPI file, which the command under `[layout.run] schema` prints. `make api` makes the front end's client from it. An error has a `detail` text.
 - **Sign-in** sits under the address `sign_in` in `[layout]`, and the browser holds only cookies:

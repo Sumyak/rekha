@@ -19,3 +19,12 @@ capabilities = {{ capabilities | tojson }}
 {{ key }} = {{ value | tojson }}
 {% endfor %}
 {% endfor %}
+{% for rule in unchecked %}
+
+# A standard rule of Rekha's that this stack {{ "has no check for, so it isn't in this repo" if rule.whole else "checks only in part" }}.
+[[unchecked]]
+id = {{ rule.id | tojson }}
+text = {{ rule.text | tojson }}
+missing = {{ rule.missing | list | tojson }}
+whole = {{ rule.whole | tojson }}
+{% endfor %}

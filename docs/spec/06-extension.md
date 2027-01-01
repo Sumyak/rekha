@@ -47,11 +47,11 @@ Every pack must provide:
 
 **How a stack speaks** in the pages and skills that every stack gets: `words.j2` in the pack, a page of short phrases ("a Django migration"), which the adapters' skills take in. A skill that wraps a scaffold is written only where the pack has that `make` command.
 
-**A rule without a check.** A standard rule keeps the checks the pack has, and is dropped when none is left. The playback lists those rules, and `make health` says what nobody looks at. An owner's own never is not dropped: the interview refuses one that this stack can't check, and offers to write it down as `prose-only`.
+**A rule without a check.** A standard rule keeps the checks the pack has, and is dropped when none is left. The playback and `make health` name those rules, and the rules that are checked only in part. An owner's own never is not dropped: the interview refuses one that this stack can't check, and offers to write it down as `prose-only`.
 
 ## A part (`parts/<name>/`)
 
-A piece that more than one pack uses, such as the React front end (`parts/react/`). A pack lists it under `parts`; its files, checks, commands and versions then come with it, and where both say something the pack wins. Its `README.md` says what it asks of the pack.
+A piece that more than one pack uses, such as the React front end (`parts/react/`). A pack lists it under `parts`; its files, checks, commands and versions then come with it, and where both say a command, a version, a check or a layout key, the pack wins; a file has one writer, so a pack can't replace a part's. What the part asks of the pack is in its `README.md`, and under `needs` in `part.toml`: a pack without it doesn't load.
 
 ## An agent adapter (`adapters/<tool>/`)
 

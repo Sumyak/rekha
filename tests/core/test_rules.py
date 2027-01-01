@@ -12,12 +12,12 @@ from rekha.render import render
 from rekha.rules import (
     CheckSpec,
     RuleInstance,
-    dropped_rules,
     load_capabilities,
     load_default_rules,
     profile_flags,
     resolve_rules,
     slug,
+    unchecked_rules,
 )
 from tests.helpers import FIXTURES, fixture, load
 
@@ -151,9 +151,10 @@ def without(pack, *gone):
 def test_a_standard_rule_the_pack_cant_check_is_dropped_and_listed(pack):  # section 06
     profile, lacking = profile_with("min-low.json"), without(pack, "a11y", "secret-scan")
     rules = {r.id: r for r in resolve_rules(profile, lacking)}
-    assert "R-A11Y" not in rules and [r.id for r in dropped_rules(profile, lacking)] == ["R-A11Y"]
+    found = {r.id: (r.missing, r.whole) for r in unchecked_rules(profile, lacking)}
+    assert "R-A11Y" not in rules and found == {"R-A11Y": (("a11y",), True), "R-SECRETS": (("secret-scan",), False)}
     assert [c.capability for c in rules["R-SECRETS"].checks] == ["deny-read"]  # one of its two checks is still there
-    assert dropped_rules(profile, pack) == []
+    assert unchecked_rules(profile, pack) == []
 
 
 def test_an_owners_never_the_pack_cant_check_is_an_error(pack):

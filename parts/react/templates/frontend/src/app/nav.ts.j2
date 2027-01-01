@@ -2,7 +2,7 @@
 // Menus, tabs, breadcrumbs and route guards are all built from `screens`; no label or path is
 // written anywhere else. Add a screen with `make new-screen`, not by hand.
 //
-// `backend/modules/accounts/role_screens.json` is written from this file (`make api`): the server
+// `{{ layout.modules }}/accounts/role_screens.json` is written from this file (`make api`): the server
 // enforces the same map, because hiding a menu item is not protection.
 import type { Entity } from "../shared/links";
 {% if modules.first_roles == roles %}

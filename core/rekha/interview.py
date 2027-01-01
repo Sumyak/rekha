@@ -37,7 +37,7 @@ from rekha.profile import (
     v0_defaults,
     validate_profile,
 )
-from rekha.rules import dropped_rules, profile_flags, resolve_rules
+from rekha.rules import profile_flags, resolve_rules, unchecked_rules
 
 DRAFT = Path(".rekha/profile.draft.json")
 PROFILE = Path(".rekha/profile.json")
@@ -878,7 +878,12 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
             }
             for r in rules
         ],
-        "dropped": [{"id": r.id, "text": r.text} for r in dropped_rules(profile, pack)],
+        "dropped": [{"id": r.id, "text": r.text} for r in unchecked_rules(profile, pack) if r.whole],
+        "partly": [
+            {"id": r.id, "text": r.text, "missing": list(r.missing)}
+            for r in unchecked_rules(profile, pack)
+            if not r.whole
+        ],
         "decides": label_of(question("C1"), answers["C1"]) if "C1" in answers else None,
         "merges": label_of(question("C2"), answers["C2"]) if "C2" in answers else None,
         "ask_first": derive(profile, flags=flags).ask_first,
@@ -980,6 +985,9 @@ def playback_page(data: dict[str, Any]) -> list[str]:
             f"Standard rules this stack has no check for, so the repo doesn't get them ({len(data['dropped'])}):"
         )
         lines += [f"- {rule['text']}" for rule in data["dropped"]]
+    if data["partly"]:
+        lines.append(f"Standard rules this stack checks only in part ({len(data['partly'])}):")
+        lines += [f"- {rule['text']} Not here: {', '.join(rule['missing'])}." for rule in data["partly"]]
     if data["merges"]:
         person = data["merges"] == label_of(question("C2"), "person")
         lines.append(f"Who merges: {data['merges']}. {SWITCH[not person]}")

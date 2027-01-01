@@ -14,6 +14,8 @@ import re
 
 import sql_changes  # pyright: ignore[reportMissingImports]  # beside this file
 
+PLANTED = 'export async function up(db) {\n  await db.dropTable("planted");\n}\n'  # a planted test adds it
+
 TOKEN = re.compile(
     r"(?P<comment>//[^\n]*|/\*.*?(?:\*/|\Z))"
     r"|(?P<text>'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"|`(?:[^`\\]|\\.)*`)",
@@ -32,13 +34,14 @@ CHANGES = {
     "deletes a column": ("removeColumn", "dropColumn", "dropColumns", "dropTimestamps"),
     "deletes a table": ("dropTable", "dropTableIfExists", "dropAllTables", "dropSchema", "clearTable", "clearDatabase"),
     "changes or deletes rows": ("bulkUpdate", "bulkDelete", "update", "updateMany", "upsert", "del", "delete",
-                                "deleteMany", "truncate", "destroy", "increment", "decrement", "save"),
+                                "deleteMany", "truncate", "destroy", "remove", "clear", "increment", "decrement",
+                                "save"),
     "takes away a protection": ("removeConstraint", "dropForeign", "dropUnique", "dropPrimary", "dropChecks",
                                 "dropForeignKey", "dropUniqueConstraint", "dropCheckConstraint", "dropPrimaryKey"),
 }  # fmt: skip
 CALL = re.compile(r"\.\s*(\w+)\s*(?:<[^<>()]*>)?\s*\(")
 WHY = {name: why for why, names in CHANGES.items() for name in names}
-# A call that runs SQL: when none of it is written out in the file, nobody can tell what it does.
+# A call that runs SQL: when its SQL isn't written out in the call itself, nobody can tell what it does.
 RUNS = re.compile(r"\.\s*(?:query|raw|exec|execQuery|execute|executeSql|run|mutate|runSql)\s*(?:<[^<>()]*>)?\s*\(")
 
 
@@ -77,11 +80,15 @@ def changes(text: str) -> list[tuple[int, str]]:
         if call.group(1) in WHY:
             add(call.start(1), f"`{call.group(1)}` {WHY[call.group(1)]}")
     spoken = [s for s in strings if SQL.match(s.group()[1:])]
+    # All of its SQL in one piece, so that a trigger dropped in one string and made again in the next is seen as such.
+    pieces, starts = "", []
     for s in spoken:
-        for _, why in sql_changes.changes(re.sub(r"\$\{[^{}]*\}", "x", s.group()[1:-1])):
-            add(s.start(), why)
+        starts.append((pieces.count("\n") + 1, s.start()))
+        pieces += re.sub(r"\$\{[^{}]*\}", "x", s.group()[1:-1]) + "\n;\n"
+    for line, why in sql_changes.changes(pieces):
+        add(next(at for first, at in reversed(starts) if first <= line), why)
     for call in RUNS.finditer(bare):
-        told = [s for s in strings if call.end() <= s.start() < _end(bare, call.end(), block=True)]
-        if not told and not spoken:
+        told = [s for s in spoken if call.end() <= s.start() < _end(bare, call.end(), block=True)]
+        if not told:
             add(call.start(), "it runs SQL that isn't written out in this file, so nobody can tell what it does")
     return sorted(found)

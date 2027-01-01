@@ -373,7 +373,14 @@ when = "'ask-gate' in capabilities"
 src = "templates/tools/checks/sql_changes.py"
 dest = "tools/checks/sql_changes.py"
 kind = "owned"
-when = "'.sql' in layout.migrations | join(' ')"
+when = "'.sql' in layout.migrations | join(' ') or '.ts' in layout.migrations | join(' ') or '.js' in layout.migrations | join(' ')"
+
+# One in JavaScript or TypeScript, which asks sql_changes.py about the SQL in it.
+[[file]]
+src = "templates/tools/checks/script_changes.py"
+dest = "tools/checks/script_changes.py"
+kind = "owned"
+when = "'.ts' in layout.migrations | join(' ') or '.js' in layout.migrations | join(' ')"
 
 # ---- what every repo starts with, whatever its stack --------------------------------------------------
 
@@ -426,7 +433,7 @@ src = "templates/docs/research/README.md.j2"
 dest = "docs/research/README.md"
 kind = "seeded"
 role = "instruction"
-when = "flags.has_ai"
+when = "flags.has_ai and 'ai-eval' in commands"
 
 [[file]]
 src = "templates/docs/spec/module.md.j2"

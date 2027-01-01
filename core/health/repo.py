@@ -165,8 +165,13 @@ class Repo:
         return self.tool("tools/stack.py")
 
     def can_check(self, capability: str) -> bool:
-        """Whether the repo's stack has this kind of check at all (a list from before stack.toml said so has all)."""
-        return capability in self.stack.STACK.get("capabilities", [capability])
+        """Whether the repo's stack has this kind of check at all. One that a rule in force needs it has, whatever
+        tools/stack.toml says: then a missing check is a failure, and not "nothing to do"."""
+        from health.rulelist import rows  # it imports this module
+
+        return capability in self.stack.STACK["capabilities"] or any(
+            capability in r["capabilities"] for r in rows(self)
+        )
 
     def node_folders(self) -> list[str]:
         """The folders of the app that have packages of Node's."""

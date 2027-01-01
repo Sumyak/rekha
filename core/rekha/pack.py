@@ -32,7 +32,7 @@ PACK_KEYS = {
     "parts",
     "layout",
 }
-PART_KEYS = {"schema_version", "name", "commands", "capabilities", "versions", "layout"}
+PART_KEYS = {"schema_version", "name", "needs", "commands", "capabilities", "versions", "layout"}
 # A capability's file is the pack's own; `core:` in front names one of Rekha's core, which any pack may use, and
 # `<part>:` one of a part of the pack.
 SOURCE = re.compile(r"(?:([a-z][a-z0-9-]*):)?(.+)")
@@ -189,6 +189,18 @@ def _load_part(name: str, folder: Path) -> dict[str, Any]:
     return data
 
 
+def _lacks(needs: dict[str, list[str]], layout: dict[str, Any], root: Path) -> list[str]:
+    """What a part asks of its pack (`needs` in part.toml: keys of [layout], of [layout.run], and files) and the pack
+    doesn't have."""
+    given = root / "files.toml"
+    written = {f.get("dest") for f in read_toml(given, "files").get("file", [])} if given.is_file() else set()
+    return [
+        *(f"`{key}` in [layout]" for key in needs.get("layout", []) if not layout.get(key)),
+        *(f"`{key}` in [layout.run]" for key in needs.get("run", []) if not layout["run"].get(key)),
+        *(f"a file `{name}`" for name in needs.get("files", []) if name not in written),
+    ]
+
+
 def _capabilities(
     data: dict[str, Any], path: Path, own: Path, parts: dict[str, Path], prefix: str = ""
 ) -> dict[str, PackCapability]:
@@ -273,6 +285,10 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
         layout = read_layout(data.get("layout", {}), *(part.get("layout", {}) for part in shared))
     except LayoutError as e:
         raise PackError(f"{path}: [layout] {e}") from None
+
+    for part in shared:
+        if lacks := _lacks(part.get("needs", {}), layout, root):
+            raise PackError(f"{path}: the part `{part['name']}` needs {', '.join(lacks)} from the pack. Fix: add it.")
 
     readiness_stacks, readiness = parse_readiness(data, path)
     return Pack(

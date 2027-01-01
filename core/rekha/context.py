@@ -11,7 +11,7 @@ from rekha.derive import derive
 from rekha.interview import fill_defaults
 from rekha.pack import Pack
 from rekha.profile import Profile, first_roles_and_source, flow_hints, nevers_by_module
-from rekha.rules import RuleInstance, profile_flags, resolve_rules
+from rekha.rules import RuleInstance, profile_flags, resolve_rules, unchecked_rules
 from rekha.shared import rules_tool
 from rekha.templating import make_env
 
@@ -33,6 +33,7 @@ CONTEXT_KEYS = (
     "layout",
     "capabilities",
     "commands",
+    "unchecked",
 )
 # The overview's default: the capability id with `-` written as `_` (banned-api -> banned_api.toml).
 DEFAULT_CHECK_DEST = "tools/checks/{{ capability | replace('-', '_') }}.toml"
@@ -126,4 +127,5 @@ def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
         "layout": copy.deepcopy(pack.layout),
         "commands": sorted(pack.commands),  # the `make` targets the pack has
         "capabilities": sorted(pack.capabilities),  # what the pack can check, whatever the profile's rules
+        "unchecked": [dataclasses.asdict(r) for r in unchecked_rules(profile, pack)],  # its rules the pack can't check
     }

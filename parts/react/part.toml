@@ -2,6 +2,12 @@ schema_version = 1
 name = "react"
 # The React front end: a pack takes it with `parts = ["react"]`, and what the pack says itself wins.
 
+# What it asks of the pack (README.md says what each must do).
+[needs]
+layout = ["sign_in", "proxied"]
+run = ["schema", "seed", "serve", "browser_database"]
+files = ["tools/checks/server_roles.py"]
+
 [layout]
 output = ["frontend/build", "frontend/dist", "frontend/playwright-report", "frontend/test-results"]
 generated = ["frontend/src/shared/api/**", "frontend/src/app/routeTree.gen.ts"]

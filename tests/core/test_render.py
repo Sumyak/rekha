@@ -651,6 +651,7 @@ def test_context_has_exactly_the_overview_keys():
             "layout",  # where the stack keeps things (rekha/layout.py)
             "capabilities",  # what the pack can check
             "commands",  # its make targets
+            "unchecked",  # the standard rules it can't check, or only in part
         }
     )
 

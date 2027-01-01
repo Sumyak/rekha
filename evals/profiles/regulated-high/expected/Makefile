@@ -91,8 +91,14 @@ verify-fast:
 verify:
 	@$(TOOL) tools/verify.py
 
+e2e:
+	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only e2e)
+
 verify-full:
 	@$(TOOL) tools/verify.py --full
+
+api:
+	@$(TOOL) tools/api.py
 
 health:
 	@$(UV) python -I tools/health/run.py $(if $(ONLY),--only "$(ONLY)") $(if $(MIN_LEVEL),--min-level "$(MIN_LEVEL)") $(if $(SEEN),--seen)
@@ -100,46 +106,13 @@ health:
 cleanup:
 	@$(UV) python -I tools/health/cleanup.py
 
-decision:
-	$(call need,NAME,make decision NAME=short-name-of-the-decision MODULES=orders)
-	@$(TOOL) tools/decision.py new "$(NAME)" $(if $(TITLE),--title "$(TITLE)") $(if $(MODULES),--modules "$(MODULES)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(RULES),--rules "$(RULES)") $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)")
-
-context:
-	@$(TOOL) tools/context.py $(if $(MODULE),--module "$(MODULE)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(CHANGED),--changed) $(if $(CHECK),--check) $(if $(ALL),--all) $(if $(TODAY),--today "$(TODAY)")
-
-plan:
-	$(call need,NAME,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
-	$(call need,MODULES,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
-	@$(TOOL) tools/plan.py new "$(NAME)" --modules "$(MODULES)" $(if $(FEATURES),--features "$(FEATURES)") $(if $(TASK),--task "$(TASK)")
-
-plan-clarify:
-	$(call need,NAME,make plan-clarify NAME=cancel-order [PR=236])
-	@$(TOOL) tools/plan.py clarify "$(NAME)" $(if $(PR),--pr "$(PR)")
-
-plan-resume:
-	@$(TOOL) tools/plan.py resume $(if $(NAME),"$(NAME)")
-
-plan-done:
-	$(call need,NAME,make plan-done NAME=cancel-order)
-	@$(TOOL) tools/plan.py done "$(NAME)"
-
-rules:
-	@$(TOOL) tools/rules.py sync
-
-rule-activate:
-	$(call need,RULE,make rule-activate RULE=R-NEVER-3 TARGET=orders)
-	$(call need,TARGET,make rule-activate RULE=R-NEVER-3 TARGET=orders)
-	@$(TOOL) tools/rules.py activate --rule "$(RULE)" --target "$(TARGET)"
-
-e2e:
-	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only e2e)
-
-api:
-	@$(TOOL) tools/api.py
-
 screens:
 	$(call need,NAME,make screens NAME=order)
 	@$(TOOL) tools/screens.py "$(NAME)"
+
+decision:
+	$(call need,NAME,make decision NAME=short-name-of-the-decision MODULES=orders)
+	@$(TOOL) tools/decision.py new "$(NAME)" $(if $(TITLE),--title "$(TITLE)") $(if $(MODULES),--modules "$(MODULES)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(RULES),--rules "$(RULES)") $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)")
 
 new-module:
 	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts] [CRITICAL=1])
@@ -181,6 +154,25 @@ ai-eval:
 
 # Context, feature plans, flows and the rule lifecycle.
 
+context:
+	@$(TOOL) tools/context.py $(if $(MODULE),--module "$(MODULE)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(CHANGED),--changed) $(if $(CHECK),--check) $(if $(ALL),--all) $(if $(TODAY),--today "$(TODAY)")
+
+plan:
+	$(call need,NAME,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	$(call need,MODULES,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	@$(TOOL) tools/plan.py new "$(NAME)" --modules "$(MODULES)" $(if $(FEATURES),--features "$(FEATURES)") $(if $(TASK),--task "$(TASK)")
+
+plan-clarify:
+	$(call need,NAME,make plan-clarify NAME=cancel-order [PR=236])
+	@$(TOOL) tools/plan.py clarify "$(NAME)" $(if $(PR),--pr "$(PR)")
+
+plan-resume:
+	@$(TOOL) tools/plan.py resume $(if $(NAME),"$(NAME)")
+
+plan-done:
+	$(call need,NAME,make plan-done NAME=cancel-order)
+	@$(TOOL) tools/plan.py done "$(NAME)"
+
 new-workflow:
 	$(call need,MODULE,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
 	$(call need,NAME,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
@@ -188,6 +180,13 @@ new-workflow:
 	$(call need,STEPS,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
 	@$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" --steps "$(STEPS)"
 
+rules:
+	@$(TOOL) tools/rules.py sync
+
+rule-activate:
+	$(call need,RULE,make rule-activate RULE=R-NEVER-3 TARGET=orders)
+	$(call need,TARGET,make rule-activate RULE=R-NEVER-3 TARGET=orders)
+	@$(TOOL) tools/rules.py activate --rule "$(RULE)" --target "$(TARGET)"
 
 later:
 	@$(TOOL) tools/setup.py --db-only && $(UV) python backend/manage.py later_actions $(if $(RETRY),--retry "$(RETRY)") $(if $(DONE),--done "$(DONE)") $(if $(CHECKED),--checked)

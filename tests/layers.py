@@ -25,6 +25,6 @@ def templates() -> Path:
         shutil.copytree(layer / "templates", out, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
     stack = make_env().from_string((out / "tools/stack.toml.j2").read_text(encoding="utf-8"))
     (out / "tools/stack.toml").write_text(
-        stack.render(layout=pack.layout, capabilities=sorted(pack.capabilities)), encoding="utf-8"
+        stack.render(layout=pack.layout, capabilities=sorted(pack.capabilities), unchecked=[]), encoding="utf-8"
     )
     return out

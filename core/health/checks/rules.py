@@ -445,3 +445,19 @@ def pending(repo: Repo) -> list[Finding]:
             )
         )
     return out
+
+
+@check("rules.unchecked", AREA, 2)
+def unchecked(repo: Repo) -> list[Finding]:
+    """Rekha's standard rules that this stack has no check for, or only part of one."""
+    return [
+        finding(
+            "rules.unchecked",
+            "info",
+            f"Rekha can't check {'this' if r['whole'] else 'all of this'} on this stack: \u201c{r['text']}\u201d "
+            f"({r['id']}; no {', '.join(r['missing'])})",
+            "tools/stack.toml",
+            "nothing to run: nobody looks at it by itself, so the reviewer and you have to",
+        )
+        for r in repo.stack.STACK.get("unchecked", [])
+    ]

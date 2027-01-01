@@ -55,7 +55,7 @@ export default defineConfig({
       command:
         "{{ layout.run.browser_database | join(" ") }} && " +
         `${whileThisRuns} {{ layout.run.serve | join(" ") | replace("$APP_WEB_PORT", "${webPort}") }}`,
-      cwd: "../backend",
+      cwd: "../{{ (layout.sides.values() | list)[0].folder }}",
       url: `http://127.0.0.1:${webPort}/api/health`,
       env,
       reuseExistingServer: false,

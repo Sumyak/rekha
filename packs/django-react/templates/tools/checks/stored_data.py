@@ -12,6 +12,13 @@ import ast
 import warnings
 from collections.abc import Iterable
 
+# The migration that a planted test adds: its `why_ask` must name it.
+PLANTED = """from django.db import migrations
+
+
+class Migration(migrations.Migration):
+    operations = [migrations.RunPython(migrations.RunPython.noop)]
+"""
 LEAVES_DATA = frozenset(
     {
         "CreateModel",
