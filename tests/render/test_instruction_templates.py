@@ -24,7 +24,7 @@ from tests.render.planned import planned, profile_data
 
 LAYERS = {"core": rekha.CORE, "pack": rekha.ROOT / "packs/django-react", "adapter": rekha.ROOT / "adapters/claude"}
 # What an instruction template may read: whole names, and the parts of two names.
-ALLOWED = {"flags", "product_name", "created"}
+ALLOWED = {"flags", "product_name", "created", "layout", "commands", "capabilities"}  # the last three: the stack's
 ALLOWED_PARTS = {"answers": {"A1"}, "modules": {"layers", "first", "first_feature"}}
 
 

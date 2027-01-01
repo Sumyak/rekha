@@ -597,6 +597,7 @@ def test_context_has_exactly_the_overview_keys():
             "images",  # plan 08 T0: pack.toml [images]
             "layout",  # where the stack keeps things (rekha/layout.py)
             "capabilities",  # what the pack can check
+            "commands",  # its make targets
         }
     )
 
