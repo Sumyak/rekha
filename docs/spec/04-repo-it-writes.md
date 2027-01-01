@@ -244,6 +244,23 @@ What the two higher levels add reads "to build with the first such field", with 
 - `make dev` ends with the app's address and a demo login per role.
 - `make db-reset` throws away this folder's own local database, after the person types its name in a terminal. It refuses an agent, another project's or folder's container, a remote Docker and production settings, and says why.
 
+## An app that exists (R127)
+
+`/rekha:adopt` (section 02) gives an app that is already there what an agent can't read from its code, and a check of what each change adds. It doesn't turn the app into a Rekha repo: layout, commands, tests, CI and language stay as they are, and no pack is needed.
+
+| Rekha's own files | What they are |
+|---|---|
+| `.rekha/setup.json` | The facts and the owner's answers; everything below follows from it (section 13) |
+| `docs/facts.md` | Who decides, ask first, what is at stake, the nevers and how each is kept |
+| `docs/decisions/` | Its rules, and the first decision with the owner's words; then the team's. Numbers go on from the app's own |
+| `.claude/guard/` | The guard of section 05. It has no `.py` in its name, since an app's linters read every `*.py` |
+| `.rekha/check`, `checks.pyz`, `checks.json` | The checks, as one file that Python 3.10 or `uv` runs; none of it shows up in the app's searches, linters or tests |
+| `.github/workflows/rekha.yml` | The same check on each pull request. Not written where the app's checks run on another host |
+
+**A few lines in the app's own files,** marked where the format allows it, and added once: `AGENTS.md` (or the one page the app has), `CLAUDE.md`, `.claude/settings.json`, and the settings of Codex, Cursor or Gemini where the team uses them. Everything else in those files stays as it was. An entry the app has keeps its value.
+
+**No Makefile, git hooks or planning tools,** and no list of old violations to look after. Each was left out because nothing in the trial needed it (R106). What was tried: `docs/research/existing-apps.md`.
+
 ## What `init` does not write
 
 - Secrets or `.env` values. `deploy.md` lists the variable names; the owner sets the values in the host.

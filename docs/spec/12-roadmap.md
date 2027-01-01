@@ -57,7 +57,7 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 | **Measuring agents (R013):** merge rate, reverts, fix rounds, time to merge, tokens per task | So a team can see whether its setup is helping |
 | `/rekha:rule` | Add a "never" later through the interview, not by editing the profile |
 | `/rekha:upgrade` | Re-render owned files from a newer Rekha; seeded files stay the team's |
-| `/rekha:adopt` | Existing repos: score, then write the setup and pin today's violations in the ratchet (counts that can only go down). The second user is an existing JavaScript repo (React + Node), so adopt needs a Node backend pack too |
+| `/rekha:adopt` | Built (R127, section 04): works with any language, so the second user's repo needs no pack for it. Left: that repo, with its owner's yes |
 | Adapters for Codex, Cursor and Gemini CLI | Built (section 06). Left: one try of each, signed in |
 | Detailed interview questions | The full set from section 03, for teams that want them |
 
@@ -78,4 +78,4 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 - Writing the product's features.
 - Running CI or hosting for the user.
 - A hosted dashboard or account: Rekha stays a plugin and files in the user's repo.
-- Weakening a check to make adoption easier. `adopt` uses the ratchet instead.
+- Weakening a check to make adoption easier. `adopt` checks what a change adds instead.

@@ -15,7 +15,8 @@ The name comes from *Lakshman Rekha*, the line you don't cross.
 - **Works with other agent programs:** Codex, Cursor and Gemini CLI get the same pages, skills and guard, once you trust the folder in them (Codex also asks you to trust the guard itself).
 - **Keeps agents contained:** a change that skips a test, edits Rekha's own files or breaks one of your rules doesn't pass the checks. Changing or deleting stored data, new spending and messages to real people wait for your yes.
 - **Lets you change your mind:** `/rekha:change` shows what a changed answer does ("we will take payments after all"), then writes it on a branch after your yes and lists the work that is left.
-- **Scores a repo it didn't set up:** `/rekha:health` in an existing repo gives a read-only readiness level (1 to 3), what is missing worst first with one fix each, and what it couldn't check there (for a stack with no Rekha pack, such as Node: its lint, types and tests). It changes nothing and runs nothing of the repo. Setting such a repo up (`/rekha:adopt`) is not built yet.
+- **Scores a repo it didn't set up:** `/rekha:health` in an existing repo gives a read-only readiness level (1 to 3), what is missing worst first with one fix each, and what it couldn't check there (for a stack with no Rekha pack, such as Node: its lint, types and tests). It changes nothing and runs nothing of the repo.
+- **Sets up an app that already exists:** `/rekha:adopt` reads what is there, asks only what the code can't say, and adds the facts page, your decisions, the guard and a check of what each change adds, in one pull request that touches no product code. It works with any language; your app keeps its own commands, tests and layout, and what is in it today is never reported.
 
 Rekha is a Claude Code plugin. It's free and MIT-licensed; the agents use your own Claude plan.
 
@@ -62,7 +63,7 @@ You can build and merge from there. To see the app running, use a computer for n
 
 - Parts of the nightly run. On GitHub, every check runs every night and `make health` every Monday, and what isn't right becomes a GitHub issue. Without GitHub, or where its checks don't run, your own computer runs the same once you type `make nightly-on` in a terminal (macOS and Linux; on Windows it says how to set it up by hand); until then nothing runs at night. On a computer, `make health` says when the last night run is more than two days old; nothing on GitHub notices when the nightly run itself stops, and nothing cleans up.
 - A way to merge finished work with no GitHub repository at all: there each piece of work stays on its own branch. With a free GitHub account whose automatic checks don't run, `make merge PR=<n>` checks and merges it on your own computer.
-- Stacks other than Django + React, and more than one question set per stage. `/rekha:adopt`, which sets up an existing repo from its readiness score.
+- New repos on stacks other than Django + React, and more than one question set per stage.
 
 ## Read more
 

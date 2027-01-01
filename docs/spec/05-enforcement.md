@@ -181,6 +181,20 @@ How the pattern of an owner's never is read (`tools/checks/never_patterns.py`; R
 
 The playback says the likely ones to the owner (section 03).
 
+## In an app that exists (R127)
+
+`sh .rekha/check` looks at what the branch changes, compared with where it left the main branch. So a violation that was there before is never reported, in a file that moved either, and there is no list of old ones to keep up to date. `rekha health` names old secrets, and the setup's pull request lists what is wrong today.
+
+| Rule | It refuses |
+|---|---|
+| R-SECRETS | a key or password written down |
+| R-TESTS | a test switched off; a test file deleted without a word about why |
+| R-MIGR | a change to a migration that is on the main branch |
+| R-ASK | a migration that may change or delete stored data, without a decision that quotes the owner and names the file. Read: Django, Alembic, SQL, and JavaScript or TypeScript (Knex, Sequelize, TypeORM). One in another language always asks |
+| R-NEVER-n | what its check says: a name used outside its places (any language), a file that never changes, a file that needs a yes, a command the guard refuses, or a test that carries the rule's id |
+
+`sh .rekha/check prove` plants one violation of each and must catch it, so a rule that can't fire shows at setup and not later. A never that no check fits says so on the facts page and to the owner.
+
 ## A rule's life
 
 - **Pending:** what the rule applies to isn't written yet. `docs/rules.md` says what it waits for, and `make health` lists it.
