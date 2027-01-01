@@ -18,7 +18,7 @@
     ".claude/guard/guard.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "c9f661e45fbf8a986396e473c8972c47e79411c733ee95d5f253c2ef279b0aeb"
+      "sha256": "c95eb258ae03ce1aad25e32231043d6cbc5325064cd41381d0963d62f60d4ec2"
     },
     ".claude/settings.json": {
       "kind": "owned",
@@ -622,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "6b96fd5ab28952174176ec0df85c54efec4665c1cb7f4315b705c6d508cf3924"
+      "sha256": "596fb4377022cf76d962a2102162eaf194269a0b457f53d6029d1ffe75b35cca"
     },
     "AGENTS.md": {
       "kind": "seeded",

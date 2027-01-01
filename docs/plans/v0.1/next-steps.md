@@ -31,7 +31,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 8 | The Node pack | |
 | 9 | `/rekha:adopt` | Needs 8 for the second user |
 | 10 | `/rekha:upgrade` | |
-| 11 | Codex, Cursor and Gemini | Done (R124, `docs/research/other-agents.md`) |
+| 11 | Codex, Cursor and Gemini | Done (R126, `docs/research/other-agents.md`) |
 | 12 | Public release | Needs the owner |
 
 ## 2. `/rekha:init` from the cloud
@@ -160,7 +160,7 @@ A back end in Node and TypeScript with React, for the second user, and the proof
 
 **Done when,** for each tool, the guard's test table passes through its translation, one real session refuses a push to `main`, and what the tool can't do is written in the adapter's page and said by `make health`.
 
-**Done (1 Jan 2027, R124)** ([the outcome](../../research/other-agents.md)). Before it, each program could push to `main`, and Gemini CLI read no page of ours. Now the guard's table gives the same answers in the words of each program's usual tools. Codex, Gemini CLI and Cursor's terminal program, which ran for real, each refused the push.
+**Done (1 Jan 2027, R126)** ([the outcome](../../research/other-agents.md)). Before it, each program could push to `main`, and Gemini CLI read no page of ours. Now the guard's table gives the same answers in the words of each program's usual tools. Codex, Gemini CLI and Cursor's terminal program, which ran for real, each refused the push.
 
 **What came out differently from the plan**
 

@@ -115,8 +115,8 @@ def wrong_target(own: worktree_env.Env, used: Mapping[str, str]) -> str | None:
         if Path(folder).exists() and Path(folder).resolve() != ROOT:
             return (
                 f"this database was made from another folder with the same name, {folder}, so it may hold that "
-                "folder's data. Nothing was deleted. Fix: run `make db-reset` in that folder, or rename this one "
-                "(it then gets its own database)."
+                "folder's data. Nothing was deleted. Fix: run `make db-reset` in that folder; `make dev` here gives "
+                "this one a database of its own."
             )
     return None
 
@@ -137,7 +137,7 @@ def main(argv: list[str] | None = None, *, tty: bool | None = None) -> int:
         used = worktree_env.current()
     except (ValueError, RuntimeError) as e:
         return refuse(str(e))
-    own = worktree_env.derive(ROOT.name)
+    own = worktree_env.of(ROOT)
     if why := wrong_target(own, used):
         return refuse(why)
     name, project, port = own.db_name, own.compose_project, used["APP_DB_PORT"]

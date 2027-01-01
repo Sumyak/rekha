@@ -60,8 +60,7 @@ config = table.config
 
 def refused(data: dict) -> bool:
     try:
-        for tool, call, cwd in table.guard.calls_in(data):
-            table.guard.check_call(tool, call, cwd, table.guard.load_config())
+        table.guard.check_calls(table.guard.calls_in(data), table.guard.load_config())
     except table.guard.Refuse:
         return True
     return False
@@ -246,6 +245,14 @@ def test_the_skills_are_one_folder_under_two_names(whole):
     link = whole / ".agents/skills"
     assert link.is_symlink() and os.readlink(link) == "../.claude/skills"
     assert (link / "add-module/SKILL.md").is_file()
+
+
+def test_every_file_of_a_patch_is_judged_when_the_settings_are_broken(whole, tmp_path):
+    shutil.copytree(whole, tmp_path / "r", symlinks=True)
+    (tmp_path / "r/.claude/guard/guard.json").write_text("<<<<<<< HEAD")
+    patch = "*** Begin Patch\n*** Add File: a.txt\n+x\n*** Delete File: .env\n*** End Patch"
+    call = {"tool_name": "apply_patch", "tool_input": {"command": patch}, "cwd": str(tmp_path / "r")}
+    assert run(f"python3 {GUARD}", call, tmp_path / "r").returncode == 2
 
 
 def test_a_patch_of_hundreds_of_files_is_read_in_time(whole, tmp_path):

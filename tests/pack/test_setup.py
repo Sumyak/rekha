@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tests.pack.conftest import TEMPLATES
 
 
@@ -507,3 +509,123 @@ def test_setup_says_that_each_other_agent_program_needs_trust(tmp_path):
     (repo / ".codex/hooks.json").write_text("{}")
     assert "`/hooks`" in run_setup(repo, env, "--no-db").stdout
     assert "Codex" not in run_setup(repo, env | {"CLAUDE_CODE_REMOTE": "true"}, "--no-db").stdout
+
+
+# --- a database of this folder's own, whatever else is on the computer ---------------------------------------------
+
+
+def worktree_env(repo: Path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("_this_repos_env", repo / "tools/worktree_env.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses looks its own module up
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_taken_port_moves_this_folders_database_for_good(tmp_path):
+    """The fix used to be `APP_DB_PORT=... make dev`: the next command went back to the taken port, and took the
+    running database down on the way."""
+    import socket
+
+    repo = setup_repo(tmp_path / "shop")
+    tool = worktree_env(repo)
+    taken = tool.derive("shop").db_port
+    log = tmp_path / "calls.log"
+    env = fake_bin(tmp_path, docker=f'echo "$APP_DB_PORT $*" >> {log}; exit 0', uv="exit 0")
+    with socket.socket() as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("127.0.0.1", taken))
+        sock.listen()
+        first = run_setup(repo, env, "--db-only")
+        again = run_setup(repo, env, "--db-only")
+    assert first.returncode == 1 and f"Port {taken}" in first.stderr and "same command again" in first.stderr
+    assert again.returncode == 0, again.stderr
+    now = tool.of(repo).db_port
+    assert now != taken and f"{now} compose up" in log.read_text() and f"{taken} compose up" not in log.read_text()
+    assert tool.of(repo).db_name == tool.derive("shop").db_name  # the data stays where it is
+    assert run_setup(repo, env, "--db-only").returncode == 0 and tool.of(repo).db_port == now  # kept once it is free
+
+
+@pytest.mark.parametrize("other_is_there", [True, False])
+def test_another_projects_folder_of_the_same_name_keeps_its_database(tmp_path, other_is_there):
+    """`~/crm/fix-login` and `~/shop/fix-login` had one database: each migrated, and filled, the other's."""
+    repo, other = setup_repo(tmp_path / "shop/fix-login"), tmp_path / "crm/fix-login"
+    if other_is_there:
+        other.mkdir(parents=True)
+    tool = worktree_env(repo)
+    plain = tool.derive("fix-login")
+    log = tmp_path / "calls.log"
+    docker = f'echo "$COMPOSE_PROJECT_NAME $*" >> {log}\n'
+    docker += f'case "$*" in "ps --all"*={plain.compose_project}\\ *) echo {other};; esac'
+    env = fake_bin(tmp_path, docker=docker, uv="exit 0")
+    first = run_setup(repo, env, "--db-only")
+    if not other_is_there:  # this folder itself, moved here since: its data comes along
+        assert first.returncode == 0 and tool.of(repo) == plain
+        return
+    assert first.returncode == 1 and str(other) in first.stderr and "same command again" in first.stderr
+    assert run_setup(repo, env, "--db-only").returncode == 0
+    mine = tool.of(repo)
+    assert mine.db_name != plain.db_name and f"{mine.compose_project} compose up" in log.read_text()
+    assert f"{plain.compose_project} compose up" not in log.read_text()
+
+
+def test_the_whole_setup_goes_on_with_the_database_it_settled_on(tmp_path):
+    repo, other = setup_repo(tmp_path / "shop/fix-login"), tmp_path / "crm/fix-login"
+    other.mkdir(parents=True)
+    (repo / "uv.lock").write_text("")
+    (repo / "backend").mkdir()
+    (repo / "backend/manage.py").write_text("")
+    tool = worktree_env(repo)
+    plain = tool.derive("fix-login")
+    log = tmp_path / "calls.log"
+    docker = f'case "$*" in "ps --all"*={plain.compose_project}\\ *) echo {other};; esac'
+    env = fake_bin(tmp_path, docker=docker, uv=f'echo "$APP_DB_NAME $*" >> {log}', git=f'echo "{repo}"')
+    made = {  # as `make` hands them over
+        "APP_DB_NAME": plain.db_name,
+        "APP_DB_PORT": str(plain.db_port),
+        "APP_WEB_PORT": str(plain.web_port),
+        "COMPOSE_PROJECT_NAME": plain.compose_project,
+    }
+    done = run_setup(repo, env | made)
+    assert done.returncode == 0, done.stderr
+    assert f"{tool.of(repo).db_name} run python backend/manage.py migrate" in log.read_text()
+    assert f"{plain.db_name} run python backend/manage.py migrate" not in log.read_text()
+
+
+def test_a_folder_keeps_its_database_when_docker_forgot_who_made_it(tmp_path):
+    """After `docker compose down` another folder of the same name started it: the first one was told it never was
+    its own, and got an empty one."""
+    repo, other = setup_repo(tmp_path / "shop/fix-login"), tmp_path / "crm/fix-login"
+    other.mkdir(parents=True)
+    tool = worktree_env(repo)
+    assert run_setup(repo, fake_bin(tmp_path, docker="exit 0", uv="exit 0"), "--db-only").returncode == 0
+    env = fake_bin(tmp_path, docker=f'case "$*" in "ps --all"*) echo {other};; esac', uv="exit 0")
+    done = run_setup(repo, env, "--db-only")
+    assert done.returncode == 0, done.stderr
+    assert tool.of(repo) == tool.derive("fix-login")
+
+
+def test_a_taken_port_never_changes_a_name_set_in_the_shell(tmp_path):
+    import socket
+
+    repo = setup_repo(tmp_path / "shop")
+    (repo / "backend").mkdir()
+    (repo / "backend/manage.py").write_text("")
+    (repo / "uv.lock").write_text("")
+    log = tmp_path / "calls.log"
+    env = fake_bin(
+        tmp_path,
+        docker=f'echo "$COMPOSE_PROJECT_NAME $*" >> {log}',
+        uv=f'echo "$APP_DB_NAME $*" >> {log}',
+        git=f'echo "{repo}"',
+    )
+    with socket.socket() as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("127.0.0.1", worktree_env(repo).derive("shop").db_port))
+        sock.listen()
+        done = run_setup(repo, env | {"COMPOSE_PROJECT_NAME": "myproj", "APP_DB_NAME": "mydb"})
+    assert done.returncode == 0, done.stderr
+    assert "myproj compose up" in log.read_text() and "mydb run python backend/manage.py migrate" in log.read_text()
