@@ -1,0 +1,5 @@
+# What this version changes for a person whose repo an older Rekha set up (core/upgrades/0.2.0.toml says how it is read).
+schema_version = 1
+
+[[change]]
+says = "The first `make setup` in a fresh copy of the repo no longer stops at an old Node that sits beside the newer one."
