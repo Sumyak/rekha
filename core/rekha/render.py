@@ -19,19 +19,22 @@ from jinja2.exceptions import SecurityError, TemplateError, TemplateNotFound, Te
 from jinja2.sandbox import SandboxedEnvironment
 
 import rekha
-from rekha import toolbox, unpack
+from rekha import toolbox, unpack, written
 from rekha.context import CONTEXT_KEYS, build_context, check_dest, planted_dest
 from rekha.expr import ExprError, evaluate, truth
-from rekha.fsutil import atomic_write_bytes
+from rekha.fsutil import atomic_write_bytes, write_link
 from rekha.manifest import (
     KINDS,
+    LINK,
     MODES,
     Drift,
     Manifest,
     ManifestError,
     check_rel_path,
+    content,
     file_drift,
     sha256_bytes,
+    version_number,
 )
 from rekha.manifest import PATH as MANIFEST_PATH
 from rekha.pack import Pack, load_pack
@@ -54,6 +57,10 @@ VENDOR_META = ("source", "commit", "license")
 SKIP_IN_TREES = {"__pycache__", ".DS_Store"}
 NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 RULES_MD = "docs/rules.md"
+UPDATE = (
+    "update the Rekha plugin (in a terminal: `claude plugin marketplace update rekha`, then `claude plugin update "
+    "rekha@rekha`) and start a new session"
+)
 _ENTRY_HEAD = re.compile(r"^### (\S+): ", re.M)
 
 
@@ -390,6 +397,8 @@ def _layers(root: Path, pack: Pack, adapters: list[str]) -> dict[str, Layer]:
                 f"There's no adapter `{name}` in {root / 'adapters'}. Fix: use an adapter that exists there."
             )
         layers[f"adapter {name}"] = _layer(f"adapter {name}", path, tuple(folders.items()))
+    if "claude" not in adapters:
+        raise RenderError("The other adapters run the guard that `claude` brings. Fix: add `claude` to `adapters`.")
     return layers
 
 
@@ -423,8 +432,8 @@ def pack_tools(planned: list[Planned]) -> tuple[list[Planned], dict[str, tuple[b
 # --- writing -----------------------------------------------------------------------------------
 
 
-def _check_target(out: Path, rel: str) -> None:
-    """Refuse to write through a symlink, or where a folder sits."""
+def _check_target(out: Path, rel: str, mode: str = "644") -> None:
+    """Refuse to write through a symlink, or where a folder sits. A link of Rekha's own may be there already."""
     path = out
     parts = rel.split("/")
     for part in parts[:-1]:
@@ -436,8 +445,15 @@ def _check_target(out: Path, rel: str) -> None:
         if path.exists() and not path.is_dir():
             raise RenderError(f"{rel}: {path} is a file where a folder should be. Fix: move it away.")
     path = path / parts[-1]
+    if path.is_symlink() and mode == LINK:
+        return
     if path.is_symlink():
         raise RenderError(f"{rel}: {path} is a symlink. Fix: remove the link; Rekha writes plain files only.")
+    if path.is_dir() and mode == LINK:
+        raise RenderError(
+            f"{rel}: {path} is a folder, and Rekha makes a link there. Fix: move what is in it to where the link goes "
+            "(for .agents/skills that is .claude/skills), then remove the folder."
+        )
     if path.is_dir():
         raise RenderError(f"{rel}: {path} is a folder where a file should be. Fix: move it away.")
 
@@ -504,6 +520,21 @@ def profile_sha256(profile: dict[str, Any]) -> str:
     return rules_tool().profile_sha256(profile)
 
 
+def other_version(manifest: Manifest, asked_by: str) -> str | None:
+    """Why this Rekha writes nothing in a repo another version wrote. A render leaves the team's files as they are, so
+    the newer Rekha's own files would land among older ones, and the app no longer starts."""
+    wrote, this = manifest.written_by(asked_by), version_number(rekha.__version__)
+    if wrote is None or wrote == this:
+        return None
+    other = ".".join(map(str, wrote))
+    if wrote > this:
+        return f"Rekha {other} wrote this repo, and this is {rekha.__version__}. Fix: {UPDATE}."
+    return (
+        f"Rekha {other} wrote this repo, and this is {rekha.__version__}. Fix: bring the repo up to it first, in "
+        "a pull request of its own: `/rekha:upgrade`, or `rekha upgrade`, which shows what that changes."
+    )
+
+
 def render(
     profile_path: Path,
     out_dir: Path,
@@ -532,15 +563,19 @@ def render(
     except ManifestError as e:
         raise RenderError(str(e)) from None
 
+    if why := other_version(manifest, profile.rekha_version):
+        raise RenderError(why)
+
     committed = has_commit(out)  # then a database may have run the migrations
     writes: list[Planned] = []
     kept_seeded: list[str] = []
     kept_edited: list[str] = []
     replaced_edited: list[Drift] = []
     drift: list[Drift] = []
+    made_own: dict[str, str] = {}  # the owned files the team makes its own now: the hash of what Rekha had written
     produced = {p.dest for p in planned}
     for p in planned:
-        _check_target(out, p.dest)
+        _check_target(out, p.dest, p.mode)
         target = out / p.dest
         entry = manifest.get(p.dest)
         if p.kind == "seeded":
@@ -556,13 +591,15 @@ def render(
                 drift.append(Drift(p.dest, p.kind, "changed"))
             continue  # never rewritten: a model that changed gets a new migration
         if entry is None:
-            if target.exists() and target.read_bytes() != p.data:
+            if (target.exists() or target.is_symlink()) and content(target, p.mode) != p.data:
                 drift.append(Drift(p.dest, p.kind, "changed"))  # a file Rekha didn't write is in the way
             writes.append(p)
             continue
         state = file_drift(target, entry)
         if state == "changed" and keep_edits and entry.kind == "owned":
-            manifest.files[p.dest] = replace(entry, sha256=sha256_bytes(target.read_bytes()), edited="yes")
+            if not entry.edited:
+                made_own[p.dest] = entry.sha256
+            manifest.files[p.dest] = replace(entry, sha256=sha256_bytes(content(target, p.mode) or b""), edited="yes")
             kept_edited.append(p.dest)
             continue
         if state:
@@ -593,7 +630,7 @@ def render(
         entry = manifest.files[rel]
         if rel in produced or entry.kind == "seeded":
             continue
-        _check_target(out, rel)
+        _check_target(out, rel, entry.mode)
         removals.append(rel)
         if entry.edited and not overwrite_owned:  # the team's own version: theirs from now on
             own.append(rel)
@@ -607,18 +644,27 @@ def render(
     if drift and not overwrite_owned:
         raise OwnedDrift(drift)
 
+    fresh_bytes = {p.dest: p.data for p in planned}
+    given = {rel: fresh_bytes[rel] for rel, sha in made_own.items() if sha256_bytes(fresh_bytes[rel]) == sha}
+    given |= written.from_history(out, {rel: sha for rel, sha in made_own.items() if rel not in given})
+
     out.mkdir(parents=True, exist_ok=True)
     for p in writes:
-        atomic_write_bytes(out / p.dest, p.data, mode=int(p.mode, 8))
+        if p.mode == LINK:
+            write_link(out / p.dest, p.data.decode("utf-8"))
+        else:
+            atomic_write_bytes(out / p.dest, p.data, mode=int(p.mode, 8))
         manifest.record(p.dest, p.kind, p.data, p.mode, **p.meta)
     for rel in removals:
         target = out / rel
-        if rel not in kept and target.is_file() and not target.is_symlink():
+        if rel not in kept and content(target, manifest.files[rel].mode) is not None:
             target.unlink()
         manifest.remove(rel)
         prune_empty_parents(out, rel)
     manifest.profile_sha256 = profile_sha256(json.loads(Path(profile_path).read_text(encoding="utf-8")))
+    manifest.rekha_version = rekha.__version__
     manifest.save(out)
+    written.after_render(out, manifest, fresh_bytes, given)
     if tools:
         unpack.unpack(out)
     return RenderResult(

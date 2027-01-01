@@ -523,7 +523,18 @@ def test_two_working_copies_with_one_folder_name_share_the_database(ready, tmp_p
     (tmp_path / "elsewhere").mkdir()
     fakes.git(ready, "worktree", "add", "-q", str(tmp_path / "elsewhere" / ready.name), "-b", "other")
     f = only(ready, "dev-env.worktree", "fail")
-    assert "the same database " in f.what and "another name" in f.fix
+    assert "the same database " in f.what and "make setup" in f.fix
+
+
+@pytest.mark.parametrize("settled", [False, True])
+def test_a_clash_that_setup_settled_is_none(ready, tmp_path, settled):
+    (tmp_path / "elsewhere").mkdir()
+    other = tmp_path / "elsewhere" / ready.name
+    fakes.git(ready, "worktree", "add", "-q", str(other), "-b", "other")
+    env = Repo(ready).tool("tools/worktree_env.py")
+    if settled:
+        env.settle(other.resolve(), name=f"{ready.name}-1a2b3c")
+    assert bool(found(ready, "dev-env.worktree")) is not settled
 
 
 def test_other_working_copies_are_fine(ready, tmp_path):

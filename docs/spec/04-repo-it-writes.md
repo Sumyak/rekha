@@ -37,7 +37,7 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 |---|---|---|
 | Python tooling | uv, ruff, pyright, pytest + pytest-django, time-machine | One fast tool per job; the clock can be moved in tests. The type checker is a pack slot (ty reached 1.0 with Django support; pyright stays for v0) |
 | API | Django Ninja | Type hints become the OpenAPI schema |
-| Database | PostgreSQL 17 in Docker, tests on the same | Triggers work in tests. **Each worktree gets its own database name and port:** the Makefile derives both from the worktree's folder name and passes them to Docker Compose and Django as plain variables, so nothing is read from `.env` files. Compose runs it pinned by digest (R048), for local development and CI only |
+| Database | PostgreSQL 17 in Docker, tests on the same | Triggers work in tests. **Each worktree gets its own database name and port:** the Makefile derives both from the worktree's folder name and passes them to Docker Compose and Django as plain variables, so nothing is read from `.env` files. Where another folder on this computer has the same name, or another program has the port, setup settles on others for this folder, keeps them (`.rekha/logs/worktree.json`, ignored by git) and says so. Compose runs it pinned by digest (R048), for local development and CI only |
 | Background jobs *(if E4)* | Procrastinate (jobs in Postgres) | No Redis; proven in the first user's pilot. Jobs are declared through one `core` helper, so moving to Django 6's `django.tasks` later changes one file (R017) |
 | Sign-in | django-allauth, headless browser mode (session cookie + CSRF); Google etc. per E2 | React only shows buttons; no tokens in the browser; one domain, no CORS (in development the Vite server proxies `/api` and `/_allauth` to Django). allauth's endpoints aren't in Ninja's schema, so the generated client doesn't cover sign-in: a small hand-written `shared/auth.ts` does, with tests |
 | Frontend | React + TypeScript + Vite, TanStack Router and Query, Tailwind, shadcn/ui; pnpm | Typed links: a broken link is a compile error. pnpm for its release-age and install-script controls (section 05) |
@@ -81,7 +81,7 @@ docker-compose.yml         Postgres only; database name and port derived per wor
 pyproject.toml             backend dependencies; ruff, pyright, import-linter config (with uv.lock after setup)
 package.json · pnpm-workspace.yaml   frontend dependencies; release age and allowed build scripts
 renovate.json              dependency updates with the cooldown (section 05)
-.rekha/                    profile.json · manifest.json · tools.pyz (Rekha's tools, section 02) · exceptions.toml
+.rekha/                    profile.json · manifest.json · tools.pyz (Rekha's tools, section 02) · as-written.zip · exceptions.toml
 architecture/layers.toml   the layer map as data; drives both backend and frontend boundary checks; marks critical modules
 tools/                     what the team's work changes: checks/*.toml, checks/rules.json, verify_steps.toml,
                            context_kinds.toml. The scripts beside them are unpacked by make and not in git
@@ -115,6 +115,7 @@ frontend/
     lib/config.ts          only file that reads env
   e2e/                     Playwright: one flow per role, the per-role menu snapshots, screenshot helper
 .claude/                   settings.json · guard/ (guard.py, guard.json) · skills/ (section 09)
+.agents/  .codex/  .cursor/  .gemini/    the same guard and skills for other agent programs (section 06)
 .github/                   workflows/verify.yml · workflows/nightly.yml · ISSUE_TEMPLATE/task.yml · pull_request_template.md
 .pre-commit-config.yaml    the commit and push hooks
 ```

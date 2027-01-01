@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
 from rekha import unpack
@@ -20,11 +21,16 @@ def packed(dest: str, kind: str) -> bool:
 
 
 def build(files: dict[str, tuple[bytes, str]]) -> bytes:
-    """The archive of `{path: (bytes, mode)}`: the same bytes on every computer (nothing compressed, no real dates)."""
+    """The archive of `{path: (bytes, mode)}`."""
     main = Path(unpack.__file__).read_bytes()
+    return archive([("__main__.py", main, "644"), *((name, *file) for name, file in sorted(files.items()))])
+
+
+def archive(files: Iterable[tuple[str, bytes, str]]) -> bytes:
+    """One zip of (path, bytes, mode): the same bytes on every computer (nothing compressed, no real dates)."""
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
-        for name, (data, mode) in [("__main__.py", (main, "644")), *sorted(files.items())]:
+        for name, data, mode in files:
             info = zipfile.ZipInfo(name, FIXED_DATE)
             info.create_system = 3  # as written on Unix, so the mode below counts
             info.external_attr = (0o100000 | int(mode, 8)) << 16

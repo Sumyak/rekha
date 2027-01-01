@@ -2,8 +2,10 @@
 """The database name and ports for this worktree, from its folder name.
 
 Prints KEY=value lines for the Makefile, which hands them to Docker Compose and the app as plain
-variables (nothing is read from .env files). The same folder name always gives the same values,
-so two worktrees of one repo never share a database or a port. Standard library only.
+variables (nothing is read from .env files). The same folder name always gives the same values. Where those are
+taken on this computer, by another project's folder of the same name or by another program on the port,
+tools/setup.py settles on others for this folder and keeps them in .rekha/logs/worktree.json, which git ignores.
+Standard library only.
 
 `--browser-tests` prints the browser tests' own database and web port instead: `make e2e` never uses the
 database or the servers of `make dev`.
@@ -26,12 +28,13 @@ import re
 import sys
 import unicodedata
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import stack  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[1]
 DB_PORTS = range(5500, 5900)
 WEB_PORTS = range(8100, 8500)
 SLUG_LIMIT = 40
@@ -78,6 +81,46 @@ def derive(folder_name: str, taken_ports: set[int] | frozenset[int] = frozenset(
     return Env(db_name=db_name, db_port=db_port, web_port=web_port, compose_project=db_name.replace("_", "-"))
 
 
+SETTLED = Path(".rekha") / "logs" / "worktree.json"
+
+
+def _settled(root: Path) -> dict:
+    """What tools/setup.py settled on for this folder, also after the folder is moved. A copy of the folder brings
+    the file along too: it isn't the copy's."""
+    try:
+        said = json.loads((root / SETTLED).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    path = said.get("path") if isinstance(said, dict) else None
+    return said if isinstance(path, str) and (path == str(root) or not Path(path).exists()) else {}
+
+
+def owns_database(root: Path) -> bool:
+    """Setup started the database under this name for this folder: its data stays this folder's, also once Docker
+    has forgotten who made it (`docker compose down`)."""
+    return _settled(root).get("project") == of(root).compose_project
+
+
+def of(root: Path) -> Env:
+    """The values of the worktree at `root`: its folder name's, or what was settled on for it."""
+    said = _settled(root)
+    name, port = said.get("name"), said.get("db_port")
+    env = derive(name if isinstance(name, str) else root.name)
+    return replace(env, db_port=port) if isinstance(port, int) and port in DB_PORTS else env
+
+
+def settle(root: Path, **values: str | int) -> Env:
+    """Keep `name`, `db_port` or `project` for the worktree at `root`, from now on."""
+    path, said = root / SETTLED, _settled(root)
+    new = {**said, "path": str(root), **values}
+    if new != said:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        half = path.with_name(f"{path.name}.{os.getpid()}")  # another command may be reading it
+        half.write_text(json.dumps(new) + "\n", encoding="utf-8")
+        half.replace(path)
+    return of(root)
+
+
 def _override(name: str, default: int) -> int:
     raw = os.environ.get(name)
     if raw is None or raw == "":
@@ -89,8 +132,7 @@ def _override(name: str, default: int) -> int:
 
 def current(folder_name: str | None = None) -> dict[str, str]:
     """The variables for this worktree (or `folder_name`); APP_DB_PORT and APP_WEB_PORT win if set in the shell."""
-    folder = folder_name if folder_name is not None else Path(__file__).resolve().parents[1].name
-    env = derive(folder)
+    env = of(ROOT) if folder_name in (None, ROOT.name) else derive(folder_name)
     return {
         "APP_DB_NAME": os.environ.get("APP_DB_NAME") or env.db_name,
         "APP_DB_PORT": str(_override("APP_DB_PORT", env.db_port)),
@@ -121,9 +163,6 @@ def browser_tests(values: Mapping[str, str]) -> dict[str, str]:
         # A shell may be set up for another environment; the browser tests migrate and write, so they never follow it.
         **stack.STACK["browser_env"],
     }
-
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def tools_home() -> Path:

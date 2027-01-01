@@ -26,7 +26,8 @@ NAMES = {
 @check("dev-env.worktree", AREA, 3)
 def worktree(repo: Repo) -> list[Finding]:
     """No other working copy of this repo uses this one's database name, Docker project or ports. The others' are
-    worked out from their folder names: a port set by hand in another terminal isn't seen."""
+    worked out from their folder names, or read from what tools/setup.py settled there: a port set by hand in another
+    terminal isn't seen."""
     id_ = "dev-env.worktree"
     listed = gitread.git(repo, "worktree", "list", "--porcelain", "-z")
     if listed is None:
@@ -45,7 +46,7 @@ def worktree(repo: Repo) -> list[Finding]:
         other = Path(entry.removeprefix("worktree "))
         if other.resolve() == here or not other.is_dir():
             continue
-        env = tool.derive(other.name)
+        env = tool.of(other.resolve())
         theirs = {
             "APP_DB_NAME": env.db_name,
             "APP_DB_PORT": str(env.db_port),
@@ -63,7 +64,7 @@ def worktree(repo: Repo) -> list[Finding]:
 
 def _fix(tool, name: str, same: list[str], mine: dict[str, str]) -> str:
     if "APP_DB_NAME" in same or "COMPOSE_PROJECT_NAME" in same:
-        return "give one of the two folders another name (`git worktree move`)"
+        return "run `make setup` in the one used least, with the other's database running: it then gets its own"
     free = tool.derive(name, {int(mine["APP_DB_PORT"]), int(mine["APP_WEB_PORT"])})
     sets = [f"{k}={free.db_port if k == 'APP_DB_PORT' else free.web_port}" for k in same]
     return f"in this folder, run `export {' '.join(sets)}` in the terminal before `make dev`"

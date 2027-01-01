@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import io
 import json
 import os
 import re
@@ -65,7 +66,7 @@ def load_steps(path: Path = STEPS_FILE) -> list[dict[str, Any]]:
 
 
 def _git(*args: str) -> str:
-    done = subprocess.run(["git", *args], cwd=ROOT, text=True, capture_output=True, check=False)
+    done = subprocess.run(["git", *args], cwd=ROOT, errors="surrogateescape", capture_output=True, check=False)
     return done.stdout if done.returncode == 0 else ""
 
 
@@ -77,12 +78,9 @@ def changed_files(base: str | None = None) -> list[str]:
             if _git("rev-parse", "--verify", "-q", candidate).strip():
                 ref = _git("merge-base", "HEAD", candidate).strip() or candidate
                 break
-    names: set[str] = set()
-    if ref:
-        names |= set(_git("diff", "--name-only", ref).splitlines())
-    else:
-        names |= set(_git("diff", "--name-only", "HEAD").splitlines())
-    names |= set(_git("ls-files", "-m", "-o", "--exclude-standard").splitlines())
+    # -z: without it git writes a name in another script (or with a quote in it) as numbers in quotes
+    names = set(_git("diff", "--name-only", "-z", ref or "HEAD").split("\0"))
+    names |= set(_git("ls-files", "-m", "-o", "--exclude-standard", "-z").split("\0"))
     return sorted(n for n in names if n and (ROOT / n).exists())
 
 
@@ -95,22 +93,23 @@ def changed_against_main() -> list[str] | None:
 
     def git(*args: str) -> list[str] | None:
         try:
-            done = subprocess.run(["git", *args], cwd=ROOT, text=True, capture_output=True, check=False)
+            done = subprocess.run(["git", *args], cwd=ROOT, errors="surrogateescape", capture_output=True, check=False)
         except OSError:
             return None
-        return done.stdout.splitlines() if done.returncode == 0 else None
+        return re.split(r"[\0\n]", done.stdout) if done.returncode == 0 else None
 
     ref = None
     for candidate in ("origin/main", "main"):
         if git("rev-parse", "--verify", "-q", f"{candidate}^{{commit}}"):
             base = git("merge-base", "HEAD", candidate)
-            ref = base[0] if base else candidate  # no shared history (a shallow clone): compare with its tip
+            # no shared history (a shallow clone): compare with its tip
+            ref = base[0] if base and base[0] else candidate
             break
     if ref is None:
         return None
     lists = [
-        git("diff", "--name-only", "--no-renames", ref),  # committed, staged and unstaged, against main
-        git("ls-files", "-o", "--exclude-standard"),  # new files git doesn't track yet
+        git("diff", "--name-only", "--no-renames", "-z", ref),  # committed, staged and unstaged, against main
+        git("ls-files", "-o", "--exclude-standard", "-z"),  # new files git doesn't track yet
     ]
     if any(found is None for found in lists):
         return None
@@ -355,7 +354,6 @@ def uncommitted() -> bool:
 def log_run(level: str, seconds: float, ok: bool, dirty: bool) -> None:
     """One line per run (plan 06 reads them). `dirty`: the tree had uncommitted changes when the run started
     or ended, so a pass says nothing about the commit alone (plan 08 T0)."""
-    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     line = {
         "ts": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "level": level,
@@ -364,8 +362,12 @@ def log_run(level: str, seconds: float, ok: bool, dirty: bool) -> None:
         "head": head(),
         "dirty": dirty,
     }
-    with LOG_FILE.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(line) + "\n")
+    try:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with LOG_FILE.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(line) + "\n")
+    except OSError as e:  # a full disk: what the checks said still stands
+        print(f"verify: this run isn't in {LOG_FILE.relative_to(ROOT)} ({e}).", file=sys.stderr)
 
 
 # --- evidence: the tests a feature plan claims pass (plan 08 T10) -------------------------------------------
@@ -608,6 +610,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--tests", nargs="+", metavar="PATH", help="run only these tests, and nothing else")
     args = parser.parse_args(argv)
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")  # a file's name needn't be UTF-8
     if args.tests:
         if args.fast or args.full or args.only or args.files is not None or args.base or args.evidence is not None:
             print("--tests runs only the tests it is given. Fix: drop the other options.", file=sys.stderr)

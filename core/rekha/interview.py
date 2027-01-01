@@ -42,7 +42,7 @@ from rekha.rules import dropped_rules, profile_flags, resolve_rules
 DRAFT = Path(".rekha/profile.draft.json")
 PROFILE = Path(".rekha/profile.json")
 DEFAULT_PACK = "django-react"
-DEFAULT_ADAPTERS = ["claude"]
+DEFAULT_ADAPTERS = ["claude", "codex", "cursor", "gemini"]  # every repo: nobody knows who will open it, or with what
 SOURCES = ("owner", "default")
 MAX_ROUND = 4  # the question tool's limit
 RECOMMENDED = " (Recommended)"
@@ -393,10 +393,29 @@ def user_names(given: Any) -> Any:
     return out
 
 
+def _lost_letters(text: str) -> bool:
+    """Letters a code name can't hold, which `code_name` would leave out: another script's, or ß and ł."""
+    plain = unicodedata.normalize("NFKD", text)
+    return any(c.isalnum() and not c.isascii() for c in plain)
+
+
+def _refuse_lost_names(given: Any) -> None:
+    """A2 in another script: dropping the word would drop that kind of user, so the agent gives the code name."""
+    items = [given] if isinstance(given, str) else given if isinstance(given, list) else []
+    lost = [p.strip() for i in items if isinstance(i, str) for p in re.split(r"[,;\n/&]", i) if _lost_letters(p)]
+    if lost:
+        raise InterviewError(
+            f"A2: {', '.join(f'`{name}`' for name in lost)} can't become a code name, which has only the letters a to "
+            "z. Fix: give every kind of user a short name in those letters, in the order the owner named them, like: "
+            f"{answer_command('A2', ['shop_owner', 'customer'])}"
+        )
+
+
 def normalize(q: Question, given: Any) -> Any:
     """An answer as the profile stores it. Accepts an option's label (with or without
     "(Recommended)") or its stored value."""
     if q.id == "A2":
+        _refuse_lost_names(given)
         return user_names(given)
     if answer_is_list(q.id) and isinstance(given, str) and not (NAMED in q.values and _plain_label(given) in q.options):
         raise InterviewError(
@@ -598,6 +617,11 @@ def completed(data: dict[str, Any], pack: Pack) -> tuple[dict[str, Any], dict[st
     """The answers and their sources of a profile, as `confirm` would complete them today."""
     done = _complete(data, pack)
     return done.answers, done.sources
+
+
+def unanswered(data: dict[str, Any], pack: Pack) -> list[Question]:
+    """The questions a profile needs an answer to, has none for, and has no recommended one for."""
+    return [question(qid) for qid in _complete(data, pack).missing]
 
 
 def _missing_message(missing: list[str], has_modules: bool) -> str:

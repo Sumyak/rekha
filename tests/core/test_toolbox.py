@@ -118,3 +118,16 @@ def test_a_render_keeps_the_tools_in_one_owned_file(tmp_path):
     assert files[unpack.ARCHIVE]["kind"] == "owned"
     assert not [rel for rel in files if rel.startswith("tools/") and not rel.endswith(toolbox.SETTINGS)]
     assert (rendered / "tools/verify.py").is_file() and not (rendered / "tools/health/tests").exists()
+
+
+def test_a_full_disk_is_said_in_one_line_and_leaves_no_half_file(repo, monkeypatch, capsys):
+    def full(self, data):
+        self.touch()
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(unpack, "__file__", str(repo / unpack.ARCHIVE / "__main__.py"))
+    monkeypatch.setattr(Path, "write_bytes", full)
+    assert unpack.main(["tools/say.py"]) == 1
+    said = capsys.readouterr().err
+    assert "No space left on device" in said and "Fix:" in said and len(said.splitlines()) == 1
+    assert [p for p in (repo / "tools").rglob("*") if p.is_file()] == []

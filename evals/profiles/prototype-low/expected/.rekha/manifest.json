@@ -1,5 +1,15 @@
 {
   "files": {
+    ".agents/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "0dd4112c4f5ee8d4b94ba6de78170d015f034c00f22f625f69c881fa1e2c186d"
+    },
+    ".agents/skills": {
+      "kind": "owned",
+      "mode": "link",
+      "sha256": "722a918d6dee037f575ef1bf214371f14f77047e71bd75cff39f182b2ba9f6b0"
+    },
     ".claude/guard/guard.json": {
       "kind": "owned",
       "mode": "644",
@@ -8,12 +18,12 @@
     ".claude/guard/guard.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e599bb5deff7a3bab8ea9523cf00c69e693610a5eb8b2d4c4415cf8d9788e7fa"
+      "sha256": "c95eb258ae03ce1aad25e32231043d6cbc5325064cd41381d0963d62f60d4ec2"
     },
     ".claude/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "96b292aa94b31e9c5b2f13e39a3f4cdc360ce9cec9d2938887d74cd1c9818f83"
+      "sha256": "bcaa89eed8c072de45a59f39f3de4f8a59947a3622923ff5770123045928ab06"
     },
     ".claude/skills/add-adapter/SKILL.md": {
       "kind": "seeded",
@@ -559,6 +569,21 @@
       "sha256": "b0dcf4918935b795f4eda9821579b9902119235ff4447f687a30286e7d0925fd",
       "source": "github.com/anthropics/skills"
     },
+    ".codex/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c605d7d9d6a978e6fccd626d33cee625b1d63c6f8c0fabe8137b577e436ac9c6"
+    },
+    ".cursor/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "45cab16a717bde58f93b3171619cf0340dbca8dfe9331fd32e82f092a57c62c9"
+    },
+    ".gemini/settings.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ca4e29e5ae0586f2fd9f6042b731e1a87d7b2255aa5e62776506c229e012b142"
+    },
     ".github/ISSUE_TEMPLATE/task.yml": {
       "kind": "seeded",
       "mode": "644",
@@ -597,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "89d0dd846cc932cda2a8f5e5021e8892fab756eacf50c9d9e2a2136839dece31"
+      "sha256": "cdfc158e6620686311b17c7d15bc4e67036e7e5be606b8361ab940c0ec2324f8"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1707,7 +1732,7 @@
     "pyproject.toml": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "854d2325f981c265b9e8663f77a27f6a403c50c9118aaebfc1e2686c13ddd703"
+      "sha256": "44404ab1e983a916f0ef82c4a1fc33f16b782c0b98607ddcdfdb66a6dec52ad3"
     },
     "renovate.json": {
       "kind": "owned",
@@ -1840,6 +1865,7 @@
       "sha256": "c7358304cdb67452b4a970a1bf1c834981d45c34f95e4299930222280281d64b"
     }
   },
-  "profile_sha256": "e5bb341344d8cd604f17757d723de9f0ab22fe48c2464c6e9445dc125d92ec8a",
+  "profile_sha256": "3dcad1c7a4a563c934f2ef828961c58e79eac5e54aaa259a839d6c556b89f153",
+  "rekha_version": "0.2.1",
   "schema_version": 1
 }

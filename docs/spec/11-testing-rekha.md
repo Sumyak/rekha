@@ -22,6 +22,7 @@ All five are run by Rekha's maintainers; users never run them.
 - **Every answer changes something:** flipping an answer must change the output. Otherwise the question is pointless and fails the test.
 - **The owned, seeded and vendored split:** re-rendering never touches a seeded file; changing an owned file is reported; a vendored skill stays at its pinned commit.
 - **No setup fact outside the facts page:** an instruction template reads only an allow-list of the render's context, and flipping an answer that isn't a capability switch changes no instruction file.
+- **A newer version reaches an older repo:** an upgraded repo nobody worked in is, byte for byte, the one this Rekha writes; with the team's own changes in it, those stay (`tests/core/test_upgrade.py`).
 - **Nothing old is left:** no rendered file, and nothing Rekha ships, names a part that is gone.
 
 ## 2. Sample repos

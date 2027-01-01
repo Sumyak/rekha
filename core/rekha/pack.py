@@ -27,6 +27,7 @@ PACK_KEYS = {
     "install",
     "reserved_modules",
     "reserved_features",
+    "reserved_roles",
     "readiness",
     "parts",
     "layout",
@@ -87,6 +88,7 @@ class Pack:
     # (for Django: the labels of the apps the pack installs, and a module's own files).
     reserved_modules: list[str] = field(default_factory=list)
     reserved_features: list[str] = field(default_factory=list)
+    reserved_roles: list[str] = field(default_factory=list)  # a role's home is an address of its own
     # R100: the stacks the pack's readiness checks cover, and the checks.
     readiness_stacks: list[str] = field(default_factory=list)
     readiness: list[ReadinessCheck] = field(default_factory=list)
@@ -286,6 +288,7 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
         images=_str_table(data, "images", path),
         reserved_modules=_str_list(data, "reserved_modules", path),
         reserved_features=_str_list(data, "reserved_features", path),
+        reserved_roles=_str_list(data, "reserved_roles", path),
         readiness_stacks=readiness_stacks,
         readiness=readiness,
         parts=parts,

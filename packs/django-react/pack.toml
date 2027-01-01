@@ -22,6 +22,8 @@ reserved_features = [
     "tests", "migrations", "api", "models", "adapters", "tasks", "admin", "apps", "views", "urls", "index", "sign_in",
     "route", "lazy", "loader", "component",
 ]
+# A role's home page is `/<role>/home`, and every address under `/api` is the server's (frontend/vite.config.ts).
+reserved_roles = ["api"]
 
 # Where things are, for the tools of Rekha's core (rekha/layout.py says what each key means).
 [layout]

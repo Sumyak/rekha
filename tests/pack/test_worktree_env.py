@@ -205,3 +205,30 @@ def test_a_web_port_too_high_for_the_browser_tests_is_a_clear_error(monkeypatch,
     assert tool.main(["--browser-tests"]) == 2
     err = capsys.readouterr().err
     assert "APP_WEB_PORT" in err and "62535" in err and "Fix:" in err
+
+
+# --- what setup settled on for one folder ------------------------------------------------------------------------
+
+
+def test_what_was_settled_holds_for_that_folder_and_not_for_a_copy_of_it(tmp_path, derive):
+    import shutil
+
+    tool = load_tool("tools/worktree_env.py")
+    shop = tmp_path / "a" / "shop"
+    shop.mkdir(parents=True)
+    assert tool.of(shop) == derive("shop")
+    moved = tool.settle(shop, db_port=5777)
+    assert moved.db_port == 5777 and moved.db_name == derive("shop").db_name
+    assert tool.settle(shop, name="shop-1a2b3c").db_name == derive("shop-1a2b3c").db_name
+    assert tool.of(shop).db_port == 5777  # the port that was settled stays
+    shutil.copytree(shop, tmp_path / "b" / "shop")
+    assert tool.of(tmp_path / "b" / "shop") == derive("shop")
+    shop.rename(tmp_path / "shop")  # moved: its database comes along
+    shop = tmp_path / "shop"
+    assert tool.of(shop).db_name == derive("shop-1a2b3c").db_name and tool.of(shop).db_port == 5777
+    assert not tool.owns_database(shop)
+    tool.settle(shop, project=tool.of(shop).compose_project)
+    (tmp_path / "a" / "shop").mkdir()  # and what comes in its old place changes nothing
+    assert tool.owns_database(shop) and not tool.owns_database(tmp_path / "a" / "shop")
+    (shop / tool.SETTLED).write_text("half a fi")
+    assert tool.of(shop) == derive("shop")
