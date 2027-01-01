@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 
 import { roleName, roles } from "../shared/roles";
 import { addressOf } from "../test/address";
-import { server, signedInAs } from "../test/msw";
+import { server, SIGN_IN, signedInAs } from "../test/msw";
 import {
   above,
   homeScreenFor,
@@ -158,7 +158,7 @@ describe("signing in", () => {
   it("lands each person on their own home", async () => {
     for (const role of roles) {
       server.use(
-        http.post("*/_allauth/browser/v1/auth/login", () => {
+        http.post(`${SIGN_IN}/auth/login`, () => {
           signedInAs(role);
           return HttpResponse.json({ status: 200 });
         }),
@@ -191,7 +191,7 @@ describe("signing in", () => {
       const theirs = s.roles.includes(role);
       it(`${s.id}: ${role} lands on ${theirs ? "it" : "their own home"} when they asked for it`, async () => {
         server.use(
-          http.post("*/_allauth/browser/v1/auth/login", () => {
+          http.post(`${SIGN_IN}/auth/login`, () => {
             signedInAs(role);
             return HttpResponse.json({ status: 200 });
           }),
@@ -219,7 +219,7 @@ describe("signing in", () => {
     home.movedFrom = ["/old-start"];
     try {
       server.use(
-        http.post("*/_allauth/browser/v1/auth/login", () => {
+        http.post(`${SIGN_IN}/auth/login`, () => {
           signedInAs(role);
           return HttpResponse.json({ status: 200 });
         }),
@@ -240,9 +240,7 @@ describe("signing in", () => {
   it("says so in words when the email and password don't match", async () => {
     document.cookie = "csrftoken=t; path=/";
     server.use(
-      http.post("*/_allauth/browser/v1/auth/login", () =>
-        HttpResponse.json({ status: 400 }, { status: 400 }),
-      ),
+      http.post(`${SIGN_IN}/auth/login`, () => HttpResponse.json({ status: 400 }, { status: 400 })),
     );
     renderAt("/sign-in");
     await userEvent.type(await screen.findByLabelText("Email"), "x@example.test");
@@ -259,7 +257,7 @@ describe("signing out", () => {
     signedInAs(roles[0]);
     document.cookie = "csrftoken=t; path=/";
     server.use(
-      http.delete("*/_allauth/browser/v1/auth/session", () => {
+      http.delete(`${SIGN_IN}/auth/session`, () => {
         server.resetHandlers();
         return HttpResponse.json({ status: 401 }, { status: 401 });
       }),
@@ -274,9 +272,7 @@ describe("signing out", () => {
     signedInAs(roles[0]);
     document.cookie = "csrftoken=t; path=/";
     server.use(
-      http.delete("*/_allauth/browser/v1/auth/session", () =>
-        HttpResponse.json({}, { status: 500 }),
-      ),
+      http.delete(`${SIGN_IN}/auth/session`, () => HttpResponse.json({}, { status: 500 })),
     );
     const router = renderAt(homeScreenFor(roles[0])?.to ?? "/");
     await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));

@@ -95,6 +95,16 @@ for_each = "roles"
 as = "role"
 
 [[file]]
+src = "templates/tools/checks/front_borders.py"
+dest = "tools/checks/front_borders.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/eslint_boundaries.mjs"
+dest = "tools/checks/eslint_boundaries.mjs"
+kind = "owned"
+
+[[file]]
 src = "templates/tools/checks/uilib.py"
 dest = "tools/checks/uilib.py"
 kind = "owned"

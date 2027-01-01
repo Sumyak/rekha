@@ -112,10 +112,22 @@ def _looks_like_path(text: str) -> bool:
     return "/" in text or text.endswith(EXTENSIONS)
 
 
+def _imported(text: str, root: Path) -> str:
+    """`#modules/orders/api.ts` as the path that the `imports` of the root package.json give it; anything else as it
+    is."""
+    path = root / "package.json"
+    if not text.startswith("#") or not path.is_file():
+        return text
+    for name, where in json.loads(path.read_text(encoding="utf-8")).get("imports", {}).items():
+        if name.endswith("*") and text.startswith(name[:-1]) and isinstance(where, str):
+            return where.replace("*", text[len(name) - 1 :])
+    return text
+
+
 def _exists(text: str, folder: Path, root: Path, names: set[str], beside: list[str]) -> bool:
     """Whether a path named in AGENTS.md is there: from the repo's root or the AGENTS.md's folder; a
     bare file name also in a folder named on the same line (`tools/x/`: `a.py`, `b.py`), or anywhere."""
-    rel = text.rstrip("/").removeprefix("./")
+    rel = _imported(text, root).rstrip("/").removeprefix("./")
     if (root / rel).exists() or (folder / rel).exists():
         return True
     if "/" in rel:

@@ -17,7 +17,7 @@ from pathlib import Path
 from tests.layers import templates
 
 TOOLS = templates() / "tools"
-CHECKS = ("checklib.py", "registry.py", "exceptions.py", "report.py", "rule_test.py")
+CHECKS = ("checklib.py", "registry.py", "exceptions.py", "report.py", "rule_entries.py", "rule_test.py")
 
 
 def write(root: Path, files: dict[str, str]) -> Path:

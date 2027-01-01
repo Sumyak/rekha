@@ -215,13 +215,13 @@ prove = "templates/tools/checks/pii_guard.py"
 check = "tools/checks/run.py pii-guard: a scan of tests, fixtures, seed data and prompts for real-looking email, phone, id and card values, and of backend code for personal fields reaching a log line, an error or a prompt; modules/core/logging.py masks emails and phone numbers in every log line"
 
 [capabilities.ai-gate]
-template = "checks/ai_gate.toml.j2"
+template = "core:checks/ai_gate.toml.j2"
 planted = "core:planted/rule.py.j2"
 planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_gate.py"
 check = "tools/checks/run.py ai-gate: every job in backend/modules/ai/live.toml (and its backup model) has an eval record at its live settings, with at least 3 runs per case, every case passed and no safety case failed, the sha256 of the prompt, answer shape and cases it ran, its price and the day's limit, and a manual eval's evidence folder under docs/research/"
 
 [capabilities.ask-gate]
-template = "checks/ask_gate.toml.j2"
+template = "core:checks/ask_gate.toml.j2"
 planted = "core:planted/change.py.j2"
 check = "tools/checks/run.py ask-gate: a migration that changes or deletes what is stored, and a never's own files, come with a decision that quotes the owner and names the file; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo. A never's commands are refused by the guard (.claude/guard/guard.py)"
 

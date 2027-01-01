@@ -1,8 +1,8 @@
 """The ai-gate check: a prompt goes live only after a passing eval run at its live settings (section 05:
 R-AI's go-live half).
 
-For each job in backend/modules/ai/live.toml (`[jobs] <job> = <version>`):
-- the prompt `prompts/<job>/v<N>.md` and the answer shape `answers/<job>_v<N>.py` are there;
+For each job in the AI module's live.toml (`[jobs] <job> = <version>`):
+- the prompt `prompts/<job>/v<N>.md` and the answer shape `answers/<job>_v<N>.py` (or `.ts`) are there;
 - `[settings.<job>]` says the live model and `max_tokens`, and whatever else it runs at;
 - `[prices.<model>]` says what each live model costs, and `[limits]` how much a day may cost and how long
   an answer is kept;
@@ -42,10 +42,13 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import checklib
+import stack
 from report import Violation
 
 CAPABILITY = "ai-gate"
 JOB = re.compile(r"[a-z][a-z0-9_]{0,63}")
+SIDE = stack.SIDES.get(stack.side_of(stack.MODULES) or "", {})
+ANSWERS = "ts" if SIDE.get("language") == "typescript" else "py"  # what the answers files are written in
 
 
 def validate(instance: dict[str, Any]) -> None:
@@ -138,7 +141,7 @@ def _is_own_file(root: Path, rel: str) -> bool:
 
 
 def on_this_computer(given: str) -> bool:
-    """Whether a record's `host` is this computer (the same test as in backend/modules/ai/evaluate.py)."""
+    """Whether a record's `host` is this computer (the same test as in the AI module's evaluate file)."""
     bare = given.strip().split("//")[-1]
     try:
         name = bare if bare.count(":") > 1 and "[" not in bare else (urlsplit(f"//{bare}").hostname or "")
@@ -164,7 +167,13 @@ def cases_digest(folder: Path, job: str) -> str:
 
 
 def borrowed(path: Path) -> list[str]:
-    """What an answers file takes from the product's other code, past `modules.ai.provider`."""
+    """What an answers file takes from the product's other code, past the AI module's provider file."""
+    if path.suffix == ".ts":
+        text = re.sub(
+            r"/\*.*?\*/|^\s*//[^\n]*", "", path.read_text(encoding="utf-8", errors="replace"), flags=re.S | re.M
+        )
+        taken = re.findall(r"""(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*["'`]([.#][^"'`]*)["'`]""", text)
+        return sorted({name for name in taken if name != "#modules/ai/provider.ts"})
     try:
         tree = ast.parse(path.read_bytes())
     except (SyntaxError, ValueError):
@@ -262,7 +271,7 @@ def record_problems(
             )
     held = {
         "prompt_sha256": (f"prompts/{job}/v{version}.md", "prompt text"),
-        "answer_sha256": (f"answers/{job}_v{version}.py", "answer shape"),
+        "answer_sha256": (f"answers/{job}_v{version}.{ANSWERS}", "answer shape"),
     }
     if kind != "manual":
         held["cases_sha256"] = (f"eval_cases/{job}.json", "cases")
@@ -300,12 +309,10 @@ def live_problems(root: Path, rel: str, min_runs: int) -> list[tuple[str, int | 
             continue
         if not (root / folder / "prompts" / job / f"v{version}.md").is_file():
             out.append((rel, line, f"{job} v{version} is live, but prompts/{job}/v{version}.md isn't there"))
-        if not (root / folder / "answers" / f"{job}_v{version}.py").is_file():
-            out.append((rel, line, f"{job} v{version} is live, but answers/{job}_v{version}.py isn't there"))
-        elif names := borrowed(root / folder / "answers" / f"{job}_v{version}.py"):
-            what = (
-                f"answers/{job}_v{version}.py takes {', '.join(names)} from other files, which its eval doesn't cover"
-            )
+        if not (root / folder / "answers" / f"{job}_v{version}.{ANSWERS}").is_file():
+            out.append((rel, line, f"{job} v{version} is live, but answers/{job}_v{version}.{ANSWERS} isn't there"))
+        elif names := borrowed(root / folder / "answers" / f"{job}_v{version}.{ANSWERS}"):
+            what = f"answers/{job}_v{version}.{ANSWERS} takes {', '.join(names)} from other files, which its eval doesn't cover"  # noqa: E501
             out.append((rel, line, f"{what}: write it out in the file itself"))
         if job not in settings:
             out.append((rel, line, f"{job} is live with no [settings.{job}] (model, max_tokens)"))
@@ -342,7 +349,7 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
     """A copy of the AI module's live.toml whose job has no prompt file, and whose eval record ran each
     case once and failed a safety case."""
     validate(instance)
-    folder = checklib.static_prefix(checklib.strings(instance["live"], "live")[0]) or "backend/modules/ai"
+    folder = checklib.static_prefix(checklib.strings(instance["live"], "live")[0]) or f"{stack.MODULES}/ai"
     base = f"{folder}/_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     record = {
         "job": "planted", "version": 1, "settings": {"model": "model-a", "max_tokens": 500},

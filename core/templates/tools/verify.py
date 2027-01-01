@@ -498,7 +498,8 @@ def _results(junit: Path, ids: list[str]) -> dict[str, str]:
 
 def _named_results(junit: Path, ids: list[str]) -> dict[str, str]:
     """The same for a test named by its words, `a.test.ts::refuses a late order`, as Vitest and Node write them: with
-    the words of its groups in front or without (`orders > refuses a late order`)."""
+    the words of its groups in front or without (`orders > refuses a late order`). A table's title as it is written,
+    `late: %s`, stands for all its rows."""
     cases: list[tuple[str, str]] = []
     try:
         tree = ElementTree.parse(junit)
@@ -519,12 +520,14 @@ def _named_results(junit: Path, ids: list[str]) -> dict[str, str]:
         read(tree.getroot(), [])
     out: dict[str, str] = {}
     for node_id in ids:
-        wanted = node_id.partition("::")[2]
-        mine = [o for name, o in cases if name == wanted or name.endswith(f" > {wanted}")]
+        words = (".*" if PLACE.fullmatch(part) else re.escape(part) for part in PLACE.split(node_id.partition("::")[2]))
+        wanted = re.compile(rf"(?:.* > )?{''.join(words)}", re.S)
+        mine = [o for name, o in cases if wanted.fullmatch(name)]
         out[node_id] = "not found" if not mine or "not found" in mine and "failed" not in mine else min(mine)
     return out
 
 
+PLACE = re.compile(r"(%[sdifjoOc#$]|\$\w[\w.]*)")  # where a table's title takes the values of a row
 FILE_ENDINGS = (".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs")
 
 

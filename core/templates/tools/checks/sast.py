@@ -7,6 +7,8 @@ Each [[instance]] in tools/checks/sast.toml has:
     ruff_select     the rule codes, and ruff_ignore: the ones left out everywhere (too noisy to triage)
     test_files      globs of tests, fixtures and demo data, where test_ignore's codes (made-up
                     passwords, temporary paths, SQL text) are left out too
+    selectors       for a side written in TypeScript: ESLint selectors over selector_files of selector_side, each
+                    {code, selector, what, fix} (banned_api.py runs them); left out where the app has none
     semgrep         true where something is at stake: Semgrep runs the pack's rules (semgrep_config) over
                     semgrep_files
     message         what was found; fix: what to do instead
@@ -14,8 +16,8 @@ Each [[instance]] in tools/checks/sast.toml has:
 `# noqa` and `# nosemgrep` comments don't hide a finding, and neither does a file's place or name:
 migrations and generated files are read too (hand-written code runs from a migration as well), only
 the planted tests are left out. A false positive gets an exception in
-.rekha/exceptions.toml whose target is `<path>:<code>` (a ruff code such as S602, or the Semgrep
-rule's id). Semgrep runs from its own environment (.rekha/venvs/semgrep, which `make setup` makes
+.rekha/exceptions.toml whose target is `<path>:<code>` (a ruff code such as S602, a selector's code, or
+the Semgrep rule's id). Semgrep runs from its own environment (.rekha/venvs/semgrep, which `make setup` makes
 from tools/checks/scanners/semgrep/), so none of its packages is in the app's.
 Written by Rekha; standard library only, plus ruff and Semgrep.
 """
@@ -32,6 +34,7 @@ from typing import Any
 
 import checklib
 import exceptions
+import stack
 from report import Violation
 
 CAPABILITY = "sast"
@@ -40,7 +43,22 @@ CHUNK = 200
 
 
 def validate(instance: dict[str, Any]) -> None:
-    for key in ("python", "ruff_select") if "python" in instance or not instance.get("semgrep") else ():
+    selectors = instance.get("selectors", [])
+    if not isinstance(selectors, list) or any(
+        not isinstance(s, dict) or not all(isinstance(s.get(k), str) for k in ("code", "selector", "what", "fix"))
+        for s in selectors
+    ):
+        raise checklib.DataError(
+            f"{instance['rule']}: each of `selectors` has a code, a selector, what it finds and a fix. Fix: add them."
+        )
+    if selectors:
+        if instance.get("selector_side") not in stack.SIDES or not checklib.strings(
+            instance.get("selector_files"), "selector_files"
+        ):
+            raise checklib.DataError(
+                f"{instance['rule']}: `selectors` need selector_side and selector_files. Fix: restore them from git."
+            )
+    for key in ("python", "ruff_select") if "python" in instance or not (instance.get("semgrep") or selectors) else ():
         if not checklib.strings(instance.get(key), key):
             raise checklib.DataError(
                 f"{instance['rule']}: no `{key}` in {checklib.data_path(CAPABILITY)}. Fix: restore it from git."
@@ -57,6 +75,7 @@ def validate(instance: dict[str, Any]) -> None:
 def targets(instance: dict[str, Any]) -> list[str]:
     validate(instance)
     out = checklib.strings(instance.get("python"), "python")
+    out += checklib.strings(instance.get("selector_files"), "selector_files")
     if instance.get("semgrep"):
         out += [instance["semgrep_config"], *checklib.strings(instance["semgrep_files"], "semgrep_files")]
     return out
@@ -143,6 +162,22 @@ def semgrep(files: list[str], config: str, root: Path) -> list[dict[str, Any]]:
     return out
 
 
+def selected(instance: dict[str, Any], files: list[str] | None, root: Path) -> list[dict[str, Any]]:
+    """What the instance's selectors find, in the shape the other two give."""
+    selectors = instance.get("selectors", [])
+    read = _code_files(checklib.strings(instance.get("selector_files"), "selector_files"), files, root)
+    if not selectors or not read:
+        return []
+    import banned_api  # beside this file wherever a side is written in TypeScript
+
+    named = f"{checklib.data_path(CAPABILITY)}: {instance['rule']}"
+    checks = [{"kind": "selector", "pattern": s["selector"], "files": read, "named": named} for s in selectors]
+    return [
+        {"path": path, "line": line, **{k: selectors[n][k] for k in ("code", "what", "fix")}}
+        for n, path, line in banned_api.ask_eslint(instance["selector_side"], checks, root)
+    ]
+
+
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
     found: list[Violation] = []
     for instance in instances:
@@ -157,6 +192,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         items = ruff([f for f in python if not checklib.matches(f, tests)], select, ignore, root)
         test_ignore = ignore + checklib.strings(instance.get("test_ignore"), "test_ignore")
         items += ruff([f for f in python if checklib.matches(f, tests)], select, test_ignore, root)
+        items += selected(instance, files, root)
         if instance.get("semgrep"):
             code = _code_files(checklib.strings(instance["semgrep_files"], "semgrep_files"), files, root)
             items += semgrep(code, instance["semgrep_config"], root)
@@ -189,13 +225,15 @@ FLAWS = {
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
-    """A command run through the shell (ruff's S602); where Semgrep runs, also raw HTML put into a React page, or
-    text run as code where there are no pages (the pack's Semgrep rules)."""
+    """A command run through the shell (ruff's S602); text run as code where selectors read TypeScript; where Semgrep
+    runs, also raw HTML put into a React page, or text run as code where there are no pages (the pack's own rules)."""
     validate(instance)
     name = f"_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     python = checklib.strings(instance.get("python"), "python")
     read = checklib.strings(instance["semgrep_files"], "semgrep_files") if instance.get("semgrep") else []
     wanted = [(python, ".py")] if python else []
+    if instance.get("selectors"):
+        wanted.append((checklib.strings(instance.get("selector_files"), "selector_files"), ".ts"))
     if pages := next((e for e in (".tsx", ".ts") if any(g.endswith(e) for g in read)), None):
         wanted.append((read, pages))
     files = {}

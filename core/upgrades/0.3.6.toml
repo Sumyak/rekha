@@ -1,0 +1,5 @@
+# What this version changes for a person whose repo an older Rekha set up (core/upgrades/0.2.0.toml says how it is read).
+schema_version = 1
+
+[[change]]
+says = "`make plan-resume` believes a front end test that passes."

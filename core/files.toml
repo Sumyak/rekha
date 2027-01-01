@@ -182,6 +182,24 @@ dest = "tools/checks/checklib.py"
 kind = "owned"
 
 [[file]]
+src = "templates/tools/checks/layer_map.py"
+dest = "tools/checks/layer_map.py"
+kind = "owned"
+when = "'boundary' in capabilities"
+
+[[file]]
+src = "templates/tools/checks/rule_entries.py"
+dest = "tools/checks/rule_entries.py"
+kind = "owned"
+when = "'rule-test' in capabilities"
+
+[[file]]
+src = "templates/tools/checks/personal_data.py"
+dest = "tools/checks/personal_data.py"
+kind = "owned"
+when = "'pii-guard' in capabilities"
+
+[[file]]
 src = "templates/tools/checks/run.py"
 dest = "tools/checks/run.py"
 kind = "owned"
@@ -340,6 +358,12 @@ mode = "755"
 when = "'pr-shape' in capabilities"
 
 [[file]]
+src = "templates/tools/checks/ai_gate.py"
+dest = "tools/checks/ai_gate.py"
+kind = "owned"
+when = "'new-ai-job' in commands"
+
+[[file]]
 src = "templates/tools/checks/against_main.py"
 dest = "tools/checks/against_main.py"
 kind = "owned"
@@ -381,6 +405,51 @@ src = "templates/tools/checks/script_changes.py"
 dest = "tools/checks/script_changes.py"
 kind = "owned"
 when = "'.ts' in layout.migrations | join(' ') or '.js' in layout.migrations | join(' ')"
+
+# The scaffolds' neutral half, where a stack has them.
+[[file]]
+src = "templates/tools/scaffold/scaffold_base.py"
+dest = "tools/scaffold/scaffold_base.py"
+kind = "owned"
+when = "'new-module' in commands"
+
+[[file]]
+src = "templates/tools/scaffold/new_module.py"
+dest = "tools/scaffold/new_module.py"
+kind = "owned"
+mode = "755"
+when = "'new-module' in commands"
+
+[[file]]
+src = "templates/tools/scaffold/shapes/module/spec.md.tmpl"
+dest = "tools/scaffold/shapes/module/spec.md.tmpl"
+kind = "owned"
+when = "'new-module' in commands"
+
+[[file]]
+src = "templates/tools/scaffold/new_ai_job.py"
+dest = "tools/scaffold/new_ai_job.py"
+kind = "owned"
+when = "flags.has_ai and 'new-ai-job' in commands"
+mode = "755"
+
+[[file]]
+src = "templates/tools/scaffold/shapes/ai_job/prompt.md.tmpl"
+dest = "tools/scaffold/shapes/ai_job/prompt.md.tmpl"
+kind = "owned"
+when = "'new-ai-job' in commands"
+
+[[file]]
+src = "templates/tools/scaffold/shapes/ai_job/eval_cases.json.tmpl"
+dest = "tools/scaffold/shapes/ai_job/eval_cases.json.tmpl"
+kind = "owned"
+when = "'new-ai-job' in commands"
+
+[[file]]
+src = "templates/tools/scaffold/flow_rules.py"
+dest = "tools/scaffold/flow_rules.py"
+kind = "owned"
+when = "'new-workflow' in commands"
 
 # ---- what every repo starts with, whatever its stack --------------------------------------------------
 

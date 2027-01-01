@@ -7,17 +7,13 @@ Each [[instance]] in tools/checks/boundary.toml has a `kind`:
                 in one layer are independent), and every module folder is in the layer map
     public-api  another module is imported only through its api.py (config may also name a
                 feature's endpoint; migrations are left alone)
-    frontend    the frontend's import rules in frontend/eslint.config.js (eslint-plugin-boundaries):
-                every file in src is in shared, lib, styles, a feature or app, and no import alias
-                hides an import from them
-    barrel      no barrel files (index.ts) in frontend/src; the generated API client is exempt
+    frontend, barrel    the front end's: front_borders.py, which comes with it
     providers   no module but `ai` (and not config) imports a package in `packages`
     never       the module `from` never imports the module `to`, api.py included
 and its `message` and `fix`.
 
 The backend contracts are built at each run from architecture/layers.toml (never from the
-profile, which goes stale once `make new-module` runs) and checked by import-linter; the frontend
-rules by the repo's own ESLint config, through tools/checks/eslint_boundaries.mjs.
+profile, which goes stale once `make new-module` runs) and checked by import-linter.
 
 import-linter follows `import` statements in packages. So this file also reads what it can't:
 - a module named as text (`importlib.import_module("modules.orders.models")`, `__import__`,
@@ -32,48 +28,26 @@ Written by Rekha; standard library only, plus the tools it runs.
 
 from __future__ import annotations
 
-import json
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 from pathlib import Path
 from typing import Any
 
 import checklib
+import front_borders
+from layer_map import LAYERS, layer_map
+from layer_map import problems as layer_map_problems
 from report import Violation
 
 CAPABILITY = "boundary"
-LAYERS = "architecture/layers.toml"
 MODULES = "backend/modules"
-KINDS = ("layers", "public-api", "frontend", "barrel", "providers", "never")
 BACKEND_KINDS = ("layers", "public-api", "providers", "never")
-FRONTEND_CODE = tuple(f"frontend/src/**/*.{ext}" for ext in ("ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"))
-# Where an import alias is set up, and what setting one up looks like there. An aliased import
-# (`@/features/orders/logic`) isn't a path the import rules can place, so it would pass unchecked.
-ALIASES = (
-    ("frontend/tsconfig*.json", re.compile(r'"(?:paths|baseUrl)"\s*:')),
-    ("frontend/package.json", re.compile(r'"imports"\s*:')),
-    ("frontend/vite.config.*", re.compile(r"\balias\s*:")),
-    ("frontend/vitest.config.*", re.compile(r"\balias\s*:")),
-)
-# What the frontend's two "nothing outside the zones" rules found, said plainly.
-UNKNOWN = {
-    "boundaries/no-unknown-files": (
-        "a file outside src/shared, src/lib, src/styles, src/features/<feature> and src/app, so no import rule "
-        "covers it",
-        "move it into one of those folders (code two features share goes in src/shared)",
-    ),
-    "boundaries/no-unknown-dependencies": (
-        "an import of a file outside src/shared, src/lib, src/styles, src/features/<feature> and src/app",
-        "move that file into one of those folders, and import it with a relative path",
-    ),
-}
+KINDS = (*BACKEND_KINDS, *front_borders.KINDS)
 # Backend folders the import rules leave alone: the cross-module tests, and nothing else.
 NOT_A_PACKAGE = ("tests",)
-BARRELS = tuple(f"frontend/src/**/index.{ext}" for ext in ("ts", "js", "mts", "mjs", "cts", "cjs"))
 CHAIN = re.compile(r"^-\s+(\S+) -> (\S+) \(l\.([^)]*)\)")
 LINK = re.compile(r"^\s+(\S+) -> (\S+) \(l\.([^)]*)\)")
 
@@ -96,24 +70,7 @@ def validate(instance: dict[str, Any]) -> None:
                 )
 
 
-# --- the layer map -------------------------------------------------------------------------------------------
-
-
-def layer_map(root: Path) -> list[list[str]]:
-    path = root / LAYERS
-    try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise checklib.DataError(f"{LAYERS} is missing. Fix: restore it from git.") from None
-    except tomllib.TOMLDecodeError as e:
-        raise checklib.DataError(f"{LAYERS} isn't valid TOML ({e}). Fix: correct it.") from None
-    layers = data.get("layers")
-    ok = isinstance(layers, list) and all(
-        isinstance(layer, list) and layer and all(isinstance(m, str) and m for m in layer) for layer in layers
-    )
-    if not ok or not layers:
-        raise checklib.DataError(f"{LAYERS}: `layers` must be a list of lists of module names. Fix: correct it.")
-    return layers
+# --- the modules ---------------------------------------------------------------------------------------------
 
 
 def module_folders(root: Path) -> list[str]:
@@ -148,8 +105,8 @@ def targets(instance: dict[str, Any]) -> list[str]:
     kind = instance["kind"]
     if kind in ("layers", "public-api"):
         return [LAYERS, f"{MODULES}/**"]
-    if kind in ("frontend", "barrel"):
-        return ["frontend/eslint.config.js", "frontend/src/**"] if kind == "frontend" else ["frontend/src/**"]
+    if kind in front_borders.KINDS:
+        return front_borders.targets(instance)
     if kind == "providers":
         return [f"{MODULES}/ai/**"]
     return [f"{MODULES}/{instance['from']}/**", f"{MODULES}/{instance['to']}/**"]
@@ -264,7 +221,7 @@ def _link(m: re.Match[str]) -> tuple[str, str, int]:
 def _backend(instances: list[dict[str, Any]], files: list[str] | None, root: Path) -> list[Violation]:
     found: list[Violation] = []
     if any(i["kind"] == "layers" for i in instances):
-        found += _layer_map_problems([i for i in instances if i["kind"] == "layers"][0], root)
+        found += layer_map_problems([i for i in instances if i["kind"] == "layers"][0], root, module_folders(root))
     found += _unseen(instances, root)
     found += written(instances, files, root)
     for n, chains in sorted(_lint_imports(instances, root).items()):
@@ -279,36 +236,6 @@ def _backend(instances: list[dict[str, Any]], files: list[str] | None, root: Pat
                 Violation(instance["rule"], path, line or None, f"{instance['message']} ({route})", instance["fix"])
             )
     return found
-
-
-def _layer_map_problems(instance: dict[str, Any], root: Path) -> list[Violation]:
-    """Every module folder is in the layer map, and every module there has a folder."""
-    named = [m for layer in layer_map(root) for m in layer]
-    folders = module_folders(root)
-    out = []
-    for name in folders:
-        if name not in named:
-            out.append(
-                Violation(
-                    instance["rule"],
-                    LAYERS,
-                    None,
-                    f"the module `{name}` ({MODULES}/{name}) isn't in the layer map",
-                    "make modules with `make new-module`, which adds them here; or add it to the layer it belongs in",
-                )
-            )
-    for name in named:
-        if name not in folders:
-            out.append(
-                Violation(
-                    instance["rule"],
-                    LAYERS,
-                    None,
-                    f"the layer map names `{name}`, but {MODULES}/{name} isn't a module folder",
-                    "take it out of the layer map, or put the module's folder back",
-                )
-            )
-    return out
 
 
 def _unseen(instances: list[dict[str, Any]], root: Path) -> list[Violation]:
@@ -394,77 +321,6 @@ def written(instances: list[dict[str, Any]], files: list[str] | None, root: Path
     return found
 
 
-# --- the frontend -------------------------------------------------------------------------------------------------
-
-
-def _barrels(instance: dict[str, Any], universe: list[str]) -> list[Violation]:
-    return [
-        Violation(instance["rule"], f, None, instance["message"], instance["fix"])
-        for f in universe
-        if checklib.matches(f, BARRELS)
-    ]
-
-
-def _eslint(instance: dict[str, Any], files: list[str], root: Path) -> list[Violation]:
-    if not files:
-        return []
-    node = shutil.which("node")
-    if node is None:
-        raise checklib.DataError("Node isn't installed, so the frontend rules can't be checked. Fix: run `make setup`.")
-    frontend = root / "frontend"
-    helper = Path(__file__).resolve().parent / "eslint_boundaries.mjs"
-    request = {"frontend": str(frontend), "files": [f.removeprefix("frontend/") for f in files]}
-    done = subprocess.run(
-        [node, str(helper)], input=json.dumps(request), cwd=frontend, text=True, capture_output=True, check=False
-    )
-    if done.returncode != 0:
-        missing = re.search(r"Cannot find (?:module|package) '([^']+)'", done.stderr)
-        if missing:
-            raise checklib.DataError(
-                f"The frontend's packages aren't installed ({missing.group(1)} is missing), so its rules can't be "
-                "checked. Fix: run `make setup`."
-            )
-        raise checklib.DataError(f"ESLint couldn't check the frontend: {done.stderr.strip()[-800:]}")
-    found = []
-    for item in json.loads(done.stdout):
-        if "error" in item:
-            raise checklib.DataError(
-                f"frontend/{item['file']} can't be read ({item['error']}). Fix: correct it; `make lint` shows where."
-            )
-        path = f"frontend/{item['file']}"
-        if item.get("rule") in UNKNOWN:
-            what, fix = UNKNOWN[item["rule"]]
-            found.append(Violation(instance["rule"], path, item["line"], what, fix))
-            continue
-        detail = " ".join(item["message"].split())
-        found.append(
-            Violation(instance["rule"], path, item["line"], f"{instance['message']} ({detail})", instance["fix"])
-        )
-    return found
-
-
-def aliases(instance: dict[str, Any], root: Path) -> list[Violation]:
-    """An import alias in the frontend's settings. The import rules place a file by its relative
-    path, so `@/features/orders/logic` would cross a line without anyone seeing it."""
-    found = []
-    for path in checklib.all_files(root):
-        for glob, pattern in ALIASES:
-            if not checklib.matches(path, (glob,)):
-                continue
-            text = (root / path).read_text(encoding="utf-8", errors="replace")
-            for m in pattern.finditer(text):
-                found.append(
-                    Violation(
-                        instance["rule"],
-                        path,
-                        text.count("\n", 0, m.start()) + 1,
-                        "an import alias is set up here, and the import rules can only follow relative imports",
-                        "remove the alias and import with relative paths (../../shared/links), as the rest of src does",
-                    )
-                )
-    return found
-
-
 # --- checking -----------------------------------------------------------------------------------------------------
 
 
@@ -476,15 +332,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     found: list[Violation] = []
     if backend and (files is None or any(f.startswith("backend/") for f in universe)):
         found += _backend(backend, None if files is None else universe, root)
-    if files is not None and "frontend/eslint.config.js" in files:  # the rules changed: every file again
-        universe = checklib.checked(checklib.all_files(root))
-    code = [f for f in universe if checklib.matches(f, FRONTEND_CODE)]
-    for instance in instances:
-        if instance["kind"] == "barrel":
-            found += _barrels(instance, universe)
-        elif instance["kind"] == "frontend":
-            found += aliases(instance, root)
-            found += _eslint(instance, code, root)
+    found += front_borders.check(instances, files, root)
     return found
 
 
@@ -537,16 +385,4 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
             f"{MODULES}/{instance['from']}/{tag}.py": f"from modules.{instance['to']} import api\n",
             f"{MODULES}/{instance['from']}/{tag}_late.py": late.format(name=f"modules.{instance['to']}.api"),
         }
-    features = root / "frontend/src/features"
-    if kind == "barrel":
-        return {f"frontend/src/features/{tag}/index.ts": "export {};\n"}
-    others = sorted(
-        (p.stem != "logic", p.parent.name, p.stem)  # another feature's logic.ts first
-        for p in features.glob("*/*.ts")
-        if not p.parent.name.startswith("_planted") and ".test" not in p.name
-    )
-    target = f"../{others[0][1]}/{others[0][2]}" if others else "../../app/nav"
-    return {
-        f"frontend/src/features/{tag}/planted.ts": f'import "{target}";\n',
-        f"frontend/src/{tag}/planted.ts": "export {};\n",  # a folder outside shared, lib, features and app
-    }
+    return front_borders.planted(instance, tag, root)

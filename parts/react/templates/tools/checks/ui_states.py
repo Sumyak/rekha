@@ -25,6 +25,7 @@ only, plus Node (ui_facts.mjs).
 
 from __future__ import annotations
 
+import itertools
 import re
 from pathlib import Path
 from typing import Any
@@ -115,7 +116,7 @@ def sending_functions(root: Path) -> set[str]:
     text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
     starts = list(GENERATED.finditer(text))
     out = set()
-    for m, after in zip(starts, [*starts[1:], None], strict=True):
+    for m, after in itertools.zip_longest(starts, starts[1:]):
         methods = set(
             re.findall(r"\bclient\)\.(?:sse\.)?(\w+)<", text[m.start() : after.start() if after else len(text)])
         )

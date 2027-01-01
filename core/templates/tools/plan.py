@@ -56,7 +56,7 @@ LAST = re.compile(r"none yet|[0-9a-f]{7,40} \(checked: [^;()]+; to recheck by ha
 PLACEHOLDER = "(to write"
 HANDOFF = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}-.+\.md")
 HANDOFF_LINES = ("Task", "Branch", "Status", "Next step")
-RESULT = re.compile(r"^(passed|failed|not found) +(\S+)$")
+RESULT = re.compile(r"^(passed|failed|not found) +(\S.*)$")  # a Vitest id has spaces in it
 AGENTS_SECTION = "## Current behaviour set by agents"
 
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """make new-module NAME=orders [ABOVE=accounts] [CRITICAL=1]: a new module in section 04's shape.
 
-Writes backend/modules/<name>/ (api.py, models.py, adapters.py, AGENTS.md, CLAUDE.md = @AGENTS.md,
-tasks.py if the product has background jobs), docs/spec/<name>.md, and adds the module to
-architecture/layers.toml and to INSTALLED_APPS. The new module gets its own layer, directly
+Writes the module's folder (its public api, tables, adapters, AGENTS.md, CLAUDE.md = @AGENTS.md, and its jobs'
+file if the product has background jobs), docs/spec/<name>.md, and adds the module to architecture/layers.toml
+and to the stack's own list of them (scaffold_common.py). The new module gets its own layer, directly
 above ABOVE (default: directly above `accounts`, below the product's other modules), so it may
 import ABOVE and everything below it, and nothing above it may be imported by it.
 
@@ -43,42 +43,30 @@ from types import ModuleType
 from typing import Any
 
 sys.path.append(str(Path(__file__).resolve().parent))
-from scaffold_common import (  # noqa: E402
-    APPS_BEGIN,
-    APPS_END,
+from scaffold_common import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     LAYERS_FILE,
+    MODULE_FILES,
+    MODULE_JOBS_FILE,
     MODULES,
+    REGISTERED_IN,
     RESERVED_MODULES,
     ROOT,
-    SETTINGS_FILE,
     ScaffoldError,
-    check_block,
     check_free,
     check_layers_line,
     check_name,
-    edit_block,
+    check_register,
     fail,
     fill,
     has_jobs,
     module_names,
     read_layers,
+    register,
     shape_text,
     title,
     write_layers,
     write_new,
 )
-
-FILES = [
-    ("__init__.py", "__init__.py"),
-    ("api.py", "api.py"),
-    ("models.py", "models.py"),
-    ("adapters.py", "adapters.py"),
-    ("AGENTS.md", "AGENTS.md"),
-    ("CLAUDE.md", "CLAUDE.md"),
-    ("migrations__init__.py", "migrations/__init__.py"),
-    ("tests__init__.py", "tests/__init__.py"),
-]
-JOBS_FILE = ("tasks.py", "tasks.py")
 
 
 def spec_page(name: str) -> Path:
@@ -107,8 +95,8 @@ def create(root: Path, name: str, layer_index: int, today: str | None = None) ->
         raise ScaffoldError(f"Layer {layer_index} doesn't exist (there are {len(layers)}). Fix: use ABOVE=<a module>.")
     # Everything that could refuse is checked before the first file is written.
     check_layers_line(root)
-    check_block(root, SETTINGS_FILE, APPS_BEGIN, APPS_END)
-    files = [*FILES, *([JOBS_FILE] if has_jobs(root) else [])]
+    check_register(root)
+    files = [*MODULE_FILES, *([MODULE_JOBS_FILE] if has_jobs(root) else [])]
     check_free(root, [MODULES / name / dest for _, dest in files])
     tokens = {"NAME": name, "TITLE": title(name), "TODAY": today or date.today().isoformat()}
     written = [write_new(root, MODULES / name / dest, fill(shape_text("module", src), tokens)) for src, dest in files]
@@ -117,15 +105,7 @@ def create(root: Path, name: str, layer_index: int, today: str | None = None) ->
         written.append(write_new(root, spec, fill(shape_text("module", "spec.md"), tokens)))
     layers.insert(layer_index, [name])
     write_layers(root, layers)
-    below = layers[layer_index + 1][0]  # a layer always follows: the pack's own modules sit at the bottom
-
-    def add(lines: list[str]) -> list[str]:
-        entry = f'    "modules.{name}",'
-        before = f'    "modules.{below}",'
-        at = lines.index(before) if before in lines else len(lines)
-        return [*lines[:at], entry, *lines[at:]]
-
-    edit_block(root, SETTINGS_FILE, APPS_BEGIN, APPS_END, add)
+    register(root, name, layers[layer_index + 1][0])  # a layer always follows: the pack's own are at the bottom
     return written
 
 
@@ -584,7 +564,7 @@ def main(argv: list[str] | None = None) -> int:
     if ROOT / spec_page(args.name) not in files:
         print(f"kept {spec_page(args.name).as_posix()} (it was already there)")
     print(
-        f"The `{args.name}` module is in architecture/layers.toml and INSTALLED_APPS. "
+        f"The `{args.name}` module is in architecture/layers.toml and {REGISTERED_IN}. "
         f"Next: write docs/spec/{args.name}.md, then `make new-feature MODULE={args.name} NAME=...`."
     )
     beside = side_by_side(ROOT, args.name)

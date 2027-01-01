@@ -241,7 +241,7 @@ def test_a_package_beside_modules_and_config_gets_configs_rules(tmp_path, render
 def test_an_import_alias_in_the_frontend_is_reported(tmp_path, rendered):
     """Review: with `@/` set up, `@/features/b/logic` is no path the import rules can place."""
     repo = copy_of(rendered("full-high"), tmp_path)
-    tool = load_tool("tools/checks/boundary.py")
+    tool = load_tool("tools/checks/front_borders.py")
     rule = {"rule": "R-LAYERS", "kind": "frontend", "message": "m", "fix": "f"}
     assert tool.aliases(rule, repo) == []
     tsconfig = repo / "frontend/tsconfig.json"
